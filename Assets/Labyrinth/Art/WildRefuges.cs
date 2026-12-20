@@ -32,18 +32,24 @@ namespace Labyrinth.Art
 
         // Reserve the folded adult and nest radius at the surviving
         // tree. Its use persists through every absence of the occupants.
-        float PerchSpace(in SiteRecord tree, out float cavity)
+        float PerchSpace(in SiteRecord tree, out float cavity, out float lining)
         {
-            cavity = 0;
+            lining = cavity = 0;
             var tile = refuges?[SurveyGrid.Owner(tree.At)];
             if (tile == null) return 0;
             float span = 0;
+            bool bare = false;
             foreach (var r in tile.Homes)
             {
                 if (r.Food[0].Support != WildSupport.Perch || !r.Colony.Root.Equals(tree.At)) continue;
                 span = Max(span, Max(r.Site.Radius, .69f * r.Species.Length));
                 if (r.Colony.Home == Refuge.Hollow) cavity = Max(cavity, .26f * r.Species.Length);
+                if (r.Colony.Home == Refuge.Nest && r.Species.Form != Creature.Ant)
+                    lining = Max(lining, NestDepth(r.Site.Radius));
+                else if (r.Colony.Home != Refuge.Roost) bare = true;
             }
+            // A shared upper surface must also carry bare feet.
+            if (bare) lining = 0;
             return span;
         }
 
@@ -53,26 +59,38 @@ namespace Labyrinth.Art
         {
             V axis = V.Normalize(tree.Perch - tree.Fork), side = V.Cross(Y, axis);
             float radius = tree.Throat;
+            // Bear the floor on the wood instead of sending the upper
+            // bark through the lining. Compress bedding on a thin limb.
+            float top = 1 - Min(.64f, tree.Lining / radius);
             V tip = tree.Perch + axis * (.72f * radius);
             const int n = 6;
             V Ray(int i) => i switch
             {
-                0 => side,  1 => side * .72f + Y,  2 => -side * .72f + Y,
+                0 => side,  1 => side * .72f + Y * top,  2 => -side * .72f + Y * top,
                 3 => -side, 4 => -side * .72f - Y, 5 => side * .72f - Y,
                 _ => side
             };
-            V Break(V ray) => tip + (ray + axis * (.14f * (1 - Abs(ray.Y)) - .06f * V.Dot(side, ray))) * radius;
+            // Weather tears along the grain, leaving longer fibres on
+            // the underside. Preserve the level bearing at both poles.
+            float shear = V.Dot(tree.Lee, side);
+            V Break(V ray)
+            {
+                float flank = V.Dot(side, ray);
+                float tear = .32f - .21f * ray.Y + (.14f - .064f * shear) * flank;
+                return tip + (ray + axis * tear) * radius;
+            }
             int ring = vertices.Count;
             for (int i = 0; i < n; ++i)
             {
                 V ray = Ray(i);
-                V baseEdge = tree.Fork + (ray + side * (.16f * V.Dot(ray, side))) * radius;
-                Add(baseEdge, V.Normalize(ray), Tint(bark, .83f + .14f * ray.Y), Wood);
+                V baseEdge = tree.Fork + (ray + side * (.37f * V.Dot(ray, side) + .12f * shear)) * radius;
+                Add(baseEdge, V.Normalize(ray), Tint(bark, .74f + .21f * ray.Y), Wood);
             }
             for (int i = 0; i < n; ++i)
             {
                 V ray = Ray(i);
-                Add(Break(ray), V.Normalize(ray), Tint(bark, .98f + .14f * ray.Y), Wood);
+                float worn = 1.04f + .11f * ray.Y + .11f * V.Dot(ray, side);
+                Add(Break(ray), V.Normalize(ray), Tint(bark, worn), Wood);
             }
             for (int i = 0; i < n; ++i)
             {
@@ -82,8 +100,11 @@ namespace Labyrinth.Art
             }
             if (tree.Cavity == 0)
             {
-                int end = Add(tip + (axis * .38f - Y * .18f) * radius, axis, Tint(bark, 1.23f), Wood);
-                for (int i = 0; i < n; ++i) Face(ring + n + i, ring + n + (i + 1) % n, end);
+                // The exposed end grain faces along the branch. It
+                // cannot share the radial normals of the bark.
+                V end = tip + (axis * .355f - Y * .29f - side * .16f) * radius;
+                for (int i = 0; i < n; ++i)
+                    Tri(Break(Ray(i)), Break(Ray((i + 1) % n)), end, axis, bark, Wood, Tint(bark, 1.41f));
                 return;
             }
             // Owls enter under the bearing. Recess the throat into the
@@ -226,7 +247,7 @@ namespace Labyrinth.Art
                     return;
                 case Refuge.Nest:
                     if (r.Species.Form == Creature.Ant) break;
-                    NestCup(at, up, r.Facing, span, branch);
+                    NestCup(at, up, r.Facing, span, branch, r.Species.Activity == Behaviour.Fish);
                     return;
                 case Refuge.Roost:
                     // On the fork itself. No second platform hanging in air.

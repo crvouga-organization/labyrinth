@@ -18,6 +18,48 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Track the same eye, bill tip and toes from the perch. The
+        // bill should remain nearly level while the body climbs or dives.
+        static void CheckHeronFlight(WildBody body)
+        {
+            float len = body.Species.Length;
+            var rest = new AnimalSkin.Frame[body.Coat.Length];
+            var frame = new AnimalSkin.Frame[rest.Length];
+            var ahead = new Point(0, 1);
+            var perch = new WildPose(default, 0, ahead, 0, 0, 0, WildAction.Rest, WildSupport.Perch, 0);
+            body.Pose(perch, 0, 0, rest);
+            int tip = 0;
+            for (int i = 0; i < rest.Length; ++i)
+                if (rest[i].At.Z > rest[tip].At.Z) tip = i;
+            Require(rest[tip].At.Z > .5f * len && body.Coat[tip].Family == 1, "missing heron bill");
+            for (int step = -1; step <= 1; ++step)
+            {
+                var pose = new WildPose(default, 0, ahead, step * .39f, 5, 0, WildAction.Outward, WildSupport.Air, 0);
+                body.Pose(pose, .23f, 0, frame);
+                float eye = 0, standing = 0;
+                int eyes = 0, toes = 0;
+                for (int i = 0; i < frame.Length; ++i)
+                {
+                    if (body.Coat[i].Surface.Z == -2)
+                    {
+                        eye += frame[i].At.Y;
+                        standing += rest[i].At.Y;
+                        ++eyes;
+                    }
+                    if (rest[i].At.Y > .001f * len) continue;
+                    ++toes;
+                    float along = (frame[i].At.Z + pose.Slope * frame[i].At.Y) / Sqrt(1 + pose.Slope * pose.Slope);
+                    Require(along < -.42f * len, "heron did not trail both legs");
+                }
+                Require(eyes > 0 && toes >= 2, "missing heron eye or feet");
+                eye /= eyes;
+                standing /= eyes;
+                Require(Abs(frame[tip].At.Y - eye) < .074f * len &&
+                        (step != 0 || eye < standing - .135f * len),
+                        "heron lifted its bill with the breast or failed to tuck its neck");
+            }
+        }
+
         static void CheckExtendedWings()
         {
             int wide = 0;
@@ -31,6 +73,7 @@ namespace Labyrinth.Checks
                 foreach (bool near in new[] { false, true })
                 {
                     var body = new WildBody(s, near);
+                    if (s.Form == Creature.Waterbird && s.Activity == Behaviour.Fish) CheckHeronFlight(body);
                     var frame = new AnimalSkin.Frame[body.Coat.Length];
                     for (int i = 0; i < 36; i++)
                     {

@@ -100,7 +100,7 @@ namespace Labyrinth.Art
             float r = owl ? .19f : Heron ? .073f : Bat ? .124f : hawk || gull ? .107f : song && !hunter ? .131f : .119f;
             float w = foldedSpan = owl ? .20f : Bat ? .118f : Heron ? .128f : teal || hawk ? .172f :
                                     gull || song && hunter ? .141f : .158f;
-            float h = w * (teal ? .962f : owl ? 1.24f : 1.126f);
+            float h = w * (Heron ? .964f : teal ? .962f : owl ? 1.24f : 1.126f);
             float length = gull ? .67f : song || hawk ? .63f : .57f;
             collar = new V(0, y + .038f, .134f);
             float neck = Heron ? .39f : owl ? .267f : teal ? .203f : hawk ? .198f : gull ? .19f : .152f;
@@ -113,20 +113,22 @@ namespace Labyrinth.Art
                 Belt(Body, new V(0, y, .091f), w * .982f, h * .981f, back, bib),
                 Belt(Body, new V(0, y + .012f, .204f), w * .811f, h * .86f, back, bib),
                 Belt(Body, new V(0, y + .019f, .277f), w * .505f, h * .544f, back, bib));
-            V neckUp = V.Normalize(V.Cross(jaw - collar, X));
-            float throat = owl ? .742f : .978f;
-            mesh.Loft(fine ? 12 : 4, Fur, collar - Z * .09f, jaw + Z * .049f,
-                new Section(Neck, collar, X * w * .871f, neckUp * h * .657f, back, bib, Body, default, .846f),
-                new Section(Neck, V.Lerp(collar, jaw, .323f) - Z * (Heron ? .074f : .009f),
-                            X * w * (Heron ? .508f : .829f), neckUp * h * (Heron ? .47f : .731f),
-                            Mix(back, head, .44f), bib, Body, default, .39f),
-                new Section(Neck, V.Lerp(collar, jaw, .67f) - Z * (Heron ? .079f : .006f),
-                            X * r * .87f, neckUp * r * throat, head, bib),
-                new Section(Head, jaw - Z * .026f, X * r * .804f, neckUp * r * .71f, head, bib, Neck, default, .482f));
+            if (Heron) HeronThroat();
+            else
+            {
+                V neckUp = V.Normalize(V.Cross(jaw - collar, X));
+                float throat = owl ? .742f : .978f;
+                mesh.Loft(fine ? 12 : 4, Fur, collar - Z * .09f, jaw + Z * .049f,
+                    new Section(Neck, collar, X * w * .871f, neckUp * h * .657f, back, bib, Body, default, .846f),
+                    new Section(Neck, V.Lerp(collar, jaw, .323f) - Z * .009f, X * w * .829f, neckUp * h * .731f,
+                                Mix(back, head, .44f), bib, Body, default, .39f),
+                    new Section(Neck, V.Lerp(collar, jaw, .67f) - Z * .006f, X * r * .87f, neckUp * r * throat, head, bib),
+                    new Section(Head, jaw - Z * .026f, X * r * .804f, neckUp * r * .71f, head, bib, Neck, default, .482f));
+            }
             if (!Bat)
             {
                 BirdHead(r, head, bib, beak);
-                TailFan(owl ? .188f : .131f, length, back, tips);
+                TailFan(owl ? .188f : Heron ? .096f : .131f, Heron ? .443f : length, back, tips);
             }
             else
             {
@@ -196,8 +198,9 @@ namespace Labyrinth.Art
             var heel = new V(thigh.X, .44f * breast, -.136f);
             var foot = new V(thigh.X, fine ? .021f : .002f, .024f);
             bool owl = form == Creature.Owl, hunter = form == Creature.Raptor || owl;
+            if (Heron) claw = 0x756445;
             BirdLeg(b + 2, thigh, heel, foot, hunter ? .057f : .036f, hunter ? .028f : .017f,
-                    .015f, back, claw);
+                    Heron ? .012f : .015f, back, claw);
             if (!fine) return;
             bool webbed = form == Creature.Gull || (form == Creature.Waterbird && !Heron);
             // Most perching birds have one rear toe. An owl can turn
@@ -226,16 +229,17 @@ namespace Labyrinth.Art
         {
             var upper = V.Normalize(heel - thigh);
             var lower = V.Normalize(foot - heel);
-            Section Ring(V center, V along, float radius, int colour)
+            Section Ring(V center, V along, float radius, int colour, int joint, float bend = 0)
             {
                 var up = V.Normalize(V.Cross(along, X));
-                return new Section(bone, center, V.Cross(up, along) * radius, up * radius, colour);
+                return new Section(Heron ? joint : bone, center, V.Cross(up, along) * radius, up * radius, colour,
+                                   -1, Shank, default, Heron ? bend : 0);
             }
             mesh.Loft(fine ? 5 : 3, Bat ? Fur : Hide, thigh, fine ? foot + lower * .011f : foot,
-                Ring(V.Lerp(thigh, heel, .08f), upper, hipWidth, back),
-                Ring(heel, V.Normalize(upper + lower), kneeWidth, back),
-                Ring(V.Lerp(heel, foot, .21f), lower, shinWidth, claw),
-                Ring(fine ? foot : V.Lerp(heel, foot, .94f), lower, .012f, claw));
+                Ring(V.Lerp(thigh, heel, .08f), upper, hipWidth, back, Thigh),
+                Ring(heel, V.Normalize(upper + lower), kneeWidth, Heron ? claw : back, Thigh, .5f),
+                Ring(V.Lerp(heel, foot, .21f), lower, shinWidth, claw, Shank),
+                Ring(fine ? foot : V.Lerp(heel, foot, .94f), lower, .012f, claw, fine ? Shank : bone));
         }
 
         // Between the arm, elongated fingers and ankle a bat carries
@@ -340,8 +344,10 @@ namespace Labyrinth.Art
             float gaze = (Rules.Ease(side * 2.68f + .5f) - .5f) * (form == Creature.Owl ? 1.61f : .781f);
             float aim = gaze * survey + .052f * side * spread * (1 - peck);
             bones[Neck] = Hinge(collar, pitch, .21f * aim) * bones[Body];
+            M nape = bones[Neck];
+            if (Heron) nape = FoldHeron(pose, spread * (1 - peck), ref chin);
             bones[Head] = Hinge(jaw, chin + .057f * survey * Sin(2.88f * t),
-                                .79f * aim, form == Creature.Owl ? .089f * aim : .018f * survey) * bones[Neck];
+                                .79f * aim, form == Creature.Owl ? .089f * aim : .018f * survey) * nape;
             bones[Tail] = Hinge(hip, -.069f * flap - .089f * peck, .065f * Sin(2.26f * t)) * bones[Body];
             for (int i = 0; i < 2; i++)
             {
@@ -354,8 +360,9 @@ namespace Labyrinth.Art
                 bones[b] = Hinge(a, .047f * flap, s * fold * 1.412f, s * lift) * bones[Body];
                 bones[b + 1] = Hinge(wrist[i], 0, s * (.388f * fold + .325f * drive * Max(0, Cos(beat))),
                                      -s * .274f * drive * Cos(beat - .42f)) * bones[b];
+                if (Heron) continue;
                 V foot = Bat ? Haunch : new V(s * .071f, breast - .046f, -.036f);
-                float sweep = Bat ? Hook * Max(spread, pose.Roost) : spread * (Heron ? 1.56f : 1.717f);
+                float sweep = Bat ? Hook * Max(spread, pose.Roost) : spread * 1.717f;
                 if (!Bat && pose.Buoyancy > 0)
                     sweep += pose.Buoyancy * (-.47f + s * .547f * Sin(t * 6) - sweep);
                 bones[b + 2] = Hinge(foot, sweep);

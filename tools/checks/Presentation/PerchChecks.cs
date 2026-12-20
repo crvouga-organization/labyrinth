@@ -142,6 +142,21 @@ namespace Labyrinth.Checks
                 }
                 Require(away && returned && Same(bark, Bark()), "branch moved during a visit");
                 var support = new V(p.At.X,p.Y,p.At.Z);
+                if (!inverted)
+                {
+                    // Substituting a bare hollow for a lined nest moves
+                    // the upper bark by the depth of the bedding only.
+                    var bedding = new Workshop(empty);
+                    var heron = before[r.Index];
+                    bedding.HomeSign(heron, support, V.UnitY, 0);
+                    var cup = bedding.Take();
+                    float depth = ReliefAt(cup, support, true, 1);
+                    float bearing = ReliefAt(control, support, false, .002f);
+                    Require(depth > .005f && Abs(depth + bearing) < .0001f &&
+                            Abs(ReliefAt(cup, support, false, .002f)) < .0001f,
+                            "branch through the nest lining or air under the bed");
+                    CheckCup(cup, heron, support);
+                }
                 Require(Abs(ReliefAt(bark,support,inverted,r.Species.Length*1.2f)) < .0001f,
                         "missing or obstructed bearing");
                 foreach (bool detail in new[] { false, true })

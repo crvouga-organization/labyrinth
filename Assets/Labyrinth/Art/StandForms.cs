@@ -49,7 +49,7 @@ namespace Labyrinth.Art
         readonly struct Trunk
         {
             public readonly V Foot, Start, Waist, Fork, Perch, Reach, Lee;
-            public readonly float Width, Throat, Seat, Cavity;
+            public readonly float Width, Throat, Seat, Cavity, Lining;
             public readonly int Sides;
             readonly List<Flight> flights;
 
@@ -77,7 +77,7 @@ namespace Labyrinth.Art
                 V lean = (Perch-basePoint)*.27f + (Lee*.12f+thirst*.19f)*site.Radius;
                 Fork = basePoint+lean;
                 // Keep the perch horizontal, separated from the trunk.
-                Seat = forest.PerchSpace(site,out Cavity);
+                Seat = forest.PerchSpace(site,out Cavity,out Lining);
                 flights = Seat > 0 ? forest.Departures(site.At) : null;
                 float space = Max(1.7f*Throat,Seat+1.54f*Throat);
                 if (V.Dot(Perch-Fork,Reach) < space)

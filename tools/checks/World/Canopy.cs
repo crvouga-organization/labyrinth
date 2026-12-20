@@ -20,7 +20,11 @@ namespace Labyrinth.Checks
         internal static void TreeCrowns(SurveyedIsland island)
         {
             var forest = new Workshop(island);
-            forest.SurveyRefuges(new WildlifeRoutes(island));
+            var routes = new WildlifeRoutes(island);
+            forest.SurveyRefuges(routes);
+            var nests = routes.Ranges.Where(r => r.HomeStatus == TrailEnd.Resource &&
+                r.Food[0].Support == WildSupport.Perch && r.Colony.Home == Refuge.Nest &&
+                r.Species.Form != Creature.Ant).ToLookup(r => r.Colony.Root);
             _ = forest.Landscape().ToArray();
             forest.SurveyTreeBed();
             var cut = new PlantCut(island);
@@ -76,8 +80,22 @@ namespace Labyrinth.Checks
                     PlantSupport.Perch(site,out Point bearing,out float y,out _);
                     Point p = island.Frame.ToWorld(bearing);
                     V surface = new V(p.X,y,p.Z);
-                    Require(bark.Vertices.Any(w => V.DistanceSquared(At(w),surface) < 1e-7f) ||
-                            Abs(ReliefAt(bark,surface,false,.002f)) < .0003f,name+" lost the perch");
+                    var nestsHere = nests[site.At];
+                    if (nestsHere.Any())
+                    {
+                        float load = ReliefAt(bark,surface,false,.002f);
+                        foreach (var r in nestsHere)
+                        {
+                            var art = new Workshop(island);
+                            art.HomeSign(r,surface,V.UnitY,0);
+                            var cup = art.Take();
+                            Require(Abs(ReliefAt(cup,surface,false,.002f)) < .0003f &&
+                                load <= .0003f && load + ReliefAt(cup,surface,true,1) >= -.0003f,
+                                name+" lost the lining or the bearing under it");
+                        }
+                    }
+                    else Require(bark.Vertices.Any(w => V.DistanceSquared(At(w),surface) < 1e-7f) ||
+                                 Abs(ReliefAt(bark,surface,false,.002f)) < .0003f,name+" lost the perch");
                     foreach (var vine in patch)
                     {
                         if (vine.Site.Kind != Feature.Vine || vine.Support != Rooting.Tree ||

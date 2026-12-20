@@ -74,6 +74,12 @@ the wall to complete the scene.
   crown and dark eyes. Its [outer toe](https://academy.allaboutbirds.org/all-about-raptor-feet/)
   can face backwards. These observations inform original geometry and
   pigments for the local birds. No photographs ship.
+- In flight the [Great Blue Heron](https://www.allaboutbirds.org/guide/Great_Blue_Heron/id)
+  carries a folded neck and trails its legs behind it. For the reed
+  heron, fan the skin through the two bends and open the hock as the
+  wings spread. The breast tilts on a climb. The head compensates for
+  that pitch to hold the bill near level. Return to the extended neck
+  before feeding. The angles are an approximation of body posture.
 - [Head saccades](https://pmc.ncbi.nlm.nih.gov/articles/PMC4481315/)
   separate steadier periods of gaze. Use brief turns when perched and
   a narrower range in flight. During feeding, tilt the breast and solve
@@ -156,6 +162,11 @@ prey on behalf of the authority.
 
 [WildRefuges](../../Assets/Labyrinth/Art/WildRefuges.cs) fits entrances,
 nest cups, combs and bedding on the supporting limb or terrain facet.
+The [heron's stick platform](https://www.allaboutbirds.org/guide/Great_Blue_Heron/lifehistory)
+and a [finch's woven cup](https://www.audubon.org/field-guide/bird/house-finch)
+suggest two ways to carry the load. Cross longer sticks along the low
+rim used by fishing birds. Turn the litter more steeply up the side of
+a deeper cup. Eight overlapping sectors use 136 triangles in either case.
 The nest floor stays at the contact height. On a slope the downhill
 skirt follows the bank. The outer wall turns up beyond the splayed toes
 and the loose ends of the weave start inside the rim.
@@ -165,8 +176,12 @@ reserves the larger of the recorded nest radius and 0.69 adult lengths
 for the folded body. This is a conservative fit to the authored animals.
 The primary shoot grows from the inner bud and side shoots that cross
 the occupied volume break off. Overhanging wood can remain. Bark above
-and below the level limb supports standing birds and hanging bats. An
-owl hollow opens in its broken end. The occupancy comes from the
+and below the level limb supports standing birds and hanging bats. A
+nest replaces the uppermost bark by its bedding depth, 6.7 percent of
+the fitted cup radius. A thin branch keeps at least 36 percent of its
+upper radius, compressing the bedding. A fork shared with birds standing
+on bare wood keeps its full height. An owl hollow opens in the broken
+end, cut obliquely to the grain. The occupancy comes from the
 mounted colony, so the branch stays put when an animal takes off.
 This tests rigid wood and does not resolve every windblown leaf.
 
@@ -248,8 +263,10 @@ with water or the ground. A search at a blocked stop leaves the head up.
 [Perch checks](../../tools/checks/Presentation/PerchChecks.cs) project
 the feet onto the actual lining at four bearings. In the ingredient
 checks change one tree from a heron nest to an owl hollow. Verify the
-same support, departure and return, and unchanged bark and claw contact
-at a separate bat roost. Archived charts without an atlas keep their
+same support, wood directly beneath the lining, departure and return,
+and unchanged bark and claw contact at a separate bat roost. Track the
+bill tip, eyes and lowest toes during a climb, level flight and a dive
+at both detail levels. Archived charts without an atlas keep their
 existing inhabitants.
 
 Run `./lab check presentation` and `./lab check world --epochs --seed 0 --count 20`

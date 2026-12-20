@@ -1,5 +1,6 @@
 using Labyrinth.Contracts;
 using V = System.Numerics.Vector3;
+using M = System.Numerics.Matrix4x4;
 using static System.MathF;
 using static Labyrinth.Art.Workshop;
 
@@ -7,6 +8,70 @@ namespace Labyrinth.Art
 {
     public sealed partial class WildBody
     {
+        // Extra joints in the bird's unused mammal slots. The hocks
+        // extend together in the sagittal plane, with a toe fan per side.
+        const int Gullet = Tip, Nape = Ear, Thigh = 6, Shank = 7;
+        static readonly V Crop = new V(0, .702f, .261f), Crook = new V(0, .828f, .185f);
+
+        void HeronThroat()
+        {
+            Section Shaft(int joint, V at, V along, float r, int back, int other = 0, float weight = 0)
+            {
+                V up = V.Normalize(V.Cross(along, X));
+                return new Section(joint, at, X * r, up * (1.085f * r), back, 0xe9e0ca, other, default, weight);
+            }
+            // Fan the sections through the two bends. A straight tube
+            // between pivots would pinch off the inside of each turn.
+            V first = Crop - collar, middle = Crook - Crop, last = jaw - Crook;
+            V mid = V.Lerp(Crop, Crook, .5f);
+            mesh.Loft(fine ? 10 : 4, Fur, collar - Z * .09f, jaw + Z * .05f,
+                Shaft(Neck, collar, first, .085f, 0x738893, Body, .85f),
+                Shaft(Neck, V.Lerp(collar, Crop, .6f) + Z * .018f, first, .068f, 0x8c999a, Body, .26f),
+                Shaft(Neck, Crop - Y * .026f - Z * .007f, Y + Z * .52f, .058f, 0x9c988b, Gullet, .22f),
+                Shaft(Neck, Crop, Y, .053f, 0xaba393, Gullet, .5f),
+                Shaft(Gullet, Crop + Y * .024f - Z * .007f, Y - Z * .61f, .044f, 0xb0a391, Neck, .23f),
+                Shaft(Gullet, mid, middle - Z * .037f, .036f, 0xa69882),
+                Shaft(Gullet, Crook - Y * .028f + Z * .009f, Y - Z * .6f, .035f, 0xb0a491, Nape, .2f),
+                Shaft(Gullet, Crook, Y, .035f, 0xa1998b, Nape, .5f),
+                Shaft(Nape, Crook + Y * .028f + Z * .008f, Y + Z * .58f, .035f, 0x9c948b, Gullet, .22f),
+                Shaft(Nape, V.Lerp(Crook, jaw, .58f) - Z * .016f, last, .04f, 0xbfb6a4),
+                Shaft(Head, jaw - Z * .023f, last, .047f, 0xdbd2c6, Nape, .57f));
+            if (!fine) return;
+            foreach (int side in Sides)
+            {
+                var crest = jaw + new V(.031f * side, .03f, -.054f);
+                var tip = crest + new V(.017f * side, -.024f, -.128f + side * .018f);
+                Feather(Head, crest, tip, X * .012f, .006f, 0x333740, 0x212c38);
+                for (int i = 0; i < 2; ++i)
+                {
+                    V baseQuill = Crop + new V(side * (.016f + .019f * i), -.029f, .033f);
+                    V end = baseQuill + new V(side * (.017f + .019f * i), -.132f + .03f * i, .031f);
+                    Blade(Neck, baseQuill, end, X * .018f, .009f, 0xa9a193, 0xd9d1c2, Fur);
+                }
+            }
+        }
+
+        // Fold the neck in an S on the first stroke. Counter-rotate
+        // the head to sight along the water even when gaining height.
+        // At rest and at the bill contact these extra hinges are neutral.
+        M FoldHeron(in WildPose pose, float flight, ref float chin)
+        {
+            const float lower = .303f, middle = -.913f, upper = 1.273f;
+            bones[Neck] = Hinge(collar, lower * flight) * bones[Neck];
+            bones[Gullet] = Hinge(Crop, middle * flight) * bones[Neck];
+            bones[Nape] = Hinge(Crook, upper * flight) * bones[Gullet];
+            float ascent = Atan(Rules.Clamp(pose.Slope, -.39f, .39f));
+            chin += flight * (ascent - (lower + middle + upper));
+
+            var hipJoint = new V(0, breast - .045f, -.038f);
+            var hock = new V(0, .44f * breast, -.136f);
+            var ankle = new V(0, fine ? .021f : .002f, .024f);
+            bones[Thigh] = Hinge(hipJoint, 1.19f * flight);
+            bones[Shank] = Hinge(hock, .942f * flight) * bones[Thigh];
+            bones[Leg + 2] = bones[Leg + 5] = Hinge(ankle, .831f * flight) * bones[Shank];
+            return bones[Nape];
+        }
+
         // Work in fractions of the skull radius. Place the eyes on the
         // same shaped crown that carries the cheek and orbital markings.
         void BirdHead(float r, int cap, int throat, int bill)
@@ -61,7 +126,10 @@ namespace Labyrinth.Art
                     }
                 }
                 else if (Heron)
-                    dye = Mix(dye, 0x463f42, Rules.Ease((.25f - Abs(y - .33f)) * 6) * Rules.Ease(.58f - z));
+                {
+                    float brow = Abs(y - .279f + .102f * z);
+                    dye = Mix(dye, 0x252937, Rules.Ease((.37f - brow) * 6) * Rules.Ease((.6f - z) * 3.5f));
+                }
                 else if (form == Creature.Songbird)
                 {
                     float brow = y - .272f + .172f * z;
@@ -141,6 +209,12 @@ namespace Labyrinth.Art
                 if (u > .24f && u < .61f && v > .186f && form != Creature.Gull)
                     return Mix(dark, 0xe9d3a1, .42f);
                 return dark;
+            }
+            if (Heron && (b.Joint == Gullet || b.Joint == Nape || b.Joint == Neck))
+            {
+                float streak = Sin(129 * Abs(p.X) - 6 * p.Y);
+                float bib = Rules.Ease((.73f - p.Y) * 9) * Rules.Ease((p.Z - .226f) * 18);
+                return Mix(b.Color, 0x463f37, bib * (.223f + .387f * streak * streak));
             }
             if (b.Joint != Body && b.Joint != Neck) return b.Color;
             // Match the throat boundary across the neck and breast even
