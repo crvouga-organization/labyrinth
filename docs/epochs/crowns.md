@@ -148,3 +148,37 @@ Check a continuous face straddling an observation border and remove
 the middle course with the root and upper stones held fixed. A runner
 must cross the first and stop before the hole in the second. Check the
 centre and both edges against the emitted triangles in the survey run.
+
+## Who can walk underneath
+
+A deer on chart 45 approached a bank and put a foot through the buttress
+of a tree outside its range. Keep the stem on its measured site. Give the
+[route owner](../../Assets/Labyrinth/Contracts/WildlifeRoutes.cs) the same
+species and adult size rule as the bark renderer. Pass distances in
+metres above that root. Keep animal width separate from the tree.
+
+[PlantSupport](../../Assets/Labyrinth/Contracts/PlantSupport.cs) owns
+the basal radius, nominal fan reach and clearances. The plan of each
+[buttress or stilt](../../Assets/Labyrinth/Contracts/RootFan.cs)
+has a bend, a toe and sometimes a second toe. Their horizontal positions
+and widths in world metres are shared by travel and the fitted bark.
+Prevailing wind, slope, moisture, the primary fork and relative maturity
+all contribute to that plan. Use the broad radius to skip distant roots.
+Measure passages between individual arms where room matters. Allow for
+a heel that joins a leaning trunk. A lane, stone or a steep bank can
+suppress an entire arm. Routes can conservatively reserve these planned
+arms even then. Reserve extra space only when the animal is tall
+enough to touch a low bough. A bird passing high above the fork needs
+room for the central leader. The clearance for a trunk excludes side
+branches in flight and the space occupied by swaying leaves.
+
+To calibrate, intersect the actual bole and flares with horizontal
+slices from 25 cm to 1.80 m above the fitted foot. Include the tall
+upper stem in a separate measurement. In the first 27 charts the largest
+lateral reach up to the fork was 0.372 crown radii or 0.180 tree heights.
+The upper leader reached 0.461 crown radii. The low branches on a short
+tree could extend to 0.746 crown radii. The lowest whorl on a ground
+hugging conifer reached outside its roots just 0.069 tree heights up.
+Treat these as observations with margins. Change clearance height on the
+same rooted tree, check the fitted vertices and preserve fork position
+and tree counts. A swept step also needs the moving body's own radius.

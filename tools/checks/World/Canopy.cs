@@ -66,6 +66,7 @@ namespace Labyrinth.Checks
                     var at = island.Frame.ToWorld(site.At);
                     string name = $"Canopy {island.Seed} at {plant.Sample}, species {site.Subtype}";
                     ++trees;
+                    forest.CheckWood(plant,bark,name);
                     Require(sprigs != null,name+" lost its living crown");
                     sparsest = Math.Min(sparsest,sprigs.Vertices.Length/4);
                     int n = (bark.Indices.Length+sprigs.Indices.Length)/3;
@@ -210,6 +211,58 @@ namespace Labyrinth.Art
             foreach (var shoot in crownLeaves) shoot.Open(this);
             crownLeaves.Clear();
             return (bark,HasMesh ? TakeCards(true) : null);
+        }
+
+        // Walk a tall animal and a short one under the same fixed tree.
+        // The bole is the first three rings in the fitted wood. Use the
+        // held measurements for all other bark, including low laterals.
+        internal void CheckWood(PlantObservation plant, Chunk bark, string name)
+        {
+            var site = plant.Site;
+            var g = new Habit(this,plant);
+            var fan = g.Roots;
+            float foot = g.Stem.Foot.Y;
+            float low = PlantSupport.RootReach(site,.40f);
+            float high = PlantSupport.RootReach(site,1.80f);
+            float bole = PlantSupport.TrunkReach(site,0);
+            Require(high >= low && PlantSupport.TrunkReach(site,site.Height+.01f) == 0,
+                    name+" inconsistent headroom");
+            for (int i = 0; i < bark.Vertices.Length; ++i)
+            {
+                ref readonly var v = ref bark.Vertices[i];
+                float span = fan.Origin.Distance(new Point(v.X,v.Z))-.0003f;
+                if (i < 3*g.Stem.Sides) Require(span <= bole,name+" leaning bole");
+                if (v.Y <= foot+.4f) Require(span <= low,name+" low root");
+                if (v.Y <= foot+1.8f) Require(span <= high,name+" low branch");
+            }
+            // Some arms are suppressed by the verge or masonry. Locate
+            // the actual projected bend and toe of each surviving rib.
+            var form = FieldGuide.Plant(site.Subtype).Form;
+            RootFlare(g,form);
+            if (!HasMesh) return;
+            var ribs = vertices.Take();
+            indices.Take();
+            bool stilt = form == GrowthForm.Mangrove;
+            float reach = PlantSupport.RootReach(site);
+            Point At(int i) => new Point(ribs[i].X,ribs[i].Z);
+            Point Mid(int i) => stilt ? (At(i)+At(i+1)+At(i+2))*(1f/3) : (At(i)+At(i+3))*.5f;
+            for (int i = 0; i < ribs.Length; ++i)
+                Require(At(i).Distance(fan.Origin) <= reach+.0003f,name+" flared root");
+            int step = stilt ? 3 : 4, row = 0;
+            for (int i = 0; i < fan.Count && row < ribs.Length; ++i)
+            {
+                var arm = fan[i];
+                if (arm.Bend.Distance(Mid(row+step)) > .0003f) continue;
+                Point tip = stilt ? Mid(row+6) : (At(row+8)+At(row+9))*.5f;
+                Require(arm.Toe.Distance(tip) <= .0003f,name+" root tip");
+                row += stilt ? 9 : 10;
+                if (arm.HasSpur && row < ribs.Length && arm.Bend.Distance(Mid(row)) <= .0003f)
+                {
+                    Require(arm.Spur.Distance(Mid(row+step)) <= .0003f,name+" stilt toe");
+                    row += 2*step;
+                }
+            }
+            Require(row == ribs.Length,name+" root bend");
         }
 
         internal Chunk SampleRunner(PlantObservation vine)

@@ -20,6 +20,55 @@ namespace Labyrinth.Contracts
             radius = Min(.12f * tree.Radius, .013f * tree.Height);
         }
 
+        // Nominal bark radius at the butt, before the first taper.
+        public static float TrunkRadius(in SiteRecord tree) =>
+            tree.Height*(tree.Subtype switch
+            {
+                1 or 9 or 10 => .026f, 2 or 6 => .038f, 4 or 11 or 12 => .042f,
+                13 or 14 or 15 => .019f, _ => .033f
+            });
+
+        // Nominal reach of the fan. Wind, shoot inclination and the
+        // alternating roots can add .16, .21 and .13 of that reach.
+        public static float RootSpan(in SiteRecord tree)
+        {
+            var form = FieldGuide.Plant(tree.Subtype).Form;
+            if (form == GrowthForm.Palm) return 0;
+            float span = form == GrowthForm.Mangrove ? .161f : tree.Subtype == 7 ? .138f : .121f;
+            return Min(tree.Radius*.61f,tree.Height*span);
+        }
+
+        // The toe flares sideways by up to .012 of tree height. Stilt
+        // roots also need the girth of the raised elbow. A palm has
+        // no fan but its central stem can lean over the fitted foot.
+        public static float RootReach(in SiteRecord tree)
+        {
+            float span = RootSpan(tree);
+            if (span == 0) return Min(.42f*tree.Radius,.14f*tree.Height);
+            float toe = FieldGuide.Plant(tree.Subtype).Form == GrowthForm.Mangrove ? .022f : .012f;
+            return 1.5f*span+toe*tree.Height;
+        }
+
+        // An animal tall enough to meet a lower tier must also clear
+        // the secondary boughs. Its own width is added by the caller.
+        public static float RootReach(in SiteRecord tree, float clearance)
+        {
+            float roots = RootReach(tree);
+            // Ground-hugging conifers carry their last whorl almost to
+            // the root. The others leave room below the first lateral.
+            float low = tree.Subtype == 11 || tree.Subtype == 12 ? .04f : .19f;
+            return clearance < low*tree.Height ? roots : Max(roots,.78f*tree.Radius);
+        }
+
+        // Horizontal envelope of the leaning bole and its leader.
+        // Above is in metres from the mounted root. Excludes laterals.
+        public static float TrunkReach(in SiteRecord tree, float above)
+        {
+            if (above > tree.Height) return 0;
+            return above < .63f*tree.Height ? Min(.205f*tree.Height,.42f*tree.Radius)
+                                            : .54f*tree.Radius;
+        }
+
         // Retain only the fraction left after clearing and traffic.
         public static byte Remaining(byte cover, in TownCell town) =>
             (byte)((cover*(255-town.Clearing)*(255-town.Traffic)+32512)/65025);

@@ -66,12 +66,7 @@ namespace Labyrinth.Art
                 Lee = world is IRockSurvey survey ? At(survey.PrevailingWind,0)*wind : default;
                 bool palm = FieldGuide.Plant(site.Subtype).Form == GrowthForm.Palm;
                 Sides = palm ? 5 : site.Height > 8 ? 7 : 6;
-                float size = site.Subtype switch
-                {
-                    1 or 9 or 10 => .026f, 2 or 6 => .038f, 4 or 11 or 12 => .042f,
-                    13 or 14 or 15 => .019f, _ => .033f
-                };
-                Width = site.Height*size;
+                Width = PlantSupport.TrunkRadius(site);
                 Start = Foot-Y*(.05f+Width*Max(.71f,(up-Y).Length()/Max(.4f,up.Y)));
                 V thirst = up-Y*up.Y;
                 V lean = (Perch-basePoint)*.27f + (Lee*.12f+thirst*.19f)*site.Radius;
@@ -142,7 +137,10 @@ namespace Labyrinth.Art
         readonly struct Habit
         {
             public readonly Trunk Stem;
-            public readonly float Height, Radius, Top, Vigour, Wind, Sun, Turn;
+            public readonly PlantSupport.RootFan Roots;
+            public readonly float Height, Radius, Top, Wind, Sun;
+            public float Vigour => Roots.Vigour;
+            public float Turn => Roots.Turn;
             public readonly int Bark, Leaf;
             public readonly byte Species;
 
@@ -154,7 +152,7 @@ namespace Labyrinth.Art
                 return reach.LengthSquared() > span*span ? tip-reach+V.Normalize(reach)*span : tip;
             }
 
-            public Habit(Workshop forest, in PlantObservation plant, in PlantSpecies type)
+            public Habit(Workshop forest, in PlantObservation plant)
             {
                 var site = plant.Site;
                 Stem = new Trunk(forest,site,plant.Sample);
@@ -164,15 +162,11 @@ namespace Labyrinth.Art
                 var root = Horizontal(Stem.Foot);
                 float clear = Min(forest.WallDistance(root),forest.WorkDistance(root));
                 Radius = Min(site.Radius,Max(clear-.12f,V.Distance(Stem.Fork,Stem.Perch)+Stem.Throat));
-                Vigour = Rules.Ease((Height/type.Height-.68f)*3.8f);
-                var bed = forest.habitat.Land[plant.Sample];
-                Wind = bed.Wind/255f;
+                Roots = new PlantSupport.RootFan(forest.island,site);
+                Wind = forest.habitat.Land[plant.Sample].Wind/255f;
                 Sun = plant.Light/255f;
-                // Buds on a thick crown make more turns around the leader.
-                // Inclination breaks radial symmetry on the exposed slope.
-                Turn = Tau*(.74f*Vigour+bed.Slope+.41f*Wind+.42f*plant.Moisture/255f);
                 Bark = Mix(BoleColour(plant),0x584738,.26f);
-                Leaf = Tint(Mix(LeafColour(plant),0x2d5242,.22f),.94f+.16f*Vigour);
+                Leaf = Tint(Mix(LeafColour(plant),0x2d5242,.22f),.94f+.16f*Roots.Vigour);
             }
         }
 
@@ -180,7 +174,7 @@ namespace Labyrinth.Art
         void CanopyStem(PlantObservation plant)
         {
             var type = FieldGuide.Plant(plant.Site.Subtype);
-            var growth = new Habit(this,plant,type);
+            var growth = new Habit(this,plant);
             var tree = growth.Stem;
             int bark = growth.Bark;
             float r = tree.Throat;
