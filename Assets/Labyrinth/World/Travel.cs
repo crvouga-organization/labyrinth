@@ -164,7 +164,8 @@ namespace Labyrinth.World
         internal static Field Bank(TownSurvey town, CancellationToken token)
         {
             Point pier = town.Plan.Site.Landing;
-            var field = new Field(town.Plan, pier - new Point(55, 6), pier + new Point(55, 84), 1, 0.54f, town, town.Routes.Bank);
+            var field = new Field(town.Plan, pier - new Point(55, 6), pier + new Point(55, 84),
+                                  1, 0.54f, town, town.Routes.Bank);
             field.Search(pier, null, token);
             return field;
         }
@@ -237,14 +238,11 @@ namespace Labyrinth.World
                     if (farm.Outward.Squared > 0)
                     {
                         // The fold is open between the four uprights.
+                        var post = new Point(Farmstead.PostRadius, Farmstead.PostRadius);
                         for (int k = 0; k < 4; k++)
-                        {
-                            Point foot = farm.Shelter + farm.Outward.Right * ((k & 1) == 0 ? -1.4f : 1.4f) +
-                                         farm.Outward * (k < 2 ? -2 : 2);
-                            Obstacle(new Block(foot, new Point(0.11f, 0.11f), 0));
-                        }
-                        Obstacle(new Block(farm.Shelter + farm.Outward.Right * 1.24f,
-                                           new Point(0.38f, 0.38f), 0));
+                            Obstacle(new Block(Farmstead.Post(farm, k), post, 0));
+                        var manger = new Point(Farmstead.MangerRadius, Farmstead.MangerRadius);
+                        Obstacle(new Block(Farmstead.Manger(farm), manger, 0));
                     }
                 }
                 if (Freight)

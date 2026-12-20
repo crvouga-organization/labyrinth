@@ -35,13 +35,24 @@ country road may join reached banks only through the existing
 [bench fit](../../Assets/Labyrinth/World/Freight.cs). Keep the full attempt
 order, slope limits, rejection text and cancellation checks.
 
-Only a single landing attempt owns the [buffers](../../Assets/Labyrinth/World/Travel.Buffers.cs).
-The bank field remains readable during founding walks, and the market
-field during work trips. Grading, traffic or new walls can invalidate
-surveyed nodes before the next walk. Clear the active range of all five
-arrays when reusing storage for a founding walk, job or cart lane. Keep
-the two sides of a disconnected freight search separate. The forward
-queue has emptied before the reverse search borrows it.
+On foot, use the four post centres, manger centre and radii from
+[Farmstead](../../Assets/Labyrinth/Contracts/Farmstead.cs) as soon as the
+holding is sited. Obstacle rasterisation still uses square extents around
+each support. A cart still keeps clear of the entire fold.
+
+Each [island survey](../../Assets/Labyrinth/World/Chronology.cs) lends
+its [buffers](../../Assets/Labyrinth/World/Travel.Buffers.cs) to one
+[landing attempt](../../Assets/Labyrinth/World/Landfall.cs) at a time.
+Standalone town studies get private storage. The bank field remains
+readable during founding walks and the market field during work trips.
+The two sides of a disconnected freight search remain separate. The
+forward queue has emptied before the reverse search borrows it.
+Short walks, jobs and the cart lane use a fifth set of arrays in turn.
+Grading, traffic or new walls can invalidate surveyed nodes before the
+next walk. Clear every active range on reuse, including at a different
+landing, scale or frame. Read only the current rectangle even if the
+previous one was larger.
+
 The accepted chart keeps journeys, road, wear and cuts. No heap or field
 survives creation. The authority and residents consume the same chart.
 This search adds no state to a frame, guest, checkpoint or later voyage.
