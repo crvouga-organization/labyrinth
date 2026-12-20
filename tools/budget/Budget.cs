@@ -12,7 +12,8 @@ using Labyrinth.World;
 
 namespace Labyrinth.Budget
 {
-    internal record Cost(string phase, double ms, long allocatedBytes, int slot = 0, int calls = 1);
+    internal record Cost(string phase, double ms, long allocatedBytes, int slot = 0, int calls = 1,
+                         int? scale = null);
 
     internal readonly struct Stamp
     {
@@ -20,8 +21,8 @@ namespace Labyrinth.Budget
         readonly long bytes;
         Stamp(long ticks, long bytes) { Ticks = ticks; this.bytes = bytes; }
         internal static Stamp Now() => new Stamp(Stopwatch.GetTimestamp(), GC.GetAllocatedBytesForCurrentThread());
-        internal Cost Until(Stamp end, string phase, int slot = 0) =>
-            new Cost(phase, (end.Ticks - Ticks) * 1000d / Stopwatch.Frequency, end.bytes - bytes, slot);
+        internal Cost Until(Stamp end, string phase, int slot = 0, int? scale = null) =>
+            new Cost(phase, (end.Ticks - Ticks) * 1000d / Stopwatch.Frequency, end.bytes - bytes, slot, scale: scale);
     }
 
     // Inside creation only save raw marks. Parsing messages, hashing, audits
@@ -37,6 +38,7 @@ namespace Labyrinth.Budget
         internal Cost[] Phases()
         {
             var intervals = new List<Cost>();
+            int[] scales = { -1, -1, -1 };
             for (int i = 0; i + 1 < marks.Count; i++)
             {
                 var (start, slot, name) = marks[i];
@@ -46,11 +48,15 @@ namespace Labyrinth.Budget
                     slot = name[7] - '0';
                     name = name.Substring(split + 3);
                 }
-                intervals.Add(start.Until(marks[i + 1].at, name, slot));
+                // A scale can fail before the first inlet. Do not infer its
+                // cost from the number of detailed fits in the diagnostics.
+                if (slot != 0 && name is "Surveying the basement" or "Resurveying the same faults at a wider scale")
+                    scales[slot]++;
+                intervals.Add(start.Until(marks[i + 1].at, name, slot, scales[slot] < 0 ? null : scales[slot]));
             }
-            return intervals.GroupBy(c => (c.slot, c.phase)).Select(group =>
+            return intervals.GroupBy(c => (c.slot, c.phase, c.scale)).Select(group =>
                 new Cost(group.Key.phase, group.Sum(c => c.ms), group.Sum(c => c.allocatedBytes),
-                         group.Key.slot, group.Count())).ToArray();
+                         group.Key.slot, group.Count(), group.Key.scale)).ToArray();
         }
     }
 
@@ -292,6 +298,8 @@ namespace Labyrinth.Budget
                 if (island == null) return null;
                 var fit = Attempts(expected, island.Land.Scale, island.Offers, island.Rejections);
                 fits.Add(fit);
+                if (phases.Where(p => p.slot == slot).Max(p => p.scale) != fit.scale)
+                    errors.Add($"Island {expected} progress does not account for its accepted scale");
                 if (exhausted.ContainsKey(expected)) errors.Add($"Previously rejected island {expected} succeeded");
                 Dictionary<string, Bank> banks = null;
                 object roots = null;
@@ -372,6 +380,21 @@ namespace Labyrinth.Budget
             }
             var fits = rows.SelectMany(r => r.fits).ToList();
             var completed = fits.Where(f => f.scale.HasValue).ToList();
+            var scaleCosts = rows.SelectMany(r => r.phases.Where(c => c.scale.HasValue)
+                .GroupBy(c => (c.slot, c.scale)).Select(g =>
+                {
+                    string seed = g.Key.slot == 1 ? r.seed : Id(Rules.Successor(Rules.ParseSeed(r.seed)));
+                    var fit = r.fits.FirstOrDefault(f => f.seed == seed);
+                    return new
+                    {
+                        seed, g.Key.scale, accepted = fit == null ? (bool?)null : fit.scale == g.Key.scale,
+                        ms = g.Sum(c => c.ms), bytes = g.Sum(c => c.allocatedBytes)
+                    };
+                })).GroupBy(s => (s.scale, s.accepted)).Select(group => new
+                {
+                    group.Key.scale, group.Key.accepted, ms = Stats(group.Select(s => (s.seed, s.ms))),
+                    allocatedBytes = Stats(group.Select(s => (s.seed, (double)s.bytes)))
+                });
             var replay = rows.SelectMany(r => r.replay).GroupBy(r => r.cost.phase)
                 .Select(group => new
                 {
@@ -404,7 +427,8 @@ namespace Labyrinth.Budget
                     .Select(i => fits.Sum(f => f.rejectedByScale[i])),
                 rejectionsPerLandfall = Stats(fits.Select(f => (f.seed, (double)f.rejectedSites))),
                 worstFit = fits.OrderByDescending(f => f.rejectedSites).FirstOrDefault(),
-                scales = completed.GroupBy(f => f.scale.Value).ToDictionary(g => g.Key, g => g.Count()), phases, replay
+                scales = completed.GroupBy(f => f.scale.Value).ToDictionary(g => g.Key, g => g.Count()),
+                scaleCosts, phases, replay
             });
         }
     }

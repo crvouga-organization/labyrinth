@@ -31,7 +31,12 @@ in choosing a seed, a landing or a gameplay event.
   For instance, when one inlet serves several shores, a failed proof and the
   next attempt can share the last proof marker. Use the fit history to count
   rejections. A progress callback counts entries into its phase.
-  The independent replay also measures individual producers at the accepted
+  Split phase totals at each basement survey, including scales abandoned
+  before a first fit. `scaleCosts` ranks individual island surveys by
+  scale and separates accepted and abandoned scales. Acceptance is null
+  when a failed public call returns no history for that island. Entry,
+  sealing, copying and reading stay outside the scale costs.
+  The independent replay measures individual producers at the accepted
   site. Those samples exclude discarded attempts and have a different scope.
   Track [managed bytes allocated by the calling thread](https://learn.microsoft.com/dotnet/api/system.gc.getallocatedbytesforcurrentthread)
   over the same intervals. This includes progress reporting and excludes
@@ -152,6 +157,8 @@ allocation and retry counts alongside wall time.
 | `7eac17a` with both animal populations, before town history | 4,073 | 2,589 | 5,669 | 9,677 | 4294967295 | 1,192 | 17.69 | 0 |
 | `b3d0d6b` all six layers | 3,756 | 2,960 | 9,364 | 10,968 | 1 | 1,212 | 19.84 | 0 |
 | `b3d0d6b` public | 4,197 | 731 | 3,174 | 4,197 | 0 | 422 | 4.29 | 0 |
+| `9f871a2` layered with town quarries | 6,204 | 1,866 | 6,204 | 8,780 | 1 | 1,331 | 19.80 | 0 |
+| `9f871a2` public | 2,428 | 539 | 1,852 | 2,428 | 0 | 422 | 4.29 | 2 |
 
 * Before `d9d7581`, translating a point by 704 m in single precision
   sometimes rounded it into the next chunk. The public baseline put island
@@ -159,9 +166,18 @@ allocation and retry counts alongside wall time.
   failed twice. The separate grid check also failed on `0732d20`. After the
   correction, all 131,966 probes passed. On `3ef0c9c` all 554,868 roots
   passed, including 34,182 with a source in another chunk.
+* On the slowest original public pair, island 8 entered the freight
+  phase 51 times in 99 fits. Those intervals took 3,001 ms. Thirty-five
+  failures reported a lost road shoulder. With `7b176e2`'s candidate
+  survey, the weathering phase alone allocated 7.80 GB across the series.
 * At `0732d20` the pair starting at 7 rebuilt the late stages 187 times.
-  Grouping shores by ancient bearing lets later attempts reuse one aged
-  surface. Each new settlement still needs its own changes to that surface.
+  A private trial checked the ungraded hull, mill and market footprints
+  before building the works. Across 54 pairs, entries into weathering fell
+  from 2,062 to 564 and total allocation from 21.04 to 12.69 GB. All 32
+  accepted physical results agreed but six rejection histories changed.
+  Later shore ranking depends on the aged land and renewed wildlife. Group
+  shores by ancient bearing to reuse those facts without moving settlement
+  ahead of them.
 * On `3ef0c9c` island 4294967296 exhausted all 96 attempts at each of three
   scales on both passes. An isolated trial splitting the remaining fits
   evenly among the remaining bearings found site 5721328 after 244 rejections.
@@ -187,6 +203,19 @@ allocation and retry counts alongside wall time.
   generator 2, all 27 public charts, 32 terrain digests and 32 selected
   sites differ between revisions. Pin the source revision for comparisons
   and retain the original bytes for returning crews.
+* On `bd31540` the fourth scale allows up to 383 rejected fits and three
+  scale summaries before acceptance. The reader still allowed 300 records.
+  In a private test, adding 301 short synthetic diagnostics to an otherwise
+  valid island caused the reader to reject its chart in either slot. Derive
+  this bound from the fit and scale limits. Keep the issued chart's scale
+  limit in step with its own creator.
+* On `9f871a2`, run `--release --seed 2147483647 --count 1`. Island
+  2147483648 lacked connected dry bays on its first three surveys. The
+  public path sealed 4,234,742 bytes, then rejected its own scale 3 chart
+  on both passes. The layered path mounted both times at scale 3 with
+  site 12396479 after 25 rejected fits. Across all 54 layered pairs,
+  1,316,698 roots passed. Verification added 452 ms at the median outside
+  the creation interval.
 
 ### Cost of rejected towns
 
@@ -204,3 +233,10 @@ Total allocation fell from 3,011 to 2,764 MB for this pair, from 593 to
 rejection and bank matched the control in both passes. Elapsed time moved
 in both directions across the three starts. This trial supports deferring
 the allocation. It does not establish a wall-time improvement.
+
+A separate `bd31540` trial read only bed and water for route shoulders,
+retaining wear for the walking cost. It preserved charts, placements and
+rejections on starts 1, 4294967295 and 7. Across both passes the road and
+route intervals fell from 12.04 to 9.04 s, but the remainder fell from
+35.03 to 25.90 s too. The share of time in those intervals went from 25.6%
+to 25.9%. The shared machine makes that speed comparison inconclusive.
