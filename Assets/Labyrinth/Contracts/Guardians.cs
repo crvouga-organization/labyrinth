@@ -15,6 +15,7 @@ namespace Labyrinth.Contracts
         public readonly float Y, Height, Radius; // supported base, fully extended envelope in m
         public readonly int BreathTicks;
         public readonly byte RationSeconds; // seconds of provisioned carrying, given or requested
+        readonly string quote, request;
         public float Mouth => Y + Height * .74f;
 
         internal GuardianHome(GuardianKind kind, int site, Point at, float y, Point forward,
@@ -23,6 +24,7 @@ namespace Labyrinth.Contracts
             Kind = kind; Site = site; Source = kind == GuardianKind.Vey ? Guardians.Vey : Guardians.Orro;
             At = at; Y = y; Forward = forward; Visitor = visitor;
             Height = height; Radius = radius; BreathTicks = breathTicks; RationSeconds = ration;
+            (quote, request) = TradeText(kind, ration);
         }
     }
 

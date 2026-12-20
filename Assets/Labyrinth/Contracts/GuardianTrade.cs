@@ -11,19 +11,22 @@ namespace Labyrinth.Contracts
                 p.Provisions * Rules.Hz - p.WorkTicks >= RationSeconds * Rules.Hz;
         }
 
-        string Ask => Kind == GuardianKind.Vey ? "Ask Vey about the weight lock" : "Ask Orro about the hunter";
+        const string AskVey = "Ask Vey about the weight lock", AskOrro = "Ask Orro about the hunter";
+        const string Trade = "  /  4  Trade";
+
+        // Both prices are fixed at the refuge. Format them once on mount,
+        // even if four visitors keep the offer in view for many snapshots.
+        static (string, string) TradeText(GuardianKind kind, byte seconds) => kind == GuardianKind.Vey
+            ? ($"Give Vey your spear for {seconds} s of provisions", AskVey + "  /  Bring a spear to trade for food")
+            : ($"Give Orro {seconds} s of provisions for foot wraps", AskOrro + $"  /  Bring {seconds} s of provisions for wraps");
 
         internal string Terms(in Sailor p)
         {
-            if (p.Selected != Outfitter.TalkSlot) return Ask + "  /  4  Trade";
+            if (p.Selected != Outfitter.TalkSlot) return Kind == GuardianKind.Vey ? AskVey + Trade : AskOrro + Trade;
+            if (CanTrade(p)) return quote;
             if (Kind == GuardianKind.Vey)
-            {
-                if (CanTrade(p)) return $"Give Vey your spear for {RationSeconds} s of provisions";
-                return Ask + (p.Provisions > 0 ? "  /  Pack full" : "  /  Bring a spear to trade for food");
-            }
-            if (CanTrade(p)) return $"Give Orro {RationSeconds} s of provisions for foot wraps";
-            return Ask + ((p.Gear & Gear.Wraps) != 0 ? "  /  Wraps on" :
-                $"  /  Bring {RationSeconds} s of provisions for wraps");
+                return p.Provisions > 0 ? AskVey + "  /  Pack full" : request;
+            return (p.Gear & Gear.Wraps) != 0 ? AskOrro + "  /  Wraps on" : request;
         }
     }
 
