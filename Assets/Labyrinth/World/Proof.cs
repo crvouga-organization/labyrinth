@@ -94,7 +94,7 @@ namespace Labyrinth.World
                 Unless(i.Sample(q).Depth == 0, "Flooded holding");
             var stems = new HashSet<ulong>();
             foreach (var tree in i.Trees)
-                Unless(stems.Add(tree.Identity) && i.Sample(tree.At).Depth == 0, "Invalid tree inventory");
+                Unless(stems.Add(tree.Identity) && Woodland.Supported(i, tree), "Invalid tree inventory");
         }
 
         internal static float Support(IIsland island, Point p)
