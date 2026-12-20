@@ -116,3 +116,25 @@ of the 24 m crossing cleared the ground by more than 1 cm over a
 continuous 17.45 m when sampled every 5 cm. This remains a construction
 limitation. A future trestle needs a surveyed footprint in the stream
 and the same contact for movement, sight and art.
+
+## Dressed channels on locally refined beds
+
+At a flow boundary, several fitted triangles can share a single
+half-metre paving seat. On the original lining, island 13 had 18.22 cm
+of air inside one such face and island 32 had 6.48 cm. The four corners
+alone missed the change in grade. Both failures reproduced before the
+change in river diagonals.
+
+Check each proposed half against the fitted triangles as for a worn
+road. Where either half loses its bearing, clip the actual bed triangles
+to the inset stone, keep the measured lift above each and close the
+outer edge into the joint. Internal subdivisions receive no side faces.
+This affects only the masonry mesh. The channel height, water, contacts,
+materials and number of draws stay fixed.
+
+With this change over `48c598b`, `./lab check world --epochs --seed 0
+--count 60 --stone-art --coast` in three consecutive groups of 20 checked
+11,412 wall or rubble solids, 1,635 roofs and 104 crossings. The peak
+remained on 58 at 209,392 triangles and 20,515,224 bytes. The original
+triangle-centre and corner checks also passed on 13 and 32 with the
+new rock profiles. These are portable geometry checks.

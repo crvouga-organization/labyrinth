@@ -19,6 +19,72 @@ namespace Labyrinth.Art
 
         internal readonly partial struct GroundGrid
         {
+            // A water cut can cross a single paving stone. Trim the actual
+            // bed triangles to the face, then close only the exposed rim.
+            // Interior edges remain continuous across changes in pitch.
+            internal void CutLining(Workshop shop, Point center, float half, float rise, int joint, int face)
+            {
+                float x0 = center.X - half, x1 = center.X + half;
+                float z0 = center.Z - half, z1 = center.Z + half;
+                int west = Cell(x, x0), east = Cell(x, x1), south = Cell(z, z0), north = Cell(z, z1);
+                V lift = Y * rise;
+                // A triangle clipped by four half-planes has at most seven corners.
+                System.Span<V> p = stackalloc V[7], q = stackalloc V[7];
+                for (int row = south; row <= north; ++row)
+                for (int col = west; col <= east; ++col)
+                {
+                    int cell = row * x.Length + col;
+                    for (int k = cells[cell]; k < cells[cell + 1]; k += 3)
+                    {
+                        for (int i = 0; i < 3; ++i)
+                        {
+                            ref readonly var v = ref ground.Vertices[ground.Indices[k + i]];
+                            p[i] = new V(v.X, v.Y, v.Z);
+                        }
+                        int n = Clip(p, q, 3, X, x0);
+                        n = Clip(q, p, n, -X, -x1);
+                        n = Clip(p, q, n, Z, z0);
+                        n = Clip(q, p, n, -Z, -z1);
+                        if (n < 3) continue;
+                        for (int i = 1; i < n - 1; ++i)
+                            shop.Tri(p[0] + lift, p[i] + lift, p[i + 1] + lift, Y, face);
+                        for (int i = 0; i < n; ++i)
+                        {
+                            V a = p[i], b = p[(i + 1) % n];
+                            V normal;
+                            if (a.X == b.X && (a.X == x0 || a.X == x1)) normal = a.X == x0 ? -X : X;
+                            else if (a.Z == b.Z && (a.Z == z0 || a.Z == z1)) normal = a.Z == z0 ? -Z : Z;
+                            else continue;
+                            shop.Panel(a, b, b + lift, a + lift, normal, joint, Matte, face);
+                        }
+                    }
+                }
+
+                static int Clip(System.Span<V> from, System.Span<V> to, int n, V axis, float plane)
+                {
+                    if (n < 3) return 0;
+                    int count = 0;
+                    V a = from[n - 1];
+                    float d = V.Dot(a, axis) - plane;
+                    for (int i = 0; i < n; ++i)
+                    {
+                        V b = from[i];
+                        float e = V.Dot(b, axis) - plane;
+                        if (d < 0 && e > 0 || d > 0 && e < 0)
+                        {
+                            V edge = a + (b - a) * (d / (d - e));
+                            if (axis.X != 0) edge.X = plane * axis.X;
+                            else edge.Z = plane * axis.Z;
+                            to[count++] = edge;
+                        }
+                        if (e >= 0) to[count++] = b;
+                        a = b;
+                        d = e;
+                    }
+                    return count;
+                }
+            }
+
             // A paving stone can bridge a sharp dip even when all its
             // corners touch the soil. In barycentric coordinates of the
             // proposed face, clip each ground edge to that face. Clearance

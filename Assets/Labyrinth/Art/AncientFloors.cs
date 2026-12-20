@@ -172,8 +172,8 @@ namespace Labyrinth.Art
             }
         }
 
-        // Each piece shares the diagonal of the half-metre contact mesh.
-        // The thin bevel shoulders into the mortar at the exact water cut.
+        // A regular half-metre seat needs only one diagonal. Erosion around
+        // a water cut can split either triangle below the dressed face.
         void ConduitStone(Point center, int joint, int face, float rise)
         {
             const float half = Foundations.Cell * .5f;
@@ -182,6 +182,12 @@ namespace Labyrinth.Art
             V c = OnBed(center + new Point(half, half), .003f);
             V d = OnBed(center + new Point(half, -half), .003f);
             V mid = (b + d) * .5f, lift = Y * rise;
+            if (stoneGrid is GroundGrid grid &&
+                (!grid.Bears(a + lift, b + lift, d + lift) || !grid.Bears(d + lift, b + lift, c + lift)))
+            {
+                grid.CutLining(this, center, half * .93f, .003f + rise, joint, face);
+                return;
+            }
             V p = V.Lerp(a, mid, .07f) + lift, q = V.Lerp(b, mid, .07f) + lift;
             V r = V.Lerp(c, mid, .07f) + lift, s = V.Lerp(d, mid, .07f) + lift;
             Tri(p, q, s, Y, face);
