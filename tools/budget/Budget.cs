@@ -126,7 +126,7 @@ namespace Labyrinth.Budget
                     uniqueIslands = run.seen.Count, distinctTerrains = run.terrainOwners.Count,
                     overlappingIslands = run.firstSlots.Intersect(run.secondSlots).Count(),
                     repeatedIslands = run.repeats, repeatedCharts = run.repeatedCharts,
-                    acceptedReplays = run.replays
+                    acceptedReplays = run.replays, repeatedExhaustions = run.repeatedExhaustions
                 });
                 return gridFailures == 0 && failed == 0 ? 0 : 1;
             }
@@ -141,10 +141,26 @@ namespace Labyrinth.Budget
         readonly Dictionary<ulong, Dictionary<string, Bank>> seen = new Dictionary<ulong, Dictionary<string, Bank>>();
         readonly Dictionary<string, ulong> terrainOwners = new Dictionary<string, ulong>();
         readonly Dictionary<ulong, string> encoded = new Dictionary<ulong, string>();
+        readonly Dictionary<ulong, string> exhausted = new Dictionary<ulong, string>();
         readonly HashSet<ulong> firstSlots = new HashSet<ulong>(), secondSlots = new HashSet<ulong>();
-        int repeats, repeatedCharts, replays;
+        int repeats, repeatedCharts, repeatedExhaustions, replays;
 
-        record Fit(string seed, int scale, int offers, int rejectedSites);
+        record Fit(string seed, int? scale, int? offers, int rejectedSites, int rejectedInlets, int[] rejectedByScale);
+
+        static Fit Attempts(ulong seed, int? scale, int? offers, IReadOnlyList<string> rejections)
+        {
+            // Both issued site diagnostics and the later inlet/bank diagnostics
+            // start with a scale. End-of-scale summaries do not count as fits.
+            var counts = new int[Surveyor.LastScale + 1];
+            for (int i = 0; i < counts.Length; i++)
+            {
+                string prefix = $"Scale {i}, ";
+                counts[i] = rejections.Count(r => r.StartsWith(prefix, StringComparison.Ordinal));
+            }
+            int inlets = rejections.Count(r => r.Contains(", inlet ", StringComparison.Ordinal));
+            return new Fit(Id(seed), scale, offers, counts.Sum(), inlets, counts);
+        }
+
         record Sample(string seed, Cost pair, Cost[] phases, bool over, bool failed,
                       long? atlasBytes, int? chartBytes, List<Fit> fits, List<(string seed, Cost cost)> replay)
         {
@@ -203,7 +219,36 @@ namespace Labyrinth.Budget
             trace.Mark("end");
 
             var audit = Stamp.Now();
-            foreach (var fault in faults) errors.Add($"Start {fault.seed}: {fault.cause}");
+            var fits = new List<Fit>();
+            var failedFits = new List<object>();
+            foreach (var fault in faults)
+            {
+                // The public Create call can fail in either slot before it
+                // returns any island. Keep all reported fits, even then.
+                string message = fault.cause.Message;
+                bool found = false;
+                foreach (ulong seed in new[] { start, next })
+                {
+                    string prefix = $"Island {seed} could not be occupied. ";
+                    if (!message.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                    string[] rejections = message.Substring(prefix.Length).Split(Environment.NewLine);
+                    var fit = Attempts(seed, null, null, rejections);
+                    fits.Add(fit);
+                    failedFits.Add(new { fit.seed, slot = seed == start ? 1 : 2, fit.rejectedSites,
+                                         fit.rejectedInlets, fit.rejectedByScale, rejections });
+                    errors.Add(prefix + $"{fit.rejectedSites} rejected fits");
+                    if (seen.ContainsKey(seed)) errors.Add($"Previously accepted island {seed} failed");
+                    if (exhausted.TryGetValue(seed, out string earlier))
+                    {
+                        if (earlier != message) errors.Add($"Island {seed} changed its rejection history");
+                        else repeatedExhaustions++;
+                    }
+                    else exhausted.Add(seed, message);
+                    found = true;
+                    break;
+                }
+                if (!found) errors.Add($"Start {fault.seed}: {fault.cause}");
+            }
             if (faults.Count == 0 && (first == null || second == null || (release || archive) && mounted == null))
                 errors.Add("Incomplete pair");
             var pair = trace.Total;
@@ -234,14 +279,13 @@ namespace Labyrinth.Budget
             }
 
             long atlasBytes = 0;
-            var fits = new List<Fit>();
             var stages = new List<(string seed, Cost cost)>();
             object Inspect(ulong expected, int slot, SurveyedIsland island, IIsland read)
             {
                 if (island == null) return null;
-                var fit = new Fit(Id(expected), island.Land.Scale, island.Offers,
-                    island.Rejections.Count(r => r.StartsWith("Scale ", StringComparison.Ordinal)));
+                var fit = Attempts(expected, island.Land.Scale, island.Offers, island.Rejections);
                 fits.Add(fit);
+                if (exhausted.ContainsKey(expected)) errors.Add($"Previously rejected island {expected} succeeded");
                 Dictionary<string, Bank> banks = null;
                 object roots = null;
                 List<Cost> replay = null;
@@ -276,14 +320,14 @@ namespace Labyrinth.Budget
                         seen.Add(expected, banks);
                     }
                     (slot == 1 ? firstSlots : secondSlots).Add(expected);
-                    roots = Evidence.Roots(island);
+                    roots = Evidence.Roots(island, errors);
                 }
                 catch (Exception e) { errors.Add($"Island {expected}, slot {slot}: {e}"); }
                 return new
                 {
                     fit.seed, slot, fit.scale, scaleFactor = island.Scale,
                     fit.offers, site = island.Site.Id, rejections = island.Rejections,
-                    fit.rejectedSites, attempts = fit.rejectedSites + 1,
+                    fit.rejectedSites, fit.rejectedInlets, fit.rejectedByScale, attempts = fit.rejectedSites + 1,
                     atlas = island.Atlas != null, atlasBytes = rawBytes, banks, roots, replay
                 };
             }
@@ -298,7 +342,7 @@ namespace Labyrinth.Budget
                 type = "pair", seed = Id(start), successor = Id(next), pass, cold = samples.Count == 1,
                 pair.ms, pair.allocatedBytes, overBudget = trace.OverBudget,
                 createMs = sample.CreateMs,
-                chartBytes = bytes?.Length, chartHash, atlasBytes = raw, phases, first = a, second = b, errors,
+                chartBytes = bytes?.Length, chartHash, atlasBytes = raw, phases, first = a, second = b, failedFits, errors,
                 auditMs = audit.Until(Stamp.Now(), "audit").ms
             });
         }
@@ -318,6 +362,7 @@ namespace Labyrinth.Budget
                 };
             }
             var fits = rows.SelectMany(r => r.fits).ToList();
+            var completed = fits.Where(f => f.scale.HasValue).ToList();
             var replay = rows.SelectMany(r => r.replay).GroupBy(r => r.cost.phase)
                 .Select(group => new
                 {
@@ -342,9 +387,10 @@ namespace Labyrinth.Budget
                 allocatedBytes = Stats(rows.Select(r => (r.seed, (double)r.pair.allocatedBytes))),
                 atlasBytes = Stats(rows.Where(r => r.atlasBytes.HasValue).Select(r => (r.seed, (double)r.atlasBytes))),
                 chartBytes = Stats(rows.Where(r => r.chartBytes.HasValue).Select(r => (r.seed, (double)r.chartBytes))),
-                completedLandfalls = fits.Count, rejectedSites = fits.Sum(f => f.rejectedSites),
+                completedLandfalls = completed.Count, exhaustedLandfalls = fits.Count - completed.Count,
+                rejectedSites = fits.Sum(f => f.rejectedSites), rejectedInlets = fits.Sum(f => f.rejectedInlets),
                 worstFit = fits.OrderByDescending(f => f.rejectedSites).FirstOrDefault(),
-                scales = fits.GroupBy(f => f.scale).ToDictionary(g => g.Key, g => g.Count()), phases, replay
+                scales = completed.GroupBy(f => f.scale.Value).ToDictionary(g => g.Key, g => g.Count()), phases, replay
             });
         }
     }

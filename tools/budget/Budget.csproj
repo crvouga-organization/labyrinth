@@ -10,6 +10,8 @@
     <RestoreConfigFile>$(MSBuildThisFileDirectory)../checks/NuGet.Config</RestoreConfigFile>
     <NuGetAudit>false</NuGetAudit>
     <Game>../../Assets/Labyrinth</Game>
+    <!-- Keep the same measuring tool usable on the original ungrouped workshop. -->
+    <DefineConstants Condition="Exists('$(Game)/World/Approach.cs')">$(DefineConstants);GROUPED_INLETS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Budget.cs;Evidence.cs" />

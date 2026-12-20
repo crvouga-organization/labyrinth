@@ -25,37 +25,57 @@ namespace Labyrinth.Budget
         internal static int Check()
         {
             var examples = new List<object>();
+            var owners = new List<object>();
             int probes = 0, failures = 0;
-            void Probe(Point p, int x, int z)
+            void Probe(Point p, int x, int z, bool coordinate = true, bool show = false)
             {
                 probes++;
                 int expected = (uint)x < Chunks && (uint)z < Chunks ? z * Chunks + x : -1;
                 int actual = Owner(p);
-                if (actual == expected && (expected < 0 || Owns(p, actual))) return;
-                if (++failures <= 8) examples.Add(new { x = p.X, z = p.Z, expected, actual });
+                if (show) owners.Add(new { x = p.X, z = p.Z, expected, actual });
+                if (coordinate && actual == expected && (expected < 0 || Owns(p, actual))) return;
+                if (++failures <= 8) examples.Add(new { x = p.X, z = p.Z, expected, actual, coordinate });
             }
             for (int i = 0; i < Count; i++)
             {
                 Point p = At(i);
-                if (Index(p) != i || !p.Equals(Terrain.At(i)))
-                    throw new InvalidDataException($"Inconsistent survey node {i}");
-                Probe(p, i % Side * Step / Chunk, i / Side * Step / Chunk);
+                int x = i % Side * Step, z = i / Side * Step;
+                Probe(p, x / Chunk, z / Chunk, Index(p) == i && p.Equals(Terrain.At(i)) &&
+                    p.Equals(new Point(x - Span, z - Span)));
             }
             for (int i = 0; i < Chunks * Chunks; i++)
-                Probe(Corner(i), i % Chunks, i / Chunks);
+            {
+                int x = i % Chunks, z = i / Chunks;
+                Probe(Corner(i), x, z, Corner(i).Equals(new Point(x * Chunk - Span, z * Chunk - Span)));
+            }
             // Include the first and last samples, shared corners and the nearest
             // representable float on each side, even immediately west of zero.
             static float[] Around(int edge) =>
                 new[] { MathF.BitDecrement(edge), (float)edge, MathF.BitIncrement(edge) };
+            // Nearest survey node changes half a step before the node itself.
+            // The geographic owner is unchanged on either side of this tie.
+            for (int i = 0; i < Side - 1; i++)
+            {
+                float[] positions = Around(i * Step - Span + Step / 2);
+                for (int j = 0; j < positions.Length; j++)
+                {
+                    int cell = i + (j == 0 ? 0 : 1), chunk = i * Step / Chunk;
+                    var east = new Point(positions[j], 0);
+                    var north = new Point(0, positions[j]);
+                    Probe(east, chunk, Span / Chunk, Index(east) == SurveyGrid.Half * Side + cell);
+                    Probe(north, Span / Chunk, chunk, Index(north) == cell * Side + SurveyGrid.Half);
+                }
+            }
             for (int z = 0; z <= Chunks; z++)
             for (int x = 0; x <= Chunks; x++)
             {
                 float[] xs = Around(x * Chunk - Span), zs = Around(z * Chunk - Span);
                 for (int dz = 0; dz < 3; dz++)
                 for (int dx = 0; dx < 3; dx++)
-                    Probe(new Point(xs[dx], zs[dz]), dx == 0 ? x - 1 : x, dz == 0 ? z - 1 : z);
+                    Probe(new Point(xs[dx], zs[dz]), dx == 0 ? x - 1 : x, dz == 0 ? z - 1 : z,
+                          show: dz == 1 && dx < 2 && zs[dz] == 0 && (xs[1] == 0 || xs[1] == Chunk || xs[1] == Span));
             }
-            Program.Report(new { type = "grid", probes, failures, examples });
+            Program.Report(new { type = "grid", probes, failures, owners, examples });
             return failures;
         }
     }
@@ -152,27 +172,38 @@ namespace Labyrinth.Budget
                 banks["town"] = Layer(atlas.Town);
             }
 
-            var tiles = island.Ground.Tiles;
+            banks["occupation"] = Occupied(island.Ground);
+            banks["district"] = District(island);
+            banks["households"] = Households((ISettlement)island);
+            writer.Write(island.Rejections.Count);
+            foreach (string rejection in island.Rejections) writer.Write(rejection);
+            banks["rejections"] = Finish();
+            return banks;
+        }
+
+        Bank Occupied(Occupation ground)
+        {
+            var tiles = ground.Tiles;
             writer.Write(tiles.Count);
             foreach (int key in tiles.Keys.OrderBy(k => k)) { writer.Write(key); List(tiles[key]); }
-            banks["occupation"] = Finish();
+            return Finish();
+        }
 
+        Bank District(SurveyedIsland island)
+        {
             Value(island.Frame); Value(island.Site); Value(island.Offers);
             List(island.Bays); List(island.Bands);
             Value(island.Port); Value(island.Farm); Value(island.Works);
             List(island.Plots); List(island.Walls); List(island.FinishedWalls);
             List(island.Road); List(island.Trees); List(island.History);
-            banks["district"] = Finish();
+            return Finish();
+        }
 
-            writer.Write(island.Rejections.Count);
-            foreach (string rejection in island.Rejections) writer.Write(rejection);
-            banks["rejections"] = Finish();
-
-            var settlement = (ISettlement)island;
+        Bank Households(ISettlement settlement)
+        {
             Value(settlement.Drive); List(settlement.Homes); Value(settlement.Attendant);
             List(settlement.ToCounter); Value(settlement.FarmTrailhead); List(settlement.Grazing);
-            banks["households"] = Finish();
-            return banks;
+            return Finish();
         }
 
         internal static void Compare(Dictionary<string, Bank> before, Dictionary<string, Bank> after, string operation)
@@ -182,20 +213,29 @@ namespace Labyrinth.Budget
                     throw new InvalidDataException($"{name} changed during {operation}");
         }
 
-        internal static object Roots(SurveyedIsland island)
+        internal static object Roots(SurveyedIsland island, List<string> errors)
         {
-            int checkedRoots = 0, differentSourceChunk = 0;
-            float closest = float.PositiveInfinity;
-            object example = null;
+            int checkedRoots = 0, differentSourceChunk = 0, failures = 0;
+            double closest = double.PositiveInfinity;
+            object example = null, crossChunk = null;
             void Root(string kind, int index, Point p, int source)
             {
+                checkedRoots++;
                 int owner = Owner(p);
                 if (!Spatial.Owns(p, owner))
-                    throw new InvalidDataException($"{kind}[{index}] ({p.X:R},{p.Z:R}) outside owner {owner}");
-                checkedRoots++;
-                if ((uint)source < Count && Owner(At(source)) != owner) differentSourceChunk++;
-                Point offset = p - Corner(owner);
-                float distance = Math.Min(Math.Min(offset.X, Chunk - offset.X), Math.Min(offset.Z, Chunk - offset.Z));
+                {
+                    if (++failures <= 4)
+                        errors.Add($"Island {island.Seed}: {kind}[{index}] ({p.X:R},{p.Z:R}) outside owner {owner}");
+                    return;
+                }
+                if ((uint)source < Count && Owner(At(source)) != owner)
+                {
+                    differentSourceChunk++;
+                    crossChunk ??= new { kind, index, x = p.X, z = p.Z, owner, source, sourceOwner = Owner(At(source)) };
+                }
+                var sw = Corner(owner);
+                double distance = Math.Min(Math.Min((double)p.X - sw.X, sw.X + Chunk - (double)p.X),
+                                           Math.Min((double)p.Z - sw.Z, sw.Z + Chunk - (double)p.Z));
                 if (distance >= closest) return;
                 closest = distance;
                 example = new { kind, index, x = p.X, z = p.Z, owner, source, seamMetres = distance };
@@ -225,7 +265,7 @@ namespace Labyrinth.Budget
                 Sites("regrowth", a.Regrowth.Sites); Sites("wildlife", a.Wildlife.Map.Sites);
                 Homes("renewedColonies", a.Wildlife.Homes); Sites("town", a.Town.Sites);
             }
-            return new { checkedRoots, differentSourceChunk, example };
+            return new { checkedRoots, failures, differentSourceChunk, example, crossChunk };
         }
 
         // Repeat only the accepted fit, without the rejected predecessors.
@@ -244,31 +284,59 @@ namespace Labyrinth.Budget
             void Check(string name, Bank original)
             {
                 if (original != final[name])
-                    throw new InvalidDataException($"{name} differs from its handoff at the accepted fit");
+                    throw new InvalidDataException($"Bank {name} differs from its handoff at the accepted fit");
             }
 
             ulong seed = island.Seed;
             var terrain = Stage("watershed", () => Watershed.Build(seed, island.Land.Scale, 1, _ => { }, default));
+            Check("terrain", Bare(terrain));
             var land = Stage("geology", () => Geology.Measure(terrain, default));
-            Check("terrain", Bare(terrain)); Check("land", Layer(land));
+            Check("land", Layer(land));
             var plants = Stage("plants", () => Succession.Grow(seed, land, null, null, default));
             Check("plants", Layer(plants));
             var animals = Stage("animals", () => FoodWeb.Settle(seed, land, plants, null, default));
             Check("animals", Population(animals));
             var reserve = Stage("reservation", () => Reservation.Find(terrain, default));
             var offers = Stage("coast", () => Coast.Rank(terrain, reserve, default));
+#if GROUPED_INLETS
+            var routes = Stage("access", () => Approach.Find(offers, land, plants, animals));
+            var route = routes.Single(r => r.Inlet.Frame.North.Equals(island.Frame.North));
+            var site = route.Inlet;
+#else
             var site = offers.Single(o => o.Id == island.Site.Id);
-            var plan = new Plan(terrain, reserve, site, offers.Count, new List<string>());
-            var ancients = Stage("ancients", () => BeforeTime.Raise(plan, land, plants, animals, default));
+#endif
+            var early = new Plan(terrain, reserve, site, offers.Count, new List<string>());
+            var ancients = Stage("ancients", () => BeforeTime.Raise(early, land, plants, animals, default));
             Check("ancients", Layer(ancients));
-            var ruins = Stage("ruins", () => AfterTime.Age(plan, land, plants, animals, ancients, default));
+            var ruins = Stage("ruins", () => AfterTime.Age(early, land, plants, animals, ancients, default));
             Check("ruins", Layer(ruins));
             var regrowth = Stage("regrowth", () => Succession.Grow(seed, land, plants, ruins, default));
             Check("regrowth", Layer(regrowth));
             var wildlife = Stage("wildlife", () => FoodWeb.Settle(seed, land, regrowth, ruins, default));
             Check("wildlife", Population(wildlife));
+#if GROUPED_INLETS
+            Bank Works()
+            {
+                Value(early.Works); List(early.Walls);
+                return Occupied(early.Ground);
+            }
+            var original = Works();
+            var shores = Stage("shores", () => route.ForSettlement(land, regrowth, wildlife, ruins));
+            var shore = shores.Single(o => o.Id == island.Site.Id);
+            var plan = Stage("settle", () => early.Settle(shore));
+#else
+            var plan = early;
+#endif
             var town = Stage("town", () => Landfall.Occupy(plan, land, regrowth, wildlife, ancients, ruins, default));
             Check("town", Layer(town));
+#if GROUPED_INLETS
+            if (original != Works()) throw new InvalidDataException("Settlement overwrote the earlier works");
+#endif
+            plan.Atlas = new IslandAtlas(land, plants, animals, ancients, ruins, regrowth, wildlife, town);
+            var replay = new SettledIsland(plan);
+            Check("occupation", Occupied(replay.Ground));
+            Check("district", District(replay));
+            Check("households", Households(replay));
             return costs;
         }
     }
