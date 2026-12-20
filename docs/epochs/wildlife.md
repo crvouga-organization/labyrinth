@@ -46,6 +46,47 @@ the wall to complete the scene.
   needs support along the bending body. A [snail](https://pmc.ncbi.nlm.nih.gov/articles/PMC6514465/)
   moves by waves in its foot. These are kinematic approximations.
 
+## Fitting the occupied island
+
+[WildlifeRoutes](../../Assets/Labyrinth/Contracts/WildlifeRoutes.cs)
+reads the renewed colony and its ordered trail records. It clips the
+surveyed line against slopes, water, cave rock, standing masonry, walls,
+lots and stall roofs. Tree residents need the surviving fork reported by
+[PlantSupport](../../Assets/Labyrinth/Contracts/PlantSupport.cs). A
+pollinator can use a standing, exposed flower at its measured bloom
+height. A trip with no usable destination ends in a search. A returning
+group can pass beside the trail only when both sweeps fit. The two
+polylines share both endpoints but carry separate lengths and grades.
+
+[WildRange](../../Assets/Labyrinth/Contracts/WildRange.cs) integrates
+departure, travel, stopping, turning and the return from room time.
+The worker leaving a crowded shelter needs time for the incoming worker
+to clear a body length. Account for braking, the rest at open roosts
+and visits to shared food and water. The last departure must leave
+time to get home. A resource beyond a whole waking interval can receive
+one partial search. Slots represent visitors outside the shelter. Hidden
+occupants take later turns. These kinematic schedules approximate
+traffic. They cannot resolve every brief crossing between individuals
+or queues from unrelated colonies. They do not grant a kill or consume
+prey on behalf of the authority.
+
+[WildRefuges](../../Assets/Labyrinth/Art/WildRefuges.cs) fits entrances,
+nest cups, combs and bedding on the supporting limb or terrain facet.
+A pressure sample can leave an intermittent track on firm, exposed
+ground. These impressions share the opaque undergrowth batches. A
+roost can be the branch itself. [WildBatch](../../Assets/Labyrinth/Art/WildBatch.cs)
+uses the swept range to gather possible visitors before testing the
+camera cone. A single mesh reserves a silhouette per visitor before
+spending any remaining detail budget. At over 120 adult lengths, a
+walking insect can use a jointed 18-vertex outline. The survey picker
+replays all available outlines and requires an exact posed vertex.
+
+The [grain visitors](../../Assets/Labyrinth/Life/MartinGrounds.cs)
+derive a separate capacity from fields, shelter, mill work and actual
+supply. Those birds consume grain and respond to people through the
+existing life simulation. The available prefix preserves the archived
+checkpoint layout.
+
 ## Trace and test
 
 [FieldGuide](../../Assets/Labyrinth/Contracts/FieldGuide.cs) names the form,

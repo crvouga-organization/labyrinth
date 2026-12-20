@@ -72,6 +72,7 @@ namespace Labyrinth.Contracts
                 }
             }
             readonly List<TrailPoint> steps = new List<TrailPoint>();
+            readonly List<TrailPoint> returning = new List<TrailPoint>();
             readonly List<Point> corners = new List<Point>();
 
             public Fitting(IIsland island, IslandAtlas atlas, IReadOnlyList<Colony> colonies)
@@ -249,7 +250,61 @@ namespace Labyrinth.Contracts
                     var end = Walk(s, drinking, bloom, head);
                     if (drinking && !wet && end == TrailEnd.Resource) end = TrailEnd.Dry;
                     if (nectar && !bloom && end == TrailEnd.Resource) end = TrailEnd.Missing;
-                    return new WildTrail(steps, end);
+                    var inbound = c.Population > 1 ? Passing(s, end) : null;
+                    return new WildTrail(steps, end, inbound);
+                }
+            }
+
+            // A second worn line beside the trail lets groups pass on
+            // repeated trips. Sample its own footing and sweep the same
+            // envelope all the way back to the original line before
+            // accepting a step. The entrances themselves stay fixed.
+            WildTrail Passing(AnimalSpecies s, TrailEnd end)
+            {
+                int last = steps.Count - 1;
+                if (last < 2) return null;
+                float length = s.Length, span = steps[last].Along;
+                bool fly = WildRange.Flies(s.Form);
+                float pad = (fly ? 1.42f : .52f) * length;
+                bool changed = false;
+                var from = steps[0];
+                returning.Clear();
+                returning.Add(from);
+                for (int j = 1; j <= last; ++j)
+                {
+                    var point = steps[j];
+                    if (j < last)
+                    {
+                        var next = steps[j + 1];
+                        Point tangent = (next.At - steps[j - 1].At).Unit;
+                        float room = Min(Min(point.Along, span - point.Along) * .53f, length);
+                        Point at = point.At + tangent.Right * (.54f * room);
+                        float bed = Level(at, out float water);
+                        var side = fly ? new TrailPoint(at, Max(point.Y + 1.41f * room, Max(bed, water)), WildSupport.Air)
+                                       : Footing(s, at, bed, water);
+                        if (side.Support == point.Support &&
+                            (fly || (s.Form == Creature.Fish ? water - bed >= .29f * length :
+                             side.Support == WildSupport.Water || s.Form == Creature.Crab ||
+                             water - bed <= Max(.02f, length * .19f))) &&
+                            Free(from, side) && Free(side, next))
+                        {
+                            point = side;
+                            changed = true;
+                        }
+                    }
+                    float ds = point.At.Distance(from.At), dy = point.Y - from.Y;
+                    from = new TrailPoint(point.At, point.Y, point.Support, from.Along + Sqrt(ds * ds + dy * dy));
+                    returning.Add(from);
+                }
+                return changed ? new WildTrail(returning, end) : null;
+
+                bool Free(TrailPoint a, TrailPoint b)
+                {
+                    float distance = a.At.Distance(b.At);
+                    if (distance < .0001f) return false;
+                    if (!fly && Abs(a.Y - b.Y) > distance * (s.Form == Creature.Goat ? 1.24f : .81f) + .03f)
+                        return false;
+                    return !Blocked(a.At, b.At, Min(a.Y, b.Y), pad);
                 }
             }
 

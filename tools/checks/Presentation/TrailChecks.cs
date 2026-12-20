@@ -94,6 +94,33 @@ namespace Labyrinth.Checks
             throw new InvalidOperationException("No guide entry for " + form);
         }
 
+        static void CheckLastTrip()
+        {
+            var colony = new TrailIsland(GuideForm(Creature.Ant), population: 280);
+            var line = new WildlifeRoutes(colony).Ranges[0];
+            var points = new HashSet<(int, int)>();
+            int peak = 0, visits = 0, homeward = 0;
+            for (int tick = 0; tick < Rules.Day; tick += 23)
+            {
+                points.Clear();
+                for (int slot = 0; slot < line.Slots; ++slot)
+                {
+                    if (!line.ObserveSlot(tick, slot, out _, out var p)) continue;
+                    // The previous fault paired every late return down
+                    // to the same millimetre over the whole final leg.
+                    if (p.Action == WildAction.Return && p.At.Squared > .01f)
+                    {
+                        var key = ((int)Round(p.At.X * 1000), (int)Round(p.At.Z * 1000));
+                        Require(points.Add(key), "late departures collapsed onto one return");
+                        ++homeward;
+                    }
+                    if (p.Action == WildAction.Feed) ++visits;
+                }
+                peak = Math.Max(peak, points.Count);
+            }
+            Require(peak > 8 && visits > 0 && homeward > 0, "no concurrent return traffic");
+        }
+
         static void CheckWildRoutes()
         {
             var deer = GuideForm(Creature.Deer);
@@ -111,6 +138,22 @@ namespace Labyrinth.Checks
                     obstructed.Food[0].At.Equals(route.Food[0].At) &&
                     Tip(obstructed.Water).At.Equals(Tip(route.Water).At) &&
                     obstructed.Water.Length == route.Water.Length, "an obstructed trail crossed masonry or lost its water");
+            var back = route.Food.Inbound;
+            Require(back.Length > route.Food.Length && back[0].At.Equals(route.Food[0].At) &&
+                    Tip(back).At.Equals(Tip(route.Food).At) &&
+                    back[back.Count / 2].At.Distance(route.Food[route.Food.Count / 2].At) > .4f * deer.Length,
+                    "returning herd lost the resource or passed through an approaching animal");
+            var single = new WildlifeRoutes(new TrailIsland(deer, population: 1)).Ranges[0];
+            Require(single.Food == single.Food.Inbound && single.Food.Length == route.Food.Length &&
+                    single.Water.Length == route.Water.Length, "group size changed the feeding site");
+            for (int j = 0; j < obstructed.Food.Inbound.Count; ++j)
+            {
+                var p = obstructed.Food.Inbound[j];
+                Require(p.At.X < 4 - .5f * deer.Length && Abs(p.Y - island.Sample(p.At).Y) < .0001f,
+                        "returning herd slipped through an obstructed corner or rose off the trail");
+            }
+            CheckLastTrip();
+
             var shrine = new WildlifeRoutes(new TrailIsland(deer, shrine: true)).Ranges[0];
             var tent = new WildlifeRoutes(new TrailIsland(deer, tent: true)).Ranges[0];
             Require(shrine.Food.End == TrailEnd.Obstacle && tent.Food.End == TrailEnd.Obstacle &&

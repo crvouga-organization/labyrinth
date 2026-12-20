@@ -60,18 +60,25 @@ namespace Labyrinth.Art
                 int side = 1;
                 for (int j = 1; j < trail.Count; ++j)
                 {
-                    var a = trail[j - 1];
-                    var b = trail[j];
-                    if (b.Along < next || b.Support != WildSupport.Ground || a.Support != b.Support) continue;
+                    if (trail[j].Along < next) continue;
+                    // Sample alternate passages on the actual outbound
+                    // and returning banks. Both have the same root and
+                    // corner count, but can differ in height and length.
+                    bool inward = side < 0;
+                    var way = inward ? trail.Inbound : trail;
+                    var a = way[j - 1];
+                    var b = way[j];
+                    if (b.Support != WildSupport.Ground || a.Support != b.Support) continue;
                     Point axis = (b.At - a.At).Unit;
                     Point p = b.At + axis.Right * (side * .094f * length);
+                    if (inward) axis = -axis;
                     Point geo = frame.ToGeographic(p);
                     int cell = SurveyGrid.Index(geo), tile = SurveyGrid.Owner(geo);
                     if (cell < 0 || tile < 0 || axis.Squared < .99f) continue;
                     byte use = map.Map[cell].Trail;
                     if (use < 2) continue;
                     (refuges[tile] ??= new RefugeTile()).Pressed.Add(new Print(p, axis, length, hoof, use));
-                    next = b.Along + Max(.37f * length, 3.6f / Sqrt(use));
+                    next = trail[j].Along + Max(.37f * length, 3.6f / Sqrt(use));
                     side = -side;
                 }
             }

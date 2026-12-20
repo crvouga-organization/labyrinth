@@ -47,10 +47,16 @@ namespace Labyrinth.Contracts
         public float Length => way[Count - 1].Along;
         public TrailEnd End { get; }
 
-        internal WildTrail(List<TrailPoint> points, TrailEnd end)
+        // Both polylines run from the shelter to the same resource.
+        // Traverse the second backwards for the return. They coincide
+        // where the bank or passage has no room to pass.
+        public WildTrail Inbound { get; }
+
+        internal WildTrail(List<TrailPoint> points, TrailEnd end, WildTrail inbound = null)
         {
             way = points.ToArray();
             End = end;
+            Inbound = inbound ?? this;
         }
 
         // Find a segment by accumulated 3D distance, retaining the true
@@ -92,10 +98,11 @@ namespace Labyrinth.Contracts
         public readonly Point Facing, Minimum, Maximum;
         public readonly float Pace;
         public readonly bool Flying;
+        readonly bool open;
         // One slot occupies each interval between departures. On the
         // next round a new member takes the same route from the refuge.
         public readonly int Slots;
-        readonly float wake, span, meal, forage, drink, first, cycle, spacing;
+        readonly float wake, span, meal, forage, drink, fromFood, fromWater, first, cycle, spacing;
         const float Day = (float)Rules.Day / Rules.Hz;
 
         internal WildRange(int index, Colony colony, SiteRecord site, AnimalSpecies species, Point facing,
@@ -117,6 +124,8 @@ namespace Labyrinth.Contracts
                 }
             }
             Include(food); Include(water);
+            if (food.Inbound != food) Include(food.Inbound);
+            if (water.Inbound != water) Include(water.Inbound);
             Minimum = low; Maximum = high;
             float length = species.Length;
             // Estimated commuting pace, not a sprint. Foot travel and
@@ -137,15 +146,40 @@ namespace Labyrinth.Contracts
             float rest = 2.4f + .33f * meal;
             forage = Duration(Food);
             drink = Duration(Water);
-            first = forage > 0 || Food.End == TrailEnd.Resource ? 2 * forage + meal + rest : 0;
-            cycle = first + (drink > 0 || Water.End == TrailEnd.Resource ? 2 * drink + 2.2f + rest : 0);
+            fromFood = Duration(Food.Inbound);
+            fromWater = Duration(Water.Inbound);
+            first = forage > 0 || Food.End == TrailEnd.Resource ? forage + fromFood + meal + rest : 0;
+            cycle = first + (drink > 0 || Water.End == TrailEnd.Resource ? drink + fromWater + 2.2f + rest : 0);
             // Leave enough time for the previous visitor to feed and
             // clear the site by a body length. Even a populous insect
             // colony never puts its entire population onto one blossom.
             float interval = Min(cycle, span);
-            int visitors = forage == 0 && drink == 0 ? 1 : (int)Floor(interval / (meal + length / Pace));
-            Slots = Math.Min(colony.Population, Math.Max(1, visitors));
-            spacing = interval / Slots;
+            // Include acceleration and braking at the tip. Both visits
+            // can also end at one bank. Keep the two queues out of each
+            // other's way there and at the shelter entrance.
+            float clearance = .42f + length / Pace;
+            open = colony.Home == Refuge.Roost || colony.Home == Refuge.Pool || colony.Home == Refuge.ReedBed ||
+                   (colony.Home == Refuge.Nest && species.Form != Creature.Ant);
+            float entrance = open ? rest + clearance : clearance;
+            int visitors = (forage == 0 && drink == 0) || forage + fromFood + meal > span ? 1 :
+                (int)Floor(interval / Max(entrance, meal + clearance));
+            int slots = Math.Min(colony.Population, Math.Max(1, visitors));
+            if (first > 0 && cycle > first)
+            {
+                bool shared = food[food.Count - 1].At.Distance(water[water.Count - 1].At) < length;
+                while (slots > 1)
+                {
+                    float step = interval / slots;
+                    float next = first % step;
+                    float overlap = (first + drink - forage) % step;
+                    if (Min(next, step - next) >= entrance &&
+                        (!shared || overlap >= meal + clearance && step - overlap >= 2.2f + clearance))
+                        break;
+                    --slots;
+                }
+            }
+            Slots = slots;
+            spacing = interval / slots;
         }
 
         public static bool Flies(Creature f) =>
@@ -203,20 +237,21 @@ namespace Labyrinth.Contracts
             member = slot;
             body = Rest();
             if (HomeStatus != TrailEnd.Resource) return false;
-            bool outside = slot == 0 && Colony.Home != Refuge.Burrow && Colony.Home != Refuge.Hive &&
-                           Colony.Home != Refuge.Hollow && Colony.Home != Refuge.Den && Colony.Home != Refuge.Lair;
+            bool outside = slot == 0 && open;
             float local = clock / Rules.Hz - wake;
             if (local < 0) local += Day;
             if (local >= span || cycle == 0) return outside;
-            float t = local - slot * spacing;
+            float start = slot * spacing;
+            float t = local - start;
             if (t < 0) return outside;
             int rounds = (int)Floor(t / cycle);
             int occupants = 1 + (Colony.Population - 1 - slot) / Slots;
             member += (rounds % occupants) * Slots;
+            start += rounds * cycle;
             t -= rounds * cycle;
             var home = Food[0];
             bool drinking = t >= first;
-            if (drinking) t -= first;
+            if (drinking) { start += first; t -= first; }
             WildTrail trail = drinking ? Water : Food;
             float duration = drinking ? drink : forage;
             float visit = drinking ? 2.2f : meal;
@@ -228,26 +263,49 @@ namespace Labyrinth.Contracts
                 body = new WildPose(home.At, home.Y, Facing, 0, 0, 0, atHome, home.Support, contact);
                 return true;
             }
-            float available = span - local + t;
-            float time = Min(duration, (available - visit) * .5f);
-            if (time < .05f || t >= 2 * time + visit) return outside;
-            float distance = time >= duration ? trail.Length : Pace * (time - Min(.42f, time * .25f));
-            float back = 2 * time + visit - t;
-            bool returning = t >= time + visit;
+            float available = span - start;
+            // Do not shorten every late trip to fit the remaining light.
+            // That would send an entire colony back through the same
+            // point at one instant. The last visitor needs a full return
+            // window. A site too far even at waking can only be searched
+            // for, once, from the start of the active period.
+            float inbound = drinking ? fromWater : fromFood;
+            bool partial = duration + inbound + visit > span;
+            if (partial && start > 0) return outside;
+            float time = partial ? Min(duration, (span - visit) * .5f) : duration;
+            float leave = time + visit;
+            float arrive = leave + (partial ? time : inbound);
+            if (time < .05f || (!partial && available < arrive) || t >= arrive) return outside;
+            float back = arrive - t;
+            bool returning = t >= leave;
             bool stopped = t >= time && !returning;
+            float distance = partial ? Pace * (time - Min(.42f, time * .25f)) : trail.Length;
+            var path = returning && !partial ? trail.Inbound : trail;
+            float reach = partial ? distance : path.Length;
             float speed = 0, effort = 0;
-            float along = stopped ? distance : Leg(returning ? back : t, time, distance, out speed);
-            trail.At(along, out var point, out var forward, out float slope);
+            float along = stopped ? distance : Leg(returning ? back : t,
+                returning && !partial ? inbound : time, reach, out speed);
+            path.At(along, out var point, out var forward, out float slope);
             WildAction action = WildAction.Outward;
             if (stopped)
             {
-                action = time < duration || trail.End != TrailEnd.Resource ? WildAction.Search :
+                action = partial || trail.End != TrailEnd.Resource ? WildAction.Search :
                          drinking ? WildAction.Drink :
                          Colony.Prey > 0 ? WildAction.Search : WildAction.Feed;
-                effort = Rules.Ease(Min(t - time, back - time) / .54f);
-                float turn = Rules.Ease(1 - (back - time) / .54f);
-                forward = Point.Forward(forward.Yaw + PI * turn);
-                slope *= Cos(PI * turn);
+                effort = Rules.Ease(Min(t - time, leave - t) / .54f);
+                float turn = Rules.Ease(1 - (leave - t) / .54f);
+                if (turn > 0)
+                {
+                    float angle = PI, backSlope = -slope;
+                    if (!partial && trail.Inbound != trail)
+                    {
+                        trail.Inbound.At(trail.Inbound.Length, out _, out var reverse, out float rise);
+                        angle += Atan2(forward.Right.Dot(reverse), forward.Dot(reverse));
+                        backSlope = -rise;
+                    }
+                    forward = Point.Forward(forward.Yaw + angle * turn);
+                    slope += (backSlope - slope) * turn;
+                }
             }
             else if (returning)
             {
@@ -262,7 +320,7 @@ namespace Labyrinth.Contracts
                 forward = Point.Forward(Facing.Yaw + angle * settle);
             }
             body = new WildPose(point.At, point.Y, forward, slope, speed,
-                returning ? 2 * distance - along : along, action, point.Support, effort);
+                returning ? distance + reach - along : along, action, point.Support, effort);
             return true;
         }
     }
