@@ -233,15 +233,17 @@ namespace Labyrinth.Checks
             }
             // Renew both digests so these exercise the bounded reader itself.
             int at = 62;
-            for (int bank = 0; bank < 8; bank++)
+            int banks = chart.First is ILayeredIsland layered && layered.Atlas != null ? 5 : 4;
+            for (int bank = 0; bank < 2 * banks; bank++)
             {
                 int size = BitConverter.ToInt32(bytes, at + 12);
                 int first = at + 16;
                 var damaged = chart.Encode();
-                if (bank % 4 == 0) damaged[first] = 255;
-                else if (bank % 4 == 1) Array.Fill(damaged, (byte)255, first, 4);
-                else if (bank % 4 == 2) Array.Fill(damaged, (byte)255, first + 40, 4);
-                else Array.Fill(damaged, (byte)255, first + 48, 4);
+                if (bank % banks == 0) damaged[first] = 255;
+                else if (bank % banks == 1) Array.Fill(damaged, (byte)255, first, 4);
+                else if (bank % banks == 2) Array.Fill(damaged, (byte)255, first + 40, 4);
+                else if (bank % banks == banks - 1) Array.Fill(damaged, (byte)255, first + 48, 4);
+                else Array.Fill(damaged, (byte)255, first, 4); // geographic sample count
                 SHA256.HashData(damaged.AsSpan(first, size), damaged.AsSpan(first + size));
                 SHA256.HashData(damaged.AsSpan(0, damaged.Length - 32), damaged.AsSpan(damaged.Length - 32));
                 Reject(() => Surveyor.Read(damaged), $"unbounded count or scale in bank {bank}");

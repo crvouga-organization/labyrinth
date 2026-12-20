@@ -16,10 +16,10 @@ namespace Labyrinth.World
         const ulong Magic = 0x313054524843424CUL; // LBCHRT01
         const uint Bare = 0x45524142, Use = 0x31455355, Town = 0x4E574F54;
         const int HashSize = 32, NaturalBytes = Terrain.Length * 16 + 29;
-        const int MaxTiles = 1024, UseBytes = 4 + MaxTiles * (4 + Occupation.TileArea * 4);
+        const int MaxTiles = 1024, UseBytes = 4 + MaxTiles * (4 + Occupation.TileArea * 6);
         const uint Homes = 0x454D4F48;
         const int DistrictBytes = 512 * 1024, HouseholdBytes = 8192;
-        internal const int MaxBytes = 512 + 2 * (NaturalBytes + UseBytes + DistrictBytes + HouseholdBytes);
+        internal const int MaxBytes = 512 + 2 * (NaturalBytes + UseBytes + DistrictBytes + HouseholdBytes + AtlasBytes) + 128;
         static readonly Encoding Text = new UTF8Encoding(false, true);
 
         // Revision of the actual fitting rules and units. Bump together with
@@ -27,6 +27,9 @@ namespace Labyrinth.World
         static readonly byte[] Recipe = Encoding.ASCII.GetBytes(
             "Labyrinth/World/v1/g2;fold-2;flood-d8-1;soil-1;reserve-8m-1;shore-32-1;" +
             "history-8-1;holding-1;stone-12m-4;freight-1;wood-1;earth-cm-1;delta-cm-1;homes-1;millrace-1");
+
+        static readonly byte[] LayerRecipe = Encoding.ASCII.GetBytes(
+            "Labyrinth/World/v1/g2;epochs-1;survey-4m-1;delta-water-1;chunks-64m-1;ecology-1");
 
         // Issued charts keep their precise banks and applicable checks.
         static readonly byte[] StoneCourts = Convert.FromBase64String(
@@ -45,7 +48,9 @@ namespace Labyrinth.World
 
         internal static byte[] Encode(SurveyedIsland first, SurveyedIsland second)
         {
-            using var stream = new MemoryStream(2 * NaturalBytes + 1024 * 1024);
+            bool layered = first.Atlas != null;
+            Check(layered == (second.Atlas != null), "Mismatched landfall recipes");
+            using var stream = new MemoryStream(2 * NaturalBytes + (layered ? 10 : 1) * 1024 * 1024);
             using var w = new BinaryWriter(stream, Text, true);
             using var sha = SHA256.Create();
             w.Write(Magic);
@@ -53,7 +58,7 @@ namespace Labyrinth.World
             w.Write(Rules.Generator);
             w.Write(first.Seed);
             w.Write(second.Seed);
-            w.Write(sha.ComputeHash(Recipe));
+            w.Write(sha.ComputeHash(layered ? LayerRecipe : Recipe));
             foreach (var island in new[] { first, second })
             {
                 void Bank(uint kind, int budget, Action write)
@@ -71,8 +76,9 @@ namespace Labyrinth.World
                     w.Write(sha.ComputeHash(stream.GetBuffer(), (int)start, length));
                 }
                 Bank(Bare, NaturalBytes, () => WriteNatural(w, island.Land));
-                Bank(Use, UseBytes, () => WriteOccupation(w, island.Ground));
+                Bank(Use, UseBytes, () => WriteOccupation(w, island.Ground, layered));
                 Bank(Town, DistrictBytes, () => WriteDistrict(w, island));
+                if (layered) Bank(Epochs, AtlasBytes, () => WriteAtlas(w, island.Land, island.Atlas));
                 Bank(Homes, HouseholdBytes, () => WriteHouseholds(w, (ISettlement)island));
             }
             w.Write(sha.ComputeHash(stream.GetBuffer(), 0, (int)stream.Position));
@@ -105,7 +111,8 @@ namespace Labyrinth.World
                 ulong first = reader.ReadUInt64(), second = reader.ReadUInt64();
                 Check((!expectedSeed.HasValue || expectedSeed.Value == first) && second == Rules.Successor(first),
                       "Unexpected landfall order");
-                bool households = Equal(bytes, (int)stream.Position, sha.ComputeHash(Recipe)) ||
+                bool layered = Equal(bytes, (int)stream.Position, sha.ComputeHash(LayerRecipe));
+                bool households = layered || Equal(bytes, (int)stream.Position, sha.ComputeHash(Recipe)) ||
                                   Equal(bytes, (int)stream.Position, RetainingCourses) ||
                                   Equal(bytes, (int)stream.Position, MillSettlements);
                 bool checkArea = households || Equal(bytes, (int)stream.Position, UpperWorks);
@@ -129,8 +136,9 @@ namespace Labyrinth.World
                 SurveyedIsland Mount(ulong id)
                 {
                     Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id));
-                    Occupation use = Bank(Use, id, UseBytes, ReadOccupation);
+                    Occupation use = Bank(Use, id, UseBytes, r => ReadOccupation(r, layered));
                     var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use));
+                    if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes, r => ReadAtlas(r, land));
                     SurveyedIsland island = households
                         ? Bank(Homes, id, HouseholdBytes, r => ReadHouseholds(r, plan))
                         : new SurveyedIsland(plan);
@@ -187,7 +195,7 @@ namespace Labyrinth.World
             return land;
         }
 
-        static void WriteOccupation(BinaryWriter w, Occupation ground)
+        static void WriteOccupation(BinaryWriter w, Occupation ground, bool layered)
         {
             var keys = new List<int>(ground.Tiles.Keys);
             keys.Sort();
@@ -199,11 +207,13 @@ namespace Labyrinth.World
                 foreach (var change in ground.Tiles[key])
                 {
                     w.Write(change.Rise); w.Write(change.Wear); w.Write(change.Clear);
+                    if (layered) w.Write(change.WaterRise);
+                    else Check(change.WaterRise == 0, "Missing water history");
                 }
             }
         }
 
-        static Occupation ReadOccupation(BinaryReader r)
+        static Occupation ReadOccupation(BinaryReader r, bool layered)
         {
             var ground = new Occupation();
             int tiles = Count(r, 1, MaxTiles), previous = -1;
@@ -216,10 +226,15 @@ namespace Labyrinth.World
                 for (int j = 0; j < tile.Length; j++)
                 {
                     tile[j].Rise = r.ReadInt16();
-                    tile[j].WaterRise = 0;
                     Check(tile[j].Rise >= -1400 && tile[j].Rise <= 1400, "Earthwork beyond budget");
                     tile[j].Wear = r.ReadByte();
                     tile[j].Clear = r.ReadByte();
+                    if (layered)
+                    {
+                        tile[j].WaterRise = r.ReadInt16();
+                        Check(tile[j].WaterRise >= -18000 && tile[j].WaterRise <= 18000,
+                              "Water change beyond budget");
+                    }
                 }
                 ground.Tiles.Add(key, tile);
             }

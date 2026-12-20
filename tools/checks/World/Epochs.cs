@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Labyrinth.Contracts;
@@ -12,6 +13,7 @@ namespace Labyrinth.Checks
     {
         static void Epochs(string[] args)
         {
+            CheckWaterDelta();
             int first = Array.IndexOf(args, "--seed"), count = Array.IndexOf(args, "--count");
             ulong seed = first < 0 ? 0 : Rules.ParseSeed(args[first + 1]);
             int total = count < 0 ? 1 : int.Parse(args[count + 1]);
@@ -43,9 +45,47 @@ namespace Labyrinth.Checks
                 CheckAncients(island);
                 CheckRuins(island);
                 CheckTown(island);
+                if (args.Contains("--archive")) CheckLayeredChart(island, args, n == 0);
                 Console.WriteLine($"Epochs {seed} {clock.ElapsedMilliseconds}ms {island.Rejections.Count} rejections " +
                     $"{island.Walls.Count} walls, {island.Plots.Count} plots, {atlas.Wildlife.Homes.Count} homes");
             }
+        }
+
+        static void CheckLayeredChart(SurveyedIsland first, string[] args, bool damage)
+        {
+            var second = Chronology.Survey(Rules.Successor(first.Seed), null, CancellationToken.None);
+            var original = new Chart(first, second);
+            byte[] bytes = original.Encode();
+            var guest = Surveyor.Read(bytes, first.Seed);
+            var a = (SurveyedIsland)guest.First;
+            var b = (SurveyedIsland)guest.Second;
+            Require(a.Atlas != null && b.Atlas != null &&
+                    ChartCodec.Encode(a, b).SequenceEqual(bytes), "A mounted survey lost layer data");
+            if (damage) Damage(original);
+            int save = Array.IndexOf(args, "--export");
+            if (save >= 0)
+            {
+                string dir = Directory.CreateDirectory(args[save + 1]).FullName;
+                string file = Path.Combine(dir, FormattableString.Invariant($"{first.Seed}.chart"));
+                File.WriteAllBytes(file, bytes);
+            }
+            Console.WriteLine($"Both atlas banks round-tripped in {bytes.Length} bytes");
+        }
+
+        static void CheckWaterDelta()
+        {
+            // A later impoundment straddles the geographic origin. Inverse
+            // samples on either side of a 16 m tile boundary must agree.
+            var change = new Occupation();
+            var natural = new Surface(3, 2, .75f, .4f, .1f, .5f, 0, default);
+            change.Edit(-1, 0).WaterRise = 150;
+            change.Edit(0, 0).WaterRise = 200;
+            Point at = new Point(-.5f, 0);
+            var here = change.Apply(natural, at);
+            var far = change.Apply(natural, new Point(1, 0));
+            Require(here.Y == natural.Y && here.Water == 3.75f && here.Depth == .75f &&
+                    change.Apply(natural, at, true).Water == here.Water && far.Water == natural.Water,
+                    "Flood changed the bed, disagreed with support or escaped its basin");
         }
 
         static partial void CheckLand(SurveyedIsland island);

@@ -139,11 +139,13 @@ namespace Labyrinth.Contracts
     {
         public IReadOnlyList<T> Cells { get; }
         public IReadOnlyList<SiteRecord> Sites { get; }
-        public T this[int index] => Cells[index];
+        readonly T[] samples;
+        public T this[int index] => samples[index];
 
         public LayerMap(T[] cells, SiteRecord[] sites = null)
         {
             if (cells == null || cells.Length != SurveyGrid.Count) throw new ArgumentException("Invalid survey size");
+            samples = cells;
             Cells = Array.AsReadOnly(cells);
             Sites = Array.AsReadOnly(sites ?? Array.Empty<SiteRecord>());
         }
