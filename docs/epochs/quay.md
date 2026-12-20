@@ -1,4 +1,4 @@
-# The shore light and the cask
+# The shore light, stores and moorings
 
 ## Cause and bounds
 
@@ -18,6 +18,16 @@ The outer hoop limits passing clearance. The berth sits inside the edge
 of the planking, beside the gangway and clear of the nearest pile. It
 represents fixed quay stores. It carries no count of cargo, market stock
 or player rewards.
+
+The outside piles carry both stringers. Their heads project above the
+deck for the headrope and net. Two timbers continue up to carry lights
+inboard of the rail. The loaded way has to stay clear all the way from
+the launch to the bank. At the side a shoulder should meet the head,
+an eye ray should clear an ordinary pile, and it should meet either
+lantern post. A hanging lantern leaves walking room underneath. The
+[coastal timber manual](https://assets.publishing.service.gov.uk/media/602bf1788fa8f5038238ea21/_Manual_on_the_use_of_timber_in_coastal_and_river_engineering_technical_report.pdf#page=207)
+informs the timber construction. The lengths, collars and offsets
+come from the existing wharf and its fitted span.
 
 ## Ownership
 
@@ -73,3 +83,23 @@ The resident grid stops at the broad base and observes the tower through
 the shaft sections. It does not model climbing into the lantern room.
 These measurements used portable contacts. Engine and browser results
 belong to the matching player build.
+
+## Pier edge
+
+At 1.8 m/s the old seed 3 walk passed straight through both standards.
+The left timber at (−179.902, −418.641) cut into the head and chest at
+tick 30. The same 14 cm inset passed through both posts in both directions
+on 1, 3, 19, 45 and 85. The new portable check on each of those islands
+stopped the four walks on timber, passed the four matching centre walks,
+and passed below the lamps. A high ray strikes the rising timber. A lower
+sound can pass below the lantern. Seven earlier saves on 24 replayed
+through dawn without changing their load bytes.
+
+Five bays support each stringer. Each pile has a lower sleeve to the bed
+and an upper envelope up to the collar, allowing for the lashing. The two
+lamp uprights and the glass use their widest ring. The glass has its own
+underside and support. Skinny brackets, pegs, loose ropes and nets have no
+independent obstruction. One or more posts add a single light screen to
+the sound estimate. Their axes, heel depths and heights come from the same
+survey as the mesh. Removing a post from an old overlap never removes the
+suspended lamp or the deck. The next clear frame restores that post.

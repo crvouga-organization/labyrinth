@@ -69,8 +69,8 @@ namespace Labyrinth.Art
 
     internal sealed partial class Workshop
     {
-        const float PileSpan = (Harbor.PierLength-.5f)/5;
-        V FirstPile(V toe, int side) => toe+X*(side*(Harbor.PierHalfWidth+.02f))+Z*.24f;
+        const float PileSpan = QuayFitting.Span;
+        V FirstPile(V toe, int side) => toe+X*(side*QuayFitting.Rail)+Z*QuayFitting.Toe;
 
         internal void Quay()
         {
@@ -93,27 +93,27 @@ namespace Labyrinth.Art
             {
                 V start = FirstPile(toe,s);
                 const float span = PileSpan;
-                Beam(start-Y*.246f, start+Z*(5*span)-Y*.246f,.275f,Pitch);
-                for (int i = 0; i <= 5; i++)
+                Beam(start-Y*.246f, start+Z*(QuayFitting.Bays*span)-Y*.246f,.275f,Pitch);
+                for (int i = 0; i <= QuayFitting.Bays; i++)
                 {
                     V p = start+Z*(span*i);
                     V q = p+Z*span;
-                    float h = .56f+.15f*Rules.Unit(island.Seed,(ulong)(i+51+s));
+                    float h = QuayFitting.Head(island.Seed,s,i);
                     float bed = island.Sample(new Point(p.X,p.Z)).Y;
                     Pile(p,bed,h,s);
-                    if (i >= 5) continue;
+                    if (i >= QuayFitting.Bays) continue;
                     V from = p+Y*Lashing+Z*.15f, to = q+Y*Lashing-Z*.15f;
                     if (i == 1 && s == 1 || i == 3 && s == -1)
                         Net(from,to,1.065f);
                     else Headrope(from,to,.212f,.028f);
                     Beam(p-Y*.85f,q-Y*.225f,.128f,Umber);
                 }
-                V post = start+Z*(s == 1 ? 4*span : 2*span);
-                Spar(post,post+Y*3.15f,.118f,.082f,Teak);
-                V arm = post+Y*3.04f-X*(s*.55f);
-                Beam(post+Y*3.04f+X*(s*.24f),arm,.123f,Pine);
+                V post = start+Z*(QuayFitting.Mast(s)*span);
+                Spar(post,post+Y*QuayFitting.MastHeight,QuayFitting.MastRadius,.082f,Teak);
+                V arm = post+Y*QuayFitting.Yard-X*(s*QuayFitting.Inset);
+                Beam(post+Y*QuayFitting.Yard+X*(s*.24f),arm,.123f,Pine);
                 Beam(post+Y*2.55f,arm+X*(s*.147f),.078f,Oak);
-                Lantern(arm-Y*.682f,1.05f);
+                Lantern(arm-Y*QuayFitting.Drop,QuayFitting.LampSize);
                 Spar(arm-Y*.155f,arm,.019f,.018f,Iron,Metal);
             }
             Bell(toe+new V(-1.44f,0,.37f),-X);
@@ -169,11 +169,11 @@ namespace Labyrinth.Art
         // https://assets.publishing.service.gov.uk/media/602bf1788fa8f5038238ea21/_Manual_on_the_use_of_timber_in_coastal_and_river_engineering_technical_report.pdf#page=207
         internal void Pile(V p, float bed, float h, int outboard)
         {
-            float heel = Min(Harbor.Sea-.2f,bed-.34f)-p.Y;
+            float heel = QuayFitting.Heel(bed)-p.Y;
             float wash = Harbor.Sea-p.Y+.19f;
             const int sides = 8;
-            Spar(p+Y*heel,p+Y*wash,.189f,.178f,0x35312b,Wood,sides,false);
-            Spar(p+Y*wash,p+Y*.012f,.178f,.154f,0x5b4131,Wood,sides,false);
+            Spar(p+Y*heel,p+Y*wash,QuayFitting.HeelRadius,QuayFitting.PileRadius,0x35312b,Wood,sides,false);
+            Spar(p+Y*wash,p+Y*.012f,QuayFitting.PileRadius,.154f,0x5b4131,Wood,sides,false);
             Spar(p+Y*.012f,p+Y*(h-.131f),.154f,.157f,0x93613e,Wood,sides,false);
             // An iron collar binds the head. A short pin sits on the
             // landward side, clear of both the lamp and the line.
@@ -191,8 +191,8 @@ namespace Labyrinth.Art
             {
                 V row = tie+Y*(side*.025f);
                 int fibre = side > 0 ? Hemp : 0xb48a57;
-                Spar(row-Y*.025f,row,.150f,.178f,fibre,Cloth,sides,false);
-                Spar(row,row+Y*.025f,.178f,.150f,fibre,Cloth,sides,false);
+                Spar(row-Y*.025f,row,.150f,QuayFitting.PileRadius,fibre,Cloth,sides,false);
+                Spar(row,row+Y*.025f,QuayFitting.PileRadius,.150f,fibre,Cloth,sides,false);
             }
             V knot = tie+shore*.14f, crown = tie+shore*.18f;
             Spar(knot-Y*.034f-Z*.031f,knot+Y*.034f+Z*.031f,.019f,.019f,0x9d764c,Cloth,5,false);

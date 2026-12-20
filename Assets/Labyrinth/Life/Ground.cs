@@ -24,13 +24,13 @@ namespace Labyrinth.Life
             readonly int house;
             readonly JointBlock joints;
             readonly float underside;
-            readonly bool addedAtQuay;
+            readonly bool addedAtQuay, beyondFeet;
 
             public Solid(Point at, Point size, float y, Point axis = default, int plot = -1, JointBlock rock = null,
-                         float bottom = float.NegativeInfinity, bool quay = false)
+                         float bottom = float.NegativeInfinity, bool quay = false, bool sightOnly = false)
             {
                 centre = at; half = size; top = y; forward = axis; house = plot; joints = rock;
-                underside = bottom; addedAtQuay = quay;
+                underside = bottom; addedAtQuay = quay; beyondFeet = sightOnly;
             }
 
             const int Room = -2;
@@ -39,6 +39,14 @@ namespace Labyrinth.Life
 
             public bool Hit(Point a, Point b, float pad, float level, int owner, float to = float.NaN, bool walking = false)
             {
+                if (addedAtQuay)
+                {
+                    if (!float.IsNegativeInfinity(level))
+                        return QuayFitting.Crosses(centre, half.X, underside, top, a, level, b,
+                                                   float.IsNaN(to) ? level : to, pad, 0);
+                    // Untagged tests measure the walking lane on the deck.
+                    if (beyondFeet) return false;
+                }
                 if (walking && addedAtQuay)
                 {
                     // Old charts allowed deliveries on the timber now occupied
@@ -58,7 +66,7 @@ namespace Labyrinth.Life
                         return new MillPart(new Block(centre, half, top), underside).Crosses(a, level, b, to, pad, 0);
                     if (level < underside) return false;
                 }
-                else if (underside > float.NegativeInfinity)
+                else if (!addedAtQuay && underside > float.NegativeInfinity)
                 {
                     var drive = new MillPart(new Block(centre, half, top), underside);
                     if (!float.IsNaN(to)) return drive.Crosses(a, level, b, to, pad, 0);
@@ -132,16 +140,18 @@ namespace Labyrinth.Life
             {
                 // Foot sweeps use the broadest ground section. A high
                 // line of sight can clear the foot and meet the shaft.
-                int count = part.Count > 1 ? part.FootSections + 2 : 1;
+                int count = Math.Min(part.Count, part.FootSections + 2);
                 for (int i = 0; i < count; ++i)
                 {
                     var section = part.Section(i);
                     var half = new Point(section.Radius, section.Radius);
-                    Add(new Solid(part.Center, half, section.Top, quay: true), part.Center, half);
+                    Add(new Solid(part.Center, half, section.Top, bottom: section.Bottom,
+                                  quay: true, sightOnly: !part.WalkingSection(i)), part.Center, half);
                 }
             }
             Quay(QuayFitting.Light(island));
             Quay(QuayFitting.Cask(port.Landing));
+            for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
             var north = new Point(0, 1);
             foreach (var slab in relief.Masonry)
                 if (slab.Pier) Add(new Solid(slab.Center, slab.Half, slab.Top, north), slab.Center, slab.Bounds);

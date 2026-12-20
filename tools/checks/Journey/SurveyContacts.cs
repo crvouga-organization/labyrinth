@@ -17,7 +17,7 @@ namespace Labyrinth.Checks.Journey
         readonly Dictionary<(int, int), List<Block>> boards = new Dictionary<(int, int), List<Block>>();
         readonly Guide[] guides = new Guide[(int)DoorId.Count];
         readonly float[] lift = new float[(int)DoorId.Count];
-        readonly List<QuayFitting> quay = new List<QuayFitting>(2);
+        readonly List<QuayFitting> quay = new List<QuayFitting>(2 + QuayFitting.PierParts);
         readonly Point[] at = new Point[(int)BodyId.Count];
         readonly float[] bottom = new float[(int)BodyId.Count];
         readonly DeferredSolids deferred = new DeferredSolids();

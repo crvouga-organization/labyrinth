@@ -80,6 +80,63 @@ namespace Labyrinth.Checks
             Cross(cask, z, 22, .45f);
             Cross(cask, -z, 22, .45f);
 
+            // Record both directions of the previously unobstructed walk
+            // 14 cm inside each lantern post. A bare pile would stop a foot
+            // here as well, so test the spar and glass separately at height.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Point post = port.Landing + x * (side * 1.57f) - z * (side < 0 ? 8.66f : 3.06f);
+                Point lane = post - x * (.14f * side);
+                Point lamp = post - x * (.55f * side);
+                float eye = Harbor.Deck + 1.6f, glass = Harbor.Deck + 2.61f;
+                Point fore = post - z, aft = post + z;
+                Require(!ground.Clear(lane - z, lane + z, pad) &&
+                        !contacts.Clear(fore, eye, aft, eye) && !ground.Visible(fore, eye, aft, eye) &&
+                        !contacts.Clear(lamp - z, glass, lamp + z, glass) &&
+                        contacts.Clear(lamp - z, eye, lamp + z, eye) &&
+                        ground.Visible(lamp - z, eye, lamp + z, eye) &&
+                        ground.Clear(lamp - z, lamp + z, pad),
+                        $"Bad headroom or missing lamp on {island.Seed} at {post}");
+                float Screen(Point p) => new SoundContact(Cue.Foot, p + z, eye).Screened(
+                    island, new AcousticScene(p - z, eye, 0)).Obstruction;
+                Require(Screen(post) > Screen(lamp), "Spar did not screen a high sound");
+
+                void Drive(Point line, Point axis, bool stop)
+                {
+                    var body = new Body(line - axis * 1.8f, Harbor.Deck);
+                    for (int i = 0; i < 60; ++i)
+                    {
+                        frame.Bodies[0] = new BodyDrive(body, Mechanics.SailorKg, pad, Mechanics.SailorHeight,
+                                                        axis * 1.8f, body.Vertical);
+                        report.Begin();
+                        contacts.Solve(frame, report);
+                        body = report.Read(BodyId.Seat0, frame.Bodies[0]);
+                        Require(body.On(Support.Pier) && body.Position.Distance(post) >= pad + .177f,
+                                $"Pier foot lost support or crossed timber on {island.Seed} at {body.Position}");
+                    }
+                    float end = (body.Position - line).Dot(axis);
+                    Require(stop ? end < -.46f && end > -.54f : MathF.Abs(end - 1.8f) < .005f,
+                            $"Unexpected end of pier walk at {post} on {island.Seed}, offset {end}");
+                }
+                foreach (int sign in new[] { -1, 1 })
+                {
+                    Drive(lane, z * sign, true);
+                    Drive(new Point(port.Landing.X, lane.Z), z * sign, false);
+                }
+
+                // An old save can stand exactly on the post's axis. Only
+                // the occupied post waits until the body has stepped out.
+                frame.Bodies[0] = new BodyDrive(new Body(lane, Harbor.Deck), Mechanics.SailorKg,
+                                                pad, Mechanics.SailorHeight, default, 0);
+                contacts.Bind(island, frame);
+                Require(contacts.Clear(fore, eye, aft, eye) && !contacts.Clear(lamp - z, glass, lamp + z, glass),
+                        "Saved sailor deferred a clear fixture or was trapped in a spar");
+                frame.Bodies[0] = default;
+                report.Begin();
+                contacts.Solve(frame, report);
+                Require(!contacts.Clear(fore, eye, aft, eye), "Pier timber did not return after clearance");
+            }
+
             Point before = c - z, after = c + z;
             float high = Harbor.Deck + .92f, low = Harbor.Deck + .4f;
             Require(contacts.Clear(before, high, after, high, .02f) &&

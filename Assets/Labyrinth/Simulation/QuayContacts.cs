@@ -4,7 +4,7 @@ using Labyrinth.Contracts;
 namespace Labyrinth.Simulation
 {
     // Each fixture is installed as one piece. A returning carrier can
-    // clear old open space without disabling the other fixture or deck.
+    // clear old open space without disabling other fittings or the deck.
     public static class QuayContacts
     {
         public static void Bind(IIsland island, MotionFrame start, DeferredSolids deferred,
@@ -26,6 +26,7 @@ namespace Labyrinth.Simulation
 
             Register(QuayFitting.Light(island));
             Register(QuayFitting.Cask(island.Port.Landing));
+            for (int i = 0; i < QuayFitting.PierParts; ++i) Register(QuayFitting.Timber(island, i));
         }
     }
 }

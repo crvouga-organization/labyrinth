@@ -58,6 +58,7 @@ namespace Labyrinth.Contracts
             readonly TradeStand stand;
             readonly float standTop;
             readonly QuayFitting tower, cask;
+            readonly QuayFitting[] moorings = new QuayFitting[QuayFitting.PierParts];
             readonly Farmstead fold;
             readonly Dictionary<(int, int), List<Barrier>> blocks = new Dictionary<(int, int), List<Barrier>>();
 
@@ -90,6 +91,7 @@ namespace Labyrinth.Contracts
                 Landing(island.Port.Landing);
                 tower = QuayFitting.Light(island);
                 cask = QuayFitting.Cask(island.Port.Landing);
+                for (int i = 0; i < moorings.Length; ++i) moorings[i] = QuayFitting.Timber(island, i);
                 stand = TradeStand.Fit(island);
                 if (stand.Present)
                     standTop = (stand.Exchange ? stand.Level(island) : Level(stand.Center, out _)) + TradeStand.Ridge;
@@ -162,6 +164,9 @@ namespace Labyrinth.Contracts
                 float y = Min(start.Y, end.Y);
                 if (tower.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2) ||
                     cask.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
+                if (QuayFitting.NearPier(island.Port.Landing, a, b, pad))
+                    foreach (var part in moorings)
+                        if (part.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (y < standTop + pad && stand.Crosses(a, b, pad)) return true;
                 if (fold.UnderCover(a, b, y, pad)) return true;
                 Point d = (b - a) * .5f, mid = (a + b) * .5f;

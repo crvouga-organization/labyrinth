@@ -128,6 +128,7 @@ namespace Labyrinth.Tests.Journey
             }
             Quay(QuayFitting.Light(site));
             Quay(QuayFitting.Cask(site.Port.Landing));
+            for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(site, i));
 
             // A watchtower or a surviving outcrop can stand well outside
             // the district wall list. Clip only nearby cells and keep the
