@@ -11,70 +11,89 @@ namespace Labyrinth.Motion
         {
             Bone eye = side < 0 ? Bone.EyeL : Bone.EyeR;
             Vector3 origin = rig.Eye(side);
-            float aperture = 2.57f + 0.91f * Rules.Unit(id, 0x5c) - 0.34f * age;
-            float cant = 1.57f * (Rules.Unit(id, 0x5d) - 0.5f) + 0.36f;
-            float half = 8.7f * rig.Breadth;
+            float asymmetry = (Rules.Unit(id, 0x60) - 0.5f) * side;
+            float aperture = 2.61f + 0.81f * Rules.Unit(id, 0x5c) - 0.47f * age + 0.3f * asymmetry;
+            float cant = 1.49f * (Rules.Unit(id, 0x5d) - 0.5f) + 0.53f;
+            float half = 8.1f * rig.Breadth;
             uint skin = cloth.Skin;
-            uint brow = Mix(cloth.Hair, 0x372322, 0.38f);
-            uint lash = Mix(brow, 0x1d1316, 0.73f);
-            uint white = Mix(0xd9d5c9, skin, 0.14f);
-            // The lid rolls over the globe. The closed skin and orbital folds
-            // stay with the skull as the area between the lashes shrinks.
-            const int columns = 11;
+            uint brow = Mix(cloth.Hair, 0x372322, 0.31f);
+            uint lash = Mix(brow, 0x1e1316, 0.69f);
+            uint white = Mix(0xc9c4bb, skin, 0.24f);
+            // A slightly hooded upper lid and a shallower lower lid share a
+            // single outline. Both taper into the inner and outer canthi.
+            // Only the aperture and lash line move when the eye closes.
+            const int columns = 13, rows = 11;
             int start = Vertices.Count;
+            for (int panel = 0; panel < 2; ++panel)
             for (int i = 0; i < columns; ++i)
             {
                 float u = i * 2f / (columns - 1) - 1;
-                float arc = MathF.Sqrt(1.03f - u * u);
+                float arc = (1 - 0.968f * u * u) * (1 + 0.33f * u * u);
                 float x = u * half * side;
-                float z = -2.18f * u - 3.08f * u * u;
-                float top = cant * u + arc * aperture * (1 - 0.26f * u);
-                float bottom = cant * u - arc * aperture * (0.81f + 0.12f * u);
-                float span = arc * 0.86f + 0.14f;
+                float z = -2.1f * u - 2.78f * u * u;
+                float line = cant * u - 0.24f;
+                float top = line + arc * aperture * (0.95f - 0.21f * u);
+                float bottom = line - arc * aperture * (0.74f + 0.31f * u);
+                float span = arc * 0.61f + 0.39f;
                 float px = x + origin.X;
-                void Lid(float y, float depth, uint dye) =>
-                    AddHead(px, y + origin.Y, origin.Z + z + depth, dye);
-                void Blend(float y, uint dye) =>
-                    AddHead(px, y + origin.Y, SkinAt(px, y + origin.Y) - 0.37f, dye);
-                Blend(bottom - 4.6f * span, Tone(skin, 0.92f, 0.05f));
-                Lid(bottom - 2.68f * span, -1.39f, Tone(skin, 0.90f, 0.08f));
-                Lid(bottom - 1.01f * span, -0.25f, Tone(skin, 0.96f, 0.09f));
-                Lid(bottom - 0.16f, -0.39f, Tone(skin, 0.78f, 0.14f));
-                Lid(0, -0.23f, Tone(skin, 0.93f, 0.05f));
-                Lid(top + 0.24f, -0.46f, Tone(skin, 0.75f, 0.10f));
-                Lid(top + 1.44f * span, -0.32f, Tone(skin, 0.97f, 0.07f));
-                Lid(top + 2.41f * span, -1.23f, Tone(skin, 0.58f, 0.10f));
-                Blend(top + 4.9f * span, Tone(skin, 0.82f));
-            }
-            Surface(start, 9, columns, false, -side);
-            start = Vertices.Count;
-            for (int i = 0; i < columns; ++i)
-            {
-                float u = i * 2f / (columns - 1) - 1;
-                float arc = MathF.Sqrt(1.03f - u * u);
-                float x = u * half * side;
-                float z = -2.18f * u - 3.08f * u * u;
-                float top = cant * u + arc * aperture * (1 - 0.26f * u);
-                float bottom = cant * u - arc * aperture * (0.81f + 0.12f * u);
-                uint sclera = Mix(Tone(white, 0.76f + 0.24f * arc), 0xba7771, Falloff((u + 1) / 0.36f));
+                float tear = Falloff((u + 0.95f) / 0.46f);
+                uint duct = Mix(Tone(skin, 0.91f, 0.39f), 0x963d3a, 0.49f);
+                if (panel == 0)
+                {
+                    void Lid(float y, float depth, uint dye)
+                    {
+                        float outer = origin.Z + z + depth;
+                        float join = SkinAt(px, y + origin.Y);
+                        float reach = 1 - u * u * u * u * u * u;
+                        float surface = MathF.Max(join + 0.14f, outer);
+                        AddHead(px, y + origin.Y, join + reach * (surface - join) - 0.13f * (1 - reach), dye);
+                    }
+                    void Blend(float y, uint dye) =>
+                        AddHead(px, y + origin.Y, SkinAt(px, y + origin.Y) - 0.28f, dye);
+                    Blend(bottom - 6.2f * span, Tone(skin, 0.87f, 0.12f));
+                    Lid(bottom - 3.12f * span, -0.84f, Tone(skin, 0.76f, 0.17f));
+                    Lid(bottom - 1.48f * span, 0.61f, Tone(skin, 0.97f, 0.11f));
+                    Lid(bottom - 0.32f, 0.96f, Mix(Tone(skin, 0.72f, 0.27f), duct, tear));
+                    float close = line * 0.17f;
+                    Lid(close - 0.56f * arc, -0.92f, Tone(skin, 0.84f, 0.12f));
+                    Lid(close + 0.23f * arc, -0.73f, Mix(skin, lash, 0.35f * arc));
+                    // A rounded pretarsal fold above the lashes turns into
+                    // a deeper crease and the overhang of the orbital rim.
+                    Lid(top + 0.17f, 1.22f, Tone(skin, 0.57f, 0.21f));
+                    Lid(top + 1.47f * span, 1.19f, Tone(skin, 0.96f, 0.09f));
+                    Lid(top + 2.29f * span, -0.21f, Tone(skin, 0.43f, 0.13f));
+                    Lid(top + 3.47f * span, 0.38f + age * 0.52f, Tone(skin, 0.87f, 0.15f));
+                    Blend(top + 7.4f * span, Tone(skin, 0.75f, 0.11f));
+                    continue;
+                }
+                uint sclera = Mix(Tone(white, 0.61f + 0.39f * arc), duct, tear);
                 void Rim(float y, float depth, uint color)
                 {
-                    var normal = Vector3.Normalize(new Vector3((2.18f + 6.16f * u) / half * side, y * 0.076f, 1));
+                    var normal = Vector3.Normalize(new Vector3((2.1f + 5.56f * u) / half * side, y * 0.076f, 1));
                     Vertices.Add(new Sample(new Vector3(x, y, z + depth) * Unit, normal, color, Matte, eye));
                 }
-                Rim(bottom - 0.64f, -0.06f, Mix(lash, skin, 0.37f));
-                Rim(bottom, 0, Tone(sclera, 0.78f));
-                Rim((top + bottom) * 0.5f, 0.23f, sclera);
-                Rim(top - 0.54f * arc, 0.09f, Tone(sclera, 0.46f));
-                Rim(top - 0.19f * arc, 0.78f, lash);
-                Rim(top + 0.81f * arc, 0.32f, Tone(lash, 1.17f));
+                Rim(bottom - 0.44f * span, 1.16f, Mix(Mix(lash, skin, 0.54f), duct, tear));
+                Rim(bottom, 0.87f, Tone(sclera, 0.78f));
+                Rim((top + bottom) * 0.5f, 0.22f + 0.65f * tear, sclera);
+                Rim(top - 1.17f * arc, 0.32f, Tone(sclera, 0.47f));
+                Rim(top - 0.23f * arc, 1.32f, Mix(lash, duct, tear));
+                Rim(top + 0.65f * span, 1.82f, Mix(Tone(lash, 1.27f), duct, tear));
             }
+            Surface(start, rows, columns, false, -side);
+            for (int i = 0; i < columns; ++i)
+            for (int j = 0; j < rows; ++j)
+            {
+                float end = MathF.Abs(i * 2f / (columns - 1) - 1);
+                float rim = j == 0 || j == rows - 1 ? 1 : j == 1 || j == rows - 2 ? 0.44f : 0.23f;
+                float blend = MathF.Max(end * end, rim);
+                Feather(start + i * rows + j, blend, blend * blend);
+            }
+            start += columns * rows;
             for (int i = start; i < Vertices.Count - 6; ++i)
                 if ((i - start) % 6 != 5) Quad(i, i + 6, i + 7, i + 1, side);
             Iris(id, eye + 1, side, aperture);
-            float asymmetry = (Rules.Unit(id, 0x60) - 0.5f) * side;
-            float lift = 11.24f + 3.91f * Rules.Unit(id, 0x5e) + 1.2f * asymmetry;
-            Brow(side, rig.Breadth, lift, cant, brow, 0.76f + 0.51f * Rules.Unit(id, 0x6c));
+            float lift = 11.68f + 3.52f * Rules.Unit(id, 0x5e) + 1.2f * asymmetry;
+            Brow(side, rig.Breadth, lift, cant, brow, 0.84f + 0.51f * Rules.Unit(id, 0x6c));
         }
 
         // Sclera, iris and a corneal reflection have different depth and
@@ -82,9 +101,9 @@ namespace Labyrinth.Motion
         void Iris(ulong id, Bone joint, int side, float aperture)
         {
             float pigment = Rules.Unit(id, 0x5a);
-            uint baseColor = Mix(0x73402a, 0x448584, pigment * pigment);
+            uint baseColor = Mix(0x77452f, 0x427879, pigment * pigment);
             uint pupil = 0x151115;
-            const int sides = 10;
+            const int sides = 12;
             void Spot(float x, float y, float z, uint dye)
             {
                 float tilt = 0.25f * side;
@@ -93,25 +112,26 @@ namespace Labyrinth.Motion
                 Vertices.Add(new Sample(at * Unit, normal, dye, Matte, joint));
             }
             int start = Vertices.Count;
-            Spot(0, 0, 0.9f, pupil);
+            Spot(0, 0, 0.81f, pupil);
             for (int ring = 0; ring < 3; ++ring)
             for (int i = 0; i < sides; ++i)
             {
                 float angle = 2 * MathF.PI * i / sides;
                 float x = MathF.Cos(angle), y = MathF.Sin(angle);
-                float r = ring == 0 ? 0.54f : ring == 1 ? 0.79f : 1;
+                float r = ring == 0 ? 0.49f : ring == 1 ? 0.78f : 1;
                 uint tint = ring == 0 ? pupil : ring == 2 ? 0x282124 :
-                    Tone(baseColor, 0.91f - y * 0.36f + 0.12f * MathF.Sin(7 * angle));
-                Spot(x * 3.66f * r, y * aperture * 1.02f * r + 0.24f, 0.85f - 0.1f * r, tint);
+                    Tone(baseColor, 0.93f - y * 0.56f + 0.12f * MathF.Sin(7 * angle));
+                float height = (y > 0 ? 1.08f : 0.93f) * aperture;
+                Spot(x * 3.56f * r, y * height * r + 0.08f, 0.86f - 0.17f * r, tint);
                 int a = start + 1 + ring * sides + i, b = a + 1 - (i == sides - 1 ? sides : 0);
                 if (ring == 0) Triangle(start, a, b);
                 else Quad(a - sides, a, b, b - sides, 1);
             }
             start = Vertices.Count;
-            Spot(-1.76f, 0.77f, 1.15f, 0xe8d9bf);
-            Spot(-0.45f, 0.94f, 1.23f, 0xfcf5da);
-            Spot(-0.67f, 1.89f, 1.18f, 0xfffff4);
-            Spot(-1.72f, 1.77f, 1.15f, 0xcde4ee);
+            Spot(-1.39f, 0.87f, 0.96f, 0xb5a893);
+            Spot(-0.46f, 0.79f, 1.04f, 0xe5dbc5);
+            Spot(-0.53f, 1.48f, 0.99f, 0xede9d9);
+            Spot(-1.33f, 1.61f, 0.96f, 0xaeb8c4);
             Quad(start, start + 1, start + 2, start + 3, 1);
         }
 
@@ -124,13 +144,14 @@ namespace Labyrinth.Motion
             {
                 float t = i / (n - 1f);
                 float arc = MathF.Sin(MathF.PI * t);
-                float x = side * (7.4f + t * 25) * breadth;
-                float y = lift + (0.9f + 2.2f * t) * arc + (cant - 0.98f) * t;
-                float radius = (0.32f + arc) * (1.37f - 0.84f * t) * weight;
+                float tuft = (0.74f + 0.51f * MathF.Sin(i * 7.1f + side * j * 1.9f)) * (j - 1.5f);
+                float x = side * (6.9f + t * 25.9f + tuft) * breadth;
+                float y = lift + (0.37f + 2.8f * t) * arc + (cant - 1.59f) * t + tuft * 0.37f;
+                float radius = (0.32f + 0.71f * arc) * (1.15f - 0.87f * t) * weight;
                 float ridge = j == 1 || j == 2 ? 1 : 0;
                 y += radius * (j - 1.5f);
-                float z = SkinAt(x, y) + 0.29f + 0.53f * ridge;
-                uint dye = Tone(hair, (0.72f + 0.28f * j) * (0.85f + 0.19f * (i % 2)));
+                float z = SkinAt(x, y) - 0.05f + 0.58f * ridge;
+                uint dye = Tone(hair, (0.81f + 0.21f * j) * (0.86f + 0.23f * (i % 2)));
                 Vertices.Add(new Sample(new Vector3(x, y, z) * Unit, default, dye, Hide, Bone.Head));
             }
             Surface(start, n, 4, false, side);
@@ -173,30 +194,34 @@ namespace Labyrinth.Motion
         void Nostril(uint skin, int side)
         {
             int start = Vertices.Count;
-            for (int j = 0; j < 3; ++j)
+            for (int j = 0; j < 4; ++j)
             for (int i = 0; i < 6; ++i)
             {
                 float t = i / 5f;
                 float arc = 0.14f + MathF.Sin(MathF.PI * t);
-                float x = side * (2 + 6.2f * t);
-                float y = -21.32f + 0.94f * arc + 0.55f * t + (j - 1) * 0.84f * arc;
-                AddHead(x, y, SkinAt(x, y) + 0.51f, j == 1 ? Tone(skin, 0.22f) : Tone(skin, 0.61f, 0.16f));
+                float x = side * (2.6f + 6.06f * t);
+                float y = -21.73f + 0.94f * arc + 0.7f * t + (j - 1) * 1.03f * arc;
+                float rise = j switch { 0 => 0.41f, 1 => 0.49f, 2 => 0.89f, _ => -0.04f };
+                float shade = j switch { 0 => 0.73f, 1 => 0.14f, 2 => 0.72f, _ => 0.97f };
+                AddHead(x, y, SkinAt(x, y) + rise, Tone(skin, shade, 0.23f));
             }
-            Surface(start, 6, 3, false, side);
+            Surface(start, 6, 4, false, side);
+            for (int i = 0; i < 6; ++i) Feather(start + 18 + i, 0.82f, 0.66f);
         }
 
         void Mouth(ulong id, Wardrobe cloth)
         {
             uint skin = cloth.Skin;
-            uint lip = Mix(Tone(skin, 0.96f, 0.19f), 0x863e40, 0.2f);
-            uint inner = Mix(lip, 0x2e1318, 0.78f);
-            float width = 12.8f + 3.4f * Rules.Unit(id, 0x5b);
-            float curl = 2.7f * Rules.Unit(id, 0x5f) - 1.07f;
+            uint lip = Mix(Tone(skin, 0.95f, 0.14f), 0x863e40, 0.16f);
+            uint inner = Mix(lip, 0x2d1617, 0.81f);
+            float width = FaceRig.LipWidth(id);
+            float curl = 2.03f * Rules.Unit(id, 0x5f) - 1.01f;
             float asymmetry = 1.4f * (Rules.Unit(id, 0x60) - 0.5f);
-            float volume = 0.64f + 0.34f * Rules.Unit(id, 0x6a);
-            // The upper lip is attached to the maxilla. As the lower lip
-            // drops, it uncovers the dark inner edge of this fixed sheet.
+            float volume = 0.64f + 0.48f * Rules.Unit(id, 0x6a);
+            // The upper lip is attached to the maxilla. Stitch the inside
+            // of the mouth between those fixed edges and the lower lip.
             const int columns = 15, rows = 5;
+            int first = Vertices.Count;
             for (int half = 0; half < 2; ++half)
             {
                 int start = Vertices.Count;
@@ -206,7 +231,7 @@ namespace Labyrinth.Motion
                     float x = width * u;
                     float belly = 1.063f - u * u;
                     float bow = Falloff((MathF.Abs(u) - 0.24f) * 3.8f);
-                    float seam = FaceRig.Mouth.Y + curl * u * u + asymmetry * u + 0.32f * bow;
+                    float seam = FaceRig.Mouth.Y + curl * u * u + asymmetry * u + 0.49f * bow;
                     float edge = volume * belly;
                     float baseZ = SkinAt(x, seam);
                     if (half == 0)
@@ -216,22 +241,37 @@ namespace Labyrinth.Motion
                             var p = new Vector3(x, seam + y, baseZ + reach) - FaceRig.Mouth;
                             Vertices.Add(new Sample(p * Unit, default, dye, Matte, Bone.Mouth));
                         }
-                        Row(-4.6f * edge, -1.81f, Tone(skin, 0.74f));
-                        Row(-3.4f * edge, 1.35f * edge, Tone(lip, 0.94f));
-                        Row(-1.81f * edge, 2.71f * edge, Tone(lip, 1.07f));
-                        Row(-0.27f * belly, 1.68f * edge + 0.49f, inner);
-                        Row(0.14f * belly, 0.4f, inner);
+                        Row(-5.26f * edge, -0.33f, Tone(skin, 0.83f));
+                        Row(-3.29f * edge, 1.46f * edge + 0.28f, Tone(lip, 0.94f));
+                        Row(-1.57f * edge, 2.23f * edge + 0.49f, Tone(lip, 1.09f));
+                        Row(-0.23f * belly, MathF.Max(1.24f, 1.78f * edge + 0.55f), Tone(lip, 0.68f));
+                        Row(-0.08f * belly, 1.18f, inner);
                     }
                     else
                     {
-                        AddHead(x, seam - 3.33f * belly, baseZ + 0.41f, inner);
-                        AddHead(x, seam + 0.34f * belly, baseZ + 1.52f * edge + 0.32f, inner);
-                        AddHead(x, seam + 1.3f * edge, baseZ + 2.71f * edge, Tone(lip, 0.88f));
-                        AddHead(x, seam + (2.94f + bow * 0.65f) * edge, baseZ + 1.52f * edge, Tone(lip, 0.93f));
-                        AddHead(x, seam + (3.77f + bow) * edge, baseZ - 0.62f, skin);
+                        uint enamel = Mix(inner, 0xb2957c, 0.65f * Falloff(x / 9));
+                        AddHead(x, seam + 0.07f * belly, baseZ + 1.13f, enamel);
+                        AddHead(x, seam + 0.31f * belly, baseZ + MathF.Max(1.22f, 1.78f * edge + 0.51f), inner);
+                        AddHead(x, seam + 1.29f * edge, baseZ + 2.73f * edge + 0.37f, Tone(lip, 0.85f));
+                        AddHead(x, seam + (2.66f + bow * 0.72f) * edge, baseZ + 2.31f * edge, Tone(lip, 0.94f));
+                        AddHead(x, seam + (3.9f + bow) * edge, baseZ + 0.23f * edge, skin);
                     }
                 }
                 Surface(start, rows, columns, false, -1);
+                for (int i = 0; i < columns; ++i)
+                {
+                    float corner = MathF.Abs(i * 2f / (columns - 1) - 1);
+                    corner = 0.61f * corner * corner * corner;
+                    int from = start + i * rows;
+                    int rim = half == 0 ? from : from + rows - 1;
+                    int body = half == 0 ? from + 1 : from + rows - 2;
+                    Feather(rim, 0.84f, 0.66f);
+                    Feather(body, 0.37f + corner, 0.24f + corner);
+                    Feather(from + 2, 0.18f + corner, corner);
+                    if (half == 0 || i == 0) continue;
+                    int below = first + i * rows + rows - 1;
+                    Quad(below - rows, below, from, from - rows, 1);
+                }
             }
         }
 
@@ -250,9 +290,10 @@ namespace Labyrinth.Motion
                 float r = j switch { 0 => 0.21f, 1 => 0.52f, 2 => 0.74f, 3 => 1, _ => 0.86f };
                 float depth = j switch { 0 => -0.37f, 1 => 2.6f, 2 => 1.6f, 3 => 3.2f, _ => -3.9f };
                 float shade = j switch { 0 => 0.39f, 1 => 0.92f, 2 => 0.6f, 3 => 0.98f, _ => 0.69f };
-                float s = (x * 5.31f + y * 2.12f) * r;
-                AddHead((41.1f * breadth + s + depth * 0.7f) * side,
-                    -4.2f + 17.9f * y * r, -5.1f - s - y * r * 2.48f + depth,
+                float s = (x * 6.51f + y * 2.81f) * r;
+                float rim = 43.7f + y * 0.78f + 0.49f * MathF.Sin(angle * 3);
+                AddHead((rim * breadth + s * 0.76f + depth) * side,
+                    -4.2f + 17.9f * y * r, 1.3f - s * 1.34f - y * r * 1.83f + depth,
                     Tone(skin, shade, 0.13f));
             }
             Surface(start, n, 5, true, -side);

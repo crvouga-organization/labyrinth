@@ -173,12 +173,8 @@ namespace Labyrinth.Baking
                         Check(body.Min.Length() < 1 && body.Max.Length() < 1);
                         var pose = Gallery.Stand(body);
                         var mesh = body.Geometry;
-                        Vector3 At(int j)
-                        {
-                            int vertex = mesh.Indices[j];
-                            var v = mesh.Vertices[vertex];
-                            return Vector3.Transform(new Vector3(v.X, v.Y, v.Z), pose[body.Joints[vertex]]);
-                        }
+                        var shape = BodyShape.For(body.Identity);
+                        Vector3 At(int j) => Gallery.Vertex(shape, body, pose, mesh.Indices[j], out _);
                         for (int j = 0; j < mesh.Indices.Length; j += 3)
                         {
                             var a = At(j);

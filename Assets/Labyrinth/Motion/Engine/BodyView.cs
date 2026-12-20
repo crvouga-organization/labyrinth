@@ -40,7 +40,7 @@ namespace Labyrinth.Motion
                 for (int i = 0; i < joints.Length; ++i)
                 {
                     joints[i] = Joint(((Bone)i).ToString());
-                    bind[i] = Matrix4x4.identity; // Every panel is authored in its own joint space.
+                    bind[i] = Matrix4x4.Translate(-V(SkinBinding.Origin(shape, (Bone)i)));
                 }
                 mesh = new Mesh { name = "Traveller panels" };
                 skin = Bind(root, mesh, cut, material, bind);
@@ -93,11 +93,19 @@ namespace Labyrinth.Motion
             {
                 var p = cut[panels == null ? i : panels.Source[i]];
                 Fingers.Relax(p, height, out var rest, out var normal);
-                points[i] = V(p.At + rest);
+                points[i] = V(p.At + rest + SkinBinding.Origin(cut.Shape, p.Joint));
                 normals[i] = V(p.Normal + normal);
                 colors[i] = new Color32((byte)(p.Dye >> 16), (byte)(p.Dye >> 8), (byte)p.Dye, p.Family);
-                surface[i] = V(p.Texture);
-                weights[i] = new BoneWeight { boneIndex0 = (int)p.Joint, weight0 = 1 };
+                surface[i] = V(p.Texture(cut.Shape));
+                float share = SkinBinding.Share(cut.Shape, p.Joint, p.At, panels != null, out var other);
+                // Unity expects descending weights even where the cheek
+                // carries most of the motion at a corner of the mouth.
+                bool reverse = share > 0.5f;
+                weights[i] = new BoneWeight
+                {
+                    boneIndex0 = (int)(reverse ? other : p.Joint), weight0 = reverse ? share : 1 - share,
+                    boneIndex1 = (int)(reverse ? p.Joint : other), weight1 = reverse ? 1 - share : share
+                };
             }
             target.indexFormat = count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
             target.vertices = points;
@@ -112,7 +120,7 @@ namespace Labyrinth.Motion
             for (int i = 0; i < count; ++i)
             {
                 var p = cut[panels == null ? i : panels.Source[i]];
-                points[i] = V(p.At) - points[i];
+                points[i] = V(p.At + SkinBinding.Origin(cut.Shape, p.Joint)) - points[i];
                 normals[i] = V(p.Normal) - normals[i];
             }
             target.AddBlendShapeFrame("Take hold", 100, points, normals, null);
@@ -147,7 +155,7 @@ namespace Labyrinth.Motion
             }
             renderer.bones = bones;
             renderer.rootBone = root.transform;
-            renderer.quality = SkinQuality.Bone1;
+            renderer.quality = SkinQuality.Bone2;
             renderer.localBounds = new Bounds(Vector3.zero, Vector3.one * (height * 1.7f));
             renderer.shadowCastingMode = ShadowCastingMode.On;
             renderer.receiveShadows = true;
@@ -255,7 +263,7 @@ namespace Labyrinth.Motion
             var at = V(features.Eye(side));
             float horizontal = Mathf.Sin(pose.EyeYaw - pose.HeadYaw);
             float vertical = Mathf.Sin(pose.EyePitch - pose.HeadPitch);
-            float opening = Mathf.Max(0.025f, 1 - pose.Blink);
+            float opening = FaceRig.Opening(vertical, pose.Blink);
             var offset = V(FaceRig.Glance(side, horizontal, vertical, opening));
             Place(socket, V(pose.Head) + head * at * distance, head);
             var tilt = Quaternion.Euler(0, offset.x * 4.7f, 0);

@@ -47,8 +47,9 @@ namespace Labyrinth.Baking
                 Feature(eye, rig.Eye(side));
                 Feature(eye + 1, rig.Eye(side));
                 Place(arm, hand.Shoulder, hand.Shoulder - hand.Elbow, chest);
-                Place(arm + 1, hand.Elbow, hand.Elbow - hand.Hand, chest);
-                Place(arm + 2, hand.Hand, hand.Elbow - hand.Hand, chest);
+                var wrist = new Forearm(pose, side > 0);
+                Place(arm + 1, hand.Elbow, wrist.Up, wrist.Forward);
+                Place(arm + 2, hand.Hand, wrist.PalmUp, wrist.PalmForward);
                 Place(thigh, foot.Hip, foot.Hip - foot.Knee, hip);
                 Place(thigh + 1, foot.Knee, foot.Knee - foot.Ankle, hip);
                 Place(thigh + 2, foot.Ankle, foot.Normal, foot.Forward);
@@ -60,6 +61,23 @@ namespace Labyrinth.Baking
             return joints;
         }
 
+        internal static V Vertex(in BodyShape shape, IngredientModel model, Matrix4x4[] pose,
+                                 int index, out V normal)
+        {
+            var v = model.Geometry.Vertices[index];
+            V p = new V(v.X, v.Y, v.Z), n = new V(v.NX, v.NY, v.NZ);
+            var joint = (Bone)model.Joints[index];
+            var transform = pose[(int)joint];
+            var point = V.Transform(p, transform);
+            normal = V.TransformNormal(n, transform);
+            float share = SkinBinding.Share(shape, joint, p, false, out var other);
+            if (share == 0) return point;
+            transform = pose[(int)other];
+            p += SkinBinding.Origin(shape, joint) - SkinBinding.Origin(shape, other);
+            normal = V.Normalize(V.Lerp(normal, V.TransformNormal(n, transform), share));
+            return V.Lerp(point, V.Transform(p, transform), share);
+        }
+
         const int Width = 252, Height = 200;
         static byte[] Render(IngredientModel model)
         {
@@ -69,6 +87,7 @@ namespace Labyrinth.Baking
             var right = V.Normalize(V.Cross(V.UnitY, facing));
             var up = V.Cross(facing, right);
             var transforms = model.JointCount == 0 ? null : Stand(model);
+            var shape = transforms == null ? default : BodyShape.For(model.Identity);
             var pos = new V[mesh.Vertices.Length];
             var color = new V[pos.Length];
             V lo = new V(float.MaxValue), hi = new V(float.MinValue);
@@ -76,12 +95,7 @@ namespace Labyrinth.Baking
             {
                 var v = mesh.Vertices[i];
                 V point = new V(v.X, v.Y, v.Z), normal = new V(v.NX, v.NY, v.NZ);
-                if (transforms != null)
-                {
-                    var bone = transforms[model.Joints[i]];
-                    point = V.Transform(point, bone);
-                    normal = V.TransformNormal(normal, bone);
-                }
+                if (transforms != null) point = Vertex(shape, model, transforms, i, out normal);
                 pos[i] = new V(V.Dot(right, point), V.Dot(up, point), V.Dot(facing, point));
                 color[i] = new V(v.R, v.G, v.B) * (153 + 116 * MathF.Max(0, V.Dot(sun, normal)));
                 lo = V.Min(lo, pos[i]); hi = V.Max(hi, pos[i]);

@@ -144,7 +144,7 @@ namespace Labyrinth.Checks
         static void CheckTailoring()
         {
             int triangles = 0, draped = 0;
-            float longestSeam = 0;
+            float longestSeam = 0, longestBend = 0;
             var faceProfiles = new HashSet<(int, int, int)>();
             var cuts = new HashSet<(int, int, int)>();
             double shoulders = 0;
@@ -184,6 +184,8 @@ namespace Labyrinth.Checks
                         MathF.Abs(sole + shape.Ankle) < 0.00001f, "missing binding or boot gap");
                 bool skirt = cloth.Cut == Garment.Smock || cloth.Cut == Garment.Jacket || cloth.Cut == Garment.Apron;
                 var seams = new List<(int, int, int)>();
+                var waistband = new List<(int, int, int)>();
+                var joins = new List<(int, int, int)>();
                 for (int i = 0; i < cut.Indices.Count; i += 3)
                 {
                     var a = cut.Vertices[cut.Indices[i]];
@@ -191,13 +193,26 @@ namespace Labyrinth.Checks
                     var c = cut.Vertices[cut.Indices[i + 2]];
                     if (a.Joint != b.Joint || a.Joint != c.Joint)
                     {
-                        Require(skirt && a.Kind == 3 && b.Kind == 3 && c.Kind == 3, "unrelated parts sewn together");
-                        seams.Add((cut.Indices[i], cut.Indices[i + 1], cut.Indices[i + 2]));
+                        if (a.Joint == Bone.Mouth)
+                        {
+                            Require(a.Surface == 1 && b.Surface == 1 && c.Surface == 1 &&
+                                    (b.Joint == Bone.Mouth || b.Joint == Bone.Head) && c.Joint == Bone.Head,
+                                    "invalid mouth seam");
+                            continue;
+                        }
+                        Require(a.Kind == 3 && b.Kind == 3 && c.Kind == 3, "unrelated parts sewn together");
+                        int limb = Bend(a.Joint);
+                        bool seat = a.Joint == Bone.Pelvis || b.Joint == Bone.Pelvis || c.Joint == Bone.Pelvis;
+                        var parts = limb != 0 && limb == Bend(b.Joint) && limb == Bend(c.Joint)
+                                  ? joins : seat ? waistband : seams;
+                        parts.Add((cut.Indices[i], cut.Indices[i + 1], cut.Indices[i + 2]));
                     }
                     else
                         Require(Vector3.Cross(b.At - a.At, c.At - a.At).LengthSquared() > 1e-20f,
                                 "degenerate fitted panel");
                 }
+                longestBend = MathF.Max(longestBend, CheckBends(shape, cut, joins));
+                Require(CheckSeams(shape, cut, waistband) < 0.11f * height, "split trouser seat");
                 Require(skirt == (seams.Count > 0), "hem lost its waist binding");
                 if (skirt)
                 {
@@ -219,7 +234,8 @@ namespace Labyrinth.Checks
             Require(faceProfiles.Count >= 12 && cuts.Count >= 9, "identical silhouettes");
             Console.WriteLine($"64 bodies at fixed height, {faceProfiles.Count} head and {cuts.Count} garment profiles " +
                               $"at 1 cm, {(int)Bone.Count} bindings, up to {triangles} triangles, " +
-                              $"{draped} articulated hems, longest travelling seam {longestSeam * 100:F1} cm");
+                              $"{draped} articulated hems, longest travelling seam {longestSeam * 100:F1} cm, " +
+                              $"elbow or knee edge {longestBend * 100:F1} cm");
         }
 
         static float CheckSeams(BodyShape shape, Tailor cut, List<(int A, int B, int C)> seams)
@@ -236,18 +252,24 @@ namespace Labyrinth.Checks
                 Vector3 Vertex(int index)
                 {
                     var v = cut.Vertices[index];
-                    Vector3 Place(Vector3 at, Vector3 axis, float angle)
+                    Vector3 Place(Vector3 at, Vector3 axis, float angle, Vector3 point)
                     {
                         var up = Vector3.Normalize(axis);
                         var side = Vector3.Normalize(Vector3.Cross(up, BodyMotion.XYZ(Point.Forward(angle))));
-                        return at + side * v.At.X + up * v.At.Y + Vector3.Cross(side, up) * v.At.Z;
+                        return at + side * point.X + up * point.Y + Vector3.Cross(side, up) * point.Z;
                     }
-                    if (v.Joint == Bone.Chest) return Place(p.Chest, p.Chest - p.Pelvis, p.ChestYaw);
+                    if (v.Joint == Bone.Chest) return Place(p.Chest, p.Chest - p.Pelvis, p.ChestYaw, v.At);
+                    if (v.Joint == Bone.Pelvis) return Place(p.Pelvis, p.Chest - p.Pelvis, p.HipYaw, v.At);
                     left |= v.Joint == Bone.ThighL;
                     right |= v.Joint == Bone.ThighR;
                     Require(v.Joint == Bone.ThighL || v.Joint == Bone.ThighR, "skirt attached to wrong joint");
                     var foot = v.Joint == Bone.ThighL ? p.LeftFoot : p.RightFoot;
-                    return Place(foot.Hip, foot.Hip - foot.Knee, p.HipYaw);
+                    var point = Place(foot.Hip, foot.Hip - foot.Knee, p.HipYaw, v.At);
+                    float weight = SkinBinding.Share(shape, v.Joint, v.At, false, out var other);
+                    if (weight == 0) return point;
+                    Require(other == Bone.Pelvis, "skirt pulled by lower leg");
+                    var local = v.At + SkinBinding.Origin(shape, v.Joint);
+                    return Vector3.Lerp(point, Place(p.Pelvis, p.Chest - p.Pelvis, p.HipYaw, local), weight);
                 }
                 foreach (var (i, j, k) in seams)
                 {

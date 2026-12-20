@@ -42,6 +42,93 @@ namespace Labyrinth.Checks
                     "fixed stare, excessive gaze or metronomic blink");
         }
 
+        static void CheckObservedTurn()
+        {
+            // Change the observed bearing at fixed support and replay the
+            // same two speakers. No camera state is supplied to the pose.
+            float worst = 0, pitchRange = 0;
+            for (ulong id = 0; id < 8; ++id)
+            {
+                var shape = BodyShape.Resident(id, 1.74f);
+                var input = new BodyInput(default, 0, 0, default, default, default);
+                var a = new BodyMotion(shape);
+                a.Step(input, 0);
+                var b = a.Copy();
+                float lo = 1, hi = -1;
+                for (int i = 0; i < 480; ++i)
+                {
+                    input.Gaze = Point.Forward(0.63f);
+                    var right = a.Step(input, 1f / 60);
+                    input.Gaze = Point.Forward(-0.63f);
+                    var left = b.Step(input, 1f / 60);
+                    Require(right.LeftFoot.Sole == left.LeftFoot.Sole && right.RightFoot.Sole == left.RightFoot.Sole &&
+                            right.Blink == left.Blink, "turn changed support or blink clock");
+                    if (i < 20) continue;
+                    float error = MathF.Max(MathF.Abs(left.EyeYaw + 0.63f), MathF.Abs(right.EyeYaw - 0.63f));
+                    worst = MathF.Max(worst, error);
+                    lo = MathF.Min(lo, right.EyePitch);
+                    hi = MathF.Max(hi, right.EyePitch);
+                    float pitch = MathF.Sin(right.EyePitch - right.HeadPitch);
+                    float open = FaceRig.Opening(pitch, right.Blink);
+                    var iris = FaceRig.Glance(1, MathF.Sin(right.EyeYaw - right.HeadYaw), pitch, open);
+                    Require(MathF.Abs(iris.X) < 2.35f && MathF.Abs(iris.Y) <= open * 0.731f &&
+                            open >= 0.025f && open < 1.04f, "iris escaped the aperture");
+                }
+                Require(hi - lo > 0.035f, "fixed stare at observed point");
+                pitchRange = MathF.Max(pitchRange, hi - lo);
+            }
+            Require(worst < 0.12f && pitchRange < 0.2f && FaceRig.Opening(-0.23f, 0) < FaceRig.Opening(0, 0) &&
+                    FaceRig.Opening(0.5f, 1) == FaceRig.Opening(-0.5f, 1), "gaze or lid drift");
+        }
+
+        static float CheckJaw(BodyShape shape, Tailor cut)
+        {
+            float h = shape.Height;
+            float center = 0, chin = 0, corner = 0;
+            int joined = 0;
+            float half = FaceRig.LipWidth(shape.Identity) * h * 0.001f;
+            Vector3 At(int index, float call)
+            {
+                var v = cut.Vertices[index];
+                var p = v.At + SkinBinding.Origin(shape, v.Joint);
+                float weight = SkinBinding.Share(shape, v.Joint, v.At, false, out var other);
+                if (v.Joint != Bone.Mouth && other != Bone.Mouth) return p;
+                var pivot = SkinBinding.Origin(shape, Bone.Mouth);
+                var tip = pivot + Vector3.Transform(p - pivot, Matrix4x4.CreateRotationX(FaceRig.LowerLip(call)));
+                return Vector3.Lerp(p, tip, v.Joint == Bone.Mouth ? 1 - weight : weight);
+            }
+            for (int i = 0; i < cut.Vertices.Count; ++i)
+            {
+                var v = cut.Vertices[i];
+                if (v.Joint != Bone.Mouth && v.Joint != Bone.Head) continue;
+                float drop = At(i, 0).Y - At(i, 1).Y;
+                if (v.Joint == Bone.Mouth)
+                {
+                    if (MathF.Abs(v.At.X) < half * 0.1f) center = MathF.Max(center, drop);
+                    if (MathF.Abs(v.At.X) > half * 0.99f) corner = MathF.Max(corner, drop);
+                }
+                else if (v.At.Y < -h * 0.05f && MathF.Abs(v.At.X) < half)
+                    chin = MathF.Max(chin, drop);
+                else if (v.At.Y > -h * 0.03f || v.At.Y < -h * 0.08f)
+                    Require(drop == 0, "speech moved the nose, eyes or long hair");
+            }
+            for (int i = 0; i < cut.Indices.Count; i += 3)
+            {
+                int x = cut.Indices[i], y = cut.Indices[i + 1], z = cut.Indices[i + 2];
+                if (cut.Vertices[x].Joint != Bone.Mouth || cut.Vertices[z].Joint != Bone.Head) continue;
+                ++joined;
+                for (int j = 0; j <= 4; ++j)
+                {
+                    var a = At(x, j * 0.25f); var b = At(y, j * 0.25f); var c = At(z, j * 0.25f);
+                    Require(Vector3.Cross(b - a, c - a).LengthSquared() > 1e-20f &&
+                            Vector3.Distance(a, c) < 0.009f * h, "detached speaking lip");
+                }
+            }
+            Require(joined > 18 && center > 0.003f * h && center < 0.005f * h &&
+                    chin > center * 0.24f && chin < center && corner < center * 0.08f, "jaw arc or anchor");
+            return center;
+        }
+
         static void CheckGreeting()
         {
             var source = new Point(42, 31);
@@ -82,7 +169,9 @@ namespace Labyrinth.Checks
         {
             CheckGreeting();
             CheckQuietAttention();
+            CheckObservedTurn();
             int worst = 0;
+            float jaw = 0;
             float min = float.MaxValue, max = 0;
             // Include the ends of the resident height and age ranges. Hold the
             // individual, ancestry, age and occupation fixed across each pair.
@@ -101,6 +190,7 @@ namespace Labyrinth.Checks
                         mill.Skin == fishing.Skin, "working cut lost or changed personal pigment");
                 var a = new Tailor(shape, light);
                 var b = new Tailor(shape, dark);
+                jaw = MathF.Max(jaw, CheckJaw(shape, a));
                 float spacing = Vector3.Distance(rig.Eye(-1), rig.Eye(1)) * height;
                 min = MathF.Min(min, spacing);
                 max = MathF.Max(max, spacing);
@@ -115,11 +205,11 @@ namespace Labyrinth.Checks
                     var p = a.Vertices[i];
                     var q = b.Vertices[i];
                     Require(p.Joint == q.Joint && p.At == q.At && p.Normal == q.Normal &&
-                            p.Kind == q.Kind && p.Texture == q.Texture &&
+                            p.Kind == q.Kind && p.Texture(shape) == q.Texture(shape) &&
                             MathF.Abs(p.Normal.LengthSquared() - 1) < 0.0001f,
                             "changing complexion moved a fitting or produced an invalid normal");
                     materials |= 1 << p.Surface;
-                    Require(p.Texture.Z == -p.Surface && p.Family <= 3 &&
+                    Require(p.Texture(shape).Z == -p.Surface && p.Family <= 3 &&
                             (p.Surface < 3 || p.Dye == q.Dye),
                             "skin pigmentation affected the garment, metal, hair or texture binding");
                     if (p.Surface == 1 && p.Joint == Bone.Head)
@@ -144,7 +234,8 @@ namespace Labyrinth.Checks
                         "missing surface, nose relief, iris clearance or released hand");
             }
             Console.WriteLine($"64 complexion pairs, eye spacing {min:F1}–{max:F1} mm, " +
-                              $"up to {worst} triangles, identical contacts and wardrobe");
+                              $"up to {worst} triangles, {jaw * 1000:F1} mm peak lip travel, " +
+                              "identical contacts and wardrobe");
         }
     }
 }

@@ -17,7 +17,9 @@ namespace Labyrinth.Baking
         static string Runtime => Environment.Version.Major + "." + Environment.Version.Minor;
         internal const string Source = "https://github.com/crvouga-organization/labyrinth";
         internal const string Rights = "Labyrinth original work with CC0 1.0 inputs by ambientCG " +
-            "(https://docs.ambientcg.com/license/) and 3DTextures (https://3dtextures.me/about/). See tools/ingredients/Swatches/README.md.";
+            "(https://docs.ambientcg.com/license/), 3DTextures (https://3dtextures.me/about/) and " +
+            "MakeHuman 1.2.0 base.obj (https://github.com/makehumancommunity/makehuman/blob/v1.2.0/LICENSE.md). " +
+            "See tools/ingredients/Swatches/README.md and tools/ingredients/References/fit_faces.py.";
         internal readonly string Family, Key;
         internal readonly SortedDictionary<string, string> Inputs;
         internal readonly string[] Dependencies;

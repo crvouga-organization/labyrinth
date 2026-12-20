@@ -9,6 +9,7 @@ namespace Labyrinth.Motion
     // presentation replay. No controller displacement is fed back to the room.
     public sealed class BodyMotion
     {
+        internal static readonly Vector3 HeadRest = new Vector3(0, 0.069f, 0.019f);
         readonly BodyShape shape;
         readonly float breathRate, stance, swingRange, inclination, glanceRate, blinkPeriod;
         readonly int leadingHand, habit;
@@ -253,14 +254,14 @@ namespace Labyrinth.Motion
             // stay put. Knees soften and shoulders counterbalance the pelvis.
             float shift = MathF.Sin((float)(elapsed * (0.46f + 0.17f * stance)));
             restShift = ease * (0.44f * stance + 0.54f * shift);
-            var glance = Fixation(input.Gaze.Squared > 0.0001f);
-            eyeYaw = Turn(eyeYaw, input.Yaw + attention + glance.X, 31, dt);
+            var glance = Fixation(input.Gaze.Squared > 0.0001f, out var correction);
+            eyeYaw = Turn(eyeYaw, input.Yaw + attention + glance.X + correction.X, 34, dt);
             headYaw = Turn(headYaw, input.Yaw + 0.83f * attention + glance.X * 0.36f, 10, dt);
             shoulderYaw = Turn(shoulderYaw, input.Yaw + 0.28f * attention * (1 - grip), 6, dt);
             hipYaw = Turn(hipYaw, input.Yaw, 12, dt);
             float pitch = Clamp(input.Pitch, -0.94f, 0.94f);
             headPitch += (pitch * 0.72f + glance.Y * 0.32f - 0.039f * speaking - headPitch) * Follow(9, dt);
-            eyePitch += (pitch + glance.Y - eyePitch) * Follow(31, dt);
+            eyePitch += (pitch + glance.Y + correction.Y - eyePitch) * Follow(34, dt);
             exertion += (load - exertion) * Follow(7, dt);
             // The room supplies the clock up to contact. On cancellation or
             // release unwind from that position without following the object.
@@ -335,7 +336,7 @@ namespace Labyrinth.Motion
                 torsoYaw += Delta(input.Yaw - torsoYaw) * input.Spear.Drive;
             }
             var neck = chest + XYZ(bend * 0.19f, 0.065f) * h;
-            var head = neck + XYZ(Point.Forward(headYaw) * (0.019f - headPitch * 0.04f), 0.069f) * h;
+            var head = neck + XYZ(Point.Forward(headYaw) * (HeadRest.Z - headPitch * 0.04f), HeadRest.Y) * h;
             var pose = new BodyPose
             {
                 Pelvis = pelvis, HipYaw = hipYaw, Chest = chest, ChestYaw = torsoYaw,
@@ -516,8 +517,9 @@ namespace Labyrinth.Motion
         // search for a player or other unobserved target. Head motion follows
         // only a fraction of the eye displacement. Lee et al., Eyes Alive.
         // https://www.cis.upenn.edu/~badler/papers/EyesAlive.pdf
-        Vector2 Fixation(bool watching)
+        Vector2 Fixation(bool watching, out Vector2 correction)
         {
+            correction = default;
             if (ease <= 0.001f || shape.Crew.Height > 0) return default;
             double t = elapsed * glanceRate;
             ulong period = (ulong)t;
@@ -526,8 +528,15 @@ namespace Labyrinth.Motion
                 stream = Stream(shape.Identity, 0x87 + period);
             float x = ((stream >> 8) & 255) / 127.5f - 1;
             float y = ((stream >> 16) & 255) / 127.5f - 1.31f;
-            float arc = (watching ? 0.072f : 0.142f) * ease * (1 - speaking * 0.65f);
-            return new Vector2(x, y * 0.71f) * arc;
+            // During each fixation only the eyes make one or two smaller
+            // corrections. Both eyes share direction and timing. The head
+            // follows the broad turn towards the actual observed point.
+            ulong fix = Stream(shape.Identity, 0x512 + (ulong)(t * 2.39));
+            float side = (fix & 255) / 127.5f - 1;
+            float high = ((fix >> 8) & 255) / 127.5f - 1;
+            correction = new Vector2(side, high) * (0.021f * ease);
+            float arc = (watching ? 0.092f : 0.128f) * ease * (1 - speaking * 0.45f);
+            return new Vector2(x, y * 0.84f) * arc;
         }
 
         float Blink(float rain)
