@@ -44,6 +44,51 @@ namespace Labyrinth.Art
         // bounds. Only the latter ask the GPU to sample the cutout texture.
         readonly List<(V Base,float Radius,float Rise,int Leaf,ulong Key,bool Close,float Moisture)> shoots =
             new List<(V,float,float,int,ulong,bool,float)>();
+        readonly List<(V Foot,V Normal,ulong Key,float Green,float Height)> shelter =
+            new List<(V,V,ulong,float,float)>();
+        int[] shrubEnds;
+
+        // A stand also shelters the next generation. Follow the forest
+        // margin into damp, low-wear pockets, making a denser group in the
+        // lee of the ridge. Store the shrubs with the tree that owns them.
+        void Understorey(GroundGrid grid)
+        {
+            shrubEnds = new int[island.Trees.Count+1];
+            for (int i = 0; i < island.Trees.Count; i++)
+            {
+                var tree = island.Trees[i];
+                shrubEnds[i] = shelter.Count;
+                // Thin the distant tier just as for the crown sprays. Keep
+                // whole groups intact in openings and clearings.
+                if (tree.At.Distance(island.Port.Center) > 139 && WallDistance(tree.At) > 9 &&
+                    LaneDistance(tree.At,53) >= 53 && Rules.Unit(tree.Identity,964) > .22f) continue;
+                Surface soil = island.Sample(tree.At);
+                var rock = Stratum(tree.At,soil,Y);
+                float vigour = Vigour(soil,Colony(tree.At,.068f));
+                float damp = .46f*vigour+.32f*soil.Cover+.22f*(1-rock.Exposure);
+                int count = (int)((3+5*damp)*(.38f+.92f*Rules.Unit(tree.Identity,965)));
+                float angle = Tau*Rules.Unit(tree.Identity,966);
+                for (int j = 0; j < count; j++)
+                {
+                    ulong id = Rules.Stream(tree.Identity,(ulong)j+971);
+                    Point ray = Point.Forward(angle+2.39996f*j+.62f*Rules.Unit(id,1));
+                    Point at = tree.At+ray*(tree.Height*(.17f+.57f*Rules.Unit(id,2)));
+                    Surface bed = island.Sample(at);
+                    if (bed.Depth > 0 || bed.Y < Harbor.Sea+.92f || bed.Wear > .13f ||
+                        !grid.Bearing(at,out V foot,out V up) || up.Y < .85f || Abs(foot.Y-bed.Y) > .21f)
+                        continue;
+                    float green = Vigour(bed,Colony(at,.19f));
+                    if (Rules.Unit(id,3) > .12f+.78f*green+.63f*damp) continue;
+                    float height = (.39f+.74f*Rules.Unit(id,4))*(.69f+.47f*green)*(.79f+.29f*damp);
+                    height *= 1-.43f*Rules.Ease((.982f-up.Y)*7.2f);
+                    float reach = HerbRadius(1,height);
+                    if (LaneDistance(at,4) <= 1.53f+reach || !ClearVerge(at,reach,bed.Wear) ||
+                        !Claim(at,reach,height*.19f)) continue;
+                    shelter.Add((foot,up,id,green,height));
+                }
+            }
+            shrubEnds[island.Trees.Count] = shelter.Count;
+        }
 
         internal IEnumerable<Chunk> Woodland()
         {
@@ -58,6 +103,7 @@ namespace Labyrinth.Art
                 int tz = Band(pa.Z).CompareTo(Band(pb.Z));
                 return tz != 0 ? tz : a.CompareTo(b);
             });
+            int start = 0;
             for (int n = 0; n < count; n++)
             {
                 int index = order[n];
@@ -72,8 +118,20 @@ namespace Labyrinth.Art
                 foreach (var site in shoots)
                     Shoot(site.Base,site.Radius,site.Rise,site.Leaf,site.Key,site.Close,site.Moisture);
                 shoots.Clear();
+                if (shrubEnds != null)
+                    for (; start <= n; start++)
+                    {
+                        int stem = order[start];
+                        for (int j = shrubEnds[stem]; j < shrubEnds[stem+1]; j++)
+                        {
+                            var item = shelter[j];
+                            Tussock(item.Foot,item.Normal,item.Key,item.Green,item.Height,1);
+                        }
+                    }
                 if (HasMesh) yield return TakeCards(true);
             }
+            shelter.Clear();
+            shrubEnds = null;
             foreach (var site in brush)
                 Tussock(site.Foot,site.Up,site.Key,site.Vigour,site.Height,1);
             brush.Clear();

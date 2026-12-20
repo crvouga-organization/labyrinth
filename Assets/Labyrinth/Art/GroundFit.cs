@@ -121,7 +121,7 @@ namespace Labyrinth.Art
                 if (added.TryGetValue(point,out int id)) return id;
                 V up = Gradient(point);
                 var s = island.Sample(point);
-                id = Add(At(point,s.Y),up,Soil(s,point,up,LaneDistance(point,2)),Earth);
+                id = GroundCorner(s,point,up,LaneDistance(point,2));
                 added.Add(point,id);
                 return id;
             }

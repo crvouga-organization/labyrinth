@@ -14,23 +14,24 @@ namespace Labyrinth.Art
         // Keep neighbouring stems apart. Blades can meet other blades, but
         // their full sweep must miss the surveyed trunks and exposed rock.
         readonly Dictionary<(int,int),int> occupied = new Dictionary<(int,int),int>();
-        readonly List<(Point At,float Core,float Reach,int Previous)> patches =
-            new List<(Point,float,float,int)>();
+        readonly List<(Point At,float Core,float Reach,int Previous,bool Rock)> patches =
+            new List<(Point,float,float,int,bool)>();
         float widest;
 
         static int Bin(float x) => (int)Floor(x*.5f);
 
-        // A zero core marks a solid obstacle with no flexible tips.
-        void Reserve(Point at, float reach, float core = 0)
+        // The edges of adjacent ledges may interlock along a hard bed.
+        // Both reserve their full extent against plants and rigid fixtures.
+        void Reserve(Point at, float reach, float core = 0, bool rock = false)
         {
             var bin = (Bin(at.X),Bin(at.Z));
             occupied.TryGetValue(bin,out int previous);
-            patches.Add((at,core,reach,previous));
+            patches.Add((at,core,reach,previous,rock));
             occupied[bin] = patches.Count;
             widest = Max(widest,reach);
         }
 
-        bool Claim(Point at, float reach, float core = 0)
+        bool Claim(Point at, float reach, float core = 0, bool rock = false)
         {
             float pad = reach+widest;
             for (int j = Bin(at.Z-pad); j <= Bin(at.Z+pad); j++)
@@ -40,12 +41,13 @@ namespace Labyrinth.Art
                 while (link != 0)
                 {
                     var other = patches[link-1];
-                    float limit = core == 0 || other.Core == 0 ? other.Reach+reach : other.Core+core;
+                    float limit = core > 0 && other.Core > 0 && rock == other.Rock ?
+                        other.Core+core : other.Reach+reach;
                     if ((other.At-at).Squared < limit*limit) return false;
                     link = other.Previous;
                 }
             }
-            Reserve(at,reach,core);
+            Reserve(at,reach,core,rock);
             return true;
         }
 

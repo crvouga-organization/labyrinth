@@ -8,7 +8,7 @@ namespace Labyrinth.Checks
     {
         // One sloping bank, an offset front door, both crown tiers and a
         // working opening. Controls change one fact without a new survey.
-        sealed class Yard : IIsland, IStonework
+        class Yard : IIsland, IStonework
         {
             public ulong Seed => 18410066248515093445UL;
             public Geography Frame => new Geography(default,new Point(.6f,.8f));

@@ -102,15 +102,18 @@ namespace Labyrinth.Art
 
         // A hard bed weathers more slowly and breaks into exposed blocks.
         // Let it dip in geographic space, independent of the landing frame.
-        float HardBed(Point p, float elevation, float patch)
+        const float BedsPerMetre = .139f;
+        float Bedding(Point p, float elevation, float patch)
         {
             Point site = island.Frame.ToGeographic(p);
             float dip = site.X*.0097f-site.Z*.0043f;
-            float seam = elevation*.139f+dip+.36f*patch;
-            return .5f+.5f*Cos(Tau*seam);
+            return elevation*BedsPerMetre+dip+.36f*patch;
         }
 
-        int Soil(Surface s, Point p, V normal, float lane)
+        float HardBed(Point p, float elevation, float patch) =>
+            .5f+.5f*Cos(Tau*Bedding(p,elevation,patch));
+
+        int GroundCorner(Surface s, Point p, V normal, float lane)
         {
             float edge = Colony(p,.243f), district = Colony(p,.044f);
             float patch = .43f*edge+.57f*district;
@@ -118,12 +121,8 @@ namespace Labyrinth.Art
             int c = Mix(0xcba260,0x798643,Rules.Ease(meadow*2.1f));
             c = Mix(c,0x1b432f,Rules.Ease((meadow-.32f)*1.78f));
             float bare = Exposure(s,normal,edge);
-            if (bare > 0)
-            {
-                float layer = HardBed(p,s.Y,district);
-                int bedrock = Mix(0x998875,0x464644,.35f*s.Moisture+.25f*edge+.4f*layer);
-                c = Mix(c,bedrock,bare);
-            }
+            V finish = normal;
+            if (bare > 0) c = Mix(c,ExposedBed(p,s,normal,district,edge,out finish),bare);
             c = Mix(c,0x615f48,s.Flood*.81f);
             if (s.Y < Harbor.Sea+2.4f) c = Beach(c,s,normal,edge,district);
             // A dry lane picks up crushed brick and shell. Flood-prone tracks
@@ -146,7 +145,7 @@ namespace Labyrinth.Art
             c = Mix(c,clay,compacted);
             c = Mix(c,0x40615b,Rules.Ease((Max(Harbor.Sea,s.Water)-s.Y+.19f)*1.24f));
             c = WeatheredGround(p,s,normal,c);
-            return Tint(c,.73f+.29f*edge+.24f*district);
+            return Add(At(p,s.Y),finish,Tint(c,.73f+.29f*edge+.24f*district),Earth);
         }
 
         internal IEnumerable<Chunk> Landscape()
@@ -180,7 +179,7 @@ namespace Labyrinth.Art
                                          (samples[b*stride+k].Y-samples[t*stride+k].Y)/(z[t]-z[b])));
                 Surface s = samples[id];
                 if (Max(x[r]-x[l],z[t]-z[b]) > 4 && depth[id] < 3) up = Gradient(p);
-                Add(At(p,s.Y),up,Soil(s,p,up,distance[id]),Earth);
+                GroundCorner(s,p,up,distance[id]);
             }
             var cells = parts == null ? null : new int[size];
             FitGround(x,z,depth,cells);

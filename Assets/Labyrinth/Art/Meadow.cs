@@ -20,6 +20,7 @@ namespace Labyrinth.Art
 
         void SurveyVerge(GroundGrid grid)
         {
+            Understorey(grid);
             // Densest on the inhabited terraces, the margins of the old
             // road and the bank at the ruins. Moisture and competing tree
             // cover govern what grows beside them. No observer is involved.
@@ -62,8 +63,8 @@ namespace Labyrinth.Art
                     float ruin = Max(Rules.Ease((55-p.Distance(entrance))*.037f),
                                      Rules.Ease((9-WallDistance(p))*.14f));
                     float focus = Max(ruin,tended);
-                    float density = .021f+.099f*soil.Cover+focus+.73f*verge;
-                    float count = density*(2.12f+vigour*6.84f)*(.15f+1.89f*edge);
+                    float density = .017f+.063f*soil.Cover+focus+.76f*verge;
+                    float count = density*(2.17f+vigour*6.59f)*(.12f+2.62f*edge*edge);
                     int shoots = (int)(count+Rules.Unit(key,4));
 
                     // Thin, strongly weathered soil on inclined rock breaks
@@ -75,6 +76,8 @@ namespace Labyrinth.Art
                         float size = 0;
                         float bank = Rules.Ease((.946f-up.Y)*6.4f);
                         float hard = HardBed(p,foot.Y,district);
+                        if (up.Y < .916f && CutBank(grid,p,up,key,soil,Stratum(p,soil,up),hard,district))
+                            continue;
                         float ledge = bank*Rules.Ease((hard-.52f)*2.36f)*(.14f+district);
                         if (Rules.Unit(key,6) < ledge)
                             size = 1.37f+(1.24f+1.1f*bank)*Rules.Unit(key,9);
@@ -84,10 +87,11 @@ namespace Labyrinth.Art
                         if (size > 0 && track > size+1.65f && ClearVerge(p,size,soil.Wear))
                             scree.Add((foot,up,key,size,soil.Moisture));
                     }
+                    float span = 1.07f+.93f*Rules.Unit(key,21);
                     for (int k = 0; k < shoots; k++)
                     {
                         ulong id = Rules.Stream(key,(ulong)k+10);
-                        Point at = p+Point.Forward(Tau*Rules.Unit(id,1))*(1.93f*Sqrt(Rules.Unit(id,2)));
+                        Point at = p+Point.Forward(Tau*Rules.Unit(id,1))*(span*Sqrt(Rules.Unit(id,2)));
                         Surface root = island.Sample(at);
                         if (root.Depth > .01f || root.Wear > .32f || root.Y < Harbor.Sea+.53f ||
                             !grid.Bearing(at,out V bed,out V slope) ||
@@ -101,7 +105,7 @@ namespace Labyrinth.Art
                         else if (lush < 1.09f*shade+.21f*green*edge && root.Fertility > .26f) mask = 9;
                         else if (Rules.Unit(id,7) < .48f*root.Cover && green > .37f) mask = 1;
                         float scale = (.56f+.44f*green)*(.48f+.82f*Rules.Unit(id,8));
-                        float height = scale*(mask == 5 ? .82f : mask == 9 ? .75f : mask == 13 ? .83f : 1.06f);
+                        float height = scale*(mask == 5 ? .8f : mask == 9 ? .75f : mask == 13 ? .83f : .97f);
                         // A downhill spray can stand well above the ground
                         // beneath its tips even when its root is seated.
                         height *= 1-.46f*Rules.Ease((.97f-slope.Y)*3.1f);
@@ -109,7 +113,7 @@ namespace Labyrinth.Art
                         // the track's edge without crossing onto the road.
                         float clearance = LaneDistance(at,4)-1.53f;
                         if (clearance <= .18f) continue;
-                        if (mask == 5) height = Min(height,clearance/1.59f);
+                        if (mask == 5) height = Min(height,clearance/1.81f);
                         float sweep = HerbRadius(mask,height);
                         if (clearance <= sweep || !ClearVerge(at,sweep,root.Wear)) continue;
                         herbs.Add((bed,slope,id,green,height,mask));
@@ -149,9 +153,9 @@ namespace Labyrinth.Art
         }
 
         static float HerbWidth(byte mask, float height) =>
-            height*(mask == 5 ? .85f : mask == 13 ? .8f : mask == 9 ? .52f : .81f);
+            height*(mask == 5 ? 1.19f : mask == 13 ? .8f : mask == 9 ? .52f : .81f);
 
-        static float HerbLean(byte mask) => mask == 5 ? .54f : mask == 9 ? .16f : .41f;
+        static float HerbLean(byte mask) => mask == 5 ? .46f : mask == 9 ? .16f : .41f;
 
         static float HerbRadius(byte mask, float height) =>
             HerbWidth(mask,height)+height*HerbLean(mask)+WindReach(height*.84f);
@@ -161,6 +165,7 @@ namespace Labyrinth.Art
         internal IEnumerable<Chunk> WildGround()
         {
             shadeMeshes = false;
+            ExposedRock();
             foreach (var stone in scree)
             {
                 var at = new Point(stone.Foot.X,stone.Foot.Z);
@@ -230,7 +235,7 @@ namespace Labyrinth.Art
                 V side = x*(half*(1-.1f*i));
                 // Seed heads spread above a narrow crown. A wide root edge
                 // cuts a conspicuous straight line through the bank.
-                V baseEdge = side*(mask == 5 ? .11f+.24f*Rules.Unit(key,12) : 1);
+                V baseEdge = side*(mask == 5 ? .22f+.62f*Rules.Unit(key,12) : 1);
                 V skew = rise*(mask == 5 || mask == 1 ? .26f*Rules.Unit(key,13) : 0);
                 int a = Add(bed-baseEdge,normal,low,Leaf);
                 Add(bed+baseEdge,normal,low,Leaf);

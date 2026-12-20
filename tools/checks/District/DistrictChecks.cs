@@ -202,6 +202,7 @@ namespace Labyrinth.Checks
             foreach (var batch in built) CheckMesh(batch);
             CheckWater(yard,built[4]);
             CheckStrand(library,built);
+            CheckBeds(library);
             foreach (int i in new[] { 1,2,3,4,7 }) Require(Same(built[i],study[i]),"support, water or drive changed");
             var fleet = library.Fleet(new Harbor(yard.Port.Landing)).ToArray();
             Require(Same(built[0],fleet[0]) && ReferenceEquals(built[1],fleet[1]),"ship frame or launch ownership");
