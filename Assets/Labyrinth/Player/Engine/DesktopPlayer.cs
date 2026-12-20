@@ -269,7 +269,13 @@ namespace Labyrinth.Player
             var chunks = new List<Chunk>();
             await Task.Yield();
             double resume = Time.realtimeSinceStartupAsDouble;
-            foreach (var batch in District.Build(snapshot.Island, content.Library, groupByStreet: true))
+            var routes = new WildlifeRoutes(snapshot.Island, token);
+            if (Time.realtimeSinceStartupAsDouble - resume >= 0.005)
+            {
+                await Task.Yield();
+                resume = Time.realtimeSinceStartupAsDouble;
+            }
+            foreach (var batch in District.Build(snapshot.Island, content.Library, groupByStreet: true, wildlife: routes))
             foreach (var chunk in District.VisibleSections(batch))
             {
                 token.ThrowIfCancellationRequested();
@@ -278,7 +284,7 @@ namespace Labyrinth.Player
                 await Task.Yield();
                 resume = Time.realtimeSinceStartupAsDouble;
             }
-            return new SceneAssets(snapshot, content, chunks, token);
+            return new SceneAssets(snapshot, content, chunks, token, routes);
         }
 #endif
 
@@ -554,8 +560,12 @@ namespace Labyrinth.Player
 #if UNITY_WEBGL && !UNITY_EDITOR
                 assembling = BrowserScene(snapshot, content, token);
 #else
-                assembling = Task.Run(() => new SceneAssets(snapshot, content,
-                    District.Build(snapshot.Island, content.Library), token), token);
+                assembling = Task.Run(() =>
+                {
+                    var routes = new WildlifeRoutes(snapshot.Island, token);
+                    return new SceneAssets(snapshot, content,
+                        District.Build(snapshot.Island, content.Library, wildlife: routes), token, routes);
+                }, token);
 #endif
                 return;
             }

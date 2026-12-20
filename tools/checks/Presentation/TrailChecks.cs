@@ -148,6 +148,7 @@ namespace Labyrinth.Checks
             var bee = GuideForm(Creature.Bee);
             var visiting = new TrailIsland(bee);
             var airborne = new WildlifeRoutes(visiting).Ranges[0];
+            DistrictChecks.CheckRefuges(island, route, airborne);
             var lost = new WildlifeRoutes(new TrailIsland(bee, bloom: false)).Ranges[0];
             var sites = visiting.Atlas.Regrowth.Sites;
             PlantSupport.Perch(sites[0], out var wood, out float tree, out _);

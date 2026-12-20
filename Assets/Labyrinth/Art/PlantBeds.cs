@@ -76,7 +76,7 @@ namespace Labyrinth.Art
         {
             patch.Clear();
             stand.Read(tile,patch,Attach);
-            if (patch.Count == 0) yield break;
+            if (patch.Count == 0 && refuges?[tile] == null) yield break;
             foreach (var site in patch)
                 if (site.Tier == PlantTier.Tree) CanopyStem(site);
             if (HasMesh) yield return new Chunk(0,vertices.Take(),indices.Take(),bark:true);
@@ -84,6 +84,7 @@ namespace Labyrinth.Art
             if (HasMesh) yield return TakeCards(true);
             crownLeaves.Clear();
             foreach (var plant in patch) GroundPlant(plant);
+            RefugeBed(tile);
             if (HasMesh)
                 yield return new Chunk(0,vertices.Take(),indices.Take(),castsShadow:false,plantDetail:true);
             foreach (var shoot in smallLeaves) shoot.Open(this);
