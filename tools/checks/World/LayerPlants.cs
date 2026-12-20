@@ -49,8 +49,9 @@ namespace Labyrinth.Checks
             readonly LayerMap<PlantCell> map;
             readonly LayerMap<RuinCell> ruins;
             readonly int[] trees = new int[Count], vines = new int[Count];
-            readonly byte[] skylight = new byte[Count], visited = new byte[Count];
+            readonly byte[] skylight = new byte[Count], canopy = new byte[Count], visited = new byte[Count];
             readonly bool[] stone = new bool[Count], fallen = new bool[Count];
+            readonly float widest, deepest;
             readonly HashSet<byte> species = new();
             internal int Richness => species.Count;
             internal int Links, Tidal;
@@ -62,8 +63,16 @@ namespace Labyrinth.Checks
                 this.ruins = ruins;
                 land = island.Atlas.Land;
                 Require(map.Sites.Count < 20000, "Plant site budget");
+                foreach (var plant in map.Sites) widest = MathF.Max(widest, plant.Radius);
+                for (int id = 1; id <= FieldGuide.PlantCount; id++)
+                    deepest = MathF.Max(deepest, FieldGuide.Plant(id).Depth.Max);
                 foreach (var site in land.Sites)
-                    if (site.Kind is Feature.Boulder or Feature.Outcrop) stone[site.Cell] = true;
+                {
+                    if (site.Kind is not (Feature.Boulder or Feature.Outcrop)) continue;
+                    Verify(site.At.Distance(At(site.Cell)) + site.Radius < Step * .5f,
+                           site.Cell, "Rock crosses into a neighbouring root plate");
+                    stone[site.Cell] = true;
+                }
                 if (ruins != null)
                     foreach (var site in ruins.Sites)
                         if (site.Kind == Feature.FallenTree) fallen[site.Source] = true;
@@ -132,14 +141,15 @@ namespace Labyrinth.Checks
                         ruins != null && site.From == Epoch.Ruins && site.Why == Cause.Regrowth),
                        i, "Invalid bole or source");
                 var bed = island.Land.Sample(site.At, levelsOnly: true);
-                Verify(site.Y == bed.Y && s.Elevation.Allows(site.Y - Harbor.Sea) &&
+                Verify(site.At.Distance(At(i)) + .55f <= Step * .5f && site.Y == bed.Y &&
+                       s.Elevation.Allows(site.Y - Harbor.Sea) &&
                        (bed.Depth == 0 || s.Form == GrowthForm.Mangrove), i, "Floating or drowned bole");
                 trees[i] = n + 1;
                 // Independently measure interception of sky by established
                 // neighbours before admitting a sheltered, litter-rooted tree.
                 float fringe = Step / 2f + .32f * site.Height;
                 float reach = fringe + site.Radius;
-                int radius = (int)MathF.Ceiling((MathF.Max(reach, 2 * site.Radius) + Step) / Step);
+                int radius = (int)MathF.Ceiling((MathF.Max(reach, site.Radius + widest) + Step) / Step);
                 for (int z = -radius; z <= radius; z++)
                 for (int x = -radius; x <= radius; x++)
                 {
@@ -150,12 +160,12 @@ namespace Labyrinth.Checks
                         var other = Trunk(j);
                         Verify(site.At.Distance(other.At) >= site.Radius + other.Radius, i, "Intersecting crowns");
                     }
-                    if (Lower(s)) continue;
                     float edge = reach - site.At.Distance(At(j));
                     if (edge <= 0) continue;
                     float interception = (.48f + .43f * s.Leaves / 255f) *
                         MathF.Min(1, edge / (fringe + .25f * site.Radius));
-                    skylight[j] += (byte)((255 - skylight[j]) * interception + .5f);
+                    canopy[j] += (byte)((255 - canopy[j]) * interception + .5f);
+                    if (!Lower(s)) skylight[j] += (byte)((255 - skylight[j]) * interception + .5f);
                 }
             }
 
@@ -167,8 +177,10 @@ namespace Labyrinth.Checks
                 byte first = First(p);
                 int sky = (l.Sun * (255 - r.Shade) + 127) / 255;
                 int under = (sky * (255 - p.Canopy) + 127) / 255;
+                if (l.Depth <= deepest && i >= Side && i < Count - Side && i % Side > 0 && i % Side < Side - 1)
+                    Verify(p.Canopy == canopy[i], i, "Canopy disagrees with the surrounding crowns");
                 Verify((trees[i] != 0) == (p.Tree != 0) && (vines[i] != 0) == (p.Climber != 0) &&
-                       (p.Tree == 0 || p.Canopy > 0 && p.HeightCm == (int)(100 * Trunk(i).Height + .5f)) &&
+                       (p.Tree == 0 || p.Canopy > 0 && p.HeightCm >= (int)(100 * Trunk(i).Height + .5f)) &&
                        (p.Shrub == 0 ? p.Light == under : p.Light <= under) && p.Litter >= p.Canopy / 2,
                        i, "Site count, light, height or litter inconsistent");
                 if (first == 0)
@@ -180,7 +192,7 @@ namespace Labyrinth.Checks
                 }
 
                 var h = PlantHabitat.Measure(land, ruins, i, stone[i]);
-                int fruit = 0, seeds = 0, nectar = 0, leaves = 0;
+                int fruit = 0, seeds = 0, nectar = 0, leaves = 0, tallest = 0;
                 void Winner(byte id, int light)
                 {
                     if (id == 0) return;
@@ -221,6 +233,8 @@ namespace Labyrinth.Checks
                     seeds += s.Seeds;
                     nectar += s.Nectar;
                     leaves += s.Leaves;
+                    float height = tree ? Trunk(i).Height : id == p.Climber ? map.Sites[vines[i] - 1].Height : s.Height;
+                    tallest = Math.Max(tallest, (int)(height * 100 + .5f));
                 }
                 Winner(p.Tree, sky);
                 Winner(p.Shrub, under);
@@ -228,7 +242,8 @@ namespace Labyrinth.Checks
                 Winner(p.Climber, p.Light);
                 static bool Yield(byte actual, int possible) => actual <= possible && (actual == 0) == (possible == 0);
                 Verify(Yield(p.Fruit, fruit) && Yield(p.Seeds, seeds) && Yield(p.Nectar, nectar) &&
-                       Yield(p.Leaves, leaves) && p.Cover > 0 && p.HeightCm > 0, i, "Production exceeds its plants");
+                       Yield(p.Leaves, leaves) && p.Cover > 0 && p.HeightCm > 0 && p.HeightCm <= tallest,
+                       i, "Production or height exceeds its plants");
                 if (p.Source == i) return;
                 Links++;
                 float reach = FieldGuide.Plant(first).Dispersal;
@@ -279,7 +294,7 @@ namespace Labyrinth.Checks
                         if (tree.Kind != Feature.Tree) continue;
                         var p = island.Frame.ToWorld(tree.At);
                         Verify(Geometry.Segment(p, cave.Mouth - cave.Inward * cave.Apron, cave.Rear) >
-                               cave.Radius + .55f, tree.Cell, "Trunk on a cave approach or roof");
+                               cave.Radius + .55f + .7f, tree.Cell, "Trunk on a cave approach or roof");
                     }
                 }
             }
@@ -291,6 +306,7 @@ namespace Labyrinth.Checks
         static void CheckPlantBeds()
         {
             const int adult = Count / 2, edge = adult + 3, isolated = adult + 24, wall = adult + 48;
+            const int nurse = adult + 72;
             const int pond = adult - 24, stone = adult - 48, flat = adult - 72, ridge = adult - 96;
             static LandCell Bed(int elevation = 1300, int depth = 0) => new LandCell
             {
@@ -308,6 +324,12 @@ namespace Labyrinth.Checks
             samples[edge].Sun = 185;
             samples[edge].Temperature10 = 180;
             samples[isolated] = samples[edge];
+            samples[nurse] = Bed();
+            samples[nurse].Sun = 249;
+            samples[nurse].Fertility = 165;
+            samples[nurse].SoilCm = 65;
+            samples[nurse].Grade = 330;
+            samples[nurse].Temperature10 = 160;
             samples[wall] = Bed();
             samples[wall].Temperature10 = 200;
             samples[wall].Fertility = 160;
@@ -354,6 +376,19 @@ namespace Labyrinth.Checks
             Require(Form(q[pond].Herb) != GrowthForm.Lily && Form(q[stone].Herb) != GrowthForm.Moss &&
                     Form(q[flat].Tree) != GrowthForm.Mangrove && q[ridge].Tree == 0 &&
                     q[adult].Equals(p[adult]), "A specialist ignored its limit or changed a distant grove");
+            var salt = original.Cells.ToArray();
+            salt[pond].Salt = 32;
+            salt[stone].Moisture = 24;
+            var dry = Succession.Grow(0, new LayerMap<LandCell>(salt), null, null, default);
+            Require(Form(dry[pond].Herb) != GrowthForm.Lily && Form(dry[stone].Herb) != GrowthForm.Moss &&
+                    dry[flat].Equals(p[flat]), "Saline pool or dry stone retained a specialist");
+            var fall = new SiteRecord { Kind = Feature.FallenTree, Source = nurse, From = Epoch.Plants,
+                Subtype = p[nurse].Tree, Why = Cause.Erosion,
+                Parent = 1 + Array.FindIndex(p.Sites.ToArray(), s => s.Kind == Feature.Tree && s.Cell == nurse) };
+            var gap = Succession.Grow(0, original, p, new LayerMap<RuinCell>(new RuinCell[Count], new[] { fall }), default);
+            Require(p[nurse].Climber > 0 && gap[nurse].Tree == 0 && gap[nurse].Climber == 0 &&
+                    gap[nurse].Light > p[nurse].Light && gap[nurse].Litter < p[nurse].Litter &&
+                    gap[isolated].Equals(p[isolated]), "Windthrow failed to release the shaded ground");
             var ruins = new RuinCell[Count];
             ruins[wall] = new RuinCell { WallCm = 400, Shade = 100, Damp = 180, Roots = 184 };
             var stonework = new SiteRecord { Kind = Feature.Ruin, At = At(wall), Direction = new Point(0, 1),
