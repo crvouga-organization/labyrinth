@@ -26,10 +26,9 @@ namespace Labyrinth.World
                 Phase(scale == 0 ? "Surveying the basement" : "Resurveying the same faults at a wider scale");
                 Terrain terrain = Watershed.Build(seed, scale, rainScale, Phase, token);
                 var land = Geology.Measure(terrain, token);
-                Phase("Growing the first plant communities");
-                var plants = Succession.Grow(seed, land, null, null, token);
-                Phase("Following forage, water and prey");
-                var animals = FoodWeb.Settle(seed, land, plants, null, token);
+                // These are terrain measurements. A scale with no connected
+                // land or navigable shore cannot support the expedition.
+                // Choose neither the ancient approach nor a later port here.
                 Phase("Measuring connected uplands");
                 var reserve = Reservation.Find(terrain, token);
                 if (reserve == null)
@@ -37,8 +36,17 @@ namespace Labyrinth.World
                     failures.Add("Insufficient connected dry bays");
                     continue;
                 }
-                Phase("Comparing ancient access to fresh water");
                 var offers = Coast.Rank(terrain, reserve, token);
+                if (offers.Count == 0)
+                {
+                    failures.Add("No landing passed (0 physical fits of 0 shores)");
+                    continue;
+                }
+                Phase("Growing the first plant communities");
+                var plants = Succession.Grow(seed, land, null, null, token);
+                Phase("Following forage, water and prey");
+                var animals = FoodWeb.Settle(seed, land, plants, null, token);
+                Phase("Comparing ancient access to fresh water");
                 var routes = Approach.Find(offers, land, plants, animals);
                 int attempts = 0;
                 const int fitLimit = 96;
