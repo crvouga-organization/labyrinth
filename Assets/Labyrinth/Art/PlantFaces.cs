@@ -99,10 +99,73 @@ namespace Labyrinth.Art
         bool HasFace(in PlantObservation plant) =>
             NeedsFace(plant) && holds.ContainsKey((plant.Support,plant.Sample));
 
+        // A wet margin can cross a four-metre survey cell. If the root at
+        // its resource gradient misses the water, search only within this
+        // same footprint. Both the live water and fitted triangles must
+        // support the shoot. Choose the smallest combined displacement
+        // in horizontal position and depth, measured in metres.
+        PlantObservation? WaterRoot(PlantObservation plant, PlantSpecies type)
+        {
+            var s = plant.Site;
+            int cell = plant.Sample;
+            Point centre = SurveyGrid.At(cell);
+            float desired = Max(habitat.Land[cell].Depth,habitat.Ruins[cell].FloodCm*.01f);
+            bool Supported(Point point, out float depth)
+            {
+                Point at = World(point);
+                if (!roots.Bearing(at,out _,out _,out depth) || !type.Depth.Allows(depth)) return false;
+                var grade = island.Sample(at);
+                if (!type.Depth.Allows(grade.Depth)) return false;
+                // A current reaching half the survey's 0.025 m/s step
+                // would round to a moving-water sample.
+                if (type.Form == GrowthForm.Lily && grade.Flow.Squared >= .0125f*.0125f) return false;
+                return true;
+            }
+            if (Supported(s.At,out _)) return plant;
+            float best = float.PositiveInfinity;
+            Point winner = default;
+            void Test(Point p)
+            {
+                if (!Supported(p,out float depth)) return;
+                float mismatch = depth-desired;
+                float cost = (p-s.At).Squared+mismatch*mismatch;
+                if (cost >= best) return;
+                best = cost;
+                winner = p;
+            }
+            if (type.Form == GrowthForm.Lily)
+            {
+                // Depth extrema of a linear water facet lie at its
+                // vertices. Probe the mounted contact lattice as well
+                // as the geographic root, even on a rotated island.
+                Test(centre);
+                const float step = Foundations.Cell;
+                Point c = World(centre);
+                Point origin = new Point(Round(c.X/step),Round(c.Z/step));
+                for (int j = -4; j <= 4; j++)
+                for (int i = -4; i <= 4; i++)
+                {
+                    Point p = island.Frame.ToGeographic((origin+new Point(i,j))*step);
+                    if (SurveyGrid.Index(p) == cell) Test(p);
+                }
+            }
+            else
+            {
+                for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++) Test(centre+new Point(i,j)*(SurveyGrid.Step/3f));
+            }
+            if (best == float.PositiveInfinity) return null;
+            s.At = winner;
+            return new PlantObservation(s,plant.Tier,plant.Support,cell,plant.Donor,plant.Stem,
+                                        plant.Cover,plant.Light,plant.Moisture);
+        }
+
         // Move the shoot to the bearing point before calculating ownership.
         // The original observation remains the key even across a tile edge.
         PlantObservation? Attach(PlantObservation plant)
         {
+            var type = FieldGuide.Plant(plant.Site.Subtype);
+            if (plant.Tier == PlantTier.Herb && PlantCut.AtWater(type.Form)) return WaterRoot(plant,type);
             if (!HasFace(plant)) return plant.Support == Rooting.Masonry ? null : plant;
             var s = plant.Site;
             var faces = holds[(plant.Support,plant.Sample)];

@@ -17,7 +17,7 @@ namespace Labyrinth.Checks
         {
             public IslandAtlas Atlas { get; }
             public readonly int Grove, Pool, Meadow, Joint, Verge;
-            readonly bool wet, buried;
+            readonly bool wet, buried, lip;
             readonly Works installed;
             Works IIsland.Works => installed;
             public readonly int Hollow = SurveyGrid.Index(new Point(264,196));
@@ -31,15 +31,16 @@ namespace Labyrinth.Checks
                 if (buried && p.Distance(Frame.ToWorld(SurveyGrid.At(Meadow))) < 1)
                     return new Surface(.74f,Harbor.Sea,.21f,.35f,.04f,.18f,0,default);
                 var at = Frame.ToWorld(SurveyGrid.At(Pool));
-                if (!wet || p.Distance(at) > 3.2f) return Sample(p);
+                if (!wet || p.Distance(at) > 3.2f || lip && (p-at).Dot(Frame.North.Right) < .36f) return Sample(p);
                 return new Surface(0,.56f,.99f,.69f,.8f,.4f,0,default);
             }
 
             public Nursery(bool flow = false, bool stone = true, bool paved = false, bool wet = false,
-                           bool buried = false, bool visits = false, bool shortcut = false)
+                           bool buried = false, bool visits = false, bool shortcut = false, bool lip = false)
                 : base(walls:stone ? null : Array.Empty<Block>())
             {
                 this.wet = wet;
+                this.lip = lip;
                 this.buried = buried;
                 var soil = new LandCell[SurveyGrid.Count];
                 var growth = new PlantCell[SurveyGrid.Count];
@@ -271,6 +272,13 @@ namespace Labyrinth.Checks
             var flow = Fit(new Nursery(flow:true,wet:true)).PlantBed(bank).ToArray();
             foreach (var mesh in pond) CheckMesh(mesh);
             Require(!Identical(pond,flow) && Identical(dry,flow),"unsupported pads or absent pool");
+            var edge = new Nursery(wet:true,lip:true);
+            var trim = Fit(edge).PlantBed(bank).ToArray();
+            Require(!Identical(trim,dry) && !Identical(trim,pond) &&
+                    Identical(trim,Fit(new Nursery(wet:true,lip:true)).PlantBed(bank).ToArray()) &&
+                    Identical(dry,Fit(new Nursery(wet:true,lip:true,flow:true)).PlantBed(bank).ToArray()),
+                    "wet margin missed the surviving pool or switched cells in flowing water");
+            foreach (var mesh in trim) CheckMesh(mesh);
             var occupied = new Nursery(visits:true);
             var busy = Fit(occupied);
             Require(PlantSupport.VisibleFlower(occupied,occupied.Atlas,stand.Hollow,out var low) &&

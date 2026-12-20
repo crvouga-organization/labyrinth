@@ -93,6 +93,10 @@ namespace Labyrinth.Art
             return output.AsReadOnly();
         }
 
+        internal static bool AtWater(GrowthForm form) =>
+            form == GrowthForm.Lily || form == GrowthForm.Aquatic ||
+            form == GrowthForm.Reed || form == GrowthForm.Sedge;
+
         internal SiteRecord Stem(int index) => growth.Sites[index-1];
 
         internal void Read(int chunk, List<PlantObservation> output,
@@ -168,7 +172,8 @@ namespace Labyrinth.Art
                     void Emit(SiteRecord record)
                     {
                         var patch = new PlantObservation(record,tier,support,cell,p.Source,parent,amount,p.Light,moisture);
-                        if (attach != null && (support == Rooting.Masonry || support == Rooting.Rock))
+                        if (attach != null && (support == Rooting.Masonry || support == Rooting.Rock ||
+                                               tier == PlantTier.Herb && AtWater(form)))
                         {
                             var adjusted = attach(patch);
                             if (!adjusted.HasValue) return;

@@ -35,14 +35,16 @@ namespace Labyrinth.Art
                 // A pair of differing, intersecting basal fans prevents
                 // the stand disappearing edge-on while walking around it.
                 V basePoint = foot, normal = up;
+                float localDepth = depth;
                 if (i > 0)
                 {
                     float reach = i == 1 ? .15f*s.Radius : span*Sqrt(factor);
                     Point at = Horizontal(foot+ray*reach);
-                    if (!roots.Bearing(at,out basePoint,out normal,out float water) ||
-                        !type.Depth.Allows(water)) continue;
+                    if (!roots.Bearing(at,out basePoint,out normal,out localDepth) ||
+                        !type.Depth.Allows(localDepth) || aquatic && !type.Depth.Allows(island.Sample(at).Depth)) continue;
                 }
                 float h = rise*(1-factor*.29f);
+                if (aquatic) h = Min(h,localDepth*.96f);
                 float breadth = half*(1-.23f*factor);
                 // Short grass grows in low hummocks. A many-metre wide
                 // strip only a few centimetres high reads as a hard seam.
@@ -186,16 +188,17 @@ namespace Labyrinth.Art
             for (int j = 0; j < pads; j++)
             {
                 V ray = Turn(forward,j*Divergence);
-                V centre = foot+Y*(stage-foot.Y)+ray*(s.Radius*(.39f+.065f*j));
+                V reach = ray*(s.Radius*(.39f+.065f*j));
+                V centre = foot+Y*(stage-foot.Y)+reach;
                 float r = s.Radius*(.38f-.042f*j);
-                bool clear = true;
-                for (int i = 0; i < 6; i++)
+                // A short petiole can carry a smaller young pad at a
+                // steep rim where the mature disk would cross dry land.
+                if (!Floats(centre,ray,r))
                 {
-                    Point p = Horizontal(centre+Turn(ray,i*Tau/6)*r);
-                    if (!roots.Bearing(p,out V rim,out _,out float d) || d < .04f ||
-                        Abs(rim.Y+d+.018f-stage) > .025f) { clear = false; break; }
+                    centre -= reach*.43f;
+                    r *= .6f;
+                    if (!Floats(centre,ray,r)) continue;
                 }
-                if (!clear) continue;
                 const int cuts = 13;
                 int color = Mix(leaf,0x335c36,.38f+.095f*j);
                 int core = Add(centre-ray*r*.19f+Y*.006f,Y,Tint(color,.78f),Leaf);
@@ -213,6 +216,17 @@ namespace Labyrinth.Art
             }
             V top = foot+Y*(stage-foot.Y+s.Height);
             Pollen(foot,top,forward,s.Height*.53f,Corolla(s.Subtype),leaf,10);
+
+            bool Floats(V centre, V ray, float radius)
+            {
+                for (int i = -1; i < 6; i++)
+                {
+                    V v = i < 0 ? centre : centre+Turn(ray,i*Tau/6)*(radius*1.1f);
+                    if (!roots.Bearing(Horizontal(v),out V rim,out _,out float d) || d < .04f ||
+                        Abs(rim.Y+d+.018f-stage) > .025f) return false;
+                }
+                return true;
+            }
         }
 
         void Duff(in PlantObservation plant, V foot, V up, V forward)
