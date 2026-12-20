@@ -23,7 +23,7 @@ namespace Labyrinth.Art
             readonly float end, head, foot, floor, left, right, wing, barrel;
             readonly float load, haul, scale, highBond, exposure, salt;
             readonly SiteRecord roof, cargo;
-            readonly bool store, water, sled, court, gallery, close, covered, sockets;
+            readonly bool store, water, sled, court, gallery, close, covered, plate;
             int row;
 
             public WallFace(Workshop shop, IslandAtlas atlas, StoneArm arm, Point normal, WallBay room, float highBond)
@@ -51,7 +51,7 @@ namespace Labyrinth.Art
                 gallery = room.Use == WallUse.Gallery;
                 covered = room.Cover.Kind == Feature.Roof;
                 roof = covered ? room.Cover : room.Original;
-                sockets = roof.Kind == Feature.Roof && roof.Y + roof.Height < head;
+                plate = roof.Kind == Feature.Roof && roof.Y + roof.Height < head;
                 wing = Min(1, end * .39f);
                 barrel = arm.Screen ? .494f : .397f + .053f * arm.Hard;
                 load = Rules.Ease((head - floor - 3) / 13);
@@ -68,7 +68,7 @@ namespace Labyrinth.Art
 
             public void Build()
             {
-                float at = close || sockets ? Lining() : Bank();
+                float at = close || plate ? Lining() : Bank();
                 if (at >= head) return;
 
                 // Through courses from the fit remain one thickness high. The
@@ -115,7 +115,7 @@ namespace Labyrinth.Art
             // A surviving roof determines the seat, down to each mortise.
             float Lining()
             {
-                float lintel = sockets ? roof.Y : Min(head - .32f, floor + 2.42f + .76f * arm.Hard);
+                float lintel = plate ? roof.Y : Min(head - .32f, floor + 2.42f + .76f * arm.Hard);
                 float band = Min(.53f, (lintel - foot) * .23f);
                 float ledge = lintel - band;
                 // Keep a smooth, massive dado as high as the working
@@ -141,19 +141,23 @@ namespace Labyrinth.Art
                         Course(at + (ledge - at) * k / rows, barrel, at + (ledge - at) * (k + 1) / rows,
                             barrel, store ? .97f : 2.24f, BedCut.Facing);
                 }
-                float brow = sockets || store ? WallRadius : .618f;
+                float brow = plate || store ? WallRadius : .618f;
                 if (store)
                 {
-                    float step = ledge + band * .69f;
+                    // Leave a plumb bed under the ends of the roof
+                    // timbers. A ramp up to the arris leaves a thin lip.
+                    float step = ledge + band * (plate ? .48f : .69f);
+                    float seat = plate ? ledge + band * .78f : lintel;
                     Course(ledge, barrel, step, barrel, 1.36f, BedCut.Tie);
-                    Course(step, barrel, lintel, brow, 2.6f, BedCut.Foundation);
+                    Course(step, barrel, seat, brow, 2.6f, BedCut.Foundation);
+                    if (plate) Course(seat, brow, lintel, brow, 2.6f, BedCut.Through);
                 }
                 else
                 {
                     Course(ledge, barrel, ledge + band * .44f, brow, 3.54f, BedCut.Foundation);
                     Course(ledge + band * .44f, brow, lintel, brow, 2.28f, BedCut.Through);
                 }
-                if (sockets) lintel += Landing(lintel);
+                if (plate) lintel += Landing(lintel);
                 at = Min(lintel + .24f, head);
                 Course(lintel, brow, at, at == head ? WallRadius : barrel, 3.4f, BedCut.Split);
                 return at;
@@ -161,6 +165,13 @@ namespace Labyrinth.Art
 
             float Landing(float lintel)
             {
+                // An end wall meets the raked fascia. The header
+                // sockets belong only to the walls along the gallery.
+                if (Abs(shop.WorkAxis(roof.Direction).Dot(arm.Along)) < .99f)
+                {
+                    Course(lintel, WallRadius, lintel + roof.Height, WallRadius, 2.6f, BedCut.Through);
+                    return roof.Height;
+                }
                 // Partition the actual landing at the two arrises of
                 // every timber. Omit the buried stone behind each end.
                 V rise = Y * (roof.Height * BeamFraction);
@@ -197,7 +208,7 @@ namespace Labyrinth.Art
 
             float Shoulder(float at, float breadth)
             {
-                if (sockets && at >= roof.Y - .001f && at <= roof.Y + roof.Height + .001f)
+                if (plate && at >= roof.Y - .001f && at <= roof.Y + roof.Height + .001f)
                     return .142f;
                 float spread = Rules.Ease(1 - (at - floor) / (3.1f + 4.9f * load));
                 float level = Vein(source, at, arm.Hard);
@@ -233,7 +244,7 @@ namespace Labyrinth.Art
                 float contact = Rules.Ease((floor + .73f - low) * .87f);
                 int heel = Mix(Tint(tone, .77f), Mix(0x794929, 0x314d34, wet), contact * .72f);
                 V corner = bottom + u * x, crest = top + u * y;
-                if (shoulder > .3f && !sockets && wing > .8f)
+                if (shoulder > .3f && !plate && wing > .8f)
                 {
                     // A long header runs back from the angle, with
                     // a weathered, sloping margin on the exposed end.

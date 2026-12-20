@@ -293,8 +293,9 @@ namespace Labyrinth.Checks
                 }
                 foreach (var wall in island.FinishedWalls)
                 {
-                    Require(Near(wall.Center, new Point(.4f, .4f)).Any(v => Abs(v.Y - wall.Top) < .001f),
-                            "Missing fitted wall or rubble crest");
+                    if (!CheckReturnCrest(island, mesh, wall))
+                        Require(Near(wall.Center, new Point(.4f, .4f)).Any(v => Abs(v.Y - wall.Top) < .001f),
+                                "Missing fitted wall or rubble crest");
                     Require(Near(wall.Center, wall.Half + new Point(.001f, .001f))
                         .Any(v => Abs(v.NY) < .85f && v.Y < Bed(At(v)) - .02f), "Unseated masonry");
                 }

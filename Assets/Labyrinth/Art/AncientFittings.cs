@@ -23,7 +23,26 @@ namespace Labyrinth.Art
                 };
                 Point gap = gate.Center - arm.Wall.Center;
                 int sign = gap.Dot(arm.Along) < 0 ? -1 : 1;
-                if ((arm.Along * (sign * (arm.Half + gate.HalfWidth)) - gap).Length > .001f) continue;
+                if (Abs(gap.Dot(arm.Along.Right)) > .001f) continue;
+                float from = Abs(gap.Dot(arm.Along)) - arm.Half;
+                float to = from + 2 * arm.Half;
+                const float end = Stonework.Bay / 2 + WallRadius;
+                float radius = Abs(arm.Wall.Half.Dot(arm.Along.Right));
+                if (s.Subtype == 3 && radius < WallRadius - .001f && from > gate.HalfWidth && to < end)
+                {
+                    arm.Thickness = radius;
+                    return;
+                }
+                // A narrow light splits one return. Identify its two
+                // exposed ends from the actual runs on the gate plane.
+                if (Abs(from - gate.HalfWidth) > .001f)
+                {
+                    if (s.Subtype != 3 || from <= gate.HalfWidth || Abs(to - end) > .001f) continue;
+                    arm.Light = sign;
+                    arm.Opening = gate;
+                    return;
+                }
+                if (s.Subtype == 3 && to < end - .001f) arm.Light = -sign;
                 arm.Jamb = sign;
                 arm.Opening = gate;
                 arm.Leaf = s.Subtype == 0 ? GateSize.Outer : s.Subtype == 3 ? GateSize.Sluice : GateSize.Grille;
@@ -41,7 +60,10 @@ namespace Labyrinth.Art
             Point into = arm.Along * -arm.Jamb;
             Point edge = gate.Center + into * gate.HalfWidth;
             V u = At(into, 0), root = At(edge, gate.Base);
-            float span = 2 * arm.Half - Stonework.Thickness;
+            bool divided = arm.Light != 0;
+            float span = 2 * arm.Half - (divided ? 0 : Stonework.Thickness);
+            if (divided && span <= 1.2f)
+                throw new System.InvalidOperationException("No seat for the shortened sluice cheek");
             float bottom = arm.Foot - gate.Base, top = arm.Wall.Top - gate.Base;
             bool outer = leaf.HalfDepth > WallRadius, water = !outer && !leaf.Grated;
             // Fit both rub strips to the flat part of the iron stile.
@@ -118,6 +140,7 @@ namespace Labyrinth.Art
                 float low = bottom;
                 float Batter(float h)
                 {
+                    if (divided) return .993f + .107f * Rules.Ease(1 - h / (seat * .46f));
                     float spread = outer ? .91f : water ? .61f : .25f;
                     return rib + spread * Rules.Ease(1 - h / (seat * (water ? .46f : 1)));
                 }
@@ -177,13 +200,23 @@ namespace Labyrinth.Art
                         }
                         Cut(leaf.Grated ? 1.061f : .853f, 0, tie ? bronze : pale, band, 0, 1);
                     }
-                    Cut(-.061f, 0, tie ? binding : tone, band, 1, 1, Min(width, next) - .203f);
+                    Cut(-.061f, 0, tie ? binding : tone, band, 1, 1, divided ? 0 : Min(width, next) - .203f);
                     Cut(.059f, -.103f, tie ? bronze : Tint(tone, .74f), band, 1, 1);
-                    Cut(.158f, .327f, deep, Matte, 1);
-                    Cut(arm.Half + .09f, .327f, Tint(tone, .68f));
-                    Cut(span - .48f, .56f, tone);
-                    Cut(span - .33f, WallRadius, Tint(tone, .7f));
-                    Cut(span, WallRadius, Tint(tone, 1.08f));
+                    if (divided)
+                    {
+                        // Keep the first clamp. There is no longer a seat
+                        // for a second washer between the splay and light.
+                        Cut(1.2f, WallRadius, Tint(tone, .73f));
+                        Cut(span, WallRadius, tone);
+                    }
+                    else
+                    {
+                        Cut(.158f, .327f, deep, Matte, 1);
+                        Cut(arm.Half + .09f, .327f, Tint(tone, .68f));
+                        Cut(span - .48f, .56f, tone);
+                        Cut(span - .33f, WallRadius, Tint(tone, .7f));
+                        Cut(span, WallRadius, Tint(tone, 1.08f));
+                    }
                     low = high;
                     width = next;
                     projection = reach;
@@ -241,6 +274,136 @@ namespace Labyrinth.Art
                 }
                 Rise(travel);
                 Rise(top);
+            }
+            if (divided) RevealLight(arm, stone, deep);
+        }
+
+        // Leave the mortise open from the foot up to the real slab head.
+        // The two exposed returns are the full thickness of their banks.
+        void RevealLight(StoneArm pier, int rock, int toe)
+        {
+            V n = At(pier.Along * pier.Light, 0), v = V.Cross(n, Y);
+            V root = At(pier.Wall.Center, 0) + n * pier.Half;
+            StoneArm slab = pier.Socket;
+            float depth = slab?.Thickness ?? 0;
+            float head = slab?.Wall.Top ?? pier.Foot;
+            float start = pier.Foot;
+            for (int i = 0; i != 2; ++i)
+            {
+                float end = i == 0 ? head : pier.Wall.Top;
+                float width = i == 0 ? depth : 0;
+                int rows = (int)Max(1, Round((end - start) / 1.4f));
+                for (int j = 1; j <= rows && end - start > .0001f; ++j)
+                {
+                    float low = start + (end - start) * (j - 1) / rows;
+                    float high = j == rows ? end : start + (end - start) * j / rows;
+                    int face = Mix(rock, toe, .54f * Rules.Ease(pier.Ruin.Y + 1.45f - low));
+                    int heel = Tint(face, .82f);
+                    foreach (int sign in Sides)
+                    {
+                        V a = root + v * (sign * width), b = root + v * (sign * WallRadius);
+                        Panel(a + Y * low, b + Y * low, b + Y * high, a + Y * high, n, heel, Matte, face);
+                    }
+                }
+                start = end;
+            }
+        }
+
+        // Thin single-depth lights run from the shoulders to the exposed
+        // throat. Only the free span is dressed, as the rest sits in stone.
+        void LightScreen(IslandAtlas atlas, StoneArm slab)
+        {
+            StoneArm pier = slab.Socket;
+            if (pier == null) throw new System.InvalidOperationException("Unseated sluice screen");
+            V u = At(pier.Along * pier.Light, 0), v = V.Cross(u, Y);
+            V root = At(pier.Wall.Center, 0) + u * pier.Half;
+            float wet = atlas.Ruins[slab.Ruin.Cell].Damp / 255f;
+            int stone = Mix(slab.Rock, 0x738e8e, .27f);
+            int toe = Mix(Tint(stone, .75f), 0x244738, .31f + .56f * wet);
+            int rows = (int)Max(2, Round((slab.Wall.Top - slab.Foot) / (.81f + .43f * slab.Hard)));
+            float low = slab.Foot;
+            for (int j = 1; j <= rows; ++j)
+            {
+                float high = j == rows ? slab.Wall.Top : slab.Foot + (slab.Wall.Top - slab.Foot) * j / rows;
+                float grain = Vein(slab.Ruin.At, high, slab.Hard);
+                // Moisture rises through the full stone. Keep the top
+                // of the first bed stained as well as its darker heel.
+                int head = Mix(Tint(stone, .91f + .22f * grain), toe, .67f * Rules.Ease(slab.Ruin.Y + 1.61f - low));
+                int heel = Tint(head, .82f);
+                V edge = u * slab.Shoulder;
+                V a = root + Y * low, b = root + Y * high;
+                V d = v * slab.Thickness;
+                Panel(a + edge - d, a + edge + d, b + edge + d, b + edge - d, u, heel, Matte, head);
+                foreach (int side in Sides)
+                {
+                    V n = v * side, h = a + d * side, k = b + d * side;
+                    V foot = h + u * .075f, lip = k + u * .075f;
+                    V mid = h + edge - u * .061f, top = k + edge - u * .061f;
+                    V back = n * (.014f + .022f * slab.Loss);
+                    Panel(h, foot - back, lip - back, k, n, heel, Matte, head);
+                    Panel(foot - back, mid - back, top - back, lip - back, n, heel, Matte, head);
+                    Panel(mid - back, h + edge, k + edge, top - back, n, Tint(head, .91f), Matte, Tint(head, 1.05f));
+                    if (j == rows)
+                    {
+                        Panel(b, b + edge, top - back, lip - back, Y, head);
+                        Tri(b, lip - back, k, Y, head);
+                        Tri(b + edge, k + edge, top - back, Y, head);
+                    }
+                }
+                low = high;
+            }
+        }
+
+        // From the far reveal to the quoin, each stone turns the full
+        // depth of the wall. Keep the exposed corners plumb on both sides.
+        // The wet toe can darken without narrowing the light.
+        void SluiceReturn(IslandAtlas atlas, StoneArm arm)
+        {
+            Point inward = arm.Along * -arm.Light;
+            V u = At(inward, 0), end = At(arm.Wall.Center - inward * arm.Half, 0);
+            float width = arm.End * 2, height = arm.Wall.Top - arm.Foot;
+            if (width <= 0) throw new System.InvalidOperationException("No masonry behind the light");
+            float wet = atlas.Ruins[arm.Ruin.Cell].Damp / 255f;
+            int rock = Mix(arm.Rock, 0x718688, .19f);
+            int toe = Mix(Tint(rock, .68f), 0x26493c, .31f + .55f * wet);
+            RevealLight(arm, rock, toe);
+            int rows = (int)Max(2, Round(height / (1.17f + .63f * arm.Hard)));
+            V axis = At(inward.Right, 0);
+            V inset = u * (width * (.13f + .11f * arm.Hard));
+            float low = arm.Foot;
+            for (int i = 1; i <= rows; ++i)
+            {
+                float y = arm.Foot + height * i / rows;
+                float cut = Vein(arm.Ruin.At, y, arm.Hard);
+                float high = i == rows ? arm.Wall.Top : y + (cut - .5f) * .41f;
+                int head = Mix(Tint(rock, .89f + .23f * cut), toe, .63f * Rules.Ease(arm.Ruin.Y + 1.39f - low));
+                int heel = Tint(head, .82f);
+                V a = end + Y * low, b = end + Y * high;
+                V edge = axis * WallRadius;
+                foreach (int side in Sides)
+                {
+                    V n = axis * side, l = a + edge * side, r = l + u * width;
+                    V h = b + edge * side, k = h + u * width;
+                    if (width < .48f)
+                    {
+                        Panel(l, r, k, h, n, heel, Matte, head);
+                        if (i == rows) Panel(b, b + u * width, k, h, Y, head);
+                        continue;
+                    }
+                    V lip = n * (.105f + .061f * arm.Loss);
+                    V p = l + inset - lip, q = r - inset - lip;
+                    V g = h + inset - lip, f = k - inset - lip;
+                    Panel(l, p, g, h, n, heel, Matte, head);
+                    Panel(q, r, k, f, n, heel, Matte, head);
+                    Boss(p, q, f, g, n, heel, head, arm.Loss, cut, true);
+                    if (i == rows)
+                    {
+                        Panel(b, b + u * width, f, g, Y, head);
+                        Tri(b, g, h, Y, head);
+                        Tri(b + u * width, k, f, Y, head);
+                    }
+                }
+                low = high;
             }
         }
 

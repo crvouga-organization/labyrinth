@@ -22,6 +22,7 @@ namespace Labyrinth.Checks
             test.Passage(w.Lock, GateSize.Grille, Mechanics.LockTravel);
             test.Passage(w.Shortcut, GateSize.Grille, Mechanics.LockTravel);
             test.Passage(w.Sluice, GateSize.Sluice, Mechanics.SluiceTravel);
+            test.Light(w.Sluice);
             test.Transfer(w.Lock, w.Pan, -1);
             test.Transfer(w.Shortcut, w.Lock.Center, 1);
             test.Corners();
@@ -54,6 +55,58 @@ namespace Labyrinth.Checks
                     }
                 }
             }
+        }
+
+        // A transverse wall can cover the centre of a short return. In
+        // that case test the exposed strip instead of requiring a buried
+        // vertex. A taller wall cannot substitute for the missing cap.
+        static bool CheckReturnCrest(SurveyedIsland island, Chunk mesh, Block wall)
+        {
+            var gate = island.Works.Sluice;
+            Point n = gate.Outward, u = n.Right, delta = wall.Center - gate.Center;
+            if (delta.Dot(u) < 0) u = -u;
+            float half = Abs(wall.Half.Dot(u)), radius = Abs(wall.Half.Dot(n));
+            if (half >= Stonework.Bay / 2 || Abs(delta.Dot(n)) > .001f ||
+                Abs(radius - Stonework.Thickness / 2) > .001f ||
+                Abs(delta.Dot(u) + half - Stonework.Bay / 2 - radius) > .001f ||
+                delta.Dot(u) - half <= gate.HalfWidth + .001f) return false;
+            Point start = wall.Center - u * half;
+            float exposed = half * 2;
+            foreach (var other in island.FinishedWalls)
+            {
+                if (other.Top <= wall.Top + .001f || !other.Contains(wall.Center)) continue;
+                Point offset = other.Center - start;
+                if (Abs(offset.Dot(n)) + radius > Abs(other.Half.Dot(n)) + .001f ||
+                    !other.Contains(wall.Center + u * half, .001f)) continue;
+                exposed = Min(exposed, offset.Dot(u) - Abs(other.Half.Dot(u)));
+            }
+            if (exposed > half) return false;
+            Require(exposed > .001f, "Completely buried return at the light");
+            var faces = new List<(Point a, Point b, Point c)>();
+            Vertex Corner(int i) => mesh.Vertices[mesh.Indices[i]];
+            bool Top(Vertex v) => v.NY > .999f && Abs(v.Y - wall.Top) < .001f;
+            Point At(Vertex v) => new Point(v.X, v.Z);
+            for (int i = 0; i < mesh.Indices.Length; i += 3)
+            {
+                if (!Top(Corner(i)) || !Top(Corner(i + 1)) || !Top(Corner(i + 2))) continue;
+                faces.Add((At(Corner(i)), At(Corner(i + 1)), At(Corner(i + 2))));
+            }
+            Point center = start + u * (exposed * .5f);
+            bool Cap(Point p)
+            {
+                float Side(Point a, Point b) => (b - a).Right.Dot(p - a);
+                return faces.Any(t => Side(t.a, t.b) >= -.00001f &&
+                                      Side(t.b, t.c) >= -.00001f && Side(t.c, t.a) >= -.00001f);
+            }
+            Point left = center + n * (radius * .41f), right = center - n * (radius * .41f);
+            Require(Cap(left) && Cap(right), "Missing exposed top of partly buried sluice return");
+            int removed = faces.RemoveAll(t =>
+            {
+                Point at = (t.a + t.b + t.c) * (1f / 3);
+                return wall.Contains(at) && (at - start).Dot(u) < exposed;
+            });
+            Require(removed > 0 && !Cap(left) && !Cap(right), "Absent return crest passed the fit check");
+            return true;
         }
 
         sealed class StoneFinish
@@ -153,6 +206,71 @@ namespace Labyrinth.Checks
                             if (depth < .001f && material == 2) ++contact;
                         }
                         Require(contact >= 2, "Missing sliding contact inside a guide");
+                    }
+                }
+            }
+
+            // Read the two end planes independently of how the workshop
+            // assigns a joint. Check both cheeks and every triangle across
+            // the remaining width of the light, including the top and toe.
+            public void Light(Portal gate)
+            {
+                const float radius = Stonework.Thickness * .5f;
+                foreach (int side in Both)
+                {
+                    Point u = gate.Outward.Right * side;
+                    Point end = gate.Center + u * (Stonework.Bay * .5f - radius - .03f);
+                    var near = island.FinishedWalls.Single(w => w.Contains(gate.Center + u * (gate.HalfWidth + .2f)));
+                    if (near.Contains(end)) continue;
+                    var far = island.FinishedWalls.Single(w => w.Contains(end + gate.Outward * .51f));
+                    Point a = near.Center + u * Abs(near.Half.Dot(u));
+                    Point b = far.Center - u * Abs(far.Half.Dot(u));
+                    float width = (b - a).Dot(u);
+                    Require(width > 0, "Missing light at the split sluice");
+                    float head = Min(near.Top, far.Top);
+                    foreach (float y in new[] { gate.Base + .28f, gate.Base + 1.6f, head - .13f })
+                    foreach (float z in new[] { -.637f, -.43f, .43f, .637f })
+                    {
+                        Point shift = gate.Outward * z;
+                        Require(Abs(Setback(a + shift, y, u, out _)) < .001f &&
+                                Abs(Setback(b + shift, y, -u, out _)) < .001f, "False reveal in the light");
+                    }
+                    var screens = island.FinishedWalls.Where(w => Abs(w.Half.Dot(gate.Outward)) < radius - .001f &&
+                        (w.Contains(a) || w.Contains(b))).ToArray();
+                    float depth = 0, tip = 0, opposite = width;
+                    if (screens.Length != 0)
+                    {
+                        Require(screens.Length == 2, "Missing sluice screen");
+                        var first = screens.Single(w => w.Contains(a));
+                        var last = screens.Single(w => w.Contains(b));
+                        tip = (first.Center - a).Dot(u) + Abs(first.Half.Dot(u));
+                        opposite = (last.Center - a).Dot(u) - Abs(last.Half.Dot(u));
+                        depth = Abs(first.Half.Dot(gate.Outward));
+                        Require(tip > 0 && opposite > tip && width > opposite &&
+                                Min(near.Top, far.Top) >= Max(first.Top, last.Top), "Screen has no stone bearing");
+                        foreach (float y in new[] { gate.Base + .28f, gate.Base + 1.6f, Min(first.Top, last.Top) - .13f })
+                        foreach (float z in new[] { -depth + .005f, 0, depth - .005f })
+                        {
+                            Point shift = gate.Outward * z;
+                            Require(Abs(Setback(a + u * tip + shift, y, u, out _)) < .001f &&
+                                    Abs(Setback(a + u * opposite + shift, y, -u, out _)) < .001f,
+                                    "Screen missing from the seated light");
+                        }
+                    }
+                    V Local(Vertex v)
+                    {
+                        Point p = At(v) - a;
+                        return new V(p.Dot(u), v.Y - gate.Base, p.Dot(gate.Outward));
+                    }
+                    for (int k = 0; k < mesh.Indices.Length; k += 3)
+                    {
+                        V p = Local(Get(k)), q = Local(Get(k + 1)), r = Local(Get(k + 2));
+                        V l = V.Min(p, V.Min(q, r)), h = V.Max(p, V.Max(q, r));
+                        if (l.X >= width - .0001f || h.X <= .0001f || h.Y <= .05f ||
+                            l.Z >= radius || h.Z <= -radius) continue;
+                        if (l.X < opposite - .0001f && h.X > tip + .0001f ||
+                            l.Z < -depth - .0001f || h.Z > depth + .0001f)
+                            throw new InvalidOperationException($"Blocked light at {a} on {island.Seed}");
                     }
                 }
             }
@@ -311,6 +429,25 @@ namespace Labyrinth.Checks
                             "Header without a stone seat");
                     }
                     Require(first.Count >= 4 && second.SetEquals(first), "Short or unpaired header");
+                    // A blind end meets the fascia. Probe between its
+                    // foot and the spring for unfilled sockets there.
+                    foreach (int sign in Both)
+                    {
+                        Point n = axis * sign, end = center - n * s.Radius;
+                        if (!island.FinishedWalls.Any(w => w.Center.Distance(end) < .001f && w.Top >= s.Y + s.Height))
+                            continue;
+                        // A fallen wall can stop the eave too. Its
+                        // rubble takes no dressed course or sockets.
+                        if (!island.Atlas.Ruins.Sites.Any(r => r.Kind == Feature.Ruin &&
+                            island.Frame.ToWorld(r.At).Distance(end) < .001f)) continue;
+                        Point p = end + n * (Stonework.Thickness / 2);
+                        for (int i = -10; i <= 10; ++i)
+                        {
+                            Point at = p + n.Right * (s.Radius * i / 12);
+                            Require(Setback(at, s.Y + s.Height * .39f, n, out float mat) < .002f && mat == 0,
+                                "Missing end wall below the fascia");
+                        }
+                    }
                 }
             }
 

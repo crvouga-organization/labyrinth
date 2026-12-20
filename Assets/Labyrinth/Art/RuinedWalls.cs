@@ -76,6 +76,32 @@ namespace Labyrinth.Art
             return default;
         }
 
+        // The chipped edge need not run parallel to either the road
+        // or the wall. Test the actual trapezoid before accepting it.
+        bool ClearShoulder(V a, V b, V c, V d)
+        {
+            if (!courses.TryGetValue((Bay(a.X), Bay(a.Z)), out var list)) return true;
+            V low = V.Min(V.Min(a, b), V.Min(c, d)), high = V.Max(V.Max(a, b), V.Max(c, d));
+            foreach (int index in list)
+            {
+                Block wall = finishedWalls[index];
+                Point p = wall.Center, h = wall.Half;
+                if (high.X < p.X - h.X || low.X > p.X + h.X ||
+                    high.Z < p.Z - h.Z || low.Z > p.Z + h.Z) continue;
+                bool Outside(V start, V end, V inside)
+                {
+                    Point axis = new Point(end.Z - start.Z, start.X - end.X);
+                    Point from = new Point(start.X, start.Z);
+                    if ((new Point(inside.X, inside.Z) - from).Dot(axis) < 0) axis = -axis;
+                    float support = h.X * Abs(axis.X) + h.Z * Abs(axis.Z);
+                    return (p - from).Dot(axis) < -support;
+                }
+                if (!Outside(a, b, c) && !Outside(b, c, d) && !Outside(c, d, a) && !Outside(d, a, b))
+                    return false;
+            }
+            return true;
+        }
+
         void ExposedWay(IslandAtlas atlas, SiteRecord bed, SiteRecord fall)
         {
             Point offset = fall.At - bed.At;

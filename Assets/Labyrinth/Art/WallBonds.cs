@@ -20,13 +20,19 @@ namespace Labyrinth.Art
             public SiteRecord Ruin;
             public Point Along;
             public float Foot, Hard, Loss, Half, Cap;
-            public int Rock, Lifts, Jamb;
+            public int Rock, Lifts, Jamb, Light;
+            public float Thickness, Shoulder;
+            public StoneArm Socket;
+            public bool Slab => Thickness > 0;
             public Portal Opening;
             public GateSize Leaf;
             public StoneJoint Left, Right;
             // The short transverse screen has no other arms to tie.
-            public bool Screen => Jamb == 0 && Half < Stonework.Bay / 2;
-            public float End => Half - (Screen ? .13f + .12f * Loss : Stonework.Thickness);
+            public bool Screen => Jamb == 0 && Light == 0 && !Slab && Half < Stonework.Bay / 2;
+            // At a light the pier runs through to its exposed back. The
+            // next stone gives just one end to the shared square joint.
+            public float End => Slab ? Shoulder / 2 : Light != 0 ? Half - (Jamb == 0 ? WallRadius : 0) :
+                Half - (Screen ? .13f + .12f * Loss : Stonework.Thickness);
             public float Spring => Wall.Top - Cap;
         }
 
@@ -136,6 +142,15 @@ namespace Labyrinth.Art
             {
                 Point outward = arm.Along * sign;
                 Point p = arm.Wall.Center + outward * (arm.Half - WallRadius);
+                // A split can put this contact half an ulp away from
+                // the transverse arm. Resolve against its common bay.
+                if (arm.Light != 0)
+                {
+                    Point seat = arm.Opening.Center + outward * (Stonework.Bay / 2);
+                    if (seat.Distance(p) > .001f)
+                        throw new System.InvalidOperationException("Broken bay at sluice return");
+                    p = seat;
+                }
                 if (!joints.TryGetValue(p, out var joint))
                     joints.Add(p, joint = new StoneJoint { Center = p });
                 joint.Take(arm, -outward);
@@ -180,13 +195,33 @@ namespace Labyrinth.Art
                     Cap = Min((b.Top - foot) * .19f, .45f + .54f * damage)
                 };
                 if (half < Stonework.Bay / 2) FindGuide(atlas, arm);
-                if (!arm.Screen)
+                if (!arm.Screen && !arm.Slab)
                 {
-                    if (arm.Jamb != -1) arm.Left = Tie(arm, -1);
-                    if (arm.Jamb != 1) arm.Right = Tie(arm, 1);
+                    if (arm.Jamb != -1 && arm.Light != -1) arm.Left = Tie(arm, -1);
+                    if (arm.Jamb != 1 && arm.Light != 1) arm.Right = Tie(arm, 1);
                 }
                 arms.Add(arm);
                 ++i;
+            }
+
+            // Pair each thin screen with the reveal that receives it.
+            // A socket shares its edge with the slab, never its faces.
+            foreach (var pier in arms)
+            {
+                if (pier.Light == 0 || pier.Slab) continue;
+                Point dir = pier.Along * pier.Light;
+                Point at = pier.Wall.Center + dir * pier.Half;
+                foreach (var screen in arms)
+                {
+                    if (!screen.Slab || !screen.Wall.Contains(at)) continue;
+                    float reach = (screen.Wall.Center - at).Dot(dir) + screen.Half;
+                    if (pier.Socket != null || screen.Socket != null || screen.Wall.Top > pier.Wall.Top ||
+                        reach < .12f || reach > screen.Half * 2 - .04f)
+                        throw new System.InvalidOperationException("Unsupported screen at the sluice");
+                    pier.Socket = screen;
+                    screen.Socket = pier;
+                    screen.Shoulder = reach;
+                }
             }
 
             // Scale the quarry beds against the two exposed elevations.
@@ -197,7 +232,9 @@ namespace Labyrinth.Art
             float highBond = Max(bond, Sqrt(area / 33900));
             foreach (var arm in arms)
             {
-                if (arm.Jamb != 0) GatePier(atlas, arm);
+                if (arm.Slab) LightScreen(atlas, arm);
+                else if (arm.Jamb != 0) GatePier(atlas, arm);
+                else if (arm.Light != 0) SluiceReturn(atlas, arm);
                 else
                 {
                     foreach (int sign in Sides)

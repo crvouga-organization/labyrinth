@@ -194,3 +194,61 @@ half-wall leaves room for the exposed heads and cap. Independently
 check the moving envelope, both backing faces and the clear lands,
 including before release and on the loaded return. No other cheek
 receives this seat.
+
+## A roof over the store
+
+A newly roofed store puts a blind crosswall at the end of a gallery for
+the first time in this review. Resolve the span from the surviving plate.
+Only the two walls parallel to the gallery take transverse headers. Where
+a third wall meets the fascia, run a closed course behind that edge. Keep
+the same span, spring height, raked fascia and footprint. Under each timber
+finish the store’s sloping ties with a flat stone ledge. Retain the original
+tie profile where the survey never carried a plate.
+
+Use the same occupied court before and after. Probe just below every
+header cheek and across the blind end at head height in the socket course.
+Look through the room from both sides and check all seams, including the
+ends of the fascia. A test that only checks the two load-bearing walls can
+miss a full row of empty holes on the third.
+
+### A light beside the sluice
+
+Read each short run against the actual plane of the sluice. A pier
+ending before the next corner no longer carries the quoin. A return
+starting beyond it carries only the far quoin. Cut both exposed ends
+plumb. Close the stone right down to the foot on either side of the
+gap. Neither a sill nor a header crosses it.
+
+Keep both bearing lands and the first anchor. Draw the cheek of a
+short pier into the first 1.20 m beyond the opening. Omit the second
+washer where the tie has no room for it. Pay for the full height of
+both exposed faces in the district area estimate. Check the two ends,
+the width at both faces and the clear volume between them. Require
+the same mesh on the first charts without the light.
+
+If thin screens occupy the light, derive the tenon from the overlap of
+each screen with its receiving wall. Cut a mortise on the receiving
+end, omit the buried faces and dress only the length in the open.
+Retain both shoulders of the splay. Leave the full width of the
+throat exposed from toe to head. Refuse a screen above its receiver
+or with no seat. Measure the clearance through the throat and the
+depth of both splays against the mounted blocks. Test either side of
+the waterworks and compare eye positions 18 cm apart.
+
+At a narrow return the transverse wall can bury the centre of the
+lower crest. Keep the centre check on exposed walls. If a higher
+overlapping arm covers the centre, check both sides of the remaining
+horizontal surface. Remove only those top triangles from a copy of
+the sampled faces. Both sight probes must report a missing cap.
+The uncut world and fitted batch must stay unchanged.
+
+## Shoulder of a worn way
+
+The edge of a stair or causeway can run obliquely into the foot of a
+wall even when the centre line clears it. On the same attempt that tests
+the ground below a surviving slab, test its four actual corners against
+each nearby fitted footprint. A face axis of either polygon can separate
+them. When they overlap, reduce this shoulder by the existing breakage
+ratio and test it again. Keep the opposite shoulder, centre, pitch, traffic
+and wear. Where even a narrow step would enter a wall, expose the existing
+grit. Count intersections through both the upper surface and the risers.

@@ -94,7 +94,7 @@ namespace Labyrinth.Art
                     {
                         c = OnBed(hi + edge * (1 - chip * .66f), .006f);
                         e = OnBed(lo + edge, .006f);
-                        rests = Seated(a, b, c) && Seated(c, e, a);
+                        rests = Seated(a, b, c) && Seated(c, e, a) && ClearShoulder(a, b, c, e);
                         edge *= .62f;
                     }
                     while (!rests && edge.Squared > .065f);
