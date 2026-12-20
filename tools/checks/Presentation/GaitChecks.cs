@@ -144,7 +144,7 @@ namespace Labyrinth.Checks
         static void CheckTailoring()
         {
             int triangles = 0, draped = 0;
-            float longestSeam = 0, longestBend = 0;
+            float longestSeam = 0, longestBend = 0, longestShoulder = 0;
             var faceProfiles = new HashSet<(int, int, int)>();
             var cuts = new HashSet<(int, int, int)>();
             double shoulders = 0;
@@ -186,6 +186,7 @@ namespace Labyrinth.Checks
                 var seams = new List<(int, int, int)>();
                 var waistband = new List<(int, int, int)>();
                 var joins = new List<(int, int, int)>();
+                var shouldersAtChest = new List<(int, int, int)>();
                 for (int i = 0; i < cut.Indices.Count; i += 3)
                 {
                     var a = cut.Vertices[cut.Indices[i]];
@@ -203,15 +204,17 @@ namespace Labyrinth.Checks
                         Require(a.Kind == 3 && b.Kind == 3 && c.Kind == 3, "unrelated parts sewn together");
                         int limb = Bend(a.Joint);
                         bool seat = a.Joint == Bone.Pelvis || b.Joint == Bone.Pelvis || c.Joint == Bone.Pelvis;
+                        bool sleeve = Shoulder(a.Joint) && Shoulder(b.Joint) && Shoulder(c.Joint);
                         var parts = limb != 0 && limb == Bend(b.Joint) && limb == Bend(c.Joint)
-                                  ? joins : seat ? waistband : seams;
+                                  ? joins : seat ? waistband : sleeve ? shouldersAtChest : seams;
                         parts.Add((cut.Indices[i], cut.Indices[i + 1], cut.Indices[i + 2]));
                     }
                     else
                         Require(Vector3.Cross(b.At - a.At, c.At - a.At).LengthSquared() > 1e-20f,
                                 "degenerate fitted panel");
                 }
-                longestBend = MathF.Max(longestBend, CheckBends(shape, cut, joins));
+                longestBend = MathF.Max(longestBend, CheckBends(shape, cut, joins, shouldersAtChest,
+                                                                 ref longestShoulder));
                 Require(CheckSeams(shape, cut, waistband) < 0.11f * height, "split trouser seat");
                 Require(skirt == (seams.Count > 0), "hem lost its waist binding");
                 if (skirt)
@@ -235,7 +238,7 @@ namespace Labyrinth.Checks
             Console.WriteLine($"64 bodies at fixed height, {faceProfiles.Count} head and {cuts.Count} garment profiles " +
                               $"at 1 cm, {(int)Bone.Count} bindings, up to {triangles} triangles, " +
                               $"{draped} articulated hems, longest travelling seam {longestSeam * 100:F1} cm, " +
-                              $"elbow or knee edge {longestBend * 100:F1} cm");
+                              $"elbow or knee edge {longestBend * 100:F1} cm, shoulder {longestShoulder * 100:F1} cm");
         }
 
         static float CheckSeams(BodyShape shape, Tailor cut, List<(int A, int B, int C)> seams)

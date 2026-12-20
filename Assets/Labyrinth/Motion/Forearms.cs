@@ -86,7 +86,19 @@ namespace Labyrinth.Motion
     internal readonly struct Forearm
     {
         public readonly Vector3 Up, Forward, PalmUp, PalmForward;
+        public readonly Vector3 UpperForward, SleeveForward;
         public Vector3 Right => Vector3.Cross(Up, Forward);
+
+        // Minimal rotation between unit tangents. For a perpendicular
+        // direction this is a reflection in their bisecting plane. Keep
+        // twists of the gripping hand out of the cloth at the elbow.
+        internal static Vector3 Transport(Vector3 from, Vector3 to, Vector3 forward)
+        {
+            var midway = from + to;
+            float length = midway.LengthSquared();
+            if (length < 1e-8f) return forward;
+            return forward - midway * (2 * Vector3.Dot(forward, midway) / length);
+        }
 
         public Forearm(in BodyPose pose, bool right)
         {
@@ -95,6 +107,11 @@ namespace Labyrinth.Motion
             // Facing along an outstretched arm is singular. Start from the
             // chest's lateral axis so the thumb stays up as the elbow opens.
             var across = BodyMotion.XYZ(Point.Forward(pose.ChestYaw).Right);
+            var upper = Vector3.Normalize(arm.Shoulder - arm.Elbow);
+            var facing = Vector3.Cross(across, upper);
+            if (facing.LengthSquared() < 0.0001f) facing = Vector3.Cross(Vector3.UnitY, upper);
+            UpperForward = Vector3.Normalize(facing);
+            SleeveForward = Transport(upper, Up, UpperForward);
             var free = Vector3.Cross(across, Up);
             if (free.LengthSquared() < 0.0001f) free = Vector3.Cross(Vector3.UnitY, Up);
             PalmUp = Up;
@@ -165,7 +182,16 @@ namespace Labyrinth.Motion
             bool Included(int i) => map[faces[i]] > 0 && map[faces[i + 1]] > 0 && map[faces[i + 2]] > 0;
             count = 0;
             for (int i = 0; i < faces.Length; i += 3)
+            {
                 if (Included(i)) count += 3;
+                else
+                {
+                    // Bound the actual cut edge. The bottom of a set-in
+                    // sleeve is lower than the top of the shoulder.
+                    for (int j = i; j < i + 3; ++j)
+                        if (map[faces[j]] > 0) CapRadius = MathF.Max(CapRadius, cut[faces[j]].At.Length());
+                }
+            }
             Indices = new int[count];
             int at = 0;
             for (int i = 0; i < faces.Length; i += 3)

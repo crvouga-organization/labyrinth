@@ -22,6 +22,7 @@ namespace Labyrinth.Motion
             uint linen = cloth.Work == Trade.Mill ? Mix(cloth.Linen, 0x627991, 0.72f) : cloth.Linen;
             uint breeches = Mix(0x293342, Mix(0xa28662, dye, 0.35f),
                 (cloth.Work == Trade.Fish ? 0.27f : 0.93f) * Rules.Unit(shape.Identity, 0x63));
+            int bodice = Vertices.Count;
             Coat(dye,
                 new Ring(-0.222f, waist * 0.85f, 0.069f),
                 new Ring(-0.188f, waist * 0.84f, 0.071f), new Ring(-0.174f, waist * 0.91f, 0.077f),
@@ -37,29 +38,9 @@ namespace Labyrinth.Motion
 
             if (cut == Garment.Vest)
             {
-                // The folded points of the linen collar sit above the lapels.
-                Panel(Bone.Chest, linen, Cloth, 10,
-                    new Ring(-0.201f, 0.009f, 0.005f, 0, 0.076f),
-                    new Ring(-0.105f, 0.012f, 0.008f, 0, 0.079f),
-                    new Ring(-0.054f, 0.027f, 0.012f, 0, 0.079f),
-                    new Ring(0.021f, 0.052f, 0.015f, 0, 0.058f),
-                    new Ring(0.046f, 0.044f, 0.031f, 0, 0.033f));
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    Panel(Bone.Chest, shade, Cloth, 7,
-                        new Ring(-0.176f, 0.007f, 0.005f, side * 0.008f, 0.079f),
-                        new Ring(-0.101f, 0.01f, 0.008f, side * 0.013f, 0.08f),
-                        new Ring(-0.025f, 0.018f, 0.009f, side * 0.045f, 0.077f),
-                        new Ring(-0.004f, 0.012f, 0.009f, side * 0.044f, 0.07f),
-                        new Ring(0.036f, 0.015f, 0.024f, side * 0.052f, 0.039f));
-                    Panel(Bone.Chest, linen, Cloth, 7,
-                        new Ring(-0.025f, 0.004f, 0.004f, side * 0.032f, 0.081f),
-                        new Ring(0.023f, 0.021f, 0.011f, side * 0.029f, 0.066f),
-                        new Ring(0.051f, 0.014f, 0.026f, side * 0.035f, 0.025f));
-                }
+                Waistcoat(bodice, linen, shade);
                 Sash(waist, cloth.Sash, 0.036f);
                 Tie(Bone.Chest, cloth.Sash, waist * 0.6f, -0.209f, 0.065f);
-                for (int i = 0; i < 3; ++i) Stud(0, -0.165f + i * 0.04f, 0.089f, 0.005f);
                 Panel(Bone.Neck, linen, Cloth, 12, new Ring(-0.037f, 0.053f, 0.052f),
                     new Ring(-0.012f, 0.041f, 0.046f), new Ring(-0.007f, 0.038f, 0.042f));
             }
@@ -99,20 +80,13 @@ namespace Labyrinth.Motion
             {
                 Skirt(hip, cut, dye, Mix(dye, Ink, 0.32f), 0.11f + 0.061f * Rules.Unit(shape.Identity, 0x77));
                 Scarf(shade, true);
-                Panel(Bone.Chest, Mix(dye, 0xecc588, 0.32f), Cloth, 8,
-                    new Ring(-0.196f, 0.014f, 0.006f, -0.027f, 0.079f),
-                    new Ring(-0.112f, 0.014f, 0.006f, -0.023f, 0.078f),
-                    new Ring(-0.052f, 0.016f, 0.007f, -0.02f, 0.081f),
-                    new Ring(-0.023f, 0.017f, 0.009f, 0.001f, 0.074f),
-                    new Ring(0.029f, 0.018f, 0.009f, 0.036f, 0.038f));
-                for (int i = 0; i < 3; ++i)
-                    Stud(-0.022f, -0.161f + i * 0.053f, 0.085f + i * 0.002f, 0.006f);
+                Placket(bodice, Mix(dye, 0xecc588, 0.29f));
                 Sash(waist, Leather, 0.027f);
                 Pocket(-waist * 0.68f, -0.202f, 0.066f, Leather, 0.031f);
             }
             for (int s = -1; s <= 1; s += 2)
             {
-                Sleeve(s < 0 ? Bone.ArmL : Bone.ArmR, s, shape, cloth, build, linen);
+                Sleeve(s < 0 ? Bone.ArmL : Bone.ArmR, s, bodice, shape, cloth, build, linen);
                 Trouser(s < 0 ? Bone.ThighL : Bone.ThighR, shape, cloth, breeches, build);
             }
         }
@@ -265,35 +239,51 @@ namespace Labyrinth.Motion
 
         void Mantle(float shoulder, uint fabric, uint trim)
         {
-            // A pinned half cape gathers at one collarbone. The hem rises
-            // over the arms and drops farther behind the back.
+            // A pinned short cape. The fold follows the curve of the
+            // shoulder, then turns in at the neck. Front folds converge at
+            // the brooch, the back is free to fall farther down the spine.
             int first = Vertices.Count;
-            const int n = 24;
-            for (int row = 0; row < 7; ++row)
+            const int n = 24, rows = 10;
+            float half = shoulder * 0.5f;
+            for (int row = 0; row < rows; ++row)
             for (int i = 0; i < n; ++i)
             {
                 float angle = i * (2 * MathF.PI / n);
                 float x = MathF.Sin(angle), z = MathF.Cos(angle);
-                float fold = MathF.Sin(7 * angle + row * 0.34f) + 0.4f * MathF.Cos(3 * angle);
-                float drop = -0.062f - z * z * 0.074f + z * 0.038f + x * z * 0.065f;
+                float pleat = MathF.Sin(7 * angle + row * 0.39f + fold) + 0.46f * MathF.Cos(11 * angle - row * 0.31f);
+                float tuck = Falloff((x - 0.26f) / 0.56f) * MathF.Max(0, z);
+                float drop = -0.054f - z * z * 0.061f + z * 0.014f + x * (0.008f + z * 0.034f);
                 float level = row switch
                 {
-                    0 => drop, 1 => drop + 0.005f, 2 => drop + 0.013f, 3 => drop * 0.53f,
-                    4 => 0.025f, 5 => 0.05f, _ => 0.056f
+                    0 => drop, 1 => drop + 0.004f, 2 => drop + 0.009f, 3 => drop * 0.62f,
+                    4 => -0.022f, 5 => 0.011f - 0.016f * x * x, 6 => 0.035f - 0.016f * x * x,
+                    7 => 0.043f - 0.009f * x * x, 8 => 0.051f, _ => 0.044f
                 };
-                float ease = row < 4 ? 1 : row == 4 ? 0.88f : row == 5 ? 0.37f : 0;
-                float w = 0.038f + (shoulder * 0.50f + 0.018f) * ease;
-                float d = 0.034f + ease * 0.066f;
-                float scale = 1 + 0.049f * fold;
-                var at = new Vector3(x * w * scale, level + fold * 0.003f, z * d * scale * (1 + x * x * 0.29f));
-                uint tint = Tone(row == 1 ? trim : fabric, 0.92f + 0.14f * fold);
+                float w = row switch
+                {
+                    0 => half + 0.046f, 1 => half + 0.049f, 2 => half + 0.048f, 3 => half + 0.045f,
+                    4 => half + 0.042f, 5 => half + 0.034f, 6 => half + 0.014f,
+                    7 => half - 0.024f, 8 => 0.041f, _ => 0.029f
+                };
+                float d = row switch
+                {
+                    0 => 0.091f, 1 => 0.094f, 2 => 0.093f, 3 => 0.092f, 4 => 0.089f,
+                    5 => 0.077f, 6 => 0.063f, 7 => 0.055f, 8 => 0.046f, _ => 0.025f
+                };
+                float slack = row < 4 ? 1 : 0.45f;
+                float scale = 1 + pleat * 0.032f * slack;
+                float y = level + pleat * 0.002f * slack + tuck * (row < 4 ? 0.007f : 0.002f);
+                var at = new Vector3(x * w * scale, y, z * d * scale * (1 + 0.13f * x * x));
+                float tone = row switch { 0 => 0.61f, 2 => 0.81f, 7 => 0.78f, 8 => 1.05f, _ => 0.97f };
+                uint tint = Tone(row == 1 ? trim : fabric, tone + 0.1f * pleat);
                 Vertices.Add(new Sample(at * h, default, tint, Cloth, Bone.Chest));
             }
-            Surface(first, n, 7, true);
-            Stud(0.049f, -0.017f, 0.104f, 0.011f);
+            Surface(first, n, rows, true);
+            var pin = Vertices[first + 4 * n + 1].At / h;
+            Stud(pin.X, pin.Y, pin.Z + 0.002f, 0.009f);
         }
 
-        void Sleeve(Bone arm, int side, BodyShape shape, Wardrobe cloth, float build, uint linen)
+        void Sleeve(Bone arm, int side, int bodice, BodyShape shape, Wardrobe cloth, float build, uint linen)
         {
             float a = shape.Arm / h, b = shape.Forearm / h;
             bool rolled = cloth.Cut == Garment.Apron || cloth.Cut == Garment.Vest;
@@ -305,7 +295,7 @@ namespace Labyrinth.Motion
             // A fitted sleeve pitches up towards the collar. The shoulder
             // seam runs inside the crest of the deltoid. Extra cloth collects
             // above the elbow and over the distal cuff.
-            Limb(arm, upper, 10, a,
+            Limb(arm, upper, SleeveSides, a,
                 new Ring(rolled ? -0.052f : -b + 0.068f, rolled ? 0.029f : width, rolled ? 0.031f : width),
                 new Ring(rolled ? -0.041f : -0.101f, elbow * 1.06f, elbow * 1.12f),
                 new Ring(rolled ? -0.031f : -0.084f, elbow * 1.12f, elbow * 1.17f),
@@ -316,12 +306,11 @@ namespace Labyrinth.Motion
                 new Ring(0.027f, elbow * 0.94f, elbow * 1.02f),
                 new Ring(0.043f, cap * 0.96f, cap * 1.04f),
                 new Ring(a * 0.43f, cap * 0.93f, cap * 1.06f),
-                new Ring(a - 0.051f, cap, cap * 1.19f),
-                new Ring(a - 0.026f, cap * 1.04f, cap * 1.19f, -side * 0.002f),
-                new Ring(a - 0.017f, cap * 1.02f, cap * 1.18f, -side * 0.003f),
-                new Ring(a + 0.004f, cap, cap * 1.12f, -side * 0.008f),
-                new Ring(a + 0.015f, cap * 0.78f, cap * 0.94f, -side * 0.024f),
-                new Ring(a + 0.024f, 0.018f, 0.022f, -side * 0.041f));
+                new Ring(a - 0.083f, cap, cap * 1.15f),
+                new Ring(a - 0.061f, cap * 1.04f, cap * 1.22f),
+                new Ring(a - 0.048f, cap, 0.047f, -side * 0.002f),
+                new Ring(a - 0.038f, cap * 0.71f, 0.049f, -side * 0.009f));
+            JoinSleeve(bodice, side);
             if (rolled)
             {
                 Panel(arm + 1, cloth.Skin, Matte, 9,
@@ -341,8 +330,8 @@ namespace Labyrinth.Motion
                     new Ring(-b + 0.024f, 0.016f, 0.018f), new Ring(-b + 0.07f, 0.021f, 0.023f));
                 Panel(arm + 1, smock ? cloth.Sash : Leather, smock ? Cloth : Hide, 10,
                     new Ring(-b + 0.052f, width, width), new Ring(-b + 0.075f, width + 0.004f, width + 0.004f),
-                    new Ring(-b + 0.088f, 0.034f, 0.035f),
-                    new Ring(-b + 0.091f, 0.033f, 0.034f));
+                    new Ring(-b + 0.088f, 0.031f, 0.032f),
+                    new Ring(-b + 0.091f, 0.029f, 0.030f));
                 Panel(arm + 1, cloth.Linen, Cloth, 10,
                     new Ring(-b + 0.054f, width + 0.002f, width + 0.002f),
                     new Ring(-b + 0.059f, width + 0.003f, width + 0.003f));

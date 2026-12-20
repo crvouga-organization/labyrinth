@@ -254,7 +254,7 @@ namespace Labyrinth.Motion
 
         // Shade a grid from both of its tangents. Every row, including each
         // lip and lid, shares its edge vertices with the next.
-        void Surface(int first, int width, int rows, bool loop = false, int facing = 1)
+        void Surface(int first, int width, int rows, bool loop = false, int facing = 1, bool coat = false)
         {
             for (int j = 0; j < rows; ++j)
             for (int i = 0; i < width; ++i)
@@ -267,7 +267,7 @@ namespace Labyrinth.Motion
                 var v = Vertices[a];
                 var normal = Vector3.Normalize(Vector3.Cross(tangent, up)) * facing;
                 Vertices[a] = new Sample(v.At, normal, v.Dye, v.Kind, v.Joint);
-                if (j == 0 || right == a) continue;
+                if (j == 0 || right == a || coat && Armhole(j, i)) continue;
                 Quad(a - width, right - width, right, a, facing);
             }
         }

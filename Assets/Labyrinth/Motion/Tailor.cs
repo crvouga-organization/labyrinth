@@ -14,8 +14,8 @@ namespace Labyrinth.Motion
         Count
     }
 
-    // In bind space each panel is sewn around its bone origin. The overlapping
-    // cuff, boot and collar rolls cover articulation without a second renderer.
+    // In bind space each panel is sewn around its bone origin. The seams
+    // continue over bends without requiring a second renderer.
     internal sealed partial class Tailor
     {
         internal readonly struct Sample
@@ -94,19 +94,69 @@ namespace Labyrinth.Motion
         void Panel(Bone bone, uint dye, byte kind, int n, params Ring[] rows) =>
             CutPanel(bone, dye, kind, n, rows, false);
 
-        void Coat(uint dye, params Ring[] rows) => CutPanel(Bone.Chest, dye, Cloth, 20, rows, true);
+        const int ChestSides = 20, SleeveSides = 10;
+
+        void Coat(uint dye, params Ring[] rows) => CutPanel(Bone.Chest, dye, Cloth, ChestSides, rows, true);
+
+        // Cut a two by three opening in each side of the bodice. Its ten
+        // edges form the seam for the corresponding sleeve. Starting half
+        // a stitch around the sleeve puts a vertex on the shoulder crest.
+        static bool Armhole(int row, int i) => row >= 8 && row <= 10 && (i == 4 || i == 5 || i == 14 || i == 15);
+
+        static void Yoke(ref Vector3 p, int row, int i, float breadth)
+        {
+            if (row < 7 || row > 10) return;
+            int side = i < 10 ? 1 : -1;
+            int across = side > 0 ? i : ChestSides - i;
+            int span = Math.Abs(across - 5);
+            if (span >= 2)
+            {
+                // Pull the chest in to leave room for the front deltoid.
+                float scale = span == 2 ? 0.78f : span == 3 ? 0.91f : 1;
+                p.X *= scale;
+                if (span == 2) p.Z *= 1.13f;
+                return;
+            }
+            float x = row switch { 7 => 0.40f, 8 => 0.375f, 9 => 0.378f, _ => 0.388f };
+            float y = row switch { 7 => -0.073f, 8 => -0.052f, 9 => -0.012f, _ => 0.012f };
+            float z = row switch { 7 => 0.026f, 8 => 0.044f, 9 => 0.045f, _ => 0.028f };
+            if (span == 0)
+            {
+                x += 0.025f;
+                y += row == 7 ? -0.008f : 0.011f;
+            }
+            p = new Vector3(side * x * breadth, y, z * (5 - across));
+        }
+
+        void JoinSleeve(int bodice, int side)
+        {
+            int last = Vertices.Count - SleeveSides;
+            int Stitch(int i)
+            {
+                int k = (SleeveSides + side * i) % SleeveSides;
+                int row = k == 0 || k == 4 ? 9 : k <= 3 ? 10 : k == 5 || k == 9 ? 8 : 7;
+                int column = k == 2 || k == 7 ? 5 : k < 2 || k > 7 ? 4 : 6;
+                return bodice + row * ChestSides + (side > 0 ? column : ChestSides - column);
+            }
+            for (int i = 0; i < SleeveSides; ++i)
+            {
+                int next = (i + 1) % SleeveSides;
+                Quad(last + i, last + next, Stitch(next), Stitch(i), 1);
+            }
+        }
 
         void CutPanel(Bone bone, uint dye, byte kind, int n, Ring[] rows, bool coat)
         {
             int start = Vertices.Count;
             bool sleeve = bone == Bone.ArmL || bone == Bone.ArmR;
             bool limb = sleeve || bone == Bone.ThighL || bone == Bone.ThighR;
+            int side = bone == Bone.ArmR ? 1 : -1;
             for (int r = 0; r < rows.Length; ++r)
             {
                 Ring row = rows[r];
                 for (int i = 0; i < n; ++i)
                 {
-                    float angle = 2 * MathF.PI * i / n;
+                    float angle = MathF.PI * (2 * i + (sleeve ? side : 0)) / n;
                     float x = MathF.Sin(angle), z = MathF.Cos(angle);
                     float scale = 1, y = row.Y;
                     uint color = dye;
@@ -129,15 +179,17 @@ namespace Labyrinth.Motion
                         float gathered = (hem ? 0.86f : 0.97f) + ridge * 0.065f + flex * wrinkle * 0.11f;
                         if (!hem && row.W < MathF.Min(rows[r - 1].W, rows[r + 1].W)) gathered *= 0.83f;
                         if (limb && i == n / 4) gathered *= 0.87f;
-                        if (sleeve && r >= rows.Length - 6)
+                        if (sleeve && r >= rows.Length - 4)
                         {
-                            // Ease the sleeve head into the armhole. Tuck the
-                            // seam in and catch the light on its folded edge.
-                            float side = bone == Bone.ArmR ? 1 : -1;
-                            float tension = MathF.Max(0, 1 - MathF.Abs(r - (rows.Length - 4)) * 0.39f);
-                            y += 0.012f * side * x * tension;
-                            if (r == rows.Length - 4) gathered *= 0.91f;
-                            if (r == rows.Length - 5) gathered *= 1.07f;
+                            // Long grain over the outside of the shoulder,
+                            // short compressed folds in the armpit.
+                            float pitch = (rows.Length - r) switch
+                            {
+                                4 => 0.015f, 3 => 0.032f, 2 => 0.039f, _ => 0.047f
+                            };
+                            float outside = side * x;
+                            y = row.Y + pitch * outside + (y - row.Y) * 0.45f;
+                            gathered *= (hem ? 0.91f : 1.04f) + 0.15f * MathF.Min(0, outside);
                         }
                         if (coat)
                         {
@@ -166,14 +218,18 @@ namespace Labyrinth.Motion
                     else if (kind == Matte)
                         color = Tone(dye, bone == Bone.Neck ? 0.77f : r == 0 ? 0.84f : 0.94f, 0.042f);
                     var at = new Vector3(row.X + row.W * x * scale, y, row.Z + row.D * z * scale);
+                    if (coat) Yoke(ref at, r, i, rows[9].W / 0.544f);
                     Vertices.Add(new Sample(at * h, default, color, kind, bone));
                 }
             }
-            Surface(start, n, rows.Length, true);
-            // The lower ends of the long panels tuck into the boot or
-            // cuff. Keep shoulder caps for the local first-person sleeves.
-            if (!limb) Cap(start, n, false);
-            if (!limb || sleeve) Cap(start + (rows.Length - 1) * n, n, true);
+            Surface(start, n, rows.Length, true, coat: coat);
+            // The long panels tuck into a boot or cuff at the lower end.
+            // Their upper ends are sewn to the waist or the yoke.
+            if (!limb)
+            {
+                Cap(start, n, false);
+                Cap(start + (rows.Length - 1) * n, n, true);
+            }
         }
 
         static float WaistScale(float build) => 0.87f + 0.22f * build;

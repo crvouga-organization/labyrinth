@@ -62,14 +62,31 @@ namespace Labyrinth.Motion
                     return 0.5f * Rules.Ease((-at.Y / h - 0.037f) / 0.012f) *
                            Rules.Ease((at.Z / h - 0.011f) / 0.021f);
                 case Bone.ArmL: case Bone.ArmR:
-                    if (at.Y < -shape.Arm * 0.5f)
+                    if (at.Y < -shape.Arm + h * 0.061f)
                     {
                         other = joint + 1;
                         return 0.5f * Rules.Ease(1 - (at.Y + shape.Arm) / (0.061f * h));
                     }
                     if (local) return 0;
                     other = Bone.Chest;
-                    return 0.49f * Rules.Ease((at.Y / h + 0.072f) / 0.094f);
+                    float outside = (joint == Bone.ArmL ? -at.X : at.X) / h;
+                    float top = (0.72f - 0.31f * Rules.Ease((outside + 0.007f) / 0.042f)) *
+                                Rules.Ease((at.Y / h + 0.105f) / 0.114f);
+                    // A reach draws the underside of the sleeve taut against
+                    // the ribs, with the fold released above the biceps.
+                    float inside = Rules.Ease((-outside - 0.002f) / 0.029f) *
+                                   Rules.Ease((at.Y / h + 0.117f) / 0.041f);
+                    return top + inside * (0.66f - top);
+                case Bone.Chest:
+                    // The sleeve pitches forward with a reach. Carry the
+                    // armhole and the outer drape of the cape along with it,
+                    // leaving the fastenings and centre chest undisturbed.
+                    float x = (System.MathF.Abs(at.X) - shape.Shoulders * 0.5f) / h;
+                    if (x <= -0.047f || at.Y < -0.121f * h) return 0;
+                    other = at.X < 0 ? Bone.ArmL : Bone.ArmR;
+                    float shoulder = 0.32f * Rules.Ease((x + 0.047f) / 0.035f);
+                    return (shoulder + 0.42f * Rules.Ease((x + 0.004f) / 0.043f)) *
+                           Rules.Ease((at.Y / h + 0.121f) / 0.051f);
                 case Bone.SleeveL: case Bone.SleeveR:
                     other = joint - 1;
                     return 0.5f * Rules.Ease(1 + at.Y / (0.061f * h));

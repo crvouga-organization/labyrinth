@@ -46,9 +46,9 @@ namespace Labyrinth.Baking
             {
                 Feature(eye, rig.Eye(side));
                 Feature(eye + 1, rig.Eye(side));
-                Place(arm, hand.Shoulder, hand.Shoulder - hand.Elbow, chest);
                 var wrist = new Forearm(pose, side > 0);
-                Place(arm + 1, hand.Elbow, wrist.Up, wrist.Forward);
+                Place(arm, hand.Shoulder, hand.Shoulder - hand.Elbow, wrist.UpperForward);
+                Place(arm + 1, hand.Elbow, wrist.Up, wrist.SleeveForward);
                 Place(arm + 2, hand.Hand, wrist.PalmUp, wrist.PalmForward);
                 Place(thigh, foot.Hip, foot.Hip - foot.Knee, hip);
                 Place(thigh + 1, foot.Knee, foot.Knee - foot.Ankle, hip);

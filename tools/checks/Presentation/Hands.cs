@@ -49,18 +49,29 @@ namespace Labyrinth.Checks
                         peak = MathF.Max(peak, CheckApproach(cut, subset.CapRadius, low, frames));
                 Require(cut.IsCrew == (loaded != null), "skin origin");
                 int index = 0, parts = 0;
-                foreach (int original in cut.Indices)
+                int Part(int i) => cut[cut.Indices[i]].Joint switch
                 {
-                    var joint = cut[original].Joint;
-                    int part = joint switch
+                    Bone.HandL => 1, Bone.SleeveL => 2, Bone.ArmL => 4,
+                    Bone.HandR => 8, Bone.SleeveR => 16, Bone.ArmR => 32, _ => 0
+                };
+                for (int i = 0; i < cut.Indices.Length; i += 3)
+                {
+                    bool complete = Part(i) != 0 && Part(i + 1) != 0 && Part(i + 2) != 0;
+                    for (int j = i; j < i + 3; ++j)
                     {
-                        Bone.HandL => 1, Bone.SleeveL => 2, Bone.ArmL => 4,
-                        Bone.HandR => 8, Bone.SleeveR => 16, Bone.ArmR => 32, _ => 0
-                    };
-                    if (part == 0) continue;
-                    parts |= part;
-                    Require(index < subset.Indices.Length && subset.Source[subset.Indices[index++]] == original,
-                            "first-person panel changed binding, dye or winding");
+                        int original = cut.Indices[j];
+                        int part = Part(j);
+                        if (part == 0) continue;
+                        if (!complete)
+                        {
+                            Require((part == 4 || part == 32) && cut[original].At.Length() <= subset.CapRadius,
+                                    "visible cut edge in first person");
+                            continue;
+                        }
+                        parts |= part;
+                        Require(index < subset.Indices.Length && subset.Source[subset.Indices[index++]] == original,
+                                "first-person panel changed binding, dye or winding");
+                    }
                 }
                 Require(index == subset.Indices.Length && index % 3 == 0 && parts == 63,
                         "missing wrist, palm or sleeve");
@@ -197,6 +208,8 @@ namespace Labyrinth.Checks
                 if (step == end) input.LoadKg = Harbor.CargoKg;
                 var pose = motion.Step(input, dt);
                 float opening = Fingers.Opening(pose);
+                CheckElbowArea(pose.LeftArm, new Forearm(pose, false));
+                CheckElbowArea(pose.RightArm, new Forearm(pose, true));
                 Require(step == end ? opening == 0 : opening > 0, "incorrect finger opening");
                 var center = BodyMotion.XYZ(axis, y + Harbor.CargoHalfHeight);
                 CheckClearance(cut, pose, center, false);

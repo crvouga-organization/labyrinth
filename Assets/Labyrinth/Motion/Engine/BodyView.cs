@@ -232,8 +232,10 @@ namespace Labyrinth.Motion
             Eye(Bone.EyeR, 1, head, pose);
             Leg(Bone.ThighL, pose.LeftFoot, hipForward);
             Leg(Bone.ThighR, pose.RightFoot, hipForward);
-            Arm(Bone.ArmL, pose.LeftArm, chestForward, new Forearm(pose, false));
-            Arm(Bone.ArmR, pose.RightArm, chestForward, new Forearm(pose, true));
+            var left = new Forearm(pose, false);
+            var right = new Forearm(pose, true);
+            Arm(Bone.ArmL, pose.LeftArm, left);
+            Arm(Bone.ArmR, pose.RightArm, right);
             if (spear && spear.activeSelf != armed) spear.SetActive(armed);
             if (arms && arms.enabled)
             {
@@ -242,18 +244,19 @@ namespace Labyrinth.Motion
                 float half = eye ? eye.fieldOfView * (0.5f * Mathf.Deg2Rad) : 0;
                 var bottom = lens ? lens.up * Mathf.Cos(half) + lens.forward * Mathf.Sin(half) : default;
                 var at = lens ? lens.position : default;
-                Fit(leftSeam, pose.LeftArm, chestForward, at, bottom);
-                Fit(rightSeam, pose.RightArm, chestForward, at, bottom);
+                Fit(leftSeam, pose.LeftArm, left, at, bottom);
+                Fit(rightSeam, pose.RightArm, right, at, bottom);
             }
             if (!root.activeSelf) root.SetActive(true);
         }
 
-        void Fit(Transform seam, in ArmPose arm, Vector3 forward, Vector3 eye, Vector3 inward)
+        void Fit(Transform seam, in ArmPose arm, in Forearm wrist, Vector3 eye, Vector3 inward)
         {
             var shoulder = inward == default ? arm.Shoulder : ArmPanels.Seam(arm,
                 new N3(eye.x, eye.y, eye.z), new N3(inward.x, inward.y, inward.z), capRadius);
             var axis = shoulder - arm.Elbow;
-            seam.SetPositionAndRotation(V(shoulder), Align(V(axis), forward));
+            var forward = Forearm.Transport(wrist.Up, N3.Normalize(axis), wrist.SleeveForward);
+            seam.SetPositionAndRotation(V(shoulder), Quaternion.LookRotation(V(forward), V(axis)));
             seam.localScale = new Vector3(1, axis.Length() / N3.Distance(arm.Shoulder, arm.Elbow), 1);
         }
 
@@ -280,10 +283,10 @@ namespace Labyrinth.Motion
             Place(thigh + 2, V(foot.Ankle), Align(V(foot.Normal), V(foot.Forward)));
         }
 
-        void Arm(Bone arm, in ArmPose pose, Vector3 forward, in Forearm wrist)
+        void Arm(Bone arm, in ArmPose pose, in Forearm wrist)
         {
-            Place(arm, V(pose.Shoulder), Align(V(pose.Shoulder - pose.Elbow), forward));
-            var sleeve = Quaternion.LookRotation(V(wrist.Forward), V(wrist.Up));
+            Place(arm, V(pose.Shoulder), Quaternion.LookRotation(V(wrist.UpperForward), V(pose.Shoulder - pose.Elbow)));
+            var sleeve = Quaternion.LookRotation(V(wrist.SleeveForward), V(wrist.Up));
             Place(arm + 1, V(pose.Elbow), sleeve);
             Place(arm + 2, V(pose.Hand), Quaternion.LookRotation(V(wrist.PalmForward), V(wrist.PalmUp)));
         }
