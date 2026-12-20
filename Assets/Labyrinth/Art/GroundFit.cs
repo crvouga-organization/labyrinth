@@ -200,18 +200,58 @@ namespace Labyrinth.Art
 
         // Face ranges survive bank cuts and corner packing. Intersect the
         // rendered triangle in this cell, including the finer contact fans.
-        readonly struct GroundGrid
+        internal readonly struct GroundGrid
         {
             readonly Chunk ground;
             readonly float[] x, z;
             readonly int[] cells;
 
-            public GroundGrid(Chunk ground, float[] x, float[] z, int[] cells)
+            readonly Surface[] samples;
+            readonly bool[] wet;
+
+            public GroundGrid(Chunk ground, float[] x, float[] z, int[] cells, Surface[] samples, bool[] wet)
             {
                 this.ground = ground;
                 this.x = x;
                 this.z = z;
                 this.cells = cells;
+                this.samples = samples; this.wet = wet;
+            }
+
+            // The ground transition fans and water sheet can have different
+            // diagonals. Measure both at the root. A dry corner adjoining a
+            // stream terminates just inside the soil at the highest wet reach.
+            public bool Bearing(Point p, out V foot, out V up, out float depth)
+            {
+                int i = Cell(x,p.X), j = Cell(z,p.Z);
+                depth = 0;
+                foot = up = default;
+                if (i < 1 || i+2 >= x.Length || j < 1 || j+2 >= z.Length) return false;
+                int sw = j*x.Length+i, nw = sw+x.Length, ne = nw+1, se = sw+1;
+                if (!GroundPlane(ground,cells,sw,p,out foot,out up)) return false;
+                if (wet[sw] || wet[nw] || wet[ne] || wet[se])
+                {
+                    float u = (p.X-x[i])/(x[i+1]-x[i]), v = (p.Z-z[j])/(z[j+1]-z[j]);
+                    float stage = WaterStage(sw)*(1-Max(u,v)) + WaterStage(ne)*Min(u,v) +
+                                  WaterStage(v > u ? nw : se)*Abs(u-v);
+                    depth = Max(0,stage-foot.Y);
+                }
+                return true;
+            }
+
+            internal float WaterStage(int id)
+            {
+                var s = samples[id];
+                if (wet[id]) return Max(Harbor.Sea,s.Water);
+                float highest = Harbor.Sea;
+                int j = id/x.Length, k = id%x.Length;
+                for (int row = System.Math.Max(0,j-1); row <= System.Math.Min(z.Length-1,j+1); row++)
+                for (int col = System.Math.Max(0,k-1); col <= System.Math.Min(x.Length-1,k+1); col++)
+                {
+                    int other = row*x.Length+col;
+                    if (wet[other]) highest = Max(highest,samples[other].Water);
+                }
+                return Max(Harbor.Sea,Min(s.Y-.018f,highest));
             }
 
             public bool Bearing(Point p, out V foot, out V up)

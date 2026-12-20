@@ -1,0 +1,70 @@
+# Rock, bank and water at walking height
+
+Start with the geographic survey. Each 4 m sample records bed and water
+level in centimetres, grade as rise per thousand, the dominant rock,
+soil thickness and the downstream cell. The two velocity components are
+in steps of 0.025 m/s. Wind, salt, light, moisture and resistance are
+fractions of 255. A point moves into the landing frame with the survey
+origin. A current or fracture bearing rotates without that translation.
+Keep the same geographic root and its 64 m owner across the move.
+
+## What a visitor should see
+
+* Ridges, a volcanic vent, ravines, valley floors and headlands inherit
+  the surveyed profile. Thin soil reveals rock. Jointed cooled lava and
+  layered sediment split differently. [The National Park Service account
+  of columnar jointing](https://www.nps.gov/subjects/volcanoes/columnar-jointing.htm)
+  explains why a cooling front can give basalt a pronounced grain.
+  A basalt sample alone is insufficient evidence of a colonnade.
+* An exposed break in the bank supplies angular fragments below it.
+  [Yosemite rockfalls](https://www.nps.gov/yose/learn/nature/rockfall.htm)
+  illustrate how the parent cliff and the accumulation at its foot
+  belong together. Only a recorded outcrop or boulder and its source
+  can authorize a discrete block. Poor fertility by itself explains none.
+* [Coastal erosion](https://www.nps.gov/articles/coastal-processes-erosion.htm)
+  depends on both breaking waves and the material they attack.
+  [Sediment transport and deposition](https://www.nps.gov/articles/coastal-processes-sediment-transport-and-deposition.htm)
+  require a supply and a place for it to settle. Reserve pale dry sand,
+  the dark wash line and shell deposits for a surveyed beach. Let
+  exposed banks keep their rock, darkening below the reach of spray.
+* [River channel classification](https://research.fs.usda.gov/download/treesearch/63526.pdf#page=20)
+  relates bed material and turbulence to slope and confinement. Use
+  downstream velocity and the fall of the water surface to carry the
+  glint and break up a rapid. A pond or lake has no downstream streaks
+  across its open surface. Its ripples can follow wind. A saturated,
+  poorly drained margin can retain fine wet soil outside the open water.
+  [Wetland types](https://www.epa.gov/wetlands/classification-and-types-wetlands)
+  distinguish this support from the vegetation that grows on it.
+
+## Fit and responsibility
+
+The authority owns the bed, the water, the source and dimensions of
+each site, and every traversable opening. Art measures the final terrain
+triangles after grading. A foot needs a supporting face at that location.
+Check the footprint as well as the centre and reject conflicts with
+routes, fixtures, buildings and occupied roots. The surface under a reed
+must use the actual water diagonal and the ground triangle at the same
+point. Wave motion is a small optical displacement around the mean stage.
+Retain the older survey fit on charts without these layers.
+
+[Solution caves](https://www.nps.gov/subjects/caves/solution-caves.htm)
+require a soluble formation and a water path. A survey flag can describe
+those conditions. A walkable mouth needs a surveyed lip, clear throat,
+floor, roof and side spans shared by movement, sight and the render cut.
+One bed elevation cannot represent both a roof and the floor under it.
+Until those contact spans exist, do not draw an apparent passage through
+a solid bank.
+
+## Falsifiable comparisons
+
+Hold the geography, water stage and road fixed. Turn the surveyed current
+and check that its packed direction rotates with the chart, the rapid
+responds to water drop, and the fitted bank stays put. Compare still
+water with a channel and vary wind exposure independently. Hold elevation
+fixed and change only the exposed lithology. Its colour and fracture
+should follow the change while a distant terrace remains identical.
+Remove a parent site and check that no detached copy survives. Cross a
+shared chunk edge and both triangles of a wet cell. Measure the actual
+support error, all rejected contacts and the cost of fitting an ordinary
+island. Review from the launch and on foot in daylight, rain and darkness.
+The controls and their camera positions belong only in offline checks.

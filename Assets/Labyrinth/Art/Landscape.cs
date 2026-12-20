@@ -148,6 +148,11 @@ namespace Labyrinth.Art
             return Add(At(p,s.Y),finish,Tint(c,.73f+.29f*edge+.24f*district),Earth);
         }
 
+        // Surveyed communities claim their fitted supports once. Archived
+        // charts without a succession layer retain the historical verge.
+        partial void FitCommunities(GroundGrid grid, ref bool fitted);
+        Chunk atlasRock;
+
         internal IEnumerable<Chunk> Landscape()
         {
             SurveyWalls();
@@ -184,7 +189,7 @@ namespace Labyrinth.Art
             var cells = parts == null ? null : new int[size];
             FitGround(x,z,depth,cells);
             var ground = HasMesh ? TakeGround() : null;
-            var grid = new GroundGrid(ground,x,z,cells);
+            var grid = new GroundGrid(ground,x,z,cells,samples,wet);
             if (ground != null && parts != null)
             {
                 SeatTrees(grid);
@@ -192,9 +197,15 @@ namespace Labyrinth.Art
             }
             if (ground != null) yield return ground;
 
-            WaterSheet(x,z,samples,wet,depth);
+            WaterSheet(grid,x,z,samples,wet,depth);
             if (HasMesh) yield return Take(2);
-            if (parts != null && ground != null) Strand(grid,x,z,samples);
+            bool communities = false;
+            if (parts != null && ground != null)
+            {
+                atlasRock = null;
+                FitCommunities(grid,ref communities);
+                if (!communities) Strand(grid,x,z,samples);
+            }
 
             // Colonies, never a sheet of grass. Select from the surveyed port and
             // shore with a separate stream. The trunk bases take priority.
@@ -210,6 +221,7 @@ namespace Labyrinth.Art
                     p.Distance(island.Port.Beacon) < 2.2f || p.Distance(island.Port.Market) < 1.58f ||
                     p.Distance(island.Port.Well) < 1 || p.Distance(island.Port.Wheel) < 2.26f) continue;
                 float wear = Max(s.Wear,WheelRuts(distance[i]));
+                if (communities && wear <= .32f) continue;
                 bool margin = wet[i-1] || wet[i+1] || wet[i-stride] || wet[i+stride];
                 bool shore = s.Y < Harbor.Sea+1.03f || margin;
                 // Keep the individually modelled seed heads and reeds
@@ -256,10 +268,11 @@ namespace Labyrinth.Art
                 else Tuft(foot,up,key,reed,root);
             }
             if (HasMesh) yield return Take();
-            if (parts != null && ground != null) SurveyVerge(grid);
+            if (atlasRock != null) yield return atlasRock;
+            if (parts != null && ground != null && !communities) SurveyVerge(grid);
         }
 
-        void WaterSheet(float[] x, float[] z, Surface[] samples, bool[] wet, float[] depth)
+        void WaterSheet(GroundGrid grid, float[] x, float[] z, Surface[] samples, bool[] wet, float[] depth)
         {
             int stride = x.Length;
             // One connected water sheet for the sea and the mouth. Never stretch
@@ -269,20 +282,7 @@ namespace Labyrinth.Art
             {
                 if (waterIndex[id] != 0) return waterIndex[id]-1;
                 int j = id/stride, k = id%stride;
-                Surface s = samples[id];
-                float stage = Max(Harbor.Sea,s.Water);
-                if (!wet[id])
-                {
-                    float highest = Harbor.Sea;
-                    for (int row = System.Math.Max(0,j-1); row <= System.Math.Min(z.Length-1,j+1); row++)
-                    for (int col = System.Math.Max(0,k-1); col <= System.Math.Min(stride-1,k+1); col++)
-                    {
-                        int other = row*stride+col;
-                        if (wet[other]) highest = Max(highest,samples[other].Water);
-                    }
-                    stage = Min(s.Y-.018f,highest);
-                    stage = Max(stage,Harbor.Sea);
-                }
+                float stage = grid.WaterStage(id);
                 float shoal = 1/(1+Max(0,depth[id])*.73f);
                 int c = Mix(0x155566,0x63bca0,shoal);
                 if (stage > Harbor.Sea+.025f) c = Mix(c,0x69a992,.45f);
