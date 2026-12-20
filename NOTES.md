@@ -416,3 +416,94 @@ It opens to the same retrieval tick. The first pass kept the rigid
 default shader in a foliage variant, which failed offline compilation
 on its absent object coordinates. Restrict the optical work to rigid
 meshes. All 16 translated GLES checks then compiled in the offline study.
+
+### Fittings, faces and land
+
+The art moves toward materials and people that hold up at arm’s length.
+The first M5 market study still shows the seller’s white eye edge, tight
+sleeve, rope-like braid and ground clumps. Compare the same walk from
+`3444eed` to `c6e0973` in [the draft](https://github.com/crvouga-organization/labyrinth/pull/29).
+I kept the two uninterrupted walks, including the different time taken by
+the server to answer. The 49.44 and 52.12 second movies contain the live
+stereo mix at 48 kHz. The transfer encodes preserved the original AAC
+packets. The largest clock offset was 2.67 ms. Browser recording cost time
+on the second walk, which averaged only 44.39 FPS during capture. A separate
+stills run to the first lock averaged 57.39, missing 575 refreshes.
+Those are evidence of a problem. Score the independent timing runs with
+capture off.
+
+Three changes address what happens within a metre of the camera.
+
+* `525a48d`, `52c03a3` and `02d7da7` fit shoulders to the skeleton, lay
+  individual locks against the head, use fibre direction for highlights and
+  fit the eyelids to the turning eye. The offline portrait checks measured
+  8.5 mm of lip travel and found no invalid normals in 1,280 people across six
+  trades. A controlled call during a walking study produced a startle, glance
+  and reply. The quiet control kept walking. Actual light, poses and
+  conversation at the counter need checking in the combined Web player.
+* `17cd610` fits crowns to shelter and older masonry. Reversing the wind
+  moves exposed foliage by 2.29 m without moving sheltered growth.
+  `c1cf5ff` fits sills and posts to graded banks and keeps the shutters on
+  their own hinges. Rebuild the joinery and its two new shutter pieces
+  together. Do not mix the old archive with the new meshes.
+* `c7051fa` uses the same 380 mm radius and 1,020 mm height for the sluice
+  cask, its rigid cylinder and the walking check. The staves reach the
+  outer envelope at the belly. The head and the water inlay sit below the
+  ends, so moving the hoops no longer produces loose bands. The
+  [Queen Anne’s Revenge cask hoops](https://www.qaronline.org/blog/2017-06-01/artifact-month-cask-hoops)
+  and [notes on the cooper’s trade](https://journals.lib.unb.ca/MCR/en/article/download/16964/18235?inline=1)
+  informed the stave and hoop construction. The height and width are
+  gameplay dimensions. The engraved seal belongs to this puzzle.
+
+While reviewing the gate, I found that every leaf had the nominal 380 mm
+depth of an inner gate. The outer guide actually bears a 1,600 mm stone
+shutter. In `d1f5705` the guide, model, slot and walker share the existing
+dimensions. The [portcullis reference](https://medievalbritain.com/type/medieval-life/architecture/parts-of-a-medieval-castle-the-portcullis/)
+informed the iron shoes on the timber and metal grille. The lower edge is
+worn flat at zero. The physics still uses a continuous blocker up to the
+same measured lift. Check both faces and ends of every grille, its mark
+against both weights and pans, and the whole coffer sweep in
+`./lab check presentation`. All fittings together measured 20,286 triangles
+against a 25,000 triangle budget.
+
+At `ee83bb2` the full contract and assembly checks, ingredients, 38 browser
+walks in both directions, two cold bakes, presentation checks, seed 7
+overnight, room replay and `./lab verify --portable` passed. A new rehearsal
+includes the revised shutters, joinery and expression work.
+
+### M5 built-in resolution control
+
+The [Mac17,3 model](https://support.apple.com/en-ie/102869) has a
+[2560 × 1664 panel](https://support.apple.com/en-us/126320). The attached
+5K display was active. Use the same M5 in headless Chrome at 1280 × 832 CSS
+pixels and DPR 2 to match the built-in pixel count. This measures browser
+frames on the Metal GPU offscreen. There is no physical display, speaker,
+power-on-battery or scanout measurement in these results.
+
+With four seats, the original `3444eed` build completed seed 7 with 29,303
+measured intervals in 488.38 s. Its 60.003 FPS average included zero missed
+browser timestamps, zero stalls and at least 299 frames in any five-second
+window. Arrival p50/p95/p99/max were 16.650/19.330/20.045/28.325 ms, with
+13,532 intervals above 16.67 ms. Startup took 11.814 s and warm-up 15.571 s.
+Draw count p50/p95 was 65/147. Treat callback arrival jitter separately from
+lost browser refreshes. This test did not instrument GPU commands.
+
+The separate detailed run measured 30,484 intervals over 508.06 s,
+60.002 FPS, 299 frames in the slowest five seconds, no missed refreshes
+and no stalls. Callback arrival p50/p95/p99/max measured
+16.645/19.290/20.010/22.015 ms. Of those intervals 14,095 exceeded
+16.67 ms. Of 30,485 submissions the main-thread span measured
+4.275/5.775/6.405 ms, with WebGL timer spans of 16.305/22.739/25.696 ms.
+These spans can overlap. They do not add up to a frame time. The player
+issued 65/161 p50/p95 draws and 1,298,532/1,938,252 p50/p95 triangles,
+including shadow views. Startup took 12.953 s, warm-up 15.776 s. Both
+four-player runs used live audio muted at the host, the same three
+small guest windows and a separate Linux authority.
+
+At `0d55e37` the town can be culled by whole addresses. Keep a window’s
+corners, lamp cage and light in one group. The seed 7 offline yaw study
+estimated 188,415 to 86,913 village triangles on average from the counter,
+including all of the village when visible. The pier still sees every
+address and costs seven draws in that view. All 23 seed 7 lamps keep
+their positions, ranges and intensities. Measure actual submissions on
+the Air before deciding whether to retain the tradeoff.
