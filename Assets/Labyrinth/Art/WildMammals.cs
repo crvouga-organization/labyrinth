@@ -39,7 +39,8 @@ namespace Labyrinth.Art
                 Creature.Fox => new Build(.417f, .128f, .165f, .581f, .327f, .099f, .559f, .178f, .683f, .033f, 0xc26029, 0xe8d7c1, 0x37241e),
                 Creature.Cat => new Build(.389f, .132f, .171f, .56f, .36f, .125f, .519f, .115f, .759f, .039f, 0x9e7b56, 0xead1ad, 0x634e39),
                 Creature.Wolf => new Build(.477f, .164f, .202f, .65f, .294f, .114f, .54f, .135f, .507f, .043f, 0x81705f, 0xd6c7af, 0x534433),
-                Creature.Otter => new Build(.222f, .133f, .142f, .293f, .383f, .118f, .543f, .052f, .619f, .038f, 0x59402f, 0xb99972, 0x422e21),
+                Creature.Otter => new Build(WildTrail.Immersion(form), .133f, .142f, .293f, .383f, .118f,
+                                            .543f, .052f, .619f, .038f, 0x59402f, 0xb99972, 0x422e21),
                 _ => new Build(.17f, .102f, .114f, .263f, .389f, .084f, .521f, .052f, .452f, .032f, 0x8c512c, 0xf1d7ab, 0x603720)
             };
             float y = cut.High, w = cut.Wide, d = cut.Deep;

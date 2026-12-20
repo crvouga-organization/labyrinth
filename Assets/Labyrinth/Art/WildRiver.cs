@@ -203,7 +203,7 @@ namespace Labyrinth.Art
                     Reach(b, leg, V.Transform(leg.Top, bones[Body]), goal);
                 }
             }
-            return wet ? -.166f : jump;
+            return wet ? -WildTrail.Immersion(form) : jump;
         }
     }
 }

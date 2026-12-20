@@ -264,7 +264,7 @@ namespace Labyrinth.Art
             if (!insectivore && air && pose.Speed > 1)
                 drive = Max(.094f, Rules.Ease(.595f + 1.21f * Sin(1.32f * t) + pose.Slope));
             float flap = .69f * Sin(beat) * drive;
-            float rise = swim ? -.211f : air ? -.037f * flap : 0;
+            float rise = swim ? -WildTrail.Immersion(form) : air ? -.037f * flap : 0;
             float peck = pose.Action == WildAction.Feed || pose.Action == WildAction.Drink ? pose.Effort : 0;
             float pitch = peck * (Heron ? 1.71f : .762f) + .035f * flap;
             bones[Neck] = Hinge(collar, pitch);

@@ -167,15 +167,21 @@ namespace Labyrinth.Contracts
                 return surface.Y;
             }
 
-            static bool Swims(Creature f) => f == Creature.Fish || f == Creature.Otter ||
-                f == Creature.Turtle || f == Creature.Frog || f == Creature.Waterbird || f == Creature.Gull;
+            static TrailEnd Passage(AnimalSpecies s, float depth)
+            {
+                if (s.Form == Creature.Fish) return depth < .29f * s.Length ? TrailEnd.Dry : TrailEnd.Resource;
+                if (WildTrail.Immersion(s.Form) == 0 && s.Form != Creature.Crab &&
+                    depth > Max(.02f, s.Length * .19f)) return TrailEnd.Flooded;
+                return TrailEnd.Resource;
+            }
 
             static TrailPoint Footing(AnimalSpecies species, Point at, float bed, float water)
             {
                 if (species.Form == Creature.Fish)
                     return new TrailPoint(at, water - Min(.45f * (water - bed), .73f * species.Length),
                                           WildSupport.Water);
-                if (Swims(species.Form) && water - bed > .18f * species.Length)
+                float draft = WildTrail.Immersion(species.Form) * species.Length;
+                if (draft > 0 && water - bed > draft)
                     return new TrailPoint(at, water, WildSupport.Water);
                 return new TrailPoint(at, bed, WildSupport.Ground);
             }
@@ -252,7 +258,7 @@ namespace Labyrinth.Contracts
                     if (drinking && !wet && end == TrailEnd.Resource) end = TrailEnd.Dry;
                     if (nectar && !bloom && end == TrailEnd.Resource) end = TrailEnd.Missing;
                     var inbound = c.Population > 1 ? Passing(s, end) : null;
-                    return new WildTrail(steps, end, inbound);
+                    return new WildTrail(steps, end, WildTrail.Immersion(s.Form) * s.Length, inbound);
                 }
             }
 
@@ -265,6 +271,7 @@ namespace Labyrinth.Contracts
                 int last = steps.Count - 1;
                 if (last < 2) return null;
                 float length = s.Length, span = steps[last].Along;
+                float draft = WildTrail.Immersion(s.Form) * length;
                 bool fly = WildRange.Flies(s.Form);
                 float pad = (fly ? 1.42f : .52f) * length;
                 bool changed = false;
@@ -284,27 +291,30 @@ namespace Labyrinth.Contracts
                         var side = fly ? new TrailPoint(at, Max(point.Y + 1.41f * room, Max(bed, water)), WildSupport.Air)
                                        : Footing(s, at, bed, water);
                         if (side.Support == point.Support &&
-                            (fly || (s.Form == Creature.Fish ? water - bed >= .29f * length :
-                             side.Support == WildSupport.Water || s.Form == Creature.Crab ||
-                             water - bed <= Max(.02f, length * .19f))) &&
+                            (fly || Passage(s, water - bed) == TrailEnd.Resource) &&
                             Free(from, side) && Free(side, next))
                         {
                             point = side;
                             changed = true;
                         }
                     }
-                    float ds = point.At.Distance(from.At), dy = point.Y - from.Y;
+                    float ds = point.At.Distance(from.At);
+                    float dy = WildTrail.Height(point, draft) - WildTrail.Height(from, draft);
                     from = new TrailPoint(point.At, point.Y, point.Support, from.Along + Sqrt(ds * ds + dy * dy));
                     returning.Add(from);
                 }
-                return changed ? new WildTrail(returning, end) : null;
+                return changed ? new WildTrail(returning, end, draft) : null;
 
                 bool Free(TrailPoint a, TrailPoint b)
                 {
                     float distance = a.At.Distance(b.At);
                     if (distance < .0001f) return false;
-                    if (!fly && Abs(a.Y - b.Y) > distance * (s.Form == Creature.Goat ? 1.24f : .81f) + .03f)
-                        return false;
+                    if (!fly)
+                    {
+                        float dy = WildTrail.Height(a, draft) - WildTrail.Height(b, draft);
+                        if (Abs(dy) > distance * (s.Form == Creature.Goat ? 1.24f : .81f) + .03f ||
+                            Bend(s, a, b, out _, out _)) return false;
+                    }
                     return !Blocked(a.At, b.At, Min(a.Y, b.Y), pad);
                 }
             }
@@ -314,10 +324,26 @@ namespace Labyrinth.Contracts
                 if (p.Distance(corners[corners.Count - 1]) > .001f) corners.Add(p);
             }
 
+            // A straight step can bridge a narrow ridge or skip a
+            // waterline even when both ends have good footing. Refine
+            // the measured bend on the primary trail. Refuse a passing
+            // lane on which the same sweep does not fit.
+            bool Bend(AnimalSpecies s, TrailPoint a, TrailPoint b, out TrailPoint mid, out float depth)
+            {
+                Point at = (a.At + b.At) * .5f;
+                float bed = Level(at, out float water);
+                depth = water - bed;
+                mid = Footing(s, at, bed, water);
+                if (a.Support != b.Support || a.Support != mid.Support ||
+                    Passage(s, depth) != TrailEnd.Resource) return true;
+                return Abs(mid.Y - (a.Y + b.Y) * .5f) > Rules.Clamp(s.Length * .052f, .006f, .017f);
+            }
+
             TrailEnd Walk(AnimalSpecies species, bool drink, bool bloom, float head)
             {
                 float length = species.Length;
-                bool fly = WildRange.Flies(species.Form), fish = species.Form == Creature.Fish;
+                bool fly = WildRange.Flies(species.Form);
+                float draft = WildTrail.Immersion(species.Form) * length;
                 float span = 0;
                 for (int k = 1; k < corners.Count; k++) span += corners[k - 1].Distance(corners[k]);
                 if (span < .001f) return TrailEnd.Resource;
@@ -360,20 +386,44 @@ namespace Labyrinth.Contracts
                             }
                             else next = new TrailPoint(p, y, WildSupport.Air);
                         }
-                        else if (fish && water - bed < .29f * length) return TrailEnd.Dry;
-                        else if (next.Support == WildSupport.Ground && species.Form != Creature.Crab &&
-                                 water - bed > Max(.02f, length * .19f))
-                            return drink ? TrailEnd.Resource : TrailEnd.Flooded;
-                        else if (Abs(next.Y - prev.Y) > stride * (species.Form == Creature.Goat ? 1.24f : .81f) + .03f)
-                            return TrailEnd.Grade;
-
-                        if (Blocked(prev.At, p, Min(prev.Y, next.Y), pad)) return TrailEnd.Obstacle;
-                        float dy = next.Y - prev.Y;
-                        prev = new TrailPoint(p, next.Y, next.Support, prev.Along + Sqrt(stride * stride + dy * dy));
-                        steps.Add(prev);
+                        if (!Step(next, water - bed, out var stop)) return stop;
                     }
                 }
                 return TrailEnd.Resource;
+
+                bool Step(TrailPoint next, float depth, out TrailEnd stop)
+                {
+                    float run = prev.At.Distance(next.At);
+                    if (!fly && run > .045f && Bend(species, prev, next, out var mid, out float pool))
+                    {
+                        if (!Step(mid, pool, out stop)) return false;
+                        return Step(next, depth, out stop);
+                    }
+                    float dy = WildTrail.Height(next, draft) - WildTrail.Height(prev, draft);
+                    stop = TrailEnd.Resource;
+                    if (!fly)
+                    {
+                        stop = Passage(species, depth);
+                        if (stop != TrailEnd.Resource)
+                        {
+                            if (drink && stop == TrailEnd.Flooded) stop = TrailEnd.Resource;
+                            return false;
+                        }
+                        if (Abs(dy) > run * (species.Form == Creature.Goat ? 1.24f : .81f) + .03f)
+                        {
+                            stop = TrailEnd.Grade;
+                            return false;
+                        }
+                    }
+                    if (Blocked(prev.At, next.At, Min(prev.Y, next.Y), pad))
+                    {
+                        stop = TrailEnd.Obstacle;
+                        return false;
+                    }
+                    prev = new TrailPoint(next.At, next.Y, next.Support, prev.Along + Sqrt(run * run + dy * dy));
+                    steps.Add(prev);
+                    return true;
+                }
             }
         }
     }

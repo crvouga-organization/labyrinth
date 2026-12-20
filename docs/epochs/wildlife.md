@@ -62,6 +62,13 @@ pollinator can use a standing, exposed flower at its measured bloom
 height. A trip with no usable destination ends in a search. A returning
 group can pass beside the trail only when both sweeps fit. The two
 polylines share both endpoints but carry separate lengths and grades.
+At the midpoint of each long step, test for a sharp change in height, a
+flooded lip or a break in the pool. Subdivide a failing step on the
+outward route, down to 4.5 cm, and decline a passing lane over the same
+fault. An otter, frog or terrapin switches to swimming when its measured
+depth reaches the rig's waterline. Distance and pose use one continuous
+body level across that change of support. The survey approximates the
+bed between samples and does not model waves around an individual.
 
 [WildRange](../../Assets/Labyrinth/Contracts/WildRange.cs) integrates
 departure, travel, stopping, turning and the return from room time.

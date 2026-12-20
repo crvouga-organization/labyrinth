@@ -23,16 +23,31 @@ namespace Labyrinth.Checks
             public Farm Farm => default;
             public Climate Climate => default;
             public IslandAtlas Atlas { get; }
+            readonly bool shallows;
             public Surface Sample(Point p)
             {
                 float bed = 2 + .08f * p.X;
-                return new Surface(bed, p.Z > 6.45f ? 3 : 0, .3f, .5f, 0, .8f, 0, default);
+                float water = p.Z > 6.45f ? 3 : 0;
+                if (shallows)
+                {
+                    // A raised lip halfway through one old step followed
+                    // by a sloping bank and a standing pool.
+                    bed += Max(0, 1f / 7 - .5f * Abs(p.X - 26f / 7));
+                    if (p.X > 4.6f)
+                    {
+                        bed -= (p.X - 4.6f) * .32f;
+                        water = 2.225f;
+                    }
+                }
+                return new Surface(bed, water, .3f, .5f, 0, .8f, 0, default);
             }
 
             internal TrailIsland(AnimalSpecies s, bool wall = false, bool local = false,
                                  bool felled = false, bool bloom = true, ushort population = 3,
-                                 bool buried = false, bool shrine = false, bool tent = false)
+                                 bool buried = false, bool shrine = false, bool tent = false,
+                                 bool shallows = false)
             {
+                this.shallows = shallows;
                 if (tent)
                     Port = new Port(default, default, default, default, default, default, default, default,
                         new Point(4, 1.7f), new Point(4, 0), Supplier.Shop, 1, 1, false);
@@ -121,8 +136,47 @@ namespace Labyrinth.Checks
             Require(peak > 8 && visits > 0 && homeward > 0, "no concurrent return traffic");
         }
 
+        static void CheckShallows()
+        {
+            foreach (var form in new[] { Creature.Otter, Creature.Frog, Creature.Turtle, Creature.Hare })
+            {
+                var visitor = GuideForm(form);
+                var flat = new WildlifeRoutes(new TrailIsland(visitor)).Ranges[0];
+                var bank = new TrailIsland(visitor, shallows: true);
+                var route = new WildlifeRoutes(bank).Ranges[0];
+                bool swims = form != Creature.Hare;
+                Require(route.Food.End == (swims ? TrailEnd.Resource : TrailEnd.Flooded) &&
+                        route.Water.Length == flat.Water.Length && route.Food[0].At.Equals(flat.Food[0].At),
+                        "a bank changed the independent drinking trip or let a land animal cross");
+                float draft = (form == Creature.Otter ? .222f : .166f) * visitor.Length;
+                foreach (var way in new[] { route.Food, route.Food.Inbound })
+                {
+                    bool water = false;
+                    float previous = way[0].Y, lip = 0;
+                    for (int i = 0; i <= 1024; ++i)
+                    {
+                        way.At(way.Length * (i / 1024f), out var p, out _, out _);
+                        var local = bank.Sample(p.At);
+                        float y = p.Y;
+                        if (p.Support == WildSupport.Water)
+                        {
+                            water = true;
+                            y -= draft;
+                        }
+                        float target = swims ? Max(local.Y, local.Water - draft) : local.Y;
+                        Require(Abs(y - target) < .019f && Abs(y - previous) < .009f,
+                                "missed a narrow lip or jumped at the waterline");
+                        lip = Max(lip, y);
+                        previous = y;
+                    }
+                    Require(water == swims && lip > 2.431f, "lost a crossing or cut through the bank");
+                }
+            }
+        }
+
         static void CheckWildRoutes()
         {
+            CheckShallows();
             var deer = GuideForm(Creature.Deer);
             var island = new TrailIsland(deer);
             var route = new WildlifeRoutes(island).Ranges[0];

@@ -43,6 +43,22 @@ namespace Labyrinth.Contracts
     public sealed class WildTrail
     {
         readonly TrailPoint[] way;
+        readonly float draft;
+
+        // Fraction of body length between the feet and the waterline
+        // when afloat. The joint rig and survey use the same immersion.
+        // A fish's route already measures the centre below the surface.
+        public static float Immersion(Creature form) => form switch
+        {
+            Creature.Otter => .222f,
+            Creature.Frog or Creature.Turtle => .166f,
+            Creature.Waterbird or Creature.Gull => .211f,
+            _ => 0
+        };
+
+        internal static float Height(in TrailPoint point, float draft) =>
+            point.Support == WildSupport.Water ? point.Y - draft : point.Y;
+
         public int Count => way.Length;
         public TrailPoint this[int i] => way[i];
         public float Length => way[Count - 1].Along;
@@ -53,9 +69,10 @@ namespace Labyrinth.Contracts
         // where the bank or passage has no room to pass.
         public WildTrail Inbound { get; }
 
-        internal WildTrail(List<TrailPoint> points, TrailEnd end, WildTrail inbound = null)
+        internal WildTrail(List<TrailPoint> points, TrailEnd end, float draft = 0, WildTrail inbound = null)
         {
             way = points.ToArray();
+            this.draft = draft;
             End = end;
             Inbound = inbound ?? this;
         }
@@ -74,7 +91,9 @@ namespace Labyrinth.Contracts
             TrailPoint from = way[a], to = way[b];
             float t = Rules.Clamp((along - from.Along) / (to.Along - from.Along), 0, 1);
             Point leg = to.At - from.At;
-            float dy = to.Y - from.Y;
+            // A swimming pose uses the surface, a walking one its feet.
+            // Interpolate one continuous body level through the shallows.
+            float y = Height(from, draft), dy = Height(to, draft) - y;
             float run = Max(.0001f, leg.Length);
             grade = dy / run;
             heading = leg * (1 / run);
@@ -82,7 +101,8 @@ namespace Labyrinth.Contracts
             var contact = t == 0 ? from.Support : t == 1 ? to.Support :
                 from.Support == WildSupport.Air || to.Support == WildSupport.Air ? WildSupport.Air :
                 t < .5f ? from.Support : to.Support;
-            point = new TrailPoint(from.At + leg * t, from.Y + t * dy, contact, along);
+            if (contact == WildSupport.Water) y += draft;
+            point = new TrailPoint(from.At + leg * t, y + t * dy, contact, along);
         }
     }
 
