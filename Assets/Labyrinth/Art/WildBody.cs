@@ -81,8 +81,7 @@ namespace Labyrinth.Art
         bool Mammal => form == Creature.Hare || form == Creature.Rodent || form == Creature.Deer ||
             form == Creature.Goat || form == Creature.Boar || form == Creature.Fox || form == Creature.Cat ||
             form == Creature.Wolf || form == Creature.Otter || form == Creature.Weasel;
-        bool Bird => form == Creature.Songbird || form == Creature.Waterbird || form == Creature.Owl ||
-            form == Creature.Gull || form == Creature.Raptor || form == Creature.Bat;
+        bool Bird => WildRange.HasWingBones(form);
         bool Small => form <= Creature.Snail || form == Creature.Dragonfly || form == Creature.Crab;
 
         public void Pose(in WildPose pose, float seconds, int member, AnimalSkin.Frame[] target, int start = 0)

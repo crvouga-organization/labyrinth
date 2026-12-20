@@ -16,16 +16,20 @@ namespace Labyrinth.Contracts
         public readonly float Y, Slope, Speed, Travel, Effort, Roost;
         public readonly WildAction Action;
         public readonly WildSupport Support;
-        readonly byte carried;
+        readonly byte carried, tucked;
         public float Buoyancy => carried / 255f;
+        public float WingRoom => Support == WildSupport.Air ? 1 - tucked / 255f : 0;
 
         // Metres above datum, rise/run, m/s and metres travelled. Effort
         // ramps into a stationary action as the feet come to rest.
         // Roost is the fraction of a bat's inverted landing rotation.
         // Buoyancy frees the feet gradually as the water deepens.
+        // Leave feathers folded while the feet are on the branch.
         public WildPose(Point at, float y, Point forward, float slope, float speed, float travel,
-                        WildAction action, WildSupport support, float effort, float roost = 0, byte? buoyancy = null)
+                        WildAction action, WildSupport support, float effort, float roost = 0, byte? buoyancy = null,
+                        byte tucked = 0)
         {
+            this.tucked = tucked;
             At = at; Y = y; Forward = forward; Slope = slope; Speed = speed; Travel = travel;
             Action = action; Support = support; Effort = effort; Roost = roost;
             carried = buoyancy ?? TrailPoint.Afloat(support);
@@ -57,6 +61,12 @@ namespace Labyrinth.Contracts
         // Clearance above open water, in adult lengths, for a hovering
         // animal whose feet have no solid or buoyant support.
         public const float Hover = .16f;
+
+        // Distances in adult lengths along the flight, from the feet.
+        // The two lanes share the opening in the fork. Tuck the wings
+        // until the toes lift clear, then spread through the first beat.
+        public const float Release = 5.1f;
+        public static float WingRoom(float lengths) => Rules.Ease((lengths - .19f) / .96f);
 
         readonly TrailPoint[] way;
         readonly float draft;
@@ -95,7 +105,7 @@ namespace Labyrinth.Contracts
 
         // Find a segment by accumulated 3D distance, retaining the true
         // corner even where the approach and departure differ in grade.
-        internal void At(float along, out TrailPoint point, out Point heading, out float grade)
+        internal void At(float along, out TrailPoint point, out Point heading, out float grade, float turn = 0)
         {
             int a = 0, b = Count - 1;
             while (b - a > 1)
@@ -120,6 +130,36 @@ namespace Labyrinth.Contracts
             if (contact == WildSupport.Water) y += draft;
             byte buoyancy = (byte)(from.Buoyancy + t * (to.Buoyancy - from.Buoyancy) + .5f);
             point = new TrailPoint(from.At + leg * t, y + t * dy, contact, along, buoyancy);
+            if (turn > 0 && contact == WildSupport.Air &&
+                (a > 0 && along - from.Along < turn || b + 1 < Count && to.Along - along < turn))
+                Bearing(along, a, turn, ref heading, ref grade);
+        }
+
+        // Turn the body into the bend without rounding off the cleared
+        // flight path. Blend signed changes of heading, even when a turn
+        // goes past due south. The feet meet the original end tangents.
+        void Bearing(float along, int leg, float reach, ref Point heading, ref float grade)
+        {
+            int first = leg + 1;
+            while (first > 1 && way[first - 1].Along > along - reach) --first;
+            float yaw = 0, pitch = 0;
+            for (int i = first; i + 1 < Count && way[i].Along < along + reach; i++)
+            {
+                var p = way[i];
+                float width = Min(reach, Min(p.Along, Length - p.Along));
+                float w = Rules.Ease(.5f + .5f * (along - p.Along) / width);
+                if (i <= leg) w -= 1;
+                if (w == 0) continue;
+                var before = way[i - 1];
+                var after = way[i + 1];
+                Point a = p.At - before.At, b = after.At - p.At;
+                yaw += w * Atan2(a.Right.Dot(b), a.Dot(b));
+                float y = Height(p, draft);
+                pitch += w * (Atan2(Height(after, draft) - y, b.Length) -
+                              Atan2(y - Height(before, draft), a.Length));
+            }
+            heading = Point.Forward(heading.Yaw + yaw);
+            grade = Tan(Rules.Clamp(Atan(grade) + pitch, -1.56f, 1.56f));
         }
     }
 
@@ -223,8 +263,11 @@ namespace Labyrinth.Contracts
 
         public static bool Flies(Creature f) =>
             f == Creature.Bee || f == Creature.Moth || f == Creature.Butterfly || f == Creature.Fly ||
+            f == Creature.Dragonfly || HasWingBones(f);
+
+        public static bool HasWingBones(Creature f) =>
             f == Creature.Songbird || f == Creature.Waterbird || f == Creature.Raptor || f == Creature.Owl ||
-            f == Creature.Bat || f == Creature.Gull || f == Creature.Dragonfly;
+            f == Creature.Bat || f == Creature.Gull;
 
         // Six at dawn, eighteen at the same warning midpoint as the sun.
         static float Hour(int h)
@@ -326,7 +369,9 @@ namespace Labyrinth.Contracts
             float speed = 0, effort = 0;
             float along = stopped ? distance : Leg(returning ? back : t,
                 returning && !partial ? inbound : time, reach, out speed);
-            path.At(along, out var point, out var forward, out float slope);
+            float turnRoom = home.Support == WildSupport.Perch && HasWingBones(Species.Form) ?
+                Min(2.4f * Species.Length, .15f * Pace) : 0;
+            path.At(along, out var point, out var forward, out float slope, turnRoom);
             WildAction action = WildAction.Outward;
             if (stopped)
             {
@@ -357,12 +402,26 @@ namespace Labyrinth.Contracts
             float settle = Rules.Ease(Min(t, back) / Min(.4f, time));
             if (settle < 1)
             {
-                float angle = Atan2(Facing.Right.Dot(forward), Facing.Dot(forward));
-                forward = Point.Forward(Facing.Yaw + angle * settle);
+                if (turnRoom > 0)
+                {
+                    // Anchor the settling rotation to one tangent so a
+                    // corner crossing the opposite heading cannot flip it.
+                    Point axis = (path[1].At - home.At) * (returning ? -1 : 1);
+                    float angle = Atan2(Facing.Right.Dot(axis), Facing.Dot(axis));
+                    forward = Point.Forward(forward.Yaw - angle * (1 - settle));
+                }
+                else
+                {
+                    float angle = Atan2(Facing.Right.Dot(forward), Facing.Dot(forward));
+                    forward = Point.Forward(Facing.Yaw + angle * settle);
+                }
             }
+            byte tucked = 0;
+            if (turnRoom > 0 && along < WildTrail.Release * Species.Length)
+                tucked = (byte)(255 * (1 - WildTrail.WingRoom(along / Species.Length)) + .5f);
             body = new WildPose(point.At, point.Y, forward, slope, speed,
                 returning ? distance + reach - along : along, action, point.Support, effort,
-                hanging ? 1 - settle : 0, point.Buoyancy);
+                hanging ? 1 - settle : 0, point.Buoyancy, tucked);
             return true;
         }
     }

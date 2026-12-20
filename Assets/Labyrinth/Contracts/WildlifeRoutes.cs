@@ -246,6 +246,8 @@ namespace Labyrinth.Contracts
                 float bed = Level(root, out float water);
                 var home = Footing(s, root, bed, water);
                 var status = TrailEnd.Resource;
+                Point outward = default;
+                float throat = 0;
                 bool tree = (s.Habitat & Rooting.Tree) != 0 && WildRange.Flies(s.Form) &&
                     (c.Home == Refuge.Hollow || c.Home == Refuge.Hive ||
                      c.Home == Refuge.Nest || c.Home == Refuge.Roost);
@@ -255,6 +257,13 @@ namespace Labyrinth.Contracts
                     if (s.Form == Creature.Bat) y -= 2 * radius;
                     Point branch = frame.ToWorld(perch);
                     home = new TrailPoint(branch, y, WildSupport.Perch);
+                    if (WildRange.HasWingBones(s.Form))
+                    {
+                        var axis = PlantSupport.Outward(plant);
+                        outward = frame.North.Right * axis.X + frame.North * axis.Z;
+                        throat = radius;
+                        root = frame.ToWorld(plant.At);
+                    }
                 }
                 else if (tree && (s.Habitat == Rooting.Tree || site.Parent > 0)) status = TrailEnd.Cleared;
                 else if (WildRange.Flies(s.Form) && home.Support == WildSupport.Ground && water > bed)
@@ -284,6 +293,12 @@ namespace Labyrinth.Contracts
                             if (r.Subtype != (drinking ? 2 : 1)) continue;
                             // The first point is the geographic root. An
                             // arboreal colony leaves from its actual branch.
+                            // A tree away from its cell centre has both the root
+                            // and that cell address in the trace. Start a distant
+                            // commute from the fork, never through the trunk to
+                            // the address. Keep a resource in that very cell.
+                            if (found && corners.Count == 1 && throat > 0 && cell != c.Cell &&
+                                r.At.Equals(SurveyGrid.At(c.Cell))) continue;
                             if (found || !r.At.Equals(c.Root)) Add(frame.ToWorld(r.At));
                             found = true;
                         }
@@ -306,10 +321,10 @@ namespace Labyrinth.Contracts
                         float ground = Level(frame.ToWorld(SurveyGrid.At(cell)), out float pool);
                         wet = pool > ground;
                     }
-                    var end = Walk(s, drinking, bloom, head);
+                    var end = Walk(s, drinking, bloom, head, outward, throat, root);
                     if (drinking && !wet && end == TrailEnd.Resource) end = TrailEnd.Dry;
                     if (nectar && !bloom && end == TrailEnd.Resource) end = TrailEnd.Missing;
-                    var inbound = c.Population > 1 ? Passing(s, end) : null;
+                    var inbound = c.Population > 1 ? Passing(s, end, throat > 0) : null;
                     return new WildTrail(steps, end, WildTrail.Immersion(s.Form) * s.Length, inbound);
                 }
             }
@@ -318,7 +333,7 @@ namespace Labyrinth.Contracts
             // repeated trips. Sample its own footing and sweep the same
             // envelope all the way back to the original line before
             // accepting a step. The entrances themselves stay fixed.
-            WildTrail Passing(AnimalSpecies s, TrailEnd end)
+            WildTrail Passing(AnimalSpecies s, TrailEnd end, bool perched)
             {
                 int last = steps.Count - 1;
                 if (last < 2) return null;
@@ -333,7 +348,7 @@ namespace Labyrinth.Contracts
                 for (int j = 1; j <= last; ++j)
                 {
                     var point = steps[j];
-                    if (j < last)
+                    if (j < last && (!perched || steps[j - 1].Along >= WildTrail.Release * length))
                     {
                         var next = steps[j + 1];
                         Point tangent = (next.At - steps[j - 1].At).Unit;
@@ -394,7 +409,8 @@ namespace Labyrinth.Contracts
                 return Abs(mid.Y - (a.Y + b.Y) * .5f) > Min(gap, s.Length * .085f);
             }
 
-            TrailEnd Walk(AnimalSpecies species, bool drink, bool bloom, float head)
+            TrailEnd Walk(AnimalSpecies species, bool drink, bool bloom, float head,
+                          Point outward, float throat, Point root)
             {
                 float length = species.Length;
                 bool fly = WildRange.Flies(species.Form);
@@ -414,10 +430,41 @@ namespace Labyrinth.Contracts
                 if (fly && length > .08f) cruise = Max(cruise, 2.32f + length);
                 float pad = (fly ? 1.42f : .52f) * length;
                 var prev = home;
+                if (throat > 0)
+                {
+                    // A perch has solid wood below its top and above its
+                    // underside. Release the feet before turning to commute.
+                    float rise = species.Form == Creature.Bat ? -1.15f : 1.07f;
+                    float height = home.Y + rise * length;
+                    var goal = corners[1] - home.At;
+                    Point right = outward.Right;
+                    if (goal.Dot(right) < 0) right = -right;
+                    Point lift = goal.Dot(outward) > .37f * goal.Length ? goal.Unit :
+                        (outward * .24f + right).Unit;
+                    var clear = home.At + lift * (.31f * length);
+                    if (!Step(new TrailPoint(clear, height, WildSupport.Air), 0, out var blocked)) return blocked;
+                    // Full span beyond the broken tip. If the next turn
+                    // lies behind the trunk, pass it on the nearer side.
+                    float room = 1.75f * throat + 1.84f * length;
+                    float inset = home.At.Distance(root);
+                    bool behind = goal.Dot(outward) < -inset && goal.Dot(right) * inset < room * goal.Length;
+                    if (behind) room += .64f * length;
+                    var tip = home.At + lift * room;
+                    if (!Step(new TrailPoint(tip, height, WildSupport.Air), 0, out blocked)) return blocked;
+                    if (behind)
+                    {
+                        tip = root + right * room;
+                        if (!Step(new TrailPoint(tip, height, WildSupport.Air), 0, out blocked)) return blocked;
+                    }
+                    span += tip.Distance(corners[1]) - home.At.Distance(corners[1]);
+                }
+                var launch = prev;
                 for (int k = 1; k < corners.Count; ++k)
                 {
-                    Point a = corners[k - 1], delta = corners[k] - a;
-                    int count = Math.Max(fly ? 3 : 1, (int)Ceiling(delta.Length / (fly ? 1.56f : .60f)));
+                    Point a = k == 1 ? launch.At : corners[k - 1], delta = corners[k] - a;
+                    float run = delta.Length;
+                    if (run < .0001f && k != corners.Count - 1) continue;
+                    int count = run < .0001f ? 1 : Math.Max(fly ? 3 : 1, (int)Ceiling(run / (fly ? 1.56f : .60f)));
                     for (int j = 1; j <= count; ++j)
                     {
                         Point p = a + delta * (j / (float)count);
@@ -431,7 +478,7 @@ namespace Labyrinth.Contracts
                             // above the valley floor on a long crossing.
                             float remaining = Max(0, span - travel);
                             float climb = Min(Min(travel, remaining) * .83f, cruise);
-                            float y = home.Y + (head - home.Y) * (travel / span);
+                            float y = launch.Y + (head - launch.Y) * (span < .0001f ? 1 : travel / span);
                             y = Max(Max(water, bed), y) + climb;
                             if (k == corners.Count - 1 && j == count)
                             {
@@ -475,7 +522,9 @@ namespace Labyrinth.Contracts
                         stop = TrailEnd.Obstacle;
                         return false;
                     }
-                    prev = next.Travel(prev.Along + Sqrt(run * run + dy * dy));
+                    float along = prev.Along + Sqrt(run * run + dy * dy);
+                    if (along == prev.Along) return true;
+                    prev = next.Travel(along);
                     steps.Add(prev);
                     return true;
                 }

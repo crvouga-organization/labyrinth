@@ -170,6 +170,30 @@ owl hollow opens in its broken end. The occupancy comes from the
 mounted colony, so the branch stays put when an animal takes off.
 This tests rigid wood and does not resolve every windblown leaf.
 
+A displaced tree can have both a root and a cell address at the start
+of one trail. A bird or bat leaves from the actual fork. Rejoining a
+route to another cell by way of the starting address could send it
+straight through the trunk. Retain the address for a resource there.
+Walking animals still pass through all recorded turns.
+
+[WildTrail](../../Assets/Labyrinth/Contracts/WildRange.cs) measures the
+opening from the feet along the three-dimensional path. One unit here
+is the adult length in metres from the field guide. A bird lifts 1.07
+lengths. A bat drops 1.15. Reach 0.31 lengths outward on that stroke,
+pass the broken end of the limb and allow 0.64 lengths more for a turn
+behind the trunk. The return shares the opening for 5.1 lengths. Bend
+the body into each turn over at most 0.15 seconds of cruising distance.
+Keep the measured flight path and both of its end tangents.
+
+These distances fit the moving rigs. The feet release before the wings
+begin to spread at 0.19 lengths. Full reach at 1.15 lengths kept the
+tips above the nest rim during the first beat. Testing only the first
+3.6 lengths missed tips returning around the trunk. The clearance test
+needs to include that turn even when the animal is still within three
+lengths of its home. [Flight checks](../../tools/checks/Presentation/FlightChecks.cs)
+exercise both approaches, obstruct the way to food and follow the same
+change of starting address in a deer trail.
+
 A pressure sample can leave an intermittent track on firm, exposed
 ground. These impressions share the opaque undergrowth batches. A
 roost can be the branch itself. [WildBatch](../../Assets/Labyrinth/Art/WildBatch.cs)

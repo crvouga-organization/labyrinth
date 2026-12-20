@@ -300,6 +300,7 @@ namespace Labyrinth.Art
             float speed = pose.Speed / (.69f + .98f * Species.Length);
             float spread = air ? Rules.Ease(speed) : 0;
             if (air && pose.Action != WildAction.Outward && pose.Action != WildAction.Return) spread = pose.Effort;
+            spread *= pose.WingRoom;
             if (Bat) spread *= 1 - pose.Roost;
             foldWeight = 1 - spread;
             float hz = Min(Bat ? 13 : 12, 1.85f + 1.78f / Sqrt(Species.Length));

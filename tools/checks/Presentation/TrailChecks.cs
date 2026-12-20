@@ -14,7 +14,7 @@ namespace Labyrinth.Checks
         class TrailIsland : IIsland, ILayeredIsland, IIslandRelief
         {
             public ulong Seed => 17;
-            public Geography Frame => new Geography(new Point(88, -132), new Point(1, 0));
+            public Geography Frame { get; }
             public Port Port { get; }
             public IslandRelief Relief { get; }
             public virtual IReadOnlyList<Plot> Plots => Array.Empty<Plot>();
@@ -54,8 +54,10 @@ namespace Labyrinth.Checks
                                  bool felled = false, bool bloom = true, ushort population = 3,
                                  bool buried = false, bool shrine = false, bool tent = false,
                                  bool shallows = false, Point? landing = null, float? pool = null,
-                                 bool ledge = false, Point? light = null, Point? wheel = null, Point? meal = null)
+                                 bool ledge = false, Point? light = null, Point? wheel = null, Point? meal = null,
+                                 bool offCentre = false, bool cellAddress = false)
             {
+                Frame = new Geography(new Point(offCentre ? 89 : 88, -132), new Point(1, 0));
                 this.shallows = shallows;
                 this.pool = pool;
                 shore = landing.HasValue;
@@ -87,6 +89,7 @@ namespace Labyrinth.Checks
                 }
                 Corner(1, origin);
                 Corner(2, origin);
+                if (cellAddress) Corner(1, SurveyGrid.At(colony.Cell));
                 if (!local) Corner(1, food);
                 Corner(2, Frame.ToGeographic(new Point(0, 6.4f)));
                 var animals = new AnimalMap(new LayerMap<AnimalCell>(new AnimalCell[SurveyGrid.Count],
@@ -322,6 +325,7 @@ namespace Labyrinth.Checks
             CheckLanding();
             CheckMillTrail();
             CheckShallows();
+            CheckFlightOpening();
             var deer = GuideForm(Creature.Deer);
             var island = new TrailIsland(deer);
             var route = new WildlifeRoutes(island).Ranges[0];
