@@ -315,7 +315,7 @@ namespace Labyrinth.Budget
                         or "ruins" or "regrowth" or "wildlife" or "town").Sum(b => b.Value.bytes);
                     atlasBytes += rawBytes;
                     if (island.Atlas != null) measuredAtlases++;
-                    if (read != null) Evidence.Compare(banks, evidence.Capture((SurveyedIsland)read), "mount");
+                    if (read != null) evidence.CompareMount(island, banks, (SurveyedIsland)read);
                     string bare = banks["terrain"].sha256;
                     if (terrainOwners.TryGetValue(bare, out ulong owner) && owner != expected)
                         throw new InvalidDataException("Terrain aliases seed " + Id(owner));

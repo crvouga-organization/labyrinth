@@ -78,8 +78,13 @@ including the exact single-precision coordinates. Hash only these bytes with
 [SHA-256](https://learn.microsoft.com/dotnet/api/system.security.cryptography.sha256.hashdata).
 Compiler padding and process hash codes have no part in the comparison.
 Check the mounted facts, the bytes returned by the public API and a fresh
-encoding of the decoded islands. When the authority uses the issued recipe
-its atlas is absent. Compare physical facts only within the same recipe.
+encoding of the decoded islands. Compare the proposed and the fitted bridge
+on every repeated creation. On mount, [the district reader](../../Assets/Labyrinth/World/ChartDistrict.cs)
+reconstructs the offer using the fitted span recorded in the port. Require
+that exact span in both places on the decoded island. The earlier survey
+proposal stays in the creation comparison. When the authority uses the
+issued recipe its atlas is absent. Compare physical facts only within the
+same recipe.
 
 Check each geographic root against its half-open 64 m square. Use independent
 east and north bounds, all 4 m grid nodes and both sides of every chunk seam,

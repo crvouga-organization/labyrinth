@@ -175,7 +175,7 @@ namespace Labyrinth.Budget
             }
 
             banks["occupation"] = Occupied(island.Ground);
-            banks["district"] = District(island);
+            banks["district"] = District(island, island.Site);
             banks["households"] = Households((ISettlement)island);
             writer.Write(island.Rejections.Count);
             foreach (string rejection in island.Rejections) writer.Write(rejection);
@@ -191,14 +191,26 @@ namespace Labyrinth.Budget
             return Finish();
         }
 
-        Bank District(SurveyedIsland island)
+        Bank District(SurveyedIsland island, Offer site)
         {
-            Value(island.Frame); Value(island.Site); Value(island.Offers);
+            Value(island.Frame); Value(site); Value(island.Offers);
             List(island.Bays); List(island.Bands);
             Value(island.Port); Value(island.Farm); Value(island.Works);
             List(island.Plots); List(island.Walls); List(island.FinishedWalls);
             List(island.Road); List(island.Trees); List(island.History);
             return Finish();
+        }
+
+        // Repeated surveys must agree on both the proposed and the fitted
+        // bridge. Only the latter is sealed. ReadDistrict uses that span
+        // when reconstructing the offer, so check that projection on mount.
+        internal void CompareMount(SurveyedIsland island, Dictionary<string, Bank> generated, SurveyedIsland mounted)
+        {
+            var s = island.Site;
+            var stored = new Offer(s.Frame, s.Landing, s.Wheel, island.Port.Bridge, s.Id, s.Score,
+                                   s.Fisheries, s.Shelter, s.Power, s.Gap);
+            var expected = new Dictionary<string, Bank>(generated) { ["district"] = District(island, stored) };
+            Compare(expected, Capture(mounted), "mount");
         }
 
         Bank Households(ISettlement settlement)
