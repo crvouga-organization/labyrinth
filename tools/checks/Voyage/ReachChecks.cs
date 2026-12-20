@@ -44,6 +44,8 @@ namespace Labyrinth.Checks
             foreach (var e in w.Game.Events)
             {
                 if (e.Kind != kind) continue;
+                var load = idle.Game[BodyId.Tideglass];
+                Require(e.At.Equals(load.Position) && e.Y == load.Y, $"{action} sound left the vessel");
                 Require(e.CommandSequence == use.Sequence && e.Seat == sender &&
                         e.Target == (pass ? receiver : before.Carrier) && e.Tick == before.Tick + Harbor.ReachDuration,
                         $"lost {action} command across restore");

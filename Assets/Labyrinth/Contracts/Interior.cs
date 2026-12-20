@@ -1,0 +1,90 @@
+using System;
+using static System.MathF;
+
+namespace Labyrinth.Contracts
+{
+    // The chart saves the centre on the floor. The nearer of the two
+    // enclosing walls is the long edge of a mat. The bolster goes at the
+    // other wall, away from the open floor. All heights are above datum.
+    public readonly partial struct Interior
+    {
+        public const float MatLength = 2.08f, MatWidth = .94f;
+        public const float PillowLength = .36f, PillowWidth = .62f;
+        public const float HalfOpening = .566f;
+
+        public readonly Point Bed, Headward, Door, Outward;
+        public readonly float Sill, HalfWidth, Depth;
+        public readonly Fitting Bench, Seat, Cupboard;
+        public readonly float Floor;
+        public Point Pillow => Bed + Headward * .78f;
+        public float MatY => Floor + .07f;
+        public float PillowY => Floor + .155f;
+
+        // Get through the door and past the end of its leaf before
+        // turning. Never approach a jamb on the diagonal from a bed.
+        public Point Turn => Door - Outward * (Headward.Equals(Outward) ? 2.31f : 1.92f);
+
+        // The roster is indexed by person. An address can be vacant.
+        // Earlier charts have a straight passage to a central sleeping mat.
+        public static bool TryGet(IIsland island, int residentId, out Interior room)
+        {
+            room = default;
+            if (!(island is ISettlement town) || (uint)residentId >= town.Homes.Count) return false;
+            var home = town.Homes[residentId];
+            if (Issued(home)) return false;
+            room = new Interior(home, town.Plots[home.Plot].Walls);
+            return true;
+        }
+
+        public static bool AtPlot(IIsland island, Block walls, out Interior room)
+        {
+            if (island is ISettlement town)
+                for (int i = 0; i < town.Homes.Count; i++)
+                    if (town.Plots[town.Homes[i].Plot].Walls.Equals(walls)) return TryGet(island, i, out room);
+            room = default;
+            return false;
+        }
+
+        public static bool Issued(in Residence home) =>
+            home.Bed.Distance(home.Door - home.Outward * 2) < .001f;
+
+        public Interior(in Residence home, in Block walls)
+        {
+            Bed = home.Bed;
+            Floor = home.Floor;
+            Door = home.Door;
+            Outward = home.Outward;
+            Sill = home.Sill;
+            HalfWidth = Abs(walls.Half.Dot(Outward.Right));
+            Depth = 2 * Abs(walls.Half.Dot(Outward));
+            float offset = (Bed - walls.Center).Dot(Outward.Right);
+            Point side = Outward.Right * Math.Sign(offset);
+            float flank = HalfWidth - Abs(offset);
+            float along = (Bed - walls.Center).Dot(Outward);
+            Headward = flank > Depth * .5f - Abs(along) ? side : along > 0 ? Outward : -Outward;
+
+            // A lengthwise mat against the back frees the rear window for
+            // work. A transverse mat or one sheltered by the door leaves a
+            // whole flank free. Use the window nearest the far corner.
+            Point back = Door - Outward * Depth;
+            bool rear = Headward.Equals(-Outward);
+            float bay = Depth > 5 ? .75f : .5f;
+            float length = home.Work == Trade.Mill || home.Work == Trade.Inn ? 2.12f :
+                           home.Work == Trade.Garden ? 1.54f : 1.78f;
+            Point bench = rear ? back + Outward * .61f - side * .12f :
+                                 Door - Outward * (Depth * bay) - side * (HalfWidth - .61f);
+            Point face = rear ? Outward : side;
+            Bench = new Fitting(bench, face, length, .70f, .796f);
+            Seat = new Fitting(bench + face * .74f + (rear ? -side : Outward) * .32f,
+                               face, home.Residents > 1 ? .96f : .432f, .36f, .438f);
+
+            // Keep sacks off wet masonry. At the mill the opposite flank
+            // takes the shaft, so build on the dry side below the bed.
+            bool mill = home.Work == Trade.Mill;
+            Point dry = mill ? -side : side;
+            Point store = rear ? Door - Outward * (Depth * (mill ? .25f : .48f)) - dry * (HalfWidth - .53f) :
+                                 back + Outward * .53f - side * (Headward.Equals(side) ? .60f : 0);
+            Cupboard = new Fitting(store, rear ? dry : Outward, home.Residents > 1 ? 1.66f : 1.32f, .52f, .734f);
+        }
+    }
+}

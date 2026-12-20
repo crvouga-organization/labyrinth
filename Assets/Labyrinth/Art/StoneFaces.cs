@@ -1,0 +1,271 @@
+using Labyrinth.Contracts;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Art
+{
+    internal sealed partial class Workshop
+    {
+        // A mitre often has four edges in different planes. Resolve the
+        // break on the diagonal instead of smoothing it into a warped face.
+        void Facet(V a, V b, V c, V d, V n, int heel, int top)
+        {
+            Tri(a, b, c, n, heel, Matte, top);
+            Tri(c, d, a, n, top, Matte, heel);
+        }
+
+        static bool CanDress(V a, V b, V c, V d, V e, V n, bool whole)
+        {
+            V mid = (a + b + c + e) * .25f;
+            float Area(V p, V q, V r) => V.Dot(V.Cross(q - p, r - p), n);
+            float sign = Area(a, b, mid) < 0 ? -1 : 1;
+            bool Fits(V p, V q, V r) => sign * Area(p, q, r) > .001f;
+            if (!Fits(b, c, mid) || !Fits(e, a, mid)) return false;
+            if (!whole) return Fits(b, c, e) && Fits(c, e, a);
+            // A split upper stone can face either way. Both diagonals
+            // across its undressed field have to stay inside the bed.
+            return Fits(c, d, mid) && Fits(d, e, mid) && Fits(b, c, d) && Fits(d, e, a) &&
+                   Fits(c, d, a) && Fits(d, e, b);
+        }
+
+        // Across deep banks the end of a long tie alternates with the
+        // broad face of the stretcher beside it. Give both a common bed.
+        void Header(V a, V b, V c, V d, V n, int heel, int face, float wear, bool end)
+        {
+            V step = n * (end ? .195f - .053f * wear : .077f);
+            float seat = end ? .39f : .19f;
+            V p = V.Lerp(a, d, seat) + step, q = V.Lerp(b, c, seat) + step;
+            V r = V.Lerp(b, c, .89f) + step, s = V.Lerp(a, d, .89f) + step;
+            V jamb = V.Normalize(b - a);
+            V rake = (q - p) * (end ? .084f : .039f);
+            p += rake; q -= rake;
+            V head = (r - s) * (end ? .057f : .039f);
+            s += head; r -= head;
+            int lip = Mix(face, 0xd6b98d, end ? .48f : .19f);
+            Panel(a, b, q, p, n, Tint(heel, .49f), Matte, heel);
+            Panel(p, q, r, s, n, heel, Matte, lip);
+            Facet(s, r, c, d, n, lip, face);
+            Facet(a, p, s, d, -jamb, Tint(heel, .69f), face);
+            Facet(b, q, r, c, jamb, Tint(heel, .69f), face);
+        }
+
+        // Keep the broad bed plumb. A tilted fourth corner on a tall ashlar
+        // was enough to select the lime finish of a tapered harbour wall.
+        // Put the fracture on the margin, where the stone has actually lost
+        // section. The four fillets share every edge with their neighbours.
+        void Boss(V a, V b, V c, V d, V n, int heel, int face, float loss, float grain, bool dressed)
+        {
+            float cut = dressed ? .115f : .11f + .18f * loss;
+            V push = n * (dressed ? .086f : .12f - .047f * loss);
+            V mid = (a + b + c + d) * .25f;
+            V p = V.Lerp(a, mid, cut * (.98f + .39f * grain)) + push;
+            V q = V.Lerp(b, mid, cut) + push;
+            V r = V.Lerp(c, mid, cut * (.94f + .51f * loss)) + push;
+            V s = V.Lerp(d, mid, cut * (.86f + grain)) + push;
+            int joint = Tint(heel, .44f);
+            Panel(a, b, q, p, n, joint, Matte, heel);
+            Facet(b, c, r, q, n, joint, Tint(face, .78f));
+            Panel(c, d, s, r, n, Tint(face, 1.09f));
+            Facet(d, a, p, s, n, joint, Tint(heel, .85f));
+            Panel(p, q, r, s, n, heel, Matte, face);
+        }
+
+        // Tall slabs protect the dry store. Alternate a broad slab
+        // with a deeper upright carrying the projecting head back to
+        // the plinth. The parted arris remains inside its seat.
+        void Orthostat(V a, V b, V c, V d, V n, int heel, int face, float split, float load)
+        {
+            float edge = .145f + .15f * split;
+            V rise = n * (.158f + .033f * load);
+            V left = V.Lerp(a, b, edge), right = V.Lerp(b, a, edge);
+            V p = V.Lerp(left, V.Lerp(d, c, edge), .14f) + rise;
+            V q = V.Lerp(right, V.Lerp(c, d, edge), .14f) + rise;
+            V r = V.Lerp(V.Lerp(b, a, .071f), V.Lerp(c, d, .071f), .906f) + rise;
+            V s = V.Lerp(V.Lerp(a, b, .071f), V.Lerp(d, c, .071f), .906f) + rise;
+            int foot = Tint(heel, .74f), top = Mix(face, 0xc7a476, .34f);
+            Panel(a, b, q, p, n, foot, Matte, heel);
+            Panel(p, q, r, s, n, heel, Matte, top);
+            Facet(a, p, s, d, n, foot, face);
+            Facet(b, c, r, q, n, foot, face);
+            Facet(s, r, c, d, n, Tint(top, .89f), face);
+        }
+
+        // Broad battered liners keep joints out of the damp toe of
+        // a collecting court. A narrow splay throws the wash forward.
+        // Cut back the whole slab towards the drier head.
+        void Liner(V a, V b, V c, V d, V n, int heel, int head, float fracture, float wet, float wick, float salt)
+        {
+            float reach = .187f - .061f * fracture;
+            V seat = (b - a) * .049f, brow = (c - d) * .064f;
+            V p = V.Lerp(a, d, .061f) + seat + n * reach;
+            V q = V.Lerp(b, c, .061f) - seat + n * reach;
+            V s = V.Lerp(a, d, .86f) + brow + n * .074f;
+            V r = V.Lerp(b, c, .86f) - brow + n * .074f;
+            int dark = Mix(heel, 0x264a43, .25f + .59f * wet);
+            int pale = Mix(head, 0xd1ccb0, .24f);
+            Panel(a, b, q, p, n, Tint(dark, .73f));
+            Facet(b, c, r, q, n, dark, head);
+            Panel(c, d, s, r, n, pale);
+            Facet(d, a, p, s, n, heel, dark);
+            // Follow the grade under each end. Keep the cuts fixed
+            // when only damp changes. A low stain grades into the
+            // lighter minerals left along a fractured, salty face.
+            float Lift(V point)
+            {
+                float ground = StoneBed(new Point(point.X, point.Z));
+                return Rules.Clamp((ground + .87f + .59f * fracture - p.Y) / (s.Y - p.Y), .19f, .73f);
+            }
+            float x = Lift(p), y = Lift(q);
+            V l = V.Lerp(p, s, x), k = V.Lerp(q, r, y);
+            V g = V.Lerp(p, s, x + .16f), f = V.Lerp(q, r, y + .16f);
+            float damp = Rules.Ease((wick + .23f - ((k.Y + l.Y) * .5f - a.Y)) / .49f);
+            int wash = Mix(heel, 0x3e5c45, .56f * damp);
+            int crust = Mix(head, 0xcebf96, damp * (.18f + .35f * salt));
+            Facet(p, q, k, l, n, dark, wash);
+            Facet(l, k, f, g, n, wash, crust);
+            Facet(g, f, r, s, n, crust, pale);
+        }
+
+        // Two staggered beds share a continuous broken line. A projecting
+        // stone keys into the seat above on both sides of a vertical joint.
+        // A dropped arris cuts the same corner off the face and both
+        // returns. Keep the heel broad on a sound, unweathered bed.
+        void Joggle(V a, V b, V c, V d, V e, V n, float loss, float grain, int heel, int skin, bool whole)
+        {
+            if (a.Y > c.Y) (heel, skin) = (skin, heel);
+            float cut = .059f + .168f * loss + .076f * grain;
+            V push = n * (.114f + .023f * grain - .052f * loss);
+            V mid = (a + b + c + e) * .25f;
+            V p = V.Lerp(a, mid, cut) + push, q = V.Lerp(b, mid, cut) + push;
+            V r = V.Lerp(c, mid, cut) + push, s = V.Lerp(e, mid, cut) + push;
+            V key = V.Lerp(d, mid, cut) + push;
+            // Clip a corner only while the common key still sees both
+            // ends of the new arris. Either bed can be laid upside down.
+            float Area(V x, V y, V z) => V.Dot(V.Cross(y - x, z - x), n);
+            bool forward = Area(p, q, key) > 0;
+            float stress = loss * (.31f + .91f * grain);
+            V toe = V.Lerp(p, q, .036f + stress * .29f);
+            V lip = V.Lerp(p, s, .15f + loss * .37f);
+            bool chip = whole && stress > .23f && (forward ? 1 : -1) * Area(lip, toe, key) > .001f;
+            int dark = Tint(heel, .4f);
+            Panel(a, b, q, chip ? toe : p, n, Tint(heel, .87f));
+            Panel(b, c, r, q, n, dark, Matte, Tint(skin, .61f));
+            Panel(e, a, chip ? lip : p, s, n, dark, Matte, Tint(heel, .59f));
+            if (!whole)
+            {
+                Panel(c, e, s, r, n, skin);
+                Panel(p, q, r, s, n, heel, Matte, skin);
+                return;
+            }
+            Panel(c, d, key, r, n, Tint(skin, .82f));
+            Panel(d, e, s, key, n, Tint(skin, .95f));
+            int left = Add(chip ? toe : p, n, heel, Matte);
+            int right = Add(q, n, heel, Matte);
+            int corner = Add(r, n, skin, Matte);
+            int peak = Add(key, n, skin, Matte);
+            int end = Add(s, n, skin, Matte);
+            int heelEnd = chip ? Add(lip, n, heel, Matte) : left;
+            void Fan(int i, int j)
+            {
+                if (forward) Face(i, j, peak);
+                else Face(j, i, peak);
+            }
+            Fan(left, right);
+            Fan(right, corner);
+            Fan(end, heelEnd);
+            if (chip)
+            {
+                Fan(heelEnd, left);
+                Tri(lip, toe, a, n, Mix(skin, 0xceac84, .21f), Matte, dark);
+            }
+        }
+
+        // Keep a large split bed visible across the court. A single
+        // arris catches the sky where it meets the broken joint.
+        void Crag(V a, V b, V c, V d, V e, V n, float grain, float loss, int color, bool whole)
+        {
+            if (grain < .5f) { (a, b) = (b, a); (c, e) = (e, c); }
+            int foot = Tint(color, .76f);
+            int lip = Tint(color, 1.09f);
+            if (a.Y > c.Y) (foot, lip) = (lip, foot);
+            if (!whole)
+            {
+                Panel(a, b, c, e, n, foot, Matte, lip);
+                return;
+            }
+            // Chip the exposed corner, leaving the other two thirds
+            // on the bed. Keep the fall of the wash vertical.
+            V key = V.Lerp(c, (b + d) * .5f, .103f + .39f * loss) + n * (.079f + .086f * grain);
+            Panel(a, b, d, e, n, foot, Matte, lip);
+            Tri(b, key, d, n, color, Matte, lip);
+            Tri(b, c, key, n, Tint(color, .51f), Matte, lip);
+            Tri(c, d, key, n, Tint(color, .64f), Matte, lip);
+        }
+
+        // Under a heavy cap the lip throws water clear of the split
+        // face. Keep the central bed vertical and cut the fall back
+        // through the two angled margins up to full bearing width.
+        void HighBed(V a, V b, V c, V d, V n, int heel, int face, float loss, float grain)
+        {
+            float rise = .72f + .11f * grain;
+            float cut = .034f + .11f * loss;
+            V left = V.Lerp(a, d, rise), right = V.Lerp(b, c, rise);
+            V forward = n * V.Dot(left - a, n);
+            V p = V.Lerp(left, right, cut) - forward;
+            V q = V.Lerp(right, left, cut * (.73f + grain * .62f)) - forward;
+            Panel(a, b, q, p, n, Tint(heel, .72f), Matte, face);
+            Panel(p, q, c, d, n, Tint(heel, .53f), Matte, Tint(face, .84f));
+            Tri(a, p, d, n, heel, Matte, face);
+            Tri(b, q, c, n, heel, Matte, face);
+        }
+
+        void SplitFace(V a, V b, V c, V d, V n, int heel, int skin, float loss, float grain)
+        {
+            if (grain < .5f) { (a, b) = (b, a); (c, d) = (d, c); }
+            V tip = c + (b - c) * (.047f + .077f * loss) + (d - c) * (.028f + .034f * loss) +
+                    n * (.104f + .036f * grain);
+            Facet(a, b, tip, d, n, Tint(heel, .83f), skin);
+            Tri(b, c, tip, n, Tint(heel, .47f), Matte, skin);
+            Tri(c, d, tip, n, Tint(skin, .52f), Matte, skin);
+        }
+
+        // A thick drip over a protected bed. Quoins keep their full head.
+        // Loose arrises retreat only into the measured surviving section.
+        void Coping(IslandAtlas atlas, StoneArm arm)
+        {
+            float w = arm.End;
+            int count = 2 * (int)Max(1, Round(w / (1.75f + .59f * arm.Hard)));
+            V u = At(arm.Along, 0), n = At(arm.Along.Right, 0);
+            V center = At(arm.Wall.Center, arm.Spring);
+            V rear = default, ridge = default, front = default, bed = default;
+            for (int i = 0; i <= count; ++i)
+            {
+                float x = w * (2f * i / count - 1);
+                Point p = island.Frame.ToGeographic(arm.Wall.Center + arm.Along * x);
+                var state = atlas.Ruins[SurveyGrid.Index(p)];
+                float vein = Vein(p, arm.Wall.Top, arm.Hard);
+                float loss = arm.Loss * (.48f + .32f * vein + .39f * state.Fracture / 255f);
+                bool corner = i == 0 || i == count;
+                if (!corner && i != count / 2) x += (vein - .5f) * .69f;
+                // Keep the centre survey and the two returns at full
+                // height. Where an exposed bed breaks away the surviving
+                // ridge sags with it, leaving a thicker edge underneath.
+                float edge = corner ? 0 : Min(arm.Cap * 1.44f, .18f + .91f * loss);
+                V root = center + u * x, top = root + Y * arm.Cap;
+                V a = top - n * WallRadius + (n * .18f - Y * (.39f + .21f * vein)) * edge;
+                V b = top + n * WallRadius - (n * .17f + Y * (.52f - .19f * vein)) * edge;
+                V peak = i == count / 2 ? top : top - Y * (edge * (.16f + .16f * vein));
+                int cap = Mix(Tint(arm.Rock, 1.17f), 0x52603b, state.Damp / 255f * (.31f + .49f * loss));
+                if (i > 0)
+                {
+                    int wash = Tint(cap, .85f);
+                    Panel(bed - n * WallRadius, root - n * WallRadius, a, rear, -n, wash);
+                    Panel(bed + n * WallRadius, root + n * WallRadius, b, front, n, wash);
+                    Panel(rear, a, peak, ridge, Y, cap);
+                    Panel(front, b, peak, ridge, Y, cap);
+                }
+                rear = a; front = b; ridge = peak; bed = root;
+            }
+        }
+    }
+}

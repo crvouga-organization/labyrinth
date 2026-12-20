@@ -12,6 +12,7 @@ namespace Labyrinth.Checks
     {
         public static void ControlChecks(string[] args)
         {
+            if (Array.IndexOf(args, "--flight") >= 0) { FlightChecks(args); return; }
             string root = Path.Combine(Path.GetTempPath(), "lab-controls-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             try

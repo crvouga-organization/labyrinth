@@ -155,6 +155,10 @@ namespace Labyrinth.Life
                 e.Worry = 2 * Hz;
                 Point away = (s.Position - threat).Unit;
                 if (away.Squared < 0.1f) away = Point.Forward(s.Yaw);
+                // A frightened animal needs somewhere to put its feet.
+                // Leave room for the next ewe even on a straight drill
+                // where all three hear the same call at once.
+                var neighbours = Nearby(Source.Sheep, s.Id, s.Motion, Hip);
                 Point best = s.Position;
                 for (int i = 0; i < 5; i++)
                 {
@@ -162,7 +166,9 @@ namespace Labyrinth.Life
                     for (float d = 2.8f; d >= 0.7f; d *= 0.5f)
                     {
                         Point q = s.Position + Point.Forward(yaw) * d;
-                        if (q.Distance(threat) > best.Distance(threat) && ground.Clear(s.Position, q, Hip))
+                        if (q.Distance(threat) > best.Distance(threat) &&
+                            Neighbour.Clear(neighbours, s.Position, q, PedestrianSearch.Extra) &&
+                            ground.Clear(s.Position, q, Hip))
                         {
                             best = q;
                             break;

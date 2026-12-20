@@ -83,10 +83,9 @@ namespace Labyrinth.Simulation
 
             // Commit only after this step's ordinary motion and survival.
             // The new hands drive for the first time on the following step.
-            Point at = this[BodyId.Tideglass].Position;
             if (reachAction == UseAction.Pass)
-                Notify(VoyageEventKind.Passed, at, Carrier, ReachingSeat, command: reachCommand);
-            else Notify(VoyageEventKind.Lifted, at, ReachingSeat, Carrier, command: reachCommand);
+                NotifyBody(VoyageEventKind.Passed, BodyId.Tideglass, Carrier, ReachingSeat, command: reachCommand);
+            else NotifyBody(VoyageEventKind.Lifted, BodyId.Tideglass, ReachingSeat, Carrier, command: reachCommand);
             Grip = Grip.Player; Carrier = ReachingSeat; Found = true;
             CancelReach();
         }
@@ -137,7 +136,6 @@ namespace Labyrinth.Simulation
 
         void HandleCargo(int seat, Interaction use)
         {
-            Point at = this[BodyId.Tideglass].Position;
             switch (use.Action)
             {
                 case UseAction.Unseal:
@@ -154,7 +152,7 @@ namespace Labyrinth.Simulation
                     break;
                 case UseAction.Stow:
                     Grip = Grip.Stowing;
-                    Notify(VoyageEventKind.Stowing, at, seat);
+                    NotifyBody(VoyageEventKind.Stowing, BodyId.Tideglass, seat);
                     break;
                 default:
                     throw new InvalidOperationException("Unknown handling action");
@@ -164,7 +162,7 @@ namespace Labyrinth.Simulation
         void DropCargo()
         {
             CancelReach();
-            Notify(VoyageEventKind.Dropped, this[BodyId.Tideglass].Position,
+            NotifyBody(VoyageEventKind.Dropped, BodyId.Tideglass,
                    Grip == Grip.Resident ? -1 : Carrier, Carrier);
             Grip = Grip.Free; Carrier = -1;
         }
@@ -219,6 +217,19 @@ namespace Labyrinth.Simulation
             return Grip != Grip.Player || !braced || CanGrip(Carrier, who, item);
         }
 
+        // A rail already above the hands can be gripped while the load
+        // is still braced. Draw it with the carrier until the rim clears
+        // the high shoulder. Reaching for the ordinary carry offset first
+        // pushes it farther over the wood just as the sailor backs away.
+        bool BracedOnTimber(Body item, float target)
+        {
+            if (item.Y <= target || !item.On(Support.Bridge)) return false;
+            var logs = IslandRelief.For(Island).Timber;
+            for (int i = 0; i < logs.Count; ++i)
+                if (logs[i].Covers(item.Position, Harbor.CargoRadius)) return true;
+            return false;
+        }
+
         BodyDrive CargoDrive(bool advance)
         {
             Body item = this[BodyId.Tideglass];
@@ -246,7 +257,8 @@ namespace Labyrinth.Simulation
                         liftSpeed = MathF.Min(liftSpeed, MathF.Max(item.Vertical, rise));
                         lowerSpeed = MathF.Min(lowerSpeed, MathF.Max(-item.Vertical, rise));
                     }
-                    velocity = Towards(goal - item.Position, 16, speed);
+                    velocity = Grip == Grip.Player && BracedOnTimber(item, y)
+                        ? frame[(BodyId)Carrier].Velocity : Towards(goal - item.Position, 16, speed);
                     vertical = Rules.Clamp((y - item.Y) * 15, -lowerSpeed, liftSpeed) + 0.19f;
                 }
                 else
@@ -254,6 +266,8 @@ namespace Labyrinth.Simulation
                     if (Grip != Grip.Free) DropCargo();
                     Float(item, ref velocity, ref vertical, true);
                 }
+                velocity = AroundWalkers(BodyId.Tideglass, item, velocity);
+                velocity = AroundGuardians(BodyId.Tideglass, item, velocity);
             }
             return new BodyDrive(item, Harbor.CargoKg, Harbor.CargoRadius, Harbor.CargoHalfHeight * 2,
                                  velocity, vertical, Won);
@@ -273,7 +287,7 @@ namespace Labyrinth.Simulation
                 !Reach(who, this[BodyId.Tideglass])) return;
             CancelReach();
             Grip = Grip.Resident; Carrier = id;
-            Notify(VoyageEventKind.Claimed, this[BodyId.Tideglass].Position, target: id);
+            NotifyBody(VoyageEventKind.Claimed, BodyId.Tideglass, target: id);
         }
 
         void ResolveCargo()
@@ -282,13 +296,15 @@ namespace Labyrinth.Simulation
             Body item = this[BodyId.Tideglass];
             // A misplaced or floating vessel stays put. Only a numerical escape under
             // the surveyed bed warrants recovering the same body at the coffer.
-            if (item.Y < Island.Sample(item.Position).Y - 1.5f)
+            float bank = Island.Sample(item.Position).Y;
+            float bed = IslandRelief.For(Island).Bed(item.Position, item.Y, bank);
+            if (item.Y < bed - 1.5f)
             {
                 Point q = Island.Works.Chest;
                 bodies[(int)BodyId.Tideglass] = new Body(q, Floor(q) + Chest.Rest + 0.05f);
                 CancelReach();
                 Grip = Grip.Free; Carrier = -1;
-                Notify(VoyageEventKind.Recovered, q);
+                NotifyBody(VoyageEventKind.Recovered, BodyId.Tideglass);
                 RefreshLoads();
                 return;
             }
@@ -309,14 +325,15 @@ namespace Labyrinth.Simulation
             Grip = Grip.Secured; Carrier = -1;
             bodies[(int)BodyId.Tideglass] = new Body(item.Position, item.Y, support: Support.Cradle);
             hold.Bank(Island.Seed);
-            Notify(VoyageEventKind.Banked, item.Position, winner);
+            NotifyBody(VoyageEventKind.Banked, BodyId.Tideglass, winner);
             for (int i = 0; i < Rules.Crew; i++)
             {
                 ref Sailor p = ref crew.Mutable(i);
                 if (!p.Occupied) continue;
                 PaidMask |= (byte)(1 << i);
                 if (p.Trophies != uint.MaxValue) p.Trophies++;
-                Notify(VoyageEventKind.Paid, item.Position, i);
+                p.Credit = Outfitter.Earn(p.Credit, Outfitter.BankCredit);
+                NotifyBody(VoyageEventKind.Paid, BodyId.Tideglass, i);
             }
         }
     }

@@ -25,7 +25,8 @@ namespace Labyrinth.Simulation
                 person = new Sailor
                 {
                     Occupied = true, Position = Harbor.Seat(seat), Y = Harbor.Deck + 0.02f,
-                    Yaw = 0.125f, Pitch = 0.008f, Purse = 5, Ack = person.Ack, Trophies = person.Trophies
+                    Yaw = 0.125f, Pitch = 0.008f, Purse = 5, Ack = person.Ack,
+                    Trophies = person.Trophies, Credit = person.Credit
                 };
             }
             person.Online = true;

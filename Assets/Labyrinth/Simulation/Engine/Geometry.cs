@@ -27,21 +27,91 @@ namespace Labyrinth.Simulation
                    At(p, top - height / 2), surface);
         }
 
-        void InstallShore()
+        void InstallBridgeTimber(BridgeTimber timber)
         {
+            var box = new BoxGeometry
+            {
+                Size = new float3(timber.Size.X, timber.Depth, timber.Size.Z),
+                Orientation = timber.Size.X > timber.Size.Z
+                    ? quaternion.RotateZ(timber.Pitch) : quaternion.RotateX(-timber.Pitch),
+                BevelRadius = 0
+            };
+            Static(BoxCollider.Create(box, Filter(Masonry), SurfaceMaterial(.75f)),
+                   At(timber.Center, (timber.Bottom + timber.Top) / 2), Support.Other);
+        }
+
+        void InstallWell(Wellhead well)
+        {
+            Static(Cylinder(Wellhead.Radius, Wellhead.Cap - Wellhead.Foot, Masonry),
+                   At(well.Center, well.Base + (Wellhead.Foot + Wellhead.Cap) / 2), Support.Other);
+            Slab(well.Center, new Point(Wellhead.HalfSpan, Wellhead.Drum), well.Base + Wellhead.Axle + Wellhead.Drum,
+                 2 * Wellhead.Drum, Support.Other);
+            var post = new Point(Wellhead.PostHalf, Wellhead.PostHalf);
+            float angle = MathF.Atan2(Wellhead.Rise, Wellhead.Run);
+            float length = MathF.Sqrt(Wellhead.Run * Wellhead.Run + Wellhead.Rise * Wellhead.Rise);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Slab(well.Post(side), post, well.Base + Wellhead.PostTop, Wellhead.PostTop, Support.Other);
+                var roof = BoxCollider.Create(new BoxGeometry
+                {
+                    Orientation = quaternion.RotateZ(-side * angle),
+                    Size = new float3(length, Wellhead.Thickness * MathF.Cos(angle), Wellhead.RoofDepth)
+                }, Filter(Masonry), SurfaceMaterial(.75f));
+                Static(roof, At(well.Center + new Point(side * Wellhead.RoofX, 0), well.Base + Wellhead.RoofY),
+                       Support.Other);
+            }
+        }
+
+        readonly DeferredSolids deferred = new DeferredSolids();
+
+        void InstallShore(MotionFrame start)
+        {
+            InstallRelief();
+            var well = new Wellhead(island);
+            deferred.InstallWhenClear(start, frame => frame.Occupied(well), () => InstallWell(well));
+            foreach (var part in MillShaft.Contacts(island))
+            {
+                Block box = part.Box;
+                deferred.InstallWhenClear(start, frame => frame.Occupied(box.Center, box.Half, part.Bottom, box.Top),
+                    () => Slab(box.Center, box.Half, box.Top, box.Top - part.Bottom, Support.Other));
+            }
+            InstallFarm(start);
+            var stand = TradeStand.Fit(island);
+            if (stand.Installed(island))
+            {
+                var table = stand.Table;
+                float baseY = stand.Floor(island, table.Center);
+                float top = stand.Level(island) + TradeStand.Eave;
+                void Install()
+                {
+                    var half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                    Slab(table.Center, table.Half, baseY + table.Top, table.Top + .5f, Support.Other);
+                    for (int i = -1; i <= 1; i += 2)
+                    {
+                        Point post = stand.Post(i);
+                        Slab(post, half, top, top - stand.Floor(island, post) + .3f, Support.Other);
+                    }
+                }
+                if (stand.Exchange)
+                    deferred.InstallWhenClear(start, f => f.Occupied(table.Center, table.Half, baseY - .5f, top), Install);
+                else Install();
+            }
             // A plot is an envelope with a surveyed doorway. If a chart also lists
             // that exact envelope among static solids, install its perimeter only once.
             var plots = new HashSet<Block>();
             foreach (Plot plot in island.Plots)
                 if (plots.Add(plot.Walls)) House(plot);
-            foreach (Block wall in island.Walls)
+            foreach (Block wall in island.FittedWalls())
             {
                 if (plots.Contains(wall)) continue;
                 Slab(wall.Center, wall.Half, wall.Top, MathF.Max(1, wall.Top + 64), Support.Other);
             }
             Block bridge = island.Port.Bridge;
             if (bridge.Half.X > 0 && bridge.Half.Z > 0)
+            {
                 Slab(bridge.Center, bridge.Half, bridge.Top, 0.24f, Support.Bridge, Deck);
+                BridgeContacts.Bind(island, start, deferred, InstallBridgeTimber);
+            }
             Works w = island.Works;
             Slab(w.Pan, new Point(Mechanics.PanHalf, Mechanics.PanHalf),
                 w.Lock.Base + Mechanics.PanLip, 0.16f, Support.Pan);
@@ -53,11 +123,17 @@ namespace Labyrinth.Simulation
                 if (!groves.TryGetValue(key, out var stems)) groves.Add(key, stems = new List<Stem>());
                 stems.Add(tree);
             }
+            InstallQuay(start);
         }
 
         void House(Plot plot)
         {
             Block b = plot.Walls;
+            if (Interior.AtPlot(island, b, out var room))
+            {
+                OccupiedHouse(plot, room);
+                return;
+            }
             Point door = plot.Door - b.Center;
             bool end = MathF.Abs(MathF.Abs(door.Z) - b.Half.Z) <= MathF.Abs(MathF.Abs(door.X) - b.Half.X);
             const float wall = 0.09f, halfDoor = 0.72f;

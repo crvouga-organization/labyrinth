@@ -24,11 +24,12 @@ namespace Labyrinth.World
 
     internal sealed class Terrain
     {
-        internal const int Step = 4, Half = 176, Size = 2 * Half + 1, Length = Size * Size;
+        internal const int Step = SurveyGrid.Step, Half = SurveyGrid.Half, Size = SurveyGrid.Side, Length = SurveyGrid.Count;
         internal const int Extent = Half * Step;
         internal static readonly short Tide = Cm(Harbor.Sea);
         internal static readonly int[] Adjacent = { 1, Size, -1, -Size, Size+1, Size-1, -Size-1, 1-Size };
         internal readonly Earth[] Cells = new Earth[Length];
+        internal LayerMap<LandCell> Survey { get; set; }
         internal readonly ulong Seed;
         internal readonly int Scale;
         internal readonly Climate Climate;
@@ -41,7 +42,7 @@ namespace Labyrinth.World
             Wind = wind;
         }
 
-        internal static Point At(int i) => new Point(i % Size - Half, i / Size - Half) * Step;
+        internal static Point At(int i) => SurveyGrid.At(i);
         internal static int Index(Point p) =>
             (Round(p.Z / Step) + Half) * Size + Round(p.X / Step) + Half;
         internal static bool Inside(Point p, float pad = 0) =>
@@ -49,16 +50,78 @@ namespace Labyrinth.World
 
         static readonly Surface Offshore = new Surface(Harbor.Sea - 36, Harbor.Sea, 1, 0, 1, 0, 0, default);
 
-        internal Surface Sample(Point p, bool levelsOnly = false)
+        // A moving reach is sampled on the edges of a north-up grid. Two
+        // successive steps can cross the other diagonal by a common wet
+        // corner. Connect the measured banks along that reach instead of
+        // drawing a new kink in the waterline at every four-metre vertex.
+        // The original samples and every flowing edge stay intact.
+        LandCell[] banks;
+        internal bool ChannelBanks => banks != null;
+        internal void FitBanks(LandCell[] cells)
         {
-            if (!Inside(p)) return Offshore;
+            banks = cells;
+            for (int p = 0; p < Length; p++)
+            {
+                if (!Cells[p].Running) continue;
+                int bend = cells[p].Downstream;
+                if ((uint)bend >= Length || !Cells[bend].Running) continue;
+                int q = cells[bend].Downstream;
+                if ((uint)q >= Length || !Cells[q].Running || Math.Abs(q - p) != Size - 1) continue;
+                int tile = Math.Min(p, q) - 1;
+                if (!Interior(tile)) continue;
+                int opposite = tile + Size + 1;
+                if (bend != tile && bend != opposite) continue;
+                if (!Bank(bend == tile ? opposite : tile)) continue;
+                cells[tile].CrossBank = true;
+                // Keep the rest of this bank between its two dry shoulders.
+                // Do not join two separate pools or cut a flowing diagonal.
+                int direction = bend == tile ? 1 : -1;
+                FitShoulder(tile + direction);
+                FitShoulder(tile + direction * Size);
+            }
+
+            // A zero-depth tidal vertex is still an outlet. In particular,
+            // never replace a receiver edge leading to the sea.
+            bool Bank(int i) => Cells[i].Catchment > 0 && !Cells[i].Wet;
+            bool Interior(int i) => (uint)i < Length - Size - 1 && i % Size < Size - 1;
+            void FitShoulder(int a)
+            {
+                if (!Interior(a) || !Bank(a + 1) || !Bank(a + Size)) return;
+                int b = a + Size + 1;
+                if (Cells[a].Running && Bank(b) || Cells[b].Running && Bank(a)) cells[a].CrossBank = true;
+            }
+        }
+
+        void Facet(Point p, out int a, out int b, out int c, out float u, out float v, out float w)
+        {
             float x = p.X / Step, z = p.Z / Step;
             int ix = (int)MathF.Floor(x), iz = (int)MathF.Floor(z);
             int i = (iz + Half) * Size + ix + Half;
-            Triangle(x - ix, z - iz, Size, out int side, out float u, out float v, out float w);
+            SurveyGrid.Facet(i, x - ix, z - iz, banks != null && banks[i].CrossBank,
+                             out a, out b, out c, out u, out v, out w);
+        }
+
+        // Read the same north-up triangle as the natural surface. Both
+        // stages of erosion are already present in the unoccupied chart.
+        internal Bedrock RockAt(Point p)
+        {
+            if (!Inside(p)) return new Bedrock(0, 1, 0);
+            Facet(p, out int i, out int j, out int k, out float u, out float v, out float w);
             ref readonly Earth a = ref Cells[i];
-            ref readonly Earth b = ref Cells[i + side];
-            ref readonly Earth c = ref Cells[i + Size + 1];
+            ref readonly Earth b = ref Cells[j];
+            ref readonly Earth c = ref Cells[k];
+            return new Bedrock((a.Resistance * u + b.Resistance * v + c.Resistance * w) / 255,
+                (a.Exposure * u + b.Exposure * v + c.Exposure * w) / 255,
+                ((a.Rock - a.Bed) * u + (b.Rock - b.Bed) * v + (c.Rock - c.Bed) * w) * 0.01f);
+        }
+
+        internal Surface Sample(Point p, bool levelsOnly = false)
+        {
+            if (!Inside(p)) return Offshore;
+            Facet(p, out int i, out int j, out int k, out float u, out float v, out float w);
+            ref readonly Earth a = ref Cells[i];
+            ref readonly Earth b = ref Cells[j];
+            ref readonly Earth c = ref Cells[k];
             float y = (a.Bed * u + b.Bed * v + c.Bed * w) * 0.01f;
             float water = (a.Stage * u + b.Stage * v + c.Stage * w) * 0.01f;
             if (levelsOnly) return new Surface(y, water, 0, 0, 0, 0, 0, default);
@@ -93,7 +156,7 @@ namespace Labyrinth.World
     // instead of replacing rectangles gives shared borders with untouched land.
     internal struct Change
     {
-        internal short Rise;
+        internal short Rise, WaterRise; // cm relative to the unoccupied bed and water surface
         internal byte Wear, Clear;
     }
 
@@ -134,10 +197,11 @@ namespace Labyrinth.World
                 c = Get(x + 1, z + 1);
             }
             float y = s.Y + (a.Rise * u + b.Rise * v + c.Rise * w) * 0.01f;
-            if (levelsOnly) return new Surface(y, s.Water, 0, 0, 0, 0, 0, default);
+            float water = s.Water + (a.WaterRise * u + b.WaterRise * v + c.WaterRise * w) * 0.01f;
+            if (levelsOnly) return new Surface(y, water, 0, 0, 0, 0, 0, default);
             float wear = (a.Wear * u + b.Wear * v + c.Wear * w) / 255;
             float clear = (a.Clear * u + b.Clear * v + c.Clear * w) / 255;
-            return new Surface(y, s.Water, s.Moisture, s.Fertility, s.Flood,
+            return new Surface(y, water, s.Moisture, s.Fertility, s.Flood,
                                s.Cover * (1 - clear), wear, s.Flow);
         }
     }

@@ -60,6 +60,9 @@ namespace Labyrinth.Player
         int lastFrame = -1, uiVersion = -1, exitCode;
 #if UNITY_WEBGL && !UNITY_EDITOR
         internal BrowserRooms Rooms { get; private set; }
+#if LABYRINTH_VALIDATION
+        AtlasFlight flight;
+#endif
 #endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -260,19 +263,35 @@ namespace Labyrinth.Player
             return playerAssets;
         }
 
-        static async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
+        async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
         {
-            // WebAssembly has a single managed thread. Yield at batch boundaries
-            // to keep the loading page and asynchronous WebSocket callbacks alive.
+            // Every Task.Yield resumes on another Web player loop. A small
+            // grove shouldn't cost a whole display interval. Spend at most
+            // 5 ms before yielding at the next complete mesh boundary, so
+            // the loading page and socket callbacks still get serviced.
             var chunks = new List<Chunk>();
             await Task.Yield();
-            foreach (var chunk in District.Build(snapshot.Island, content.Library))
+            double resume = Time.realtimeSinceStartupAsDouble;
+            var routes = WildlifeRoutes.For(snapshot.Island, token);
+            var supports = new WildSupports();
+            if (Time.realtimeSinceStartupAsDouble - resume >= 0.005)
+            {
+                await Task.Yield();
+                resume = Time.realtimeSinceStartupAsDouble;
+            }
+            foreach (var batch in District.Build(snapshot.Island, content.Library, groupByStreet: true, wildlife: routes, supports: supports))
+            foreach (var chunk in District.VisibleSections(batch))
             {
                 token.ThrowIfCancellationRequested();
                 chunks.Add(chunk);
+                if (Time.realtimeSinceStartupAsDouble - resume < 0.005) continue;
                 await Task.Yield();
+                resume = Time.realtimeSinceStartupAsDouble;
             }
-            return new SceneAssets(snapshot, content, chunks, token);
+#if LABYRINTH_VALIDATION
+            flight = AtlasFlight.Prepare(snapshot.Island, routes, chunks);
+#endif
+            return new SceneAssets(snapshot, content, chunks, token, routes, supports);
         }
 #endif
 
@@ -500,7 +519,12 @@ namespace Labyrinth.Player
             var keys = Keyboard.current;
             if (focus && !options.Offscreen && ui.Playing)
             {
-                if (keys?.f1Key.wasPressedThisFrame == true)
+                if (keys?.iKey.wasPressedThisFrame == true && (keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed))
+                {
+                    Release();
+                    ui.Inspect(lens, () => frame, hosted, district.Inspector);
+                }
+                else if (keys?.f1Key.wasPressedThisFrame == true)
                 {
                     Release();
                     ui.Controls();
@@ -514,7 +538,7 @@ namespace Labyrinth.Player
                         DesktopInput.Capture(true);
                     }
 #endif
-                    DesktopInput.Read(voyage.Controls, Settings);
+                    DesktopInput.Read(voyage, Settings);
                     if (photos != null && keys?.f12Key.wasPressedThisFrame == true)
                     {
                         if (photos.Reserve()) StartCoroutine(Photograph.Capture(photos, target));
@@ -543,8 +567,13 @@ namespace Labyrinth.Player
 #if UNITY_WEBGL && !UNITY_EDITOR
                 assembling = BrowserScene(snapshot, content, token);
 #else
-                assembling = Task.Run(() => new SceneAssets(snapshot, content,
-                    District.Build(snapshot.Island, content.Library), token), token);
+                assembling = Task.Run(() =>
+                {
+                    var routes = WildlifeRoutes.For(snapshot.Island, token);
+                    var supports = new WildSupports();
+                    return new SceneAssets(snapshot, content,
+                        District.Build(snapshot.Island, content.Library, wildlife: routes, supports: supports), token, routes, supports);
+                }, token);
 #endif
                 return;
             }
@@ -553,9 +582,14 @@ namespace Labyrinth.Player
 
         void Draw(float elapsed)
         {
-            lens.transform.SetPositionAndRotation(new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z),
-                Quaternion.Euler(-frame.Pitch * Mathf.Rad2Deg, frame.Yaw * Mathf.Rad2Deg, frame.Roll * Mathf.Rad2Deg));
-            district.Show(frame, voyage.Contacts, elapsed);
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+            var view = flight == null ? frame : flight.Observe(frame, focus && presented && ui.Playing);
+#else
+            ref readonly var view = ref frame;
+#endif
+            lens.transform.SetPositionAndRotation(new Vector3(view.Eye.X, view.Height, view.Eye.Z),
+                Quaternion.Euler(-view.Pitch * Mathf.Rad2Deg, view.Yaw * Mathf.Rad2Deg, view.Roll * Mathf.Rad2Deg));
+            district.Show(view, voyage.Contacts, elapsed);
             ui.Show(frame.Current, voyage.Controls.Slot);
         }
 

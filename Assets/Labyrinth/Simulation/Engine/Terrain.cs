@@ -160,6 +160,8 @@ namespace Labyrinth.Simulation
                         faces[face++] = new int3(a, a + Stride, a + 1);
                         faces[face++] = new int3(a + 1, a + Stride, a + Stride + 1);
                     }
+                if (reliefPatches.TryGetValue(key, out var patch))
+                    joints.Refine(origin, patch, island, ref vertices, ref faces);
                 var filter = Filter(Ground);
                 var surface = SurfaceMaterial(GroundFriction);
                 GroundMesh.Create(ref vertices, ref faces, ref filter, ref surface, out var mesh);
@@ -167,8 +169,8 @@ namespace Labyrinth.Simulation
             }
             finally
             {
-                faces.Dispose();
-                vertices.Dispose();
+                if (faces.IsCreated) faces.Dispose();
+                if (vertices.IsCreated) vertices.Dispose();
             }
             if (groves.TryGetValue(key, out var stems))
                 foreach (var stem in stems)
@@ -202,6 +204,7 @@ namespace Labyrinth.Simulation
                 foreach (var part in tile.Value) part.Shape.Dispose();
             foreach (var shape in permanent) shape.Dispose();
             tiles.Clear(); parked.Clear(); parkedOrder.Clear(); permanent.Clear();
+            reliefPatches.Clear();
         }
     }
 }

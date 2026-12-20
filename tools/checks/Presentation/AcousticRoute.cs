@@ -18,7 +18,8 @@ namespace Labyrinth.Checks
             public IReadOnlyList<Point> Road => Array.Empty<Point>();
             public Farm Farm => default;
             public Climate Climate => new Climate(45, 0.63f, 12, 0.7f, 21);
-            public Port Port => new Port(new Point(0, 24), new Point(0, -12), default, default, default,
+            public Point Well = new Point(-22, -6);
+            public Port Port => new Port(new Point(0, 24), new Point(0, -12), new Point(22, -6), default, Well,
                 default, default, default, default, default, Supplier.Shop, 1, 1, false);
             public Works Works => new Works(new Portal(new Point(0, 168), new Point(0, 1), 12),
                 default, default, default, default, default, default, default, default, default,
@@ -43,6 +44,13 @@ namespace Labyrinth.Checks
             var floor = FootSupport.Ground(island, listener);
             var call = new SoundContact(Cue.Call, from, 1.6f, id: 700);
             var open = call.Screened(island, scene);
+            Point bank = island.Well;
+            island.Well = default;
+            var screened = call.Screened(island, scene);
+            Require(open.Obstruction == 0 && screened.Obstruction >= .78f &&
+                    new SoundContact(Cue.Bird, from, 8).Screened(island, scene).Obstruction == 0 &&
+                    screened.Energy == open.Energy && screened.Id == open.Id, "Well lost the posts or screened a high bird");
+            island.Well = bank;
             island.Walls = new[] { new Block(default, new Point(0.5f, 3), 2.4f) };
             var through = call.Screened(island, scene);
             var above = new SoundContact(Cue.Bird, from, 8).Screened(island, scene);

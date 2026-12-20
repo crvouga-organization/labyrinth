@@ -9,13 +9,14 @@ namespace Labyrinth.Simulation
     {
         public const float Gravity = 9.81f;
         public const float PanHalf = Foundations.PanHalf, PlateHalf = Foundations.PlateHalf, PanLip = Foundations.Lip;
-        public const float BallastHalf = 0.56f, RailStop = 0.55f, BallastKg = 42;
+        public const float BallastHalf = Foundations.BallastHalf, RailStop = 0.55f, BallastKg = 42;
         public const float SailorKg = 72, SailorHeight = 1.76f, SailorRadius = 0.31f;
         public const float EntranceTravel = 5, LockTravel = 4, SluiceTravel = 3.5f;
         public const float Tooth = 0.125f, Bevel = 0.005f, Jamb = 0.01f;
         public const float CradleRadius = 0.47f, SeatTolerance = 0.14f;
         public const float SwimDraft = 1.12f, CargoDraft = 0.26f;
-        public const float FruitDrop = 1.22f;
+        // Resting footprint and full height include the stem and leaf.
+        public const float FruitDrop = 1.22f, FruitRadius = .09f, FruitHeight = .18f;
 
         const float Slab = 90, Weight = 18, Inertia = Slab + Weight, Imbalance = Slab - Weight;
         const float Preload = 60, Spring = 12, Balance = 36;
@@ -32,18 +33,18 @@ namespace Labyrinth.Simulation
                 case DoorId.Entrance:
                     float target = daylight ? 0.72f : -0.72f;
                     v += Rules.Clamp((target - v) * 8, -360f / 240, 360f / 240) * dt;
-                    return new Guide(w.Entrance, state, EntranceTravel, 6, 1.6f, 240, v);
+                    return new Guide(w.Entrance, state, EntranceTravel, GateSize.Outer, 240, v);
                 case DoorId.Lock:
                     float effort = state.Load - state.Lift * Spring;
                     v = Driven(v, effort, Preload, 2 * MathF.Sqrt(Rate / Inertia));
-                    return new Guide(w.Lock, state, LockTravel, 4.4f, 0.38f, Inertia, v);
+                    return new Guide(w.Lock, state, LockTravel, GateSize.Grille, Inertia, v);
                 case DoorId.Shortcut:
                     v = caught ? (v + Gravity / 3 * dt) / (1 + 1.2f * dt) : 0;
-                    return new Guide(w.Shortcut, state, caught ? LockTravel : 0, 4.4f, 0.38f, 3 * Slab, v);
+                    return new Guide(w.Shortcut, state, caught ? LockTravel : 0, GateSize.Grille, 3 * Slab, v);
                 case DoorId.Sluice:
                     if (pump) v += Rules.Clamp(3.35f - v, 0, 365f / Inertia);
                     v = Driven(v, state.Load, Balance, 2 / SluiceNominal);
-                    return new Guide(w.Sluice, state, SluiceTravel, 3.6f, 0.38f, Inertia, v);
+                    return new Guide(w.Sluice, state, SluiceTravel, GateSize.Sluice, Inertia, v);
                 default: throw new ArgumentOutOfRangeException(nameof(id));
             }
         }

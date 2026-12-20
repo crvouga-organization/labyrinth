@@ -1,17 +1,58 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import room from "../checks/Fixtures/room-v1.json" with { type: "json" };
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
-const decoder = fileURLToPath(new URL("../checks/bin/Release/net10.0/Checks.dll", import.meta.url));
+// Paired builds can have a newer chart recipe than the capture tools.
+export const decoderFor = (source = resolve(import.meta.dirname, "../..")) =>
+  resolve(source, "tools/checks/bin/Release/net10.0/Checks.dll");
+
+// Retain the exact survey supplied by the local rehearsal authority.
+// A second build with the same seed is an independent control.
+export function saveSurvey(chart, save) {
+  assert.ok(Buffer.isBuffer(chart) && chart.length > 0 && chart.length <= room.host.chartBytes,
+    "Invalid chart size");
+  save("survey.chart", chart);
+  return createHash("sha256").update(chart).digest("hex");
+}
+
+// The authority already bounds the single sealed chart. It is commonly
+// larger than the entire reply queue and can still be draining when the
+// welcome arrives. Count only framed observations against that queue.
+export function observations(input) {
+  let pending = 0, started = false;
+  function send(body, done) {
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(body.length);
+    input.write(length);
+    input.write(body, done);
+  }
+  return {
+    chart(body) {
+      assert.ok(!started, "Unexpected second chart");
+      assert.ok(body.length > 0 && body.length <= room.host.chartBytes, "Invalid chart size");
+      started = true;
+      send(body);
+    },
+    frame(body) {
+      assert.ok(started, "Observation before chart");
+      const bytes = 4 + body.length;
+      assert.ok(pending + bytes <= 8 * 1024 * 1024, "Browser frame observer stalled");
+      pending += bytes;
+      send(body, () => { pending -= bytes; });
+    }
+  };
+}
 
 // Playwright sees only ordinary game traffic. Do not trace the handshake,
 // cookies, storage or URLs. Pass the public part of the welcome and the same
 // update packets the browser receives through the game's normal C# decoder.
-export function observe(page, host, seed) {
-  const child = spawn("dotnet", [decoder, "browser-frames", seed], { stdio: ["pipe", "pipe", "inherit"] });
+export function observe(page, host, seed, course, source) {
+  const child = spawn("dotnet", [decoderFor(source), "browser-frames", seed, ...(course ? [course] : [])], { stdio: ["pipe", "pipe", "inherit"] });
   const samples = new Map();
   let error, seat, first, last, closed = false, disposed = false;
   function fail(e) { error ??= e; }
@@ -29,13 +70,7 @@ export function observe(page, host, seed) {
       if (samples.size > 5400) samples.delete(samples.keys().next().value);
     } catch (e) { fail(e); }
   });
-  function packet(body) {
-    assert.ok(child.stdin.writableLength < 8 * 1024 * 1024, "Browser frame observer stalled");
-    const length = Buffer.alloc(4);
-    length.writeUInt32LE(body.length);
-    child.stdin.write(length);
-    child.stdin.write(body);
-  }
+  const input = observations(child.stdin);
   page.on("websocket", socket => {
     if (!/^\/play\/rooms\/[0-9a-f]{32}\/join$/.test(new URL(socket.url()).pathname)) return;
     let ready = false, confirmed = false;
@@ -51,9 +86,9 @@ export function observe(page, host, seed) {
         if (seat === undefined) {
           assert.ok(payload.length > 41 && payload.readUInt32LE() === 0 && payload[4] < 4, "Expected a seat welcome");
           seat = payload[4];
-          packet(host.chart());
-          packet(payload.subarray(21));
-        } else packet(payload);
+          input.chart(host.chart());
+          input.frame(payload.subarray(21));
+        } else input.frame(payload);
       } catch (e) { fail(e); }
     });
   });

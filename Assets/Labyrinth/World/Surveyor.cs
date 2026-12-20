@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Threading;
 using Labyrinth.Contracts;
 
@@ -10,6 +8,8 @@ namespace Labyrinth.World
     // registry, random state, player profile or file system in this assembly.
     public static class Surveyor
     {
+        internal const int LastScale = 3;
+
         public static Chart Create(ulong seed, Action<string> progress, CancellationToken token)
         {
             var first = Survey(seed, 1, progress, token);
@@ -38,54 +38,7 @@ namespace Labyrinth.World
             void Phase(string label) => Report(FormattableString.Invariant(
                 $"Island {number}/2 ({seed}) · {label}"), progress, token);
 
-            var failures = new List<string>();
-            for (int scale = 0; scale <= 2; scale++)
-            {
-                Phase(scale == 0 ? "Surveying the basement" : "Resurveying the same faults at a wider scale");
-                var land = Watershed.Build(seed, scale, rainScale, Phase, token);
-                Phase("Measuring connected uplands");
-                var reserve = Reservation.Find(land, token);
-                if (reserve == null)
-                {
-                    failures.Add("Insufficient connected dry bays");
-                    continue;
-                }
-
-                Phase("Sounding the coast");
-                var offers = Coast.Rank(land, reserve, token);
-                int attempts = Math.Min(offers.Count, 96);
-                for (int rank = 0; rank < attempts; rank++)
-                {
-                    token.ThrowIfCancellationRequested();
-                    var plan = new Plan(land, reserve, offers[rank], offers.Count, failures);
-                    try
-                    {
-                        Phase("Fitting the mill, homes and holding");
-                        Settlement.Found(plan, token);
-                        plan.Drive = Millrace.Fit(plan);
-                        Holding.Graze(plan);
-                        Phase("Fitting the waterworks and crossings");
-                        Masonry.Build(plan, token);
-                        Phase("Walking the freight road");
-                        Travel.Connect(plan, token);
-                        Phase("Resolving woodland and wear");
-                        Woodland.Plant(plan, token);
-                        var island = new SettledIsland(plan);
-                        Phase("Checking doors, loads and waterways");
-                        Stands.Require(island);
-                        Proof.Verify(island, token);
-                        return island;
-                    }
-                    catch (SiteRejected e)
-                    {
-                        failures.Add(FormattableString.Invariant(
-                            $"Scale {scale}, site {rank + 1} at {offers[rank].Landing} · {e.Message}"));
-                    }
-                }
-                failures.Add($"No landing passed ({attempts} detailed fits of {offers.Count} offers)");
-            }
-            throw new InvalidDataException(FormattableString.Invariant(
-                $"Island {seed} could not be occupied. ") + string.Join(Environment.NewLine, failures));
+            return Chronology.Survey(seed, Phase, token, rainScale);
         }
     }
 

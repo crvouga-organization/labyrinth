@@ -37,7 +37,10 @@ namespace Labyrinth.Simulation
                 if (b.Active && advance)
                 {
                     v += Drift(b) * Rules.Hz;
-                    if (!Float(b, ref v, ref rise, false)) rise = WalkingRise(b, v);
+                    bool swimming = Float(b, ref v, ref rise, false);
+                    v = AroundWalkers(id, b, v);
+                    v = AroundGuardians(id, b, v);
+                    if (!swimming) rise = WalkingRise(b, v);
                 }
                 frame.Bodies[seat] = new BodyDrive(b, Mass(id), Mechanics.SailorRadius, Mechanics.SailorHeight, v, rise);
             }
@@ -52,17 +55,21 @@ namespace Labyrinth.Simulation
                     ReleaseBarrel();
                 else pull = Towards(goal - weight.Position, 9, 5);
             }
-            frame.Bodies[(int)BodyId.Barrel] = new BodyDrive(weight, tuning.BarrelKg, 0.38f, 1.02f,
+            frame.Bodies[(int)BodyId.Barrel] = new BodyDrive(weight, tuning.BarrelKg,
+                Foundations.CaskRadius, Foundations.CaskHeight,
                 pull, advance ? WalkingRise(weight, pull) : weight.Vertical);
 
             Body sled = this[BodyId.Ballast];
             frame.Bodies[(int)BodyId.Ballast] = new BodyDrive(sled, Mechanics.BallastKg,
                 Mechanics.BallastHalf, Mechanics.BallastHalf * 2, sled.Velocity, sled.Vertical);
-            if (!advance) { grazer = this[BodyId.Grazer]; hunter = this[BodyId.Hunter]; }
+            if (!advance) grazer = this[BodyId.Grazer];
             frame.Bodies[(int)BodyId.Grazer] = new BodyDrive(grazer, tuning.GrazerKg, 0.31f, 0.9f,
                 grazer.Velocity, advance && grazer.Active ? WalkingRise(grazer, grazer.Velocity) : grazer.Vertical);
+            // A strike can invalidate pursuit after the animal made its decision.
+            if (!advance || HunterStun > 0 || HunterHealth == 0) hunter = this[BodyId.Hunter];
+            Point chase = HunterStun > 0 ? default : hunter.Velocity;
             frame.Bodies[(int)BodyId.Hunter] = new BodyDrive(hunter, Mass(BodyId.Hunter), 0.38f, 1.36f,
-                hunter.Velocity, advance ? WalkingRise(hunter, hunter.Velocity) : hunter.Vertical);
+                chase, advance && hunter.Active ? WalkingRise(hunter, chase) : hunter.Vertical);
             frame.Bodies[(int)BodyId.Tideglass] = CargoDrive(advance);
         }
 
@@ -73,11 +80,20 @@ namespace Labyrinth.Simulation
 
         // Match measured rising ground while planted. Unloading a foot at a ledge
         // does not project the body onto a lower surface or through an obstruction.
-        float WalkingRise(Body b, Point v)
+        float WalkingRise(Body b, Point v) => WalkingRise(Island, b, v);
+
+        internal static float WalkingRise(IIsland island, Body b, Point v)
         {
-            if (!b.On(Support.Ground) || v.Squared < 0.0001f) return b.Vertical;
-            float h = Island.Sample(b.Position).Y;
-            float dh = Island.Sample(b.Position + v * Rules.Seconds).Y - h;
+            if (!b.On(Support.Ground | Support.Bridge) || v.Squared < 0.0001f) return b.Vertical;
+            var relief = IslandRelief.For(island);
+            bool timber = relief.OnTimber(b.Position, out float top) && b.Y >= top - .22f;
+            if (!b.On(Support.Ground) && !timber) return b.Vertical;
+            Point q = b.Position + v * Rules.Seconds;
+            float h = relief.Bed(b.Position, b.Y, island.Sample(b.Position).Y);
+            if (timber) h = MathF.Max(h, top);
+            float next = relief.Bed(q, b.Y, island.Sample(q).Y);
+            if (relief.OnTimber(q, out top) && b.Y >= top - .22f) next = MathF.Max(next, top);
+            float dh = next - h;
             if (MathF.Abs(h - b.Y) > 0.22f || MathF.Abs(dh) > 0.65f * v.Length * Rules.Seconds)
                 return b.Vertical;
             return dh * Rules.Hz;
@@ -100,7 +116,8 @@ namespace Labyrinth.Simulation
             {
                 var id = (BodyId)i;
                 BodyDrive drive = frame[id];
-                Body result = report.Read(id, drive);
+                Body result = CheckGuardians(id, drive, report.Read(id, drive));
+                result = CheckWalkers(id, drive, result);
                 if (result.Active && !drive.Fixed)
                 {
                     if (drive.Start.Vertical < -1.2f && report.Impact(id) > 0)
@@ -134,7 +151,7 @@ namespace Labyrinth.Simulation
                         if (next >= Cycle || (start < Cycle * 0.5f && next >= Cycle * 0.5f))
                         {
                             Notify(VoyageEventKind.Foot, result.Position, i, (int)result.Support,
-                                   speed, result.Y);
+                                   speed * FootfallGain(p), result.Y);
                         }
                     }
                     if (p.Moving && HeldBy(i) && p.Provisions > 0 && ++p.WorkTicks == Rules.Hz)
@@ -146,7 +163,7 @@ namespace Labyrinth.Simulation
                 bodies[i] = result;
             }
             Body barrel = this[BodyId.Barrel];
-            if (barrel.Y < Island.Sample(barrel.Position).Y - 3)
+            if (barrel.Y < IslandRelief.For(Island).Bed(barrel.Position, barrel.Y, Island.Sample(barrel.Position).Y) - 3)
             {
                 ReleaseBarrel();
                 ResetWeight(-1);

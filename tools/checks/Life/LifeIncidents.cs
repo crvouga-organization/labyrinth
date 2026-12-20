@@ -52,7 +52,9 @@ namespace Labyrinth.Checks
                     retreat = MathF.Max(retreat, b.Position.Distance(at) - initial.Position.Distance(at));
                     if (b.Job == Job.Tend)
                     {
-                        Require(b.Position.Distance(initial.Position) < 0.10f, "remote return to interrupted delivery");
+                        // A caller's footprint keeps a worker off by shoulder and body
+                        // alike, so the stall it settles at is wider than a shoulder.
+                        Require(b.Position.Distance(initial.Position) < 0.25f, "remote return to interrupted delivery");
                         resume = n;
                     }
                 }

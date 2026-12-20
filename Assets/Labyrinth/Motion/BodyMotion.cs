@@ -7,18 +7,22 @@ namespace Labyrinth.Motion
 {
     // Per-actor, cosmetic state only. Keep a copy of this solver for an exact
     // presentation replay. No controller displacement is fed back to the room.
-    public sealed class BodyMotion
+    public sealed partial class BodyMotion
     {
+        internal static readonly Vector3 HeadRest = new Vector3(0, 0.069f, 0.019f);
         readonly BodyShape shape;
-        readonly float breathRate, stance, swingRange, inclination;
+        readonly float breathRate, stance, swingRange, inclination, glanceRate, blinkPeriod;
         readonly int leadingHand, habit;
         bool ready, favorRight;
         float? cycle;
         Stepper left, right;
         Point lastPosition, railForward, reachLean;
-        float reachDrop, railTime, railTurn;
+        float reachDrop, railTime, railTurn, guardTime;
         Vector3 railChest, railSpine;
         Vector3 leftReach, rightReach;
+        Vector3 leftWork, rightWork;
+        float workTime, work, stoop;
+        bool drawing;
         float hipYaw, shoulderYaw, headYaw, eyeYaw, headPitch, eyePitch, exertion, grip, balance;
         float walking, speaking, ease, restShift, breathing;
         double elapsed;
@@ -33,6 +37,8 @@ namespace Labyrinth.Motion
             stance = 2 * Unit(shape.Identity, 0x83) - 1;
             swingRange = 0.49f + 0.22f * Unit(shape.Identity, 0x84);
             inclination = 0.044f * (Unit(shape.Identity, 0x85) - 0.34f);
+            glanceRate = 0.79f + 0.52f * Unit(shape.Identity, 0x86);
+            blinkPeriod = 3.1f + 2.5f * Unit(shape.Identity, 0x48);
             Reset();
         }
 
@@ -46,6 +52,9 @@ namespace Labyrinth.Motion
             leftReach = rightReach = default;
             railForward = reachLean = default;
             reachDrop = railTime = 0;
+            workTime = work = stoop = 0;
+            settling = 0;
+            spearLift = elbowTurn = 0;
         }
 
         public BodyMotion Copy() => (BodyMotion)MemberwiseClone();
@@ -54,6 +63,34 @@ namespace Labyrinth.Motion
         static float Follow(float rate, float dt) => 1 - MathF.Exp(-rate * dt);
         static float Turn(float current, float target, float rate, float dt) =>
             Delta(current + Delta(target - current) * Follow(rate, dt));
+
+        bool Attend(in BodyInput input, float dt, bool cut)
+        {
+            var task = input.Work;
+            bool active = task.Active && shape.Crew.Height == 0 && input.Life == Condition.Awake &&
+                          input.LoadKg == 0 && input.Velocity.Squared == 0 && !input.Handles.Active;
+            if (!active && workTime == 0) return false;
+            // A glance from spoor up to a ridge can change the desired
+            // gesture in one tick. The wrist still has to travel there.
+            if (active)
+            {
+                Vector3 FollowHand(Vector3 previous, bool leading)
+                {
+                    Vector3 target = task.Palm(leading, shape.Height);
+                    if (cut || workTime == 0) return target;
+                    float step = MathF.Min(1, 1.75f * dt / MathF.Max(0.0001f, Vector3.Distance(previous, target)));
+                    return Vector3.Lerp(previous, target, step);
+                }
+                drawing = task.Drawing;
+                leftWork = FollowHand(leftWork, leadingHand < 0);
+                rightWork = FollowHand(rightWork, leadingHand > 0);
+                stoop = cut ? task.Bend : stoop + (task.Bend - stoop) * Follow(10, dt);
+            }
+            workTime = cut ? (active ? 1 : 0) : Clamp(workTime + dt * (active ? 2.5f : -3.0f), 0, 1);
+            work = Ease(workTime);
+            if (workTime == 0) stoop = 0;
+            return active;
+        }
 
         struct Stepper
         {
@@ -233,6 +270,8 @@ namespace Labyrinth.Motion
             float attention = Clamp(Delta(targetYaw - input.Yaw), -1.25f, 1.25f);
             float load = Clamp(input.LoadKg / Harbor.CargoKg, 0, 1.3f);
             float holding = input.Handles.Active ? 1 : 0;
+            bool cut = !ready;
+            bool attending = Attend(input, dt, cut);
             float h = shape.Height, speed = input.Velocity.Length;
             float moving = Ease(speed / 0.93f);
             if (!ready)
@@ -250,13 +289,14 @@ namespace Labyrinth.Motion
             // stay put. Knees soften and shoulders counterbalance the pelvis.
             float shift = MathF.Sin((float)(elapsed * (0.46f + 0.17f * stance)));
             restShift = ease * (0.44f * stance + 0.54f * shift);
-            eyeYaw = Turn(eyeYaw, input.Yaw + attention, 26, dt);
-            headYaw = Turn(headYaw, input.Yaw + 0.83f * attention, 10, dt);
+            var glance = Fixation(input.Gaze.Squared > 0.0001f, out var correction);
+            eyeYaw = Turn(eyeYaw, input.Yaw + attention + glance.X + correction.X, 34, dt);
+            headYaw = Turn(headYaw, input.Yaw + 0.83f * attention + glance.X * 0.36f, 10, dt);
             shoulderYaw = Turn(shoulderYaw, input.Yaw + 0.28f * attention * (1 - grip), 6, dt);
             hipYaw = Turn(hipYaw, input.Yaw, 12, dt);
-            float pitch = Clamp(input.Pitch, -0.94f, 0.94f);
-            headPitch += (pitch * 0.72f - headPitch) * Follow(9, dt);
-            eyePitch += (pitch - eyePitch) * Follow(26, dt);
+            float pitch = attending ? input.Work.Pitch : Clamp(input.Pitch, -0.94f, 0.94f);
+            headPitch += (pitch * 0.72f + glance.Y * 0.32f - 0.039f * speaking - headPitch) * Follow(9, dt);
+            eyePitch += (pitch + glance.Y + correction.Y - eyePitch) * Follow(34, dt);
             exertion += (load - exertion) * Follow(7, dt);
             // The room supplies the clock up to contact. On cancellation or
             // release unwind from that position without following the object.
@@ -287,6 +327,9 @@ namespace Labyrinth.Motion
             ready = true;
             Point offset = side * (h * (0.018f * balance + 0.031f * restShift))
                          - ahead * (0.027f * h * exertion);
+            // Sit back on the heels as the knees bend to gather, keeping
+            // the working shoulders over the support between the feet.
+            if (work > 0) offset -= ahead * (h * stoop * work);
             Point center = input.Position + offset;
             float rise = (left.Rise + right.Rise) / h;
             // Straighten the supporting knee at rest. Let the waist take up
@@ -294,7 +337,7 @@ namespace Labyrinth.Motion
             float extension = 0.020f * ease;
             float hips = input.Bottom + h * (0.514f + extension + rise * 0.105f - 0.024f * exertion -
                                                0.004f * MathF.Abs(restShift) -
-                                               0.018f * Clamp(input.Fatigue, 0, 1));
+                                               0.018f * Clamp(input.Fatigue, 0, 1) - stoop * work);
             Point split = side * (shape.Hips * 0.5f);
             // Lower the pelvis over a bank instead of lengthening a shin or
             // sweeping a planted boot through the surface.
@@ -311,12 +354,29 @@ namespace Labyrinth.Motion
                        - input.Wind.Unit * (0.021f * Clamp(input.Wind.Length / 12, 0, 1))
                        - side * (0.024f * restShift + 0.006f * balance)
                        + ahead * (inclination * (1 - grip) + 0.017f * speaking +
-                                  0.024f * Clamp(input.Fatigue, 0, 1));
+                                  0.024f * Clamp(input.Fatigue, 0, 1) + stoop * work);
+            if (work > 0) bend -= (bend + offset * (1 / h)) * (0.82f * work);
             var chest = pelvis + XYZ(bend, 0.278f - extension + breath - 0.017f * exertion) * h;
             if (railTime > 0) RailPosture(input, dt, ref torsoYaw, ref pelvis, ref chest, ref bend);
             else SupportReach(input.Handles, torsoYaw, dt, ref pelvis, ref chest, ref bend);
+            bool armed = input.Spear.Drawn && shape.Crew.Height > 0 && grip == 0 &&
+                         !input.Handles.OnRail && !input.Handles.Active && input.LoadKg == 0;
+            // Give the wrist a quarter second to raise or lower the guard.
+            // A restored pose and a confirmed impact use the observed phase.
+            bool draw = armed && guardTime == 0;
+            if (cut || armed && input.Spear.Drive > 0) guardTime = armed ? 1 : 0;
+            else guardTime = Clamp(guardTime + (armed ? 4 : -4) * dt, 0, 1);
+            if (armed && input.Spear.Drive > 0)
+            {
+                // At impact the shoulder reaches the same support-relative
+                // position used for the room's arm and shaft clearance test.
+                Point face = Point.Forward(input.Yaw);
+                var at = shape.Crew.StandingShoulder(input.Position, input.Bottom, face, 1, out float y);
+                chest = Vector3.Lerp(chest, XYZ(at - face.Right * shape.Crew.HalfShoulders, y), input.Spear.Drive);
+                torsoYaw += Delta(input.Yaw - torsoYaw) * input.Spear.Drive;
+            }
             var neck = chest + XYZ(bend * 0.19f, 0.065f) * h;
-            var head = neck + XYZ(Point.Forward(headYaw) * (0.019f - headPitch * 0.04f), 0.069f) * h;
+            var head = neck + XYZ(Point.Forward(headYaw) * (HeadRest.Z - headPitch * 0.04f), HeadRest.Y) * h;
             var pose = new BodyPose
             {
                 Pelvis = pelvis, HipYaw = hipYaw, Chest = chest, ChestYaw = torsoYaw,
@@ -333,7 +393,39 @@ namespace Labyrinth.Motion
             pose.RightFoot = Leg(right, input.Right, pelvis + XYZ(split), ahead, support * rightShare);
             pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
             pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
+            if (guardTime > 0 && grip < 1) SpearArm(ref pose, input, legSwing, armed, cut || draw, dt);
+            else spearLift = elbowTurn = 0;
+            if (input.Bed.Active || settling > 0) Settle(ref pose, input, dt, cut);
             return pose;
+        }
+
+        void SpearArm(ref BodyPose pose, in BodyInput input, float swing, bool armed, bool cut, float dt)
+        {
+            var up = Vector3.UnitY;
+            var across = XYZ(Point.Forward(pose.ChestYaw).Right);
+            var free = pose.RightArm;
+            float blend = Ease(guardTime) * (1 - grip);
+            var shoulder = Vector3.Lerp(free.Shoulder, pose.Chest + across * shape.Crew.HalfShoulders, blend);
+            var forward = XYZ(Point.Forward(input.Yaw));
+            float pitch = Clamp(input.Pitch, -0.48f, 0.95f);
+            float bob = walking * swing;
+            float angle = pitch + 0.085f + 0.061f * bob;
+            var guard = Vector3.Normalize(forward * MathF.Cos(angle) + up * MathF.Sin(angle) + across * 0.14f);
+            float reach = shape.Crew.ArmReach;
+            var loose = across * 0.10f + forward * (0.57f - 0.07f * bob)
+                        + up * (-0.28f + 0.29f * pitch + 0.045f * bob);
+            var aim = input.Spear.Aim(shoulder, forward, reach, out float distance);
+            float drive = armed ? input.Spear.Drive : 0;
+            var hand = Vector3.Lerp(free.Hand, shoulder + loose * reach, blend);
+            var pole = Vector3.Lerp(free.Elbow - free.Shoulder, across * 0.47f - up - forward * 0.48f, blend);
+            Guard(input, shoulder, forward, armed, cut, dt, blend, drive, ref hand, ref guard);
+            if (drive > 0)
+                hand = Vector3.Lerp(hand, Vector3.Lerp(free.Hand, shoulder + aim * distance, blend), drive);
+            pole -= across * (.39f * spearLift * blend * (1 - drive));
+            var elbow = Solve(shoulder, ref hand, pole, shape.Arm, shape.Forearm);
+            elbow = Bend(input.Spear.Space, shoulder, elbow, hand, across, blend, drive, cut, dt);
+            pose.RightArm = new ArmPose(shoulder, elbow, hand, 0);
+            if (armed) pose.SpearAxis = Vector3.Normalize(Vector3.Lerp(guard, aim, drive));
         }
 
         // Solve the complete contact before blending it. Leaving the last
@@ -468,11 +560,42 @@ namespace Labyrinth.Motion
             bend = plane * (1 / shape.Height);
         }
 
+        // Brief saccades between fixations near the observed direction. No
+        // search for a player or other unobserved target. Head motion follows
+        // only a fraction of the eye displacement. Lee et al., Eyes Alive.
+        // https://www.cis.upenn.edu/~badler/papers/EyesAlive.pdf
+        Vector2 Fixation(bool watching, out Vector2 correction)
+        {
+            correction = default;
+            if (ease <= 0.001f || shape.Crew.Height > 0) return default;
+            double t = elapsed * glanceRate;
+            ulong period = (ulong)t;
+            ulong stream = Stream(shape.Identity, 0x88 + period);
+            if (t - period < 0.13 + 0.57 * (stream & 255) / 255)
+                stream = Stream(shape.Identity, 0x87 + period);
+            float x = ((stream >> 8) & 255) / 127.5f - 1;
+            float y = ((stream >> 16) & 255) / 127.5f - 1.31f;
+            // During each fixation only the eyes make one or two smaller
+            // corrections. Both eyes share direction and timing. The head
+            // follows the broad turn towards the actual observed point.
+            ulong fix = Stream(shape.Identity, 0x512 + (ulong)(t * 2.39));
+            float side = (fix & 255) / 127.5f - 1;
+            float high = ((fix >> 8) & 255) / 127.5f - 1;
+            correction = new Vector2(side, high) * (0.021f * ease);
+            float arc = (watching ? 0.092f : 0.128f) * ease * (1 - speaking * 0.45f);
+            return new Vector2(x, y * 0.84f) * arc;
+        }
+
         float Blink(float rain)
         {
-            double period = 3.1 + 2.5 * Unit(shape.Identity, 0x48);
-            double phase = elapsed % period;
-            return MathF.Max(0.18f * Clamp(rain, 0, 1), 1 - Ease((float)Math.Abs(phase - 0.09) / 0.09f));
+            // Vary the rest, with a fast close and a slower opening. Avoid
+            // blinks shorter than a whole display frame at 30 Hz.
+            ulong beat = (ulong)(elapsed / blinkPeriod);
+            double delay = 0.11 + 0.62 * Unit(shape.Identity, 0x300 + beat);
+            float t = (float)(elapsed - (beat + delay) * blinkPeriod);
+            float lid = t <= 0 || t >= 0.206f ? 0 :
+                t < 0.063f ? Ease(t / 0.063f) : 1 - Ease((t - 0.094f) / 0.112f);
+            return MathF.Max(0.18f * Clamp(rain, 0, 1), lid);
         }
 
         float ReachY(Point hip, Vector3 ankle)
@@ -504,6 +627,7 @@ namespace Labyrinth.Motion
             var shoulder = pose.Chest + across * (shape.Shoulders * 0.5f) +
                            forward * (0.047f * h * grip) + up * (roll * h);
             float reachSwing = -side * swing * swingRange * walking;
+            if (settling > 0) reachSwing *= 1 - Ease(settling * 4);
             // Open the elbow on the backswing. A fixed lift proportional to
             // travel would fold it out to the side twice on every stride.
             float distance = 0.381f - 0.032f * Ease(reachSwing / 0.18f);
@@ -517,19 +641,29 @@ namespace Labyrinth.Motion
                 // across the middle. Never take a hand off a real handle.
                 Vector3 rest = near ? habit switch
                 {
-                    0 => across * 0.119f + forward * 0.072f - up * 0.205f,
-                    1 => across * 0.045f + forward * 0.109f - up * 0.21f,
+                    0 => across * 0.127f + forward * 0.063f - up * 0.274f,
+                    1 => across * 0.061f + forward * 0.097f - up * 0.216f,
                     2 => -across * 0.066f + forward * 0.128f - up * 0.132f,
-                    _ => across * 0.15f + forward * 0.082f - up * 0.335f
+                    _ => across * 0.144f + forward * 0.069f - up * 0.352f
                 } : habit == 2 ? across * 0.02f + forward * 0.121f - up * 0.184f
-                              : across * 0.14f + forward * 0.047f - up * 0.361f;
+                              : across * 0.139f + forward * 0.052f - up * 0.372f;
                 rest += forward * (0.013f * restShift) + up * (0.005f * breathing);
                 hand = Vector3.Lerp(hand, pose.Chest + rest * h, ease);
             }
+            if (work > 0)
+            {
+                Vector3 palm = side < 0 ? leftWork : rightWork;
+                var point = XYZ(lastPosition, pose.Chest.Y + palm.Y) + across * palm.X + forward * palm.Z;
+                // Clear the coat before lifting. At the well lift first
+                // to clear the stone lip and reverse that arc on release.
+                float height = hand.Y + (point.Y - hand.Y) * (drawing ? Ease(workTime * 1.3f) : work);
+                hand = Vector3.Lerp(hand, point, drawing ? work : Ease(workTime * 1.55f));
+                hand.Y = height;
+            }
             if (near && speaking > 0)
             {
-                var gesture = pose.Chest + (across * 0.171f + forward * 0.247f -
-                              up * (0.071f + 0.026f * breathing)) * h;
+                var gesture = pose.Chest + (across * 0.144f + forward * 0.205f -
+                              up * (0.118f + 0.026f * breathing)) * h;
                 hand = Vector3.Lerp(hand, gesture, speaking * (1 - grip));
             }
             if (exertion > 0 && !handles.Active)
@@ -544,9 +678,18 @@ namespace Labyrinth.Motion
             var origin = shoulder - advance;
             if (handles.Active || handles.OnRail) reach = target - origin;
             hand = Vector3.Lerp(hand - advance, origin + reach, grip);
-            var pole = -forward * 0.57f + across * (0.34f + 0.25f * ease) - up;
+            var pole = -forward * 0.57f + across * (0.34f - 0.092f * ease) - up;
             pole = Vector3.Lerp(pole, -forward * 0.86f + across * 0.18f - up * 0.34f,
                                 walking * (1 - grip) * (1 - speaking));
+            // Draw the elbow down and back under the serving hand.
+            // Tuck long forearms slightly further in at the sides.
+            if (work > 0)
+            {
+                var under = Vector3.Cross(across, hand - shoulder) * side;
+                under -= across * MathF.Max(0, shape.Forearm - 0.32f) * 0.35f;
+                float weight = Ease(workTime * 1.8f) * (1 - grip) * (1 - speaking) * (1 - Ease(exertion * 2));
+                pole = Vector3.Lerp(pole, under, weight);
+            }
             var elbow = Solve(shoulder, ref hand, pole, shape.Arm, shape.Forearm);
             return new ArmPose(shoulder, elbow, hand, handles.Active ? Vector3.Distance(hand, target) : 0);
         }

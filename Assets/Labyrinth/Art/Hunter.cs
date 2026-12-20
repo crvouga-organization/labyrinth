@@ -12,7 +12,7 @@ namespace Labyrinth.Art
     public sealed partial class AnimalSkin
     {
         const int TailMiddle = 5, Pelvis = 24, TailEnd = 25;
-        const int Slate = 0x384c65, Shadow = 0x20283e, Smoke = 0x81979f, Mist = 0xc9cfbb;
+        const int Slate = 0x73695c, Shadow = 0x383533, Smoke = 0xaf9c81, Mist = 0xe4d7bc;
         const float ShoulderLink = .276f, ShinLink = .273f, Pastern = .177f;
         static readonly V FirstBend = new V(0, 0, -.247f), SecondBend = new V(0, 0, -.226f);
         static readonly V HipJoint = new V(0, 0, -.306f);
@@ -20,97 +20,100 @@ namespace Labyrinth.Art
         internal static AnimalSkin Hunter(ulong identity)
         {
             var form = new AnimalForm();
-            int blue = Rules.Unit(identity, 4) > .46f ? Slate : 0x385364;
+            // The hunter keeps a dark dorsal saddle over a pale undercoat.
+            // Ruff and saddle reference: nps.gov/articles/identifying-denali-wolves.htm
+            int guard = Rules.Unit(identity, 4) > .46f ? 0x927455 : 0x7c7870;
             Section Barrel(float z, float y, float w, float h, int c, float waist) =>
-                new Section(Body, new V(0, y, z), X * w, Y * h, c, 0x586979, Pelvis, HipJoint, waist);
+                new Section(Body, new V(0, y, z), X * w, Y * h, c, 0xab977b, Pelvis, HipJoint, waist);
             form.Loft(14, Fibre, new V(0, .012f, -.577f), new V(0, .079f, .507f),
                 Barrel(-.524f, .017f, .145f, .176f, Shadow, 1),
-                Barrel(-.412f, .025f, .241f, .249f, blue, 1),
+                Barrel(-.412f, .025f, .241f, .249f, guard, 1),
                 Barrel(-.293f, .037f, .249f, .263f, Slate, .94f),
-                Barrel(-.13f, .037f, .207f, .223f, blue, .61f),
-                Barrel(.046f, .009f, .233f, .277f, blue, .21f),
-                Barrel(.21f, .022f, .267f, .313f, blue, .03f),
-                Barrel(.335f, .057f, .274f, .302f, Shadow, 0),
+                Barrel(-.13f, .04f, .188f, .208f, guard, .61f),
+                Barrel(.046f, .009f, .233f, .277f, guard, .21f),
+                Barrel(.21f, .022f, .241f, .304f, guard, .03f),
+                Barrel(.335f, .057f, .232f, .288f, Shadow, 0),
                 Barrel(.445f, .066f, .189f, .221f, Slate, 0));
-            form.Loft(12, Fibre, -Z * .176f, Z * .451f,
-                new Section(Neck, -Z * .043f, X * .236f, Y * .245f, Slate, Smoke),
-                new Section(Neck, Z * .099f, X * .258f, Y * .286f, Shadow, Smoke),
-                new Section(Neck, Z * .246f, X * .223f, Y * .243f, blue, Mist),
-                new Section(Neck, Z * .376f, X * .159f, Y * .162f, blue, Smoke));
-            foreach (int s in Sides)
+            float grain = Rules.Unit(identity, 12) * Tau;
+            (V, int) Ruff(float along, float angle)
             {
-                for (int i = 0; i < 4; i++)
-                {
-                    V root = new V(.156f * s, .177f - .095f * i, .194f);
-                    V tip = root + new V(s * (.148f - .014f * i), -.082f, -.284f - .027f * i);
-                    form.Loft(7, Fibre, root + Z * .083f, tip,
-                        new Section(Neck, root, X * .061f, Y * .086f, Shadow, Slate),
-                        new Section(Neck, V.Lerp(root, tip, .4f), X * .067f, Y * .081f,
-                                    i == 0 ? Shadow : blue, i == 3 ? Smoke : Slate));
-                }
+                float t = along * 2 - 1;
+                float z = -.176f + .627f * along;
+                float y = Sin(angle);
+                float wave = Sin(11 * angle + grain + 15 * along);
+                float height = .24f - .065f * t + .017f * wave * Cos(6 * angle - 24 * along);
+                float radius = height * Sqrt(1 - t * t * t * t);
+                V lockAt = new V(Cos(angle) * radius, y * radius * 1.12f - .017f, z);
+                float band = y + .17f * wave + .1f * Sin(26 * z);
+                int dye = band > .51f ? Shadow : band > -.05f ? Slate :
+                          band > -.38f ? guard : band > -.75f ? Smoke : Mist;
+                return (lockAt, Workshop.Tint(dye, .94f + .17f * wave));
             }
-            form.Loft(8, Fibre, new V(0, -.138f, .318f), new V(0, -.349f, .007f),
-                new Section(Neck, new V(0, -.186f, .228f), X * .125f, Y * .093f, Smoke, Mist),
-                new Section(Neck, new V(0, -.268f, .119f), X * .096f, Y * .077f, Smoke, Mist));
-            HunterHead(form, blue);
+            form.Coat(Neck, Fibre, 12, 20, -Z * .176f, Z * .451f, Slate, guard, Ruff);
+            HunterHead(form, guard);
             HunterTail(form);
-            for (int i = 0; i < 4; i++) HunterLeg(form, Leg + 4 * i, i < 2, blue);
+            for (int i = 0; i < 4; i++) HunterLeg(form, Leg + 4 * i, i < 2, guard);
             var skin = new AnimalSkin(form, TailEnd + 1, Species.Hunter, identity, 1);
             skin.PoseHunter(default, 0, 0, default, 0, new Point(0, 1), 0);
             skin.lastPose = float.NaN;
             return skin;
         }
 
-        static void HunterHead(AnimalForm form, int blue)
+        static void HunterHead(AnimalForm form, int guard)
         {
             Section Skull(float z, float y, float w, float h, int color, int chin) =>
                 new Section(Head, new V(0, y, z), X * w, Y * h, color, chin);
-            form.Loft(14, Fibre, -Z * .187f, new V(0, -.065f, .324f),
+            form.Loft(16, Fibre, -Z * .187f, new V(0, -.067f, .327f),
                 Skull(-.134f, .016f, .136f, .143f, Shadow, Slate),
-                Skull(-.029f, .009f, .196f, .198f, blue, Smoke),
-                Skull(.083f, .003f, .169f, .165f, Slate, Smoke),
-                Skull(.161f, -.011f, .111f, .093f, blue, Mist),
-                Skull(.245f, -.049f, .096f, .062f, Smoke, Mist),
-                Skull(.297f, -.067f, .071f, .041f, Shadow, Smoke));
-            form.Oval(Head, new V(0, -.04f, .305f), new V(.082f, .049f, .05f), 0x191a2b, Hide, 10);
-            form.Oval(Head, new V(0, -.106f, .24f), new V(.085f, .023f, .088f), 0x341f2c);
+                Skull(-.029f, .009f, .175f, .167f, guard, Smoke),
+                Skull(.068f, .004f, .156f, .147f, guard, Smoke),
+                Skull(.124f, -.004f, .135f, .122f, Slate, Mist),
+                Skull(.161f, -.021f, .099f, .085f, guard, Mist),
+                Skull(.203f, -.037f, .091f, .071f, guard, Mist),
+                Skull(.239f, -.048f, .087f, .064f, Smoke, Mist),
+                Skull(.275f, -.056f, .083f, .057f, Smoke, Mist),
+                Skull(.297f, -.064f, .071f, .047f, Slate, Mist),
+                Skull(.316f, -.071f, .046f, .033f, Shadow, Smoke));
+            form.Loft(12, Hide, new V(0, -.044f, .25f), new V(0, -.052f, .345f),
+                Skull(.283f, -.036f, .047f, .031f, 0x3f3a34, Shadow),
+                Skull(.307f, -.035f, .062f, .038f, 0x252223, 0x191819),
+                Skull(.332f, -.043f, .055f, .028f, 0x332c2c, 0x191717));
+            form.Oval(Head, new V(0, -.108f, .235f), new V(.077f, .013f, .067f), 0x332222);
             form.Loft(9, Fibre, -Z * .066f, new V(0, -.077f, .258f),
                 new Section(Jaw, V.Zero, X * .119f, Y * .079f, Smoke),
                 new Section(Jaw, new V(0, -.048f, .136f), X * .086f, Y * .046f, Smoke, Mist),
                 new Section(Jaw, new V(0, -.067f, .231f), X * .057f, Y * .033f, Mist));
             foreach (int s in Sides)
             {
-                V eye = new V(.111f * s, .027f, .138f);
-                form.Oval(Head, eye - Z * .042f, new V(.069f, .06f, .065f), Shadow, Fibre, 9);
-                form.Oval(Head, eye + Z * .019f, new V(.04f, .024f, .024f), 0xf7ab3c, Hide, 10);
-                form.Oval(Head, eye + Z * .04f, new V(.01f, .019f, .008f), 0x180f20);
-                form.Oval(Head, eye + new V(-.009f * s, .008f, .045f), new V(.005f), 0xfff4ce, Hide, 5);
-                form.Reed(Head, eye + new V(-s * .052f, .013f, .042f),
-                          eye + new V(s * .061f, .072f, -.048f), .016f, .035f, Shadow, Fibre, 8);
-                V muzzle = new V(s * .049f, -.083f, .252f);
-                form.Oval(Head, muzzle, new V(.064f, .043f, .072f), Mist, Fibre, 9);
-                form.Oval(Head, new V(.039f * s, -.042f, .346f), new V(.016f, .011f, .009f), 0x0e101c);
-                for (int i = 0; i < 3; i++)
+                V eye = new V(.106f * s, .027f, .143f);
+                Eye(form, s, eye, .59f * s, 0x5c493b, 0xca8d42);
+                V muzzle = new V(s * .027f, -.065f, .246f);
+                form.Oval(Head, new V(.035f * s, -.04f, .333f), new V(.014f, .009f, .004f), 0x110e0e);
+                form.Reed(Head, new V(.063f * s, -.101f, .239f), new V(.071f * s, -.123f, .233f),
+                          .008f, .002f, 0xd4c39f);
+                for (int i = 0; i < 4; i++)
                 {
-                    V start = muzzle + new V(s * .051f, .011f - i * .01f, .019f - .013f * i);
-                    form.Reed(Head, start, start + new V(.126f * s, .018f - .019f * i, -.067f),
-                              .0034f, .0008f, 0xe1cfac, Fibre, 4);
-                    V root = new V(s * .122f, .026f - .049f * i, .048f);
-                    V tip = root + new V(s * (.149f - .022f * i), -.082f, -.128f);
-                    form.Loft(6, Fibre, root + Z * .039f, tip,
-                        new Section(Head, root, X * .056f, Y * .061f, blue, Smoke),
-                        new Section(Head, V.Lerp(root, tip, .54f), X * .063f, Y * .055f, Smoke,
-                                    i == 2 ? Mist : Slate));
+                    V start = muzzle + new V(s * .046f, .01f - i * .006f, .019f - .012f * i);
+                    form.Reed(Head, start, start + new V(.084f * s, .016f - .009f * i, -.043f - .008f * i),
+                              .0011f, .0003f, 0x9c8f7a, Fibre, 4);
                 }
+                // Longer guard hairs sweep into the neck below the ear.
+                V cheek = new V(.104f * s, -.017f, .048f);
+                V sweep = new V(.057f * s, -.043f, -.174f);
+                form.Loft(12, Fibre, cheek + Z * .093f, cheek + sweep,
+                    new Section(Head, cheek, X * .044f, Y * .071f, guard, Smoke),
+                    new Section(Head, cheek + .31f * sweep, X * .055f, Y * .108f, guard, Smoke),
+                    new Section(Head, cheek + .65f * sweep, X * .053f, Y * .101f, Slate, Smoke),
+                    new Section(Head, cheek + .89f * sweep, X * .035f, Y * .069f, guard, Smoke));
                 int ear = Ear + (s + 1) / 2;
-                V point = new V(s * .075f, .192f, -.039f);
+                V point = new V(s * .053f, .192f, -.039f);
                 form.Loft(8, Fibre, -Y * .049f, point,
                     new Section(ear, V.Zero, X * .082f, Z * .058f, Shadow),
-                    new Section(ear, point * .46f, X * .062f, Z * .046f, blue),
-                    new Section(ear, point * .815f, X * .024f, Z * .02f, Shadow));
+                    new Section(ear, point * .46f, X * .071f, Z * .046f, guard),
+                    new Section(ear, point * .815f, X * .035f, Z * .02f, Shadow));
                 form.Loft(6, Hide, Z * .051f, point * .82f + Z * .022f,
-                    new Section(ear, point * .26f + Z * .046f, X * .046f, Z * .015f, 0xb47559),
-                    new Section(ear, point * .61f + Z * .034f, X * .024f, Z * .011f, 0xdd986a));
+                    new Section(ear, point * .26f + Z * .046f, X * .046f, Z * .015f, 0x6f4e3c),
+                    new Section(ear, point * .61f + Z * .034f, X * .024f, Z * .011f, 0xb29b81));
             }
         }
 
@@ -129,32 +132,36 @@ namespace Labyrinth.Art
                 Brush(.262f, .091f, Shadow, .871f), Brush(.353f, .078f, Shadow, 1));
             form.Loft(9, Fibre, -Z * .073f, -Z * .284f,
                 new Section(TailEnd, -Z * .116f, X * .076f, Y * .08f, Shadow),
-                new Section(TailEnd, -Z * .174f, X * .064f, Y * .067f, Smoke),
-                new Section(TailEnd, -Z * .246f, X * .025f, Y * .029f, Mist));
+                new Section(TailEnd, -Z * .174f, X * .064f, Y * .067f, Slate),
+                new Section(TailEnd, -Z * .246f, X * .025f, Y * .029f, Shadow));
         }
 
-        static void HunterLeg(AnimalForm form, int thigh, bool hind, int blue)
+        static void HunterLeg(AnimalForm form, int thigh, bool hind, int guard)
         {
             int shin = thigh + 1, ankle = thigh + 2, foot = thigh + 3;
             Section Muscle(float y, float w, float d, int c, float weight) =>
                 new Section(thigh, -Y * y, X * w, Z * d, c, Slate, shin, -Y * ShoulderLink, weight);
             form.Loft(10, Fibre, Y * .166f, -Y * .352f,
-                Muscle(-.082f, .102f, .119f, blue, 0),
+                Muscle(-.082f, .102f, .119f, guard, 0),
                 Muscle(.034f, .128f, hind ? .166f : .132f, Slate, 0),
-                Muscle(.146f, .094f, hind ? .125f : .098f, blue, 0),
+                Muscle(.146f, .094f, hind ? .125f : .098f, guard, 0),
                 Muscle(.236f, .069f, .073f, Slate, .12f),
-                Muscle(.278f, .061f, .071f, blue, .5f), Muscle(.317f, .056f, .065f, blue, .93f));
+                Muscle(.278f, .061f, .071f, guard, .5f), Muscle(.317f, .056f, .065f, guard, .93f));
             form.Loft(8, Fibre, Y * .044f, -Y * .317f,
-                new Section(shin, V.Zero, X * .066f, Z * .068f, blue),
+                new Section(shin, V.Zero, X * .066f, Z * .068f, guard),
                 new Section(shin, -Y * .112f, X * .057f, Z * .072f, Slate),
-                new Section(shin, -Y * .241f, X * .042f, Z * .051f, Shadow),
-                new Section(shin, -Y * ShinLink, X * .047f, Z * .049f, Shadow));
-            form.Reed(ankle, Y * .034f, -Y * (Pastern + .024f), .046f, .04f, Shadow, Fibre, 8);
-            form.Oval(foot, Z * .019f, new V(.082f, .06f, .104f), Shadow, Fibre, 9);
+                new Section(shin, -Y * .241f, X * .043f, Z * .051f, guard),
+                new Section(shin, -Y * ShinLink, X * .047f, Z * .049f, guard));
+            form.Loft(9, Fibre, Y * .063f, -Y * (Pastern + .058f),
+                new Section(ankle, Y * .012f, X * .047f, Z * .05f, guard),
+                new Section(ankle, -Y * .069f, X * .039f, Z * .046f, guard),
+                new Section(ankle, -Y * .133f, X * .041f, Z * .05f, guard),
+                new Section(ankle, -Y * Pastern, X * .052f, Z * .056f, guard));
+            form.Oval(foot, Z * .019f, new V(.082f, .06f, .104f), guard, Fibre, 9);
             for (int i = 0; i < 4; i++)
             {
                 V toe = new V((i - 1.5f) * .035f, -.023f, .096f - .012f * Abs(i - 1.5f));
-                form.Oval(foot, toe, new V(.023f, .041f, .052f), i % 2 == 1 ? Slate : Shadow, Fibre, 8);
+                form.Oval(foot, toe, new V(.023f, .041f, .052f), guard, Fibre, 8);
             }
         }
     }

@@ -21,12 +21,16 @@ namespace Labyrinth.Checks
                 var profile = new Profile(source);
                 using var store = new FileRoomStore(Path.Combine(root, "stream"));
                 using var room = source.Open(store);
+                // Join drives the authority while the socket finishes loading.
+                // Freeze the lost voyage before any of those steps can run.
+                source.Game.Wipe = true;
                 using var server = Listen(room);
                 using var client = Join(room, server, profile);
                 using var stop = new CancellationTokenSource();
                 const int count = 4 * RoomDelta.InFlight;
                 using var ready = new SemaphoreSlim(count);
-                source.Game.Wipe = true;
+                room.Advance();
+                Require(client.Frame.Tick == 0 && source.Game.Tick == 0, "lost voyage advanced during admission");
                 client.Frame.Bytes[0] ^= 1;
                 int issued = 0, received = 0;
                 async Task<Command> Next(CancellationToken token)
@@ -51,7 +55,7 @@ namespace Labyrinth.Checks
                     Volatile.Write(ref received, i);
                 }
                 var stream = client.StreamAsync(Next, Present, stop.Token);
-                // No authority ticks yet. Exactly one window may leave the queue.
+                // No authority steps during send. Exactly one window may leave the queue.
                 Require(SpinWait.SpinUntil(() => client.PayloadBytes == RoomDelta.InFlight * 30 || stream.IsCompleted,
                     3000) && !stream.IsCompleted && Volatile.Read(ref issued) == RoomDelta.InFlight,
                     "unbounded input or waiting for a reply before sending");

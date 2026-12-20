@@ -17,8 +17,8 @@ namespace Labyrinth.Art
         {
             V hull = At(harbor.Ship, Harbor.Deck);
             Vessel(hull, false);
-            Rig(hull+Z*.85f, 11.95f, Red, 6.42f);
-            Rig(hull-Z*4.65f, 14.15f, Jade, -8.49f);
+            Rig(hull+Pennants.Fore, Pennants.ForeHeight, Red, 6.42f);
+            Rig(hull+Pennants.Main, Pennants.MainHeight, Jade, -8.49f);
             Cord(hull+new V(0,11.58f,.33f), hull+new V(0,13.78f,-5.27f), .29f, .024f);
             Cradle(At(harbor.Cradle, Harbor.Deck));
             Gallery(hull+new V(-2.46f,0,3.35f));
@@ -31,17 +31,7 @@ namespace Labyrinth.Art
                 Crate(stores+Z*1.01f, .88f);
                 Coil(hull+X*(side*2.15f)+Z*6.62f, .34f);
                 V cleat = hull+X*(side*1.92f)+Z*7.88f;
-                Box(cleat+Y*.085f, .23f,.17f,.47f, Umber);
-                Box(cleat+Y*.22f, .12f,.2f,.16f, Pine);
-                Spar(cleat+Y*.3f-Z*.32f, cleat+Y*.3f+Z*.32f, .053f,.053f, Brass,Metal);
-                foreach (int end in Sides)
-                {
-                    V horn = cleat+Y*.3f+Z*(end*.291f);
-                    Spar(horn,horn+Z*(end*.046f),.063f,.055f,Gold,Metal);
-                    V bolt = cleat+Y*.174f+Z*(end*.159f);
-                    Spar(bolt-Y*.01f,bolt+Y*.007f,.027f,.026f,Iron,Metal,6);
-                    Hoop(cleat+Y*(.22f+end*.025f),X,Z,.104f,.022f,Hemp,Cloth,12);
-                }
+                Mooring(cleat);
                 V lead = hull+X*(side*2.15f)+Z*6.62f+Y*.036f;
                 Cord(lead+X*.324f,cleat+X*.094f+Y*.207f,.047f,.024f,Hemp,6);
             }
@@ -49,6 +39,28 @@ namespace Labyrinth.Art
             Bell(hull+new V(1.6f,0,9.43f), X);
             Lantern(hull+new V(-1.62f,1.02f,9.42f), .88f);
             Beam(hull+new V(-1.62f,.37f,9.42f), hull+new V(-1.62f,1.05f,9.42f), .14f,Pine);
+        }
+
+        void Mooring(V root)
+        {
+            // A bolted timber pad takes the strain. Both horns turn up to
+            // retain the line and are burnished where the turns ride.
+            Box(root+Y*.061f,.237f,.122f,.492f,0x69432e);
+            Box(root+Y*.131f,.203f,.021f,.448f,0x644531,Metal);
+            Turn(root,Metal,10,(.14f,.1f,0x47514c),(.175f,.089f,0x694b2e),
+                 (.215f,.07f,0x94623a),(.279f,.08f,0xb88242));
+            V saddle = root+Y*.284f;
+            foreach (int side in Sides)
+            {
+                V elbow = saddle+Z*(side*.14f), end = elbow+Z*(side*.153f)+Y*.034f;
+                Spar(saddle,elbow,.076f,.049f,0x9e6e43,Metal,10,false);
+                Spar(elbow,end,.049f,.039f,0xbe8a55,Metal,10);
+                Spar(end,end+Z*(side*.019f)+Y*.008f,.039f,.027f,0x886342,Metal,10);
+                V bolt = root+Y*.141f+Z*(side*.164f);
+                Spar(bolt,bolt+Y*.006f,.034f,.034f,0x4f5144,Metal,8,false);
+                Spar(bolt+Y*.006f,bolt+Y*.024f,.025f,.023f,0x84684d,Metal,6);
+                Hoop(root+Y*(.218f+side*.023f),X,Z,.106f,.022f,0xb29265,Cloth,12);
+            }
         }
 
         static float Breadth(float z, bool boat)
@@ -86,14 +98,11 @@ namespace Labyrinth.Art
                     V foot = left-Y*Sheer(a), end = right-Y*Sheer(b);
                     Panel(foot-X*(s*.07f),end-X*(s*.07f),right-X*(s*.07f),left-X*(s*.07f),-X*s,
                           Tar,Wood,boat ? Jade : Pine);
-                    Beam(left,right,.16f,boat ? Teak : Red,Wood,.087f);
-                    V inlay = Y*.041f-X*(s*.064f);
-                    Beam(left+inlay,right+inlay,.023f,Gold,Metal);
+                    Gunwale(left,right,s,boat ? 0x794531 : 0x893a2b,i == 0,i+1 == n);
                     float height = boat ? .69f : .894f;
                     if (!boat)
                     {
-                        Beam(foot+Y*height,end+Y*height,.15f,Teak,Wood,.091f);
-                        Beam(foot+Y*.913f+X*(s*.067f),end+Y*.913f+X*(s*.067f),.027f,Linen);
+                        Gunwale(foot+Y*height,end+Y*height,s,0x794832,i == 0,i+1 == n);
                     }
                     if (boat && i%3 != 0) continue;
                     if (boat)
@@ -106,6 +115,11 @@ namespace Labyrinth.Art
                     {
                         V p = V.Lerp(foot,end,j/(float)posts), q = V.Lerp(foot,end,(j+1f)/posts);
                         RailPost(p,height);
+                        if (!boat)
+                        {
+                            V cap = p+Y*(height+.047f);
+                            Spar(cap,cap+Y*.003f,.022f,.019f,0x725b40,Metal,6);
+                        }
                         float h = boat ? .61f : .656f;
                         Cord(p+Y*h, q+Y*h, boat ? .14f : .048f, .019f, Hemp, 4);
                     }
@@ -129,20 +143,112 @@ namespace Labyrinth.Art
                 Box(stern+Y*.399f,2*Harbor.Beam(-length),.09f,.15f,Red);
                 for (int i = -1; i <= 1; i++) RailPost(stern+X*i,.89f);
             }
-            // A dark caulk bed prevents sky showing through the hand-cut seams.
+            // A continuous covering board follows the hull. It backs the
+            // caulked seams 4 mm below the actual walking plane.
             for (int i = 0; i < n; i++)
             {
-                V a = o+Z*Cut(i)-Y*.025f, b = o+Z*Cut(i+1)-Y*.025f;
+                V a = o+Z*Cut(i)-Y*.004f, b = o+Z*Cut(i+1)-Y*.004f;
                 V u = X*Breadth(Cut(i),boat), v = X*Breadth(Cut(i+1),boat);
-                Panel(a-u,a+u,b+v,b-v,Y,Pitch,Wood);
+                Panel(a-u,a+u,b+v,b-v,Y,0x654738,Wood,0x513931);
+                foreach (int s in Sides)
+                {
+                    V p = a+u*s-X*(s*.156f), q = b+v*s-X*(s*.156f);
+                    V lip = Y*.046f-X*(s*.039f);
+                    Panel(p,q,q+lip,p+lip,-X*s,0x463123,Wood,0x9a704a);
+                    Panel(p+lip,q+lip,q+Y*.046f,p+Y*.046f,Y,0x976b48,Wood,0x735036);
+                }
                 Panel(Skin(Cut(i),-1,0),Skin(Cut(i),1,0),Skin(Cut(i+1),1,0),Skin(Cut(i+1),-1,0),-Y,Tar,Wood);
             }
-            for (int i = 0; i < 8*length; i++)
+            LayDeck(o,boat,length);
+        }
+
+        void LayDeck(V o, bool boat, float length)
+        {
+            // Fit the boards fore-and-aft to the same beam as the rails.
+            // Scribe the plank end to the sheer. A blunt end goes into the
+            // covering board where following the curve would make a thin tip.
+            float spacing = boat ? .172f : .19f, king = .135f, joist = boat ? .48f : .64f;
+            float limit = length-.033f;
+            float End(int sign, float edge)
             {
-                float a = -length+i*.25f, b = a+.243f;
-                int c = Tint(boat ? 0xb7774a : 0xc28b5a,.86f+.22f*Rules.Unit(189,(ulong)i));
-                Plank(o+Z*a, Breadth(a,boat)-.027f, Breadth(b,boat)-.027f,.25f,c,(ulong)i);
+                if (Breadth(sign*limit,boat) >= edge) return sign*limit;
+                float a = 0, b = limit;
+                for (int i = 0; i < 14; i++)
+                {
+                    float mid = (a+b)*.5f;
+                    if (Breadth(sign*mid,boat) >= edge) a = mid; else b = mid;
+                }
+                return sign*a;
             }
+            int rows = (int)((Breadth(0,boat)-.22f-king)/spacing);
+            for (int row = -rows; row <= rows; row++)
+            {
+                float width = row == 0 ? 2*king : spacing;
+                float x = System.Math.Sign(row)*(king+(Abs(row)-.5f)*spacing);
+                float edge = Abs(x)+width*.5f+.22f;
+                float start = End(-1,edge), end = End(1,edge);
+                float heel = Min(width*.85f,start-End(-1,edge-width));
+                float toe = Min(width*.85f,End(1,edge-width)-end);
+                // Adjacent butt joints land three frames apart. Merge tiny
+                // offcuts at the narrowing bow and stern into the next board.
+                float joint = -length+((row*3+5)&7)*joist;
+                while (joint < start+1) joint += 8*joist;
+                int cut = 0;
+                while (start < end)
+                {
+                    float stop = joint+1 > end ? end : joint;
+                    ulong id = (ulong)((row+rows)*32+cut++);
+                    float grain = .87f+.17f*Rules.Unit(189,id);
+                    // Abrasion inside the boarding lane lifts the grey fibres.
+                    float wear = Rules.Clamp(1-Abs(x)/Harbor.GangwayHalfWidth,0,1);
+                    int color = Mix(boat ? 0x93694b : 0x9f795a,0xb5a080,.48f*wear);
+                    if (row == 0) color = Mix(color,0x85674d,.52f);
+                    V p = o+X*x;
+                    V a = p+Z*(start+.004f), b = p+Z*(stop-.004f), u = X*(width*.5f-.004f);
+                    V aft = cut == 1 ? Z*heel : V.Zero, fore = stop == end ? Z*toe : V.Zero;
+                    Panel(a-u-(row > 0 ? aft : V.Zero),a+u-(row < 0 ? aft : V.Zero),
+                          b+u+(row < 0 ? fore : V.Zero),b-u+(row > 0 ? fore : V.Zero),
+                          Y,Tint(color,grain),Wood,Tint(color,grain*.925f));
+                    foreach (int s in Sides)
+                    {
+                        V nail = (s > 0 ? a : b)+Z*(s*.062f)+Y*.001f;
+                        foreach (int k in Sides)
+                        {
+                            V plug = nail+u*(k*.52f);
+                            Panel(plug-X*.012f,plug+Z*.013f,plug+X*.012f,plug-Z*.013f,
+                                Y,0x654937,Wood,0x80624b);
+                        }
+                    }
+                    start = stop;
+                    joint += 8*joist;
+                }
+            }
+        }
+
+        // Sweep the same rounded section through every joint. Independent
+        // boxes leave wedges of sky between the rails at the bow.
+        static readonly (float x, float y)[] Section =
+        {
+            (-.079f,-.023f),(-.079f,.019f),(-.073f,.033f),(-.059f,.042f),
+            (0,.047f),(.059f,.042f),(.073f,.033f),(.079f,.019f),
+            (.079f,-.023f),(.061f,-.043f),(-.061f,-.043f)
+        };
+
+        void Gunwale(V p, V q, int side, int color, bool aft, bool forward)
+        {
+            V u = X*side;
+            for (int i = 0; i < Section.Length; i++)
+            {
+                var a = Section[i]; var b = Section[(i+1)%Section.Length];
+                V start = u*a.x+Y*a.y, end = u*b.x+Y*b.y;
+                int Tone(float h) => Tint(color,.94f+4.7f*h);
+                Panel(p+start,q+start,q+end,p+end,start+end,Tone(a.y),Wood,Tone(b.y));
+                if (aft) Tri(p,p+start,p+end,-Z,Umber,Wood);
+                if (forward) Tri(q,q+start,q+end,Z,Umber,Wood);
+            }
+            // A thin bronze rub strip protects the timber from fairleads.
+            V band = -u*.0805f-Y*.002f;
+            Panel(p+band,q+band,q+band+Y*.011f,p+band+Y*.011f,-u,0x725737,Metal,0xb58551);
         }
 
         void RailPost(V p, float height)
@@ -181,7 +287,7 @@ namespace Labyrinth.Art
         {
             V deck = Y*Harbor.Deck;
             Vessel(deck,true);
-            V mast = deck+new V(-1.12f,0,-3.15f);
+            V mast = deck+Pennants.Boat;
             Spar(mast,mast+Y*6.1f,.158f,.065f,Oak,Wood,12);
             for (int i = 0; i < 4; i++)
             {
@@ -209,7 +315,7 @@ namespace Labyrinth.Art
             Cord(peak,yard+X*2.66f,.06f,.021f);
             Cord(peak,deck+new V(-1.79f,.59f,3),.12f,.019f,Tar);
             Cord(peak,deck+new V(1.81f,.59f,-3),.09f,.019f,Tar);
-            Pennant(mast+Y*6.07f,.68f,Red);
+            Pennant(mast+Y*Pennants.BoatHeight,Pennants.BoatScale,Red);
             Coil(deck+new V(1.39f,0,-1.98f),.298f);
             foreach (int s in Sides)
             {

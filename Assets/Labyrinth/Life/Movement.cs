@@ -38,7 +38,7 @@ namespace Labyrinth.Life
             Support(ref m, home, kg);
         }
 
-        ReadOnlySpan<Neighbour> Nearby(Source source, int id, Motion body, float radius)
+        ReadOnlySpan<Neighbour> Nearby(Source source, int id, Motion body, float radius, bool reaching = false)
         {
             int n = 0;
             void Observe(Point p, float y, float width, bool moving)
@@ -54,9 +54,31 @@ namespace Labyrinth.Life
             foreach (var e in priorSheep)
                 if (source != Source.Sheep || e.Id != id)
                     Observe(e.Position, e.Y, Hip, e.Motion.Moving);
-            foreach (var s in visitors)
-                if (s.Online && s.Life != Condition.Dead)
-                    Observe(s.Position, s.Y, 0.335f, s.Moving);
+            if (source == Source.Resident)
+            {
+                ref readonly var person = ref before[id];
+                float room = StreetPassage.Radius(person);
+                foreach (var s in visitors)
+                {
+                    if (!s.Online || s.Life == Condition.Dead || !StreetPassage.Overlaps(person, s.Y, s.Y + 1.76f))
+                        continue;
+                    float d = (body.Position - s.Position).Squared;
+                    if (d <= 16 && (d <= 1 || ground.Visible(body.Position, body.Y + .85f, s.Position, s.Y + .85f)))
+                        neighbours[n++] = new Neighbour(s.Position, room + .335f, s.Moving);
+                }
+                if (!reaching && BesideGlass(person))
+                {
+                    float d = (body.Position - glass.Position).Squared;
+                    if (d <= 16 && (d <= 1 || ground.Visible(body.Position, body.Y + .85f, glass.Position, glass.Y)))
+                        neighbours[n++] = new Neighbour(glass.Position, room + Harbor.CargoRadius, glass.Grip != Grip.Free);
+                }
+            }
+            else
+            {
+                foreach (var s in visitors)
+                    if (s.Online && s.Life != Condition.Dead)
+                        Observe(s.Position, s.Y, .335f, s.Moving);
+            }
             return neighbours.AsSpan(0, n);
         }
 
@@ -92,13 +114,25 @@ namespace Labyrinth.Life
             }
             float burden = 1 / (1 + kg * 0.026f);
             float levelPace = pace * burden * (1 - 0.12f * m.Wetness);
-            var crowd = Nearby(source, id, m, radius);
+            bool reaching = source == Source.Resident && glass.Grip == Grip.Free && minds[id].Pursuing &&
+                            goal.Equals(minds[id].Treasure) && BesideGlass(before[id]) &&
+                            goal.Distance(glass.Position) <= .24f;
+            var crowd = Nearby(source, id, m, radius, reaching);
             if (!goal.Equals(path.Goal)) { path.Reset(); path.Goal = goal; }
             if (path.Replan > 0) path.Replan--;
             if (path.Retry > 0) path.Retry--;
             if (privateWay)
             {
-                path.Index = 0; path.Count = 1; path.Points[0] = goal;
+                // The measured turn also lives in the saved path. Keep the
+                // completed leg on reload and while waiting for company.
+                if (path.Waiting)
+                {
+                    path.Index = path.Count = 0;
+                    if (home.Fitted) path.Points[path.Count++] = home.Turn;
+                    path.Points[path.Count++] = goal;
+                }
+                if (path.Index + 1 < path.Count && m.Position.Distance(home.Turn) < .065f)
+                    path.Index++;
             }
             else
             {
@@ -128,6 +162,14 @@ namespace Labyrinth.Life
                 Wait(source, id, ref m, path, home, kg);
                 return false;
             }
+            // A free rail is the destination for an observed claim. Keep
+            // room for the legs on the last step without adding a passing
+            // lane around the very thing the resident must touch.
+            if (reaching)
+            {
+                neighbours[crowd.Length] = new Neighbour(glass.Position, Harbor.CargoRadius + .25f, false);
+                crowd = neighbours.AsSpan(0, crowd.Length + 1);
+            }
             Point toward = path.Points[path.Index] - m.Position;
             float distance = toward.Length;
             Point heading = toward.Unit;
@@ -146,7 +188,7 @@ namespace Labyrinth.Life
             }
             if (path.Index + 1 == path.Count) speed = MathF.Min(speed, distance * 4.5f);
             float desired = speed * Rules.Clamp((1.45f - turn) * 1.15f, 0, 1);
-            float acceleration = source == Source.Sheep ? 5 : 2.35f;
+            float acceleration = source == Source.Sheep ? 5 : Footpath.Acceleration;
             float step = MathF.Min(distance, (m.Speed + Rules.Clamp(desired - m.Speed, -3.5f * Dt, acceleration * Dt)) * Dt);
             // At a bend the previous body heading can still point into a wall.
             // Follow the certified edge if it is ahead. Never cut a corner or

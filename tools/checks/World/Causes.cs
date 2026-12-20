@@ -11,6 +11,7 @@ namespace Labyrinth.Checks
     {
         static void RetainingCourses()
         {
+            DistrictChecks.UpperCourses();
             // Raise one bank by three metres, keeping both returns and
             // the same two bays of shelter. The exposed edge stays broken.
             float level = Masonry.RetainedHeight(24, 2, 14, 14);
@@ -104,26 +105,109 @@ namespace Labyrinth.Checks
                 changed += b.Current.Length;
             }
             Require(sum > changed && changed > 0 && drier > 100, "No response to reduced rain");
-            var s = island.Site;
+            // Mounted charts keep the finished deck, which can be wider
+            // and higher than the original crossing. Recover the actual
+            // inlet and bank proposal before replaying either harvest.
+            var atlas = island.Atlas;
+            var offers = Coast.Rank(wet, island.Region, default);
+            var route = Labyrinth.World.Approach.Find(offers, atlas.Land, atlas.Plants, atlas.Animals)
+                .Single(r => r.Inlet.Frame.North.Equals(island.Frame.North));
+            var s = route.ForSettlement(atlas.Land, atlas.Regrowth, atlas.Wildlife, atlas.Ruins)
+                .Single(o => o.Id == island.Site.Id);
+            // A dry season can reduce the current and the harvest. Keep
+            // the charter flood lines, soil and bank diagonals in place.
+            // Rebuilding them can admit a previously flooded foundation.
+            Terrain Season(float rain)
+            {
+                var c = wet.Climate;
+                var climate = new Climate(rain, c.Latitude, c.DaylightHours, c.Humidity, c.HeatC);
+                var land = new Terrain(wet.Seed, wet.Scale, climate, wet.Wind);
+                Array.Copy(wet.Cells, land.Cells, Terrain.Length);
+                if (wet.ChannelBanks) land.FitBanks(atlas.Land.Cells.ToArray());
+                for (int i = 0; i < Terrain.Length; ++i)
+                {
+                    land.Cells[i].Vx = dry.Cells[i].Vx;
+                    land.Cells[i].Vz = dry.Cells[i].Vz;
+                }
+                return land;
+            }
+            var season = Season(dry.Climate.RainMm);
             var wheel = island.Natural(s.Wheel);
-            var low = dry.Sample(island.Frame, s.Wheel);
+            var low = season.Sample(island.Frame, s.Wheel);
             float reduced = s.Power * low.Flow.Length / wheel.Flow.Length;
             var site = new Offer(s.Frame, s.Landing, s.Wheel, s.Bridge, s.Id, s.Score, s.Fisheries, s.Shelter, reduced, s.Gap);
-            var plan = new Plan(dry, island.Region, site, island.Offers, new System.Collections.Generic.List<string>())
+            // A bad harvest happens after the old road was cut. Hold its
+            // bearing, the established soil and the existing jobs' resource
+            // sites constant. Replay the same founding rules as the worker.
+            var early = new Plan(wet, island.Region, route.Inlet, offers.Count, new System.Collections.Generic.List<string>());
+            var built = BeforeTime.Raise(early, atlas.Land, atlas.Plants, atlas.Animals, default);
+            AfterTime.Age(early, atlas.Land, atlas.Plants, atlas.Animals, built, default);
+            var control = early.Settle(s);
+            var charter = new TownSurvey(control, atlas.Land, atlas.Regrowth, atlas.Wildlife, atlas.Ancients, atlas.Ruins);
+            Settlement.Found(charter, default);
+            Require(control.Plots.SequenceEqual(island.Plots) && control.Farm.Crop.Equals(island.Farm.Crop) &&
+                    control.Port.Bridge.Equals(island.Port.Bridge) && control.Port.Well.Equals(island.Port.Well) &&
+                    control.History.SequenceEqual(island.History),
+                    "The original shore did not reproduce the town before the seasonal change");
+            TownSurvey Harvest(Terrain weather)
             {
-                Farm = island.Farm
-            };
-            Settlement.History(plan);
-            int before = island.History.Sum(c => c.Grain), after = plan.History.Sum(c => c.Grain);
-            int families = island.History.Sum(c => c.Occupied), now = plan.History.Sum(c => c.Occupied);
+                var plan = new Plan(weather, island.Region, site, offers.Count, early.Failures, early.Settle(site).Ground)
+                { Works = early.Works };
+                plan.Walls.AddRange(early.Walls);
+                var town = new TownSurvey(plan, atlas.Land, atlas.Regrowth, atlas.Wildlife, atlas.Ancients, atlas.Ruins);
+                Settlement.Found(town, default);
+                Require(plan.Farm.Crop.Equals(island.Farm.Crop) && plan.Plots.Take(6).SequenceEqual(island.Plots.Take(6)) &&
+                        town.Garden.Equals(charter.Garden) && plan.Port.Bridge.Equals(control.Port.Bridge) &&
+                        plan.Port.Well.Equals(island.Port.Well) && town.Sites.Single(x => x.Kind == Feature.Well)
+                            .Equals(charter.Sites.Single(x => x.Kind == Feature.Well)) &&
+                        town.Harvest == charter.Harvest && plan.History.Count == island.History.Count,
+                        "An isolated harvest change moved the charter, well, garden, bridge or field");
+                return town;
+            }
+            var harvest = Harvest(season);
+            // A single farmer can gather five sacks. Both crops can exceed
+            // that limit. Remove local rain at the same upstream flow as a
+            // separate control that must reduce the actual sacks booked.
+            var failed = Harvest(Season(0));
+            float Crop(Terrain weather) => charter.Harvest * 36 * MathF.Min(1.15f, weather.Climate.RainMm / 150f);
+            int Sacks(TownSurvey town)
+            {
+                var plan = town.Plan;
+                float kitchen = MathF.Min(3, town.Crop(town.Garden) * 7);
+                float milled = MathF.Min(Crop(plan.Land), 4 + plan.Site.Power * 1.5f);
+                foreach (var census in plan.History)
+                {
+                    var hands = town.Jobs.Take(census.Occupied);
+                    float picked = MathF.Min(milled, hands.Count(x => x.Job == Livelihood.Farmer) * 5);
+                    int gardens = hands.Count(x => x.Job == Livelihood.Gardener);
+                    Require(census.Grain == Geometry.Round(picked + gardens * kitchen),
+                            "The recorded sacks did not follow the crop, mill and available labour");
+                }
+                return plan.History.Sum(c => c.Grain);
+            }
+            int before = Sacks(charter), after = Sacks(harvest), loss = Sacks(failed);
+            int families = island.History.Sum(c => c.Occupied), now = harvest.Plan.History.Sum(c => c.Occupied);
             Console.WriteLine($"Seasonal fork {island.Seed} rain={wet.Climate.RainMm}/{dry.Climate.RainMm}mm, " +
-                $"wheel={s.Power:F2}/{reduced:F2}kW, grain={before}/{after} sacks, occupied seasons={families}/{now}.");
-            Require(reduced < s.Power && after < before && families != now, "Missing supply or livelihood response");
+                $"wheel={s.Power:F2}/{reduced:F2}kW, well={island.Port.Well} fixed, " +
+                $"field={Crop(wet):F2}/{Crop(season):F2} sacks before labour, grain={before}/{after} sacks, " +
+                $"no local rain={loss}, occupied seasons={families}/{now}.");
+            Require(reduced < s.Power && Crop(season) < Crop(wet) && after <= before && loss < after,
+                    "Missing seasonal response in power or food");
             var second = Surveyor.Survey(island.Seed, 1, null, CancellationToken.None, 0.5f);
             var aTown = (ISettlement)island;
             var bTown = (ISettlement)second;
             Require(aTown.Farm.Farmer == bTown.Farm.Farmer, "Rain reassigned the farmer's identity");
             int common = Math.Min(aTown.Homes.Count, bTown.Homes.Count);
+            if (common == 0)
+            {
+                // Residents can leave. The charter buildings and the sea
+                // connection must still exist for the returning player.
+                ISettlement vacant = aTown.Homes.Count == 0 ? aTown : bTown;
+                Require(vacant.Plots.Count >= 6 && vacant.Port.Abandoned &&
+                        vacant.Port.Supplier == Supplier.TradingBoat && vacant.Port.Stock > 0 &&
+                        vacant.Attendant < 0 && new Harbor(vacant.Port.Landing).Ship.Finite,
+                        "A collapsed town lost shelter or remaining trade");
+            }
             int moved = 0;
             for (int id = 0; id < common; id++)
             {
@@ -142,7 +226,7 @@ namespace Labyrinth.Checks
             }
             Console.WriteLine($"Occupied fork {island.Seed} keeps {retained} stem identities in place, " +
                 $"moves {moved}/{common} addresses, occupied homes {aTown.Homes.Count} to {bTown.Homes.Count}.");
-            Require(retained > 0 && common > 0 && (moved > 0 || aTown.Homes.Count != bTown.Homes.Count),
+            Require(retained > 0 && (moved > 0 || aTown.Homes.Count != bTown.Homes.Count),
                     "Reduced rain had no local effect or rerolled the population");
         }
     }

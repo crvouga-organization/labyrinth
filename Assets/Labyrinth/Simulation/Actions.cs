@@ -5,12 +5,32 @@ namespace Labyrinth.Simulation
 {
     public sealed partial class Expedition
     {
-        bool Near(Sailor p, Point q, float y)
+        static bool WithinReach(Sailor p, Point q, float y)
         {
             float dy = y - p.Y;
-            return (q - p.Position).Squared + dy * dy < 2.05f * 2.05f &&
-                contacts.Clear(p.Position, p.Y + 1.35f, q, y + 1.15f);
+            return (q - p.Position).Squared + dy * dy < 2.05f * 2.05f;
         }
+
+        bool Near(Sailor p, Point q, float y) => WithinReach(p, q, y) &&
+            contacts.Clear(p.Position, p.Y + 1.35f, q, y + 1.15f);
+
+        // The fruit must fit on the return. Lift it one radius off its
+        // support before drawing it towards the hand. Casting to the resting
+        // centre would count contact with the floor as a blocked pickup.
+        bool NearFruit(Sailor p, Point fruit)
+        {
+            float bottom = FruitBottom;
+            if (!WithinReach(p, fruit, bottom)) return false;
+            float lift = bottom + Mechanics.FruitHeight * .5f + Mechanics.FruitRadius;
+            if (contacts.Clear(p.Position, p.Y + 1.35f, fruit, lift, Mechanics.FruitRadius))
+                return true;
+            // A returning hand need only catch the near side of the fruit.
+            const float reach = Mechanics.FruitDrop + Mechanics.FruitRadius;
+            return (fruit - p.Position).Squared <= reach * reach && FruitPath(p, fruit, bottom);
+        }
+
+        bool FruitPath(Sailor p, Point q, float y) => MathF.Abs(p.Y - y) < 1.25f &&
+            contacts.Clear(p.Position, p.Y + 0.25f, q, y + 0.25f, 0.18f);
 
         bool Near(Sailor p, Point q) => Near(p, q, Floor(q));
 
@@ -22,51 +42,81 @@ namespace Labyrinth.Simulation
             if (!crew[seat].Active || Won || Wipe || Holder != -1 || HeldBy(seat)) return false;
             Point at = Island.Works.Barrel;
             if (!Near(crew[seat], at)) return false;
+            if (Fruit is Point fruit && FruitTouches(fruit, FruitBottom, BodyId.Barrel, Rest(at))) return false;
             for (int i = 0; i < bodies.Length; i++)
             {
                 if (i == (int)BodyId.Barrel) continue;
                 Body body = this[(BodyId)i];
-                if (body.Active && body.Position.Distance(at) < 0.38f + frame.Bodies[i].Radius) return false;
+                if (body.Active && body.Position.Distance(at) < Foundations.CaskRadius + frame.Bodies[i].Radius) return false;
             }
             return true;
         }
 
-        public bool CanDrop(int seat)
+        public bool CanDrop(int seat) => CanDrop(seat, out _);
+
+        bool CanDrop(int seat, out bool alternate)
         {
+            alternate = false;
             Sailor p = crew[seat];
             if (!p.Active || Won || Wipe) return false;
             if (ReachTicks > 0 && ReachingSeat == seat) return true;
             if (HeldBy(seat) || Holder == seat) return true;
             if ((p.Items & (1 << p.Selected)) == 0) return false;
             Point q = p.Position + Point.Forward(p.Yaw) * Mechanics.FruitDrop;
-            float y = Floor(q);
-            return MathF.Abs(p.Y - y) < 1.25f &&
-                contacts.Clear(p.Position, p.Y + 0.25f, q, y + 0.25f, 0.18f);
-        }
+            if (!FruitBed(q, p.Y, out float y, out alternate) || !FruitPath(p, q, y)) return false;
 
-        public bool CanBuy(int seat) => Sale(seat, out _);
+            // Sight covers the fixed world. Reserve the whole resting apple
+            // against bodies at their current positions after the last solve.
+            float bottom = FruitSeat(q, y);
+            if (AcrossGuardian(p, q, bottom)) return false;
+            for (BodyId id = 0; id < BodyId.Count; id++)
+                if (FruitTouches(q, bottom, id, this[id])) return false;
 
-        bool Sale(int seat, out OfferStatus status)
-        {
-            status = OfferStatus.None;
-            Sailor p = crew[seat];
-            Port port = Island.Port;
-            if (!p.Active || Won || Wipe || Holder == seat || HeldBy(seat)) return false;
-            OfferStatus offer = OfferStatus.None;
-            if (life is IVoyageCounter counter)
+            // The apple cannot hold a shutter open. Keep its skin outside
+            // every remaining stroke, including an unloaded descent. A
+            // caught lock or a raised pawl permanently frees the sill below.
+            for (int i = 0; i < doors.Length; i++)
             {
-                if (!counter.AtCounter(p, out offer)) return false;
+                Guide guide = frame[(DoorId)i];
+                Portal opening = guide.Opening;
+                if (bottom + Mechanics.FruitHeight <= opening.Base + doors[i].Stop ||
+                    bottom >= opening.Base + guide.Maximum + guide.Height) continue;
+                Point d = q - opening.Center;
+                float across = MathF.Abs(d.Dot(opening.Outward.Right));
+                float along = MathF.Abs(d.Dot(opening.Outward));
+                if (across < opening.HalfWidth - Mechanics.Jamb + Mechanics.FruitRadius &&
+                    along < guide.Depth * .5f + Mechanics.FruitRadius) return false;
             }
-            else if (!life.CanBuy(p)) return false;
-            if (!contacts.Clear(p.Position, p.Y + 1.5f, port.Counter, Floor(port.Counter) + 1.5f)) return false;
-            status = offer;
-            return status == OfferStatus.None;
+            return true;
         }
+
+        bool FruitTouches(Point at, float bottom, BodyId id, Body body)
+        {
+            BodyDrive drive = frame[id];
+            if (!body.Active || bottom >= body.Y + drive.Height ||
+                bottom + Mechanics.FruitHeight <= body.Y) return false;
+            // The ballast slides on fixed axes. Use its square footprint
+            // and the full radius of upright bodies down to their soles.
+            Point d = at - body.Position;
+            float reach = Mechanics.FruitRadius;
+            if (id == BodyId.Ballast)
+                d = new Point(MathF.Max(0, MathF.Abs(d.X) - drive.Radius),
+                              MathF.Max(0, MathF.Abs(d.Z) - drive.Radius));
+            else reach += drive.Radius;
+            return d.Squared < reach * reach;
+        }
+
+        public bool CanBuy(int seat) =>
+            Hint(seat).Action is UseAction.Buy or UseAction.BuySpear or UseAction.BuyWraps;
 
         // Use and the contextual prompt follow exactly the same priority and reach tests.
         public Interaction Hint(int seat) => Hint(seat, out _);
 
-        public Interaction Hint(int seat, out OfferStatus status)
+        // The prompt is for the next command. Its timers will have advanced
+        // by one when we take offers, including the last tick of a stun.
+        public Interaction Hint(int seat, out OfferStatus status) => Offer(seat, out status, 1);
+
+        Interaction Offer(int seat, out OfferStatus status, int recovery)
         {
             status = OfferStatus.None;
             CheckSeat(seat);
@@ -90,21 +140,28 @@ namespace Labyrinth.Simulation
             if (HeldBy(seat)) return cargo;
             for (int i = 0; i < Rules.Crew; i++)
                 if (crew[i].Online && crew[i].Life == Condition.Down && Near(p, crew[i].Position, crew[i].Y))
+                {
+                    // With an aimed spear, a helper can drive the hunter off
+                    // their companion. Once stunned, offer aid at the same aim.
+                    if (Hunting(recovery) && WithinPounce(crew[i]) && CanStrike(seat, recovery))
+                        return new Interaction(UseAction.Strike);
                     return new Interaction(UseAction.Rescue, i);
-            if (Sale(seat, out status)) return new Interaction(UseAction.Buy);
-            if (status != OfferStatus.None) return default;
+                }
+            if (CanStrike(seat, recovery)) return new Interaction(UseAction.Strike);
+            Interaction harbor = HarborOffer(p, out status);
+            if (harbor.Action != UseAction.None || status != OfferStatus.None) return harbor;
             Works w = Island.Works;
             float along = (p.Position - w.Sluice.Center).Dot(w.Sluice.Outward);
             if (along > 0.3f && this[DoorId.Sluice].Stop < Mechanics.SluiceTravel && Near(p, w.Latch))
                 return new Interaction(UseAction.Lever);
-            if (Fruit is Point fruit && (p.Items & (1 << p.Selected)) == 0 && Near(p, fruit))
+            if (Fruit is Point fruit && (p.Items & (1 << p.Selected)) == 0 && NearFruit(p, fruit))
                 return new Interaction(UseAction.TakeFruit);
             Body barrel = this[BodyId.Barrel];
             if (Holder < 0 && Near(p, barrel.Position, barrel.Y)) return new Interaction(UseAction.TakeBarrel);
-            return default;
+            return GuardianOffer(p);
         }
 
-        void Act(int seat, Interaction requested, bool carrying, bool receiving, ref bool castOff)
+        void Act(int seat, Interaction requested, bool carrying, bool receiving, ref bool castOff, Span<int> helpers)
         {
             ref Sailor p = ref crew.Mutable(seat);
             switch (crew.Intent(seat).Action)
@@ -113,9 +170,9 @@ namespace Labyrinth.Simulation
                     // Losing a race can invalidate an offer, never redirect the same
                     // command to another object or pass a newly received item back.
                     if (requested.Action == UseAction.None) break;
-                    Interaction available = Hint(seat);
+                    Interaction available = Offer(seat, out _, 0);
                     if (available.Action == requested.Action && available.Target == requested.Target)
-                        Use(seat, requested, ref castOff);
+                        Use(seat, requested, ref castOff, helpers);
                     break;
                 case Verb.Call:
                     Notify(VoyageEventKind.Call, p.Position, seat, value: 100, y: p.Y + 1.5f);
@@ -123,7 +180,7 @@ namespace Labyrinth.Simulation
                 case Verb.Sleep when CanSleep(seat):
                     if (seat == ReachingSeat) CancelReach();
                     p.Life = Condition.Asleep;
-                    Notify(VoyageEventKind.Asleep, p.Position, seat);
+                    Notify(VoyageEventKind.Asleep, p.Position, seat, y: p.Y);
                     break;
                 case Verb.ResetWeight when CanResetWeight(seat):
                     ResetWeight(seat);
@@ -133,19 +190,20 @@ namespace Labyrinth.Simulation
                     // A simultaneous source drop must not discard a slot too.
                     if (seat == ReachingSeat) CancelReach();
                     break;
-                case Verb.Drop when carrying == (HeldBy(seat) || Holder == seat) && CanDrop(seat):
+                case Verb.Drop when carrying == (HeldBy(seat) || Holder == seat) && CanDrop(seat, out bool alternate):
                     if (HeldBy(seat) || Holder == seat) Release(seat);
                     else
                     {
                         p.Items &= (byte)~(1 << p.Selected);
                         Fruit = p.Position + Point.Forward(p.Yaw) * Mechanics.FruitDrop;
-                        Notify(VoyageEventKind.FruitDropped, Fruit.Value, seat);
+                        alternateFruitBed = alternate;
+                        Notify(VoyageEventKind.FruitDropped, Fruit.Value, seat, y: FruitBottom);
                     }
                     break;
             }
         }
 
-        void Use(int seat, Interaction use, ref bool castOff)
+        void Use(int seat, Interaction use, ref bool castOff, Span<int> helpers)
         {
             ref Sailor p = ref crew.Mutable(seat);
             Works w = Island.Works;
@@ -159,9 +217,22 @@ namespace Labyrinth.Simulation
                     castOff = true;
                     break;
                 case UseAction.Rescue:
-                    crew.Mutable(use.Target).Life = Condition.Awake;
-                    bleed[use.Target] = 0;
-                    Notify(VoyageEventKind.Rescued, crew[use.Target].Position, seat, use.Target);
+                    // A second helper cannot claim the same rescue.
+                    if (helpers[use.Target] < 0) helpers[use.Target] = seat;
+                    break;
+                case UseAction.Strike:
+                    Strike(seat);
+                    break;
+                case UseAction.Guardian:
+                    AnswerGuardian(seat, use.Target);
+                    break;
+                case UseAction.BuySpear:
+                case UseAction.BuyWraps:
+                    Hire(seat);
+                    break;
+                case UseAction.Talk:
+                case UseAction.Report:
+                    Discuss(seat, use);
                     break;
                 case UseAction.Buy:
                     Sailor buyer = p;
@@ -173,8 +244,7 @@ namespace Labyrinth.Simulation
                     p.Purse = buyer.Purse;
                     p.Provisions = buyer.Provisions;
                     p.WorkTicks = 0;
-                    Notify(VoyageEventKind.Bought, Island.Port.Counter, seat,
-                           (int)Island.Port.Supplier, Island.Port.Price);
+                    Purchase(seat, Island.Port.Price);
                     break;
                 case UseAction.Lever:
                     Latched = true;
@@ -183,12 +253,13 @@ namespace Labyrinth.Simulation
                     break;
                 case UseAction.TakeFruit:
                     p.Items |= (byte)(1 << p.Selected);
-                    Notify(VoyageEventKind.FruitTaken, Fruit.Value, seat);
+                    Notify(VoyageEventKind.FruitTaken, Fruit.Value, seat, y: FruitBottom);
                     Fruit = null;
+                    alternateFruitBed = false;
                     break;
                 case UseAction.TakeBarrel:
                     Holder = seat;
-                    Notify(VoyageEventKind.BarrelHeld, this[BodyId.Barrel].Position, seat);
+                    NotifyBody(VoyageEventKind.BarrelHeld, BodyId.Barrel, seat);
                     break;
                 case UseAction.ReleaseBarrel:
                     ReleaseBarrel();
@@ -202,14 +273,14 @@ namespace Labyrinth.Simulation
         void ReleaseBarrel()
         {
             if (Holder < 0) return;
-            Notify(VoyageEventKind.BarrelReleased, this[BodyId.Barrel].Position, Holder);
+            NotifyBody(VoyageEventKind.BarrelReleased, BodyId.Barrel, Holder);
             Holder = -1;
         }
 
         void ResetWeight(int seat)
         {
             bodies[(int)BodyId.Barrel] = Rest(Island.Works.Barrel);
-            Notify(VoyageEventKind.WeightReset, Island.Works.Barrel, seat);
+            NotifyBody(VoyageEventKind.WeightReset, BodyId.Barrel, seat);
             RefreshLoads();
         }
 

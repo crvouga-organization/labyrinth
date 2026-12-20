@@ -55,10 +55,12 @@ namespace Labyrinth.Life
     public readonly struct Home
     {
         public readonly int Plot;
-        public readonly Point Door, Bed, Approach, Outward;
+        public readonly Point Door, Bed, Approach, Outward, Turn;
         public readonly float Sill, Floor;
         public readonly Block Walls;
-        public const float HalfOpening = 0.566f;
+        internal readonly Block Bedding, Boards, Threshold;
+        public const float HalfOpening = Interior.HalfOpening;
+        internal bool Fitted => !Turn.Equals(Bed);
 
         internal Home(Residence residence, IIsland island)
         {
@@ -70,6 +72,12 @@ namespace Labyrinth.Life
             Outward = residence.Outward;
             Sill = residence.Sill;
             Floor = residence.Floor;
+            bool fitted = !Interior.Issued(residence);
+            var room = fitted ? new Interior(residence, Walls) : default;
+            Turn = fitted ? room.Turn : Bed;
+            Bedding = fitted ? room.Bedding : default;
+            Boards = fitted ? room.Boards : default;
+            Threshold = fitted ? room.Threshold : default;
         }
 
         internal Home(int address, IIsland island)
@@ -90,12 +98,19 @@ namespace Labyrinth.Life
             Sill = 0.065f + MathF.Max(island.Sample(Door).Y, MathF.Max(island.Sample(Door + along * 0.5f).Y,
                                                                   island.Sample(Door - along * 0.5f).Y));
             Floor = Sill + 0.028f;
+            Turn = Bed;
+            Bedding = Boards = Threshold = default;
         }
 
         public float Depth(Point at) => (Door - at).Dot(Outward);
         public bool Inside(Point at) => Depth(at) >= 0.13f && Walls.Contains(at);
-        internal bool Passage(Point p, float radius) => Depth(p) >= Depth(Approach) - 0.08f &&
-            Depth(p) <= Depth(Bed) + 0.08f && MathF.Abs((p - Door).Dot(Outward.Right)) + radius < HalfOpening;
+        internal bool Passage(Point p, float radius)
+        {
+            float d = Depth(p);
+            if (Fitted && d >= .2f + radius) return Walls.Contains(p, -radius);
+            return d >= Depth(Approach) - .08f && d <= Depth(Bed) + .08f &&
+                   MathF.Abs((p - Door).Dot(Outward.Right)) + radius < HalfOpening;
+        }
     }
 
     // Only the appearance stream is consulted here. Economic decisions receive
@@ -121,6 +136,7 @@ namespace Labyrinth.Life
     {
         public int Id;
         public Trade Occupation;
+        public MarketRole Role; // mounted job, None on earlier charts
         public Identity Identity;
         public Home Home;
         public Motion Motion;

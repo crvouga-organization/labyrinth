@@ -69,6 +69,8 @@ namespace Labyrinth.Checks.Journey
                             bool carried = game.Grip == Grip.Player;
                             bool found = game.Found;
                             Body cargoBefore = game[BodyId.Tideglass];
+                            Body expected = carried && receiving >= 0 && reachTicks == Harbor.ReachDuration - 1
+                                ? WithoutHandoff(mounted, hash, game, inputs) : cargoBefore;
                             Require(game.Step(inputs), "Replay stopped");
                             if (passed)
                             {
@@ -82,7 +84,7 @@ namespace Labyrinth.Checks.Journey
                             if (passed || !found && game.Found)
                                 Require(receiving == game.Carrier && reachTicks == Harbor.ReachDuration - 1 &&
                                         game.ReachingSeat == -1 && game.ReachTicks == 0 &&
-                                        game[BodyId.Tideglass].Equals(cargoBefore),
+                                        game[BodyId.Tideglass].Equals(expected),
                                         "missing approach or premature drive on contact");
                             if (lid < Harbor.Open && game.Lid == Harbor.Open)
                             {
@@ -136,6 +138,24 @@ namespace Labyrinth.Checks.Journey
             finally { game.Dispose(); }
             Console.WriteLine($"Replayed {steps} fixed steps with matching eyes, cargo, possession and checkpoint.");
             if (actions != null) CheckActions(mounted, hash, actions, steps);
+        }
+
+        // The old carrier can still be moving on the contact tick. Solve the
+        // same tick with only the receiver declining. The whole vessel state
+        // must match, including any residual motion of the original grip.
+        static Body WithoutHandoff(Chart chart, byte[] hash, Expedition game, Command[] inputs)
+        {
+            using var held = Open(chart, hash, game.Checkpoint());
+            int receiver = held.ReachingSeat;
+            Sailor s = held[receiver];
+            var other = (Command[])inputs.Clone();
+            Command c = other[receiver];
+            other[receiver] = c.Sequence > s.Ack
+                ? new Command(c.Sequence, c.Walk, c.Yaw, c.Pitch, Verb.Drop, c.Slot, c.Loud)
+                : new Command(s.Ack + 1, default, s.Yaw, s.Pitch, Verb.Drop, s.Selected, s.Voice);
+            Require(held.Step(other) && held.ReachingSeat == -1 && held.HeldBy(game.Carrier) &&
+                    held[receiver].Ack == other[receiver].Sequence, "declining a pass changed the old grip");
+            return held[BodyId.Tideglass];
         }
 
         static void CheckPickup(Expedition game, Body rest)

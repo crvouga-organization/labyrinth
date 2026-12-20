@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Labyrinth.Contracts;
 using Labyrinth.Life;
+using Labyrinth.World;
 
 namespace Labyrinth.Checks
 {
@@ -86,6 +87,11 @@ namespace Labyrinth.Checks
             Console.WriteLine($"synthetic census sweep {total} runs, fewest {fewest} deliveries, latest bed {latest} " +
                               $"on {worst}, failures {failures}");
             Require(failures == 0, "synthetic population sweep failures");
+
+            // On this river bend three workers accepted journeys that looked
+            // short across the water, then missed nightfall by up to 1,775 ticks.
+            var bend = Surveyor.Survey(28, 1, null, default);
+            Require(WatchVillage(bend, replayAfternoon: true), "river crossings kept workers from reaching home");
         }
 
         static void LifeProfile(IIsland map)

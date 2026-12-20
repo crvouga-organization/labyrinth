@@ -268,6 +268,7 @@ export async function browserHost(t) {
       await host.mf.unsafeEvictDurableObject(host.name, "LocalRoom", { name: binding.name });
     },
     get identity() { return { ...staged.identity }; },
+    get survey() { return store?.survey; },
     chart() {
       const chart = store?.chart ?? store?.loadedChart;
       assert.ok(chart, "Authority has not published the room survey");

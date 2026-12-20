@@ -7,7 +7,9 @@ namespace Labyrinth.Contracts
     public static class Rules
     {
         public const int Hz = 30, Crew = 4, Slots = 4;
+        public const byte MaxCredit = 9, HunterHealth = 2, HunterStun = 36, StrikeDuration = Hz;
         public const float Seconds = 1f / Hz;
+        public const float FreightRadius = 1.30f; // metres about a carrier turning with the Tideglass
         public const int Day = 16 * 60 * Hz, Dusk = Day * 2 / 3, Night = Dusk + 30 * Hz;
         public const int ChartLimit = 64 * 1024 * 1024, SaveLimit = 1024 * 1024;
         public const int StoragePart = 512 * 1024, InputLimit = 256;
@@ -24,6 +26,9 @@ namespace Labyrinth.Contracts
                 if (c < '0' || c > '9') throw new FormatException("Use decimal digits only.");
             return seed;
         }
+
+        public static bool ValidHunter(byte health, byte stun) =>
+            health <= HunterHealth && stun <= HunterStun && (stun == 0 || health == 1);
 
         public static ulong DrawSeed()
         {
@@ -77,7 +82,17 @@ namespace Labyrinth.Contracts
         public bool Equals(Point other) => X == other.X && Z == other.Z;
         public override bool Equals(object obj) => obj is Point p && Equals(p);
         public override int GetHashCode() => unchecked(X.GetHashCode() * 397 ^ Z.GetHashCode());
-        public override string ToString() => FormattableString.Invariant($"({X:F2}, {Z:F2})");
+
+        // Rejected addresses are written into the chart. Round the exact binary
+        // value before the runtime's float formatter can discard a digit.
+        static double ToCentimetrePrecision(float metres)
+        {
+            double rounded = Math.Round((double)metres, 2, MidpointRounding.ToEven);
+            return rounded == 0 ? 0 : rounded;
+        }
+
+        public override string ToString() =>
+            FormattableString.Invariant($"({ToCentimetrePrecision(X):F2}, {ToCentimetrePrecision(Z):F2})");
     }
 
     public readonly struct Block
@@ -178,6 +193,35 @@ namespace Labyrinth.Contracts
         }
     }
 
+    [Flags]
+    public enum Gear : byte { None = 0, Spear = 1, Wraps = 2 }
+    public enum Commission : byte { None, Accepted, Reported }
+
+    // Selection travels in the ordinary command. Apples still occupy their
+    // own inventory bits, independent of the equipment hired for this trip.
+    public static class Outfitter
+    {
+        public const byte FoodSlot = 0, SpearSlot = 1, WrapsSlot = 2, TalkSlot = 3;
+        public const float SpearLength = 1.45f; // metres beyond the grip
+        public const float HunterShoulder = 1.08f; // strike height above footing in metres
+        public const byte BankCredit = 3, JobCredit = 2;
+
+        public static bool ValidKit(in Sailor p) =>
+            (p.Gear & ~(Gear.Spear | Gear.Wraps)) == 0 && p.Commission <= Commission.Reported &&
+            p.Credit <= Rules.MaxCredit && p.StrikeTicks <= Rules.StrikeDuration &&
+            (p.StrikeTicks == 0 || (p.Gear & Gear.Spear) != 0) &&
+            (p.Occupied || (p.Gear == Gear.None && p.Commission == Commission.None));
+
+        public static byte Price(byte slot, byte localPrice) => slot switch
+        {
+            SpearSlot => (byte)(3 + localPrice / 2),
+            WrapsSlot => (byte)(1 + localPrice / 2),
+            _ => throw new ArgumentOutOfRangeException(nameof(slot))
+        };
+
+        public static byte Earn(byte balance, byte fee) => (byte)Math.Min(Rules.MaxCredit, balance + fee);
+    }
+
     public struct Sailor
     {
         public Point Position;
@@ -187,6 +231,9 @@ namespace Labyrinth.Contracts
         public ulong Ack;
         public byte Selected, Voice, Items, Purse, Provisions, WorkTicks;
         public byte FootPhase;
+        public Gear Gear;
+        public Commission Commission;
+        public byte Credit, StrikeTicks;
         public uint Trophies;
         public bool Active => Online && Life == Condition.Awake;
     }

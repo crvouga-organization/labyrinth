@@ -38,8 +38,10 @@ namespace Labyrinth.Catalogue
                 string Name(ulong seed) => seed.ToString(CultureInfo.InvariantCulture) + ".island";
                 foreach (ulong seed in index.Seeds)
                 {
-                    var island = (ISettlement)index.Mount(Read(Path.Combine(installed, Name(seed)),
-                        index.PageSize(seed)), seed);
+                    byte[] bytes = Read(Path.Combine(installed, Name(seed)), index.PageSize(seed));
+                    var island = (ISettlement)index.Mount(bytes, seed);
+                    Require(island is IStonework && island.FittedWalls().SequenceEqual(Stonework.Fit(island)) &&
+                        IslandArchive.Write(island).SequenceEqual(bytes), $"Wall fit changed the chart at {seed}.");
                     Require(island.Homes.Count == 12 && island.Homes.Select(h => h.Plot).Distinct().Count() == 12 &&
                         island.Grazing.Count == 6 && island.Drive.Center.Equals(island.Port.Wheel),
                         $"Incomplete working settlement for island {seed}.");

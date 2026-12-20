@@ -42,7 +42,7 @@ namespace Labyrinth.Audio
             int reserve = sound.Kind switch
             {
                 Cue.Bank => 0,
-                Cue.Lift or Cue.Latch or Cue.Discovery or Cue.Call => 1,
+                Cue.Lift or Cue.Latch or Cue.Discovery or Cue.Call or Cue.Thrust => 1,
                 _ => Rules.Crew + 1
             };
             int next = (head + 1) % events.Length;
@@ -57,7 +57,7 @@ namespace Labyrinth.Audio
             return true;
         }
 
-        public void Read(float[] output, int channels, long frame)
+        int Accept(long frame, bool insert = false)
         {
             if ((Volatile.Read(ref middle) & Dirty) != 0)
             {
@@ -69,14 +69,34 @@ namespace Labyrinth.Audio
             while (tail != stop)
             {
                 var item = events[tail];
+                if (insert) item.Frame = frame;
                 if (frame - item.Frame <= Rate / 4)
                     mix.Schedule(item.Sound, item.Frame);
                 else Interlocked.Increment(ref dropped);
                 Volatile.Write(ref tail, (tail + 1) % events.Length);
             }
-            mix.Render(output, channels, frame);
+            return before;
+        }
+
+        void CountDiscarded(int before)
+        {
             int count = mix.Discarded - before;
             if (count > 0) Interlocked.Add(ref dropped, count);
+        }
+
+        public void Read(Span<float> output, int channels, long frame)
+        {
+            int before = Accept(frame);
+            mix.Render(output, channels, frame);
+            CountDiscarded(before);
+        }
+
+        public int InsertContacts(Span<float> stereo, long frame, Span<int> onsets)
+        {
+            int before = Accept(frame, true);
+            int inserted = mix.InsertContacts(stereo, frame, onsets);
+            CountDiscarded(before);
+            return inserted;
         }
     }
 }

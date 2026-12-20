@@ -11,6 +11,7 @@ namespace Labyrinth.Contracts
         public const float ShipHalfLength = 10.5f, GangwayHalfWidth = 1.15f;
         public const float PierLength = 14.5f, LaunchRun = 27;
         public const float Reach = 1.9f, CargoRadius = 0.30f, CargoHalfHeight = 0.33f, CargoKg = 16;
+        public const float CargoBevel = 0.055f;
         // Distance from the cargo axis to the hand rail, and the tube's cross-section radius in metres.
         public const float RailRadius = CargoRadius * 0.9f, RailThickness = CargoRadius * 0.094f;
         // Unit facing, with -1 for the left hand and +1 for the right.

@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using static System.MathF;
+
+namespace Labyrinth.Contracts
+{
+    public readonly partial struct Interior
+    {
+        // Horizontal sizes in metres. Face points out of the working
+        // edge of a piece, into the room. Height is above the floor.
+        public readonly struct Fitting
+        {
+            public readonly Point Center, Face;
+            public readonly float Length, Depth, Height;
+
+            internal Fitting(Point center, Point face, float length, float depth, float height)
+            {
+                Center = center;
+                Face = face;
+                Length = length;
+                Depth = depth;
+                Height = height;
+            }
+
+            public Block On(float floor) => Span(Center, Face, Length, Depth, floor + Height);
+        }
+
+        static Block Span(Point at, Point n, float width, float depth, float top) =>
+            new Block(at, new Point(Abs(n.Z) * width + Abs(n.X) * depth,
+                                    Abs(n.X) * width + Abs(n.Z) * depth) * .5f, top);
+
+        // Allow the same tenth of a millimetre at every step edge.
+        // At survey distances separately rounded centres and half spans
+        // can leave a hairline gap between two abutting planks.
+        public const float SupportTolerance = .0001f;
+
+        // The foot of the lining is 160 mm in from the outside edge.
+        // The boards start 200 mm beyond the door, over the sill.
+        public Block Boards => Span(Door - Outward * (Depth * .5f + .02f), Outward,
+                                    2 * HalfWidth - .32f, Depth - .36f, Floor);
+        public Block Threshold => Span(Door + Outward * .044f, Outward, 1.446f, .488f, Sill);
+        public Block Bedding => Span(Bed, Headward, MatWidth, MatLength, MatY);
+        public float Lintel => Sill + 2.18f;
+        // Only the working window is open. Its sill, cheek pieces and
+        // lintel enclose an actual hole through the wall and the lining.
+        public const float WindowWidth = .844f, WallThickness = .16f, HalfJambDepth = .173f;
+        public Point Window => Bench.Face.Equals(Outward) ? Door - Outward * Depth : Bench.Center - Bench.Face * .61f;
+        public float WindowFoot => Sill + (Bench.Face.Equals(Outward) ? .953f : .947f);
+        public float WindowHead => WindowFoot + 1.002f;
+
+        public IEnumerable<(Block Span, float Base)> Headers(float top)
+        {
+            yield return (Span(Door, Outward, 2 * HalfOpening, .349f, top), Lintel);
+            yield return (Span(Window + Bench.Face * .08f, Bench.Face, WindowWidth, WallThickness, top), WindowHead);
+        }
+
+        IEnumerable<Block> Side(Point p, Point face, float width, float top)
+        {
+            if (!Bench.Face.Equals(face))
+            {
+                yield return Span(p + face * .08f, face, width, WallThickness, top);
+                yield break;
+            }
+            Point edge = Window + face * .08f;
+            yield return Span(edge, face, WindowWidth, WallThickness, WindowFoot);
+            float along = (Window - p).Dot(face.Right);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float length = (width - WindowWidth) * .5f - s * along;
+                Point at = edge + face.Right * (s * .5f * (length + WindowWidth));
+                yield return Span(at, face, length, WallThickness, top);
+            }
+        }
+
+        // Mounted once per address. Public walking routes still avoid
+        // private property. Resident feet, players and sight all encounter
+        // these same upright footprints. A low sleeping pallet is walkable.
+        public IEnumerable<Block> Solids(Block walls)
+        {
+            Point u = Outward.Right;
+            float half = HalfWidth, high = walls.Top;
+            foreach (var part in Side(Door - Outward * Depth, Outward, 2 * half, high)) yield return part;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Point end = Door - Outward * (Depth * .5f) + u * (s * half);
+                foreach (var part in Side(end, -u * s, Depth, high)) yield return part;
+                yield return Span(Door - Outward * .08f + u * (s * (half + HalfOpening) * .5f),
+                                  Outward, half - HalfOpening, WallThickness, high);
+                yield return Span(Door + u * (.641f * s), Outward, .15f, 2 * HalfJambDepth, Lintel);
+            }
+            // Three enclosing steps along the 1.11 m open door. Stop the
+            // first one behind the clear line of the jamb.
+            for (int i = 0; i < 3; i++)
+            {
+                float t = (i + .5f) * .37f;
+                Point at = Door - u * (.626f + .28f * t) - Outward * (.204f + .96f * t);
+                yield return Span(at, Outward, i == 0 ? .22f : .34f, .41f, Sill + 2.139f);
+            }
+            yield return Bench.On(Floor);
+            yield return Seat.On(Floor);
+            yield return Cupboard.On(Floor);
+        }
+    }
+}

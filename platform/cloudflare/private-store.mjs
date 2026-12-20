@@ -49,10 +49,12 @@ export function advancingCrew(before, after, chart, seed, seats) {
 export async function privateStore(forward) {
   const calls = [];
   let failure, chart, checkpoint, loadedChart, restored, admission;
+  let missingAt, survey;
   const server = createServer(async (req, res) => {
     try {
       const path = req.url;
       const read = req.method === "GET";
+      const received = performance.now();
       assert.ok((["/chart", "/checkpoint"].includes(path) && (read || req.method === "PUT")) ||
         (/^\/claim\/[0-9]+$/.test(path) && req.method === "POST"), "Unexpected private request");
       const headers = {};
@@ -74,6 +76,15 @@ export async function privateStore(forward) {
       const response = await forward(path, { method: req.method, headers, body });
       const data = Buffer.from(await response.arrayBuffer());
       calls.push([req.method, path, response.status]);
+      // Measure the room process from the empty-chart reply to its first
+      // publication request. This includes generation, sealing and validation.
+      // Keep upload and storage separate. A cached read has no creation time.
+      if (path === "/chart" && response.status === 204) {
+        if (read) missingAt ??= performance.now();
+        else if (missingAt !== undefined) survey ??= Object.freeze({
+          createMs: received - missingAt, publishMs: performance.now() - received, bytes: body.length,
+        });
+      }
       if (read && response.status === 200) {
         assert.equal(response.headers.get("Content-Length"), String(data.length));
         if (path === "/chart") loadedChart = data;
@@ -96,6 +107,7 @@ export async function privateStore(forward) {
     origin: "http://127.0.0.1:" + server.address().port,
     calls,
     get chart() { return chart; },
+    get survey() { return survey; },
     get checkpoint() { return checkpoint; },
     get loadedChart() { return loadedChart; },
     get restored() { return restored; },

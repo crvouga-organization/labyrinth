@@ -32,6 +32,7 @@ namespace Labyrinth.Checks
         static void LifeChecks(string[] args)
         {
             ReciprocalSteps();
+            if (args.Length == 2 && args[1] == "--occupations") { OccupationChecks(); return; }
             if (args.Length > 1 && (args[1] == "--index" || args[1] == "--survey"))
             {
                 SettlementDays(args[1..]);
@@ -45,6 +46,7 @@ namespace Labyrinth.Checks
             if (Array.IndexOf(args, "--sweep") >= 0) { LifeSweep(reference); return; }
             if (Array.IndexOf(args, "--profile") >= 0) { LifeProfile(site); return; }
             CheckPasture(site, new Village(site), true);
+            CheckMartinGrounds(site);
             var deserted = new FieldIsland(reference, Supplier.TradingBoat, true);
             CheckPasture(deserted, new Village(deserted));
             bool trace = Array.IndexOf(args, "--trace") >= 0;

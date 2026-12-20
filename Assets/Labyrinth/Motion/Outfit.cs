@@ -12,6 +12,7 @@ namespace Labyrinth.Motion
     {
         public readonly BodyShape Shape;
         internal readonly int[] Indices;
+        internal readonly SleepFit Bedding;
         readonly IngredientModel model;
         readonly Tailor.Sample[] panels;
 
@@ -21,6 +22,7 @@ namespace Labyrinth.Motion
             var fitted = new Tailor(shape, wardrobe);
             panels = fitted.Vertices.ToArray();
             Indices = fitted.Indices.ToArray();
+            if (shape.Crew.Height == 0) Bedding = new SleepFit(panels, shape.Height);
         }
 
         public Outfit(int seat, IngredientModel model)

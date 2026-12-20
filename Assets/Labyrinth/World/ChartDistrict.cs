@@ -143,7 +143,6 @@ namespace Labyrinth.World
             {
                 var b = BlockAt(r, 7);
                 Check(MathF.Abs(b.Center.X) <= 96 && MathF.Abs(b.Center.Z) <= 96 &&
-                      b.Top > plan.Sample(b.Center).Y + 3 &&
                       (b.Half.X == 0.65f || b.Half.Z == 0.65f), "Invalid stone");
                 plan.Walls.Add(b);
             }

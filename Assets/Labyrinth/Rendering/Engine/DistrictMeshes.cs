@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Labyrinth.Art;
+using Labyrinth.Contracts;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -22,6 +23,13 @@ namespace Labyrinth.Rendering
 
         readonly List<Mesh> owned = new List<Mesh>();
         readonly Material material;
+        readonly Pennants pennants;
+        readonly ILayeredIsland water;
+        readonly HashSet<Mesh> cutouts = new HashSet<Mesh>();
+        readonly HashSet<Mesh> detail = new HashSet<Mesh>();
+        readonly List<(MeshRenderer Renderer, Vector3 Center, Vector3 Half, bool Visible)> meadow =
+            new List<(MeshRenderer, Vector3, Vector3, bool)>();
+        public Material Foliage { get; }
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
         PigmentRows pigments;
@@ -30,9 +38,20 @@ namespace Labyrinth.Rendering
         public int Count => owned.Count;
         public long Triangles { get; private set; }
 
-        public DistrictMeshes(Material material, in DistrictTiles tiles)
+        public DistrictMeshes(Material material, in DistrictTiles tiles, in Pennants pennants,
+                              ILayeredIsland water = null)
         {
             this.material = material;
+            this.pennants = pennants;
+            this.water = water;
+            // Keep alpha testing out of the opaque shader variant, especially
+            // in the depth and shadow passes on tile-based GPUs.
+            if (material)
+            {
+                Foliage = new Material(material) { name = "Leaves and seed heads" };
+                Foliage.EnableKeyword("_FOLIAGE");
+                Foliage.SetInt("_Cull", (int)CullMode.Off);
+            }
             pigments = new PigmentRows(tiles);
         }
 
@@ -42,6 +61,10 @@ namespace Labyrinth.Rendering
             if (flex.Length != 0 && flex.Length != chunk.Vertices.Length)
                 throw new ArgumentException("Incomplete leaf attachments", nameof(chunk));
             var mesh = Begin("District " + Count, chunk.Vertices.Length, chunk.Indices.Length);
+            var corners = chunk.LeafCorners;
+            var panels = DistrictPanels.Fit(chunk);
+            if (corners.Length != 0) cutouts.Add(mesh);
+            if (chunk.PlantDetail) detail.Add(mesh);
             var extent = new DistrictExtent();
             Lantern lamp = default;
             for (int start = 0; start < chunk.Vertices.Length; start += page.Length)
@@ -51,7 +74,11 @@ namespace Labyrinth.Rendering
                 {
                     int index = start + i;
                     byte bend = flex.Length == 0 ? (byte)0 : flex[index];
-                    page[i] = new DistrictCorner(chunk.Vertices[index], pigments, bend, chunk.Group == 3);
+                    byte tip = corners.Length == 0 ? (byte)0 : corners[index];
+                    ref readonly var source = ref chunk.Vertices[index];
+                    byte hem = source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0;
+                    page[i] = new DistrictCorner(source, pigments, bend, chunk.Group == 3, tip,
+                        chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index], hem, water);
                     ref readonly var v = ref page[i];
                     extent.Include(v.Position);
                     if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position)))
@@ -150,16 +177,42 @@ namespace Labyrinth.Rendering
             node.transform.localPosition = local;
             node.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = node.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = material;
+            bool leaves = cutouts.Contains(mesh);
+            renderer.sharedMaterial = leaves ? Foliage : material;
             renderer.shadowCastingMode = water || !shadows ? ShadowCastingMode.Off : ShadowCastingMode.On;
             renderer.receiveShadows = true;
             renderer.lightProbeUsage = LightProbeUsage.Off;
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            // During assembly the district root is still inactive. The
+            // meadow is authored directly in immutable world coordinates.
+            if (detail.Contains(mesh))
+            {
+                var box = mesh.bounds;
+                meadow.Add((renderer, box.center, box.extents, true));
+            }
             return node.transform;
+        }
+
+        // Test each immutable box in managed memory. Only a crossing
+        // needs a renderer call, including for opaque, close-range detail.
+        public void ShowMeadow(Vector3 eye)
+        {
+            for (int i = 0; i < meadow.Count; i++)
+            {
+                var patch = meadow[i];
+                var d = patch.Center - eye;
+                bool near = MeshPolicy.NearPlants(d.x, d.y, d.z, patch.Half.x, patch.Half.y, patch.Half.z);
+                if (near == patch.Visible) continue;
+                patch.Renderer.enabled = near;
+                patch.Visible = near;
+                meadow[i] = patch;
+            }
         }
 
         public void Finish()
         {
+            cutouts.Clear();
+            detail.Clear();
             page = null;
             pigments = null;
         }
@@ -167,6 +220,8 @@ namespace Labyrinth.Rendering
         public void Dispose()
         {
             Finish();
+            if (Foliage) Object.Destroy(Foliage);
+            meadow.Clear();
             foreach (var mesh in owned) if (mesh) Object.Destroy(mesh);
             owned.Clear();
             lanterns.Clear();

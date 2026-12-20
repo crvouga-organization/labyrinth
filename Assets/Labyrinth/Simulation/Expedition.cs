@@ -33,6 +33,8 @@ namespace Labyrinth.Simulation
         public int Phase => crew.Phase;
         public int Lid { get; private set; }
         public byte Stock => life.Stock;
+        public byte HunterHealth { get; private set; } = Rules.HunterHealth;
+        public byte HunterStun { get; private set; }
         public byte PaidMask { get; private set; }
         public TrophyHold Hold => hold;
         public int Holder { get; private set; }
@@ -48,6 +50,94 @@ namespace Labyrinth.Simulation
         public bool Scared => fear > 0;
         public bool Feeding { get; private set; }
         public Point? Fruit { get; private set; }
+        // The apple rests on the same surface as the drop or pickup.
+        // The pressure plates stand one lip above their level foundations.
+        bool alternateFruitBed;
+        public float FruitBottom
+        {
+            get
+            {
+                if (!(Fruit is Point at)) return 0;
+                FruitBed(at, null, out float y, out _);
+                return FruitSeat(at, y);
+            }
+        }
+
+        // A cut, a lodged tree or a span can leave two possible levels
+        // at one address. Select at release, then follow that surface even
+        // when the sailor moves away. The open apron has only one floor.
+        bool FruitBed(Point at, float? feet, out float y, out bool alternate)
+        {
+            alternate = false;
+            y = Floor(at);
+            var relief = IslandRelief.For(Island);
+            if (Harbor.OnPier(at) || Harbor.OnBoat(at, Phase) || Harbor.OnShip(at) ||
+                Island.Port.Bridge.Contains(at)) return true;
+            // An occupied room has one walking surface over its foundation.
+            // The sill overlaps the boards, and the pallet sits on top of them.
+            if (Island is ISettlement town)
+            {
+                for (int i = 0; i < town.Homes.Count; i++)
+                {
+                    // The outside edge of a fitted threshold projects 288 mm.
+                    var walls = town.Plots[town.Homes[i].Plot].Walls;
+                    if (!walls.Contains(at, .3f) || !Interior.TryGet(Island, i, out var room)) continue;
+                    const float margin = Interior.SupportTolerance;
+                    if (room.Bedding.Contains(at, margin))
+                    {
+                        y = room.MatY;
+                        // The rounded pillow has no flat resting place.
+                        Point offset = at - room.Pillow;
+                        return MathF.Abs(offset.Dot(room.Headward)) >= Interior.PillowLength * .5f + Mechanics.FruitRadius ||
+                               MathF.Abs(offset.Dot(room.Headward.Right)) >= Interior.PillowWidth * .5f + Mechanics.FruitRadius;
+                    }
+                    bool boards = room.Boards.Contains(at, margin);
+                    bool sill = room.Threshold.Contains(at, margin);
+                    if (!boards && !sill) continue;
+                    y = boards ? room.Floor : room.Sill;
+                    if (sill) y = MathF.Max(y, room.Sill);
+                    return true;
+                }
+            }
+            if (!relief.Cut(at, out var cave))
+            {
+                if (!feet.HasValue && !alternateFruitBed) return true;
+                // Take the same step up as a walking body. The upper face
+                // can be reached from a bank even if the bed is far below.
+                float top = y;
+                if (relief.OnTimber(at, out float timber)) top = MathF.Max(top, timber);
+                for (int i = 0; i < relief.Masonry.Count; i++)
+                {
+                    var slab = relief.Masonry[i];
+                    if (slab.Top > top && slab.Contains(at)) top = slab.Top;
+                }
+                if (top > y && (feet.HasValue ? feet.Value >= top - .22f : alternateFruitBed))
+                {
+                    y = top;
+                    alternate = true;
+                }
+                return !feet.HasValue || !relief.Blocked(at, y + .001f, at, y + .001f,
+                    Mechanics.FruitRadius, Mechanics.FruitHeight - .001f);
+            }
+
+            float bank = y, roof = cave.Roof(at);
+            if (cave.Along(at) >= 0 && bank > roof)
+            {
+                alternate = feet.HasValue ? feet.Value < roof : alternateFruitBed;
+                if (!alternate) return true;
+            }
+            y = cave.FloorAt(at, bank, Mechanics.FruitRadius);
+            return cave.Open(at, y, Mechanics.FruitRadius, Mechanics.FruitHeight, bank);
+        }
+
+        float FruitSeat(Point at, float floor)
+        {
+            bool On(Point d, float half) => MathF.Abs(d.X) <= half && MathF.Abs(d.Z) <= half;
+            bool raised = On(at - Island.Works.Plate, Mechanics.PlateHalf) ||
+                          On(at - Island.Works.Pan, Mechanics.PanHalf);
+            return floor + (raised ? Mechanics.PanLip : 0);
+        }
+
         public Air Weather { get; private set; }
         public Sailor this[int seat]
         {
@@ -120,6 +210,7 @@ namespace Labyrinth.Simulation
                     ref Sailor p = ref crew.Mutable(i);
                     p.Ack = previous[i].Ack;
                     p.Trophies = previous[i].Trophies;
+                    p.Credit = previous[i].Credit;
                     if (previous[i].Online) crew.Join(i);
                 }
             }
@@ -127,8 +218,11 @@ namespace Labyrinth.Simulation
             CancelReach();
             Found = Wipe = Feeding = Latched = pump = false;
             Lid = fear = 0;
+            HunterHealth = Rules.HunterHealth;
+            HunterStun = 0;
             var w = Island.Works;
             Fruit = w.Fruit;
+            alternateFruitBed = false;
             bodies[(int)BodyId.Ballast] = new Body(w.Ballast, w.Lock.Base + Mechanics.PanLip);
             bodies[(int)BodyId.Barrel] = Rest(w.Barrel);
             bodies[(int)BodyId.Grazer] = tuning.GrazerKg > 0 ? Rest(w.Pen) : default;
@@ -140,8 +234,11 @@ namespace Labyrinth.Simulation
             BindContacts();
         }
 
-        void BindContacts()
+        void BindContacts(WildEncounter[] waiting = null)
         {
+            BindWalkers(waiting);
+            guardians = Guardians.For(Island);
+            stall = TradeStand.Fit(Island);
             Prepare(Phase, Lid, default, default, false);
             contacts.Bind(Island, frame);
         }
@@ -208,6 +305,7 @@ namespace Labyrinth.Simulation
             int speaking = 0;
             for (int i = 0; i < Rules.Crew; i++)
                 if (crew[i].Voice > 0) speaking |= 1 << i;
+            int quotes = GuardianQuotes(inputs);
             if (!crew.Observe(inputs)) return false;
             if (Wipe || Won)
             {
@@ -230,13 +328,18 @@ namespace Labyrinth.Simulation
             bool castOff = false;
             pump = false;
             // All fresh commands and all poses are visible before resolving a contested action.
+            RecoverStrikes();
             DecideAnimals(out Body grazer, out Body hunter);
             int receiving = ReachingSeat;
+            Span<int> helpers = stackalloc int[Rules.Crew];
+            helpers.Fill(-1);
             Span<Interaction> offers = stackalloc Interaction[Rules.Crew];
             int carrying = 0;
             for (int i = 0; i < Rules.Crew; i++)
             {
-                offers[i] = crew.Intent(i).Action == Verb.Use ? Hint(i) : default;
+                offers[i] = crew.Intent(i).Action == Verb.Use ? Offer(i, out _, 0) : default;
+                if (offers[i].Action == UseAction.Guardian && (quotes & (1 << i)) == 0 &&
+                    guardians[offers[i].Target].CanTrade(crew[i])) offers[i] = default;
                 if (HeldBy(i) || Holder == i) carrying |= 1 << i;
             }
             for (int i = 0; i < Rules.Crew; i++)
@@ -244,23 +347,29 @@ namespace Labyrinth.Simulation
                 if (!crew[i].Active || crew.Intent(i).Sequence == 0) continue;
                 if (crew[i].Voice > 0 && (speaking & (1 << i)) == 0)
                     Notify(VoyageEventKind.Voice, crew[i].Position, i, value: crew[i].Voice, y: crew[i].Y + 1.5f);
-                Act(i, offers[i], (carrying & (1 << i)) != 0, receiving == i, ref castOff);
+                Act(i, offers[i], (carrying & (1 << i)) != 0, receiving == i, ref castOff, helpers);
             }
+            ListenAtRefuges();
 
             if (Lid > 0 && Lid < Harbor.Open && ++Lid == Harbor.Open)
                 Notify(VoyageEventKind.Opened, Island.Works.Chest);
-            crew.Sail(castOff, Weather.DaylightHours);
+            Point drift = crew.Sail(castOff, Weather.DaylightHours);
+            // The drop happened before sailing. Test support against that same deck.
+            if (oldPhase != Phase && Fruit is Point apple && Harbor.OnBoat(apple, oldPhase))
+                Fruit = apple + drift;
             if (oldPhase != Phase && !crew.Sailing) Notify(VoyageEventKind.Docked, Harbor.Boat(Phase));
             if (oldClock < Rules.Dusk && Clock >= Rules.Dusk) Notify(VoyageEventKind.Dusk, Island.Works.Entrance.Center);
             if (oldClock < Rules.Night && Clock >= Rules.Night) Notify(VoyageEventKind.Night, Island.Works.Entrance.Center);
             const int warning = Rules.Day - (Rules.Night - Rules.Dusk);
             if (oldClock < warning && Clock >= warning) Notify(VoyageEventKind.DawnWarning, Island.Works.Entrance.Center);
 
+            FindWalkers(oldClock);
             Prepare(oldPhase, oldLid, grazer, hunter, true);
             report.Begin();
             contacts.Solve(frame, report);
             CommitMotion();
-            Survive();
+            Survive(helpers);
+            AdvanceWalkers(oldClock);
             ResolveCargo();
             AdvanceReach();
             if (life is IVoyageCargoObserver observer)
@@ -269,6 +378,15 @@ namespace Labyrinth.Simulation
             Weather = Conditions();
             ResidentClaim();
             return true;
+        }
+
+        // Use the same pose for all three coordinates. A release can
+        // precede motion, while a completed reach follows the contact solve.
+        void NotifyBody(VoyageEventKind kind, BodyId id, int seat = -1, int target = -1,
+                        ulong? command = null)
+        {
+            Body b = this[id];
+            Notify(kind, b.Position, seat, target, y: b.Y, command: command);
         }
 
         void Notify(VoyageEventKind kind, Point at, int seat = -1, int target = -1,

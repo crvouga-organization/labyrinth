@@ -23,6 +23,9 @@ namespace Labyrinth.Checks
         const ulong ReviewA = 18189983618122797855, ReviewB = 11818475212806224829;
         // The successor's rear course was hidden behind another sheltered wall.
         const ulong ShelteredPair = 1537956816260202373;
+        // All separated shortlists failed. An adjacent heart meets every
+        // dry-bay and crossing requirement on the final resurvey.
+        const ulong NarrowUplands = 104;
         static readonly ulong[] Islands = Enumerable.Range(0, 34).Select(i => (ulong)i)
             .Concat(new ulong[] { 8071651, 12031197, 6182856564822687579, 16662648413935325156 }).ToArray();
 
@@ -46,12 +49,14 @@ namespace Labyrinth.Checks
 
         internal static void Run(string[] args)
         {
+            if (args.Contains("--maps")) { MapExport(args); return; }
+            if (args.Contains("--epochs")) { Epochs(args); return; }
             bool sweep = args.Contains("--sweep"), study = args.Contains("--study");
             int seedAt = Array.IndexOf(args, "--seed"), stageAt = Array.IndexOf(args, "--stage");
             string stage = stageAt >= 0 ? args[stageAt + 1] : "chart";
             ulong[] seeds = seedAt >= 0 ? new[] { Rules.ParseSeed(args[seedAt + 1]) } :
                 sweep ? Islands.Concat(new[] { ulong.MaxValue, FreshA, FreshB, ReviewA, ReviewB,
-                                               8147427626743219372UL, ShelteredPair }).ToArray() :
+                                               8147427626743219372UL, ShelteredPair, NarrowUplands }).ToArray() :
                 new ulong[] { 0, 32, 7, ulong.MaxValue, ReviewA, ReviewB };
             int range = Array.IndexOf(args, "--count");
             bool recorded = args.Contains("--recorded");
@@ -229,15 +234,17 @@ namespace Labyrinth.Checks
             }
             // Renew both digests so these exercise the bounded reader itself.
             int at = 62;
-            for (int bank = 0; bank < 8; bank++)
+            int banks = chart.First is ILayeredIsland layered && layered.Atlas != null ? 5 : 4;
+            for (int bank = 0; bank < 2 * banks; bank++)
             {
                 int size = BitConverter.ToInt32(bytes, at + 12);
                 int first = at + 16;
                 var damaged = chart.Encode();
-                if (bank % 4 == 0) damaged[first] = 255;
-                else if (bank % 4 == 1) Array.Fill(damaged, (byte)255, first, 4);
-                else if (bank % 4 == 2) Array.Fill(damaged, (byte)255, first + 40, 4);
-                else Array.Fill(damaged, (byte)255, first + 48, 4);
+                if (bank % banks == 0) damaged[first] = 255;
+                else if (bank % banks == 1) Array.Fill(damaged, (byte)255, first, 4);
+                else if (bank % banks == 2) Array.Fill(damaged, (byte)255, first + 40, 4);
+                else if (bank % banks == banks - 1) Array.Fill(damaged, (byte)255, first + 48, 4);
+                else Array.Fill(damaged, (byte)255, first, 4); // geographic sample count
                 SHA256.HashData(damaged.AsSpan(first, size), damaged.AsSpan(first + size));
                 SHA256.HashData(damaged.AsSpan(0, damaged.Length - 32), damaged.AsSpan(damaged.Length - 32));
                 Reject(() => Surveyor.Read(damaged), $"unbounded count or scale in bank {bank}");
@@ -249,6 +256,8 @@ namespace Labyrinth.Checks
                     town.Grazing is IList<Point> grazing && grazing.IsReadOnly, "Mutable settlement facts");
             Require(guest.First.Plots is IList<Plot> homes && homes.IsReadOnly &&
                     guest.First.Walls is IList<Block> stone && stone.IsReadOnly &&
+                    guest.First.FittedWalls() is IList<Block> caps && caps.IsReadOnly &&
+                    guest.First.FittedWalls().SequenceEqual(chart.First.FittedWalls()) &&
                     guest.First.Road is IList<Point> route && route.IsReadOnly &&
                     guest.First.Trees is IList<Stem> stems && stems.IsReadOnly, "Mutable island bank");
         }

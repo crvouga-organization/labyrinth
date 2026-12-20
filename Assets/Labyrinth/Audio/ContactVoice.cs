@@ -43,6 +43,18 @@ namespace Labyrinth.Audio
         }
     }
 
+    // The figure's lips and the oscillator use the same two syllables. Only
+    // the source envelope is shared. Distance and screening affect sound alone.
+    public static class CallShape
+    {
+        public const float Seconds = 0.88f;
+        internal const float First = 0.42f;
+        internal static float Syllable(float t) => t < First ? t / First : (t - First) / 0.58f;
+        internal static float Envelope(float u) => Ease(u * 8) * Ease((1 - u) * 2.1f);
+        public static float At(float seconds) =>
+            seconds <= 0 || seconds >= Seconds ? 0 : Envelope(Syllable(seconds / Seconds));
+    }
+
     internal sealed class ContactVoice
     {
         readonly int rate;
@@ -55,6 +67,7 @@ namespace Labyrinth.Audio
         Mode a, b, c, d, e;
         Noise noise;
         SoundContact contact;
+        GuardianVoice guardian;
         int age, frames, cursor;
         float rattle, grit, dry, friction, envelope, pressure, pitch;
         float filtered, left, right, targetL, targetR, shade, targetShade, delay, targetDelay;
@@ -114,6 +127,12 @@ namespace Labyrinth.Audio
 
         void BeginSynthesis(in SoundContact hit, ulong seed, ulong identity)
         {
+            if (hit.Guardian != GuardianKind.None)
+            {
+                guardian = new GuardianVoice(rate, hit, identity);
+                frames = guardian.Frames;
+                return;
+            }
             noise = new Noise(Stream(identity, 0x8a));
             float tuning = Tuning(identity);
             float damp = hit.Moisture, seconds, scrape;
@@ -146,6 +165,13 @@ namespace Labyrinth.Audio
                     friction = 0.27f + 0.43f * hard;
                     sparkle = water ? 0.42f : 0.24f * damp;
                     break;
+                case Cue.Thrust:
+                    a = new Mode(rate, 83 * tuning, 0.064f, 0.49f);
+                    b = new Mode(rate, 128 * tuning, 0.018f, 0.37f);
+                    c = new Mode(rate, 455 * tuning, 0.021f, 0.19f);
+                    d = new Mode(rate, 856 * tuning, 0.011f, 0.09f);
+                    seconds = 0.14f; scrape = 0.027f; grit = 0.37f; friction = 0.48f;
+                    break;
                 case Cue.Wheel:
                     a = new Mode(rate, 58 * tuning, 0.145f, 0.33f);
                     b = new Mode(rate, 136 * tuning, 0.105f, 0.14f);
@@ -166,7 +192,7 @@ namespace Labyrinth.Audio
                 case Cue.Call:
                 case Cue.Bird:
                     pitch = hit.Kind == Cue.Bird ? 1710 * tuning : 168 + 81 * Unit(identity, 0x93);
-                    seconds = hit.Kind == Cue.Bird ? 0.51f : 0.88f;
+                    seconds = hit.Kind == Cue.Bird ? 0.51f : CallShape.Seconds;
                     scrape = 0.17f; grit = 0.07f; friction = 0.52f;
                     attack = 1 / (0.018f * rate);
                     break;
@@ -240,16 +266,16 @@ namespace Labyrinth.Audio
         {
             float t = age / (float)frames;
             bool bird = contact.Kind == Cue.Bird;
-            float u = t < 0.42f ? t / 0.42f : (t - 0.42f) / 0.58f;
+            float u = CallShape.Syllable(t);
             float f = pitch * (bird ? 1 + 0.54f * u - 0.31f * u * u + 0.071f * MathF.Sin(23 * u)
                                     : 1 + 0.14f * MathF.Sin(4.7f * u) + 0.025f * MathF.Sin(16 * u));
-            pressure += (2 * MathF.PI / rate) * f * (t < 0.42f ? 1.14f : 1);
+            pressure += (2 * MathF.PI / rate) * f * (t < CallShape.First ? 1.14f : 1);
             if (pressure > 2 * MathF.PI) pressure -= 2 * MathF.PI;
             float s = MathF.Sin(pressure);
             float formant = bird ? 0.085f * MathF.Sin(pressure * 2) :
                 0.18f * MathF.Sin(pressure * 2) + 0.11f * MathF.Sin(pressure * 3) +
                 (1 - u) * 0.051f * MathF.Sin(pressure * 5);
-            return Ease(u * 8) * Ease((1 - u) * 2.1f) * (s * 0.29f + formant + 0.033f * dry);
+            return CallShape.Envelope(u) * (s * 0.29f + formant + 0.033f * dry);
         }
 
         float Sample()
@@ -264,8 +290,17 @@ namespace Labyrinth.Audio
             return amount * value;
         }
 
+        // Let a finished note ring. Interrupt a sounding syllable with
+        // its usual 10 ms release, without cutting the waveform mid-cycle.
+        internal void ReleaseGuardian(GuardianKind kind)
+        {
+            if (contact.Guardian == kind && guardian.Articulating(age))
+                frames = Math.Min(frames, age + rate / 100);
+        }
+
         float Synthesize()
         {
+            if (contact.Guardian != GuardianKind.None) return guardian.Next(age, frames);
             float n = noise.Next();
             dry += friction * (n - dry);
             rattle = MathF.Max(rattle * 0.994f, MathF.Max(0, (MathF.Abs(n) - 0.996f) * 250));

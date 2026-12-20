@@ -6,264 +6,288 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        void Limewall(V foot, V n, float width, float height, int paint, float wet, bool atGround = true)
+        {
+            // Each face meets a different part of the graded bank. Keep the
+            // same inner face. Recess the daub behind the cut edges.
+            V u = V.Cross(Y,n)*(width*.5f), rise = Y*height;
+            V a = foot-n*.0325f, b = foot-n*.1555f;
+            // Let runoff clear the plinth. Keep the foot behind the framing
+            // and the top inside the head of the frame.
+            V drip = n*Min(.011f,.004f*height);
+            int baseColor = Tint(paint,.93f);
+            if (atGround)
+            {
+                V site = foot+n*.17f;
+                Surface bank = island.Sample(new Point(site.X,site.Z));
+                float soil = Rules.Ease(bank.Flood*.6f+bank.Moisture*.5f+.34f*wet);
+                baseColor = Mix(Tint(paint,.72f),0x5b543f,.54f*soil);
+            }
+            Panel(a-u+drip,a+u+drip,a+u+rise,a-u+rise,n,baseColor,Matte,paint);
+            Panel(b-u,b+u,b+u+rise,b-u+rise,-n,baseColor,Matte,Tint(paint,.84f));
+            foreach (int s in Sides)
+                Panel(a+u*s+drip,b+u*s,b+u*s+rise,a+u*s+rise,u*s,baseColor,Matte,paint);
+            Panel(a-u+drip,a+u+drip,b+u,b-u,-Y,baseColor);
+            Panel(a-u+rise,a+u+rise,b+u+rise,b-u+rise,Y,paint);
+        }
+
+        void Floorboards(V p, V u, V n, float width, float depth, ulong key)
+        {
+            // Keep the finished faces on the household's floor level. The
+            // joint backing sits just below, leaving a narrow dark reveal.
+            Slab(p-Y*.03f,u*(2*width),Y*.052f,n*(2*depth),Umber);
+            int count = (int)Rules.Clamp(Ceiling(depth*2/.265f),5,28);
+            for (int i = 0; i < count; ++i)
+            {
+                V start = p+n*((i*2f/count-1)*depth+.003f);
+                V span = n*(2*depth/count-.006f);
+                float seam = width*(.48f-.95f*Rules.Unit(key,(ulong)(389+i)));
+                foreach (int s in Sides)
+                {
+                    V a = start+u*(seam+.003f*s), b = start+u*(width*s);
+                    int c = Tint(Teak,.84f+.28f*Rules.Unit(key,(ulong)(527+i*3+s)));
+                    Panel(a,b,b+span,a+span,Y,c,Wood);
+                }
+            }
+        }
+
+        // Some old, unoccupied shells sit over an uncut bank. Retain
+        // the projecting ground under a course of stone, leaving the
+        // original floor, shuttered house contact and terrain in place.
+        void BankCourse(V floor, V u, V n, float w, float d, float wet)
+        {
+            const float step = .25f;
+            int cols = (int)Ceiling(2*w/step), rows = (int)Ceiling(2*d/step);
+            float left = w, right = -w, back = d, front = -d, rise = 0;
+            for (int i = 0; i <= rows; i++)
+            for (int j = 0; j <= cols; j++)
+            {
+                float x = w*(2f*j/cols-1), z = d*(2f*i/rows-1);
+                float height = HouseBed(floor+u*x+n*z)-floor.Y;
+                if (height < -.004f) continue;
+                rise = Max(rise,height);
+                left = Min(left,x-step);
+                right = Max(right,x+step);
+                back = Min(back,z-step);
+                front = Max(front,z+step);
+            }
+            if (right < left) return;
+            left = Max(-w,left); right = Min(w,right);
+            back = Max(-d,back); front = Min(d,front);
+            V mid = floor+u*((right+left)*.5f)+n*((front+back)*.5f);
+            float width = right-left, depth = front-back;
+            float baseHeight = Max(.045f,rise+.024f);
+            Slab(mid+Y*(baseHeight*.5f),u*width,Y*baseHeight,n*depth,0x594d40,Matte);
+            int count = (int)Ceiling(Max(width,depth)/.71f);
+            V run = width > depth ? u : n, across = width > depth ? n : u;
+            float length = Max(width,depth)/count;
+            int stone = Mix(0xac967b,0x706c54,.32f+.48f*wet);
+            for (int i = 0; i < count; i++)
+            {
+                V at = mid+run*((i+.5f-count*.5f)*length)+Y*(baseHeight+.027f);
+                Slab(at,run*(length-.008f),Y*.056f,across*(Min(width,depth)+.024f),stone,Matte);
+            }
+        }
+
         void Lining(V p, V n, float width, float eave)
         {
             V u = V.Cross(Y,n)*width;
             V top = p+Y*eave;
-            Panel(p-u,p+u,top+u,top-u,n,0x352923,Wood,0x594239);
+            Panel(p-u,p+u,top+u,top-u,n,0x584031,Wood,0xad8a60);
+            int bays = (int)Rules.Clamp(Ceiling(width*2/.34f),2,24);
+            for (int i = 0; i < bays; ++i)
+            {
+                V start = p+u*(i*2f/bays-1)+n*.011f;
+                V end = start+u*(2f/bays-.006f);
+                Panel(start,end,end+Y*.91f,start+Y*.91f,n,0x36261d,Wood,i%3 == 1 ? Teak : Umber);
+            }
             Slab(p+Y*.912f+n*.018f,u*2,Y*.091f,n*.067f,Umber);
             Slab(p+Y*1.434f+n*.018f,u*2,Y*.074f,n*.128f,Teak);
         }
 
-        void Entry(V door, V u, V n, V bed, float depth, int trim, ulong key)
+        // Trampling wears the tread and lower rail first. Older houses
+        // can still keep a sound coat of paint when there is money for it.
+        internal static float Traffic(Residence? home, Surface lane) =>
+            Rules.Ease(.74f*lane.Wear+Min(.68f,(home?.Trips ?? 0)*.047f));
+
+        internal static float Scouring(Residence? home, bool vacant)
+        {
+            if (vacant) return .74f;
+            if (!home.HasValue) return .27f;
+            var house = home.Value;
+            float exposure = .27f*Rules.Ease((8-house.Founded)/7f);
+            float upkeep = .27f*Rules.Ease(.176f*house.Income+.166f*house.Stores);
+            return .172f+exposure+.22f*house.Shortfall/house.Residents-upkeep;
+        }
+
+        void Step(V door, V u, V n, float traffic)
+        {
+            V toe = door+n*.288f;
+            float bottom = Min(HouseBed(toe),door.Y-.093f);
+            foreach (int s in Sides)
+                bottom = Min(bottom,HouseBed(toe+u*(s*.697f)));
+            float depth = door.Y-bottom+.122f;
+            Slab(door+n*.108f-Y*(depth*.5f+.014f),u*1.456f,Y*depth,n*.372f,0x806d53,Matte);
+            // Slightly polished lip with the centre hollowed by traffic.
+            float Start(float x) => -.012f*traffic*Max(0,1-x*x*2.1f);
+            V Nose(float x) => toe+u*(x*.723f)+Y*(.002f+Start(x));
+            for (int i = -2; i < 2; i++)
+            {
+                V a = Nose(i*.5f), b = Nose((i+1)*.5f);
+                int stone = i == -1 || i == 0 ? Mix(0xae9272,0xd1bd97,traffic) : 0xa18a6b;
+                Panel(a,b,b-n*.334f,a-n*.334f,Y,stone,Matte);
+                Panel(a,b,b+n*.021f-Y*.023f,a+n*.021f-Y*.023f,n,stone,Matte,0x887052);
+            }
+            V sill = door+n*.069f;
+            Slab(sill+Y*.009f,u*1.143f,Y*.025f,n*.104f,Teak);
+            Slab(sill+n*.053f+Y*.011f,u*1.139f,Y*.022f,n*.023f,Mix(Iron,Brass,traffic),Metal);
+        }
+
+        void Entry(V door, V u, V n, int trim, ulong key, float traffic)
         {
             V lintel = door+Y*2.263f;
-            Slab(lintel,u*1.546f,Y*.166f,n*.303f,Umber);
-            Slab(lintel+Y*.087f+n*.078f,u*1.617f,Y*.063f,n*.32f,Teak);
-            Slab(door+n*.117f-Y*.089f,u*1.414f,Y*.178f,n*.234f,0xb79c7e,Matte);
+            Slab(lintel,u*1.546f,Y*.166f,n*.349f,Umber);
+            Slab(lintel+Y*.087f+n*.078f,u*1.617f,Y*.063f,n*.326f-Y*.028f,Teak);
+            Slab(lintel+Y*.028f+n*.184f,u*1.504f,Y*.041f,n*.052f,0x85583a);
+            Step(door,u,n,traffic);
             foreach (int s in Sides)
             {
                 V post = door+u*(.641f*s);
-                Slab(post+Y*1.095f,u*.15f,Y*2.19f,n*.319f,Umber);
-                Slab(post+Y*2.052f,u*.15f,Y*.157f,n*.374f,Teak);
+                // The moulding finishes flush with the outer arris of
+                // the surveyed jamb. Rebate the upright to receive it.
+                Slab(post+Y*1.095f-n*.011f,u*.15f,Y*2.19f,n*.323f,Umber);
+                Slab(post+Y*2.052f,u*.15f,Y*.157f,n*.391f,Teak);
+                Slab(post+Y*.099f,u*.15f,Y*.183f,n*.374f,Tint(Umber,.71f));
+                V mould = post+u*(s*.036f)+n*(Interior.HalfJambDepth-.0135f);
+                Slab(mould+Y*1.076f,u*.035f,Y*1.826f,n*.027f,0x805536);
+                V tenon = mould+Y*2.057f-u*(s*.047f);
+                Spar(tenon,tenon+n*.032f,.026f,.022f,0x523321,Wood,6);
+                V shoulder = post+n*.16f+Y*1.912f;
+                Beam(shoulder,shoulder+u*(s*.121f)+Y*.293f,.059f,Teak);
             }
 
-            // Hung inward, laid back against the side of the entrance.
-            V hinge = door-u*.622f-n*.195f+Y*.053f;
+            // Inward-swinging leaf held at 106 degrees against its stop.
+            // Keep the inside face of the stops behind the clear jamb line.
+            V hinge = door-u*.626f-n*.204f+Y*.053f;
             V along = -n*.96f-u*.28f;
             V face = V.Cross(along,Y);
+            V leaf = hinge+along*.555f+Y*1.043f;
+            Slab(leaf,along*1.11f,Y*2.086f,face*.056f,0x40312a);
             for (int i = 0; i < 6; i++)
-                Slab(hinge+along*((i+.5f)*.185f)+Y*1.043f,along*.181f,Y*2.086f,face*.064f,
-                     Tint(trim,.86f+.173f*Rules.Unit(key,(ulong)i)));
+            {
+                int paint = Tint(trim,.86f+.173f*Rules.Unit(key,(ulong)i));
+                foreach (int s in Sides)
+                {
+                    V baseLine = hinge+along*(i*.185f+.002f)+face*(s*.032f);
+                    V edge = baseLine+along*.181f;
+                    V dark = Y*(.157f+.093f*Rules.Unit(key,(ulong)(i+23)));
+                    int foot = Mix(paint,0x56412b,.33f+.44f*traffic);
+                    Panel(baseLine,edge,edge+dark,baseLine+dark,face*s,foot,Wood,paint);
+                    Panel(baseLine+dark,edge+dark,edge+Y*2.084f,baseLine+Y*2.084f,face*s,paint,Wood);
+                }
+            }
+            V brace = hinge-face*.071f;
+            Beam(brace+along*.073f+Y*.31f,brace+along*1.04f+Y*1.759f,.084f,Umber);
             foreach (float h in new[] { .31f,1.759f })
             {
                 V strap = hinge+Y*h;
-                Slab(strap+along*.347f+face*.036f,along*.694f,Y*.063f,face*.029f,Iron,Metal);
-                Spar(strap-Y*.075f,strap+Y*.075f,.046f,.046f,Brass,Metal,6);
+                Slab(strap+along*.555f-face*.055f,along*1.101f,Y*.115f,face*.062f,Teak);
+                Slab(strap+along*.347f+face*.039f,along*.694f,Y*.063f,face*.023f,Iron,Metal);
+                Spar(strap-Y*.081f,strap+Y*.081f,.041f,.041f,0x60523c,Metal,6);
+                foreach (float off in new[] { .131f,.612f })
+                {
+                    V pin = strap+along*off+face*.047f;
+                    Spar(pin,pin+face*.012f,.021f,.015f,Brass,Metal,5);
+                }
             }
-            V latch = hinge+Y*1.038f+along*.906f;
-            Spar(latch,latch+face*.134f,.046f,.058f,Brass,Metal);
+            V latch = hinge+Y*1.038f+along*.931f+face*.046f;
+            Slab(latch,along*.091f,Y*.271f,face*.039f,Iron,Metal);
+            Slab(latch+along*.034f+face*.026f,along*.337f,Y*.036f,face*.026f,0x655344,Metal);
+            V knob = latch+Y*.071f;
+            Spar(knob,knob+face*.09f,.031f,.048f,Brass,Metal,6);
+            Hoop(knob+face*.087f-Y*.066f,along,Y,.066f,.012f,0x956332,Metal,8);
+            V keeper = door+u*.609f+Y*1.094f-n*.186f;
+            Slab(keeper,u*.078f,Y*.192f,n*.052f,Iron,Metal);
+            Slab(keeper-n*.056f-Y*.016f,u*.037f,Y*.049f,n*.096f,Brass,Metal);
+            Slab(keeper-n*.096f+Y*.013f,u*.042f,Y*.058f,n*.029f,Iron,Metal);
+        }
 
-            // A low woven sleeping mat at the household's bed position.
+        // Retain the shape of the short mat on issued central-bed charts.
+        void IssuedMat(V bed, V u, V n, float depth, int trim)
+        {
             float length = Min(1.9f,2*depth-.67f);
-            Slab(bed+Y*.014f,u*.84f,Y*.028f,n*length,0xab7957,Cloth);
-            Slab(bed+Y*.0435f+n*(length*.124f),u*.799f,Y*.031f,n*(length*.723f),trim,Cloth);
-            Slab(bed+Y*.084f-n*(length*.5f-.2f),u*.572f,Y*.112f,n*.32f,Linen,Cloth);
-        }
-
-        void Roof(V heel, float rise, V across, V run, float w, float d, Trade trade,
-                  int plaster, int trim, int roof, ulong key)
-        {
-            // Narrow lots shed rain down the sides. A wide fishing shed presents
-            // a long eave to its net rack. Grain stores leave the hoist end open.
-            bool crosswise = trade == Trade.Mill || trade == Trade.Fish && w > d*1.07f ||
-                             trade == Trade.Market && Rules.Unit(key,64) < .54f;
-            if (crosswise) { (across,run) = (-run,across); (w,d) = (d,w); }
-            bool hip = trade == Trade.Garden || trade == Trade.Fish && w < d && Rules.Unit(key,65) < .42f;
-            float shift = (Rules.Unit(key,8)-.5f)*(trade == Trade.Fish && !hip ? .71f : .197f);
-            V summit = heel+Y*rise+across*(w*shift);
-            float length = (d+.376f)*(hip ? .253f+.4f*Rules.Unit(key,62) : 1);
+            Slab(bed+Y*.009f,u*.836f,Y*.018f,n*length,0x6b4231,Cloth);
+            V pad = bed+Y*.018f;
+            V crown = pad+Y*.036f;
+            V half = n*(length*.5f);
+            Panel(crown-u*.368f-half,crown+u*.368f-half,crown+u*.368f+half,crown-u*.368f+half,Y,0xb28b63,Cloth);
             foreach (int s in Sides)
             {
-                if (hip)
-                    HipEnd(summit+run*(s*length),heel,summit,run*s,across*w,d,roof);
-                else
-                    Loft(heel+run*(s*d),summit+run*(s*d),run*s,w,plaster,trim,trade);
-                RoofSide(summit,heel+across*(s*w),run,d,length,roof,Rules.Stream(key,(ulong)(s+15)));
-                if (trade == Trade.Mill || trade == Trade.Grain)
-                {
-                    V peak = summit+run*(s*length);
-                    V tip = peak+run*(s*.616f)-Y*.124f;
-                    Beam(peak-Y*.19f-run*(s*.67f),tip,.137f,Teak);
-                    Beam(peak-run*(s*.376f)-Y*Min(.81f,rise),tip-run*(s*.202f),.096f,Umber);
-                    Spar(tip-across*.064f,tip+across*.064f,.128f,.128f,Iron,Metal);
-                    Hoop(tip-Y*.242f,across,Y,.14f,.021f,Hemp,Cloth,10);
-                }
+                V end = half*s;
+                Panel(pad+end-u*.42f,pad+end+u*.42f,crown+end+u*.368f,crown+end-u*.368f,n*s,Umber,Cloth,0xb28b63);
+                Panel(pad+u*(s*.42f)-half,pad+u*(s*.42f)+half,crown+u*(s*.368f)+half,
+                      crown+u*(s*.368f)-half,u*s,Umber,Cloth,0xd8a47b);
             }
-            Beam(summit-run*length,summit+run*length,.177f,Tint(roof,1.15f));
-            if (trade == Trade.Grain) return;
-            float side = Rules.Unit(key,24) > .5f ? 1 : -1;
-            V chimney = summit+across*(w*.398f*side)-run*(d*(Rules.Unit(key,29)-.5f));
-            chimney += Y*(Rules.Unit(key,31)*.43f-.157f);
-            Chimney(chimney,across,run,trade == Trade.Inn,heel.Y);
-        }
-
-        void Footing(V p, V n, float width, ulong key, float flood, bool corners = true)
-        {
-            V u = V.Cross(Y,n);
-            int blocks = (int)Rules.Clamp(Ceiling(width*2.18f),3,12);
-            int baseColor = Mix(0xb49474,0x73816d,flood);
-            for (int row = 0; row < 2; row++)
+            V Edge(int i, float z)
             {
-                for (int j = 0; j < blocks; j++)
-                {
-                    float left = (j*2f/blocks-1)*width, right = ((j+1f)*2/blocks-1)*width;
-                    int color = Tint(baseColor,.77f+.28f*Rules.Unit(key,(ulong)(row*16+j)));
-                    V a = p+Y*(.311f*row-.411f)+n*.009f;
-                    Panel(a+u*(left+.012f),a+u*(right-.012f),a+u*(right-.014f)+Y*.297f,
-                          a+u*(left+.014f)+Y*.297f,n,Tint(color,.712f),Matte,color);
-                }
-                blocks++;
+                bool side = i == 0 || i == 6;
+                float x = side ? (i-3)*.141f : (i-3)*.187f;
+                float loft = side ? -.021f : .016f+.011f*Cos(1.86f*i)*Sin(4*PI*z);
+                return crown+n*(z*length)+u*x+Y*loft;
             }
-            if (!corners) return;
-            foreach (int s in Sides)
+            void Band(float a, float b, int color)
             {
-                V foot = p+u*(s*width);
-                Slab(foot+Y*.183f,u*.237f,Y*.301f,n*.233f,0x706457,Matte);
-                Slab(foot+Y*.337f,u*.271f,Y*.078f,n*.249f,0xb19b7d,Matte);
+                for (int i = 0; i < 6; i++)
+                    Panel(Edge(i,a),Edge(i+1,a),Edge(i+1,b),Edge(i,b),Y,color,Cloth,Tint(color,.92f));
             }
-        }
-
-        void Loft(V foot, V ridge, V n, float w, int plaster, int trim, Trade trade)
-        {
-            V x = V.Cross(Y,n);
-            V a = foot-x*w, b = foot+x*w;
-            float h = ridge.Y-foot.Y;
-            bool boarded = trade == Trade.Grain || trade == Trade.Mill || trade == Trade.Fish;
-            int c = boarded ? Tint(trim,.72f) : plaster;
-            Tri(a,b,ridge,n,c,Matte,Tint(c,.69f));
-            if (boarded)
+            Band(-.234f,-.193f,Linen);
+            Band(-.193f,-.063f,trim);
+            Band(-.063f,.137f,trim);
+            Band(.137f,.321f,trim);
+            Band(.321f,.341f,0xe7b465);
+            Band(.341f,.389f,trim);
+            Band(.389f,.41f,Linen);
+            Band(.41f,.491f,trim);
+            V head = crown-n*(length*.5f-.212f);
+            V Pillow(float x, float z) => head+u*(x*.312f)+n*(z*.173f)+
+                Y*(.008f+.091f*(1-x*x)*(1-z*z));
+            for (int i = -2; i < 2; ++i)
+            for (int j = -2; j < 2; ++j)
             {
-                // Taper the net loft's laps back to both roof pitches.
-                int count = (int)Rules.Clamp(Ceiling(h/.184f),3,16);
-                for (int i = 1; i < count; i++)
-                {
-                    float t = i/(float)count;
-                    V l = V.Lerp(a,ridge,t)+n*.021f, r = V.Lerp(b,ridge,t)+n*.021f;
-                    Panel(l,r,r+Y*.036f,l+Y*.036f,n,Tint(c,.67f),Wood,Tint(c,1.24f));
-                }
-            }
-            foreach (int s in Sides)
-            {
-                V joint = foot+x*(s*w*.47f);
-                V strut = V.Lerp(foot+x*(s*w),ridge,.484f);
-                Beam(joint,strut,.086f,Teak);
-                Beam(joint,foot+Y*(h*.31f),.071f,Umber);
-            }
-            if (h < .832f)
-            {
-                Beam(foot,ridge,.104f,Teak);
-                return;
-            }
-            V light = foot+Y*(h*.369f)+n*.088f;
-            float r0 = Min(.366f,h*.204f);
-            if (trade == Trade.Inn || trade == Trade.Market)
-            {
-                Spar(light-n*.065f,light,r0,r0,Iron,Matte,12);
-                Hoop(light,x,Y,r0,.037f,Oak,Wood,12);
-                foreach (int s in Sides)
-                {
-                    V d = (Y+x*s)*(.671f*r0);
-                    Beam(light+n*.014f-d,light+n*.014f+d,.044f,Brass,Metal);
-                }
-            }
-            else
-            {
-                Slab(light,x*(r0*2.18f),Y*(r0*2.03f),n*.087f,Umber);
-                Slab(light+n*.056f,x*(r0*1.85f),Y*(r0*1.77f),n*.047f,Tar);
-                for (int i = -1; i < 2; i++)
-                    Slab(light+n*.086f+Y*(i*r0*.476f),x*(r0*1.933f),Y*.054f,n*.105f,Oak);
-            }
-        }
-
-        void HipEnd(V ridge, V heel, V summit, V n, V half, float depth, int tile)
-        {
-            V shift = n*(depth+.376f)+Y*.066f;
-            V a = RoofEdge(summit,heel-half)+shift, b = RoofEdge(summit,heel+half)+shift;
-            Tri(a-Y*.07f,b-Y*.07f,ridge-Y*.07f,-n,Umber,Wood);
-            for (int i = 0; i < 7; i++)
-            {
-                float t = i/7f, w = (i+1f)/7;
-                V lo = V.Lerp(ridge,a,t), hi = V.Lerp(ridge,b,t);
-                V l = V.Lerp(ridge,a,w), r = V.Lerp(ridge,b,w);
-                V lip = Y*.045f;
-                int c = Tint(tile,i%2 == 0 ? .92f : 1.06f);
-                if (i == 0) Tri(l+lip,r+lip,ridge,Y,c);
-                else Panel(lo,hi,r+lip,l+lip,Y,Tint(c,.782f),Matte,c);
-                Panel(l,r,r+lip,l+lip,n,Tint(c,.68f));
-            }
-            Beam(a,b,.153f,Umber);
-        }
-
-        void Chimney(V cap, V u, V n, bool kitchen, float ceiling)
-        {
-            float chimneyHeight = cap.Y+.688f-ceiling;
-            Slab(cap+Y*(.688f-.5f*chimneyHeight),u*.61f,Y*chimneyHeight,n*.538f,0x916853,Matte);
-            for (int i = 0; i < 5; i++)
-                Slab(cap+Y*(i*.216f-.396f),u*.63f,Y*.19f,n*.559f,
-                     i%2 == 0 ? 0xb27b58 : 0xbf906d,Matte);
-            Slab(cap+Y*.664f,u*.746f,Y*.143f,n*.663f,0xd4ac82,Matte);
-            if (!kitchen)
-            {
-                Slab(cap+Y*.741f,u*.47f,Y*.02f,n*.412f,Pitch,Matte);
-                return;
-            }
-            foreach (int s in Sides)
-            {
-                V pot = cap+u*(s*.172f)+Y*.721f;
-                Turn(pot,Matte,7,(0,.17f,Pitch),(.27f,.121f,Copper),(.31f,.155f,Teak),
-                     (.355f,.15f,0xb8724d),(.359f,.121f,Pitch));
+                float x = i*.5f, z = j*.5f;
+                Panel(Pillow(x,z),Pillow(x+.5f,z),Pillow(x+.5f,z+.5f),Pillow(x,z+.5f),Y,
+                      j == -2 ? 0xccb284 : Linen,Cloth,j == 1 ? 0xccb284 : Linen);
             }
         }
 
         void WindowBox(V pane, V n, ulong key)
         {
             V u = V.Cross(Y,n);
-            V box = pane-Y*.653f+n*.228f;
-            Slab(box,u*1.119f,Y*.221f,n*.319f,Teak);
-            Slab(box+Y*.106f,u*1.161f,Y*.061f,n*.357f,Oak);
-            Slab(box+Y*.141f,u*1.052f,Y*.012f,n*.276f,Pitch,Matte);
+            // Seat a narrow trough against the sill. Keep the iron
+            // straps and rim inside the projection of the door trim.
+            V box = pane-Y*.701f+n*.071f;
+            // Batter the ends below the rim. A turning hand passes
+            // the bottom corner before the shoulder reaches the sill.
+            // Each strap still has 15 mm of timber outside its edge.
+            V foot = box-Y*.1105f, rim = box+Y*.1105f;
+            V lower = u*.436f, upper = u*.55f, edge = n*.0965f;
+            int damp = Tint(Teak,.84f);
+            Panel(foot-lower-edge,foot+lower-edge,foot+lower+edge,foot-lower+edge,-Y,damp,Wood);
+            foreach (int s in Sides)
+            {
+                V end = foot+lower*s, head = rim+upper*s;
+                Panel(end-edge,end+edge,head+edge,head-edge,u*s,damp,Wood,Teak);
+                Panel(foot-lower+edge*s,foot+lower+edge*s,rim+upper+edge*s,rim-upper+edge*s,n*s,damp,Wood,Teak);
+            }
+            Slab(box+Y*.106f,u*1.161f,Y*.061f,n*.209f,Oak);
+            Slab(box+Y*.141f,u*1.052f,Y*.012f,n*.17f,Pitch,Matte);
             foreach (int s in Sides)
             {
                 V heel = box+u*(s*.387f);
-                Slab(heel,u*.068f,Y*.23f,n*.347f,Iron,Metal);
-                Beam(heel-Y*.297f-n*.218f,heel-Y*.117f+n*.081f,.073f,Umber);
+                Slab(heel,u*.068f,Y*.23f,n*.207f,Iron,Metal);
+                Beam(heel-Y*.297f-n*.093f,heel-Y*.117f+n*.057f,.073f,Umber);
             }
-            int first = vertices.Count;
-            for (int i = 0; i < 13; i++)
-            {
-                V root = box+u*((i-6)*.078f)+Y*.14f;
-                float h = .108f+.214f*Rules.Unit(key,(ulong)(i+67));
-                for (int j = -1; j <= 1; j++)
-                {
-                    V tip = root+u*(j*.148f)+n*((i%2 == 1 ? .06f : .18f))+Y*(h-.091f*Abs(j));
-                    Tri(root-u*.075f,root+u*.084f,tip,n,0x315d45,Leaf,0x92ae52);
-                }
-                if (i%2 != 0) continue;
-                V bloom = root+n*.154f+Y*h;
-                int petal = i%3 == 0 ? 0xffdb81 : 0xf66b46;
-                for (int j = 0; j < 5; j++)
-                {
-                    float a = j*Tau/5;
-                    V d = (u*Cos(a)+Y*Sin(a))*.081f, v = V.Cross(n,d)*.55f;
-                    Tri(bloom-v,bloom+v,bloom+d,n,Gold,Leaf,petal);
-                }
-            }
-            Bend(first,box+Y*.14f,Y,.322f,.25f);
-        }
-
-        void Shopfront(V front, V u, V n, float half, float shift, float eave, int trim, Trade trade)
-        {
-            // Hang the trade board on the wider jamb. Shorten the adjoining
-            // shade by its bracket width so the cloth cannot cut the board.
-            var sign = trade == Trade.Inn ? parts.Inn : parts.Fishmonger;
-            float side = shift > 0 ? -1 : 1;
-            V pin = front + u*(side*(half-.22f)) + Y*Min(2.98f,eave);
-            float floor = front.Y;
-            for (int i = 0; i <= 3; i++)
-            {
-                V point = pin+n*(i*sign.Max.Z/3);
-                floor = Max(floor,island.Sample(new Point(point.X,point.Z)).Y);
-            }
-            float scale = Min(1,(pin.Y-floor-2.18f)/-sign.Min.Y);
-            float reserved = 0;
-            if (scale >= .33f && half+Abs(shift) > 1.12f)
-            {
-                Place(sign,pin,u*scale,Y*scale,n*scale,paint:trim);
-                reserved = .22f+sign.Max.X*scale+.07f;
-            }
-            V root = front+Y*Min(2.659f,eave)-u*(side*reserved*.5f);
-            Awning(root,n,half*1.892f-reserved,.984f,trim,front.Y);
+            WindowGarden(box+Y*.147f,u,n,key);
         }
 
         void Sign(V foot, V n, bool inn)
@@ -283,13 +307,17 @@ namespace Labyrinth.Art
             {
                 V face = disc+u*(s*.058f);
                 Hoop(face,n,Y,.312f,.019f,Gold,Metal,12);
+                // Fold the gilded relief out of the painted timber.
+                // The tips sit in the board. The ridges catch the light.
+                V fold = face+u*(s*.013f);
+                V seat = disc+u*(s*.057f);
                 if (inn)
                 {
                     foreach (int j in Sides)
                     {
-                        V wing = face+n*(j*.253f)+Y*.092f;
-                        Tri(wing,face-Y*.138f,face+Y*.024f,u*s,Linen,Wood);
-                        Tri(wing,face+Y*.024f,face+Y*.109f-n*(j*.032f),u*s,Gold,Wood);
+                        V wing = seat+n*(j*.253f)+Y*.092f;
+                        Tri(wing,fold-Y*.138f,fold+Y*.024f,u*s,Linen,Wood);
+                        Tri(wing,fold+Y*.024f,fold+Y*.109f-n*(j*.032f),u*s,Gold,Wood);
                     }
                 }
                 else
@@ -298,10 +326,297 @@ namespace Labyrinth.Art
                     {
                         V ray = n*Cos(j*Tau/6)+Y*Sin(j*Tau/6);
                         V across = V.Cross(u,ray);
-                        Panel(face+ray*.043f,face+ray*.152f-across*.046f,face+ray*.271f,
-                              face+ray*.152f+across*.046f,u*s,Gold,Wood,Linen);
+                        V heel = fold+ray*.152f-across*.046f, crown = fold+ray*.152f+across*.046f;
+                        Tri(heel,crown,seat+ray*.043f,u*s,Gold,Wood,Linen);
+                        Tri(heel,crown,seat+ray*.271f,u*s,Linen,Wood,Gold);
                     }
                 }
+            }
+        }
+
+        // Use the gap between the narrow light and corner post. Keep
+        // the pegs and the loads shallower than the fixed window sill.
+        internal void PegRail(V bay, V n, float width, int side, Frontage face)
+        {
+            V u = V.Cross(Y,n);
+            // Stay inside the downpipe and its straps, 30 cm in all
+            // from the corner. Keep the other end off the window head.
+            V root = bay+u*(side*(width*.25f+.061f-Inset(width)*.5f))+Y*1.994f;
+            V peg = root+n*.129f;
+            Batten(root+n*.024f,u*.461f,Y*.129f,n*.104f,face.Frame);
+            if (face.Job == MarketRole.Sailor || face.Job == MarketRole.Farmer && face.Stores)
+            {
+                Spar(peg-n*.136f,peg+n*.074f+Y*.017f,.031f,.039f,Oak,Wood,6);
+                if (face.Job == MarketRole.Sailor) Hank(peg,u,n,.167f,.422f,Hemp,face.Paint);
+                else GrainSieve(peg,u,n);
+                return;
+            }
+            foreach (int s in Sides)
+            {
+                V hook = peg+u*(s*.106f);
+                Spar(hook-n*.114f,hook+n*.061f+Y*.017f,.022f,.026f,Teak,Wood,5);
+                if (face.Job != MarketRole.Fisher) continue;
+                float length = .537f+.057f*s;
+                V tail = hook-Y*(.18f+s*.045f)+n*.016f;
+                Cord(hook+Y*.015f,tail-Y*(length*.212f),0,.012f,Hemp,1);
+                Fish(tail,-Y,n,length,true);
+            }
+            switch (face.Job)
+            {
+                case MarketRole.Hunter: BowRack(peg,u,n,face); break;
+                case MarketRole.Forester: Axe(peg,u,n); break;
+                case MarketRole.Merchant: Samples(peg,u,n,face.Paint); break;
+                case MarketRole.Farmer: Rake(peg,u,n); break;
+            }
+        }
+
+        // The bow and the fletching come from the same bench inside.
+        // Suspend the nock and the quiver from separate pegs.
+        void BowRack(V peg, V u, V n, Frontage face)
+        {
+            V grip = peg-u*.027f-Y*.648f;
+            V stringAt = grip-u*.168f;
+            V Tip(int s) => stringAt+Y*(s*.681f);
+            Strand(Tip(-1),Tip(1),.006f,Linen);
+            Strand(Tip(1),peg-u*.106f,.014f,Hemp);
+            foreach (int s in Sides)
+            {
+                V arm = grip+Y*(s*.29f);
+                V bend = arm+Y*(s*.238f)-u*.065f;
+                Spar(grip,arm,.024f,.019f,Oak,Wood,5,false);
+                Spar(arm,bend,.019f,.016f,Oak,Wood,5,false);
+                Spar(bend,Tip(s),.016f,.011f,Teak,Wood,5);
+            }
+            Spar(grip-Y*.112f,grip+Y*.112f,.029f,.029f,face.Paint,Cloth,6,false);
+            V pin = peg+u*.106f;
+            V lip = pin-Y*.336f+u*.018f;
+            V foot = lip-Y*.452f-u*.024f;
+            Strand(pin,lip-u*.064f,.009f,Hemp);
+            Strand(pin,lip+u*.064f,.009f,Hemp);
+            Spar(foot,lip,.064f,.076f,face.Hides ? 0x834630 : Linen,Cloth,7);
+            Spar(lip,lip-Y*.061f,.081f,.08f,face.Paint,Cloth,7,false);
+            for (int j = -1; j <= 1; ++j)
+            {
+                V feather = lip+u*(j*.059f)+Y*(.21f+.035f*j);
+                Strand(lip+u*(j*.032f),feather,.008f,Oak);
+                foreach (int s in Sides)
+                    Tri(feather,feather-Y*.112f,feather+u*(s*.022f)-Y*.024f,n,j == 0 ? Red : Linen,Cloth);
+            }
+        }
+
+        void Axe(V peg, V u, V n)
+        {
+            // Hang a felling axe by its head. Widen the blade down
+            // to the bright cutting edge and fit the helve through it.
+            V eye = peg+Y*.082f;
+            V heel = eye-u*.09f-Y*.397f;
+            Spar(eye+Y*.112f,heel,.041f,.031f,Oak,Wood,6);
+            Spar(heel,heel-Y*.482f+u*.051f,.03f,.038f,Oak,Wood,6);
+            Slab(eye+u*.035f,u*.213f,Y*.103f,n*.099f,Iron,Metal);
+            // A short square poll and a long, flared cheek. Both
+            // edges of the bevel meet on the same curved cutting line.
+            V Edge(int i) => eye-u*(.224f-.012f*i*i)+Y*(.103f*i-.031f);
+            V Root(int i, int s) => eye-u*.068f+Y*(.052f*i)+n*(s*.048f);
+            V Bevel(int i, int s) => Edge(i)+u*.026f+n*(s*.009f);
+            foreach (int s in Sides)
+            {
+                for (int i = -1; i < 1; ++i)
+                {
+                    V a = Bevel(i,s), b = Bevel(i+1,s);
+                    Panel(Root(i,s),a,b,Root(i+1,s),n*s,Tar,Metal,Iron);
+                    Panel(a,Edge(i),Edge(i+1),b,n*s,0xd1d2bf,Metal,0xb8bcb3);
+                }
+                Panel(Root(s,1),Root(s,-1),Bevel(s,-1),Bevel(s,1),Y*s,Tar,Metal,Iron);
+                Tri(Bevel(s,1),Bevel(s,-1),Edge(s),Y*s,Iron,Metal,0xb8bcb3);
+            }
+        }
+
+        void Samples(V peg, V u, V n, int paint)
+        {
+            // Show the dye of the stock in the light. Loop short
+            // lengths over a rod on the two pegs.
+            V top = peg+Y*.052f;
+            Spar(top-u*.218f,top+u*.218f,.027f,.027f,Oak,Wood,6);
+            for (int i = -1; i <= 1; ++i)
+            {
+                V hook = top+u*(i*.124f);
+                int dye = i == 0 ? paint : i < 0 ? 0xb45027 : 0xe5ba72;
+                V toe = hook-Y*(.765f+.126f*i)-n*.061f;
+                for (int j = -2; j <= 1; ++j)
+                {
+                    V Crease(int k) => u*(k*.03f)+n*(.012f*Sin(2*k+1));
+                    V Fold(int k) => hook+n*.037f+u*(k*.03f);
+                    V Hem(int k) => toe+Crease(k)+Y*(.015f*Cos(k*2+i));
+                    V a = Fold(j), b = Fold(j+1);
+                    V l = Hem(j), r = Hem(j+1);
+                    V selvedge = -n*.041f+Y*.028f;
+                    Panel(a,b,b+selvedge,a+selvedge,Y+n,dye,Cloth);
+                    Panel(l,r,b,a,n,dye,Cloth,Tint(dye,.8f));
+                    V stripe = Y*.035f+n*.009f;
+                    Panel(l+stripe,r+stripe,r+stripe+Y*.012f,l+stripe+Y*.012f,n,Linen,Cloth);
+                }
+            }
+        }
+
+        void Rake(V peg, V u, V n)
+        {
+            // The crosspiece of the hay rake rests across the two pins.
+            V head = peg+Y*.055f;
+            Beam(head-u*.202f,head+u*.202f,.066f,Oak);
+            for (int i = -3; i <= 3; ++i)
+            {
+                V tine = head+u*(i*.058f);
+                Spar(tine,tine+Y*.088f+n*.047f,.014f,.008f,Teak,Wood,4);
+            }
+            Spar(head,head-Y*1.42f-u*.112f,.026f,.019f,Oak,Wood,7);
+            foreach (int s in Sides)
+                Beam(head-Y*.264f-u*.02f,head+u*(s*.159f),.021f,Teak);
+        }
+
+        // On a broad grain store the loading hatch is round the corner.
+        // Leave the hand sieve at the entrance by its loop. The wooden
+        // rim protects the woven bottom from the stone of the wall.
+        void GrainSieve(V peg, V u, V n)
+        {
+            V p = peg-Y*.424f;
+            const int count = 16;
+            V Radial(int j) => u*Cos(Tau*j/count)+Y*Sin(Tau*j/count);
+            foreach (int s in Sides)
+                Cord(peg+Y*.031f,p+u*(s*.142f)+Y*.137f,0,.012f,Hemp,1);
+            V foot = p-n*.046f, mouth = p+n*.065f;
+            for (int j = 0; j < count; ++j)
+            {
+                V a = Radial(j), b = Radial(j+1);
+                V l = foot+a*.191f, r = foot+b*.191f;
+                V x = mouth+a*.208f, y = mouth+b*.208f;
+                Panel(l,r,y,x,a+b,Teak,Wood,Oak);
+                Panel(l,r,mouth+b*.187f,mouth+a*.187f,-a-b,Umber,Wood,Teak);
+                Panel(x,y,mouth+b*.187f,mouth+a*.187f,n,Oak,Wood,Hemp);
+                Tri(l,r,foot,n,0x8d663c,Cloth,Hemp);
+            }
+            for (int i = -4; i <= 4; i++)
+            {
+                float d = i*.038f;
+                V across = u*Sqrt(.191f*.191f-d*d);
+                V a = foot+Y*d+n*.008f;
+                Panel(a-across,a+across,a+across+Y*.009f,a-across+Y*.009f,n,Hemp,Cloth);
+            }
+        }
+
+        // A heavy line falls into a long bight. Each turn goes over the
+        // pin. Share the tube at the bends so cut ends never show there.
+        void Hank(V peg, V u, V n, float radius, float drop, int fibre, int tie)
+        {
+            const int count = 16, sides = 4;
+            for (int s = -1; s <= 1; s++)
+            {
+                float r = radius+s*.037f, h = drop+s*.021f;
+                int start = vertices.Count;
+                for (int i = 0; i < count; i++)
+                {
+                    // Bend round the pin above, and round a much larger
+                    // arc below. Never bend tighter than the line itself.
+                    bool pin = i <= 5;
+                    float angle = pin ? i*PI/5 : PI+(i-6)*PI/9;
+                    V normal = u*Cos(angle)+Y*Sin(angle);
+                    V centre = peg+n*(.034f*s);
+                    if (!pin) centre -= Y*(2*h-r-.053f);
+                    V at = centre+normal*(pin ? .053f : r);
+                    int dye = Tint(fibre,.96f+.073f*s);
+                    for (int j = 0; j < sides; j++)
+                    {
+                        V face = normal*Cos(j*Tau/sides)+n*Sin(j*Tau/sides);
+                        Add(at+face*.021f,face,dye,Cloth);
+                        int a = start+i*sides+j, b = start+i*sides+(j+1)%sides;
+                        int step = i+1 == count ? sides*(1-count) : sides;
+                        Face(a,a+step,b+step);
+                        Face(a,b+step,b);
+                    }
+                }
+            }
+            V throat = peg-Y*(drop*.202f);
+            Spar(throat-u*(.61f*radius),throat+u*(.61f*radius),.061f,.057f,tie,Cloth,6);
+            V loose = throat+n*.04f;
+            Cord(loose,loose+u*.043f-Y*(drop*.81f),.054f,.015f,fibre,2);
+            Cord(loose,loose-u*.014f-Y*(drop*1.03f),.044f,.015f,fibre,2);
+        }
+
+        bool CuringBay(V foot, V n, float width, float top, Frontage face)
+        {
+            V u = V.Cross(Y,n);
+            V rail = foot+Y*top+n*.14f;
+            float half = Min(.91f,width*.471f);
+            switch (face.Job)
+            {
+                case MarketRole.Fisher:
+                    DryingRack(rail,u,half,n,face.Open);
+                    break;
+                case MarketRole.Sailor:
+                    Batten(rail-n*.105f,u*(half*2),Y*.194f,n*.134f,face.Frame);
+                    for (int j = -1; j <= 1; j++)
+                    {
+                        V peg = rail+u*(j*half*.74f);
+                        Spar(peg-n*.106f,peg+n*.093f+Y*.016f,.029f,.038f,Oak,Wood,6);
+                        if (!face.Open) continue;
+                        Hank(peg,u,n,.126f,.302f-.058f*j,j == 0 ? Hemp : 0x93623e,face.Paint);
+                    }
+                    break;
+                case MarketRole.Hunter:
+                    if (!face.Open || !face.Hides) return false;
+                    HideFrame(foot+Y*1.446f,n,half*2,1.297f,face.Frame);
+                    break;
+                default: return false;
+            }
+            return true;
+        }
+
+        // Tension the hide to a frame. High points take the load through
+        // short ties. The softer parts draw back from the uprights.
+        void HideFrame(V centre, V n, float width, float height, int wood)
+        {
+            V u = V.Cross(Y,n);
+            V p = centre+n*.114f, half = u*(width*.5f), up = Y*(height*.5f);
+            foreach (int s in Sides)
+            {
+                V heel = p+half*s;
+                Beam(heel-up,heel+up,.071f,wood);
+                Beam(p-half+up*s,p+half+up*s,.063f,Teak);
+                Beam(heel+up*s,heel+up*s-n*.183f,.073f,wood);
+            }
+            const int count = 16;
+            V Peg(int i)
+            {
+                float t = (i%4)*.5f-1;
+                switch (i/4)
+                {
+                    case 0: return p-up+half*t;
+                    case 1: return p+half+up*t;
+                    case 2: return p+up-half*t;
+                    default: return p-half-up*t;
+                }
+            }
+            V Edge(int i)
+            {
+                bool flank = i/4%2 == 1;
+                float pull = i%4 == 0 ? .824f : i%4 == 2 ? (flank ? .587f : .841f) : flank ? .736f : .646f;
+                V edge = V.Lerp(p,Peg(i),pull+.054f*Sin(i*7));
+                if (i%4 == 0) edge += (half-up)*.072f;
+                return edge+n*(.016f*Sin(3*i));
+            }
+            // Keep the belly soft between the stretched points. Mark
+            // the fold along the spine and the pale dressed edges.
+            V Fold(int i)
+            {
+                float t = i*Tau/count;
+                return p-half*(.47f*Cos(t+PI*.25f))-up*(.557f*Sin(t+PI*.25f))+n*(.033f+.008f*Cos(4*t));
+            }
+            for (int i = 0; i < count; ++i)
+            {
+                int j = (i+1)%count;
+                V a = Edge(i);
+                Panel(a,Edge(j),Fold(j),Fold(i),n,0xd79c65,Cloth,0xab683c);
+                Tri(Fold(i),Fold(j),p+n*.057f,n,0xab683c,Cloth,0x864422);
+                Spar(Peg(i),a,.009f,.008f,Hemp,Cloth,3,false);
             }
         }
 
@@ -310,53 +625,133 @@ namespace Labyrinth.Art
             foreach (int s in Sides)
             {
                 V pin = rack+u*(s*halfSpan);
-                Beam(pin-n*.254f,pin+n*.064f,.072f,Teak);
-                Beam(pin-n*.22f-Y*.31f,pin,.052f,Oak);
+                Beam(pin-n*.176f,pin+n*.048f,.072f,Teak);
+                Beam(pin-n*.159f-Y*.276f,pin,.052f,Oak);
             }
-            Beam(rack-u*halfSpan,rack+u*halfSpan,.056f,Hemp,Wood);
-            Net(rack-u*halfSpan,rack+u*halfSpan,.923f);
+            Beam(rack-u*halfSpan,rack+u*halfSpan,.061f,Teak);
             if (!stocked) return;
-            for (int i = 0; i < 6; i++)
+            // A headrope stretched between the two ends carries a short
+            // net. Subdivide at the knots so both diagonals share the sag.
+            int count = (int)Ceiling(halfSpan/.113f);
+            V Knot(float t, float v) =>
+                rack+u*((2*t-1)*halfSpan)-Y*(v*.875f+t*(1-t)*(.617f+.284f*v));
+            for (int i = 0; i < count; ++i)
             {
-                V hanger = rack+u*((i-2.5f)*halfSpan*.287f)+n*.078f;
-                V tail = hanger-Y*(.279f+.106f*Sin(1.2f*i));
-                Cord(hanger-n*.08f,tail,0,.012f,Hemp,1);
-                Fish(tail,-Y,n,.41f+.048f*Sin(1.75f*i));
+                float a = (float)i/count, b = (i+1f)/count;
+                V left = Knot(a,0), right = Knot(b,0);
+                Spar(left,right,.016f,.016f,Hemp,Cloth,5,false);
+                if (i%2 == 0)
+                    Spar(V.Lerp(left,right,.28f),V.Lerp(left,right,.72f),.043f,.052f,
+                         i%4 == 0 ? 0xbd6744 : 0xdbaf79,Wood,5);
+                for (int j = 0; j < 4; j++)
+                {
+                    float lo = j*.25f, hi = (j+1)*.25f;
+                    Spar(Knot(a,lo),Knot(b,hi),.006f,.006f,Hemp,Cloth,3,false);
+                    Spar(Knot(b,lo),Knot(a,hi),.006f,.006f,Hemp,Cloth,3,false);
+                }
+            }
+            for (int i = -1; i <= 1; i++)
+            {
+                V hanger = rack+u*(i*halfSpan*.643f);
+                V tail = hanger+n*.078f-Y*(.364f+.104f*Sin(1.2f*i));
+                float length = .46f+.048f*Sin(1.75f*i);
+                Cord(hanger,tail-Y*(length*.212f),0,.012f,Hemp,1);
+                Fish(tail,-Y,n,length,true);
             }
         }
 
-        void Fish(V tail, V along, V n, float length)
+        // The drying line and display ledge share a forked tail, dark back
+        // and pale belly. Drying draws in the flanks and warms the skin.
+        void Fish(V tail, V along, V n, float length, bool dried = false)
         {
-            V u = along*length, v = V.Cross(n,u);
-            V neck = tail+u*.212f;
-            Tri(tail-v*.119f,tail+v*.119f,neck,n,0xbd7654,Matte,0x647577);
-            V dorsal = neck+u*.388f+v*.154f, belly = dorsal-v*.316f;
-            V nose = tail+u;
-            V high = neck+u*.442f+n*(length*.091f);
-            Tri(neck,dorsal,high,n,0x2e575e,Matte,0xa9c5bb);
-            Tri(dorsal,nose,high,n,0x557f7c,Matte,0xc4dcc8);
-            Tri(nose,belly,high,n,0xefceb1,Matte,0xced8c5);
-            Tri(belly,neck,high,n,0xc7af86,Matte,0xdae1ce);
-            Tri(neck,dorsal,nose,-n,0x536d69);
-            Tri(neck,belly,nose,-n,0xd1a986);
-            V eye = nose-u*.147f+v*.013f+n*(length*.046f);
-            Panel(eye-u*.029f,eye+v*.028f,eye+u*.029f,eye-v*.028f,n,Tar);
+            V u = along*length, v = V.Cross(n,u), w = n*(length*(dried ? .71f : 1));
+            const int back = 0x103842, belly = 0xf1e2bb, silver = 0xa3c5c6, fin = 0x995439;
+            int ring = vertices.Count;
+            void Band(float t, float height, float width, float rake, float light)
+            {
+                for (int i = 0; i < 8; ++i)
+                {
+                    float a = Cos(i*Tau/8), b = Sin(i*Tau/8);
+                    int c = i == 0 ? back : i == 1 || i == 7 ? 0x316f6f :
+                        i == 2 || i == 6 ? silver : i == 4 ? belly : 0xd8e7db;
+                    V normal = V.Normalize(v*(a*width/height)+w*b+u*rake);
+                    if (dried) c = Mix(c,0xba734c,.32f);
+                    int k = Add(tail+u*t+v*(a*height)+w*(b*width),normal,Tint(c,light),Leaf);
+                    if (k < ring+8) continue;
+                    int j = i == 7 ? k-7 : k+1;
+                    Face(k-8,j-8,k);
+                    Face(k,j-8,j);
+                }
+            }
+            Band(.21f,.022f,.018f,-.19f,.83f);
+            Band(.42f,.076f,.052f,-.14f,.99f);
+            Band(.65f,.113f,.073f,.011f,1.03f);
+            Band(.797f,.091f,.063f,.129f,.94f);
+            Band(.926f,.054f,.036f,.313f,.89f);
+            int nose = Add(tail+u-v*.011f,along,0x975f47,Leaf);
+            int root = Add(tail+u*.167f,-along,fin,Leaf);
+            for (int i = 0; i < 8; ++i)
+            {
+                int a = ring+i, b = ring+(i+1)%8;
+                Face(a+32,b+32,nose);
+                Face(b,a,root);
+            }
+            foreach (int side in Sides)
+            {
+                V face = n*side;
+                V fork = tail+u*.103f;
+                foreach (int s in Sides)
+                    Panel(tail+u*.219f,tail+u*.144f+v*(s*.057f),tail+v*(s*.118f),fork,face,back,Leaf,fin);
+                Tri(tail+u*.463f+v*.079f,tail+u*.66f+v*.108f,tail+u*.382f+v*.171f,face,back,Leaf,fin);
+                Tri(tail+u*.719f+w*(.064f*side)+v*.029f,tail+u*.741f+w*(.071f*side)-v*.009f,
+                    tail+u*.508f+w*(.093f*side)-v*.064f,face,back,Leaf,0x939574);
+                V flap = tail+u*.764f+w*(.071f*side);
+                Tri(flap+v*.029f,flap+u*.013f+v*.018f,tail+u*.814f-v*.085f+w*(.037f*side),
+                    face,back,Leaf,fin);
+                // Short barred markings follow the change in section from
+                // the slim tail to the shoulder.
+                for (int i = 0; i < 8; ++i)
+                {
+                    float t = i/7f;
+                    V spot = tail+u*(.372f+.295f*t);
+                    float high = .07f+.043f*t, wide = .052f+.021f*t;
+                    V top = spot+v*(high*.84f)+w*(wide*.63f*side);
+                    V end = spot+v*(high*(.15f+.11f*(i%3)))+w*(wide*side);
+                    Tri(top-u*.009f,top+u*.012f,end+u*.027f,face,back,Leaf,0x538783);
+                }
+                V eye = tail+u*.876f+v*.018f+w*(.049f*side);
+                V l = (u-w*(.178f*side))*.032f, h = (v-w*(.277f*side))*.032f;
+                for (int i = 0; i < 7; i++)
+                {
+                    V Edge(int k) => l*Cos(Tau*k/7)+h*Sin(Tau*k/7);
+                    Tri(eye+Edge(i),eye+Edge(i+1),eye,face,0xedb465,Leaf,belly);
+                }
+                eye += w*(.006f*side);
+                Panel(eye-l*.67f,eye+h*.67f,eye+l*.67f,eye-h*.67f,face,0x101010,Metal);
+            }
         }
 
         void FishBoard(V p, V n, bool stocked)
         {
             V u = V.Cross(Y,n);
-            V counter = p+Y*.797f+n*.244f;
-            Slab(counter,u*1.046f,Y*.086f,n*.493f,Oak);
+            // Rest a draining board on the sill. Face the cut side
+            // towards the lane and stop the catch against the low rail.
+            // Keep even the wet edge inside a full casement's reach.
+            V fall = n*.167f-Y*.105f;
+            V up = V.Normalize(V.Cross(fall,u));
+            V crown = p+Y*.963f+n*.048f;
+            V bed = crown+fall*.5f;
+            Slab(bed-up*.028f,u*1.013f,up*.056f,fall,Oak);
+            Slab(crown+fall-Y*.005f,u*1.034f,Y*.073f,n*.029f,Teak);
             foreach (int s in Sides)
             {
-                V edge = counter+u*(s*.412f);
-                Beam(edge-n*.213f-Y*.414f,edge+n*.123f-Y*.08f,.086f,Teak);
-                Slab(edge+Y*.071f,u*.053f,Y*.109f,n*.481f,Umber);
+                V edge = p+u*(s*.403f);
+                Beam(edge+Y*.459f,edge+n*.169f+Y*.838f,.061f,Teak);
+                Slab(bed+u*(s*.484f)-up*.015f,u*.043f,up*.102f,fall,Umber);
             }
             if (!stocked) return;
-            for (int i = 0; i < 3; i++)
-                Fish(counter-u*.327f+Y*.054f+n*((i-1)*.138f),u,Y,.506f+.021f*i);
+            Fish(bed-u*.438f+up*(.409f*.073f),u,up,.409f);
+            Fish(bed+u*.441f+up*(.446f*.073f),-u,up,.446f);
         }
     }
 }

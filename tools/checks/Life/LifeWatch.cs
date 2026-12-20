@@ -9,7 +9,7 @@ namespace Labyrinth.Checks
         // Run on a mounted survey. The crew remains on deck. After dawn the
         // changed-cause check reopens the actual lift, using the uninterrupted
         // walk to select a point where a bystander could have stood.
-        internal static bool WatchVillage(IIsland map)
+        internal static bool WatchVillage(IIsland map, bool replayAfternoon = false)
         {
             var village = new Village(map);
             CheckPasture(map, village);
@@ -23,9 +23,15 @@ namespace Labyrinth.Checks
             Require(purchase.TryBuy(0, ref customer) && Reload(map, purchase).Stock == p.Stock - 1,
                     "local sale did not survive reload");
             int count = village.Residents.Length;
+            var market = Market.For(map);
             var previous = village.Residents.ToArray();
+            var water = new WellWatch(map, ground, village);
             var bed = new int[count];
             var worked = new bool[count];
+            var duty = new int[count];
+            var stalled = new int[count];
+            int longestWait = 0, roles = 0, onStation = 0;
+            float shortest = float.PositiveInfinity, longest = 0;
             var outwards = new bool[count];
             var inwards = new bool[count];
             var sheltered = new bool[village.Sheep.Length];
@@ -37,6 +43,9 @@ namespace Labyrinth.Checks
                 foreach (var r in previous)
                 {
                     var h = town.Homes[r.Id];
+                    Require(r.Role == market.Role(r.Id) && market.HasLedger == (r.Role != MarketRole.None),
+                            "resident and market disagree about work");
+                    if (market.HasLedger) roles |= 1 << (int)r.Role;
                     Require(h.Plot == r.Home.Plot && h.Door.Equals(r.Home.Door) && h.Approach.Equals(r.Home.Approach) &&
                             h.Outward.Equals(r.Home.Outward) && h.Bed.Equals(r.Home.Bed) &&
                             h.Sill == r.Home.Sill && h.Floor == r.Home.Floor && r.Occupation == h.Work,
@@ -69,16 +78,29 @@ namespace Labyrinth.Checks
             Point obstacle = default;
             float centre = float.PositiveInfinity;
             Village replay = null;
+            Village afternoon = null;
             bool returning = false;
             do
             {
                 LifeTick(map, village, crew);
+                water.Sample(village, previous);
                 if (replay != null)
                 {
                     LifeTick(map, replay, crew);
                     SameLifeEvents(village, replay);
                 }
                 int tick = (int)village.Tick;
+                if (replayAfternoon && village.Clock == Rules.Dusk / 2) afternoon = Reload(map, village);
+                else if (afternoon != null)
+                {
+                    LifeTick(map, afternoon, crew);
+                    SameLifeEvents(village, afternoon);
+                    if (village.Clock == Rules.Night)
+                    {
+                        Require(village.Save().AsSpan().SequenceEqual(afternoon.Save()), "homeward decisions after reload");
+                        afternoon = null;
+                    }
+                }
                 if (shopReplay != null)
                 {
                     LifeTick(map, shopReplay, crew);
@@ -111,7 +133,42 @@ namespace Labyrinth.Checks
                             MathF.Abs(r.Y - old.Y) < 0.34f, "discontinuous resident step");
                     if (old.Home.Inside(old.Position) && !r.Home.Inside(r.Position)) outwards[r.Id] = true;
                     if (!old.Home.Inside(old.Position) && r.Home.Inside(r.Position)) inwards[r.Id] = true;
-                    if (village.Clock < Rules.Dusk && r.Job == Job.Tend) worked[r.Id] = true;
+                    // Count settled work at the resident's own station. A
+                    // delivery or a meal at a different desk cannot pass.
+                    if (village.Clock < Rules.Dusk && r.Job == Job.Tend)
+                    {
+                        if (!market.HasLedger) worked[r.Id] = true;
+                        else
+                        {
+                            var home = ((ISettlement)map).Homes[r.Id];
+                            Point site = home.Workplace;
+                            // The last tick of a service may already name
+                            // the next destination. Use the committed trip.
+                            if (old.Destination.Equals(site) && r.Destination.Equals(site) &&
+                                old.LoadKg == 0 && r.LoadKg == 0 && !r.Moving)
+                            {
+                                float reach = r.Id == village.Attendant ? 0.17f : r.Id == village.Farmer ? 0.39f : 0.82f;
+                                Require(r.Position.Distance(site) <= reach, $"remote work at {map.Seed}/{r.Id}");
+                                if (duty[r.Id]++ == 0)
+                                {
+                                    float y = ground.Height(site);
+                                    Require(outwards[r.Id] && r.Metres + reach >= home.Bed.Distance(site) &&
+                                            MathF.Abs(r.Y - y) < 0.8f &&
+                                            ground.Visible(r.Position, r.Y + 0.7f, site, y + 0.7f),
+                                            $"work without a walk and contact at {map.Seed}/{r.Id}");
+                                    shortest = MathF.Min(shortest, r.Metres);
+                                    longest = MathF.Max(longest, r.Metres);
+                                }
+                                onStation++;
+                                worked[r.Id] = duty[r.Id] >= Rules.Hz;
+                            }
+                        }
+                    }
+                    if (r.Errand != Errand.Bed && r.Errand == old.Errand && r.Destination.Equals(old.Destination) &&
+                        (r.Position.Distance(r.Destination) > 0.82f || r.DelayedTicks > old.DelayedTicks) &&
+                        r.Position.Distance(old.Position) < 0.0002f)
+                        longestWait = Math.Max(longestWait, ++stalled[r.Id]);
+                    else stalled[r.Id] = 0;
                     if (r.Id == village.Attendant && r.Job == Job.Tend && r.Position.Distance(p.Seller) <= 0.2f)
                         attended++;
                     if (footway && r.Id == village.Attendant && attended == 0)
@@ -125,7 +182,11 @@ namespace Labyrinth.Checks
                             shopRestart = tick;
                         }
                     }
-                    if (village.Clock >= Rules.Dusk && r.InBed && bed[r.Id] == 0) bed[r.Id] = tick;
+                    if (village.Clock >= Rules.Dusk && r.InBed && bed[r.Id] == 0)
+                    {
+                        bed[r.Id] = tick;
+                        if (map is ISettlement lodging) CheckRestObservation(lodging, r);
+                    }
                     if (r.LoadKg > 0 && old.LoadKg == 0)
                         Require(!ground.Blocked(r.Position, r.Position, 0.3149f),
                                 $"basket overlapped a solid on pickup at tick {tick}, resident {r.Id}");
@@ -183,6 +244,7 @@ namespace Labyrinth.Checks
                     restarts++;
                 }
             } while (village.Clock != 0 && village.Tick < 3 * Rules.Day);
+            water.Finish(crew);
             int misses = 0, meals = 0, latest = 0, wait = 0, hay = 0, drank = 0, rest = 0, atWork = 0;
             bool safe = true;
             foreach (var r in village.Residents)
@@ -194,7 +256,7 @@ namespace Labyrinth.Checks
                 if (worked[r.Id]) atWork++;
                 if (bed[r.Id] > 0 && bed[r.Id] <= night && worked[r.Id] && outwards[r.Id] && inwards[r.Id]) continue;
                 safe = false;
-                Console.WriteLine($"  worker {r.Id} {r.Occupation} {r.Errand} at {r.Position} for {r.Destination}, " +
+                Console.WriteLine($"  worker {r.Id} {r.Role}/{r.Occupation} {r.Errand} at {r.Position} for {r.Destination}, " +
                                   $"worked {worked[r.Id]} bed {bed[r.Id]} delayed {r.DelayedTicks} misses {r.Misses}");
             }
             foreach (var ewe in village.Sheep)
@@ -215,12 +277,15 @@ namespace Labyrinth.Checks
                 (delay, passing) = PassWithHay(map, obstacle, checkpoint, fed);
                 calls = StartledEwes(map, ground);
             }
-            bool ok = village.Clock == 0 && night > 0 && safe && shop &&
+            bool ok = village.Clock == 0 && night > 0 && safe && shop && longestWait < 45 * Rules.Hz &&
                       (village.Attendant < 0 || attended >= Rules.Hz) &&
                       (!active || count >= 6 && loaded > 0 && deliveries > 0 && village.Meals > 0 &&
                        closest >= 0.585f && load > 0 && fed > load && fed < cut && cut < mill && mill < Rules.Dusk &&
                        rest == sheltered.Length && drank == sheltered.Length && hay > 0 &&
                        restarts == 3 && witnessed > 0 && calls > 0 && passing >= 0.65f);
+            if (market.HasLedger && active)
+                Console.WriteLine($"  duty {map.Seed} roles={roles:X3} reached={atWork}/{count} " +
+                    $"bedToWork={shortest:F1}..{longest:F1}m tending={onStation} ticks longestStop={longestWait}");
             Console.WriteLine($"day {map.Seed} {p.Supplier} n={count} trades={trades:X2} worked={atWork} staffed={attended} " +
                 $"load={load} fed={fed} cut={cut} mill={mill} bed={latest} drinks={drank} shelter={rest} hay={hay} " +
                 $"bleats={calls} visible={visible}/{loaded} meetings={meetings} deliveries={deliveries} ate={meals} " +

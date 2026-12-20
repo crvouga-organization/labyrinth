@@ -9,9 +9,13 @@ namespace Labyrinth.Life
     internal sealed class Ground
     {
         readonly IIsland map;
+        public readonly Wellhead Well;
+        readonly IslandRelief relief;
+        internal readonly Farmstead Fold;
         readonly IIslandLevels levels;
         readonly Harbor harbor;
         readonly Block bridge;
+        readonly BridgeRails rails;
         readonly Dictionary<long, List<Solid>> cells = new Dictionary<long, List<Solid>>();
         const int Cell = 8;
 
@@ -20,19 +24,72 @@ namespace Labyrinth.Life
             readonly Point centre, forward, half;
             readonly float top;
             readonly int house;
+            readonly JointBlock joints;
+            readonly float underside;
+            readonly bool addedAtQuay, beyondFeet;
 
-            public Solid(Point at, Point size, float y, Point axis = default, int plot = -1)
+            public Solid(Point at, Point size, float y, Point axis = default, int plot = -1, JointBlock rock = null,
+                         float bottom = float.NegativeInfinity, bool quay = false, bool sightOnly = false)
             {
-                centre = at; half = size; top = y; forward = axis; house = plot;
+                centre = at; half = size; top = y; forward = axis; house = plot; joints = rock;
+                underside = bottom; addedAtQuay = quay; beyondFeet = sightOnly;
             }
 
-            public bool Hit(Point a, Point b, float pad, float level, int owner)
+            const int Room = -2;
+            public Solid(Block part, float low = float.NegativeInfinity)
+                : this(part.Center, part.Half, part.Top, new Point(0, 1), Room, bottom: low) { }
+
+            public bool Hit(Point a, Point b, float pad, float level, int owner, float to = float.NaN, bool walking = false)
             {
+                if (addedAtQuay)
+                {
+                    if (!float.IsNegativeInfinity(level))
+                        return QuayFitting.Crosses(centre, half.X, underside, top, a, level, b,
+                                                   float.IsNaN(to) ? level : to, pad, 0);
+                    // Untagged tests measure the walking lane on the deck.
+                    if (beyondFeet) return false;
+                }
+                if (walking && addedAtQuay)
+                {
+                    // Old charts allowed deliveries on the timber now occupied
+                    // by a fitting. Only a step away for its entire length may
+                    // leave that overlap. Do not open the shape to a ray, a
+                    // stationary test or a returning step from a clear start.
+                    var delta = a - centre;
+                    float radius = half.X + pad;
+                    if (delta.Squared < radius * radius && delta.Dot(b - a) >= 0 &&
+                        (b - centre).Squared > delta.Squared) return false;
+                }
+                if (house == Room)
+                {
+                    // Clip sloping sight to the top and underside of
+                    // each piece. A walking adult fits below the lintel.
+                    if (!float.IsNaN(to))
+                        return new MillPart(new Block(centre, half, top), underside).Crosses(a, level, b, to, pad, 0);
+                    if (level < underside) return false;
+                }
+                else if (!addedAtQuay && underside > float.NegativeInfinity)
+                {
+                    var drive = new MillPart(new Block(centre, half, top), underside);
+                    if (!float.IsNaN(to)) return drive.Crosses(a, level, b, to, pad, 0);
+                    // A walker already inside an axle on an older save may
+                    // step away from the shared axis, including where
+                    // adjacent shoulders overlap at a bearing.
+                    if (walking && drive.Box.Contains(a, pad) && !a.Equals(b))
+                    {
+                        Point q = a - centre, delta = b - a;
+                        if (delta.Z != 0 && q.Z * delta.Z >= 0 ||
+                            MathF.Abs(q.X) - half.X > MathF.Abs(q.Z) - half.Z && q.X * delta.X > 0)
+                            return false;
+                    }
+                }
+                if (!float.IsNaN(to)) level = MathF.Min(level, to);
                 if (top < level || (owner >= 0 && house == owner)) return false;
                 // Town coordinates leave about 30 um of float rounding. The swept
                 // test alone could accept a step whose end the point test rejects,
                 // trapping a walker inside the pad where no route can start.
                 if (!a.Equals(b) && Hit(b, b, pad, level, owner)) return true;
+                if (joints != null) return joints.Blocks(a, b, pad, level);
                 Point d = b - a;
                 if (forward.Squared == 0)
                 {
@@ -71,32 +128,59 @@ namespace Labyrinth.Life
             Add(new Solid(p, half, map.Sample(p).Y + height), p, half);
         }
 
+        internal readonly TradeStand Stall;
+
         public Ground(IIsland island, bool workingFarm)
         {
             map = island;
+            relief = IslandRelief.For(island);
             levels = island as IIslandLevels;
             Port port = island.Port;
+            Well = new Wellhead(island);
             harbor = new Harbor(port.Landing);
             bridge = port.Bridge;
-            var north = new Point(0, 1);
-            // Keep a full foot on the span. A centre point can be dry on
-            // the deck while the outside shoulder hangs over the channel.
-            // Only the two abutments connect pedestrians to land.
-            if (bridge.Half.X > 0)
+            rails = new BridgeRails(bridge);
+            void Quay(QuayFitting part)
             {
-                var edge = new Point(bridge.Half.X, 0.005f);
-                for (int side = -1; side <= 1; side += 2)
+                // Foot sweeps use the broadest ground section. A high
+                // line of sight can clear the foot and meet the shaft.
+                int count = Math.Min(part.Count, part.FootSections + 2);
+                for (int i = 0; i < count; ++i)
                 {
-                    Point at = bridge.Center + north * (side * bridge.Half.Z);
-                    Add(new Solid(at, edge, bridge.Top + 0.01f, north), at, edge);
+                    var section = part.Section(i);
+                    var half = new Point(section.Radius, section.Radius);
+                    Add(new Solid(part.Center, half, section.Top, bottom: section.Bottom,
+                                  quay: true, sightOnly: !part.WalkingSection(i)), part.Center, half);
                 }
+            }
+            Quay(QuayFitting.Light(island));
+            Quay(QuayFitting.Cask(port.Landing));
+            for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
+            var north = new Point(0, 1);
+            foreach (var slab in relief.Masonry)
+                if (slab.Pier) Add(new Solid(slab.Center, slab.Half, slab.Top, north), slab.Center, slab.Bounds);
+            foreach (var rock in relief.Rocks)
+            {
+                var extent = new Point(rock.Radius * 1.42f, rock.Radius * 1.42f);
+                Add(new Solid(rock.Center, new Point(rock.Width, rock.Radius), rock.Top, rock.Axis, rock: rock.Joints),
+                    rock.Center, extent);
             }
             for (int i = 0; i < map.Plots.Count; i++)
             {
                 Block plot = map.Plots[i].Walls;
-                Add(new Solid(plot.Center, plot.Half, plot.Top, north, i), plot.Center, plot.Half);
+                bool fitted = Interior.AtPlot(map, plot, out var room);
+                // Keep the lot reserved for public navigation (level -∞).
+                // For sight and private steps use the actual opening, door
+                // and furniture instead of an opaque box over the whole lot.
+                float barrier = fitted ? float.NegativeInfinity : plot.Top;
+                Add(new Solid(plot.Center, plot.Half, barrier, north, i), plot.Center, plot.Half);
+                if (!fitted) continue;
+                foreach (Block part in room.Solids(plot))
+                    Add(new Solid(part), part.Center, part.Half);
+                foreach (var (part, low) in room.Headers(plot.Top))
+                    Add(new Solid(part, low), part.Center, part.Half);
             }
-            foreach (Block wall in map.Walls)
+            foreach (Block wall in map.FittedWalls())
             {
                 bool plot = false;
                 for (int i = 0; i < map.Plots.Count; i++)
@@ -107,32 +191,69 @@ namespace Labyrinth.Life
                 if (!plot && !(wall.Center.Equals(bridge.Center) && wall.Half.Equals(bridge.Half)))
                     Add(new Solid(wall.Center, wall.Half, wall.Top, north), wall.Center, wall.Half);
             }
+            foreach (var part in MillShaft.Contacts(island))
+            {
+                Block box = part.Box;
+                Add(new Solid(box.Center, box.Half, box.Top, north, bottom: part.Bottom), box.Center, box.Half);
+            }
             foreach (Stem tree in map.Trees)
                 Post(tree.At, Rules.Clamp(tree.Height * 0.024f, 0.085f, 0.46f), tree.Height);
             if (workingFarm)
             {
-                Farm f = map.Farm;
-                for (int i = 0; i < 4; i++)
-                    Post(f.Shelter + f.Outward.Right * ((i & 1) == 0 ? -1.4f : 1.4f)
-                         + f.Outward * (i < 2 ? -2 : 2), 0.11f, 2.32f);
-                Post(Manger(f), 0.38f, 0.43f);
+                Fold = new Farmstead(map);
+                for (int i = 0; i < Fold.Count; i++)
+                {
+                    var foot = Fold[i];
+                    var half = new Point(foot.Radius, foot.Radius);
+                    Add(new Solid(foot.At, half, foot.Top), foot.At, half);
+                }
+                if (Fold.Field is { Raised: true } gate)
+                    Add(new Solid(gate.Center, FieldMargin.Half, gate.Top, gate.Row), gate.Center, gate.Bounds);
             }
-            if (port.Supplier != Supplier.TradingBoat && port.Seller.Distance(port.Counter) > 0.9f)
+            Stall = TradeStand.Fit(island);
+            var stand = Stall;
+            if (stand.Present)
             {
-                bool shop = port.Supplier == Supplier.Shop;
-                Point axis = (port.Counter - port.Seller).Unit;
-                Point p = port.Seller + axis * (shop ? 0.74f : 0.65f);
-                var half = new Point(0.487f, shop ? 0.228f : 0.332f);
-                Add(new Solid(p, half, Height(p) + (shop ? 0.84f : 0.70f), axis), p, new Point(0.6f, 0.6f));
+                var table = stand.Table;
+                var size = new Point(TradeStand.HalfCounter, stand.TableDepth * .5f);
+                Add(new Solid(table.Center, size, (stand.Outboard ? Harbor.Deck : Height(table.Center)) + table.Top, stand.Forward),
+                    table.Center, table.Half);
+                if (stand.Installed(island))
+                {
+                    var half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var post = stand.Post(side);
+                        Add(new Solid(post, half, (stand.Exchange ? stand.Level(island) : Height(stand.Center)) + TradeStand.Eave, north), post, half);
+                    }
+                }
             }
         }
 
-        public static Point Manger(Farm f) => f.Shelter + f.Outward.Right * 1.24f;
-        public static Point Bedding(Farm f, int id) =>
-            f.Shelter + f.Outward * ((id - 1) * 1.05f) - f.Outward.Right * 0.86f;
+        public static Point Manger(Farm f) => Farmstead.Manger(f);
+        public static Point Bedding(Farm f, int id) => Farmstead.Bedding(f, id);
 
-        public bool Blocked(Point a, Point b, float pad, float level = float.NegativeInfinity, int owner = -1)
+        public bool Blocked(Point a, Point b, float pad, float level = float.NegativeInfinity, int owner = -1,
+                            float sightTo = float.NaN) =>
+            Solids(a, b, pad, level, owner, sightTo);
+
+        bool Walkable(Point a, Point b, float pad, int owner = -1) =>
+            !Solids(a, b, pad, float.NegativeInfinity, owner, float.NaN, walking: true);
+
+        bool Solids(Point a, Point b, float pad, float level, int owner, float sightTo, bool walking = false)
         {
+            if (level == float.NegativeInfinity)
+            {
+                if (rails.Crosses(a, b, pad, walking)) return true;
+                if (Well.Crosses(a, b, pad) && !(walking && Well.Egress(a, b, pad))) return true;
+            }
+            else
+            {
+                float to = (float.IsNaN(sightTo) ? level : sightTo) - pad;
+                if (rails.Blocks(map, a, level - pad, b, to, pad, 2 * pad) ||
+                    Well.Blocks(a, level - pad, b, to, pad, 2 * pad)) return true;
+            }
+
             int minX = Index(MathF.Min(a.X, b.X) - pad), maxX = Index(MathF.Max(a.X, b.X) + pad);
             int minZ = Index(MathF.Min(a.Z, b.Z) - pad), maxZ = Index(MathF.Max(a.Z, b.Z) + pad);
             for (int z = minZ; z <= maxZ; z++)
@@ -140,7 +261,7 @@ namespace Labyrinth.Life
             {
                 if (!cells.TryGetValue(Key(x, z), out var list)) continue;
                 for (int i = 0; i < list.Count; i++)
-                    if (list[i].Hit(a, b, pad, level, owner)) return true;
+                    if (list[i].Hit(a, b, pad, level, owner, sightTo, walking)) return true;
             }
             return false;
         }
@@ -149,6 +270,11 @@ namespace Labyrinth.Life
         {
             if (bridge.Contains(p)) { y = bridge.Top; return true; }
             if (harbor.OnPier(p)) { y = Harbor.Deck; return true; }
+            for (int i = 0; i < relief.Masonry.Count; i++)
+            {
+                var slab = relief.Masonry[i];
+                if (slab.Kind == Feature.Bridge && slab.Contains(p)) { y = slab.Top; return true; }
+            }
             y = 0;
             return false;
         }
@@ -166,7 +292,7 @@ namespace Labyrinth.Life
                 return floor;
             }
             float y = levels.Elevation(p, out water);
-            planks = Deck(p, out float deck);
+            planks = Deck(p, out float deck) || relief.OnTimber(p, out deck) && deck > y;
             return planks ? deck : y;
         }
 
@@ -174,7 +300,11 @@ namespace Labyrinth.Life
 
         public float Support(Point p, Surface s, out Footing footing)
         {
-            if (Deck(p, out float deck)) { footing = Footing.Planks; return deck; }
+            if (Deck(p, out float deck) || relief.OnTimber(p, out deck) && deck > s.Y)
+            {
+                footing = Footing.Planks;
+                return deck;
+            }
             footing = s.Depth > 0.02f ? Footing.Mud : s.Wear > 0.4f ? Footing.Lane :
                       s.Cover > 0.20f ? Footing.Grass : Footing.Soil;
             return s.Y;
@@ -182,11 +312,21 @@ namespace Labyrinth.Life
 
         public float Floor(Point p, Surface s, Home home, out Footing footing)
         {
-            if (home.Outward.Squared > 0 && home.Passage(p, 0))
+            if (home.Fitted)
+            {
+                const float margin = Interior.SupportTolerance;
+                if (home.Boards.Contains(p, margin))
+                {
+                    footing = Footing.Indoors;
+                    return home.Bedding.Contains(p, margin) ? home.Bedding.Top : home.Floor;
+                }
+                if (home.Threshold.Contains(p, margin)) { footing = Footing.Threshold; return home.Sill; }
+            }
+            else if (home.Outward.Squared > 0 && home.Passage(p, 0))
             {
                 float d = home.Depth(p);
-                if (d >= 0.20f) { footing = Footing.Indoors; return home.Floor; }
-                if (d >= -0.234f) { footing = Footing.Threshold; return home.Sill; }
+                if (d >= .20f) { footing = Footing.Indoors; return home.Floor; }
+                if (d >= -.234f) { footing = Footing.Threshold; return home.Sill; }
             }
             return Support(p, s, out footing);
         }
@@ -202,9 +342,9 @@ namespace Labyrinth.Life
             return Level(p, default, out float water, out _) >= water && !Blocked(p, p, pad);
         }
 
-        bool Supported(Point p)
+        bool Supported(Point p, Home home)
         {
-            return Level(p, default, out float water, out _) >= water - 0.055f;
+            return Level(p, home, out float water, out _) >= water - 0.055f;
         }
 
         // A walking slope may span several samples. A plank lip must be
@@ -241,17 +381,17 @@ namespace Labyrinth.Life
         }
 
         public bool Clear(in Stance a, in Stance b, float radius) =>
-            !Blocked(a.At, b.At, radius) && Sweep(a.At, b.At, default, a.Y, a.Planks, b);
+            Walkable(a.At, b.At, radius) && Sweep(a.At, b.At, default, a.Y, a.Planks, b, radius);
 
         public bool Clear(Point a, Point b, float radius, int owner = -1, Home home = default)
         {
             if (owner >= 0 && (!home.Passage(a, radius) || !home.Passage(b, radius))) return false;
-            if (Blocked(a, b, radius, owner: owner)) return false;
+            if (!Walkable(a, b, radius, owner)) return false;
             float prior = Level(a, home, out _, out bool previousDeck);
-            return Sweep(a, b, home, prior, previousDeck, null);
+            return Sweep(a, b, home, prior, previousDeck, null, radius);
         }
 
-        bool Sweep(Point a, Point b, Home home, float prior, bool previousDeck, Stance? end)
+        bool Sweep(Point a, Point b, Home home, float prior, bool previousDeck, Stance? end, float radius)
         {
             float distance = a.Distance(b);
             int count = Math.Max(1, (int)MathF.Ceiling(distance * 4));
@@ -271,6 +411,7 @@ namespace Labyrinth.Life
                 else y = Level(p, home, out water, out deck);
                 if (!Rules.Finite(y) || water - y > 0.055f || MathF.Abs(y - prior) > 0.28f + step * 0.85f)
                     return false;
+                if (relief.TimberBlocks(previous, prior + .22f, p, y + .22f, radius, 1.54f)) return false;
                 if (previousDeck != deck &&
                     !(deck ? DeckLip(p, previous, y, prior) : DeckLip(previous, p, prior, y)))
                     return false;
@@ -278,7 +419,7 @@ namespace Labyrinth.Life
                 // these a long chord past a river corner can look clear while
                 // the first short step along it would land in the water.
                 if (previous.X != p.X && previous.Z != p.Z &&
-                    (!Supported(new Point(previous.X, p.Z)) || !Supported(new Point(p.X, previous.Z))))
+                    (!Supported(new Point(previous.X, p.Z), home) || !Supported(new Point(p.X, previous.Z), home)))
                     return false;
                 previous = p;
                 previousDeck = deck;
@@ -289,12 +430,24 @@ namespace Labyrinth.Life
 
         public bool Visible(Point a, float eye, Point b, float target)
         {
-            if (Blocked(a, b, 0, MathF.Min(eye, target))) return false;
+            if (Blocked(a, b, 0, eye, sightTo: target)) return false;
+            if (relief.Blocked(a, eye, b, target, 0, 0)) return false;
+            if (Fold.Roof(a, eye, b, target, 0, 0)) return false;
             int samples = (int)MathF.Ceiling(a.Distance(b) * 4);
             for (int i = 1; i < samples; i++)
             {
                 float t = (float)i / samples;
-                if (AirFloor(a + (b - a) * t) > eye + (target - eye) * t) return false;
+                Point p = a + (b - a) * t;
+                float y = eye + (target - eye) * t;
+                // The solid timber was clipped above. A ray beneath it
+                // still has the bank and water as its lower limit.
+                float floor = AirFloor(p);
+                if (floor > y && relief.OnTimber(p, out _))
+                {
+                    var bank = map.Sample(p);
+                    floor = MathF.Max(bank.Y, bank.Water);
+                }
+                if (floor > y && relief.Obscures(p, y, floor, 0)) return false;
             }
             return true;
         }

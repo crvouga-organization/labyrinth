@@ -11,28 +11,31 @@ namespace Labyrinth.World
     internal static class Watershed
     {
         internal static Terrain Build(ulong seed, int scale, float rainScale, Action<string> report,
-                                      CancellationToken token)
+                                      CancellationToken token, float runoffScale = 1)
         {
             ulong weather = Rules.Stream(seed, 101);
             float latitude = Quantize(Signed(weather, 1) * 1.03f, 10000);
             float heat = Quantize(29 - MathF.Abs(latitude) * 18 + 2 * Signed(weather, 2), 10);
-            float rain = Quantize((68 + 252 * Rules.Unit(weather, 3)) * rainScale, 10);
+            float normal = 68 + 252 * Rules.Unit(weather, 3);
+            float rain = Quantize(normal * rainScale, 10);
             var climate = new Climate(rain, latitude, Quantize(12 + latitude * 2.7f, 100),
                                       Quantize(Saturate(0.32f + rain / 510), 1000), heat);
             var land = new Terrain(seed, scale, climate, Bearings[Rules.Stream(weather, 4) % 32]);
-            Uplift(land, token);
+            var survey = new LandCell[Length];
+            Uplift(land, survey, token);
             report("Weathering the slopes");
-            var drainage = new Drainage();
+            var drainage = new Drainage(land.Cells);
             for (int pass = 0; pass < 2; pass++)
             {
-                drainage.Route(land.Cells, token);
-                drainage.Erode(land.Cells);
+                drainage.Route(token);
+                drainage.Erode(normal * runoffScale);
             }
             report("Tracing catchments and flood plains");
-            drainage.Route(land.Cells, token);
-            drainage.Inundate(land.Cells, rain);
+            drainage.Route(token);
+            drainage.Inundate(survey, rain);
+            land.FitBanks(survey);
             report("Surveying soil and habitats");
-            HabitatSurvey(land, token);
+            land.Survey = Geology.Finish(land, survey, token);
             return land;
         }
 
@@ -60,7 +63,7 @@ namespace Labyrinth.World
             }
         }
 
-        static void Uplift(Terrain land, CancellationToken token)
+        static void Uplift(Terrain land, LandCell[] survey, CancellationToken token)
         {
             ulong rock = Rules.Stream(land.Seed, 201);
             var strike = Bearings[Rules.Stream(rock, 1) % 32];
@@ -120,6 +123,11 @@ namespace Labyrinth.World
             var coast = new NoiseGrid(rock + 23, 210, scale);
             var bay = new NoiseGrid(rock + 24, 96, scale);
             var headland = new NoiseGrid(rock + 25, 54, scale);
+            float pressure = Rules.Unit(rock, 26);
+            float dip = 0.05f * Signed(rock, 27);
+            float cycle = 19 + 10 * Rules.Unit(rock, 28);
+            int feeder = -1;
+            float supply = 0;
             for (int i = 0; i < Length; i++)
             {
                 if (i % (Size * 8) == 0) token.ThrowIfCancellationRequested();
@@ -152,200 +160,76 @@ namespace Labyrinth.World
                 // Broad alluvial benches and resistant teeth, with a submerged
                 // apron fading to constant open water outside the survey.
                 if (heightM > 0) heightM *= 0.55f + 0.009f * heightM;
-                // A chebyshev apron cut a square coast on every seed. The radial
-                // mix takes the corners off. The inner 260 m stays one mass.
+                // Keep a marine margin around the last complete sampling stencil.
                 Point here = At(i);
                 float radial = here.Length;
                 float chebyshev = MathF.Max(MathF.Abs(here.X), MathF.Abs(here.Z));
                 float warp = 22 * coast[x, z] + 14 * bay[x, z] + 7 * headland[x, z];
                 float inland = Extent - (0.38f * chebyshev + 0.62f * radial) + warp;
-                float apron = Rules.Ease(inland / 64);
-                float mass = Rules.Ease((260 - radial) / 70);
-                apron = MathF.Max(apron, mass);
+                float apron = Rules.Ease(inland / 64) * Rules.Ease((Extent - chebyshev - 2 * Step) / 32);
                 heightM = (heightM + 36) * apron * Rules.Ease((uplift + 5) / 19) - 36;
-                float acrossFault = MathF.Abs(here.Dot(fault) - offset * 0.2f);
-                float seaward = here.Dot(fault.Right);
-                float notch = Rules.Ease((26 - acrossFault) / 14) * Rules.Ease((seaward - 140) / 46);
-                heightM -= notch * (1 - mass) * 32;
+
+                // The crushed fault zone drowns where the overburden thins.
+                // Its width follows the joints, its depth the local resistance.
+                float crushed = Rules.Ease((26 + 7 * seam[x, z] - MathF.Abs(d)) / 20);
+                float open = Rules.Ease((46 - uplift) / 23) * Rules.Ease((heightM + 22) / 19);
+                heightM -= crushed * open * (26 - 17 * hard);
+
+                // A dipping sedimentary sequence displaced on the two sides of
+                // the fault. Resistant crystalline basement can break through it.
+                float section = heightM - (p - center).Dot(strike.Right) * dip - 0.16f * bend - 9 * slip;
+                float strata = section / cycle;
+                strata -= MathF.Floor(strata);
+                Lithology bed = hard > 0.71f && uplift > 39 ? Lithology.Granite :
+                    strata < 0.32f ? Lithology.Sandstone : strata < 0.69f ? Lithology.Limestone : Lithology.Shale;
+                float strength = bed == Lithology.Granite ? 0.94f : bed == Lithology.Sandstone ? 0.64f :
+                    bed == Lithology.Limestone ? 0.55f : 0.24f;
                 ref var earth = ref land.Cells[i];
                 earth.Rock = earth.Bed = Cm(Harbor.Sea + heightM);
-                earth.Resistance = Fraction(hard);
+                earth.Resistance = Fraction(0.62f * hard + 0.38f * strength - 0.08f * crushed);
+                survey[i].Rock = heightM < -14 ? Lithology.Sediment : bed;
+
+                // Only the most open intersection of the fault and a cross-joint
+                // relieves the magma pressure. The same feeder builds the flanks.
+                float conduit = ridge * (0.62f + 0.38f * fracture[x, z]) * Rules.Ease(heightM / 18);
+                float excess = pressure * conduit - 0.41f - 0.24f * hard;
+                if (excess > supply) { supply = excess; feeder = i; }
             }
+            if (feeder >= 0) Erupt(land, survey, feeder, supply, fault.Right, scale);
         }
 
-        // Priority-Flood from ocean-connected cells. Every receiver is already
-        // settled. Flat ponds therefore have an outlet and accumulation order
-        // is acyclic even at centimetre precision.
-        sealed class Drainage
+        static void Erupt(Terrain land, LandCell[] survey, int feeder, float supply, Point strike, float scale)
         {
-            readonly int[] next = new int[Length], order = new int[Length], area = new int[Length];
-            readonly short[] level = new short[Length];
-            readonly Frontier open = new Frontier(Length);
-            int count;
-
-            internal void Route(Earth[] cells, CancellationToken token)
+            float height = 8 + 46 * supply;
+            float width = 36 + 3.5f * height;
+            int reach = (int)MathF.Ceiling(1.25f * width / (scale * Step));
+            float basement = land.Cells[feeder].Height;
+            float collapse = Rules.Ease(supply * 5);
+            float mobility = 1.1f - 0.56f * collapse;
+            for (int z = -reach; z <= reach; z++)
+            for (int x = -reach; x <= reach; x++)
             {
-                const int unknown = -2, ocean = -1;
-                Array.Fill(next, unknown);
-                int tail = 1;
-                order[0] = 0;
-                next[0] = ocean;
-                for (int j = 0; j < tail; j++)
-                {
-                    int i = order[j];
-                    for (int k = 0; k < 4; k++)
-                    {
-                        int n = i + Adjacent[k];
-                        if ((uint)n >= Length || next[n] != unknown) continue;
-                        if (cells[n].Bed <= Tide)
-                        {
-                            order[tail++] = n;
-                            next[n] = ocean;
-                        }
-                        else
-                        {
-                            level[n] = cells[n].Bed;
-                            next[n] = i;
-                            open.Offer(n, level[n]);
-                        }
-                    }
-                }
-                count = 0;
-                while (open.Count > 0)
-                {
-                    if ((count & 4095) == 0) token.ThrowIfCancellationRequested();
-                    int i = open.Take();
-                    order[count++] = i;
-                    area[i] = 1;
-                    int steepest = 0;
-                    for (int k = 0; k < Adjacent.Length; k++)
-                    {
-                        int n = i + Adjacent[k];
-                        if (next[n] == unknown)
-                        {
-                            level[n] = Math.Max(level[i], cells[n].Bed);
-                            next[n] = i;
-                            open.Offer(n, level[n]);
-                        }
-                        else
-                        {
-                            int fall = level[i] - (next[n] == ocean ? Tide : level[n]);
-                            int slope = fall * (k < 4 ? 1000 : 707);
-                            if (slope > steepest) { steepest = slope; next[i] = n; }
-                        }
-                    }
-                }
-                for (int j = count - 1; j >= 0; j--)
-                {
-                    int i = order[j];
-                    if (next[next[i]] != ocean) area[next[i]] += area[i];
-                }
-            }
-
-            internal void Erode(Earth[] cells)
-            {
-                var change = new int[Length];
-                for (int j = 0; j < count; j++)
-                {
-                    int i = order[j], n = next[i];
-                    float drop = MathF.Max(0, cells[i].Height - cells[n].Height);
-                    float grade = drop / At(i).Distance(At(n));
-                    // A bounded storm cuts soft rock and leaves some fines at
-                    // the next footslope. Steep faces also shed loose talus.
-                    float cut = MathF.Min(0.65f, MathF.Sqrt(area[i]) * grade *
-                                          (0.13f - cells[i].Resistance * 0.00036f));
-                    float loose = MathF.Max(0, grade - 0.58f) * 0.65f;
-                    int removed = Cm(MathF.Min(drop * 0.36f, cut + loose));
-                    change[i] -= removed;
-                    change[n] += removed / 3;
-                }
-                for (int i = 0; i < Length; i++) cells[i].Bed += (short)change[i];
-            }
-
-            internal void Inundate(Earth[] cells, float rain)
-            {
-                for (int i = 0; i < Length; i++) cells[i].Stage = Tide;
-                for (int j = 0; j < count; j++)
-                {
-                    int i = order[j], n = next[i];
-                    ref Earth e = ref cells[i];
-                    e.Catchment = (ushort)Math.Min(area[i], ushort.MaxValue);
-                    if (level[i] > e.Bed) e.Stage = level[i];
-                    if (area[i] < 360) continue;
-                    // Perennial channels are incised by long-term catchment.
-                    // This season's supply changes velocity, not old rock.
-                    e.Stage = level[i];
-                    e.Bed = (short)Math.Min(e.Bed, e.Stage - 44 - Math.Min(45, area[i] / 52));
-                    float fall = MathF.Max(0, e.Stage - cells[n].Stage) / 100;
-                    float velocity = MathF.Min(2.9f, (0.48f + MathF.Sqrt(fall) * 0.78f +
-                                     0.009f * MathF.Sqrt(area[i])) * MathF.Sqrt(rain / 160));
-                    var v = (At(n) - At(i)).Unit * velocity;
-                    e.Vx = (sbyte)Round(v.X * 40);
-                    e.Vz = (sbyte)Round(v.Z * 40);
-                }
-                // Interpolate a wet cross-section to both dry banks, including
-                // the otherwise dry corners of diagonal river steps.
-                for (int j = 0; j < count; j++)
-                {
-                    int i = order[j];
-                    if (!cells[i].Wet) continue;
-                    foreach (int step in Adjacent)
-                    {
-                        ref Earth bank = ref cells[i + step];
-                        if (bank.Wet) continue;
-                        bank.Stage = (short)Math.Max(bank.Stage, Math.Min(cells[i].Stage, bank.Bed - 75));
-                    }
-                }
-            }
-        }
-
-        static void HabitatSurvey(Terrain land, CancellationToken token)
-        {
-            var cells = land.Cells;
-            ulong seed = Rules.Stream(land.Seed, 301);
-            float rain = land.Climate.RainMm / 300;
-            for (int i = 0; i < Length; i++)
-            {
-                if (i % (Size * 12) == 0) token.ThrowIfCancellationRequested();
-                ref Earth e = ref cells[i];
-                if (e.Bed <= Tide && e.Catchment == 0)
-                {
-                    e.Moisture = e.Flood = e.Exposure = 255;
-                    continue;
-                }
-                var p = At(i);
-                float grade = 0, shadow = 0, water = 0;
-                for (int k = 0; k < 4; k++)
-                    grade = MathF.Max(grade, MathF.Abs(e.Height - cells[i + Adjacent[k]].Height) / Step);
-                for (int m = 8; m <= 96; m += 16)
-                {
-                    Point up = p - land.Wind * m;
-                    if (Inside(up, Step))
-                        shadow = MathF.Max(shadow, (cells[Index(up)].Height - e.Height) / m);
-                }
-                for (int z = -2; z <= 2; z++)
-                for (int x = -2; x <= 2; x++)
-                {
-                    var near = cells[i + z * Size + x];
-                    if (!near.Wet) continue;
-                    float head = MathF.Max(0, e.Height - near.Stage * 0.01f);
-                    water = MathF.Max(water, 1 / (1 + head * 0.85f + 0.35f * (x * x + z * z)));
-                }
-                float exposure = Saturate(0.76f - 2.5f * shadow + 0.2f * Noise(seed, p, 110));
-                float fine = Saturate(MathF.Sqrt(e.Catchment) * 0.07f);
-                float humus = 0.14f * Noise(seed + 1, p, 56);
-                float wet = Saturate(0.12f + rain * 0.66f + water * 0.44f + fine * 0.25f -
-                                      grade * 0.26f - exposure * 0.1f + humus);
-                float flood = Saturate(water * 0.8f + fine * 0.16f + rain * 0.08f - grade * 0.2f);
-                float soil = Saturate(0.78f + humus + fine * 0.28f - grade * 0.66f -
-                                       e.Resistance * 0.001f - flood * 0.47f - MathF.Abs(wet - 0.58f) * 0.34f);
-                float canopy = 0.42f * Noise(seed + 2, p, 94) + wet * 0.65f + soil * 0.61f -
-                               exposure * 0.24f - grade * 0.3f - flood * 0.27f;
-                e.Exposure = Fraction(exposure);
-                e.Moisture = Fraction(e.Wet ? 1 : wet);
-                e.Fertility = Fraction(e.Wet ? 0 : soil);
-                e.Flood = Fraction(e.Wet ? 1 : flood);
-                e.Cover = Fraction(e.Wet ? 0 : canopy);
+                Point offset = new Point(x, z) * Step;
+                Point p = At(feeder) + offset;
+                if (!Inside(p, 3 * Step)) continue;
+                int i = feeder + z * Size + x;
+                ref Earth e = ref land.Cells[i];
+                float along = offset.Dot(strike) * (0.82f + 0.16f * collapse), across = offset.Dot(strike.Right);
+                float r = MathF.Sqrt(along * along + across * across) * scale / width;
+                if (r >= 1) continue;
+                // The lip survives around the collapsed core. Lava pools in
+                // lows, pinches out on older highs and thins at the flow front.
+                float slope = 1.16f + 0.39f * e.Resistance / 255;
+                float sag = Rules.Ease(1 - r / (0.16f + 0.11f * collapse)) * (0.12f + 0.47f * collapse);
+                float obstacle = (e.Height - basement) * mobility;
+                float thickness = (height * (1 - slope * r - sag) - obstacle) * Rules.Ease((1 - r) / 0.47f);
+                if (thickness < 0.12f) continue;
+                bool vent = r < 0.10f;
+                bool lava = vent || (int)(thickness * 0.62f) % 3 != 0;
+                if (vent) survey[i].Form |= Landform.Vent;
+                survey[i].Rock = lava ? Lithology.Basalt : Lithology.Tuff;
+                e.Resistance = Fraction((lava ? 0.73f : 0.21f) + 0.22f * e.Resistance / 255);
+                e.Rock = e.Bed = Cm(e.Height + thickness);
             }
         }
     }

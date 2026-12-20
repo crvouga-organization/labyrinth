@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Simulation
@@ -65,11 +66,11 @@ namespace Labyrinth.Simulation
     {
         public readonly Portal Opening;
         public readonly float Lift, Minimum, Maximum, Height, Depth, InertiaKg, Velocity;
-        internal Guide(Portal opening, Shutter from, float maximum, float height, float depth,
+        internal Guide(Portal opening, Shutter from, float maximum, GateSize size,
                        float inertiaKg, float velocity)
         {
             Opening = opening; Lift = from.Lift; Minimum = from.Stop; Maximum = maximum;
-            Height = height; Depth = depth; InertiaKg = inertiaKg; Velocity = velocity;
+            Height = size.Height; Depth = 2 * size.HalfDepth; InertiaKg = inertiaKg; Velocity = velocity;
         }
     }
 
@@ -84,6 +85,78 @@ namespace Labyrinth.Simulation
         public Point BoatTo { get; internal set; }
         public float Lid { get; internal set; }
         public float LidTo { get; internal set; }
+
+        // New shore fittings must clear the saved bodies where they really
+        // are, including a free load or one still catching up to the hands.
+        // Bounds are absolute metres. A nonzero forward is the local Z axis.
+        // The portable solver sweeps a cylinder with flat ends on
+        // circular fixtures. Even a shallow overlap at a boot matters.
+        public bool Occupied(Point center, float radius, float bottom, float top, bool flatEnds = false) =>
+            Overlap(center, default, radius, bottom, top, default, false, flatEnds);
+
+        // The portable solver sweeps a square pad around a surveyed block.
+        // Use that same pad there, including the corners, until fully clear.
+        public bool Occupied(Point center, Point half, float bottom, float top, Point forward = default,
+                             bool squarePad = false) =>
+            Overlap(center, half, 0, bottom, top, forward.Unit, squarePad, false);
+
+        bool Overlap(Point center, Point half, float radius, float bottom, float top, Point forward,
+                     bool squarePad, bool flatEnds)
+        {
+            for (int i = 0; i <= (int)BodyId.Tideglass; ++i)
+            {
+                var drive = Bodies[i];
+                Body body = drive.Start;
+                float head = body.Y + drive.Height;
+                if (!body.Active || top <= body.Y || bottom >= head) continue;
+                Point d = body.Position - center;
+                if (forward.Squared > 0) d = new Point(d.Dot(forward.Right), d.Dot(forward));
+                float x = MathF.Max(0, MathF.Abs(d.X) - half.X);
+                float z = MathF.Max(0, MathF.Abs(d.Z) - half.Z);
+                // The Tideglass is a straight cylinder. Round only the
+                // ends of the crew capsules at a low sill or high beam.
+                float r = drive.Radius;
+                if (squarePad)
+                {
+                    if (x < r && z < r) return true;
+                    continue;
+                }
+                if (i < Rules.Crew && !flatEnds)
+                {
+                    float cap = MathF.Max(body.Y + r - top, bottom - (head - r));
+                    if (cap > 0) r = MathF.Sqrt(MathF.Max(0, r * r - cap * cap));
+                }
+                float reach = radius + r;
+                if (x * x + z * z < reach * reach) return true;
+            }
+            return false;
+        }
+    }
+
+    // Provider-local state. A bind reconstructs the wait from current bodies,
+    // retaining neither a borrowed frame nor an extra bit in the checkpoint.
+    public sealed class DeferredSolids
+    {
+        readonly List<(Func<MotionFrame, bool> Occupied, Action Install)> waiting = new List<(Func<MotionFrame, bool>, Action)>();
+
+        public void InstallWhenClear(MotionFrame start, Func<MotionFrame, bool> occupied, Action install)
+        {
+            if (occupied(start)) waiting.Add((occupied, install));
+            else install();
+        }
+
+        public void Retry(MotionFrame frame)
+        {
+            for (int i = 0; i < waiting.Count;)
+            {
+                var job = waiting[i];
+                if (job.Occupied(frame)) { ++i; continue; }
+                job.Install();
+                waiting.RemoveAt(i);
+            }
+        }
+
+        public void Clear() => waiting.Clear();
     }
 
     // A world reports actual poses and contact reactions, never 'solved', 'open' or 'won'.

@@ -143,13 +143,17 @@ namespace Labyrinth.Checks
                         Require(MathF.Abs(actor.Body.At.X - resident.Position.X) <= half &&
                             MathF.Abs(actor.Body.At.Z - resident.Position.Z) <= half &&
                             MathF.Abs(actor.Body.Bottom - resident.Y) <= half &&
-                            MathF.Abs(actor.Body.Yaw - resident.Yaw) <= 1f / 8192,
+                            MathF.Abs(actor.Body.Yaw - resident.Yaw) <= 1f / 8192 &&
+                            MathF.Abs(actor.Climb - resident.Motion.RiseSpeed) <= half,
                             "remote resident sample exceeded its precision bound");
                     }
                     for (int i = 0; i < 2; i++)
                         if (game[i].Online && game[i].Position.Distance(resident.Position) < ActorSamples.Range)
                             Require(actor.Body.At.Equals(resident.Position) && actor.Body.Bottom == resident.Y &&
-                                actor.Phase == resident.Phase, "delayed an interactive resident");
+                                actor.Body.Yaw == resident.Yaw && actor.Velocity.Equals(resident.Velocity) &&
+                                actor.Slope == resident.Slope && actor.Phase == resident.Phase &&
+                                MathF.Abs(actor.Climb - resident.Motion.RiseSpeed) <= 1f / 8192,
+                                "delayed an interactive resident or lost walking precision");
                 }
                 int firstBird = life.Village.Residents.Length + life.Village.Sheep.Length;
                 foreach (ref readonly var bird in life.Village.Birds)
@@ -163,7 +167,10 @@ namespace Labyrinth.Checks
                 if (view.Tick != game.Tick || view.Run != game.Run || view.Won != game.Won ||
                     !ReferenceEquals(view.Island, pair.Island(game.Run)) || view.EarlierVoyages.Count != game.Run ||
                     view.Run == 1 && view.EarlierVoyages[0] != seed || view.Grip != game.Grip ||
-                    view.Holder != state.Carrier || view.Cargo.Visible != (game.Lid > 0) ||
+                    view.Holder != state.Carrier || view.BarrelHolder != state.Holder || view.Cargo.Visible != (game.Lid > 0) ||
+                    view.Fruit.Visible != state.Fruit.HasValue || view.Fruit.Bottom != game.FruitBottom ||
+                    state.Fruit is Point apple && !view.Fruit.At.Equals(apple) ||
+                    view.HunterHealth != state.HunterHealth || view.HunterStun != state.HunterStun ||
                     view.ReachingSeat != state.ReachingSeat || view.ReachTicks != state.ReachTicks ||
                     view.Cargo.Visible && (!view.Cargo.At.Equals(state.Cargo.Position) || view.Cargo.Bottom != state.Cargo.Y) ||
                     view.Gate != state.Lock.Lift || view.Sluice != state.Sluice.Lift ||
@@ -178,10 +185,10 @@ namespace Labyrinth.Checks
                 var legs = JourneyDriver.Run(Surveyor.Read(bytes, seed), runtime.Contacts, Observe);
                 Require(legs.Length == 2 && mirror.Run == 1 && mirror.Won, "missing return");
                 Require(opening > 2, "no moving coffer frames");
-                Require(restarts == 3 && reconnects >= 4 && secured == 2 && trades == 2,
+                Require(restarts == 3 && reconnects >= 4 && secured == 2 && trades == 3,
                         "missing reconnect or repeated contact");
                 Console.WriteLine($"{restarts} room restarts and {reconnects} passenger returns, " +
-                                  $"{trades} supply purchases and {secured} cradle contacts.");
+                                  $"{trades} purchases and {secured} cradle contacts.");
                 meter.Report("Two-island voyage");
                 Require(meter.Recoveries == 2, "missing baseline recovery across transfer");
                 recording?.Save(prefix);

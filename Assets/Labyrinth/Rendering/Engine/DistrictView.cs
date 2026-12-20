@@ -14,24 +14,32 @@ namespace Labyrinth.Rendering
     {
         public const float VerticalFov = 1.17f;
         static readonly int SkySun = Shader.PropertyToID("_SkySun");
+        static readonly int HorizonFade = Shader.PropertyToID("_HorizonFade");
         static readonly int Weather = Shader.PropertyToID("_Weather");
         static readonly int Air = Shader.PropertyToID("_Air");
         static readonly int CloudDeck = Shader.PropertyToID("_CloudDeck");
+        static readonly int GlassDimensions = Shader.PropertyToID("_Tideglass");
         static readonly int MillWater = Shader.PropertyToID("_MillWater");
         readonly GameObject root;
         readonly Camera camera;
+        readonly UniversalRenderPipelineAsset webPipeline;
+        readonly float savedScale;
+        int sceneWidth, sceneHeight;
         readonly float savedFov, savedNear, savedFar;
         readonly CameraClearFlags savedClear;
         readonly Material savedSky, sky;
         readonly Light savedSun, key;
         readonly DistrictTextures textures;
         readonly DistrictMeshes meshes;
+        public readonly ContactShade Contacts = new ContactShade();
+        readonly float chestFloor;
         readonly Harbor harbor;
         readonly Works works;
         readonly Climate climate;
         readonly Point north;
-        readonly Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate;
-        readonly Transform[] leaves = new Transform[4];
+        readonly Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate, slides, fruit, lever, drawbar;
+        readonly Lift[] leaves = new Lift[4];
+        readonly Quaternion runnerYaw;
         readonly Transform[] gallery = new Transform[Fittings.Mounts];
         readonly Mesh[] marks = new Mesh[Fittings.Marks];
         readonly MeshFilter[] seals = new MeshFilter[Fittings.Mounts];
@@ -40,9 +48,13 @@ namespace Labyrinth.Rendering
         readonly Quaternion cofferYaw;
         readonly float plateY;
         CloudDrift clouds;
+        PropPose lastFruit;
+        LeverMotion handle;
+        float leverDegrees = float.NaN, slideLift = float.NaN;
         bool disposed;
 
         public Material SurfaceMaterial { get; }
+        public Mesh SpearMesh { get; }
         public WheelMount Wheel { get; }
         public int MeshCount => meshes.Count;
         public long Triangles => meshes.Triangles;
@@ -69,8 +81,8 @@ namespace Labyrinth.Rendering
             {
                 SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
                 sky = MakeMaterial("LabyrinthSky");
-                textures = new DistrictTextures(tiles, SurfaceMaterial, sky);
-                meshes = new DistrictMeshes(SurfaceMaterial, tiles);
+                textures = new DistrictTextures(tiles, SurfaceMaterial, sky, island, prepared);
+                meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland);
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
                 key.type = LightType.Directional;
                 key.shadows = LightShadows.Soft;
@@ -83,8 +95,16 @@ namespace Labyrinth.Rendering
                 {
                     pipeline.shadowDistance = 70f;
                     pipeline.shadowCascadeCount = 2;
+                    if (Application.platform == RuntimePlatform.WebGLPlayer)
+                    {
+                        webPipeline = pipeline;
+                        savedScale = pipeline.renderScale;
+                        FitViewport();
+                    }
                 }
 
+                SurfaceMaterial.SetVector(GlassDimensions, new Vector4(1 / (2 * Harbor.CargoHalfHeight),
+                    Fittings.ElbowRadius, Harbor.RailRadius, Harbor.RailThickness));
                 Wheel = District.Wheel(island);
                 SurfaceMaterial.SetVector(MillWater, new Vector4(Wheel.Axle - Wheel.Radius + Wheel.Immersion,
                     Wheel.Immersion, Wheel.Radius, Wheel.Axle));
@@ -104,25 +124,41 @@ namespace Labyrinth.Rendering
                     meshes.Place(meshes.Upload(chunk, parent, offset), parent, offset, chunk.Group == 2, chunk.CastsShadow);
                 }
 
-                leaves[0] = Leaf("Outer shutter", works.Entrance, 6, true);
-                leaves[1] = Leaf("Lock", works.Lock, 4.4f, false);
-                leaves[2] = Leaf("Return grille", works.Shortcut, 4.4f, false);
-                leaves[3] = Leaf("Waterworks", works.Sluice, 3.6f, true);
-                ballast = Part("Ballast", Fittings.Ballast(), default);
+                leaves[0] = new Lift(this, island, "Outer shutter", works.Entrance, GateSize.Outer);
+                var transfer = District.HasGuideSockets(island) ?
+                    meshes.Upload("Transfer wheels", Fittings.TransferWheel()) : null;
+                leaves[1] = new Lift(this, island, "Lock", works.Lock, GateSize.Grille, transfer);
+                leaves[2] = new Lift(this, island, "Return grille", works.Shortcut, GateSize.Grille, transfer);
+                leaves[3] = new Lift(this, island, "Waterworks", works.Sluice, GateSize.Sluice);
+                ballast = Part("Ballast", Fittings.Ballast(island.Sample(works.Ballast).Moisture), default);
                 barrel = Part("Cask", Fittings.Barrel(), default);
-                pan = Part("Ballast pan", Fittings.Pan(Fittings.PanHalf), default);
-                plate = Part("Scale", Fittings.Pan(Fittings.PlateHalf), default);
-                plateY = island.Sample(works.Plate).Y;
+                fruit = Part("Apple", Fittings.Apple(), default);
+                fruit.gameObject.SetActive(false);
+                var bed = island.Sample(works.Plate);
+                pan = Part("Ballast pan", Fittings.Pan(true, island.Sample(works.Pan).Moisture), default);
+                plate = Part("Scale", Fittings.Pan(false, bed.Moisture), default);
+                runnerYaw = Yaw((works.Pan - works.Ballast).Yaw);
+                pan.localRotation = runnerYaw;
+                plate.localRotation = Yaw(works.Sluice.Outward.Yaw);
+                slides = meshes.Place(meshes.Upload("Scale draw irons", Fittings.DrawIrons()), plate, default);
+                plateY = bed.Y;
+                lever = Part("Return lever", Fittings.Lever(),
+                             At(works.Latch, island.Sample(works.Latch).Y + District.LeverPivot));
+                drawbar = Part("Return lever", Fittings.Drawbar(), lever.localPosition);
+                drawbar.localRotation = Yaw(works.Sluice.Outward.Yaw);
+                ShowLever(0, Array.Empty<PlayContact>());
                 ShowPlates(0, 0);
                 ShowBallast(works.Ballast, works.Lock.Base + Fittings.PanTop, 0);
                 ShowBarrel(works.Barrel, island.Sample(works.Barrel).Y, 0);
 
-                var basePoint = At(works.Chest, island.Sample(works.Chest).Y);
+                chestFloor = island.Sample(works.Chest).Y;
+                var basePoint = At(works.Chest, chestFloor);
                 cofferYaw = Yaw(works.Sluice.Outward.Yaw);
                 Part("Coffer", Fittings.Coffer(false), basePoint).localRotation = cofferYaw;
                 Point hinge = Chest.Hinge(works);
                 lid = Part("Hinged hood", Fittings.Coffer(true), At(hinge, basePoint.y + Chest.Rim));
                 ShowChest(0);
+                SpearMesh = meshes.Upload("Hired spear", Fittings.Spear());
                 var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
                 cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Chest.Rest);
                 for (int i = 0; i < marks.Length; ++i)
@@ -172,11 +208,65 @@ namespace Labyrinth.Rendering
         Transform Part(string name, Fittings part, Vector3 at) =>
             meshes.Place(meshes.Upload(name, part), root.transform, at);
 
-        Transform Leaf(string name, Portal site, float height, bool stone)
+        // The windlass stays on its bearings. The two blocks and the
+        // lower ends of all four lines travel with the leaf. No solver,
+        // accumulated angle or mesh update is needed between snapshots.
+        sealed class Lift
         {
-            var leaf = Part(name, Fittings.Leaf(site.HalfWidth, height, stone), At(site.Center, site.Base));
-            leaf.localRotation = Yaw(site.Outward.Yaw);
-            return leaf;
+            readonly Hoist hoist;
+            readonly Transform leaf, lines, shaft, left, right, roller, transfer;
+            readonly Quaternion bearing;
+            readonly int side;
+            float shown = -1, paid = -1;
+            public float Depth => hoist.Depth;
+
+            public Lift(DistrictView view, IIsland island, string name, Portal portal, GateSize size, Mesh wheelPair = null)
+            {
+                hoist = new Hoist(island, portal, size);
+                var mount = view.Part(name, Fittings.Bearings(hoist), At(portal.Center, portal.Base));
+                mount.localRotation = Yaw(portal.Outward.Yaw);
+                var meshes = view.meshes;
+                leaf = meshes.Place(meshes.Upload(name, Fittings.Leaf(hoist)), mount, default);
+                shaft = meshes.Place(meshes.Upload(name, Fittings.Windlass(hoist)), mount,
+                    new Vector3(0, hoist.Axle, Hoist.Drum));
+                var pin = Vector3.up * hoist.Pin;
+                lines = meshes.Place(meshes.Upload(name, Fittings.Lines(hoist)), leaf, pin);
+                var wheel = meshes.Upload(name, Fittings.Sheave(hoist));
+                left = meshes.Place(wheel, leaf, pin - Vector3.right * hoist.Arm);
+                right = meshes.Place(wheel, leaf, pin + Vector3.right * hoist.Arm);
+                if (hoist.Follower)
+                {
+                    var spindle = hoist.Spindle;
+                    roller = meshes.Place(meshes.Upload(name, Fittings.Follower()), mount,
+                        new Vector3(spindle.X, spindle.Y, spindle.Z));
+                }
+                if (wheelPair != null && District.TransferSeat(island.Works, portal, out side, out int face))
+                {
+                    bearing = Yaw((portal.Outward * face).Yaw);
+                    transfer = meshes.Place(wheelPair, view.root.transform, At(
+                        District.TransferPin(portal, side, face), portal.Base + District.TransferHeight));
+                }
+                Show(0);
+            }
+
+            public void Show(float lift, float shortcut = 0)
+            {
+                if (transfer != null && paid != shortcut)
+                {
+                    paid = shortcut;
+                    transfer.localRotation = bearing * Quaternion.AngleAxis(
+                        District.TransferAngle(shortcut, side) * Mathf.Rad2Deg, Vector3.forward);
+                }
+                if (shown == lift) return;
+                shown = lift;
+                leaf.localPosition = Vector3.up * lift;
+                if (roller != null)
+                    roller.localRotation = Quaternion.AngleAxis(lift / Hoist.Roller * Mathf.Rad2Deg, Vector3.right);
+                lines.localScale = new Vector3(1, hoist.Free(lift), 1);
+                shaft.localRotation = Quaternion.AngleAxis(hoist.Turn(lift) * Mathf.Rad2Deg, Vector3.right);
+                left.localRotation = Quaternion.AngleAxis(hoist.Roll(lift, -1) * Mathf.Rad2Deg, Vector3.forward);
+                right.localRotation = Quaternion.AngleAxis(hoist.Roll(lift, 1) * Mathf.Rad2Deg, Vector3.forward);
+            }
         }
 
         static Vector3 At(Point at, float y = 0) => new Vector3(at.X, y, at.Z);
@@ -184,12 +274,22 @@ namespace Labyrinth.Rendering
 
         public double WheelAngle(double seconds) => Wheel.Angle(seconds);
 
+        void FitViewport()
+        {
+            int width = camera.pixelWidth, height = camera.pixelHeight;
+            if (sceneWidth == width && sceneHeight == height) return;
+            sceneWidth = width;
+            sceneHeight = height;
+            webPipeline.renderScale = Mathf.Min(savedScale, SceneResolution.Scale(width, height));
+        }
+
         public void Show(int phase, int clock, double seconds, Point wind, float rain) =>
             Show(harbor.Boat(phase), clock, seconds, wind, rain);
 
         public void Show(Point boat, float clock, double seconds, Point wind, float rain)
         {
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
+            if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
             Point drift = clouds.Advance(seconds, wind);
             this.boat.localPosition = At(boat);
@@ -199,25 +299,42 @@ namespace Labyrinth.Rendering
                 new Vector3(-light.Key.X, -light.Key.Y, -light.Key.Z),
                 light.Key.Y > 0.93f ? Vector3.forward : Vector3.up);
             key.color = light.Sun.Y < 0 ? new Color(0.62f, 0.74f, 1) :
-                Color.Lerp(new Color(1, 0.95f, 0.84f), new Color(1, 0.67f, 0.39f), light.Amber);
-            key.intensity = light.Strength;
+                Color.Lerp(new Color(1, 0.968f, 0.91f), new Color(1, 0.81f, 0.61f), light.Amber);
+            key.intensity = light.KeyIntensity;
+            var eye = camera.transform.position;
+            Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
+            Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
+            meshes.ShowMeadow(eye);
             meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
             var sun = new Vector4(light.Sun.X, light.Sun.Y, light.Sun.Z, light.Day);
             var weather = new Vector4(wind.X, wind.Z, light.Rain, (float)seconds);
             var air = new Vector4(light.Haze, light.Amber, light.Clouds, Harbor.Sea);
             var deck = new Vector4(drift.X, drift.Z, CloudDrift.TilesPerMetre, CloudDrift.Height);
-            SurfaceMaterial.SetVector(SkySun, sun); sky.SetVector(SkySun, sun);
-            SurfaceMaterial.SetVector(Weather, weather); sky.SetVector(Weather, weather);
-            SurfaceMaterial.SetVector(Air, air); sky.SetVector(Air, air);
-            SurfaceMaterial.SetVector(CloudDeck, deck); sky.SetVector(CloudDeck, deck);
+            void Illuminate(Material material)
+            {
+                material.SetVector(SkySun, sun);
+                material.SetVector(Weather, weather);
+                material.SetVector(Air, air);
+                material.SetVector(CloudDeck, deck);
+            }
+            Illuminate(SurfaceMaterial);
+            Illuminate(meshes.Foliage);
+            Illuminate(sky);
+            SurfaceMaterial.SetFloat(HorizonFade, light.HorizonFade);
+            meshes.Foliage.SetFloat(HorizonFade, light.HorizonFade);
         }
+
+        public float SillDepth(int index) => leaves[index].Depth;
 
         public void ShowMechanisms(float entrance, float gate, float shortcut, float sluice)
         {
-            leaves[0].localPosition = At(works.Entrance.Center, works.Entrance.Base + entrance);
-            leaves[1].localPosition = At(works.Lock.Center, works.Lock.Base + gate);
-            leaves[2].localPosition = At(works.Shortcut.Center, works.Shortcut.Base + shortcut);
-            leaves[3].localPosition = At(works.Sluice.Center, works.Sluice.Base + sluice);
+            leaves[0].Show(entrance);
+            leaves[1].Show(gate, shortcut);
+            leaves[2].Show(shortcut, shortcut);
+            leaves[3].Show(sluice);
+            if (slideLift == sluice) return;
+            slideLift = sluice;
+            slides.localPosition = Vector3.forward * Fittings.PlateDraw(sluice);
         }
 
         public void ShowPlates(float panDepression, float plateDepression)
@@ -226,14 +343,40 @@ namespace Labyrinth.Rendering
             plate.localPosition = At(works.Plate, plateY + Fittings.PanTop - plateDepression);
         }
 
+        public void ShowLever(ulong tick, IReadOnlyList<PlayContact> contacts)
+        {
+            float degrees = handle.Degrees(tick, works.Latch, contacts);
+            if (degrees == leverDegrees) return;
+            leverDegrees = degrees;
+            lever.localRotation = drawbar.localRotation * Quaternion.AngleAxis(-degrees, Vector3.right);
+            drawbar.localPosition = lever.localPosition + At(works.Sluice.Outward * Fittings.Throw(degrees));
+        }
+
         public void ShowChest(int lidTicks) => lid.localRotation = cofferYaw *
             Quaternion.AngleAxis(Chest.LidAngle(lidTicks) * Mathf.Rad2Deg, Vector3.right);
 
-        public void ShowBallast(Point at, float bottom, float yaw) =>
-            ballast.SetPositionAndRotation(At(at, bottom), Yaw(yaw));
+        public void ShowContacts() => textures.ShowContacts(SurfaceMaterial, Contacts);
 
-        public void ShowBarrel(Point at, float bottom, float yaw) =>
+        public void ShowBallast(Point at, float bottom, float yaw)
+        {
+            ballast.SetPositionAndRotation(At(at, bottom), runnerYaw * Yaw(yaw));
+            Contacts.Load(at, bottom, yaw, Foundations.BallastHalf, Foundations.BallastHalf, true);
+        }
+
+        public void ShowBarrel(Point at, float bottom, float yaw)
+        {
             barrel.SetPositionAndRotation(At(at, bottom), Yaw(yaw));
+            Contacts.Load(at, bottom, yaw, Foundations.CaskRadius, Foundations.CaskRadius, false);
+        }
+
+        public void ShowFruit(in PropPose pose)
+        {
+            if (pose.Visible == lastFruit.Visible && (!pose.Visible || pose.At.Equals(lastFruit.At) &&
+                pose.Bottom == lastFruit.Bottom && pose.Yaw == lastFruit.Yaw)) return;
+            if (pose.Visible) fruit.SetPositionAndRotation(At(pose.At, pose.Bottom), Yaw(pose.Yaw));
+            if (pose.Visible != lastFruit.Visible) fruit.gameObject.SetActive(pose.Visible);
+            lastFruit = pose;
+        }
 
         public void ShowCargo(Point at, float bottom, float yaw, bool visible = true)
         {
@@ -266,6 +409,7 @@ namespace Labyrinth.Rendering
         {
             if (disposed) return;
             disposed = true;
+            if (webPipeline) webPipeline.renderScale = savedScale;
             if (camera)
             {
                 camera.fieldOfView = savedFov; camera.nearClipPlane = savedNear;

@@ -3,8 +3,12 @@
 Run the offline ingredient checks with the staged StreamingAssets directory
 and the trusted index SHA-256. `DistrictChecks.Run(library, observe)` fits
 the yard and one surveyed island. The optional observer receives that
-island and the ten completed batches once. It can check a scene assembled
+island and its completed batches once. It can check a scene assembled
 from the same data without building it again.
+
+Run the [workshop staging example](../../ingredients/README.md) first.
+In the same shell run `./lab check ingredients "$out/StreamingAssets" "$digest"`.
+The complete portable suite also runs this test.
 
 Mount and load the families on one loading worker before sharing them.
 Treat the decoded arrays as immutable. Each district owns its scratch
@@ -18,14 +22,75 @@ its baked indices and the launch stays in boat space.
 | Stem, branch tip and moisture | Paired crown tiers and buried root ends | Fit both tiers and test a rise narrower than a terrain cell |
 | Door, occupation and trade | Windows, shutters, hanging signs and awnings | Clear the offset entrance and close an unoccupied plot |
 | Moisture, shelter, rain and wear | Ground fronds, reeds and growth in stone joints | Remove rain, inspect the basal rings and intersect the actual support triangles |
+| Surveyed height beside an accepted edge | A corner is refused where it would hang a wall steeper than four to one | Count folded faces on the surveyed ground |
 | Shore, grade and water depth | Buried outcrops aligned with the bank | Recover fitted rock and keep the landing clear |
+| Height before erosion, remaining bed, resistance and exposure | Broken ledges, gravel colour, ridge shelter | Change rock resistance on one slope and wind exposure in one grove |
 
 The yard checks the indexed triangles after compaction. Four independent
 corners recover a part's affine frame. Every source corner must land within
 1 mm with matching material and a normal dot product of at least 0.9999.
 Terrain, water, quay, wheel and launch retain identical vertex and index
 bytes. The yard budget is 400,000 triangles and 24 MiB for packed vertices,
-indices and wind weights.
+indices, coverage masks and wind weights.
+
+### Lane and low growth
+
+Observed wear above 0.68 allows setts where the port is still in use.
+Each crown sits 11 to 30 mm above its fitted tangent plane. Chipped edges
+dip 4 to 25 mm into it. The vacancy control checks that these stones
+disappear with the fitted ground held fixed. The fragments
+beside cut slopes use the same grade, strength and measured loss that
+change the colour of exposed soil. All are surface detail.
+
+Rain and soil moisture allow short plants on the sheltered bank outside
+the wall footings. A strip 0.74 to 1.30 m from the walls approximates
+splash from the eaves. The wet yard carries more stems there than the same dry yard.
+Plant tips at full wind stay clear of doors and the gate, with a
+1.53 m margin either side of the road. Check for two distinct sprays on each stool, anchored to the
+same fitted root. The workshop paints the grass mask in the second channel
+of the leaf tile. Crossing sprays and flexible tips follow the
+[GPU Gems grass method](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-7-rendering-countless-blades-waving-grass).
+The existing one-byte ground shelter field takes the greater of the root
+and head spans at load time. In the field check a wider head shades its
+fringe with the root and adjacent wall held fixed. The ground shader reads
+that field once in the fixed survey frame to blend turf and open soil.
+
+### Exposed rock and woodland
+
+An optional `IRockSurvey` reads the existing geographic triangle. Positive
+loss in metres means removal before settlement. Resistance and exposure
+are fractions. The older charts with only surviving soil use fertility,
+cover and slope to estimate stripping and shelter. The presentation fits
+an approximate 7.2 m bedding interval dipping in geographic space. It
+places broken sections along exposed contours and checks that the rear
+and foot sit below the rendered surface at each section and midpoint.
+Loose fragments and colour follow the same weathered banks. The contact
+height, sound, routes, archived chart and fitted walls stay fixed. These
+small features have no separate collision or acoustic screen.
+
+Where the optional survey is present, the stored prevailing wind points
+downwind. Resolve its geographic east and north components along
+`Frame.North.Right` and `Frame.North` to recover a unit vector in the
+boat's frame. No origin offset applies to a direction. Live weather owns
+the current breeze in metres per second. The trunk records persistent
+exposure and prevailing direction. The fixture reverses the wind on
+an exposed stem and its sheltered twin and checks the same root ring
+and height in metres.
+
+Neighbouring canopies compete once during fitting. The shorter member of
+each overlapping pair bends farther toward open sky. Their combined reach
+is capped at 12 m. Windward shoots shorten and the leader bends leeward,
+constrained by the distance to stone. This approximates the response to
+light described by [Pałubicki and colleagues](https://www.algorithmicbotany.org/papers/selforg.sig2009.html)
+and the loss of windward growth described by the [National Park Service](https://www.nps.gov/romo/bora_winds.htm).
+The checks cover an unequal pair, a distant control and a wall close
+enough to catch the unconstrained branch.
+
+Under each surviving stem, lower wind exposure favours taller shoots.
+The test compares the same roots within a centimetre. Check the growth
+of individual shrubs because a taller shoot can lose a planting site
+when its wind sweep would reach bare rock. The cover and wind buffers
+remain attached to their woodland batches. Ground herbs cull separately.
 
 Wind uses one byte per packed vertex on batches with flexible leaves.
 An empty channel means stationary. Roots stay at zero. Clearance includes
@@ -39,3 +104,7 @@ The fitting uses [inverse-transpose normal transformation](https://pbr-book.org/
 informed the division of façades into bays.
 [Dorsey et al.](https://graphics.stanford.edu/papers/flow/) informed the
 use of wetting and exposure to place and tint deposits.
+[Galin et al.](https://cs.purdue.edu/homes/bbenes/papers/Galin19CGF.pdf#page=9)
+informed the separation of terrain relief and local weathering.
+The [Bryce Canyon geology report](https://irma.nps.gov/DataStore/DownloadFile/660312#page=29)
+illustrates differential weathering of resistant beds and joints.

@@ -121,6 +121,9 @@ namespace Labyrinth.Motion
         public float? WalkCycle;
         public FootSupport Left, Right;
         public Handholds Handles;
+        public HandWork Work;
+        public BedSupport Bed;
+        public SpearMotion Spear;
         public Condition Life;
 
         public BodyInput(Point at, float bottom, float yaw, Point velocity, FootSupport left, FootSupport right)
@@ -164,7 +167,9 @@ namespace Labyrinth.Motion
     public struct BodyPose
     {
         public Vector3 Pelvis, Chest, Neck, Head;
+        public Vector3 SpearAxis;
         internal Point RailForward;
+        public float Recline;
         public float HipYaw, ChestYaw, HeadYaw, HeadPitch, EyeYaw, EyePitch, Blink, Mouth, Effort, Grip;
         public FootPose LeftFoot, RightFoot;
         public ArmPose LeftArm, RightArm;

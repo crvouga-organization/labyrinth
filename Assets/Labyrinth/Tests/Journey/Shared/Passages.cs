@@ -13,7 +13,7 @@ namespace Labyrinth.Tests.Journey
         const byte Stone = 16, Temporary = 32, All = 63;
         const byte Entrance = 1, Lock = 2, Shortcut = 4, Sluice = 8;
         internal const float GrazerRadius = 0.31f;
-        const float BarrelRadius = 0.38f;
+        internal const float BarrelRadius = Foundations.CaskRadius;
         readonly Point origin;
         readonly int width;
         readonly float spacing;
@@ -22,8 +22,12 @@ namespace Labyrinth.Tests.Journey
         readonly int[] previous, queue, offsets;
         readonly IIsland site;
         readonly float clearance;
+        readonly Wellhead well;
+        readonly BridgeRails rails;
+        readonly float railClearance;
 
-        Passages(IIsland island, Point low, Point high, float step, float padding, bool terrain)
+        internal Passages(IIsland island, Point low, Point high, float step, float padding, bool terrain,
+                          bool loaded = false)
         {
             site = island;
             clearance = padding;
@@ -46,7 +50,19 @@ namespace Labyrinth.Tests.Journey
             Door(w.Shortcut, Shortcut, DoorId.Shortcut);
             Door(w.Sluice, Sluice, DoorId.Sluice);
             if (!terrain) return;
+            well = new Wellhead(site);
 
+            // Match the fixed counter and rear posts in the contact world.
+            // The awning itself clears a standing sailor.
+            var stand = TradeStand.Fit(site);
+            if (stand.Installed(site))
+            {
+                Cover(stand.Table.Center, stand.Table.Half, Stone);
+                var post = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                Cover(stand.Post(-1), post, Stone);
+                Cover(stand.Post(1), post, Stone);
+            }
+            foreach (var part in MillShaft.Contacts(site)) Cover(part.Box.Center, part.Box.Half, Stone);
             foreach (var plot in site.Plots) Cover(plot.Walls.Center, plot.Walls.Half, Stone);
             foreach (var tree in site.Trees)
             {
@@ -56,11 +72,27 @@ namespace Labyrinth.Tests.Journey
             Cover(w.Chest, Chest.WorldHalf(w), Stone);
             floor = new float[count];
             Block deck = site.Port.Bridge;
+            rails = new BridgeRails(deck);
+            railClearance = loaded ? Rules.FreightRadius : padding;
+            var harbor = new Harbor(site.Port.Landing);
             for (int i = 0; i < count; i++)
             {
                 if ((barriers[i] & Stone) != 0) continue;
                 Point p = At(i);
-                if (deck.Contains(p))
+                if (!BridgeFooting(p, deck) || rails.Crosses(p, p, railClearance))
+                {
+                    barriers[i] |= Stone;
+                    continue;
+                }
+                // A trader can supply the crew from the pier. Follow the
+                // planks, preserving shoulder clearance from both edges.
+                if (harbor.OnPier(p))
+                {
+                    if (MathF.Abs(p.X - harbor.Landing.X) + padding + step / 2 > Harbor.PierHalfWidth)
+                        barriers[i] |= Stone;
+                    floor[i] = Harbor.Deck;
+                }
+                else if (deck.Contains(p))
                 {
                     // Enter a bridge over its abutments, never up the side
                     // from the bank or the riverbed below the planks.
@@ -74,6 +106,112 @@ namespace Labyrinth.Tests.Journey
                     if (s.Depth > 0.01f) barriers[i] |= Stone;
                     floor[i] = s.Y;
                 }
+            }
+
+            var fold = new Farmstead(site);
+            for (int i = 0; i < fold.Count; i++)
+            {
+                var foot = fold[i];
+                Cover(foot.At, new Point(foot.Radius, foot.Radius), Stone, (p, y) =>
+                    foot.Blocks(p, y, p, y, padding, Mechanics.SailorHeight));
+            }
+
+            if (fold.Count > 0)
+            {
+                float reach = 3.1f + .42f * padding;
+                Cover(fold.Center, new Point(reach, reach), Stone, (p, y) =>
+                    fold.Roof(p, y, p, y, padding, Mechanics.SailorHeight));
+            }
+            if (fold.Field is { Raised: true } leaf)
+            {
+                float extra = padding * (MathF.Abs(leaf.Row.X) + MathF.Abs(leaf.Row.Z) - 1);
+                Cover(leaf.Center, leaf.Bounds + new Point(extra, extra), Stone, (p, y) =>
+                    leaf.Blocks(p, y, p, y, padding, Mechanics.SailorHeight));
+            }
+
+            // Only the walking survey includes props. The independent
+            // bypass flood must still prove an unsolved gate from stone.
+            void Quay(QuayFitting part)
+            {
+                var half = new Point(part.Radius, part.Radius);
+                Cover(part.Center, half, Stone, (p, y) =>
+                    part.Blocks(p, y, p, y, padding, Mechanics.SailorHeight));
+            }
+            Quay(QuayFitting.Light(site));
+            Quay(QuayFitting.Cask(site.Port.Landing));
+            for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(site, i));
+
+            // Leave room to walk around the planted body on the way
+            // to a visitor. The independent bypass flood still uses stone.
+            foreach (var home in Guardians.For(site))
+                Cover(home.At, new Point(home.Radius, home.Radius), Stone,
+                    (p, y) => p.Distance(home.At) < home.Radius + clearance);
+
+            // A rising bank can bring a sailor's head into the eaves
+            // even when both feet clear the shaft and coping.
+            Cover(well.Center, Wellhead.Bounds, Stone, (p, y) =>
+                well.Crosses(p, p, clearance) || well.Blocks(p, y, p, y, clearance, Mechanics.SailorHeight));
+
+            // A watchtower or a surviving outcrop can stand well outside
+            // the district wall list. Clip only nearby cells and keep the
+            // actual clearance under high roofs and suspended spans.
+            var relief = IslandRelief.For(site);
+            foreach (var slab in relief.Masonry)
+            {
+                float extra = padding * (MathF.Abs(slab.Along.X) + MathF.Abs(slab.Along.Z) - 1);
+                Cover(slab.Center, slab.Bounds + new Point(extra, extra), Stone, (p, y) =>
+                    slab.Blocks(p, y + .22f, p, y + .22f, padding, Mechanics.SailorHeight - .22f));
+            }
+            foreach (var log in relief.Timber)
+                Cover(log.Center, log.Bounds, Stone, (p, y) =>
+                    log.Blocks(p, y + .22f, p, y + .22f, padding, Mechanics.SailorHeight - .22f));
+            foreach (var rock in relief.Rocks)
+            {
+                float radius = rock.Radius * 1.42f;
+                Cover(rock.Center, new Point(radius, radius), Stone, (p, y) =>
+                    rock.Contains(p, padding) && rock.Roof(p, padding) > y);
+            }
+        }
+
+        // A waypoint on the abutment can still leave the feet on the
+        // boards. The landing must clear Go's 45 mm stopping tolerance.
+        const float LandingStep = .055f, FreeStep = 4 * Rules.Seconds;
+
+        bool BridgeFooting(Point p, Block deck)
+        {
+            Point d = p - deck.Center;
+            if (MathF.Abs(d.Z) >= deck.Half.Z ||
+                MathF.Abs(MathF.Abs(d.X) - deck.Half.X) > spacing * .5f) return true;
+            float reach = spacing * .5f + FreeStep;
+            for (int i = -1; i <= 1; i++)
+            for (int j = 0; j <= 1; j++)
+            {
+                float x = deck.Center.X + MathF.Sign(d.X) * (deck.Half.X + j * LandingStep);
+                var bank = site.Sample(new Point(x, p.Z + i * reach));
+                if (bank.Depth > .01f || MathF.Abs(bank.Y - deck.Top) > .22f) return false;
+            }
+            return true;
+        }
+
+        // On a rising bank the first full stride off the boards also
+        // climbs the slope beyond the lip. Aim for the measured footing
+        // first, so the ordinary approach controller shortens that step.
+        void LandOnBank(Point from, List<Point> route)
+        {
+            Block deck = site.Port.Bridge;
+            for (int i = 0; i < route.Count; i++)
+            {
+                Point to = route[i], delta = to - from;
+                int side = MathF.Sign(delta.X);
+                float x = deck.Center.X + side * (deck.Half.X + LandingStep);
+                if ((x - from.X) * side > 0 && (to.X - x) * side > 0)
+                {
+                    Point edge = from + delta * ((x - from.X) / delta.X);
+                    Point beyond = edge + new Point(side * (FreeStep - LandingStep), 0);
+                    if (MathF.Abs(edge.Z - deck.Center.Z) < deck.Half.Z &&
+                        site.Sample(beyond).Y - deck.Top > .22f) route.Insert(i++, edge);
+                }
+                from = to;
             }
         }
 
@@ -92,6 +230,15 @@ namespace Labyrinth.Tests.Journey
             return new Passages(site, low - margin, high + margin, step, pad, terrain);
         }
 
+        internal static Passages Crossing(IIsland site, Point from, Point to, bool loaded)
+        {
+            Block deck = site.Port.Bridge;
+            Point margin = deck.Half + new Point(8, 8);
+            return new Passages(site, Min(Min(from, to), deck.Center) - margin,
+                                Max(Max(from, to), deck.Center) + margin,
+                                .25f, Mechanics.SailorRadius + .25f, true, loaded);
+        }
+
         internal static Passages Port(IIsland site)
         {
             Port p = site.Port;
@@ -103,7 +250,7 @@ namespace Labyrinth.Tests.Journey
             return new Passages(site, low - margin, high + margin, 0.25f, Mechanics.SailorRadius + 0.25f, true);
         }
 
-        void Cover(Point center, Point half, byte mask)
+        void Cover(Point center, Point half, byte mask, Func<Point, float, bool> occupies = null)
         {
             Point d = (center - origin) * (1 / spacing);
             Point r = (half + new Point(clearance, clearance)) * (1 / spacing);
@@ -113,7 +260,10 @@ namespace Labyrinth.Tests.Journey
             int z1 = Math.Min(barriers.Length / width - 1, (int)MathF.Floor(d.Z + r.Z));
             for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
-                barriers[z * width + x] |= mask;
+            {
+                int i = z * width + x;
+                if (occupies == null || occupies(At(i), floor[i])) barriers[i] |= mask;
+            }
         }
 
         // For the permissive flood omit any run that might be low enough to
@@ -130,7 +280,8 @@ namespace Labyrinth.Tests.Journey
             return true;
         }
 
-        internal static float HalfDepth(DoorId id) => id == DoorId.Entrance ? 0.8f : 0.19f;
+        internal static float HalfDepth(DoorId id) => id == DoorId.Entrance ? GateSize.Outer.HalfDepth :
+            id == DoorId.Sluice ? GateSize.Sluice.HalfDepth : GateSize.Grille.HalfDepth;
 
         void Door(Portal opening, byte mask, DoorId id)
         {
@@ -180,7 +331,8 @@ namespace Labyrinth.Tests.Journey
                         if (d >= 4 && ((barriers[i + offsets[d - 4]] |
                             barriers[i + offsets[(d - 3) % 4]]) & blocked) != 0) continue;
                         float length = d < 4 ? spacing : 1.414214f * spacing;
-                        if (MathF.Abs(floor[n] - floor[i]) > 0.61f * length) continue;
+                        if (MathF.Abs(floor[n] - floor[i]) > 0.61f * length ||
+                            rails.Crosses(At(i), At(n), railClearance)) continue;
                     }
                     previous[n] = i;
                     queue[tail++] = n;
@@ -188,6 +340,10 @@ namespace Labyrinth.Tests.Journey
             }
             return tail;
         }
+
+        // A wall-only survey has no ground fittings at the map origin.
+        bool Obstructed(Point a, Point b, float pad) => floor != null &&
+            (well.Crosses(a, b, pad) || rails.Crosses(a, b, railClearance));
 
         // A final short approach to an object can be closer than the margin
         // used for a full turn. The last metres still require actual steps.
@@ -201,7 +357,11 @@ namespace Labyrinth.Tests.Journey
                 int i = center + x + z * width;
                 if ((uint)i >= barriers.Length || barriers[i] != 0) continue;
                 float d = (At(i) - point).Squared;
-                if (d < distance) { best = i; distance = d; }
+                if (d < distance && !Obstructed(At(i), point, MathF.Min(clearance, Mechanics.SailorRadius)))
+                {
+                    best = i;
+                    distance = d;
+                }
             }
             if (best < 0) throw new InvalidDataException($"Island {site.Seed} no approach near {point}");
             return best;
@@ -210,6 +370,8 @@ namespace Labyrinth.Tests.Journey
         bool Straight(int from, int to)
         {
             Point a = At(from), delta = At(to) - a;
+            // Cell centres can miss a graze of the axle on a long chord.
+            if (Obstructed(a, At(to), clearance)) return false;
             int span = (int)MathF.Ceiling(delta.Length * 4 / spacing);
             int prior = from;
             for (int j = 1; j <= span; j++)
@@ -240,7 +402,21 @@ namespace Labyrinth.Tests.Journey
             for (int i = 0; i < Rules.Crew; i++)
                 if (i != seat) Avoid(game.Seat(i).Body, Mechanics.SailorRadius);
 
-            Point from = game[seat].Position;
+            return Route(game[seat].Position, target);
+        }
+
+        internal List<Point> Around(Point from, Point target, Point obstacle, float radius)
+        {
+            Cover(obstacle, new Point(radius, radius), Temporary);
+            try { return Route(from, target); }
+            finally
+            {
+                for (int i = 0; i < barriers.Length; i++) barriers[i] &= All ^ Temporary;
+            }
+        }
+
+        internal List<Point> Route(Point from, Point target)
+        {
             int start = Nearby(from), end = Nearby(target);
             Flood(start, 0, end);
             if (previous[end] < 0)
@@ -261,6 +437,14 @@ namespace Labyrinth.Tests.Journey
             }
             if (points.Count == 0 || target.Distance(points[points.Count - 1]) > 0.02f)
                 points.Add(target);
+            LandOnBank(from, points);
+            Point prior = from;
+            foreach (var p in points)
+            {
+                if (Obstructed(prior, p, MathF.Min(clearance, Mechanics.SailorRadius)))
+                    throw new InvalidDataException($"Island {site.Seed} through a fitting from {prior} to {p}");
+                prior = p;
+            }
             return points;
         }
 

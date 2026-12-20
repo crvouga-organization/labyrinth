@@ -4,11 +4,50 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Art
 {
+    // The schooner is baked in world space. The launch moves as one local
+    // frame. Locate the free cloth from the same hoists in those two frames.
+    public readonly struct Pennants
+    {
+        internal static readonly V Fore = new V(0,0,.85f), Main = new V(0,0,-4.65f);
+        internal static readonly V Boat = new V(-1.12f,0,-3.15f);
+        internal const float ForeHeight = 11.95f, MainHeight = 14.15f;
+        internal const float BoatHeight = 6.07f, BoatScale = .68f;
+        internal static V Rake(float h) => new V(0,h,-Max(0,h-1.9f)*.052f);
+
+        internal static V Hem(float t, float h) =>
+            new V(2.26f*t,-.56f*h-.28f*t+.073f*Sin(t*2*PI),.18f*Sin(8*t)-.34f*t);
+
+        readonly V fore, main, boat;
+        public Pennants(Harbor harbor)
+        {
+            var hull = new V(harbor.Ship.X,Harbor.Deck,harbor.Ship.Z);
+            fore = hull+Fore+Rake(ForeHeight);
+            main = hull+Main+Rake(MainHeight);
+            boat = Boat+V.UnitY*(Harbor.Deck+BoatHeight);
+        }
+
+        // Recover the distance along a hem once during upload. Check the
+        // actual folds so a stay, yard lashing or coil cannot move with it.
+        public byte Flex(in Vertex v, byte group)
+        {
+            if (v.Material != 3 || group > 1) return 0;
+            V p = new V(v.X,v.Y,v.Z);
+            V d = group == 1 ? (p-boat)/BoatScale : p-(p.Y > main.Y-1 ? main : fore);
+            if (d.X <= .001f || d.X > 2.261f || d.Y < -.95f || d.Y > .1f) return 0;
+            float t = Min(1,d.X/2.26f);
+            V top = Hem(t,0);
+            if (Abs(d.Z-top.Z) > .001f) return 0;
+            float row = (top.Y-d.Y)/.28f;
+            if (row < -.005f || row > 2.005f || Abs(row-Round(row)) > .005f) return 0;
+            return (byte)Round(t*255);
+        }
+    }
+
     internal sealed partial class Workshop
     {
         void Rig(V foot, float height, int dye, float stay)
         {
-            V mast(float h) => foot+Y*h-Z*Max(0,h-1.9f)*.052f;
+            V mast(float h) => foot+Pennants.Rake(h);
             V head = mast(height), collar = mast(.754f*height);
             Spar(foot,collar,.213f,.126f,Oak,Wood,12);
             Spar(collar,head,.127f,.061f,Teak,Wood,10);
@@ -54,7 +93,11 @@ namespace Labyrinth.Art
                 V boom = mast(height*.246f)+new V(.64f,.37f,-4.35f)*u;
                 V gaff = mast(height*.529f)+new V(.52f,2.32f,-3.52f)*u;
                 float load = Sin(PI*u)*Sin(PI*v);
-                return V.Lerp(boom,gaff,v)+new V(.66f+.063f*Sin(5*Tau*u+v*2.5f),-.19f,0)*load;
+                // The leech and both spars hold their original four curves.
+                // Wrinkles leave the loaded corners and flatten in the belly.
+                float crease = Sin(Tau*(4*u+.31f*v))*(.059f-.038f*load) +
+                               .027f*Sin(Tau*(u+3*v))*(1-load);
+                return V.Lerp(boom,gaff,v)+new V(.66f+crease,-.19f,0)*load;
             }
             for (int edge = 0; edge <= 1; edge++)
             {
@@ -70,15 +113,47 @@ namespace Labyrinth.Art
             Cord(head-Y*.6f,Sail(1,1),.073f,.023f);
             Cord(collar,Sail(.53f,1),.047f,.017f,Tar);
             Cord(Sail(1,0),Sail(1,1),0,.026f,Hemp,1);
-            for (int j = 0; j < 24; j++)
-            for (int k = 0; k < 16; k++)
+            // Share corners within a bolt so both billow and woven light are
+            // continuous. All reef bands and seams run with the actual cloth.
+            // A pair of close samples on either side keeps the reef stripe
+            // crisp without adding another translucent layer.
+            const int cols = 28;
+            float Width(int j) => j switch
             {
-                float u = j/24f, v = k/16f;
-                V a = Sail(u,v), b = Sail(u,v+1/16f), c = Sail(u+1/24f,v+1/16f), d = Sail(u+1/24f,v);
-                int bolt = j == 0 || j == 23 || k == 0 || k == 15 || k == 3 ? dye :
-                           k == 4 ? Gold : (j/3)%2 == 0 ? 0xffe6b7 : 0xf1d29b;
-                foreach (int s in Sides)
-                    Panel(a,b,c,d,X*s,Tint(bolt,j%3 == 0 ? .83f : .977f),Cloth,bolt);
+                0 => 0, 1 => .023f, 2 => .026f, 26 => .974f, 27 => .977f, 28 => 1,
+                _ => (j-2)/24f
+            };
+            float[] cuts =
+            {
+                0,.021f,.024f,.0625f,.125f,.166f,.169f,.201f,.204f,.216f,.219f,.25f,.3125f,
+                .375f,.4375f,.5f,.5625f,.625f,.6875f,.75f,.8125f,.875f,.9375f,.976f,.979f,1
+            };
+            int rows = cuts.Length-1;
+            foreach (int side in Sides)
+            {
+                for (int j = 0; j <= cols; ++j)
+                for (int k = 0; k <= rows; ++k)
+                {
+                    float u = Width(j), v = cuts[k];
+                    V du = Sail(u+.001f,v)-Sail(u-.001f,v);
+                    V dv = Sail(u,v+.001f)-Sail(u,v-.001f);
+                    V normal = V.Normalize(V.Cross(du,dv))*side;
+                    int cloth = ((j-2)/3)%2 == 0 ? 0xe5d1a9 : 0xd9c09a;
+                    if (j < 2 || j > cols-2 || k < 2 || k > rows-2 || k == 6 || k == 7) cloth = dye;
+                    else if (k == 8 || k == 9) cloth = Mix(cloth,Gold,.72f);
+                    int color = Tint(cloth,((j-2)%3 == 0 ? .924f : 1)*(.88f+.12f*v));
+                    int a = Add(Sail(u,v),normal,color,Cloth);
+                    if (j == 0 || k == 0) continue;
+                    int b = a-1, c = a-rows-2, d = a-rows-1;
+                    if (side < 0) { Face(c,d,a); Face(c,a,b); }
+                    else { Face(c,b,a); Face(c,a,d); }
+                }
+                for (int k = 3; k < 24; k += 3)
+                {
+                    V at = Sail(k/24f,.185f)+X*(side*.002f);
+                    V tail = at-Y*.176f+Z*((k%5-2)*.018f)+X*(side*.064f);
+                    Spar(at,tail,.008f,.006f,Hemp,Cloth,4,false);
+                }
             }
             Pennant(head,1,dye);
         }
@@ -88,7 +163,7 @@ namespace Labyrinth.Art
             V Hem(int i, float h)
             {
                 float t = (i/14f)*(1-.29f*(1-Abs(2*h-1)));
-                return top+new V(2.26f*t,-.56f*h-.28f*t+.073f*Sin(t*Tau),.18f*Sin(8*t)-.34f*t)*size;
+                return top+Pennants.Hem(t,h)*size;
             }
             for (int i = 0; i < 14; i++)
             for (int j = 0; j < 2; j++)
@@ -195,7 +270,35 @@ namespace Labyrinth.Art
 
         void Coil(V floor, float r)
         {
-            Ring(floor+Y*.029f,X,Z,r-.252f,r,.0247f,Hemp,Cloth,112,5);
+            // Lay five turns on the deck. The three strands revolve once
+            // every 29 cm along the rope, independently of the coil radius.
+            // Equal arc steps keep the outer lay as round as the eye.
+            const int steps = 208, sides = 9;
+            const float width = .252f, turns = 5;
+            float inner = r-width, length = (inner+r)*.5f*Tau*turns;
+            int first = vertices.Count;
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i/(float)steps, radius = Sqrt(inner*inner+t*(r*r-inner*inner));
+                float a = Tau*turns*(radius-inner)/width;
+                V radial = X*Cos(a)+Z*Sin(a);
+                V center = floor+Y*.0245f+radial*radius;
+                for (int j = 0; j < sides; j++)
+                {
+                    float b = Tau*j/sides;
+                    float strand = 3*(b-Tau*t*length/.29f);
+                    V normal = radial*Cos(b)-Y*Sin(b);
+                    V tangent = -radial*Sin(b)-Y*Cos(b);
+                    V p = center+normal*(.0228f+.0018f*Cos(strand));
+                    V n = V.Normalize(normal+tangent*(.36f*Sin(strand)));
+                    float tone = (.83f+.14f*Cos(strand))*(.8f+.25f*n.Y);
+                    Add(p,n,Tint(0xcba977,tone),Cloth);
+                    if (i == 0) continue;
+                    int lo = first+(i-1)*sides, k = (j+1)%sides;
+                    Face(lo+j,lo+sides+j,lo+sides+k);
+                    Face(lo+j,lo+sides+k,lo+k);
+                }
+            }
         }
 
         void Crate(V p, float size)
@@ -228,14 +331,14 @@ namespace Labyrinth.Art
                 int c = Tint(Oak,.77f+.3f*Rules.Unit(344,(ulong)j));
                 for (int i = 0; i < 4; i++)
                 {
-                    float r = h*(.355f+.097f*Sin(PI*i/4)), t = h*(.355f+.097f*Sin(PI*(i+1)/4));
+                    float r = h*(.355f+QuayFitting.Swell*Sin(PI*i/4)), t = h*(.355f+QuayFitting.Swell*Sin(PI*(i+1)/4));
                     V u = p+Y*(i*h*.25f), v = u+Y*(h*.25f);
                     Panel(u+a*r,u+b*r,v+b*t,v+a*t,a+b,Tint(c,.87f),Wood,c);
                 }
             }
             foreach (float y in new[] { .108f,.47f,.852f,.968f })
             {
-                float r = h*(.371f+.097f*Sin(PI*y));
+                float r = h*(QuayFitting.HoopWidth+QuayFitting.Swell*Sin(PI*y));
                 Spar(p+Y*(h*y-.024f),p+Y*(h*y+.024f),r,r,Iron,Metal,14,false);
             }
             Spar(p+Y*(h-.018f),p+Y*h,h*.357f,h*.354f,Teak,Wood,14);
@@ -260,8 +363,23 @@ namespace Labyrinth.Art
             Beam(post+Y*1.88f,post+Y*1.88f+Z*.52f,.105f,Teak);
             Beam(post+Y*1.58f,post+Y*1.879f+Z*.28f,.062f,Brass,Metal);
             V rim = post+Z*.359f+Y*1.315f;
-            Turn(rim,Metal,20,(0,.242f,Gold),(.037f,.245f,Gold),(.109f,.174f,Brass),(.287f,.136f,Brass),
-                 (.329f,.124f,Gold),(.38f,.063f,Brass),(.503f,.037f,Iron));
+            const int bronze = 0xb47e44;
+            Turn(rim,Metal,24,(0,.242f,bronze),(.014f,.248f,0xe5b475),(.035f,.24f,0xcc8c45),
+                 (.072f,.193f,bronze),(.115f,.169f,0x987448),(.18f,.151f,0xa37e4c),
+                 (.281f,.136f,0xb5874e),(.329f,.124f,0xc49a62),(.356f,.103f,0x817352),
+                 (.38f,.063f,0x576457),(.397f,.051f,bronze),(.503f,.037f,Iron));
+            // The voice of the bell comes from a hollow casting. The dark
+            // interior, struck lip and suspended clapper are visible from below.
+            for (int i = 0; i < 24; i++)
+            {
+                V a = Rad(i*Tau/24), b = Rad((i+1)*Tau/24);
+                Panel(rim+a*.242f,rim+b*.242f,rim+b*.213f,rim+a*.213f,-Y,
+                      0xd7ab6a,Metal,0x86633f);
+                Panel(rim+a*.213f,rim+b*.213f,rim+b*.098f+Y*.293f,rim+a*.098f+Y*.293f,
+                      -a-b,0x705236,Metal,0x302724);
+                Tri(rim+a*.098f+Y*.293f,rim+b*.098f+Y*.293f,rim+Y*.293f,-Y,0x302724,Metal);
+            }
+            Spar(rim,rim+Y*.299f,.019f,.013f,0x503824,Metal,8,false);
             Hoop(rim+Y*.117f,X,Z,.172f,.013f,Copper,Metal,20);
             Hoop(rim+Y*.129f,X,Z,.168f,.008f,Gold,Metal,20);
             Hoop(rim+Y*.278f,X,Z,.139f,.011f,Gold,Metal,20);
@@ -272,7 +390,8 @@ namespace Labyrinth.Art
                 V stalk = Y*.051f-n*.011f;
                 Panel(leaf-stalk,leaf-v*.023f,leaf+stalk,leaf+v*.023f,n,Copper,Metal,Gold);
             }
-            Spar(rim-Y*.078f,rim+Y*.05f,.051f,.027f,Tar,Metal);
+            Turn(rim,Metal,12,(-.078f,.036f,Tar),(-.056f,.055f,0x66452d),(-.012f,.058f,0x927351),
+                 (.023f,.041f,0x7e603a),(.045f,.017f,0x543922));
             Cord(rim-Y*.057f,rim-Y*.356f+Z*.038f,.021f,.022f,Hemp,3);
             Hoop(rim-Y*.424f+Z*.038f,Y,Z,.069f,.019f,Hemp,Cloth,10);
             for (int j = 0; j < 3; j++)
@@ -285,14 +404,37 @@ namespace Labyrinth.Art
         void Lantern(V p, float size)
         {
             V axis = Y*size;
-            Spar(p,p+axis*.083f,.105f*size,.179f*size,Iron,Metal);
-            Spar(p+axis*.083f,p+axis*.423f,.152f*size,.181f*size,Glow,Glass);
-            Spar(p+axis*.423f,p+axis*.482f,.213f*size,.211f*size,Copper,Metal);
-            Spar(p+axis*.482f,p+axis*.602f,.21f*size,.048f*size,Pine,Metal);
-            for (int i = 0; i < 4; i++)
+            V Seat(float y) => p+axis*y;
+            void Lip(float y, float top, float a, float b, int tone) =>
+                Spar(Seat(y),Seat(top),a*size,b*size,tone,Metal,8,false);
+            Spar(Seat(0),Seat(.034f),.081f*size,.094f*size,0x423832,Metal);
+            Lip(.034f,.065f,.094f,.18f,0x40635b);
+            Lip(.065f,.083f,.18f,.152f,Brass);
+            // Keep the original glass envelope and one contiguous run for
+            // the fitted point light. Soot collects at the chimney and foot.
+            void GlassBand(float y, float top, float a, float b, int low, int high)
             {
-                V r = Rad(i*PI*.5f)*size;
-                Beam(p+r*.151f+axis*.068f,p+r*.189f+axis*.441f,.025f*size,Tar,Metal);
+                for (int j = 0; j < 8; j++)
+                {
+                    V u = Rad(Tau*j/8)*size, v = Rad(Tau*(j+1)/8)*size;
+                    Panel(Seat(y)+u*a,Seat(y)+v*a,Seat(top)+v*b,Seat(top)+u*b,u+v,low,Glass,high);
+                }
+            }
+            GlassBand(.083f,.159f,.152f,.161f,0x8e5128,Glow);
+            GlassBand(.159f,.242f,.161f,.173f,Glow,0xffdf93);
+            GlassBand(.242f,.347f,.173f,.181f,0xffdf93,0xf7ad48);
+            GlassBand(.347f,.423f,.181f,.166f,0xf7ad48,0x704026);
+            Lip(.423f,.447f,.166f,.215f,Iron);
+            Lip(.447f,.465f,.215f,.215f,Brass);
+            Lip(.465f,.494f,.215f,.17f,0x497068);
+            Lip(.494f,.552f,.17f,.074f,0x2f544f);
+            Lip(.552f,.578f,.074f,.061f,Tar);
+            Spar(Seat(.578f),Seat(.602f),.091f*size,.043f*size,Copper,Metal);
+            for (int i = 0; i < 8; i++)
+            {
+                V r = Rad(i*PI*.25f)*size;
+                Spar(Seat(.076f)+r*.156f,Seat(.43f)+r*.193f,.009f*size,.012f*size,
+                     i%2 == 0 ? 0x493931 : Brass,Metal,4,false);
             }
         }
     }

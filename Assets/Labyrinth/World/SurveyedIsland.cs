@@ -18,13 +18,15 @@ namespace Labyrinth.World
         }
     }
 
-    public class SurveyedIsland : IIsland, IIslandLevels
+    public class SurveyedIsland : IIsland, IIslandLevels, IStonework, IRockSurvey, ILayeredIsland, IIslandRelief
     {
         internal readonly Terrain Land;
         internal readonly Occupation Ground;
         internal readonly Reservation Region;
         internal readonly Offer Site;
         readonly Foundations foundations;
+        public IslandAtlas Atlas { get; }
+        public IslandRelief Relief { get; }
         public ulong Seed => Land.Seed;
         public Geography Frame => Site.Frame;
         public Climate Climate => Land.Climate;
@@ -33,6 +35,7 @@ namespace Labyrinth.World
         public Farm Farm { get; }
         public IReadOnlyList<Plot> Plots { get; }
         public IReadOnlyList<Block> Walls { get; }
+        public IReadOnlyList<Block> FinishedWalls { get; }
         public IReadOnlyList<Stem> Trees { get; }
         public IReadOnlyList<Point> Road { get; }
 
@@ -49,6 +52,7 @@ namespace Labyrinth.World
 
         internal SurveyedIsland(Plan plan)
         {
+            Atlas = plan.Atlas;
             Land = plan.Land;
             Region = plan.Region;
             Site = plan.Site;
@@ -56,6 +60,7 @@ namespace Labyrinth.World
             Port = plan.Port;
             Works = plan.Works;
             foundations = new Foundations(Works, plan.Sample(Works.Chest).Y, plan.Sample(Works.Plate).Y);
+            Relief = Atlas == null ? IslandRelief.Empty : new IslandRelief(Atlas, Frame, Sample);
             Farm = plan.Farm;
             Offers = plan.Offers;
             Plots = Array.AsReadOnly(plan.Plots.ToArray());
@@ -66,6 +71,7 @@ namespace Labyrinth.World
             Rejections = Array.AsReadOnly(plan.Failures.ToArray());
             Bays = Array.AsReadOnly(Region.Bays);
             Bands = Array.AsReadOnly(Region.Bands);
+            FinishedWalls = Stonework.Fit(this);
         }
 
         // Both queries take game metres in the same frame. Sample is allocation
@@ -78,9 +84,15 @@ namespace Labyrinth.World
         {
             if (!p.Finite) throw new ArgumentException("Invalid surface position", nameof(p));
             var natural = Land.Sample(Frame.ToGeographic(p), levelsOnly: true);
-            water = natural.Water;
-            return foundations.Apply(p, Ground.Apply(natural, p, levelsOnly: true)).Y;
+            var occupied = foundations.Apply(p, Ground.Apply(natural, p, levelsOnly: true));
+            water = occupied.Water;
+            return occupied.Y;
         }
+
+        Bedrock IRockSurvey.RockAt(Point at) => at.Finite ? Land.RockAt(Frame.ToGeographic(at)) :
+            throw new ArgumentException("Invalid bedrock position", nameof(at));
+
+        Point IRockSurvey.PrevailingWind => Frame.North.Right * Land.Wind.X + Frame.North * Land.Wind.Z;
 
         public Habitat HabitatAt(Point p)
         {
@@ -136,8 +148,12 @@ namespace Labyrinth.World
         internal readonly int Offers;
         internal readonly List<string> Failures;
         internal readonly Occupation Ground;
+        internal IslandAtlas Atlas;
         internal Port Port;
         internal Works Works;
+        // The graded footprint of the water court, with a metre of
+        // interpolation margin. Zero half-width means none was fitted yet.
+        internal Block Court;
         internal Farm Farm;
         internal MillDrive Drive;
         internal readonly List<Residence> Homes = new List<Residence>();
@@ -162,7 +178,22 @@ namespace Labyrinth.World
             Failures = failures;
         }
 
+        // Every later community receives a private copy of the cuts,
+        // surviving masonry and mechanisms. A failed municipality cannot
+        // drain the adjacent inlet or pre-grade the second attempt.
+        internal Plan Settle(Offer shore)
+        {
+            if (!shore.Frame.North.Equals(Site.Frame.North) || !shore.Frame.Origin.Equals(Site.Frame.Origin))
+                throw new InvalidOperationException("Changed ancient survey frame");
+            var next = new Plan(Land, Region, shore, Offers, Failures) { Works = Works, Court = Court };
+            foreach (var tile in Ground.Tiles)
+                next.Ground.Tiles.Add(tile.Key, (Change[])tile.Value.Clone());
+            next.Walls.AddRange(Walls);
+            return next;
+        }
+
         internal Surface Natural(Point p) => Land.Sample(Site.Frame, p);
+        internal Surface NaturalLevels(Point p) => Land.Sample(Site.Frame.ToGeographic(p), levelsOnly: true);
         internal Surface Sample(Point p) => Ground.Apply(Natural(p), p);
 
         internal void Level(Point center, Point half, float y, float verge)

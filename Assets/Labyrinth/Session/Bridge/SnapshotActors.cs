@@ -92,7 +92,13 @@ namespace Labyrinth.Session
                 // Martin wingbeats exceed the Nyquist limit of a 10 Hz stream.
                 motion[n++] = Encode(actor.Kind == ActorKind.Bird ? phase : actor.Phase, exact, 4096);
                 motion[n++] = Encode(actor.Slope, exact);
-                motion[n++] = Encode(actor.Climb, exact);
+                // Ground height and pose are authoritative. Differencing two
+                // close heights at 30 Hz fills the low bits of the derived
+                // rise rate with noise. Bound the nearby walking rate error
+                // to 1/8192 m/s, leaving flight and the distant grid alone.
+                float climbRate = exact && actor.Kind == ActorKind.Resident
+                    ? MathF.Round(actor.Climb * 4096) / 4096 : actor.Climb;
+                motion[n++] = Encode(climbRate, exact);
                 // Group the low words that change together for the room delta.
                 for (int i = 0; i < n; i++) w.Write(unchecked((ushort)motion[i]));
                 for (int i = 0; i < n; i++) w.Write((ushort)(motion[i] >> 16));

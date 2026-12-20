@@ -95,6 +95,7 @@ namespace Labyrinth.Session
                     VoyageEventKind.CastOff or VoyageEventKind.Docked or VoyageEventKind.Dusk or
                         VoyageEventKind.Dawn => ContactKind.Bell,
                     VoyageEventKind.Bought => ContactKind.Trade,
+                    VoyageEventKind.Thrust => ContactKind.Thrust,
                     VoyageEventKind.Rescued => ContactKind.Rescue,
                     VoyageEventKind.Unsealed or VoyageEventKind.Opened => ContactKind.Chest,
                     VoyageEventKind.Banked => ContactKind.Secure,
@@ -109,7 +110,7 @@ namespace Labyrinth.Session
                     _ => null
                 };
                 if (!kind.HasValue) continue;
-                // Speeds in m/s, impact in N s, voice in percent. Fixed levels
+                // Footsteps use speed in m/s attenuated by wraps, impacts N s, voice percent. Fixed levels
                 // are for discrete actions that do not measure sound pressure.
                 float level = e.Kind switch
                 {
@@ -117,10 +118,13 @@ namespace Labyrinth.Session
                     VoyageEventKind.Splash => 0.25f + e.Value / 6,
                     VoyageEventKind.Voice or VoyageEventKind.Call => e.Value / 100,
                     VoyageEventKind.Impact => e.Value / 180,
+                    VoyageEventKind.Thrust => e.Value / 100,
                     VoyageEventKind.Banked => 1,
                     _ => 0.7f
                 };
-                int source = e.Kind == VoyageEventKind.Claimed ? e.Target : e.Seat;
+                bool resident = e.Kind == VoyageEventKind.Claimed ||
+                                (e.Kind == VoyageEventKind.Voice && e.Target >= 0);
+                int source = resident ? e.Target : e.Seat;
                 Add(e.Tick, kind.Value, source, e.At, e.Y, level);
             }
         }

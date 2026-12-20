@@ -54,15 +54,37 @@ namespace Labyrinth.Art
         // Per-vertex wind response, 0 pinned to 255 fully exposed. An empty
         // array means the entire mesh is stationary under wind.
         public readonly byte[] LeafFlex;
-        public readonly bool CastsShadow;
+        // Only for the surveyed ground. Signed depth about the occupied
+        // waterline, at the same 64 steps per metre as the water sheet.
+        public readonly byte[] Waterline;
+        // Only cutout meshes have corners. Groups of four encode the bottom
+        // left, bottom right, top right, top left of a single coverage mask.
+        // 1–4 twig, 5–8 grasses, 9–12 wildflowers, 13–16 fronds.
+        public readonly byte[] LeafCorners;
+        public readonly bool CastsShadow, Bark;
+        // World-fixed meadow tips and their solid stems or fallen leaves.
+        // Canopies and trunks remain visible beyond this detail layer.
+        public readonly bool PlantDetail;
 
-        internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null, bool castsShadow = true)
+        internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null,
+                       bool castsShadow = true, byte[] leafCorners = null, bool bark = false,
+                       bool plantDetail = false, byte[] waterline = null)
         {
             Group = group; Vertices = vertices; Indices = indices;
             LeafFlex = leafFlex ?? System.Array.Empty<byte>();
+            Waterline = waterline ?? System.Array.Empty<byte>();
+            if (Waterline.Length > 0 && (Waterline.Length != vertices.Length || group != 0))
+                throw new System.ArgumentException("One sounding per bank vertex.",nameof(waterline));
+            LeafCorners = leafCorners ?? System.Array.Empty<byte>();
             CastsShadow = castsShadow;
+            Bark = bark;
+            PlantDetail = plantDetail || LeafCorners.Length != 0 && !castsShadow;
+            if (PlantDetail && (castsShadow || bark || group != 0))
+                throw new System.ArgumentException("Plant detail must be fixed and shadowless.",nameof(plantDetail));
             if (LeafFlex.Length != 0 && LeafFlex.Length != vertices.Length)
                 throw new System.ArgumentException("One wind weight per vertex.", nameof(leafFlex));
+            if (LeafCorners.Length != 0 && (LeafCorners.Length != vertices.Length || bark))
+                throw new System.ArgumentException("One corner per leaf vertex.", nameof(leafCorners));
         }
     }
 
@@ -70,13 +92,15 @@ namespace Labyrinth.Art
     {
         // Fit a mounted chart on the loading thread. Resolve all district parts
         // before handing the first batch to the renderer.
-        public static IEnumerable<Chunk> Build(IIsland island, IngredientLibrary ingredients)
+        public static IEnumerable<Chunk> Build(IIsland island, IngredientLibrary ingredients, bool groupByStreet = false,
+                                               WildlifeRoutes wildlife = null, WildSupports supports = null)
         {
             if (island == null) throw new System.ArgumentNullException(nameof(island));
             if (ingredients == null) throw new System.ArgumentNullException(nameof(ingredients));
             var art = new Workshop(island, new DistrictParts(ingredients));
+            art.SurveyRefuges(wildlife, supports);
             foreach (var chunk in ingredients.Fleet(new Harbor(island.Port.Landing))) yield return chunk;
-            foreach (var chunk in Shore(island, art)) yield return chunk;
+            foreach (var chunk in Shore(island, art, groupByStreet)) yield return chunk;
         }
 
 #if !UNITY_5_3_OR_NEWER
@@ -92,26 +116,32 @@ namespace Labyrinth.Art
         }
 #endif
 
-        static IEnumerable<Chunk> Shore(IIsland island, Workshop art)
+        static IEnumerable<Chunk> Shore(IIsland island, Workshop art, bool groupByStreet = false)
         {
             art.Quay();
             yield return art.Take();
             foreach (var chunk in art.Landscape()) yield return chunk;
             var mount = Wheel(island);
-            art.Village(mount);
-            yield return art.Take();
+            foreach (var street in art.Village(mount, groupByStreet)) yield return street;
             art.Mill(mount);
             yield return art.Take(3);
             foreach (var chunk in art.Woodland()) yield return chunk;
             art.Masonry();
-            if (art.HasMesh) yield return art.Take();
+            if (art.HasMesh)
+            {
+                var stone = art.Take();
+                art.PlantWalls(stone);
+                var ivy = art.Ivy();
+                if (ivy != null) yield return ivy;
+                yield return stone;
+            }
             foreach (var chunk in art.WildGround()) yield return chunk;
         }
     }
 
     internal sealed partial class Workshop
     {
-        const int Matte = 0, Wood = 1, Metal = 2, Cloth = 3, Leaf = 4, Glass = 5, Water = 6;
+        const int Matte = 0, Wood = 1, Metal = 2, Cloth = 3, Leaf = 4, Glass = 5, Water = 6, Earth = 7;
         const int Tar = 0x253843, Iron = 0x244556, Pine = 0x1b5255, Jade = 0x398c80,
             Gold = 0xf4ac50, Brass = 0xc17a38, Copper = 0xa95835, Red = 0xb8422f,
             Linen = 0xffe3a2, Hemp = 0xc79e6a, Teak = 0x955332, Oak = 0xb47a49,
@@ -141,7 +171,7 @@ namespace Labyrinth.Art
         static int Byte(float x) => (int)Rules.Clamp(x + .5f, 0, 255);
         internal static int Tint(int rgb, float value) =>
             Byte((rgb >> 16) * value) << 16 | Byte((rgb >> 8 & 255) * value) << 8 | Byte((rgb & 255) * value);
-        static int Mix(int a, int b, float t)
+        internal static int Mix(int a, int b, float t)
         {
             float w = 1 - Rules.Clamp(t, 0, 1);
             return Byte((a >> 16) * w + (b >> 16) * (1 - w)) << 16 |

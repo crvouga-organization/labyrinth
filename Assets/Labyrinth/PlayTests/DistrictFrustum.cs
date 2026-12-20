@@ -22,7 +22,8 @@ namespace Labyrinth.PlayTests
             Assert.That(pin, Is.Not.Null);
             string folder = Application.streamingAssetsPath;
             var library = IngredientLibrary.Open(path => File.ReadAllBytes(Path.Combine(folder, path)), pin.text);
-            var chunks = await Task.Run(() => District.Build(start.Island, library).ToArray(), token);
+            var chunks = await Task.Run(() => District.Build(start.Island, library, groupByStreet: true)
+                .SelectMany(District.VisibleSections).ToArray(), token);
             token.ThrowIfCancellationRequested();
             Assert.That(chunks[0].Group, Is.Zero); // Fleet starts with the schooner.
             Assert.That(chunks.Any(c => c.Group == 1), Is.True, "Missing launch");
@@ -41,11 +42,31 @@ namespace Labyrinth.PlayTests
                 camera.transform.position = new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z);
                 if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 {
-                    ProjectWithoutShaders(camera, library, chunks, frame.Boat);
+                    ProjectWithoutShaders(camera, library, chunks, frame.Boat, start.Island);
                     return;
                 }
                 using var view = new DistrictView(start.Island, camera, library, chunks);
                 view.Show(frame.Boat, frame.Clock, frame.Seconds, frame.Wind, frame.Rain);
+                var shade = (Texture2D)view.SurfaceMaterial.GetTexture("_GroundCover");
+                Assert.That(shade, Is.Not.Null);
+                Assert.That(shade.width, Is.EqualTo(1024));
+                Assert.That(shade.height, Is.EqualTo(shade.width));
+                Assert.That(shade.isReadable, Is.False);
+                Assert.That(shade.wrapMode, Is.EqualTo(TextureWrapMode.Clamp));
+                var map = view.SurfaceMaterial.GetVector("_GroundMap");
+                Assert.That(map.x, Is.GreaterThan(0));
+                Assert.That(map.y, Is.GreaterThan(0));
+                var coast = (Texture2D)view.SurfaceMaterial.GetTexture("_Coast");
+                Assert.That(coast, Is.Not.Null);
+                Assert.That(coast.width, Is.EqualTo(512));
+                Assert.That(coast.height, Is.EqualTo(coast.width));
+                Assert.That(coast.mipmapCount, Is.EqualTo(1));
+                Assert.That(coast.isReadable, Is.False);
+                Assert.That(coast.wrapMode, Is.EqualTo(TextureWrapMode.Clamp));
+                Assert.That(coast.filterMode, Is.EqualTo(FilterMode.Bilinear));
+                var projection = view.SurfaceMaterial.GetVector("_CoastMap");
+                Assert.That(projection.x, Is.GreaterThan(0));
+                Assert.That(projection.y, Is.GreaterThan(0));
                 var root = GameObject.Find("/District " + start.Island.Seed);
                 Assert.That(root, Is.Not.Null);
                 Inspect(camera, root, chunks, frame.Boat);
@@ -56,8 +77,9 @@ namespace Labyrinth.PlayTests
         // The Null graphics device cannot create DistrictView's shader and
         // texture bindings. Use the same native mesh uploader and placement
         // without exposing renderer internals in the game API.
-        static void ProjectWithoutShaders(Camera camera, IngredientLibrary library, Chunk[] chunks, Point boat)
+        static void ProjectWithoutShaders(Camera camera, IngredientLibrary library, Chunk[] chunks, Point boat, IIsland island)
         {
+            var harbor = new Harbor(island.Port.Landing);
             camera.fieldOfView = DistrictView.VerticalFov * Mathf.Rad2Deg;
             camera.nearClipPlane = 0.052f;
             camera.farClipPlane = 1650;
@@ -66,7 +88,8 @@ namespace Labyrinth.PlayTests
             var meshes = assembly.GetType("Labyrinth.Rendering.DistrictMeshes", true);
             var material = Resources.Load<Material>("Labyrinth/LabyrinthDistrict");
             using var upload = (IDisposable)meshes.GetConstructors().Single().Invoke(
-                new object[] { material, Activator.CreateInstance(tiles, library) });
+                new object[] { material, Activator.CreateInstance(tiles, library), new Pennants(harbor),
+                               island as ILayeredIsland });
             var put = meshes.GetMethod("Upload", new[] { typeof(Chunk), typeof(Transform), typeof(Vector3) });
             var place = meshes.GetMethod("Place");
             var root = new GameObject("Projected district");
@@ -79,7 +102,7 @@ namespace Labyrinth.PlayTests
                 {
                     var parent = chunk.Group == 1 ? launch : root.transform;
                     object mesh = put.Invoke(upload, new object[] { chunk, parent, Vector3.zero });
-                    place.Invoke(upload, new object[] { mesh, parent, Vector3.zero, chunk.Group == 2 });
+                    place.Invoke(upload, new object[] { mesh, parent, Vector3.zero, chunk.Group == 2, chunk.CastsShadow });
                 }
                 Inspect(camera, root, chunks, boat);
             }

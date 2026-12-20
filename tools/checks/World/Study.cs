@@ -90,7 +90,10 @@ namespace Labyrinth.Checks
                     beacon = Geo(plan.Port.Beacon), wheel = Geo(plan.Port.Wheel), market = Geo(plan.Port.Market),
                     ship = Geo(new Harbor(plan.Port.Landing).Ship), bridge = Corners(plan.Port.Bridge),
                     road = plan.Road.Select(Geo),
-                    walls = plan.Walls.Select(w => new { corners = Corners(w), top = w.Top }),
+                    walls = plan.FittedWalls().Select((w, index) => new
+                    {
+                        corners = Corners(w), top = w.Top, surveyedTop = plan.Walls[index].Top
+                    }),
                     trees = plan.Trees.Select(t => new { at = Geo(t.At), height = t.Height }),
                     portals = new[] { plan.Works.Entrance, plan.Works.Lock, plan.Works.Shortcut, plan.Works.Sluice }
                         .Select(p => new { at = Geo(p.Center), entry = Geo(p.Along(-2)), width = 2 * p.HalfWidth }),

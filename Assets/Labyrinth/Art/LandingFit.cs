@@ -72,6 +72,10 @@ namespace Labyrinth.Art
                 return;
             }
             Vertex p = vertices[a], q = vertices[b], r = vertices[c];
+            // At a far pier two cuts can round to the same point even
+            // though they came from different edges. Never register a
+            // collapsed footprint for seating or for a water-side root.
+            if ((q.Z-p.Z)*(r.X-p.X) <= (q.X-p.X)*(r.Z-p.Z)) return;
             Point center = new Point((p.X + q.X + r.X) / 3, (p.Z + q.Z + r.Z) / 3);
             if (OnTimber(center, .0002f)) timberFaces.Add(indices.Count);
             Face(a, b, c);

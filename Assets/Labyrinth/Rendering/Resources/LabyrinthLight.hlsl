@@ -10,6 +10,11 @@ CBUFFER_START(UnityPerMaterial)
     #if defined(LABYRINTH_DISTRICT)
         float4 _MillWater; // water level, immersion, wheel radius and axle height in metres
         float4 _GlazeRoughness; // stone, timber, linen, unused
+        float4 _GroundMap; // district XZ to survey UV, scale then offset
+        float4 _CoastMap; // district XZ to fixed bank relief, scale then offset
+        float4 _Tideglass; // inverse height, rib pin radius, grip radius, grip thickness
+        float4 _ContactMap; // origin in world metres, reciprocal span
+        float _HorizonFade; // shade lost as the direct source crosses the horizon
     #endif
 CBUFFER_END
 
@@ -28,53 +33,67 @@ float2 FoldField(float2 p)
     return float2(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x);
 }
 
-// Intersect the same moving deck for the sky, cast shade and water reflection.
+// Sky, cast shade and reflection share the same moving bank. Model a
+// finite visible range of 5.65 deck heights through low air. Interpolating
+// the reciprocal path preserves the exact overhead projection.
 float2 CloudUV(float3 origin, float3 ray)
 {
-    float distanceToDeck = max(0, _CloudDeck.w - origin.y) / max(ray.y, 0.045);
+    float distanceToDeck = max(0, _CloudDeck.w - origin.y) / max(0.177 + 0.823 * ray.y, 0.177);
     return (origin.xz + ray.xz * distanceToDeck) * _CloudDeck.z - _CloudDeck.xy;
 }
 
 half CloudCover(half mass)
 {
-    float edge = 0.89 - 0.63 * _Air.z;
-    return smoothstep(edge - 0.085, edge + 0.095, mass);
+    half edge = 0.809 - 0.566 * _Air.z;
+    return smoothstep(edge - 0.056, edge + 0.081, mass);
 }
 
-// Red holds the complete cloud mass. A darker coarse belly (green) gives
-// way to sunlit wisps (blue) at the broken edges.
-half3 CloudLight(half3 field, half cover, half facing)
+// A soft shoulder shared by the sky, water and opaque materials. Preserve
+// hue near white on WebGL's low-dynamic-range backbuffer.
+half3 Expose(half3 color)
 {
-    half day = _SkySun.w;
-    half3 shade = lerp(half3(0.026, 0.043, 0.073), half3(0.54, 0.639, 0.71), day);
-    shade *= 1.09 - 0.22 * field.g - 0.25 * _Weather.z;
-    half3 ivory = lerp(half3(1.0, 0.95, 0.82), half3(1.0, 0.67, 0.38), _Air.y);
-    half3 lit = lerp(shade, ivory, day * (1 - _Weather.z));
-    half fringe = saturate(1.08 - cover + 0.54 * facing + 0.25 * (field.b - 0.5));
-    return lerp(shade, lit, fringe);
+    half peak = max(color.r, max(color.g, color.b));
+    half bright = max(0, peak - 0.59);
+    return color * (1 - bright * bright / max(0.01, peak * (bright + 0.41)));
 }
 
 half3 Horizon()
 {
-    half3 color = lerp(half3(0.038, 0.070, 0.118), half3(0.62, 0.755, 0.794), _SkySun.w);
-    color = lerp(color, half3(0.982, 0.558, 0.293), _Air.y * (0.28 + 0.32 * _SkySun.w));
-    return lerp(color, half3(0.38, 0.47, 0.55) * (0.17 + _SkySun.w * 0.83), _Weather.z * 0.77);
+    half3 color = lerp(half3(0.032, 0.055, 0.104), half3(0.54, 0.695, 0.817), _SkySun.w);
+    color = lerp(color, half3(0.95, 0.49, 0.218), _Air.y * (0.27 + 0.32 * _SkySun.w));
+    return lerp(color, half3(0.295, 0.382, 0.45) * (0.17 + _SkySun.w * 0.83), _Weather.z * 0.77);
 }
 
-half3 Vault(float rise)
+half3 Zenith()
 {
-    half3 high = lerp(half3(0.0048, 0.0108, 0.032), half3(0.065, 0.275, 0.492), _SkySun.w);
-    high = lerp(high, half3(0.171, 0.233, 0.304) * (0.11 + _SkySun.w * 0.89), _Weather.z);
-    return lerp(Horizon(), high, pow(saturate(rise), 0.46));
+    half3 high = lerp(half3(0.0034, 0.009, 0.028), half3(0.008, 0.124, 0.347), _SkySun.w);
+    high = lerp(high, half3(0.083, 0.124, 0.183) * (0.11 + _SkySun.w * 0.89), _Weather.z);
+    return high;
+}
+
+half3 SkyGradient(half3 high, half3 band, half daylight, float rise, float facing)
+{
+    half air = exp2(-7.1 * saturate(rise));
+    half forward = saturate(facing);
+    half3 color = lerp(high, band, air);
+    color += half3(0.301, 0.202, 0.113) * (forward * forward * forward * daylight * (0.22 + 0.78 * air));
+    return color;
+}
+
+half3 Vault(float rise, float facing)
+{
+    return SkyGradient(Zenith(), Horizon(), _SkySun.w * (1 - _Weather.z), rise, facing);
 }
 
 half3 Haze(half3 color, float3 p, float3 view)
 {
     float range = length(_WorldSpaceCameraPos - p);
-    float low = saturate(1 - max(0, p.y - _Air.w) * 0.012);
-    float thickness = _Air.x * (0.75 + 0.54 * low) * max(0, range - 8);
-    half3 veil = lerp(Horizon(), Vault(0.38), 0.4);
-    veil += half3(0.20, 0.114, 0.043) * pow(saturate(dot(-view, _SkySun.xyz)), 6) * _SkySun.w;
-    return lerp(color, veil, 1 - exp2(-1.443 * thickness));
+    float low = saturate(1 - (p.y - _Air.w) * 0.019);
+    float thickness = _Air.x * (0.76 + 0.49 * low) * max(0, range - 8);
+    half mist = 1 - exp2(-1.443 * thickness);
+    half3 veil = Horizon() * lerp(half3(0.48, 0.57, 0.72), half3(1, 1, 1), mist);
+    half sunward = saturate(dot(-view, _SkySun.xyz));
+    veil += half3(0.30, 0.18, 0.067) * sunward * sunward * sunward * _SkySun.w * (1 - _Weather.z);
+    return Expose(lerp(color, veil, mist));
 }
 #endif

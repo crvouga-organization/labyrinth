@@ -48,12 +48,12 @@ namespace Labyrinth.Life
             {
                 world = authority;
                 v = village;
-                entities = new Entity[v.people.Length + v.sheep.Length + v.birds.Length];
+                entities = new Entity[v.people.Length + v.sheep.Length + v.Birds.Length];
                 try
                 {
                     Create<Villager>(v.people.Length);
                     Create<Livestock>(v.sheep.Length);
-                    Create<Martin>(v.birds.Length);
+                    Create<Martin>(v.Birds.Length);
                     Write();
                 }
                 catch
@@ -100,7 +100,7 @@ namespace Labyrinth.Life
                         Y = s.Y, Radius = Hip, Tick = v.Tick
                     });
                 }
-                foreach (var b in v.birds)
+                foreach (var b in v.Birds)
                 {
                     Entity e = entities[index++];
                     manager.SetComponentData(e, new Martin { State = b });

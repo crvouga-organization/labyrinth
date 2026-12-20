@@ -23,6 +23,8 @@ namespace Labyrinth.Tests.Journey
         [Test]
         public void BothSurveyedLandfallsReturnThroughTheirOpeningsAndPayOnce()
         {
+            // The Editor and portable survey must record the same rejected bank.
+            Assert.That(new Point(-594.5849609375f, 1.125f).ToString(), Is.EqualTo("(-594.58, 1.12)"));
             // A returning crew mounts the issued chart. Keep those exact bytes
             // with the trace so another runtime never has to regenerate them.
             var issued = Surveyor.Create(7, null, CancellationToken.None).Encode();

@@ -1,0 +1,99 @@
+using System;
+using System.Numerics;
+using Labyrinth.Contracts;
+using static System.MathF;
+
+namespace Labyrinth.Rendering
+{
+    // The sun map sees the whole scene. A boot can be narrower than one of
+    // its texels. Fit a small second field to the actual supporting planes
+    // near the eye, to estimate the skylight lost immediately under a load.
+    public sealed class ContactShade
+    {
+        internal const int Size = 128;
+        internal const float Span = 8, Cell = Span / Size;
+        internal readonly byte[] Rgba = new byte[4 * Size * Size];
+        internal Vector3 Origin { get; private set; }
+        internal bool Occupied { get; private set; }
+
+        internal void Begin(Vector3 eye)
+        {
+            // Both axes slide by whole cells so a planted foot cannot swim
+            // over the same board as the camera moves.
+            Origin = new Vector3(Round(eye.X / Cell) * Cell - Span / 2, Floor(eye.Y) - 4,
+                                 Round(eye.Z / Cell) * Cell - Span / 2);
+            if (Occupied) Array.Clear(Rgba, 0, Rgba.Length);
+            Occupied = false;
+        }
+
+        public void Foot(Vector3 sole, Vector3 forward, Vector3 normal, float pressure)
+        {
+            // The ankle is above the heel. Follow the rolling sole, including
+            // the lightening of a foot before it leaves the ground.
+            if (normal.Y < .4f) return;
+            var face = new Point(forward.X, forward.Z).Unit;
+            var center = sole + forward * .054f;
+            var slope = new Point(-normal.X / normal.Y, -normal.Z / normal.Y);
+            Stamp(center, face, slope, .061f, .136f, .174f, .49f + .43f * Rules.Clamp(pressure, 0, 1));
+        }
+
+        public void Animal(ActorKind kind, in PropPose body, float slope)
+        {
+            if (kind != ActorKind.Sheep && kind != ActorKind.Hunter) return;
+            var face = Point.Forward(body.Yaw);
+            var floor = new Vector3(body.At.X, body.Bottom, body.At.Z);
+            bool sheep = kind == ActorKind.Sheep;
+            Stamp(floor, face, face * slope, sheep ? .20f : .15f, sheep ? .39f : .52f, .35f, .38f);
+        }
+
+        public void Root(Point at, float bottom, float radius)
+        {
+            var p = new Vector3(at.X, bottom, at.Z);
+            Stamp(p, Point.Forward(0), default, radius, radius, .28f, .70f);
+        }
+
+        internal void Load(Point at, float bottom, float yaw, float width, float length, bool box)
+        {
+            var basePoint = new Vector3(at.X, bottom, at.Z);
+            Stamp(basePoint, Point.Forward(yaw), default, width, length, .21f, .87f, box);
+        }
+
+        void Stamp(Vector3 p, Point forward, Point slope, float halfWidth, float halfLength,
+                   float soft, float strength, bool box = false)
+        {
+            float px = (p.X - Origin.X) / Cell - .5f, pz = (p.Z - Origin.Z) / Cell - .5f;
+            float y = p.Y - Origin.Y;
+            float radius = (Sqrt(halfWidth * halfWidth + halfLength * halfLength) + soft) / Cell;
+            if (px < -radius || pz < -radius || px > Size + radius || pz > Size + radius || y < 0 || y > Span) return;
+            int left = Math.Max(1, (int)Ceiling(px - radius)), right = Math.Min(Size - 2, (int)(px + radius));
+            int start = Math.Max(1, (int)Ceiling(pz - radius)), end = Math.Min(Size - 2, (int)(pz + radius));
+            float invW = 1 / (halfWidth + soft), invL = 1 / (halfLength + soft);
+            for (int z = start; z <= end; ++z)
+                for (int x = left; x <= right; ++x)
+                {
+                    float dx = (x - px) * Cell, dz = (z - pz) * Cell;
+                    float u = Abs(dx * forward.Z - dz * forward.X);
+                    float v = Abs(dx * forward.X + dz * forward.Z);
+                    float q = box ? Max((u - halfWidth) / soft, (v - halfLength) / soft) :
+                        (u * invW) * (u * invW) + (v * invL) * (v * invL);
+                    if (q >= 1) continue;
+                    float t = 1 - Max(0, q);
+                    float amount = strength * t * t;
+                    int edge = Math.Min(Math.Min(x, z), Size - 1 - Math.Max(x, z));
+                    if (edge < 14) amount *= (edge - 1) / 13f;
+                    int alpha = (int)(amount * 255 + .5f);
+                    int k = 4 * (z * Size + x);
+                    // Keep the strongest nearby obstruction. A sixteen-bit
+                    // premultiplied height filters correctly into empty cells.
+                    if (alpha <= Rgba[k + 3]) continue;
+                    float height = y + dx * slope.X + dz * slope.Z;
+                    int code = (int)(Rules.Clamp(height / Span, 0, 1) * alpha * 256 + .5f);
+                    Rgba[k] = (byte)(code >> 8);
+                    Rgba[k + 1] = (byte)(code & 255);
+                    Rgba[k + 2] = (byte)(alpha * amount);
+                    Rgba[k + 3] = (byte)alpha;
+                    Occupied = true;
+                }
+        }
+    }
+}

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
+using Labyrinth.Rendering;
 using UnityEngine;
 
 namespace Labyrinth.Player
@@ -12,15 +13,18 @@ namespace Labyrinth.Player
         {
             public readonly BodyMotion Motion;
             public readonly BodyView View;
+            public SpearObservation Spear;
+            public VoiceObservation Voice;
             public bool Seen;
 
-            public Person(Outfit outfit, Material surface)
+            public Person(Outfit outfit, Material surface, Mesh spear = null)
             {
-                Motion = new BodyMotion(outfit.Shape);
-                View = new BodyView(outfit, surface);
+                Motion = new BodyMotion(outfit);
+                View = new BodyView(outfit, surface, spear);
             }
 
-            public void Show(BodyInput input, Camera eye, bool carrying, in ViewFrame frame, float dt)
+            public void Show(BodyInput input, Camera eye, bool carrying, in ViewFrame frame, float dt,
+                             ContactShade shade)
             {
                 if (carrying && frame.Cargo.Visible)
                 {
@@ -32,11 +36,16 @@ namespace Labyrinth.Player
                 View.FirstPerson(eye != null);
                 BodyPose pose = Motion.Step(input, dt);
                 View.Show(pose, eye);
+                void Foot(in FootPose boot) => shade.Foot(boot.Sole, boot.Forward, boot.Normal, boot.Pressure);
+                Foot(pose.LeftFoot);
+                Foot(pose.RightFoot);
                 Seen = true;
             }
         }
 
         readonly Material surface;
+        readonly Mesh spearMesh;
+        readonly SpearSpace space;
         readonly Camera camera;
         readonly Harbor harbor;
         readonly Outfit[] crewOutfits;
@@ -45,16 +54,18 @@ namespace Labyrinth.Player
         readonly Dictionary<int, Person> residents = new Dictionary<int, Person>();
         readonly List<int> absent = new List<int>();
 
-        public People(SceneAssets assets, Material surface, Camera camera)
+        public People(SceneAssets assets, Material surface, Camera camera, Mesh spearMesh)
         {
             harbor = new Harbor(assets.Island.Port.Landing);
+            space = assets.SpearSpace;
             crewOutfits = assets.Game.Crew;
             residentOutfits = assets.Residents;
             this.surface = surface;
             this.camera = camera;
+            this.spearMesh = spearMesh;
         }
 
-        public void Show(in ViewFrame frame, float dt)
+        public void Show(in ViewFrame frame, IReadOnlyList<PlayContact> contacts, float dt, ContactShade shade)
         {
             var current = frame.Current;
             for (int i = 0; i < crew.Length; i++)
@@ -67,15 +78,16 @@ namespace Labyrinth.Player
                     continue;
                 }
                 // Crew appearance stays with the same seat across landfalls.
-                var person = crew[i] ??= new Person(crewOutfits[i], surface);
+                var person = crew[i] ??= new Person(crewOutfits[i], surface, spearMesh);
                 Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
                 var input = BodyInput.Crew(sailor, velocity, left, right);
+                input.Spear = person.Spear.Observe(frame, i, sailor.Position, contacts, space);
                 input.WalkCycle = frame.CrewCycle(i);
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
                 person.Show(input, i == frame.EyeSeat ? camera : null,
-                            current.Grip == Grip.Player && current.Holder == i, frame, dt);
+                            current.Grip == Grip.Player && current.Holder == i, frame, dt, shade);
             }
 
             // Merge two already ID-ordered lists without allocating a per-frame map.
@@ -96,12 +108,18 @@ namespace Labyrinth.Player
                 Supports(frame, pose.At, pose.Bottom, pose.Yaw, out var left, out var right);
                 var input = new BodyInput(pose.At, pose.Bottom, pose.Yaw, actor.Velocity, left, right)
                 {
-                    Gaze = actor.Attention - pose.At, LoadKg = actor.LoadKg
+                    Gaze = actor.Attention - pose.At, LoadKg = actor.LoadKg,
+                    Speaking = person.Voice.Observe(current, actor, frame.Seconds, contacts)
                 };
+                WorkObservation.Bedroom(current.Island, actor, ref input);
                 if (actor.Velocity.Squared > 0)
-                    input.WalkCycle = prior < before.Count && before[prior].Id == actor.Id
+                    input.WalkCycle = prior < before.Count && before[prior].Id == actor.Id &&
+                                      before[prior].Velocity.Squared > 0
                         ? Walking.Blend(before[prior].Phase, actor.Phase, frame.Alpha) : actor.Phase % 1;
-                person.Show(input, null, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt);
+                else
+                    input.Work = WorkObservation.Observe(current.Island, actor,
+                        prior < before.Count ? before[prior] : default, frame.Alpha);
+                person.Show(input, null, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt, shade);
             }
             foreach (var pair in residents)
             {
@@ -130,8 +148,18 @@ namespace Labyrinth.Player
                     return;
                 }
             }
-            // A raised support (step or bridge) takes precedence over the
-            // unoccupied terrain under it. Only ground has a sampled gradient.
+            var logs = IslandRelief.For(island).Timber;
+            for (int i = 0; i < logs.Count; i++)
+            {
+                var log = logs[i];
+                if (!log.Supports(at, out float y) || y <= island.Sample(at).Y || MathF.Abs(y - bottom) > .08f)
+                    continue;
+                float x = (at - log.Center).Dot(log.Along);
+                float slope = (log.Top(x + .05f) - log.Top(x - .05f)) * 10;
+                left = right = new FootSupport(at, y, log.Along * slope);
+                return;
+            }
+            // Other raised supports take precedence over the bank below.
             if (island.Port.Bridge.Contains(at) || MathF.Abs(island.Sample(at).Y - bottom) > 0.18f)
             {
                 left = right = new FootSupport(at, bottom);

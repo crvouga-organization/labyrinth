@@ -35,7 +35,7 @@ namespace Labyrinth.Life
         public int Claimant { get; private set; } = -1;
         public ReadOnlySpan<Resident> Residents => people;
         public ReadOnlySpan<Sheep> Sheep => sheep;
-        public ReadOnlySpan<Bird> Birds => birds;
+        public ReadOnlySpan<Bird> Birds => birds.AsSpan(0, martinCount);
         public ReadOnlySpan<LifeEvent> Events => events.AsSpan(0, eventCount);
 
         partial void PublishPopulation();
@@ -60,6 +60,7 @@ namespace Labyrinth.Life
             priorSheep = new Sheep[sheep.Length];
             flock = new Ewe[sheep.Length];
             neighbours = new Neighbour[count + Ewes + Rules.Crew];
+            approaches = new (int, Point)[count];
             events = new LifeEvent[count * 6 + 64];
             Stock = island.Port.Stock;
             if (settlement != null)
@@ -99,6 +100,7 @@ namespace Labyrinth.Life
             Clock = clock;
             Tick = tick;
             Weather = new Conditions(island.Seed, island.Climate, relief, tick);
+            glass = cargo;
             eventCount = 0;
             Claimant = -1;
             Array.Copy(people, before, people.Length);
@@ -107,6 +109,7 @@ namespace Labyrinth.Life
             bool cutting = false;
             for (int i = 0; i < people.Length; i++)
                 Advance(ref people[i], minds[i], cargo, dawn, ref cutting);
+            Array.Clear(approaches, 0, approaches.Length);
             if (Farmer >= 0)
             {
                 Grow(cutting);

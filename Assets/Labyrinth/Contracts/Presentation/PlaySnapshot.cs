@@ -21,13 +21,14 @@ namespace Labyrinth.Contracts
     {
         Ashore, Home, CallBoat, OpenChest, Opening, Lift, Reclaim, Pass, Stow, Lowering,
         DropCargo, Rescue, Buy, SoldOut, TooDear, Packed, Pump, Latch, TakeFruit, DropFruit,
-        GripWeight, ReleaseWeight, RecoverWeight, Sleep, Next, Retry, CancelReach, Use
+        GripWeight, ReleaseWeight, RecoverWeight, Sleep, Next, Retry, CancelReach, Use,
+        BuySpear, BuyWraps, Talk, Report, Strike, Equipped, NeedCredit, Working
     }
 
     public readonly struct PlayOffer
     {
         public readonly OfferKind Kind;
-        public readonly int Target; // crew seat for Pass/Rescue, -1 when unspecified
+        public readonly int Target; // crew for Pass/Rescue, resident for Talk/Report, -1 for counter or none
         public readonly int Price, Stock;
         public readonly string Item; // short display name for food or a mechanism
         public PlayOffer(OfferKind kind, int target = -1, int price = 0, int stock = 0, string item = null)
@@ -38,7 +39,7 @@ namespace Labyrinth.Contracts
 
     public enum ContactKind : byte
     {
-        Foot, Grip, Release, Impact, Splash, Voice, Bell, Mechanism, Chest, Secure, Trade, Rescue
+        Foot, Grip, Release, Impact, Splash, Voice, Bell, Mechanism, Chest, Secure, Trade, Rescue, Thrust
     }
 
     public readonly struct PlayContact
@@ -106,18 +107,21 @@ namespace Labyrinth.Contracts
         public uint Run;
         public int Seat, Phase, Clock, LidTicks; // local seat, launch phase, day and lid in ticks
         public bool Won, Wipe;
+        public byte HunterHealth = Rules.HunterHealth, HunterStun;
         public IReadOnlyList<Sailor> Crew = Array.Empty<Sailor>(); // Rules.Crew entries in seat order
         public Point Wind; // m/s
         public float Rain; // 0..1
         public float Entrance, Gate, Shortcut, Sluice; // clear lifts in metres
         public float PanDepression, PlateDepression; // metres down from rest
-        public PropPose Cargo, Ballast, Barrel;
+        public PropPose Cargo, Ballast, Barrel, Fruit;
         public Grip Grip;
+        public int BarrelHolder = -1; // crew seat or -1 when free
         public int Holder = -1; // seat or resident ID, according to Grip
         public int ReachingSeat = -1, ReachTicks; // unloaded reach, before ownership changes
         public IReadOnlyList<ulong> EarlierVoyages = Array.Empty<ulong>();
         public IReadOnlyList<PlayOffer> Offers = Array.Empty<PlayOffer>();
         public IReadOnlyList<PlayContact> Contacts = Array.Empty<PlayContact>();
+        public IReadOnlyList<WildEncounter> Encounters = Array.Empty<WildEncounter>();
         public IReadOnlyList<ActorPose> Actors = Array.Empty<ActorPose>();
     }
 }

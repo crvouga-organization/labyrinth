@@ -1,0 +1,126 @@
+# Vegetation at walking height
+
+## What can grow here
+
+The ecology pass owns establishment, competition, dispersal and food.
+The art pass reads the surviving community. This separation follows
+[Deussen and colleagues](https://www.algorithmicbotany.org/papers/ecosys.sig98.html),
+who fit representative organs to simulated plants. The procedural shapes
+and masks in the workshop are original. No external media are required.
+
+* A tree invests in the side of its crown with available light. Adjacent
+  trees and exposure constrain its habit. Scarce resources near the
+  [upper forest margin](https://www.nps.gov/olym/learn/nature/subalpine-forests.htm)
+  favour short, wind-shaped crowns. Use the measured stand and the
+  [local light response](https://www.algorithmicbotany.org/papers/selforg.sig2009.html)
+  to shape the transition.
+* Leaves and small branches overlap and shade lower layers. The
+  [UVAFME growth model](https://uvafme.github.io/modelDescription/) connects
+  available light, soil water and temperature to growth and litter return.
+  Here the ecology map supplies the canopy, light and litter fractions.
+  A meadow is the joined cover of its actual grasses and flowers.
+* [Water depth, salinity and slope](https://repository.library.noaa.gov/view/noaa/439/noaa_439_DS2.pdf#page=601)
+  shape distinct bands along a bank. Reed blades emerge from the bed.
+  [Lily rhizomes](https://fermanagh.bsbi.org/nymphaea-alba-l) root in shallow,
+  quiet water. Their notched pads lie at the water surface, with flowers on
+  separate stalks.
+* [Ivy on old masonry](https://www.communities-ni.gov.uk/sites/default/files/publications/doe/dealing-with-vegetation-historic-masonry-monuments.pdf#page=5)
+  needs a continuous path up a supporting face. A wall in a nearby cell
+  cannot hold a suspended runner. Retained moisture and shelter allow
+  moss on exposed rock and broken stone.
+
+## From map to mesh
+
+Positions are metres east and north on the geographic survey. A 64 m tile
+owns roots on its west and south edges. Read the adjacent 4 m samples
+across its borders before choosing the growth direction. Use the measured
+root for ownership. A branch can overhang the neighbouring tile. The
+neighbour never emits another copy. Translate points and rotate directions
+once into the mounted frame. Distances and heights stay in metres.
+
+Use the plant layer before building and the new growth layer after decay.
+Settlement can clear the latter locally. Stable species IDs refer to the
+field guide. Each detailed clump must retain the stratum, competition or
+donor cell, wetness or light and its actual support. Soil plants sit on the
+rendered ground triangle. Quiet-water leaves use the interpolated stage.
+The resting surface excludes live wave motion. Art does not add stems to
+the chart, change food yields, move collision or close a doorway.
+
+Fit details at creation or loading time. A moving camera must never
+reseed a community. Keep stems and wood opaque. Group the flexible tips
+in shared foliage batches with the existing [crossed leaf masks](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-7-rendering-countless-blades-waving-grass).
+The masks approximate groups of blades, and the treatment of light
+assumes that the recorded stand represents the growing season.
+
+## Verification
+
+Hold geography and the seed fixed. Remove the support for a vine and
+check that no shoot hangs in the opening. Raise the flow through a shallow
+pool and check that the lily pads disappear. A distant dry stand must keep
+its species, roots and fitted geometry. Build adjoining tiles in opposite
+orders and again on their own. Compare the owned observations and fitted
+contacts, including a root exactly on an edge. Measure the busiest field
+separately from the mean.
+
+## Mounted contacts
+
+`PlantCut.Resolve` reads the north-up cohort before geometric fitting.
+Use `Epoch.Plants`, `Epoch.Ruins` or `Epoch.Town` for the three snapshots.
+The key is the source sample and stratum, with the one-based parent
+site for supported growth. A runtime click can reconstruct this data.
+The exact displayed point may move within the sample during fitting.
+There is no second resident map of accepted or rejected shoots.
+
+`Workshop.PlantBed` attaches the cohort before assigning tile ownership.
+A stone runner uses a triangle with accessible face area and stops when
+the next support runs out. A root in water must fit the species' depth
+range on both the mounted survey and the rendered triangle. A failed
+wet site can use a nearby point in the same 4 m square. For a lily,
+probe the mounted half-metre contact lattice, reject motion that rounds
+to a nonzero survey current and shorten the petiole at a narrow bank.
+The check for a whole pad samples the centre and six points around its
+rim. This approximates the disk and excludes live wave displacement.
+A pollen head uses the same geographic point and absolute height as
+the feeding route. Gates, swept equipment, doorways, fields and traffic
+can remove the contact. Keep the half-metre contact grid under the
+stem and feeding point when a colony uses a distant hollow.
+
+For each 64 m tile, emit at most four batches. Bark and crowns remain
+visible in the distance. The other two carry low solid details and
+flexible leaves. These batches include animal shelters and tracks.
+Load them once, then use distance from the eye to the bounding box to
+omit detail beyond 75 m. The camera never chooses a plant.
+
+Run `./lab verify --portable` for the mounted controls in
+[PlantChecks](../../tools/checks/District/PlantChecks.cs). On the
+layered district from `93e75e0` plus the bank fit, all 33 distinct
+exposed pollination contacts on seed 7 occurred at the exact coordinates
+of solid stem vertices. The fixture also moves a gate across an existing
+head, adds a colony in a distant hollow, and trims a quiet pool back to
+one side of the original sample.
+
+## Offline scale study
+
+The separate geometry comparison used `9e12450` with the stem footprint
+from `77caa85`, then the changes from `18f6b61`. It measured consecutive
+seeds 0 through 19 plus 32, 33, 104 and the maximum unsigned 64-bit seed.
+Only the wet support rule changed. The 915 exposed pollination sites
+all produced geometry in both fits. Of these, 813 had a complete
+resource route. This counts available routes, without simulating a day.
+
+| Growth form | Surveyed patches | Original fit | Fitted wet margins |
+| --- | ---: | ---: | ---: |
+| Waterlily | 4,998 | 4,585 | 4,915 |
+| Submerged aquatic | 39,327 | 33,959 | 36,112 |
+| Reed | 7,084 | 6,960 | 7,035 |
+| Sedge | 7,873 | 7,553 | 7,758 |
+| Grass | 195,862 | 193,656 | 193,656 |
+
+The median load was 444,991 triangles in all four batches across
+the island. The largest island load was 803,868 triangles on the
+maximum seed, with up to 11,372 in one tile. Source vertex, index,
+mask and wind arrays were approximately 41.0 MiB at the median and
+71.3 MiB at the maximum. At the sampled eye positions up to 29 detail
+batches or 72,565 low-detail triangles were within range before view
+culling. These are individual maxima. This offline study does not
+measure WebGL frame time, peak player memory or M5 performance.

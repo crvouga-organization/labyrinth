@@ -43,7 +43,9 @@ namespace Labyrinth.Editor
             pipeline.supportsHDR = !web;
             pipeline.mainLightShadowmapResolution = web ? 1024 : 2048;
             pipeline.additionalLightsShadowmapResolution = 1024;
-            pipeline.supportsCameraDepthTexture = true;
+            // No Web material samples scene depth. Keep depth testing but
+            // don't force a full-screen copy or an extra geometry prepass.
+            pipeline.supportsCameraDepthTexture = !web;
             AssetDatabase.CreateAsset(pipeline, Generated + "/Harbor.asset");
             GraphicsSettings.defaultRenderPipeline = pipeline;
             QualitySettings.renderPipeline = pipeline;
@@ -72,7 +74,8 @@ namespace Labyrinth.Editor
             AssetDatabase.CreateAsset(material, $"{Generated}/Resources/Labyrinth/{resource}.mat");
             if (!material.HasProperty("_Clouds") || !material.HasProperty("_Weather") ||
                 (instancing && (!material.HasProperty("_Glazes") || !material.HasProperty("_GlazeRoughness") ||
-                                !material.HasProperty("_Pigments"))))
+                                !material.HasProperty("_Pigments") || !material.HasProperty("_Cutouts") ||
+                                !material.HasProperty("_Cull"))))
                 throw new BuildFailedException($"Incomplete material bindings on {name}.");
         }
     }

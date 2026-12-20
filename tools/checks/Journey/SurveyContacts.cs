@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Simulation;
 
@@ -13,11 +14,21 @@ namespace Labyrinth.Checks.Journey
     internal sealed class SurveyContacts : IVoyageContacts
     {
         readonly Dictionary<(int, int), List<Block>> solids = new Dictionary<(int, int), List<Block>>();
+        readonly Dictionary<Block, float> headers = new Dictionary<Block, float>();
+        readonly Dictionary<(int, int), List<Block>> boards = new Dictionary<(int, int), List<Block>>();
         readonly Guide[] guides = new Guide[(int)DoorId.Count];
         readonly float[] lift = new float[(int)DoorId.Count];
+        readonly List<QuayFitting> quay = new List<QuayFitting>(2 + QuayFitting.PierParts);
         readonly Point[] at = new Point[(int)BodyId.Count];
         readonly float[] bottom = new float[(int)BodyId.Count];
+        readonly DeferredSolids deferred = new DeferredSolids();
+        readonly List<MillPart> machinery = new List<MillPart>();
+        readonly List<BridgeTimber> timbers = new List<BridgeTimber>();
+        BridgeRails rails;
         IIsland site;
+        Wellhead? well;
+        IslandRelief relief;
+        FarmContacts fold;
         Harbor harbor;
         Works works;
         Point boat, chestHalf;
@@ -25,18 +36,67 @@ namespace Labyrinth.Checks.Journey
         public void Bind(IIsland island, MotionFrame start)
         {
             site = island;
+            relief = IslandRelief.For(island);
             works = island.Works;
             chestHalf = Chest.WorldHalf(works);
             harbor = new Harbor(island.Port.Landing);
             boat = start.Boat;
             solids.Clear();
-            foreach (var wall in site.Walls) Add(wall);
-            foreach (var plot in site.Plots) Add(plot.Walls);
+            deferred.Clear();
+            well = null;
+            var head = new Wellhead(island);
+            deferred.InstallWhenClear(start, frame => frame.Occupied(head, squarePad: true), () => well = head);
+            rails = new BridgeRails(island.Port.Bridge);
+            timbers.Clear();
+            BridgeContacts.Bind(island, start, deferred, timbers.Add, portable: true);
+            machinery.Clear();
+            foreach (var part in MillShaft.Contacts(site))
+                deferred.InstallWhenClear(start,
+                    f => f.Occupied(part.Box.Center, part.Box.Half, part.Bottom, part.Box.Top, squarePad: true),
+                    () => machinery.Add(part));
+            fold = new FarmContacts(island, start, deferred, portable: true);
+            var stand = TradeStand.Fit(site);
+            if (stand.Installed(site))
+            {
+                var table = stand.Table;
+                float baseY = stand.Floor(site, table.Center);
+                float top = stand.Level(site) + TradeStand.Eave;
+                void Install()
+                {
+                    var half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                    for (int i = -1; i <= 1; i += 2) Add(new Block(stand.Post(i), half, top));
+                    Add(new Block(table.Center, table.Half, baseY + table.Top));
+                }
+                if (stand.Exchange)
+                    deferred.InstallWhenClear(start, f => f.Occupied(table.Center, table.Half, baseY - .5f, top, squarePad: true), Install);
+                else Install();
+            }
+            boards.Clear();
+            headers.Clear();
+            var plots = new HashSet<Block>();
+            foreach (var plot in site.Plots)
+            {
+                if (!plots.Add(plot.Walls)) continue;
+                if (!Interior.AtPlot(site, plot.Walls, out var room)) { Add(plot.Walls); continue; }
+                foreach (var part in room.Solids(plot.Walls))
+                    Add(part);
+                foreach (var (header, low) in room.Headers(plot.Walls.Top))
+                {
+                    Add(header);
+                    headers.Add(header, low);
+                }
+                Add(room.Boards, boards);
+                Add(room.Threshold, boards);
+                Add(room.Bedding, boards);
+            }
+            foreach (var wall in site.FittedWalls()) if (!plots.Contains(wall)) Add(wall);
             foreach (var tree in site.Trees)
             {
                 float r = Rules.Clamp(tree.Height * 0.028f, 0.08f, 0.55f);
                 Add(new Block(tree.At, new Point(r, r), site.Sample(tree.At).Y + tree.Height));
             }
+            quay.Clear();
+            QuayContacts.Bind(site, start, deferred, quay.Add, flatEnds: true);
             Add(new Block(works.Chest, chestHalf, site.Sample(works.Chest).Y + Chest.Rim));
             for (int i = 0; i < guides.Length; i++)
             {
@@ -46,14 +106,17 @@ namespace Labyrinth.Checks.Journey
         }
 
         static int Tile(float n) => (int)MathF.Floor(n / 8);
-        void Add(Block block)
+        void Add(Block block, Dictionary<(int, int), List<Block>> index = null)
         {
-            Point low = block.Center - block.Half, high = block.Center + block.Half;
+            index ??= solids;
+            Point half = block.Half;
+            if (index == boards) half += new Point(Interior.SupportTolerance, Interior.SupportTolerance);
+            Point low = block.Center - half, high = block.Center + half;
             for (int z = Tile(low.Z); z <= Tile(high.Z); z++)
             for (int x = Tile(low.X); x <= Tile(high.X); x++)
             {
-                if (!solids.TryGetValue((x, z), out var list))
-                    solids.Add((x, z), list = new List<Block>());
+                if (!index.TryGetValue((x, z), out var list))
+                    index.Add((x, z), list = new List<Block>());
                 list.Add(block);
             }
         }
@@ -79,11 +142,23 @@ namespace Labyrinth.Checks.Journey
         bool Blocked(Point a, Point b, float low, float high, float pad, bool cargo = false,
                      float? sightFrom = null, float? sightTo = null)
         {
+            // A supported body may slide along the top face. Sight and
+            // reach keep the exact endpoints, including a grazing hit.
+            if (well is Wellhead head &&
+                head.Blocks(a, sightFrom ?? low + .001f, b, sightTo ?? low + .001f, pad,
+                            sightFrom.HasValue ? 2 * pad : high - low - .001f) &&
+                (sightFrom.HasValue || !head.Egress(a, b, pad) ||
+                 !head.Blocks(a, low + .001f, a, low + .001f, pad, high - low - .001f))) return true;
+            if (fold.Blocks(a, sightFrom ?? low, b, sightTo ?? low, pad,
+                            sightFrom.HasValue ? 2 * pad : high - low)) return true;
             for (int i = 0; i < guides.Length; i++)
             {
                 float sill = guides[i].Opening.Base + lift[i];
                 if (high > sill && low < sill + guides[i].Height && InDoor(guides[i], a, b, pad)) return true;
             }
+            foreach (var part in quay)
+                if (part.Blocks(a, sightFrom ?? low, b, sightTo ?? low, pad,
+                                sightFrom.HasValue ? 2 * pad : high - low)) return true;
             var extra = new Point(pad, pad);
             for (int z = Tile(MathF.Min(a.Z, b.Z) - pad); z <= Tile(MathF.Max(a.Z, b.Z) + pad); z++)
             for (int x = Tile(MathF.Min(a.X, b.X) - pad); x <= Tile(MathF.Max(a.X, b.X) + pad); x++)
@@ -101,14 +176,94 @@ namespace Labyrinth.Checks.Journey
                         Point cut = a + (b - a) * t;
                         if (sightFrom.Value > s.Top) start = cut; else end = cut;
                     }
-                    if (Hit(start - s.Center, end - s.Center, s.Half + extra)) return true;
+                    if (!Hit(start - s.Center, end - s.Center, s.Half + extra)) continue;
+                    if (headers.TryGetValue(s, out float underside))
+                    {
+                        if (high <= underside) continue;
+                        if (sightFrom.HasValue && low + 2 * pad < underside)
+                        {
+                            float t = (underside - 2 * pad - sightFrom.Value) / (sightTo.Value - sightFrom.Value);
+                            Point cut = a + (b - a) * t;
+                            if (sightFrom.Value < sightTo.Value) start = cut; else end = cut;
+                            if (!Hit(start - s.Center, end - s.Center, s.Half + extra)) continue;
+                        }
+                    }
+                    return true;
                 }
             }
             return false;
         }
 
+        bool HitsRail(Point a, float y, Point b, float to, float pad, float height)
+        {
+            if (!rails.Near(a, b, pad)) return false;
+            foreach (var part in timbers)
+                if (part.Blocks(a, y, b, to, pad, height)) return true;
+            return false;
+        }
+
+        // The engine casts a sphere. The square expansion used for upright
+        // movement also catches the air around a stone edge or a plank end.
+        internal static bool SweepsSlab(HistoricalSlab slab, Point a, float ay, Point b, float by, float radius)
+        {
+            if (!slab.Blocks(a, ay - radius, b, by - radius, radius, 2 * radius)) return false;
+            if (radius == 0) return true;
+
+            Point p = a - slab.Center, q = b - slab.Center;
+            var start = new Vector3(p.Dot(slab.Along), ay, p.Dot(slab.Along.Right));
+            var delta = new Vector3(q.Dot(slab.Along), by, q.Dot(slab.Along.Right)) - start;
+            var low = new Vector3(-slab.Half.X, slab.Bottom, -slab.Half.Z);
+            var high = new Vector3(slab.Half.X, slab.Top, slab.Half.Z);
+
+            // Crossing a face plane changes which coordinates contribute
+            // to squared distance. Minimise each of at most seven quadratics.
+            Span<float> cuts = stackalloc float[8];
+            cuts[0] = 0;
+            cuts[1] = 1;
+            int count = 2;
+            Split(cuts, ref count, start.X, delta.X, low.X, high.X);
+            Split(cuts, ref count, start.Y, delta.Y, low.Y, high.Y);
+            Split(cuts, ref count, start.Z, delta.Z, low.Z, high.Z);
+            for (int i = 1; i < count; i++)
+            {
+                float left = cuts[i - 1], right = cuts[i];
+                float t = (left + right) * .5f;
+                var middle = start + delta * t;
+                var offset = middle - Vector3.Clamp(middle, low, high);
+                var rate = new Vector3(offset.X == 0 ? 0 : delta.X,
+                                       offset.Y == 0 ? 0 : delta.Y,
+                                       offset.Z == 0 ? 0 : delta.Z);
+                float speed2 = rate.LengthSquared();
+                if (speed2 > 0) t = Math.Clamp(t - Vector3.Dot(offset, rate) / speed2, left, right);
+                var closest = start + delta * t;
+                if (Vector3.DistanceSquared(closest, Vector3.Clamp(closest, low, high)) <= radius * radius)
+                    return true;
+            }
+            return false;
+        }
+
+        static void Split(Span<float> cuts, ref int count, float at, float velocity, float low, float high)
+        {
+            if (velocity == 0) return;
+            for (int side = 0; side < 2; side++)
+            {
+                float t = ((side == 0 ? low : high) - at) / velocity;
+                if (t <= 0 || t >= 1) continue;
+                int i = count;
+                while (t < cuts[i - 1]) { cuts[i] = cuts[i - 1]; i--; }
+                cuts[i] = t;
+                count++;
+            }
+        }
+
         public bool Clear(Point a, float yA, Point b, float yB, float radius = 0)
         {
+            if (HitsRail(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
+            foreach (var part in machinery)
+                if (part.Crosses(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
+            if (relief.TimberBlocks(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
+            for (int i = 0; i < relief.Masonry.Count; i++)
+                if (SweepsSlab(relief.Masonry[i], a, yA, b, yB, radius)) return false;
             if (Blocked(a, b, MathF.Min(yA, yB) - radius, MathF.Max(yA, yB) + radius, radius,
                 sightFrom: yA - radius, sightTo: yB - radius)) return false;
             int n = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) * 2));
@@ -116,7 +271,8 @@ namespace Labyrinth.Checks.Journey
             for (int j = 0; j <= n; j++)
             {
                 float t = j / (float)n;
-                if (site.Sample(a + (b - a) * t).Y > yA + (yB - yA) * t - radius) return false;
+                Point p = a + (b - a) * t;
+                if (relief.Obscures(p, yA + (yB - yA) * t, site.Sample(p).Y, radius)) return false;
             }
             return true;
         }
@@ -124,7 +280,7 @@ namespace Labyrinth.Checks.Journey
         static bool Inside(Point d, float halfX, float halfZ) =>
             MathF.Abs(d.X) <= halfX && MathF.Abs(d.Z) <= halfZ;
 
-        float Floor(BodyId id, Point p, out Support surface)
+        float Floor(BodyId id, Point p, float y, out Support surface)
         {
             if (harbor.OnShip(p))
             {
@@ -164,8 +320,35 @@ namespace Labyrinth.Checks.Journey
                 surface = Support.Chest;
                 return site.Sample(works.Chest).Y + Chest.Rest;
             }
+            if (boards.TryGetValue((Tile(p.X), Tile(p.Z)), out var room))
+            {
+                float bearing = float.NegativeInfinity;
+                foreach (var step in room)
+                    if (step.Contains(p, Interior.SupportTolerance)) bearing = MathF.Max(step.Top, bearing);
+                if (bearing > float.NegativeInfinity)
+                {
+                    surface = Support.Other;
+                    return bearing;
+                }
+            }
             surface = Support.Ground;
-            return site.Sample(p).Y;
+            float floor = relief.Bed(p, y, site.Sample(p).Y);
+            if (id != BodyId.Tideglass && id != BodyId.Barrel &&
+                relief.OnTimber(p, out float top) && y >= top - .22f && top > floor)
+            {
+                surface = Support.Bridge;
+                floor = top;
+            }
+            for (int j = 0; j < relief.Masonry.Count; j++)
+            {
+                var slab = relief.Masonry[j];
+                if (slab.Contains(p) && y >= slab.Top - .22f && slab.Top > floor)
+                {
+                    surface = slab.Kind == Feature.Bridge ? Support.Bridge : Support.Other;
+                    floor = slab.Top;
+                }
+            }
+            return floor;
         }
 
         void Push(Point start, ref Point end, ref Point stone)
@@ -187,8 +370,24 @@ namespace Labyrinth.Checks.Journey
             end += axis * ((stone - end).Dot(axis) - sign * touch);
         }
 
+        // A resting base shares the launch's incremental motion. A load
+        // put down while the boat is moving first slips until dry friction
+        // can match it. Use the weaker of the deck and cylinder contacts,
+        // one gravity impulse per step, and never tow a lifting load.
+        internal static Point Slide(MotionFrame motion, BodyDrive drive)
+        {
+            Point v = drive.Velocity;
+            if (!drive.Start.On(Support.Boat)) return v;
+            float change = .75f * (Mechanics.Gravity * Rules.Seconds - drive.Vertical);
+            if (change <= 0) return v;
+            Point deck = (motion.BoatTo - motion.Boat) * Rules.Hz;
+            Point slip = v - deck;
+            return slip.Squared <= change * change ? deck : v - slip.Unit * change;
+        }
+
         public void Solve(MotionFrame motion, ContactReport report)
         {
+            deferred.Retry(motion);
             boat = motion.BoatTo;
             Point stone = motion[BodyId.Ballast].Start.Position;
             for (int i = 0; i < at.Length; i++)
@@ -199,11 +398,17 @@ namespace Labyrinth.Checks.Journey
                 at[i] = b.Position;
                 bottom[i] = b.Y;
                 if (!b.Active || d.Fixed) continue;
-                Point q = b.Position + d.Velocity * Rules.Seconds;
+                bool loose = id == BodyId.Tideglass || id == BodyId.Barrel;
+                Point drive = loose ? Slide(motion, d) : d.Velocity;
+                Point q = b.Position + drive * Rules.Seconds;
                 float vertical = d.Vertical - Mechanics.Gravity * Rules.Seconds;
                 float y = b.Y + vertical * Rules.Seconds;
                 if (id == BodyId.Ballast) q = stone;
-                if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass))
+                if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass) ||
+                    relief.InsideRock(q, b.Y, d.Radius) ||
+                    relief.HitsEdge(q, b.Y, site.Sample(q).Y, d.Radius, d.Height) ||
+                    relief.Blocked(b.Position, b.Y + .22f, q, b.Y + .22f, d.Radius,
+                                   MathF.Max(0, d.Height - .22f), step: true))
                     q = b.Position;
                 if (i < Rules.Crew) Push(b.Position, ref q, ref stone);
                 bool rim = false;
@@ -224,7 +429,119 @@ namespace Labyrinth.Checks.Journey
                     else rim = b.Y >= top && Inside(u, half.X + d.Radius, half.Z + d.Radius)
                                          && !Inside(u, half.X - allowance, half.Z - allowance);
                 }
-                float floor = Floor(id, q, out Support surface);
+                float floor = Floor(id, q, b.Y, out Support surface);
+                float bearing = well?.Bearing(q, b.Y, d.Radius) ?? float.NegativeInfinity;
+                if (bearing > floor) { surface = Support.Other; floor = bearing; }
+                // A descending body can clear the side but meet the top
+                // before reaching the bank or pier in this same step.
+                foreach (var part in quay)
+                {
+                    float distance = (q - part.Center).Squared;
+                    float reach = part.Radius + d.Radius;
+                    if (distance >= reach * reach) continue;
+                    for (int j = 0; j < part.FootSections; ++j)
+                    {
+                        var s = part.Section(j);
+                        if (s.Top <= floor || s.Top > b.Y) continue;
+                        reach = s.Radius + d.Radius;
+                        if (distance >= reach * reach) continue;
+                        floor = s.Top;
+                        surface = Support.Other;
+                    }
+                }
+                foreach (var part in machinery)
+                {
+                    Block box = part.Box;
+                    if (b.Y >= box.Top)
+                    {
+                        if (box.Contains(q, d.Radius) && box.Top > floor)
+                        {
+                            floor = box.Top;
+                            surface = Support.Other;
+                        }
+                        continue;
+                    }
+                    if (part.Crosses(b.Position, b.Y, q, MathF.Max(floor, y), d.Radius, d.Height))
+                    {
+                        q = b.Position;
+                        floor = Floor(id, q, b.Y, out surface);
+                        if (b.Y + d.Height <= part.Bottom && box.Contains(q, d.Radius))
+                        {
+                            y = MathF.Min(y, part.Bottom - d.Height);
+                            vertical = MathF.Min(vertical, 0);
+                        }
+                    }
+                }
+                if (HitsRail(b.Position, b.Y, q, MathF.Max(floor, y), d.Radius, d.Height))
+                {
+                    // A loose glass can start below a rail. Clip the lift
+                    // without pinning it there while the carrier backs away.
+                    if (HitsRail(b.Position, b.Y, q, MathF.Max(floor, b.Y), d.Radius, d.Height))
+                    {
+                        q = b.Position;
+                        floor = Floor(id, q, b.Y, out surface);
+                    }
+                    float to = MathF.Max(floor, y);
+                    if (HitsRail(b.Position, b.Y, q, to, d.Radius, d.Height))
+                    {
+                        float clear = b.Y;
+                        for (int j = 0; j < 12; j++)
+                        {
+                            float trial = (clear + to) / 2;
+                            if (HitsRail(b.Position, b.Y, q, trial, d.Radius, d.Height)) to = trial;
+                            else clear = trial;
+                        }
+                        if (clear >= y) { floor = clear; surface = Support.Other; }
+                        else { y = clear; vertical = 0; }
+                    }
+                }
+                if (id == BodyId.Tideglass || id == BodyId.Barrel)
+                for (int w = 0; w < relief.Timber.Count; ++w)
+                {
+                    var log = relief.Timber[w];
+                    if (!LogBearing.Range(log, q, d.Radius, out float low, out float high)) continue;
+                    // Keep the lip above the wood even when the centre has
+                    // cleared the tread. A load below it cannot step through.
+                    const float gap = .0001f;
+                    if (high + gap - b.Y > .22f && MathF.Max(floor, b.Y) + d.Height > low)
+                    {
+                        // Reject lateral entry, allowing an old overlap to
+                        // withdraw under the same rule as a slipping walker.
+                        if (LogBearing.Range(log, b.Position, d.Radius, out float under, out float over) &&
+                            b.Y < over && b.Y + d.Height > under)
+                        {
+                            // Do not lift an already embedded base through
+                            // the timber. The lower exit stays available.
+                            if (b.Y + d.Height * .5f < (under + over) * .5f && y > b.Y)
+                            {
+                                y = b.Y;
+                                vertical = 0;
+                            }
+                            continue;
+                        }
+                        q = b.Position;
+                        floor = Floor(id, q, b.Y, out surface);
+                        if (!LogBearing.Range(log, q, d.Radius, out low, out high)) continue;
+                    }
+                    if (b.Y + d.Height <= low)
+                    {
+                        if (y + d.Height > low - gap)
+                        {
+                            y = low - gap - d.Height;
+                            vertical = MathF.Min(0, vertical);
+                        }
+                    }
+                    else if (high + gap > floor)
+                    {
+                        surface = Support.Bridge;
+                        floor = high + gap;
+                    }
+                }
+                if (id == BodyId.Tideglass && fold.Bears(q, b.Y, d.Radius, out float lip) && lip > floor)
+                {
+                    surface = Support.Other;
+                    floor = lip;
+                }
                 if (rim)
                 {
                     surface = Support.Chest;
@@ -238,7 +555,7 @@ namespace Labyrinth.Checks.Journey
                     y = floor;
                     vertical = 0;
                     report.Bear(id, surface, 1, d.Kg * Mechanics.Gravity * Rules.Seconds);
-                    if (id == BodyId.Tideglass || id == BodyId.Ballast || id == BodyId.Barrel) velocity = default;
+                    if (id == BodyId.Ballast || (loose && surface != Support.Boat)) velocity = default;
                 }
                 report.Resolve(id, q, y, velocity, vertical);
                 at[i] = q;
@@ -267,6 +584,82 @@ namespace Labyrinth.Checks.Journey
             }
         }
 
-        public void Dispose() => solids.Clear();
+        public void Dispose()
+        {
+            deferred.Clear();
+            timbers.Clear();
+            machinery.Clear();
+            solids.Clear();
+            boards.Clear();
+            headers.Clear();
+        }
+    }
+
+    // Vertical range of a lodged stem inside a load's circular footprint.
+    // The portable contact uses an upright cylinder with a flat bottom.
+    internal static class LogBearing
+    {
+        public static bool Range(LogCrossing log, Point center, float radius, out float bottom, out float top)
+        {
+            float high = float.NegativeInfinity, low = float.PositiveInfinity;
+            Point offset = center - log.Center;
+            float station = offset.Dot(log.Along);
+            float rr = radius * radius;
+            Point bounds = log.Bounds;
+            if (MathF.Abs(offset.X) <= bounds.X + radius && MathF.Abs(offset.Z) <= bounds.Z + radius)
+            for (int i = 0; i < LogCrossing.Runs; ++i)
+            {
+                float x = log.Station(i) - station, u = log.Station(i + 1) - station;
+                if (x > radius || u < -radius) continue;
+                for (int j = 0; j < LogCrossing.Sides; ++j)
+                {
+                    int k = (j + 1) % LogCrossing.Sides;
+                    Point a = Corner(i, j, x, out float ay);
+                    Point b = Corner(i + 1, j, u, out float by);
+                    Point c = Corner(i, k, x, out float cy);
+                    Point d = Corner(i + 1, k, u, out float dy);
+                    Edge(a, ay, b, by);
+                    Edge(a, ay, c, cy);
+                    Edge(b, by, d, dy);
+
+                    // A plane can also meet the rim between its edges.
+                    // Follow its gradient up on the crown or down below.
+                    float across = (cy - ay) / (c.Z - a.Z);
+                    float along = (by - ay - (b.Z - a.Z) * across) / (u - x);
+                    Point slope = new Point(along, across);
+                    Point p = slope.Unit * (c.Z > a.Z ? radius : -radius);
+                    if (p.X < x || p.X > u) continue;
+                    float t = (p.X - x) / (u - x);
+                    float z1 = a.Z + (b.Z - a.Z) * t, z2 = c.Z + (d.Z - c.Z) * t;
+                    if (p.Z >= MathF.Min(z1, z2) && p.Z <= MathF.Max(z1, z2)) Include(ay + slope.Dot(p - a));
+                }
+            }
+            bottom = low;
+            top = high;
+            return low <= high;
+
+            Point Corner(int section, int edge, float x, out float y) =>
+                new Point(x, (log.Corner(section, edge, out y) - center).Dot(log.Along.Right));
+
+            void Include(float y)
+            {
+                low = MathF.Min(low, y);
+                high = MathF.Max(high, y);
+            }
+
+            // Clip the projected edge to the disk. Height varies linearly
+            // between the two surviving ends, even on a pitched shoulder.
+            void Edge(Point a, float ay, Point b, float by)
+            {
+                Point d = b - a;
+                float t = -a.Dot(d) / d.Squared;
+                float room = rr - (a + d * t).Squared;
+                if (room < 0) return;
+                float reach = MathF.Sqrt(room / d.Squared);
+                if (t + reach < 0 || t - reach > 1) return;
+                Include(ay + (by - ay) * MathF.Max(0, t - reach));
+                Include(ay + (by - ay) * MathF.Min(1, t + reach));
+            }
+        }
     }
 }

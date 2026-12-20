@@ -2,12 +2,36 @@ using System;
 
 namespace Labyrinth.Contracts
 {
+    // The shutter occupies this section in its guides from the moment its
+    // bottom leaves the sill. The portal in the chart supplies the width.
+    public readonly struct GateSize
+    {
+        public static readonly GateSize Outer = new GateSize(6, .8f);
+        public static readonly GateSize Grille = new GateSize(4.4f, .19f, grated: true);
+        public static readonly GateSize Sluice = new GateSize(3.6f, .19f);
+
+        public readonly float Height, HalfDepth;
+        public readonly bool Grated;
+
+        GateSize(float height, float halfDepth, bool grated = false)
+        {
+            Height = height;
+            HalfDepth = halfDepth;
+            Grated = grated;
+        }
+    }
+
     // A level bearing for each rigid fitting. Grade the occupied surface only.
     // The original elevation field and the water survey remain available.
     public readonly struct Foundations
     {
         public const float Cell = 0.5f;
         public const float PanHalf = 1.70f, PlateHalf = 1.18f, Lip = 0.012f;
+        public const float CaskRadius = .38f, CaskHeight = 1.02f;
+        public const float BallastHalf = 0.56f, RunnerHalf = BallastHalf + 0.06f;
+
+        public static float RunnerLength(float travel) => travel + BallastHalf - PanHalf;
+
         readonly Bed chest, pan, plate;
 
         public Foundations(in Works works, float chestY, float plateY)

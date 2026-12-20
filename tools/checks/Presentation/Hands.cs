@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
@@ -10,6 +11,7 @@ namespace Labyrinth.Checks
     {
         static void CheckHands(Outfit[] loaded = null)
         {
+            CheckSpear();
             var party = new Sailor[Rules.Crew];
             party[0] = new Sailor { Online = true, Life = Condition.Dead };
             party[1] = new Sailor { Online = true, Life = Condition.Down };
@@ -43,26 +45,42 @@ namespace Labyrinth.Checks
                 CheckLowGrip(shape, true);
                 var cut = loaded?[seat] ?? new Outfit(shape, Wardrobe.For(shape.Identity));
                 var subset = new ArmPanels(cut);
-                foreach (bool low in new[] { true, false })
-                    foreach (int frames in new[] { 1, 2, 4 })
-                        peak = MathF.Max(peak, CheckApproach(cut, subset.CapRadius, low, frames));
+                var leftEdge = new HashSet<Vector3>();
+                var rightEdge = new HashSet<Vector3>();
                 Require(cut.IsCrew == (loaded != null), "skin origin");
                 int index = 0, parts = 0;
-                foreach (int original in cut.Indices)
+                int Part(int i) => cut[cut.Indices[i]].Joint switch
                 {
-                    var joint = cut[original].Joint;
-                    int part = joint switch
+                    Bone.HandL => 1, Bone.SleeveL => 2, Bone.ArmL => 4,
+                    Bone.HandR => 8, Bone.SleeveR => 16, Bone.ArmR => 32, _ => 0
+                };
+                for (int i = 0; i < cut.Indices.Length; i += 3)
+                {
+                    bool complete = Part(i) != 0 && Part(i + 1) != 0 && Part(i + 2) != 0;
+                    for (int j = i; j < i + 3; ++j)
                     {
-                        Bone.HandL => 1, Bone.SleeveL => 2, Bone.ArmL => 4,
-                        Bone.HandR => 8, Bone.SleeveR => 16, Bone.ArmR => 32, _ => 0
-                    };
-                    if (part == 0) continue;
-                    parts |= part;
-                    Require(index < subset.Indices.Length && subset.Source[subset.Indices[index++]] == original,
-                            "first-person panel changed binding, dye or winding");
+                        int original = cut.Indices[j];
+                        int part = Part(j);
+                        if (part == 0) continue;
+                        if (!complete)
+                        {
+                            int local = Array.IndexOf(subset.Source, original);
+                            Require((part == 4 || part == 32) && local >= 0 &&
+                                    cut[original].At.Length() <= subset.CapRadius, "invalid local sleeve opening");
+                            (part == 4 ? leftEdge : rightEdge).Add(subset.Local(local, cut[original].At));
+                            continue;
+                        }
+                        parts |= part;
+                        Require(index < subset.Indices.Length && subset.Source[subset.Indices[index++]] == original,
+                                "first-person panel changed binding, dye or winding");
+                    }
                 }
                 Require(index == subset.Indices.Length && index % 3 == 0 && parts == 63,
                         "missing wrist, palm or sleeve");
+                Require(leftEdge.Count >= 8 && rightEdge.Count == leftEdge.Count, "missing shoulder seam");
+                foreach (bool low in new[] { true, false })
+                    foreach (int frames in new[] { 1, 2, 4 })
+                        peak = MathF.Max(peak, CheckApproach(cut, subset.CapRadius, low, frames, leftEdge, rightEdge));
                 triangles = Math.Max(triangles, index / 3);
                 foreach (bool deck in new[] { false, true })
                 {
@@ -176,7 +194,8 @@ namespace Labyrinth.Checks
             Require(ViewFrame.ReachProgress(before, now, 1, now.ReachingSeat) == 0, "reached for hidden cargo");
         }
 
-        static float CheckApproach(Outfit cut, float capRadius, bool low, int frames)
+        static float CheckApproach(Outfit cut, float capRadius, bool low, int frames,
+                                   HashSet<Vector3> left, HashSet<Vector3> right)
         {
             var shape = cut.Shape;
             float dt = Rules.Seconds / frames, yaw = shape.Identity * 1.55f;
@@ -196,13 +215,17 @@ namespace Labyrinth.Checks
                 if (step == end) input.LoadKg = Harbor.CargoKg;
                 var pose = motion.Step(input, dt);
                 float opening = Fingers.Opening(pose);
+                var leftWrist = new Forearm(pose, false);
+                var rightWrist = new Forearm(pose, true);
+                CheckElbowArea(pose.LeftArm, leftWrist);
+                CheckElbowArea(pose.RightArm, rightWrist);
                 Require(step == end ? opening == 0 : opening > 0, "incorrect finger opening");
                 var center = BodyMotion.XYZ(axis, y + Harbor.CargoHalfHeight);
                 CheckClearance(cut, pose, center, false);
                 CheckClearance(cut, pose, center, true);
                 var eye = BodyMotion.XYZ(at, support.Y + 1.6f);
-                CheckSeam(pose.LeftArm, eye, yaw, capRadius);
-                CheckSeam(pose.RightArm, eye, yaw, capRadius);
+                CheckSeam(pose.LeftArm, leftWrist, eye, yaw, capRadius, left);
+                CheckSeam(pose.RightArm, rightWrist, eye, yaw, capRadius, right);
                 float speed = MathF.Max(Vector3.Distance(previous.LeftArm.Hand, pose.LeftArm.Hand),
                                         Vector3.Distance(previous.RightArm.Hand, pose.RightArm.Hand)) / dt;
                 peak = MathF.Max(peak, speed);
@@ -235,7 +258,8 @@ namespace Labyrinth.Checks
             return peak;
         }
 
-        static void CheckSeam(ArmPose arm, Vector3 eye, float yaw, float radius)
+        static void CheckSeam(ArmPose arm, Forearm wrist, Vector3 eye, float yaw, float radius,
+                              HashSet<Vector3> edge)
         {
             var forward = BodyMotion.XYZ(Point.Forward(yaw));
             float length = Vector3.Distance(arm.Shoulder, arm.Elbow);
@@ -252,6 +276,14 @@ namespace Labyrinth.Checks
                             fitted < length * 4, "disconnected or overextended local seam");
                     if (Vector3.Dot(arm.Shoulder - eye, inward) < -radius - 0.001f)
                         Require(seam == arm.Shoulder, "a hidden shoulder moved");
+                    var up = Vector3.Normalize(seam - arm.Elbow);
+                    var front = Forearm.Transport(wrist.Up, up, wrist.SleeveForward);
+                    var side = Vector3.Cross(up, front);
+                    foreach (var p in edge)
+                    {
+                        var scaled = seam + p.Y * (fitted / length) * up + side * p.X + front * p.Z;
+                        Require(Vector3.Dot(scaled - eye, inward) < 0, "exposed sleeve cut in first person");
+                    }
                 }
         }
 
@@ -267,10 +299,13 @@ namespace Labyrinth.Checks
             Vector3 PointAt(int index)
             {
                 var v = cut[index];
+                Fingers.Relax(v, cut.Shape.Height, out var rest, out var relaxed);
                 Fingers.Uncurl(v, cut.Shape.Height, false, out var half, out var normal);
                 Fingers.Uncurl(v, cut.Shape.Height, true, out var full, out var straight);
-                var at = v.At + (bend < 1 ? half * bend : Vector3.Lerp(half, full, bend - 1));
-                Require(Rules.Finite(normal.LengthSquared() + straight.LengthSquared()), "invalid finger normal");
+                var at = v.At + rest * (1 - Fingers.Tension(pose)) +
+                         (bend < 1 ? half * bend : Vector3.Lerp(half, full, bend - 1));
+                Require(Rules.Finite(relaxed.LengthSquared() + normal.LengthSquared() + straight.LengthSquared()),
+                    "invalid finger normal");
                 return origin + across * at.X + wrist.PalmUp * at.Y + wrist.PalmForward * at.Z;
             }
             float minimum = float.MaxValue;
@@ -341,15 +376,17 @@ namespace Labyrinth.Checks
                         Vector3.Distance(local.RightFoot.Sole, resting.RightFoot.Sole) < 0.0001f,
                         "missed a confirmed lift or moved planted feet");
             }
-            long before = GC.GetAllocatedBytesForCurrentThread();
             float witness = 0;
-            for (int i = 0; i < 80; ++i)
+            long bytes = MeasuredBytes(() =>
             {
-                var pose = motion.Step(input, Rules.Seconds);
-                witness += new Forearm(pose, false).PalmUp.X + new Forearm(pose, true).PalmUp.Z;
-            }
-            Require(GC.GetAllocatedBytesForCurrentThread() == before && float.IsFinite(witness),
-                    "warm wrist updates allocated or produced an invalid transform");
+                for (int i = 0; i < 80; ++i)
+                {
+                    var pose = motion.Step(input, Rules.Seconds);
+                    witness += new Forearm(pose, false).PalmUp.X + new Forearm(pose, true).PalmUp.Z;
+                }
+            });
+            Require(float.IsFinite(witness), "invalid wrist transform");
+            Require(bytes == 0, $"warm wrist updates allocated {bytes} bytes");
         }
 
         static void CheckPalm(Outfit cut, in BodyPose pose, Vector3 center, bool right)

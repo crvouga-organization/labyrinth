@@ -125,10 +125,55 @@ namespace Labyrinth.Tests.Journey
             Leave(1);
         }
 
+        void ReportAtPort()
+        {
+            stage = "Report";
+            Sailor reporter = game[0], partner = game[1];
+            Check(reporter.Commission == Commission.Accepted && game.Caught && game.Latched &&
+                game.HeldBy(0), "missing return job or cargo");
+            // Free both hands clear of the counter so Lift cannot mask Report.
+            Go(Harbor.Landing - new Point(0, Harbor.PierLength / 2));
+            Face(Harbor.Berth);
+            Wait(Rules.Hz / 2);
+            // The ordinary walk rejects any loss of grip. Check this deliberate Q separately.
+            Command drop = Input(0, verb: Verb.Drop);
+            ulong tick = game.Tick;
+            Check(game.CanDrop(0) && game.Step(new[] { drop }) && game.Tick == tick + 1 &&
+                game[0].Ack == drop.Sequence && game.Grip == Grip.Free && game.Carrier == -1, "drop on pier");
+            int drops = 0;
+            foreach (var e in game.Events)
+            {
+                if (e.Kind == VoyageEventKind.Dropped && e.Seat == 0) drops++;
+                Check(e.Kind != VoyageEventKind.Paid && e.Kind != VoyageEventKind.Banked, "award on drop");
+            }
+            Until(() => Cargo.On(Support.Pier), Rules.Hz, "cargo did not settle on pier");
+            Check(drops == 1 && Cargo.Position.Distance(Site.Port.Counter) > Harbor.Reach, "unsafe drop");
+            Go(Harbor.Landing);
+            Route(Site.Port.Counter, map: Passages.Port(Site));
+            Face(Site.Port.Seller, -0.18f);
+            Step(Input(0, slot: Outfitter.TalkSlot));
+            Check(game[0].Credit == reporter.Credit, "early job payment");
+            Command delivery = Use(UseAction.Report);
+            void CheckPayment() => Check(game[0].Commission == Commission.Reported &&
+                game[0].Credit == reporter.Credit + Outfitter.JobCredit && game[0].Purse == reporter.Purse &&
+                game[1].Credit == partner.Credit && game[1].Commission == Commission.None &&
+                !game.Won && game.Hold.Count == 1 && banks == 0 && paid == 0, "wrong job payment or bank");
+            CheckPayment();
+            Reload();
+            Step(delivery);
+            Step(Input(0, verb: Verb.Use));
+            CheckPayment();
+        }
+
         void SailHome()
         {
             stage = "Return";
             Road(false);
+            if (game.Run == 1)
+            {
+                using var reporting = Fork();
+                reporting.ReportAtPort();
+            }
             if (!report.Cooperative) PassAtPier();
             stage = "Launch";
             Go(Harbor.Berth);
@@ -148,6 +193,7 @@ namespace Labyrinth.Tests.Journey
 
         void Secure()
         {
+            byte payer = game[0].Credit, absent = game[1].Credit;
             Command stow = Use(UseAction.Stow);
             Check(game.Grip == Grip.Stowing && !game.Won, "instant award");
             Wait(2);
@@ -165,6 +211,8 @@ namespace Labyrinth.Tests.Journey
             Join(1);
             Reload();
             Check(game.Won && game.Hold[game.Hold.Visible - 1] == Site.Seed &&
+                game[0].Credit == Outfitter.Earn(payer, Outfitter.BankCredit) &&
+                game[1].Credit == Outfitter.Earn(absent, Outfitter.BankCredit) &&
                 game[1].Trophies == game.Hold.Count && banks == 1 && paid == 3, "bank did not survive restart");
         }
     }

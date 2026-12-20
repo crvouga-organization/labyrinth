@@ -136,7 +136,16 @@ namespace Labyrinth.Checks.Voyage
             var action = Game.Hint(seat, out var status);
             Require(action.Action == expected && status == OfferStatus.None, $"expected {expected}, got {action.Action} at " +
                 $"{Site.Local(Game[seat].Position)}, tick {Game.Tick}, grip {Game.Grip} holder {Game.Holder}");
+            var barrel = Game[BodyId.Barrel];
             Press(Verb.Use, seat);
+            if (expected is UseAction.TakeBarrel or UseAction.ReleaseBarrel)
+            {
+                var kind = expected == UseAction.TakeBarrel ? VoyageEventKind.BarrelHeld : VoyageEventKind.BarrelReleased;
+                int heard = 0;
+                foreach (var e in Game.Events)
+                    if (e.Kind == kind && e.At.Equals(barrel.Position) && e.Y == barrel.Y) heard++;
+                Require(heard == 1, $"{expected} sound left the cask");
+            }
             if (expected == UseAction.Pass || expected == UseAction.Lift || expected == UseAction.Reclaim)
                 FinishReach(expected == UseAction.Pass ? action.Target : seat);
         }

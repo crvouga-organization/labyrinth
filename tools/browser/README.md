@@ -84,3 +84,176 @@ on the public service.
 is an Apache-2.0 test dependency. Its npm integrity pin is in
 [package-lock.json](package-lock.json). Its headless Chromium build and
 browser tools stay on the test host.
+
+## Capture one private browser
+
+From the project root, install the browser dependencies and headless shell
+as above. After both builds have finished, build the checks decoder and
+install the locked Cloudflare dependencies in the verified pair's Source
+directory. Captures read the chart with that version of the game. After
+the measured interval both capture tools save the exact authority bytes
+as `survey.chart` beside the local report. Compare its SHA-256 with the
+report's `chart` before mounting it for a retake. Keep the survey private.
+It lets a later check compare the same island even if a fresh survey differs.
+The observer admits one chart up to the room limit, then enforces an 8 MiB
+backlog for the welcome and subsequent frames. Use a trusted local
+validation pair only. Put real Node, Python and dotnet binary directories
+on PATH. The runner uses the same Linux network namespace as the rehearsal
+and needs the same noninteractive sudo access for unshare.
+
+```sh
+./lab verify --contracts
+(cd "$PAIR_SOURCE" && ./lab verify --contracts)
+npm --prefix "$PAIR_SOURCE/platform/cloudflare" ci --ignore-scripts --no-audit --no-fund
+node --test tools/browser/{metrics,observe,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs
+./lab check browser-frames --index "content/islands/$(cat tools/catalogue/islands.sha256)/islands.index"
+tools/browser/capture.sh "$PAIR_SOURCE" 7 crossing "$HOME/.local/share/labyrinth/review/harbor-7"
+```
+
+Use a fresh output directory with an existing parent. Choose `deck` for
+a stationary look, `crossing` for walking, boarding and arriving, or
+`market` to continue on foot to the supplier, accept work and hire a spear.
+`watch` stops at the counter for five minutes without a purchase or a job.
+`ruins` extends the market scenario with a walk through open country,
+across the entrance and into the first court. Push the ballast by walking
+into it. The observer checks that the weight rests over the pan and both
+the lock and shortcut reach full lift. It plans against the public chart. An obstructed walk fails without changing the island.
+The index check plans the paths on disk and exercises the pier approach
+to trading boats. A planned route can still fail when walked.
+Keep the guest decoder compatible with the recorded pair. The player and
+authority must have matching build identities and content.
+Seeds are unsigned decimal strings. The scenarios submit ordinary menu
+and player inputs. Only a successful room shutdown and storage check
+publish report.json. Retain failed captures separately.
+
+Use `listen` for a short deck recording with sound. For the approach study,
+run `./lab check browser-frames --sight 17` to inspect the waypoints. Use
+`sight-plan` on the old pair to walk them without grading new geometry.
+Use `sight` on the updated pair. The observer requires the three courses
+to be visible from the player's received eye on the road. The guide is
+test-only. A missed waypoint or a failed view still fails the run.
+
+The default renderer is SwiftShader. Where Mesa is installed, a four-thread
+software renderer can leave more CPU time for the browser audio clock.
+Append `--stream-stills` after the destination for a scenario with sound
+to keep the first JPEG from the screencast at or after each observation.
+The report includes both the requested time and `imageMs`. This avoids
+stalling the page for a second readback. Omit the flag for separate PNG
+screenshots, including when reproducing the original stall measurements.
+
+```sh
+LABYRINTH_CAPTURE_RENDERER=llvmpipe tools/browser/capture.sh "$PAIR_SOURCE" 17 sight "$HOME/.local/share/labyrinth/review/approach-17"
+```
+
+Seating, look activation and warm-up precede recording. The `deck`,
+`crossing` and `sight-plan` scenarios save silent `game.webm`. The others
+require FFmpeg with libx264 and AAC. They record the final game gain through
+a silent parallel AudioWorklet connection. The raw file `mix.s16le` contains
+interleaved signed 16-bit stereo at the rate in `mix.json`. No microphone or
+desktop audio enters it. Screenshots come from the browser. The small market
+PNG checks the HUD at 480 × 300 after measurement.
+
+After browser shutdown the recorder holds each screencast image until its
+successor's page timestamp and encodes `game.mp4` at 25 Hz with that stereo
+track. It neither accelerates the walk nor pads missing sound. The recorder
+rejects a skipped or repeated packet, a silent track, a duration discrepancy
+over 250 ms or a 50 ms gap in scheduled sources or audible samples. It also
+checks both individual and accumulated worklet clock jumps against 50 ms.
+The context and page clocks can disagree under CPU throttling. Keep the raw
+evidence and `measurement.json` for a failed continuity check. Passing does
+not prove that every cue or a physical speaker played correctly.
+
+PNGs are browser screenshots. frames.json includes startup. The measured span
+uses intervals between animation callbacks that observed WebGL draws.
+Counts cover core WebGL draw calls including instancing, excluding extension
+multi-draw calls. Recording, readback, instrumentation and SwiftShader
+all affect timings. These are submission proxies, without GPU or display
+timing. Memory samples are Chromium DevTools JS heap and backing storage,
+excluding native and GPU totals. Load sums navigation to usable menu and
+room submission to advancing seat plus two animation callbacks. Typing time
+is excluded. Use the same route, resolution, software renderer and recording
+mode on both sides. Keep raw evidence private.
+
+## Profile the Web player on a linked M5 Air
+
+Use a private [matching pair](../headless/README.md#private-server-and-web-validation)
+and the Linux test setup above. This test expects an already configured,
+host-key-verified SSH alias for an authorized Mac with Google Chrome and an
+Apple M5. Chrome is headless, offscreen and muted at output. Movie mode uses
+[Chrome's silent output device](https://developer.chrome.com/blog/audiocontext-setsinkid)
+so the real-time audio graph advances even if the Mac stops pulling speaker
+buffers. The recorder still samples the final game gain in stereo and reports
+`silentOutput` in the mix measurements. This tests the mix up to the output
+bus. It cannot measure the speaker path. Timing and detail runs keep the
+normal output selection. The runner creates a disposable profile and pins the local
+test certificate. The tunnel forwards only the loopback test origin. Chrome
+control runs over a separate pipe. No existing profile, service login,
+microphone or desktop capture is needed. Keep timing runs exclusive on the
+Mac and keep the validation site off the public network.
+
+```sh
+./lab verify --contracts
+./lab check browser-frames --return-index "content/islands/$(cat tools/catalogue/islands.sha256)/islands.index"
+(cd "$PAIR_SOURCE" && ./lab verify --contracts)
+node --test tools/browser/{flight,metrics,observe,probe,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs
+gallery="$HOME/.local/share/labyrinth/review"
+mkdir -p "$gallery"
+python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 voyage "$gallery/control-crew" --crew 4
+python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 voyage "$gallery/control-5k" --crew 4 --width 2560 --height 1440 --dpr 2
+python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 ruins "$gallery/control-detail" --mode detail
+python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 market "$gallery/control-movie" --mode movie
+```
+
+Specify CSS dimensions. The driver verifies the renderer and actual drawing
+buffer. A different scene resolution is visible in the per-viewport triangle
+counts in `detail`. A new run needs a fresh directory. The Python wrapper
+expects noninteractive sudo for the private Linux namespace and already
+installed, real binaries on PATH. The paired source provides the isolated
+Worker, Linux build and Web runtime. Use the current compatible checks
+decoder on the controller.
+
+- `deck` records 30 seconds after warm-up. `crossing`, `market`, `watch`,
+  `sight` and `ruins` use the same stops as the local review.
+- On a fresh layered chart, `flight01` through `flight06` each follow a
+  32-second path in the private validation player. `timeline` opens the
+  eight survey pages on deck. `voyage-timeline` opens them after banking.
+  Run `fieldbook` on deck or `voyage-fieldbook` after stowing for a second
+  pass with the mouse. At 1280 × 720 and DPR 1, this reads each displayed
+  legend, clicks a matching patch in the visible map, checks the detail
+  panel changed, then uses Inspect scene to select the deck. Check the
+  `why-*.jpg` or `why-*.png` pictures for the cause and follow the clicked
+  positions in `inspector.json`. A changed panel alone cannot judge the
+  explanation. Movie runs read the screencast directly, so the Web player
+  never needs to resize for a cropped capture. These routes need FFmpeg.
+  See the [flight guide](../../docs/epochs/flight.md) for marks and checks.
+- `voyage` continues through the second mechanism, chest, loaded shortcut,
+  home crossing and physical stow. Each player must remain connected.
+  The final two observations compare every crew member's trophies and
+  credit to their balance immediately before stow. Checks include a
+  six-second quiet tail. Chart planning never moves the player.
+- `--crew 4` starts three independent browser guests on the Linux controller.
+  During a voyage they walk to the rails to leave the aisle clear. The
+  captain's browser alone renders on the Air.
+- The default `timing` mode records draw-bearing callbacks with no readback.
+  `detail` wraps WebGL calls and collects separate CPU callback spans,
+  available non-disjoint GPU query results and triangle counts. The spans
+  can overlap. `stills` adds named screenshots. `movie` records the live
+  stereo mix with every second screencast frame, eases large mouse turns
+  and pauses at offers. Time the unrecorded runs separately.
+- Keep `frames.json` and `report.json`. The latter includes build and chart
+  identities, device, admission, markers, counters and whole-trip results.
+  `through` groups intervals by the next observed action. A gap crossing
+  several markers belongs to the first segment containing its ending frame.
+  Misses are 60 Hz slots inferred from animation timestamps. Preserve raw
+  callback arrivals and their over-budget count separately. Neither proves
+  scanout. Use the [performance guide](../../docs/performance.md) for review.
+
+A detailed run records milliseconds from callback entry to the first
+draw in `beforeDraw` and records any shader compilation, linking and
+status calls made by the game in that callback as `programCalls` on
+the corresponding row. The `programs` summary is per call. These are
+wall times on the issuing thread. A slow status read may include driver
+work issued earlier. The probe makes no extra status requests. Inspect
+the adjacent viewport triangle counts for a render pass appearing or
+disappearing, and repeat in timing mode before drawing conclusions
+about ordinary play.

@@ -80,6 +80,30 @@ namespace Labyrinth.Contracts
         float Elevation(Point at, out float water);
     }
 
+    // The unoccupied survey, before grading for roads or foundations.
+    // Resistance to erosion and wind exposure are fractions. Loss is
+    // metres removed from the original uplift, negative for deposition.
+    public readonly struct Bedrock
+    {
+        public readonly float Resistance, Exposure, Loss;
+
+        public Bedrock(float resistance, float exposure, float loss)
+        {
+            Resistance = resistance;
+            Exposure = exposure;
+            Loss = loss;
+        }
+    }
+
+    // Optional. Older archived pages contain soil and height alone.
+    public interface IRockSurvey
+    {
+        Bedrock RockAt(Point at);
+        // Direction of the long-term wind in game XZ. A unit vector
+        // pointing downwind, independent of the live velocity in m/s.
+        Point PrevailingWind { get; }
+    }
+
     // Stable facts only. A guest mounts identical bytes before joining the crew.
     public interface IIsland
     {

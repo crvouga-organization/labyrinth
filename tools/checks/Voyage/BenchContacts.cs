@@ -98,7 +98,9 @@ namespace Labyrinth.Checks.Voyage
                 BodyDrive d = motion[id];
                 Body b = d.Start;
                 if (!b.Active || d.Fixed) continue;
-                Point q = b.Position + d.Velocity * Rules.Seconds;
+                bool loose = id == BodyId.Tideglass || id == BodyId.Barrel;
+                Point drive = loose ? Journey.SurveyContacts.Slide(motion, d) : d.Velocity;
+                Point q = b.Position + drive * Rules.Seconds;
                 float vy = d.Vertical - Mechanics.Gravity * Rules.Seconds;
                 float y = b.Y + vy * Rules.Seconds;
                 if (i < Rules.Crew) Push(ref q, b.Position, ref stone);
@@ -134,7 +136,7 @@ namespace Labyrinth.Checks.Voyage
                 if (y <= floor + 0.001f)
                 {
                     y = floor; vy = 0;
-                    if (id == BodyId.Barrel || id == BodyId.Ballast || id == BodyId.Tideglass) v = default;
+                    if (id == BodyId.Ballast || (loose && surface != Support.Boat)) v = default;
                     if (surface == Support.Cradle && id == BodyId.Tideglass) SocketContacts++;
                     bool pan = surface == Support.Pan || surface == Support.Plate;
                     float impulse = (pan && NoImpulse || surface == Support.Cradle && HoldCradleReaction)

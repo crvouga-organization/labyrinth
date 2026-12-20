@@ -15,6 +15,7 @@ namespace Labyrinth.Player
         readonly HeadsUp hud;
         readonly Label toast;
         Action back;
+        AtlasPanel atlas;
         Label problem, phase, percent, updates;
         Button cancel, retryUpdate, previousBuild, join, createRoom;
         TextField roomName, islandSeed;
@@ -78,6 +79,7 @@ namespace Labyrinth.Player
 
         void Page(string title, Action onBack, bool main = false, bool documents = false)
         {
+            CloseAtlas();
             back = onBack;
             home = false;
             Playing = false;
@@ -471,8 +473,36 @@ namespace Labyrinth.Player
             if (message != null) Problem(message);
         }
 
+        public void Inspect(Camera lens, Func<ViewFrame> current, bool hosted, AtlasWildlife wildlife)
+        {
+            try
+            {
+                atlas = new AtlasPanel(cover.parent, lens, current, hosted, wildlife, player.Resume);
+                Playing = AcceptsDocuments = false;
+                hud.Hide();
+                back = player.Resume;
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning(error.Message);
+                player.Resume();
+                Notice("Could not open the survey.");
+            }
+        }
+
+        // Review capture can advance a book it explicitly opened. This
+        // never changes the camera, player commands or authority state.
+        internal void InspectPage(AtlasPage page) => atlas?.Switch(page);
+
+        void CloseAtlas()
+        {
+            atlas?.Dispose();
+            atlas = null;
+        }
+
         public void Enter()
         {
+            CloseAtlas();
             Playing = true;
             AcceptsDocuments = false;
             cover.style.display = DisplayStyle.None;
@@ -504,9 +534,10 @@ namespace Labyrinth.Player
             }
             Binding("WASD", "Move   /   Mouse to look");
             Binding("Shift", "Run");
-            Binding("E", "Interact, pass, rescue or secure");
-            Binding("Q", "Set down");
-            Binding("1 – 4", "Select a slot");
+            Binding("E", "Use, trade, strike, pass, help or secure");
+            Binding("Q", "Set down or cancel a reach");
+            Binding("1 to 3", "Food   /   Spear   /   Foot wraps");
+            Binding("4", "Talk to a resident or use the job box");
             Binding("F", "Call out");
             Binding("R", "Recover the weight");
             Binding("Z", "Sleep");

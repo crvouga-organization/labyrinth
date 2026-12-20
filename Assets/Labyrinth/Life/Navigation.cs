@@ -55,6 +55,7 @@ namespace Labyrinth.Life
     // reload changes shoulder clearance and can reorder a contested delivery.
     internal sealed class Footpath
     {
+        public const float Acceleration = 2.35f; // m/s² from a standing start
         public readonly Point[] Points = new Point[96];
         public Point Goal;
         public float Gait;
@@ -72,12 +73,13 @@ namespace Labyrinth.Life
     internal sealed class PedestrianSearch
     {
         const int Limit = 12288;
-        const float Extra = 0.105f;
+        const float Near = 6;
+        internal const float Extra = 0.105f;
         const float ReachFraction = 0.72f;
         readonly Ground ground;
         readonly IIsland island;
         readonly Dictionary<int, int> byCell = new Dictionary<int, int>(Limit);
-        readonly Footpath forecast = new Footpath();
+        readonly Footpath forecast = new Footpath(), crossing = new Footpath();
         readonly Node[] nodes = new Node[Limit];
         readonly int[] heap = new int[Limit];
         int size, count;
@@ -176,11 +178,15 @@ namespace Labyrinth.Life
 
         bool FirstStep(Point from, Point to, float radius, float? depth = null)
         {
-            // At the waterline a wet sliver can fit inside the first grid
-            // sample. Test the first loaded foot displacement as well.
+            // From rest the first step is only 2.6 mm. A bank can be too
+            // deep there and already clear at a cruising step of 35 mm.
+            // Recheck both before compressing a route across that sliver.
             Point d = to - from;
-            return d.Squared < 0.06f || (depth ?? island.Sample(from).Depth) < 0.02f ||
-                   ground.Clear(from, from + d.Unit * 0.035f, radius);
+            const float start = Footpath.Acceleration * Rules.Seconds * Rules.Seconds;
+            if (d.Squared <= start * start || (depth ?? island.Sample(from).Depth) < 0.02f) return true;
+            Point direction = d.Unit;
+            return ground.Clear(from, from + direction * start, radius) &&
+                   (d.Squared <= 0.035f * 0.035f || ground.Clear(from, from + direction * 0.035f, radius));
         }
 
         static Point Approach(Point from, Point to, float reach)
@@ -247,7 +253,9 @@ namespace Labyrinth.Life
                 length -= metres;
             }
             forecast.Reset();
-            if (!Search(forecast, from, at, 0, radius, crowd, 0.5f, 256)) return false;
+            if (!Search(forecast, from, at, 0, radius, crowd, 0.5f, 256) &&
+                !RefinePass(forecast, from, at, 0, radius, crowd, path.Stalled))
+                return false;
             int keep = path.Count - tail;
             if (forecast.Count + keep > path.Points.Length) return false;
             Array.Copy(path.Points, tail, path.Points, forecast.Count, keep);
@@ -256,6 +264,13 @@ namespace Labyrinth.Life
             path.Count = forecast.Count + keep;
             return true;
         }
+
+        // There can be space between the half-metre grid lines for two
+        // people to pass. Keep the same clearance and detour budget on
+        // the last few metres to a shelf as on a short bypass en route.
+        bool RefinePass(Footpath path, Point from, Point goal, float reach, float radius,
+                        ReadOnlySpan<Neighbour> crowd, int stalled, float maxWalk = float.PositiveInfinity) =>
+            stalled >= Rules.Hz / 2 && Search(path, from, goal, reach, radius, crowd, 0.25f, 640, maxWalk);
 
         // Before crossing open country to a distant goal, try the road the
         // walker is already standing on. Recheck every bend and the approach.
@@ -294,7 +309,7 @@ namespace Labyrinth.Life
                          ReadOnlySpan<Neighbour> crowd, float pace)
         {
             float distance = from.Distance(goal);
-            if (crowd.Length > 0 && distance > 6 && path.Stalled < 3 * Rules.Hz)
+            if (crowd.Length > 0 && distance > Near && path.Stalled < 3 * Rules.Hz)
             {
                 if ((path.Waiting || !path.Goal.Equals(goal) || !ground.Clear(from, path.Points[path.Index], radius)) &&
                     !Plan(path, from, goal, reach, radius, default, 0)) return false;
@@ -358,6 +373,21 @@ namespace Labyrinth.Life
                                                  roadAfter: crowd.IsEmpty && distance > 48 ? localBudget : Limit)
                           || Search(path, from, goal, reach, radius, crowd, 0.5f, budget, maxWalk)
                           || coarse < budget && Search(path, from, goal, reach, radius, crowd, spacing, budget, maxWalk);
+            // A ford can lie entirely between two half-metre rows. Before
+            // taking a long way round on a short walk, try a bounded finer
+            // search. Keep the original crossing if the ford is inundated.
+            if (routed && crowd.IsEmpty && distance <= 18 && Length(path, from) > distance + 7)
+            {
+                crossing.Reset();
+                if (Search(crossing, from, goal, reach, radius, default, .125f, 640, distance + 7) &&
+                    Length(crossing, from) <= distance + 7)
+                {
+                    path.Count = crossing.Count;
+                    Array.Copy(crossing.Points, path.Points, path.Count);
+                }
+            }
+            if (!routed && distance <= Near && !crowd.IsEmpty)
+                routed = RefinePass(path, from, goal, reach, radius, crowd, path.Stalled, maxWalk);
             if (!routed && crowd.IsEmpty) lastMiss = (from, goal, reach, radius);
             if (!routed && stationary)
             {

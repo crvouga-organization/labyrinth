@@ -30,6 +30,7 @@ namespace Labyrinth.Life
 
         sealed class Mind
         {
+            public Workshop Site;
             public readonly Footpath Path = new Footpath();
             public readonly int[] Since = new int[Places], Seen = new int[Places];
             public readonly float[] Interest = new float[Places];
@@ -105,6 +106,7 @@ namespace Labyrinth.Life
         int Settle()
         {
             Port p = island.Port;
+            var market = Market.For(island);
             int[] addresses = settlement == null ? Addresses() : null;
             int seller = people.Length == 0 ? -1 : settlement?.Attendant ?? -1;
             if (seller < -1 || seller >= people.Length) throw new ArgumentException("Missing counter attendant");
@@ -122,12 +124,13 @@ namespace Labyrinth.Life
                 r = new Resident
                 {
                     Id = i, Identity = new Identity(island.Seed, i), Home = home, Occupation = trade,
+                    Role = settlement == null ? MarketRole.None : market.Role(i),
                     CapacityKg = i == Farmer ? Math.Max(ability.kg, 5) : ability.kg, Job = Job.Sleep,
                     Destination = home.Bed, Curiosity = ability.interest,
                     Patience = 0.65f + 0.7f * Rules.Unit(random, 79),
                     Motion = new Motion
                     {
-                        Position = home.Bed, Y = home.Floor, Yaw = home.Outward.Right.Yaw,
+                        Position = home.Bed, Y = home.Fitted ? home.Bedding.Top : home.Floor, Yaw = home.Outward.Right.Yaw,
                         Phase = (Rules.Stream(island.Seed, 72 + (ulong)i) % 500) / 500f,
                         Gaze = home.Door, Surface = Footing.Indoors, Pressure = 1
                     }
@@ -155,11 +158,13 @@ namespace Labyrinth.Life
                 }
                 OpenStore(trade);
             }
+            MountWork(market);
             sites[(int)Errand.Mill] = Workplace(Trade.Mill, p.Wheel, p.Center);
             sites[(int)Errand.Garden] = Workplace(Trade.Garden, p.Well, p.Center);
             sites[(int)Errand.Inn] = Workplace(Trade.Inn, p.Market, p.Center);
             sites[(int)Errand.Market] = Stance(p.Market, p.Center);
-            sites[(int)Errand.Well] = Stance(p.Well, p.Center);
+            sites[(int)Errand.Well] = ground.Well.Stance;
+            turns = Wellhead.Lift(island) / (2 * MathF.PI * Wellhead.Drum);
             sites[(int)Errand.Quay] = Stance(p.Landing, p.Center);
             sites[(int)Errand.Serve] = p.Seller;
             for (int i = 0; i < people.Length; i++)
@@ -187,7 +192,8 @@ namespace Labyrinth.Life
                 {
                     if (h.Work != trade || h.Trips <= busiest) continue;
                     busiest = h.Trips;
-                    station = trade == Trade.Garden ? h.Workplace : h.Approach;
+                    station = trade == Trade.Garden || trade == Trade.Mill && Market.For(island).HasLedger
+                        ? h.Workplace : h.Approach;
                 }
                 if (busiest >= 0) return Stance(station, fallback);
             }
@@ -209,6 +215,8 @@ namespace Labyrinth.Life
             m.Work = m.Unload = 0;
             m.Path.Reset();
             m.Missed = false;
+            if (m.Site != null && job == Errand.Return && r.Position.Distance(m.Site.Lease.Workplace) <= 0.82f)
+                m.Site.Depart(m.Path, target, true, 0.045f);
         }
 
         void Assign(ref Resident r, Mind m, Errand job) => Assign(ref r, m, job,
@@ -220,31 +228,44 @@ namespace Labyrinth.Life
             Point site = sites[(int)next];
             float load = 1 + 0.026f * kilograms;
             float pace = m.Pace * m.Tempo * (1 - 0.13f * r.Fatigue);
+            if (next == Errand.Well && r.CapacityKg > 0) return CanDraw(r, m, time, pace);
             if (next == Errand.Serve && counter != null)
                 return (r.Position.Distance(r.Home.Approach) + 2 * counter.Length) * 1.45f / pace + 21 < time;
             float lower = (r.Position.Distance(site) * load + site.Distance(r.Home.Approach)) / pace;
-            if (lower * 1.28f + 19 >= time) return false;
-            if (next == r.Errand || 2 * lower + 52 < time) return true;
-            // Before taking on a last job, allow for the actual crossing
-            // and the walk home. A straight line can miss an entire meander.
-            float reach = next == Errand.Serve ? 0.17f : 0.82f;
+            const float allowance = 1.28f;
+            if (lower * allowance + 19 >= time) return false;
+            // Routes around a river bend can take nearly four times the
+            // straight-line round trip. Only skip the search with that much
+            // slack or for a current errand. Keep the same service allowance.
+            if (next == r.Errand || 4 * lower + 52 < time) return true;
+            float reach = next == Errand.Well ? Wellhead.Tolerance : next == Errand.Serve ? 0.17f : 0.82f;
             float there = search.Metres(r.Position, site, reach, Shoulder + (kilograms > 0 ? Basket : 0));
             float back = search.Metres(site, r.Home.Approach, 0.045f, Shoulder);
-            return (there * load + back) * 1.12f / pace + 21 < time;
+            // Keep the allowance for turns, wet slopes and queues over
+            // both measured legs before accepting a parcel. An empty
+            // walker can still turn back. Earlier charts keep their hours.
+            float margin = kilograms > 0 && m.Site != null ? allowance : 1.12f;
+            return (there * load + back) * margin / pace + 21 < time;
         }
 
         void Next(ref Resident r, Mind m)
         {
+            if (BeginShift(ref r, m)) return;
             if (r.Id == Farmer && !m.Visit && CanFarm(r, m))
             {
                 m.Visit = true;
                 m.FieldDone = 0;
                 Point start = Trail(r.Position);
                 if (start.Equals(island.Farm.Gate)) ChooseTask(ref r, m);
-                else Assign(ref r, m, Errand.ToFarm, start);
+                else
+                {
+                    Assign(ref r, m, Errand.ToFarm, start);
+                    m.Site?.Depart(m.Path, start, false, 0.175f);
+                }
                 return;
             }
-            if (r.Id == Attendant && Stock > 0 && r.Errand != Errand.Serve && m.Hunger < 85 * Hz
+            if (r.Id == Attendant && Stock > 0 && r.Errand != Errand.Serve && (m.Hunger < 85 * Hz ||
+                m.Site != null && (!m.Visit || r.Errand == Errand.Inn))
                 && m.Since[(int)Errand.Serve] > (m.Trips == 0 ? -1 : 25 * Hz) && Fits(r, m, Errand.Serve, 0))
             {
                 if (counter == null) Assign(ref r, m, Errand.Serve);
@@ -257,7 +278,7 @@ namespace Labyrinth.Life
                 choice = Errand.Inn;
             else
             {
-                foreach (Errand candidate in Trades[(int)r.Occupation])
+                foreach (Errand candidate in Errands(r))
                 {
                     if (candidate == r.Errand) continue;
                     int k = (int)candidate;
@@ -280,7 +301,13 @@ namespace Labyrinth.Life
             Rest(ref r.Motion, job == Job.Sleep || r.Errand == Errand.Bed ? r.Home : default, r.LoadKg);
             Face(ref r.Motion, target, 3.6f);
             r.Job = job;
-            float cadence = job == Job.Rest ? 0.21f : job == Job.Sleep ? 0.085f : 0.58f;
+            if (job == Job.Tend && r.Errand == Errand.Well)
+            {
+                r.Motion.Phase = DrawPhase(r, m);
+                return;
+            }
+            float cadence = job == Job.Rest ? 0.21f : job == Job.Sleep ? 0.085f :
+                            job == Job.Tend && r.LoadKg == 0 ? WorkRate(r) : 0.58f;
             r.Motion.Phase = Wrap(r.Motion.Phase + cadence * m.Tempo * Dt);
         }
 
@@ -294,7 +321,8 @@ namespace Labyrinth.Life
             if (m.Path.Stalled > 0)
             {
                 r.DelayedTicks++;
-                if (m.Path.Stalled >= 5 * Hz && r.LoadKg == 0 && r.Errand >= Errand.Well && r.Errand <= Errand.Serve)
+                if (m.Path.Stalled >= 5 * Hz && r.LoadKg == 0 && r.Errand >= Errand.Well && r.Errand <= Errand.Serve &&
+                    (!AtWorkshop(r, m) || m.Visit || m.Path.Stalled >= 30 * Hz))
                 {
                     Miss(ref r, m);
                     Next(ref r, m);
@@ -352,6 +380,14 @@ namespace Labyrinth.Life
                 return;
             }
             if (React(ref r, m) || Pursue(ref r, m, cargo)) return;
+            // A gust or a long interruption can close a watch after
+            // departure. Keep the miss and walk back along the pier.
+            if (r.Role == MarketRole.Sailor && r.Errand == Errand.Quay && r.LoadKg == 0 &&
+                r.Destination.Equals(WatchPost) && !CanKeepWatch(r, m))
+            {
+                Miss(ref r, m);
+                Next(ref r, m);
+            }
             if (r.Errand == Errand.Return)
             {
                 if (Walk(ref r, m, r.Home.Approach, 0.045f)) Assign(ref r, m, Errand.Bed, r.Home.Bed);
@@ -370,10 +406,17 @@ namespace Labyrinth.Life
             }
             // Preserve a committed parcel through a queue or late arrival.
             if (r.LoadKg == 0 && (Clock >= Rules.Dusk ||
-                (Clock > Rules.Dusk - 270 * Hz && (Tick + (ulong)r.Id) % Hz == 0 && !Fits(r, m, r.Errand, 0))))
+                (Clock > Rules.Dusk - 270 * Hz && (Tick + (ulong)r.Id) % Hz == 0 &&
+                 !(AtWorkshop(r, m) ? TimeForWork(r, m) : Fits(r, m, r.Errand, 0)))))
             {
+                if (AtWorkshop(r, m) && !m.Visit) Miss(ref r, m);
                 Assign(ref r, m, Errand.Return);
                 Walk(ref r, m, r.Home.Approach, 0.045f);
+                return;
+            }
+            if (r.Errand == Errand.Well)
+            {
+                if (AtBucket(ref r, m)) Service(ref r, m);
                 return;
             }
             float reach = r.Errand == Errand.Serve ? 0.17f : 0.82f;
@@ -397,6 +440,15 @@ namespace Labyrinth.Life
                 Point spot = ground.Stand(target, r.Position - target, Shoulder + Basket, reach);
                 Walk(ref r, m, spot, 0.01f);
                 return false;
+            }
+            // The nearest place in plan view can be down a steep bank or
+            // behind a post. Close the last gap under the same shoulder
+            // and traffic rules instead of waiting there with a full load.
+            if (r.Position.Distance(target) <= reach && !Contact(r, target, reach))
+            {
+                reach = MathF.Min(reach, 0.045f);
+                var path = m.Path;
+                if (!path.Waiting && path.Points[path.Count - 1].Distance(target) > reach) path.Reset();
             }
             return Walk(ref r, m, target, reach);
         }

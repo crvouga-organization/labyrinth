@@ -133,16 +133,17 @@ namespace Labyrinth.Simulation
             constraints.Add(Constraint.Planar(1, new Range(0, 0)));
             rail.SetConstraints(constraints);
             Joint(bodies[(int)BodyId.Ballast], rail);
-            float length = run + Mechanics.BallastHalf - Mechanics.PanHalf;
+            float length = Foundations.RunnerLength(run);
             Point center = w.Pan - axis * (Mechanics.PanHalf + length / 2);
-            Static(Box(new float3(2 * (Mechanics.BallastHalf + 0.06f), 0.16f, length), Masonry, yaw: axis.Yaw),
+            Static(Box(new float3(2 * Foundations.RunnerHalf, 0.16f, length), Masonry, yaw: axis.Yaw),
                 At(center, w.Lock.Base + Mechanics.PanLip - 0.08f), Support.Other);
         }
 
         internal void Install(IIsland site, MotionFrame start)
         {
             island = site;
-            InstallShore();
+            deferred.Clear();
+            InstallShore(start);
             InstallHarbor(new Harbor(site.Port.Landing));
             InstallCoffer();
             for (int i = 0; i < bodies.Length; i++)
@@ -151,7 +152,7 @@ namespace Labyrinth.Simulation
                 BodyDrive d = start[id];
                 var shape = id switch
                 {
-                    BodyId.Tideglass => Cylinder(d.Radius, d.Height, Actor, 0.055f),
+                    BodyId.Tideglass => Cylinder(d.Radius, d.Height, Actor, Harbor.CargoBevel),
                     BodyId.Barrel => Cylinder(d.Radius, d.Height, Actor, 0.05f),
                     BodyId.Ballast => Box(new float3(2 * d.Radius, d.Height, 2 * d.Radius), Actor, 0.04f),
                     _ => Capsule(d)
@@ -179,6 +180,7 @@ namespace Labyrinth.Simulation
 
         void SetMotion()
         {
+            deferred.Retry(frame);
             for (int i = 0; i < bodies.Length; i++)
             {
                 BodyDrive d = frame[(BodyId)i];

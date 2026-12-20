@@ -19,7 +19,8 @@ namespace Labyrinth.World
             var port = town.Port;
             var farm = town.Farm;
             points.Add(port.Landing);
-            points.Add(port.Well);
+            var well = new Wellhead(town);
+            points.Add(well.Stance);
             points.Add(port.Exit);
             points.Add(port.Counter);
             points.Add(port.Seller);
@@ -53,9 +54,11 @@ namespace Labyrinth.World
             var height = new float[n];
             var obstacles = new byte[n];
             var bridge = port.Bridge;
+            var rails = new BridgeRails(bridge);
             for (int i = 0; i < n; i++)
             {
                 Point p = origin + new Point(i % width, i / width) * 0.5f;
+                if (rails.Crosses(p, p, Clearance)) { obstacles[i] = Blocked; continue; }
                 if (bridge.Contains(p))
                 {
                     height[i] = bridge.Top;
@@ -69,8 +72,8 @@ namespace Labyrinth.World
             foreach (var b in town.Walls) Block(origin, width, rows, obstacles, b.Center, b.Half);
             foreach (var home in town.Plots) Block(origin, width, rows, obstacles, home.Walls.Center, home.Walls.Half);
             foreach (var stem in town.Trees) Block(origin, width, rows, obstacles, stem.At, new Point(0.35f, 0.35f));
-            var drive = town.Drive;
-            Block(origin, width, rows, obstacles, drive.Center, new Point(drive.HalfSpan, drive.Radius));
+            foreach (var part in MillShaft.Contacts(town))
+                Block(origin, width, rows, obstacles, part.Box.Center, part.Box.Half);
             if (port.Supplier != Supplier.TradingBoat)
             {
                 bool shop = port.Supplier == Supplier.Shop;
@@ -79,7 +82,13 @@ namespace Labyrinth.World
                     port.Seller + axis * (shop ? 0.74f : 0.65f),
                     new Point(shop ? 0.228f : 0.332f, 0.487f));
             }
-            Block(origin, width, rows, obstacles, port.Beacon, new Point(2, 2));
+            Block(origin, width, rows, obstacles, well.Center, Wellhead.Bounds);
+            Block(origin, width, rows, obstacles, port.Beacon, QuayFitting.LightHalf);
+            for (int i = 0; i <= QuayFitting.Piles; i++)
+            {
+                var foot = Travel.PierFoot(port.Landing, i);
+                Block(origin, width, rows, obstacles, foot.Center, foot.Half);
+            }
             Door(origin, width, rows, obstacles, town.Works.Lock);
             Door(origin, width, rows, obstacles, town.Works.Shortcut);
             Door(origin, width, rows, obstacles, town.Works.Sluice);
@@ -117,6 +126,23 @@ namespace Labyrinth.World
                 return col < width - 1 && walked[i + 1] >= 0 || col > 0 && walked[i - 1] >= 0 ||
                        i + width < n && walked[i + width] >= 0 || i >= width && walked[i - width] >= 0;
             }
+            // A dry neighbour on the flood is only useful if the final
+            // step onto the apron clears the lip with a full basket.
+            var apron = town.Sample(well.Stance);
+            bool reached = false;
+            foreach (int delta in new[] { 0, 1, -1, width, -width })
+            {
+                int i = Index(well.Stance) + delta;
+                if (walked[i] < 0 || MathF.Abs(height[i] - apron.Y) > Rise) continue;
+                Point at = origin + new Point(i % width, i / width) * .5f;
+                if (!well.Crosses(at, well.Stance, Clearance) && town.Sample((at + well.Stance) * .5f).Depth <= 0)
+                {
+                    reached = true;
+                    break;
+                }
+            }
+            SiteRejected.Unless(reached && apron.Depth <= 0 && well.InReach(well.Stance, apron.Y),
+                                "No dry reach to the bucket");
             for (int j = 0; j < points.Count; j++)
                 SiteRejected.Unless(Stand(points[j]),
                     FormattableString.Invariant($"Disconnected address {j}/{town.Plots.Count} at {points[j]}"));

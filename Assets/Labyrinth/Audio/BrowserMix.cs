@@ -8,14 +8,18 @@ namespace Labyrinth.Audio
     {
         internal const int Rate = ContactTimbres.Rate;
         const int Block = Rate / 50; // 20 ms
-        internal const int MaxFrames = 12 * Block;
-        readonly float[][] blocks = new float[MaxFrames / Block][];
+        internal const int MaxFrames = 2 * Rate;
+        // Ordinary playback needs at most a quarter second. Allocate the
+        // larger reserve only if the display actually falls behind.
+        float[] stereo = new float[2 * 12 * Block];
         readonly ulong seed;
         readonly ContactTimbres timbres;
+        readonly int[] onsets = new int[SoundMix.MaxArrivals];
         AudioPatch patch;
         long cursor;
         double target;
-        int count, dropped;
+        int count, dropped, retained, replace, inserted;
+        bool contacts;
 
         internal BrowserMix(ulong seed, ContactTimbres timbres)
         {
@@ -29,7 +33,8 @@ namespace Labyrinth.Audio
         {
             dropped = Dropped;
             patch = null;
-            count = 0;
+            count = retained = replace = inserted = 0;
+            contacts = false;
             cursor = 0;
             target = 0;
         }
@@ -46,22 +51,65 @@ namespace Labyrinth.Audio
             }
             patch ??= new AudioPatch(Rate, seed, timbres);
             patch.Publish(scene);
-            // Follow a slow display with one interval of lookahead. Decay
-            // towards a short interactive buffer as frame times improve.
-            target = Math.Min(.22, Math.Max(.045, Math.Max(target * .94, elapsed + .02)));
-            count = Math.Max(0, Math.Min(blocks.Length, (int)Math.Ceiling((target - lead) * Rate / Block)));
+            // At normal cadence keep the original one-frame lookahead. Below
+            // 20 frames per second allow for two missed displays. Bursts of
+            // callbacks between stalls must not erase the reserve in a few ms.
+            double forecast = elapsed > .05 ? 3 * elapsed : elapsed;
+            double decay = elapsed > .12 ? .985 : 1 - Math.Min(.05, 2 * elapsed);
+            target = Math.Min((MaxFrames - Block) / (double)Rate,
+                Math.Max(.045, Math.Max(target * decay, forecast + .02)));
+            contacts = false;
+            Refresh(lead);
         }
 
-        internal bool Emit(in SoundContact contact) => patch != null && patch.Emit(contact, cursor);
-
-        internal float[] Render()
+        // The display can stall between the scene update and submission.
+        // Keep the forecast, but place this batch against what is still queued.
+        internal void Refresh(double lead)
         {
-            if (count == 0) return null;
-            var samples = blocks[count - 1] ??= new float[count * Block * 2];
+            if (patch == null) return;
+            if (lead < 0) { Pause(); return; }
+            count = Math.Max(0, (int)Math.Ceiling((target - lead) * Rate / Block)) * Block;
+            // Leave the imminent stereo intact. A new action can enter the
+            // queued sound after 60–80 ms even with a long music reserve.
+            replace = Math.Min(retained, Math.Max(0, (int)Math.Floor((lead - .060) * Rate / Block)) * Block);
+        }
+
+        internal bool Emit(in SoundContact contact)
+        {
+            if (patch == null || !patch.Emit(contact, cursor)) return false;
+            contacts |= contact.Energy > 0;
+            return true;
+        }
+
+        internal float[] Render(out int frames, out int overlap)
+        {
+            frames = overlap = 0;
+            if (count == 0 && !(contacts && replace > 0)) return null;
+            inserted = 0;
+            int keep = Math.Min(replace, MaxFrames - count);
+            if (2 * (keep + count) > stereo.Length) Array.Resize(ref stereo, 2 * MaxFrames);
+            if (keep > 0)
+            {
+                Array.Copy(stereo, 2 * (retained - keep), stereo, 0, 2 * keep);
+                if (contacts) inserted = patch.InsertContacts(stereo.AsSpan(0, 2 * keep), cursor - keep, onsets);
+            }
+            if (count > 0) patch.Read(stereo.AsSpan(2 * keep, 2 * count), 2, cursor);
+            cursor += count;
+            retained = frames = keep + count;
+            overlap = keep;
             count = 0;
-            patch.Read(samples, 2, cursor);
-            cursor += samples.Length / 2;
-            return samples;
+            contacts = false;
+            return stereo;
+        }
+
+        internal void Submitted(int result)
+        {
+            if (result <= 0) { Pause(); return; }
+            // If even the final mix/copy ran late, count only attacks whose
+            // onset actually fell in the prefix that Web Audio discarded.
+            int skipped = result - 1;
+            for (int i = 0; i < inserted && onsets[i] < skipped; ++i) ++dropped;
+            inserted = 0;
         }
     }
 }

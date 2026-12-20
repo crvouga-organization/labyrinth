@@ -35,9 +35,11 @@ namespace Labyrinth.Checks
                 queue = new int[n];
                 walked = new int[n];
                 var bridge = land.Port.Bridge;
+                var rails = new BridgeRails(bridge);
                 for (int i = 0; i < n; i++)
                 {
                     Point p = origin + new Point(i % width, i / width) * 0.5f;
+                    if (rails.Crosses(p, p, clearance)) { obstacles[i] = Blocked; continue; }
                     if (bridge.Contains(p))
                     {
                         height[i] = bridge.Top;
@@ -53,8 +55,8 @@ namespace Labyrinth.Checks
                 foreach (var stem in land.Trees) Add(stem.At, new Point(0.35f, 0.35f), Blocked);
                 if (land is ISettlement town)
                 {
-                    var d = town.Drive;
-                    Add(d.Center, new Point(d.HalfSpan, d.Radius), Blocked);
+                    foreach (var part in MillShaft.Contacts(town))
+                        Add(part.Box.Center, part.Box.Half, Blocked);
                     var p = town.Port;
                     if (p.Supplier != Supplier.TradingBoat)
                     {
@@ -64,7 +66,8 @@ namespace Labyrinth.Checks
                     }
                 }
                 else Add(land.Port.Wheel, new Point(1, 1), Blocked);
-                Add(land.Port.Beacon, new Point(2, 2), Blocked);
+                Add(land.Port.Well, Wellhead.Bounds, Blocked);
+                Add(land.Port.Beacon, QuayFitting.LightHalf, Blocked);
                 Door(land.Works.Lock, Lock);
                 Door(land.Works.Shortcut, Shortcut);
                 Door(land.Works.Sluice, Sluice);
@@ -149,7 +152,7 @@ namespace Labyrinth.Checks
                 var farm = island.Farm;
                 var port = island.Port;
                 var publicWay = island.Plots.Select(x => x.Door).ToList();
-                publicWay.AddRange(new[] { port.Landing, port.Well, port.Exit, port.Counter, port.Seller, port.Market,
+                publicWay.AddRange(new[] { port.Landing, new Wellhead(island).Stance, port.Exit, port.Counter, port.Seller, port.Market,
                     farm.Gate, farm.Near, farm.Crop, farm.Far, farm.Pasture, farm.Shelter, farm.Drink });
                 if (island is ISettlement settled)
                 {

@@ -13,7 +13,8 @@ namespace Labyrinth.Audio
             public long Frame;
         }
 
-        readonly Arrival[] arrivals = new Arrival[128];
+        internal const int MaxArrivals = 128;
+        readonly Arrival[] arrivals = new Arrival[MaxArrivals];
         readonly ContactVoice[] voices = new ContactVoice[32];
         readonly Waterline score;
         readonly Atmosphere field;
@@ -76,7 +77,7 @@ namespace Labyrinth.Audio
             return true;
         }
 
-        void Start(in SoundContact hit)
+        int Start(in SoundContact hit, bool duck = true)
         {
             int slot = active;
             float distance = hit.Distance(scene);
@@ -86,13 +87,16 @@ namespace Labyrinth.Audio
                 slot = 0;
                 for (int i = 1; i < active; ++i)
                     if (voices[i].Importance < voices[slot].Importance) slot = i;
-                if (hit.Priority(distance) <= voices[slot].Importance) return;
+                if (hit.Priority(distance) <= voices[slot].Importance) return -1;
             }
             else
             {
                 ++active;
                 PeakVoices = Math.Max(active, PeakVoices);
             }
+            if (hit.Guardian != GuardianKind.None)
+                for (int i = 0; i < active; ++i)
+                    if (i != slot) voices[i].ReleaseGuardian(hit.Guardian);
             var voice = voices[slot];
             voice.Begin(hit, seed, scene);
             float prominence = hit.Kind switch
@@ -100,8 +104,16 @@ namespace Labyrinth.Audio
                 Cue.Bank => 0.72f, Cue.Discovery => 0.59f, Cue.Call => 0.64f,
                 Cue.Lift => 0.48f, Cue.Latch => 0.52f, _ => 0
             };
-            if (prominence > 0)
+            if (duck && prominence > 0)
                 score.Duck(prominence * hit.Energy / (1 + distance * distance / 256f));
+            return slot;
+        }
+
+        void Finish(int slot)
+        {
+            var voice = voices[slot];
+            voices[slot] = voices[--active];
+            voices[active] = voice;
         }
 
         float Limit(float x)
@@ -115,7 +127,53 @@ namespace Labyrinth.Audio
 
         public void Render(float[] output, int channels, long firstFrame)
         {
-            if (output == null || channels < 1 || output.Length % channels != 0)
+            if (output == null) throw new ArgumentException("Expected interleaved audio frames");
+            Render(output.AsSpan(), channels, firstFrame);
+        }
+
+        // A slow display can leave a long stretch of already mixed Web audio.
+        // Add only newly arriving direct sound there. Previously mixed voices,
+        // score and reflections already stand at the end of this interval.
+        // Surviving voices continue normally from that exact sample.
+        internal int InsertContacts(Span<float> stereo, long firstFrame, Span<int> onsets)
+        {
+            int prior = active, inserted = 0;
+            for (int i = 0; i < stereo.Length; i += 2, ++firstFrame)
+            {
+                while (pending > 0 && arrivals[pending - 1].Frame <= firstFrame)
+                {
+                    // The score is already rendered. Ducking its current
+                    // cursor would dip the music long after this attack.
+                    int slot = Start(arrivals[--pending].Hit, duck: false);
+                    if (slot < 0) continue;
+                    onsets[inserted++] = i / 2;
+                    // A high priority hit may displace a prior voice. Keep
+                    // the remaining prior voices together, outside this pass.
+                    if (slot >= prior) continue;
+                    --prior;
+                    (voices[slot], voices[prior]) = (voices[prior], voices[slot]);
+                }
+                if (active == prior)
+                {
+                    if (pending == 0) break;
+                    continue;
+                }
+                float l = stereo[i], r = stereo[i + 1];
+                for (int v = active - 1; v >= prior; --v)
+                {
+                    var voice = voices[v];
+                    voice.Add(ref l, ref r);
+                    if (!voice.Playing) Finish(v);
+                }
+                stereo[i] = Limit(l);
+                stereo[i + 1] = Limit(r);
+            }
+            return inserted;
+        }
+
+        internal void Render(Span<float> output, int channels, long firstFrame)
+        {
+            if (channels < 1 || output.Length % channels != 0)
                 throw new ArgumentException("Expected interleaved audio frames");
             long frame = firstFrame;
             for (int i = 0; i < output.Length; i += channels, ++frame)
@@ -127,11 +185,7 @@ namespace Labyrinth.Audio
                 {
                     var voice = voices[v];
                     voice.Add(ref l, ref r);
-                    if (!voice.Playing)
-                    {
-                        voices[v] = voices[--active];
-                        voices[active] = voice;
-                    }
+                    if (!voice.Playing) Finish(v);
                 }
                 score.Add(scene, ref l, ref r);
                 field.Add(ref l, ref r);

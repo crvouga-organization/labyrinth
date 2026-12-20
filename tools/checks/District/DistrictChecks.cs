@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Labyrinth.Art;
+using Labyrinth.Audio;
 using Labyrinth.Contracts;
 using Labyrinth.World;
 using static Labyrinth.Checks.Program;
@@ -26,7 +27,8 @@ namespace Labyrinth.Checks
             return hash.GetHashAndReset();
         }
 
-        static bool Same(Chunk a, Chunk b) => a.Group == b.Group &&
+        static bool Same(Chunk a, Chunk b) => a.Group == b.Group && a.Bark == b.Bark &&
+            a.LeafCorners.AsSpan().SequenceEqual(b.LeafCorners) &&
             a.Indices.AsSpan().SequenceEqual(b.Indices) && a.LeafFlex.AsSpan().SequenceEqual(b.LeafFlex) &&
             MemoryMarshal.AsBytes(a.Vertices.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(b.Vertices.AsSpan()));
 
@@ -36,12 +38,15 @@ namespace Labyrinth.Checks
             int[] faces = chunk.Indices;
             Require(vertices.Length > 0 && faces.Length > 0 && faces.Length%3 == 0,"empty district batch");
             Require(chunk.LeafFlex.Length == 0 || chunk.LeafFlex.Length == vertices.Length,"partial wind channel");
+            if (chunk.Bark) Require(vertices.All(v => v.Material == 1) && chunk.LeafFlex.Length == 0,
+                                    "trunk contains non-wood geometry or wind");
+            if (chunk.LeafCorners.Length > 0) CutoutMesh(chunk);
             for (int i = 0; i < vertices.Length; i++)
             {
                 ref readonly var v = ref vertices[i];
                 Require(MathF.Abs(Normal(v).LengthSquared()-1) < .0001f && Rules.Finite(At(v).LengthSquared()) &&
                         v.R >= 0 && v.R <= 1 && v.G >= 0 && v.G <= 1 && v.B >= 0 && v.B <= 1 &&
-                        v.Material >= 0 && v.Material <= 6 && v.Material == (int)v.Material,"invalid corner");
+                        v.Material >= 0 && v.Material <= 7 && v.Material == (int)v.Material,"invalid corner");
                 Require(chunk.LeafFlex.Length == 0 || chunk.LeafFlex[i] == 0 || v.Material == 4,"moving stone");
             }
             for (int i = 0; i < faces.Length; i += 3)
@@ -54,6 +59,52 @@ namespace Labyrinth.Checks
                         V.Dot(normal,Normal(c)) > 0 && a.Material == b.Material && a.Material == c.Material,
                         "district winding, area or material seam");
             }
+        }
+
+        // Same wall, course spacing and high cross-section. Slide a single
+        // return off the joint without moving the listener or opening.
+        internal static void UpperCourses()
+        {
+            var span = new Point(6.65f, .65f);
+            var rise = new Point(.65f, 6.65f);
+            var main = new Block(new Point(0, 24), span, 24);
+            var west = new Block(new Point(-6, 30), rise, 22);
+            Yard Bay(float x) => new Yard(walls: new[] { main, west, new Block(new Point(x, 30), rise, 22) });
+            var held = Bay(6);
+            var free = Bay(8);
+            Block cap = held.FittedWalls()[0];
+            Require(held.Walls[0].Equals(main) && free.FittedWalls()[0].Equals(main) &&
+                    cap.Center.Equals(main.Center) && cap.Half.Equals(main.Half) &&
+                    MathF.Abs(cap.Top - 29.2f) < .001f && held.FittedWalls()[1].Equals(west) &&
+                    held.Works.Entrance.Equals(free.Works.Entrance), "upper courses changed the survey or lost a return");
+
+            float Height(Yard site)
+            {
+                var workshop = new Workshop(site);
+                workshop.SurveyWalls();
+                workshop.Masonry();
+                var mesh = workshop.Take();
+                CheckMesh(mesh);
+                return mesh.Vertices.Where(v => MathF.Abs(v.X) < 4 && MathF.Abs(v.Z - 24) < .65f)
+                    .Max(v => v.Y);
+            }
+            Require(MathF.Abs(Height(held) - cap.Top) < .001f && MathF.Abs(Height(free) - main.Top) < .001f,
+                    "coping misses its contact surface");
+
+            var from = new Point(0, 22);
+            var to = new Point(0, 26);
+            void Check(Yard site, float y, bool clear)
+            {
+                var scene = new AcousticScene(from, y, 0);
+                var call = new SoundContact(Cue.Bird, to, y).Screened(site, scene);
+                Require((call.Obstruction == 0) == clear &&
+                        new Life.Ground(site, false).Visible(from, y, to, y) == clear,
+                        "masonry disagrees with sight or acoustic screen");
+            }
+            Check(held, 26, false);
+            Check(free, 26, true);
+            Check(held, 30, true);
+            Check(free, 2, false);
         }
 
         static void Clearances(Yard yard, Chunk[] chunks)
@@ -104,13 +155,110 @@ namespace Labyrinth.Checks
             // Survey one actual landfall. The scene checks can consume these
             // exact batches without fitting them or reading a chart twice.
             var island = Surveyor.Survey(7,1,null,default);
+            RockSurvey(island);
             var chunks = District.Build(island,library).ToArray();
             Require(chunks.Length >= 10 && chunks[1].Group == 1 && chunks[4].Group == 2 && chunks[7].Group == 3,
                     "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
+            CheckGroundFolds(chunks);
+            CheckWater(island,chunks[4]);
+            CheckPollination(island,chunks);
+            CheckSections(chunks,island,library);
+            var bearings = new Workshop(island);
+            bearings.BearingBeds(island.Works);
+            var runner = bearings.Take();
+            CheckMesh(runner);
+            var works = island.Works;
+            Point rail = works.Pan - works.Ballast;
+            int polished = 0;
+            foreach (var v in runner.Vertices)
+            {
+                var at = new Point(v.X, v.Z);
+                if (at.Distance(works.Latch) < .7f) continue;
+                Point delta = at - works.Ballast;
+                float along = delta.Dot(rail.Unit);
+                Require(MathF.Abs(delta.Dot(rail.Unit.Right)) <= Foundations.RunnerHalf + .001f &&
+                        along >= -Foundations.BallastHalf - .001f &&
+                        along <= rail.Length - Foundations.PanHalf + .001f &&
+                        v.Y <= works.Lock.Base + Foundations.Lip + .001f, "runner leaves contact strip");
+                if (v.Material == 2 && MathF.Abs(v.Y - works.Lock.Base - Foundations.Lip) < .001f) polished++;
+            }
+            Require(polished > 0 && runner.Indices.Length < 900, "missing or over-budget runners");
+            CheckRodCovers(island);
             observe?.Invoke(island,chunks);
             Require(original.AsSpan().SequenceEqual(Contents(library)),"placements mutated shared ingredients");
             Console.WriteLine($"Surveyed district {island.Seed}, {chunks.Sum(c => c.Indices.Length)/3} triangles.");
+        }
+
+        // A top at the right elevation on flat ground can cut across a
+        // slope, or stop short of the cheek. Measure the finished covers
+        // separately from the original runner and crank footprint.
+        internal static void CheckRodCovers(IIsland island)
+        {
+            var w = island.Works;
+            var shop = new Workshop(island);
+            var bed = new CoastProbe(shop.Landscape().First(),w.Lock.Center);
+            shop.LinkCovers(w);
+            var covers = shop.Take();
+            CheckMesh(covers);
+            Require(covers.Indices.Length <= 900*3, "linkage cover budget");
+            var skin = new CoastProbe(covers,w.Lock.Center);
+            void Flush(V p)
+            {
+                float rise = p.Y - bed.Height(new Point(p.X,p.Z));
+                Require(rise >= .0003f && rise <= Foundations.Lip + .0001f,
+                        $"cover on {island.Seed} at {p} stands {rise*1000:F2} mm above its bed");
+            }
+            V Corner(int i) => At(covers.Vertices[covers.Indices[i]]);
+            for (int i = 0; i < covers.Indices.Length; i += 3)
+            {
+                V a = Corner(i), b = Corner(i+1), c = Corner(i+2);
+                Flush(a); Flush(b); Flush(c); Flush((a+b+c)/3);
+                Flush((a+b)*.5f); Flush((b+c)*.5f); Flush((c+a)*.5f);
+            }
+
+            // Sweep the middle and both shoulders every 25 mm. Include
+            // the sockets, but count only the run exposed on the slope.
+            float length = 0;
+            void Run(Point a, Point b, bool exposed = true)
+            {
+                Point delta = b-a;
+                int n = (int)MathF.Ceiling(delta.Length/.025f);
+                V previous = default;
+                for (int i = 0; i <= n; ++i)
+                for (int side = -1; side <= 1; ++side)
+                {
+                    Point p = a + delta*(i/(float)n) + delta.Unit.Right*(side*.12f);
+                    Flush(new V(p.X,skin.Height(p),p.Z));
+                    if (side != 0 || !exposed) continue;
+                    V sample = new V(p.X,bed.Height(p),p.Z);
+                    if (i > 0) length += V.Distance(previous,sample);
+                    previous = sample;
+                }
+            }
+            Point Cheek(Portal g, Point source)
+            {
+                Point u = g.Outward.Right;
+                float side = (source-g.Center).Dot(u) < 0 ? -1 : 1;
+                return g.Center + u*(side*(g.HalfWidth+.35f));
+            }
+            void Jamb(Point a, Point toe, Point normal)
+            {
+                Point face = toe+normal*(Stonework.Thickness*.5f);
+                Run(a,face);
+                Run(face,face-normal*.04f,exposed:false);
+            }
+            Jamb(w.Pan+w.Lock.Outward*Foundations.PanHalf,Cheek(w.Lock,w.Pan),-w.Lock.Outward);
+            Point d = w.Sluice.Outward;
+            Jamb(w.Plate+d*Foundations.PlateHalf,Cheek(w.Sluice,w.Plate),-d);
+            Point toe = Cheek(w.Sluice,w.Latch);
+            Point pivot = w.Latch-d*.14f;
+            Point elbow = toe+d*(pivot-w.Sluice.Center).Dot(d);
+            Point edge = pivot+(elbow-pivot).Unit*.279f;
+            Run(pivot+(elbow-pivot).Unit*.002f,edge,exposed:false);
+            Run(edge,elbow);
+            Jamb(elbow,toe,d);
+            Console.WriteLine($"Link covers {covers.Indices.Length/3} triangles, {length:F3} m exposed on three beds.");
         }
 
         static void YardChecks(IngredientLibrary library)
@@ -118,22 +266,27 @@ namespace Labyrinth.Checks
             var yard = new Yard();
             Reject(() => District.Build(yard,null).First(),"district without a library");
             Reject(() => new Chunk(0,new Vertex[2],Array.Empty<int>(),new byte[1]),"partial wind weights");
+            Reject(() => new Chunk(0,new Vertex[2],Array.Empty<int>(),leafCorners:new byte[1]),"partial leaf corners");
             var built = District.Build(yard,library).ToArray();
             var study = District.Build(yard).ToArray();
-            int masonry = 0;
-            for (int i = 0; i < built.Length; i++)
-                if (built[i].CastsShadow) masonry = i;
+            int masonry = Array.FindLastIndex(built,c => c.CastsShadow);
+            var plainMasonry = study.Last(c => c.CastsShadow);
             Require(built.Take(8).Select(c => c.Group).SequenceEqual(new byte[] { 0,1,0,0,2,0,0,3 }) &&
                     masonry > 8 && built[masonry].Group == 0,"district owners");
             foreach (var batch in built) CheckMesh(batch);
+            CheckWater(yard,built[4]);
+            CheckStrand(library,built);
+            CheckBeds(library);
+            CheckUndergrowth(library);
             foreach (int i in new[] { 1,2,3,4,7 }) Require(Same(built[i],study[i]),"support, water or drive changed");
             var fleet = library.Fleet(new Harbor(yard.Port.Landing)).ToArray();
             Require(Same(built[0],fleet[0]) && ReferenceEquals(built[1],fleet[1]),"ship frame or launch ownership");
             bool Fitted(int i, string family, string prefix) => library.Load(family).Models.Any(
                 model => model.Name.StartsWith(prefix,StringComparison.Ordinal) && Find(built[i],model,out _,out _));
             Require(Fitted(5,"skerries","outcrop-"),"missing fitted outcrop");
+            Require(Fitted(masonry+1,"skerries","outcrop-"),"hard bed left no exposed stone");
             Require(Fitted(masonry,"ashlar","block-") &&
-                    !library.Load("ashlar").Models.Any(m => Find(study[masonry],m,out _,out _)),"cut stone identity");
+                    !library.Load("ashlar").Models.Any(m => Find(plainMasonry,m,out _,out _)),"cut stone identity");
             bool canopy(string tier) 
             {
                 for (int i = 8; i < masonry; i++)
@@ -145,32 +298,43 @@ namespace Labyrinth.Checks
             for (int i = 8; i < masonry; i++)
             {
                 var v = built[i].Vertices[0];
-                if ((new Point(v.X,v.Z)-yard.Trees[0].At).Length < 20) trunk = i;
+                if (built[i].Bark && (new Point(v.X,v.Z)-yard.Trees[0].At).Length < 20) trunk = i;
             }
             Require(trunk > 7 && TrunkGap(study[3],study[trunk]) > .1f && TrunkGap(built[3],built[trunk]) <= -.05f,
                     "trunk base misses the rendered bank");
             foreach (string name in new[] { "casement","loft","awning","inn","fishmonger" })
                 Require(Fitted(6,"houses",name),"missing fitted " + name);
             var fronds = library.Load("leafage").Models;
-            Require(fronds.Any(part => Rooted(yard,built[3],built[5],part)),"missing rooted frond");
+            Require(fronds.Count(part => Rooted(yard,built[3],built[5],part)) > 0,"no frond rooted on a curved bank");
             JointRoots(built[masonry]);
             Clearances(yard,built);
+            var worn = District.Build(new Yard(ruinWear:1),library).ToArray();
+            Ruins(library,yard,built[masonry],built[masonry-1],worn.Last(c => c.CastsShadow));
+            int Hanging(Chunk c) => c.Vertices.Count(v => v.Material == 4 && v.Y > 3.5f);
+            Require(Hanging(built[masonry]) > Hanging(worn.Last(c => c.CastsShadow)) && Same(built[7],worn[7]),
+                    "worn ruin canopy or independent wheel");
 
             var dry = District.Build(new Yard(rain:0),library).ToArray();
+            SeasonalCover(yard,built,dry);
+            HouseWeather(built[6],dry[6]);
             Require(!Same(dry[5],built[5]) && !fronds.Any(part => Find(dry[5],part,out _,out _)),
                     "sheltered ground did not respond to rain");
             Require(dry.Length > masonry && dry[masonry].CastsShadow,"rain moved the masonry");
             for (int i = 0; i <= masonry; i++)
-                if (i != 5) Require(Same(built[i],dry[i]),"rain changed unrelated batch " + i);
+                if (i != 5 && i != 6) Require(Same(built[i],dry[i]),"rain changed unrelated batch " + i);
             var vacant = District.Build(new Yard(vacant:true),library).ToArray();
+            CheckSetts(built,vacant);
             var houses = library.Load("houses");
+            foreach (string name in new[] { "russets", "pears", "greens" })
+                Require(Fitted(6, "houses", name) && !Find(vacant[6], houses.Model(name), out _, out _),
+                        "produce did not follow stall occupancy");
             Require(Find(vacant[6],houses.Model("shutter"),out _,out _) &&
                     !Find(vacant[6],houses.Model("casement"),out _,out _) &&
                     vacant.Length > masonry && Same(vacant[masonry],built[masonry]),"vacancy crossed ownership");
             for (int i = 8; i < masonry; i++)
                 Require(Same(vacant[i],built[i]),"vacancy crossed the wood");
             int triangles = built.Sum(c => c.Indices.Length)/3;
-            int bytes = built.Sum(c => c.Vertices.Length*40+c.Indices.Length*4+c.LeafFlex.Length);
+            int bytes = built.Sum(c => c.Vertices.Length*40+c.Indices.Length*4+c.LeafFlex.Length+c.LeafCorners.Length);
             Require(triangles < 400000 && bytes < 24<<20,"district yard budget");
             Console.WriteLine($"District yard {triangles} triangles, {bytes} bytes, six families, rain and vacancy controls.");
         }

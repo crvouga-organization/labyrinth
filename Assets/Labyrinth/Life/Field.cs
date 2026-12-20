@@ -180,7 +180,13 @@ namespace Labyrinth.Life
                         r.Load = Goods.Grain;
                         Cue(Source.Resident, r.Id, LifeCue.Collect, r.Motion, 0.76f, r.LoadKg, Goods.Grain);
                     }
-                    else Miss(ref r, m);
+                    else
+                    {
+                        // A return on the next day may find the rows still
+                        // green. Inspect them without cutting a second crop.
+                        if (m.Site != null && m.Work < 3 * Hz) return;
+                        Miss(ref r, m);
+                    }
                     break;
             }
             m.FieldDone |= 1 << (int)task;

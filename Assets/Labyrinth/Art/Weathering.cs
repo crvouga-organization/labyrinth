@@ -25,7 +25,7 @@ namespace Labyrinth.Art
             float nearest = 100;
             foreach (int index in list)
             {
-                Block b = island.Walls[index];
+                Block b = finishedWalls[index];
                 Point delta = p - b.Center;
                 float x = Max(0,Abs(delta.X)-b.Half.X), z = Max(0,Abs(delta.Z)-b.Half.Z);
                 nearest = Min(nearest,x*x+z*z);
@@ -33,32 +33,8 @@ namespace Labyrinth.Art
             return Sqrt(nearest);
         }
 
-        float GateDistance(Point p)
-        {
-            static float Threshold(Point at, Portal gate)
-            {
-                if (gate.HalfWidth <= 0) return 10;
-                Point q = at-gate.Center;
-                return Max(Abs(q.Dot(gate.Outward))-1.15f, Abs(q.Dot(gate.Outward.Right))-gate.HalfWidth);
-            }
-            var w = island.Works;
-            return Min(Min(Threshold(p,w.Entrance),Threshold(p,w.Shortcut)),
-                       Min(Threshold(p,w.Lock),Threshold(p,w.Sluice)));
-        }
-
-        float WorkDistance(Point p)
-        {
-            var w = island.Works;
-            float swept = GateDistance(p);
-            if (w.Lock.HalfWidth > 0)
-                swept = Min(swept,Min(p.Distance(w.Pan)-Foundations.PanHalf-.21f,p.Distance(w.Ballast)-1));
-            if (w.Sluice.HalfWidth > 0)
-            {
-                swept = Min(swept,Min(p.Distance(w.Plate)-Foundations.PlateHalf-.35f,p.Distance(w.Barrel)-.96f));
-                swept = Min(swept,p.Distance(w.Chest)-Chest.Half.Length);
-            }
-            return swept;
-        }
+        float GateDistance(Point p) => PlantSupport.GateDistance(island,p);
+        float WorkDistance(Point p) => PlantSupport.WorkDistance(island,p);
 
         // Debris gathers against the retaining walls. Handling and gate travel
         // scour those deposits out of the working beds and expose the gravel.
@@ -103,13 +79,23 @@ namespace Labyrinth.Art
             // Secure the damp rooting sites before placing loose rubble.
             // A neighbouring chip must not bury a stem on the same face.
             static V Along(V up, ulong key) => V.Normalize(V.Cross(up,Rad(Tau*Rules.Unit(key,4))));
-            if (parts != null)
+            if (parts != null && stand == null)
                 foreach (var item in chips)
                 {
-                    if (Rules.Unit(item.Key,3) >= .24f) continue;
-                    Surface soil = island.Sample(new Point(item.Foot.X,item.Foot.Z));
-                    if (soil.Moisture > .35f && soil.Wear < .32f)
+                    var at = new Point(item.Foot.X,item.Foot.Z);
+                    Surface soil = island.Sample(at);
+                    if (soil.Wear > .32f) continue;
+                    float growth = Rules.Unit(item.Key,3);
+                    if (growth < .103f && soil.Moisture > .35f)
                         Frond(item.Foot,item.Up,Along(item.Up,item.Key),item.Key,soil);
+                    else if (growth < .36f && soil.Depth < .06f)
+                    {
+                        float vigour = .66f*soil.Moisture+.34f*Colony(at,.2f);
+                        float height = (.21f+.29f*Rules.Unit(item.Key,12))*(.62f+vigour);
+                        float reach = HerbRadius(1,height);
+                        if (ClearVerge(at,reach,soil.Wear) && Claim(at,reach,.19f*height))
+                            brush.Add((item.Foot,item.Up,item.Key,vigour,height));
+                    }
                 }
             foreach (var item in chips)
             {
@@ -142,13 +128,13 @@ namespace Labyrinth.Art
                     ulong id = Rules.Stream(key,(ulong)(j+12));
                     float r = radius*(j == 0 ? 1 : .18f+.3f*Rules.Unit(id,1));
                     V p = j == 0 ? foot : foot + (along*(.84f-j) + across*(.69f*Rules.Unit(id,2)))*radius;
-                    V top = p + n*(r*.16f);
+                    V top = p+along*(r*.17f)+n*Min(.08f,r*.32f);
                     V Rim(int i)
                     {
                         int k = i%5;
                         float angle = k*Tau/5;
                         float t = r*(.75f+.29f*Rules.Unit(id,(ulong)(k+4)));
-                        float rim = j == 0 ? r*(.071f+.052f*Rules.Unit(id,(ulong)(k+25))) : -.006f;
+                        float rim = j == 0 ? Min(r,.32f)*(.092f+.115f*Rules.Unit(id,(ulong)(k+25))) : -.006f;
                         return p + (along*Cos(angle)+across*(Sin(angle)*.68f))*t + n*rim;
                     }
                     V a = Rim(0);
@@ -186,10 +172,50 @@ namespace Labyrinth.Art
             }
         }
 
+        // One possible rooted vine per exposed end of a cornice. The four
+        // gates bound this cost even when an island has kilometres of walls.
+        void HangingVine(V root, V u, V n, ulong key)
+        {
+            if (stand != null) return;
+            Surface site = island.Sample(new Point(root.X,root.Z));
+            float damp = Seepage(new Point(root.X,root.Z),n,site);
+            float growth = Rules.Ease((damp-.10f)*1.54f)*(1-.76f*site.Wear);
+            if (growth < .12f+.44f*Rules.Unit(key,1)) return;
+            int count = 5+(int)(7*growth);
+            float fall = .87f+growth*(1.57f+1.33f*Rules.Unit(key,2));
+            float roll = Tau*Rules.Unit(key,3);
+            int green = Mix(0x908735,0x24654b,damp);
+            V stem = root;
+            for (int i = 1; i <= count; ++i)
+            {
+                ulong k = Rules.Stream(key,(ulong)i+20);
+                float t = i/(float)count;
+                V tip = root-Y*(fall*t)+u*(.107f*Sin(roll+7*t))+n*(.056f+.063f*Sin(PI*t));
+                Spar(stem,tip,.019f-.01f*t,.017f-.01f*t,0x465531,Matte,4,false);
+                stem = tip;
+                V lateral = u*(i%2 == 0 ? 1 : -1);
+                if (i%2 == 0 && i < count)
+                    runners.Add((stem,n,k,damp,.24f+.24f*Rules.Unit(k,7)));
+                float reach = (.19f+.155f*Rules.Unit(k,1))*(1-.37f*t);
+                V vein = (lateral*.71f+n*(.34f+.26f*Rules.Unit(k,2))-Y*(.31f+.44f*Rules.Unit(k,3)))*reach;
+                V fold = (Y*.31f+lateral*.19f)*reach;
+                V mid = stem+vein*.4f, spine = mid+n*(.18f*reach);
+                V end = stem+vein-Y*(.19f*reach);
+                int sun = Mix(green,0xbccc54,.31f+.49f*Rules.Unit(k,4));
+                int first = vertices.Count;
+                Tri(stem,mid-fold,spine,n,Tint(green,.65f),Leaf,green);
+                Tri(stem,spine,mid+fold,n,green,Leaf,sun);
+                Tri(mid-fold,end,spine,n,green,Leaf,sun);
+                Tri(spine,end,mid+fold,n,sun,Leaf,green);
+                Bend(first,stem,n,reach*.5f,.27f);
+            }
+        }
+
         void JointGrowth(V p, V u, V n, ulong key, Surface site, int rock)
         {
             // A rising shutter and its guides scour the ends of the damp joints.
             if (GateDistance(new Point(p.X,p.Z)) < .5f) return;
+            IvyRoot(p,u,n,Rules.Stream(key,162),false);
             // Lime and iron wash out of a crack in rain. Shorter mineral
             // streaks persist where the joint dries between tides.
             float damp = Rules.Clamp(site.Moisture*.71f + site.Flood*.49f + site.Cover*.18f,0,1);
@@ -202,7 +228,7 @@ namespace Labyrinth.Art
                 Tri(head-u*.034f,head+u*.031f,tail,n,Mix(rock,patina,.72f),Matte,Tint(rock,.86f));
             }
             if (Rules.Unit(key,42) > .11f+.8f*damp) return;
-            int leaf = Mix(0xa79b41,0x527445,damp);
+            int leaf = Mix(0x7c7b35,0x305939,damp);
             // p is the actual course corner (or the top of a plinth).
             // Extend the fold over the arris, keeping the petiole on p.
             int first = vertices.Count;
@@ -211,11 +237,11 @@ namespace Labyrinth.Art
             {
                 ulong id = Rules.Stream(key,(ulong)(50+i));
                 float a = i*2.39996f;
-                float reach = .13f + Rules.Unit(id,1)*.225f;
+                float reach = .078f + Rules.Unit(id,1)*.186f;
                 V ray = u*Cos(a)+n*(.37f+.39f*Rules.Unit(id,2));
-                V keel = root + n*Mortar + (ray*.5f+Y*(.29f+.38f*Sin(a)))*reach;
+                V keel = root + n*Mortar + (ray*.51f+Y*(.19f+.37f*Sin(a)))*reach;
                 V tip = root + n*Mortar + (ray+Y*(.57f*Sin(a)-.42f))*reach;
-                V side = (u*ray.Length()-n*Cos(a))*(reach*.126f);
+                V side = (u*ray.Length()-n*Cos(a))*(reach*.176f);
                 int rim = Mix(leaf,0xc6bb59,Rules.Unit(id,3)*.68f);
                 Tri(keel-side,root,keel,Y,leaf,Leaf,rim);
                 Tri(root,keel+side,keel,Y,Tint(leaf,.69f),Leaf,rim);

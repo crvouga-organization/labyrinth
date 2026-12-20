@@ -44,12 +44,14 @@ namespace Labyrinth.Checks
         sealed class Approach
         {
             readonly IIsland land;
+            readonly IReadOnlyList<Block> fitted;
             readonly List<Hit> walls = new List<Hit>();
             readonly List<Screen>[] trees = new List<Screen>[79];
 
             internal Approach(IIsland land)
             {
                 this.land = land;
+                fitted = land.FittedWalls();
                 for (int k = 0; k < trees.Length; k++) trees[k] = new List<Screen>();
             }
 
@@ -182,7 +184,7 @@ namespace Labyrinth.Checks
                     float cosine = MathF.Cos(angle);
                     Point ray = forward * cosine + forward.Right * MathF.Sin(angle);
                     walls.Clear();
-                    foreach (var wall in land.Walls)
+                    foreach (var wall in fitted)
                     {
                         Point c = wall.Center - p;
                         float u = 1 / (MathF.Abs(ray.X) < 1e-6f ? 1e-6f : ray.X);

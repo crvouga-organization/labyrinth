@@ -49,6 +49,7 @@ namespace Labyrinth.Art
         readonly MeshPages<Vertex> vertices = new MeshPages<Vertex>();
         readonly MeshPages<int> indices = new MeshPages<int>();
         readonly MeshPages<byte> flex = new MeshPages<byte>();
+        readonly MeshPages<byte> leafCorners = new MeshPages<byte>();
         const int BucketBits = 17;
         readonly int[] corners = new int[1 << BucketBits];
 
@@ -84,6 +85,23 @@ namespace Labyrinth.Art
                 flex.Add((byte)Byte(255*response*Rules.Ease(t)));
             }
         }
+
+        // Every baked twig and every field tuft is an isolated quad. Keep
+        // both ends of its lower edge on the root even under full wind.
+        void WeightCards(int first, byte mask, float response)
+        {
+            byte wind = (byte)Byte(255*response);
+            for (int i = first; i < vertices.Count; i += 4)
+            {
+                flex.Add(0); flex.Add(0); flex.Add(wind); flex.Add(wind);
+                for (int j = 0; j < 4; j++) leafCorners.Add((byte)(mask+j));
+            }
+        }
+
+        // Already indexed as two triangles per shoot. Never weld the same
+        // location on different quads, which can have different masks.
+        Chunk TakeCards(bool castsShadow) =>
+            new Chunk(0,vertices.Take(),indices.Take(),flex.Take(),castsShadow,leafCorners.Take());
 
         internal Chunk Take(byte group = 0)
         {
@@ -128,15 +146,34 @@ namespace Labyrinth.Art
                 indices[i] = 0;
                 used++;
             }
-            return Pack(0, faces, used);
+            // The fit still holds the occupied stage for each ground
+            // corner. Carry it through compaction without a second survey.
+            byte[] bank = null;
+            if (stages != null && island is ILayeredIsland { Atlas: { JointedRock: true } })
+            {
+                bank = new byte[used];
+                int next = 0;
+                for (int i = 0; i < vertices.Count; ++i)
+                {
+                    if (indices[i] == int.MinValue) continue;
+                    if (vertices[i].Material == Earth)
+                    {
+                        float level = i < stages.Count && stages[i] != float.MinValue ? stages[i] :
+                            System.MathF.Max(Harbor.Sea,island.Sample(new Point(vertices[i].X,vertices[i].Z)).Water);
+                        bank[next] = WaterFlow.Sounding(level-vertices[i].Y);
+                    }
+                    ++next;
+                }
+            }
+            return Pack(0, faces, used, bank);
         }
 
-        Chunk Pack(byte group, int[] faces, int used)
+        Chunk Pack(byte group, int[] faces, int used, byte[] bank = null)
         {
             if (used == vertices.Count)
             {
                 indices.Clear();
-                return new Chunk(group, vertices.Take(), faces, flex.Count == 0 ? null : flex.Take(), shadeMeshes);
+                return new Chunk(group, vertices.Take(), faces, flex.Count == 0 ? null : flex.Take(), shadeMeshes, waterline: bank);
             }
             var packed = new Vertex[used];
             var weights = flex.Count == 0 ? null : new byte[used];
@@ -157,7 +194,7 @@ namespace Labyrinth.Art
             vertices.Clear();
             indices.Clear();
             flex.Clear();
-            return new Chunk(group, packed, faces, weights, shadeMeshes);
+            return new Chunk(group, packed, faces, weights, shadeMeshes, waterline: bank);
         }
     }
 }

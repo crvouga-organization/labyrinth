@@ -26,12 +26,13 @@ namespace Labyrinth.Life
         {
             if (!buyer.Active) return SupplyOffer.None;
             Port port = island.Port;
-            Point d = port.Seller - buyer.Position;
-            if (!(buyer.Position.Distance(port.Counter) <= 1.12f && d.Length <= 2.25f &&
-                  d.Unit.Dot(Point.Forward(buyer.Yaw)) >= 0.22f)) return SupplyOffer.None;
-            float y = ground.Height(port.Counter);
+            var stand = ground.Stall;
+            bool counter = stand.AtCounter(port, buyer);
+            if (!counter && !stand.AtSlot(buyer)) return SupplyOffer.None;
+            float y = counter ? ground.Height(port.Counter) : stand.Floor(island, stand.Center);
             if (!(MathF.Abs(buyer.Y - y) <= 1) ||
-                !ground.Visible(buyer.Position, buyer.Y + 1.50f, port.Counter, y + 1.50f))
+                counter && !ground.Visible(buyer.Position, buyer.Y + 1.50f, port.Counter, y + 1.50f) ||
+                stand.Exchange && !ground.Visible(buyer.Position, buyer.Y + 1.50f, stand.Slot, stand.SlotY(island)))
                 return SupplyOffer.None;
             if (Stock == 0) return SupplyOffer.SoldOut;
             if (buyer.Provisions != 0) return SupplyOffer.Packed;
@@ -47,8 +48,10 @@ namespace Labyrinth.Life
             buyer.Purse -= Price;
             buyer.Provisions = ProvisionSeconds;
             buyer.WorkTicks = 0;
-            Sound(Source.Crew, seat, LifeCue.Sale, island.Port.Seller, ground.Height(island.Port.Seller),
-                  0.70f, Price);
+            var stand = ground.Stall;
+            Point sale = stand.Exchange ? stand.Slot : island.Port.Seller;
+            float y = stand.Exchange ? stand.SlotY(island) : ground.Height(sale);
+            Sound(Source.Crew, seat, LifeCue.Sale, sale, y, 0.70f, Price);
             return true;
         }
 
@@ -108,17 +111,33 @@ namespace Labyrinth.Life
         {
             Errand here = r.Errand;
             int site = (int)here;
+            bool shift = AtWorkshop(r, m);
             if (m.Work == 0)
             {
-                int seconds = here == Errand.Quay ? 6 : 2;
+                int seconds = shift ? ShiftSeconds(r, m.Site) : here == Errand.Quay ? 6 : 2;
                 m.Random = Rules.Stream(m.Random, 392);
-                m.Work = seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
-                if (here == Errand.Serve) m.Work = Math.Max(1, (int)Stock * 2 * Hz);
-                Cue(Source.Resident, r.Id, LifeCue.Work, r.Motion, 0.45f, r.LoadKg, r.Load);
+                m.Work = here == Errand.Well ? DrawTicks(r, m) :
+                         seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
+                if (here == Errand.Serve)
+                {
+                    m.Work = Math.Max(1, (int)Stock * (r.Role == MarketRole.Merchant ? 3 : 2) * Hz);
+                    if (m.Site != null) m.Visit = true;
+                }
+                if (shift) m.Visit = true;
+                if (here == Errand.Well)
+                    Sound(Source.Resident, r.Id, LifeCue.Work, ground.Well.Grip,
+                          ground.Well.Base + Wellhead.GripHeight, .45f);
+                else if (!shift || r.Role != MarketRole.Hunter)
+                    Cue(Source.Resident, r.Id, LifeCue.Work, r.Motion, 0.45f, r.LoadKg, r.Load);
             }
-            Point face = here == Errand.Serve ? island.Port.Counter :
+            bool lookout = r.Role == MarketRole.Sailor && here == Errand.Quay;
+            Point face = here == Errand.Well ? ground.Well.Grip :
+                         shift || lookout ? Lookout(r, m) : here == Errand.Serve ? island.Port.Counter :
                          here == Errand.Quay ? island.Port.Landing - new Point(0, 2) : r.Destination;
-            Pause(ref r, m, Job.Tend, face);
+            // Short pauses between bouts stay at the same place and leave
+            // enough time for the final handling before a collection.
+            bool breathe = shift && m.Work > 2 * Hz && m.Work <= (2 + r.Patience) * Hz;
+            Pause(ref r, m, breathe ? Job.Rest : Job.Tend, face);
             if (here == Errand.Serve)
             {
                 if (m.Work > 1) m.Work--;
@@ -138,9 +157,36 @@ namespace Labyrinth.Life
                 Assign(ref r, m, Errand.Close, island.Port.Seller);
                 return;
             }
+            if (FieldStop(r, m))
+            {
+                // Checking sign, inspecting timber or tending a neighbour's
+                // crop moves no shelf stock. Finish the trip in town.
+                if (Fits(r, m, here, 0)) Assign(ref r, m, here);
+                else Assign(ref r, m, Errand.Return);
+                return;
+            }
+            if (shift && r.Role == MarketRole.Sailor && CanKeepWatch(r, m) &&
+                ground.Clear(island.Port.Landing, WatchPost, Shoulder))
+            {
+                Assign(ref r, m, Errand.Quay, WatchPost);
+                return;
+            }
             if (r.LoadKg > 0)
             {
                 stores[site, (int)r.Load] += r.LoadKg;
+                // Only a finished delivery can refill a space on the shelf.
+                // Preserve at least a kilogram for the kitchen and account
+                // for the whole shipment in the carrier's delivery cue.
+                if (here == Errand.Market && Stock < island.Port.Stock && stores[site, (int)r.Load] > 1)
+                {
+                    var pack = Market.For(island).Pack;
+                    if (r.Load == Goods.Fish && pack == MarketPack.DriedFish ||
+                        r.Load == Goods.Meal && pack == MarketPack.Flatbread)
+                    {
+                        stores[site, (int)r.Load]--;
+                        Stock++;
+                    }
+                }
                 r.Deliveries++;
                 Cue(Source.Resident, r.Id, LifeCue.Deliver, r.Motion, 0.7f, r.LoadKg, r.Load);
                 if (r.Load == Goods.Meal || r.Load == Goods.Grain)
@@ -151,8 +197,12 @@ namespace Labyrinth.Life
                 r.Load = Goods.None;
                 r.LoadKg = 0;
             }
-            else if (Collecting(r))
-                Collect(ref r, m);
+            else
+            {
+                if (here == Errand.Garden && (Collecting(r) || r.Role == MarketRole.Gardener))
+                    GatherGarden();
+                if (Collecting(r)) Collect(ref r, m);
+            }
 
             if (here == Errand.Inn && m.Hunger > 20 * Hz)
             {
@@ -178,9 +228,20 @@ namespace Labyrinth.Life
             if (r.LoadKg == 0) Next(ref r, m);
         }
 
+        void GatherGarden()
+        {
+            if (ripening < 190 * Hz || Inventory(Errand.Garden, Goods.Water) < 2 ||
+                Inventory(Errand.Garden, Goods.Grain) >= 10) return;
+            ripening = 0;
+            stores[(int)Errand.Garden, (int)Goods.Water] -= 2;
+            stores[(int)Errand.Garden, (int)Goods.Grain] += 15;
+            GardenHarvests++;
+        }
+
         bool Collecting(in Resident r) => r.LoadKg == 0 && r.CapacityKg > 0 && Clock < Rules.Dusk &&
+            !FieldStop(r, minds[r.Id]) &&
             (r.Errand == Errand.Well || r.Errand == Errand.Garden || r.Errand == Errand.Mill ||
-             r.Errand == Errand.Quay && r.Occupation == Trade.Fish ||
+             r.Errand == Errand.Quay && r.Occupation == Trade.Fish && r.Role != MarketRole.Sailor ||
              r.Errand == Errand.Market && (r.Occupation == Trade.Inn || r.Occupation == Trade.Market));
 
         void Collect(ref Resident r, Mind m)
@@ -194,23 +255,21 @@ namespace Labyrinth.Life
             {
                 case Errand.Well:
                     goods = Goods.Water; shelf = false;
-                    destination = r.Occupation == Trade.Garden ? Errand.Garden : Errand.Inn;
+                    destination = WaterFor(r, m);
                     break;
                 case Errand.Quay:
                     goods = Goods.Fish; shelf = false;
                     destination = Errand.Market;
                     count = Math.Min(count, (int)(Rules.Stream(m.Random, (ulong)m.Trips) % 8));
+                    if (r.Role == MarketRole.Fisher)
+                    {
+                        if (!OpenWater(m.Site, r.Position)) return;
+                        count = Math.Min(count, (m.Site.Supply.Fish + 31) / 32);
+                    }
                     break;
                 case Errand.Garden:
                     goods = Goods.Grain;
                     destination = Errand.Mill;
-                    if (ripening >= 190 * Hz && Inventory(here, Goods.Water) >= 2 && Inventory(here, goods) < 10)
-                    {
-                        ripening = 0;
-                        stores[(int)here, (int)Goods.Water] -= 2;
-                        stores[(int)here, (int)goods] += 15;
-                        GardenHarvests++;
-                    }
                     break;
                 case Errand.Mill: goods = Goods.Meal; destination = Errand.Market; break;
                 case Errand.Market:

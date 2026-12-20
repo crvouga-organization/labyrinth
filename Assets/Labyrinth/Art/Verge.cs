@@ -14,23 +14,24 @@ namespace Labyrinth.Art
         // Keep neighbouring stems apart. Blades can meet other blades, but
         // their full sweep must miss the surveyed trunks and exposed rock.
         readonly Dictionary<(int,int),int> occupied = new Dictionary<(int,int),int>();
-        readonly List<(Point At,float Core,float Reach,int Previous)> patches =
-            new List<(Point,float,float,int)>();
+        readonly List<(Point At,float Core,float Reach,int Previous,bool Rock)> patches =
+            new List<(Point,float,float,int,bool)>();
         float widest;
 
         static int Bin(float x) => (int)Floor(x*.5f);
 
-        // A zero core marks a solid obstacle with no flexible tips.
-        void Reserve(Point at, float reach, float core = 0)
+        // The edges of adjacent ledges may interlock along a hard bed.
+        // Both reserve their full extent against plants and rigid fixtures.
+        void Reserve(Point at, float reach, float core = 0, bool rock = false)
         {
             var bin = (Bin(at.X),Bin(at.Z));
             occupied.TryGetValue(bin,out int previous);
-            patches.Add((at,core,reach,previous));
+            patches.Add((at,core,reach,previous,rock));
             occupied[bin] = patches.Count;
             widest = Max(widest,reach);
         }
 
-        bool Claim(Point at, float reach, float core = 0)
+        bool Claim(Point at, float reach, float core = 0, bool rock = false)
         {
             float pad = reach+widest;
             for (int j = Bin(at.Z-pad); j <= Bin(at.Z+pad); j++)
@@ -40,72 +41,20 @@ namespace Labyrinth.Art
                 while (link != 0)
                 {
                     var other = patches[link-1];
-                    float limit = core == 0 || other.Core == 0 ? other.Reach+reach : other.Core+core;
+                    float limit = core > 0 && other.Core > 0 && rock == other.Rock ?
+                        other.Core+core : other.Reach+reach;
                     if ((other.At-at).Squared < limit*limit) return false;
                     link = other.Previous;
                 }
             }
-            Reserve(at,reach,core);
+            Reserve(at,reach,core,rock);
             return true;
         }
 
-        bool AtDoor(Point at, float reach)
-        {
-            var plots = island.Plots;
-            for (int i = 0; i < plots.Count; i++)
-            {
-                var plot = plots[i];
-                if (plot.Walls.Contains(at,reach) || plot.Door.Distance(at) < .92f+reach) return true;
-            }
-            return false;
-        }
+        bool AtDoor(Point at, float reach) => PlantSupport.AtDoor(island,at,reach);
 
-        // Include the entire footprint and wind travel. Transport, doors
-        // and the working beds come from the mounted chart.
-        bool ClearVerge(Point at, float reach, float wear)
-        {
-            if (WallDistance(at) < reach || WorkDistance(at) < reach+.5f || OnTimber(at,reach)) return false;
-            // On the edge of a worn patch, test where the live tips can
-            // reach. The stem alone can be clear while its leaves cross a lane.
-            if (wear > 0)
-            {
-                if (wear > .32f) return false;
-                foreach (int side in Sides)
-                    if (island.Sample(new Point(at.X+reach*side,at.Z)).Wear > .32f ||
-                        island.Sample(new Point(at.X,at.Z+reach*side)).Wear > .32f) return false;
-            }
-            var works = island.Works;
-            if (works.Sluice.HalfWidth > 0 &&
-                (at.Distance(works.Latch) < reach+.7f || at.Distance(works.Fruit) < reach+.7f)) return false;
-            var farm = island.Farm;
-            if (farm.Outward.Squared > 0)
-            {
-                var row = farm.Far-farm.Gate;
-                var d = at-farm.Gate;
-                float along = Rules.Clamp(d.Dot(row)/Max(.001f,row.Squared),0,1);
-                var pen = at-farm.Shelter;
-                if ((d-row*along).Length < 1.25f+reach || at.Distance(farm.Drink) < .7f+reach ||
-                    Abs(pen.Dot(farm.Outward)) < 2.11f+reach && Abs(pen.Dot(farm.Outward.Right)) < 1.51f+reach)
-                    return false;
-            }
-            var port = island.Port;
-            if (island is ISettlement town)
-            {
-                var wheel = town.Drive;
-                var d = at-wheel.Center;
-                if (Abs(d.X) < wheel.HalfSpan+reach && Abs(d.Z) < wheel.Radius+reach) return false;
-            }
-            if (port.Bridge.Contains(at,reach+.25f) || at.Distance(port.Wheel) < 2.26f+reach ||
-                at.Distance(port.Well) < 1+reach || at.Distance(port.Market) < 1.58f+reach ||
-                at.Distance(port.Counter) < .65f+reach || at.Distance(port.Seller) < .65f+reach ||
-                at.Distance(port.Beacon) < 2.2f+reach) return false;
-            if (Abs(at.X-harbor.Landing.X) <= Harbor.BoatHalfWidth+reach &&
-                at.Z <= harbor.Berth.Z+Harbor.BoatHalfLength+reach &&
-                at.Z >= harbor.Boat(0).Z-Harbor.BoatHalfLength-reach) return false;
-            Point ship = at-harbor.Ship;
-            if (Abs(ship.Z) <= Harbor.ShipHalfLength+reach && Abs(ship.X) <= Harbor.Beam(0)+reach) return false;
-            return !AtDoor(at,reach);
-        }
+        bool ClearVerge(Point at, float reach, float wear) =>
+            WallDistance(at) >= reach && PlantSupport.Open(island,harbor,at,reach,wear);
 
         void Frond(V foot, V up, V forward, ulong key, Surface soil)
         {

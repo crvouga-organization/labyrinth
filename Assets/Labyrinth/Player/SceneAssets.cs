@@ -16,9 +16,14 @@ namespace Labyrinth.Player
         public readonly uint Run;
         public readonly PlayerAssets Game;
         public readonly IReadOnlyList<Chunk> Chunks;
+        public readonly WildBatch Wildlife;
+        public readonly AtlasWildlife Inspector;
+        public readonly GuardianActor[] Guardians;
+        public readonly SpearSpace SpearSpace;
         public readonly IReadOnlyDictionary<int, Outfit> Residents;
 
-        public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token)
+        public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token,
+                           WildlifeRoutes routes = null, WildSupports supports = null)
         {
             token.ThrowIfCancellationRequested();
             Island = snapshot.Island;
@@ -42,6 +47,14 @@ namespace Labyrinth.Player
                 chunks.Add(chunk);
             }
             if (chunks.Count == 0) throw new InvalidDataException("Missing island geometry.");
+            routes ??= WildlifeRoutes.For(Island, token);
+            // Picking must use the exact journeys already being drawn. A
+            // first click should never rebuild the island's wildlife routes.
+            Inspector = new AtlasWildlife(routes, supports);
+            if (routes.Ranges.Count != 0)
+                Wildlife = new WildBatch(Island.Frame, routes, token, supports);
+            Guardians = GuardianActor.Prepare(Island, token, chunks);
+            SpearSpace = new SpearSpace(Island, token);
             Chunks = chunks;
             Residents = residents;
         }

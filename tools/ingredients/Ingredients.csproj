@@ -26,6 +26,9 @@
       <LogicalName>Game/%(Area)/%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="Ingredients.csproj" LogicalName="Recipes/Ingredients.csproj" />
+    <EmbeddedResource Include="Swatches/*.swatch">
+      <LogicalName>Swatches/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="$(Game)/Rendering/Resources/LabyrinthLight.hlsl" LogicalName="Game/Rendering/LabyrinthLight.hlsl" />
   </ItemGroup>
 </Project>
