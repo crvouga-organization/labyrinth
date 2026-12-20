@@ -101,7 +101,8 @@ if __name__ == "__main__":
     parser.add_argument("mac")
     parser.add_argument("pair", type=Path)
     parser.add_argument("seed")
-    parser.add_argument("route", choices=("deck", "crossing", "market", "ruins", "voyage", "sight", "watch"))
+    parser.add_argument("route", choices=("deck", "crossing", "market", "ruins", "voyage", "sight", "watch",
+                                          "timeline", "voyage-timeline", *(f"flight0{i}" for i in range(1, 7))))
     parser.add_argument("output", type=Path)
     parser.add_argument("--crew", type=int, choices=(1, 4), default=1)
     parser.add_argument("--mode", choices=("timing", "detail", "stills", "movie"), default="timing")

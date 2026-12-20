@@ -17,17 +17,20 @@ import { bringHome, clearDeck } from "./home.mjs";
 import { instrument, summarize } from "./metrics.mjs";
 import { instrumentDetail, detail, legs } from "./probe.mjs";
 import { instrumentMix, record, encode } from "./record.mjs";
+import { chapterOf, observeReview, prepareFlight, review } from "./flight.mjs";
 
 const [work, source, digits, scenario, dir, count, mode, width, height, scale] = process.argv.slice(2);
 const dpr = Number(scale);
 const movie = mode === "movie";
 assert.ok(dpr === 1 || dpr === 2);
 const seed = islandSeed(digits);
-const voyage = scenario === "voyage";
+const chapter = chapterOf(scenario);
+const survey = !!chapter || scenario === "timeline" || scenario === "voyage-timeline";
+const voyage = scenario === "voyage" || scenario === "voyage-timeline";
 const inland = voyage || scenario === "ruins";
 const market = inland || ["market", "watch"].includes(scenario);
-const course = scenario === "sight" || inland ? scenario : market ? "market" : undefined;
-assert.ok(seed && (course || scenario === "deck" || scenario === "crossing"));
+const course = voyage ? "voyage" : scenario === "sight" || inland ? scenario : market ? "market" : undefined;
+assert.ok(seed && (survey || course || scenario === "deck" || scenario === "crossing"));
 const seats = Number(count);
 const viewport = { width: Number(width), height: Number(height) };
 assert.ok(seats === 1 || seats === 4);
@@ -91,6 +94,7 @@ try {
   const context = await viewer.newContext({ viewport, deviceScaleFactor: dpr });
   await context.addInitScript(mode === "detail" ? instrumentDetail : instrument);
   if (movie) await context.addInitScript(instrumentMix);
+  if (survey) await context.addInitScript(observeReview);
   const page = game = await context.newPage();
   page.on("requestfailed", r => console.log("Request failed", r.resourceType(), r.failure()?.errorText));
   page.on("crash", () => console.error("Browser renderer crashed"));
@@ -116,7 +120,7 @@ try {
   await menuKey(page, "Enter");
   const room = await (await created).json();
   assert.ok(room.seed === seed && room.name === name);
-  await seated(page, peer);
+  await prepareFlight(page, chapter, () => seated(page, peer));
   assert.equal(peer.seat, 0);
   await frame();
   const ready = await clock();
@@ -177,7 +181,7 @@ try {
     console.log("Observed", name, tick);
   };
   await mark("deck");
-  if (scenario !== "deck") {
+  if (scenario !== "deck" && (!survey || voyage)) {
     await board(page, peer);
     await mark("launch");
     await page.keyboard.down("e");
@@ -190,9 +194,14 @@ try {
     if (market) await visitMarket(page, peer, mark, scenario === "watch");
     if (inland) await visitRuins(page, peer, mark);
     if (voyage) checkReturn = await bringHome(page, peer, mark);
-  } else await delay(24_000);
-  await delay(6000);
+  } else if (scenario === "deck") await delay(24_000);
+  if (!survey || voyage) await delay(6000);
   checkReturn?.();
+  if (survey) {
+    const trace = await review(page, peer, chapter, voyage, menuKey, mark);
+    save("review.json", JSON.stringify(trace, null, 2) + "\n");
+    checkReturn?.();
+  }
   const endMs = await clock();
   const mix = await recording?.finish();
   const endMemory = await memory();
@@ -221,6 +230,10 @@ try {
     save("failure-actions.json", JSON.stringify(recent));
     const frames = await game.evaluate(() => window.readDraws()).catch(() => []);
     save("failure-frames.json", JSON.stringify(frames));
+    if (survey) {
+      const trace = await game.evaluate(() => window.readReview()).catch(() => []);
+      save("failure-review.json", JSON.stringify(trace));
+    }
     if (mode === "stills") await game.screenshot().then(png => save("failure.png", png)).catch(() => {});
   }
   throw error;

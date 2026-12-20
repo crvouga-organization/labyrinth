@@ -1,4 +1,11 @@
 mergeInto(LibraryManager.library, {
+  // Only the private Web validation player links this output. No input,
+  // application callback, invitation, or other room data crosses here.
+  LabyrinthReviewMark: function (chapter, mark, seconds, x, y, z, yaw, pitch) {
+    window.dispatchEvent(new CustomEvent('labyrinth-review', {
+      detail: [chapter, mark, seconds, x, y, z, yaw, pitch]
+    }));
+  },
   $LabyrinthLook: {
     request: function (event) {
       var canvas = Module['canvas'];

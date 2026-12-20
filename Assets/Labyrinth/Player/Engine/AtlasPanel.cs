@@ -229,6 +229,9 @@ namespace Labyrinth.Player
             Copy(legend, "The world keeps moving.", 15);
             Zoom(zoom);
             if (note == null) Explain();
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+            AtlasFlight.Page(map.Page, map.Regional);
+#endif
         }
 
         void Zoom(int value)

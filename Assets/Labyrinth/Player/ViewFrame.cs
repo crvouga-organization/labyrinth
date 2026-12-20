@@ -62,6 +62,21 @@ namespace Labyrinth.Player
             Barrel = Interpolate(previous.Barrel, current.Barrel, alpha);
         }
 
+#if !UNITY_5_3_OR_NEWER || (LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR)
+        // Preserve both borrowed snapshots, interpolation, clock and contacts.
+        // Only presentation observes this eye. No crew member wears the lens.
+        internal ViewFrame(in ViewFrame seat, in AtlasPilot.Sight lens)
+        {
+            this = seat;
+            EyeSeat = -1;
+            Eye = lens.Eye;
+            Height = lens.Height;
+            Yaw = lens.Yaw;
+            Pitch = lens.Pitch;
+            Roll = 0;
+        }
+#endif
+
         public float Blend(float from, float to) => from + (to - from) * Alpha;
 
         public float? CrewCycle(int seat)

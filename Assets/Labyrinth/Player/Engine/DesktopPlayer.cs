@@ -60,6 +60,9 @@ namespace Labyrinth.Player
         int lastFrame = -1, uiVersion = -1, exitCode;
 #if UNITY_WEBGL && !UNITY_EDITOR
         internal BrowserRooms Rooms { get; private set; }
+#if LABYRINTH_VALIDATION
+        AtlasFlight flight;
+#endif
 #endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -260,7 +263,7 @@ namespace Labyrinth.Player
             return playerAssets;
         }
 
-        static async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
+        async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
         {
             // Every Task.Yield resumes on another Web player loop. A small
             // grove shouldn't cost a whole display interval. Spend at most
@@ -284,6 +287,9 @@ namespace Labyrinth.Player
                 await Task.Yield();
                 resume = Time.realtimeSinceStartupAsDouble;
             }
+#if LABYRINTH_VALIDATION
+            flight = AtlasFlight.Prepare(snapshot.Island, routes, chunks);
+#endif
             return new SceneAssets(snapshot, content, chunks, token, routes);
         }
 #endif
@@ -574,9 +580,14 @@ namespace Labyrinth.Player
 
         void Draw(float elapsed)
         {
-            lens.transform.SetPositionAndRotation(new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z),
-                Quaternion.Euler(-frame.Pitch * Mathf.Rad2Deg, frame.Yaw * Mathf.Rad2Deg, frame.Roll * Mathf.Rad2Deg));
-            district.Show(frame, voyage.Contacts, elapsed);
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+            var view = flight == null ? frame : flight.Observe(frame, focus && presented && ui.Playing);
+#else
+            ref readonly var view = ref frame;
+#endif
+            lens.transform.SetPositionAndRotation(new Vector3(view.Eye.X, view.Height, view.Eye.Z),
+                Quaternion.Euler(-view.Pitch * Mathf.Rad2Deg, view.Yaw * Mathf.Rad2Deg, view.Roll * Mathf.Rad2Deg));
+            district.Show(view, voyage.Contacts, elapsed);
             ui.Show(frame.Current, voyage.Controls.Slot);
         }
 
