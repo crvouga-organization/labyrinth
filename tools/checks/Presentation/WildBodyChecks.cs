@@ -23,7 +23,9 @@ namespace Labyrinth.Checks
                 distant = Math.Max(distant, far.Coat.Length);
                 triangles = Math.Max(triangles, fine.Indices.Length/3);
                 Require(far.Coat.Length < fine.Coat.Length, "no distant silhouette");
-                foreach (var model in new[] { fine, far })
+                var tiny = far.Silhouette();
+                if (tiny != far) Require(tiny.Coat.Length <= 28, "unresolved limbs consume swarm detail");
+                foreach (var model in tiny == far ? new[] { fine, far } : new[] { fine, far, tiny })
                 {
                     int n = model.Coat.Length;
                     var target = new AnimalSkin.Frame[n+2];

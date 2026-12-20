@@ -40,11 +40,11 @@ namespace Labyrinth.Art
         readonly struct Flock
         {
             public readonly WildRange Route;
-            public readonly WildBody Near, Far;
+            public readonly WildBody Near, Far, Tiny;
             public readonly float Radius, Limit, Unit;
-            public Flock(WildRange route, WildBody near, WildBody far)
+            public Flock(WildRange route, WildBody near, WildBody far, WildBody tiny)
             {
-                Route = route; Near = near; Far = far;
+                Route = route; Near = near; Far = far; Tiny = tiny;
                 float length = route.Species.Length;
                 // Keep wing tips and the full arch of a leaping animal.
                 Radius = 3 * length;
@@ -65,6 +65,7 @@ namespace Labyrinth.Art
             this.frame = frame;
             var fine = new WildBody[FieldGuide.AnimalCount + 1];
             var coarse = new WildBody[fine.Length];
+            var tiny = new WildBody[fine.Length];
             var flocks = new List<Flock>();
             int occupants = 0, vertices = 0;
             foreach (var r in routes.Ranges)
@@ -74,7 +75,8 @@ namespace Labyrinth.Art
                 int id = r.Species.Id;
                 fine[id] ??= new WildBody(r.Species, true);
                 coarse[id] ??= new WildBody(r.Species, false);
-                var flock = new Flock(r, fine[id], coarse[id]);
+                tiny[id] ??= coarse[id].Silhouette();
+                var flock = new Flock(r, fine[id], coarse[id], tiny[id]);
                 flocks.Add(flock);
                 occupants += r.Slots;
                 vertices = Math.Min(Budget, vertices + r.Slots * fine[id].Coat.Length);
@@ -141,8 +143,9 @@ namespace Labyrinth.Art
                     float size = square * f.Unit;
                     int k = size < 36 ? 0 : size < 196 ? 1 : size < 1024 ? 2 :
                             size < 3600 ? 3 : size < 14400 ? 4 : 5;
-                    visitors[used] = new Visitor { Near = f.Near, Far = f.Far, Member = member, Pose = p, Next = -1 };
-                    remaining -= f.Far.Coat.Length;
+                    var coarse = k == Buckets - 1 ? f.Tiny : f.Far;
+                    visitors[used] = new Visitor { Near = f.Near, Far = coarse, Member = member, Pose = p, Next = -1 };
+                    remaining -= coarse.Coat.Length;
                     if (heads[k] < 0) heads[k] = used;
                     else visitors[tails[k]].Next = used;
                     tails[k] = used++;

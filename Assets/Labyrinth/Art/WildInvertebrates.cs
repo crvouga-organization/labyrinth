@@ -16,7 +16,7 @@ namespace Labyrinth.Art
         bool Skipper => form == Creature.Butterfly;
         int Pairs => Crab || Spider ? 4 : 3;
 
-        void BuildSmall()
+        void BuildSmall(bool outline)
         {
             if (form == Creature.Snail) { Shell(); return; }
             bool ant = form == Creature.Ant, beetle = form == Creature.Beetle;
@@ -49,6 +49,21 @@ namespace Labyrinth.Art
             {
                 float waist = ant ? .18f : Spider ? .52f : .82f;
                 float broad = Darter ? .373f : ant ? 1.39f : Spider ? 1.24f : 1;
+                if (outline)
+                {
+                    // Single connected volume. Share the true mass and
+                    // articulation of each section with the nearer rig.
+                    float r = Spider ? .12f : beetle ? .14f : ant ? .124f : .135f;
+                    float thorax = (y + h) * .5f;
+                    mesh.Loft(4, material, new V(0, y, -.53f), jaw + Z * r,
+                        Belt(Tail, new V(0, y, -.28f), w * broad, h * broad, dye, ink),
+                        Belt(Body, new V(0, y, -.031f), w * waist, h * waist, dye),
+                        // Include the shadow of the planted legs in
+                        // the underside of the distant thorax.
+                        Belt(Body, new V(0, thorax, .115f), w, thorax, dye, ink),
+                        Belt(Head, jaw, r, .863f * r, ant ? dye : ink));
+                    return;
+                }
                 mesh.Loft(fine ? 8 : 4, material, new V(0, y, -.53f), jaw,
                     Belt(Tail, new V(0, y, -.446f), w * broad * .596f, h * broad * .61f, ink),
                     Belt(Tail, new V(0, y, -.36f), w * broad * .859f, h * broad * .861f, dye),
@@ -195,7 +210,7 @@ namespace Labyrinth.Art
                     bones[Tip + i] = Hinge(root, 0, !air && !Skipper && !Darter ? s * .846f : 0, s * (air ? angle : fold));
                 }
             }
-            if (legs == null) return air || Darter ? 0 : -.032f;
+            if (legs == null) return air || Darter || !WildRange.Flies(form) ? 0 : -.032f;
             float stride = Crab ? .493f : Spider ? .762f : .516f;
             float move = Rules.Ease(pose.Speed / (.046f + .33f * Species.Length));
             for (int j = 0; j < legs.Length; ++j)

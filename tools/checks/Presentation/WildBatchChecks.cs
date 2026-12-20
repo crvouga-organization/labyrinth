@@ -73,6 +73,20 @@ namespace Labyrinth.Checks
             for (int j = 0; j < n; ++j)
                 Require(batch.Frames[j].At == before[j].At && batch.Frames[j].Normal == before[j].Normal,
                         "the camera restarted a trip");
+            // At adult eye height, ant legs project to a fraction
+            // of a pixel. Match exactly the same visitor on a lean-in.
+            var colony = new TrailIsland(GuideForm(Creature.Ant), population: 1);
+            var ants = new WildlifeRoutes(colony);
+            var line = new WildBatch(colony.Frame, ants);
+            var worker = ants.Ranges[0];
+            Require(worker.Observe(30, 0, out var at), "missing forager on departure");
+            line.Show(at.At, at.Y + 1.58f, 0, -1.5f, 30, 1, .56f);
+            int tiny = line.Count;
+            Require(line.Bodies == 1 && tiny > 0 && tiny <= 28, "subpixel feet displaced a distant insect");
+            line.Show(at.At, at.Y + .27f, 0, -1.5f, 30, 1, .56f);
+            Require(line.Bodies == 1 && line.Count > tiny && line.Changed && line.Detailed == 0,
+                    "missing middle-distance arthropod gait");
+
             static int Run(WildBatch b)
             {
                 int total = 0;

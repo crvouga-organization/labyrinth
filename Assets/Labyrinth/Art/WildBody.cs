@@ -26,7 +26,14 @@ namespace Labyrinth.Art
         static readonly V X = V.UnitX, Y = V.UnitY, Z = V.UnitZ;
         static readonly int[] Sides = { -1, 1 };
 
-        public WildBody(AnimalSpecies species, bool detailed)
+        public WildBody(AnimalSpecies species, bool detailed) : this(species, detailed, false) { }
+
+        // Below a few pixels a walking insect's tarsi are much narrower
+        // than one sample. Keep the thorax, head and moving abdomen.
+        internal WildBody Silhouette() => !fine && (form == Creature.Ant || form == Creature.Beetle ||
+            form == Creature.Cricket || Spider) ? new WildBody(Species, false, true) : this;
+
+        WildBody(AnimalSpecies species, bool detailed, bool outline)
         {
             if (species.Form == Creature.None || !(species.Length > 0) || !Rules.Finite(species.Length))
                 throw new ArgumentException("Animal has no adult dimensions", nameof(species));
@@ -36,7 +43,7 @@ namespace Labyrinth.Art
             mesh = new AnimalForm();
             if (Mammal) BuildMammal();
             else if (Bird) BuildBird();
-            else if (Small) BuildSmall();
+            else if (Small) BuildSmall(outline);
             else BuildRiver();
             bind = mesh.Bindings();
             Indices = mesh.Indices();
