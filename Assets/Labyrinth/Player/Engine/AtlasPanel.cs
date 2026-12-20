@@ -23,7 +23,7 @@ namespace Labyrinth.Player
         Texture2D texture;
         AtlasMap map;
         Color32[] pixels;
-        AtlasWildlife wildlife;
+        readonly AtlasWildlife wildlife;
         AtlasNote note;
         int selected = -1, zoom = 1;
         float left, top, edge;
@@ -70,10 +70,12 @@ namespace Labyrinth.Player
             return b;
         }
 
-        public AtlasPanel(VisualElement parent, Camera camera, Func<ViewFrame> current, bool hosted, Action resume)
+        public AtlasPanel(VisualElement parent, Camera camera, Func<ViewFrame> current, bool hosted,
+                          AtlasWildlife wildlife, Action resume)
         {
             this.camera = camera;
             this.current = current;
+            this.wildlife = wildlife;
             var snapshot = current().Current;
             atlas = (snapshot.Island as ILayeredIsland)?.Atlas;
             protect = hosted && !snapshot.Won;
@@ -369,7 +371,6 @@ namespace Labyrinth.Player
                 var view = frame.Current;
                 if (vertex is Vector3 v)
                 {
-                    wildlife ??= new AtlasWildlife(view.Island);
                     hit = wildlife.Resolve(hit, new System.Numerics.Vector3(v.x, v.y, v.z), frame.Clock, (float)frame.Seconds);
                 }
                 var result = AtlasInspector.Visible(view.Island, hit, protect, view.Actors);

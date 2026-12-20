@@ -521,7 +521,7 @@ namespace Labyrinth.Player
                 if (keys?.iKey.wasPressedThisFrame == true && (keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed))
                 {
                     Release();
-                    ui.Inspect(lens, () => frame, hosted);
+                    ui.Inspect(lens, () => frame, hosted, district.Inspector);
                 }
                 else if (keys?.f1Key.wasPressedThisFrame == true)
                 {

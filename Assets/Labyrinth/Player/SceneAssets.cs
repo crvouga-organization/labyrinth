@@ -17,6 +17,7 @@ namespace Labyrinth.Player
         public readonly PlayerAssets Game;
         public readonly IReadOnlyList<Chunk> Chunks;
         public readonly WildBatch Wildlife;
+        public readonly AtlasWildlife Inspector;
         public readonly GuardianActor[] Guardians;
         public readonly IReadOnlyDictionary<int, Outfit> Residents;
 
@@ -46,6 +47,9 @@ namespace Labyrinth.Player
             }
             if (chunks.Count == 0) throw new InvalidDataException("Missing island geometry.");
             routes ??= new WildlifeRoutes(Island, token);
+            // Picking must use the exact journeys already being drawn. A
+            // first click should never rebuild the island's wildlife routes.
+            Inspector = new AtlasWildlife(routes);
             if (routes.Ranges.Count != 0)
                 Wildlife = new WildBatch(Island.Frame, routes, token);
             Guardians = GuardianActor.Prepare(Island, token, chunks);

@@ -473,11 +473,11 @@ namespace Labyrinth.Player
             if (message != null) Problem(message);
         }
 
-        public void Inspect(Camera lens, Func<ViewFrame> current, bool hosted)
+        public void Inspect(Camera lens, Func<ViewFrame> current, bool hosted, AtlasWildlife wildlife)
         {
             try
             {
-                atlas = new AtlasPanel(cover.parent, lens, current, hosted, player.Resume);
+                atlas = new AtlasPanel(cover.parent, lens, current, hosted, wildlife, player.Resume);
                 Playing = AcceptsDocuments = false;
                 hud.Hide();
                 back = player.Resume;

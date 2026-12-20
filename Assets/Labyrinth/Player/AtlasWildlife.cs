@@ -14,7 +14,6 @@ namespace Labyrinth.Player
     {
         readonly WildlifeRoutes journeys;
 
-        public AtlasWildlife(IIsland island) : this(new WildlifeRoutes(island)) { }
         public AtlasWildlife(WildlifeRoutes routes) =>
             journeys = routes ?? throw new ArgumentNullException(nameof(routes));
 

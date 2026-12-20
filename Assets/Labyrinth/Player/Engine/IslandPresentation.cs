@@ -24,11 +24,13 @@ namespace Labyrinth.Player
         AcousticScene scene;
 
         public readonly IIsland Island;
+        public readonly AtlasWildlife Inspector;
         public readonly uint Run;
 
         public IslandPresentation(SceneAssets start, Camera camera, bool silent)
         {
             Island = start.Island;
+            Inspector = start.Inspector;
             Run = start.Run;
             harbor = new Harbor(Island.Port.Landing);
             try
