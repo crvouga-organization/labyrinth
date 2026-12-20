@@ -207,11 +207,16 @@ namespace Labyrinth.Checks
                     Require(store.Game.Tick == RoomLimits.SaveEveryTicks + RoomDelta.InFlight - 1 + Rules.Hz &&
                         store.Game.Accepted == replies.Length && replies.All(t => !t.IsCompleted) &&
                         room.Generation == 2 && store.Writes == 3, "blocked writer stalled physics or leaked replies");
+                    // Pace the room at 30 Hz so this wait ends
+                    // before the next periodic save, even on a slow disk.
+                    // CheckNextPeriod separately holds a write across that edge.
+                    var clock = new DedicatedClock(() => { room.AdvanceDedicated(); return true; });
                     store.Release.Set();
-                    Require(SpinWait.SpinUntil(() => { room.AdvanceDedicated(); return replies[0].IsCompleted; }, 3000),
+                    Require(SpinWait.SpinUntil(() => { clock.Pump(); return replies[0].IsCompleted; }, 3000),
                         "saved frames remained blocked");
                     var original = new Probe(RoomSave.Decode(store.ReadCheckpoint()).Payload);
-                    Require(room.Generation == 3 && original.Tick == RoomLimits.SaveEveryTicks &&
+                    Require(room.Generation == 3 && store.BackgroundWrites == 1 &&
+                        original.Tick == RoomLimits.SaveEveryTicks &&
                         original.Player(0).Ack == 1, "writer followed mutable game state");
                     for (int i = 0; i < replies.Length; ++i)
                     {
