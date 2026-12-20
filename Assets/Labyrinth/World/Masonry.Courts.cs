@@ -42,6 +42,31 @@ namespace Labyrinth.World
                 return MathF.Abs(d.Dot(e.Normal) + (load ? 5 : 0)) <= (load ? 7.5f : 3) &&
                        MathF.Abs(d.Dot(e.Normal.Right)) <= (load ? 5 : 3);
             }
+            bool Rigid(Point p) => Fixed(p, gate, true) || Fixed(p, sluice, true) ||
+                Fixed(p, entry, false) || Fixed(p, shortcut, false);
+
+            // The pan and runners take most of a bay. A transverse flight
+            // can therefore have only six metres of useful run. Cut or
+            // raise its free landing before grading any of its other links.
+            // Match the grade allowed immediately outside a rigid fitting.
+            for (int i = 0; i < Count; i++)
+            {
+                if (zone[i] == 0 || zone[i] == Cistern || Rigid(At(i))) continue;
+                for (int d = 0; d < 4; d++)
+                {
+                    if ((links[i] & (1 << d)) == 0) continue;
+                    for (int m = 1; m <= Pitch; m++)
+                    {
+                        Point p = At(i) + Axes[d] * m;
+                        if (!Rigid(p)) continue;
+                        float bearing = plan.Sample(p).Y;
+                        float lift = 0.42f * (m > 3 ? m - 1 : m);
+                        floor[i] = Rules.Clamp(floor[i], bearing - lift, bearing + lift);
+                        break;
+                    }
+                }
+            }
+
             // Each junction needs the whole turning square. A sloping
             // shoulder there can leave a step between two level ramps.
             for (int i = 0; i < Count; i++)
@@ -51,8 +76,7 @@ namespace Labyrinth.World
                 for (int z = -1; z <= 1; z++)
                 {
                     Point p = At(i) + new Point(x, z);
-                    if (Fixed(p, gate, true) || Fixed(p, sluice, true) ||
-                        Fixed(p, entry, false) || Fixed(p, shortcut, false)) continue;
+                    if (Rigid(p)) continue;
                     var soil = plan.Natural(p);
                     plan.Ground.Edit((int)p.X, (int)p.Z).Rise = Cm(MathF.Max(floor[i], soil.Water + 0.05f) - soil.Y);
                 }
@@ -70,8 +94,7 @@ namespace Labyrinth.World
                     for (int m = 1; m <= Pitch; m++)
                     {
                         Point q = line + axis * m;
-                        if (m < Pitch && !Fixed(q, gate, true) && !Fixed(q, sluice, true) &&
-                            !Fixed(q, entry, false) && !Fixed(q, shortcut, false)) continue;
+                        if (m < Pitch && !Rigid(q)) continue;
                         float end = m == Pitch ? floor[i + Step[k]] : plan.Sample(q).Y;
                         int a = previous == 0 && m > 3 ? 1 : previous;
                         int b = m == Pitch && m - a > 3 ? Pitch - 1 : m;
