@@ -178,6 +178,7 @@ namespace Labyrinth.Art
         // a water cut can split either triangle below the dressed face.
         void ConduitStone(Point center, int joint, int face, float rise)
         {
+            int first = indices.Count;
             const float half = Foundations.Cell * .5f;
             V a = OnBed(center + new Point(-half, -half), .003f);
             V b = OnBed(center + new Point(-half, half), .003f);
@@ -188,6 +189,7 @@ namespace Labyrinth.Art
                 (!grid.Bears(a + lift, b + lift, d + lift) || !grid.Bears(d + lift, b + lift, c + lift)))
             {
                 grid.CutLining(this, center, half * .93f, .003f + rise, joint, face);
+                RegisterPaving(first);
                 return;
             }
             V p = V.Lerp(a, mid, .07f) + lift, q = V.Lerp(b, mid, .07f) + lift;
@@ -198,6 +200,7 @@ namespace Labyrinth.Art
             Panel(b, c, r, q, Y, joint, Matte, face);
             Panel(c, d, s, r, Y, joint, Matte, face);
             Panel(d, a, p, s, Y, joint, Matte, face);
+            RegisterPaving(first);
         }
 
         void Flag(Point center, Point direction, float half, float side, int shadow, int top, float rise)
@@ -207,10 +210,12 @@ namespace Labyrinth.Art
             V a = OnBed(center - u - v, -.004f), b = OnBed(center + u - v, -.004f);
             V c = OnBed(center + u + v, -.004f), d = OnBed(center - u + v, -.004f);
             if (!Seated(a, b, p) || !Seated(b, c, p) || !Seated(c, d, p) || !Seated(d, a, p)) return;
+            int first = indices.Count;
             Tri(a, b, p, Y, shadow, Matte, top);
             Tri(b, c, p, Y, shadow, Matte, top);
             Tri(c, d, p, Y, shadow, Matte, top);
             Tri(d, a, p, Y, shadow, Matte, top);
+            RegisterPaving(first);
         }
 
         // Passing feet sweep a roof fall towards the two old plates. Keep

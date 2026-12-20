@@ -15,8 +15,10 @@ namespace Labyrinth.Art
             public readonly Point A, B, C;
             readonly float height;
             public readonly Point Grade;
-            public FlagTop(V first, V second, V third)
+            public readonly bool Walked;
+            public FlagTop(V first, V second, V third, bool walked)
             {
+                Walked = walked;
                 A = Horizontal(first); B = Horizontal(second); C = Horizontal(third);
                 V normal = V.Cross(second-first,third-first);
                 height = first.Y;
@@ -24,6 +26,75 @@ namespace Labyrinth.Art
             }
 
             public float Level(Point at) => height+Grade.Dot(at-A);
+
+            // Extremes of a plane over a clipped capsule are on a
+            // triangle edge or on the uphill/downhill side of an end
+            // disc. Clip the three edges to both discs and the strip
+            // joining their centres. No polygon allocation or stepping.
+            public bool Heights(Point from, Point to, float radius, Point tilt, float low, float high,
+                                out float top)
+            {
+                top = float.NegativeInfinity;
+                if (!Crosses(from,to,radius)) return false;
+                var face = this;
+                float bottom = float.PositiveInfinity, peak = top;
+                void Include(Point p)
+                {
+                    float y = face.Level(p)-tilt.Dot(p-from);
+                    bottom = Min(bottom,y);
+                    peak = Max(peak,y);
+                }
+                Point run = to-from;
+                float length = run.Length;
+                Point along = length > 0 ? run*(1/length) : default;
+                Point rise = Grade-tilt;
+                if (rise.Squared > 0) rise *= radius/rise.Length;
+                void Disc(Point centre)
+                {
+                    if (face.Crosses(centre+rise,centre+rise,0)) Include(centre+rise);
+                    if (face.Crosses(centre-rise,centre-rise,0)) Include(centre-rise);
+                }
+                static bool Clip(float offset, float step, float a, float b, ref float lo, ref float hi)
+                {
+                    if (step == 0) return offset >= a && offset <= b;
+                    float p = (a-offset)/step, q = (b-offset)/step;
+                    lo = Max(lo,Min(p,q));
+                    hi = Min(hi,Max(p,q));
+                    return lo <= hi;
+                }
+                void Edge(Point a, Point b)
+                {
+                    Point side = b-a;
+                    float squared = side.Squared;
+                    if (squared == 0) return;
+                    void Cap(Point centre)
+                    {
+                        Point d = centre-a;
+                        float cross = d.Dot(side.Right);
+                        float chord = radius*radius-cross*cross/squared;
+                        if (chord < 0) return;
+                        float mid = d.Dot(side)/squared, half = Sqrt(chord/squared);
+                        if (mid+half < 0 || mid-half > 1) return;
+                        Include(a+side*Max(0,mid-half));
+                        Include(a+side*Min(1,mid+half));
+                    }
+                    Cap(from);
+                    if (length == 0) return;
+                    Cap(to);
+                    Point rel = a-from;
+                    float l = 0, h = 1;
+                    if (!Clip(rel.Dot(along),side.Dot(along),0,length,ref l,ref h) ||
+                        !Clip(rel.Dot(along.Right),side.Dot(along.Right),-radius,radius,ref l,ref h)) return;
+                    Include(a+side*l);
+                    Include(a+side*h);
+                }
+                Disc(from);
+                if (length != 0) Disc(to);
+                Edge(A,B); Edge(B,C); Edge(C,A);
+                if (peak < low || bottom > high) return false;
+                top = peak;
+                return peak >= bottom;
+            }
 
             // Separating axes of the projected basal line and triangle.
             // All fitted top faces wind clockwise in XZ.
@@ -46,7 +117,25 @@ namespace Labyrinth.Art
         float westFlag = float.PositiveInfinity, eastFlag = float.NegativeInfinity;
         float southFlag = float.PositiveInfinity, northFlag = float.NegativeInfinity;
 
-        void RegisterFlag(V a, V b, V c)
+        // A half-metre stone may have been split along several
+        // ground triangles. Read just the faces the cutter kept. A
+        // vertical skirt has no area on the bed and cannot carry a root.
+        void RegisterPaving(int first)
+        {
+            if (stand == null) return;
+            V AtIndex(int index)
+            {
+                ref readonly var p = ref vertices[indices[index]];
+                return new V(p.X,p.Y,p.Z);
+            }
+            for (int i = first; i < indices.Count; i += 3)
+            {
+                V a = AtIndex(i), b = AtIndex(i+1), c = AtIndex(i+2);
+                if (V.Cross(b-a,c-a).Y > .00000001f) RegisterFlag(a,b,c,false);
+            }
+        }
+
+        void RegisterFlag(V a, V b, V c, bool walked = true)
         {
             if (stand == null) return;
             if (V.Cross(b-a,c-a).Y < 0) (b,c) = (c,b);
@@ -58,8 +147,38 @@ namespace Labyrinth.Art
             for (int i = Bin(west); i <= Bin(east); ++i)
             {
                 if (!flags.TryGetValue((i,j),out var list)) flags[(i,j)] = list = new List<FlagTop>();
-                list.Add(new FlagTop(a,b,c));
+                list.Add(new FlagTop(a,b,c,walked));
             }
+        }
+
+        // Signed world heights. One lookup per support, from == to
+        // for a disc. Share the resulting level across its occupants.
+        // A face qualifies if its clipped part meets [low,high].
+        bool PavingTop(Point from, Point to, float radius, float low, float high, out float top) =>
+            PavingSeat(from,to,radius,default,low,high,out top);
+
+        // For a tilted support, measure all heights relative to the
+        // plane through 'from'. Only its intercept needs to change.
+        bool PavingSeat(Point from, Point to, float radius, Point tilt, float low, float high, out float top)
+        {
+            top = float.NegativeInfinity;
+            float west = Min(from.X,to.X)-radius, east = Max(from.X,to.X)+radius;
+            float south = Min(from.Z,to.Z)-radius, north = Max(from.Z,to.Z)+radius;
+            if (west > eastFlag || east < westFlag || south > northFlag || north < southFlag) return false;
+            int x = Bin(west), z = Bin(south);
+            for (int j = z; j <= Bin(north); ++j)
+            for (int i = x; i <= Bin(east); ++i)
+            {
+                if (!flags.TryGetValue((i,j),out var list)) continue;
+                foreach (var face in list)
+                {
+                    // The first common bin owns this triangle.
+                    if (i > x && Bin(Min(face.A.X,Min(face.B.X,face.C.X))) < i ||
+                        j > z && Bin(Min(face.A.Z,Min(face.B.Z,face.C.Z))) < j) continue;
+                    if (face.Heights(from,to,radius,tilt,low,high,out float y)) top = Max(top,y);
+                }
+            }
+            return !float.IsNegativeInfinity(top);
         }
 
         bool OnStone(Point a, Point b, float pad)
@@ -89,7 +208,7 @@ namespace Labyrinth.Art
             {
                 if (!flags.TryGetValue((i,j),out var list)) continue;
                 foreach (var slab in list)
-                    if (Abs(root.Y-slab.Level(at)) < reach && slab.Crosses(at,at,pad)) return true;
+                    if (slab.Walked && Abs(root.Y-slab.Level(at)) < reach && slab.Crosses(at,at,pad)) return true;
             }
             return false;
         }
@@ -168,10 +287,15 @@ namespace Labyrinth.Art
                 Point at = a+edge*t;
                 Point outwards = at+normal*.018f;
                 float height = slab.Level(at);
-                if (height < aim.Y-.09f || SurveyGrid.Index(island.Frame.ToGeographic(at)) != plant.Sample ||
+                if (SurveyGrid.Index(island.Frame.ToGeographic(at)) != plant.Sample ||
                     OnStone(outwards,outwards,.008f) || WorkDistance(outwards) < .88f) return;
-                float d = (at-target).Squared;
-                if (d >= best || !roots.Bearing(at,out V soil,out _) || soil.Y > height-.002f) return;
+                // Require an exposed lip above its own bed. A sound
+                // edge downhill can be lower in world Y than a buried
+                // corner on the uphill side of this same cell.
+                float dh = height-aim.Y;
+                float d = (at-target).Squared+dh*dh;
+                if (d >= best || !roots.Bearing(at,out V soil,out _,out float water) ||
+                    height < soil.Y+water+.002f) return;
                 best = d;
                 // A cushion spreads over the rim. Its disk inclines
                 // with the dressed face. The bud itself sits on the lip.
@@ -214,6 +338,8 @@ namespace Labyrinth.Art
                 if (!roots.Bearing(at,out V seat,out _,out float depth) || !type.Depth.Allows(depth) ||
                     seat.Y+PlantSupport.BudClearance >= bloom.Y || !type.Depth.Allows(island.Sample(at).Depth)) return;
                 if (d > (limit-.04f)*(limit-.04f) && !FreeBed((centre+at)*.5f,Sqrt(d)*.5f+.04f)) return;
+                V knee = FlowerKnee(seat,bloom);
+                if (!ClearStalk(seat,knee) || !ClearStalk(knee,bloom)) return;
                 best = d;
                 winner = seat;
             }
@@ -343,7 +469,7 @@ namespace Labyrinth.Art
                 !ExposedRock(habitat.Land[plant.Sample])) return null;
 
             if (type.Form == GrowthForm.Lily &&
-                !OnStone(World(plant.Site.At),World(plant.Site.At),.032f)) return plant;
+                !OnTread(At(World(plant.Site.At),plant.Site.Y),.18f,.032f)) return plant;
             return type.Form is GrowthForm.Shrub or GrowthForm.Grass or GrowthForm.TallGrass or
                 GrowthForm.Moss or GrowthForm.Lily or
                 GrowthForm.Succulent or GrowthForm.Fern or GrowthForm.Reed or GrowthForm.Sedge
@@ -425,7 +551,22 @@ namespace Labyrinth.Art
                 winner = geo;
             }
             if (float.IsPositiveInfinity(best))
-                return open && grass && roof > site.Y+.06f ? plant : null;
+            {
+                if (grass && open && roof > site.Y+.06f) return plant;
+                // Shallow, still water can cover every joint in a lined
+                // pool. The rush can live in a pocket of silt there if
+                // the remaining water column still suits the species.
+                if (type.Form != GrowthForm.Reed || plant.Support is not (Rooting.Marsh or Rooting.StillWater) ||
+                    !roots.Bearing(root,out V bed,out _,out float depth) || !type.Depth.Allows(depth) ||
+                    !type.Depth.Allows(island.Sample(root).Depth) || !FreeBed(root,reach) ||
+                    OnTread(bed,depth+.09f,room) ||
+                    !PavingTop(root,root,.022f,bed.Y-.024f,bed.Y+depth,out float top)) return null;
+                site.Y = Max(bed.Y,top+.009f);
+                float wet = bed.Y+depth-site.Y;
+                if (wet < .012f || !type.Depth.Allows(wet) || !AmongRoots(root,room,site.Y+crown) ||
+                    Soffit(root,room,bed.Y-.13f) <= site.Y+crown) return null;
+                winner = site.At;
+            }
             site.At = winner;
             return new PlantObservation(site,plant.Tier,plant.Support,plant.Sample,plant.Donor,plant.Stem,
                                         plant.Cover,plant.Light,plant.Moisture);

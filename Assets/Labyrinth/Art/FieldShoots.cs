@@ -324,7 +324,9 @@ namespace Labyrinth.Art
             bool ground = plant.Support != Rooting.Tree && plant.Support != Rooting.Masonry && !HasFace(plant);
             if (plant.Support == Rooting.Masonry)
             {
-                V crown = foot+up*.016f+Y*.011f;
+                // The root ring lies flush with its host. Fronds turn
+                // upward after clearing the bevel of the stone.
+                V crown = foot+up*.024f;
                 Stalk(foot+up*.001f,crown,.009f,Tint(leaf,.77f),Leaf);
                 foot = crown;
             }
@@ -409,7 +411,13 @@ namespace Labyrinth.Art
         // is visible from the bank as well as from directly overhead.
         void WaterFlower(V foot, V bloom, V forward, float r, int colour, int leaf)
         {
-            Pedicel(foot-Y*.014f,bloom,r*.13f,leaf);
+            // Hold the water stage fixed. A flooded lining still
+            // carries fine silt. The petiole starts on that bed.
+            Point at = Horizontal(foot);
+            V petiole = foot-Y*.014f;
+            if (PavingTop(at,at,.021f,petiole.Y,bloom.Y,out float bed))
+                petiole.Y = bed+.003f;
+            Pedicel(petiole,bloom,r*.13f,leaf);
             int centre = Add(bloom+Y*(r*.53f),Y,0xffc750,Leaf);
             int petals = 10, previous = 0, first = 0;
             for (int j = 0; j < petals; ++j)
@@ -512,6 +520,18 @@ namespace Labyrinth.Art
                 V ridge = basePoint+axis*.066f+normal*.011f;
                 V tip = basePoint+axis*.124f;
                 if (Soffit(Horizontal(stem),.14f,stem.Y-.13f) <= stem.Y+.14f) continue;
+                // A fallen blade can settle on a slab. Support both
+                // folds above the highest part of the dressed stone
+                // relative to the slope of this leaf.
+                Point tilt = Horizontal(normal)*(-1/Max(.001f,normal.Y));
+                if (PavingSeat(Horizontal(basePoint),Horizontal(tip),.048f,tilt,
+                               basePoint.Y-.12f,basePoint.Y+.12f,out float bed))
+                {
+                    V lift = Y*Max(0,bed+.002f-basePoint.Y);
+                    basePoint += lift;
+                    ridge += lift;
+                    tip += lift;
+                }
                 Tri(basePoint,ridge-side*.037f,tip,normal,leaf,Leaf,Tint(leaf,1.28f));
                 Tri(basePoint,ridge+side*.037f,tip,normal,Tint(leaf,.79f),Leaf,Tint(leaf,1.19f));
             }

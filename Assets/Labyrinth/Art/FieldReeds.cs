@@ -120,11 +120,18 @@ namespace Labyrinth.Art
             {
                 radius = Min(radius,Max(.12f,Shoulder(Horizontal(foot),foot.Y-.064f,foot.Y+h+.09f)-.006f));
                 V head = foot+Y*h+(forward*(.19f+.36f*vigour)+lee*.38f)*radius;
-                ReedHead(foot-Y*.033f,head,site.Subtype,radius,leaf);
+                // Soil roots sink below the visible surface. When a
+                // flooded lining leaves only silt, the fitted collar sits
+                // above its stone. Keep the seed head at the same height.
+                Point at = Horizontal(foot);
+                bool lined = OnStone(at,at,.19f);
+                V toe = lined ? At(at,site.Y) : foot-Y*.033f;
+                ReedHead(toe,head,site.Subtype,radius,leaf);
+                V joint = lined ? V.Lerp(toe,head,.04f) : foot-Y*.01f;
                 for (int i = 0; i < 4; ++i)
                 {
                     V ray = Turn(forward,i*Divergence);
-                    LeafPair(foot-Y*.01f,ray,radius*(.39f+.18f*i),.067f*radius,
+                    LeafPair(joint,ray,radius*(.39f+.18f*i)*(lined ? .59f : 1),.067f*radius,
                              h*(.75f-.14f*i),Tint(leaf,.91f+.073f*i));
                 }
             }

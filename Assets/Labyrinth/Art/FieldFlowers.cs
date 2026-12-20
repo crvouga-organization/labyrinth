@@ -21,12 +21,26 @@ namespace Labyrinth.Art
                 if (!roots.Bearing(at,out V root,out _,out float stage) || !type.Depth.Allows(stage) ||
                     root.Y+PlantSupport.BudClearance >= bloom.Y) continue;
                 if (paved && OnStone(at,Horizontal(bloom),.017f)) continue;
+                // The measured head can be clear while the displaced
+                // foot finds a lower bank beneath the last plank. Test
+                // the whole pedicel including its buried collar.
+                if (!ClearStalk(root,bloom)) continue;
                 if (!AmongRoots(at,.027f,bloom.Y)) continue;
                 return root;
             }
             V socket = default;
             joint = paved && Joint(type,bloom,anchor,radius,out socket);
             return joint ? socket : foot;
+        }
+
+        static V FlowerKnee(V root, V bloom) => root+Y*Max(.121f,(bloom.Y-root.Y)*.61f);
+
+        bool ClearStalk(V root, V head)
+        {
+            foreach (var beam in spans)
+                if (beam.Blocks(Horizontal(root),root.Y-.033f,Horizontal(head),head.Y-.019f,.019f,.038f))
+                    return false;
+            return true;
         }
 
         // Dense heads, open rays, drooping bells and deep funnels all
@@ -49,7 +63,7 @@ namespace Labyrinth.Art
             V neck = bell ? bloom-axis*(r*.31f) : bloom;
             if (joint)
             {
-                V knee = root+Y*Max(.121f,height*.61f);
+                V knee = FlowerKnee(root,bloom);
                 Pedicel(root-Y*.014f,knee,stem,leaf);
                 Stalk(knee,neck,stem,leaf,Leaf);
             }

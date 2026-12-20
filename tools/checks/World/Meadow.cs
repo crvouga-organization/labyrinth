@@ -81,6 +81,7 @@ namespace Labyrinth.Checks
             shop.SurveyRefuges(new WildlifeRoutes(island));
             _ = shop.Landscape().ToArray();
             shop.SurveyTreeBed();
+            shop.CheckPaving();
             shop.Masonry();
             if (shop.HasMesh) shop.PlantWalls(shop.Take());
 
@@ -149,6 +150,58 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        // Fit each court in isolation. Its eroded sides and holes may
+        // differ from the nominal half-metre seats. Challenge the actual
+        // interiors, then release them before building the full district.
+        internal void CheckPaving()
+        {
+            Require(!HasMesh && flags.Count == 0,"Occupied paving control");
+            // A single sloping face at negative world Y. Test an
+            // interior disc, a rounded corner miss, the straight flank
+            // between two distant endcaps and a clear vertical passage.
+            RegisterFlag(new V(-1,-3,-1),new V(-1,-3,1),new V(1,-2,-1));
+            Point seat = new Point(-.5f,-.5f), off = new Point(1.05f,-1.05f);
+            Require(PavingTop(seat,seat,.2f,-3,-2,out float high) && Abs(high+2.65f) < .0001f &&
+                    !PavingTop(off,off,.06f,-4,0,out _) && !PavingTop(seat,seat,.2f,-2,0,out _) &&
+                    PavingTop(new Point(-2,-.5f),new Point(2,-.5f),.1f,-3,-2,out high) &&
+                    Abs(high+2.2f) < .0001f &&
+                    PavingSeat(seat,new Point(-.2f,-.5f),.1f,new Point(.5f,0),-3,-2,out high) &&
+                    Abs(high+2.75f) < .0001f,"Wrong support on a sloping flag");
+            flags.Clear();
+            westFlag = southFlag = float.PositiveInfinity;
+            eastFlag = northFlag = float.NegativeInfinity;
+            var atlas = ((ILayeredIsland)island).Atlas;
+            int checkedFaces = 0;
+            foreach (var site in atlas.Ancients.Sites)
+            {
+                if (site.Kind is not (Feature.Cistern or Feature.Canal or Feature.Terrace)) continue;
+                PavedCourt(atlas,site);
+                if (!HasMesh) continue;
+                var cut = Take();
+                V Corner(int i)
+                {
+                    var v = cut.Vertices[cut.Indices[i]];
+                    return new V(v.X,v.Y,v.Z);
+                }
+                for (int i = 0; i < cut.Indices.Length; i += 3)
+                {
+                    V a = Corner(i), b = Corner(i+1), c = Corner(i+2);
+                    if (V.Cross(b-a,c-a).Y < .00001f) continue;
+                    V centre = (a+b+c)/3;
+                    Point at = Horizontal(centre);
+                    if (!PavingTop(at,at,0,centre.Y-.003f,centre.Y+.003f,out _))
+                        Require(false,$"Open soil on {island.Seed} in {site.Kind} at {centre}");
+                    ++checkedFaces;
+                }
+                flags.Clear();
+                westFlag = southFlag = float.PositiveInfinity;
+                eastFlag = northFlag = float.NegativeInfinity;
+                Point before = Horizontal(Corner(0));
+                Require(!PavingTop(before,before,.01f,-100,500,out _),"Stale paving after release");
+            }
+            Require(checkedFaces > 0,"No surviving court");
+        }
+
         internal void CheckTillers(V start, V end)
         {
             Require(!OnStone(Horizontal(start),Horizontal(end),0),"Basal line crosses surviving paving");
@@ -257,6 +310,36 @@ namespace Labyrinth.Art
             var plant = patch.Single(p => p.Sample == cell && p.Tier == tier);
             Require(plant.Site.Cell == cell && plant.Site.Subtype == id,"Root escaped its quadrat");
             GroundPlant(plant);
+            if (FieldGuide.Plant(id).Form == GrowthForm.Reed && OnStone(World(plant.Site.At),World(plant.Site.At),.19f))
+            {
+                var rush = Take();
+                Require(rush.Indices.Length >= 26*3,"Incomplete rush on a flooded lining");
+                foreach (var v in rush.Vertices)
+                {
+                    Point at = new Point(v.X,v.Z);
+                    Require(!PavingTop(at,at,0,plant.Site.Y-.1f,plant.Site.Y+.5f,out float bed) ||
+                            v.Y > bed,"Rush emerges through stone");
+                }
+                Inspect(rush);
+                if (smallLeaves.Count+leaders.Count+fieldBlades.Count == 0) return;
+            }
+            if (FieldGuide.Plant(id).Form == GrowthForm.Lily)
+            {
+                Require(plant.Support == Rooting.StillWater && HasMesh,"Missing lily over silt");
+                var pads = Take();
+                Require(pads.Indices.Length >= 3*61,"Lost the submerged stem, pads or flower");
+                Inspect(pads);
+                return;
+            }
+            if (FieldGuide.Plant(id).Form == GrowthForm.Moss)
+            {
+                Require(plant.Support == Rooting.Masonry && HasFace(plant) && HasMesh,
+                        "Missing stone under a cushion");
+                var cushion = Take();
+                Require(cushion.Indices.Length == 24,"Incomplete cushion");
+                Inspect(cushion);
+                return;
+            }
             if (HasMesh) Inspect(Take());
             Require(smallLeaves.Count+leaders.Count+fieldBlades.Count > 0,"Lost the foliage");
             foreach (var leaf in smallLeaves) leaf.Open(this);
@@ -319,8 +402,13 @@ namespace Labyrinth.Art
                     CheckOpening(56223,42,PlantTier.Herb,visited);
                     break;
                 case 12: CheckOpening(98019,45,PlantTier.Herb,visited); break;
+                case 14: CheckOpening(51381,62,PlantTier.Herb,visited); break;
+                case 15: CheckOpening(63435,46,PlantTier.Herb,visited); break;
+                case 16: CheckOpening(56627,54,PlantTier.Herb,visited); break;
                 case 18: CheckOpening(58167,69,PlantTier.Herb,visited); break;
+                case 19: CheckOpening(56597,46,PlantTier.Herb,visited); break;
                 case 45: CheckOpening(76036,50,PlantTier.Herb,visited); break;
+                case ulong.MaxValue: CheckOpening(71779,69,PlantTier.Herb,visited); break;
             }
             int cell = island.Seed switch
             {

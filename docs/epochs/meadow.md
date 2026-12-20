@@ -100,6 +100,27 @@ lane clearances, work areas, crop footprints and guardian sweeps remain
 in force. A fern that requires bark or rock loses its support when its
 tree is gone and there is no exposed stone.
 
+Include the surviving top triangles of terraces, conduits and cistern
+linings in this same index. The court cutter can leave a gap or a strip
+of silt inside the original outline. In `Workshop`, `PavingTop` takes
+the ends of a short segment in world XZ, a radius and a signed height
+interval in metres. Equal ends describe a disc. One pass through the
+overlapping bins returns the highest point of each qualifying face,
+taking the maximum across faces. Its clipped footprint must meet the
+height interval. The returned top can exceed that interval. Share this
+level across the parts resting on one support.
+
+A fallen blade keeps its pitch. Raise it just enough to clear the
+highest point relative to its own plane. A fern starts along the face
+normal. A cushion can hold an exposed lip beside a worn tread, even
+downhill of a buried corner. Check the bed and water level at the lip.
+A lily above a submerged lining keeps its pads at the resting stage and
+grows from silt on the stone. When a pool has no open soil, a rush
+can still root over the lining if the water above the raised collar is
+deep enough for its species. Its shorter basal leaves rise more steeply.
+A low flower beside the end of a bridge
+needs clearance on both sides of the bend in its stem.
+
 For a tree, test the lower trunk and individual arms of the measured root
 fan. This keeps spaces between the arms available to smaller shoots.
 For a bridge, use the fitted timber axes and bounds, leaving room for
@@ -120,6 +141,7 @@ python3 -B tools/assemblies/check.py
 ./lab ingredients test
 ./lab check world --epochs --seed 0 --count 20 --meadow
 ./lab check world --epochs --seed 45 --count 1 --meadow
+./lab check world --epochs --seed 18446744073709551615 --count 1 --meadow
 ```
 
 The portable check changes exposure at a surviving shrub, holds the foot
