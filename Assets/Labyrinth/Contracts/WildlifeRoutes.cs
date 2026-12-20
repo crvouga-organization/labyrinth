@@ -56,7 +56,7 @@ namespace Labyrinth.Contracts
                 var beds = fit.Beds(r, result);
                 result[r.Index] = new WildRange(r.Index, r.Colony, r.Site, r.Species, r.Facing, r.Food, r.Water,
                                                beds.Length == 0 ? TrailEnd.Obstacle : r.HomeStatus,
-                                               fit.Departures, beds.Length == 0 ? null : beds, island);
+                                               fit.Departures, beds.Length == 0 ? null : beds, island, r.Bank);
             }
             fit.Departures.Settle(token);
             Ranges = Array.AsReadOnly(result);
@@ -269,6 +269,9 @@ namespace Labyrinth.Contracts
                 return y;
             }
 
+            static bool Steep(AnimalSpecies s, float run, float rise) =>
+                Abs(rise) > run * (s.Form == Creature.Goat ? 1.24f : .81f) + .03f;
+
             static TrailEnd Passage(AnimalSpecies s, float depth)
             {
                 if (s.Form == Creature.Fish) return depth < .29f * s.Length ? TrailEnd.Dry : TrailEnd.Resource;
@@ -340,14 +343,15 @@ namespace Labyrinth.Contracts
                     !Entrance(s, c.Cell, facing, room, obstruction, ref home))
                     status = TrailEnd.Obstacle;
 
+                BankContact? bank = null;
                 var food = Fit(c.Food, false);
                 var drink = Fit(c.Water, true);
                 if (status == TrailEnd.Resource && WildTrail.CanineBrush(s.Form) > 0)
                     facing = HomeFacing(s, home, facing);
                 return new WildRange(i, c, site, s, facing, food, drink, status,
-                                     c.Home == Refuge.Lair ? null : Departures);
+                                     c.Home == Refuge.Lair ? null : Departures, bank: bank);
 
-                WildTrail Fit(int cell, bool drinking, bool dry = false)
+                WildTrail Fit(int cell, bool drinking, bool dry = false, Point? lip = null)
                 {
                     steps.Clear();
                     steps.Add(home);
@@ -375,6 +379,7 @@ namespace Labyrinth.Contracts
                         }
                     }
                     if (!found) return new WildTrail(steps, TrailEnd.Missing);
+                    if (lip.HasValue) Add(lip.Value);
                     bool nectar = !drinking && s.Activity == Behaviour.Pollinate;
                     bool bloom = false;
                     float head = 0;
@@ -410,7 +415,7 @@ namespace Labyrinth.Contracts
                     // Only a failed passage needs the more expensive
                     // water tests on each candidate detour.
                     if (!dry && end == TrailEnd.Flooded && (budget < 11 || !home.At.Equals(root)))
-                        return Fit(cell, drinking, true);
+                        return Fit(cell, drinking, true, lip);
                     if (drinking && !wet && end == TrailEnd.Resource) end = TrailEnd.Dry;
                     if (nectar && !bloom && end == TrailEnd.Resource) end = TrailEnd.Missing;
                     if (end == TrailEnd.Resource && corners.Count > surveyed.Count + 1)
@@ -426,6 +431,19 @@ namespace Labyrinth.Contracts
                     if (!drinking && prey?.HomeStatus == TrailEnd.Resource &&
                         end == TrailEnd.Resource && WildRange.Walker(s))
                         Investigate(s, prey);
+                    if (drinking && end == TrailEnd.Resource && WildMuzzle.For(s.Form).High > 0)
+                    {
+                        bank = Drink(s, facing, cell);
+                        if (!bank.HasValue)
+                        {
+                            // Later earthwork can leave the surveyed edge high
+                            // and dry. Extend only its last leg to the same
+                            // water source through the ordinary trail checks.
+                            if (!lip.HasValue && NextBank(s, cell, out var edge))
+                                return Fit(cell, true, dry, edge);
+                            end = TrailEnd.Dry;
+                        }
+                    }
                     var inbound = c.Population > 1 ? Passing(s, end, throat > 0) : null;
                     return new WildTrail(steps, end, WildTrail.Immersion(s.Form) * s.Length, inbound,
                                          TurnLeft(s, inbound));
@@ -504,8 +522,7 @@ namespace Labyrinth.Contracts
                     if (!fly)
                     {
                         float dy = WildTrail.Height(a, draft) - WildTrail.Height(b, draft);
-                        if (Abs(dy) > distance * (s.Form == Creature.Goat ? 1.24f : .81f) + .03f ||
-                            Bend(s, a, b, out _, out _)) return false;
+                        if (Steep(s, distance, dy) || Bend(s, a, b, out _, out _)) return false;
                     }
                     return !Blocked(a, b, pad) && !MeetsTree(a, b, pad, out _);
                 }
@@ -744,10 +761,18 @@ namespace Labyrinth.Contracts
                             // A turn into another flooded hollow does
                             // not reach the recorded drinking bank.
                             if (drink && stop == TrailEnd.Flooded && SamePool(next.At, target))
+                            {
                                 stop = TrailEnd.Resource;
+                                // The last 60 cm step can span an entire
+                                // small mammal. Walk to the actual edge,
+                                // testing the same grade and barriers.
+                                if (WildMuzzle.For(species.Form).High > 0 &&
+                                    BankEdge(species, prev, next.At, out var edge, out float wetness))
+                                    Step(edge, wetness, out stop);
+                            }
                             return false;
                         }
-                        if (Abs(dy) > run * (species.Form == Creature.Goat ? 1.24f : .81f) + .03f)
+                        if (Steep(species, run, dy))
                         {
                             stop = TrailEnd.Grade;
                             return false;

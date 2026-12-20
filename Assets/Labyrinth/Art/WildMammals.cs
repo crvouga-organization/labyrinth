@@ -13,10 +13,11 @@ namespace Labyrinth.Art
         {
             internal readonly float High, Wide, Deep, SkullY, SkullZ, Cheek, Nose, EarHeight, Brush, Flank;
             internal readonly int Pelt, Bib, Limb;
-            internal Build(float high, float wide, float deep, float skullY, float skullZ, float cheek,
+            internal Build(WildMuzzle size, float wide, float cheek,
                            float nose, float ear, float brush, float flank, int pelt, int bib, int limb)
             {
-                High = high; Wide = wide; Deep = deep; SkullY = skullY; SkullZ = skullZ; Cheek = cheek;
+                High = size.High; Wide = wide; Deep = size.Deep; SkullY = size.SkullY;
+                SkullZ = size.SkullZ; Cheek = cheek;
                 Nose = nose; EarHeight = ear; Brush = brush; Flank = flank; Pelt = pelt; Bib = bib; Limb = limb;
             }
         }
@@ -30,31 +31,32 @@ namespace Labyrinth.Art
         void BuildMammal()
         {
             bool dormouse = (Species.Habitat & Rooting.Tree) != 0;
+            var size = WildMuzzle.For(form);
             cut = form switch
             {
-                Creature.Deer => new Build(.54f, .139f, .195f, .893f, .343f, .092f, .548f, .15f, .13f, .033f, 0xa76d41, 0xe0c099, 0x553622),
-                Creature.Goat => new Build(.48f, .163f, .204f, .726f, .333f, .105f, .545f, .123f, .135f, .043f, 0x92877b, 0xe3d6b4, 0x443731),
-                Creature.Boar => new Build(.402f, .202f, .25f, .442f, .328f, .143f, .57f, .135f, .22f, .052f, 0x635044, 0x9b7b59, 0x392921),
-                Creature.Hare => new Build(.286f, .163f, .186f, .45f, .333f, .136f, .496f, .321f, .108f, .043f, 0xa68360, 0xf4e2bf, 0x745338),
-                Creature.Rodent => new Build(.225f, .168f, .15f, .302f, .299f, .142f, .522f, .169f, .78f, .038f,
+                Creature.Deer => new Build(size, .139f, .092f, .548f, .15f, .13f, .033f, 0xa76d41, 0xe0c099, 0x553622),
+                Creature.Goat => new Build(size, .163f, .105f, .545f, .123f, .135f, .043f, 0x92877b, 0xe3d6b4, 0x443731),
+                Creature.Boar => new Build(size, .202f, .143f, .57f, .135f, .22f, .052f, 0x635044, 0x9b7b59, 0x392921),
+                Creature.Hare => new Build(size, .163f, .136f, .496f, .321f, .108f, .043f, 0xa68360, 0xf4e2bf, 0x745338),
+                Creature.Rodent => new Build(size, .168f, .142f, .522f, .169f, .78f, .038f,
                                               dormouse ? 0x9e662e : 0x856b50, 0xe1cab2, 0xab765b),
-                Creature.Fox => new Build(.417f, .128f, .165f, .555f, .327f, .105f, .528f, .163f,
+                Creature.Fox => new Build(size, .128f, .105f, .528f, .163f,
                                           WildTrail.CanineBrush(form), .033f, 0xaf582c, 0xe8d7c1, 0x37241e),
-                Creature.Cat => new Build(.389f, .132f, .171f, .556f, .36f, .132f, .507f, .115f, .759f, .039f, 0x9e7b56, 0xead1ad, 0x634e39),
-                Creature.Wolf => new Build(.477f, .164f, .202f, .647f, .294f, .137f, .55f, .142f,
+                Creature.Cat => new Build(size, .132f, .132f, .507f, .115f, .759f, .039f, 0x9e7b56, 0xead1ad, 0x634e39),
+                Creature.Wolf => new Build(size, .164f, .137f, .55f, .142f,
                                            WildTrail.CanineBrush(form), .043f, 0x81705f, 0xd6c7af, 0x534433),
-                Creature.Otter => new Build(WildTrail.Immersion(form), .133f, .142f, .303f, .377f, .118f,
+                Creature.Otter => new Build(size, .133f, .118f,
                                             .543f, .052f, .619f, .038f, 0x59402f, 0xb99972, 0x422e21),
-                _ => new Build(.179f, .102f, .112f, .265f, .38f, .094f, .521f, .052f, .452f, .032f, 0x8c512c, 0xf1d7ab, 0x603720)
+                _ => new Build(size, .102f, .094f, .521f, .052f, .452f, .032f, 0x8c512c, 0xf1d7ab, 0x603720)
             };
             float y = cut.High, w = cut.Wide, d = cut.Deep;
             bool flanks = form == Creature.Hare || form == Creature.Rodent;
             bool hump = form == Creature.Boar || form == Creature.Wolf;
             int c = cut.Pelt, warm = Tint(c, 1.12f), ridge = Tint(c, .79f), under = cut.Bib;
             int sides = fine ? Girth : 5;
-            float rear = y + (flanks ? d * .22f : .014f);
-            hip = new V(0, rear + .37f * d, -WildTrail.Hip);
-            collar = new V(0, y + .04f * d, .121f);
+            float rear = size.Back;
+            hip = new V(0, size.HipY, -WildTrail.Hip);
+            collar = new V(0, size.CollarY, WildMuzzle.CollarZ);
             jaw = new V(0, cut.SkullY, cut.SkullZ);
             float r = cut.Cheek;
             bool swine = form == Creature.Boar;

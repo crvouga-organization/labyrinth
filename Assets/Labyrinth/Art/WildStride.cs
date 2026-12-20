@@ -184,14 +184,7 @@ namespace Labyrinth.Art
         // from this particular skin, including the coarse silhouette.
         void FitMuzzle()
         {
-            muzzleTilt = form switch
-            {
-                Creature.Deer or Creature.Goat => 1.13f,
-                Creature.Boar => .5f,
-                Creature.Wolf or Creature.Fox => 1.036f,
-                Creature.Cat or Creature.Hare => .806f,
-                _ => .398f
-            };
+            muzzleTilt = WildMuzzle.For(form).Tilt;
             float c = Cos(muzzleTilt), s = Sin(muzzleTilt);
             V v = jaw - collar;
             restPitch = Atan2(v.Y, v.Z);
@@ -208,12 +201,23 @@ namespace Labyrinth.Art
             // supports a swimmer. Preserve the same waterline on either
             // side of the change from wading to floating.
             float surface = WildTrail.Immersion(form) * Min(1, 2 * pose.Buoyancy);
-            float height = V.Transform(collar, bones[Body]).Y;
+            var shoulder = V.Transform(collar, bones[Body]);
+            float height = shoulder.Y;
+            float grade = 0;
+            bool measured = !float.IsNaN(pose.Waterline);
+            if (measured)
+            {
+                surface = pose.Waterline / Species.Length;
+                if (pose.Support == WildSupport.Water) surface += cut.High;
+                grade = pose.Pitch;
+                height = shoulder.Y * Cos(grade) - shoulder.Z * Sin(grade);
+            }
             float cycle = pose.Action == WildAction.Drink ? 5.74f : 3.78f;
             float lift = Max(0, Sin(time * cycle));
-            float contact = surface + .0015f + lift * lift * .068f * cut.High;
-            float lower = restPitch + Asin(Rules.Clamp((height + muzzle - contact) / neckLength, -.998f, .998f));
-            neckPitch += (lower - bodyPitch - neckPitch) * amount;
+            float contact = measured ? surface - WildMuzzle.Dip + lift * lift * .044f * cut.High :
+                                       surface + .0015f + lift * lift * .068f * cut.High;
+            float lower = restPitch + Asin(Rules.Clamp((height + muzzle - contact) / neckLength, -WildMuzzle.Limit, WildMuzzle.Limit));
+            neckPitch += (lower - grade - bodyPitch - neckPitch) * amount;
             skullPitch += (muzzleTilt - lower - skullPitch) * amount;
         }
 
@@ -234,9 +238,9 @@ namespace Labyrinth.Art
             float sway = Sin(gait * Tau) * move;
             float pulse = (1 - Cos(gait * 2 * Tau)) * .5f * move;
             float jump = (hare || low || mouse) ? Max(0, Sin((gait - .177f) * Tau)) * move : 0;
-            float down = h * (.027f * pulse + .062f * eat - .006f * Sin(time * 2.48f) - .40f * jump);
+            float down = h * (.027f * pulse + WildMuzzle.Lower * eat - .006f * Sin(time * 2.48f) - .40f * jump);
             down += Max(0, h - cut.Deep - .039f) * rest;
-            float bodyPitch = .044f * jump + .035f * eat - rest * .036f;
+            float bodyPitch = .044f * jump + WildMuzzle.Lean * eat - rest * .036f;
             bones[Body] = Hinge(hip, bodyPitch, sway * .017f, -.031f * sway) *
                           M.CreateTranslation(.014f * sway, -down, 0);
             float pitch = .045f * pulse - .208f * pose.Buoyancy;

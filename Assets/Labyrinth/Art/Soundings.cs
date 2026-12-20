@@ -75,6 +75,7 @@ namespace Labyrinth.Art
             if (refuges == null && ((ILayeredIsland)island).Atlas.Wildlife?.Map.Sites.Count > 0)
                 SurveyRefuges(null);
             if (refuges == null) return sites;
+            var shallows = new HashSet<int>();
             foreach (var area in refuges)
             {
                 if (area == null) continue;
@@ -82,10 +83,40 @@ namespace Labyrinth.Art
                 {
                     Path(r.Food,r.Species.Length);
                     Path(r.Water,r.Species.Length);
+                    if (r.DrinkingAt is Point lip) Pool(lip,r.Colony.Water);
                     for (int j = 0; j < r.BedCount; ++j) Path(r.Bed(j),r.Species.Length);
                 }
             }
             return sites;
+
+            void Pool(Point lip, int cell)
+            {
+                // A lone wet vertex can leave a detached puddle. Continue
+                // the measured bed and sheet from the lip to its source.
+                Point pool = island.Frame.ToWorld(SurveyGrid.At(cell));
+                sites.Add(lip,pitch:BankSites.Toe);
+                sites.Link(lip,pool,pitch:BankSites.Toe,tolerance:.002f);
+                // Use the same 12 cm intervals as the trail. On the first
+                // half metre resolve the underside of small muzzles too.
+                // Only the lip needs the finer lattice. Regular stations
+                // leave more exact intervals for cutting narrow overlaps.
+                int n = (int)Ceiling(pool.Distance(lip)/.12f);
+                for (int i = 1; i < 3*n; i += i < 12 ? 1 : 3)
+                    sites.Add(lip+(pool-lip)*(i/(3f*n)),false,tolerance:.002f);
+                // A shallow pool can fit inside one terrain square. Resolve
+                // the first metre along the rotated survey axes and creases
+                // once, even if several herds use the same water.
+                if (geology[cell].Depth >= .16f || !shallows.Add(cell)) return;
+                Point north = island.Frame.North;
+                for (int j = -1; j <= 1; ++j)
+                for (int k = -1; k <= 1; ++k)
+                {
+                    if (j == 0 && k == 0) continue;
+                    Point ray = north*j+north.Right*k;
+                    sites.Link(pool,pool+ray,tolerance:.004f);
+                    sites.Add(pool+ray*.5f,false,tolerance:.004f);
+                }
+            }
 
             void Path(WildTrail path, float length)
             {

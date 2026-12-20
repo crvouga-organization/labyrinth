@@ -91,13 +91,11 @@ namespace Labyrinth.Art
             float stride = pose.Travel / size;
             float time = seconds + member * .39f;
             float rise = 0;
-            bool air = pose.Support == WildSupport.Air;
             if (Mammal) rise = Stride(pose, stride, time);
             else if (Bird) rise = Flight(pose, time);
             else if (Small) rise = Crawl(pose, stride, time);
             else rise = Swim(pose, stride, time);
-            float tilt = air ? .39f : .73f;
-            float pitch = -(1 - pose.Buoyancy) * Atan(Rules.Clamp(pose.Slope, -tilt, tilt));
+            float pitch = pose.Pitch;
             // Approach grade belongs to the flight, never the perch.
             if (Bird) pitch *= pose.Speed > 0 ? 1 - foldWeight : 0;
             float yaw = pose.Forward.Yaw + (form == Creature.Crab ? .5f * PI : 0);

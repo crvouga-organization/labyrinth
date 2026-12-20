@@ -47,12 +47,14 @@ the wall to complete the scene.
   commuting speed, the 9.4 cm meadow mouse covers 0.939 of its length
   per stride, about ten strides per second. The dormouse shares that
   proportion. Foot shape and contact duration are approximations.
-  During feeding, solve neck rotation from the fitted muzzle and
-  keep 0.0015 of an adult length between the lip and the supporting plane
-  at the bottom of a dip. The feet and the muzzle use the same local
-  trail grade. This is a tangent plane at the stop. It cannot resolve
-  individual stones or the exact water level in shallow mud. An otter
-  afloat uses the measured waterline and the route's draft.
+  During grazing, solve neck rotation from the fitted muzzle and
+  keep 0.0015 of an adult length between the lip and the local tangent
+  plane. This approximation cannot resolve individual stones. For a
+  drink, project the jaw onto the water surface in world coordinates.
+  Measure from the foreleg support using the neck length, resting
+  angle and low lip on the actual skin. Dip 0.004 adult lengths and
+  raise the head between sips. The feet follow the trail grade.
+  An otter afloat uses the waterline and the route's draft.
 - [Arthropod coordination](https://pmc.ncbi.nlm.nih.gov/articles/PMC8427173/)
   changes with travel speed. A fast [fly](https://pmc.ncbi.nlm.nih.gov/articles/PMC7932689/)
   can support the body on a front and rear leg and the opposite middle
@@ -342,6 +344,23 @@ sample step of the recorded shore and with continuous water between
 the two contacts. Probe this connection every 12 cm or less. A failed
 leg leads to a search and a return.
 
+The [drinking fit](../../Assets/Labyrinth/Contracts/WildSip.cs) shares
+mammal joint dimensions with the skin. Its reach estimate uses the
+measured detailed lip at the bottom of a dip. Breathing and head motion can
+move the actual contact slightly. At a narrow pool, test up to 0.68
+body lengths back along the same approach and turns up to 0.59 radians.
+If the old edge dried out, check the last segment towards the recorded
+source again. The ordinary grade, footing and obstruction tests apply
+to the extension. Reject depths below 2 mm to allow for the visible
+sheet and fitting tolerance. Save the low lip on the mounted range
+and fit both bed and water from there to the source. At shallower
+sources under 16 cm, fit the first metre along all eight survey
+directions to preserve the edge of a small pool. During a
+drink on the ground or afloat, the pose carries surface height in
+metres relative to its root. A bat in flight or at a perch uses that
+space for the fraction of its landing rotation. The two supports
+never blend these units. No island record or checkpoint changes.
+
 The [finite segment distance](https://www.geometrictools.com/Documentation/DistanceLine3Line3.pdf)
 test uses the closest horizontal points on the step and the root.
 Try a turn on either side first. Around a wide fan compare sixteen
@@ -388,7 +407,11 @@ ground or water contact, finite normals, valid indices, stable buffers
 and zero pose allocations. [Mammal checks](../../tools/checks/Presentation/QuadrupedChecks.cs)
 follow each foot separately on level, rising and falling ground. They
 trace both visible eyes, the span of a blink and the point of contact
-with water or the ground. A search at a blocked stop leaves the head up.
+with water or the ground. [Bank checks](../../tools/checks/Presentation/SipChecks.cs)
+raise the same drinking surface out of reach and follow a failed visit
+at the unchanged edge. In [the sounding checks](../../tools/checks/District/SoundingChecks.cs),
+compare both rendered heights at each accessible lip with the survey.
+A search at a blocked stop leaves the head up.
 [Perch checks](../../tools/checks/Presentation/PerchChecks.cs) project
 the feet onto the actual lining at four bearings. In the ingredient
 checks change one tree from a heron nest to an owl hollow. Verify the

@@ -25,7 +25,7 @@ namespace Labyrinth.Checks
             public Farm Farm => default;
             public Climate Climate => default;
             public IslandAtlas Atlas { get; }
-            readonly bool shallows, shore, inlet, sill;
+            readonly bool shallows, shore, inlet, sill, abrupt;
             readonly float crossSlope;
             readonly float? pool;
             public Surface Sample(Point p)
@@ -35,6 +35,11 @@ namespace Labyrinth.Checks
                 if (sill) bed += Max(0, .06f - .49f * Abs(p.X - 3));
                 bool hollow = inlet && p.X < -.12f && p.Z > 3f && p.Z < 5.9f;
                 float water = p.Z > 6.45f || hollow ? 3 : 0;
+                if (!abrupt && p.Z > 6.4f)
+                {
+                    bed -= Min(1, (p.Z - 6.4f) * .625f);
+                    water = Min(3, 2 + crossSlope * 6.4f);
+                }
                 if (shore)
                 {
                     bed = pool.HasValue ? Harbor.Sea - 1 : Harbor.Deck + .017f;
@@ -60,12 +65,14 @@ namespace Labyrinth.Checks
                                  bool shallows = false, Point? landing = null, float? pool = null,
                                  bool ledge = false, Point? light = null, Point? wheel = null, Point? meal = null,
                                  bool offCentre = false, bool cellAddress = false, Point? well = null,
-                                 Point? trunk = null, bool inlet = false, float crossSlope = 0, bool sill = false)
+                                 Point? trunk = null, bool inlet = false, float crossSlope = 0, bool sill = false,
+                                 bool abrupt = false)
             {
                 Frame = new Geography(new Point(offCentre ? 89 : 88, -132), new Point(1, 0));
                 this.inlet = inlet;
                 this.crossSlope = crossSlope;
                 this.sill = sill;
+                this.abrupt = abrupt;
                 this.shallows = shallows;
                 this.pool = pool;
                 shore = landing.HasValue;
@@ -347,6 +354,7 @@ namespace Labyrinth.Checks
 
         static void CheckWildRoutes()
         {
+            CheckDrinkingBank();
             CheckLanding();
             CheckMillTrail();
             CheckShallows();

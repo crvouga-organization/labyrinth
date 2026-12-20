@@ -13,7 +13,24 @@ namespace Labyrinth.Contracts
     public readonly struct WildPose
     {
         public readonly Point At, Forward;
-        public readonly float Y, Slope, Speed, Travel, Effort, Roost;
+        public readonly float Y, Slope, Speed, Travel, Effort;
+        // A bat in flight or at a perch can rotate around its toes.
+        // A mammal on its feet or afloat can drink at a measured level.
+        // No possible support needs both contacts.
+        readonly float contact;
+        bool Perching => Support == WildSupport.Air || Support == WildSupport.Perch;
+        public float Roost => Perching ? contact : 0;
+        // Signed metres relative to the root. A manually constructed
+        // pose without a measured bank retains its feeding plane.
+        public float Waterline => !Perching && Action == WildAction.Drink ? contact : float.NaN;
+
+        // Radians around the local X axis, positive nose down.
+        public float Pitch => Incline(Slope, Buoyancy, Support == WildSupport.Air);
+        internal static float Incline(float slope, float buoyancy, bool air = false)
+        {
+            float limit = air ? .39f : .73f;
+            return -(1 - buoyancy) * Atan(Rules.Clamp(slope, -limit, limit));
+        }
         public readonly WildAction Action;
         public readonly WildSupport Support;
         // Wing tuck and side slope need distinct supports. Reuse one
@@ -31,12 +48,14 @@ namespace Labyrinth.Contracts
         // Leave feathers folded while the feet are on the branch.
         public WildPose(Point at, float y, Point forward, float slope, float speed, float travel,
                         WildAction action, WildSupport support, float effort, float roost = 0, byte? buoyancy = null,
-                        byte tucked = 0, float crossSlope = 0)
+                        byte tucked = 0, float crossSlope = 0, float waterline = float.NaN)
         {
             posture = support == WildSupport.Ground ?
                 unchecked((byte)(sbyte)(127 * Rules.Clamp(crossSlope, -1, 1))) : tucked;
             At = at; Y = y; Forward = forward; Slope = slope; Speed = speed; Travel = travel;
-            Action = action; Support = support; Effort = effort; Roost = roost;
+            Action = action; Support = support; Effort = effort;
+            contact = support == WildSupport.Air || support == WildSupport.Perch ? roost :
+                      action == WildAction.Drink ? waterline : 0;
             carried = buoyancy ?? TrailPoint.Afloat(support);
         }
     }
@@ -221,15 +240,18 @@ namespace Labyrinth.Contracts
         // A burrow or den can rotate occupants through one entrance.
         // At an exposed lair each member needs a permanent exterior body.
         public readonly int Slots;
+        internal readonly BankContact? Bank;
+        public Point? DrinkingAt => Bank?.At;
         readonly float wake, span, meal, forage, drink, fromFood, fromWater, first, cycle, spacing;
         const float Day = (float)Rules.Day / Rules.Hz;
 
         internal WildRange(int index, Colony colony, SiteRecord site, AnimalSpecies species, Point facing,
                            WildTrail food, WildTrail water, TrailEnd homeStatus, Departures survey = null,
-                           WildTrail[] places = null, IIsland island = null)
+                           WildTrail[] places = null, IIsland island = null, BankContact? bank = null)
         {
             Index = index; Colony = colony; Site = site; Species = species;
             Food = food; Water = water; Facing = facing; HomeStatus = homeStatus;
+            Bank = bank;
             Flying = Flies(species.Form);
             hanging = species.Form == Creature.Bat && food[0].Support == WildSupport.Perch;
             // The swept envelope includes the whole walk, not only the
@@ -456,8 +478,12 @@ namespace Labyrinth.Contracts
                 var atHome = drinking ? WildAction.Drink : Colony.Prey > 0 ? WildAction.Search : WildAction.Feed;
                 float contact = Rules.Ease(Min(t, Min(span - local, visit - t)) / .54f);
                 Point hill = beds == null ? default : (drinking ? outBank : outFood).Last;
-                body = new WildPose(home.At, home.Y, Facing, Facing.Dot(hill), 0, 0, atHome, home.Support, contact,
-                                    hanging ? 1 : 0, home.Buoyancy, crossSlope: Facing.Right.Dot(hill));
+                var aim = Facing;
+                if (drinking && Bank.HasValue && Bank.Value.Turn != 0)
+                    aim = Point.Forward(Facing.Yaw + Bank.Value.Turn * contact);
+                body = new WildPose(home.At, home.Y, aim, aim.Dot(hill), 0, 0, atHome, home.Support, contact,
+                                    hanging ? 1 : 0, home.Buoyancy, crossSlope: aim.Right.Dot(hill),
+                                    waterline: Bank?.Level ?? float.NaN);
                 return true;
             }
             float available = span - start;
@@ -531,6 +557,8 @@ namespace Labyrinth.Contracts
                     forward = Point.Forward(Facing.Yaw + angle * settle);
                 }
             }
+            if (action == WildAction.Drink && Bank.HasValue && Bank.Value.Turn != 0)
+                forward = Point.Forward(forward.Yaw + Bank.Value.Turn * effort);
             float side = 0;
             if (beds != null && along < 3 * Species.Length)
             {
@@ -543,7 +571,7 @@ namespace Labyrinth.Contracts
                 tucked = (byte)(255 * (1 - WildTrail.WingRoom(along / Species.Length)) + .5f);
             body = new WildPose(point.At, point.Y, forward, slope, speed,
                 returning ? distance + reach - along : along, action, point.Support, effort,
-                hanging ? 1 - settle : 0, point.Buoyancy, tucked, side);
+                hanging ? 1 - settle : 0, point.Buoyancy, tucked, side, Bank?.Level ?? float.NaN);
             return true;
         }
     }

@@ -343,6 +343,40 @@ namespace Labyrinth.Checks
             Require(damp > 0 && dry > 0,"waterline omitted the dry or damp side of this shore");
         }
 
+        static void DrinkingPlaces(SurveyedIsland island, WildlifeRoutes routes, CoastProbe bed, CoastProbe stage)
+        {
+            int count = 0;
+            float largest = 0;
+            foreach (var group in routes.Ranges)
+            {
+                if (group.HomeStatus != TrailEnd.Resource || WildMuzzle.For(group.Species.Form).High <= 0) continue;
+                bool arrived = group.Water.End == TrailEnd.Resource;
+                Require(group.DrinkingAt.HasValue == arrived, "mammal water contact disagrees with its walk");
+                if (!arrived) continue;
+                Point at = group.DrinkingAt.Value;
+                var bank = island.Sample(at);
+                float ground = bed.Height(at), water = stage.Height(at);
+                float error = Max(Abs(ground-bank.Y),Abs(water-bank.Water));
+                if (!(bank.Depth > 0 && water > ground && error < .005f))
+                    throw new InvalidOperationException(
+                        $"seed {island.Seed} drink {group.Index} at {at}, depth {water-ground:F4}/{bank.Depth:F4}, bed {ground:F4}/{bank.Y:F4}, surface {water:F4}/{bank.Water:F4}");
+                largest = Max(largest,error);
+                Point pool = island.Frame.ToWorld(SurveyGrid.At(group.Colony.Water));
+                // Check between the fitter's own stations. Even a thin
+                // fan from the dry bank can separate a shallow edge.
+                float width = pool.Distance(at);
+                int countAlong = (int)Ceiling(width/(width < .5f ? .002f : .025f));
+                for (int j = 1; j <= countAlong; ++j)
+                {
+                    Point p = at+(pool-at)*(j/(float)countAlong);
+                    if (island.Sample(p).Depth <= .005f || stage.Height(p) > bed.Height(p)) continue;
+                    throw new InvalidOperationException($"seed {island.Seed} detached drink {group.Index} at {p}");
+                }
+                ++count;
+            }
+            Console.WriteLine($"Drinks {island.Seed}, {count} wet contacts within {largest*1000:F2} mm.");
+        }
+
         static void Soundings(SurveyedIsland island, WildlifeRoutes routes, Chunk ground, Chunk water)
         {
             BankPigment(island,ground);
@@ -350,6 +384,7 @@ namespace Labyrinth.Checks
             var bed = new CoastProbe(ground,middle);
             var stage = new CoastProbe(water,middle);
             var land = island.Atlas.Land;
+            DrinkingPlaces(island,routes,bed,stage);
             RockBeds(island,bed,water);
             OpenCountry(island,bed);
             int wet = 0, contacts = 0;

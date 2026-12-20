@@ -85,6 +85,7 @@ namespace Labyrinth.Checks
             CheckWildEye(body, before, -1);
             CheckWildEye(body, before, 1);
             if (near) CheckBlink(body, rest, frame);
+            CheckBankPose(body, before, frame);
             // One contact per quadrant, so a single planted leg cannot
             // hide errors in the other three or a gap below a distant hoof.
             int[] toes = { -1, -1, -1, -1 };
