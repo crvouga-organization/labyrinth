@@ -22,6 +22,7 @@ namespace Labyrinth.Player
         readonly List<(AtlasNote note, int selected)> history = new List<(AtlasNote, int)>();
         Texture2D texture;
         AtlasMap map;
+        Color32[] pixels;
         AtlasWildlife wildlife;
         AtlasNote note;
         int selected = -1, zoom = 1;
@@ -171,7 +172,7 @@ namespace Labyrinth.Player
         void Open(AtlasPage page)
         {
             if (map != null && page == map.Page) return;
-            map = new AtlasMap(atlas, page, protect);
+            map = new AtlasMap(atlas, page, protect, map?.Pixels);
             if (!texture)
             {
                 texture = new Texture2D(SurveyGrid.Side, SurveyGrid.Side, TextureFormat.RGBA32, false)
@@ -180,7 +181,7 @@ namespace Labyrinth.Player
                 };
                 mapImage.image = texture;
             }
-            var pixels = new Color32[SurveyGrid.Count];
+            pixels ??= new Color32[SurveyGrid.Count];
             // Texture row zero is south. All pointer and export addresses
             // have their origin in the opposite (north-west) corner.
             for (int i = 0; i < pixels.Length; ++i) pixels[i] = Pixel(map.Pixels[AtlasProjection.Pixel(i)]);

@@ -51,7 +51,7 @@ namespace Labyrinth.Player
         public readonly bool Regional;
         public readonly IReadOnlyList<Key> Legend;
         public readonly int[] Counts;
-        public readonly int[] Pixels = new int[SurveyGrid.Count];
+        public readonly int[] Pixels;
         public readonly string Summary;
         readonly int[] regions;
 
@@ -95,11 +95,19 @@ namespace Labyrinth.Player
         public static bool Protected(AtlasPage page) => page >= AtlasPage.Ancients;
 
         public AtlasMap(IslandAtlas atlas, AtlasPage page, bool protect = false)
+            : this(atlas, page, protect, null) { }
+
+        // An open panel owns one sheet. Its history stores notes, never
+        // rasters. Workshop callers get independent sheets by default.
+        internal AtlasMap(IslandAtlas atlas, AtlasPage page, bool protect, int[] sheet)
         {
             if (atlas == null) throw new ArgumentNullException(nameof(atlas));
+            if (sheet != null && sheet.Length != SurveyGrid.Count) throw new ArgumentException(nameof(sheet));
+            Pixels = sheet ?? new int[SurveyGrid.Count];
             Page = page;
-            Legend = Palette(page);
-            Counts = new int[Legend.Count];
+            var palette = Palette(page);
+            Legend = palette;
+            Counts = new int[palette.Length];
             Regional = protect && Protected(page);
             if (Regional) regions = new int[SurveyGrid.Chunks * SurveyGrid.Chunks * Legend.Count];
             HashSet<int> houses = null;
@@ -109,34 +117,41 @@ namespace Labyrinth.Player
                 foreach (var site in atlas.Town.Sites)
                     if (site.Kind == Feature.House) houses.Add(site.Cell);
             }
-            int wet = 0, occupied = 0, extent = 0;
+            int occupied = 0, extent = 0;
             for (int i = 0; i < SurveyGrid.Count; ++i)
             {
                 int band = Band(atlas, page, i, ref extent);
                 if (houses != null && houses.Contains(i)) band = 6;
                 Counts[band]++;
-                if (atlas.Land[i].Depth > 0) wet++;
                 if (band >= 2) occupied++;
                 if (Regional) regions[Region(i) + band]++;
-                else Pixels[AtlasProjection.Pixel(i)] = Legend[band].Rgb;
+                else Pixels[AtlasProjection.Pixel(i)] = palette[band].Rgb;
             }
             // During a hosted expedition show the dominant non-background
             // process in a whole 64 m square. Individual passages, sites and
             // changes in vegetation along their edges must stay unreadable.
             if (Regional)
             {
-                for (int i = 0; i < SurveyGrid.Count; ++i)
+                // Resolve each square once. Include the shared terminal
+                // sample in the last row and column on every page change.
+                const int step = SurveyGrid.Chunk / SurveyGrid.Step, side = SurveyGrid.Side;
+                const int n = SurveyGrid.Chunks;
+                for (int z = 0; z < n; ++z)
+                for (int x = 0; x < n; ++x)
                 {
-                    int offset = Region(i), best = -1;
-                    for (int k = 2; k < Legend.Count; ++k)
+                    int offset = (z * n + x) * palette.Length, best = -1;
+                    for (int k = 2; k < palette.Length; ++k)
                         if (regions[offset + k] > 0 && (best < 0 || regions[offset + k] > regions[offset + best])) best = k;
                     if (best < 0) best = regions[offset] > regions[offset + 1] ? 0 : 1;
-                    Pixels[AtlasProjection.Pixel(i)] = Legend[best].Rgb;
+                    int width = x == n - 1 ? step + 1 : step;
+                    int end = z == n - 1 ? side : (z + 1) * step;
+                    for (int row = z * step; row < end; ++row)
+                        Array.Fill(Pixels, palette[best].Rgb, AtlasProjection.Pixel(row * side + x * step), width);
                 }
             }
             Summary = page switch
             {
-                AtlasPage.Land => FormattableString.Invariant($"{wet:N0} wet nodes  /  peak {extent * 0.01f - Harbor.Sea:F1} m above sea"),
+                AtlasPage.Land => FormattableString.Invariant($"{Counts[0] + Counts[1] + Counts[2]:N0} wet nodes  /  peak {extent * 0.01f - Harbor.Sea:F1} m above sea"),
                 AtlasPage.Plants or AtlasPage.Regrowth =>
                     FormattableString.Invariant($"{occupied:N0} green nodes  /  tallest {extent * 0.01f:F1} m"),
                 AtlasPage.Animals or AtlasPage.Wildlife => Population(page == AtlasPage.Animals ? atlas.Animals : atlas.Wildlife),
@@ -160,7 +175,7 @@ namespace Labyrinth.Player
             const int steps = SurveyGrid.Chunk / SurveyGrid.Step;
             int x = Math.Min(SurveyGrid.Chunks - 1, cell % SurveyGrid.Side / steps);
             int z = Math.Min(SurveyGrid.Chunks - 1, cell / SurveyGrid.Side / steps);
-            return (z * SurveyGrid.Chunks + x) * Legend.Count;
+            return (z * SurveyGrid.Chunks + x) * Counts.Length;
         }
 
         public string RegionSummary(int cell)

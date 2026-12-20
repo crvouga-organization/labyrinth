@@ -439,6 +439,20 @@ namespace Labyrinth.Checks
             }
             var a = Fixture(35);
             var b = Fixture(36);
+            // Reuse a detailed sheet for concealed views and back again.
+            // Every pixel, including the far corners, must be overwritten.
+            var sheet = new int[count];
+            foreach (bool shielded in new[] { false, true, false })
+            for (AtlasPage p = AtlasPage.Land; p <= AtlasPage.Town; ++p)
+            {
+                var reference = new AtlasMap(a, p, shielded);
+                Array.Fill(sheet, -1);
+                var shown = new AtlasMap(a, p, shielded, sheet);
+                Require(ReferenceEquals(shown.Pixels, sheet) && !sheet.Contains(-1) &&
+                        sheet.SequenceEqual(reference.Pixels) && shown.Counts.SequenceEqual(reference.Counts) &&
+                        shown.Summary == reference.Summary && shown.Regional == (shielded && AtlasMap.Protected(p)),
+                        $"Stale survey surface on {p}");
+            }
             var settlement = new AtlasMap(a, AtlasPage.Town);
             Require(settlement.Counts.Skip(2).All(x => x == 1) &&
                 AtlasInspector.Read(a, new AtlasAddress(AtlasPage.Town, middle + 4, site: 1)).Links
