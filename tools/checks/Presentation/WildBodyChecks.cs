@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
@@ -93,6 +94,8 @@ namespace Labyrinth.Checks
 
         static void CheckWildBodies()
         {
+            CheckAllocationCounter();
+            var trials = new List<(WildBody model, WildPose rest, AnimalSkin.Frame[] target)>();
             int close = 0, distant = 0, triangles = 0;
             var forms = new bool[1+(int)Creature.Dragonfly];
             float low = 0, high = 0;
@@ -167,11 +170,23 @@ namespace Labyrinth.Checks
                     for (int j=1; j<=n; ++j)
                         Require(target[j].At == first[j].At && target[j].Normal == first[j].Normal,
                                 "the previous animal changed the next pose");
-                    long before = GC.GetAllocatedBytesForCurrentThread();
-                    for (int j=0; j<30; j++) model.Pose(rest,j,0,target,1);
-                    Require(GC.GetAllocatedBytesForCurrentThread()==before,"live animal posing allocated");
+                    trials.Add((model, rest, target));
                 }
             }
+
+            void PoseAll()
+            {
+                foreach (var (model, rest, target) in trials)
+                {
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    for (int j = 0; j < 30; ++j) model.Pose(rest, j, 0, target, 1);
+                    long delta = GC.GetAllocatedBytesForCurrentThread() - before;
+                    if (delta != 0)
+                        Require(false, $"live pose of {model.Species.Name} ({model.Coat.Length} vertices) allocated {delta} bytes");
+                }
+            }
+            long bytes = MeasuredBytes(PoseAll);
+            Require(bytes == 0, $"live animal posing allocated {bytes} bytes");
             Require(close <= 1800 && distant <= 300 && triangles <= 3300, "wildlife tessellation budget");
             for (int i=1; i<forms.Length; ++i) Require(forms[i],"missing an animal form");
             Console.WriteLine($"{FieldGuide.AnimalCount} wildlife species, {forms.Length-1} body plans, " +
