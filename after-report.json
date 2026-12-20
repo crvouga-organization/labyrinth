@@ -1,0 +1,63 @@
+{
+  "seed": "7",
+  "scenario": "crossing",
+  "revision": "766b8af74b529f70f4ffcbb171bc3020c6d38266",
+  "content": "51cb1d034220066360ee94b8026d1d9a4b569bbd260e75762363fc4b3dd43142",
+  "generator": 2,
+  "protocol": 14,
+  "schema": 1,
+  "chart": "6af6b3023f0e6d38730eaacdce899ca9f9e29c8f46cb8ccbebe6a0be0abe5ac3",
+  "viewport": {
+    "width": 800,
+    "height": 500
+  },
+  "browser": "160.0.8195.19",
+  "cpu": "AMD Ryzen 9 9955HX 16-Core Processor",
+  "os": "7.0.0-48-generic",
+  "renderer": "SwiftShader",
+  "seats": 1,
+  "warmupMs": 7062.704999998212,
+  "menuMs": 2930.1150000095367,
+  "creationToSeatMs": 26307.045000001788,
+  "loadMs": 29237.160000011325,
+  "startupMemory": {
+    "jsHeapBytes": 10266308,
+    "backingStorageBytes": 12592262
+  },
+  "endMemory": {
+    "jsHeapBytes": 10170032,
+    "backingStorageBytes": 20823716
+  },
+  "startMs": 38883.215000003576,
+  "endMs": 82387.19500000775,
+  "shots": {
+    "deck": {
+      "ms": 40110.65500000119,
+      "tick": 483
+    },
+    "launch": {
+      "ms": 53729.01999999583,
+      "tick": 903
+    },
+    "pier": {
+      "ms": 72112.13500000536,
+      "tick": 1453
+    }
+  },
+  "frames": 92,
+  "durationMs": 42824.94000001252,
+  "fps": 2.14828088492297,
+  "meanMs": 465.48847826100564,
+  "p50Ms": 474.8550000041723,
+  "p95Ms": 888.0199999958277,
+  "p99Ms": 1026.969999998808,
+  "maxMs": 1026.969999998808,
+  "overBudget": 85,
+  "stalls": 85,
+  "slowestFiveSeconds": {
+    "startMs": 40524.335000008345,
+    "frames": 7
+  },
+  "drawCallsP50": 133,
+  "drawCallsP95": 173
+}
