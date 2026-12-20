@@ -448,6 +448,10 @@ namespace Labyrinth.Checks
                 var reference = new AtlasMap(a, p, shielded);
                 Array.Fill(sheet, -1);
                 var shown = new AtlasMap(a, p, shielded, sheet);
+                // The Web player lost inequality signs and range separators on
+                // the M5. A missing glyph can reverse a land or depth reading.
+                foreach (var key in shown.Legend)
+                    Require(key.Label.All(c => c >= ' ' && c <= '~'), $"Unsupported map key {key.Label}");
                 Require(ReferenceEquals(shown.Pixels, sheet) && !sheet.Contains(-1) &&
                         sheet.SequenceEqual(reference.Pixels) && shown.Counts.SequenceEqual(reference.Counts) &&
                         shown.Summary == reference.Summary && shown.Regional == (shielded && AtlasMap.Protected(p)),

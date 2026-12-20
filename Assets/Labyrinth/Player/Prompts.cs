@@ -114,7 +114,7 @@ namespace Labyrinth.Player
         internal static string Key(int slot, Sailor sailor, bool choices)
         {
             bool apple = (sailor.Items & (1 << slot)) != 0;
-            if (!choices) return (slot + 1) + (apple ? "  Apple" : "  –");
+            if (!choices) return (slot + 1) + (apple ? "  Apple" : "  -");
             string name = slot switch
             {
                 Outfitter.FoodSlot => "1  Food",

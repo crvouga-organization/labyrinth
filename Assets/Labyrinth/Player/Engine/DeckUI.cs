@@ -536,7 +536,7 @@ namespace Labyrinth.Player
             Binding("Shift", "Run");
             Binding("E", "Use, trade, strike, pass, help or secure");
             Binding("Q", "Set down or cancel a reach");
-            Binding("1 – 3", "Food   /   Spear   /   Foot wraps");
+            Binding("1 to 3", "Food   /   Spear   /   Foot wraps");
             Binding("4", "Talk to a resident or use the job box");
             Binding("F", "Call out");
             Binding("R", "Recover the weight");

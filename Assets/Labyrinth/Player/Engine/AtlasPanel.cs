@@ -114,7 +114,7 @@ namespace Labyrinth.Player
                 var caption = Box(centre, row: true);
                 sheetTitle = Copy(caption, "", 20, 0xffe3a2);
                 Fill(sheetTitle);
-                Copy(caption, "N ↑    E →", 17, 0xffe3a2);
+                Copy(caption, "North up", 17, 0xffe3a2);
                 var field = Box(centre);
                 Fill(field);
                 field.style.justifyContent = Justify.Center;
@@ -142,7 +142,7 @@ namespace Labyrinth.Player
                 var bar = Box(centre, row: true);
                 scale = Copy(bar, "");
                 Fill(scale);
-                farther = Press(bar, "−", () => Zoom(zoom / 2));
+                farther = Press(bar, "-", () => Zoom(zoom / 2));
                 closer = Press(bar, "+", () => Zoom(zoom * 2));
                 Press(bar, "Fit", () => Zoom(1));
                 var record = Box(body, 0x123543, 12);
@@ -323,7 +323,7 @@ namespace Labyrinth.Player
             {
                 Copy(details, "Read the island", 25, 0xffe3a2);
                 Copy(details, "Click a map point to read its measurements. Change chapters to compare the same spot. Zoom in around your selection for a closer look.");
-                Copy(details, "Use ← or → to step through time. Keys 1–8 select a pass directly.");
+                Copy(details, "Use the left and right arrow keys to step through time. Press 1 to 8 to jump to a page.");
                 Copy(details, "Inspect scene returns to your view. Click a surface to trace the object you can see.");
                 Copy(details, "Gold links follow recorded causes. Blue links compare nearby or earlier records.", 16, 0xffe3a2);
                 return;

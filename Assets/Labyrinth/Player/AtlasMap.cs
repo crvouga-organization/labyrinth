@@ -196,13 +196,13 @@ namespace Labyrinth.Player
             return page switch
             {
                 AtlasPage.Land => new[] {
-                    new Key(0x103143, "Depth > 8 m"), new Key(0x235c71, "Depth 2–8 m"),
-                    new Key(0x409398, "Depth ≤ 2 m"), new Key(0xb5ba7c, "Land < 4 m"),
-                    new Key(0x648f72, "4–12 m"), new Key(0x91ab7d, "12–24 m"),
-                    new Key(0xd2ba8d, "24–48 m"), new Key(0xffe3a2, "Land ≥ 48 m") },
+                    new Key(0x103143, "Depth > 8 m"), new Key(0x235c71, "Depth 2 to 8 m"),
+                    new Key(0x409398, "Up to 2 m deep"), new Key(0xb5ba7c, "Land < 4 m"),
+                    new Key(0x648f72, "4 to 12 m"), new Key(0x91ab7d, "12 to 24 m"),
+                    new Key(0xd2ba8d, "24 to 48 m"), new Key(0xffe3a2, "Land 48 m+") },
                 AtlasPage.Plants or AtlasPage.Regrowth => new[] { water, open,
-                    new Key(0xc3b579, "Low cover"), new Key(0x99c47d, "Cover ≥ 33%"),
-                    new Key(0x459c78, "Open canopy"), new Key(0x146554, "Canopy ≥ 50%") },
+                    new Key(0xc3b579, "Low cover"), new Key(0x99c47d, "Cover 33%+"),
+                    new Key(0x459c78, "Open canopy"), new Key(0x146554, "Canopy 50%+") },
                 AtlasPage.Animals or AtlasPage.Wildlife => new[] { water, open,
                     new Key(0x77bdaf, "Insects lead"), new Key(0xb5cd79, "Grazers lead"),
                     new Key(0xe67c5a, "Predators lead"), new Key(0xffd891, "Worn trail") },
@@ -213,7 +213,7 @@ namespace Labyrinth.Player
                     new Key(0xd3ac78, "Old road"), new Key(0xd67757, "Debris"),
                     new Key(0x54b2c5, "Flooding"), new Key(0xffe3a2, "Wall remains") },
                 AtlasPage.Town => new[] { water, open, new Key(0x73a994, "Clearing"),
-                    new Key(0xc88b64, "Traffic < 50%"), new Key(0xf4ac50, "Traffic ≥ 50%"),
+                    new Key(0xc88b64, "Traffic < 50%"), new Key(0xf4ac50, "Traffic 50%+"),
                     new Key(0xb5ce79, "Cultivated"), new Key(0xffe3a2, "House root") },
                 _ => throw new ArgumentOutOfRangeException(nameof(page))
             };

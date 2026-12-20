@@ -51,7 +51,7 @@ namespace Labyrinth.Player
     {
         public const string Legacy = "This chart predates the survey atlas. Its original island is unchanged.";
         static string Percent(byte x) => (100f * x / 255).ToString("0.#", CultureInfo.InvariantCulture) + "%";
-        static string Range(Tolerance t) => Invariant($"{t.Min:0.##}–{t.Max:0.##}");
+        static string Range(Tolerance t) => Invariant($"{t.Min:0.##} to {t.Max:0.##}");
 
         public static string Plant(int id) => id == 0 ? "none" :
             id > 0 && id <= FieldGuide.PlantCount ? FieldGuide.Plant(id).Name : $"plant #{id} (unlisted)";
@@ -283,7 +283,7 @@ namespace Labyrinth.Player
                         {
                             var f = FieldGuide.Animal(h.Species);
                             Line($"{f.Form}  ·  {f.Activity}  ·  {f.Habitat}  ·  {f.Eats}");
-                            Line(Invariant($"Active {f.Awake:00}–{f.Sleep:00} h  ·  body {f.Length:0.##} m  ·  demand {f.Demand:0.##} units/animal"));
+                            Line(Invariant($"Active {f.Awake:00} to {f.Sleep:00} h  ·  body {f.Length:0.##} m  ·  demand {f.Demand:0.##} units/animal"));
                             Line(Invariant($"Forage {f.Radius:0.##} m  ·  water {f.WaterRange:0.##} m  ·  heat {Range(f.Temperature)} °C"));
                             Line($"Fractions  ·  moisture {Range(f.Moisture)}  ·  canopy {Range(f.Canopy)}");
                         }
