@@ -99,6 +99,9 @@ namespace Labyrinth.Contracts
             sealed class Track
             {
                 public readonly Span[] Footprint;
+                public readonly Span[][] Approaches;
+                readonly List<Track> nearby = new List<Track>();
+                readonly List<int> visitors = new List<int>();
                 public readonly float Duration;
                 public readonly List<Conflict> Avoid = new List<Conflict>();
                 public readonly WildRange Range;
@@ -114,17 +117,33 @@ namespace Labyrinth.Contracts
                     float outTime = drinking ? r.drink : r.forage;
                     float visit = drinking ? Sip : r.meal;
                     float inTime = drinking ? r.fromWater : r.fromFood;
-                    Duration = outTime + visit + inTime;
+                    Duration = r.lead * 2 + outTime + visit + inTime;
                     float length = r.Species.Length;
                     Point pad = new Point(length, length);
                     Low = r.Minimum - pad;
                     High = r.Maximum + pad;
                     Footprint = new Span[leg.Count + leg.Inbound.Count - 1];
                     int used = 0;
-                    Path(leg, 0, outTime, false);
+                    var output = Footprint;
+                    Path(leg, r.lead, outTime, false);
                     var stop = leg[leg.Count - 1];
-                    Footprint[used++] = new Span(stop, stop, length, outTime, outTime + visit);
-                    Path(leg.Inbound, outTime + visit, inTime, true);
+                    float arrival = r.lead + outTime;
+                    Footprint[used++] = new Span(stop, stop, length, arrival, arrival + visit);
+                    Path(leg.Inbound, arrival + visit, inTime, true);
+                    if (r.beds != null)
+                    {
+                        Approaches = new Span[r.beds.Length][];
+                        for (int i = 0; i < r.beds.Length; ++i)
+                        {
+                            var bed = r.beds[i];
+                            float duration = r.Duration(bed);
+                            output = new Span[2 * (bed.Count - 1)];
+                            used = 0;
+                            Path(bed, r.lead - duration, duration, true);
+                            Path(bed, Duration - r.lead, duration, false);
+                            Approaches[i] = output;
+                        }
+                    }
 
                     void Path(WildTrail line, float offset, float duration, bool back)
                     {
@@ -142,8 +161,69 @@ namespace Labyrinth.Contracts
                             float d = Min(p.Along, line.Length - p.Along);
                             float t = d < .5f * ramp * pace ? Sqrt(2 * ramp * d / pace) : d / pace + .5f * ramp;
                             if (back == (p.Along <= line.Length * .5f)) t = duration - t;
-                            Footprint[used++] = new Span(line[i - step], p, length, offset + previous, offset + t);
+                            output[used++] = new Span(line[i - step], p, length, offset + previous, offset + t);
                             previous = t;
+                        }
+                    }
+                }
+
+                public void Watch(Track other)
+                {
+                    if (Approaches != null || other.Approaches != null) nearby.Add(other);
+                }
+
+                public void Record(float t, int member)
+                {
+                    Traffic.Add(t);
+                    if (Approaches != null) visitors.Add(member);
+                }
+
+                // Only the moving member occupies the path between its bed
+                // and the common trail. A vacant path cannot delay the herd.
+                public float Wait(float start, int member)
+                {
+                    foreach (var other in nearby)
+                    {
+                        int n = other.Traffic.Count;
+                        if (n == 0) continue;
+                        Check(other, start, 0);
+                        if (other.Range == Range) continue;
+                        Check(other, start, Day);
+                        Check(other, start, -Day);
+                    }
+                    return start;
+                    void Check(Track other, float at, float day)
+                    {
+                        var times = other.Traffic;
+                        int n = times.Count;
+                        float lower = at - day - other.Duration - .04f;
+                        float upper = at - day + Duration + .04f;
+                        if (times[0] > upper || times[n - 1] < lower) return;
+                        for (int j = n - 1; j >= 0 && times[j] > lower; --j)
+                        {
+                            if (times[j] > upper) continue;
+                            float when = times[j] + day;
+                            if (Approaches != null) Delay(Approaches[member], other.Footprint, when);
+                            if (other.Approaches == null) continue;
+                            var path = other.Approaches[other.visitors[j]];
+                            Delay(Footprint, path, when);
+                            if (Approaches != null) Delay(Approaches[member], path, when);
+                        }
+                    }
+
+                    void Delay(Span[] a, Span[] b, float when)
+                    {
+                        foreach (ref readonly var x in a.AsSpan())
+                        {
+                            float offset = start - when;
+                            if (x.To + offset < b[0].From - .04f || x.From + offset > b[b.Length - 1].To + .04f) continue;
+                            foreach (ref readonly var y in b.AsSpan())
+                            {
+                                if (x.To + offset < y.From - .04f) break;
+                                if (x.From + offset > y.To + .04f) continue;
+                                if (x.Meets(y, out float low, out float high) && start >= when + low)
+                                    start = Max(start, when + high);
+                            }
                         }
                     }
                 }
@@ -181,7 +261,7 @@ namespace Labyrinth.Contracts
             {
                 if (r.first > 0) occupied.Add(new Track(r, false));
                 if (r.cycle > r.first) occupied.Add(new Track(r, true));
-                return new float[2 * (int)Ceiling(r.span / r.cycle) * r.Slots];
+                return new float[2 * (int)Ceiling(r.span / r.cycle) * r.streams];
             }
 
             // Serve visitors in local waking order. An earlier claim
@@ -197,7 +277,7 @@ namespace Labyrinth.Contracts
                 {
                     Line = line; Number = n;
                     var r = line.Range;
-                    Due = n % r.Slots * r.spacing + n / r.Slots * r.cycle + (line.Drinking ? r.first : 0);
+                    Due = n % r.streams * r.spacing + n / r.streams * r.cycle + (line.Drinking ? r.first : 0);
                 }
 
                 public int CompareTo(Call other)
@@ -217,24 +297,27 @@ namespace Labyrinth.Contracts
                     int idx = n * 2 + (drink ? 1 : 0);
                     float t = Due;
                     if (drink && r.first > 0) t = Max(t, times[idx - 1] + r.first);
-                    else if (n >= r.Slots)
+                    else if (n >= r.streams)
                     {
-                        int k = (n - r.Slots) * 2;
+                        int k = (n - r.streams) * 2;
                         t = Max(t, r.cycle == r.first ? times[k] + r.first : times[k + 1] + r.cycle - r.first);
                     }
-                    if (n % r.Slots == 0 || (drink ? r.drink : r.forage) > 0)
+                    if (r.beds != null || n % r.streams == 0 || (drink ? r.drink : r.forage) > 0)
                     {
                         t += r.wake;
                         var prior = Line.Traffic;
                         if (prior.Count > 0) t = Max(t, prior[prior.Count - 1]);
+                        int slot = n % r.streams;
+                        int member = r.Visitor(slot, n / r.streams);
                         float previous;
                         do
                         {
                             previous = t;
                             foreach (var c in Line.Avoid) t = c.Wait(t);
+                            if (t == previous) t = Line.Wait(t, member);
                         }
                         while (t > previous && t + Line.Duration <= r.wake + r.span);
-                        if (t + Line.Duration <= r.wake + r.span) prior.Add(t);
+                        if (t + Line.Duration <= r.wake + r.span) Line.Record(t, member);
                         else t = r.wake + r.span;
                         t -= r.wake;
                     }
@@ -266,6 +349,7 @@ namespace Labyrinth.Contracts
                     var other = occupied[n];
                     if (other.Low.X > track.High.X || other.Low.Z > track.High.Z ||
                         track.Low.X > other.High.X || track.Low.Z > other.High.Z) continue;
+                    track.Watch(other);
                     int begin = result.Count;
                     foreach (ref readonly var a in track.Footprint.AsSpan())
                     foreach (ref readonly var b in other.Footprint.AsSpan())

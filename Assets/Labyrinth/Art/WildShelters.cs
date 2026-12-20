@@ -179,10 +179,50 @@ namespace Labyrinth.Art
             return true;
         }
 
-        void Bedding(V p, V up, V front, V right, float span, float phase, bool pool, bool reeds)
+        // Bent stems and blades of litter mark the lines of travel at
+        // an open lair. Keep the actual soil exposed between the groups.
+        void PressedGrass(WildRange r, V p, V up, int loam)
+        {
+            var atlas = ((ILayeredIsland)island).Atlas;
+            int cell = r.Colony.Cell;
+            var growth = atlas.Regrowth[cell];
+            var soil = atlas.Land[cell];
+            float use = Min(1, (r.BedCount + atlas.Wildlife.Map[cell].Trail) / 24f);
+            float cover = (growth.Litter + growth.Cover) / 510f;
+            int stem = Mix(loam, 0x78633b, .53f - .19f * use);
+            int blade = Mix(0x987846, 0x555738, soil.Moisture / 255f);
+            int fibres = 3 + (int)(4 * cover);
+            // A surveyed refuge without fitted occupants still has
+            // the two recorded approaches to its food and water.
+            int n = r.BedCount == 0 ? 2 : System.Math.Min(6, r.BedCount);
+            for (int i = 0; i < n; ++i)
+            {
+                var path = r.BedCount == 0 ? (i == 0 ? r.Food : r.Water) : r.Bed(i * r.BedCount / n);
+                var head = path.Count > 1 ? path[1].At - path[0].At : r.Facing;
+                V across = ForwardOn(head.Unit, up);
+                V left = V.Cross(up, across);
+                float radius = r.Site.Radius * (.71f + .23f * use);
+                V side = left * (radius * (.11f + .09f * use));
+                V inner = p + up * .006f;
+                V outer = p + across * radius - up * .002f;
+                for (int k = 0; k < fibres; ++k)
+                {
+                    float twist = Sin(3 * k + i * 1.72f + r.Facing.Yaw);
+                    float run = .51f + .32f * Cos(5 * i + k);
+                    V root = V.Lerp(inner, outer, run) + side * (1 + .96f * twist) - up * .005f;
+                    V tip = root + across * (.24f * radius) + side * (.68f * twist) +
+                            up * (.016f + .026f * (1 - use));
+                    V edge = left * (.006f + .004f * twist);
+                    int dye = Tint((k & 1) == 0 ? blade : stem, .88f + .16f * twist);
+                    Tri(root - edge, root + edge, tip, up, dye, Matte);
+                }
+            }
+        }
+
+        void Bedding(V p, V up, V front, V right, float span, float phase, bool pool)
         {
             int n = pool ? 7 : 12;
-            var slabs = reeds ? IslandRelief.For(island).Masonry : null;
+            var slabs = pool ? null : IslandRelief.For(island).Masonry;
             V previous = p + front * (span * (.92f + .16f * Sin(phase)));
             for (int i = 1; i <= n; i++)
             {
@@ -203,7 +243,7 @@ namespace Labyrinth.Art
                     Tri(at - radial * (.21f * span), at + tangent * (.19f * span), top, up + radial, 0x625943, Earth);
                     Tri(at - radial * (.21f * span), at - tangent * (.18f * span), top, up - radial, 0x85775a, Earth);
                 }
-                else if (reeds)
+                else
                 {
                     float rise = .24f + .165f * Cos(phase + 7 * a);
                     V tip = at + up * rise + radial * (.27f * rise);
@@ -213,12 +253,6 @@ namespace Labyrinth.Art
                     V edge = tangent * ReedHalf;
                     Tri(at - edge, at + edge, tip, radial, 0x505e2c, Matte, straw);
                     Tri(at - edge, at + edge, tip, -radial, 0x6b732c, Matte, straw);
-                }
-                else
-                {
-                    V tip = next + tangent * (.61f * span) + up * (.075f * span);
-                    V end = next - tangent * (.5f * span) - up * (.028f * span);
-                    Tri(end, end + radial * (.11f * span), tip, up, straw, Matte);
                 }
             }
         }

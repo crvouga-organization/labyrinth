@@ -261,12 +261,13 @@ namespace Labyrinth.Art
                     return;
                 case Refuge.Pool:
                     if (water > 1.8f) return;
-                    Bedding(at, up, facing, right, span, turn, true, false);
+                    Bedding(at, up, facing, right, span, turn, true);
                     return;
                 case Refuge.Lair:
+                    PressedGrass(r, at, up, loam);
+                    return;
                 case Refuge.ReedBed:
-                    bool reeds = r.Colony.Home == Refuge.ReedBed;
-                    Bedding(at, up, facing, right, span, turn, false, reeds);
+                    Bedding(at, up, facing, right, span, turn, false);
                     return;
                 case Refuge.Burrow:
                 case Refuge.Den:

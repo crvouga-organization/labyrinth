@@ -46,6 +46,18 @@ namespace Labyrinth.Contracts
                 var prey = c.Prey > 0 && c.Prey <= i ? result[c.Prey - 1] : null;
                 result[i] = fit.Range(i, c, FieldGuide.Animal(c.Species), sites[id - 1], records, prey);
             }
+
+            // Reserve the actual journeys before fitting resting room
+            // beside them, including paths from neighbouring colonies.
+            foreach (var r in result)
+            {
+                token.ThrowIfCancellationRequested();
+                if (r.HomeStatus != TrailEnd.Resource || r.Colony.Home != Refuge.Lair) continue;
+                var beds = fit.Beds(r, result);
+                result[r.Index] = new WildRange(r.Index, r.Colony, r.Site, r.Species, r.Facing, r.Food, r.Water,
+                                               beds.Length == 0 ? TrailEnd.Obstacle : r.HomeStatus,
+                                               fit.Departures, beds.Length == 0 ? null : beds, island);
+            }
             fit.Departures.Settle(token);
             Ranges = Array.AsReadOnly(result);
         }
@@ -160,6 +172,24 @@ namespace Labyrinth.Contracts
                     if (!blocks.TryGetValue((x, z), out var list)) blocks.Add((x, z), list = new List<Barrier>());
                     list.Add(new Barrier(block, slab, rock, underside));
                 }
+            }
+
+            // Later works can occupy only part of a colony's old cell.
+            // Allow a dry entrance round the outside of the structure,
+            // never through the remains or across a fenced field.
+            bool Occupied(TrailPoint p, float room)
+            {
+                if (fold.UnderCover(p.At, p.At, p.Y, room)) return true;
+                foreach (var slab in relief.Masonry)
+                    if (slab.Blocks(p.At, p.Y - room, p.At, p.Y - room, room, room * 2)) return true;
+                return false;
+            }
+
+            bool BuiltOver(Point p, float room)
+            {
+                foreach (var plot in island.Plots)
+                    if (plot.Walls.Contains(p, room)) return true;
+                return false;
             }
 
             // Continuous swept test, including a thin corner between two
@@ -294,9 +324,17 @@ namespace Labyrinth.Contracts
                 else if (s.Form == Creature.Fish && water - bed < .29f * s.Length) status = TrailEnd.Dry;
                 else if (home.Support == WildSupport.Ground && water - bed > Max(.07f, .26f * s.Length) &&
                          s.Form != Creature.Crab) status = TrailEnd.Flooded;
-                if (Blocked(home, home, .52f * s.Length)) status = TrailEnd.Obstacle;
                 bearing = home.Support == WildSupport.Perch ? c.Cell : -1;
                 float room = Max(site.Radius, (WildRange.Flies(s.Form) ? WildTrail.FlightRadius(s) : .52f) * s.Length);
+                bool displaced = Blocked(home, home, .52f * s.Length);
+                if (displaced)
+                {
+                    if (status != TrailEnd.Resource || home.Support != WildSupport.Ground ||
+                        !WildRange.Walker(s) ||
+                        !(BuiltOver(home.At, room) || c.Home == Refuge.Lair && Occupied(home, room)) ||
+                        !Entrance(s, c.Cell, facing, room, default, ref home))
+                        status = TrailEnd.Obstacle;
+                }
                 if (status == TrailEnd.Resource && bearing < 0 &&
                     MeetsTree(home, home, room, out var obstruction) &&
                     !Entrance(s, c.Cell, facing, room, obstruction, ref home))
@@ -306,7 +344,8 @@ namespace Labyrinth.Contracts
                 var drink = Fit(c.Water, true);
                 if (status == TrailEnd.Resource && WildTrail.CanineBrush(s.Form) > 0)
                     facing = HomeFacing(s, home, facing);
-                return new WildRange(i, c, site, s, facing, food, drink, status, Departures);
+                return new WildRange(i, c, site, s, facing, food, drink, status,
+                                     c.Home == Refuge.Lair ? null : Departures);
 
                 WildTrail Fit(int cell, bool drinking, bool dry = false)
                 {
@@ -382,6 +421,8 @@ namespace Labyrinth.Contracts
                         if (steps[steps.Count - 1].Along > direct + 1.8f)
                             Shorten(s, drinking, bloom, head, outward, throat, root, cell);
                     }
+                    if (displaced && (!drinking || wet) && end == TrailEnd.Obstacle &&
+                        ByHouse(s, cell, home, drinking)) end = TrailEnd.Resource;
                     if (!drinking && prey?.HomeStatus == TrailEnd.Resource &&
                         end == TrailEnd.Resource && WildRange.Walker(s))
                         Investigate(s, prey);

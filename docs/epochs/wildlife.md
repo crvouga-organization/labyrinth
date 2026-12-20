@@ -161,7 +161,7 @@ one partial search. Slots represent visitors outside the shelter. Hidden
 occupants take later turns.
 
 [Departures](../../Assets/Labyrinth/Contracts/WildDeparture.cs) fits the
-daily visits of land animals at least 13 cm long with a sheltered home
+daily visits of land animals at least 13 cm long with a fitted home
 and enough time for a full round. The two approaches diverge where grade,
 water and solid bodies leave shoulder room. At a turn the centre stays
 on the surveyed path while the body anticipates the next heading. A
@@ -180,8 +180,8 @@ other. A delayed visitor waits back at the refuge. The next departure
 uses the earliest clear opening, borrowing the waiting principle from
 [Phillips and Likhachev](https://publications.ri.cmu.edu/sipp-safe-interval-path-planning-for-dynamic-environments).
 The paths are fixed. Requests keep their wake order and a late visitor
-can miss the trip. Retain only departure seconds in memory. The same
-chart and room time recover the observation after reload.
+can miss the trip. Keep the fitted paths and departure times.
+The same chart and room time recover the observation after reload.
 
 These horizontal bounds approximate moving shoulders, with average
 speed between stations and 40 ms of extra space at either end of the
@@ -189,6 +189,38 @@ interval. They cannot guarantee separation of every tail, leg or pair
 of wings. Open roosts, tiny ground animals and flights use their own
 entrance spacing. Check the shared and independent banks, prey, full
 day and replay in [DepartureChecks](../../tools/checks/Presentation/DepartureChecks.cs).
+
+An [open lair](../../Assets/Labyrinth/Contracts/WildRest.cs) has no
+cover to conceal a resting herd. Reserve every measured walk first.
+Look for dry, lightly used patches near the entrance. Check four
+points around each sleeping place for grade and water. Prefer level
+ground, then allow a hillside or a second group beside the same food
+or water path. Each animal needs space away from its neighbours and
+a continuous walk from its own bed to the common trail. Count any
+shortfall against the original colony population. A member without a
+place cannot depart. Never mark an uncovered bed as a shelter.
+
+The historical home stays in its original 4 m cell. If a later building
+took part of the cell, try a surviving entrance there. For a local
+detour consider the [corners of occupied structures](../../Assets/Labyrinth/Contracts/WildPlots.cs).
+Order candidate walks by distance travelled plus distance remaining,
+following [Hart, Nilsson and Raphael's A* search](https://ieeexplore.ieee.org/document/4082128).
+Test each segment against the occupied grade, trees and solid bodies.
+Limit extra travel to 20 m on that leg. A buried goal or an entrance
+with no room still fails. The survey and the food and water sources
+do not move.
+
+Each walker at an open lair keeps its own visible place. Allow 0.79 s
+for rising or settling and leave time for the approach in both directions.
+Reserve that walk only for the member using it. A longer approach or a
+crossing can cost a visit. Measure grade in two directions at each bed
+and approach station and for three adult lengths along the common trail.
+Turn the incline with the animal's heading. Move the left and right
+ankles independently as the legs fold. The local plane is an approximation
+on uneven ground. It does not model a separate footfall on every rock.
+Check hillside stance, a partly occupied and fully blocked site, a full
+day of continuous approaches and a second mount in
+[LairChecks](../../tools/checks/Presentation/LairChecks.cs).
 
 [WildRefuges](../../Assets/Labyrinth/Art/WildRefuges.cs) fits entrances,
 nest cups, combs and bedding on the supporting limb or terrain facet.

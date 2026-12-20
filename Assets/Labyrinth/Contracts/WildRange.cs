@@ -16,9 +16,13 @@ namespace Labyrinth.Contracts
         public readonly float Y, Slope, Speed, Travel, Effort, Roost;
         public readonly WildAction Action;
         public readonly WildSupport Support;
-        readonly byte carried, tucked;
+        // Wing tuck and side slope need distinct supports. Reuse one
+        // contact byte and keep the original 44-byte frame.
+        readonly byte carried, posture;
+        // Rise per metre to the actor's right, measured at the stance.
+        public float CrossSlope => Support == WildSupport.Ground ? unchecked((sbyte)posture) / 127f : 0;
         public float Buoyancy => carried / 255f;
-        public float WingRoom => Support == WildSupport.Air ? 1 - tucked / 255f : 0;
+        public float WingRoom => Support == WildSupport.Air ? 1 - posture / 255f : 0;
 
         // Metres above datum, rise/run, m/s and metres travelled. Effort
         // ramps into a stationary action as the feet come to rest.
@@ -27,9 +31,10 @@ namespace Labyrinth.Contracts
         // Leave feathers folded while the feet are on the branch.
         public WildPose(Point at, float y, Point forward, float slope, float speed, float travel,
                         WildAction action, WildSupport support, float effort, float roost = 0, byte? buoyancy = null,
-                        byte tucked = 0)
+                        byte tucked = 0, float crossSlope = 0)
         {
-            this.tucked = tucked;
+            posture = support == WildSupport.Ground ?
+                unchecked((byte)(sbyte)(127 * Rules.Clamp(crossSlope, -1, 1))) : tucked;
             At = at; Y = y; Forward = forward; Slope = slope; Speed = speed; Travel = travel;
             Action = action; Support = support; Effort = effort; Roost = roost;
             carried = buoyancy ?? TrailPoint.Afloat(support);
@@ -131,9 +136,10 @@ namespace Labyrinth.Contracts
             TurnLeft = turnLeft;
         }
 
-        // Find a segment by accumulated 3D distance, retaining the true
-        // corner even where the approach and departure differ in grade.
-        internal void At(float along, out TrailPoint point, out Point heading, out float grade, float turn = 0)
+        // Return the lower station of the segment by accumulated 3D
+        // distance so the stance and the movement interpolate the same
+        // grade and keep the actual corner even on a change of slope.
+        internal int At(float along, out TrailPoint point, out Point heading, out float grade, float turn = 0)
         {
             int a = 0, b = Count - 1;
             while (b - a > 1)
@@ -161,6 +167,7 @@ namespace Labyrinth.Contracts
             if (turn > 0 &&
                 (a > 0 && along - from.Along < turn || b + 1 < Count && to.Along - along < turn))
                 Bearing(along, a, turn, ref heading, ref grade);
+            return a;
         }
 
         // Turn the body into the bend without rounding off the cleared
@@ -211,14 +218,15 @@ namespace Labyrinth.Contracts
         internal static bool Walker(AnimalSpecies s) =>
             s.Length >= .13f && s.Form != Creature.Fish && !Flies(s.Form);
 
-        // One slot occupies each interval between departures. On the
-        // next round a new member takes the same route from the refuge.
+        // A burrow or den can rotate occupants through one entrance.
+        // At an exposed lair each member needs a permanent exterior body.
         public readonly int Slots;
         readonly float wake, span, meal, forage, drink, fromFood, fromWater, first, cycle, spacing;
         const float Day = (float)Rules.Day / Rules.Hz;
 
         internal WildRange(int index, Colony colony, SiteRecord site, AnimalSpecies species, Point facing,
-                           WildTrail food, WildTrail water, TrailEnd homeStatus, Departures survey = null)
+                           WildTrail food, WildTrail water, TrailEnd homeStatus, Departures survey = null,
+                           WildTrail[] places = null, IIsland island = null)
         {
             Index = index; Colony = colony; Site = site; Species = species;
             Food = food; Water = water; Facing = facing; HomeStatus = homeStatus;
@@ -239,6 +247,9 @@ namespace Labyrinth.Contracts
             Include(food); Include(water);
             if (food.Inbound != food) Include(food.Inbound);
             if (water.Inbound != water) Include(water.Inbound);
+            beds = places;
+            if (beds != null)
+                foreach (var path in beds) Include(path);
             Minimum = low; Maximum = high;
             float length = species.Length;
             // Estimated commuting pace, not a sprint. Foot travel and
@@ -257,6 +268,22 @@ namespace Labyrinth.Contracts
             if (span <= 0) span += Day;
             meal = Species.Activity == Behaviour.Pollinate ? 2.3f : 5 + 2 * length;
             float rest = 2.4f + .33f * meal;
+            if (beds != null)
+            {
+                outFood = new Grade(island, food, length, true);
+                outBank = new Grade(island, water, length, true);
+                backFood = food.Inbound == food ? outFood : new Grade(island, food.Inbound, length, true);
+                backBank = water.Inbound == water ? outBank : new Grade(island, water.Inbound, length, true);
+                sleeping = new WildPose[beds.Length];
+                bedding = new Grade[beds.Length];
+                for (int i = 0; i < beds.Length; ++i)
+                {
+                    lead = Max(lead, Duration(beds[i]) + Rise);
+                    bedding[i] = new Grade(island, beds[i], length, false);
+                    sleeping[i] = Lie(i);
+                }
+                rest = Max(rest, 2 * lead + 1.09f);
+            }
             forage = Duration(Food);
             drink = Duration(Water);
             fromFood = Duration(Food.Inbound);
@@ -279,7 +306,7 @@ namespace Labyrinth.Contracts
             float capacity = interval / Max(entrance, meal + clearance);
             int visitors = sharedTrail ? (int)Ceiling(capacity) :
                 (forage == 0 && drink == 0) || forage + fromFood + meal > span ? 1 : (int)Floor(capacity);
-            int slots = Math.Min(colony.Population, Math.Max(1, visitors));
+            int slots = Math.Min(beds?.Length ?? colony.Population, Math.Max(1, visitors));
             if (!sharedTrail && first > 0 && cycle > first)
             {
                 bool shared = food[food.Count - 1].At.Distance(water[water.Count - 1].At) < length;
@@ -294,8 +321,12 @@ namespace Labyrinth.Contracts
                     --slots;
                 }
             }
-            Slots = slots;
-            spacing = interval / slots;
+            // Departures from distinct beds can begin as soon as the
+            // feeding place is free. Swept traffic can still delay them.
+            streams = slots;
+            Slots = beds?.Length ?? slots;
+            spacing = sharedTrail && beds != null ?
+                Min(interval / slots, meal + clearance) : interval / slots;
             if (sharedTrail) starts = survey.Fit(this);
         }
 
@@ -338,10 +369,17 @@ namespace Labyrinth.Contracts
         public bool Observe(float clock, int member, out WildPose body)
         {
             if ((uint)member >= Colony.Population) throw new ArgumentOutOfRangeException(nameof(member));
+            if (beds != null && member >= BedCount) { body = Rest(); return false; }
             bool visible = ObserveSlot(clock, member % Slots, out int visitor, out body);
             if (visitor == member) return visible;
             body = Rest();
             return false;
+        }
+
+        int Visitor(int slot, int rounds)
+        {
+            int occupants = 1 + ((beds?.Length ?? Colony.Population) - 1 - slot) / streams;
+            return slot + (rounds % occupants) * streams;
         }
 
         WildPose Rest()
@@ -351,16 +389,16 @@ namespace Labyrinth.Contracts
                                 hanging ? 1 : 0, home.Buoyancy);
         }
 
-        // Only the occupied slot matters, independent of herd size.
-        // Every re-assignment happens at the refuge after the previous
-        // animal has completed its round trip and settled.
+        // An open-air member keeps its slot while it waits and sleeps.
+        // Only the shared stretch of trail serves changing visitors.
         public bool ObserveSlot(float clock, int slot, out int member, out WildPose body)
         {
             if ((uint)slot >= Slots) throw new ArgumentOutOfRangeException(nameof(slot));
             member = slot;
-            body = Rest();
+            body = beds == null ? Rest() : sleeping[member];
             if (HomeStatus != TrailEnd.Resource) return false;
-            bool outside = slot == 0 && open;
+            bool outside = beds != null || slot == 0 && open;
+            slot %= streams;
             float local = clock / Rules.Hz - wake;
             if (local < 0) local += Day;
             if (local >= span || cycle == 0) return outside;
@@ -374,12 +412,12 @@ namespace Labyrinth.Contracts
                 // A visitor can still be out when its successor is
                 // normally due. Look back to the last actual departure,
                 // including when only the water journey was possible.
-                int k = 2 * (rounds * Slots + slot);
+                int k = 2 * (rounds * streams + slot);
                 int leg = first == 0 ? 1 : 0;
                 while (rounds > 0 && (k >= starts.Length || starts[k + leg] > local))
                 {
                     --rounds;
-                    k -= 2 * Slots;
+                    k -= 2 * streams;
                 }
                 if (starts[k + leg] > local) return outside;
                 drinking = first == 0 || cycle > first && local >= starts[k + 1];
@@ -393,19 +431,33 @@ namespace Labyrinth.Contracts
                 drinking = t >= first;
                 if (drinking) { start += first; t -= first; }
             }
-            int occupants = 1 + (Colony.Population - 1 - slot) / Slots;
-            member += (rounds % occupants) * Slots;
+            int visitor = Visitor(slot, rounds);
+            if (beds != null && visitor != member) return outside;
+            member = visitor;
             var home = Food[0];
             WildTrail trail = drinking ? Water : Food;
             float duration = drinking ? drink : forage;
             float visit = drinking ? Sip : meal;
+            float inbound = drinking ? fromWater : fromFood;
+            if (beds != null)
+            {
+                float end = duration + visit + inbound;
+                if (start + end + 2 * lead > span) return outside;
+                t -= lead;
+                if (t < 0 || t >= end)
+                {
+                    body = Approach(member, t < 0 ? -t : t - end, t >= end);
+                    return true;
+                }
+            }
             if (trail.Length == 0)
             {
-                if (t >= visit || slot != 0) return outside;
+                if (t >= visit || beds == null && slot != 0) return outside;
                 var atHome = drinking ? WildAction.Drink : Colony.Prey > 0 ? WildAction.Search : WildAction.Feed;
                 float contact = Rules.Ease(Min(t, Min(span - local, visit - t)) / .54f);
-                body = new WildPose(home.At, home.Y, Facing, 0, 0, 0, atHome, home.Support, contact,
-                                    hanging ? 1 : 0, home.Buoyancy);
+                Point hill = beds == null ? default : (drinking ? outBank : outFood).Last;
+                body = new WildPose(home.At, home.Y, Facing, Facing.Dot(hill), 0, 0, atHome, home.Support, contact,
+                                    hanging ? 1 : 0, home.Buoyancy, crossSlope: Facing.Right.Dot(hill));
                 return true;
             }
             float available = span - start;
@@ -414,7 +466,6 @@ namespace Labyrinth.Contracts
             // point at one instant. The last visitor needs a full return
             // window. A site too far even at waking can only be searched
             // for, once, from the start of the active period.
-            float inbound = drinking ? fromWater : fromFood;
             bool partial = duration + inbound + visit > span;
             if (partial && start > 0) return outside;
             float time = partial ? Min(duration, (span - visit) * .5f) : duration;
@@ -434,7 +485,7 @@ namespace Labyrinth.Contracts
             float turnRoom = onFoot ? Min(.82f * Species.Length, .36f * Pace) :
                 home.Support == WildSupport.Perch && HasWingBones(Species.Form) ?
                 Min(2.4f * Species.Length, .15f * Pace) : 0;
-            path.At(along, out var point, out var forward, out float slope, turnRoom);
+            int section = path.At(along, out var point, out var forward, out float slope, turnRoom);
             WildAction action = WildAction.Outward;
             if (stopped)
             {
@@ -480,12 +531,19 @@ namespace Labyrinth.Contracts
                     forward = Point.Forward(Facing.Yaw + angle * settle);
                 }
             }
+            float side = 0;
+            if (beds != null && along < 3 * Species.Length)
+            {
+                bool inboundPath = returning && !partial;
+                var soil = drinking ? (inboundPath ? backBank : outBank) : (inboundPath ? backFood : outFood);
+                side = soil.Fit(path, section, along, forward, ref slope);
+            }
             byte tucked = 0;
             if (!onFoot && turnRoom > 0 && along < WildTrail.Release * Species.Length)
                 tucked = (byte)(255 * (1 - WildTrail.WingRoom(along / Species.Length)) + .5f);
             body = new WildPose(point.At, point.Y, forward, slope, speed,
                 returning ? distance + reach - along : along, action, point.Support, effort,
-                hanging ? 1 - settle : 0, point.Buoyancy, tucked);
+                hanging ? 1 - settle : 0, point.Buoyancy, tucked, side);
             return true;
         }
     }

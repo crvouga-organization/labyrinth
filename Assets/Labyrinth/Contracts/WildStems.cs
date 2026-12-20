@@ -181,7 +181,7 @@ namespace Labyrinth.Contracts
                 float best = float.PositiveInfinity;
                 TrailPoint winner = default;
                 var radial = (from - hit.Center).Unit;
-                if (radial.Squared > .99f) Try(hit.Center + radial * (hit.Radius + .018f));
+                if (hit.Stem != null && radial.Squared > .99f) Try(hit.Center + radial * (hit.Radius + .018f));
                 for (int ring = 1; ring <= 5; ++ring)
                 {
                     float run = .398f * ring;

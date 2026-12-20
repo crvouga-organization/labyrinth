@@ -74,6 +74,7 @@ namespace Labyrinth.Checks
         static void CheckDepartures()
         {
             CheckBankTraffic();
+            CheckLairs();
             static Point End(WildTrail t) => t[t.Count - 1].At;
             var lone = new WildlifeRoutes(new TrailIsland(GuideForm(Creature.Boar), local: true, population: 8)).Ranges[0];
             var map = new SharedBank(true);

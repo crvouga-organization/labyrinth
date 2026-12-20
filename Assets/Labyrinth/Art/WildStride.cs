@@ -229,16 +229,19 @@ namespace Labyrinth.Art
             float gait = stride / period;
             float move = Rules.Ease(pose.Speed / (.45f + .55f * Species.Length));
             float eat = (pose.Action == WildAction.Feed || pose.Action == WildAction.Drink) ? pose.Effort : 0;
+            float rest = pose.Action == WildAction.Rest ? pose.Effort : 0;
             bool scan = pose.Action == WildAction.Search || pose.Action == WildAction.Rest;
             float sway = Sin(gait * Tau) * move;
             float pulse = (1 - Cos(gait * 2 * Tau)) * .5f * move;
             float jump = (hare || low || mouse) ? Max(0, Sin((gait - .177f) * Tau)) * move : 0;
             float down = h * (.027f * pulse + .062f * eat - .006f * Sin(time * 2.48f) - .40f * jump);
-            float bodyPitch = .044f * jump + .035f * eat;
+            down += Max(0, h - cut.Deep - .039f) * rest;
+            float bodyPitch = .044f * jump + .035f * eat - rest * .036f;
             bones[Body] = Hinge(hip, bodyPitch, sway * .017f, -.031f * sway) *
                           M.CreateTranslation(.014f * sway, -down, 0);
             float pitch = .045f * pulse - .208f * pose.Buoyancy;
-            float nod = .053f * Sin(3.16f * time) - .31f * pitch;
+            pitch += rest * (.164f + .061f * Sin(.53f * time));
+            float nod = .053f * Sin(3.16f * time) - .31f * pitch + rest * .14f;
             if (eat > 0) Browse(pose, time, eat, bodyPitch, ref pitch, ref nod);
             float look = ((scan ? .30f : .055f) * Sin(time * 1.27f) + .043f * sway) * (1 - eat);
             bones[Neck] = Hinge(collar, pitch, look * .42f) * bones[Body];
@@ -251,7 +254,7 @@ namespace Labyrinth.Art
                 bones[UpperLid] = M.CreateTranslation(0, -closing, 0) * bones[Head];
                 bones[LowerLid] = M.CreateTranslation(0, closing, 0) * bones[Head];
             }
-            bones[Tail] = Hinge(hip, -.08f * pulse, .18f * Sin(time * 2.34f) + sway * .18f) * bones[Body];
+            bones[Tail] = Hinge(hip, -.08f * pulse, .18f * Sin(time * 2.34f) + sway * .18f + rest * .69f) * bones[Body];
             bones[Tip] = Hinge(sweep, .097f * Sin(time * 2.47f), .19f * Sin(time * 2.34f - .8f) - sway * .25f) * bones[Tail];
             for (int i = 0; i < 2; ++i)
             {
@@ -272,6 +275,11 @@ namespace Labyrinth.Art
                     var stroke = Y * (h * .33f) + Z * (.07f * Sin((gait + offset) * Tau));
                     step = V.Lerp(step, stroke, pose.Buoyancy);
                 }
+                step.Z += (i < 2 ? -.159f : .23f) * h * rest;
+                step.X += Sides[i & 1] * .14f * cut.Wide * rest;
+                // Keep the torso upright on a side slope. Each ankle
+                // takes its share of the difference in ground height.
+                step.Y += pose.CrossSlope * (legs[i].Ankle.X + step.X);
                 Plant(i, legs[i].Ankle + step);
             }
             return swimming ? -h : 0;

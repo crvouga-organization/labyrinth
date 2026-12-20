@@ -82,6 +82,7 @@ namespace Labyrinth.Art
                 {
                     Path(r.Food,r.Species.Length);
                     Path(r.Water,r.Species.Length);
+                    for (int j = 0; j < r.BedCount; ++j) Path(r.Bed(j),r.Species.Length);
                 }
             }
             return sites;
