@@ -14,7 +14,7 @@ namespace Labyrinth.Checks
 
         // Recover a placement independently from four non-coplanar corners.
         // A lookalike or an unchanged count alone cannot pass this test.
-        static bool Find(Chunk batch, IngredientModel part, out Matrix4x4 frame, out int face)
+        static bool Find(Chunk batch, IngredientModel part, out Matrix4x4 frame, out int face, int start = 0)
         {
             var source = part.Geometry;
             var v = source.Vertices;
@@ -45,7 +45,7 @@ namespace Labyrinth.Checks
             int[] ids = source.Indices;
             var first = new int[v.Length];
             for (int j = ids.Length-1; j >= 0; j--) first[ids[j]] = j;
-            for (int i = 0; i <= batch.Indices.Length-ids.Length; i += 3)
+            for (int i = start; i <= batch.Indices.Length-ids.Length; i += 3)
             {
                 V Corner(int k) => At(batch.Vertices[batch.Indices[i+first[k]]]);
                 if (batch.Vertices[batch.Indices[i]].Material != v[ids[0]].Material) continue;
@@ -105,24 +105,31 @@ namespace Labyrinth.Checks
 
         static bool Rooted(Yard yard, Chunk terrain, Chunk growth, IngredientModel part)
         {
-            if (!Find(growth,part,out var frame,out int face)) return false;
-            V foot = frame.Translation;
-            Require(MathF.Abs(foot.Y-BedHeight(terrain,foot)) < .0002f,"floating petiole");
-            Require(MathF.Abs(foot.Y-yard.Sample(new Point(foot.X,foot.Z)).Y) > .001f,
-                    "fixture does not distinguish a point sample from a triangle");
-            bool moves = false, fixedBase = false;
-            for (int i = 0; i < part.Geometry.Indices.Length; i++)
+            // Coastal deposits can change the first available site on
+            // the bank. Check each placement and require a curved bed where
+            // a direct height sample would actually miss the triangle.
+            bool curved = false;
+            int start = 0;
+            while (Find(growth,part,out var frame,out int face,start))
             {
-                byte weight = growth.LeafFlex[growth.Indices[face+i]];
-                if (At(part.Geometry.Vertices[part.Geometry.Indices[i]]).Length() < .005f)
+                V foot = frame.Translation;
+                Require(MathF.Abs(foot.Y-BedHeight(terrain,foot)) < .0002f,"floating petiole");
+                curved |= MathF.Abs(foot.Y-yard.Sample(new Point(foot.X,foot.Z)).Y) > .001f;
+                bool moves = false, fixedBase = false;
+                for (int i = 0; i < part.Geometry.Indices.Length; i++)
                 {
-                    Require(weight == 0,"wind detached a basal ring");
-                    fixedBase = true;
+                    byte weight = growth.LeafFlex[growth.Indices[face+i]];
+                    if (At(part.Geometry.Vertices[part.Geometry.Indices[i]]).Length() < .005f)
+                    {
+                        Require(weight == 0,"wind detached a basal ring");
+                        fixedBase = true;
+                    }
+                    if (weight != 0) moves = true;
                 }
-                if (weight != 0) moves = true;
+                Require(fixedBase && moves,"frond has no fixed base or moving tips");
+                start = face+part.Geometry.Indices.Length;
             }
-            Require(fixedBase && moves,"frond has no fixed base or moving tips");
-            return true;
+            return curved;
         }
 
         static void JointRoots(Chunk wall)

@@ -21,13 +21,11 @@ namespace Labyrinth.Art
         // batch leaves the builder. Surveyed tips and branch forks stay put.
         float[] seats;
 
-        void SeatTrees(Chunk ground, float[] x, float[] z, int[] cells)
+        void SeatTrees(GroundGrid grid)
         {
             float Seat(Point at)
             {
-                int i = Cell(x,at.X), j = Cell(z,at.Z);
-                if (i >= 1 && i+2 < x.Length && j >= 1 && j+2 < z.Length &&
-                    GroundPlane(ground,cells,j*x.Length+i,at,out V foot,out _)) return foot.Y-.054f;
+                if (grid.Bearing(at,out V foot,out _)) return foot.Y-.054f;
                 return island.Sample(at).Y-.054f;
             }
             seats = new float[5*island.Trees.Count];
@@ -76,6 +74,10 @@ namespace Labyrinth.Art
                 shoots.Clear();
                 if (HasMesh) yield return TakeCards(true);
             }
+            foreach (var site in brush)
+                Tussock(site.Foot,site.Up,site.Key,site.Vigour,site.Height,1);
+            brush.Clear();
+            if (HasMesh) yield return TakeCards(true);
 
             static int Band(float v) => (int)Floor(v/96f);
         }

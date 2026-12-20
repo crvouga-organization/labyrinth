@@ -115,8 +115,8 @@ namespace Labyrinth.Art
             float edge = Colony(p,.243f), district = Colony(p,.044f);
             float patch = .43f*edge+.57f*district;
             float meadow = Vigour(s,patch);
-            int c = Mix(0xbc9c5c,0x758349,Rules.Ease(meadow*2.1f));
-            c = Mix(c,0x294e37,Rules.Ease((meadow-.33f)*1.7f));
+            int c = Mix(0xcba260,0x798643,Rules.Ease(meadow*2.1f));
+            c = Mix(c,0x1b432f,Rules.Ease((meadow-.32f)*1.78f));
             float bare = Exposure(s,normal,edge);
             if (bare > 0)
             {
@@ -124,9 +124,8 @@ namespace Labyrinth.Art
                 int bedrock = Mix(0x998875,0x464644,.35f*s.Moisture+.25f*edge+.4f*layer);
                 c = Mix(c,bedrock,bare);
             }
-            float beach = Rules.Ease((Harbor.Sea+.91f-s.Y)*1.61f);
-            c = Mix(c,0xc4a87c,beach*(1-s.Flood*.48f));
             c = Mix(c,0x615f48,s.Flood*.81f);
+            if (s.Y < Harbor.Sea+2.4f) c = Beach(c,s,normal,edge,district);
             // A dry lane picks up crushed brick and shell. Flood-prone tracks
             // compact to darker silt, even where the same number of feet pass.
             float compacted = Rules.Ease(Max(s.Wear,WheelRuts(lane))*1.07f);
@@ -147,7 +146,7 @@ namespace Labyrinth.Art
             c = Mix(c,clay,compacted);
             c = Mix(c,0x40615b,Rules.Ease((Max(Harbor.Sea,s.Water)-s.Y+.19f)*1.24f));
             c = WeatheredGround(p,s,normal,c);
-            return Tint(c,.86f+.18f*edge+.1f*district);
+            return Tint(c,.73f+.29f*edge+.24f*district);
         }
 
         internal IEnumerable<Chunk> Landscape()
@@ -186,11 +185,13 @@ namespace Labyrinth.Art
             var cells = parts == null ? null : new int[size];
             FitGround(x,z,depth,cells);
             var ground = HasMesh ? TakeGround() : null;
-            if (ground != null && parts != null) SeatTrees(ground,x,z,cells);
+            var grid = new GroundGrid(ground,x,z,cells);
+            if (ground != null && parts != null) SeatTrees(grid);
             if (ground != null) yield return ground;
 
             WaterSheet(x,z,samples,wet,depth);
             if (HasMesh) yield return Take(2);
+            if (parts != null && ground != null) Strand(grid,x,z,samples);
 
             // Colonies, never a sheet of grass. Select from the surveyed port and
             // shore with a separate stream. The trunk bases take priority.
@@ -211,7 +212,9 @@ namespace Labyrinth.Art
                 // Keep the individually modelled seed heads and reeds
                 // above the lighter understorey fitted below.
                 float cover = .019f*s.Fertility+.029f*s.Cover+.014f*s.Moisture;
-                float chance = wear > .32f ? .19f+wear*.18f : margin ? .59f : shore ? .25f : cover;
+                float chance = wear > .32f ? .19f+wear*.18f : margin ? .49f : shore ? .25f : cover;
+                if (parts != null && wear <= .32f && shore && s.Water < Harbor.Sea+.085f)
+                    chance *= margin ? .31f : .19f;
                 if (Rules.Unit(key,1) > chance) continue;
                 Surface root = island.Sample(p);
                 if (root.Depth > .14f || Abs(root.Y-s.Y) > .26f) continue;
@@ -233,7 +236,8 @@ namespace Labyrinth.Art
                     if (ground == null || !GroundPlane(ground,cells,cell,p,out foot,out up) ||
                         Max(Harbor.Sea,root.Water)-foot.Y > .14f) continue;
                 }
-                bool reed = (depth[i] > -.347f || margin) && s.Moisture > .36f;
+                bool reed = (depth[i] > -.347f || margin) && s.Moisture > .36f &&
+                            (s.Water > Harbor.Sea+.085f || s.Cover > .25f && s.Moisture > .73f);
                 if (shore && Rules.Unit(key,4) > (margin ? .51f : .69f))
                 {
                     float r = .117f+.29f*Rules.Unit(key,5);
@@ -249,7 +253,7 @@ namespace Labyrinth.Art
                 else Tuft(foot,up,key,reed,root);
             }
             if (HasMesh) yield return Take();
-            if (parts != null && ground != null) SurveyVerge(ground,x,z,cells);
+            if (parts != null && ground != null) SurveyVerge(grid);
         }
 
         void WaterSheet(float[] x, float[] z, Surface[] samples, bool[] wet, float[] depth)
@@ -411,7 +415,7 @@ namespace Labyrinth.Art
             for (int i = 0; i < count; i++)
             {
                 V ray = Rad(angle+i*2.39996f);
-                V across = V.Cross(Y,ray)*(reed ? .016f : fern ? .074f : .028f)*(.62f+scale);
+                V across = V.Cross(Y,ray)*(reed ? .009f : fern ? .074f : .017f)*(.62f+scale);
                 float h = scale*(.46f+.68f*Rules.Unit(key,(ulong)(i+12)));
                 V a = p+ray*(.014f*i);
                 if (parts != null) a.Y -= V.Dot(a-p,up)/up.Y;

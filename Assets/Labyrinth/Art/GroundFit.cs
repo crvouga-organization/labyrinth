@@ -200,6 +200,30 @@ namespace Labyrinth.Art
 
         // Face ranges survive bank cuts and corner packing. Intersect the
         // rendered triangle in this cell, including the finer contact fans.
+        readonly struct GroundGrid
+        {
+            readonly Chunk ground;
+            readonly float[] x, z;
+            readonly int[] cells;
+
+            public GroundGrid(Chunk ground, float[] x, float[] z, int[] cells)
+            {
+                this.ground = ground;
+                this.x = x;
+                this.z = z;
+                this.cells = cells;
+            }
+
+            public bool Bearing(Point p, out V foot, out V up)
+            {
+                int i = Cell(x,p.X), j = Cell(z,p.Z);
+                if (i >= 1 && i+2 < x.Length && j >= 1 && j+2 < z.Length)
+                    return GroundPlane(ground,cells,j*x.Length+i,p,out foot,out up);
+                foot = up = default;
+                return false;
+            }
+        }
+
         static bool GroundPlane(Chunk ground, int[] cells, int cell, Point p, out V foot, out V up)
         {
             static V Corner(in Vertex v) => new V(v.X,v.Y,v.Z);

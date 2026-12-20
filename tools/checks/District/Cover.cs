@@ -9,6 +9,43 @@ namespace Labyrinth.Checks
 {
     internal static partial class DistrictChecks
     {
+        // A gentler bank carries the beach farther out to sea. Hold the
+        // landing and launch corridor fixed and inspect the strip of bed
+        // that was below the waterline on the steep version.
+        static void CheckStrand(IngredientLibrary library, Chunk[] steep)
+        {
+            var beach = new Yard(westGrade:.16f);
+            var gentle = District.Build(beach,library).Take(6).ToArray();
+            for (int i = 0; i < 3; i++)
+                Require(Same(steep[i],gentle[i]),"western beach shifted a vessel or pier");
+            CheckWater(beach,gentle[4]);
+            static Vertex Sample(Chunk ground, int x) =>
+                ground.Vertices.First(v => v.X == x && v.Z == -26);
+            Vertex deep = Sample(steep[3],-30), sand = Sample(gentle[3],-30);
+            Require(deep.Y < Harbor.Sea-.6f && sand.Y > Harbor.Sea+.3f &&
+                    sand.R > sand.B+.11f && sand.R > deep.R+.16f,"lost the exposed strand");
+            Require(Sample(steep[3],30).Equals(Sample(gentle[3],30)),"distant bank moved");
+            foreach (var v in gentle[5].Vertices)
+            {
+                var d = new Point(v.X,v.Z)-beach.Port.Landing;
+                Require(d.Z > .38f || d.Z < -Harbor.PierLength || MathF.Abs(d.X) > Harbor.PierHalfWidth,
+                        "debris on the pier");
+            }
+            var scrub = steep.Last(c => c.CastsShadow && c.LeafCorners.Length > 0);
+            int roots = 0;
+            for (int i = 0; i < scrub.Vertices.Length; i += 4)
+            {
+                var p = (At(scrub.Vertices[i])+At(scrub.Vertices[i+1]))*.5f;
+                var shore = new Point(p.X,p.Z);
+                if (shore.Z >= -12 || MathF.Abs(shore.X) > 30) continue;
+                Require(shore.Distance(beach.Port.Landing) > Harbor.PierHalfWidth &&
+                        p.Y > Harbor.Sea+.79f,"scrub crossed the landing or swash line");
+                if (roots++ < 10)
+                    Require(MathF.Abs(p.Y+.022f-BedHeight(steep[3],p)) < .001f,"floating coastal shrub");
+            }
+            Require(roots > 10,"missing coastal scrub");
+        }
+
         // Every edge in open water must still have its opposite even
         // where the vertex shader displaces the fine and coarse patches.
         static void CheckWater(IIsland chart, Chunk water)
@@ -71,6 +108,30 @@ namespace Labyrinth.Checks
                 Require(flex[i] == 0 && flex[i+1] == 0 && flex[i+2] > 0 && flex[i+2] == flex[i+3],
                         "gust detached a root or tore the upper edge");
             }
+        }
+
+        // Rain darkens the foot of the limewash and ages the roof tiles.
+        // Compare the actual indexed corners so welding two equal colours
+        // cannot hide a shift of a wall, door, window or roof.
+        static void HouseWeather(Chunk wet, Chunk dry)
+        {
+            Require(wet.Group == dry.Group && wet.CastsShadow == dry.CastsShadow &&
+                    wet.Indices.Length == dry.Indices.Length,"rain changed the settlement");
+            int baseCoat = 0, roof = 0;
+            for (int i = 0; i < wet.Indices.Length; i++)
+            {
+                int wi = wet.Indices[i], di = dry.Indices[i];
+                ref readonly var a = ref wet.Vertices[wi];
+                ref readonly var b = ref dry.Vertices[di];
+                Require(At(a) == At(b) && Normal(a) == Normal(b) && a.Material == b.Material &&
+                        (wet.LeafFlex.Length == 0 ? 0 : wet.LeafFlex[wi]) ==
+                        (dry.LeafFlex.Length == 0 ? 0 : dry.LeafFlex[di]),"rain displaced a house fitting");
+                if (a.R == b.R && a.G == b.G && a.B == b.B) continue;
+                if (a.Material == 0 && a.Y < 1 && MathF.Abs(a.NY) < .16f && a.R+a.G+a.B < b.R+b.G+b.B)
+                    baseCoat++;
+                if (a.Y > 3 && a.NY > .2f) roof++;
+            }
+            Require(baseCoat > 0 && roof > 0,"rain lost its effect on limewash or roof tiles");
         }
 
         // Change the rainfall alone, leaving the terrain and measured stems

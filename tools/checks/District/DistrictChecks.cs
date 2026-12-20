@@ -194,13 +194,13 @@ namespace Labyrinth.Checks
             Reject(() => new Chunk(0,new Vertex[2],Array.Empty<int>(),leafCorners:new byte[1]),"partial leaf corners");
             var built = District.Build(yard,library).ToArray();
             var study = District.Build(yard).ToArray();
-            int masonry = 0;
-            for (int i = 0; i < built.Length; i++)
-                if (built[i].CastsShadow) masonry = i;
+            int masonry = Array.FindLastIndex(built,c => c.CastsShadow);
+            var plainMasonry = study.Last(c => c.CastsShadow);
             Require(built.Take(8).Select(c => c.Group).SequenceEqual(new byte[] { 0,1,0,0,2,0,0,3 }) &&
                     masonry > 8 && built[masonry].Group == 0,"district owners");
             foreach (var batch in built) CheckMesh(batch);
             CheckWater(yard,built[4]);
+            CheckStrand(library,built);
             foreach (int i in new[] { 1,2,3,4,7 }) Require(Same(built[i],study[i]),"support, water or drive changed");
             var fleet = library.Fleet(new Harbor(yard.Port.Landing)).ToArray();
             Require(Same(built[0],fleet[0]) && ReferenceEquals(built[1],fleet[1]),"ship frame or launch ownership");
@@ -209,7 +209,7 @@ namespace Labyrinth.Checks
             Require(Fitted(5,"skerries","outcrop-"),"missing fitted outcrop");
             Require(Fitted(masonry+1,"skerries","outcrop-"),"hard bed left no exposed stone");
             Require(Fitted(masonry,"ashlar","block-") &&
-                    !library.Load("ashlar").Models.Any(m => Find(study[masonry],m,out _,out _)),"cut stone identity");
+                    !library.Load("ashlar").Models.Any(m => Find(plainMasonry,m,out _,out _)),"cut stone identity");
             bool canopy(string tier) 
             {
                 for (int i = 8; i < masonry; i++)
@@ -228,7 +228,7 @@ namespace Labyrinth.Checks
             foreach (string name in new[] { "casement","loft","awning","inn","fishmonger" })
                 Require(Fitted(6,"houses",name),"missing fitted " + name);
             var fronds = library.Load("leafage").Models;
-            Require(fronds.Any(part => Rooted(yard,built[3],built[5],part)),"missing rooted frond");
+            Require(fronds.Count(part => Rooted(yard,built[3],built[5],part)) > 0,"no frond rooted on a curved bank");
             JointRoots(built[masonry]);
             Clearances(yard,built);
             var worn = District.Build(new Yard(ruinWear:1),library).ToArray();
@@ -238,11 +238,12 @@ namespace Labyrinth.Checks
 
             var dry = District.Build(new Yard(rain:0),library).ToArray();
             SeasonalCover(yard,built,dry);
+            HouseWeather(built[6],dry[6]);
             Require(!Same(dry[5],built[5]) && !fronds.Any(part => Find(dry[5],part,out _,out _)),
                     "sheltered ground did not respond to rain");
             Require(dry.Length > masonry && dry[masonry].CastsShadow,"rain moved the masonry");
             for (int i = 0; i <= masonry; i++)
-                if (i != 5) Require(Same(built[i],dry[i]),"rain changed unrelated batch " + i);
+                if (i != 5 && i != 6) Require(Same(built[i],dry[i]),"rain changed unrelated batch " + i);
             var vacant = District.Build(new Yard(vacant:true),library).ToArray();
             var houses = library.Load("houses");
             foreach (string name in new[] { "russets", "pears", "greens" })

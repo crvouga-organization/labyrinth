@@ -24,10 +24,12 @@ namespace Labyrinth.Checks
                 new Point(16.5f,20),new Point(-1,0));
             public Climate Climate { get; }
 
-            readonly float ruinWear;
-            public Yard(float rain = 215, bool vacant = false, float ruinWear = 0, Block[] walls = null)
+            readonly float ruinWear, westGrade;
+            public Yard(float rain = 215, bool vacant = false, float ruinWear = 0, Block[] walls = null,
+                        float westGrade = .76f)
             {
                 this.ruinWear = ruinWear;
+                this.westGrade = westGrade;
                 Climate = new Climate(rain,.55f,13,.82f,24);
                 Port = new Port(default,new Point(1.25f,-24),new Point(18,-20),new Point(-16,6),
                     new Point(-5,8),new Point(6,-8),new Point(0,16),
@@ -53,7 +55,8 @@ namespace Labyrinth.Checks
 
             public Surface Sample(Point p)
             {
-                float y = p.Z < -24 ? Harbor.Deck+(p.Z+24)*.76f :
+                float grade = .76f+(westGrade-.76f)*Rules.Ease((-20-p.X)*.1f);
+                float y = p.Z < -24 ? Harbor.Deck+(p.Z+24)*grade :
                     Min(0,Harbor.Deck+(p.Z+24)*.43f);
                 // Curvature between vertices makes a direct height sample
                 // observably different from the rendered triangle.
