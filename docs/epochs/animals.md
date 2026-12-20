@@ -5,8 +5,8 @@ some of their production can support hunters. Follow each hunter back
 through actual prey to vegetation. This is the energy accounting idea in
 [Lindeman's trophic dynamics](https://doi.org/10.2307/1930126). The field
 guide describes fictional species. Its demand and the island's yields are
-relative food units per survey period. They are not measured calories,
-kill rates or estimates of real animal abundance.
+relative food units per survey period. Converting them to calories,
+kill rates or real animal abundance would require field measurements.
 
 Food alone cannot establish a population. A colony needs a suitable place
 to rear young or shelter, compatible moisture, canopy and temperature, and
@@ -59,12 +59,13 @@ Pollinators need an actual open flowering herb. Each group reserves the
 edible channels at one station and supports the whole number of animals
 that its harvest can feed. This leaves the other channels for competitors.
 Each fed group releases a quarter of its consumed food units as renewable
-prey production. All of its hunters share that allowance. This is an
-authored period budget, not an empirical trophic efficiency.
+prey production. All of its hunters share that allowance. The quarter
+share is a modelling assumption for this fictional food web.
 
 Within one species, seek the richest station in feeding range over
-reachable ground. Cover and proximity to water favour a station when
-supply is comparable. A geographic cell index breaks ties. A group
+reachable ground. Round each harvest down to sixteenths of a food unit.
+For equal harvests, one point of cover offsets 0.8 m of travel to water
+up to 204.7 m. A geographic cell index breaks remaining ties. A group
 occupies one range and one unoccupied refuge in it. An animal on foot
 needs at least the area of a disk with half the feeding radius, allowing
 for a return trip. Swimmers need a stretch at least a quarter of the

@@ -136,7 +136,9 @@ namespace Labyrinth.World
                 ref readonly Leg water = ref net.Drink[food];
                 if (supply < animal.Demand || water.Next == 0 ||
                     water.Cm > 100 * (animal.Radius + animal.WaterRange)) return;
-                // Equal harvests favour cover and short trips to drink.
+                // Compare the harvest in sixteenths of a food unit. The
+                // low 12 bits break ties with cover and metres to water
+                // (one cover step offsets 0.8 m of extra travel).
                 value[food] = (int)(supply * 16) * 4096 + ground[food].Cover * 8 +
                               Math.Max(0, 2047 - water.Cm / 10);
                 sources.Add(food);

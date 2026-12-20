@@ -190,7 +190,8 @@ namespace Labyrinth.Checks
                 if (stone) habitat |= Rooting.Rock;
                 if (r.Debris >= 24) habitat |= Rooting.Masonry;
                 if ((l.Form & Landform.Beach) != 0) habitat |= Rooting.Sand;
-                if ((l.Form & Landform.Marsh) != 0 || Depth(i) is > 0 and <= 24 && !Sea(i)) habitat |= Rooting.Marsh;
+                if ((l.Form & Landform.Marsh) != 0 || Depth(i) is > 0 and <= 24 && !Sea(i) && l.Salt <= 32)
+                    habitat |= Rooting.Marsh;
                 if (p.Litter != 0) habitat |= Rooting.Litter;
                 if (p.Tree != 0) habitat |= Rooting.Tree;
                 Require((a.Habitat & habitat) != 0 && a.Moisture.Allows(Math.Max(l.Moisture, r.Damp) / 255f) &&
@@ -199,12 +200,15 @@ namespace Labyrinth.Checks
                 bool tree = site.Parent != 0;
                 if (tree)
                 {
+                    Require(site.Parent > 0 && site.Parent <= plants.Sites.Count, $"Unknown tree for {a.Name}");
                     SiteRecord t = plants.Sites[site.Parent - 1];
                     Require(t.Kind == Feature.Tree && t.At.Equals(c.Root) && t.Subtype == p.Tree &&
-                            t.Y == site.Y && site.From == Epoch.Plants && (a.Habitat & Rooting.Tree) != 0,
+                            t.Height > 0 && t.Radius > 0 && t.Y == site.Y &&
+                            site.From == Epoch.Plants && (a.Habitat & Rooting.Tree) != 0,
                             $"Invalid tree for {a.Name}");
                 }
-                else Require(c.Root.Equals(At(i)) && site.Y == l.Height, "Unsupported geographic root");
+                else Require(c.Root.Equals(At(i)) && site.Y == l.Height &&
+                             site.From == (ruins == null ? Epoch.Plants : Epoch.Ruins), "Unsupported geographic root");
                 bool cover = p.Shrub != 0 || Math.Max(Math.Max(p.Cover, p.Litter), Math.Max(p.Canopy, r.Debris)) >= 32;
                 bool crevice = (habitat & a.Habitat & (Rooting.Masonry | Rooting.Rock)) != 0;
                 bool valid = c.Home switch
@@ -215,7 +219,9 @@ namespace Labyrinth.Checks
                     Refuge.Burrow => dry && l.Grade <= 500 && l.SoilCm >= Math.Max(6, 30 * a.Length) && r.Debris < 24,
                     Refuge.Den => dry && (crevice || cover && l.SoilCm >= 20 * a.Length),
                     Refuge.Lair => dry && (cover || crevice),
-                    Refuge.Pool => Depth(i) >= 30 * a.Length,
+                    Refuge.Pool when a.Form is Creature.Fish or Creature.Turtle =>
+                        l.Depth >= Math.Max(.20f, a.Length) && Depth(i) >= 30 * a.Length,
+                    Refuge.Pool => !Sea(i) && l.Salt <= 32 && Depth(i) >= 30 * a.Length,
                     Refuge.ReedBed => FieldGuide.Plant(p.Herb).Form is GrowthForm.Reed or GrowthForm.Sedge &&
                         (habitat & (Rooting.Marsh | Rooting.StillWater | Rooting.Stream | Rooting.Bank)) != 0,
                     _ => false
@@ -234,19 +240,20 @@ namespace Labyrinth.Checks
                             (FieldGuide.Animal(victim.Species).HuntedBy & (1UL << c.Species)) != 0,
                             $"Incompatible prey for {a.Name}");
                     prey[c.Prey - 1] -= load;
-                    Require(prey[c.Prey - 1] >= -.0001f, $"Overhunted prey group {c.Prey}");
+                    Require(prey[c.Prey - 1] >= -.0001f && prey[c.Prey - 1] < a.Demand + .0001f,
+                            $"Hunting group {n + 1} exceeds or underuses the production of prey {c.Prey}");
                     return;
                 }
 
                 PlantCell p = plants[c.Food];
                 PlantSpecies herb = FieldGuide.Plant(p.Herb);
                 if (a.Activity == Behaviour.Pollinate)
-                    Require(p.Nectar > 0 && p.Cover > 0 && herb.Nectar > 0 &&
+                    Require(p.Nectar > 0 && p.Cover > 0 && herb.Nectar > 0 && herb.Support != Rooting.Tree &&
                             herb.Form is GrowthForm.Flower or GrowthForm.Herb, $"Missing flower for {a.Name}");
                 Diet available = a.Eats;
                 if ((available & Diet.Grass) != 0 && herb.Form is GrowthForm.Grass or GrowthForm.TallGrass)
                     available |= Diet.Leaves;
-                if ((available & Diet.Roots) != 0 && land[c.Food].SoilCm > 0 && Depth(c.Food) == 0 &&
+                if ((available & Diet.Roots) != 0 && land[c.Food].SoilCm > 0 && Depth(c.Food) == 0 && !Sea(c.Food) &&
                     new[] { p.Herb, p.Shrub, p.Tree }.Select(id => FieldGuide.Plant(id)).Any(s =>
                         s.Leaves > 0 && s.Soil.Min > 0 && (s.Support & Rooting.Soil) != 0))
                     available |= Diet.Leaves;
@@ -291,7 +298,8 @@ namespace Labyrinth.Checks
                             !rocks[i] && Ruin(i).WallCm == 0, "Blocked trail or closed corner");
                     if (flying) return;
                     if (swimming)
-                        Require(Depth(i) >= .29f * a.Length * 100 && Sea(i) == (a.Habitat == Rooting.Sea),
+                        Require(Depth(i) >= 30 * a.Length && Sea(i) == (a.Habitat == Rooting.Sea) &&
+                                (Sea(i) || land[i].Salt <= 32),
                                 $"Swimming route for {a.Name} left its waters at {i} ({Depth(i)} cm)");
                     else if (Depth(i) > 0) Require(shore || bank && i == source, "Drowned foot trail");
                     else Require(!Sea(i) && land[i].Grade <= 600 && Ruin(i).Debris < 192, "No firm footing");
