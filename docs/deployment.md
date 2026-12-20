@@ -78,6 +78,23 @@ After a successful rehearsal, set the repository variable
 clear the variable and start a fresh run. Cancel a queued rehearsal if no
 runner picks it up, since job timeouts start only after assignment.
 
+### Homelab browser build
+
+The public repository can run **Deploy Labyrinth** with **browser-ci** on
+protected main. Configure `LABYRINTH_UNITY_RELEASE_GROUP` only after the
+organization admits this repository to a dedicated group restricted to
+`crvouga-organization/labyrinth/.github/workflows/deploy.yml@refs/heads/main`.
+The group needs a Linux x64 worker with the `unity-6000.7` capability label,
+the verified Headless Editor and modules, and an active standalone Unity
+sign-in under the worker account. Prove fork isolation before admission.
+
+The workflow prepares the content on GitHub-hosted Ubuntu. The homelab job
+builds Linux Server and WebGL from that same commit and content digest, then
+reopens the two packages against the build step's digest. The packages and
+Unity logs stay in the ephemeral runner's private scratch directory. The
+existing publisher and its isolated browser voyage checks still handle
+delivery. Use **reserve-web** for the manual recovery path.
+
 ### Automatic publication
 
 On **one** trusted, signed-in Linux x64 host with the verified native

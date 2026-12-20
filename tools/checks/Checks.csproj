@@ -6,6 +6,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <UseSharedCompilation>false</UseSharedCompilation>
+    <!-- Keep allocation probes independent of CoreCLR's dynamic profiling.
+         The checks still exercise cold callbacks and run with tiered compilation. -->
+    <TieredPGO>false</TieredPGO>
     <RestoreConfigFile>$(MSBuildThisFileDirectory)NuGet.Config</RestoreConfigFile>
     <NuGetAudit>false</NuGetAudit>
     <Game>../../Assets/Labyrinth</Game>

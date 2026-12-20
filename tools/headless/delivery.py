@@ -1,6 +1,7 @@
 """Prepare the main build sequence and freeze verified, unsigned Unity products."""
 
 import argparse
+import gzip
 import json
 import os
 from pathlib import Path
@@ -94,8 +95,12 @@ def package(checkout, target, temp, *, reservation=None):
         shutil.copytree(product, frozen, symlinks=True)
         verify(checkout, target, job, frozen, reservation=reservation)
         archive = handoff / "product.tar.gz"
-        with tarfile.open(archive, "x:gz", compresslevel=1) as bundle:
-            bundle.add(frozen, arcname=folder, filter=clean_member)
+        # clean_member normalizes tar metadata. Normalize the outer gzip
+        # header too so packaging identical products does not depend on time.
+        with archive.open("xb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb",
+                                                     compresslevel=1, mtime=0) as stream:
+            with tarfile.open(fileobj=stream, mode="w|") as bundle:
+                bundle.add(frozen, arcname=folder, filter=clean_member)
         receipt = file_digest(report)
         require(receipt == file_digest(pointer) and Checkout.inspect(checkout.root) == checkout,
                 "Release inputs changed")

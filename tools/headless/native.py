@@ -181,7 +181,14 @@ def compile_target(source, job, work, record, runner, check=unchanged, *, reserv
         if release:
             args += ["-labRelease", "-labBrowserRelease"]
             env.update(BEE_BUILD_THREADS="6", DOTNET_PROCESSOR_COUNT="6", EMCC_CORES="5")
-        invoke(args, stage, env, stage / log)
+        try:
+            invoke(args, stage, env, stage / log)
+        except subprocess.CalledProcessError:
+            upm = project / "Logs/upm.log"
+            if upm.is_file() and "ERR_UPM_UNAUTHORIZED" in upm.read_text(errors="replace"):
+                raise ValueError("Unity Package Manager rejected the runner sign-in (ERR_UPM_UNAUTHORIZED). "
+                                 "Refresh the standalone Unity sign-in on this worker.") from None
+            raise
         check(source)
         require(installation(runner, Path.home()) == pins and
                 read_json(stage / "build-input.json") == inputs and read_json(stage / "content.json") == recipe and
