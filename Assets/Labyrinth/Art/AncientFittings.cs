@@ -6,111 +6,278 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
-        const float JambWidth = 1.2f;
-
-        // The measured gap locates the plumb edge. Replace only a return
-        // which actually lands at a portal, even for the short screen wall.
-        int DoorGuides(IslandAtlas atlas, Block block, Point along, float half, float width,
-                       float low, float high, int stone, float decay)
+        // A surviving short arm is a jamb only if it actually ends at the
+        // opening. The little offering screen also has two short returns.
+        void FindGuide(IslandAtlas atlas, StoneArm arm)
         {
-            if (half >= Stonework.Bay * .5f) return 0;
-            Works works = island.Works;
+            Works w = island.Works;
             foreach (var s in atlas.Ancients.Sites)
             {
                 if (s.Kind != Feature.Gate) continue;
                 Portal gate = s.Subtype switch
                 {
-                    0 => works.Entrance,
-                    1 => works.Lock,
-                    2 => works.Shortcut,
-                    _ => works.Sluice
+                    0 => w.Entrance,
+                    1 => w.Lock,
+                    2 => w.Shortcut,
+                    _ => w.Sluice
                 };
-                Point gap = gate.Center - block.Center;
-                int sign = gap.Dot(along) < 0 ? -1 : 1;
-                Point edge = block.Center + along * (sign * half);
-                Point inward = along * sign;
-                if ((edge + inward * gate.HalfWidth).Distance(gate.Center) > .001f) continue;
-                GateSize leaf = s.Subtype == 0 ? GateSize.Outer : s.Subtype == 3 ? GateSize.Sluice : GateSize.Grille;
-                GatePier(edge, -inward, width, gate, leaf, low, high, stone, decay);
-                return sign;
+                Point gap = gate.Center - arm.Wall.Center;
+                int sign = gap.Dot(arm.Along) < 0 ? -1 : 1;
+                if ((arm.Along * (sign * (arm.Half + gate.HalfWidth)) - gap).Length > .001f) continue;
+                arm.Jamb = sign;
+                arm.Opening = gate;
+                arm.Leaf = s.Subtype == 0 ? GateSize.Outer : s.Subtype == 3 ? GateSize.Sluice : GateSize.Grille;
+                return;
             }
-            return 0;
         }
 
-        void GatePier(Point edge, Point into, float width, Portal gate, GateSize leaf,
-                      float low, float high, int stone, float decay)
+        // Work into each bank from the true plumb line of the shutter.
+        // The lip of each shoe is flush with this line, the bed between
+        // shoes is relieved. No part spans the daylight of the opening.
+        void GatePier(IslandAtlas atlas, StoneArm arm)
         {
-            V axis = At(into, 0), front = At(gate.Outward, 0);
-            float bearing = width - Mortar, seat = Min(high - .64f, gate.Base + .49f);
-            float cap = Min(high, gate.Base + leaf.Height);
-            float rise = cap - seat;
-            V foot = At(edge, low) + axis * Mortar;
-            V toe = foot + Y * (seat - low);
-            V head = toe + Y * rise;
-            int deep = Mix(stone, 0x3d5144, .62f), pale = Mix(stone, 0xe9cd94, .51f);
-            // Opening return, from the buried heel to the cap of this wall.
-            int count = (int)Max(1, Round((high - low) / .91f));
-            float step = (high - low) / count;
-            for (int j = 0; j < count; ++j)
-                DressedStone(foot - front * bearing + Y * (step * j), front, -axis,
-                    2 * bearing, step, j == 0 ? deep : stone, j == 0 ? Tint(deep, .72f) : deep, decay, .5f);
-
-            foreach (int side in Sides)
+            Portal gate = arm.Opening;
+            GateSize leaf = arm.Leaf;
+            Point into = arm.Along * -arm.Jamb;
+            Point edge = gate.Center + into * gate.HalfWidth;
+            V u = At(into, 0), root = At(edge, gate.Base);
+            float span = 2 * arm.Half - Stonework.Thickness;
+            float bottom = arm.Foot - gate.Base, top = arm.Wall.Top - gate.Base;
+            bool outer = leaf.HalfDepth > WallRadius, water = !outer && !leaf.Grated;
+            // Fit both rub strips to the flat part of the iron stile.
+            float track = Min(.396f, leaf.HalfDepth - .067f);
+            float travel = top <= 2 * leaf.Height + .22f ? top : 2 * leaf.Height;
+            float seat = top <= leaf.Height + .22f ? top : leaf.Height;
+            float rib = outer ? 1.29f : water ? 1.55f : 1.41f;
+            var wear = atlas.Ruins[arm.Ruin.Cell];
+            float wet = wear.Damp / 255f;
+            int stone = Mix(arm.Rock, water ? 0x718688 : 0xc29962, water ? .19f : .15f);
+            int pale = Mix(stone, 0xffdfaa, .42f);
+            int deep = Mix(Tint(stone, .59f), 0x424741, .11f + .45f * wet);
+            float salt = atlas.Land[arm.Ruin.Cell].Salt / 255f;
+            int bronze = Mix(0xbb7131, 0x3b7568, wet * (water ? 1 : .52f) + salt * .39f);
+            int scale = Mix(Iron, 0x72422e, (.17f + wet + salt) * arm.Loss);
+            int rub = Mix(0xefbb73, pale, arm.Loss * .42f);
+            int binding = leaf.Grated ? 0x855032 : water ? 0x3e6860 : 0x404c50;
+            const float back = .084f, fold = .502f;
+            foreach (int sign in Sides)
             {
-                V n = front * side;
-                DressedStone(foot + n * bearing, axis, n, JambWidth, seat - low, deep,
-                             Tint(deep, .74f), decay, .72f);
-                V baseAt = toe + n * bearing;
-                const float shoulder = .26f, setback = .17f;
-                float clear = JambWidth - 2 * shoulder;
-                V a = baseAt + axis * shoulder, b = a + axis * clear;
-                Slab((a + b) * .5f + Y * (rise * .5f) - n * (setback + .04f),
-                     axis * clear, Y * rise, n * .08f, deep, Matte);
-                int courses = (int)Max(1, Round(rise / .82f));
-                float h = rise / courses;
-                foreach (int flute in Sides)
+                V n = At(gate.Outward * sign, 0);
+                V AtLip(float x, float z, float y) => root + u * x + n * z + Y * y;
+                void RevealBed(float y, float h, int heel, int face)
                 {
-                    V start = flute < 0 ? baseAt : b;
-                    for (int j = 0; j < courses; ++j)
-                        DressedStone(start + Y * (j * h), axis, n, shoulder, h,
-                                     stone, Tint(stone, .75f), decay, .46f);
-                    V jamb = flute < 0 ? a : b;
-                    Panel(jamb, jamb + Y * rise, jamb + Y * rise - n * setback,
-                          jamb - n * setback, -axis * flute, stone, Matte, deep);
+                    if (h - y < .0001f) return;
+                    Panel(AtLip(back, 0, y), AtLip(back, fold, y), AtLip(back, fold, h),
+                          AtLip(back, 0, h), -u, heel, Matte, face);
+                }
+                RevealBed(bottom, 0, deep, Tint(stone, .78f));
+                // The thick outer leaf overhangs the wall on both sides.
+                // Keep both wear strips on its solid edge. Return the
+                // lips into the bed at the ends, without a buried bar.
+                V start = root + u * back;
+                void Rail(float x, float z, int color, int material = Metal)
+                {
+                    V end = AtLip(x, z, 0), rise = Y * travel;
+                    V outward = n * V.Dot(end - start, u) - u * V.Dot(end - start, n);
+                    Panel(start, end, end + rise, start + rise, outward, Tint(color, .66f), material, color);
+                    if (x < back || V.Dot(start - root, u) < back - .0001f)
+                    {
+                        V a = root + u * back + n * V.Dot(start - root, n);
+                        V b = AtLip(back, z, 0);
+                        if (V.DistanceSquared(a, start) > .000001f)
+                        {
+                            Tri(start + rise, a + rise, end + rise, Y, color, material);
+                            Tri(start, a, end, -Y, deep, material);
+                        }
+                        if (x < back)
+                        {
+                            Tri(a + rise, b + rise, end + rise, Y, color, material);
+                            Tri(a, b, end, -Y, deep, material);
+                        }
+                    }
+                    start = end;
+                }
+                Rail(back, track - .089f, deep, Matte);
+                Rail(.017f, track - .078f, scale);
+                Rail(0, track - .043f, bronze);
+                Rail(0, track + .008f, rub);
+                Rail(.019f, track + .053f, bronze);
+                Rail(back, track + .081f, scale);
+                Rail(back, fold, stone, Matte);
+                int upper = (int)Max(1, Round((top - travel) / 1.53f));
+                for (int j = 0; j < upper; ++j)
+                    RevealBed(travel + (top - travel) * j / upper, travel + (top - travel) * (j + 1) / upper,
+                              Tint(stone, .65f), stone);
+
+                // The thick shutter bears against a spreading cheek.
+                // The narrow grille bed takes replaceable timber packing.
+                // The wet gate has a continuous stone seat with a splayed
+                // foot. The iron ties bind each shoe to the adjacent pier.
+                float low = bottom;
+                float Batter(float h)
+                {
+                    float spread = outer ? .91f : water ? .61f : .25f;
+                    return rib + spread * Rules.Ease(1 - h / (seat * (water ? .46f : 1)));
+                }
+                float width = Batter(low), projection = .61f;
+                void Band(float high, float reach, int tone, bool tie = false)
+                {
+                    if (high - low < .0001f) return;
+                    float next = Batter(high);
+                    bool guided = high <= travel && low >= 0;
+                    V a = AtLip(back, fold, low), b = AtLip(back, fold, high);
+                    void Cut(float x, float z, int color, int material = Matte,
+                             float flare = 0, float step = 0, float pin = 0)
+                    {
+                        V c = AtLip(x + flare * width, z + step * projection, low);
+                        V d = AtLip(x + flare * next, z + step * reach, high);
+                        V outward = n * V.Dot(c - a, u) - u * V.Dot(c - a, n);
+                        if (tie && pin > 0)
+                        {
+                            V at = AtLip(pin, V.Dot(c - root, n), (low + high) * .5f);
+                            Clamp(a, c, d, b, n, u, at, Min(.119f, (high - low) * .43f), color, bronze);
+                        }
+                        else
+                        {
+                            // A short, sloping fillet catches light across
+                            // its entire width. On a plumb bed shade the toe.
+                            int heel = step == 0 || reach == projection ? Tint(color, .78f) : color;
+                            Panel(a, c, d, b, outward, heel, material, color);
+                        }
+                        if (high == top)
+                        {
+                            V p = root + Y * top;
+                            Panel(p + u * V.Dot(b - p, u), p + u * V.Dot(d - p, u), d, b, Y, stone, Matte, pale);
+                        }
+                        a = c; b = d;
+                    }
+                    int shoe = guided ? Metal : Matte;
+                    Cut(.154f, .61f, guided ? bronze : tone, shoe);
+                    Cut(.241f, .61f, guided ? rub : pale, shoe);
+                    Cut(.31f, .54f, guided ? scale : deep, shoe);
+                    Cut(.629f, .54f, tie ? binding : guided ? scale : tone, shoe, pin: .47f);
+                    Cut(.713f, .396f, tie ? bronze : deep, tie ? Metal : Matte);
+                    if (leaf.Grated)
+                    {
+                        int pack = tie ? Metal : guided ? Wood : Matte;
+                        Cut(.799f, .511f, tie ? bronze : guided ? binding : deep, pack);
+                        Cut(.934f, .511f, tie ? binding : guided ? 0xb57848 : tone, pack);
+                        Cut(.992f, .396f, tie ? bronze : deep, pack);
+                    }
+                    int band = tie ? Metal : Matte;
+                    Cut(leaf.Grated ? 1.061f : .853f, 0, tie ? bronze : pale, band, 0, 1);
+                    Cut(-.061f, 0, tie ? binding : tone, band, 1, 1, Min(width, next) - .203f);
+                    Cut(.059f, -.103f, tie ? bronze : Tint(tone, .74f), band, 1, 1);
+                    Cut(.158f, .327f, deep, Matte, 1);
+                    Cut(arm.Half + .09f, .327f, Tint(tone, .68f));
+                    Cut(span - .48f, .56f, tone);
+                    Cut(span - .33f, WallRadius, Tint(tone, .7f));
+                    Cut(span, WallRadius, Tint(tone, 1.08f));
+                    low = high;
+                    width = next;
+                    projection = reach;
                 }
 
-                V center = (a + b) * .5f;
-                V sill = center - n * .063f;
-                Slab(sill + Y * .085f, axis * clear, Y * .17f, n * .213f, stone, Matte);
-                Slab(sill + Y * (rise - .141f), axis * clear, Y * .282f, n * .214f, pale, Matte);
-                V socket = sill + Y * .17f;
-                for (int j = -1; j <= 1; j++)
+                Band(0, .61f, deep);
+                float collar = outer ? .31f : water ? .263f : .23f;
+                int ties = (int)Max(2, Ceiling(seat / 2.27f));
+                float pitch = (seat - 1.12f - collar) / (ties - 1);
+                for (int j = 0; j < ties; ++j)
                 {
-                    V rib = socket + axis * (.205f * j);
-                    Spar(rib, rib + Y * (rise - .452f), .105f, .086f,
-                         j == 0 ? pale : stone, Matte, 7, false);
+                    float y = .56f + j * pitch;
+                    if (j == 0) Band(.41f, .61f, water ? Mix(deep, 0x446953, wet) : deep);
+                    else
+                    {
+                        // The stones between the clamps sit on broad beds.
+                        int count = (int)Max(1, Round((y - low) / (water ? .63f : 1.04f)));
+                        float step = (y - .14f - low) / count;
+                        for (int i = 0; i < count; ++i)
+                        {
+                            float split = Vein(arm.Ruin.At, low + gate.Base, arm.Hard);
+                            Band(low + step, .517f + .067f * split, Tint(stone, .78f + .23f * split));
+                        }
+                    }
+                    Band(y, .591f, pale);
+                    Band(y + collar, .591f, stone, true);
+                    Band(y + collar + .13f, .556f, Tint(pale, .72f));
                 }
-                V boss = center + Y * (rise * .66f) - n * .015f;
-                Slab(boss - n * .033f, axis * .649f, Y * .645f, n * .108f, deep, Matte);
-                Relief(boss + n * .021f, axis, n, .261f, stone, pale);
+                Band(seat - .24f, .639f, stone);
+                Band(seat, .639f, pale);
 
-                // The deep outer shutter is wider than the wall. Its rub
-                // plates bear directly on the reveal, inside the masonry.
-                float slot = Min(bearing - .095f, leaf.HalfDepth + .073f);
-                V guide = At(edge, gate.Base) + n * slot + axis * .047f;
-                float travel = cap - gate.Base;
-                Slab(guide + Y * (travel * .5f), axis * .074f, Y * travel, n * .134f, Iron, Metal);
-                Slab(guide - axis * .039f + Y * (travel * .5f), axis * .012f,
-                     Y * travel, n * .041f, 0xb48750, Metal);
-                if (high > cap + .001f)
+                // Keep a rebate up to two leaf heights, shortened by
+                // surviving masonry. The courses above it are stone.
+                void Rise(float limit)
                 {
-                    int above = (int)Max(1, Round((high - cap) / 1.49f));
-                    float height = (high - cap) / above;
-                    for (int j = 0; j < above; ++j)
-                        HighStone(head + n * bearing + Y * (j * height), axis, n,
-                                  JambWidth, height, stone, deep, decay);
+                    float start = low;
+                    int count = (int)Max(1, Round((limit - low) / 1.83f));
+                    for (int j = 1; j <= count; ++j)
+                    {
+                        float y = j == count ? limit : start + (limit - start) * j / count;
+                        if (y - low > .58f && projection != .55f) Band(low + .15f, .55f, deep);
+                        if (y == top && y - low > .58f) Band(y - .21f, .55f, stone);
+                        Band(y, y == top ? .639f : .55f, j == count ? pale : stone);
+                    }
                 }
+                // A long slide still needs its upper fixing when
+                // the leaf is fully raised and the lower bed is bare.
+                if (travel - seat > 1.6f)
+                {
+                    Rise(travel - .79f);
+                    Band(travel - .66f, .591f, pale);
+                    Band(travel - .66f + collar, .591f, stone, true);
+                }
+                Rise(travel);
+                Rise(top);
             }
+        }
+
+        // The collar, shoulder of the washer and the head of the pin
+        // share their cut. The back of the pin has no buried end cap.
+        void Clamp(V a, V b, V c, V d, V n, V u, V p, float radius, int iron, int bronze)
+        {
+            V side = p + u * V.Dot((b + c) * .5f - p, u);
+            V edge = p + u * radius;
+            V end = p + n * .049f;
+            for (int i = 1; i <= 8; ++i)
+            {
+                V next = i switch
+                {
+                    1 => c, 2 => p + Y * (c.Y - p.Y), 3 => d, 4 => (a + d) * .5f,
+                    5 => a, 6 => p + Y * (a.Y - p.Y), 7 => b, _ => (b + c) * .5f
+                };
+                float angle = Tau * i / 8;
+                V ray = i == 8 ? u : u * Cos(angle) + Y * Sin(angle);
+                V lip = p + ray * radius;
+                Panel(side, next, lip, edge, n, iron, Metal, Tint(iron, .51f));
+                V outer = (edge - p) * .76f, inner = (lip - p) * .76f;
+                V l = p + n * .013f;
+                Panel(edge, lip, l + inner, l + outer, n, Tint(bronze, .51f), Metal, bronze);
+                V x = end + inner * .75f, y = end + outer * .75f;
+                Panel(l + outer, l + inner, x, y, inner + outer, Tint(iron, .77f), Metal, bronze);
+                Tri(x, y, end, n, bronze, Metal, Tint(bronze, 1.36f));
+                side = next;
+                edge = lip;
+            }
+        }
+
+        const float BeamFraction = .66f, BeamWidth = .33f;
+        static int HeaderCount(float length) => (int)Max(1, Round(length * .5f));
+
+        const float FasciaSplay = .031f;
+
+        // A transverse fall can stand higher than a surviving soffit.
+        // Both the fascia and the supporting corner use this same end.
+        float EaveReach(Point center, Point through, float radius, float soffit)
+        {
+            Point at = center + through * radius;
+            if (courses.TryGetValue((Bay(at.X), Bay(at.Z)), out var neighbours))
+                foreach (int j in neighbours)
+                {
+                    var wall = finishedWalls[j];
+                    if (wall.Top > soffit && wall.Center.Distance(at) < .001f)
+                        return radius - Abs(wall.Half.Dot(through));
+                }
+            return radius;
         }
 
         // The transverse headers bear in both walls. The planks are
@@ -118,21 +285,39 @@ namespace Labyrinth.Art
         void GalleryRoof(HistoricalSlab roof, Point through, RuinCell state)
         {
             V u = At(through.Right, 0), v = At(through, 0);
-            float length = 2 * roof.Half.X, span = 2 * roof.Half.Z;
-            float depth = roof.Top - roof.Bottom, beam = depth * .66f;
-            V mid = At(roof.Center, roof.Bottom);
+            float length = 2 * roof.Half.X, half = roof.Half.Z - WallRadius, span = 2 * half;
+            float depth = roof.Top - roof.Bottom, beam = depth * BeamFraction;
+            Point center = BayCenter(roof.Center);
+            V mid = At(center, roof.Bottom);
             int wet = Mix(0x89654b, 0x464338, state.Damp / 255f);
             int planks = Mix(0xb49665, 0x776a53, state.Damp / 255f);
-            int bays = (int)Max(1, Round(length * .5f));
+            int bays = HeaderCount(length);
             float pitch = length / bays;
             for (int i = 0; i < bays; ++i)
             {
                 V header = mid + v * ((i + .5f) * pitch - length * .5f);
-                Slab(header + Y * ((beam + .009f) * .5f), u * span, Y * (beam - .009f), v * .33f, wet);
+                // Split the header at its two collars. The two bearing
+                // ends sit in the wall plate, clear of the board edges.
+                void Piece(float a, float b, int color, int mat)
+                {
+                    V edge = v * (BeamWidth * .5f);
+                    V l = header + u * a, r = header + u * b;
+                    // The cheeks continue into the rebate. Only the
+                    // underside between the bearing lips is exposed.
+                    V toe = header + u * Rules.Clamp(b, -half, half);
+                    Panel(l - edge, toe - edge, toe + edge, l + edge, -Y, color, mat);
+                    foreach (int sign in Sides)
+                    {
+                        V p = l + edge * sign, q = r + edge * sign;
+                        Panel(p, q, q + Y * beam, p + Y * beam, v * sign, color, mat, Tint(color, .75f));
+                    }
+                }
+                float inner = half - .29f, outer = inner + .102f;
+                Piece(-inner, inner, wet, Wood);
                 foreach (int side in Sides)
                 {
-                    V tip = header + u * ((span * .5f - .89f) * side);
-                    Slab(tip + Y * (beam * .5f), u * .102f, Y * beam, v * .35f, 0x48584f, Metal);
+                    Piece(inner * side, outer * side, 0x48584f, Metal);
+                    Piece(outer * side, (roof.Half.Z - BeamSeat) * side, wet, Wood);
                 }
             }
             float cover = depth - beam;
@@ -140,20 +325,28 @@ namespace Labyrinth.Art
             // A common fascia binds the plank ends. Carry just the outer
             // shell of the weathering course over the boards. Its underside
             // and the individual end grain are buried in the assembly.
-            V edge = u * roof.Half.Z, eave = v * roof.Half.X, cap = Y * cover;
-            V reach = eave - v * .12f;
-            Panel(bed - edge - eave + cap, bed + edge - eave + cap, bed + edge + eave + cap,
-                  bed - edge + eave + cap, Y, 0x615542);
+            V End(int side) => v * (side * EaveReach(center, through * side, roof.Half.X, roof.Bottom));
+            V edge = u * half, back = End(-1), face = End(1), cap = Y * cover;
+            V from = back + v * .12f, to = face - v * .12f;
+            Panel(bed - edge + back + cap, bed + edge + back + cap, bed + edge + face + cap,
+                  bed - edge + face + cap, Y, 0x615542);
             foreach (int side in Sides)
             {
-                V end = bed + eave * side, lip = bed + reach * side, verge = bed + edge * side;
-                Panel(end - edge, end + edge, end + edge + cap, end - edge + cap,
-                      v * side, wet, Wood, planks);
+                V top = bed + (side < 0 ? back : face) + cap;
+                V end = top - cap - v * (side * FasciaSplay);
+                V lip = bed + (side < 0 ? from : to);
+                if (Abs(V.Dot(top - mid, v)) <= half + .001f)
+                {
+                    // A shortened fascia ends on the bearing line. Close
+                    // the two small reveals left by the splay at its foot.
+                    foreach (int sign in Sides)
+                    {
+                        V t = top + edge * sign;
+                        Tri(t, t - cap, end + edge * sign, -u * sign, Tint(wet, .8f));
+                    }
+                }
+                Panel(end - edge, end + edge, top + edge, top - edge, v * side, wet, Wood, planks);
                 Panel(end - edge, end + edge, lip + edge, lip - edge, -Y, wet, Wood, Tint(wet, .78f));
-                Panel(lip - edge, lip + edge, lip + edge + cap * .58f, lip - edge + cap * .58f,
-                      -v * side, wet, Wood);
-                Panel(verge - eave, verge + eave, verge + eave + cap, verge - eave + cap,
-                      u * side, wet, Wood, planks);
             }
             // Four boards to a two-metre bay. The two sides of a cut meet
             // at the same recessed joint all the way between the fascias.
@@ -161,19 +354,21 @@ namespace Labyrinth.Art
             float width = span / boards;
             for (int j = 0; j < boards; ++j)
             {
-                V start = bed + u * (j * width - roof.Half.Z);
-                V end = bed + u * ((j + 1) * width - roof.Half.Z);
+                V start = bed + u * (j * width - half);
+                V end = bed + u * ((j + 1) * width - half);
                 float tone = Abs(2 * j + 1 - boards) / (float)boards;
                 V a = j == 0 ? start : start + u * .014f;
                 V b = j + 1 == boards ? end : end - u * .014f;
                 int cut = Mix(planks, wet, tone);
-                Panel(a - reach, b - reach, b + reach, a + reach, -Y, cut, Wood, Tint(cut, .88f));
+                Panel(a + from, b + from, b + to, a + to, -Y, cut, Wood, Tint(cut, .88f));
                 if (j + 1 == boards) break;
                 V recess = end + cap * .58f, next = end + u * .014f;
-                Panel(b - reach, b + reach, recess + reach, recess - reach,
+                Panel(b + from, b + to, recess + to, recess + from,
                       -Y, wet, Wood, Tint(wet, .51f));
-                Panel(next - reach, next + reach, recess + reach, recess - reach,
+                Panel(next + from, next + to, recess + to, recess + from,
                       -Y, wet, Wood, Tint(wet, .51f));
+                Tri(b + from, next + from, recess + from, v, wet, Wood);
+                Tri(b + to, next + to, recess + to, -v, wet, Wood);
             }
         }
 
@@ -217,176 +412,6 @@ namespace Labyrinth.Art
                               u * face, Tint(wet, .51f), Wood, wet);
                     V pin = p + flank * (side * .88f);
                     Spar(pin - Y * .028f, pin - Y * .004f, .029f, .029f, 0x64583f, Metal, 6);
-                }
-            }
-        }
-
-        void Monument(HistoricalSlab pier, SiteRecord s, IslandAtlas atlas)
-        {
-            bool tower = pier.Kind == Feature.Watchtower;
-            bool altar = !tower && s.Subtype == 1;
-            V baseAt = At(pier.Center, pier.Bottom);
-            float half = pier.Half.X, rise = pier.Top - pier.Bottom;
-            var state = atlas.Ruins[s.Cell];
-            int stone = QuarryStone(atlas.Land[s.Source].Rock);
-            int wet = Mix(stone, 0x384939, .25f + .46f * state.Damp / 255f);
-            int worn = Mix(stone, 0xebce99, tower ? .24f : .54f);
-            float plinth = Min(.67f, rise * .19f), crown = Min(.47f, rise * .17f);
-            V foot = baseAt + Y * plinth, head = baseAt + Y * (rise - crown);
-            float wall = rise - plinth - crown;
-            // A square contact constrains the stone. The deepest reveal faces
-            // the approach, even where it meets a corner of the tower.
-            Point direction = WorkAxis(s.Direction);
-            Point aim = Abs(direction.X) > Abs(direction.Z)
-                ? new Point(System.MathF.Sign(direction.X), 0) : new Point(0, System.MathF.Sign(direction.Z));
-            V front = At(aim, 0), right = At(aim.Right, 0);
-            // Bed, battered foot and fillet share their horizontal edges.
-            foreach (V n in new[] { front, -front, right, -right })
-            {
-                V u = V.Cross(Y, n);
-                V low = baseAt + n * half, a = low + Y * (plinth * .54f);
-                V b = a + Y * (plinth * .27f) - n * .07f;
-                V c = foot + n * (half - .07f);
-                Panel(low - u * half, low + u * half, a + u * half, a - u * half,
-                      n, Tint(wet, .79f), Matte, wet);
-                Panel(a - u * half, a + u * half, b + u * (half - .07f), b - u * (half - .07f),
-                      n, wet, Matte, stone);
-                Panel(b - u * (half - .07f), b + u * (half - .07f), c + u * (half - .07f),
-                      c - u * (half - .07f), n, stone, Matte, worn);
-            }
-            V ledge = X * (half - .07f), flank = Z * (half - .07f);
-            Panel(foot - ledge - flank, foot + ledge - flank, foot + ledge + flank, foot - ledge + flank, Y, wet);
-            float side = half - (tower ? .102f : .145f);
-            foreach (V n in new[] { front, -front, right, -right })
-            {
-                V u = V.Cross(Y, n);
-                V left = foot + (n - u) * side;
-                if (!altar)
-                {
-                    // Bonded quoins frame the sentry slit. Each moulding
-                    // has a square-backed foot and carries the drip above.
-                    float trim = tower ? .082f : .109f;
-                    V post = left - (n - u) * (tower ? .049f : .031f);
-                    Turn(post, Matte, 7, (0, trim, wet), (wall * .081f, trim, wet),
-                         (wall * .109f, trim * .75f, worn), (wall * .851f, trim * .68f, stone),
-                         (wall * .89f, trim * .91f, worn), (wall * .94f, trim, stone), (wall, trim, worn));
-                }
-                float lookout = Min(1.54f, wall * .42f);
-                float shaft = tower && n == front ? wall - lookout : wall;
-                int rows = (int)Max(1, Round(shaft / (tower ? .747f : .71f)));
-                for (int j = 0; j < rows; ++j)
-                {
-                    float step = shaft / rows;
-                    float cut = side * (1 + ((j & 1) == 1 ? -.23f : .23f));
-                    V bed = left + Y * (j * step);
-                    float t = (j + 1f) / rows;
-                    int heel = Mix(wet, stone, t * .89f);
-                    int face = Mix(stone, worn, t);
-                    DressedStone(bed, u, n, cut, step, face, heel, state.Fracture / 255f, t);
-                    DressedStone(bed + u * cut, u, n, side * 2 - cut, step,
-                                 stone, heel, state.Fracture / 255f, 1 - t);
-                }
-                if (n != front) continue;
-                V center = left + u * side;
-                if (tower)
-                {
-                    V opening = center + Y * shaft;
-                    float width = .28f;
-                    foreach (int sign in Sides)
-                    {
-                        V towards = u * sign;
-                        V edge = opening + towards * width;
-                        DressedStone(edge, towards, n, side - width, lookout, stone,
-                                     wet, state.Fracture / 255f, .54f);
-                        Panel(edge, edge + Y * lookout, edge + Y * lookout - n * .39f, edge - n * .39f,
-                              -towards, stone, Matte, 0x302e28);
-                    }
-                    Slab(opening - n * .423f + Y * (lookout * .5f), u * (.56f), Y * lookout,
-                         n * .066f, 0x282c2b, Matte);
-                    Slab(opening - n * .19f, u * .79f, Y * .12f, n * .55f, worn, Matte);
-                    Slab(opening + Y * (lookout - .091f) - n * .17f, u * 1.1f,
-                         Y * .182f, n * .513f, worn, Matte);
-                    foreach (int sign in Sides)
-                    {
-                        V jamb = opening + u * (sign * .362f) + n * .016f;
-                        Slab(jamb + Y * (lookout * .5f - .061f), u * .13f,
-                             Y * (lookout - .242f), n * .111f, wet, Matte);
-                        V sill = jamb + n * .026f;
-                        Slab(sill - Y * .167f, u * .11f, Y * .214f, n * .09f, stone, Matte);
-                    }
-                }
-                else
-                {
-                    V axis = center + Y * (wall * .497f);
-                    float radius = Min(wall * .371f, side * (altar ? .574f : .601f));
-                    Slab(axis + n * .045f, u * (radius * 2.3f), Y * (radius * 2.3f), n * .077f, wet, Matte);
-                    V face = axis + n * .083f;
-                    if (!altar)
-                    {
-                        Hoop(face, u, Y, radius, .025f, 0x649080, Metal);
-                        float column = 1.23f * radius;
-                        foreach (int sign in Sides)
-                        {
-                            V flute = axis + u * (sign * column) + n * .043f;
-                            Turn(flute - Y * (wall * .497f), Matte, 7,
-                                 (0, .086f, wet), (wall * .14f, .086f, wet), (wall * .19f, .059f, stone),
-                                 (wall * .85f, .059f, worn), (wall * .91f, .082f, stone), (wall, .089f, worn));
-                        }
-                    }
-                    Relief(face, u, n, radius * (altar ? 1.03f : .86f), stone, worn);
-                }
-            }
-            Cornice(head, half, crown, tower, s.Subtype == 1, stone, wet, worn, state.Fracture / 255f);
-        }
-
-        // The drip comes forward in three steps from the shaft. The outer
-        // shrine has a raised moulding. The screened altar, low enough to see
-        // into, has a dished stone bowl instead of a second vertical emblem.
-        void Cornice(V head, float half, float rise, bool tower, bool altar,
-                     int stone, int wet, int worn, float fracture)
-        {
-            float step = tower ? .083f : .099f;
-            V top = head + Y * rise, baseOfBowl = head + Y * (rise * (altar ? .43f : .68f));
-            int patina = Mix(stone, wet, .38f + .55f * fracture);
-            float gouge = fracture * (tower ? .056f : .029f);
-            float lip = half - .022f - gouge;
-            float throat = half * (tower ? .71f : altar ? .66f : .61f);
-            float root = half - step;
-            V x = X * root, z = Z * root;
-            Panel(head - x - z, head + x - z, head + x + z, head - x + z, -Y, wet);
-
-            foreach (V n in new[] { X, -X, Z, -Z })
-            {
-                V u = V.Cross(Y, n), left = n - u, right = n + u;
-                void Band(float low, float a, float high, float b, int from, int to)
-                {
-                    V p = head + Y * (rise * low), q = head + Y * (rise * high);
-                    Panel(p + left * a, p + right * a, q + right * b, q + left * b, n, from, Matte, to);
-                }
-                Band(0, root, .12f, root, wet, stone);
-                Band(.12f, root, .34f, half, patina, worn);
-                Band(.34f, half, .47f, half, stone, worn);
-                Band(.47f, half, .53f, half - .035f, worn, wet);
-                const int segments = 4;
-                for (int i = 0; i < segments; i++)
-                {
-                    V a = n + u * (2f * i / segments - 1), b = a + u * (2f / segments);
-                    V c = top + a * lip, d = top + b * lip;
-                    V e = head + Y * (.53f * rise) + a * (half - .035f);
-                    V f = head + Y * (.53f * rise) + b * (half - .035f);
-                    int shade = i < 2 ? stone : Mix(stone, worn, .21f);
-                    float notch = gouge * ((i & 1) == 0 ? 1 : .46f);
-                    V h = top - Y * (rise * .12f + notch) + a * half;
-                    V j = top - Y * (rise * .12f + gouge * ((i & 1) == 0 ? .46f : 1)) + b * half;
-                    Panel(e, f, j, h, n, patina, Matte, shade);
-                    Panel(h, j, d, c, n, shade, Matte, worn);
-                    V l = (tower ? a : V.Normalize(a)) * throat;
-                    V r = (tower ? b : V.Normalize(b)) * throat;
-                    Panel(c, d, top + r, top + l, Y, worn, Matte, shade);
-                    float taper = altar ? .51f : .94f;
-                    V low = baseOfBowl + l * taper, high = baseOfBowl + r * taper;
-                    Panel(low, high, top + r, top + l, -n, wet, Matte, shade);
-                    Tri(low, high, baseOfBowl, Y, patina, Matte, wet);
                 }
             }
         }

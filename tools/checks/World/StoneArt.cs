@@ -24,6 +24,7 @@ namespace Labyrinth.Checks
                     $"Stone batch over budget on {island.Seed}, {first.Indices.Length / 3} triangles {size} bytes");
             var proof = new StoneFit(island, ground, first);
             proof.Verify();
+            CheckStoneFinish(island, first);
             var again = StoneMesh(island, out _);
             Require(first.Indices.AsSpan().SequenceEqual(again.Indices) &&
                     MemoryMarshal.AsBytes(first.Vertices.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(again.Vertices.AsSpan())),

@@ -1,0 +1,177 @@
+# The joints in the high works
+
+On the walk in, look past the open shutter. A low wall turns into the side
+of a much taller one. The bond at that corner, the depth of the next
+court and the light on its coping should be visible before individual
+tool marks. On the way out the worn faces inside the same guides should
+identify the crossing from behind.
+
+## What to look for
+
+In the seed 7 Web player study at `ec4a492`, the view through the entrance
+shows tall slabs with a few smooth pale rectangles. The outer arm and its
+return meet like two sheets. The water gate has much the same jamb as the
+outer shutter. The raised leaf extends above the masonry. The
+[earlier study](stone-art.md) already fitted roads, regained overhead
+clearance, seated the timber and removed an unsupported arch. Preserve
+those gains. The revised art starts from `d9267ee`.
+
+* [Brian Post on through stones, breaking joints and batter](https://thestonetrust.org/resource-information/how-to/)
+  describes tying two faces and keeping a broad bed under each stone.
+  [The National Park Service masonry team](https://home.nps.gov/orgs/1098/masonry-team.htm)
+  describes bonding a face back into the wall and protecting it with
+  coping. Let real returns and changes in retained height govern where the
+  heavier work survives.
+* [The archaeological account of massive dressed margins](https://www.gov.il/en/pages/jerusalem-the-western-wall-and-its-tunnels)
+  and the [Masada survey, building techniques, pp. 32–34](https://meyda.education.gov.il/files/Unesco/new-24/atareimoreshetolamit1.pdf#page=41)
+  distinguish a local split face from a dressed bed or jamb and record the
+  cost of bringing in finer stone. Use the island's own lithology. Reserve
+  close fitting for bearing edges, protected rooms and the moving works.
+* [The excavated grooves at Southampton East Gate](https://historicengland.org.uk/listing/heritage-gateway/results/record/904ef055-5101-4b4d-a3c1-7382ccfa6c06/MSH800)
+  and the [Canal & River Trust's account of a sluice seat](https://canalrivertrust.org.uk/support-us/our-campaigns/join-us-behind-the-scenes)
+  inform the reveal. Wear follows the depth of the actual leaf. Without
+  a shared overhead solid, leave the opening between the fixed piers free.
+* [Dorsey, Pedersen and Hanrahan on washes and deposition](https://graphics.stanford.edu/papers/flow/)
+  motivate the distinction between a dry cut, rain on an exposed edge
+  and a damp foot. Use the surviving surface to carry the colour change.
+* [Müller, Chentanez and Kim on local fracture cells, p. 4](https://matthias-research.github.io/pages/publications/fractureSG2013.pdf#page=4)
+  suggest cutting one mass into adjacent regions with a density and
+  orientation related to the break. Our cross-bay deposit is already
+  at rest. Use a two-dimensional section through the recorded fall.
+
+The island and all of its stonework are original. No outside models,
+images, textures or code are included. A visual joint cannot certify the
+stability of a wall or prove a hydraulic connection.
+
+## From survey to face
+
+The [builders](ancients.md) identify the stone, beds, precincts, permanent
+openings, supply and transport links. The remnant identifies its parent,
+loss, support, position and exposure. Convert the surveyed sites to metres
+in the boat frame once. Read the final block and real neighbouring arms
+before cutting a face. Keep projecting work within the wall, by reclaiming
+depth from its field. At a shared corner only one surface may own a strip.
+Carry a return down to the bed. Refuse an exposed detail without a seat.
+Respect the fitted height and the underside of each surviving cover.
+
+The district fits once on mount. The fixed mesh feeds the existing light,
+shadow, shelter, material and plant support passes. There is no new live
+state. The chart, fitted solids, navigation, simulation, sound, shutter
+motion, reach, clues, recovery and old charts without an atlas keep their
+owners. Neither the observer nor the route feeds the fit.
+
+## What the builders can reach
+
+* Measure the total run at the foot and the area of both exposed faces
+  between returns. Above 1,620 m of run, scale the bed widths by the
+  square root of that ratio. On the upper banks also allow for area over
+  33,900 m². Keep the finer cuts within reach of hands and cargo. Fitted
+  extensions rise in courses one wall thickness high. Keep the crest at
+  the surveyed height over the centre and both returns.
+* The wall record identifies the ground below the foundation. Use its
+  colour and resistance as local evidence. The two loose sediment types
+  share the existing earth tone. The survey cannot trace a particular
+  block to a quarry. Continue the dipping bands in geographic coordinates.
+  Shift cuts with the grain. A joint may change the margin of a stone.
+  If that folds the bed, reduce the rake. If the bed still folds, lay
+  both courses plumb. Reuse every common edge. A surface already covered
+  by another arm has no second face.
+* At rising ground and a turn, carry a broader return to the foot. Cut
+  the 1.30 m square at each joint out of every arm. The tallest surviving
+  arm owns the exposed faces. Pull the field back 20–25 cm inside the
+  contact plane, then bring the heavier ties forward within that space.
+  The transverse screen by the offering is one short wall with two
+  bevelled ends. The courses run through it. Both paths around it stay open.
+* Read precincts from built sites in the adjoining 12 m bay. For the
+  steepest delivery charge the whole run plus 1.75 m per metre climbed.
+  This is a comparative haul cost. A well-used easy link admits broader,
+  paler dressed stones. A bank outside the builders' traffic uses a local
+  split. The cost does not select a new road, load or quarry.
+* In the ballast court bring the plinth up to the recorded load. Deep
+  ties alternate with shallower stone. Water courts have broad battered
+  liners and a darker toe. The store has tall close-set slabs on a
+  raised base. Alternate the broad face with a tapering upright.
+  In a covered gallery keep narrow beds below the sockets. Sink the
+  timber ends 16 cm into the surviving walls. Leave shallow mortises
+  where the plate is gone.
+  The fascia meets the adjacent corner at the recorded ceiling elevation.
+* The ruins can leave one cross-bay overturn. Take the start and
+  direction from that deposit. Measure the loss on its parent and the
+  drop between its ends. Break the outer courses more finely. The
+  terrain and both standing faces close the foot. Only pave the lengths
+  either side of the deposit. At a failed roof seat keep the swept heap
+  of fragments at least a centimetre inside the return.
+* Each moving leaf has two metal bearing strips per jamb. Recess the stone
+  84 mm between them. A spreading cheek carries the outer gate. The grille has
+  timber packing. The sluice bears on a splayed stone foot. Stop a
+  guide at the masonry head even if the lifted leaf rises past it. The
+  bearing faces stop at the measured opening, leaving the leaf's
+  existing 10 mm running clearance. The fixed wall carries the guides.
+  The mechanism owns the lifting tackle and moving parts.
+* Preserve the blind lookout and the relief cut into the offering stone.
+  The rim, recess and shaft share their edges. The outer ring of a cornice
+  starts at the shaft. Avoid embedding a second slab in the same volume.
+* Damp, flood level, shade, salt, wind, age, roots and local fracture
+  affect the foot and exposed arrises. Sheets of rain collect below a
+  damaged cap and end at a surviving roof. This is a fixed stain. Live
+  rain, contact, play and the fitting of climbers still use their existing
+  owners.
+
+## Tests and review
+
+Use `./lab check world --epochs --stone-art --archive --seed 0 --count 20`.
+Check the fixed triangles against the complete sweep of each shutter.
+Shoot short rays at the two guides above the foot and near the head,
+across the junctions, both sides of falls and screens and the blind
+lookout. Recover both cheeks of each surviving header and check the seat
+under them. Fit the actual material panels. Change fracture in one cell
+and require settling at the coping and the identical stream of distant
+triangle corners past 24 m. Keep the damp and roof removal tests.
+Count packed vertices at 40 bytes and indices at four. Keep the fixed batch
+within 215,000 triangles and 21 MiB, with no new material, pass or per-frame
+work. Report page counts and time the fit separately from generation.
+
+Keep paired 1.60 m Mesa studies on 0–19, 45, 50, 58, 71, 85, 141 and
+17006615830714479641. Reuse the mounted chart, viewpoints, clock and sun
+in both passes. Inspect approach, both sides of the entrance, the loaded
+crossings, ruined and covered spaces, the waterworks, the coffer and a
+village control. Keep the ordinary result, rejected treatments and the
+worst miss. Check the portable two-island replay independently. The
+[packaged M5 review](../review.md) still needs the actual lighting,
+motion, sound and four-player frame measurements at 60 FPS.
+
+### Frozen comparison
+
+The paired study used the same two-island chart bytes, sun and clock
+before and after the cut. On the 27 primary islands the fixed batch
+averaged 185,636 triangles before and 168,794 after. Mean packed size
+fell from 18,164,142 to 17,320,569 bytes. Island 10 had the largest
+revised batch at 197,457 triangles and 20,287,604 bytes. On 8 the new
+cuts cost an extra 266,332 bytes. After the renderer split the district
+into visible sections, mean uploads fell from 28.30 to 27.41 pages of
+16,384 vertices. Four islands added a page. The section count held.
+
+After a warm-up on each island, alternate which fit runs first. The
+108 pairs used the same mounted ground on a shared Linux Ryzen 9 9955HX
+with two .NET processors. Fitting and packing took 93.78 / 170.91 / 206.32 ms
+before and 96.82 / 169.85 / 191.56 ms after at p50 / p95 / p99.
+The median difference within pairs was +4.83 ms elapsed, +4.52 ms on
+the fitting thread and 539,048 fewer allocated bytes. This is one-time
+construction. It gives no sustained M5 frame measurement.
+
+At eye level, 41 rays spaced 26.6 cm apart across each long face gave
+9,584 profiles. The median spread between the tenth and ninetieth
+percentiles of depth rose from 9.34 to 97.42 mm. The deepest sampled
+recess there was 248.22 mm. All 227,448 perpendicular and 62,424 oblique
+rays through the four open passages stayed clear. All 50,544 controls
+into the adjacent jambs hit stone or fittings. These observations cover
+the fixed batch. They cannot establish steering, sound or moving contact.
+
+The earlier district sometimes selected limewash on almost plumb beds.
+The revised stone had no such panels. Saturating the entire survey
+revealed a different fault on island 6. One short course above a canal
+had a gradient bright enough to select glass. Carry the wet stain across
+the whole height of that narrow through stone. Both the ordinary and
+saturated checks passed on all 34 islands, including the extra second
+landfalls. Keep the two missed natural rise views on 71 and 141 with
+this study. Changing the surface cannot recover a hidden wing.
