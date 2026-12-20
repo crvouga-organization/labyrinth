@@ -18,7 +18,7 @@ namespace Labyrinth.World
         }
     }
 
-    public class SurveyedIsland : IIsland, IIslandLevels, IStonework
+    public class SurveyedIsland : IIsland, IIslandLevels, IStonework, IRockSurvey
     {
         internal readonly Terrain Land;
         internal readonly Occupation Ground;
@@ -83,6 +83,9 @@ namespace Labyrinth.World
             water = natural.Water;
             return foundations.Apply(p, Ground.Apply(natural, p, levelsOnly: true)).Y;
         }
+
+        Bedrock IRockSurvey.RockAt(Point at) => at.Finite ? Land.RockAt(Frame.ToGeographic(at)) :
+            throw new ArgumentException("Invalid bedrock position", nameof(at));
 
         public Habitat HabitatAt(Point p)
         {

@@ -49,13 +49,32 @@ namespace Labyrinth.World
 
         static readonly Surface Offshore = new Surface(Harbor.Sea - 36, Harbor.Sea, 1, 0, 1, 0, 0, default);
 
+        static int Facet(Point p, out int side, out float u, out float v, out float w)
+        {
+            float x = p.X / Step, z = p.Z / Step;
+            int ix = (int)MathF.Floor(x), iz = (int)MathF.Floor(z);
+            Triangle(x - ix, z - iz, Size, out side, out u, out v, out w);
+            return (iz + Half) * Size + ix + Half;
+        }
+
+        // Read the same north-up triangle as the natural surface. Both
+        // stages of erosion are already present in the unoccupied chart.
+        internal Bedrock RockAt(Point p)
+        {
+            if (!Inside(p)) return new Bedrock(0, 1, 0);
+            int i = Facet(p, out int side, out float u, out float v, out float w);
+            ref readonly Earth a = ref Cells[i];
+            ref readonly Earth b = ref Cells[i + side];
+            ref readonly Earth c = ref Cells[i + Size + 1];
+            return new Bedrock((a.Resistance * u + b.Resistance * v + c.Resistance * w) / 255,
+                (a.Exposure * u + b.Exposure * v + c.Exposure * w) / 255,
+                ((a.Rock - a.Bed) * u + (b.Rock - b.Bed) * v + (c.Rock - c.Bed) * w) * 0.01f);
+        }
+
         internal Surface Sample(Point p, bool levelsOnly = false)
         {
             if (!Inside(p)) return Offshore;
-            float x = p.X / Step, z = p.Z / Step;
-            int ix = (int)MathF.Floor(x), iz = (int)MathF.Floor(z);
-            int i = (iz + Half) * Size + ix + Half;
-            Triangle(x - ix, z - iz, Size, out int side, out float u, out float v, out float w);
+            int i = Facet(p, out int side, out float u, out float v, out float w);
             ref readonly Earth a = ref Cells[i];
             ref readonly Earth b = ref Cells[i + side];
             ref readonly Earth c = ref Cells[i + Size + 1];
