@@ -15,6 +15,8 @@ namespace Labyrinth.World
             internal int Next, Cm;
         }
 
+        const int AxialCm = 100 * Step;
+        static readonly int DiagonalCm = (int)MathF.Ceiling(AxialCm * MathF.Sqrt(2));
         static readonly int[] Steps = { 1, Side, -1, -Side, Side + 1, Side - 1, -Side - 1, 1 - Side };
 
         sealed class Network
@@ -31,6 +33,7 @@ namespace Labyrinth.World
             readonly CancellationToken token;
             readonly Dictionary<Passage, Network> networks = new Dictionary<Passage, Network>();
             readonly Queue<int> open = new Queue<int>();
+            readonly byte[] onward = new byte[Count];
             internal readonly Leg[] Feed = new Leg[Count];
             internal readonly List<int> Range = new List<int>();
 
@@ -68,7 +71,8 @@ namespace Labyrinth.World
                     if (a.Fresh || mode == Passage.Sea)
                     {
                         net.Drink[i].Next = i;
-                        open.Enqueue(i);
+                        // Every swimming node already has water.
+                        if (mode != Passage.Sea && mode != Passage.Stream) open.Enqueue(i);
                     }
                     else if (mode == Passage.Foot)
                     {
@@ -77,7 +81,7 @@ namespace Labyrinth.World
                             int j = i + Steps[d];
                             ref readonly Patch b = ref ground[j];
                             if (!b.Fresh || b.Depth == 0 || Math.Abs(a.Bed - b.Bed) > 240) continue;
-                            net.Drink[i] = new Leg { Next = j, Cm = 100 * Step };
+                            net.Drink[i] = new Leg { Next = j, Cm = AxialCm };
                             open.Enqueue(i);
                             break;
                         }
@@ -117,28 +121,56 @@ namespace Labyrinth.World
                 Range.Clear();
                 Feed[source].Next = source;
                 Range.Add(source);
+                onward[source] = 255;
                 open.Enqueue(source);
                 Expand(net.Links, Feed, metres * 100);
+            }
+
+            // At the next step, omit the return and any destination that
+            // the previous cell already reached in one move. Keep the turn
+            // around a blocked diagonal. Preserve order on equal-cost paths.
+            static readonly byte[] Forward = ForwardLinks();
+            static byte[] ForwardLinks()
+            {
+                var next = new byte[256 * 8];
+                for (int first = 0; first < 8; first++)
+                for (int turn = 0; turn < 8; turn++)
+                {
+                    int offset = Steps[first] + Steps[turn];
+                    if (offset == 0) continue;
+                    int direct = Array.IndexOf(Steps, offset);
+                    for (int links = 0; links < 256; links++)
+                        if (direct < 0 || (links & (1 << direct)) == 0)
+                            next[links * 8 + first] |= (byte)(1 << turn);
+                }
+                return next;
             }
 
             // A shorter arrival can reopen a node. No Euclidean shortcut
             // across an impassable edge, in either direction.
             void Expand(byte[] links, Leg[] to, int limit)
             {
+                bool feeding = to == Feed;
                 int checkedCells = 0;
                 while (open.Count > 0)
                 {
                     if ((++checkedCells & 4095) == 0) token.ThrowIfCancellationRequested();
                     int i = open.Dequeue();
-                    int length = to[i].Cm, mask = links[i];
+                    int length = to[i].Cm;
+                    if (length + AxialCm > limit) continue;
+                    int mask = feeding ? links[i] & onward[i] : links[i];
                     for (int d = 0; mask != 0; d++, mask >>= 1)
                     {
                         if ((mask & 1) == 0) continue;
                         int j = i + Steps[d];
-                        int cost = length + (d < 4 ? 400 : 566);
+                        int cost = length + (d < 4 ? AxialCm : DiagonalCm);
                         ref Leg prior = ref to[j];
                         if (cost > limit || (prior.Next != 0 && prior.Cm <= cost)) continue;
-                        if (prior.Next == 0 && to == Feed) Range.Add(j);
+                        if (feeding)
+                        {
+                            if (prior.Next == 0) Range.Add(j);
+                            onward[j] = Forward[links[i] * 8 + d];
+                        }
                         prior = new Leg { Cm = cost, Next = i };
                         open.Enqueue(j);
                     }
