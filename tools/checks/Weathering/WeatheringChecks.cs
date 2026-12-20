@@ -137,6 +137,13 @@ namespace Labyrinth.Checks
 
         static void Currents(PigmentRows dyes)
         {
+            var soil = new Vertex(new V(0,2,0),V.UnitY,0x95865b,7);
+            var dry = new DistrictCorner(soil,dyes,0,false);
+            var wet = new DistrictCorner(soil,dyes,0,false,panel:128);
+            Require(dry.LeafFlex == 0 && wet.LeafFlex == 128 && wet.Detail == 0 &&
+                    dry.Material == wet.Material && dry.Position == wet.Position && dry.Normal == wet.Normal &&
+                    dry.Pigment == wet.Pigment && dry.R == wet.R && dry.G == wet.G && dry.B == wet.B,
+                    "the waterline moved a ground corner, its grain or its pigment");
             var map = new Reach();
             int source = SurveyGrid.Index(default), next = source+1;
             var cells = map.Cells;

@@ -72,6 +72,7 @@ namespace Labyrinth.Art
                     if (lookup[v] == 0) lookup[v] = ++size;
                 var corners = new Vertex[size];
                 var flex = source.LeafFlex.Length == 0 ? null : new byte[size];
+                var bank = source.Waterline.Length == 0 ? null : new byte[size];
                 int next = 0;
                 for (int i = 0; i < section.Length; i++)
                 {
@@ -80,12 +81,13 @@ namespace Labyrinth.Art
                     {
                         corners[id] = vertices[v];
                         if (flex != null) flex[id] = source.LeafFlex[v];
+                        if (bank != null) bank[id] = source.Waterline[v];
                         ++next;
                     }
                     section[i] = id;
                 }
                 Array.Clear(lookup, 0, lookup.Length);
-                yield return new Chunk(source.Group, corners, section, flex, source.CastsShadow);
+                yield return new Chunk(source.Group, corners, section, flex, source.CastsShadow, waterline: bank);
             }
         }
     }

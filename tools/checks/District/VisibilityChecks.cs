@@ -29,6 +29,7 @@ namespace Labyrinth.Checks
                         face.AddBytes(MemoryMarshal.AsBytes(chunk.Vertices.AsSpan(index, 1)));
                         face.Add(chunk.LeafFlex.Length > 0 ? chunk.LeafFlex[index] : (byte)0);
                         if (panels.Length > 0) face.Add(panels[index]);
+                        if (chunk.Waterline.Length > 0) face.Add(chunk.Waterline[index]);
                     }
                     result.Add(face.ToHashCode());
                 }

@@ -199,7 +199,7 @@ Shader "Labyrinth/Tide and Timber"
                 o.local = body != 0u ? float4(v.surface.xy, 0, 0) : float4(v.position.xyz, 0);
                 // Reuse the spare fourth components for distances to joints.
                 uint corner = detail & 3u;
-                o.local.w = corner == 1u || corner == 2u ? 1 : 0;
+                o.local.w = family == 7u ? v.surface.x : (corner == 1u || corner == 2u ? 1 : 0);
                 o.albedo.a = corner >= 2u ? 1 : 0;
                 if (family == 6u)
                 {
@@ -297,7 +297,7 @@ Shader "Labyrinth/Tide and Timber"
             return float2(u + p.y * .083, p.y + p.x * .095 - p.z * .061);
         }
 
-        Finish GroundFinish(float3 p, float3 gx, float3 gy, float3 n, inout half3 tint)
+        Finish GroundFinish(float3 p, float3 gx, float3 gy, float3 n, half bank, inout half3 tint)
         {
             float2 uv = p.xz, dx = gx.xz, dy = gy.xz;
             // Ground vertices and the one-byte shelter map share the
@@ -343,6 +343,19 @@ Shader "Labyrinth/Tide and Timber"
                 if (cliff < 1) BlendFinish(tile, rock, cliff);
                 else tile = rock;
             }
+            // The soil and the sheet share signed depth. Keep the damp
+            // edge broken at the grain of the underlying soil.
+            if (bank > .38)
+            {
+                half grit = dot(tile.dye.rgb, half3(.3,.6,.1)) - .333;
+                half dry = (128 - bank * 255) * (1.0 / 64) + .13 * variation + .18 * grit;
+                half saturation = 1 - smoothstep(.005, .335, dry);
+                half seam = (1 - smoothstep(.015, .078, abs(dry - .106))) * saturate(.35 + 2.4 * grit + variation);
+                tint = lerp(tint, half3(.048,.045,.031), .53 * saturation);
+                tint *= 1 - .35 * saturation + .43 * seam;
+                tile.relief.a = lerp(tile.relief.a, .44, saturation);
+                tile.relief.xy = lerp(tile.relief.xy, .5, .21 * saturation);
+            }
             tile.dye.a *= 1 - 0.91 * cover;
             return tile;
         }
@@ -370,7 +383,7 @@ Shader "Labyrinth/Tide and Timber"
             Finish tile;
             if (family == 7u)
             {
-                tile = GroundFinish(local, dx, dy, normal, tint);
+                tile = GroundFinish(local, dx, dy, normal, panel.x, tint);
             }
             else
             {

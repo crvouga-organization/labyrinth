@@ -158,7 +158,7 @@ namespace Labyrinth.Art
             {
                 // Fitting the bank may have inserted additional vertices
                 // which are never part of the water lattice.
-                while (stages.Count < index) stages.Add(0);
+                while (stages.Count < index) stages.Add(float.MinValue);
                 stages.Add(Max(Harbor.Sea,s.Water));
             }
             return index;
@@ -210,6 +210,7 @@ namespace Labyrinth.Art
             var cells = parts == null && geology == null ? null : new int[size];
             var rivers = FitGround(x,z,depth,cells);
             var ground = HasMesh ? TakeGround() : null;
+            stages = null;
             var grid = new GroundGrid(ground,x,z,cells,samples,wet,rivers);
             Dictionary<Point,JointBlock> rocks = null;
             if (ground != null && cells != null && island is ILayeredIsland { Atlas: { } atlas })

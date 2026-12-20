@@ -369,7 +369,6 @@ namespace Labyrinth.Art
             hollows?.Stain();
             SeatTimber();
             FinishGround();
-            stages = null;
             return rivers;
         }
 

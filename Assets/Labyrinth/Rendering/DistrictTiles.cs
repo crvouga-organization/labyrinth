@@ -130,6 +130,8 @@ namespace Labyrinth.Rendering
 
         internal static byte[] Fit(Chunk chunk)
         {
+            // A ground face takes its finish from the occupied stage.
+            if (chunk.Waterline.Length > 0) return chunk.Waterline;
             var v = chunk.Vertices;
             var f = chunk.Indices;
             if (chunk.Bark || chunk.Group == 2 || chunk.LeafCorners.Length > 0 ||
@@ -220,12 +222,12 @@ namespace Labyrinth.Rendering
                 Detail = field.Agitation;
                 return;
             }
-            LeafFlex = Material == 4 ? flex : Material == 3 ? hem : (byte)0;
+            LeafFlex = Material == 4 ? flex : Material == 3 ? hem : Material == 7 ? panel : (byte)0;
             Pigment = dyes.Row(R, G, B);
             Wheel = wheel ? byte.MaxValue : (byte)0;
             // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks
             // non-shadowing ground cover, including broadleaves and ferns.
-            Detail = Material == 5 ? DistrictPanels.Lamp : bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
+            Detail = Material == 7 ? (byte)0 : Material == 5 ? DistrictPanels.Lamp : bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
                 ? (byte)(leafCorner | (meadow ? 32 : 0)) : panel;
         }
 

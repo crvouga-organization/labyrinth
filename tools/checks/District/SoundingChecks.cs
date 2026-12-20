@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using Labyrinth.Rendering;
 using Labyrinth.World;
 using static System.MathF;
 using static Labyrinth.Checks.Program;
@@ -92,7 +93,13 @@ namespace Labyrinth.Checks
             var crest = new Workshop(bank).Landscape().First();
             var before = new CoastProbe(flat,default);
             var after = new CoastProbe(crest,default);
-            Require(crest.Indices.Length-flat.Indices.Length < 10000*3,$"refitting two ridges used {(crest.Indices.Length-flat.Indices.Length)/3} extra triangles");
+            int extra = (crest.Indices.Length-flat.Indices.Length)/3;
+            Require(extra < 10000,$"refitting two ridges used {extra} extra triangles");
+            var sections = District.VisibleSections(crest).ToArray();
+            Require(crest.Waterline.Length == crest.Vertices.Length && sections.Length > 1 &&
+                    sections.All(part => ReferenceEquals(DistrictPanels.Fit(part),part.Waterline)) &&
+                    Faces(new[] { crest }).SequenceEqual(Faces(sections)),
+                    "repacking ground for visibility changed the bank material");
             foreach (float across in new[] { 1.25f, 43.5f, 76.5f })
             for (int k = 0; k <= 32; k++)
             {
@@ -220,8 +227,33 @@ namespace Labyrinth.Checks
                               $"edge within {1000*high:F3} mm, heel depth {gap:F3} m, {breaks} wake pins.");
         }
 
+        static void BankPigment(SurveyedIsland chart, Chunk ground)
+        {
+            if (!chart.Atlas.JointedRock)
+            {
+                Require(ground.Waterline.Length == 0,"archived ground acquired a waterline");
+                return;
+            }
+            Require(ground.Waterline.Length == ground.Vertices.Length,"ground lost its occupied stage");
+            int damp = 0, dry = 0;
+            for (int i=0; i < ground.Vertices.Length; i++)
+            {
+                ref readonly var v = ref ground.Vertices[i];
+                Point p = new Point(v.X,v.Z);
+                if (v.Material != 7 || chart.Relief.Cut(p,out _)) continue;
+                ((IIslandLevels)chart).Elevation(p,out float water);
+                int code = (int)Max(0,Min(255,128+Round((Max(water,Harbor.Sea)-v.Y)*64)));
+                if (ground.Waterline[i] != code)
+                    throw new InvalidOperationException($"ground face at {p} expected {code} got {ground.Waterline[i]}");
+                if (code == 0) dry++;
+                if (code >= 107 && code < 128) damp++;
+            }
+            Require(damp > 0 && dry > 0,"waterline omitted the dry or damp side of this shore");
+        }
+
         static void Soundings(SurveyedIsland island, WildlifeRoutes routes, Chunk ground, Chunk water)
         {
+            BankPigment(island,ground);
             Point middle = island.Frame.ToWorld(default);
             var bed = new CoastProbe(ground,middle);
             var stage = new CoastProbe(water,middle);

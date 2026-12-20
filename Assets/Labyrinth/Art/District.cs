@@ -54,6 +54,9 @@ namespace Labyrinth.Art
         // Per-vertex wind response, 0 pinned to 255 fully exposed. An empty
         // array means the entire mesh is stationary under wind.
         public readonly byte[] LeafFlex;
+        // Only for the surveyed ground. Signed depth about the occupied
+        // waterline, at the same 64 steps per metre as the water sheet.
+        public readonly byte[] Waterline;
         // Only cutout meshes have corners. Groups of four encode the bottom
         // left, bottom right, top right, top left of a single coverage mask.
         // 1–4 twig, 5–8 grasses, 9–12 wildflowers, 13–16 fronds.
@@ -65,10 +68,13 @@ namespace Labyrinth.Art
 
         internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null,
                        bool castsShadow = true, byte[] leafCorners = null, bool bark = false,
-                       bool plantDetail = false)
+                       bool plantDetail = false, byte[] waterline = null)
         {
             Group = group; Vertices = vertices; Indices = indices;
             LeafFlex = leafFlex ?? System.Array.Empty<byte>();
+            Waterline = waterline ?? System.Array.Empty<byte>();
+            if (Waterline.Length > 0 && (Waterline.Length != vertices.Length || group != 0))
+                throw new System.ArgumentException("One sounding per bank vertex.",nameof(waterline));
             LeafCorners = leafCorners ?? System.Array.Empty<byte>();
             CastsShadow = castsShadow;
             Bark = bark;

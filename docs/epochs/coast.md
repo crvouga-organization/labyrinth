@@ -115,6 +115,22 @@ levels remain full precision. Flow, drop and depth require no additional
 textures, vertex storage or wave samples. Charts predating these layers
 retain their original water colour bytes and wind motion.
 
+A bank inherits the occupied water stage at each retained earth
+vertex. On charts with measured joints the mesh keeps one byte per
+corner until upload. Visibility sections retain the same byte. Earth
+has no wind response, so the shader can read it in the existing wind
+slot. A reading of 128 is at the water. Every step corresponds to
+1/64 m below it, saturating near two metres in either direction.
+The pigment, elevation, normal and packed vertex size stay fixed.
+
+[Rendering of Wet Materials](https://graphics.stanford.edu/~henrik/papers/egwr99/egwr99.pdf)
+informed the combination of darker earth and smoother reflections.
+Reduce dry grain and roughness nearest the surface and keep a broken
+deposit line 106 mm above it, disturbed by local substrate variation.
+The effect tails off at 335 mm plus the variation. It reuses the current
+soil sample. These distances describe a finish at the occupied stage.
+There is no independent simulation of capillary rise or shifting silt.
+
 Each outcrop or boulder keeps the lithology of its parent at
 `site.Source`, including after fall or transport. [Jointed rock](outcrops.md)
 uses one set of support planes for sight, footsteps and the visible block.
