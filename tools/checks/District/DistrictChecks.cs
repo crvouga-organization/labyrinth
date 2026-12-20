@@ -242,6 +242,9 @@ namespace Labyrinth.Checks
                 if (i != 5) Require(Same(built[i],dry[i]),"rain changed unrelated batch " + i);
             var vacant = District.Build(new Yard(vacant:true),library).ToArray();
             var houses = library.Load("houses");
+            foreach (string name in new[] { "russets", "pears", "greens" })
+                Require(Fitted(6, "houses", name) && !Find(vacant[6], houses.Model(name), out _, out _),
+                        "produce did not follow stall occupancy");
             Require(Find(vacant[6],houses.Model("shutter"),out _,out _) &&
                     !Find(vacant[6],houses.Model("casement"),out _,out _) &&
                     vacant.Length > masonry && Same(vacant[masonry],built[masonry]),"vacancy crossed ownership");

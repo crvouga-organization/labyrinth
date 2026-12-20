@@ -98,7 +98,7 @@ namespace Labyrinth.Baking
                            joinery, "Game/Art/Shipwright.cs", "Game/Art/Rigging.cs"),
                 new Recipe("glazes", () => Workshop.Glazes(seed, grain), seed, null, grain, surface, "Swatches/"),
                 new Recipe("houses", () => new Workshop().Joinery(), null, null, null,
-                           joinery, "Game/Art/Village.cs", "Game/Art/StreetFronts.cs"),
+                           joinery, "Recipes/Produce.cs", "Game/Art/Village.cs", "Game/Art/StreetFronts.cs"),
                 new Recipe("leafage", () => new Workshop().Leafage(seed, variants), seed, variants, null,
                            joinery, canopy),
                 new Recipe("people", Outfits.Crew, null, null, null, "Recipes/Outfits.cs", "Game/Motion/"),

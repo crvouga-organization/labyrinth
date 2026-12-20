@@ -38,6 +38,12 @@ namespace Labyrinth.Art
             Save("fishmonger");
             Sign(V.Zero, Z, true);
             Save("inn");
+            Produce(0);
+            Save("russets");
+            Produce(1);
+            Save("pears");
+            Produce(2);
+            Save("greens");
             return new IngredientFamily(pieces.ToArray());
         }
     }

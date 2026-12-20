@@ -62,9 +62,16 @@ namespace Labyrinth.Baking
                     Deck(family.Model("launch"), 1, Harbor.BoatHalfLength);
                     break;
                 case "houses":
-                    Check(products == 6);
+                    Check(products == 9);
                     foreach (string part in new[] { "casement", "shutter", "loft", "awning", "fishmonger", "inn" })
                         Check(family.Model(part).Max.Length() < 3);
+                    foreach (string part in new[] { "russets", "pears", "greens" })
+                    {
+                        var tray = family.Model(part);
+                        Check(tray.Min.Y == 0 && tray.Max.Y > .09f && tray.Max.Y < .21f &&
+                              Math.Max(-tray.Min.X, tray.Max.X) < .313f && Math.Max(-tray.Min.Z, tray.Max.Z) < .2395f &&
+                              tray.Geometry.Indices.Length <= 4900*3);
+                    }
                     break;
                 case "ashlar":
                     Check(products == count);

@@ -35,6 +35,10 @@ namespace Labyrinth.Baking
             foreach (var recipe in recipes)
                 Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "people"));
             edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
+            edits["Recipes/Produce.cs"] = new string('2', 64);
+            foreach (var recipe in recipes)
+                Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "houses"));
+            edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
             edits["Swatches/Grass001.swatch"] = new string('1', 64);
             foreach (var recipe in recipes)
                 Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "glazes"));

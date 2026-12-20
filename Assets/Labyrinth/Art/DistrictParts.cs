@@ -6,7 +6,7 @@ namespace Labyrinth.Art
     // mutable model state in the per-stem and per-course loops.
     internal sealed class DistrictParts
     {
-        internal readonly IngredientModel[] Blocks, Near, Far, Fronds, Outcrops;
+        internal readonly IngredientModel[] Blocks, Near, Far, Fronds, Outcrops, Produce;
         internal readonly IngredientModel Casement, Shutter, Loft, Awning, Fishmonger, Inn;
 
         internal DistrictParts(IngredientLibrary library)
@@ -29,6 +29,7 @@ namespace Labyrinth.Art
             Awning = Part(houses, "awning");
             Fishmonger = Part(houses, "fishmonger");
             Inn = Part(houses, "inn");
+            Produce = new[] { Part(houses, "russets"), Part(houses, "pears"), Part(houses, "greens") };
         }
 
         static IngredientModel Part(IngredientFamily family, string name)

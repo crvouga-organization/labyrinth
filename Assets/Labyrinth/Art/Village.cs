@@ -299,7 +299,11 @@ namespace Labyrinth.Art
             foreach (int s in Sides) Awning(ridge,n*s,2.797f,1.279f,Red,p.Y);
             V counter = p+n*.581f;
             Slab(counter+Y*.421f,u*2.312f,Y*.841f,n*.748f,Pine);
-            Slab(counter+Y*.877f,u*2.488f,Y*.104f,n*.898f,Oak);
+            // Narrow reveals and a supporting cleat let the eye follow the
+            // counter boards and the crate ends at arm's length.
+            Slab(counter+Y*.845f,u*2.455f,Y*.04f,n*.869f,Umber);
+            for (int row = -1; row <= 1; ++row)
+                Slab(counter+Y*.897f+n*(row*.299f),u*2.488f,Y*.064f,n*.296f,Tint(Oak,1+.077f*row));
             V face = counter+n*.404f;
             for (int i = -6; i <= 6; i++)
                 Slab(face+u*(i*.17f)+Y*.438f,u*.163f,Y*.768f,n*.068f,i%3 == 0 ? 0x256a63 : Jade);
@@ -319,20 +323,29 @@ namespace Labyrinth.Art
             for (int i = 0; i < 3; i++)
             {
                 V bin = counter+u*((i-1)*.744f)+Y*.968f;
-                Slab(bin,u*.699f,Y*.102f,n*.57f,Umber);
+                Slab(bin+Y*.016f,u*.699f,Y*.07f,n*.57f,Umber);
                 foreach (int s in Sides)
                 {
-                    Slab(bin+u*(s*.336f)+Y*.082f,u*.046f,Y*.205f,n*.57f,Teak);
-                    Slab(bin+n*(s*.264f)+Y*.066f,u*.656f,Y*.145f,n*.049f,Oak);
+                    Slab(bin+u*(s*.332f)+Y*.065f,u*.036f,Y*.169f,n*.577f,Tint(Teak,1+.06f*s));
+                    // Short front lip for picking, full-height back against
+                    // the seller. Pins run into the two end boards.
+                    float edge = s > 0 ? .088f : .144f;
+                    V wall = bin + n*(s*.264f) + Y*(edge*.5f-.002f);
+                    Slab(wall,u*.63f,Y*edge,n*.049f,Tint(Oak,.91f+.065f*i));
+                    foreach (int end in Sides)
+                    {
+                        V strap = wall + u*(end*.303f) + n*(s*.027f);
+                        Slab(strap,u*.057f,Y*(edge-.007f),n*.009f,0x635344,Metal);
+                        foreach (int pin in Sides)
+                        {
+                            V head = strap + Y*(pin*(edge*.5f-.022f)) + u*(end*.009f);
+                            Spar(head, head+n*(s*.009f),.007f,.0055f,Brass,Metal,6);
+                        }
+                    }
                 }
-                for (int j = 0; j < 6; j++)
-                {
-                    V a = bin+u*((j%3-1)*.183f)+n*((j/3-.5f)*.214f)+Y*.063f;
-                    int c = i == 0 ? 0xc64829 : i == 1 ? 0xdfab35 : 0x7f9849;
-                    Turn(a,Matte,7,(0,.051f,c),(.107f,.103f,c),(.181f,.059f,c));
-                    Spar(a+Y*.179f,a+Y*.22f+u*.016f,.009f,.006f,0x574929,Wood,4,false);
-                    Tri(a+Y*.182f-n*.027f,a+Y*.194f+n*.03f,a+Y*.212f-u*.081f,Y,0x406943,Leaf);
-                }
+                // The joinery supports a sample of the food on offer. Individual
+                // pieces aren't the live shop balance or usable puzzle items.
+                if (parts != null) Place(parts.Produce[i], bin + Y*.051f, u, Y, n);
             }
         }
 
