@@ -19,6 +19,8 @@ namespace Labyrinth.World
             PortFacts(island);
             if (island is ISettlement town) Residents(island, town);
             PierBeds(island);
+            if (island.Atlas != null)
+                Unless(Guardians.For(island).Count == 2, "Obstructed guardian refuge");
             Road(island, token);
             var w = island.Works;
             foreach (var p in new[] { w.Entrance, w.Lock, w.Shortcut, w.Sluice })

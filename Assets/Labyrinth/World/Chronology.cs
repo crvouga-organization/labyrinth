@@ -6,9 +6,9 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.World
 {
-    // The public Chart path stays on its issued recipe until all banks have
-    // readers and the sequential acceptance checks pass. The workshop can
-    // run the complete candidate today, including rejected physical fits.
+    // Both the authority and offline surveys execute this sequence. Each
+    // failed landing discards its own earthworks. A different survey scale
+    // is allowed only after exhaustion on the same faults and climate.
     internal static class Chronology
     {
         internal static SurveyedIsland Survey(ulong seed, Action<string> progress,
@@ -23,7 +23,7 @@ namespace Labyrinth.World
             var failures = new List<string>();
             for (int scale = 0; scale <= Surveyor.LastScale; scale++)
             {
-                Phase("Surveying the basement");
+                Phase(scale == 0 ? "Surveying the basement" : "Resurveying the same faults at a wider scale");
                 Terrain terrain = Watershed.Build(seed, scale, rainScale, Phase, token);
                 var land = Geology.Measure(terrain, token);
                 Phase("Growing the first plant communities");

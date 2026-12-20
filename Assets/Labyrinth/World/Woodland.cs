@@ -88,33 +88,6 @@ namespace Labyrinth.World
             SiteRejected.Unless(plan.Trees.Count <= MaxTrees, "Woodland exceeds chart budget");
         }
 
-        // Issued survey recipe, retained while its chart path is callable.
-        internal static void Plant(Plan plan, CancellationToken token)
-        {
-            // A stem belongs to a geographic sample. Changing a road or a lot
-            // can remove it, but never rerolls the rest of the forest.
-            ulong grove = Rules.Stream(plan.Land.Seed, 701);
-            for (int i = 0; i < Terrain.Length; i++)
-            {
-                if ((i & 4095) == 0) token.ThrowIfCancellationRequested();
-                var earth = plan.Land.Cells[i];
-                if (earth.Wet || earth.Cover < 42) continue;
-                ulong identity = Rules.Stream(grove, (ulong)i);
-                float density = earth.Cover / 255f;
-                if (Rules.Unit(identity, 1) > density * density * 0.27f) continue;
-                var at = Terrain.At(i) + new Point(Signed(identity, 2), Signed(identity, 3)) * 1.24f;
-                Point p = plan.Site.Frame.ToWorld(at);
-                var s = plan.Sample(p);
-                if (s.Depth > 0 || s.Y < Harbor.Sea + 0.82f || s.Cover < 0.2f || s.Wear > 0 ||
-                    !Clear(plan, p)) continue;
-                var habitat = plan.Land.Biome(s);
-                float height = 3.8f + s.Fertility * 5.6f + s.Cover * 3.4f + Signed(identity, 4) * 2.7f;
-                if (habitat == Habitat.Jungle) height *= 1.47f;
-                plan.Trees.Add(new Stem(p, Quantize(height, 100), identity));
-            }
-            SiteRejected.Unless(plan.Trees.Count <= MaxTrees, "Woodland exceeds chart budget");
-        }
-
         static bool Clear(Plan plan, Point p)
         {
             var port = plan.Port;

@@ -49,6 +49,8 @@ namespace Labyrinth.Checks
                 CheckRuins(island);
                 if (args.Contains("--stone-art")) CheckStoneArt(island);
                 CheckTown(island);
+                if (args.Contains("--day"))
+                    Require(WatchVillage(island, replayAfternoon: true), $"Village day failed on {seed}");
                 if (args.Contains("--guardians")) CheckGuardians(island);
                 if (args.Contains("--market")) CheckMarket(island);
                 if (args.Contains("--archive")) CheckLayeredChart(island, args, n == 0);
