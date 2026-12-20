@@ -232,8 +232,9 @@ namespace Labyrinth.Checks
             JointRoots(built[masonry]);
             Clearances(yard,built);
             var worn = District.Build(new Yard(ruinWear:1),library).ToArray();
+            Ruins(library,yard,built[masonry],built[masonry-1],worn.Last(c => c.CastsShadow));
             int Hanging(Chunk c) => c.Vertices.Count(v => v.Material == 4 && v.Y > 3.5f);
-            Require(Hanging(built[masonry]) > Hanging(worn[masonry]) && Same(built[7],worn[7]),
+            Require(Hanging(built[masonry]) > Hanging(worn.Last(c => c.CastsShadow)) && Same(built[7],worn[7]),
                     "worn ruin canopy or independent wheel");
 
             var dry = District.Build(new Yard(rain:0),library).ToArray();

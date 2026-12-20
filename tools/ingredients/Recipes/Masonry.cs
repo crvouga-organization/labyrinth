@@ -16,15 +16,20 @@ namespace Labyrinth.Art
                 float h = .295f, d = .215f;
                 float bevel = .011f + .033f * Rules.Unit(key, 2);
                 int stone = Mix(0x6f7472, 0xb3a78b, Rules.Unit(key, 3));
+                int chip = (int)(Rules.Stream(key,4)%4);
                 // Keep both beds flat and every face inside the nominal course.
                 V Corner(int j, int tier)
                 {
                     j %= 8;
-                    float cut = .036f + .063f * Rules.Unit(key, (ulong)(30 + j));
+                    // The two ends of one upper corner lost more material.
+                    // Carry the scar into the top face without moving the bed.
+                    float loss = (j+1)%8/2 == chip && tier >= 2 ? .041f : 0;
+                    float cut = .026f + .061f * Rules.Unit(key, (ulong)(30 + j)) + loss;
                     float inset = tier == 0 || tier == 3 ? bevel : 0;
                     float x = w - inset - (j % 4 < 2 ? cut : 0);
                     float z = d - inset - (j % 4 >= 2 ? cut : 0);
-                    float y = tier == 0 ? 0 : tier == 1 ? bevel : tier == 2 ? h - bevel : h;
+                    float edge = bevel*(.72f+.55f*Rules.Unit(key,(ulong)(40+j+8*tier)));
+                    float y = tier == 0 ? 0 : tier == 1 ? edge : tier == 2 ? h-edge-loss : h;
                     return new V(j == 0 || j >= 5 ? -x : x, y, j < 3 || j >= 7 ? z : -z);
                 }
                 for (int j = 0; j < 8; j++)
@@ -35,8 +40,9 @@ namespace Labyrinth.Art
                     for (int tier = 0; tier < 3; tier++)
                     {
                         int color = Tint(stone, .78f + .155f * tier + .07f * Rules.Unit(key, (ulong)j));
+                        V outward = V.Normalize(a+b)+Y*(tier-1);
                         Panel(Corner(j, tier), Corner(j + 1, tier), Corner(j + 1, tier + 1),
-                              Corner(j, tier + 1), a + b, color);
+                              Corner(j, tier + 1), outward, color);
                     }
                 }
                 pieces.Add(new IngredientModel("block-" + i, key, Take()));

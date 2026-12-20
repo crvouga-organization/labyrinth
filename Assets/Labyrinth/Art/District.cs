@@ -113,7 +113,13 @@ namespace Labyrinth.Art
             yield return art.Take(3);
             foreach (var chunk in art.Woodland()) yield return chunk;
             art.Masonry();
-            if (art.HasMesh) yield return art.Take();
+            if (art.HasMesh)
+            {
+                var stone = art.Take();
+                var ivy = art.Ivy();
+                if (ivy != null) yield return ivy;
+                yield return stone;
+            }
             foreach (var chunk in art.WildGround()) yield return chunk;
         }
     }

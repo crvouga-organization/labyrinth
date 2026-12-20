@@ -66,18 +66,34 @@ namespace Labyrinth.Art
             V u = At(gate.Outward.Right,0), forward = At(gate.Outward,0);
             var site = island.Sample(origin);
             int stone = Mix(0xb99971,0x788679,.23f + site.Moisture*.52f);
-            int pale = Mix(stone,0xeec486,.49f), baseStone = Mix(stone,0x39504c,.67f);
+            int pale = Mix(stone,0xeec486,.49f), baseStone = Mix(stone,0x3f503d,.52f);
             ulong key = BlockKey(origin);
             foreach (int side in Sides)
             {
                 V outwards = u*side;
                 V heel = foot + outwards*(clearance+.53f);
-                Slab(heel + Y*((header-.38f)*.5f),u*1.034f,Y*(header+.38f),forward*(2*front-.14f),baseStone,Matte);
+                Slab(heel + Y*((header-.38f)*.5f),u*.922f,Y*(header+.38f),forward*(2*front-.14f),baseStone,Matte);
                 Slab(heel + Y*.124f + outwards*.126f,u*1.29f,Y*.51f,forward*(2*front+.32f),baseStone,Matte);
                 Slab(heel + Y*.441f + outwards*.09f,u*1.212f,Y*.124f,forward*(2*front+.25f),Tint(stone,.78f),Matte);
                 Slab(heel + Y*(spring-.24f) + outwards*.068f,u*1.17f,Y*.16f,forward*(2*front+.17f),stone,Matte);
                 Slab(heel + Y*(spring-.077f) + outwards*.15f,u*1.345f,Y*.177f,forward*(2*front+.33f),pale,Matte);
                 Slab(heel + Y*(header+.03f),u*1.43f,Y*.37f,forward*(2*front+.44f),stone,Matte);
+                // Dress the inside of the jamb up to the spring. The wall
+                // end is rebated behind it. Even the most projecting arris
+                // sits behind the two iron guides and outside the clear span.
+                float jamb = front-.07f;
+                V reveal = foot+outwards*(clearance+.064f)-forward*jamb+Y*.5f;
+                for (int row = 0; row < 5; row++)
+                {
+                    float height = (spring-.5f)/5;
+                    ulong id = Rules.Stream(key,(ulong)(row+60+7*side));
+                    int tint = Mix(baseStone,stone,.13f+.14f*row);
+                    float width = jamb*(.71f+.49f*Rules.Unit(id,1));
+                    V seat = reveal+Y*(height*row);
+                    Ashlar(seat,forward,-outwards,width,height,tint,id);
+                    Ashlar(seat+forward*width,forward,-outwards,2*jamb-width,height,
+                           Tint(tint,.85f+.28f*Rules.Unit(id,2)),Rules.Stream(id,7));
+                }
                 foreach (int face in Sides)
                 {
                     V n = forward*face;
@@ -123,18 +139,21 @@ namespace Labyrinth.Art
                 float deep = front-slot;
                 const int pieces = 13;
                 V Arc(float a, float r) => root + u*(Cos(a)*(clearance+r)) + Y*(Sin(a)*(arch+r));
+                float Joint(int j) => PI*(j+(j == 0 || j == pieces ? 0 :
+                    .19f*(Rules.Unit(key,(ulong)j+174)-.5f)))/pieces;
                 // Mortared spandrels just behind individually tapered voussoirs.
                 for (int i = 0; i < pieces; i++)
                 {
-                    float a = PI*i/pieces, b = PI*(i+1)/pieces;
+                    float a = Joint(i), b = Joint(i+1);
                     bool keystone = i == pieces/2;
                     ulong id = Rules.Stream(key,(ulong)i+41);
                     V p = Arc(a,0), q = Arc(b,0);
                     V r = Arc(b,.55f), s = Arc(a,.55f);
                     int color = keystone ? pale : Tint(stone,.88f+.25f*Rules.Unit(id,2));
                     V reveal = n*(keystone ? .212f : .086f+.052f*Rules.Unit(id,3));
-                    V x = V.Lerp(p,q,.046f) + reveal, y = V.Lerp(q,p,.046f) + reveal;
-                    V z = V.Lerp(r,s,.033f) + reveal, w = V.Lerp(s,r,.033f) + reveal;
+                    float loss = keystone ? 0 : .13f*Rules.Unit(id,4);
+                    V x = V.Lerp(p,q,.024f+loss) + reveal, y = V.Lerp(q,p,.046f) + reveal;
+                    V z = V.Lerp(r,s,.033f+loss*.48f) + reveal, w = V.Lerp(s,r,.033f) + reveal;
                     Panel(p-n*deep,q-n*deep,q,p,-Y,baseStone,Matte,stone);
                     Panel(p,q,y,x,-Y,Tint(color,.53f),Matte,Tint(color,.83f));
                     Panel(q,r,z,y,n,baseStone,Matte,color);
@@ -143,23 +162,47 @@ namespace Labyrinth.Art
                     Panel(x,y,z,w,n,Tint(color,.83f),Matte,color);
                     V capL = s + Y*(header+gate.Base-s.Y), capR = r + Y*(header+gate.Base-r.Y);
                     Panel(s,r,capR,capL,n,Tint(stone,.68f),Matte,Tint(stone,.93f));
+                    // The rising shutter leaves the rear of each spandrel
+                    // visible from the other side. Close the rear face right
+                    // up to the intrados, leaving the actual slot clear.
+                    V innerL = p-n*deep, innerR = q-n*deep;
+                    V highL = innerL+Y*(header+gate.Base-p.Y), highR = innerR+Y*(header+gate.Base-q.Y);
+                    Panel(innerL,innerR,highR,highL,-n,Tint(baseStone,.79f),Matte,baseStone);
                     if (keystone) Relief((x+y+z+w)*.25f,u,n,.185f,baseStone,stone);
                 }
                 Slab(center+Y*(header-.13f)-n*(deep*.5f),u*(2*clearance+2.43f),
                      Y*.21f,n*(deep+.25f),baseStone,Matte);
                 Slab(center+Y*(header+.127f)-n*(deep*.5f),u*(2*clearance+2.69f),
                      Y*.32f,n*(deep+.415f),stone,Matte);
-                Slab(center+Y*(header+.353f)-n*(deep*.5f),u*(2*clearance+2.81f),
-                     Y*.124f,n*(deep+.51f),pale,Matte);
-                foreach (int side in Sides)
+                V lip = center+Y*(header+.287f)+n*.255f;
+                // Each coping stone returns over the top of the lintel.
+                // Suspend the vines from surviving corners of the two end stones.
+                float length = 2*clearance+2.81f;
+                int count = 2*(int)Ceiling(length*.57f)+1;
+                for (int i = 0; i < count; i++)
                 {
-                    V rootAt = center + Y*(header+.415f) + n*.255f + u*(side*(clearance+.73f));
-                    HangingVine(rootAt,u*side,n,Rules.Stream(key,(ulong)(81+face*2+side)));
+                    ulong id = Rules.Stream(key,(ulong)(200+face*32+i));
+                    float x = length*(i/(float)count-.5f);
+                    float w = length/count-.009f;
+                    float h = .064f+.064f*Rules.Unit(id,3);
+                    float depth = deep+.51f-.018f*Rules.Unit(id,4);
+                    V frontEdge = lip+u*(x+.0045f)-n*(deep+.51f-depth);
+                    int cap = Mix(pale,0x646749,.57f*Rules.Unit(id,5));
+                    Slab(frontEdge+u*(w*.5f)+Y*(h*.5f)-n*(depth*.5f),u*w,Y*h,n*depth,cap,Matte);
+                    if (i == 0 || i+1 == count)
+                    {
+                        V rootAt = frontEdge+u*(w*(.17f+.66f*Rules.Unit(id,6)))+Y*h;
+                        HangingVine(rootAt,i == 0 ? -u : u,n,id);
+                    }
                 }
                 for (int i = -7; i <= 7; i++)
                 {
-                    V tooth = center + u*(i*clearance/6.4f) + n*.14f + Y*(header-.042f);
-                    Slab(tooth,u*.156f,Y*.184f,n*.151f,Tint(stone,1.12f),Matte);
+                    ulong id = Rules.Stream(key,(ulong)(321+face*20+i));
+                    float remnant = Rules.Unit(id,1);
+                    if (remnant < .07f+.14f*site.Moisture) continue;
+                    float height = .068f+.127f*Rules.Ease(remnant*1.66f);
+                    V tooth = center + u*(i*clearance/6.4f) + n*.14f + Y*(header-height*.27f);
+                    Slab(tooth,u*(.124f+.05f*Rules.Unit(id,2)),Y*height,n*.151f,Tint(stone,1.12f),Matte);
                 }
             }
         }

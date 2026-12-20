@@ -31,7 +31,8 @@ namespace Labyrinth.Checks
                 Require(d.Z > .38f || d.Z < -Harbor.PierLength || MathF.Abs(d.X) > Harbor.PierHalfWidth,
                         "debris on the pier");
             }
-            var scrub = steep.Last(c => c.CastsShadow && c.LeafCorners.Length > 0);
+            var scrub = steep.Single(c => c.CastsShadow && c.LeafCorners.Length > 0 &&
+                c.Vertices.Any(v => v.Z < -12 && MathF.Abs(v.X) < 30));
             int roots = 0;
             for (int i = 0; i < scrub.Vertices.Length; i += 4)
             {

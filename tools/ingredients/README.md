@@ -133,3 +133,28 @@ corridor. Keeping every perimeter vertex shared avoids opening a seam
 as the surface moves. The district checks exercise both a steep test
 bank and a surveyed landing, and inspect paired edges, the shallows and
 the launch corridor.
+
+### Shore and ruins
+
+On each surveyed landing the shoreline cuts the terrain edges at sea
+level. Slope affects the width of the exposed strand. The flood margin
+stands in for recent run-up when placing damp sand, driftwood and weed.
+Scrub can only root farther inland on an unworn face. The
+[USGS beach survey](https://pubs.usgs.gov/of/1999/0524/report.pdf#page=137)
+and the [Cape Cod beach habitat description](https://www.nps.gov/caco/learn/nature/beaches.htm)
+informed those relationships. A district fixture changes only the western
+grade, exposing a new beach and holding the opposite bank, vessels and
+landing in place.
+
+Fit the stonework to the chart's retained lifts, bed, opening and returns.
+The dressed arch has two complete rings around the shutter slot. Upper
+quarry courses use a pair of narrow wedges per stone for the joints.
+Flood level and moisture affect the lost edges and mineral stains.
+Cracks on the cooler faces retain more damp and feed the attached shoots.
+This approximation uses the positions of the fitted ledges and joints.
+The only movement is wind flex at the free ends. The approach draws on
+[procedural masonry construction](https://diglib.eg.org/items/50718f84-39f9-42c2-97cd-35d9d17ad9da)
+and [modeling weathered stone](https://graphics.cs.yale.edu/publications/modeling-and-rendering-weathered-stone).
+The district checks in `./lab verify --portable` vary ruin wear, retain the
+eroded profile and the independent wheel, check both rear arch faces and
+test the attachment and wind clearance of the climbing plants.
