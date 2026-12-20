@@ -221,6 +221,50 @@ namespace Labyrinth.Checks
                               $"resumed +{resume}, finished +{normal}/+{delayed} with replay");
         }
 
+        // Advance just the clock after a real collection. Running out
+        // of daylight must leave the goods and the lateness in the world.
+        static void LateParcel(ISettlement town, Village morning, int id)
+        {
+            var start = morning.Residents[id];
+            var late = Reload(town, morning);
+            var crew = Array.Empty<Sailor>();
+            late.Step(late.Tick + 1, Rules.Night, crew);
+            var first = late.Residents[id];
+            Require(start.LoadKg > 0 && first.Load == start.Load && first.LoadKg == start.LoadKg &&
+                    first.Position.Distance(start.Position) < 0.06f && first.Errand == start.Errand &&
+                    first.Identity.Equals(start.Identity) && first.CapacityKg == start.CapacityKg,
+                    "nightfall changed a committed parcel or its carrier");
+            var replay = Reload(town, late);
+            int delivered = 0;
+            var previous = first;
+            for (int n = 2; n <= 180 * Rules.Hz; n++)
+            {
+                LifeTick(town, late, crew);
+                LifeTick(town, replay, crew);
+                SameLifeEvents(late, replay);
+                var carrier = late.Residents[id];
+                Require(carrier.Position.Distance(previous.Position) < 0.06f &&
+                        carrier.DelayedTicks >= previous.DelayedTicks, "late carrier jumped or lost a delay");
+                foreach (var e in late.Events)
+                {
+                    if (e.Source != Source.Resident || e.Id != id || e.Cue != LifeCue.Deliver) continue;
+                    Require(delivered == 0 && e.Goods == start.Load && e.Amount == start.LoadKg &&
+                            e.Position.Distance(start.Destination) <= 0.82f, "late shipment changed or paid twice");
+                    delivered = n;
+                }
+                if (delivered == 0)
+                    Require(carrier.Load == start.Load && carrier.LoadKg == start.LoadKg, "lost the late parcel en route");
+                if (carrier.InBed) break;
+                previous = carrier;
+            }
+            var end = late.Residents[id];
+            Require(delivered > 0 && end.InBed && end.LoadKg == 0 && end.Deliveries == start.Deliveries + 1 &&
+                    end.Misses == start.Misses + 1 && late.Save().AsSpan().SequenceEqual(replay.Save()),
+                    "late delivery lost its miss, return or replay");
+            Console.WriteLine($"  {start.Role} {id} at night, {start.LoadKg}kg delivered +{delivered}, " +
+                              $"home +{late.Tick - morning.Tick}, one miss, {end.DelayedTicks} delayed ticks with replay");
+        }
+
         static void OccupationChecks()
         {
             // Retain the first stranded return as a named regression. Mount
@@ -269,7 +313,11 @@ namespace Labyrinth.Checks
                         }
                         Require(carrier.Role == MarketRole.Fisher && carrier.Errand == Errand.Market &&
                                 e.Position.Distance(town.Port.Landing) <= 0.82f, "catch away from its landing");
-                        if (fisher < 0 && day == 1) fisher = e.Id;
+                        if (fisher < 0 && day == 1)
+                        {
+                            fisher = e.Id;
+                            LateParcel(town, village, fisher);
+                        }
                     }
                     if (village.Clock == Rules.Night) village = Reload(town, village);
                 } while (village.Clock != 0 && village.Tick - start < 3 * Rules.Day);

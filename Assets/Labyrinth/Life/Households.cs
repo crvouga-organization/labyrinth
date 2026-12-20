@@ -230,7 +230,8 @@ namespace Labyrinth.Life
             if (next == Errand.Serve && counter != null)
                 return (r.Position.Distance(r.Home.Approach) + 2 * counter.Length) * 1.45f / pace + 21 < time;
             float lower = (r.Position.Distance(site) * load + site.Distance(r.Home.Approach)) / pace;
-            if (lower * 1.28f + 19 >= time) return false;
+            const float allowance = 1.28f;
+            if (lower * allowance + 19 >= time) return false;
             // Routes around a river bend can take nearly four times the
             // straight-line round trip. Only skip the search with that much
             // slack or for a current errand. Keep the same service allowance.
@@ -238,7 +239,11 @@ namespace Labyrinth.Life
             float reach = next == Errand.Serve ? 0.17f : 0.82f;
             float there = search.Metres(r.Position, site, reach, Shoulder + (kilograms > 0 ? Basket : 0));
             float back = search.Metres(site, r.Home.Approach, 0.045f, Shoulder);
-            return (there * load + back) * 1.12f / pace + 21 < time;
+            // Keep the allowance for turns, wet slopes and queues over
+            // both measured legs before accepting a parcel. An empty
+            // walker can still turn back. Earlier charts keep their hours.
+            float margin = kilograms > 0 && m.Site != null ? allowance : 1.12f;
+            return (there * load + back) * margin / pace + 21 < time;
         }
 
         void Next(ref Resident r, Mind m)
