@@ -405,13 +405,13 @@ Shader "Labyrinth/Tide and Timber"
             half roughness;
             if (body == 1u)
             {
-                // The same 18 cm patch follows the head and fingers. The
+                // The same 12 cm patch follows the head and fingers. The
                 // blue channel modulates the resident's own skin pigment.
-                const float rate = 1.0 / .18;
+                const float rate = 1.0 / .12;
                 half4 skin = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
                     uv * rate, 16, du * rate, dv * rate);
                 tint *= 1 + (skin.b * 3 - 1) * half3(.63, .91, 1);
-                relief = skin.xy * 2 - 1;
+                relief = (skin.xy * 2 - 1) * .87;
                 roughness = skin.a;
             }
             else

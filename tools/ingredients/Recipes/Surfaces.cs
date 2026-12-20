@@ -71,7 +71,7 @@ namespace Labyrinth.Art
             return pit;
         }
 
-        // Centre a single 18 cm patch around neutral reflectance. Only the
+        // Centre a single 12 cm patch around neutral reflectance. Only the
         // relief comes from the reference. Pigment is the resident's own.
         internal static IngredientTile Skin(ulong seed)
         {
@@ -87,7 +87,7 @@ namespace Labyrinth.Art
                 int x = i % SwatchSize, y = i / SwatchSize;
                 float u = (x + .5f) / SwatchSize, v = (y + .5f) / SwatchSize;
                 // Wrapped central differences follow the same shallow creases
-                // that weaken reflections. Around 28 microns per code step.
+                // that weaken reflections. Around 19 microns per code step.
                 var n = V.Normalize(new V((height[Pixel(x-1,y)] - height[Pixel(x+1,y)]) * .020f,
                                           (height[Pixel(x,y-1)] - height[Pixel(x,y+1)]) * .020f, 1));
                 float grain = height[i] - 128;

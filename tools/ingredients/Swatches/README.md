@@ -15,7 +15,7 @@ Credit is voluntary. The source archives stay outside the game and repository.
 | [Bark007](https://ambientcg.com/a/Bark007) | Vertical furrows of standing wood | 1.12 × 1.54 m |
 | [Rock057](https://ambientcg.com/a/Rock057) | Lichen in damp, weathered joints | 1.82 × 0.91 m |
 | [PaintedPlaster006](https://ambientcg.com/a/PaintedPlaster006) | Exposed aggregate and worn limewash | 2.78 m |
-| [Human Skin 001 by 3DTextures](https://3dtextures.me/2016/05/21/human-skin-001/) | Fine creases on hands and faces | 18 cm |
+| [Human Skin 001 by 3DTextures](https://3dtextures.me/2016/05/21/human-skin-001/) | Fine creases on hands and faces | 12 cm |
 
 The eighth input is the displacement channel of **Human Skin 001**, published
 21 May 2016 by 3DTextures under [CC0](https://3dtextures.me/about/), including
@@ -64,7 +64,7 @@ depends on these swatches. Its receipt contains the embedded hashes.
 
 ## From survey to light
 
-Fine skin folds use wrapped height differences and about 28 μm of height per
+Fine skin folds use wrapped height differences and about 19 μm of height per
 step, an art choice. Their troughs scatter the highlight. Adjacent fields of
 warmer and cooler colour follow joint-space positions. The actor supplies
 the base pigment and expression. A single linear RGBA sample carries normal
