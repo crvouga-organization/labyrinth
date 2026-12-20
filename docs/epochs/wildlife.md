@@ -111,7 +111,22 @@ polylines share both endpoints but carry separate lengths and grades.
 At the midpoint of each long step, test for a sharp change in height, a
 flooded lip or a break in the pool. Subdivide a failing step on the
 outward route, down to 4.5 cm, and decline a passing lane over the same
-fault. An otter, frog or terrapin switches to swimming when its measured
+fault. A 7 mm ant could disappear within the usual 6 mm tolerance.
+Its walking chord now has an error target of 8.5 percent of one adult
+length or less. [Soundings](../../Assets/Labyrinth/Art/Soundings.cs)
+constrains the rendered bank along that tread to 15 percent of the same
+length or less. At both ends and the midpoint of a flying step compare
+the lower flight height with both diagonals of the original bank. A
+margin of a quarter length reserves room under the body. Refine only
+at a possible overlap. These are local error targets. A narrow feature
+between samples can still escape detection.
+
+[Insect checks](../../tools/checks/District/InsectChecks.cs) follow a
+sand bee down to a pool and an ant over shallow ripples. They measure
+the rendered bed on both lanes, then remove the two colonies and check
+an independent patch of ground.
+
+An otter, frog or terrapin switches to swimming when its measured
 depth reaches the rig's waterline. Distance and pose use one continuous
 body level across that change of support. Between 40% and 160% of
 that depth the feet gradually leave the bed. Blend the rotations of

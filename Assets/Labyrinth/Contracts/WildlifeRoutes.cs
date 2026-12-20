@@ -383,7 +383,10 @@ namespace Labyrinth.Contracts
                 mid = Footing(s, at, bed, water);
                 if (a.Support != b.Support || a.Support != mid.Support ||
                     Passage(s, depth) != TrailEnd.Resource) return true;
-                return Abs(mid.Y - (a.Y + b.Y) * .5f) > Rules.Clamp(s.Length * .052f, .006f, .017f);
+                // On a short insect step the usual 6 mm floor would
+                // let the body vanish below the curve between contacts.
+                float gap = Rules.Clamp(s.Length * .052f, .006f, .017f);
+                return Abs(mid.Y - (a.Y + b.Y) * .5f) > Min(gap, s.Length * .085f);
             }
 
             TrailEnd Walk(AnimalSpecies species, bool drink, bool bloom, float head)

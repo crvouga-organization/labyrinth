@@ -80,23 +80,57 @@ namespace Labyrinth.Art
                 if (area == null) continue;
                 foreach (var r in area.Homes)
                 {
-                    Path(r.Food);
-                    Path(r.Water);
+                    Path(r.Food,r.Species.Length);
+                    Path(r.Water,r.Species.Length);
                 }
             }
             return sites;
 
-            void Path(WildTrail path)
+            void Path(WildTrail path, float length)
             {
+                // Inside the usual tolerance a walking insect can vanish.
+                // Bound contact error by a fraction of its own body size.
+                float tread = length*.15f;
                 for (int i = 0; i < path.Count; i++)
                 {
                     var step = path[i];
-                    if (step.Support is WildSupport.Air or WildSupport.Perch) continue;
-                    sites.Add(step.At,i == 0 || i+1 == path.Count);
-                    if (i == 0 || path[i-1].Support is WildSupport.Air or WildSupport.Perch) continue;
-                    sites.Link(path[i-1].At,step.At);
+                    bool air = step.Support is WildSupport.Air or WildSupport.Perch;
+                    if (!air) sites.Add(step.At,i == 0 || i+1 == path.Count,tolerance:tread);
+                    if (i == 0) continue;
+                    var from = path[i-1];
+                    if (!air && from.Support is not (WildSupport.Air or WildSupport.Perch))
+                        sites.Link(from.At,step.At,tolerance:tread);
+                    else
+                    {
+                        // Compare a flight with the original bank before
+                        // grading it. Only refine where the nearest bank
+                        // could cover the animal or its drinking surface.
+                        Point mid = (from.At+step.At)*.5f;
+                        float low = Min(from.Y,step.Y)-length*.25f;
+                        if (Above(from.At,low) && Above(step.At,low) && Above(mid,low)) continue;
+                        sites.Add(from.At,i == 1);
+                        sites.Add(step.At,i+1 == path.Count);
+                        sites.Add(mid,false);
+                        sites.Link(from.At,step.At);
+                    }
                 }
-                if (path.Inbound != path) Path(path.Inbound);
+                if (path.Inbound != path) Path(path.Inbound,length);
+            }
+
+            // Compare both diagonals. A neighbouring patch can split the
+            // opposite edge and change the diagonal in the final fan.
+            bool Above(Point p, float y)
+            {
+                int i = Cell(x,p.X), j = Cell(z,p.Z);
+                if (i < 1 || j < 1 || i+2 >= x.Length || j+2 >= z.Length) return true;
+                float u = (p.X-x[i])/(x[i+1]-x[i]), v = (p.Z-z[j])/(z[j+1]-z[j]);
+                int cell = j*x.Length+i, north = cell+x.Length;
+                float sw = vertices[cell].Y, se = vertices[cell+1].Y;
+                float nw = vertices[north].Y, ne = vertices[north+1].Y;
+                float twist = sw+ne-se-nw;
+                float upper = sw+(se-sw)*u+(nw-sw)*v+
+                              twist*(twist > 0 ? Min(u,v) : Max(0,u+v-1));
+                return y > upper;
             }
         }
 
@@ -111,16 +145,16 @@ namespace Labyrinth.Art
                 public readonly Point At, To;
                 public readonly float Y, Water, Error;
                 public bool Segment => !At.Equals(To);
-                public Spot(Point p, Point q, IIsland chart, bool fixedPoint, bool rim = false)
+                public Spot(Point p, Point q, IIsland chart, bool fixedPoint, bool rim, float tolerance)
                 {
                     At = p; To = q;
-                    if (!p.Equals(q)) { Y = Water = 0; Error = rim ? -1 : 0; return; }
+                    if (!p.Equals(q)) { Y = Water = 0; Error = rim ? -1 : tolerance; return; }
                     float water;
                     if (chart is IIslandLevels levels) Y = levels.Elevation(p,out water);
                     else { var s = chart.Sample(p); Y = s.Y; water = s.Water; }
                     Water = Max(Harbor.Sea,water);
                     // A contact pin carries pigment too, even on level water.
-                    Error = rim ? -1 : fixedPoint ? Station : Water > Y ? Wet : Dry;
+                    Error = rim ? -1 : fixedPoint ? Station : Min(tolerance, Water > Y ? Wet : Dry);
                 }
 
                 public float Residual(float bed, float water)
@@ -163,8 +197,8 @@ namespace Labyrinth.Art
             internal const float Toe = 2*PinGrid;
             float grid = 16384;
             static Point Fixed(Point p, float pitch) => new Point(Round(p.X*pitch)/pitch, Round(p.Z*pitch)/pitch);
-            internal void Add(Point p, bool fixedPoint = true, float pitch = PinGrid) =>
-                Link(p,p,fixedPoint,pitch:pitch);
+            internal void Add(Point p, bool fixedPoint = true, float pitch = PinGrid, float tolerance = Dry) =>
+                Link(p,p,fixedPoint,pitch:pitch,tolerance:tolerance);
 
             // Keep samples on both sides of a raised, wet joint. On flat
             // water a height-only fit can skip the entire contact.
@@ -200,7 +234,8 @@ namespace Labyrinth.Art
                 Link(last,first,rim:true);
             }
 
-            internal void Link(Point p, Point q, bool fixedPoint = false, bool rim = false, float pitch = PinGrid)
+            internal void Link(Point p, Point q, bool fixedPoint = false, bool rim = false, float pitch = PinGrid,
+                               float tolerance = Dry)
             {
                 p = Fixed(p,pitch);
                 q = Fixed(q,pitch);
@@ -216,7 +251,7 @@ namespace Labyrinth.Art
                     present[id] = inland[id] = true;
                     if (Max(x[k+1]-x[k],z[l+1]-z[l]) > 2) fine[id] = true;
                 }
-                var point = new Spot(p,q,art.island,fixedPoint,rim);
+                var point = new Spot(p,q,art.island,fixedPoint,rim,tolerance);
                 int col = (int)Floor(x1*.5f), row = (int)Floor(z1*.5f);
                 for (int k = (int)Floor(x0*.5f); k <= col; k++)
                 for (int l = (int)Floor(z0*.5f); l <= row; l++)
@@ -278,7 +313,7 @@ namespace Labyrinth.Art
                     Point pos = u + d*t;
                     if ((pos-u).Squared < 4*Margin*Margin || (pos-v).Squared < 4*Margin*Margin) continue;
                     var test = !spot.Segment && spot.At.Equals(pos) ? spot :
-                        new Spot(pos,pos,art.island,spot.Error == Station,spot.Error < 0);
+                        new Spot(pos,pos,art.island,false,spot.Error < 0,spot.Error);
                     float error = test.Residual(ya+(yb-ya)*t,wa+(wb-wa)*t);
                     if (error > worst)
                     {

@@ -17,6 +17,7 @@ namespace Labyrinth.Checks
             ExposedBank();
             RockShelter();
             SurveyFold();
+            CheckSmallCrossings();
             // Cross the shared diagonal of a four-metre cell. The east
             // vertex carries eroded rock and the north one a deposit.
             var hill = new Terrain(0,0,default,default);
