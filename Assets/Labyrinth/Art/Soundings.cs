@@ -52,9 +52,9 @@ namespace Labyrinth.Art
                 for (int side = 0; side < rock.Sides; side++)
                 {
                     Point edge = rock.Edge(side);
-                    sites.Add(edge);
+                    sites.Add(edge,pitch:BankSites.Toe);
                     Point next = rock.Edge(side+1);
-                    sites.Link(edge,next);
+                    sites.Link(edge,next,pitch:BankSites.Toe);
                     Point a = island.Frame.ToGeographic(edge);
                     Point b = island.Frame.ToGeographic(next);
                     Bend(a.X,b.X);
@@ -65,7 +65,7 @@ namespace Labyrinth.Art
                     {
                         float station = (Floor(Min(from,to)/SurveyGrid.Step)+1)*SurveyGrid.Step;
                         for (; station < Max(from,to); station += SurveyGrid.Step)
-                            sites.Add(edge+(next-edge)*((station-from)/(to-from)));
+                            sites.Add(edge+(next-edge)*((station-from)/(to-from)),pitch:BankSites.Toe);
                     }
                 }
             }
@@ -157,9 +157,14 @@ namespace Labyrinth.Art
             // for the whole bank before cutting the first facet. Reserve
             // two metres around each measurement for the enclosing patch.
             const float PinGrid = 1024, Margin = .0009f;
+            // A sharp toe can sit only millimetres from a surveyed
+            // crease. Halve the rounding step for the whole perimeter
+            // so its endpoints and crossings still agree.
+            internal const float Toe = 2*PinGrid;
             float grid = 16384;
-            static Point Fixed(Point p) => new Point(Round(p.X*PinGrid)/PinGrid, Round(p.Z*PinGrid)/PinGrid);
-            internal void Add(Point p, bool fixedPoint = true) => Link(p,p,fixedPoint);
+            static Point Fixed(Point p, float pitch) => new Point(Round(p.X*pitch)/pitch, Round(p.Z*pitch)/pitch);
+            internal void Add(Point p, bool fixedPoint = true, float pitch = PinGrid) =>
+                Link(p,p,fixedPoint,pitch:pitch);
 
             // Keep samples on both sides of a raised, wet joint. On flat
             // water a height-only fit can skip the entire contact.
@@ -195,10 +200,10 @@ namespace Labyrinth.Art
                 Link(last,first,rim:true);
             }
 
-            internal void Link(Point p, Point q, bool fixedPoint = false, bool rim = false)
+            internal void Link(Point p, Point q, bool fixedPoint = false, bool rim = false, float pitch = PinGrid)
             {
-                p = Fixed(p);
-                q = Fixed(q);
+                p = Fixed(p,pitch);
+                q = Fixed(q,pitch);
                 float x0 = Min(p.X,q.X)-Margin, x1 = Max(p.X,q.X)+Margin;
                 float z0 = Min(p.Z,q.Z)-Margin, z1 = Max(p.Z,q.Z)+Margin;
                 int i = Cell(x,x0), end = Cell(x,x1), j = Cell(z,z0), last = Cell(z,z1);

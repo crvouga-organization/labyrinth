@@ -174,9 +174,15 @@ namespace Labyrinth.Art
             // crosses a whole hillside. Fit both sides of that strip
             // from the same survey, in the same direction on each side.
             float[] bank = graded ? new float[33] : null;
+            // Adjacent patches meet along the same measured profile.
+            // One row plus the last vertical edge is enough to reuse
+            // both sides. Check the start index in case a bed intervenes.
+            var profiles = graded ? new (int start, uint cuts)[stride+1] : null;
             uint Profile(int a, int b, int count, bool vertical)
             {
                 if (!graded || count < 2) return 0;
+                ref var edge = ref profiles[vertical ? stride : a % stride];
+                if (edge.start == a) return edge.cuts;
                 var start = vertices[a];
                 Point p = new Point(start.X,start.Z);
                 Point step = vertical ? new Point(0,2) : new Point(2,0);
@@ -188,7 +194,8 @@ namespace Labyrinth.Art
                     bank[k] = Level(p+step*k);
                     seen |= bank[k] >= Harbor.Sea-3;
                 }
-                return seen ? Split(0,count) : 0;
+                edge = (a,seen ? Split(0,count) : 0u);
+                return edge.cuts;
             }
             // Preserve the largest height discrepancy first. Both sides
             // of a seam see the same profile and retain the same corners.

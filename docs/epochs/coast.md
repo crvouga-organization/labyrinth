@@ -72,7 +72,10 @@ height discrepancy over 110 mm. This adapts
 [Douglas and Peucker's line simplification](https://doi.org/10.3138/FM57-6770-U75U-7727)
 to vertical error measured at the same horizontal distance. Both faces
 of a seam read those measurements in increasing coordinate order.
-Connect the two sides of the strip in that order. A shared water edge
+Retain one row of edge cuts and the last vertical profile during
+preparation. Each neighbouring patch can reuse the measured cuts
+when its starting vertex matches. Connect both sides of a strip
+in order of increasing station. A shared water edge
 must follow every retained station. A vertex on the original surface
 is never moved, and the player keeps the occupied survey as authority.
 
@@ -146,7 +149,11 @@ charts retain the eight-sided profile, its shoulders and buried ring.
 
 For a jointed block, fit the occupied bed at its centre, corners and
 each crossing of a four-metre survey facet along a skirt. A bend can
-change the diagonal. Check both directions. Each supporting ground
+change the diagonal. Check both directions. A contact can fall only a
+few millimetres from a crease. Round both ends of each joint and every
+intercept along it on a 1/2048 m lattice, keeping horizontal movement
+below 0.35 mm. Retain the original 1/1024 m lattice on ordinary routes,
+streams and earlier charts. Each supporting ground
 vertex receives a small shade from the exposed joint above its tangent
 plane. [Bunnell’s treatment of ambient occlusion](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-14-dynamic-ambient-occlusion-and)
 informs the use of orientation and distance. This approximation reduces
