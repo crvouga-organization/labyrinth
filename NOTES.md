@@ -318,3 +318,25 @@ the same island in a private test, with 16 and 14 reloads. On its unchanged
 successor 105 the aggregate rolling peak was 16,558 B, 174 B over the
 16 KiB bridge budget. Every snapshot in that window was 3,390 B before
 differencing. Keep this result visible and retain the budget.
+
+### One expensive surface lookup
+
+The WebGL compiler turned the dynamic index into a dot product with a row
+of a temporary identity matrix. Replacing just that expression with direct
+selection of the same three channels in a private test took the M5 deck
+from 7.69 to 60.03 FPS. Then I reversed the order. Fixed, original, fixed
+gave 60.02, 7.74, 60.00, with 0, 385 and 0 missed refreshes. Median timer
+intervals were 24.50, 254.16 and 26.34 ms. Each had the same 178 median
+draws and 1,470,400 median triangles, native 5120 × 2880, one captain, seed 7,
+2.7 s settling time then 7.3 s measured on the same Air. These are short
+shader diagnostics on `5a1f10a`, separate from packaged player scores.
+They isolate the lookup on this browser and GPU combination. They do not
+identify the particular compiler or driver stage responsible.
+
+Use the equivalent source expression for stone, wood and cloth. Keep
+the measured roughness, lighting and three-channel layout. Preserve the
+0.82 exceptions for bark and terrain. The offline HLSL to GLES 3 check
+compiled every pass and confirmed direct component reads. I set aside
+the larger experimental shader split and its material clones since the
+single expression explained the deck collapse. Recheck the packaged
+voyage before deciding on any further pixel budget.

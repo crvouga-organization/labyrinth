@@ -291,7 +291,10 @@ Shader "Labyrinth/Tide and Timber"
             uint kind = finish & 15u;
             bool bark = kind == 4u;
             uint slice = bark ? 5u : (family == 3u ? 2u : family);
-            half mean = family == 7u || bark ? 0.82 : _GlazeRoughness[min(2u, slice)];
+            // A variable vector index becomes a per-fragment lookup into a
+            // temporary matrix in WebGL. Select the same three means directly.
+            half mean = family == 7u || bark ? 0.82 : (slice == 0u ? _GlazeRoughness.x :
+                         (slice == 1u ? _GlazeRoughness.y : _GlazeRoughness.z));
             occlusion = 1;
             if (footprint > 0.42 && family != 7u) return mean;
             float2 uv = Plane(local, plane), du = Plane(dx, plane), dv = Plane(dy, plane);
