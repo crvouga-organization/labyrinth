@@ -88,7 +88,7 @@ actual colonies, water routes and prey availability. Later art, movement and
 sound read the species and occupied sites. The guide has no live clock,
 random stream, world state or placement decisions.
 
-Run `WorldSuite.CheckSpecies()` once before the epoch sweep. Change only
+Run `Program.CheckSpecies()` once before the epoch sweep. Change only
 the salinity of a quiet freshwater bed. Its lily should lose eligibility
 while the water depth and the traits of a dry ridge tree remain fixed.
 Check every link in both directions and trace every hunter back to a food
