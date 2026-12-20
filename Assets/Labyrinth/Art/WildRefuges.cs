@@ -29,6 +29,7 @@ namespace Labyrinth.Art
         }
 
         RefugeTile[] refuges;
+        WildSupports supports;
 
         // Reserve the folded adult and nest radius at the surviving
         // tree. Its use persists through every absence of the occupants.
@@ -120,8 +121,9 @@ namespace Labyrinth.Art
             }
         }
 
-        internal void SurveyRefuges(WildlifeRoutes routes)
+        internal void SurveyRefuges(WildlifeRoutes routes, WildSupports supports = null)
         {
+            this.supports = supports;
             var map = (island as ILayeredIsland)?.Atlas?.Wildlife;
             if (map == null || map.Homes.Count == 0) return;
             routes ??= new WildlifeRoutes(island);
@@ -193,6 +195,7 @@ namespace Labyrinth.Art
                 float water = 0;
                 if (!limb && !roots.Bearing(start.At, out at, out up, out water)) continue;
                 HomeSign(r, at, up, water);
+                CrossFlags(r);
             }
             foreach (var print in close.Pressed)
             {
@@ -242,6 +245,8 @@ namespace Labyrinth.Art
             float span = r.Site.Radius;
             float length = r.Species.Length;
             float body = Max(.011f, .26f * length);
+            float bearing = branch ? float.NaN : StoneBed(r, ref at, up, span, body);
+            if (!float.IsNaN(bearing)) supports?.Rest(r, r.Food[0], at.Y, span);
             byte moisture = ((ILayeredIsland)island).Atlas.Land[r.Colony.Cell].Moisture;
             int loam = Mix(0x99744b, 0x453329, moisture / 255f);
             float turn = r.Facing.Yaw;
@@ -254,7 +259,7 @@ namespace Labyrinth.Art
                     return;
                 case Refuge.Nest:
                     if (r.Species.Form == Creature.Ant) break;
-                    NestCup(at, up, r.Facing, span, branch, r.Species.Activity == Behaviour.Fish);
+                    NestCup(at, up, r.Facing, span, branch, r.Species.Activity == Behaviour.Fish, bearing);
                     return;
                 case Refuge.Roost:
                     // On the fork itself. No second platform hanging in air.

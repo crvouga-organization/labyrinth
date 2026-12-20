@@ -273,12 +273,13 @@ namespace Labyrinth.Player
             await Task.Yield();
             double resume = Time.realtimeSinceStartupAsDouble;
             var routes = new WildlifeRoutes(snapshot.Island, token);
+            var supports = new WildSupports();
             if (Time.realtimeSinceStartupAsDouble - resume >= 0.005)
             {
                 await Task.Yield();
                 resume = Time.realtimeSinceStartupAsDouble;
             }
-            foreach (var batch in District.Build(snapshot.Island, content.Library, groupByStreet: true, wildlife: routes))
+            foreach (var batch in District.Build(snapshot.Island, content.Library, groupByStreet: true, wildlife: routes, supports: supports))
             foreach (var chunk in District.VisibleSections(batch))
             {
                 token.ThrowIfCancellationRequested();
@@ -290,7 +291,7 @@ namespace Labyrinth.Player
 #if LABYRINTH_VALIDATION
             flight = AtlasFlight.Prepare(snapshot.Island, routes, chunks);
 #endif
-            return new SceneAssets(snapshot, content, chunks, token, routes);
+            return new SceneAssets(snapshot, content, chunks, token, routes, supports);
         }
 #endif
 
@@ -569,8 +570,9 @@ namespace Labyrinth.Player
                 assembling = Task.Run(() =>
                 {
                     var routes = new WildlifeRoutes(snapshot.Island, token);
+                    var supports = new WildSupports();
                     return new SceneAssets(snapshot, content,
-                        District.Build(snapshot.Island, content.Library, wildlife: routes), token, routes);
+                        District.Build(snapshot.Island, content.Library, wildlife: routes, supports: supports), token, routes, supports);
                 }, token);
 #endif
                 return;

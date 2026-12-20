@@ -18,6 +18,7 @@ namespace Labyrinth.Art
         const int Budget = 20480; // leave room for a shoal beyond the detailed animals
         const int Buckets = 6;
         readonly Geography frame;
+        readonly WildSupports supports;
         readonly Flock[] all;
         readonly List<Flock>[] nearby = new List<Flock>[Grid * Grid];
         readonly Visitor[] visitors;
@@ -60,9 +61,11 @@ namespace Labyrinth.Art
             public int Member, Next;
         }
 
-        public WildBatch(Geography frame, WildlifeRoutes routes, CancellationToken token = default)
+        public WildBatch(Geography frame, WildlifeRoutes routes, CancellationToken token = default,
+                         WildSupports supports = null)
         {
             this.frame = frame;
+            this.supports = supports;
             var fine = new WildBody[FieldGuide.AnimalCount + 1];
             var coarse = new WildBody[fine.Length];
             var tiny = new WildBody[fine.Length];
@@ -132,6 +135,7 @@ namespace Labyrinth.Art
                 for (int j = 0; j < r.Slots; ++j)
                 {
                     if (!r.ObserveSlot(clock, j, out int member, out var p)) continue;
+                    if (supports != null) p = supports.Place(r, p);
                     var d = p.At - eye;
                     float dy = p.Y - y;
                     float square = d.Squared + dy * dy;

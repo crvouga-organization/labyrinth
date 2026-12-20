@@ -235,6 +235,28 @@ The nest floor stays at the contact height. On a slope the downhill
 skirt follows the bank. The outer wall turns up beyond the splayed toes
 and the loose ends of the weave start inside the rim.
 
+On a worn causeway [the actual paving](../../Assets/Labyrinth/Art/FieldStone.cs)
+can still stand above a site that animals have reclaimed. At installation
+measure surviving stone relative to the ground plane across each mouth,
+reed bed or nest. Include projecting twigs out to 1.13 cup radii. Raise
+the lining by the intercept and a 2 mm clearance, compressing the skirt
+to bear on that stone. Check the separate beds of an open lair too.
+
+[WildSupports](../../Assets/Labyrinth/Art/WildSupports.cs) registers that
+rise against the mounted journey. For those occupants, continue over
+adjacent stones on every ground lane and at the ends of a flight. A bee
+can land to search when a flower has disappeared. Split crossing
+segments at most 32 cm apart, down to about 4 cm for ants. Keep the
+highest local rise at each sample and taper its influence over at least
+six times the step height. Index these small overlaps in one-metre squares.
+The live pose and atlas picker share this vertical correction. Water
+levels remain absolute. The route, clock, action and surveyed site stay
+fixed. This approximates a continuous stance over the joints. It does
+not separately resolve each claw, or change any crossing on an unrelated
+range. [TreadChecks](../../tools/checks/Presentation/TreadChecks.cs)
+raise and lower a real tread, follow both directions at half ticks and
+check the picker against the posed animal.
+
 At a surviving tree [the fork](../../Assets/Labyrinth/Art/StandForms.cs)
 reserves the larger of the recorded nest radius and 0.69 adult lengths
 for the folded body. This is a conservative fit to the authored animals.

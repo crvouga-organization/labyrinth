@@ -102,7 +102,7 @@ namespace Labyrinth.Art
         const float NestWidth = .88f;
         static float NestDepth(float radius) => radius * (NestWidth * .067f);
 
-        void NestCup(V at, V grade, Point facing, float radius, bool branch, bool platform)
+        void NestCup(V at, V grade, Point facing, float radius, bool branch, bool platform, float stone)
         {
             float r = radius * NestWidth;
             float phase = facing.Yaw;
@@ -111,6 +111,17 @@ namespace Labyrinth.Art
             // support. Carry the underside past the splayed toes before
             // turning the twigs up towards the rim.
             V bottom = at - up * (branch ? NestDepth(radius) : .16f * r);
+            bool hard = !float.IsNaN(stone);
+            if (hard) bottom.Y = stone;
+            V OverStone(V p, float clearance)
+            {
+                if (hard)
+                {
+                    float height = stone - ((p.X - at.X) * grade.X + (p.Z - at.Z) * grade.Z) / grade.Y;
+                    p.Y = Max(p.Y, height + clearance);
+                }
+                return p;
+            }
             V last = default, floor = default, baseEdge = default;
             const int n = 8;
             for (int i = 0; i <= n; ++i)
@@ -122,7 +133,8 @@ namespace Labyrinth.Art
                 V edge = u * (r * (.524f + .023f * Cos(2 * a + phase)));
                 // On a bank carry the downhill skirt to the soil. The
                 // nest floor stays level with the bird's standing pose.
-                float drop = Max(0, V.Dot(edge, grade)) / Max(.5f, grade.Y);
+                float slope = V.Dot(edge, grade);
+                float drop = hard ? slope / grade.Y : Max(0, slope) / Max(.5f, grade.Y);
                 V keel = bottom + edge - up * drop;
                 // Fishers stand on a shallow platform of heavy sticks.
                 // A songbird weaves finer stems into a deeper cup.
@@ -130,6 +142,7 @@ namespace Labyrinth.Art
                 float high = platform ? .132f : .259f;
                 V rim = at + u * (r * (.735f + .073f * Sin(5 * a + phase))) +
                         up * (r * (high + .041f * Cos(3 * a + phase)));
+                rim = OverStone(rim, .11f * r);
                 if (i > 0)
                 {
                     int rush = Tint(platform ? 0x916b43 : 0xa68855, 1 + .212f * crook);
@@ -145,13 +158,13 @@ namespace Labyrinth.Art
                     V arm = side * ((platform ? .66f : .52f) + .114f * crook) * r;
                     V root = V.Lerp(rim, keel, .34f);
                     V tip = rim + arm + (u * .07f + up * (.083f * crook)) * r;
-                    NestTwig(root, tip, u, width, reed);
+                    NestTwig(OverStone(root, 2 * width), OverStone(tip, 0), u, width, reed);
                     V low = V.Lerp(rim, keel, .74f);
-                    NestTwig(low, low - arm + (u * .174f + up * (.041f - .062f * crook)) * r,
-                             u, width * .86f, Tint(rush, .82f));
+                    V tail = low - arm + (u * .174f + up * (.041f - .062f * crook)) * r;
+                    NestTwig(OverStone(low, 2 * width), OverStone(tail, 0), u, width * .86f, Tint(rush, .82f));
                     V top = V.Lerp(last, rim, .29f);
-                    NestTwig(top, rim + arm * .47f + (u * .11f + up * (.085f - .054f * crook)) * r,
-                             u, width * .8f, rush);
+                    V point = rim + arm * .47f + (u * .11f + up * (.085f - .054f * crook)) * r;
+                    NestTwig(OverStone(top, 2 * width), OverStone(point, 0), u, width * .8f, rush);
                     // A bent blade laid flat over the joins, clear of
                     // the level seat under the adult's spread toes.
                     V fold = V.Lerp(last, rim, .62f) + up * (.029f * r);
@@ -192,6 +205,21 @@ namespace Labyrinth.Art
             int stem = Mix(loam, 0x78633b, .53f - .19f * use);
             int blade = Mix(0x987846, 0x555738, soil.Moisture / 255f);
             int fibres = 3 + (int)(4 * cover);
+            if (supports != null)
+            {
+                // An exposed herd sleeps in separate beds at the far
+                // ends of its approaches, well beyond the common fork.
+                float spread = .3f * r.Species.Length;
+                for (int j = 0; j < r.BedCount; ++j)
+                {
+                    var path = r.Bed(j);
+                    var end = path[path.Count - 1];
+                    if (roots.Bearing(end.At, out _, out var normal, out _) && normal.Y > .25f &&
+                        PavingSeat(end.At, end.At, spread, Horizontal(normal) * (-1 / normal.Y),
+                                   end.Y - .2f, end.Y + .21f, out float top))
+                        supports.Rest(r, end, top + .002f, spread);
+                }
+            }
             // A surveyed refuge without fitted occupants still has
             // the two recorded approaches to its food and water.
             int n = r.BedCount == 0 ? 2 : System.Math.Min(6, r.BedCount);
@@ -214,6 +242,14 @@ namespace Labyrinth.Art
                             up * (.016f + .026f * (1 - use));
                     V edge = left * (.006f + .004f * twist);
                     int dye = Tint((k & 1) == 0 ? blade : stem, .88f + .16f * twist);
+                    Point baseAt = Horizontal(root);
+                    Point tilt = Horizontal(up) * (-1 / Max(.01f, up.Y));
+                    if (PavingSeat(baseAt, Horizontal(tip), edge.Length(), tilt, root.Y - .05f, root.Y + .15f, out float height))
+                    {
+                        V lift = Y * Max(0, height + .002f - root.Y);
+                        root += lift;
+                        tip += lift;
+                    }
                     Tri(root - edge, root + edge, tip, up, dye, Matte);
                 }
             }

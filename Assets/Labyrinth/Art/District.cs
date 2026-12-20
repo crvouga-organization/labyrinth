@@ -93,12 +93,12 @@ namespace Labyrinth.Art
         // Fit a mounted chart on the loading thread. Resolve all district parts
         // before handing the first batch to the renderer.
         public static IEnumerable<Chunk> Build(IIsland island, IngredientLibrary ingredients, bool groupByStreet = false,
-                                               WildlifeRoutes wildlife = null)
+                                               WildlifeRoutes wildlife = null, WildSupports supports = null)
         {
             if (island == null) throw new System.ArgumentNullException(nameof(island));
             if (ingredients == null) throw new System.ArgumentNullException(nameof(ingredients));
             var art = new Workshop(island, new DistrictParts(ingredients));
-            art.SurveyRefuges(wildlife);
+            art.SurveyRefuges(wildlife, supports);
             foreach (var chunk in ingredients.Fleet(new Harbor(island.Port.Landing))) yield return chunk;
             foreach (var chunk in Shore(island, art, groupByStreet)) yield return chunk;
         }

@@ -58,6 +58,17 @@ namespace Labyrinth.Contracts
                       action == WildAction.Drink ? waterline : 0;
             carried = buoyancy ?? TrailPoint.Afloat(support);
         }
+
+        // Keep the measured water surface fixed when a solid under
+        // the feet raises the root. A roost fraction has no length.
+        public WildPose WithHeight(float y) => new WildPose(this, y);
+
+        WildPose(in WildPose source, float y)
+        {
+            this = source;
+            Y = y;
+            if (!float.IsNaN(source.Waterline)) contact = source.contact + (source.Y - y);
+        }
     }
 
     public readonly struct TrailPoint

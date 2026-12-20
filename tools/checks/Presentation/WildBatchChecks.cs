@@ -86,6 +86,7 @@ namespace Labyrinth.Checks
             Require(line.Bodies == 1 && tiny > 0 && tiny <= 28, "subpixel feet displaced a distant insect");
             // The picker stores a flat 15-bit vertex ID. Any corner
             // of a drawn triangle must identify the same journey.
+            CheckTreads(colony, ants, at);
             var trace = new AtlasWildlife(ants);
             var hit = new AtlasHit(at.At, at.Y, AtlasSurface.Animal, "Wildlife");
             Require(line.Frames.Length <= 32768, "wildlife vertex escaped the survey key");

@@ -13,9 +13,13 @@ namespace Labyrinth.Player
     public sealed class AtlasWildlife
     {
         readonly WildlifeRoutes journeys;
+        readonly WildSupports supports;
 
-        public AtlasWildlife(WildlifeRoutes routes) =>
+        public AtlasWildlife(WildlifeRoutes routes, WildSupports supports = null)
+        {
             journeys = routes ?? throw new ArgumentNullException(nameof(routes));
+            this.supports = supports;
+        }
 
         public AtlasHit Resolve(AtlasHit hit, V vertex, float clock, float seconds)
         {
@@ -32,6 +36,7 @@ namespace Labyrinth.Player
                 for (int j = 0; j < route.Slots; ++j)
                 {
                     if (!route.ObserveSlot(clock, j, out int member, out var pose)) continue;
+                    if (supports != null) pose = supports.Place(route, pose);
                     var center = new V(pose.At.X, pose.Y, pose.At.Z);
                     if (V.DistanceSquared(vertex, center) > reach * reach) continue;
                     if (!skins.TryGetValue(species.Id, out var cut))

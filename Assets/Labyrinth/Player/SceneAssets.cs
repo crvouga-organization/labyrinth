@@ -22,7 +22,7 @@ namespace Labyrinth.Player
         public readonly IReadOnlyDictionary<int, Outfit> Residents;
 
         public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token,
-                           WildlifeRoutes routes = null)
+                           WildlifeRoutes routes = null, WildSupports supports = null)
         {
             token.ThrowIfCancellationRequested();
             Island = snapshot.Island;
@@ -49,9 +49,9 @@ namespace Labyrinth.Player
             routes ??= new WildlifeRoutes(Island, token);
             // Picking must use the exact journeys already being drawn. A
             // first click should never rebuild the island's wildlife routes.
-            Inspector = new AtlasWildlife(routes);
+            Inspector = new AtlasWildlife(routes, supports);
             if (routes.Ranges.Count != 0)
-                Wildlife = new WildBatch(Island.Frame, routes, token);
+                Wildlife = new WildBatch(Island.Frame, routes, token, supports);
             Guardians = GuardianActor.Prepare(Island, token, chunks);
             Chunks = chunks;
             Residents = residents;
