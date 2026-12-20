@@ -24,7 +24,7 @@ namespace Labyrinth.World
         enum Layer { Tree, Shrub, Herb, Climber }
 
         [Flags]
-        enum Mark : byte { Active = 1, Stone = 2, Fallen = 4 }
+        enum Mark : byte { Active = 1, Stone = 2, Fallen = 4, Cavern = 8 }
 
         readonly struct Patch
         {
@@ -58,7 +58,10 @@ namespace Labyrinth.World
         LayerMap<PlantCell> Run()
         {
             foreach (var site in land.Sites)
+            {
+                if (site.Kind == Feature.Cavern) Protect(site);
                 if (site.Kind == Feature.Outcrop || site.Kind == Feature.Boulder) marks[site.Cell] |= Mark.Stone;
+            }
             if (previous == null)
             {
                 for (int i = 0; i < Count; i++)
@@ -138,7 +141,7 @@ namespace Labyrinth.World
             }
         }
 
-        bool Rootable(int i, in RuinCell r) => (marks[i] & (Mark.Stone | Mark.Fallen)) == 0 &&
+        bool Rootable(int i, in RuinCell r) => (marks[i] & (Mark.Stone | Mark.Fallen | Mark.Cavern)) == 0 &&
             r.WallCm == 0 && r.Road < 96 && r.Debris < 128;
 
         void Survivors()

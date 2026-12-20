@@ -9,7 +9,27 @@ namespace Labyrinth.World
     {
         // The measured resource gradient shifts a root within its own node.
         // Wet and intertidal roots stay on the sounding that supports them.
-        const float RootShift = 1.6f;
+        // The widest trunk collider is 55 cm in radius. Like the rocks
+        // in RockSites, a trunk stays wholly within its own half-cell.
+        const float RootShift = Step / 2f - .55f;
+
+        void Protect(in SiteRecord site)
+        {
+            var cave = new Cavern(site, new Geography(default, North));
+            Point approach = cave.Mouth - cave.Inward * cave.Apron;
+            // Keep the same 70 cm of sound material that separates a cave
+            // from a rockfall, over the vault and in front of the throat.
+            float gap = cave.Radius + .7f + Step / 2f;
+            int range = (int)MathF.Ceiling((gap + cave.Depth) / Step);
+            int mouth = site.Cell;
+            for (int z = -range; z <= range; z++)
+            for (int x = -range; x <= range; x++)
+            {
+                int j = mouth + z * Side + x;
+                if ((uint)j >= Count || (uint)(mouth % Side + x) >= Side) continue;
+                if (Segment(At(j), approach, cave.Rear) < gap) marks[j] |= Mark.Cavern;
+            }
+        }
 
         static float Anchorage(in LandCell l) =>
             .009f * l.SoilCm + .003f * l.Fertility + .002f * l.Moisture - .44f * l.Slope;
