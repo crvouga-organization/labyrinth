@@ -113,6 +113,40 @@ namespace Labyrinth.Checks
                     !Walk(closed) && path.Waiting && path.Count == 0, "flooded road retained a partial route");
         }
 
+        static void PassingPlace(JsonElement fixture)
+        {
+            // A crowded strip between the mill and the water on seed 24
+            // had room to pass between two grid lines. Flood just that
+            // strip and a loaded walker must still wait.
+            Point from = new Point(170, -280), to = from + new Point(0, 9);
+            FieldIsland Lane(float half) => new FieldIsland(fixture, channel: p => MathF.Abs(p.X - from.X) > half);
+            var lane = Lane(0.85f);
+            var ground = new Ground(lane, false);
+            var path = new Footpath();
+            var crowd = new[] { new Neighbour(from + new Point(0, 2.5f), 0.64f, false) };
+            var search = new PedestrianSearch(ground, lane);
+            const float radius = 0.315f;
+            bool Pass() => search.Plan(path, from, to, 0.045f, radius, crowd, 1.2f);
+            Require(!Pass(), "the bystander did not interrupt the crossing");
+            path.Stalled = Rules.Hz / 2;
+            Require(Pass() && path.Count > 1, "missed the narrow passing place");
+            Point at = from;
+            for (int i = 0; i < path.Count; i++)
+            {
+                Point next = path.Points[i];
+                Require(ground.Clear(at, next, radius) && Neighbour.Clear(crowd, at, next, PedestrianSearch.Extra),
+                        "the passing step clipped a basket or cut across the water");
+                at = next;
+            }
+            Require(at.Distance(to) <= 0.045f, "lost the far end of the walk");
+            var narrow = Lane(0.68f);
+            search = new PedestrianSearch(new Ground(narrow, false), narrow);
+            path.Reset();
+            path.Stalled = Rules.Hz / 2;
+            Require(!Pass() && search.Plan(path, from, to, 0.045f, radius, default, 1.2f) && path.Count == 1,
+                    "a flooded margin changed the centre of the lane or allowed a pass");
+        }
+
         static void CrossingQueue(FieldIsland site)
         {
             // The only dry shortcut across the stream is occupied.
@@ -347,6 +381,7 @@ namespace Labyrinth.Checks
             ShallowDeparture(fixture);
             PierCrossing(site);
             CrossingQueue(site);
+            PassingPlace(fixture);
             RoadAcrossStream(fixture);
             RepeatBlockedWalk(site);
             SampledWalks(site);

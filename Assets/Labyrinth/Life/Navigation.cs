@@ -252,7 +252,12 @@ namespace Labyrinth.Life
                 length -= metres;
             }
             forecast.Reset();
-            if (!Search(forecast, from, at, 0, radius, crowd, 0.5f, 256)) return false;
+            // A half-metre grid can miss a shoulder-wide way past the
+            // opposite stream. After half a second still, refine just
+            // these five metres. Keep the full passing clearance.
+            if (!Search(forecast, from, at, 0, radius, crowd, 0.5f, 256) &&
+                (path.Stalled < Rules.Hz / 2 || !Search(forecast, from, at, 0, radius, crowd, 0.25f, 640)))
+                return false;
             int keep = path.Count - tail;
             if (forecast.Count + keep > path.Points.Length) return false;
             Array.Copy(path.Points, tail, path.Points, forecast.Count, keep);
