@@ -47,6 +47,16 @@ namespace Labyrinth.Tests.Journey
             Door(w.Sluice, Sluice, DoorId.Sluice);
             if (!terrain) return;
 
+            // Match the fixed counter and rear posts in the contact world.
+            // The awning itself clears a standing sailor.
+            var stand = new TradeStand(site.Port);
+            if (site is ILayeredIsland { Atlas: { } } && stand.Present)
+            {
+                Cover(stand.Table.Center, stand.Table.Half, Stone);
+                var post = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                Cover(stand.Post(-1), post, Stone);
+                Cover(stand.Post(1), post, Stone);
+            }
             foreach (var plot in site.Plots) Cover(plot.Walls.Center, plot.Walls.Half, Stone);
             foreach (var tree in site.Trees)
             {
