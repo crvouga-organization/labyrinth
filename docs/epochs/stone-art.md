@@ -70,3 +70,49 @@ Count vertices, indices and batches before making a performance claim.
 Offline geometry and software lighting are studies. The release test is
 the [four-player M5 route](../performance.md) with native lighting, motion,
 sound and sustained frame intervals.
+
+## What the fit cost
+
+The fixed masonry batch has a check limit of 215,000 triangles and
+21 MiB. On survey revision `5b3b09f`, island 58 had 47 roofs and exceeded
+the triangle limit by 1,144. Binding the ends with one fascia, covering
+the assembly once and using four planks per two-metre bay removed 144
+triangles per roof. The same island then fit in 209,376 triangles and
+20,512,792 bytes. The wood still bears at both ends under the same slab.
+
+On a clean export of `c4ee61d`, the epoch check above passed with
+`--seed 0`, `--seed 20` and `--seed 40`, each with `--count 20`.
+It measured 11,403 fitted wall and rubble solids, 1,633 surviving roofs
+and 97 bridge or trunk crossings. Island 58 remained the largest batch
+by both measures. The archive check uses
+`./lab check world --epochs --stone-art --seed 18446744073709551615 --archive`
+to mount the maximum seed and its successor together. Both banks
+round-tripped in 19,554,223 bytes. A separate run on `fa77dcd`
+passed `--seed 58 --count 12` with the deeper plinths, including the
+outer shrine on 61.
+
+For a paired count, keep the survey at `02d8cc2`. Fit seeds 0–19 first
+with that revision's masonry and then with the five stone art sources
+from `c4ee61d`. Count the packed arrays after the landscape and masonry
+passes, including the extra ground and water where the new beds refine
+the mesh. A vertex takes 40 bytes and an index takes four. All measured
+site and fitted wall tables were identical within each pair.
+
+| Mean per island | Original | Revised |
+| --- | ---: | ---: |
+| Masonry triangles | 199,566 | 182,677 |
+| Masonry bytes | 19,921,526 | 17,874,275 |
+| Ground, water and masonry triangles | 573,626 | 562,095 |
+| Ground, water and masonry bytes | 32,125,139 | 30,249,917 |
+
+The largest increase was island 12 with 9,694 more triangles and 199,608
+more bytes across the three batches. Across the 463 roofs in the paired
+survey, all 11,112 corners on the undersides of the timber beam ends
+lay inside the supporting walls. The smallest inset was about 0.65 m.
+
+The bridge checks sample 31 points across each end. The deck solid has
+no intermediate supports. On `5b3b09f` island 10, one longitudinal bearer
+of the 24 m crossing cleared the ground by more than 1 cm over a
+continuous 17.45 m when sampled every 5 cm. This remains a construction
+limitation. A future trestle needs a surveyed footprint in the stream
+and the same contact for movement, sight and art.
