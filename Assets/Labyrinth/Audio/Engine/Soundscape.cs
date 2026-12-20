@@ -21,6 +21,7 @@ namespace Labyrinth.Audio
         [DllImport("__Internal")] static extern int LabyrinthSoundOpen(int rate, int limit);
         [DllImport("__Internal")] static extern double LabyrinthSoundLead(int bus, float volume, int paused);
         [DllImport("__Internal")] static extern double LabyrinthSoundElapsed(int bus);
+        [DllImport("__Internal")] static extern double LabyrinthSoundRemaining(int bus);
         [DllImport("__Internal")] static extern int LabyrinthSoundWrite(int bus, float[] data, int frames, int overlap);
         [DllImport("__Internal")] static extern void LabyrinthSoundClose(int bus);
         int bus;
@@ -99,9 +100,9 @@ namespace Labyrinth.Audio
         void LateUpdate()
         {
             if (closed) return;
+            browser.Refresh(LabyrinthSoundRemaining(bus));
             float[] stereo = browser.Render(out int frames, out int overlap);
-            if (stereo != null && LabyrinthSoundWrite(bus, stereo, frames, overlap) != 1)
-                browser.Pause();
+            if (stereo != null) browser.Submitted(LabyrinthSoundWrite(bus, stereo, frames, overlap));
         }
 
         void OnDisable()

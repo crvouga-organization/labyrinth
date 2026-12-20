@@ -110,6 +110,16 @@ mergeInto(LibraryManager.library, {
     return bus && bus.elapsed || 0;
   },
 
+  // Read again at submission without advancing the display cadence clock.
+  LabyrinthSoundRemaining__deps: ['$LabyrinthSound'],
+  LabyrinthSoundRemaining: function (id) {
+    var bus = LabyrinthSound.buses[id];
+    if (!bus || bus.reset || !bus.enabled || !bus.focus || document.hidden ||
+        !bus.context || bus.context.state !== 'running') return -1;
+    return Math.max(0, bus.until - bus.context.currentTime);
+  },
+
+  // Zero signals failure. Success returns one plus the prefix skipped.
   LabyrinthSoundWrite__deps: ['$LabyrinthSound'],
   LabyrinthSoundWrite: function (id, ptr, frames, overlap) {
     var bus = LabyrinthSound.buses[id];
@@ -143,7 +153,7 @@ mergeInto(LibraryManager.library, {
       var first = ctx.currentTime + 0.005;
       var skip = Math.min(overlap, Math.max(0, Math.ceil((first - from) * bus.rate)));
       var start = Math.max(first, from + skip / bus.rate);
-      if (skip === frames) { node.disconnect(); return 1; }
+      if (skip === frames) { node.disconnect(); return 1 + skip; }
       node.start(start, skip / bus.rate);
       if (overlap > 0) {
         for (var n = 0; n < bus.nodes.length; ++n) {
@@ -155,7 +165,7 @@ mergeInto(LibraryManager.library, {
       }
       bus.until = node.labEnd = start + (frames - skip) / bus.rate;
       bus.nodes.push(node);
-      return 1;
+      return 1 + skip;
     } catch (_) {
       if (node) node.disconnect();
       return 0;

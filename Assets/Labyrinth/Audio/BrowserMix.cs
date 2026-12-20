@@ -14,10 +14,11 @@ namespace Labyrinth.Audio
         float[] stereo = new float[2 * 12 * Block];
         readonly ulong seed;
         readonly ContactTimbres timbres;
+        readonly int[] onsets = new int[SoundMix.MaxArrivals];
         AudioPatch patch;
         long cursor;
         double target;
-        int count, dropped, retained, replace;
+        int count, dropped, retained, replace, inserted;
         bool contacts;
 
         internal BrowserMix(ulong seed, ContactTimbres timbres)
@@ -32,7 +33,7 @@ namespace Labyrinth.Audio
         {
             dropped = Dropped;
             patch = null;
-            count = retained = replace = 0;
+            count = retained = replace = inserted = 0;
             contacts = false;
             cursor = 0;
             target = 0;
@@ -57,16 +58,25 @@ namespace Labyrinth.Audio
             double decay = elapsed > .12 ? .985 : 1 - Math.Min(.05, 2 * elapsed);
             target = Math.Min((MaxFrames - Block) / (double)Rate,
                 Math.Max(.045, Math.Max(target * decay, forecast + .02)));
+            contacts = false;
+            Refresh(lead);
+        }
+
+        // The display can stall between the scene update and submission.
+        // Keep the forecast, but place this batch against what is still queued.
+        internal void Refresh(double lead)
+        {
+            if (patch == null) return;
+            if (lead < 0) { Pause(); return; }
             count = Math.Max(0, (int)Math.Ceiling((target - lead) * Rate / Block)) * Block;
             // Leave the imminent stereo intact. A new action can enter the
             // queued sound after 60–80 ms even with a long music reserve.
             replace = Math.Min(retained, Math.Max(0, (int)Math.Floor((lead - .060) * Rate / Block)) * Block);
-            contacts = false;
         }
 
         internal bool Emit(in SoundContact contact)
         {
-            if (patch == null || !patch.Emit(contact, cursor - replace)) return false;
+            if (patch == null || !patch.Emit(contact, cursor)) return false;
             contacts |= contact.Energy > 0;
             return true;
         }
@@ -75,12 +85,13 @@ namespace Labyrinth.Audio
         {
             frames = overlap = 0;
             if (count == 0 && !(contacts && replace > 0)) return null;
+            inserted = 0;
             int keep = Math.Min(replace, MaxFrames - count);
             if (2 * (keep + count) > stereo.Length) Array.Resize(ref stereo, 2 * MaxFrames);
             if (keep > 0)
             {
                 Array.Copy(stereo, 2 * (retained - keep), stereo, 0, 2 * keep);
-                if (contacts) patch.InsertContacts(stereo.AsSpan(0, 2 * keep), cursor - keep);
+                if (contacts) inserted = patch.InsertContacts(stereo.AsSpan(0, 2 * keep), cursor - keep, onsets);
             }
             if (count > 0) patch.Read(stereo.AsSpan(2 * keep, 2 * count), 2, cursor);
             cursor += count;
@@ -89,6 +100,16 @@ namespace Labyrinth.Audio
             count = 0;
             contacts = false;
             return stereo;
+        }
+
+        internal void Submitted(int result)
+        {
+            if (result <= 0) { Pause(); return; }
+            // If even the final mix/copy ran late, count only attacks whose
+            // onset actually fell in the prefix that Web Audio discarded.
+            int skipped = result - 1;
+            for (int i = 0; i < inserted && onsets[i] < skipped; ++i) ++dropped;
+            inserted = 0;
         }
     }
 }

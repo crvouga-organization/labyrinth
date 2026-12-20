@@ -57,7 +57,7 @@ namespace Labyrinth.Audio
             return true;
         }
 
-        int Accept(long frame)
+        int Accept(long frame, bool insert = false)
         {
             if ((Volatile.Read(ref middle) & Dirty) != 0)
             {
@@ -69,6 +69,7 @@ namespace Labyrinth.Audio
             while (tail != stop)
             {
                 var item = events[tail];
+                if (insert) item.Frame = frame;
                 if (frame - item.Frame <= Rate / 4)
                     mix.Schedule(item.Sound, item.Frame);
                 else Interlocked.Increment(ref dropped);
@@ -90,11 +91,12 @@ namespace Labyrinth.Audio
             CountDiscarded(before);
         }
 
-        public void InsertContacts(Span<float> stereo, long frame)
+        public int InsertContacts(Span<float> stereo, long frame, Span<int> onsets)
         {
-            int before = Accept(frame);
-            mix.InsertContacts(stereo, frame);
+            int before = Accept(frame, true);
+            int inserted = mix.InsertContacts(stereo, frame, onsets);
             CountDiscarded(before);
+            return inserted;
         }
     }
 }

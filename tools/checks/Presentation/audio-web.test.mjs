@@ -20,7 +20,7 @@ class Events {
   get count() { return [...this.listeners.values()].reduce((sum, set) => sum + set.size, 0); }
 }
 
-function fixture(active = false) {
+function fixture(active = false, limit = 11520) {
   const window = new Events(), document = new Events(), contexts = [], api = {};
   document.focused = true;
   document.hasFocus = () => document.focused;
@@ -53,15 +53,36 @@ function fixture(active = false) {
     }
   };
   const vm = { window, document, navigator: { userActivation: { hasBeenActive: active } },
-    HEAPF32: new Float32Array(32768), LibraryManager: { library: api }, mergeInto: Object.assign };
+    HEAPF32: new Float32Array(Math.max(32768, limit * 2 + 4)),
+    LibraryManager: { library: api }, mergeInto: Object.assign };
   runInNewContext(source, vm);
   vm.LabyrinthSound = api.$LabyrinthSound;
-  const id = api.LabyrinthSoundOpen(48000, 11520);
+  const id = api.LabyrinthSoundOpen(48000, limit);
   const lead = (volume = .6, paused = 0) => api.LabyrinthSoundLead(id, volume, paused);
   const elapsed = () => api.LabyrinthSoundElapsed(id);
+  const remaining = () => api.LabyrinthSoundRemaining(id);
   const submit = (frames = 960, ptr = 16, overlap = 0) => api.LabyrinthSoundWrite(id, ptr, frames, overlap);
-  return { window, document, vm, contexts, lead, elapsed, submit, close: () => api.LabyrinthSoundClose(id) };
+  return { window, document, vm, contexts, lead, elapsed, remaining, submit, close: () => api.LabyrinthSoundClose(id) };
 }
+
+test('submission measures the unplayed queue after an intervening stall', () => {
+  const { contexts, lead, elapsed, remaining, submit, close } = fixture(true, 96000);
+  lead();
+  const [ctx] = contexts;
+  assert.equal(submit(95040), 1);
+  ctx.currentTime += .38;
+  assert.ok(Math.abs(lead() - 1.605) < 1e-8);
+  ctx.currentTime += .25;
+  assert.ok(Math.abs(remaining() - 1.355) < 1e-8);
+  assert.ok(Math.abs(elapsed() - .38) < 1e-8);
+  assert.equal(submit(91200, 16, 61440), 1);
+  assert.equal(ctx.plays[1].offset, 0);
+  assert.ok(Math.abs(ctx.plays[1].at - ctx.currentTime - .075) < 1e-8);
+  lead();
+  assert.ok(Math.abs(elapsed() - .25) < 1e-8);
+  close();
+  assert.equal(remaining(), -1);
+});
 
 test('the scheduler observes actual audio consumption through stalls and resets', () => {
   const { contexts, lead, elapsed, close } = fixture(true);
@@ -176,17 +197,18 @@ test('a contact can replace only the unplayed tail without extending or doubling
   // A delayed submit must not repeat the start of the old buffer or
   // reschedule the already stopped first node to run alongside the second.
   ctx.currentTime += .1;
-  assert.equal(submit(6720, 16, 6720), 1);
+  const result = submit(6720, 16, 6720);
   const third = ctx.plays[2];
+  assert.equal(result, 1 + Math.round(third.offset * 48000));
   assert.ok(Math.abs(third.at - .005 - ctx.currentTime) <= 1 / 48000);
   assert.ok(Math.abs(third.offset - .04) <= 1 / 48000);
   assert.equal(first.stopAt, second.at);
   assert.equal(second.stopAt, third.at);
   assert.ok(Math.abs(lead() - before + .1) < 1e-8);
   ctx.currentTime += .3;
-  assert.equal(submit(6720, 16, 6720), 1);
+  assert.equal(submit(6720, 16, 6720), 1 + 6720);
   assert.equal(ctx.plays.length, 3);
-  assert.equal(submit(7680, 16, 6720), 1);
+  assert.equal(submit(7680, 16, 6720), 1 + 6720);
   assert.ok(Math.abs(lead() - .025) < 1e-8);
   close();
 });
@@ -234,4 +256,21 @@ test('mixed duration and outstanding nodes stay bounded even when callbacks stal
   assert.equal(submit(), 1);
   close();
   assert.ok(ctx.plays.every(node => !node.gain));
+});
+
+test('a full slow-display reserve accepts replacement audio but no excess duration', () => {
+  const { contexts, lead, submit, close } = fixture(true, 96000);
+  lead();
+  const [ctx] = contexts;
+  assert.equal(submit(96000), 1);
+  assert.equal(submit(), 0);
+  const before = lead();
+  assert.equal(submit(92160, 16, 92160), 1);
+  assert.ok(Math.abs(lead() - before) < 1e-8);
+  assert.equal(ctx.plays[0].stopAt, ctx.plays[1].at);
+  ctx.currentTime += 1.6;
+  assert.equal(submit(96000, 16, 19200), 1);
+  assert.ok(Math.abs(lead() - before) < 1e-8);
+  assert.equal(ctx.plays[1].stopAt, ctx.plays[2].at);
+  close();
 });

@@ -62,6 +62,83 @@ namespace Labyrinth.Checks
                 "browser stereo panning or reusable storage");
             Console.WriteLine($"Browser audio matched {frame} DSP frames, peak mixed lead {peak * 1000:F1} ms.");
             SlowBrowserAudio(timbres);
+            BrowserBursts(timbres);
+            LateBrowserContacts(timbres);
+        }
+
+        static void LateBrowserContacts(ContactTimbres timbres)
+        {
+            var scene = new AcousticScene(default, 0, 0, new Point(4, 0), harbor: 1);
+            foreach (Cue kind in new[] { Cue.Thrust, Cue.Latch, Cue.Call })
+            {
+                var live = new BrowserMix(7, timbres);
+                var control = new BrowserMix(7, timbres);
+                foreach (var mixer in new[] { live, control })
+                {
+                    mixer.Begin(scene, 0, .75);
+                    mixer.Render(out _, out _);
+                    mixer.Begin(scene, 1.605, .38);
+                }
+                Require(live.Emit(new SoundContact(kind, new Point(3.43f, 0), 0)), "lost queued attack");
+                // A 250 ms stall after the scene update used to remove the
+                // entire thrust and duck the score a second after the latch.
+                const double remaining = 1.605 - .25;
+                live.Refresh(remaining);
+                control.Refresh(remaining);
+                float[] hear = live.Render(out int frames, out int overlap);
+                float[] bed = control.Render(out int otherFrames, out int otherOverlap);
+                double wait = remaining - overlap / (double)MixRate;
+                int onset = 0;
+                while (onset < 2 * frames && hear[onset] == bed[onset]) ++onset;
+                // The recorded call has a soft attack after its propagation delay.
+                int arrival = MixRate / 100;
+                Require(frames == otherFrames && overlap == otherOverlap && wait >= .0599 && wait < .0801 &&
+                    onset / 2 >= arrival && onset / 2 <= arrival + (kind == Cue.Call ? 2 : 0),
+                    $"late {kind} was truncated before submission at {onset / 2}");
+                Require(frames > overlap && hear.AsSpan(2 * overlap, 2 * (frames - overlap))
+                    .SequenceEqual(bed.AsSpan(2 * overlap, 2 * (frames - overlap))),
+                    $"historical {kind} ducked future music");
+                // If the Web Audio copy itself stalls, only report missing
+                // attacks when the skipped prefix reaches their first frame.
+                int skipped = kind == Cue.Thrust ? 9121 : MixRate / 100;
+                live.Submitted(1 + skipped);
+                Require(live.Dropped == (kind == Cue.Thrust ? 1 : 0), "incorrect skipped attack count");
+            }
+        }
+
+        static void BrowserBursts(ContactTimbres timbres)
+        {
+            var browser = new BrowserMix(7, timbres);
+            double lead = 0;
+            void Advance(double elapsed)
+            {
+                lead = Math.Max(0, lead - elapsed);
+                browser.Begin(default, lead, elapsed);
+                browser.Render(out int frames, out int overlap);
+                lead += (frames - overlap) / (double)MixRate;
+            }
+
+            // A burst of short callbacks consumes only 30 ms of real sound.
+            // It must not make the following display look consistently fast.
+            Advance(.16);
+            for (int i = 0; i < 30; ++i) Advance(.001);
+            Advance(.09);
+            Require(lead >= .44, "callback burst drained the reserve");
+            Advance(.44);
+            Require(lead >= .98, "slow displays failed to grow the reserve");
+            Advance(.98);
+
+            // Saturate an already scheduled interval. All the voices must
+            // share one ceiling and the same 32 slots as the normal mixer.
+            browser.Begin(default, lead - .005, .005);
+            for (int i = 0; i < 300; ++i)
+                browser.Emit(new SoundContact(Cue.Latch, default, 0, 2));
+            var stereo = browser.Render(out int frames, out int overlap);
+            Require(frames > 0 && frames == overlap && browser.Dropped == 268,
+                "queued contacts bypassed the voice budget");
+            float peak = 0;
+            for (int i = 0; i < frames * 2; ++i) peak = MathF.Max(peak, MathF.Abs(stereo[i]));
+            Require(peak > .7f && peak <= .951f, "queued contact overload lost the shared limiter");
         }
 
         static void SlowBrowserAudio(ContactTimbres timbres)
