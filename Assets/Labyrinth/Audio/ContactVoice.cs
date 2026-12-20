@@ -67,6 +67,7 @@ namespace Labyrinth.Audio
         Mode a, b, c, d, e;
         Noise noise;
         SoundContact contact;
+        GuardianVoice guardian;
         int age, frames, cursor;
         float rattle, grit, dry, friction, envelope, pressure, pitch;
         float filtered, left, right, targetL, targetR, shade, targetShade, delay, targetDelay;
@@ -126,6 +127,12 @@ namespace Labyrinth.Audio
 
         void BeginSynthesis(in SoundContact hit, ulong seed, ulong identity)
         {
+            if (hit.Guardian != GuardianKind.None)
+            {
+                guardian = new GuardianVoice(rate, hit, identity);
+                frames = guardian.Frames;
+                return;
+            }
             noise = new Noise(Stream(identity, 0x8a));
             float tuning = Tuning(identity);
             float damp = hit.Moisture, seconds, scrape;
@@ -285,6 +292,7 @@ namespace Labyrinth.Audio
 
         float Synthesize()
         {
+            if (contact.Guardian != GuardianKind.None) return guardian.Next(age);
             float n = noise.Next();
             dry += friction * (n - dry);
             rattle = MathF.Max(rattle * 0.994f, MathF.Max(0, (MathF.Abs(n) - 0.996f) * 250));

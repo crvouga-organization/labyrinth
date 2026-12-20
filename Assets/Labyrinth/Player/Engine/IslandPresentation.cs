@@ -99,7 +99,8 @@ namespace Labyrinth.Player
                     ContactKind.Trade or ContactKind.Rescue => Cue.Latch,
                     _ => Cue.Mechanism
                 };
-                Emit(new SoundContact(cue, e.At, e.Y, e.Loudness, e.Sequence));
+                Emit(new SoundContact(cue, e.At, e.Y, e.Loudness, e.Sequence,
+                    guardian: cue == Cue.Call ? Guardians.KindOf(e.Source) : GuardianKind.None));
             }
 
             var works = Island.Works;

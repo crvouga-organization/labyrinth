@@ -57,13 +57,18 @@ namespace Labyrinth.Audio
         public readonly Point At;
         public readonly float Y, Energy, Moisture, Obstruction;
         public readonly Footing Surface;
+        public readonly GuardianKind Guardian;
         public readonly ulong Id;
 
         public SoundContact(Cue kind, Point at, float y, float energy = 1, ulong id = 0,
-                            Footing surface = Footing.Earth, float moisture = 0, float obstruction = 0)
+                            Footing surface = Footing.Earth, float moisture = 0, float obstruction = 0,
+                            GuardianKind guardian = GuardianKind.None)
         {
             if (kind > Cue.Thrust || !at.Finite || !Finite(y) || !Finite(energy) || !Finite(moisture) ||
                 !Finite(obstruction) || surface > Footing.Water) throw new ArgumentException("Invalid contact");
+            if (guardian != GuardianKind.None && (kind != Cue.Call || guardian > GuardianKind.Orro))
+                throw new ArgumentException("Invalid guardian call");
+            Guardian = guardian;
             Kind = kind; At = at; Y = y; Energy = Clamp(energy, 0, 2); Id = id;
             Surface = surface; Moisture = Clamp(moisture, 0, 1); Obstruction = Clamp(obstruction, 0, 1);
         }
@@ -123,7 +128,7 @@ namespace Labyrinth.Audio
                     break;
                 }
             }
-            return new SoundContact(Kind, At, Y, Energy, Id, Surface, Moisture, blocked);
+            return new SoundContact(Kind, At, Y, Energy, Id, Surface, Moisture, blocked, Guardian);
         }
 
         static bool Crosses(Block wall, Point from, float y, Point path, float endY)
