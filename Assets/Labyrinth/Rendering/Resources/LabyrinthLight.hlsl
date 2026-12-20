@@ -14,6 +14,7 @@ CBUFFER_START(UnityPerMaterial)
         float4 _CoastMap; // district XZ to fixed bank relief, scale then offset
         float4 _Tideglass; // inverse height, rib pin radius, grip radius, grip thickness
         float4 _ContactMap; // origin in world metres, reciprocal span
+        float _HorizonFade; // shade lost as the direct source crosses the horizon
     #endif
 CBUFFER_END
 

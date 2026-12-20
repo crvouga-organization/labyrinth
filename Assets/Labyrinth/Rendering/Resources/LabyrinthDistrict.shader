@@ -19,6 +19,7 @@ Shader "Labyrinth/Tide and Timber"
         [HideInInspector] _Tideglass ("Tideglass dimensions", Vector) = (1, 1, 1, 1)
         [HideInInspector] [NoScaleOffset] _Contacts ("Local bearing surfaces", 2D) = "black" {}
         [HideInInspector] _ContactMap ("Contact field origin and scale", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _HorizonFade ("Horizon fade", Float) = 0
         [HideInInspector] _Cull ("Cull", Float) = 2
     }
     SubShader
@@ -620,7 +621,9 @@ Shader "Labyrinth/Tide and Timber"
                 float4 shadow = TransformWorldToShadowCoord(position);
             #endif
             Light light = GetMainLight(shadow);
-            light.shadowAttenuation = lerp(light.shadowAttenuation, 1, GetMainLightShadowFade(position));
+            light.color *= 1 - _HorizonFade;
+            float shade = lerp(light.shadowAttenuation, 1, GetMainLightShadowFade(position));
+            light.shadowAttenuation = lerp(shade, 1, _HorizonFade);
             return light;
         }
 

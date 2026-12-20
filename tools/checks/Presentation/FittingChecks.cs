@@ -302,6 +302,29 @@ namespace Labyrinth.Checks
                 Require(MathF.Abs(light.Sun.Length() - 1) < 0.0001f && light.Key.Y >= 0 &&
                         Vector3.Distance(light.Sun, before.Sun) < 0.001f, "solar wrap");
             }
+            // At both horizon crossings the driver still has a light.
+            // The ground receives exactly the direct irradiance it did
+            // before, including a black direct term at the handover.
+            for (int rain = 0; rain <= 1; rain++)
+            {
+                int crossings = 0;
+                var prior = noon;
+                for (int tick = 0; tick <= Rules.Day * 2; tick++)
+                {
+                    var light = new Daylight(tick * .5f, north, climate, rain);
+                    Require(light.KeyIntensity >= .01f && light.HorizonFade >= 0 && light.HorizonFade <= 1 &&
+                            MathF.Abs(light.KeyIntensity * (1 - light.HorizonFade) - light.Strength) < 1e-7f,
+                            "shadow carrier changed the strength of the sun or moon");
+                    if (prior.Sun.Y * light.Sun.Y < 0)
+                    {
+                        Require(light.HorizonFade > .999f && prior.HorizonFade > .999f,
+                                "cast shade flipped direction in view");
+                        crossings++;
+                    }
+                    prior = light;
+                }
+                Require(crossings == 2 && prior.HorizonFade == 0, "missing sunset or dawn");
+            }
             Console.WriteLine($"Fittings {total} triangles, cargo r={radius:F4} m height={highest:F3} m, " +
                               $"lid vertex clearance {minimum * 1000:F1} mm, {open} clear ticks");
         }

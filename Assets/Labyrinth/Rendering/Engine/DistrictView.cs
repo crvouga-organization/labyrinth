@@ -14,6 +14,7 @@ namespace Labyrinth.Rendering
     {
         public const float VerticalFov = 1.17f;
         static readonly int SkySun = Shader.PropertyToID("_SkySun");
+        static readonly int HorizonFade = Shader.PropertyToID("_HorizonFade");
         static readonly int Weather = Shader.PropertyToID("_Weather");
         static readonly int Air = Shader.PropertyToID("_Air");
         static readonly int CloudDeck = Shader.PropertyToID("_CloudDeck");
@@ -234,7 +235,7 @@ namespace Labyrinth.Rendering
                 light.Key.Y > 0.93f ? Vector3.forward : Vector3.up);
             key.color = light.Sun.Y < 0 ? new Color(0.62f, 0.74f, 1) :
                 Color.Lerp(new Color(1, 0.968f, 0.91f), new Color(1, 0.81f, 0.61f), light.Amber);
-            key.intensity = light.Strength;
+            key.intensity = light.KeyIntensity;
             var eye = camera.transform.position;
             Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
             Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
@@ -254,6 +255,8 @@ namespace Labyrinth.Rendering
             Illuminate(SurfaceMaterial);
             Illuminate(meshes.Foliage);
             Illuminate(sky);
+            SurfaceMaterial.SetFloat(HorizonFade, light.HorizonFade);
+            meshes.Foliage.SetFloat(HorizonFade, light.HorizonFade);
         }
 
         public void ShowMechanisms(float entrance, float gate, float shortcut, float sluice)

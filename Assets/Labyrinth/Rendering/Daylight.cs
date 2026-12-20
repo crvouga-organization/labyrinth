@@ -12,6 +12,14 @@ namespace Labyrinth.Rendering
         public readonly Vector3 Sun, Key;
         public readonly float Day, Amber, Rain, Haze, Strength, Clouds;
 
+        // A directional light dim enough to be culled drops the shadow
+        // pass for a few frames while the sun and moon exchange places.
+        // Keep its render pass in use. DistrictSun removes this reserve
+        // and fades the projected shade away with the last direct light.
+        const float Reserve = 1f / 64;
+        public float KeyIntensity => MathF.Max(Reserve, Strength);
+        public float HorizonFade => Strength < Reserve ? 1 - Strength / Reserve : 0;
+
         public Daylight(float clock, Point north, Climate climate, float rain)
         {
             if (!Rules.Finite(clock) || !Rules.Finite(rain)) throw new ArgumentException("Invalid weather");
