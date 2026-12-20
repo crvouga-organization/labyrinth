@@ -72,8 +72,38 @@ namespace Labyrinth.Checks
             }
         }
 
+        // The turn joins the two wet corners. Verify the centre and each
+        // bank independently, with identical pigment and water samples.
+        static void ReachTurn()
+        {
+            var cells = new LandCell[SurveyGrid.Count];
+            int sw = SurveyGrid.Index(default);
+            int nw = sw+SurveyGrid.Side;
+            cells[sw] = new LandCell { SoilCm = 8 };
+            cells[sw+1] = new LandCell { Form = Landform.Channel, Vx = 22 };
+            cells[nw] = new LandCell { Form = Landform.Channel, Vx = 42 };
+            cells[nw+1] = new LandCell { SoilCm = 22 };
+            void Gauge(LayerMap<LandCell> land, int x, int z, float soil, float wet, float current)
+            {
+                Require(LandSurface.Sample(land,new Point(x,z),out var s),"missing bend");
+                float speed = s.U*s.A.Vx+s.V*s.B.Vx+s.W*s.C.Vx;
+                Require(s.Soil == soil && s.Area(Landform.Channel) == wet && speed == current,
+                        $"bank tint or flow left the occupied triangle at {x}, {z}");
+            }
+            var straight = new LayerMap<LandCell>(cells);
+            Gauge(straight,2,2,15,0,0);
+            cells[sw].CrossBank = true;
+            var turn = new LayerMap<LandCell>(cells);
+            Gauge(turn,2,2,0,1,32);
+            Gauge(turn,1,1,4,.5f,16);
+            Gauge(turn,3,3,11,.5f,16);
+            Gauge(turn,1,3,0,1,37);
+            Gauge(turn,0,0,8,0,0);
+        }
+
         static void ExposedBank()
         {
+            ReachTurn();
             static (Chunk rock, Chunk soil, Chunk water) Fit(GravelBank bank)
             {
                 var art = new Workshop(bank);

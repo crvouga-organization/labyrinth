@@ -4,7 +4,7 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Art
 {
-    // Same half-open SW–NE diagonal as the north-up elevation sample.
+    // Follow the bank's exact three corners, including a river bend.
     // Mixing the three measurements avoids stamping four-metre squares
     // of pigment on a finer fitted bank or a rotated river.
     internal readonly struct LandSurface
@@ -14,12 +14,11 @@ namespace Labyrinth.Art
 
         LandSurface(LayerMap<LandCell> land, int sw, float x, float z)
         {
-            A = land[sw];
-            B = land[sw+(x > z ? 1 : SurveyGrid.Side)];
-            C = land[sw+SurveyGrid.Side+1];
-            U = 1-Max(x,z);
-            V = Abs(x-z);
-            W = Min(x,z);
+            SurveyGrid.Facet(sw,x,z,land[sw].CrossBank,out int a,out int b,out int c,
+                             out U,out V,out W);
+            A = land[a];
+            B = land[b];
+            C = land[c];
         }
 
         internal static bool Sample(LayerMap<LandCell> land, Point at, out LandSurface result)
