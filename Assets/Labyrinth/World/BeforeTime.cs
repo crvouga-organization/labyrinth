@@ -143,6 +143,20 @@ namespace Labyrinth.World
             Mark(w.Chest, Precinct.Sanctuary);
         }
 
+        const int StoreyCm = 300;
+
+        // Each complete storey earns a course of through-stones
+        // connecting the faces. Count its share of the residual weakness
+        // once, in proportion to the resistance of the local dressed stone.
+        // Untied footings and paths keep the natural foundation rating.
+        static byte Bond(LandCell bank, ushort wallCm)
+        {
+            int ties = wallCm / StoreyCm;
+            float joint = ties * bank.Resistance / 255f;
+            float natural = Bearing(bank);
+            return Fraction(natural + (1 - natural) * (joint / (1 + joint)));
+        }
+
         LayerMap<AncientCell> Seal(CancellationToken token)
         {
             int low = int.MaxValue;
@@ -154,12 +168,12 @@ namespace Labyrinth.World
                 if (c.Zone == Precinct.Wild) c.Zone = Precinct.Terrace;
                 if (c.Zone != Precinct.Bridge) c.LevelCm = Cm(Level(Frame.ToWorld(SurveyGrid.At(i))));
                 low = Math.Min(low, c.LevelCm);
-                c.Bond = Fraction(Bearing(land[i]));
+                c.Bond = Bond(land[i], c.WallCm);
             }
             // Three-metre storeys above the lowest occupied level. LevelCm
             // remains the actual irregular floor, including the bottom of cuts.
             foreach (ref var c in cells.AsSpan())
-                if (c.Zone != Precinct.Wild) c.Floor = (byte)(1 + (c.LevelCm - low) / 300);
+                if (c.Zone != Precinct.Wild) c.Floor = (byte)(1 + (c.LevelCm - low) / StoreyCm);
             return new LayerMap<AncientCell>(cells, sites.ToArray());
         }
     }

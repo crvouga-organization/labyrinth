@@ -36,6 +36,9 @@ namespace Labyrinth.Checks
                 low = Math.Min(low, a.LevelCm);
                 high = Math.Max(high, a.LevelCm);
                 var floor = built.Sample(island.Frame.ToWorld(SurveyGrid.At(i)));
+                int support = Geometry.Fraction(BeforeTime.Bearing(atlas.Land[i]));
+                Require(a.WallCm == 0 ? a.Bond == support : a.Bond >= support,
+                        "Bond disagrees with the measured foundation");
                 Require(a.Floor > 0 && a.Bond > 0 && (a.Zone == Precinct.Bridge ||
                         MathF.Abs(floor.Y - a.LevelCm * 0.01f) <= 0.0051f), "Unsupported ancient floor");
             }
@@ -53,6 +56,7 @@ namespace Labyrinth.Checks
             }
             CheckAncientFabric(built, intact);
             CheckAncientContacts(island, built, intact);
+            CheckOffering(island, intact);
             float roads = CheckAncientRoutes(built, intact, atlas.Land);
 
             // Halve the collector's rainfall on a copy. Keep river stages,
@@ -198,6 +202,40 @@ namespace Labyrinth.Checks
             }
         }
 
+        // The offering is around a short screen. Walk both returns after
+        // weathering with the altar, trees and overhead contacts in place.
+        static void CheckOffering(SurveyedIsland island, LayerMap<AncientCell> map)
+        {
+            var altar = map.Sites.Single(s => s.Kind == Feature.Shrine && s.Subtype == 1);
+            Point foot = island.Frame.ToWorld(altar.At);
+            Point axis = (island.Frame.ToWorld(altar.At + altar.Direction) - foot).Unit;
+            Point entry = foot + axis * 6;
+            Require(island.Walls.Any(w => w.Contains(foot + axis * 3)), "Missing offering screen");
+            foreach (int sign in new[] { -1, 1 })
+            {
+                Point side = axis.Right * sign;
+                Point last = entry;
+                foreach (Point end in new[] { entry + side * 4, foot + side * 4, foot + side * 2 })
+                {
+                    int steps = (int)MathF.Ceiling(last.Distance(end) * 2);
+                    Point start = last;
+                    float y = island.Sample(last).Y;
+                    for (int i = 1; i <= steps; i++)
+                    {
+                        Point p = start + (end - start) * (i / (float)steps);
+                        var floor = island.Sample(p);
+                        Require(floor.Depth <= 0.01f && MathF.Abs(floor.Y - y) <= 0.58f * last.Distance(p) + 0.055f &&
+                                !island.Relief.Blocked(last, y, p, floor.Y, 0.81f, 2) &&
+                                !island.Walls.Any(w => w.Contains(p, 0.81f)) &&
+                                !island.Trees.Any(t => p.Distance(t.At) < 1.25f),
+                                $"Obstructed offering on {island.Seed} at {p} ({floor.Y - y:F3} m)");
+                        last = p;
+                        y = floor.Y;
+                    }
+                }
+            }
+        }
+
         static float CheckAncientRoutes(SurveyedIsland built, LayerMap<AncientCell> map, LayerMap<LandCell> land)
         {
             var connected = new List<Point> { built.Frame.ToGeographic(built.Works.Entrance.Center) };
@@ -223,6 +261,23 @@ namespace Labyrinth.Checks
                     var last = built.Sample(built.Frame.ToWorld(b));
                     float grade = (last.Y - first.Y) / (2 * s.Radius);
                     Require(MathF.Abs(grade - s.Subtype / 200f) <= 0.003f, "Route grade disagrees with the floor");
+                    // A grade between the ends can hide a step at the join
+                    // with a rigid bed. Test each shoulder at walking scale.
+                    int steps = (int)MathF.Ceiling(4 * s.Radius);
+                    float run = 2 * s.Radius / steps;
+                    for (int side = -1; side <= 1; side++)
+                    {
+                        Point edge = a + s.Direction.Right * (0.72f * side);
+                        float y = built.Sample(built.Frame.ToWorld(edge)).Y;
+                        for (int n = 1; n <= steps; n++)
+                        {
+                            Point p = built.Frame.ToWorld(edge + s.Direction * (n * run));
+                            var floor = built.Sample(p);
+                            Require(floor.Depth <= 0.01f && MathF.Abs(floor.Y - y) <= 0.58f * run + 0.055f,
+                                    $"Broken {s.Kind} on {built.Seed} at {p} ({floor.Y - y:F3} m)");
+                            y = floor.Y;
+                        }
+                    }
                 }
                 if (s.Kind is not (Feature.Road or Feature.Bridge)) continue;
                 roads.Add((a, b));

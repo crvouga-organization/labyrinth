@@ -42,6 +42,21 @@ namespace Labyrinth.World
                 return MathF.Abs(d.Dot(e.Normal) + (load ? 5 : 0)) <= (load ? 7.5f : 3) &&
                        MathF.Abs(d.Dot(e.Normal.Right)) <= (load ? 5 : 3);
             }
+            // Each junction needs the whole turning square. A sloping
+            // shoulder there can leave a step between two level ramps.
+            for (int i = 0; i < Count; i++)
+            {
+                if (zone[i] == 0 || zone[i] == Cistern) continue;
+                for (int x = -1; x <= 1; x++)
+                for (int z = -1; z <= 1; z++)
+                {
+                    Point p = At(i) + new Point(x, z);
+                    if (Fixed(p, gate, true) || Fixed(p, sluice, true) ||
+                        Fixed(p, entry, false) || Fixed(p, shortcut, false)) continue;
+                    var soil = plan.Natural(p);
+                    plan.Ground.Edit((int)p.X, (int)p.Z).Rise = Cm(MathF.Max(floor[i], soil.Water + 0.05f) - soil.Y);
+                }
+            }
             for (int i = 0; i < Count; i++)
             for (int k = 0; k < 2; k++)
             {
@@ -142,6 +157,27 @@ namespace Labyrinth.World
                 survey.Record(Feature.Roof, Cause.Shelter, p, through, Pitch / 2, 0.44f, y: soffit);
         }
 
+        // The offering is carried round either end of the screen. Extend
+        // the hall grade sideways across the two turns, then bench the
+        // whole rear landing so the plinth and both bearers share a floor.
+        void OfferingBed(Point center, Point face)
+        {
+            for (int step = -5; step <= 4; step++)
+            {
+                Point line = center + face * step;
+                float level = plan.Sample(step > 0 ? line : center).Y;
+                for (int x = -5; x <= 5; x++)
+                {
+                    Point p = line + face.Right * x;
+                    var soil = plan.Natural(p);
+                    float mix = Math.Abs(x) == 5 || step == -5 || step == 4 ? 0.5f : 1;
+                    float cut = MathF.Max(level, soil.Water + 0.05f) - soil.Y;
+                    ref var change = ref plan.Ground.Edit((int)p.X, (int)p.Z);
+                    change.Rise = Cm(change.Rise * 0.01f * (1 - mix) + cut * mix);
+                }
+            }
+        }
+
         void Courts(Edge entry, Edge gate, Edge shortcut, Edge sluice)
         {
             int shrine = Alcove(Upper, -1);
@@ -149,6 +185,8 @@ namespace Labyrinth.World
             int lair = Alcove(Lower, shrine);
             if (lair < 0) lair = Alcove(Upper, shrine);
             Unless(shrine >= 0 && lair >= 0, "No pair of sheltered side chambers");
+            Point face = Facing(shrine), center = At(shrine);
+            OfferingBed(center, face);
 
             // The paired bays not bearing the latch and coffer are free to
             // collect and hold water. No wall is breached to feed the tank.
@@ -205,11 +243,9 @@ namespace Labyrinth.World
 
             // A short transverse wall screens an offering stone. Both ends
             // have real turning space, and neither pretends to be a door.
-            Point face = Facing(shrine), center = At(shrine);
             Point half = face.X == 0 ? new Point(2.45f, Thickness / 2) : new Point(Thickness / 2, 2.45f);
             plan.Walls.Add(new Block(center, half, Quantize(plan.Sample(center).Y + 3.85f, 100)));
             Point altar = center - face * 3;
-            plan.Level(altar, new Point(1, 1), plan.Sample(altar).Y, 1.95f);
             survey.Pier(Feature.Shrine, altar, face, 1.1f, 1.45f, 1);
             survey.Mark(altar, Precinct.Shrine);
             Point refuge = At(lair) - Facing(lair) * 2;

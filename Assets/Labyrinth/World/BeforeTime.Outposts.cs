@@ -72,16 +72,54 @@ namespace Labyrinth.World
             }
         }
 
+        // A level footing shortens the last ramp, sometimes to less than
+        // a metre. Carry any excess rise back through the preceding links
+        // instead of putting a step at the edge of the pier.
+        Dictionary<Point, float> RoadProfile(Point watch, Point altar, Point entrance)
+        {
+            bool Rigid(Point p) => p.Equals(entrance) || p.Distance(watch) <= TowerRadius + 1.21f ||
+                p.Distance(altar) <= ShrineRadius + 1.21f ||
+                (spanAxis.Squared > 0 && (p.Equals(bearingA) || p.Equals(bearingB)));
+            var profile = new Dictionary<Point, float>();
+            foreach (var road in roads)
+            {
+                profile[road.A] = Level(road.A);
+                profile[road.B] = Level(road.B);
+            }
+            // Share the cut equally between unconstrained stations. Stop
+            // below the one-centimetre precision of the fitted ground.
+            for (int pass = 0; pass < 12; pass++)
+            {
+                bool moved = false;
+                foreach (var road in roads)
+                {
+                    Point a = road.A, b = road.B;
+                    float diff = profile[b] - profile[a];
+                    float limit = 0.36f * a.Distance(b);
+                    float excess = diff - Rules.Clamp(diff, -limit, limit);
+                    if (MathF.Abs(excess) < 0.005f) continue;
+                    bool fixedA = Rigid(a), fixedB = Rigid(b);
+                    if (fixedA && fixedB) continue;
+                    if (!fixedA) profile[a] += fixedB ? excess : excess * 0.5f;
+                    if (!fixedB) profile[b] -= fixedA ? excess : excess * 0.5f;
+                    moved = true;
+                }
+                if (!moved) break;
+            }
+            return profile;
+        }
+
         // Grade intersecting tracks together. At a bend weight both links
         // by distance so the order of dressing cannot leave a step. Preserve
         // the watercourse, the aperture and each rigid footing.
         void Roadbed(Point watch, Point altar, Portal entrance)
         {
+            var profile = RoadProfile(watch, altar, entrance.Center);
             var levels = new Dictionary<Point, (float Weight, float Sum)>();
             foreach (var road in roads)
             {
                 Point a = road.A, b = road.B, axis = b - a;
-                float start = Level(a), rise = Level(b) - start;
+                float start = profile[a], rise = profile[b] - start;
                 int x0 = (int)MathF.Floor(MathF.Min(a.X, b.X) - 3);
                 int z0 = (int)MathF.Floor(MathF.Min(a.Z, b.Z) - 3);
                 for (int x = x0; x <= MathF.Max(a.X, b.X) + 3; x++)
