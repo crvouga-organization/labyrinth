@@ -45,6 +45,98 @@ namespace Labyrinth.Checks
                     "Loss of support did not release the matching part of the rim");
         }
 
+        // Hold the start and the arresting grade at both toes.
+        // Raise only a middle sounding on one descent. The fall must
+        // remember its route without moving the neighbouring release.
+        static void CheckRunout()
+        {
+            var land = new Terrain(0,1,default,default);
+            var cells = new LandCell[Count];
+            int source = Count/2;
+            const int gap = 6;
+            short[] levels = { 3770, 3720, 3650, 3140, 2860, 2670, 2580, 2490 };
+            for (int z = -2; z < levels.Length-2; z++)
+            for (int x = -3; x <= gap+3; x++)
+            {
+                int i = source + z*Side + x;
+                short level = levels[z+2];
+                bool lip = z == 0 && (x == 0 || x == gap);
+                land.Cells[i] = new Earth
+                {
+                    Bed = level, Rock = (short)(level+(lip ? 98 : 0)), Resistance = 176
+                };
+                cells[i] = new LandCell
+                {
+                    BedCm = level, Rock = Lithology.Sandstone, Resistance = 176,
+                    Form = lip ? Landform.Cliff : default, Grade = 1275,
+                    Downstream = i+Side, Catchment = 1
+                };
+            }
+            SiteRecord[] Fit() => RockSites.Fit(land,(LandCell[])cells.Clone(),default)
+                                     .Where(s => s.Why == Cause.Rockfall).ToArray();
+            var before = Fit();
+            int mid = source+Side;
+            cells[mid].BedCm += 82;
+            land.Cells[mid].Bed += 82;
+            var after = Fit();
+            int toe = source+3*Side;
+            Require(before.Length == 2 && after.Length == 2 &&
+                    before[0].Source == source && after[0].Source == source &&
+                    before[0].Cell == toe && after[0].Cell == toe &&
+                    after[0].At.Distance(before[0].At) > .05f &&
+                    before[1].Source == source+gap && before[1].Equals(after[1]),
+                    "Changing a middle reach did not redirect its own fall");
+
+            // Tip two tall plates onto the transverse grade. Nearly
+            // straight creases challenge both the order of the horizon
+            // edges and the accuracy of the fitted collision planes.
+            cells[mid].BedCm -= 82;
+            for (int z = -2; z < levels.Length-2; z++)
+            for (int x = -3; x <= 3; x++)
+                cells[source+x+z*Side].BedCm -= (short)(43*x);
+            var bank = new LayerMap<LandCell>(cells);
+            CheckCrease(.74f,25,48);
+            CheckCrease(1.044f,5,196);
+            void CheckCrease(float radius, int turn, float offset)
+            {
+                float angle = turn*PI/128;
+                var fall = new SiteRecord
+                {
+                    Kind = Feature.Boulder, Why = Cause.Rockfall, Source = source,
+                    Direction = new Point(Sin(angle),Cos(angle)), At = At(toe),
+                    Y = cells[toe].BedCm/100f, Radius = radius, Height = 1.51f*radius
+                };
+                var frame = new Geography(new Point(-offset,offset*.37f),new Point(.6f,.8f));
+                var r = new RockProfile(fall,frame,bank);
+                var j = r.Joints;
+                var crest = j[j.Sides];
+                Point approach = crest.At-r.Axis*(3*radius);
+                float above = crest.Y+.05f, below = crest.Y-.05f;
+                Require(!j.Blocks(approach,crest.At,.03f,above) &&
+                        j.Blocks(approach,crest.At,.03f,above,below-above) &&
+                        j.Blocks(crest.At,approach,.03f,below,above-below) &&
+                        !j.Blocks(crest.At,approach,.03f,above,above-below),
+                        "A sloping bearing missed a rock or struck a buried crest");
+                Point side = (j[0].At+j[1].At)*.5f;
+                Point outward = (j[0].At-j[1].At).Right.Unit;
+                Point heel = side+outward*.4f, tip = side+outward*.02f;
+                float ground = fall.Y-2;
+                Require(j.Blocks(heel,tip,.1f,ground) &&
+                        !j.Blocks(heel,tip,.1f,ground,0,-.1f) &&
+                        !j.Blocks(tip,heel,0,ground,0,.1f),
+                        "A tapered tip failed to clear a face past its heel");
+                for (int i = 0; i < 3*j.RoofFaces; i += 3)
+                {
+                    var a = j[j.Index(i)];
+                    var b = j[j.Index(i+1)];
+                    var c = j[j.Index(i+2)];
+                    Require((b.At-a.At).Right.Dot(c.At-a.At) > 0 &&
+                            Abs(r.Roof(a.At)-a.Y) < .0005f && Abs(r.Roof(b.At)-b.Y) < .0005f &&
+                            Abs(r.Roof(c.At)-c.Y) < .0005f,"A straight crease broke the falling plate");
+                }
+            }
+        }
+
         static int CheckBearings(SurveyedIsland island, Dictionary<int,RockProfile> beds)
         {
             int seams = 0;

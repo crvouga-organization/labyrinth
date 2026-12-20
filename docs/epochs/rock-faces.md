@@ -152,3 +152,125 @@ diagnosis. These checks do not measure Metal frame time. The underlying
 where there are no exposed blocks. On `3e70404` the separate open-country
 test on 63 found a fitted bank 1.674 m below the survey at mounted
 (355.07, 64.03) m. Keep that control alongside the rock studies.
+
+## Detached blocks at the break in slope
+
+[Repeated releases in the field](https://www.mdpi.com/2076-3263/8/3/88)
+show why both the starting position and the relative lengths of a
+block's axes matter for runout. [Caviezel et al. (2021)](https://www.nature.com/articles/s41467-021-25794-y)
+distinguish lateral spread and distance travelled down the slope.
+A thin stone can topple onto its side or keep moving on an edge. These
+are method references. No field data or outside assets are included.
+
+The older detached rule measured only the source and toe. Two different
+routes could deliver a slab to the same place with the same side up.
+At a 1.57 m eye the result on 168 was a row of four nearly identical
+sandstone blocks at intervals of 8.86, 9.04 and 9.06 m. On 32 another
+four centres lay within 12 mm of a single line over 35.55 m.
+
+Retain the source, steepest connected descent and first candidate
+arresting grade. Measure the work against each reach and the losses on
+turning. Within that toe compare travel across the change in slope
+with the next edge the stone could roll over. A fresh chart stores the
+rest point and the exposed span of the remaining clast. Historical
+charts already contain their resting profiles and never retrace the fall.
+
+Raise one intermediate bearing while holding the scar, toe and volume
+fixed. Check runout at that toe and the independent neighbouring fall.
+Challenge a repeat along any bearing. Examine both ends of the row at
+walking height. Record every lost source alongside surviving contacts,
+traffic and rejection counts. The model approximates impact and rolling
+from 4 m soundings. It cannot resolve individual strikes or predict a
+real rockfall hazard.
+
+### Resting on an edge
+
+The first paired survey above isolates the bed and cavity work. The
+later detached pass changes where a fresh chart places a falling stone
+and which face carries it. The wet bars keep their previous transport.
+
+* At the scar, measure the thickness stripped off the central sounding
+  and the loss halfway to either neighbour along strike. The centroid of
+  the two tapered sections gives the release offset. A thin removed
+  layer limits the short axis even when the intact rock is strong.
+* Follow up to four downstream edges. Available head is the drop above
+  a resisting grade of 0.36. At a bend keep the squared projection of
+  the incoming direction onto the outgoing grade. Reduce it again for
+  rebound and soft soil. At a flattening toe use the intersecting
+  gradients to place the break inside the last reach. Integrate the
+  transverse fall separately.
+* Estimate rolling contact by projecting the horizontal travel onto
+  each bed. A quarter turn advances by one long and one short half
+  axis. The final edge tips when the weight passes its bearing. A narrow
+  edge also topples on a steep toe. Carry the last bearing, exposed
+  height and span into the chart. Constrain the resting footprint to
+  the receiving cell. A clast without four dry bearings can slide up
+  to a diameter down the same bank. A failed trial leaves no stone.
+* Where two slips compete, keep the existing comparison of energy,
+  confinement and lateral room. A chip expelled to the side can keep
+  the thickness of its parent layer up to its own diameter. Later
+  surveying still sees the changed ground, so a road or a tree can move.
+
+Challenge all pairs of centres 11.5 to 48 m apart in plan. Measure how
+far the nearest two neighbours lie from the two exact thirds of the
+segment. A miss below 0.15 m at both positions identifies a repeated
+interval. On 187 unoccupied maps at the previously accepted scales,
+including 0–180, the original 5,497 falls produced 12 such rows. The
+5,521 new falls produced none. Of the old sources 737 lost their clast
+and another 761 sources now leave one. The median common displacement
+was 0.836 m. Mean height fell from 0.661 to 0.422 m. The smallest
+protrusion measured at the roof vertices increased from 45.5 to 61.5 mm.
+
+On another 96 unseen bare maps at the initial scale, 2,791 falls and
+eight rows became 2,838 falls with no row closer than 0.293 m to those
+thirds. These are measurements before occupation. The tests cannot
+exclude repetition on an unseen island. From some angles on 15 and 35
+a series of low plates still follows a straight cliff.
+
+### A short crease can affect the whole cap
+
+Two chips and a rim can fall almost exactly on one 3D line. Rounding
+that line to world metres sometimes makes a thin, steep plane. The
+lowest plane bounds a loaded crossing, so a sliver can cut away support
+at a distant corner. Check newly fitted bedded falls for a reversed
+edge or a point within 0.05 mm of the chord between its neighbours.
+Rebuild a reversed horizon with the signed volume test. Remove the
+middle chip only when its actual plane misses some corner by more
+than 0.2 mm. Keep the crest, every bearing and all earlier jointed
+and pre-jointed rules.
+
+Rotate two plate sizes across a transverse grade in the runout test.
+At each roof triangle check orientation and every height within
+0.5 mm. In a separate study of 360,448 placements at eleven distances,
+the earlier method reversed faces twice and exceeded 0.5 mm four
+other times. Rechecking after the correction left no reversal and
+a largest measured error of 0.187 mm. Include 164 in the archive check.
+On its affected stone the residual fell from 0.288 to 0.021 mm. The
+horizontal envelope of a 0.315 m load changed by up to 3.1 mm. The
+footprint, crest and 39,936 sampled steps at ground height agreed.
+
+### A standing stone can turn back one root
+
+A tree can keep a broad root fan even when the trunk stands next to a
+cliff. On 32 a slab travelled 1.35 m across its receiving cell. The new
+position intersected a type 10 tree in the previous cell. A root only
+42 mm above the bank entered 144 mm into the visible face. Both ends
+of a buttress can have sound earth beneath them while the middle meets
+upright rock.
+
+The canopy fit checks each fan within reach of mounted stone. Sweep
+from the foot to the bend and from the bend to the toe. The carried
+radius narrows along each length, ending at a point on a solid rib.
+Using the full bend radius all the way to the toe needlessly removed
+one arm on 21 and one on 168. Rise and change in radius, both in
+metres, affect clearance at each roof plane. A stilt tests the
+underside of each leg, including its hanging spur. A blocked leg
+stops growing without moving the trunk or breaking an unaffected arm.
+The full planned fan still reserves space around the tree.
+
+Run `./lab check world --epochs --canopy --seed 32 --archive` to check
+the mounted bark independently. Sample all exposed rib triangles beside
+stone. A buried skirt can meet earth below grade. A sample more than
+10 mm above grade cannot enter a face rising at least 50 mm from the
+bank by more than 1 mm. Reverse a rising sweep through a loose crest,
+then raise the entire sweep clear while keeping its width fixed.

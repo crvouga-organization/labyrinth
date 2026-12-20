@@ -16,6 +16,29 @@ namespace Labyrinth.Art
             V foot = stem.Foot;
             bool stilts = kind == GrowthForm.Mangrove;
             int bark = g.Bark;
+            // Leave the full planned fan for route clearance. On a
+            // bedded bank an exposed face can stop individual roots.
+            // Most trees have no standing stone within reach.
+            var rocks = IslandRelief.For(island).Rocks;
+            int first = habitat.BeddedRock ? 0 : rocks.Count;
+            float reach = g.Roots.Span*1.5f+g.Height*.038f;
+            while (first < rocks.Count)
+            {
+                var rock = rocks[first];
+                float limit = reach+rock.Radius;
+                if ((g.Roots.Origin-rock.Center).Squared <= limit*limit) break;
+                first++;
+            }
+            bool Blocked(V a, V b, float width, float end)
+            {
+                for (int i = first; i < rocks.Count; i++)
+                {
+                    var stone = rocks[i].Joints;
+                    if (stone != null && stone.Blocks(Horizontal(a),Horizontal(b),width,a.Y,b.Y-a.Y,end-width))
+                        return true;
+                }
+                return false;
+            }
             // A cleared lane can run beside an otherwise intact tree.
             // Include the width and the lateral bend of its thickest root.
             float verge = LaneDistance(Horizontal(foot),g.Roots.Span*1.5f+3)-PlantSupport.LaneMargin;
@@ -33,17 +56,23 @@ namespace Labyrinth.Art
                 {
                     V elbow = At(arm.Bend,start.Y+(toe.Y-start.Y)*.53f);
                     float girth = arm.HeelRadius;
-                    Limb(start,toe-Y*(girth+.05f),girth,arm.TipRadius,bark,3,elbow);
+                    V under = elbow-Y*arm.Radius;
+                    V tip = toe-Y*(girth+.05f);
+                    if (Blocked(start-Y*girth,under,girth,arm.Radius) ||
+                        Blocked(under,tip-Y*arm.TipRadius,arm.Radius,arm.TipRadius)) continue;
+                    Limb(start,tip,girth,arm.TipRadius,bark,3,elbow);
                     if (arm.HasSpur)
                     {
                         Point next = arm.Spur;
                         if (WallDistance(next) > .27f && WorkDistance(next) > .48f &&
-                            soil.Seat(next,out V footfall) && footfall.Y < elbow.Y-.18f)
+                            soil.Seat(next,out V footfall) && footfall.Y < elbow.Y-.18f &&
+                            !Blocked(under,footfall-Y*(1.39f*girth),.72f*girth,.39f*girth))
                             Limb(elbow,footfall-Y*girth,.72f*girth,.39f*girth,Tint(bark,.84f),3);
                     }
                     continue;
                 }
-                if (!soil.Seat(arm.Bend,out V ankle)) continue;
+                if (!soil.Seat(arm.Bend,out V ankle) ||
+                    Blocked(foot,ankle,arm.HeelRadius,arm.Radius) || Blocked(ankle,toe,arm.Radius,0)) continue;
                 V side = V.Normalize(V.Cross(Y,toe-foot));
                 V ray = V.Cross(side,Y);
                 // A downhill buttress catches the trunk higher up.

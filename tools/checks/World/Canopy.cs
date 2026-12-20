@@ -264,6 +264,29 @@ namespace Labyrinth.Art
             Point At(int i) => new Point(ribs[i].X,ribs[i].Z);
             Point Mid(int i) => stilt ? (At(i)+At(i+1)+At(i+2))*(1f/3) : (At(i)+At(i+2))*.5f;
             V Read(Vertex v) => new V(v.X,v.Y,v.Z);
+            // Check the emitted triangles independently of the planned
+            // arm. A buried skirt can meet the bank. Daylight wood
+            // cannot cut through a standing face on the other side.
+            if (habitat.BeddedRock)
+            foreach (var rock in IslandRelief.For(island).Rocks)
+            {
+                if (rock.Center.Distance(fan.Origin) > reach+rock.Radius) continue;
+                for (int i = 0; i < faces.Length; i += 3)
+                {
+                    V a = Read(ribs[faces[i]]);
+                    V u = Read(ribs[faces[i+1]])-a, v = Read(ribs[faces[i+2]])-a;
+                    for (int s = 0; s <= 8; s++)
+                    for (int t = 0; t <= 8-s; t++)
+                    {
+                        V p = a+u*(s/8f)+v*(t/8f);
+                        Point at = Horizontal(p);
+                        if (rock.Joints.Clearance(at,p.Y) >= -.001f) continue;
+                        float ground = island.Sample(at).Y;
+                        Require(p.Y <= ground+.01f || rock.Roof(at) <= ground+.05f,
+                                name+" root entered exposed rock at "+at);
+                    }
+                }
+            }
             if (!stilt)
                 for (int i = 0; i < faces.Length; i += 3)
                 {

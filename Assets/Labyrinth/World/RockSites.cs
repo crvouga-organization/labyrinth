@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Labyrinth.Contracts;
 using static Labyrinth.World.Geometry;
+using static System.MathF;
 using static Labyrinth.World.Terrain;
 
 namespace Labyrinth.World
@@ -19,8 +20,8 @@ namespace Labyrinth.World
         readonly bool[] occupied = new bool[Length];
         readonly List<SiteRecord> sites = new List<SiteRecord>();
         readonly List<(SiteRecord Lip, float Discharge)> outlets = new List<(SiteRecord, float)>();
-        readonly List<(SiteRecord Block, float Spread, float Energy)> falls =
-            new List<(SiteRecord, float, float)>();
+        readonly List<(SiteRecord Block, Point Axis, float Spread, float Energy)> falls =
+            new List<(SiteRecord, Point, float, float)>();
         int caverns;
 
         RockSites(Terrain land, LandCell[] map)
@@ -215,6 +216,8 @@ namespace Labyrinth.World
                        Feature.Boulder, Cause.Deposition);
         }
 
+        const float Arrest = .36f;
+
         void Shed(int source)
         {
             ref LandCell face = ref map[source];
@@ -231,7 +234,7 @@ namespace Labyrinth.World
                 if (toe.Depth > 0 || toe.Catchment == 0) return;
                 int n = toe.Downstream;
                 float slope = (toe.Height - map[n].Height) / At(stop).Distance(At(n));
-                if (slope > 0.36f) { stop = n; continue; }
+                if (slope > Arrest) { stop = n; continue; }
                 if (occupied[stop] || (toe.Form & Landform.Cliff) != 0) return;
                 float distance = At(source).Distance(At(stop));
                 if (face.Height - toe.Height < distance * 0.49f) return;
@@ -239,30 +242,147 @@ namespace Labyrinth.World
                 // source footprint survives in one coherent clast.
                 float volume = wear * 0.16f * face.Resistance / (4 * 255);
                 float radius = MathF.Min(1.22f, MathF.Pow(volume * 0.235f, 1f / 3));
-                // Momentum across the toe, transverse grade and penetration
-                // into soil shift the rest point away from the sounding.
-                Point path = (At(stop) - At(source)).Unit;
-                Point downhill = Descent(stop), normal = path.Right;
-                float bend = downhill.Dot(normal) + .28f * Descent(source).Dot(normal);
-                float plunge = (face.Height - toe.Height) / distance;
-                float burial = Saturate(toe.SoilCm * .01f / radius);
-                float travel = (.23f + 1.46f * slope + .29f * plunge) * (1 - .42f * burial);
-                Point drift = path * travel + normal * (bend * 2.37f);
-                Point at = At(stop) + drift * MathF.Min(1, (Step / 2 - radius - .045f) / drift.Length);
-                if (!Supported(at, radius, false)) return;
-                float thickness = face.Rock == Lithology.Shale ? .69f :
-                                  face.Rock == Lithology.Sandstone ? .93f : 1.12f;
-                float height = radius * (thickness + .42f * Saturate(plunge - .49f) +
-                                         .21f * Saturate(MathF.Abs(bend) * 3) - .32f * burial);
+                Point at = Rest(source, stop, slope, ref radius, out float height, out Point axis);
+                if (!Seat(stop, ref at, radius)) return;
                 float drop = face.Height - toe.Height;
                 float spread = radius + drop * (.09f + .055f * (1 - face.Resistance / 255f));
                 var block = new SiteRecord
                 {
                     At = at, Direction = (at - At(source)).Unit, Source = source, Radius = radius, Height = height
                 };
-                falls.Add((block, spread, drop * radius * radius * height));
+                falls.Add((block, axis, spread, drop * radius * radius * height));
                 return;
             }
+        }
+
+        // Integrate the left and right halves of the exposed scar
+        // as two tapered prisms. The centroid follows the larger loss
+        // along strike while the surviving skin limits thickness.
+        Point Release(int source, float radius, Point slope, out float ratio)
+        {
+            LandCell face = map[source];
+            float skin = .01f*(land.Cells[source].Rock-face.BedCm);
+            Point flank = slope.Unit.Right*(Step*.5f);
+            float left = Max(0,land.RockAt(At(source)-flank).Loss);
+            float right = Max(0,land.RockAt(At(source)+flank).Loss);
+            float section = left+2*skin+right;
+            float joint = face.Rock == Lithology.Shale ? .38f :
+                          face.Rock is Lithology.Sandstone or Lithology.Tuff ? .47f : .63f;
+            joint += .21f*face.Resistance/255;
+            ratio = Min(joint,skin/(Sqrt(1+slope.Squared)*2*radius));
+            return flank*(2*(right-left)/(3*section));
+        }
+
+        // Approximate a rolling clast by its long and short half axes.
+        // Measure energy per unit weight as metres of fall above the
+        // arresting grade. Each change of bearing loses the component
+        // normal to the next bed. Keep the transverse grade between
+        // soundings even where the drainage graph takes a straight line.
+        Point Rest(int source, int stop, float slope, ref float radius, out float height, out Point axis)
+        {
+            Point release = Descent(source);
+            Point offset = Release(source,radius,release,out float ratio);
+            Point path = (At(stop)-At(source)).Unit, normal = path.Right;
+            float energy = 0, across = 0, grade = 0, setback = 0;
+            float rolled = -offset.Dot(path)/Sqrt(1+release.Squared);
+            Point last = default;
+            for (int i = source; i != stop;)
+            {
+                int n = map[i].Downstream;
+                Point edge = At(n)-At(i);
+                float run = edge.Length;
+                float fall = map[i].Height-map[n].Height;
+                float pitch = fall/run;
+                if (i != source)
+                {
+                    float tangent = Max(0,last.Dot(edge.Unit)+grade*pitch);
+                    energy *= tangent*tangent/((1+grade*grade)*(1+pitch*pitch));
+                    // Intersect the incoming and outgoing grades.
+                    // Only the normal component arrests the fall.
+                    // Weight the offset by the sine of the change in
+                    // angle. The grade difference cancels, so a smooth
+                    // transition cannot move a block by an entire cell.
+                    if (n == stop && grade > pitch)
+                        setback = run*(grade-pitch)/Sqrt((1+grade*grade)*(1+slope*slope));
+                }
+                float approach = setback > 0 ? grade : pitch;
+                float soft = Saturate(map[n].SoilCm*.01f/radius);
+                float rebound = (ratio + map[n].Resistance/255f)*.5f;
+                energy += Max(0,fall-setback*slope-Arrest*(run-setback));
+                energy *= rebound*rebound*(1-.42f*soft);
+                across += (Descent(i)+Descent(n)).Dot(normal)*(.19f*(run-setback));
+                // The free flight over a steep drop makes no turns
+                // against the bed. Use the horizontal advance projected
+                // onto the slope for the part in rolling contact.
+                rolled += (run-setback)/Sqrt(1+approach*approach);
+                last = edge.Unit;
+                grade = pitch;
+                i = n;
+            }
+
+            float burial = Saturate(map[stop].SoilCm*.01f/radius);
+            float toe = energy / (1.1f-.3f*ratio+.48f*burial-slope);
+            rolled += toe*Sqrt(1+slope*slope);
+            // A quarter turn moves the centre from one bearing to
+            // the next. At rest the vertical through the centre must
+            // still fall inside the foot. Otherwise tip the last edge.
+            float thin = radius*ratio;
+            float stride = radius+thin;
+            int turns = (int)(rolled/stride);
+            bool upright = (turns & 1) != 0;
+            float bearing = upright ? thin : radius;
+            float arm = upright ? radius : thin;
+            if (rolled-turns*stride > bearing-arm*slope)
+            {
+                turns++;
+                upright = !upright;
+            }
+            // A steep toe tips a thin edge over the next bearing.
+            if (upright && ratio < Max(slope,Descent(stop).Length))
+            {
+                turns++;
+                upright = false;
+            }
+            // At rest the last supporting edge places the centre.
+            // Convert the remaining part of the turn back to plan.
+            float travel = toe-setback + (turns*stride-rolled)/Sqrt(1+slope*slope);
+            height = (upright ? radius : thin)*(1.61f-.58f*burial);
+            // The long face points along the run or back at the
+            // source after a half turn. On edge the remaining
+            // horizontal span lies across the last part of the fall.
+            Point towards = last+Descent(stop);
+            towards = towards.Squared > .0001f ? towards.Unit : path;
+            axis = upright ? towards.Right : towards;
+            if ((turns & 2) != 0) axis = -axis;
+            if (upright) radius *= Sqrt(ratio);
+            Point drift = last*travel + normal*across + offset;
+            // The fall line identifies the receiving cell. Limit
+            // the offset continuously by the available space.
+            float room = .5f*Step-radius-.045f;
+            return At(stop)+drift*(room/Sqrt(room*room+drift.Squared));
+        }
+
+        // A block touching a bank too steep to hold it can slip
+        // farther downhill until all four edges find support. Never
+        // cross water or another footprint on the way to a seat.
+        bool Seat(int stop, ref Point at, float radius)
+        {
+            if (Supported(at, radius, false)) return true;
+            Point downhill = Descent(stop).Unit;
+            Surface start = land.Sample(at,true);
+            if (start.Depth > 0) return false;
+            float stride = radius*.5f;
+            for (int step = 1; step <= 4; step++)
+            {
+                Point contact = at + downhill*(step*stride);
+                if (contact.Distance(At(stop))+radius > Step*.5f-.045f) return false;
+                Surface shelf = land.Sample(contact,true);
+                if (shelf.Depth > 0 || shelf.Y >= start.Y) return false;
+                if (!Supported(contact,radius,false)) { start = shelf; continue; }
+                at = contact;
+                return true;
+            }
+            return false;
         }
 
         // A continuous slip can cover several adjacent soundings.
@@ -271,7 +391,7 @@ namespace Labyrinth.World
         // grind to fines. At a free edge a chip can escape sideways.
         void Talus()
         {
-            foreach (var (block, spread, energy) in falls)
+            foreach (var (block, axis, spread, energy) in falls)
             {
                 SiteRecord obstacle = default;
                 float impact = energy;
@@ -309,19 +429,23 @@ namespace Labyrinth.World
                 }
                 float ratio = energy / impact;
                 if (ratio < .24f || struck && left && right) continue;
-                Point at = block.At;
+                Point at = block.At, bearing = axis;
                 float radius = block.Radius, height = block.Height;
                 if (struck)
                 {
                     float retained = .36f + .32f * ratio;
                     Point drift = (at - obstacle.At).Unit * (radius * (1.51f - retained));
+                    if (drift.Squared > .0001f) bearing = drift.Unit;
                     radius *= retained;
-                    height *= retained * retained;
+                    // A side fracture can cut through a thin plate
+                    // without thinning it again. Limit the standing
+                    // chip to the diameter of its remaining footprint.
+                    height = Min(height,2*radius);
                     Point offset = at - At(block.Cell) + drift;
                     at = At(block.Cell) + offset * MathF.Min(1, (Step / 2 - radius - .045f) / offset.Length);
                     if (!Supported(at, radius, false)) continue;
                 }
-                if (Record(block.Source, at, (at - At(block.Source)).Unit, radius, height,
+                if (Record(block.Source, at, bearing, radius, height,
                            Feature.Boulder, Cause.Rockfall)) map[block.Cell].Form |= Landform.Talus;
             }
         }

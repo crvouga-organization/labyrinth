@@ -98,25 +98,29 @@ namespace Labyrinth.Contracts
 
         // Clip the swept centre against the footprint and all exposed
         // planes. Advance and retreat use exactly the same margins.
-        public bool Blocks(Point a, Point b, float pad, float feet)
+        public bool Blocks(Point a, Point b, float pad, float feet) => Blocks(a, b, pad, feet, 0);
+
+        // Both height and radius may vary linearly. A narrowing root
+        // gives back lateral clearance before the toe reaches the rock.
+        public bool Blocks(Point a, Point b, float pad, float feet, float rise, float padChange = 0)
         {
             float enter = 0, leave = 1;
             Point d = b - a;
-            bool Clip(Point n, Point origin, float clearance)
+            bool Clip(Point n, Point origin, float clearance, float change)
             {
                 float gap = n.Dot(a - origin) + clearance;
-                float travel = n.Dot(d);
+                float travel = n.Dot(d) + change;
                 if (travel == 0) return gap >= 0;
                 if (travel > 0) enter = Max(enter, -gap / travel);
                 else leave = Min(leave, -gap / travel);
                 return enter <= leave;
             }
             for (int i = 0; i < Sides; i++)
-                if (!Clip(inward[i], points[i].At, pad)) return false;
+                if (!Clip(inward[i], points[i].At, pad, padChange)) return false;
             foreach (var f in faces)
             {
                 Corner p = points[f.A];
-                if (!Clip(f.Rise, p.At, p.Y - feet + pad * f.Slope)) return false;
+                if (!Clip(f.Rise, p.At, p.Y - feet + pad * f.Slope, padChange * f.Slope - rise)) return false;
             }
             return true;
         }
@@ -226,12 +230,7 @@ namespace Labyrinth.Contracts
             Point peak = center + Axis * (radius * (.21f * aspect - .18f * impact))
                                 + Axis.Right * (Width * (.16f * shear - .23f * bend));
             points.Add(new Corner(peak, lift));
-            for (int i = 0; i < Sides; i++)
-            {
-                int next = (i + 1) % Sides;
-                inward[i] = (points[next].At - points[i].At).Right.Unit;
-                faces.Add(new Face(points, Sides, i, next));
-            }
+            StartCap();
             var border = new List<(int, int)>(12);
             for (int i = 0; i < Sides; i++)
             {
@@ -254,8 +253,81 @@ namespace Labyrinth.Contracts
                     Chip(new Corner(peak + ray * cap, lift - depth), border);
                 }
             }
+            if (attached && site.Why == Cause.Rockfall) RefitCreases(border);
             for (int i = 0; i < Sides; i++)
                 points.Add(new Corner(points[i].At, Min(heel, points[i].Y - .08f)));
+        }
+
+        void StartCap()
+        {
+            for (int i = 0; i < Sides; i++)
+            {
+                int next = (i + 1) % Sides;
+                inward[i] = (points[next].At - points[i].At).Right.Unit;
+                faces.Add(new Face(points, Sides, i, next));
+            }
+        }
+
+        // Two chips and the rim meet along a radial section. Rounding
+        // a straight crease to world coordinates can make it a tiny
+        // extra facet whose slope cuts through the rest of the block.
+        // Refit only if the hull actually contains one of these slivers.
+        void RefitCreases(List<(int, int)> border)
+        {
+            const float tolerance = .00005f;
+            bool Between(int i, int j, int k)
+            {
+                if (j <= Sides) return false; // Keep every bearing and the crest.
+                Corner a = points[i], b = points[j], c = points[k];
+                Point u = b.At-a.At, v = c.At-a.At;
+                float rise = b.Y-a.Y, height = c.Y-a.Y;
+                float t = (u.Dot(v)+rise*height)/(v.Squared+height*height);
+                float dy = rise-t*height;
+                return t > 0 && t < 1 && (u-v*t).Squared+dy*dy < tolerance*tolerance;
+            }
+            bool Supports(Face face)
+            {
+                Corner a = points[face.A];
+                foreach (var p in points)
+                    if (!(p.Y-a.Y <= face.Rise.Dot(p.At-a.At)+.0002f)) return false;
+                return true;
+            }
+            void Rebuild()
+            {
+                int first = Sides+1;
+                var chips = points.GetRange(first,points.Count-first);
+                points.RemoveRange(first,chips.Count);
+                faces.Clear();
+                StartCap();
+                foreach (var chip in chips) Chip(chip,border,true);
+            }
+            // A subsequent chip can hide the tiny facet and leave
+            // a reversed horizon in its place. Recompute the horizon
+            // by testing orientation before dividing by projected area.
+            bool refitted = false;
+            for (int i = 0; i < faces.Count; i++)
+            {
+                Face f = faces[i];
+                Point p = points[f.A].At;
+                Point u = points[f.B].At-p, v = points[f.C].At-p;
+                float area = u.Right.Dot(v);
+                if (area <= 0 && !refitted)
+                {
+                    Rebuild();
+                    refitted = true;
+                    i = -1;
+                    continue;
+                }
+                if (area > tolerance*(Abs(u.X)+Abs(u.Z)+Abs(v.X)+Abs(v.Z))) continue;
+                int drop = Between(f.A,f.B,f.C) ? f.B : Between(f.A,f.C,f.B) ? f.C :
+                           Between(f.B,f.A,f.C) ? f.A : -1;
+                // A thin plane can meet its own corners yet cut across
+                // the next fracture. Check the entire convex cap.
+                if (drop < 0 || Supports(f)) continue;
+                points.RemoveAt(drop);
+                Rebuild();
+                i = -1;
+            }
         }
 
         // Incremental upper convex hull. A new extreme replaces the

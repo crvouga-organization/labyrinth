@@ -37,6 +37,7 @@ namespace Labyrinth.Checks
             var land = island.Atlas.Land;
             var relief = island.Relief;
             CheckDiagonalRim();
+            CheckRunout();
             int blocks = 0, caves = 0, faces = 0;
             var falls = new List<Point>();
             var beds = new Dictionary<int,RockProfile>();
@@ -79,6 +80,7 @@ namespace Labyrinth.Checks
                             p.Distance(r.Center) <= r.Radius + .0002f && heel.At.Equals(p) &&
                             heel.Y < island.Sample(p).Y, $"Rock {i} hangs over the bank or crosses its root");
                 }
+                float error = 0;
                 for (int j = 0; j < mesh.RoofFaces; j++)
                 {
                     var a = mesh[mesh.Index(3*j)];
@@ -88,13 +90,15 @@ namespace Labyrinth.Checks
                     Point p = a.At + (u+v)*(1/3f);
                     Require(v.Dot(u.Right) > 0 && r.Contains(p,.0002f), $"Inverted rock facet {i}/{j}");
                     float top = (a.Y+b.Y+c.Y)/3;
-                    residual = Max(residual, Abs(r.Roof(p)-top));
+                    error = Max(error, Abs(r.Roof(p)-top));
                     Require(Abs(mesh.Clearance(p,top)) < .0005f, "Ground tint left a rock facet");
-                    residual = Max(residual, Abs(r.Roof(a.At)-a.Y));
-                    residual = Max(residual, Abs(r.Roof(b.At)-b.Y));
-                    residual = Max(residual, Abs(r.Roof(c.At)-c.Y));
+                    error = Max(error, Abs(r.Roof(a.At)-a.Y));
+                    error = Max(error, Abs(r.Roof(b.At)-b.Y));
+                    error = Max(error, Abs(r.Roof(c.At)-c.Y));
                 }
-                Require(residual < .003f, $"Rock {i} left a {residual} m step across a shared facet");
+                residual = Max(residual,error);
+                Require(error < (site.Why == Cause.Rockfall ? .0005f : .003f),
+                        $"Rock {i} left a {error} m step across a shared facet");
                 Require(mesh.Clearance(r.Center,r.Base) <= 0 && mesh.Clearance(r.Center,r.Top+.1f) > 0 &&
                         mesh.Blocks(r.Center-r.Axis*r.Radius, r.Center+r.Axis*r.Radius, 0, r.Base) &&
                         !mesh.Blocks(r.Center,r.Center,0,r.Top+.001f), $"Swept access missed block {i}");
@@ -125,9 +129,12 @@ namespace Labyrinth.Checks
                 return false;
             }
             foreach (Point at in falls)
+            foreach (Point end in falls)
             {
-                bool Row(Point d) => Near(at+d) && Near(at+d*2) && Near(at+d*3);
-                Require(!Row(new Point(SurveyGrid.Step,0)) && !Row(new Point(0,SurveyGrid.Step)),
+                Point span = end-at;
+                if (span.Length < 11.5f || span.Length > 48) continue;
+                Point d = span*(1f/3);
+                Require(!Near(at+d) || !Near(at+d*2),
                         $"Repeated fall down a continuous scarp on {seed} at {at}");
             }
         }
