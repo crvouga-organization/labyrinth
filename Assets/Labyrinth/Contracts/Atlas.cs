@@ -111,6 +111,9 @@ namespace Labyrinth.Contracts
     public enum Precinct : byte { Wild, Road, Terrace, Gate, Court, Cistern, Gallery, Bridge, Shrine, Tower, Sanctuary, Aqueduct }
     public struct AncientCell
     {
+        // Floor is a one-based elevation band from the lowest occupied
+        // surface. Zero means no floor. LevelCm is the surveyed level.
+        public const int BandHeightCm = 300;
         public Precinct Zone;
         public byte Floor, Bond, Traffic;
         public short LevelCm;

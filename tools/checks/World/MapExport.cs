@@ -404,7 +404,7 @@ namespace Labyrinth.Checks
             var first = new PlantCell[count];
             first[middle] = new PlantCell { Tree = 1, HeightCm = 832, Source = 0, Canopy = 240 };
             var works = new AncientCell[count];
-            works[middle] = new AncientCell { WallCm = 430, Zone = Precinct.Gate };
+            works[middle] = new AncientCell { LevelCm = 2523, Floor = 9, WallCm = 430, Zone = Precinct.Gate };
             var ruins = new RuinCell[count];
             ruins[middle + 1] = new RuinCell { Debris = 212, WallCm = 129 };
             var homes = new[] { new Colony { Species = 1, Cell = middle, Food = 0, Water = 2, Prey = 2, Population = 3 },
@@ -438,6 +438,11 @@ namespace Labyrinth.Checks
                     animals, town);
             }
             var a = Fixture(35);
+            var gate = AtlasInspector.Read(a, new AtlasAddress(AtlasPage.Ancients, middle));
+            var wild = AtlasInspector.Read(a, new AtlasAddress(AtlasPage.Ancients, middle + 1));
+            Require(gate.Text.Contains("level 25.23 m") && gate.Text.Contains("Height band 9  ·  3 m") &&
+                    wild.Text.Contains("no ancient floor") && !wild.Text.Contains("Height band"),
+                    "Confused an ancient elevation band with a floor level or a fraction");
             var b = Fixture(36);
             // Reuse a detailed sheet for concealed views and back again.
             // Every pixel, including the far corners, must be overwritten.

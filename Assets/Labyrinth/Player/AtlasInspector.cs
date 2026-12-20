@@ -301,8 +301,13 @@ namespace Labyrinth.Player
                     break;
                 case AtlasPage.Ancients:
                     var c = atlas.Ancients[cell];
-                    Line(Invariant($"{c.Zone}  ·  level {c.LevelCm * 0.01f:F2} m  ·  wall {c.WallCm * 0.01f:F2} m"));
-                    Line($"Floor {Percent(c.Floor)}  ·  bond {Percent(c.Bond)}  ·  traffic {Percent(c.Traffic)}");
+                    if (c.Floor == 0)
+                        Line($"{c.Zone}  ·  no ancient floor");
+                    else
+                        Line(Invariant($"{c.Zone}  ·  level {c.LevelCm * 0.01f:F2} m  ·  wall {c.WallCm * 0.01f:F2} m"));
+                    if (c.Floor > 0)
+                        Line($"Height band {c.Floor}  ·  {AncientCell.BandHeightCm / 100} m per band from lowest works");
+                    Line($"Bond {Percent(c.Bond)}  ·  traffic {Percent(c.Traffic)}");
                     Same(AtlasPage.Land); Same(AtlasPage.Plants); Same(AtlasPage.Animals);
                     break;
                 case AtlasPage.Ruins:

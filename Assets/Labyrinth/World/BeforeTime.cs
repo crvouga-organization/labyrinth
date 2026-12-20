@@ -145,7 +145,6 @@ namespace Labyrinth.World
             Mark(w.Chest, Precinct.Sanctuary);
         }
 
-        const int StoreyCm = 300;
 
         // Tie the two faces together after each wall thickness of rise.
         // Discount the residual weakness by the number of through-stone
@@ -172,10 +171,10 @@ namespace Labyrinth.World
                 low = Math.Min(low, c.LevelCm);
                 c.Bond = Bond(land[i], c.WallCm);
             }
-            // Three-metre storeys above the lowest occupied level. LevelCm
+            // Three-metre bands above the lowest occupied level. LevelCm
             // remains the actual irregular floor, including the bottom of cuts.
             foreach (ref var c in cells.AsSpan())
-                if (c.Zone != Precinct.Wild) c.Floor = (byte)(1 + (c.LevelCm - low) / StoreyCm);
+                if (c.Zone != Precinct.Wild) c.Floor = (byte)(1 + (c.LevelCm - low) / AncientCell.BandHeightCm);
             return new LayerMap<AncientCell>(cells, sites.ToArray());
         }
     }
