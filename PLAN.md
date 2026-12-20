@@ -74,13 +74,16 @@ See [shared contracts, ownership and review procedure](docs/epochs.md). This wor
 
 | Order | Work | Owner | Status |
 |---|---|---|---|
-| 0 | Define map units, causes, geographic chunks and six runnable stages | Lead | Contracts and workshop fixtures working |
-| 1 | Evolution of rock, relief, drainage, water and soil, cliff and river detail | Land, coast, independent critic | Working relief and drainage, 20 initial seeds pass. Shared rock and cave contacts in progress |
-| 2 | Species, competition, succession, support and fine plant detail | Plants, species, undergrowth, critic | 74 guide entries, succession running. Proving shaded saplings, shore roots and crowns |
-| 3 | Food budgets, homes, trails, behaviour and appearance | Animals, species, wildlife, critic | 44 species in the food web. Occupied routes and skinned forms in test |
-| 4 | Ancient builders, vertical exploration, hazards, strange inhabitants and outworks | Ancients, content, critic | Ancient courts and outworks integrated. Supporting structures, mysteries and art in progress |
-| 5 | Time, damage, flood, traversal, second succession and proof | Ruins, ecology, critic | 3,200 years of change integrated. Traversal and post-damage habitat proofs in progress |
-| 6 | Settlement growth, jobs, products, roads, stock and requests | Town, life, critic | Trade, housing and growth in test. Reproducing failed approaches in the wider sweep |
-| All | Map exports, click inspection, costs, chunk streaming and worker progress | Maps, budget, lead | Export and click inspector implemented. Integrating review flight and time-lapse |
-| All | Seal and mount bounded charts, preserve old charts, test guests and two voyages | Lead, integration | Bounded archives read and write both stages of the voyage. Guest and browser replay pending cutover |
-| Review | Audit independent seeds, sign off each stage in order, capture movies and measurements | Auditor, critics, lead | Pending |
+| 0 | Define map units, causes, geographic chunks and six runnable stages | Lead | Landed. New room creation switched to the layered builder at `93e75e0` |
+| 1 | Rock, relief, drainage, soil, cliff and river detail | Land, coast, lead | Physical proofs pass on 256 initial terrain surveys. Checking real cavern interiors, rock footings and stream surfaces |
+| 2 | Species, competition, renewal and fine plant detail | Plants, species, undergrowth | 74 guide entries observed. Fitted bank plants tested on 24 islands. Check in the moving player |
+| 3 | Carrying capacity, homes, trails and animal movement | Animals, species, wildlife | 44 species observed. Separate return routes, shelter and picking in test |
+| 4 | Walking views, puzzles, refuges, outworks and different elevations | Ancients, guardian gameplay, sculpture and audio | Two offers working. Missed view on 45, max-seed stair and the merchant route on 2 and 3 in review |
+| 5 | Failure, flood, traversal, second succession and proof | Ruins, ecology, masonry | 3,200 years integrated. Diversions, flooded chambers and logs passed 20 seeds. Checking occupied mesh contacts |
+| 6 | Town growth, housing, resources, duties, stock and commissions | Town, occupations, market | Measured supplies and jobs integrated. Water at the bridge on 56 and a return to bed on 1 in review |
+| All | Map exports, click inspection, worker budget and chunk streaming | Maps, flight, budget, lead | Six plates for each of five seeds exported. Eight playable views. Check selection and flight recordings on the Air |
+| All | Chart bounds, issued saves, guest and two voyages | Lead, integration | Public pair passed content, portable journeys, four seats and restart. Extended sweep, Unity and matching Web build in progress |
+| Review | Independent exploration plus six consecutive visual decisions, PR footage and timing | Field auditor, independent critics, lead | Audit running. No chapter signed off yet |
+
+For the next handoff, use the command list in [the cutover notes](NOTES.md#new-rooms-and-returning-crews).
+Prove upstream chapters in order. Each sign-off needs a visual critic, the consecutive seed checks, five map plates, a recorded inspector explanation, player frames, a flythrough, creation measurements and frame intervals. Follow those with the chronological view and an uninterrupted voyage from the town to the Tideglass.

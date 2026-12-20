@@ -527,3 +527,26 @@ Archive the dated survey alongside the occupied surface. Keep the original chart
 On the M5 Air, Apple GPU through ANGLE Metal in Chrome 159, AC, the optimized release pair at 525a48d ran a full four-player out-and-back route at 2560 by 1664 offscreen. The 29,012 render intervals took 483.53 seconds, 60.002 FPS. Median, p95 and p99 were 16.645, 19.26 and 20.025 ms. 13,444 arrivals were over 16.67 ms, zero missed refreshes or stalls, and the lowest five seconds contained 299 frames. Load took 11.207 seconds and warm-up took 15.902 seconds. Median and peak draw submissions were 104 and 194. A separate 5120 by 2880 viewport kept full-resolution UI and rendered the 3D scene at 3200 by 1800, with 60.002 FPS across 29,833 intervals. Panel timing and display scan-out were not measured. The run taking stills includes capture stalls and is kept separate. Repeat after enabling all layers.
 
 Unity 6000.7.0f1 offscreen at 9223015 passed three Edit Mode and four Play Mode tests. The separate generated workshop path was still opt-in.
+
+### New rooms and returning crews
+
+At `93e75e0`, creating a pair through Surveyor uses the same chronology as the workshop. The existing creation worker reports each phase. Joining a room or loading a checkpoint reads the room's bytes. The original packaged collection and old chart readers remain. Keep the two islands together through wraparound. The map inspector can only display evidence that a chart actually contains.
+
+The builders share a natural slope and drainage survey. A single candidate bearing can face several different potential landings. Ancient builders rank the effort of crossing it before any town is scored. The later occupation starts with a copy of the successful construction and its damage. Distribute up to 96 trials among the distinct bearings at one scale. Exhaust the smaller surveys first. Seed 82 exposed four possible banks across the first three surveys and no dry mill foundation. A fourth allowed survey widens those same faults to 1.3 times the initial scale. No different seed enters this search. Seed 89 needed a short bench through a dry saddle. The bank and the log it supports must still be usable after settlement earthworks.
+
+The climatic control on 0 holds the alignment, farms and original tree anchoring inputs fixed. Lowering monthly rain from 275.4 to 137.7 mm reduced wheel power from 24.47 to 17.13 kW and the grain crop from 109 to 101 sacks. The settlement absorbed that season with 79 occupied house-seasons in each run. Rebuilding the entire history under lower rain yielded a deserted harbour supplied from a trading boat. In the first version surviving stems changed their positions because moisture determined the anchor. The revised anchor uses soil, rock resistance, wind and slope. Moisture can change which species wins.
+
+The public cutover passed contracts, separate assemblies, two bakes of the packaged collection, the outbound and return frame catalogues, presentation, both portable journeys, four loopback seats and restart. The four-person replay admitted 131,996 commands over 32,999 steps. Each sailor had two trophies. An independent cold Editor rehearsal with the new creation path passed the three existing physics tests and the four packaged Play Mode tests. A first Play Mode launch stopped before the licence check. A clean launch completed all four. Repeat on the actual integrated player. The former browser numbers above apply to the earlier chart recipe.
+
+For the first 50 starting seeds at `93e75e0`, pair creation on shared Linux took 2.226 s median, 4.758 s p95 and 6.715 s worst. The largest chart had 19,676,137 bytes. The sweep observed 51 island approaches including the final partner. It **failed** on 45, which had no confirmed three-course view. Seeds 12, 16 and 19 regained their views with structural ties. On 7 and 8 the first confirmed stations stood 212.3 and 442.7 m from the opening. Further observations include a worker unable to leave a wet edge on 1, merchant stand obstructions in the test walk on 2 and 3, submerged planks on 56, and a stair next to the pressure bed on the maximum seed. Keep the failing examples in the review set.
+
+```sh
+./lab check world --epochs --seed 0 --count 20 --archive --coast --stone-art
+./lab check world --epochs --seed 0 --count 20 --day --guardians --market
+./lab check world --seed 0 --count 50 --sight --sweep
+./lab check world --maps .local/plates --seed 0 --count 5
+./lab check journey --seed 7 --crew 4 --actions --replay --room
+./lab verify --portable --sweep
+```
+
+The visual review uses one substantially playable ring and the inner waterworks. The independent upland reservation measures room for expansion. It does not count as four more playable levels. Inspect with Shift + I, change view with 1 through 8 and use Inspect scene for a measured cause. Keep protected information hidden from a hosted crew until they bank the treasure. Current stills, routes and measurements are studies.
