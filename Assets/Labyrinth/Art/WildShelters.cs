@@ -164,9 +164,25 @@ namespace Labyrinth.Art
             }
         }
 
+        const float ReedHalf = .013f;
+
+        // Trim the blade along its actual lean, including its width on
+        // a tilted bank. Keep exposed culms and the bed itself in place.
+        internal static bool UnderSpan(in HistoricalSlab slab, V at, ref V tip)
+        {
+            const float pad = ReedHalf + .001f;
+            if (slab.Kind != Feature.Bridge || !slab.Blocks(new Point(at.X, at.Z), at.Y - pad,
+                new Point(tip.X, tip.Z), tip.Y - pad, pad, pad * 2)) return true;
+            float room = slab.Bottom - at.Y - pad;
+            if (room < pad || tip.Y <= at.Y) return false;
+            tip = at + (tip - at) * Min(1, room / (tip.Y - at.Y));
+            return true;
+        }
+
         void Bedding(V p, V up, V front, V right, float span, float phase, bool pool, bool reeds)
         {
             int n = pool ? 7 : 12;
+            var slabs = reeds ? IslandRelief.For(island).Masonry : null;
             V previous = p + front * (span * (.92f + .16f * Sin(phase)));
             for (int i = 1; i <= n; i++)
             {
@@ -191,7 +207,10 @@ namespace Labyrinth.Art
                 {
                     float rise = .24f + .165f * Cos(phase + 7 * a);
                     V tip = at + up * rise + radial * (.27f * rise);
-                    V edge = tangent * .013f;
+                    bool clear = true;
+                    for (int j = 0; clear && j < slabs.Count; ++j) clear = UnderSpan(slabs[j], at, ref tip);
+                    if (!clear) continue;
+                    V edge = tangent * ReedHalf;
                     Tri(at - edge, at + edge, tip, radial, 0x505e2c, Matte, straw);
                     Tri(at - edge, at + edge, tip, -radial, 0x6b732c, Matte, straw);
                 }

@@ -9,9 +9,29 @@ namespace Labyrinth.Checks
 {
     internal static partial class DistrictChecks
     {
+        static void CheckReed(Geography frame)
+        {
+            var beam = new HistoricalSlab(new SiteRecord { Kind = Feature.Bridge, At = frame.Origin,
+                Direction = new Point(0, 1), Radius = .8f, Subtype = 8, Height = .28f, Y = .6f }, frame);
+            // The blade enters the shade part way up. A second blade
+            // grows clear of the stone despite starting at the same foot.
+            var side = new V(beam.Along.Z, 0, -beam.Along.X);
+            var root = side * .47f;
+            var high = V.UnitY * .405f;
+            var tip = high + side * .37f;
+            var clear = high + side * .57f;
+            V whole = clear;
+            Require(Workshop.UnderSpan(beam, root, ref tip) &&
+                    tip.Y < beam.Bottom && tip.Y > beam.Bottom - .03f &&
+                    V.Cross(tip - root, high - side * .1f).Length() < .0001f &&
+                    Workshop.UnderSpan(beam, root, ref clear) && clear == whole,
+                    "an underpass cut the reed bed or stunted an unobstructed blade");
+        }
+
         internal static void CheckRefuges(IIsland island, WildRange source, WildRange branch)
         {
             var art = new Workshop(island);
+            CheckReed(island.Frame);
             var forms = new HashSet<Refuge>();
             int max = 0, signs = 0;
             for (int i = 1; i <= FieldGuide.AnimalCount; ++i)
