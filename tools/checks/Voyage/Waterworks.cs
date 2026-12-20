@@ -69,6 +69,41 @@ namespace Labyrinth.Checks
             Require(attempt.Game[0].Items == items, "apple beside the weight was lost");
         }
 
+        static void AppleBySluice(Walk w)
+        {
+            var gate = w.Site.Works.Sluice;
+            void Drop(Walk branch, float offset, bool free)
+            {
+                Point goal = gate.Along(-offset);
+                branch.Go(goal - gate.Outward * Mechanics.FruitDrop, look: gate.Outward);
+                branch.Press(Verb.None, look: gate.Outward);
+                Require(branch.Game[DoorId.Sluice].Lift == Mechanics.SluiceTravel &&
+                        branch.Game[0].Items != 0 && branch.Game.CanDrop(0) == free,
+                        $"Loaded sill, offset {offset}, expected free={free}");
+                branch.Press(Verb.Drop, look: gate.Outward);
+                branch.Reload();
+                if (free)
+                {
+                    Require(branch.Game.Fruit is Point fruit && fruit.Distance(goal) < .05f,
+                        "apple beside or below the secured shutter lost on reload");
+                    branch.Use(UseAction.TakeFruit);
+                }
+                Require(branch.Game[0].Items == w.Game[0].Items && branch.Game.Fruit == null,
+                    "shutter caught or lost the apple");
+            }
+            float limit = GateSize.Sluice.HalfDepth + Mechanics.FruitRadius;
+            using var open = w.Fork();
+            Drop(open, 0, false);
+            Drop(open, limit - .05f, false);
+            Drop(open, limit + .05f, true);
+            // Secure this same opening from inside. The centre is now free.
+            open.Go(gate.Along(2));
+            open.Use(UseAction.Lever);
+            Require(open.Game.Latched && open.Game[DoorId.Sluice].Stop == Mechanics.SluiceTravel,
+                    "far pawl did not catch the open sluice");
+            Drop(open, 0, true);
+        }
+
         static void Waterworks()
         {
             FruitOnLaunch();
@@ -99,6 +134,7 @@ namespace Labyrinth.Checks
             w.Use(UseAction.TakeFruit);
             w.Go(w.At(0, 149));
             w.MoveBarrel();
+            AppleBySluice(w);
             using (var socket = w.Fork())
             {
                 Point spot = socket.Site.Works.Barrel;

@@ -49,6 +49,22 @@ namespace Labyrinth.Simulation
             float bottom = FruitSeat(q, y);
             for (BodyId id = 0; id < BodyId.Count; id++)
                 if (FruitTouches(q, bottom, id, this[id])) return false;
+
+            // The apple cannot hold a shutter open. Keep its skin outside
+            // every remaining stroke, including an unloaded descent. A
+            // caught lock or a raised pawl permanently frees the sill below.
+            for (int i = 0; i < doors.Length; i++)
+            {
+                Guide guide = frame[(DoorId)i];
+                Portal opening = guide.Opening;
+                if (bottom + Mechanics.FruitHeight <= opening.Base + doors[i].Stop ||
+                    bottom >= opening.Base + guide.Maximum + guide.Height) continue;
+                Point d = q - opening.Center;
+                float across = MathF.Abs(d.Dot(opening.Outward.Right));
+                float along = MathF.Abs(d.Dot(opening.Outward));
+                if (across < opening.HalfWidth - Mechanics.Jamb + Mechanics.FruitRadius &&
+                    along < guide.Depth * .5f + Mechanics.FruitRadius) return false;
+            }
             return true;
         }
 
