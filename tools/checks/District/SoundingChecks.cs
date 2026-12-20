@@ -104,9 +104,37 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckBankNormals(Fold bank)
+        {
+            // The survey slope descends to the north. Add a millimetre
+            // return on the other side of its rim and keep the first face.
+            var a = new Workshop(bank).SlopeRim(false);
+            var b = new Workshop(bank).SlopeRim(true);
+            CheckMesh(a);
+            CheckMesh(b);
+            Require(a.Indices.Length == 3 && b.Indices.Length == 6 &&
+                    b.Waterline.Length == b.Vertices.Length,"incomplete bank fold");
+            for (int k = 0; k < 3; ++k)
+            {
+                int i = a.Indices[k], j = b.Indices[k];
+                Require(At(a.Vertices[i]) == At(b.Vertices[j]) &&
+                        Normal(a.Vertices[i]) == Normal(b.Vertices[j]) &&
+                        a.Waterline[i] == b.Waterline[j],"return changed adjoining rock");
+            }
+            foreach (int k in new[] { 0, 2 })
+            {
+                int i = b.Indices[k], j = b.Indices[k == 0 ? 3 : 4];
+                Require(At(b.Vertices[i]) == At(b.Vertices[j]) &&
+                        b.Waterline[i] != 0 && b.Waterline[i] == b.Waterline[j] &&
+                        Normal(b.Vertices[i]).Z > .5f && Normal(b.Vertices[j]).Z < -.5f,
+                        "crease lost its place, stage or facing");
+            }
+        }
+
         static void SurveyFold()
         {
             var bank = new Fold();
+            CheckBankNormals(bank);
             var flat = new Workshop(bank).Landscape().First();
             bank.Raised = true;
             var crest = new Workshop(bank).Landscape().First();
@@ -400,6 +428,34 @@ namespace Labyrinth.Checks
                 }
             Console.WriteLine($"Soundings {island.Seed}, {wet} wet sections within {greatest*1000:F2} mm, " +
                               $"{contacts} wildlife contacts within {gap*1000:F2} mm.");
+        }
+    }
+}
+
+namespace Labyrinth.Art
+{
+    internal sealed partial class Workshop
+    {
+        internal Chunk SlopeRim(bool folded)
+        {
+            V up = V.Normalize(Y+Z);
+            stages = new MeshPages<float>();
+            void Corner(V p)
+            {
+                Add(p,up,0x83665a,Earth);
+                stages.Add(p.Y+.125f);
+            }
+            Corner(V.Zero);
+            Corner(Z-Y);
+            Corner(2*X);
+            Face(0,1,2);
+            if (folded)
+            {
+                Corner(X-.001f*Z-.04f*Y);
+                Face(0,2,3);
+            }
+            FinishGround();
+            return TakeGround();
         }
     }
 }

@@ -586,27 +586,35 @@ namespace Labyrinth.Art
             return false;
         }
 
-        // At a steep rim a centred slope can point into one of the adjacent
-        // faces. Limit only the horizontal tilt until every face sees daylight.
+        // A face folded back across a slope may see the back of a shared
+        // normal. Give just that corner a new normal, preserving the common
+        // edge and the exact stage. A narrow return must not turn the whole
+        // neighbouring bank towards the sky.
         void FinishGround()
         {
             static V Position(Vertex v) => new V(v.X,v.Y,v.Z);
-            void Limit(int index, V face)
+            void Limit(int corner, V face)
             {
+                int index = indices[corner];
                 var v = vertices[index];
                 float across = v.NX*face.X+v.NZ*face.Z;
                 float rise = v.NY*face.Y;
                 if (across+rise >= 0) return;
-                float ratio = -.97f*rise/across;
-                V n = V.Normalize(new V(v.NX*ratio,v.NY,v.NZ*ratio));
-                vertices[index] = new Vertex(v,n);
+                V n = V.Normalize(face);
+                if (stages != null)
+                {
+                    while (stages.Count < vertices.Count) stages.Add(float.MinValue);
+                    stages.Add(stages[index]);
+                }
+                indices[corner] = vertices.Count;
+                vertices.Add(new Vertex(v,n));
             }
             for (int k = 0; k < indices.Count; k += 3)
             {
                 int i = indices[k], j = indices[k+1], l = indices[k+2];
                 V a = Position(vertices[i]), b = Position(vertices[j]), c = Position(vertices[l]);
                 V face = V.Cross(b-a,c-a);
-                Limit(i,face); Limit(j,face); Limit(l,face);
+                Limit(k,face); Limit(k+1,face); Limit(k+2,face);
                 PlaceFragments(i,a,b,c,face);
                 PlaceFragments(j,b,c,a,face);
                 PlaceFragments(l,c,a,b,face);

@@ -297,7 +297,34 @@ or receiver changed. Of 403 final edges, 149 met a level or higher bed
 and 243 met a receiver less than five centimetres deep before the change.
 Neither condition remained. Four landings moved and five freight routes
 changed. On 20, a bank that had failed the dry crossing test became
-viable. The accepted landing moved 491 m and its
-road shortened from 858.75 to 554.13 m. The 850 rejected offers in both
-runs include changed sequences on twelve surveys. Count failures as well
-as successes when comparing later founding rules.
+viable. The accepted landing moved 491 m and its road shortened from
+858.75 to 554.13 m. The 850 rejected offers in both runs include changed
+sequences on twelve surveys. Count failures as well as successes when
+comparing later founding rules.
+
+## A steep return at a common edge
+
+A narrow strip of cliff can turn away from the slope on its other side.
+Averaging the two directions and then tilting the result until it faces
+both surfaces can point the broad face up at the sky. This happened on
+7 at (568, 96). A triangle with less than 0.001 m² of plan area changed
+the light on a face two metres across.
+
+Keep the measured slope wherever it faces the triangle. At a corner that
+would face away, use that triangle's own normal on a copy of the corner.
+This uses the [face corner convention in Blender](https://projects.blender.org/blender/blender/issues/93551).
+The two sides share their exact position and water level. Place chips
+using the original support. The new normal can change how much sky the
+nearby stone blocks, which in turn changes the baked shade there.
+
+The ingredient consumer adds a one-millimetre fold beside a sloping bank.
+The slope must keep its lighting, both sides must face out and no gap in
+the bed or split in stage is allowed. Across 27 paired offline studies
+this added 13,157 vertices to 6,940,678 and left all 13,718,405 triangles
+in place. Among the 679,022 steep faces with at least 0.09 m² of plan area
+and upward component at most 0.8, 1,188 had a mean normal with upward
+component over 0.99 before the change and 961 afterwards. All 27 position,
+material, colour and water-depth comparisons matched with the local
+rock shading disabled. With shading active, colours differed on 17.
+Eight paired software views of 7 had identical depth, water coverage
+and stencil. Check this again on the device with the final planting.
