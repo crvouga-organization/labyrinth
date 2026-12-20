@@ -52,7 +52,9 @@ namespace Labyrinth.World
         {
             bool layered = first.Atlas != null;
             Check(layered == (second.Atlas != null), "Mismatched landfall recipes");
-            using var stream = new MemoryStream(2 * NaturalBytes + (layered ? 10 : 1) * 1024 * 1024);
+            // Two measured landfalls with both successions usually seal to
+            // 18–19 MiB. Avoid copying a growing stream before the final seal.
+            using var stream = new MemoryStream(2 * NaturalBytes + (layered ? 16 : 1) * 1024 * 1024);
             using var w = new BinaryWriter(stream, Text, true);
             using var sha = SHA256.Create();
             w.Write(Magic);
