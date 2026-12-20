@@ -13,6 +13,7 @@ namespace Labyrinth.Rendering
         public const float PanHalf = Foundations.PanHalf, PlateHalf = Foundations.PlateHalf, PanTop = Foundations.Lip;
         public const float Shelf = 0.751f;
         public const int Mounts = 4;
+        public const float ElbowRadius = .238f;
         public const int Marks = 6;
         public static Point Mount(int index) => new Point(-2.46f, 3.35f + (index - 1.5f) * 0.925f);
         public static int Mark(ulong island) => (int)(Rules.Stream(island, 93) % Marks);
@@ -102,6 +103,41 @@ namespace Labyrinth.Rendering
                     Face(At(i, j), At(i + 1, j), At(i + 1, j + 1), color, Metal, At(i, j + 1));
         }
 
+        // A blown pair, seated in the cups. Each ring shares its vertices
+        // and its meridian slope. The join disappears into the neck ferrule.
+        void Bulb(int side)
+        {
+            const int sectors = 32;
+            const float mid = Harbor.CargoHalfHeight;
+            var profile = new (float Y, float Radius)[]
+            {
+                (.111f, .119f), (.127f, .140f), (.144f, .151f), (.163f, .155f),
+                (.187f, .153f), (.209f, .144f), (.231f, .127f), (.252f, .104f),
+                (.273f, .075f), (.289f, .051f), (.301f, .039f), (.313f, .033f),
+                (mid, .032f)
+            };
+            for (int j = 0; j < profile.Length; ++j)
+            {
+                var before = profile[Math.Max(0, j - 1)];
+                var after = profile[Math.Min(profile.Length - 1, j + 1)];
+                float slope = side * (after.Radius - before.Radius) / (after.Y - before.Y);
+                float y = mid + side * (profile[j].Y - mid);
+                var start = Vertices.Count;
+                for (int i = 0; i < sectors; ++i)
+                {
+                    float angle = 2 * PI * i / sectors;
+                    var radial = Z * Cos(angle) + X * Sin(angle);
+                    var normal = Vector3.Normalize(radial - Y * slope);
+                    Vertices.Add(new Vertex(Y * y + radial * profile[j].Radius, normal, 0x81b8a4, Glass));
+                    if (j == 0) continue;
+                    int a = start + i, b = start + (i + 1) % sectors;
+                    if (side < 0) (a, b) = (b, a);
+                    Indices.Add(a - sectors); Indices.Add(b - sectors); Indices.Add(b);
+                    Indices.Add(a - sectors); Indices.Add(b); Indices.Add(a);
+                }
+            }
+        }
+
         public static Fittings Tideglass()
         {
             var f = new Fittings();
@@ -113,7 +149,9 @@ namespace Labyrinth.Rendering
                 f.Rod(Y * Edge(0.035f), Y * Edge(0.066f), r * 0.78f, r * 0.64f, Brass, Metal, 24);
                 f.Band(Edge(0.053f), 0.211f, 0.012f, Bright);
                 f.Rod(Y * Edge(0.063f), Y * Edge(0.127f), 0.159f, 0.151f, Jade, Metal, 16);
-                f.Rod(Y * Edge(0.126f), Y * mid, 0.151f, 0.036f, 0xf0b764, Glass, 16);
+                f.Bulb(s);
+                f.Rod(Y * Edge(.081f), Y * Edge(.102f), .162f, .159f, Iron, Metal, 24);
+                f.Rod(Y * Edge(.100f), Y * Edge(.108f), .162f, .162f, Brass, Metal, 24);
                 f.Band(Edge(0.12f), 0.156f, 0.009f, Copper);
             }
             for (int i = 0; i < 6; ++i)
@@ -124,15 +162,22 @@ namespace Labyrinth.Rendering
                 foreach (int s in Sides)
                 {
                     var end = outwards * 0.189f + Y * (mid + s * (mid - 0.05f));
-                    var elbow = outwards * 0.238f + Y * (mid + s * 0.192f);
-                    f.Rod(center, elbow, 0.018f, 0.013f, Brass, Metal, 7);
-                    f.Rod(elbow, end, 0.013f, 0.024f, Copper, Metal, 7);
+                    var elbow = outwards * ElbowRadius + Y * (mid + s * 0.192f);
+                    f.Rod(center, elbow, .019f, .014f, Brass, Metal, 9);
+                    f.Rod(elbow, end, .013f, .024f, Copper, Metal, 9);
+                    // Pins and turned shoulders put the load into the cups.
+                    f.Rod(elbow - Y*.016f, elbow + Y*.016f, .021f, .021f, Iron, Metal, 9);
+                    f.Rod(elbow, elbow + outwards * .025f, .012f, .007f, Bright, Metal, 8);
+                    f.Rod(Vector3.Lerp(elbow, end, .62f), Vector3.Lerp(elbow, end, .81f),
+                        .023f, .024f, Brass, Metal, 9);
                 }
                 f.Rod(center, center + outwards * 0.038f, 0.026f, 0.012f, Bright, Metal, 8);
             }
             // Grip rail radius 0.9r, the hypotenuse of the two motion offsets.
             f.Band(mid, Harbor.RailRadius, Harbor.RailThickness, Brass, 36);
-            f.Band(mid, 0.047f, 0.014f, Copper);
+            f.Rod(Y * (mid - .022f), Y * (mid + .022f), .043f, .043f, Dark, Matte, 24);
+            foreach (int side in Sides)
+                f.Band(mid + side * .015f, .043f, .006f, Bright);
             return f;
         }
 

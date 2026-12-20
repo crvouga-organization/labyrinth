@@ -12,6 +12,7 @@ CBUFFER_START(UnityPerMaterial)
         float4 _GlazeRoughness; // stone, timber, linen, unused
         float4 _GroundMap; // district XZ to survey UV, scale then offset
         float4 _CoastMap; // district XZ to fixed bank relief, scale then offset
+        float4 _Tideglass; // inverse height, rib pin radius, grip radius, grip thickness
     #endif
 CBUFFER_END
 

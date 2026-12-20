@@ -16,6 +16,7 @@ Shader "Labyrinth/Tide and Timber"
         [HideInInspector] _GroundMap ("Ground projection", Vector) = (0, 0, 0, 0)
         [HideInInspector] [NoScaleOffset] _Coast ("Coastal terrain and height", 2D) = "black" {}
         [HideInInspector] _CoastMap ("Coastal projection", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _Tideglass ("Tideglass dimensions", Vector) = (1, 1, 1, 1)
         [HideInInspector] _Cull ("Cull", Float) = 2
     }
     SubShader
@@ -628,6 +629,65 @@ Shader "Labyrinth/Tide and Timber"
             return min(2.6, lerp(f0, half3(1, 1, 1), fresnel) * (distribution * shading * noL));
         }
 
+        // Project a ray from the shell to the six tangent pins. At angle
+        // theta from a support, 3x - 4x³ = sin(3 theta) for x = sin(theta).
+        // This covers all six positions without a new material or scene pass.
+        half3 Cage(float3 local, float3 ray, half3 environment, half daylight)
+        {
+            float radius = _Tideglass.y;
+            float2 direction = TransformWorldToObjectDir(ray, false).xz;
+            float planar = max(.0001, dot(direction, direction));
+            float start = dot(local.xz, direction);
+            float chord = (sqrt(start * start + planar * (radius * radius - dot(local.xz, local.xz))) - start) / planar;
+            float x = (local.x + direction.x * chord) / radius;
+            float phase = abs(x * (3 - 4 * x * x));
+            float y = abs((local.y + ray.y * chord) * _Tideglass.x - .5);
+            float rail = chord + (_Tideglass.z - radius) * rsqrt(planar);
+            float above = abs((local.y + ray.y * rail) * _Tideglass.x - .5);
+            half post = 1 - smoothstep(.14, .23, phase);
+            half cap = smoothstep(.31, .38, y);
+            half belt = 1 - smoothstep(.78, 1.16, above / (_Tideglass.w * _Tideglass.x));
+            half clean = 1 - smoothstep(.012, .065, abs(phase - .09));
+            half3 bronze = half3(.41, .18, .048) * (.28 + .72 * daylight);
+            bronze *= .25 + .52 * phase + 1.44 * clean;
+            return lerp(environment, bronze, max(max(post, belt), cap));
+        }
+
+        // The fitting stays upright throughout a carry. Approximate a fixed
+        // chord through tinted glass. Sand has settled in the lower bowl.
+        half3 TideBulb(float3 local, float3 n, float3 eye, half3 dye, half3 key, half3 lamps,
+                       float3 dx, float3 dy)
+        {
+            float h = local.y * _Tideglass.x;
+            float view = saturate(dot(n, eye));
+            float rim = 1 - view;
+            float fresnel = .04 + .96 * rim * rim * rim * rim * rim;
+            float3 ray = reflect(-eye, n);
+            float3 through = refract(-eye, n, 1.0 / 1.5);
+            half3 sky = Vault(ray.y, dot(ray, _SkySun.xyz));
+            half3 scene = lerp(half3(.058, .042, .028), half3(.18, .33, .37),
+                               smoothstep(-.22, .19, through.y));
+            half3 glass = Cage(local, through, scene, _SkySun.w) *
+                          lerp(half3(.71, .87, .84), dye, .18 + .81 * rim);
+            // A downward ray reaches the bed before the far wall.
+            float bed = min(h, h + through.y * view * .18);
+            half sand = 1 - smoothstep(.268, .274, bed);
+            half footing = smoothstep(.194, .268, h);
+            // Mip-filtered soil flecks at 0.7 mm per texel. A diagonal
+            // projection avoids a polar seam on the near wall.
+            const float2 slant = float2(.41, -.29);
+            float2 uv = local.xy + local.z * slant;
+            half4 flecks = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv * 5.6, 12,
+                (dx.xy + dx.z * slant) * 5.6, (dy.xy + dy.z * slant) * 5.6);
+            half3 grains = half3(1, .49, .113) * (.16 + .60 * view + .34 * footing);
+            grains *= .68 + .96 * flecks.g;
+            glass = lerp(glass, grains, sand);
+            half3 outside = lerp(half3(.016, .011, .007), sky, smoothstep(-.15, .055, ray.y));
+            half3 reflected = Cage(local, ray, outside, _SkySun.w);
+            half horizon = 1 - smoothstep(.005, .067, abs(ray.y));
+            return lerp(glass, reflected, fresnel) + reflected * (.35 + .67 * horizon) + key + lamps * dye;
+        }
+
         half4 DistrictFragment(DistrictVaryings i) : SV_Target
         {
             UNITY_SETUP_INSTANCE_ID(i);
@@ -775,6 +835,7 @@ Shader "Labyrinth/Tide and Timber"
             lit += (baseColor * diffuse * (1 - 0.64 * metal) + glint) * sun.color * direct;
             float back = saturate(dot(-eye, sun.direction));
             lit += baseColor * leaf * (0.14 * saturate(-facing) + 0.51 * back * back * back) * sun.color * direct;
+            #if !defined(_FOLIAGE)
             if (family == 5u)
             {
                 // The same dusk and rain as the mounted point lights. The
@@ -787,8 +848,9 @@ Shader "Labyrinth/Tide and Timber"
                     lit *= 0.44;
                     lit += i.albedo.rgb * (0.118 + 2.21 * flame) + sky * (0.09 + 0.41 * edge);
                 }
-                else lit += i.albedo.rgb * (1.08 + 0.61 * (1 - day)) + half3(0.17, 0.077, 0.012);
+                else lit = TideBulb(i.local.xyz, n, eye, i.albedo.rgb, glint * sun.color * direct, lamps, du, dv);
             }
+            #endif
             return half4(Haze(lit, p, eye), 1);
         }
         ENDHLSL

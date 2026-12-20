@@ -17,6 +17,7 @@ namespace Labyrinth.Rendering
         static readonly int Weather = Shader.PropertyToID("_Weather");
         static readonly int Air = Shader.PropertyToID("_Air");
         static readonly int CloudDeck = Shader.PropertyToID("_CloudDeck");
+        static readonly int GlassDimensions = Shader.PropertyToID("_Tideglass");
         static readonly int MillWater = Shader.PropertyToID("_MillWater");
         readonly GameObject root;
         readonly Camera camera;
@@ -97,6 +98,8 @@ namespace Labyrinth.Rendering
                     }
                 }
 
+                SurfaceMaterial.SetVector(GlassDimensions, new Vector4(1 / (2 * Harbor.CargoHalfHeight),
+                    Fittings.ElbowRadius, Harbor.RailRadius, Harbor.RailThickness));
                 Wheel = District.Wheel(island);
                 SurfaceMaterial.SetVector(MillWater, new Vector4(Wheel.Axle - Wheel.Radius + Wheel.Immersion,
                     Wheel.Immersion, Wheel.Radius, Wheel.Axle));

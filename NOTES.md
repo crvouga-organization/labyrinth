@@ -388,3 +388,31 @@ The full snapshot still uses the existing field. No new network format.
 Reproduce with `./lab check bridge --seed 104 --voyage` and substitute
 the larger first seed. Both island pairs credited the participants once
 per landfall. The extended journey checks completed 37 two-island runs.
+
+### A close look at the cargo
+
+The two straight cones read as a solid yellow lamp. I kept the six-sided
+maker’s frame, hand poses, iron cups and amber sand. The paired vessels
+have a turned neck, a supported shoulder and a smooth silhouette. This
+is an original fantasy object. A [ship’s glass at Greenwich](https://www.rmg.co.uk/collections/objects/rmgc-object-10241)
+informed the colour of the glass, the yellow fill and bound joint.
+The shell follows [the reflection and transmission model in PBRT](https://www.pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission)
+with a chosen refractive index of 1.5 and an approximate grazing response.
+
+Use the upright cargo frame, the 238 mm rib pins and the actual grip rail
+dimensions for both the mesh and the picture seen through it. A ray
+projected against the six supports and the sky gives the impression of
+a curved reservoir without capturing the scene again. The settled bed
+uses a small, mipmapped portion of the soil tile. This is an opaque
+approximation. Objects behind the glass are not traced, the grains do
+not flow, and the fitting adds no lamp or marker. Making the vessel
+appear to count down would suggest a deadline that does not exist.
+
+`./lab check presentation` verifies the normals, throat, shoulders,
+hand radius and lid sweep. The measured glass and frame are 0.660 m
+high and 0.2982 m in radius, inside the same contact bounds as before.
+The lid clears the relic by at least 45 mm at the nearest tested vertex.
+It opens to the same retrieval tick. The first pass kept the rigid
+default shader in a foliage variant, which failed offline compilation
+on its absent object coordinates. Restrict the optical work to rigid
+meshes. All 16 translated GLES checks then compiled in the offline study.

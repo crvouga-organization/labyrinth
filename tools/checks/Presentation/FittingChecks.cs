@@ -21,9 +21,11 @@ namespace Labyrinth.Checks
                     var b = part.Vertices[part.Indices[i + 1]];
                     var c = part.Vertices[part.Indices[i + 2]];
                     var normal = Vector3.Cross(b.Position - a.Position, c.Position - a.Position);
-                    Require(normal.LengthSquared() > 1e-18f &&
-                            Vector3.Dot(Vector3.Normalize(normal), a.Normal) > 0.995f &&
-                            MathF.Abs(a.Normal.Length() - 1) < 0.0001f &&
+                    var direction = Vector3.Normalize(normal);
+                    bool Faces(Fittings.Vertex v) =>
+                        Vector3.Dot(direction, v.Normal) > (v.Material == 5 ? .96f : .995f) &&
+                        MathF.Abs(v.Normal.Length() - 1) < .0001f;
+                    Require(normal.LengthSquared() > 1e-18f && Faces(a) && Faces(b) && Faces(c) &&
                             a.Material == b.Material && a.Material == c.Material &&
                             a.Material <= 6 && a.Color <= 0xffffff, "fitting orientation or material");
                 }
@@ -31,13 +33,24 @@ namespace Labyrinth.Checks
             var glass = Fittings.Tideglass();
             Mesh(glass);
             float radius = 0, lowest = float.MaxValue, highest = float.MinValue;
+            int bowls = 0, necks = 0;
             foreach (var v in glass.Vertices)
             {
                 var p = v.Position;
                 radius = MathF.Max(radius, new Point(p.X, p.Z).Length);
+                if (v.Material == 5)
+                {
+                    var radial = new Vector3(p.X, 0, p.Z);
+                    Require(Vector3.Dot(radial, v.Normal) > 0 && radial.Length() < Harbor.RailRadius - Harbor.RailThickness,
+                        "hollow glass turned inward or touched the grip");
+                    float height = MathF.Abs(p.Y - Harbor.CargoHalfHeight);
+                    if (radial.Length() > .15f && height > .12f) ++bowls;
+                    if (radial.Length() < .045f && height < .025f) ++necks;
+                }
                 lowest = MathF.Min(lowest, p.Y);
                 highest = MathF.Max(highest, p.Y);
             }
+            Require(bowls >= 128 && necks >= 64, "missing blown bulbs or pinched throat");
             Require(radius <= Harbor.CargoRadius && radius > Harbor.CargoRadius - 0.005f &&
                     MathF.Abs(lowest) < 0.0001f && MathF.Abs(highest - 2 * Harbor.CargoHalfHeight) < 0.0001f,
                     "Tideglass escaped its contact bounds");
