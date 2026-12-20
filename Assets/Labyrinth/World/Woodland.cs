@@ -8,6 +8,36 @@ namespace Labyrinth.World
     internal static class Woodland
     {
         internal const int MaxTrees = 8192;
+
+        // Occupation can fell an existing tree. It cannot re-site one or
+        // fund another tree from a second estimate of vegetation density.
+        internal static void Plant(Plan plan, LayerMap<PlantCell> regrowth, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            for (int i = 0; i < regrowth.Sites.Count; i++)
+            {
+                if ((i & 255) == 0) token.ThrowIfCancellationRequested();
+                var site = regrowth.Sites[i];
+                if (site.Kind != Feature.Tree) continue;
+                int cell = site.Cell;
+                SiteRejected.Unless(cell >= 0 && site.Subtype != 0 && regrowth[cell].Tree == site.Subtype &&
+                                    site.Height >= 1 && site.Height <= 32, "Inconsistent woodland site");
+                Point p = plan.Site.Frame.ToWorld(site.At);
+                // Apply the actual grading and clearing at the root. Start
+                // with full cover so a bare geological sample can also be
+                // cleared. Shallow-water trees remain in the survey only,
+                // since the voyage stem inventory requires dry contacts.
+                var bed = plan.Land.Sample(site.At, levelsOnly: true);
+                var ground = plan.Ground.Apply(new Surface(bed.Y, bed.Water, 0, 0, 0, 1, 0, default), p);
+                if (ground.Depth > 0 || ground.Y != bed.Y || ground.Cover < 1 || ground.Wear > 0 ||
+                    plan.Sample(p).Depth > 0 || !Clear(plan, p)) continue;
+                ulong identity = (ulong)(uint)cell << 8 | site.Subtype;
+                plan.Trees.Add(new Stem(p, site.Height, identity));
+            }
+            SiteRejected.Unless(plan.Trees.Count <= MaxTrees, "Woodland exceeds chart budget");
+        }
+
+        // Issued survey recipe, retained while its chart path is callable.
         internal static void Plant(Plan plan, CancellationToken token)
         {
             // A stem belongs to a geographic sample. Changing a road or a lot
