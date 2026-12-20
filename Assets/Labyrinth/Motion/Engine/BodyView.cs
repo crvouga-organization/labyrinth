@@ -217,8 +217,9 @@ namespace Labyrinth.Motion
             Place(Bone.Neck, V(pose.Neck), torso);
             Quaternion head = Quaternion.Euler(-pose.HeadPitch * Mathf.Rad2Deg, pose.HeadYaw * Mathf.Rad2Deg, 0);
             Place(Bone.Head, V(pose.Head), head);
-            Place(Bone.Mouth, V(pose.Head) + head * V(FaceRig.Mouth) * (height * 0.001f), head);
-            joints[(int)Bone.Mouth].localScale = new Vector3(1, 1 + pose.Mouth * 0.59f, 1);
+            var jaw = pose.Mouth <= 0 ? head :
+                head * Quaternion.AngleAxis(FaceRig.LowerLip(pose.Mouth) * Mathf.Rad2Deg, Vector3.right);
+            Place(Bone.Mouth, V(pose.Head) + head * V(FaceRig.Mouth) * (height * 0.001f), jaw);
             Eye(Bone.EyeL, -1, head, pose);
             Eye(Bone.EyeR, 1, head, pose);
             Leg(Bone.ThighL, pose.LeftFoot, hipForward);

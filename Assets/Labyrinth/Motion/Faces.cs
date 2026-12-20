@@ -12,7 +12,9 @@ namespace Labyrinth.Motion
         public readonly float Breadth;
         public FaceRig(ulong identity) => Breadth = 0.94f + 0.12f * Rules.Unit(identity, 0x55);
         public Vector3 Eye(int side) => new Vector3(18.3f * Breadth * side, 4, 48.4f);
-        public static Vector3 Mouth => new Vector3(0, -32, 52);
+        // Pivot near the corners. The middle of the lip moves most.
+        public static Vector3 Mouth => new Vector3(0, -32, 45.5f);
+        public static float LowerLip(float voice) => voice * 0.272f;
 
         // A gaze moves on the same shallow dome as the sclera. The moving
         // patch has finite width. A large turn waits for the head to follow.
@@ -105,10 +107,11 @@ namespace Labyrinth.Motion
         {
             bool beard = Whiskers(id, cloth.Age);
             float lineage = Rules.Unit(cloth.People, 0x90) - 0.5f;
-            float jaw = (Rules.Unit(id, 0x56) - 0.5f) * 7.6f + 1.5f * age;
-            float chin = (Rules.Unit(id, 0x57) - 0.5f) * 7;
+            float jaw = (Rules.Unit(id, 0x56) - 0.5f) * 10.6f + 1.5f * age;
+            float chin = (Rules.Unit(id, 0x57) - 0.5f) * 8;
             float bridge = (Rules.Unit(id, 0x58) - 0.5f) * 3 + lineage * 2.5f;
-            float tip = (Rules.Unit(id, 0x59) - 0.5f) * 6 + age;
+            float tip = (Rules.Unit(id, 0x59) - 0.5f) * 5 + age - 1.4f;
+            float ala = 4.4f * (Rules.Unit(id, 0x6b) - 0.5f) + lineage;
             float skew = (Rules.Unit(id, 0x60) - 0.5f) * 2;
             float apple = (Rules.Unit(id, 0x61) - 0.5f) * 4;
             float temple = (Rules.Unit(id, 0x62) - 0.5f) * 4;
@@ -133,13 +136,15 @@ namespace Labyrinth.Motion
                     float cheek = Falloff((across - 25) / 14);
                     float smile = Falloff((across - (11 + (-y - 16) * 0.45f)) / 5) * corner;
                     float offset = skew * (ridge * center - lower * 0.68f);
-                    float x = across * Math.Sign(i) * w / 43 + offset;
+                    float flare = Falloff((across - 8.7f) / 8.6f) * nose;
+                    float x = (across * w / 43 + flare * ala) * Math.Sign(i) + offset;
                     float z = Sections[r, 3 + j] + center * (bridge * ridge + tip * nose) +
-                        cheek * (apple * malar - age * corner * 1.6f) - smile * age;
+                        cheek * (apple * malar - age * corner * 1.6f) - smile * age + 1.36f * flare;
                     float socket = Falloff((across - 17.8f) / 19) * eye;
                     float wing = Falloff((across - 10) / 4.7f) * nose;
                     float fold = Falloff((y + 40.5f) / 4.7f) * Falloff(across / 14);
-                    float dusk = 0.10f * lower + 0.16f * socket + 0.14f * wing +
+                    float philtrum = Falloff((y + 26) / 5) * Falloff(across / 4);
+                    float dusk = 0.10f * lower + 0.22f * socket + 0.19f * wing + 0.075f * philtrum +
                         0.19f * fold + 0.091f * smile * age + 0.07f * cheek * corner * age;
                     float flush = 0.11f * cheek * malar + 0.11f * nose * center +
                         0.08f * smile + socket * 0.13f + 0.09f * wing;
@@ -197,8 +202,10 @@ namespace Labyrinth.Motion
             }
             int row = 0;
             x *= Unit;
-            while (row < Sections.GetLength(0) - 2 && Sections[row + 1, 0] < y) ++row;
-            float f = (y - Sections[row, 0]) / (Sections[row + 1, 0] - Sections[row, 0]);
+            y *= Unit;
+            while (row < Sections.GetLength(0) - 2 && Vertices[skull + (row + 1) * Around].At.Y < y) ++row;
+            float from = Vertices[skull + row * Around].At.Y;
+            float f = (y - from) / (Vertices[skull + (row + 1) * Around].At.Y - from);
             return (Depth(row) * (1 - f) + Depth(row + 1) * f) / Unit;
         }
 

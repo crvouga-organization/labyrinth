@@ -15,8 +15,8 @@ namespace Labyrinth.Motion
             int cut = (int)(Rules.Stream(id, 0x65) % 6);
             uint hair = cloth.Hair;
             float fall = cut == 4 ? -87 : cut == 2 ? -65 : -39;
-            float bulk = cut == 3 ? 9 : cut == 4 ? 6 : 3;
-            Crown(id, hair, breadth, fall, bulk, side);
+            float bulk = cut == 3 ? 7 : cut == 4 ? 5 : 3;
+            Crown(id, hair, breadth, fall, bulk, side, cut == 1 || cut == 2);
             if (cut == 2)
             {
                 Felt(id, cloth, side);
@@ -36,10 +36,10 @@ namespace Labyrinth.Motion
                 }
                 Surface(first, 12, 5, true);
                 first = Vertices.Count;
-                Band(20, Tone(cloth.Sash, 0.63f), Cloth, 28, 52 * breadth, 62, 0, -4, 0.19f, 0.03f);
-                Band(20, cloth.Sash, Cloth, 32, 54 * breadth, 64, 0, -4, 0.18f, 0.08f);
-                Band(20, Tone(cloth.Sash, 0.76f), Cloth, 36, 53 * breadth, 63, 0, -4, 0.17f, 0.08f);
-                Band(20, cloth.Sash, Cloth, 41, 52 * breadth, 62, 0, -4, 0.2f, 0.06f);
+                Band(20, Tone(cloth.Sash, 0.63f), Cloth, 28, 52 * breadth, 65, 0, -4, 0.19f, 0.03f);
+                Band(20, cloth.Sash, Cloth, 32, 54 * breadth, 68, 0, -4, 0.18f, 0.08f);
+                Band(20, Tone(cloth.Sash, 0.76f), Cloth, 36, 53 * breadth, 67, 0, -4, 0.17f, 0.08f);
+                Band(20, cloth.Sash, Cloth, 41, 52 * breadth, 65, 0, -4, 0.2f, 0.06f);
                 Surface(first, 20, 4, true);
             }
             if (cut == 3)
@@ -52,24 +52,27 @@ namespace Labyrinth.Motion
                     float x = MathF.Sin(a), z = MathF.Cos(a);
                     var normal = new Vector3(x, 0, z);
                     var tangent = new Vector3(z, 0, -x);
-                    float tip = Hairline(z, fall) + 11 * Rules.Unit(id, (ulong)(0x101 + i)) - 14;
-                    Lock(hair, new Vector3(x * 9, 72, z * 14 - 4),
-                        new Vector3(x * 83, 58 + 0.21f * tip, z * 94 - 4) + tangent * 26,
-                        new Vector3(x * 43, tip, z * 55 - 4) + tangent * 11, normal, 11);
+                    float curl = Rules.Unit(id, (ulong)(0x101 + i));
+                    float tip = Hairline(z, fall) + 9 * curl - 9;
+                    float wave = side * (22 + 17 * curl);
+                    Lock(hair, new Vector3(x * 10, 71, z * 12 - 4),
+                        new Vector3(x * 70, 55 + 0.22f * tip, z * 85 - 4) + tangent * wave,
+                        new Vector3(x * 41, tip, z * 52 - 6) + tangent * (wave * 0.27f),
+                        normal, 8.9f + 1.4f * curl);
                 }
             }
-            else if (cut == 0 || cut == 4 || cut == 5)
+            else if (cut == 4 || cut == 5)
             {
-                int locks = cut == 4 || cut == 5 ? 8 : cut == 0 ? 4 : 2;
+                const int locks = 8;
                 for (int i = 0; i < locks; ++i)
                 {
                     float t = i / (locks - 1f);
-                    float x = side * ((t - 0.5f) * 77);
-                    float y = 19 + Rules.Unit(id, (ulong)(0x121 + i)) * 9 - 7 * t;
-                    float z = 52 - x * x * 0.013f;
-                    Lock(hair, new Vector3(-side * 22 + x * 0.42f, 66, 24),
-                        new Vector3(x + side * 13, 51, z + 24), new Vector3(x - side * 3, y, z),
-                        new Vector3(0.011f * x, 0, 1), 7.8f - 2.5f * t);
+                    float x = side * ((t - 0.5f) * 80);
+                    float y = 27 + Rules.Unit(id, (ulong)(0x121 + i)) * 9 - 8 * t;
+                    float z = 51 - x * x * 0.016f;
+                    Lock(hair, new Vector3(-side * 25 + x * 0.33f, 63, 21),
+                        new Vector3(x + side * 1.9f, 55 + 6 * t, z + 25), new Vector3(x + side * 7, y, z),
+                        new Vector3(0.013f * x, 0, 1), 8.3f - 3.7f * t);
                 }
             }
             for (int s = -1; s <= 1; s += 2)
@@ -114,12 +117,13 @@ namespace Labyrinth.Motion
             return nape + (35 - nape) * Rules.Ease((front - 0.06f) / 0.78f);
         }
 
-        void Crown(ulong id, uint dye, float breadth, float fall, float bulk, int side)
+        void Crown(ulong id, uint dye, float breadth, float fall, float bulk, int side, bool covered)
         {
             int first = Vertices.Count;
-            const int count = 24;
+            // Keep only the visible roots and nape under hats.
+            int count = covered ? 18 : 24, rows = covered ? 5 : 8;
             float crown = 67 + bulk;
-            for (int j = 0; j < 8; ++j)
+            for (int j = 0; j < rows; ++j)
             for (int i = 0; i < count; ++i)
             {
                 float a = i * (MathF.PI * 2 / count);
@@ -141,8 +145,8 @@ namespace Labyrinth.Motion
                 float lightness = (0.77f + seed * 0.31f) * (j == 0 ? 0.68f : j == 4 ? 1.17f : 1);
                 Vertices.Add(new Sample(new Vector3(x, y, z) * Unit, default, Tone(dye, lightness), Hide, Bone.Head));
             }
-            Surface(first, count, 8, true);
-            Cap(first + count * 7, count, true);
+            Surface(first, count, rows, true);
+            if (!covered) Cap(first + count * (rows - 1), count, true);
         }
 
         // Taper a ridge along a quadratic comb line. The widths and colour
@@ -254,8 +258,17 @@ namespace Labyrinth.Motion
                 float y = -129 + 156 * t;
                 float z = 52 - 77 * Rules.Ease(t * 1.6f);
                 float width = 3.7f + 11 * Rules.Ease(t * 3);
-                Band(n, Tone(hair, 0.92f + 0.16f * (i % 2)), Hide, y, width, 1.08f * width,
-                    side * (x + (i % 2) * 3) * breadth, z, 0.18f, 0.24f, t * 6);
+                // Three intertwined bundles. Vary the ridge depth and tone
+                // together to keep the weave visible as it turns.
+                for (int k = 0; k < n; ++k)
+                {
+                    float a = k * (MathF.PI * 2 / n) + side * t * 7.7f;
+                    float braid = MathF.Cos(3 * a + side * t * 9.5f);
+                    float strand = width * (0.88f + 0.17f * braid);
+                    var p = new Vector3(side * (x + (i % 2) * 4) * breadth + MathF.Sin(a) * strand,
+                        y + 1.6f * braid, z + MathF.Cos(a) * strand);
+                    Vertices.Add(new Sample(p * Unit, default, Tone(hair, 0.9f + 0.31f * braid), Hide, Bone.Head));
+                }
             }
             Surface(first, n, 12, true);
             Cap(first, n, false);

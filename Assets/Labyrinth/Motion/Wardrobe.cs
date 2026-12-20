@@ -10,14 +10,15 @@ namespace Labyrinth.Motion
     {
         public readonly uint Skin, Hair, Coat, Sash, Linen;
         public readonly Garment Cut;
+        public readonly Trade? Work;
         public readonly int Age;
         public readonly ulong People;
 
         public Wardrobe(uint skin, uint hair, uint coat, uint sash, uint linen = 0xffe3a2,
-                        Garment cut = Garment.Vest, int age = 36, ulong people = 0)
+                        Garment cut = Garment.Vest, int age = 36, ulong people = 0, Trade? work = null)
         {
             Skin = skin; Hair = hair; Coat = coat; Sash = sash; Linen = linen;
-            Cut = cut; Age = age; People = people;
+            Cut = cut; Age = age; People = people; Work = work;
         }
 
         static readonly uint[] HairTones = { 0x33242a, 0x5c372b, 0x6f4731, 0x282333, 0x875439, 0x452f30 };
@@ -43,23 +44,23 @@ namespace Labyrinth.Motion
         {
             if (age < 0 || age > 125 || !(complexion >= 0 && complexion <= 1) || occupation > Trade.Grain)
                 throw new ArgumentException("Invalid appearance");
-            // Practical cuts recur among people sharing work. Not every worker
-            // at the same stall wears the same thing.
-            var cut = (Garment)(Rules.Stream(face, 0x72) % 5);
-            if (Rules.Unit(face, 0x73) < 0.42f)
-                cut = occupation switch
-                {
-                    Trade.Mill => Garment.Vest,
-                    Trade.Inn => Garment.Apron,
-                    Trade.Garden => Garment.Apron,
-                    Trade.Fish => Garment.Smock,
-                    Trade.Grain => Garment.Mantle,
-                    _ => Garment.Jacket
-                };
-            return Dye(face, people, age, complexion, cut);
+            // Keep loose fabric out of the mill drive. A fisher has a choice
+            // of weatherproof outer clothes, a gardener of washable layers.
+            float preference = Rules.Unit(face, 0x73);
+            var cut = occupation switch
+            {
+                Trade.Mill => preference < 0.64f ? Garment.Vest : Garment.Apron,
+                Trade.Inn => preference < 0.73f ? Garment.Apron : Garment.Vest,
+                Trade.Garden => preference < 0.56f ? Garment.Apron : Garment.Smock,
+                Trade.Fish => preference < 0.58f ? Garment.Smock : Garment.Jacket,
+                Trade.Grain => preference < 0.35f ? Garment.Mantle :
+                               preference < 0.71f ? Garment.Vest : Garment.Smock,
+                _ => preference < 0.67f ? Garment.Jacket : Garment.Vest
+            };
+            return Dye(face, people, age, complexion, cut, occupation);
         }
 
-        static Wardrobe Dye(ulong face, ulong people, int age, float complexion, Garment cut)
+        static Wardrobe Dye(ulong face, ulong people, int age, float complexion, Garment cut, Trade? work = null)
         {
             uint skin = complexion < 0.5f ? Mix(0xecbb8f, 0xb87452, 2 * complexion) :
                                             Mix(0xb87452, 0x60362b, 2 * complexion - 1);
@@ -75,7 +76,7 @@ namespace Labyrinth.Motion
                 : Dyes[Rules.Stream(face, 0x53) % (ulong)Dyes.Length];
             uint trim = Trims[Rules.Stream(people, 0x75) % (ulong)Trims.Length];
             uint sash = Mix(trim, Trims[Rules.Stream(face, 0x54) % (ulong)Trims.Length], 0.39f);
-            return new Wardrobe(skin, hair, coat, sash, Mix(0xead6a8, trim, 0.093f), cut, age, people);
+            return new Wardrobe(skin, hair, coat, sash, Mix(0xead6a8, trim, 0.093f), cut, age, people, work);
         }
     }
 }

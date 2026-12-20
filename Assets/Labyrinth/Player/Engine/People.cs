@@ -13,6 +13,7 @@ namespace Labyrinth.Player
             public readonly BodyMotion Motion;
             public readonly BodyView View;
             public SpearObservation Spear;
+            public VoiceObservation Voice;
             public bool Seen;
 
             public Person(Outfit outfit, Material surface, Mesh spear = null)
@@ -100,7 +101,8 @@ namespace Labyrinth.Player
                 Supports(frame, pose.At, pose.Bottom, pose.Yaw, out var left, out var right);
                 var input = new BodyInput(pose.At, pose.Bottom, pose.Yaw, actor.Velocity, left, right)
                 {
-                    Gaze = actor.Attention - pose.At, LoadKg = actor.LoadKg
+                    Gaze = actor.Attention - pose.At, LoadKg = actor.LoadKg,
+                    Speaking = person.Voice.Observe(current, actor, frame.Seconds, contacts)
                 };
                 if (actor.Velocity.Squared > 0)
                     input.WalkCycle = prior < before.Count && before[prior].Id == actor.Id

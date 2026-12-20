@@ -11,6 +11,7 @@ namespace Labyrinth.Checks
         static void CheckBodyMotion()
         {
             CheckTailoring();
+            CheckPortraits();
             CheckFastTravel();
             CheckRestingPosture();
             CheckResolvedFootfalls();

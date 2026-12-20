@@ -46,7 +46,7 @@ namespace Labyrinth.Motion
             }
         }
 
-        public readonly List<Sample> Vertices = new List<Sample>(4900);
+        public readonly List<Sample> Vertices = new List<Sample>(5050);
         public readonly List<int> Indices = new List<int>(27000);
         readonly float h, fold;
 
