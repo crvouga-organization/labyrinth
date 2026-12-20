@@ -21,6 +21,7 @@ namespace Labyrinth.Player
         GuardianGesture from, to;
         GuardianCall call;
         PlayContact last;
+        internal PlayContact Onset { get; private set; }
         bool ready, detailed;
         uint run;
         ulong tick;
@@ -108,17 +109,22 @@ namespace Labyrinth.Player
         internal GuardianGesture React(in ViewFrame frame, IReadOnlyList<PlayContact> contacts)
         {
             Observe(frame);
-            for (int i = contacts.Count - 1; i >= 0; --i)
+            Onset = default;
+            for (int i = 0; i < contacts.Count; ++i)
             {
                 var hit = contacts[i];
                 // The chart and home can be mounted on different runtimes.
                 // Allow a few millimetres for the computed bearing.
                 if (hit.Kind != ContactKind.Voice || hit.Source != Home.Source || hit.Tick > tick ||
                     (hit.At - Home.At).Squared > .005f * .005f) continue;
-                if (hit.Tick < last.Tick || (hit.Tick == last.Tick && hit.Sequence <= last.Sequence)) break;
-                last = hit;
-                call = new GuardianCall(Home.Kind, hit.Loudness);
-                break;
+                if (hit.Tick < last.Tick || (hit.Tick == last.Tick && hit.Sequence <= last.Sequence)) continue;
+                // One throat can sustain one phrase. Let a reply interrupt
+                // an idle breath and a trade interrupt either, even across
+                // several ordered contacts delivered in a single frame.
+                var next = new GuardianCall(Home.Kind, hit.Loudness);
+                if (next.Mood <= call.Mood && (hit.Tick - last.Tick) / (float)Hz < call.Seconds) continue;
+                last = Onset = hit;
+                call = next;
             }
             float alpha = frame.Previous.Tick == tick ? 1 : frame.Alpha;
             float Blend(float a, float b) => a + (b - a) * alpha;

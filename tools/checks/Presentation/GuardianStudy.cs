@@ -90,16 +90,19 @@ namespace Labyrinth.Checks
                 if (i == 29)
                     Require(mix.Schedule(new SoundContact(Cue.Call, f.Eye, f.Height - .10f, 1, tick << 10), i * samples),
                             "rejected sailor in guardian study");
-                if (pressure > 0)
+                if (folder == null) actor.React(f, heard);
+                else Require(actor.Show(f, heard, .65f) == actor.Near, "culled a visible guardian");
+                var onset = actor.Onset;
+                Require((onset.Kind == ContactKind.Voice) == (pressure > 0), "missed guardian phrase");
+                if (onset.Kind == ContactKind.Voice)
                 {
-                    var sound = new SoundContact(Cue.Call, hit.At, hit.Y, hit.Loudness, hit.Sequence,
-                                                 guardian: Guardians.KindOf(hit.Source));
+                    var sound = new SoundContact(Cue.Call, onset.At, onset.Y, onset.Loudness, onset.Sequence,
+                                                 guardian: Guardians.KindOf(onset.Source));
                     Require(mix.Schedule(sound.Screened(island, scene), i * samples), "rejected guardian study");
                 }
                 mix.Render(stereo.Slice(2 * i * samples, 2 * samples), 2, i * samples);
                 if (folder == null) continue;
-                var skin = actor.Show(f, heard, .65f);
-                Require(skin == actor.Near, "culled a visible guardian");
+                var skin = actor.Near;
                 var a = actor.React(f, none);
                 log.WriteLine(FormattableString.Invariant(
                     $"{i},{tick},{f.Eye.X},{f.Height},{f.Eye.Z},{f.Yaw},{f.Pitch},{a.Phase},{a.Open},{a.Watch},{a.Intake},{a.Voice},{a.Offer},{a.BodyYaw},{a.HeadYaw},{a.GazeYaw}"));

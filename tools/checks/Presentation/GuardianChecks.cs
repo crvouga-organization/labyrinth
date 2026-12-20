@@ -59,6 +59,7 @@ namespace Labyrinth.Checks
                 GuardianSweep(island, home, actor.Far, false);
                 GuardianGrade(island, actor);
                 GuardianReaction(island, actor);
+                GuardianPhrases(island, actor);
                 GuardianCost(island, actor);
             }
         }
@@ -160,6 +161,33 @@ namespace Labyrinth.Checks
             }
             Require(At(9, PI) == null && At(99) == null && At(14) == actor.Near && At(16) == actor.Near &&
                     At(19) == actor.Far && At(16) == actor.Far && At(12) == actor.Near, "guardian culling");
+        }
+
+        static void GuardianPhrases(IIsland island, GuardianActor actor)
+        {
+            var h = actor.Home;
+            PlayContact Sound(ulong tick, float pressure) =>
+                new PlayContact(tick, tick << 10, ContactKind.Voice, h.Source, h.At, h.Mouth, pressure);
+            var breath = Sound(4, .38f);
+            var call = Sound(8, .68f);
+            var talk = Sound(10, .72f);
+            var offer = Sound(13, .94f);
+            var behind = VisitGuardian(island, h, 10, h.At + h.Forward * 9);
+            var frame = GuardianFrame(behind, behind, turn: PI);
+            var start = new[] { breath, call, talk };
+            Require(actor.Show(frame, start, .65f) == null && actor.Onset.Sequence == call.Sequence,
+                    "a hidden reply was silenced or doubled");
+            actor.React(frame, start);
+            Require(actor.Onset.Kind != ContactKind.Voice, "held packet restarted a reply");
+            var facing = VisitGuardian(island, h, 17, h.Visitor);
+            frame = GuardianFrame(behind, facing);
+            var active = actor.React(frame, new[] { talk, offer, Sound(15, .38f), Sound(17, .68f) });
+            Require(actor.Onset.Sequence == offer.Sequence && active.Offer > 0 &&
+                    active.Voice == new GuardianCall(h.Kind, .94f).Mouth(4f / Rules.Hz),
+                    "idle breath or second caller displaced a trade");
+            var end = VisitGuardian(island, h, 77, h.Visitor);
+            actor.React(GuardianFrame(facing, end), new[] { Sound(77, .72f) });
+            Require(actor.Onset.Tick == 77, "lost the next question after the offer");
         }
 
         static void GuardianCost(IIsland island, GuardianActor actor)

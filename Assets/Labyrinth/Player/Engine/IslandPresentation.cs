@@ -66,7 +66,14 @@ namespace Labyrinth.Player
             if (sound != null) Listen(f, contacts);
             people.Show(f, contacts, dt, district.Contacts);
             animals.Show(f, district.Contacts);
-            foreach (var guardian in guardians) guardian.Show(f, contacts, district.Contacts);
+            foreach (var guardian in guardians)
+            {
+                guardian.Show(f, contacts, district.Contacts);
+                var hit = guardian.Onset;
+                if (sound != null && hit.Kind == ContactKind.Voice)
+                    Emit(new SoundContact(Cue.Call, hit.At, hit.Y, hit.Loudness, hit.Sequence,
+                        guardian: Guardians.KindOf(hit.Source)));
+            }
             district.ShowContacts();
         }
 
@@ -93,6 +100,8 @@ namespace Labyrinth.Player
                     continue;
                 }
                 if (e.Kind == ContactKind.Secure && !view.Won) continue;
+                // The guardian's jaw and voice accept the same onset.
+                if (e.Kind == ContactKind.Voice && Guardians.KindOf(e.Source) != GuardianKind.None) continue;
                 Cue cue = e.Kind switch
                 {
                     ContactKind.Voice => Voice(view.Actors, e.Source),
@@ -104,8 +113,7 @@ namespace Labyrinth.Player
                     ContactKind.Trade or ContactKind.Rescue => Cue.Latch,
                     _ => Cue.Mechanism
                 };
-                Emit(new SoundContact(cue, e.At, e.Y, e.Loudness, e.Sequence,
-                    guardian: cue == Cue.Call ? Guardians.KindOf(e.Source) : GuardianKind.None));
+                Emit(new SoundContact(cue, e.At, e.Y, e.Loudness, e.Sequence));
             }
 
             var works = Island.Works;

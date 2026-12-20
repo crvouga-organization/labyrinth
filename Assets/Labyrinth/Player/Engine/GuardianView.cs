@@ -20,6 +20,8 @@ namespace Labyrinth.Player
         readonly Mesh near, far;
         Mesh active;
 
+        public PlayContact Onset => actor.Onset;
+
         public GuardianView(GuardianActor actor, Material surface, Camera camera)
         {
             this.actor = actor;

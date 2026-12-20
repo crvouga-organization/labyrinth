@@ -290,9 +290,17 @@ namespace Labyrinth.Audio
             return amount * value;
         }
 
+        // Let a finished note ring. Interrupt a sounding syllable with
+        // its usual 10 ms release, without cutting the waveform mid-cycle.
+        internal void ReleaseGuardian(GuardianKind kind)
+        {
+            if (contact.Guardian == kind && guardian.Articulating(age))
+                frames = Math.Min(frames, age + rate / 100);
+        }
+
         float Synthesize()
         {
-            if (contact.Guardian != GuardianKind.None) return guardian.Next(age);
+            if (contact.Guardian != GuardianKind.None) return guardian.Next(age, frames);
             float n = noise.Next();
             dry += friction * (n - dry);
             rattle = MathF.Max(rattle * 0.994f, MathF.Max(0, (MathF.Abs(n) - 0.996f) * 250));

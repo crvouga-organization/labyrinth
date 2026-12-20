@@ -94,6 +94,9 @@ namespace Labyrinth.Audio
                 ++active;
                 PeakVoices = Math.Max(active, PeakVoices);
             }
+            if (hit.Guardian != GuardianKind.None)
+                for (int i = 0; i < active; ++i)
+                    if (i != slot) voices[i].ReleaseGuardian(hit.Guardian);
             var voice = voices[slot];
             voice.Begin(hit, seed, scene);
             float prominence = hit.Kind switch

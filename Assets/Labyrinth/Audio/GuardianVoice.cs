@@ -107,7 +107,9 @@ namespace Labyrinth.Audio
             rim = vey ? new Resonance(rate, 1339, .052f, 1.27f) : new Resonance(rate, 1450, .004f, 1.22f);
         }
 
-        public float Next(int age)
+        public bool Articulating(int age) => age * tick < call.Seconds;
+
+        public float Next(int age, int frames)
         {
             float t = age * tick;
             float open = call.Shape(t, out int syllable, out float u);
@@ -175,7 +177,7 @@ namespace Labyrinth.Audio
             }
             float body = .75f * source + throat.Filter(source) + lip.Filter(source) + rim.Filter(source);
             return level * (body + edge.Filter(source) + root.Filter(source)) *
-                   Min(1, (Frames - age) * tick * 100);
+                   Min(1, (frames - age) * tick * 100);
         }
     }
 }

@@ -42,6 +42,23 @@ namespace Labyrinth.Checks
                     Power(muted, 1) < .2 * Power(a, 1), "guardian timbre, listener, wall or callback boundary");
             Require(Array.FindIndex(a, x => x != 0) / 2 == (int)Math.Round(4 * MixRate / 343.0) + 1,
                     "guardian sound missed the travel time");
+            // Interrupt a sounding reply, then introduce a third call
+            // 200 ms later. Only a different throat should still be active.
+            int Together(GuardianKind first)
+            {
+                var mix = new SoundMix(MixRate, 7);
+                void Ask(GuardianKind who, float level, int at) =>
+                    Require(mix.Schedule(new SoundContact(Cue.Call, default, 0, level, (ulong)at + 1,
+                        guardian: who), at), "lost a close answer");
+                Ask(first, .68f, 0);
+                Ask(GuardianKind.Vey, .94f, MixRate * 4 / 5);
+                Ask(GuardianKind.Orro, .94f, MixRate);
+                mix.Render(new float[3 * MixRate], 2, 0);
+                Require(mix.Discarded == 0 && mix.LimitedSamples == 0, "lost a successive voice");
+                return mix.PeakVoices;
+            }
+            Require(Together(GuardianKind.Vey) == 2 && Together(GuardianKind.Orro) == 3,
+                    "overlapping phrases or one guardian silenced the other");
             foreach (var kind in new[] { GuardianKind.Vey, GuardianKind.Orro })
             foreach (float level in new[] { .24f, .38f, .68f, .72f, .94f })
             {
