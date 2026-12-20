@@ -105,82 +105,126 @@ namespace Labyrinth.Art
                 }
             }
 
-            // Grasses emerge in small tussocks. The outer blades bow under
-            // the weight of their seed heads. Short blades close the base.
+            // Each tuft has a compact crown. The old blades bend outward,
+            // leaving windows between the feet. A flowering culm keeps its
+            // girth all the way to the rachis, even at the cutout threshold.
             layer = 1;
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 9; ++i)
             {
                 ulong k = Rules.Stream(seed, (ulong)i + 2003);
-                float x = 49 + 29 * i + 34 * Rules.Unit(k, 1);
-                float height = (385 + 105 * Rules.Unit(k, 2)) * (1 - .00103f * Abs(x - 246));
-                float tipBias = .56f * (Rules.Unit(k, 3) - .5f);
-                int blades = 8 + (int)(8 * Rules.Unit(k, 4));
-                for (int j = 0; j < blades; j++)
+                float x = 69 + 47 * i + 42 * (Rules.Unit(k, 1) - .5f);
+                float vigour = 1 - .00127f * Abs(x - 241);
+                float height = (399 + 91 * Rules.Unit(k, 2)) * vigour;
+                float bias = (x - 256) * .0016f + .54f * (Rules.Unit(k, 3) - .5f);
+                int blades = 10 + (int)(5 * Rules.Unit(k, 4));
+                for (int j = 0; j < blades; ++j)
                 {
                     ulong blade = Rules.Stream(k, (ulong)j + 10);
-                    // A few leaders set seed. Older, wider blades bend
-                    // outwards until their weight pulls the end down.
-                    bool head = j == 0 && Rules.Unit(k, 5) < .62f;
+                    bool head = j == 0 && (i == 3 || i == 5 || Rules.Unit(k, 5) < .36f);
                     float age = head ? 0 : Rules.Unit(blade, 1);
-                    float lean = Rules.Unit(blade, 0) * 2 - 1 + tipBias;
-                    float rise = height * (1 - .69f * age) * (1 - .14f * Abs(lean));
-                    float spread = Rules.Clamp(lean * (62 + 153 * age), 10 - x, 500 - x);
-                    float width = 2.32f + 2.13f * age + 2.58f * Rules.Unit(blade, 3);
-                    float dye = 162 + 87 * Rules.Unit(blade, 4);
-                    P prev = new P(x + 23 * (Rules.Unit(blade, 5) - .5f), 0);
-                    for (int step = 1; step <= 5; step++)
+                    float lean = bias + Rules.Unit(blade, 0) * 2 - 1;
+                    float stalk = i == 3 ? 427 : 299 + 120 * Rules.Unit(blade, 7);
+                    float heightAtTip = head ? stalk :
+                        height * (.99f - .73f * age) * (1 - .13f * Abs(lean));
+                    float spread = lean * (head ? 43 : 65 + 106 * age);
+                    float limit = head ? 69 : 13 + 19 * Rules.Unit(blade, 6);
+                    spread = Rules.Clamp(spread, limit - x, size - limit - x);
+                    float width = head ? 2.54f : 2.37f + 1.75f * age + 1.74f * Rules.Unit(blade, 3);
+                    float dye = 158 + 66 * Rules.Unit(blade, 4);
+                    P root = new P(x + (13 + 22 * Rules.Unit(k, 6)) * (Rules.Unit(blade, 5) - .5f), 0);
+                    P previous = root;
+                    float girth = width;
+                    for (int step = 1; step <= 11; ++step)
                     {
-                        float t = step / 5f;
-                        P tip = new P(x + spread * t * (.38f + .62f * t),
-                                      rise * t * (1 + (1 - t) * (.44f * Abs(lean) + 1.63f * age)));
-                        float girth = .73f + .39f * Sin(PI * t);
-                        Stroke(prev, tip, girth * width * (1.23f - t), girth * width * (1.03f - t), dye);
-                        prev = tip;
+                        float t = step / 11f;
+                        // Keep the ribs in the local frame as the lamina
+                        // unfolds and curls away from the enclosing sheath.
+                        P tip = new P(root.X + (x + spread - root.X) * t * (.32f + .68f * t),
+                                      heightAtTip * t * (1 + (1 - t) * (head ? 0 : .38f + 2.12f * age)));
+                        float radius = head ? width - .94f * t :
+                            Max(.86f, .18f + width * (1 - t) * (.85f + .66f * Sin(PI * t)));
+                        Stroke(previous, tip, girth, radius, dye + 21 * t);
+                        Stroke(previous, tip, .27f * girth, .27f * radius, dye + 31);
+                        girth = radius;
+                        previous = tip;
                     }
                     if (!head) continue;
-                    P stem = Ray(lean * .43f);
-                    for (int n = 0; n < 9; n++)
+                    P stem = Ray(.57f * lean);
+                    float length = 35 + 19 * Rules.Unit(blade, 8);
+                    Stroke(previous, previous + stem * length, 1.35f, .96f, 222);
+                    for (int n = 0; n < 11; ++n)
                     {
-                        P seat = prev + stem * (n * 2.8f);
-                        Leaf(seat, seat + stem * 13 + Perp(stem) * (n % 2 == 0 ? 5 : -5), 2.5f, 245);
+                        float t = n / 10f;
+                        P joint = previous + stem * (t * length);
+                        P spike = stem * (12 - 6 * t) + Perp(stem) * ((n % 2 == 0 ? 1 : -1) * (8 - 5 * t));
+                        Leaf(joint, joint + spike, 2.49f, 215 + 36 * Rules.Unit(k, (ulong)n + 22));
+                        Stroke(joint + spike * .72f, joint + spike * 1.55f, .93f, .82f, 236);
                     }
                 }
             }
 
-            // Branching flower sprays. A narrow, open crown leaves windows
-            // through to the sod and the taller grass behind.
+            // Short opposite pairs of leaves overlap at the foot, with
+            // taller flowering stems rising from a few of the leaf axils.
+            // Keep petals above the green part of the flower in the shader.
             layer = 2;
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < 9; ++i)
             {
                 ulong k = Rules.Stream(seed, (ulong)i + 3003);
-                P stem = new P(85 + i * 37, 0);
-                P bloom = new P(45 + i * 46 + 10 * Rules.Unit(k, 0), 345 + 127 * Rules.Unit(k, 1));
-                P bend = P.Lerp(stem, bloom, .47f) + new P(92 * Rules.Unit(k, 2) - 46, 0);
-                Stroke(stem, bend, 3.2f, 2.2f, 184);
-                Stroke(bend, bloom, 2.2f, 1.3f, 202);
-                for (int j = 0; j < 11; j++)
+                P stem = new P(117 + 34 * i + 18 * (Rules.Unit(k, 0) - .5f), 0);
+                float x = 75 + 45 * i + 49 * (Rules.Unit(k, 1) - .5f);
+                P bend = new P(x + 38 * (Rules.Unit(k, 2) - .5f), 131 + 94 * Rules.Unit(k, 3));
+                Stroke(stem, bend, 4.1f, 2.52f, 183);
+                for (int j = 0; j < 9; ++j)
                 {
                     ulong leaf = Rules.Stream(k, (ulong)j + 12);
-                    P root = P.Lerp(stem, bend, .07f + .09f * j);
-                    P tip = root + new P((j % 2 == 0 ? 1 : -1) * (23 + 45 * Rules.Unit(leaf, 1)), 22 + 55 * Rules.Unit(leaf, 2));
-                    Leaf(root, tip, 4.2f + 5.7f * Rules.Unit(leaf, 3), 176 + 66 * Rules.Unit(leaf, 4));
-                }
-                for (int j = 0; j < 5; j++)
-                {
-                    ulong flower = Rules.Stream(k, (ulong)j + 25);
-                    P branch = P.Lerp(bend, bloom, .37f + .1575f * j);
-                    P head = j == 4 ? bloom : branch + Ray((j % 2 == 0 ? 1 : -1) *
-                        (.64f + .39f * Rules.Unit(flower, 1))) * 45;
-                    // Below .55 of the tile height, the shader keeps
-                    // everything green, right down to the coarsest mip.
-                    head = P.Clamp(head, new P(19, 302), new P(493));
-                    Stroke(branch, head, 1.7f, 1, 208);
-                    int petals = 5 + (int)(Rules.Stream(flower, 31) % 3);
-                    for (int n = 0; n < petals; n++)
+                    float t = .05f + .118f * j;
+                    P root = P.Lerp(stem, bend, t);
+                    float side = j % 2 == 0 ? 1 : -1;
+                    P reach = new P(side * (38 + 43 * Rules.Unit(leaf, 1)) * (1.18f - .67f * t),
+                                   (17 + 54 * Rules.Unit(leaf, 2)) * (.58f + t));
+                    P tip = P.Clamp(root + reach, new P(15), new P(497, 275));
+                    P arch = new P(side * 5, 29 * (1 - t));
+                    float width = (6.8f + 5.6f * Rules.Unit(leaf, 3)) * (1 - .43f * t);
+                    float dye = 165 + 57 * Rules.Unit(leaf, 4);
+                    P previous = root;
+                    float last = 1.52f;
+                    for (int n = 1; n <= 7; ++n)
                     {
-                        P petal = head + Ray((n + .3f * i) * Tau / petals) * (8 + 9 * Rules.Unit(flower, (ulong)n + 2));
-                        Leaf(head, petal, 4.3f, 255);
+                        float v = n / 7f;
+                        P mid = P.Lerp(root, tip, v) + arch * (v * (1 - v));
+                        float radius = 1 + width * Sin(PI * v) * (1 - .31f * v);
+                        Stroke(previous, mid, last, radius, dye + 22 * v);
+                        Stroke(previous, mid, 1.31f, 1, dye + 37);
+                        previous = mid;
+                        last = radius;
                     }
+                }
+                if (i != 2 && i != 4 && i != 7 && Rules.Unit(k, 4) < .34f) continue;
+                P bloom = new P(x, i == 4 ? 477 : 354 + 121 * Rules.Unit(k, 5));
+                P elbow = P.Lerp(bend, bloom, .53f) + new P(57 * (Rules.Unit(k, 6) - .5f), 0);
+                P basePoint = bend;
+                for (int step = 1; step <= 8; ++step)
+                {
+                    float t = step / 8f;
+                    P branch = P.Lerp(P.Lerp(bend, elbow, t), P.Lerp(elbow, bloom, t), t);
+                    Stroke(basePoint, branch, 2.65f - t, 2.46f - t, 189 + 23 * t);
+                    basePoint = branch;
+                    if (step < 4) continue;
+                    int j = step - 4;
+                    ulong flower = Rules.Stream(k, (ulong)j + 25);
+                    P direction = Ray((j % 2 == 0 ? 1 : -1) * (.57f + .65f * Rules.Unit(flower, 1)));
+                    P head = j == 4 ? bloom : branch + direction * (51 - j * 6);
+                    head = P.Clamp(head, new P(23, 311), new P(489));
+                    Stroke(branch, head, 1.6f, 1.01f, 204);
+                    int petals = 5 + (int)(Rules.Stream(flower, 31) % 3);
+                    float sizeAtNode = 11 + 9 * Rules.Unit(flower, 10);
+                    for (int n = 0; n < petals; ++n)
+                    {
+                        P axis = Ray((n + Rules.Unit(flower, 11)) * Tau / petals);
+                        P petal = head + axis * (sizeAtNode * (.76f + .24f * Rules.Unit(flower, (ulong)n + 2)));
+                        Leaf(head, petal, sizeAtNode * .34f, 219 + 29 * axis.Y);
+                    }
+                    Stroke(head, head + direction * 1.4f, 3.4f, 3.1f, 255);
                 }
             }
 

@@ -15,6 +15,41 @@ namespace Labyrinth.Baking
             finally { Directory.Delete(work, true); }
         }
 
+        // Inspect the two actual shader cutoffs. A single unsupported
+        // head can have hundreds of opaque texels but no living stem.
+        static void CheckMeadow(IngredientTile tile, int layer)
+        {
+            int size = tile.Width, cutoff = layer == 1 ? 95 : 87;
+            var seen = new bool[size * size];
+            var queue = new int[seen.Length];
+            int count = 0, visible = 0, high = 0;
+            bool Live(int i) => tile.Rgba[4 * i + layer] >= cutoff;
+            void Add(int i)
+            {
+                if (!seen[i] && Live(i))
+                {
+                    seen[i] = true;
+                    queue[count++] = i;
+                }
+            }
+            for (int x = 0; x < size; x++) Add(x);
+            Check(count > 12 && count < size * 2 / 3);
+            for (int i = 0; i < seen.Length; ++i)
+            {
+                if (!Live(i)) continue;
+                Check(i % size > 0 && i % size < size - 1 && i < seen.Length - size);
+                ++visible;
+                if (i >= 3 * seen.Length / 4) ++high;
+            }
+            for (int j = 0; j < count; ++j)
+            {
+                int i = queue[j];
+                for (int row = i >= size ? -size : 0; row <= size; row += size)
+                    for (int dx = -1; dx <= 1; ++dx) Add(i + row + dx);
+            }
+            Check(high > 500 && visible == count);
+        }
+
         static object Exercise(string work)
         {
             int refused = 0;
@@ -83,6 +118,13 @@ namespace Labyrinth.Baking
                 ++pigmentation;
             }
             Check(pigmentation > 32000);
+            foreach (var tile in new[] { cold.Library.Load("leafage").Tile("cutouts"),
+                                         new Workshop().Leafage(7, 1).Tile("cutouts"),
+                                         new Workshop().Leafage(ulong.MaxValue, 1).Tile("cutouts") })
+            {
+                CheckMeadow(tile, 1);
+                CheckMeadow(tile, 2);
+            }
             var original = cold.Library.Load("glazes");
             var changed = variant.Library.Load("glazes");
             Check(!original.Tile("timber").Rgba.SequenceEqual(changed.Tile("timber").Rgba));
