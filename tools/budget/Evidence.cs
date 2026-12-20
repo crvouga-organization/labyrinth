@@ -343,7 +343,7 @@ namespace Labyrinth.Budget
 #endif
             var town = Stage("town", () => Landfall.Occupy(plan, land, regrowth, wildlife, ancients, ruins, default));
 #if TOWN_QUARRIES
-            if (!AfterTime.CrossingsHold(plan, ruins))
+            if (!AfterTime.CrossingsHold(plan, ruins, plants))
                 throw new InvalidDataException("Founding undermined a crossing");
             var founded = Layer(town);
             var opened = Stage("quarries", () => Quarry.Open(plan, land, ancients, town));
