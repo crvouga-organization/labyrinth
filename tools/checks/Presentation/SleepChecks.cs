@@ -117,12 +117,27 @@ namespace Labyrinth.Checks
                 Require(!WorkObservation.Rest(town, other).Active, "resident lay down without a confirmed sleep");
         }
 
+        static BodyPose SleepStep(BodyMotion motion, ref BodyInput input, Point axis, int n, int hz)
+        {
+            float dt = 1f / hz;
+            if (n > 6 * hz)
+            {
+                input.Bed = default;
+                input.Velocity = axis.Right * Min(2.35f * (n * dt - 6), 1.02f);
+                input.Position += input.Velocity * dt;
+                input.Yaw = axis.Right.Yaw;
+            }
+            return motion.Step(input, dt);
+        }
+
         static void CheckSleep()
         {
             const int residents = 36;
             var fit = new SleepClearance();
             float down = 0, rise = 0, stretch = 0, breath = 1;
-            long allocated = 0;
+            var trials = new (BodyMotion Start, BodyInput Input, int Hz, BodyPose End)[residents];
+            var results = new BodyPose[residents];
+            int frames = 0;
             for (int id = 0; id < residents; id++)
             {
                 int hz = 30 << ((id / 2 + id / 7) % 3);
@@ -150,6 +165,8 @@ namespace Labyrinth.Checks
                 input.Bed = default;
                 var last = motion.Step(input, dt);
                 input.Bed = bed;
+                trials[id] = (motion.Copy(), input, hz, default);
+                frames += 8 * hz;
                 BodyMotion copy = null;
                 float low = 10, high = -10;
                 for (int n = 1; n <= 8 * hz; n++)
@@ -165,16 +182,7 @@ namespace Labyrinth.Checks
                                 paused.Step(input, 0.3f).Life == Condition.Asleep,
                                 "interrupted turn or a cut replayed a stale pose");
                     }
-                    if (n > 6 * hz)
-                    {
-                        input.Bed = default;
-                        input.Velocity = axis.Right * Min(2.35f * (n * dt - 6), 1.02f);
-                        input.Position += input.Velocity * dt;
-                        input.Yaw = axis.Right.Yaw;
-                    }
-                    long before = GC.GetAllocatedBytesForCurrentThread();
-                    var p = motion.Step(input, dt);
-                    allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+                    var p = SleepStep(motion, ref input, axis, n, hz);
                     if (copy != null && n <= hz * 3)
                     {
                         var repeated = copy.Step(input, dt);
@@ -210,20 +218,39 @@ namespace Labyrinth.Checks
                     Speed(p.Head, last.Head);
                     last = p;
                 }
+                trials[id].End = last;
                 breath = Min(breath, high - low);
                 Require(last.Life == Condition.Awake && last.Recline == 0 && last.Head.Y > y + h * 0.75f,
                         "confirmed wake did not rejoin the walk");
             }
+            // Replay the warmed turns, rest and first steps together. Keep
+            // the fitting, cloning and surface comparisons outside the counter.
+            long allocated = MeasuredBytes(() =>
+            {
+                for (int id = 0; id < trials.Length; id++)
+                {
+                    var (motion, input, hz, _) = trials[id];
+                    var axis = input.Bed.Headward;
+                    for (int n = 1; n <= 8 * hz; n++)
+                        results[id] = SleepStep(motion, ref input, axis, n, hz);
+                }
+            });
+            for (int id = 0; id < trials.Length; id++)
+                Require(results[id].Equals(trials[id].End), $"sleep allocation replay diverged for resident {id}");
+
             Console.WriteLine($"Sleeping {residents} residents at 30/60/120 Hz, extent {fit.Width:F3}m per side, " +
                 $"{fit.Foot:F3}m foot, {fit.Crown:F3}m head. Gaps in mm, pillow {fit.Head * 1000:F2}, " +
                 $"shoulder {fit.Shoulder * 1000:F2}, sleeve {fit.Elbow * 1000:F2}, palm {fit.Hand * 1000:F2}, " +
                 $"heel {fit.Heel * 1000:F2}, lowest {fit.Low * 1000:F2}, breath {breath * 1000:F2}. " +
-                $"Down/up {down:F2}/{rise:F2} m/s, limb error {stretch * 1000:F3} mm, {allocated} B managed");
+                $"Down/up {down:F2}/{rise:F2} m/s, limb error {stretch * 1000:F3} mm, {allocated} B managed over {frames} warm steps");
             Require(fit.Width < Interior.MatWidth * 0.5f && Max(fit.Crown, fit.Foot) < Interior.MatLength * 0.5f &&
                     fit.Low > -0.002f && fit.Head < 0.012f && fit.Shoulder < 0.009f && fit.Elbow < 0.012f &&
                     fit.Hand < 0.003f && fit.Heel < 0.0002f, $"missed mat or pillow, lowest at {fit.Lowest}");
-            Require(allocated == 0 && stretch < 0.0002f && down < 4 && rise < 6 && breath > 0.001f,
-                    "sleep transition jumped, stretched or stopped breathing");
+            Require(stretch < 0.0002f, $"sleep changed a limb length by {stretch * 1000:F3} mm");
+            Require(down < 4, $"lowering onto the mat peaked at {down:F2} m/s");
+            Require(rise < 6, $"rising from the mat peaked at {rise:F2} m/s");
+            Require(breath > 0.001f, $"sleeping chest moved only {breath * 1000:F2} mm");
+            Require(allocated == 0, $"sleep allocated {allocated} B over {frames} warm steps");
         }
     }
 }
