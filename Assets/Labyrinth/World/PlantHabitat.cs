@@ -1,6 +1,5 @@
 using System;
 using Labyrinth.Contracts;
-using static Labyrinth.World.Geometry;
 
 namespace Labyrinth.World
 {
@@ -46,8 +45,8 @@ namespace Labyrinth.World
             if (Depth > 0 && !sea)
             {
                 if (running) Ground |= Rooting.Stream;
-                else if (!tide && (land.Form & (Landform.Lake | Landform.Pond | Landform.Marsh)) != 0 ||
-                         !tide && ruin.FloodCm > 0) Ground |= Rooting.StillWater;
+                else if (!tide && ((land.Form & (Landform.Lake | Landform.Pond | Landform.Marsh)) != 0 ||
+                         ruin.FloodCm > 0)) Ground |= Rooting.StillWater;
             }
         }
 

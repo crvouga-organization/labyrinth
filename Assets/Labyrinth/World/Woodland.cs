@@ -9,6 +9,51 @@ namespace Labyrinth.World
     {
         internal const int MaxTrees = 8192;
 
+        // The launch runs bow to stern on this axis. Include the pier,
+        // the full swept beam and the widest station of the moored ship.
+        static bool ClearWater(Harbor harbor, Point p, float radius)
+        {
+            if (p.Z > harbor.Landing.Z + radius || p.Z < harbor.Ship.Z - Harbor.ShipHalfLength - radius)
+                return true;
+            float half = p.Z >= harbor.Berth.Z + Harbor.BoatHalfLength + radius ? Harbor.PierHalfWidth :
+                         p.Z > harbor.Ship.Z + Harbor.ShipHalfLength + radius ? Harbor.BoatHalfWidth :
+                         Harbor.Beam(0);
+            return MathF.Abs(p.X - harbor.Landing.X) > half + radius;
+        }
+
+        static ulong Identity(int cell, byte species) => (ulong)(uint)cell << 8 | species;
+
+        internal static bool Supported(SurveyedIsland island, Stem tree)
+        {
+            var surface = island.Sample(tree.At);
+            var atlas = island.Atlas;
+            if (atlas == null) return surface.Depth == 0;
+            int cell = SurveyGrid.Index(island.Frame.ToGeographic(tree.At));
+            if (cell < 0) return false;
+            byte id = atlas.Regrowth[cell].Tree;
+            if (id == 0 || id > FieldGuide.PlantCount || tree.Identity != Identity(cell, id)) return false;
+
+            // The inventory is in survey order, with the bole before its vine.
+            var sites = atlas.Regrowth.Sites;
+            int lo = 0, hi = sites.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (sites[mid].Cell < cell) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo == sites.Count) return false;
+            var site = sites[lo];
+            if (site.Cell != cell || site.Kind != Feature.Tree || site.Subtype != id ||
+                site.Height != tree.Height || !island.Frame.ToWorld(site.At).Equals(tree.At) ||
+                !ClearWater(new Harbor(island.Port.Landing), tree.At, site.Radius)) return false;
+            if (surface.Depth == 0) return true;
+            var plant = FieldGuide.Plant(id);
+            var bed = new PlantHabitat(atlas.Land[cell], atlas.Ruins[cell], false, false);
+            return plant.Form == GrowthForm.Mangrove && bed.Fits(plant, bed.Sun) &&
+                   plant.Depth.Allows(surface.Depth) && MathF.Abs(surface.Water - Harbor.Sea) < .01f;
+        }
+
         // Occupation can fell an existing tree. It cannot re-site one or
         // fund another tree from a second estimate of vegetation density.
         internal static void Plant(Plan plan, LayerMap<PlantCell> regrowth, CancellationToken token)
@@ -30,9 +75,9 @@ namespace Labyrinth.World
                 var bed = plan.Land.Sample(site.At, levelsOnly: true);
                 var ground = plan.Ground.Apply(new Surface(bed.Y, bed.Water, 0, 0, 0, 1, 0, default), p);
                 if (ground.Depth > 0 || ground.Y != bed.Y || ground.Cover < 1 || ground.Wear > 0 ||
-                    plan.Sample(p).Depth > 0 || !Clear(plan, p)) continue;
-                ulong identity = (ulong)(uint)cell << 8 | site.Subtype;
-                plan.Trees.Add(new Stem(p, site.Height, identity));
+                    plan.Sample(p).Depth > 0 || !ClearWater(new Harbor(plan.Port.Landing), p, site.Radius) ||
+                    !Clear(plan, p)) continue;
+                plan.Trees.Add(new Stem(p, site.Height, Identity(cell, site.Subtype)));
             }
             SiteRejected.Unless(plan.Trees.Count <= MaxTrees, "Woodland exceeds chart budget");
         }

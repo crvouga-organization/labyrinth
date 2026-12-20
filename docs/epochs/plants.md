@@ -34,8 +34,11 @@ of its seed trees. Its wet, shaded stone now offers a foothold for moss.
 
 ## Source facts and handoff
 
-At each 4 m node measure bed elevation, soil thickness and water depth in
-metres, slope as rise over run, temperature in °C and current in m/s. Sun,
+At each 4 m node compare elevation **above sea level** in metres
+(`LandCell.Height - Harbor.Sea`) with the plant's limits. Sea level is
+−6.18 m in the game datum. Keep `SiteRecord.Y` in that original datum.
+Measure soil thickness and water depth in metres, slope as rise over run,
+temperature in °C and current in m/s. Sun,
 wind, salinity, fertility and moisture are unit fractions. Screen the
 [field guide](../../Assets/Labyrinth/Contracts/FieldGuide.cs) by substrate
 and all nine closed tolerances. Competition chooses the occupants of the
