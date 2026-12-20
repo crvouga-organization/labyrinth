@@ -14,7 +14,7 @@ namespace Labyrinth.Art
         {
             const int minimumTriangles = 48000;
             if (source.Group == 1 || source.Group == 3 || source.Indices.Length < 3 * minimumTriangles ||
-                source.LeafCorners.Length != 0 || source.Bark)
+                source.LeafCorners.Length != 0 || source.Bark || source.PlantDetail)
             {
                 yield return source;
                 yield break;

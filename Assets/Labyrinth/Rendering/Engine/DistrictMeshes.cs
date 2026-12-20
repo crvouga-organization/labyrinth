@@ -24,7 +24,9 @@ namespace Labyrinth.Rendering
         readonly Material material;
         readonly Pennants pennants;
         readonly HashSet<Mesh> cutouts = new HashSet<Mesh>();
-        readonly List<(MeshRenderer Renderer, Bounds Bounds)> meadow = new List<(MeshRenderer, Bounds)>();
+        readonly HashSet<Mesh> detail = new HashSet<Mesh>();
+        readonly List<(MeshRenderer Renderer, Vector3 Center, Vector3 Half, bool Visible)> meadow =
+            new List<(MeshRenderer, Vector3, Vector3, bool)>();
         public Material Foliage { get; }
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
@@ -58,6 +60,7 @@ namespace Labyrinth.Rendering
             var corners = chunk.LeafCorners;
             var panels = DistrictPanels.Fit(chunk);
             if (corners.Length != 0) cutouts.Add(mesh);
+            if (chunk.PlantDetail) detail.Add(mesh);
             var extent = new DistrictExtent();
             Lantern lamp = default;
             for (int start = 0; start < chunk.Vertices.Length; start += page.Length)
@@ -178,25 +181,34 @@ namespace Labyrinth.Rendering
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
             // During assembly the district root is still inactive. The
             // meadow is authored directly in immutable world coordinates.
-            if (leaves && !shadows) meadow.Add((renderer, mesh.bounds));
+            if (detail.Contains(mesh))
+            {
+                var box = mesh.bounds;
+                meadow.Add((renderer, box.center, box.extents, true));
+            }
             return node.transform;
         }
 
-        // Only short, fixed ground cover fades to zero coverage by 74 m.
-        // Include the full wind-expanded patch. Crowns cast shadows and
-        // keep their silhouettes even over a distant ridge.
+        // Test each immutable box in managed memory. Only a crossing
+        // needs a renderer call, including for opaque, close-range detail.
         public void ShowMeadow(Vector3 eye)
         {
-            foreach (var patch in meadow)
+            for (int i = 0; i < meadow.Count; i++)
             {
-                bool near = patch.Bounds.SqrDistance(eye) <= 75f * 75f;
-                if (patch.Renderer.enabled != near) patch.Renderer.enabled = near;
+                var patch = meadow[i];
+                var d = patch.Center - eye;
+                bool near = MeshPolicy.NearPlants(d.x, d.y, d.z, patch.Half.x, patch.Half.y, patch.Half.z);
+                if (near == patch.Visible) continue;
+                patch.Renderer.enabled = near;
+                patch.Visible = near;
+                meadow[i] = patch;
             }
         }
 
         public void Finish()
         {
             cutouts.Clear();
+            detail.Clear();
             page = null;
             pigments = null;
         }

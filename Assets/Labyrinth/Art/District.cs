@@ -59,15 +59,22 @@ namespace Labyrinth.Art
         // 1–4 twig, 5–8 grasses, 9–12 wildflowers, 13–16 fronds.
         public readonly byte[] LeafCorners;
         public readonly bool CastsShadow, Bark;
+        // World-fixed meadow tips and their solid stems or fallen leaves.
+        // Canopies and trunks remain visible beyond this detail layer.
+        public readonly bool PlantDetail;
 
         internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null,
-                       bool castsShadow = true, byte[] leafCorners = null, bool bark = false)
+                       bool castsShadow = true, byte[] leafCorners = null, bool bark = false,
+                       bool plantDetail = false)
         {
             Group = group; Vertices = vertices; Indices = indices;
             LeafFlex = leafFlex ?? System.Array.Empty<byte>();
             LeafCorners = leafCorners ?? System.Array.Empty<byte>();
             CastsShadow = castsShadow;
             Bark = bark;
+            PlantDetail = plantDetail || LeafCorners.Length != 0 && !castsShadow;
+            if (PlantDetail && (castsShadow || bark || group != 0))
+                throw new System.ArgumentException("Plant detail must be fixed and shadowless.",nameof(plantDetail));
             if (LeafFlex.Length != 0 && LeafFlex.Length != vertices.Length)
                 throw new System.ArgumentException("One wind weight per vertex.", nameof(leafFlex));
             if (LeafCorners.Length != 0 && (LeafCorners.Length != vertices.Length || bark))

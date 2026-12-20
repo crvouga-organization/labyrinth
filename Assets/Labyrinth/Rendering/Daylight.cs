@@ -68,6 +68,20 @@ namespace Labyrinth.Rendering
         // Index 0xffff can be a primitive restart sentinel on some targets.
         public static bool Wide(int vertices) => vertices > 65535;
 
+        // Use the closest point on the wind-expanded world box. The
+        // shader finishes fading flexible shoots by 74 m, leaving a
+        // metre of margin at the outer edge. No per-frame scene queries.
+        public static bool NearPlants(float dx, float dy, float dz, float halfX, float halfY, float halfZ)
+        {
+            const float reach = 75;
+            float x = MathF.Abs(dx) - halfX, z = MathF.Abs(dz) - halfZ;
+            if (x > reach || z > reach) return false;
+            x = MathF.Max(0, x);
+            z = MathF.Max(0, z);
+            float y = MathF.Max(0, MathF.Abs(dy) - halfY);
+            return x*x + y*y + z*z <= reach*reach;
+        }
+
         public static byte Channel(float value) => (byte)(Rules.Clamp(value, 0, 1) * 255 + 0.5f);
     }
 

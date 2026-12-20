@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using Labyrinth.Rendering;
 using static Labyrinth.Checks.Program;
 
 namespace Labyrinth.Checks
@@ -70,6 +71,17 @@ namespace Labyrinth.Checks
 
         static void CheckUndergrowth(IngredientLibrary library)
         {
+            var bare = Array.Empty<Vertex>();
+            var faces = Array.Empty<int>();
+            Reject(() => new Chunk(0,bare,faces,plantDetail:true),"shadowed meadow");
+            Reject(() => new Chunk(1,bare,faces,castsShadow:false,plantDetail:true),"moving meadow");
+            Require(!new Chunk(0,bare,faces,castsShadow:false).PlantDetail &&
+                    new Chunk(0,bare,faces,castsShadow:false,plantDetail:true).PlantDetail,
+                    "bare cliffs mixed with close growth");
+            Require(MeshPolicy.NearPlants(0,0,0,32,4,32) && MeshPolicy.NearPlants(-107,2,0,32,4,32) &&
+                    !MeshPolicy.NearPlants(107.01f,2,0,32,4,32) &&
+                    MeshPolicy.NearPlants(77,4,92,32,4,32) && !MeshPolicy.NearPlants(77,5,92,32,4,32),
+                    "meadow clip missed the closest corner or its vertical extent");
             var stand = new Nursery();
             int north = SurveyGrid.Owner(SurveyGrid.At(stand.Meadow));
             int west = north-1;
