@@ -141,6 +141,19 @@ namespace Labyrinth.Life
             if (r.LoadKg > 0)
             {
                 stores[site, (int)r.Load] += r.LoadKg;
+                // Only a finished delivery can refill a space on the shelf.
+                // Preserve at least a kilogram for the kitchen and account
+                // for the whole shipment in the carrier's delivery cue.
+                if (here == Errand.Market && Stock < island.Port.Stock && stores[site, (int)r.Load] > 1)
+                {
+                    var pack = Market.For(island).Pack;
+                    if (r.Load == Goods.Fish && pack == MarketPack.DriedFish ||
+                        r.Load == Goods.Meal && pack == MarketPack.Flatbread)
+                    {
+                        stores[site, (int)r.Load]--;
+                        Stock++;
+                    }
+                }
                 r.Deliveries++;
                 Cue(Source.Resident, r.Id, LifeCue.Deliver, r.Motion, 0.7f, r.LoadKg, r.Load);
                 if (r.Load == Goods.Meal || r.Load == Goods.Grain)
