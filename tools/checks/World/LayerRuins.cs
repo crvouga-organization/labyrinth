@@ -313,20 +313,48 @@ namespace Labyrinth.Checks
             fitted.Plots.AddRange(island.Plots);
             fitted.Road.AddRange(island.Road);
             var routes = new WildlifeRoutes(new SurveyedIsland(fitted));
-            foreach (var group in routes.Ranges)
-            foreach (var trail in new[] { group.Food, group.Food.Inbound })
+            int index = 0;
+            foreach (var log in island.Relief.Timber)
             {
-                // A neighbouring stem can physically stop a larger animal.
-                Require(trail.End == TrailEnd.Resource || trail.End == TrailEnd.Obstacle,
-                        "Dry trail flooded at a lodged tree");
-                int count = (int)MathF.Ceiling(trail.Length / .025f);
-                for (int j = 0; j <= count && count > 0; j++)
+                bool open = false;
+                for (int j = 0; j < walkers.Length; ++j)
                 {
-                    trail.At(trail.Length * j / count, out var step, out _, out _);
-                    float y = island.Sample(step.At).Y;
-                    if (island.Relief.OnTimber(step.At, out float top)) y = MathF.Max(y, top);
-                    Require(MathF.Abs(y - step.Y) <= .05f, $"Lost {group.Species.Form} footing on {island.Seed}");
+                    bool outward = Crosses(routes.Ranges[index++], log);
+                    bool returning = Crosses(routes.Ranges[index++], log);
+                    open |= outward && returning;
                 }
+                Require(open, $"No round trip on {island.Seed} at stem {log.Center.X:f2},{log.Center.Z:f2}");
+            }
+
+            bool Crosses(WildRange group, LogCrossing log)
+            {
+                foreach (var trail in new[] { group.Food, group.Food.Inbound })
+                {
+                    // A neighbouring root can stop a large animal. Reject
+                    // detours off a shoulder into the channel or over a lip.
+                    Require(trail.End == TrailEnd.Resource || trail.End == TrailEnd.Obstacle,
+                            $"{group.Species.Form} trail {group.Index} on {island.Seed} ended at {trail.End}");
+                    bool overWater = false;
+                    int count = (int)MathF.Ceiling(trail.Length / .025f);
+                    for (int j = 0; j <= count && count > 0; j++)
+                    {
+                        trail.At(trail.Length * j / count, out var step, out _, out _);
+                        var soil = island.Sample(step.At);
+                        float y = soil.Y;
+                        if (log.Supports(step.At, out float top) && top > y)
+                        {
+                            overWater |= soil.Depth > 0;
+                            y = top;
+                        }
+                        Require(step.Support == WildSupport.Ground && MathF.Abs(y - step.Y) <= .05f,
+                                $"Lost {group.Species.Form} footing on {island.Seed}");
+                    }
+                    if (trail.End != TrailEnd.Resource) continue;
+                    float start = (trail[0].At - log.Center).Dot(log.Along);
+                    float end = (trail[trail.Count - 1].At - log.Center).Dot(log.Along);
+                    Require(overWater && start * end < 0, $"Missed the stem on {island.Seed}");
+                }
+                return group.Food.End == TrailEnd.Resource && group.Food.Inbound.End == TrailEnd.Resource;
             }
         }
 

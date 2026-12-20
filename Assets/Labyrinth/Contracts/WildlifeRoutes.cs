@@ -229,11 +229,13 @@ namespace Labyrinth.Contracts
                 return surface.Y;
             }
 
+            static bool WalksOnTimber(AnimalSpecies s) =>
+                s.Form != Creature.Fish && !WildRange.Flies(s.Form) && WildTrail.Immersion(s.Form) == 0;
+
             float TrailLevel(AnimalSpecies s, Point at, out float water)
             {
                 float y = Level(at, out water);
-                if (s.Form != Creature.Fish && !WildRange.Flies(s.Form) && WildTrail.Immersion(s.Form) == 0 &&
-                    relief.OnTimber(at, out float top)) return Max(y, top);
+                if (WalksOnTimber(s) && relief.OnTimber(at, out float top)) return Max(y, top);
                 return y;
             }
 
@@ -501,6 +503,32 @@ namespace Labyrinth.Contracts
                 }
             }
 
+            // A failed leg along a stem needs a different fit from a
+            // transverse path. Use the surveyed bearing before a root
+            // moved an entrance. A recorded stop can be on the wood.
+            bool AlongTimber(Point from, int k, Point at, float room, out LogCrossing log)
+            {
+                Point to = k == corners.Count - 1 ? surveyed[surveyed.Count - 1] : corners[k];
+                for (int i = 0; i < relief.Timber.Count; ++i)
+                {
+                    var span = relief.Timber[i];
+                    if (!span.Covers(at, room)) continue;
+                    float a = (from - span.Center).Dot(span.Along);
+                    float b = (to - span.Center).Dot(span.Along);
+                    float lo = Max(Min(a, b), -span.HalfLength), hi = Min(Max(a, b), span.HalfLength);
+                    if (hi - lo < 2 * span.HalfLength / LogCrossing.Runs) continue;
+                    Point slope = (to - from) * (1 / (b - a));
+                    Point mid = from + slope * ((lo + hi) * .5f - a);
+                    Point reach = slope * ((hi - lo) * .375f);
+                    if (!span.Supports(mid, out _) || !span.Supports(mid - reach, out _) ||
+                        !span.Supports(mid + reach, out _)) continue;
+                    log = span;
+                    return true;
+                }
+                log = default;
+                return false;
+            }
+
             TrailEnd Walk(AnimalSpecies species, bool drink, bool bloom, float head,
                           Point outward, float throat, Point root, int cell, bool steer, out bool retry)
             {
@@ -555,6 +583,7 @@ namespace Labyrinth.Contracts
                 var launch = prev;
                 for (int k = 1; k < corners.Count; ++k)
                 {
+                    int start = steps.Count;
                     Point a = k == 1 ? launch.At : corners[k - 1], delta = corners[k] - a;
                     float run = delta.Length;
                     if (run < .0001f && k != corners.Count - 1) continue;
@@ -584,6 +613,24 @@ namespace Labyrinth.Contracts
                         }
                         if (!Step(next, water - bed, out var stop))
                         {
+                            if (steer && relief.Timber.Count != 0 && WalksOnTimber(species) &&
+                                AlongTimber(k == 1 ? root : a, k, prev.At, pad + stride, out var log))
+                            {
+                                // Leave occupied addresses to the ordinary
+                                // same-cell search. A turn around a root in
+                                // midstream must keep its feet on the stem.
+                                Point goal = corners[k];
+                                float y = TrailLevel(species, goal, out float pool);
+                                var foot = Footing(species, goal, y, pool);
+                                if (!MeetsTree(foot, foot, pad, out var obstacle))
+                                {
+                                    Point pinch = hit.Stem != null ? hit.Center :
+                                        k == 1 && !launch.At.Equals(root) ? launch.At : goal;
+                                    if (SingleFile(log, start, goal, pinch, out stop)) break;
+                                    return stop;
+                                }
+                                hit = obstacle;
+                            }
                             if (steer && hit.Stem != null)
                                 retry = Around(hit, species, a, k, pad, cell, !bloom && !drink);
                             return stop;
@@ -591,6 +638,52 @@ namespace Labyrinth.Contracts
                     }
                 }
                 return TrailEnd.Resource;
+
+                // Try progressively wider lines, with the same bend,
+                // grade and shoulder sweeps as every other step. If no
+                // line fits, retain the walk up to the actual obstruction.
+                bool SingleFile(LogCrossing log, int start, Point goal, Point pinch, out TrailEnd stop)
+                {
+                    float a = (steps[start - 1].At - log.Center).Dot(log.Along);
+                    float b = (goal - log.Center).Dot(log.Along);
+                    float bend = Rules.Clamp((pinch - log.Center).Dot(log.Along), -log.HalfLength, log.HalfLength);
+                    // Turn back to the middle within two body or stem
+                    // lengths. The widest line leaves 2% of the tread.
+                    float run = Max(log.Diameter, length);
+                    for (int n = 1; n <= 4; n++)
+                        if (Line(-.12f * n, out stop) || Line(.12f * n, out stop)) return true;
+                    return Line(0, out stop);
+
+                    bool Line(float across, out TrailEnd end)
+                    {
+                        steps.RemoveRange(start, steps.Count - start);
+                        prev = steps[start - 1];
+                        for (int j = 0; j <= LogCrossing.Runs; ++j)
+                        {
+                            int i = b > a ? j : LogCrossing.Runs - j;
+                            float x = log.Station(i);
+                            if (x < Min(a, b) || x > Max(a, b)) continue;
+                            Point left = log.Corner(i, 0, out _), right = log.Corner(i, 1, out _);
+                            float side = .5f + across * Rules.Ease(2 - Abs(x - bend) / run);
+                            if (!Follow(left + (right - left) * side, out end)) return false;
+                        }
+                        return Follow(goal, out end);
+                    }
+
+                    bool Follow(Point p, out TrailEnd end)
+                    {
+                        Point from = prev.At;
+                        int n = Math.Max(1, (int)Ceiling(from.Distance(p) / .60f));
+                        for (int i = 1; i <= n; ++i)
+                        {
+                            Point q = from + (p - from) * (i / (float)n);
+                            float y = TrailLevel(species, q, out float pool);
+                            if (!Step(Footing(species, q, y, pool), pool - y, out end)) return false;
+                        }
+                        end = TrailEnd.Resource;
+                        return true;
+                    }
+                }
 
                 bool Step(TrailPoint next, float depth, out TrailEnd stop)
                 {

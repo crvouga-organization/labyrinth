@@ -88,6 +88,25 @@ clear the wood, subject to the water, bank and other obstacles.
 The journal tests the point actually struck. No crossing owns a
 new kind of saved contact, path marker or dedicated movement mode.
 
+### Two banks and a standing tree
+
+A standing root can move the entrance within its four-metre sample
+or block one side of the fallen stem. A straight turn around the root
+can then run off the curved edge. For a failed walking leg, check the
+recorded bearing before an entrance moved. For travel along the wood
+follow its measured sections, trying lines on either side of the
+middle. Keep the endpoints and any intermediate stops. Sweep each
+step against the standing roots, other obstacles, grade and water in
+the same way as an ordinary trail. If no line fits, keep the attempt
+along the middle up to the obstruction. The search samples a small
+set of lines and can miss a gap requiring another turn.
+
+On 34 the goat can pass the root of tree 83846 on a shoulder. At
+82074 the hare can reach its displaced address, while the goat is
+too broad for the remaining tread. Check the two bank approaches
+independently and require at least one species to cross in both
+directions, including the actual return trail over water.
+
 ## Try to break it
 
 Rebuild the early stages with the original compass. Compare the
@@ -102,7 +121,8 @@ bark itself where an animal walks above the surveyed bed. Put an
 ear and a source on opposite sides at two heights, then listen from
 above a real footfall.
 
-Run `./lab check world --epochs --seed 0 --count 24 --archive --stone-art --coast`
+Run `./lab check world --epochs --seed 0 --count 24 --archive --stone-art --coast`,
+`./lab check world --epochs --seed 34 --count 1 --archive --stone-art`
 and `./lab check journey --seed 7 --actions --replay --overnight` in a
 private export. Test both directions with an empty and a laden sailor,
 including a restored crossing. Mount earlier chart pairs and re-encode
