@@ -498,26 +498,40 @@ namespace Labyrinth.World
                     if (town.SeedTree is Point root && new Block(p, half, 0).Contains(root, 5.3f)) continue;
                     if ((work.Job == Livelihood.Forester || work.Job == Livelihood.Hunter) &&
                         (p.Distance(work.Station) < 7 || p.Distance(town.World(work.Resource)) < 10)) continue;
-                    if (p.Distance(plan.Site.Wheel) < 10 || !Available(town, p, half) ||
-                        !Lot(plan, p, half, out float relief)) continue;
+                    if (p.Distance(plan.Site.Wheel) < 10) continue;
                     float cost = town.Cost(p);
                     if (!Rules.Finite(cost)) continue;
-                    float price = 5 * relief + cost + 0.17f * p.Distance(town.Well) + 10 * town.Traffic(p);
-                    if (plan.Port.Stock > 0) price += p.Distance(plan.Port.Market) * 0.17f;
+                    float well = 0.17f * p.Distance(town.Well), traffic = 10 * town.Traffic(p);
+                    float market = plan.Port.Stock > 0 ? p.Distance(plan.Port.Market) * 0.17f : 0;
+                    float relief = 0;
+                    bool surveyed = false, dry = false;
                     foreach (Point axis in Axes)
                     {
                         Point door = p + axis * (MathF.Abs(axis.Dot(half)) + 1);
-                        var s = plan.Sample(door);
-                        if (s.Depth > 0 || s.Y < Harbor.Deck ||
-                            town.Bank != null && !Rules.Finite(town.Bank.Reach(door))) continue;
                         float lane = MathF.Max(town.Traffic(door), town.Traffic(door + axis * 2));
                         if (frontage) lane = MathF.Max(lane, town.Traffic(door + axis * 4) * 0.75f);
                         if (frontage && lane <= 0) continue;
-                        float bid = price + door.Distance(work.Station) * (frontage ? 0.92f : 0.6f) -
-                                    lane * (frontage ? 18 : 4);
-                        if (work.Guild == Trade.Garden) bid -= town.Crop(door) * 10;
-                        int rank = Round(bid * 100);
-                        if (rank >= best || !DryFloor(plan, p, half)) continue;
+                        float trip = door.Distance(work.Station) * (frontage ? 0.92f : 0.6f);
+                        float access = lane * (frontage ? 18 : 4);
+                        float garden = work.Guild == Trade.Garden ? town.Crop(door) * 10 : 0;
+                        int Rank(float rise) =>
+                            Round((5 * rise + cost + well + traffic + market + trip - access - garden) * 100);
+
+                        // Relief can only raise this door's price. Survey the shared
+                        // footprint once, when even ground could improve the bid.
+                        if (!surveyed)
+                        {
+                            if (Rank(0) >= best) continue;
+                            if (!Available(town, p, half) || !Lot(plan, p, half, out relief)) break;
+                            surveyed = true;
+                        }
+                        int rank = Rank(relief);
+                        if (rank >= best) continue;
+                        var s = plan.Sample(door);
+                        if (s.Depth > 0 || s.Y < Harbor.Deck ||
+                            town.Bank != null && !Rules.Finite(town.Bank.Reach(door))) continue;
+                        if (!dry && !DryFloor(plan, p, half)) break;
+                        dry = true;
                         float roof = frontage ? 5.65f : 4.25f + 0.65f * (1 - town.Land[town.Cell(p)].Wind / 255f);
                         result = new Plot(new Block(p, half, plan.Natural(p).Y + roof), door, work.Guild);
                         best = rank;

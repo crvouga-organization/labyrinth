@@ -343,3 +343,126 @@ unfinished groups and compare their completed traces before repeating
 each whole group. The first 27 distinct files already matched directly
 across 521,789,876 bytes, including the unsigned wrap. A completed
 chart without its subsequent audit does not count as a budget pass.
+
+## Price the doors of a house before surveying its footprint
+
+Freeze the layout at `3cbafb3`. This includes the animal and holding
+changes. Compare it to a second archive with only the
+[Settlement.Build](../../Assets/Labyrinth/World/Founding.cs) change.
+A later river mouth can move a landing, even on 20. Never compare
+the original house search on one river with the new search on another.
+
+Apply the [lower bound pruning rule](https://web.stanford.edu/class/ee364b/lectures/bb_slides.pdf#page=10)
+from Stanford’s *Branch and Bound Methods* to the existing order of
+door bids. The cheapest eligible door wins. If two prices round
+to the same hundredth, the earlier door keeps the address.
+
+1. Read the same [site cost and crop yield](../../Assets/Labyrinth/World/TownSurvey.cs),
+   [traffic](../../Assets/Labyrinth/World/TownLedger.cs), distances to the
+   well, market and job, and the frontage requirement. These are pure
+   reads. A centre outside the survey costs infinity. A door beyond
+   the grid has zero traffic and yield. A door still needs the original
+   contact and bank access before it can win.
+2. The [nine soundings](../../Assets/Labyrinth/World/Settlement.cs)
+   measure relief in metres as the highest bed minus the lowest. The
+   least possible value is zero. A qualifying lot has at most 2.45 m
+   of relief. Multiply by five, add all remaining terms in their original
+   order and [round](../../Assets/Labyrinth/World/Geometry.cs) only at
+   the end. On this map, distances are bounded by the survey and
+   its margins, and traffic by one. A finite bid in hundredths stays
+   inside the integer range. With these inputs the price cannot fall
+   when relief rises. Use the very same rank function at zero
+   and at actual relief. Never subtract an estimated saving from an
+   already rounded bid.
+3. Defer clearance and the nine soundings until an axis can beat the
+   current winner on flat ground. A losing door rules out only
+   that axis. The four doors share the same centre and half extents.
+   If the lot fails, no door on it can win. Once measured, its actual
+   relief prices every remaining door. The [81 floor samples](../../Assets/Labyrinth/World/HousePads.cs)
+   depend on the occupied ground and footprint alone. Check them once
+   when an otherwise eligible door could win. They remain valid only
+   through this footprint in this call.
+4. Keep every row cancellation check and the same search order. Only
+   after a winner survives clearance, lot, door and floor checks may
+   it update the bid. Failure still names the original job. Foundation,
+   address and occupation history change only after the search ends.
+   A later household must read the resulting ground and traffic afresh.
+
+Use the same Release commands and 37 starts as the bridge comparison.
+Include 10000000000000016 after the last individual start. To check
+first use separately, run 20, 2147483648, 43, 89, 104, the unsigned
+maximum and 10000000000000016 with `--count 1 --passes 1`. Run each
+build in its own process. In four rounds run the control first, then
+the candidate first twice, then the control first. Keep those runs
+separate from the original distribution.
+
+For an independent proof, run the two searches in rotating order on
+the same unmodified town before applying either result. Compare the
+ordered list of every improving integer rank and the exact bytes of
+every improving plot. Include unsuccessful jobs. Cancel on entry to
+each of the 47 rows of a search. Check the caller token and the list
+of improvements up to that row. As a negative control, let a later
+door win a tie, then separately use zero relief for the final price.
+Both alterations should fail this comparison.
+
+### Standalone authority costs
+
+Across 82 observations the two ordinary builds agreed on the chart
+digest for each of 37 distinct starts, all 50 island histories,
+3,512 ordered entries and 2,132 bank records. Each pair includes both islands,
+sealing, encoding and reading. No ordinary pair missed 20 s here.
+
+| Same observations | Original house search | Door bound |
+| --- | ---: | ---: |
+| Total elapsed, s | 249.056 | 233.340 |
+| Settlement elapsed, s | 70.270 | 58.876 |
+| Median, ms | 2,272.490 | 2,229.358 |
+| p95, ms | 6,854.964 | 7,283.829 |
+| 0 through 19 both ways, p95, ms | 4,282.942 | 3,797.058 |
+| Median of 15 cold starts, ms | 4,464.908 | 4,469.940 |
+| Cold 20, ms | 6,854.964 | 8,918.752 |
+| Cold 2147483648, ms | 11,243.856 | 7,526.225 |
+| Slowest, repeat 2147483648, ms | 11,894.084 | 9,797.422 |
+
+The whole pair finished earlier 48 times out of 82. Total elapsed
+fell 6.31% but p95 rose. The change won 6 of the 15 cold starts.
+First use and host load affect both builds. Rotating ten trial
+implementations on a single input exceeded the budget on 2147483648
+at 21,398.326557 ms. Keep that separate from the ordinary results.
+
+In the clock builds the same 715,032,568 distinct chart bytes matched
+directly. Compare 4,298 callback intervals, 802 population builds,
+1,908 holding attempts and **11,722** house searches in order.
+The latter include 94 refusals. Time each full house call through
+grading and registration or a refusal, using the same clock method as
+above. House calls allocated 22,336,072 and 22,339,112 bytes respectively.
+
+| CPU seconds in clock builds | Original house search | Door bound |
+| --- | ---: | ---: |
+| Whole process during creation | 215.834 | 208.849 |
+| Creator thread | 197.011 | 188.637 |
+| Settlement | 55.899 | 49.784 |
+| House calls | 15.494 | 7.881 |
+
+House CPU fell in 80 of 82 pairs. It rose on cold 3565110853030160422
+and the repeat of 489490099004888585. Whole creator CPU rose on the
+15 cold starts together, from 62.597 s to 64.741 s, even though the
+house portion fell from 6.306 s to 3.628 s. The main comparison uses
+the ordinary builds for the elapsed limit.
+
+On the first pass of each group the private comparison found 5,861
+paired house searches, including 47 refusals and 2,121 ties in the
+original search. All 185,993 improving ranks and plot records agreed
+in order. Checks for lot relief fell from 5,634,275 to 1,441,328.
+Direct door samples fell from 17,007,232 to 639,801. In 2,348,455
+cases a door appeared cheaper on level ground but lost when priced
+with its real relief. Excluding work to grade the winning lot, the
+two searches with counters took 7.202 and 3.378 s of thread CPU.
+
+The first search in each of 15 processes kept the same prefix at
+every row, 705 stops per implementation. On 20 the later tie and
+missing relief controls changed that prefix at zero-based rows 2
+and 1 respectively. In the full creator, stop at entry and every
+progress callback on 4 and 5. Both builds passed 95 stops each
+covering 27 distinct stage and island combinations. Retrying gave
+the original chart bytes.
