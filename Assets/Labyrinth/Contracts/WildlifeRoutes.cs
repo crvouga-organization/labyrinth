@@ -86,6 +86,7 @@ namespace Labyrinth.Contracts
                 var plants = atlas.Regrowth;
                 foreach (var b in island.FittedWalls()) Index(b);
                 foreach (var p in island.Plots) Index(p.Walls);
+                foreach (var part in MillShaft.Contacts(island)) Index(part.Box, underside: part.Bottom);
                 Landing(island.Port.Landing);
                 tower = QuayFitting.Light(island);
                 cask = QuayFitting.Cask(island.Port.Landing);

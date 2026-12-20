@@ -13,7 +13,8 @@ namespace Labyrinth.Contracts
         public const float Outside = .102f, Inside = .199f, Socket = .050f, Headroom = .493f;
         public const float Pin = .622f, End = .811f, BearingRadius = .212f;
         public const float Back = .155f, Front = .815f, HalfWidth = .36f;
-        public const float Journal = .158f, JournalRadius = .236f;
+        public const float Journal = .158f, JournalRadius = .236f, FrameReach = .54f;
+        const float Joint = .001f;
 
         public readonly Point Start, Axis, Wall;
         public readonly float Axle, Floor;
@@ -90,7 +91,10 @@ namespace Labyrinth.Contracts
         public bool Obstructs(Point a, Point b, float clearance) => Connected &&
             (Timber.Crosses(a, Axle, b, Axle, clearance, 0) || Sleeve.Crosses(a, Axle, b, Axle, clearance, 0));
 
-        public MillPart Timber => Section((Start - Wall).Dot(Axis), -Outside, Radius, Axle - Radius, Axle + Radius);
+        // Seat one millimetre inside each larger fitting. Faces that only
+        // meet after float rounding can leave a sight line at the joint.
+        public MillPart Timber => Section((Start - Wall).Dot(Axis) - Joint, Joint - Outside,
+                                          Radius, Axle - Radius, Axle + Radius);
         public MillPart Sleeve => Section(-Outside, Inset, SleeveRadius, Axle - SleeveRadius, Axle + SleeveRadius);
         public MillPart Pedestal => Section(Back, Front, HalfWidth, Floor, Axle + BearingRadius);
 
@@ -103,7 +107,17 @@ namespace Labyrinth.Contracts
         {
             if (!(island is ISettlement town) || !(town.Drive.Radius > 0)) yield break;
             var d = town.Drive;
-            yield return Wheel(d);
+            MillPart wheel = Wheel(d);
+            float bottom = wheel.Bottom;
+            // The outer bearing posts reach below the paddle tips in a
+            // scoured race. Give the frame the lowest of its six beds.
+            for (int i = -1; i <= 1; i += 2)
+            for (int j = -1; j <= 1; ++j)
+            {
+                Point post = d.Center + new Point(i * (d.HalfSpan + Journal), j * (d.Radius * FrameReach));
+                bottom = Min(bottom, town.Sample(post).Y);
+            }
+            yield return new MillPart(wheel.Box, bottom);
             var shaft = For(town);
             if (!shaft.Connected) yield break;
             yield return shaft.Timber;

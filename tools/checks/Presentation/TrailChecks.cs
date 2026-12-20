@@ -11,13 +11,13 @@ namespace Labyrinth.Checks
     {
         // Synthetic measured cause. North is to the right in the game,
         // and the water source is deeper than the bank where the feet stop.
-        sealed class TrailIsland : IIsland, ILayeredIsland, IIslandRelief
+        class TrailIsland : IIsland, ILayeredIsland, IIslandRelief
         {
             public ulong Seed => 17;
             public Geography Frame => new Geography(new Point(88, -132), new Point(1, 0));
             public Port Port { get; }
             public IslandRelief Relief { get; }
-            public IReadOnlyList<Plot> Plots => Array.Empty<Plot>();
+            public virtual IReadOnlyList<Plot> Plots => Array.Empty<Plot>();
             public IReadOnlyList<Block> Walls { get; }
             public IReadOnlyList<Stem> Trees { get; }
             public IReadOnlyList<Point> Road => Array.Empty<Point>();
@@ -54,20 +54,20 @@ namespace Labyrinth.Checks
                                  bool felled = false, bool bloom = true, ushort population = 3,
                                  bool buried = false, bool shrine = false, bool tent = false,
                                  bool shallows = false, Point? landing = null, float? pool = null,
-                                 bool ledge = false, Point? light = null)
+                                 bool ledge = false, Point? light = null, Point? wheel = null, Point? meal = null)
             {
                 this.shallows = shallows;
                 this.pool = pool;
                 shore = landing.HasValue;
                 Port = new Port(default, landing ?? new Point(-20, -20), light ?? new Point(-18, 18),
-                    default, default, default,
+                    wheel ?? default, default, default,
                     default, default, new Point(4, 1.7f), new Point(4, 0),
                     tent ? Supplier.Shop : Supplier.TradingBoat, 1, 1, false);
                 Walls = wall ? new[] { new Block(new Point(4, 0), new Point(.036f, 2), 12) } :
                         Array.Empty<Block>();
                 bool wing = WildRange.Flies(s.Form);
                 Point origin = Frame.Origin;
-                var food = Frame.ToGeographic(new Point(local ? 0 : 8, 0));
+                var food = Frame.ToGeographic(meal ?? new Point(local ? 0 : 8, 0));
                 var water = Frame.ToGeographic(new Point(0, 8));
                 var colony = new Colony
                 {
@@ -242,6 +242,49 @@ namespace Labyrinth.Checks
             }
         }
 
+        sealed class MillTrail : TrailIsland, ISettlement
+        {
+            public MillDrive Drive { get; }
+            public override IReadOnlyList<Plot> Plots { get; } = new[]
+            {
+                new Plot(new Block(new Point(13, 2.4f), new Point(2.8f, 2.1f), 6), new Point(13, -.7f), Trade.Mill)
+            };
+            public IReadOnlyList<Residence> Homes => Array.Empty<Residence>();
+            public int Attendant => -1;
+            public IReadOnlyList<Point> ToCounter => Array.Empty<Point>();
+            public Point FarmTrailhead => default;
+            public IReadOnlyList<Point> Grazing => Array.Empty<Point>();
+
+            public MillTrail(float x) : base(GuideForm(Creature.Ant), wheel: new Point(x, 2.4f), meal: new Point(8, 4))
+            {
+                Drive = new MillDrive(Port.Wheel, 2.39f, .81f, .6365f, new Point(0, .6f), .3f, .28f, .26f, .25f, 16);
+            }
+        }
+
+        // The same meal and water source. Moving the wheel farther from
+        // the building extends only the spindle across the food trail.
+        static void CheckMillTrail()
+        {
+            var near = new MillTrail(8.5f);
+            var far = new MillTrail(1.75f);
+            var before = new WildlifeRoutes(near).Ranges[0];
+            var after = new WildlifeRoutes(far).Ranges[0];
+            var spindle = MillShaft.For(far).Timber;
+            var wheel = MillShaft.Wheel(far.Drive);
+            bool crossed = false;
+            for (int i = 1; i < before.Food.Count; ++i)
+            {
+                var a = before.Food[i - 1];
+                var b = before.Food[i];
+                crossed |= spindle.Crosses(a.At, a.Y, b.At, b.Y, 0, 0);
+                Require(!wheel.Crosses(a.At, a.Y, b.At, b.Y, .02f, .02f), "Ant crossed the wheel itself");
+            }
+            Require(crossed && before.Food.End == TrailEnd.Resource && after.Food.End == TrailEnd.Obstacle &&
+                    before.Water.End == TrailEnd.Resource && after.Water.End == TrailEnd.Resource &&
+                    before.Water.Length == after.Water.Length && before.Food[0].At.Equals(after.Food[0].At),
+                    "The shaft left a clear food trail or moved the drinking trail");
+        }
+
         static void CheckLanding()
         {
             static WildRange Road(Creature form, Point landing, float? pool = null) =>
@@ -277,6 +320,7 @@ namespace Labyrinth.Checks
         static void CheckWildRoutes()
         {
             CheckLanding();
+            CheckMillTrail();
             CheckShallows();
             var deer = GuideForm(Creature.Deer);
             var island = new TrailIsland(deer);

@@ -101,6 +101,18 @@ namespace Labyrinth.Checks
             var part = shaft.Timber;
             Point c = part.Box.Center, z = new Point(0, 1);
             float y = shaft.Axle;
+            var wheel = MillShaft.Contacts(town).First();
+            var d = town.Drive;
+            for (int i = -1; i <= 1; i += 2)
+            for (int j = -1; j <= 1; ++j)
+            {
+                Point at = d.Center + new Point(i * (d.HalfSpan + .158f), j * (d.Radius * .54f));
+                Require(wheel.Box.Contains(at) && wheel.Bottom <= town.Sample(at).Y,
+                        "A bearing post reaches below the contact volume");
+            }
+            foreach (Point seam in new[] { shaft.Start, shaft.Wall - shaft.Axis * .102f })
+                Require(part.Crosses(seam - z, y, seam + z, y, 0, 0) &&
+                        !ground.Visible(seam - z, y, seam + z, y), "Sight through a mill joint");
             Require(ground.Blocked(c, c, .31f) && !ground.Blocked(c, c + z * .01f, .31f) &&
                     ground.Blocked(c + z * .01f, c - z * .05f, .31f) &&
                     !ground.Clear(c - z, c + z, .31f) &&

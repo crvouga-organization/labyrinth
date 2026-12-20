@@ -60,9 +60,13 @@ The brass bushings, iron shoes, posts and inside pedestal stay fixed. A
 splash still comes from the blade entering the water. The model adds no
 independent motor, sound clock or force to the water.
 
-For collision the swept wheel and frames share a conservative box. The
-timber, sleeve and pedestal have separate boxes. Round sections therefore
-reserve their corner space too. Walkers reserve the plan at all heights.
+For collision the swept wheel and frames share a conservative box down to
+the lowest of the six measured post beds or the lowest blade. The timber,
+sleeve and pedestal have separate boxes. One millimetre of the timber box
+seats inside each larger fitting to close the joint after rounding to
+single precision. The boxes reserve the corners around round sections.
+Walkers reserve the plan at all heights. The wildlife fitter indexes the
+same blocks with their undersides so deep swimmers can pass below them.
 Sight and the portable visitor and cargo solver use finite vertical bounds.
 Unity uses fixed box colliders. A saved body holds off each overlapping
 piece until the sailor and the load both clear it. The portable solver
@@ -78,3 +82,26 @@ posts and final bearing, and sweeps the freight lane. It checks high,
 low and crossing rays, approach from both sides, an occupied bind,
 departure and rebind with the remaining load. Add `--day` to include the
 village watch, interruption and replay.
+
+Run `./lab check presentation` for the paired food trail. Move the wheel
+away from the mill until the longer shaft cuts the ant trail. The wheel
+itself stays clear. The route to the meal must stop at an obstacle and
+the route to the water must still reach its source at the same distance.
+
+## Field checks
+
+On the same 24 archived charts from `1854e89`, the original drive had
+167 resident ticks inside the spindle across 11 inhabited villages. The
+revised routes had none across 701,448 ticks. All 361 residents reached
+bed. The posed seed 3 worker at tick 3962 went from 45 fitted vertices
+inside the wood to zero. Loading a pre-change checkpoint at that tick
+kept the old position. The worker walked clear by 3993, delivered 6 kg
+of grain at 4719 and replayed through dawn. In a separate trip, blocking
+the aisle delayed the same delivery from 4267 to 4307. The reload at
+4085 reproduced the delay.
+
+Use `./lab check life --index content/islands/*/islands.index` for the
+bundled village days. A separate fit of the 38 bundled pages gave 20
+full seats and 18 wall sockets. The low pages keep their original chart
+elevations. These checks use the portable solver and offline meshes.
+Unity contacts, a live mix and frame times need a player review.

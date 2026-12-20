@@ -269,7 +269,7 @@ namespace Labyrinth.Art
                 V pin = p+axis*(s*(mount.HalfSpan+MillShaft.Journal));
                 float fall = mount.Radius-mount.Immersion;
                 V cap = pin-Y*(MillShaft.JournalRadius+.066f);
-                float end = mount.Radius*.54f;
+                float end = mount.Radius*MillShaft.FrameReach;
                 Slab(cap,axis*.163f,Y*.132f,flow*(2*end+.34f),Teak);
                 for (int j = -1; j <= 1; ++j)
                 {
