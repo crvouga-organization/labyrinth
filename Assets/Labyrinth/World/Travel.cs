@@ -11,7 +11,7 @@ namespace Labyrinth.World
         internal const float Load = 1.30f;
         internal const int RoadLimit = 1024, StreetLimit = 256;
 
-        internal static void Connect(Plan plan, CancellationToken token, TownSurvey town = null)
+        internal static void Connect(Plan plan, CancellationToken token, TownSurvey town)
         {
             var port = plan.Port;
             var farm = plan.Farm;
@@ -31,22 +31,15 @@ namespace Labyrinth.World
                 yield return farm.Shelter;
             }
             village.Search(port.Market, null, token, Destinations());
-            void Journey(IReadOnlyList<Point> path, float width, float traffic)
-            {
-                if (town == null) Walk(plan, path, width, traffic);
-                else town.Walk(path, TownSurvey.Present, width, port.Abandoned ? 0.18f * traffic : traffic);
-            }
-            bool crossing = false;
+            void Journey(IReadOnlyList<Point> path, float width, float traffic) =>
+                town.Walk(path, TownSurvey.Present, width, port.Abandoned ? 0.18f * traffic : traffic);
             for (int i = 0; i < plan.Plots.Count; i++)
             {
                 var path = village.To(plan.Plots[i].Door, "Doorstep");
                 float traffic = plan.Plots[i].Use == Trade.Fish || i == farm.Farmer ? 0.82f : 0.58f;
-                if (town == null || i < plan.History[Settlement.Generations - 1].Occupied || port.Abandoned)
+                if (i < plan.History[Settlement.Generations - 1].Occupied || port.Abandoned)
                     Journey(path, 1.55f, traffic);
-                if (town == null)
-                    foreach (Point p in path) crossing |= port.Bridge.Contains(p);
             }
-            if (town == null) SiteRejected.Unless(crossing, "No household journeys cross the bridge");
             foreach (Point to in stands)
                 Journey(village.To(to, "Public stand"), 1.75f, 0.85f);
             var gate = village.To(farm.Gate, "Field gate");
@@ -71,19 +64,15 @@ namespace Labyrinth.World
             Point end = portal.Along(-6);
             var minimum = new Point(MathF.Min(end.X, port.Exit.X), MathF.Min(end.Z, port.Exit.Z));
             var maximum = new Point(MathF.Max(end.X, port.Exit.X), MathF.Max(end.Z, port.Exit.Z));
-            var room = town == null ? new Point(112, 112) : new Point(180, 180);
+            var room = new Point(180, 180);
             var country = new Field(plan, minimum - room, maximum + room, 2, Load, town);
             country.Search(port.Exit, end, token);
             var inland = country.To(end, "Loaded approach");
             for (int i = 1; i < inland.Count; i++) plan.Road.Add(inland[i]);
             plan.Road.Add(portal.Center);
             SiteRejected.Unless(plan.Road.Count <= RoadLimit, "Road exceeds chart budget");
-            if (town == null) Walk(plan, plan.Road, 2.45f, 0.98f);
-            else
-            {
-                town.Walk(plan.Road, TownSurvey.Present, 2.45f, port.Abandoned ? 0.32f : 0.98f);
-                SiteRejected.Unless(town.FirstCrossing > 0, "No household or supply journey needed the span");
-            }
+            town.Walk(plan.Road, TownSurvey.Present, 2.45f, port.Abandoned ? 0.32f : 0.98f);
+            SiteRejected.Unless(town.FirstCrossing > 0, "No household or supply journey needed the span");
         }
 
         static Point Approach(Plot plot) => plot.Door - Cardinal(plot.Door - plot.Walls.Center) * 0.22f;
@@ -92,12 +81,9 @@ namespace Labyrinth.World
         {
             Port p = plan.Port;
             Farm f = plan.Farm;
-            var mill = plan.Plots[0];
-            Point loading = mill.Door + East * (2 * Math.Sign(p.Wheel.X - mill.Walls.Center.X));
-            var jobs = new[] { loading, p.Market, p.Landing, p.Seller, p.Well, f.Gate };
             int count = plan.History[plan.History.Count - 1].Occupied;
             var journeys = new List<Point>[count];
-            Point Station(int id) => town == null ? jobs[(int)plan.Plots[id].Use] : town.Jobs[id].Station;
+            Point Station(int id) => town.Jobs[id].Station;
             IEnumerable<Point> Homes(Point stop)
             {
                 for (int i = 0; i < count; i++)
@@ -144,11 +130,6 @@ namespace Labyrinth.World
         }
 
         internal static Block Stall(Port p) => new TradeStand(p).Table;
-
-        static void Walk(Plan plan, IReadOnlyList<Point> points, float width, float traffic)
-        {
-            for (int i = 1; i < points.Count; i++) plan.Tread(points[i - 1], points[i], width, traffic);
-        }
 
         // Dijkstra from the market for many destinations. With a single
         // destination the same costs use an admissible distance lower bound.
@@ -204,11 +185,11 @@ namespace Labyrinth.World
             Dictionary<Point, int> destinations;
             bool Freight => radius >= 1;
 
-            internal Field(Plan plan, Point min, Point max, int step, float radius, TownSurvey town = null)
+            internal Field(Plan plan, Point min, Point max, int step, float radius, TownSurvey town)
             {
                 this.plan = plan;
                 this.town = town;
-                bridge = town == null ? plan.Port.Bridge : town.Bridge;
+                bridge = town.Bridge;
                 this.step = step;
                 this.radius = radius;
                 origin = new Point(MathF.Floor(min.X / step), MathF.Floor(min.Z / step)) * step;
@@ -226,25 +207,21 @@ namespace Labyrinth.World
                 var wheel = plan.Drive;
                 if (wheel.Radius > 0)
                     Obstacle(new Block(wheel.Center, new Point(wheel.HalfSpan + 0.25f, wheel.Radius + 0.1f), 0));
-                if (town != null)
-                    foreach (var pier in town.Piers) Obstacle(pier);
+                foreach (var pier in town.Piers) Obstacle(pier);
                 if (plan.Port.Stock > 0)
                 {
                     var stand = new TradeStand(plan.Port);
                     if (stand.Present)
                     {
                         Obstacle(stand.Table);
-                        if (town != null)
-                        {
-                            Point half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
-                            Obstacle(new Block(stand.Post(-1), half, TradeStand.Eave));
-                            Obstacle(new Block(stand.Post(1), half, TradeStand.Eave));
-                        }
+                        Point half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                        Obstacle(new Block(stand.Post(-1), half, TradeStand.Eave));
+                        Obstacle(new Block(stand.Post(1), half, TradeStand.Eave));
                     }
                 }
-                if (town == null || town.Light.HasValue)
-                    Obstacle(new Block(town?.Light ?? plan.Port.Beacon, new Point(2, 2), 0));
-                if (town != null && !Freight)
+                if (town.Light.HasValue)
+                    Obstacle(new Block(town.Light.Value, new Point(2, 2), 0));
+                if (!Freight)
                 {
                     // A dry point immediately outside the deck is across a
                     // rail. Leave room for both shoulders around either end.
@@ -310,7 +287,7 @@ namespace Labyrinth.World
                 else
                 {
                     if (ground.Depth > 0 || ground.Y < Harbor.Sea + 0.14f) return false;
-                    if (town != null && !Freight && bridge.Contains(p, radius) &&
+                    if (!Freight && bridge.Contains(p, radius) &&
                         MathF.Abs(p.Z - bridge.Center.Z) < bridge.Half.Z &&
                         MathF.Abs(ground.Y - bridge.Top) > 0.28f) return false;
                     if (Freight)
@@ -324,11 +301,10 @@ namespace Labyrinth.World
                         }
                     }
                     height[i] = ground.Y;
-                    effort[i] = town == null ? 1 + (1 - ground.Wear) *
-                        (0.18f + ground.Cover * 0.67f + ground.Flood * 1.6f) : town.Access(p, ground.Wear);
+                    effort[i] = town.Access(p, ground.Wear);
                     if (!Rules.Finite(effort[i])) return false;
                 }
-                state[i] = town != null && !Freight &&
+                state[i] = !Freight &&
                     (ground.Water > ground.Y - 0.4f || bridge.Contains(p)) ? (byte)3 : (byte)2;
                 return true;
             }
@@ -373,7 +349,7 @@ namespace Labyrinth.World
                     if ((uint)i >= state.Length || (reached && cost[i] == 0)) continue;
                     float distance = (p - PointAt(i)).Squared;
                     if (distance < best && Visit(i) &&
-                        (town == null || Freight || Footing(p, PointAt(i)))) { result = i; best = distance; }
+                        (Freight || Footing(p, PointAt(i)))) { result = i; best = distance; }
                 }
                 return result;
             }
@@ -423,7 +399,7 @@ namespace Labyrinth.World
                     }
                 }
                 destinations = null;
-                if (town != null && Freight && destination >= 0)
+                if (Freight && destination >= 0)
                 {
                     if (step == 2 && Terrace(token)) return;
                     float nearest = float.MaxValue;

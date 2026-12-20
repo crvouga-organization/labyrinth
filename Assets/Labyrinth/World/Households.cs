@@ -9,7 +9,7 @@ namespace Labyrinth.World
     {
         // Construction order assigns addresses. Vacancies start at the edge
         // of town and repairs fill them before another lot can be built.
-        internal static void Settle(Plan plan, List<Point>[] walks, TownSurvey town = null)
+        internal static void Settle(Plan plan, List<Point>[] walks, TownSurvey town)
         {
             int occupied = plan.History[plan.History.Count - 1].Occupied;
             SiteRejected.Unless(occupied == 0 || occupied > plan.Farm.Farmer, "No resident to work the holding");
@@ -43,21 +43,13 @@ namespace Labyrinth.World
                 float sill = 0.065f + MathF.Max(plan.Sample(door).Y,
                     MathF.Max(plan.Sample(door + across).Y, plan.Sample(door - across).Y));
                 float length = 0;
-                for (int j = 1; j < walk.Count; j++)
-                {
-                    length += walk[j - 1].Distance(walk[j]);
-                    if (town == null)
-                        plan.Tread(walk[j - 1], walk[j], 0.8f + 0.14f * MathF.Sqrt(trips), trips / (trips + 5f));
-                }
+                for (int j = 1; j < walk.Count; j++) length += walk[j - 1].Distance(walk[j]);
                 plan.Homes.Add(new Residence(id, walk[0], door, outward, bed, sill, sill + 0.028f, plot.Use,
                     walk[walk.Count - 1], founded, (byte)residents, checked((ushort)Round(length)),
                     (ushort)income, (byte)shortfall, (ushort)stores, (ushort)trips));
-                if (town != null)
-                {
-                    SiteRejected.Unless(walk.Count > 1 && length <= 200, "Work beyond a day's return journey");
-                    town.Walk(walk, TownSurvey.Present, 0.8f + 0.14f * MathF.Sqrt(trips), trips / (trips + 5f));
-                    town.Resident(plan.Homes[id], walk);
-                }
+                SiteRejected.Unless(walk.Count > 1 && length <= 200, "Work beyond a day's return journey");
+                town.Walk(walk, TownSurvey.Present, 0.8f + 0.14f * MathF.Sqrt(trips), trips / (trips + 5f));
+                town.Resident(plan.Homes[id], walk);
                 if (plot.Use == Trade.Market && plan.Port.Supplier != Supplier.TradingBoat)
                 {
                     plan.Attendant = id;
@@ -75,7 +67,7 @@ namespace Labyrinth.World
             {
                 // A seaman earns cargo, even though the issued schedule
                 // groups him with fishers. Timber and game also pay in trade.
-                if (town != null && town.Jobs[plot].Job is Livelihood.Sailor or Livelihood.Hunter or Livelihood.Forester)
+                if (town.Jobs[plot].Job is Livelihood.Sailor or Livelihood.Hunter or Livelihood.Forester)
                     return 2;
                 Trade t = plan.Plots[plot].Use;
                 return t == Trade.Fish ? 0 : t == Trade.Grain || t == Trade.Garden || t == Trade.Mill ? 1 : 2;
