@@ -35,6 +35,10 @@ namespace Labyrinth.Baking
             foreach (var recipe in recipes)
                 Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "people"));
             edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
+            edits["Swatches/Grass001.swatch"] = new string('1', 64);
+            foreach (var recipe in recipes)
+                Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "glazes"));
+            edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
             edits["Game/Contracts/Harbor.cs"] = new string('1', 64);
             var flagship = recipes.Single(r => r.Family == "flagship");
             Check(flagship.KeyFor(edits) != flagship.Key);
@@ -67,7 +71,10 @@ namespace Labyrinth.Baking
             var original = cold.Library.Load("glazes");
             var changed = variant.Library.Load("glazes");
             Check(!original.Tile("timber").Rgba.SequenceEqual(changed.Tile("timber").Rgba));
-            Check(original.Tile("stone").Rgba.SequenceEqual(changed.Tile("stone").Rgba));
+            Check(!original.Tile("timber-dye").Rgba.SequenceEqual(changed.Tile("timber-dye").Rgba));
+            foreach (var tile in original.Tiles)
+                if (!tile.Name.StartsWith("timber", StringComparison.Ordinal))
+                    Check(tile.Rgba.SequenceEqual(changed.Tile(tile.Name).Rgba));
             Reject(() => Package.Verify(At("study"), variant.Digest, recipes));
             var restored = Package.Stage(At("restored"), cache, recipes);
             Check(restored.Hits == recipes.Length && restored.Digest == cold.Digest);

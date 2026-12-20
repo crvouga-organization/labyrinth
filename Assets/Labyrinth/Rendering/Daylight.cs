@@ -27,12 +27,14 @@ namespace Labyrinth.Rendering
             Point along = north.Right * MathF.Cos(angle) - north * (MathF.Sin(latitude) * high);
             Sun = new Vector3(along.X, MathF.Cos(latitude) * high, along.Z);
             Day = Rules.Ease((Sun.Y + 0.095f) / 0.28f);
-            Amber = 1 - Rules.Ease(MathF.Abs(Sun.Y) / 0.44f);
+            Amber = 1 - Rules.Ease(MathF.Abs(Sun.Y) / 0.39f);
             Rain = Rules.Clamp(rain, 0, 1);
             Key = Sun.Y >= 0 ? Sun : -Sun;
-            float direct = Sun.Y >= 0 ? 1.34f : 0.235f;
-            Strength = direct * (1 - 0.62f * Rain) * Rules.Ease(MathF.Abs(Sun.Y) / 0.22f);
-            Haze = 0.00175f + climate.Humidity * 0.00175f + Rain * 0.0055f;
+            float direct = Sun.Y >= 0 ? 1.62f : 0.235f;
+            Strength = direct * (1 - 0.68f * Rain) * Rules.Ease(MathF.Abs(Sun.Y) / 0.20f);
+            // Clear air keeps the landing readable across the anchorage.
+            // Humidity thickens distant cuts. Rain brings that veil ashore.
+            Haze = 0.00079f + climate.Humidity * 0.00092f + Rain * 0.0055f;
             Clouds = 0.23f + 0.32f * climate.Humidity + Rain * 0.4f;
         }
     }

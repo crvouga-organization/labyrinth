@@ -17,9 +17,11 @@ namespace Labyrinth.Motion
         readonly SkinnedMeshRenderer skin, arms;
         readonly Mesh mesh, sleeves;
         readonly float height;
+        readonly FaceRig features;
         readonly Transform leftSeam, rightSeam;
         readonly float capRadius;
-        float opening;
+        float opening, tension;
+        bool holdingSpear;
         bool disposed, firstPerson;
         Condition life;
 
@@ -29,6 +31,7 @@ namespace Labyrinth.Motion
             if (cut == null) throw new ArgumentNullException(nameof(cut));
             var shape = cut.Shape;
             height = shape.Height;
+            features = new FaceRig(shape.Identity);
             root = new GameObject("Island traveller " + shape.Identity);
             root.SetActive(false);
             try
@@ -83,25 +86,42 @@ namespace Labyrinth.Motion
             int count = panels?.Source.Length ?? cut.Count;
             var points = new Vector3[count];
             var normals = new Vector3[count];
+            var surface = new Vector3[count];
             var colors = new Color32[count];
             var weights = new BoneWeight[count];
             for (int i = 0; i < count; ++i)
             {
                 var p = cut[panels == null ? i : panels.Source[i]];
-                points[i] = V(p.At);
-                normals[i] = V(p.Normal);
-                colors[i] = new Color32((byte)(p.Dye >> 16), (byte)(p.Dye >> 8), (byte)p.Dye, p.Kind);
+                Fingers.Relax(p, height, out var rest, out var normal);
+                points[i] = V(p.At + rest);
+                normals[i] = V(p.Normal + normal);
+                colors[i] = new Color32((byte)(p.Dye >> 16), (byte)(p.Dye >> 8), (byte)p.Dye, p.Family);
+                surface[i] = V(p.Texture);
                 weights[i] = new BoneWeight { boneIndex0 = (int)p.Joint, weight0 = 1 };
             }
             target.indexFormat = count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
             target.vertices = points;
             target.normals = normals;
+            target.SetUVs(0, surface);
             target.colors32 = colors;
             target.triangles = panels?.Indices ?? cut.Indices;
             target.bindposes = bind;
             target.boneWeights = weights;
+            // The ordinary empty-handed crowd has no active blend weights.
+            // Convert the bind buffers in place into the grip deltas.
+            for (int i = 0; i < count; ++i)
+            {
+                var p = cut[panels == null ? i : panels.Source[i]];
+                points[i] = V(p.At) - points[i];
+                normals[i] = V(p.Normal) - normals[i];
+            }
+            target.AddBlendShapeFrame("Take hold", 100, points, normals, null);
             if (cut.IsCrew)
             {
+                for (int i = 0; i < count; ++i)
+                    if (cut[panels == null ? i : panels.Source[i]].Joint == Bone.HandL)
+                        points[i] = normals[i] = default;
+                target.AddBlendShapeFrame("Hold spear", 100, points, normals, null);
                 // Mesh copies each shape. Reuse the temporary bind buffers.
                 for (int frame = 1; frame <= 2; ++frame)
                 {
@@ -161,12 +181,26 @@ namespace Labyrinth.Motion
         public void Show(in BodyPose pose, Camera eye)
         {
             if (disposed) throw new ObjectDisposedException(nameof(BodyView));
+            float grip = Fingers.Tension(pose);
+            if (grip != tension)
+            {
+                tension = grip;
+                skin.SetBlendShapeWeight(0, grip * 100);
+                if (arms) arms.SetBlendShapeWeight(0, grip * 100);
+            }
+            bool armed = pose.SpearAxis.LengthSquared() > 0.5f;
+            if (arms && armed != holdingSpear)
+            {
+                holdingSpear = armed;
+                skin.SetBlendShapeWeight(1, armed ? 100 : 0);
+                arms.SetBlendShapeWeight(1, armed ? 100 : 0);
+            }
             float spread = Fingers.Opening(pose);
             if (arms && spread != opening)
             {
                 opening = spread;
-                skin.SetBlendShapeWeight(0, spread * 100);
-                arms.SetBlendShapeWeight(0, spread * 100);
+                skin.SetBlendShapeWeight(2, spread * 100);
+                arms.SetBlendShapeWeight(2, spread * 100);
             }
             if (life != pose.Life)
             {
@@ -183,15 +217,14 @@ namespace Labyrinth.Motion
             Place(Bone.Neck, V(pose.Neck), torso);
             Quaternion head = Quaternion.Euler(-pose.HeadPitch * Mathf.Rad2Deg, pose.HeadYaw * Mathf.Rad2Deg, 0);
             Place(Bone.Head, V(pose.Head), head);
-            Place(Bone.Mouth, V(pose.Head) + head * new Vector3(0, -0.034f, 0.055f) * height, head);
-            joints[(int)Bone.Mouth].localScale = new Vector3(1, 0.49f + pose.Mouth * 1.6f, 1);
+            Place(Bone.Mouth, V(pose.Head) + head * V(FaceRig.Mouth) * (height * 0.001f), head);
+            joints[(int)Bone.Mouth].localScale = new Vector3(1, 1 + pose.Mouth * 0.59f, 1);
             Eye(Bone.EyeL, -1, head, pose);
             Eye(Bone.EyeR, 1, head, pose);
             Leg(Bone.ThighL, pose.LeftFoot, hipForward);
             Leg(Bone.ThighR, pose.RightFoot, hipForward);
             Arm(Bone.ArmL, pose.LeftArm, chestForward, new Forearm(pose, false));
             Arm(Bone.ArmR, pose.RightArm, chestForward, new Forearm(pose, true));
-            bool armed = pose.SpearAxis.LengthSquared() > 0.5f;
             if (spear && spear.activeSelf != armed) spear.SetActive(armed);
             if (arms && arms.enabled)
             {
@@ -217,13 +250,16 @@ namespace Labyrinth.Motion
 
         void Eye(Bone socket, int side, Quaternion head, in BodyPose pose)
         {
-            var at = new Vector3(0.022f * side, 0.005f, 0.052f);
+            float distance = height * 0.001f;
+            var at = V(features.Eye(side));
             float horizontal = Mathf.Sin(pose.EyeYaw - pose.HeadYaw);
             float vertical = Mathf.Sin(pose.EyePitch - pose.HeadPitch);
-            var offset = new Vector3(0.008f * horizontal, vertical * 0.0045f, 0.0044f);
-            Place(socket, V(pose.Head) + head * at * height, head);
-            Place(socket + 1, V(pose.Head) + head * (at + offset) * height, head);
-            var scale = new Vector3(1, Mathf.Max(0.025f, 1 - pose.Blink), 1);
+            float opening = Mathf.Max(0.025f, 1 - pose.Blink);
+            var offset = V(FaceRig.Glance(side, horizontal, vertical, opening));
+            Place(socket, V(pose.Head) + head * at * distance, head);
+            var tilt = Quaternion.Euler(0, offset.x * 4.7f, 0);
+            Place(socket + 1, V(pose.Head) + head * (at + offset) * distance, head * tilt);
+            var scale = new Vector3(1, opening, 1);
             joints[(int)socket].localScale = scale;
             joints[(int)socket + 1].localScale = scale;
         }

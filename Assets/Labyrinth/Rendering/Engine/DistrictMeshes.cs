@@ -22,6 +22,9 @@ namespace Labyrinth.Rendering
 
         readonly List<Mesh> owned = new List<Mesh>();
         readonly Material material;
+        readonly HashSet<Mesh> cutouts = new HashSet<Mesh>();
+        readonly List<(MeshRenderer Renderer, Bounds Bounds)> meadow = new List<(MeshRenderer, Bounds)>();
+        public Material Foliage { get; }
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
         PigmentRows pigments;
@@ -33,6 +36,11 @@ namespace Labyrinth.Rendering
         public DistrictMeshes(Material material, in DistrictTiles tiles)
         {
             this.material = material;
+            // Keep alpha testing out of the opaque shader variant, especially
+            // in the depth and shadow passes on tile-based GPUs.
+            Foliage = new Material(material) { name = "Leaves and seed heads" };
+            Foliage.EnableKeyword("_FOLIAGE");
+            Foliage.SetInt("_Cull", (int)CullMode.Off);
             pigments = new PigmentRows(tiles);
         }
 
@@ -42,6 +50,8 @@ namespace Labyrinth.Rendering
             if (flex.Length != 0 && flex.Length != chunk.Vertices.Length)
                 throw new ArgumentException("Incomplete leaf attachments", nameof(chunk));
             var mesh = Begin("District " + Count, chunk.Vertices.Length, chunk.Indices.Length);
+            var corners = chunk.LeafCorners;
+            if (corners.Length != 0) cutouts.Add(mesh);
             var extent = new DistrictExtent();
             Lantern lamp = default;
             for (int start = 0; start < chunk.Vertices.Length; start += page.Length)
@@ -51,7 +61,9 @@ namespace Labyrinth.Rendering
                 {
                     int index = start + i;
                     byte bend = flex.Length == 0 ? (byte)0 : flex[index];
-                    page[i] = new DistrictCorner(chunk.Vertices[index], pigments, bend, chunk.Group == 3);
+                    byte tip = corners.Length == 0 ? (byte)0 : corners[index];
+                    page[i] = new DistrictCorner(chunk.Vertices[index], pigments, bend, chunk.Group == 3, tip,
+                        chunk.Bark, !chunk.CastsShadow);
                     ref readonly var v = ref page[i];
                     extent.Include(v.Position);
                     if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position)))
@@ -150,16 +162,33 @@ namespace Labyrinth.Rendering
             node.transform.localPosition = local;
             node.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = node.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = material;
+            bool leaves = cutouts.Contains(mesh);
+            renderer.sharedMaterial = leaves ? Foliage : material;
             renderer.shadowCastingMode = water || !shadows ? ShadowCastingMode.Off : ShadowCastingMode.On;
             renderer.receiveShadows = true;
             renderer.lightProbeUsage = LightProbeUsage.Off;
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            // During assembly the district root is still inactive. The
+            // meadow is authored directly in immutable world coordinates.
+            if (leaves && !shadows) meadow.Add((renderer, mesh.bounds));
             return node.transform;
+        }
+
+        // Only short, fixed ground cover fades to zero coverage by 74 m.
+        // Include the full wind-expanded patch. Crowns cast shadows and
+        // keep their silhouettes even over a distant ridge.
+        public void ShowMeadow(Vector3 eye)
+        {
+            foreach (var patch in meadow)
+            {
+                bool near = patch.Bounds.SqrDistance(eye) <= 75f * 75f;
+                if (patch.Renderer.enabled != near) patch.Renderer.enabled = near;
+            }
         }
 
         public void Finish()
         {
+            cutouts.Clear();
             page = null;
             pigments = null;
         }
@@ -167,6 +196,8 @@ namespace Labyrinth.Rendering
         public void Dispose()
         {
             Finish();
+            if (Foliage) Object.Destroy(Foliage);
+            meadow.Clear();
             foreach (var mesh in owned) if (mesh) Object.Destroy(mesh);
             owned.Clear();
             lanterns.Clear();

@@ -49,6 +49,7 @@ namespace Labyrinth.Art
         readonly MeshPages<Vertex> vertices = new MeshPages<Vertex>();
         readonly MeshPages<int> indices = new MeshPages<int>();
         readonly MeshPages<byte> flex = new MeshPages<byte>();
+        readonly MeshPages<byte> leafCorners = new MeshPages<byte>();
         const int BucketBits = 17;
         readonly int[] corners = new int[1 << BucketBits];
 
@@ -84,6 +85,23 @@ namespace Labyrinth.Art
                 flex.Add((byte)Byte(255*response*Rules.Ease(t)));
             }
         }
+
+        // Every baked twig and every field tuft is an isolated quad. Keep
+        // both ends of its lower edge on the root even under full wind.
+        void WeightCards(int first, byte mask, float response)
+        {
+            byte wind = (byte)Byte(255*response);
+            for (int i = first; i < vertices.Count; i += 4)
+            {
+                flex.Add(0); flex.Add(0); flex.Add(wind); flex.Add(wind);
+                for (int j = 0; j < 4; j++) leafCorners.Add((byte)(mask+j));
+            }
+        }
+
+        // Already indexed as two triangles per shoot. Never weld the same
+        // location on different quads, which can have different masks.
+        Chunk TakeCards(bool castsShadow) =>
+            new Chunk(0,vertices.Take(),indices.Take(),flex.Take(),castsShadow,leafCorners.Take());
 
         internal Chunk Take(byte group = 0)
         {

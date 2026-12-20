@@ -35,11 +35,13 @@ player's frame time, scene lighting, animated fit or live spatial mix.
 
 ## Receipts and provenance
 
-All source art here is original work for [Labyrinth](https://github.com/crvouga-organization/labyrinth).
-The checked-in C# and shader sources are the originals. The recipes use no
-third-party meshes, textures, samples or model outputs. The game distributes
-the compiled parts. No separate license to redistribute a source library is
-conveyed by the receipt.
+The checked-in C# and shader sources are original work for
+[Labyrinth](https://github.com/crvouga-organization/labyrinth).
+The surface recipe also uses six CC0 material inputs from ambientCG.
+[Surface credits and reproduction](Swatches/README.md) record the author,
+licence, exact inputs, conversion and shading methods. The tool embeds the
+reduced swatches. The game distributes only the fitted tiles and other
+compiled parts.
 
 Successful commands emit a single JSON object. Stage and verify receipts
 record the exact source hashes, per-family inputs and dependency lists,
@@ -77,12 +79,12 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | Family | Parts and placement |
 | --- | --- |
 | ashlar | `block-N` has a flat 0.295 m course, a centred bed and chipped arrises. Fit between surveyed joints. |
-| bower | `near-N` and `far-N` share the same branch tip, key and one-metre crown radius. Scale from the measured stem. |
-| cumulus | `clouds` stores combined mass, coarse cover and detail in linear RGB. The periodic folded octave uses 2.5 cycles per base cycle and the finest uses 6.1. Advect with the weather. |
+| bower | `near-N` and `far-N` share the same three primary shoots, basal pivot and top. The nearer tier adds three spreading shoots. Fit height and spread separately inside the stem's clearance. |
+| cumulus | `clouds` stores a periodic 512² bank, coarse cover, billows and wisps in linear RGBA. The weather advances one deck for cast shade, sky and water. |
 | flagship | `schooner` group 0 moves to the surveyed berth. `launch` group 1 stays in boat space. Both retain the authority's absolute deck height. |
-| glazes | `timber`, `stone` and `linen` are repeating linear tangent normals in RGB and roughness in A. One repeat spans a metre. |
+| glazes | `stone`, `timber`, `linen`, `grass`, `soil`, `bark` and `moss` pair tangent normals and roughness with a `-dye` tile for colour and sky visibility. `ripples` carries a wind-aligned slope spectrum. All tiles are 256² linear RGBA. |
 | houses | `casement`, `shutter` and `loft` pivot at window centres. `awning`, `fishmonger` and `inn` hang from wall brackets. Local +Z faces out. |
-| leafage | `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. |
+| leafage | `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. `cutouts` packs original twig, seed grass, flower and fern silhouette coverage into the four linear channels of a 512 × 512 tile. |
 | people | `crew-0` through `crew-3` use Tailor and the matching individual body shape. Each vertex has one full-weight joint. Bounds describe joint-local positions. |
 | pigments | `wetness` has 32 dry-to-wet samples per sRGB row. Rows follow tar, iron, pine, jade, gold, brass, copper, red, linen, hemp, teak, oak, pitch, umber and glow. |
 | skerries | `outcrop-N` crosses local water level. The buried foot, undercut and crest share the same strike and bedding. |
@@ -96,3 +98,28 @@ also checks both deck spans, mesh and colour-space budgets, posed garment
 seams, crown tiers and cloud wrapping. These tests cover the reusable parts.
 Placement, occupation, collision, animation and artistic review belong to the
 assembled game.
+
+### Fitting the wood and verge
+
+The workshop grows a mask from connected strokes with tapered blades. Only
+dedicated leaf meshes carry four corners per spray. The first two pin the
+base, the upper pair inherit wind, and shadow and colour use the same mask.
+The approach draws on [GPU Gems on botanical rendering](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-1-toward-photorealism-virtual-botany)
+and [vegetation shading and wind](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis).
+The panels have fixed bearings in the plant. They never turn with the viewer.
+
+The chart fixes stem position, identity and height in metres. Local cover and
+fertility affect spread and shade. A small number of tapering branches divide
+the available trunk section, following the pipe model discussed by
+[Runions, Lane and Prusinkiewicz](https://www.algorithmicbotany.org/papers/colonization.egwnp2007.html).
+The branch directions are a bounded approximation. No competition solver
+or collision geometry runs in the renderer. The bank's grade and waterline
+orient the skerries. Sparse fractured slabs follow the downslope direction
+and thinner ground, inspired by [Paris and colleagues on rock placement](https://perso.liris.cnrs.fr/aparis/public_html/projects/paris2020_Blocks.html).
+
+The same moisture, soil, wear and slope samples colour the ground and
+locate the meadow. Taller herbs reserve the full wind sweep around roads,
+gates and occupied sites. `./lab ingredients test` checks the mask occupancy,
+petiole and tier budgets. The district checks in `./lab verify --portable`
+change rainfall alone and test wet and dry ground cover against unchanged
+terrain, inspect the root bearings, and test the lane and gate at full sway.

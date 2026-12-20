@@ -13,34 +13,36 @@ namespace Labyrinth.Rendering
         static readonly int Roughness = Shader.PropertyToID("_GlazeRoughness");
         static readonly int Pigments = Shader.PropertyToID("_Pigments");
         static readonly int Clouds = Shader.PropertyToID("_Clouds");
+        static readonly int Cutouts = Shader.PropertyToID("_Cutouts");
         readonly Texture2DArray glazes;
-        readonly Texture2D pigments, clouds;
+        readonly Texture2D pigments, clouds, cutouts;
 
         public DistrictTextures(in DistrictTiles tiles, Material surface, Material sky)
         {
             if (!surface.HasProperty(Glazes) || !surface.HasProperty(Roughness) || !surface.HasProperty(Pigments) ||
-                !surface.HasProperty(Clouds) || !sky.HasProperty(Clouds))
+                !surface.HasProperty(Clouds) || !sky.HasProperty(Clouds) || !surface.HasProperty(Cutouts))
                 throw new InvalidOperationException("Missing district texture bindings.");
             try
             {
-                glazes = new Texture2DArray(DistrictTiles.GlazeSize, DistrictTiles.GlazeSize, 3,
+                glazes = new Texture2DArray(DistrictTiles.GlazeSize, DistrictTiles.GlazeSize, tiles.Glazes.Length,
                     TextureFormat.RGBA32, mipChain: true, linear: true);
-                glazes.name = "Stone, timber and linen";
+                glazes.name = "District surfaces and waves";
                 glazes.wrapMode = TextureWrapMode.Repeat;
                 glazes.filterMode = FilterMode.Trilinear;
                 glazes.anisoLevel = 2;
-                glazes.SetPixelData(tiles.Stone.Rgba, 0, 0);
-                glazes.SetPixelData(tiles.Timber.Rgba, 0, 1);
-                glazes.SetPixelData(tiles.Linen.Rgba, 0, 2);
+                for (int slice = 0; slice < tiles.Glazes.Length; ++slice)
+                    glazes.SetPixelData(tiles.Glazes[slice].Rgba, 0, slice);
                 glazes.Apply(updateMipmaps: true, makeNoLongerReadable: true);
 
-                pigments = Upload(tiles.Wetness, false);
-                clouds = Upload(tiles.Clouds, true);
+                pigments = Upload(tiles.Wetness, false, false);
+                clouds = Upload(tiles.Clouds, true, true);
+                cutouts = Upload(tiles.Cutouts, false, true);
                 var mean = tiles.MeanRoughness;
                 surface.SetVector(Roughness, new Vector4(mean.X, mean.Y, mean.Z, 0));
                 surface.SetTexture(Glazes, glazes);
                 surface.SetTexture(Pigments, pigments);
                 surface.SetTexture(Clouds, clouds);
+                surface.SetTexture(Cutouts, cutouts);
                 sky.SetTexture(Clouds, clouds);
             }
             catch
@@ -50,18 +52,18 @@ namespace Labyrinth.Rendering
             }
         }
 
-        static Texture2D Upload(IngredientTile tile, bool repeat)
+        static Texture2D Upload(IngredientTile tile, bool repeat, bool mips)
         {
             // The wetness ramp has a distinct dye in each row. It must never
             // pick up the next row through a coarse mip or wrap at saturation.
-            var texture = new Texture2D(tile.Width, tile.Height, TextureFormat.RGBA32, repeat, tile.Linear);
+            var texture = new Texture2D(tile.Width, tile.Height, TextureFormat.RGBA32, mips, tile.Linear);
             try
             {
                 texture.name = tile.Name;
                 texture.wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
-                texture.filterMode = repeat ? FilterMode.Trilinear : FilterMode.Bilinear;
+                texture.filterMode = mips ? FilterMode.Trilinear : FilterMode.Bilinear;
                 texture.SetPixelData(tile.Rgba, 0);
-                texture.Apply(updateMipmaps: repeat, makeNoLongerReadable: true);
+                texture.Apply(updateMipmaps: mips, makeNoLongerReadable: true);
                 return texture;
             }
             catch
@@ -76,6 +78,7 @@ namespace Labyrinth.Rendering
             if (glazes) Object.Destroy(glazes);
             if (pigments) Object.Destroy(pigments);
             if (clouds) Object.Destroy(clouds);
+            if (cutouts) Object.Destroy(cutouts);
         }
     }
 }

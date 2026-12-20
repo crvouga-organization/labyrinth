@@ -27,7 +27,8 @@ namespace Labyrinth.Checks
             return hash.GetHashAndReset();
         }
 
-        static bool Same(Chunk a, Chunk b) => a.Group == b.Group &&
+        static bool Same(Chunk a, Chunk b) => a.Group == b.Group && a.Bark == b.Bark &&
+            a.LeafCorners.AsSpan().SequenceEqual(b.LeafCorners) &&
             a.Indices.AsSpan().SequenceEqual(b.Indices) && a.LeafFlex.AsSpan().SequenceEqual(b.LeafFlex) &&
             MemoryMarshal.AsBytes(a.Vertices.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(b.Vertices.AsSpan()));
 
@@ -37,12 +38,15 @@ namespace Labyrinth.Checks
             int[] faces = chunk.Indices;
             Require(vertices.Length > 0 && faces.Length > 0 && faces.Length%3 == 0,"empty district batch");
             Require(chunk.LeafFlex.Length == 0 || chunk.LeafFlex.Length == vertices.Length,"partial wind channel");
+            if (chunk.Bark) Require(vertices.All(v => v.Material == 1) && chunk.LeafFlex.Length == 0,
+                                    "trunk contains non-wood geometry or wind");
+            if (chunk.LeafCorners.Length > 0) CutoutMesh(chunk);
             for (int i = 0; i < vertices.Length; i++)
             {
                 ref readonly var v = ref vertices[i];
                 Require(MathF.Abs(Normal(v).LengthSquared()-1) < .0001f && Rules.Finite(At(v).LengthSquared()) &&
                         v.R >= 0 && v.R <= 1 && v.G >= 0 && v.G <= 1 && v.B >= 0 && v.B <= 1 &&
-                        v.Material >= 0 && v.Material <= 6 && v.Material == (int)v.Material,"invalid corner");
+                        v.Material >= 0 && v.Material <= 7 && v.Material == (int)v.Material,"invalid corner");
                 Require(chunk.LeafFlex.Length == 0 || chunk.LeafFlex[i] == 0 || v.Material == 4,"moving stone");
             }
             for (int i = 0; i < faces.Length; i += 3)
@@ -155,6 +159,7 @@ namespace Labyrinth.Checks
             Require(chunks.Length >= 10 && chunks[1].Group == 1 && chunks[4].Group == 2 && chunks[7].Group == 3,
                     "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
+            CheckSections(chunks);
             var bearings = new Workshop(island);
             bearings.Bearings(island.Works);
             var runner = bearings.Take();
@@ -185,6 +190,7 @@ namespace Labyrinth.Checks
             var yard = new Yard();
             Reject(() => District.Build(yard,null).First(),"district without a library");
             Reject(() => new Chunk(0,new Vertex[2],Array.Empty<int>(),new byte[1]),"partial wind weights");
+            Reject(() => new Chunk(0,new Vertex[2],Array.Empty<int>(),leafCorners:new byte[1]),"partial leaf corners");
             var built = District.Build(yard,library).ToArray();
             var study = District.Build(yard).ToArray();
             int masonry = 0;
@@ -212,7 +218,7 @@ namespace Labyrinth.Checks
             for (int i = 8; i < masonry; i++)
             {
                 var v = built[i].Vertices[0];
-                if ((new Point(v.X,v.Z)-yard.Trees[0].At).Length < 20) trunk = i;
+                if (built[i].Bark && (new Point(v.X,v.Z)-yard.Trees[0].At).Length < 20) trunk = i;
             }
             Require(trunk > 7 && TrunkGap(study[3],study[trunk]) > .1f && TrunkGap(built[3],built[trunk]) <= -.05f,
                     "trunk base misses the rendered bank");
@@ -228,6 +234,7 @@ namespace Labyrinth.Checks
                     "worn ruin canopy or independent wheel");
 
             var dry = District.Build(new Yard(rain:0),library).ToArray();
+            SeasonalCover(yard,built,dry);
             Require(!Same(dry[5],built[5]) && !fronds.Any(part => Find(dry[5],part,out _,out _)),
                     "sheltered ground did not respond to rain");
             Require(dry.Length > masonry && dry[masonry].CastsShadow,"rain moved the masonry");
@@ -241,7 +248,7 @@ namespace Labyrinth.Checks
             for (int i = 8; i < masonry; i++)
                 Require(Same(vacant[i],built[i]),"vacancy crossed the wood");
             int triangles = built.Sum(c => c.Indices.Length)/3;
-            int bytes = built.Sum(c => c.Vertices.Length*40+c.Indices.Length*4+c.LeafFlex.Length);
+            int bytes = built.Sum(c => c.Vertices.Length*40+c.Indices.Length*4+c.LeafFlex.Length+c.LeafCorners.Length);
             Require(triangles < 400000 && bytes < 24<<20,"district yard budget");
             Console.WriteLine($"District yard {triangles} triangles, {bytes} bytes, six families, rain and vacancy controls.");
         }

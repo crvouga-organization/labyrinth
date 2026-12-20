@@ -10,20 +10,32 @@ namespace Labyrinth.Rendering
     // owns these bottom-row-first bytes. No image data is copied or edited.
     internal readonly struct DistrictTiles
     {
-        public const int GlazeSize = 128, CloudSize = 256, Steps = 32, Rows = 15;
-        public readonly IngredientTile Stone, Timber, Linen, Wetness, Clouds;
+        public const int GlazeSize = 256, CloudSize = 512, CutoutSize = 512, Steps = 32, Rows = 15;
+        public readonly IngredientTile[] Glazes;
+        public readonly IngredientTile Wetness, Clouds, Cutouts;
+        public IngredientTile Stone => Glazes[0];
+        public IngredientTile Timber => Glazes[1];
+        public IngredientTile Linen => Glazes[2];
         public readonly Vector3 MeanRoughness;
 
         public DistrictTiles(IngredientLibrary library)
         {
             if (library == null) throw new ArgumentNullException(nameof(library));
             var glazes = library.Load("glazes");
-            Stone = Check(glazes.Tile("stone"), GlazeSize, GlazeSize, true);
-            Timber = Check(glazes.Tile("timber"), GlazeSize, GlazeSize, true);
-            Linen = Check(glazes.Tile("linen"), GlazeSize, GlazeSize, true);
-            MeanRoughness = new Vector3(MeanAlpha(Stone.Rgba), MeanAlpha(Timber.Rgba), MeanAlpha(Linen.Rgba));
+            // Shared with LabyrinthDistrict.shader. One array and sampler for
+            // seven normal/dye pairs and the periodic wind-aligned wave slopes.
+            string[] names = { "stone", "timber", "linen", "grass", "soil", "bark", "moss" };
+            Glazes = new IngredientTile[15];
+            for (int i = 0; i < names.Length; ++i)
+            {
+                Glazes[i] = Check(glazes.Tile(names[i]), GlazeSize, GlazeSize, true);
+                Glazes[i + 8] = Check(glazes.Tile(names[i] + "-dye"), GlazeSize, GlazeSize, true);
+            }
+            Glazes[7] = Check(glazes.Tile("ripples"), GlazeSize, GlazeSize, true);
             Wetness = Check(library.Load("pigments").Tile("wetness"), Steps, Rows, false);
             Clouds = Check(library.Load("cumulus").Tile("clouds"), CloudSize, CloudSize, true);
+            Cutouts = Check(library.Load("leafage").Tile("cutouts"), CutoutSize, CutoutSize, true);
+            MeanRoughness = new Vector3(MeanAlpha(Glazes[0].Rgba), MeanAlpha(Glazes[1].Rgba), MeanAlpha(Glazes[2].Rgba));
         }
 
         // The same mean centres close-up shading and replaces the tile once
@@ -102,9 +114,10 @@ namespace Labyrinth.Rendering
     {
         public readonly Vector3 Position, Normal;
         public readonly byte R, G, B, Material;
-        public readonly byte LeafFlex, Pigment, Wheel, Padding;
+        public readonly byte LeafFlex, Pigment, Wheel, Detail;
 
-        public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel)
+        public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel, byte leafCorner = 0,
+                              bool bark = false, bool meadow = false)
         {
             Position = new Vector3(v.X, v.Y, v.Z);
             Normal = new Vector3(v.NX, v.NY, v.NZ);
@@ -115,7 +128,10 @@ namespace Labyrinth.Rendering
             LeafFlex = Material == 4 ? flex : (byte)0;
             Pigment = Material == 6 ? (byte)0 : dyes.Row(R, G, B);
             Wheel = wheel ? byte.MaxValue : (byte)0;
-            Padding = 0;
+            // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks
+            // non-shadowing ground cover, including broadleaves and ferns.
+            Detail = bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
+                ? (byte)(leafCorner | (meadow ? 32 : 0)) : (byte)0;
         }
 
         public DistrictCorner(in Fittings.Vertex v, PigmentRows dyes)
@@ -127,7 +143,7 @@ namespace Labyrinth.Rendering
             B = (byte)v.Color;
             Material = v.Material;
             Pigment = dyes.Row(R, G, B);
-            LeafFlex = Wheel = Padding = 0;
+            LeafFlex = Wheel = Detail = 0;
         }
     }
 }

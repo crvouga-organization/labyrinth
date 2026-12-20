@@ -24,6 +24,13 @@ namespace Labyrinth.Motion
             public readonly uint Dye;
             public readonly byte Kind;
             public readonly Bone Joint;
+
+            // The baked four-material palette groups keratin with hide. Only
+            // hair uses it on the head. Split the two for the district shader.
+            public int Surface => Joint >= Bone.EyeL && Joint <= Bone.IrisR ? 2 :
+                Joint == Bone.Head && Kind == Hide ? 3 : Kind == Matte ? 1 : 4;
+            public byte Family => Surface == 3 ? Matte : Kind;
+            public Vector3 Texture => new Vector3(At.X + At.Z * 0.61f, At.Y + At.Z * 0.27f, -Surface);
             public Sample(Vector3 at, Vector3 normal, uint dye, byte kind, Bone joint)
             {
                 At = at; Normal = normal; Dye = dye; Kind = kind; Joint = joint;
@@ -32,24 +39,21 @@ namespace Labyrinth.Motion
 
         readonly struct Ring
         {
-            public readonly float Y, W, D, X, Z, Fullness;
-            public Ring(float y, float w, float d, float x = 0, float z = 0, float fullness = 0)
+            public readonly float Y, W, D, X, Z;
+            public Ring(float y, float w, float d, float x = 0, float z = 0)
             {
-                Y = y; W = w; D = d; X = x; Z = z; Fullness = fullness;
+                Y = y; W = w; D = d; X = x; Z = z;
             }
-            public Vector3 Point(float x, float z) =>
-                new Vector3(X + x * W, Y, Z + z * D * (1 + (z > 0 ? Fullness * x * x : 0)));
-            public Vector3 Tangent(float x, float z) =>
-                new Vector3(z * W, 0, -x * D * (1 + (z > 0 ? Fullness * (x * x - 2 * z * z) : 0)));
         }
 
-        public readonly List<Sample> Vertices = new List<Sample>(3600);
-        public readonly List<int> Indices = new List<int>(18000);
-        readonly float h;
+        public readonly List<Sample> Vertices = new List<Sample>(4900);
+        public readonly List<int> Indices = new List<int>(27000);
+        readonly float h, fold;
 
         public Tailor(BodyShape shape, Wardrobe cloth)
         {
             h = shape.Height;
+            fold = Rules.Unit(shape.Identity, 0xad) * (2 * MathF.PI);
             Dress(shape, cloth);
             Face(shape.Identity, cloth);
         }
@@ -69,22 +73,35 @@ namespace Labyrinth.Motion
                 {
                     float angle = 2 * MathF.PI * i / n;
                     float x = MathF.Sin(angle), z = MathF.Cos(angle);
-                    var up = rows[Math.Min(r + 1, rows.Length - 1)].Point(x, z) -
-                             rows[Math.Max(r - 1, 0)].Point(x, z);
-                    var across = row.Tangent(x, z);
-                    var normal = Vector3.Normalize(Vector3.Cross(across, up));
-                    Vertices.Add(new Sample(row.Point(x, z) * h, normal, dye, kind, bone));
-                    if (r == 0) continue;
-                    int a = start + (r - 1) * n + i, b = start + (r - 1) * n + (i + 1) % n;
-                    Triangle(a, b, b + n); Triangle(a, b + n, a + n);
+                    float scale = 1, y = row.Y;
+                    uint color = dye;
+                    if (kind == Cloth && rows.Length >= 3)
+                    {
+                        // The edge is held by its seam. The fabric gathers
+                        // where a sleeve compresses or a waistband draws in.
+                        float turn = angle + fold + (int)bone * 0.86f;
+                        float phase = 0.78f * r;
+                        float ridge = MathF.Sin(4 * turn + phase) + 0.47f * MathF.Sin(3 * turn - phase);
+                        float lift = MathF.Sin(turn * 2 + 0.27f * phase);
+                        bool hem = r == 0 || r == rows.Length - 1;
+                        float slack = hem ? 0.013f : 0.043f;
+                        scale += slack * ridge;
+                        y += lift * (hem ? 0.0022f : 0.0067f);
+                        float gathered = (hem ? 0.84f : 0.96f) + ridge * 0.081f;
+                        if (!hem && row.W < MathF.Min(rows[r - 1].W, rows[r + 1].W)) gathered *= 0.77f;
+                        color = Tone(dye, gathered);
+                    }
+                    else if (kind == Hide)
+                        color = Tone(dye, (r == 0 ? 0.78f : 0.96f) + 0.07f * MathF.Sin(angle * 3 + r));
+                    else if (kind == Matte)
+                        color = Tone(dye, bone == Bone.Neck ? 0.77f : r == 0 ? 0.84f : 0.94f, 0.042f);
+                    var at = new Vector3(row.X + row.W * x * scale, y, row.Z + row.D * z * scale);
+                    Vertices.Add(new Sample(at * h, default, color, kind, bone));
                 }
             }
-            int last = start + (rows.Length - 1) * n;
-            for (int i = 1; i < n - 1; i++)
-            {
-                Triangle(start, start + i + 1, start + i);
-                Triangle(last, last + i, last + i + 1);
-            }
+            Surface(start, n, rows.Length, true);
+            Cap(start, n, false);
+            Cap(start + (rows.Length - 1) * n, n, true);
         }
 
         void Triangle(int a, int b, int c)

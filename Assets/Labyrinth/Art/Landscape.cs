@@ -30,6 +30,27 @@ namespace Labyrinth.Art
             return axis.ToArray();
         }
 
+        // Distance in world metres, capped to avoid sampling distant lanes.
+        // The finer contact fans, the open country and the verge all use the
+        // surveyed centreline even where no coarse grid sample hits it.
+        float LaneDistance(Point p, float limit)
+        {
+            float nearest = limit*limit;
+            var road = island.Road;
+            for (int i = 1; i < road.Count; i++)
+            {
+                Point a = road[i-1], b = road[i];
+                if (p.X < Min(a.X,b.X)-limit || p.X > Max(a.X,b.X)+limit ||
+                    p.Z < Min(a.Z,b.Z)-limit || p.Z > Max(a.Z,b.Z)+limit) continue;
+                Point ab = b-a, rel = p-a;
+                var offset = rel-ab*Rules.Clamp(rel.Dot(ab)/Max(.00001f,ab.Squared),0,1);
+                nearest = Min(nearest,offset.Squared);
+            }
+            return Sqrt(nearest);
+        }
+
+        static float WheelRuts(float d) => .84f*Rules.Ease((1.94f-d)*.79f);
+
         // Transfer the alignment of the survey road to the same ground vertices as wear.
         float[] Traffic(float[] x, float[] z)
         {
@@ -48,31 +69,56 @@ namespace Labyrinth.Art
                         Point rel = new Point(x[k],z[j])-a;
                         float d = (rel-ab*Rules.Clamp(rel.Dot(ab)*inv,0,1)).Length;
                         int id = j*x.Length+k;
-                        traffic[id] = Max(traffic[id],.84f*Rules.Ease((1.94f-d)*.79f));
+                        traffic[id] = Max(traffic[id],WheelRuts(d));
                     }
                 }
             }
             return traffic;
         }
 
-        int Soil(Surface s, Point p, V normal, float traffic, float grain)
+        // Skewed, continuous patches in metres keep the dry sward and its
+        // stems together across changes of tessellation and graded banks.
+        float Colony(Point p, float rate)
         {
-            float meadow = .43f*s.Fertility+.36f*s.Moisture+.26f*s.Cover;
-            float patch = Sin(.23f*p.X+Cos(.18f*p.Z))*.069f+Sin(.17f*p.Z+.11f*p.X)*.073f;
-            int c = Mix(0xb89953,0x376744,meadow+patch+.18f);
-            c = Mix(c,0x608138,s.Cover*.64f);
-            c = Mix(c,0x807b69,(.92f-normal.Y)*3.4f);
-            float beach = Rules.Ease((Harbor.Sea+.89f-s.Y)*1.61f);
-            c = Mix(c,0xc7a778,beach*(1-s.Flood*.48f));
+            float u = (.8f*p.X+.6f*p.Z)*rate, v = (.8f*p.Z-.6f*p.X)*rate;
+            int x = (int)Floor(u), z = (int)Floor(v);
+            float a = Rules.Ease(u-x), b = Rules.Ease(v-z);
+            ulong seed = island.Seed ^ 0x534f494cUL;
+            float Row(int j)
+            {
+                ulong key = unchecked((ulong)(uint)j << 32);
+                return Rules.Unit(seed,key | unchecked((uint)x))*(1-a) +
+                       Rules.Unit(seed,key | unchecked((uint)(x+1)))*a;
+            }
+            return Row(z)*(1-b)+Row(z+1)*b;
+        }
+
+        static float Vigour(Surface s, float patch) => Rules.Clamp(.39f*s.Fertility+.38f*s.Moisture+
+            .24f*s.Cover+.47f*(patch-.5f),0,1);
+
+        static float Exposure(Surface s, V normal, float patch) =>
+            Rules.Ease((1-normal.Y)*4.7f+.45f*(1-s.Fertility)+.48f*(patch-.5f)-.23f);
+
+        int Soil(Surface s, Point p, V normal, float traffic)
+        {
+            float edge = Colony(p,.243f), district = Colony(p,.044f);
+            float patch = .43f*edge+.57f*district;
+            float meadow = Vigour(s,patch);
+            int c = Mix(0xbc9c5c,0x758349,Rules.Ease(meadow*2.1f));
+            c = Mix(c,0x294e37,Rules.Ease((meadow-.33f)*1.7f));
+            int bedrock = Mix(0x8b8174,0x534f49,.41f*s.Moisture+.48f*district);
+            c = Mix(c,bedrock,Exposure(s,normal,edge));
+            float beach = Rules.Ease((Harbor.Sea+.91f-s.Y)*1.61f);
+            c = Mix(c,0xc4a87c,beach*(1-s.Flood*.48f));
             c = Mix(c,0x615f48,s.Flood*.81f);
             // A dry lane picks up crushed brick and shell. Flood-prone tracks
             // compact to darker silt, even where the same number of feet pass.
             float compacted = Rules.Ease(Max(s.Wear,traffic)*1.07f);
-            int clay = Mix(0xb27848,0x755843,s.Flood*.74f+s.Moisture*.42f);
+            int clay = Mix(0xac784d,0x694d3c,s.Flood*.74f+s.Moisture*.42f);
             c = Mix(c,clay,compacted);
             c = Mix(c,0x40615b,Rules.Ease((Max(Harbor.Sea,s.Water)-s.Y+.19f)*1.24f));
             c = WeatheredGround(p,s,normal,c);
-            return Tint(c,.901f+.182f*grain+patch*.49f);
+            return Tint(c,.86f+.18f*edge+.1f*district);
         }
 
         internal IEnumerable<Chunk> Landscape()
@@ -104,9 +150,8 @@ namespace Labyrinth.Art
                 int b = j > 0 ? j-1 : j, t = j+1 < z.Length ? j+1 : j;
                 V up = V.Normalize(new V((samples[j*stride+l].Y-samples[j*stride+r].Y)/(x[r]-x[l]),1,
                                          (samples[b*stride+k].Y-samples[t*stride+k].Y)/(z[t]-z[b])));
-                float grain = Rules.Unit(island.Seed,(ulong)id);
                 Surface s = samples[id];
-                Add(At(p,s.Y),up,Soil(s,p,up,traffic[id],grain),Matte);
+                Add(At(p,s.Y),up,Soil(s,p,up,traffic[id]),Earth);
             }
             var cells = parts == null ? null : new int[size];
             FitGround(x,z,depth,cells);
@@ -168,8 +213,10 @@ namespace Labyrinth.Art
                 float wear = Max(s.Wear,traffic[i]);
                 bool margin = wet[i-1] || wet[i+1] || wet[i-stride] || wet[i+stride];
                 bool shore = s.Y < Harbor.Sea+1.03f || margin;
-                float cover = .073f*s.Fertility+.102f*s.Cover+.043f*s.Moisture;
-                float chance = wear > .32f ? .274f+wear*.25f : margin ? .94f : shore ? .537f : cover;
+                // Keep the individually modelled seed heads and reeds
+                // above the lighter understorey fitted below.
+                float cover = .019f*s.Fertility+.029f*s.Cover+.014f*s.Moisture;
+                float chance = wear > .32f ? .19f+wear*.18f : margin ? .59f : shore ? .25f : cover;
                 if (Rules.Unit(key,1) > chance) continue;
                 Surface root = island.Sample(p);
                 if (root.Depth > .14f || Abs(root.Y-s.Y) > .26f) continue;
@@ -207,6 +254,7 @@ namespace Labyrinth.Art
                 else Tuft(foot,up,key,reed,root);
             }
             if (HasMesh) yield return Take();
+            if (parts != null && ground != null) SurveyVerge(ground,x,z,cells);
         }
 
         // Worn setts on the busiest ground, with open seams between clusters.
@@ -215,37 +263,35 @@ namespace Labyrinth.Art
         {
             float w = .172f+.062f*Rules.Unit(key,42), d = .132f+.067f*Rules.Unit(key,43);
             if (OnTimber(at,1.03f*Max(w,d))) return;
-            float angle = (Rules.Unit(key,39)-.5f)*.24f;
+            float angle = (Rules.Unit(key,39)-.5f)*.49f;
             Point along = Point.Forward(angle), across = along.Right;
-            int color = Mix(0x7c7465,0xb0977b,Rules.Unit(key,41));
+            int color = Mix(0x785f4a,0xb19270,Rules.Unit(key,41));
             color = Mix(color,0x646960,.568f*flood);
-            V center = Ground(at)+Y*.026f;
+            V center = Ground(at)+Y*(.015f+.011f*Rules.Unit(key,61));
             V Corner(int i)
             {
                 float a = ((i%8)+.5f)*Tau/8;
                 float r = .923f+.105f*Rules.Unit(key,(ulong)(50+i%8));
                 return Ground(at+across*(Cos(a)*w*r)+along*(Sin(a)*d*r))+Y*.006f;
             }
-            V left = Corner(0);
-            for (int i = 1; i <= 8; i++)
-            {
-                V right = Corner(i);
-                Tri(left,right,center,Y,Tint(color,.79f),Matte,color);
-                left = right;
-            }
+            int apex = Add(center,Y,color,Matte);
+            for (int i = 0; i < 8; i++)
+                Add(Corner(i),Y,Tint(color,.73f+.16f*Rules.Unit(key,(ulong)(i+64))),Matte);
+            for (int i = 0; i < 8; i++) Face(apex,apex+1+(i+1)%8,apex+1+i);
         }
 
         // Crushed shell and rounded stones settle into traffic. Keep the walk
         // continuous by draping each small chip over its own ground samples.
         void Gravel(Point at, ulong key, float wear)
         {
-            for (int i = 0; i < 3; i++)
+            int count = 1+(int)(Rules.Stream(key,88)%3);
+            for (int i = 0; i < count; i++)
             {
                 ulong id = Rules.Stream(key,(ulong)i);
                 Point center = at+Point.Forward(6.28f*Rules.Unit(id,1))*(i*.119f);
                 float r = (.033f+.103f*Rules.Unit(id,2))*(1-.174f*i);
                 if (OnTimber(center,r)) continue;
-                int c = Mix(0x846348,0xdbb78a,Rules.Unit(id,4));
+                int c = Mix(0x79634a,0xc5a985,Rules.Unit(id,4));
                 V high = Ground(center)+Y*(.012f+wear*.009f);
                 V Edge(int j)
                 {
@@ -253,74 +299,10 @@ namespace Labyrinth.Art
                     Point p = center+new Point(Cos(a)*r,Sin(a)*r*.542f);
                     return Ground(p)-Y*.005f;
                 }
-                V previous = Edge(0);
-                for (int j = 1; j <= 5; j++)
-                {
-                    V next = Edge(j);
-                    Tri(previous,next,high,Y,Tint(c,.86f),Matte,c);
-                    previous = next;
-                }
-            }
-        }
-
-        // Presentation only. These plants are not stems, so they add no
-        // collider and they stay out of the chart.
-        internal IEnumerable<Chunk> WildGround()
-        {
-            shadeMeshes = false;
-            try
-            {
-                Point center = island.Port.Center;
-                const float step = 14f, reach = 420f, town = 84f;
-                int n = (int)(reach / step), placed = 0;
-                for (int j = -n; j <= n && placed < 900; j++)
-                for (int k = -n; k <= n && placed < 900; k++)
-                {
-                    float x = center.X + k * step, z = center.Z + j * step;
-                    float dx = x - center.X, dz = z - center.Z;
-                    if (dx * dx + dz * dz > reach * reach) continue;
-                    if (Abs(dx) <= town && Abs(dz) <= town) continue;
-                    ulong key = Rules.Stream(island.Seed ^ 0x57494c44UL, (ulong)((j + 64) * 256 + (k + 64)));
-                    Point p = new Point(x + (Rules.Unit(key, 2) - .5f) * step * .55f,
-                                        z + (Rules.Unit(key, 3) - .5f) * step * .55f);
-                    Surface soil = island.Sample(p);
-                    if (soil.Depth > .2f || soil.Y < Harbor.Sea + .4f || soil.Water > soil.Y + .02f) continue;
-                    float roll = Rules.Unit(key, 1);
-                    bool wet = soil.Moisture > .62f && soil.Y < Harbor.Sea + 1.6f && roll < .7f;
-                    bool scree = soil.Fertility < .22f && soil.Cover < .28f && roll < .35f;
-                    bool shrub = soil.Cover > .4f && roll < .28f;
-                    bool grass = soil.Cover > .16f && roll < .52f;
-                    if (!wet && !scree && !shrub && !grass) continue;
-                    float span = shrub || wet ? 1.05f : .7f;
-                    if (!ClearVerge(p, span, soil.Wear)) continue;
-                    placed++;
-                    V foot = Ground(p);
-                    // Tuft reserves its own footprint. A claim here would make it refuse the spot.
-                    if (wet || !scree && !shrub) Tuft(foot, Y, key, wet, soil);
-                    else if (!Claim(p, span, span * .45f)) continue;
-                    else if (scree) Boulder(foot - Y * .047f, key, .11f + .2f * Rules.Unit(key, 5));
-                    else Shrub(foot, key, soil);
-                    if (vertices.Count > 7000) yield return Take();
-                }
-                if (HasMesh) yield return Take();
-            }
-            finally { shadeMeshes = true; }
-        }
-
-        void Shrub(V foot, ulong key, Surface soil)
-        {
-            float h = .48f + .85f * Rules.Unit(key, 4);
-            int bark = Mix(0x5a4636, 0x3d4a32, soil.Moisture);
-            int leaf = Mix(0x6e8a3a, 0x2f6a48, soil.Moisture);
-            float twist = Tau * Rules.Unit(key, 6);
-            int spars = Rules.Unit(key, 7) > .5f ? 4 : 3;
-            for (int i = 0; i < spars; i++)
-            {
-                V ray = Rad(twist + i * Tau / spars);
-                float lift = h * (.5f + .38f * Rules.Unit(key, (ulong)(10 + i)));
-                V tip = foot + Y * lift + ray * (h * .42f);
-                Spar(foot + Y * .04f, tip, .016f, .005f, bark, Wood, 3, false);
-                Shoot(tip, h * .26f, leaf, Rules.Stream(key, (ulong)(20 + i)), false, soil.Moisture);
+                int apex = Add(high,Y,c,Matte);
+                for (int j = 0; j < 5; j++)
+                    Add(Edge(j),Y,Tint(c,.7f+.22f*Rules.Unit(id,(ulong)(j+11))),Matte);
+                for (int j = 0; j < 5; j++) Face(apex,apex+1+(j+1)%5,apex+1+j);
             }
         }
 
@@ -346,7 +328,7 @@ namespace Labyrinth.Art
                 fern = false;
             }
             V p = foot-Y*.047f;
-            int count = reed ? 8 : fern ? 7 : 5;
+            int count = reed ? 6 : fern ? 7 : 5;
             float reach = .014f*(count-1)+scale*1.14f*(reed ? .328f : fern ? 1.103f : .786f);
             var at = new Point(p.X,p.Z);
             float sweep = reach+WindReach(scale);
@@ -381,9 +363,9 @@ namespace Labyrinth.Art
                     // Round stems stay visible edge-on to the reed blades.
                     V stem = V.Normalize(Y+ray*.132f);
                     V head = a+stem*(scale*.919f);
-                    Spar(a,head+stem*.061f,.019f,.012f,0x5d7133,Leaf,5,false);
-                    Spar(head,head+stem*.139f,.026f,.022f,0x854331,Leaf,6);
-                    Spar(head+stem*.139f,head+stem*.19f,.008f,.003f,0xa47c46,Leaf,4,false);
+                    Spar(a,head+stem*.061f,.015f,.009f,0x637040,Leaf,3,false);
+                    Spar(head,head+stem*.139f,.022f,.018f,0x744532,Leaf,4);
+                    Spar(head+stem*.139f,head+stem*.19f,.008f,.003f,0x986d40,Leaf,3,false);
                 }
             }
             if (!reed && Rules.Unit(key,24) <= .164f)

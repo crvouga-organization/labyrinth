@@ -11,6 +11,26 @@ namespace Labyrinth.Baking
     internal static class Inspection
     {
         internal const int TriangleBudget = 200000;
+        // Placement uploads one pair of triangles and four mask corners
+        // per twig. The first two corners straddle the measured petiole.
+        static void Twigs(IngredientModel crown, int pairs)
+        {
+            var mesh = crown.Geometry;
+            Check(mesh.Vertices.Length == pairs * 4 && mesh.Indices.Length == pairs * 6);
+            for (int i = 0; i < pairs; i++)
+            {
+                int start = i * 4;
+                var a = mesh.Vertices[start];
+                var b = mesh.Vertices[start + 1];
+                Check(a.X == -b.X && a.Z == -b.Z && a.Y == 0 && b.Y == 0);
+                for (int j = 0; j < 4; j++) Check(mesh.Vertices[start + j].Material == 4);
+                int index = i * 6;
+                Check(mesh.Indices[index] == start && mesh.Indices[index + 1] == start + 1 &&
+                      mesh.Indices[index + 2] == start + 2 && mesh.Indices[index + 3] == start &&
+                      mesh.Indices[index + 4] == start + 2 && mesh.Indices[index + 5] == start + 3);
+            }
+        }
+
         static void Deck(IngredientModel model, int group, float half)
         {
             var v = model.Geometry.Vertices;
@@ -60,12 +80,26 @@ namespace Labyrinth.Baking
                     {
                         var near = family.Model("near-" + i);
                         var far = family.Model("far-" + i);
+                        Twigs(near, 6);
+                        Twigs(far, 3);
                         Check(near.Identity == far.Identity && far.Geometry.Indices.Length < near.Geometry.Indices.Length);
                         Check(near.Max.Y == far.Max.Y && near.Min.Y == far.Min.Y);
                     }
                     break;
                 case "leafage":
-                    Check(products == count);
+                    var cutouts = family.Tile("cutouts");
+                    Check(products == count + 1 && cutouts.Linear && cutouts.Width == 512 && cutouts.Height == 512);
+                    for (int layer = 0; layer < 4; layer++)
+                    {
+                        int opaque = 0, feet = 0;
+                        for (int j = layer; j < cutouts.Rgba.Length; j += 4)
+                        {
+                            if (cutouts.Rgba[j] < 87) continue;
+                            if (j < 4 * cutouts.Width) feet++;
+                            opaque++;
+                        }
+                        Check(feet > 0 && opaque > 20000 && opaque < 176000);
+                    }
                     for (int i = 0; i < count; i++) Check(family.Model("frond-" + i).Max.Z < .8f);
                     break;
                 case "skerries":
@@ -100,17 +134,39 @@ namespace Labyrinth.Baking
                     }
                     break;
                 case "glazes":
-                    Check(products == 3);
-                    foreach (string name in new[] { "timber", "stone", "linen" })
+                    Check(products == 15);
+                    foreach (string name in new[] { "timber", "stone", "linen", "grass", "soil", "bark", "moss" })
                     {
                         var tile = family.Tile(name);
-                        Check(tile.Linear && tile.Width == 128 && tile.Height == 128);
+                        var dye = family.Tile(name + "-dye");
+                        Check(tile.Linear && tile.Width == 256 && tile.Height == 256);
+                        Check(dye.Linear && dye.Width == tile.Width && dye.Height == tile.Height);
                         var rgba = tile.Rgba;
+                        int countTexels = tile.Width * tile.Height;
+                        var sum = new long[4];
+                        int detail = 0;
                         for (int j = 0; j < rgba.Length; j += 4)
                         {
                             var normal = new Vector3(rgba[j], rgba[j + 1], rgba[j + 2]) / 127.5f - Vector3.One;
                             Check(normal.Z > 0 && Math.Abs(normal.LengthSquared() - 1) < .015f && rgba[j + 3] > 0);
+                            for (int c = 0; c < 4; ++c) sum[c] += dye.Rgba[j + c];
+                            detail += Math.Abs(dye.Rgba[j + 1] - 85);
                         }
+                        // A coarser mip must retain the measured dry colour.
+                        Check(detail > 4 * countTexels && sum[3] > 180 * countTexels);
+                        for (int c = 0; c < 3; ++c) Check(Math.Abs(sum[c] - 85 * countTexels) < 7 * countTexels);
+                    }
+                    var waves = family.Tile("ripples");
+                    Check(waves.Linear && waves.Width == 256 && waves.Height == 256);
+                    for (int c = 0; c < 2; c++)
+                    {
+                        int net = 0, energy = 0;
+                        for (int j = c; j < waves.Rgba.Length; j += 4)
+                        {
+                            net += waves.Rgba[j] - 128;
+                            energy += Math.Abs(waves.Rgba[j] - 128);
+                        }
+                        Check(Math.Abs(net) < waves.Width * waves.Height && energy > 7 * waves.Width * waves.Height);
                     }
                     break;
                 case "pigments":
@@ -119,7 +175,7 @@ namespace Labyrinth.Baking
                     break;
                 case "cumulus":
                     var sky = family.Tile("clouds");
-                    Check(products == 1 && sky.Linear && sky.Width == 256 && sky.Height == 256);
+                    Check(products == 1 && sky.Linear && sky.Width == 512 && sky.Height == 512);
                     for (int i = 0; i < sky.Width; i++)
                     {
                         int row = i * sky.Width;

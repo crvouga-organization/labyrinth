@@ -208,17 +208,24 @@ namespace Labyrinth.Rendering
                 new Vector3(-light.Key.X, -light.Key.Y, -light.Key.Z),
                 light.Key.Y > 0.93f ? Vector3.forward : Vector3.up);
             key.color = light.Sun.Y < 0 ? new Color(0.62f, 0.74f, 1) :
-                Color.Lerp(new Color(1, 0.95f, 0.84f), new Color(1, 0.67f, 0.39f), light.Amber);
+                Color.Lerp(new Color(1, 0.968f, 0.91f), new Color(1, 0.81f, 0.61f), light.Amber);
             key.intensity = light.Strength;
+            meshes.ShowMeadow(camera.transform.position);
             meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
             var sun = new Vector4(light.Sun.X, light.Sun.Y, light.Sun.Z, light.Day);
             var weather = new Vector4(wind.X, wind.Z, light.Rain, (float)seconds);
             var air = new Vector4(light.Haze, light.Amber, light.Clouds, Harbor.Sea);
             var deck = new Vector4(drift.X, drift.Z, CloudDrift.TilesPerMetre, CloudDrift.Height);
-            SurfaceMaterial.SetVector(SkySun, sun); sky.SetVector(SkySun, sun);
-            SurfaceMaterial.SetVector(Weather, weather); sky.SetVector(Weather, weather);
-            SurfaceMaterial.SetVector(Air, air); sky.SetVector(Air, air);
-            SurfaceMaterial.SetVector(CloudDeck, deck); sky.SetVector(CloudDeck, deck);
+            void Illuminate(Material material)
+            {
+                material.SetVector(SkySun, sun);
+                material.SetVector(Weather, weather);
+                material.SetVector(Air, air);
+                material.SetVector(CloudDeck, deck);
+            }
+            Illuminate(SurfaceMaterial);
+            Illuminate(meshes.Foliage);
+            Illuminate(sky);
         }
 
         public void ShowMechanisms(float entrance, float gate, float shortcut, float sluice)

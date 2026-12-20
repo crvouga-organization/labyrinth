@@ -268,10 +268,13 @@ namespace Labyrinth.Checks
             Vector3 PointAt(int index)
             {
                 var v = cut[index];
+                Fingers.Relax(v, cut.Shape.Height, out var rest, out var relaxed);
                 Fingers.Uncurl(v, cut.Shape.Height, false, out var half, out var normal);
                 Fingers.Uncurl(v, cut.Shape.Height, true, out var full, out var straight);
-                var at = v.At + (bend < 1 ? half * bend : Vector3.Lerp(half, full, bend - 1));
-                Require(Rules.Finite(normal.LengthSquared() + straight.LengthSquared()), "invalid finger normal");
+                var at = v.At + rest * (1 - Fingers.Tension(pose)) +
+                         (bend < 1 ? half * bend : Vector3.Lerp(half, full, bend - 1));
+                Require(Rules.Finite(relaxed.LengthSquared() + normal.LengthSquared() + straight.LengthSquared()),
+                    "invalid finger normal");
                 return origin + across * at.X + wrist.PalmUp * at.Y + wrist.PalmForward * at.Z;
             }
             float minimum = float.MaxValue;

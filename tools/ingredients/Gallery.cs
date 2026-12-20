@@ -38,13 +38,14 @@ namespace Labyrinth.Baking
             var head = Matrix4x4.CreateFromYawPitchRoll(pose.HeadYaw, -pose.HeadPitch, 0);
             head.Translation = pose.Head;
             joints[(int)Bone.Head] = head;
-            void Feature(Bone bone, float x, float y, float z) =>
-                joints[(int)bone] = Matrix4x4.CreateTranslation(new V(x, y, z) * model.Height) * head;
-            Feature(Bone.Mouth, 0, -.034f, .055f);
+            var rig = new FaceRig(model.Identity);
+            void Feature(Bone bone, V at) =>
+                joints[(int)bone] = Matrix4x4.CreateTranslation(at * (0.001f * model.Height)) * head;
+            Feature(Bone.Mouth, FaceRig.Mouth);
             void Side(Bone eye, Bone arm, Bone thigh, int side, ArmPose hand, FootPose foot)
             {
-                Feature(eye, .022f * side, .005f, .052f);
-                Feature(eye + 1, .022f * side, .005f, .0564f);
+                Feature(eye, rig.Eye(side));
+                Feature(eye + 1, rig.Eye(side));
                 Place(arm, hand.Shoulder, hand.Shoulder - hand.Elbow, chest);
                 Place(arm + 1, hand.Elbow, hand.Elbow - hand.Hand, chest);
                 Place(arm + 2, hand.Hand, hand.Elbow - hand.Hand, chest);

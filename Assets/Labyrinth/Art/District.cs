@@ -54,15 +54,24 @@ namespace Labyrinth.Art
         // Per-vertex wind response, 0 pinned to 255 fully exposed. An empty
         // array means the entire mesh is stationary under wind.
         public readonly byte[] LeafFlex;
-        public readonly bool CastsShadow;
+        // Only cutout meshes have corners. Groups of four encode the bottom
+        // left, bottom right, top right, top left of a single coverage mask.
+        // 1–4 twig, 5–8 grasses, 9–12 wildflowers, 13–16 fronds.
+        public readonly byte[] LeafCorners;
+        public readonly bool CastsShadow, Bark;
 
-        internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null, bool castsShadow = true)
+        internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null,
+                       bool castsShadow = true, byte[] leafCorners = null, bool bark = false)
         {
             Group = group; Vertices = vertices; Indices = indices;
             LeafFlex = leafFlex ?? System.Array.Empty<byte>();
+            LeafCorners = leafCorners ?? System.Array.Empty<byte>();
             CastsShadow = castsShadow;
+            Bark = bark;
             if (LeafFlex.Length != 0 && LeafFlex.Length != vertices.Length)
                 throw new System.ArgumentException("One wind weight per vertex.", nameof(leafFlex));
+            if (LeafCorners.Length != 0 && (LeafCorners.Length != vertices.Length || bark))
+                throw new System.ArgumentException("One corner per leaf vertex.", nameof(leafCorners));
         }
     }
 
@@ -111,7 +120,7 @@ namespace Labyrinth.Art
 
     internal sealed partial class Workshop
     {
-        const int Matte = 0, Wood = 1, Metal = 2, Cloth = 3, Leaf = 4, Glass = 5, Water = 6;
+        const int Matte = 0, Wood = 1, Metal = 2, Cloth = 3, Leaf = 4, Glass = 5, Water = 6, Earth = 7;
         const int Tar = 0x253843, Iron = 0x244556, Pine = 0x1b5255, Jade = 0x398c80,
             Gold = 0xf4ac50, Brass = 0xc17a38, Copper = 0xa95835, Red = 0xb8422f,
             Linen = 0xffe3a2, Hemp = 0xc79e6a, Teak = 0x955332, Oak = 0xb47a49,

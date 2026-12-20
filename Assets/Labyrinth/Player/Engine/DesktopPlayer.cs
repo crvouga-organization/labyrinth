@@ -262,15 +262,21 @@ namespace Labyrinth.Player
 
         static async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
         {
-            // WebAssembly has a single managed thread. Yield at batch boundaries
-            // to keep the loading page and asynchronous WebSocket callbacks alive.
+            // Every Task.Yield resumes on another Web player loop. A small
+            // grove shouldn't cost a whole display interval. Spend at most
+            // 5 ms before yielding at the next complete mesh boundary, so
+            // the loading page and socket callbacks still get serviced.
             var chunks = new List<Chunk>();
             await Task.Yield();
-            foreach (var chunk in District.Build(snapshot.Island, content.Library))
+            double resume = Time.realtimeSinceStartupAsDouble;
+            foreach (var batch in District.Build(snapshot.Island, content.Library))
+            foreach (var chunk in District.VisibleSections(batch))
             {
                 token.ThrowIfCancellationRequested();
                 chunks.Add(chunk);
+                if (Time.realtimeSinceStartupAsDouble - resume < 0.005) continue;
                 await Task.Yield();
+                resume = Time.realtimeSinceStartupAsDouble;
             }
             return new SceneAssets(snapshot, content, chunks, token);
         }

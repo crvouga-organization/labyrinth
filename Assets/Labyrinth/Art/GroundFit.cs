@@ -31,6 +31,21 @@ namespace Labyrinth.Art
                 if (Max(w,h) > 2) fine[a] = true;
             }
             foreach (var stem in island.Trees) Fit(stem.At);
+            // The coarse lattice can span an entire track between samples.
+            // Give every intersecting cell the same support as a tree base
+            // and retain the half-metre contact patches inside it.
+            var road = island.Road;
+            for (int k = 1; k < road.Count; k++)
+            {
+                Point a = road[k-1], b = road[k];
+                int i0 = System.Math.Max(1,Cell(x,Min(a.X,b.X)-3));
+                int i1 = System.Math.Min(stride-3,Cell(x,Max(a.X,b.X)+3));
+                int j0 = System.Math.Max(1,Cell(z,Min(a.Z,b.Z)-3));
+                int j1 = System.Math.Min(z.Length-3,Cell(z,Max(a.Z,b.Z)+3));
+                for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
+                    if (x[i+1]-x[i] > 2 || z[j+1]-z[j] > 2) fine[j*stride+i] = true;
+            }
             foreach (Block wall in finishedWalls)
             {
                 Point pad = wall.Half + new Point(2,2);
@@ -87,7 +102,8 @@ namespace Labyrinth.Art
                 V up = V.Normalize(new V(island.Sample(point-east).Y-island.Sample(point+east).Y,2,
                                          island.Sample(point-north).Y-island.Sample(point+north).Y));
                 var s = island.Sample(point);
-                id = Add(At(point,s.Y),up,Soil(s,point,up,0,.5f),Matte);
+                float traffic = WheelRuts(LaneDistance(point,2));
+                id = Add(At(point,s.Y),up,Soil(s,point,up,traffic),Earth);
                 added.Add(point,id);
                 return id;
             }

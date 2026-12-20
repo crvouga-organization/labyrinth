@@ -37,44 +37,59 @@ float2 CloudUV(float3 origin, float3 ray)
 
 half CloudCover(half mass)
 {
-    float edge = 0.89 - 0.63 * _Air.z;
-    return smoothstep(edge - 0.085, edge + 0.095, mass);
+    half edge = 0.809 - 0.566 * _Air.z;
+    return smoothstep(edge - 0.056, edge + 0.081, mass);
 }
 
-// Red holds the complete cloud mass. A darker coarse belly (green) gives
-// way to sunlit wisps (blue) at the broken edges.
-half3 CloudLight(half3 field, half cover, half facing)
+// A soft shoulder shared by the sky, water and opaque materials. Preserve
+// hue near white on WebGL's low-dynamic-range backbuffer.
+half3 Expose(half3 color)
+{
+    half peak = max(color.r, max(color.g, color.b));
+    half bright = max(0, peak - 0.59);
+    return color * (1 - bright * bright / max(0.01, peak * (bright + 0.41)));
+}
+
+// Green tracks the broad bank, blue the rolled edge, alpha its fine structure.
+half3 CloudLight(half4 field, half cover, half facing, half sunlight)
 {
     half day = _SkySun.w;
-    half3 shade = lerp(half3(0.026, 0.043, 0.073), half3(0.54, 0.639, 0.71), day);
-    shade *= 1.09 - 0.22 * field.g - 0.25 * _Weather.z;
-    half3 ivory = lerp(half3(1.0, 0.95, 0.82), half3(1.0, 0.67, 0.38), _Air.y);
-    half3 lit = lerp(shade, ivory, day * (1 - _Weather.z));
-    half fringe = saturate(1.08 - cover + 0.54 * facing + 0.25 * (field.b - 0.5));
-    return lerp(shade, lit, fringe);
+    half3 shade = lerp(half3(0.021, 0.035, 0.061), half3(0.394, 0.507, 0.629), day);
+    shade *= 1.32 - 0.54 * field.g - 0.33 * _Weather.z;
+    half3 white = lerp(half3(1.57, 1.49, 1.32), half3(1.56, 0.94, 0.55), _Air.y);
+    half silver = saturate(facing) * (1 - cover);
+    half edge = saturate(0.06 + 0.63 * sunlight + 0.39 * (1 - cover) +
+                         0.43 * silver + 0.41 * (field.b - 0.5) + 0.19 * (field.a - 0.5));
+    return lerp(shade, white, edge * day * (1 - 0.91 * _Weather.z));
 }
 
 half3 Horizon()
 {
-    half3 color = lerp(half3(0.038, 0.070, 0.118), half3(0.62, 0.755, 0.794), _SkySun.w);
-    color = lerp(color, half3(0.982, 0.558, 0.293), _Air.y * (0.28 + 0.32 * _SkySun.w));
+    half3 color = lerp(half3(0.032, 0.055, 0.104), half3(0.68, 0.806, 0.879), _SkySun.w);
+    color = lerp(color, half3(1.14, 0.652, 0.363), _Air.y * (0.28 + 0.37 * _SkySun.w));
     return lerp(color, half3(0.38, 0.47, 0.55) * (0.17 + _SkySun.w * 0.83), _Weather.z * 0.77);
 }
 
-half3 Vault(float rise)
+half3 Vault(float rise, float facing)
 {
-    half3 high = lerp(half3(0.0048, 0.0108, 0.032), half3(0.065, 0.275, 0.492), _SkySun.w);
-    high = lerp(high, half3(0.171, 0.233, 0.304) * (0.11 + _SkySun.w * 0.89), _Weather.z);
-    return lerp(Horizon(), high, pow(saturate(rise), 0.46));
+    half3 high = lerp(half3(0.0034, 0.009, 0.028), half3(0.025, 0.171, 0.456), _SkySun.w);
+    high = lerp(high, half3(0.143, 0.202, 0.285) * (0.11 + _SkySun.w * 0.89), _Weather.z);
+    half air = exp2(-5.2 * saturate(rise));
+    half forward = saturate(facing);
+    half3 color = lerp(high, Horizon(), air);
+    color += half3(0.41, 0.35, 0.257) * forward * forward * _SkySun.w * (0.35 + 0.65 * air) * (1 - _Weather.z);
+    return color;
 }
 
 half3 Haze(half3 color, float3 p, float3 view)
 {
     float range = length(_WorldSpaceCameraPos - p);
-    float low = saturate(1 - max(0, p.y - _Air.w) * 0.012);
-    float thickness = _Air.x * (0.75 + 0.54 * low) * max(0, range - 8);
-    half3 veil = lerp(Horizon(), Vault(0.38), 0.4);
-    veil += half3(0.20, 0.114, 0.043) * pow(saturate(dot(-view, _SkySun.xyz)), 6) * _SkySun.w;
-    return lerp(color, veil, 1 - exp2(-1.443 * thickness));
+    float low = saturate(1 - (p.y - _Air.w) * 0.019);
+    float thickness = _Air.x * (0.76 + 0.49 * low) * max(0, range - 8);
+    half mist = 1 - exp2(-1.443 * thickness);
+    half3 veil = Horizon() * lerp(half3(0.48, 0.57, 0.72), half3(1, 1, 1), mist);
+    half sunward = saturate(dot(-view, _SkySun.xyz));
+    veil += half3(0.30, 0.18, 0.067) * sunward * sunward * sunward * _SkySun.w * (1 - _Weather.z);
+    return Expose(lerp(color, veil, mist));
 }
 #endif

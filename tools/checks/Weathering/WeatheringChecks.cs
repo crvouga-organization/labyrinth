@@ -17,8 +17,16 @@ namespace Labyrinth.Checks
                     ReferenceEquals(tiles.Timber, glazes.Tile("timber")) &&
                     ReferenceEquals(tiles.Linen, glazes.Tile("linen")) &&
                     ReferenceEquals(tiles.Clouds, library.Load("cumulus").Tile("clouds")) &&
+                    ReferenceEquals(tiles.Cutouts, library.Load("leafage").Tile("cutouts")) &&
                     ReferenceEquals(tiles.Wetness, library.Load("pigments").Tile("wetness")),
                     "district replaced a mounted tile");
+            string[] names = { "stone", "timber", "linen", "grass", "soil", "bark", "moss" };
+            Require(tiles.Glazes.Length == 15 && ReferenceEquals(tiles.Glazes[7], glazes.Tile("ripples")),
+                    "missing wave spectrum");
+            for (int i = 0; i < names.Length; ++i)
+                Require(ReferenceEquals(tiles.Glazes[i], glazes.Tile(names[i])) &&
+                        ReferenceEquals(tiles.Glazes[i + 8], glazes.Tile(names[i] + "-dye")),
+                        "normal and dye array order for " + names[i]);
             var dyes = new PigmentRows(tiles);
             Roughness(tiles);
             byte[] palette = tiles.Wetness.Rgba;
@@ -30,7 +38,7 @@ namespace Labyrinth.Checks
             Swatches(dyes, palette);
             Require(IngredientLibrary.Digest(palette) == digest, "upload changed the mounted pigments");
             Drift();
-            Console.WriteLine($"Weathering checked five mounted tiles, {DistrictTiles.Rows} dyes, " +
+            Console.WriteLine($"Weathering checked {tiles.Glazes.Length + 3} mounted tiles, {DistrictTiles.Rows} dyes, " +
                 $"{ship.Vertices.Length} ship vertices, all leaf weights and a turning wind.");
         }
 
@@ -79,7 +87,8 @@ namespace Labyrinth.Checks
             Require(Marshal.SizeOf<DistrictCorner>() == 32 &&
                     Marshal.OffsetOf<DistrictCorner>(nameof(DistrictCorner.Normal)).ToInt32() == 12 &&
                     Marshal.OffsetOf<DistrictCorner>(nameof(DistrictCorner.R)).ToInt32() == 24 &&
-                    Marshal.OffsetOf<DistrictCorner>(nameof(DistrictCorner.LeafFlex)).ToInt32() == 28,
+                    Marshal.OffsetOf<DistrictCorner>(nameof(DistrictCorner.LeafFlex)).ToInt32() == 28 &&
+                    Marshal.OffsetOf<DistrictCorner>(nameof(DistrictCorner.Detail)).ToInt32() == 31,
                     "district vertex layout changed");
             foreach (ref readonly var v in ship.Vertices.AsSpan())
             {
@@ -93,6 +102,21 @@ namespace Labyrinth.Checks
             }
             var leaf = frond.Vertices[0];
             var pinned = new DistrictCorner(leaf, dyes, 0, false);
+            for (byte tag = 1; tag <= 16; ++tag)
+            {
+                var crown = new DistrictCorner(leaf, dyes, 93, false, tag);
+                var meadow = new DistrictCorner(leaf, dyes, 93, false, tag, false, true);
+                Require(crown.Detail == tag && meadow.Detail == (tag | 32) &&
+                        crown.LeafFlex == meadow.LeafFlex && meadow.LeafFlex == 93 &&
+                        crown.Pigment == pinned.Pigment && meadow.Pigment == pinned.Pigment,
+                        "ground cover lost its corner, wind or dye");
+            }
+            var timber = Array.Find(ship.Vertices, v => v.Material == 1);
+            var deck = new DistrictCorner(timber, dyes, 0, false);
+            var bark = new DistrictCorner(timber, dyes, 0, false, 0, true);
+            Require(deck.Detail == 0 && bark.Detail == 17 && deck.Pigment == bark.Pigment &&
+                    deck.Position == bark.Position && deck.Normal == bark.Normal,
+                    "bark changed the wood geometry or pigment");
             for (int i = 0; i <= byte.MaxValue; ++i)
             {
                 var tip = new DistrictCorner(leaf, dyes, (byte)i, false);

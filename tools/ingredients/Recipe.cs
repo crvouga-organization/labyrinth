@@ -16,7 +16,8 @@ namespace Labyrinth.Baking
         // identity, or the hosted reservation and the trusted native host would disagree.
         static string Runtime => Environment.Version.Major + "." + Environment.Version.Minor;
         internal const string Source = "https://github.com/crvouga-organization/labyrinth";
-        internal const string Rights = "Labyrinth original code and artwork, for distribution with the game";
+        internal const string Rights = "Labyrinth original work with CC0 1.0 surface inputs by ambientCG " +
+            "(https://docs.ambientcg.com/license/). See tools/ingredients/Swatches/README.md.";
         internal readonly string Family, Key;
         internal readonly SortedDictionary<string, string> Inputs;
         internal readonly string[] Dependencies;
@@ -95,7 +96,7 @@ namespace Labyrinth.Baking
                            surface, "Game/Rendering/LabyrinthLight.hlsl"),
                 new Recipe("flagship", () => new Workshop().Ships(), null, null, null,
                            joinery, "Game/Art/Shipwright.cs", "Game/Art/Rigging.cs"),
-                new Recipe("glazes", () => Workshop.Glazes(seed, grain), seed, null, grain, surface),
+                new Recipe("glazes", () => Workshop.Glazes(seed, grain), seed, null, grain, surface, "Swatches/"),
                 new Recipe("houses", () => new Workshop().Joinery(), null, null, null,
                            joinery, "Game/Art/Village.cs", "Game/Art/StreetFronts.cs"),
                 new Recipe("leafage", () => new Workshop().Leafage(seed, variants), seed, variants, null,
