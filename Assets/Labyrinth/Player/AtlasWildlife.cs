@@ -20,7 +20,7 @@ namespace Labyrinth.Player
 
         public AtlasHit Resolve(AtlasHit hit, V vertex, float clock, float seconds)
         {
-            var skins = new Dictionary<(byte, bool), WildBody>();
+            var skins = new Dictionary<byte, (WildBody Near, WildBody Far, WildBody Tiny)>();
             AnimalSkin.Frame[] posed = Array.Empty<AnimalSkin.Frame>();
             AtlasHit match = hit;
             foreach (var route in journeys.Ranges)
@@ -35,7 +35,14 @@ namespace Labyrinth.Player
                     if (!route.ObserveSlot(clock, j, out int member, out var pose)) continue;
                     var center = new V(pose.At.X, pose.Y, pose.At.Z);
                     if (V.DistanceSquared(vertex, center) > reach * reach) continue;
-                    if (!Contains(true) && !Contains(false)) continue;
+                    if (!skins.TryGetValue(species.Id, out var cut))
+                    {
+                        var far = new WildBody(species, false);
+                        cut = (new WildBody(species, true), far, far.Silhouette());
+                        skins.Add(species.Id, cut);
+                    }
+                    if (!Contains(cut.Near) && !Contains(cut.Far) &&
+                        (cut.Tiny == cut.Far || !Contains(cut.Tiny))) continue;
                     if (match.Colony != 0)
                     {
                         if (match.Colony != route.Index + 1) return hit;
@@ -48,11 +55,8 @@ namespace Labyrinth.Player
                     match = new AtlasHit(hit.World, hit.Y, hit.Surface, hit.Object, hit.Group,
                         route.Index + 1, member + 1, pose);
 
-                    bool Contains(bool detailed)
+                    bool Contains(WildBody skin)
                     {
-                        var key = (species.Id, detailed);
-                        if (!skins.TryGetValue(key, out var skin))
-                            skins.Add(key, skin = new WildBody(species, detailed));
                         if (posed.Length < skin.Coat.Length) posed = new AnimalSkin.Frame[skin.Coat.Length];
                         skin.Pose(pose, seconds, member, posed);
                         for (int i = 0; i < skin.Coat.Length; ++i)

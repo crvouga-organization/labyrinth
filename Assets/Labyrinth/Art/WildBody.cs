@@ -30,7 +30,7 @@ namespace Labyrinth.Art
 
         // Below a few pixels a walking insect's tarsi are much narrower
         // than one sample. Keep the thorax, head and moving abdomen.
-        internal WildBody Silhouette() => !fine && (form == Creature.Ant || form == Creature.Beetle ||
+        public WildBody Silhouette() => !fine && (form == Creature.Ant || form == Creature.Beetle ||
             form == Creature.Cricket || Spider) ? new WildBody(Species, false, true) : this;
 
         WildBody(AnimalSpecies species, bool detailed, bool outline)

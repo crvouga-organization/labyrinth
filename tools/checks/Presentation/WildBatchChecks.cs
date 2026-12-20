@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using Labyrinth.Player;
 
 namespace Labyrinth.Checks
 {
@@ -83,6 +84,20 @@ namespace Labyrinth.Checks
             line.Show(at.At, at.Y + 1.58f, 0, -1.5f, 30, 1, .56f);
             int tiny = line.Count;
             Require(line.Bodies == 1 && tiny > 0 && tiny <= 28, "subpixel feet displaced a distant insect");
+            // The picker stores a flat 15-bit vertex ID. Any corner
+            // of a drawn triangle must identify the same journey.
+            var trace = new AtlasWildlife(ants);
+            var hit = new AtlasHit(at.At, at.Y, AtlasSurface.Animal, "Wildlife");
+            Require(line.Frames.Length <= 32768, "wildlife vertex escaped the survey key");
+            for (int i = 0; i < tiny; ++i)
+            {
+                var note = trace.Resolve(hit, line.Frames[i].At, 30, 1);
+                Require(note.Colony == worker.Index + 1 && note.Member == 1 &&
+                        note.Pose.HasValue && note.Pose.Value.At.Equals(at.At),
+                        "visible insect lost its measured colony");
+            }
+            var miss = trace.Resolve(hit, line.Frames[0].At + new Vector3(.0001f, .0002f, .0003f), 30, 1);
+            Require(miss.Colony == 0, "nearby ground assigned to a walking ant");
             line.Show(at.At, at.Y + .27f, 0, -1.5f, 30, 1, .56f);
             Require(line.Bodies == 1 && line.Count > tiny && line.Changed && line.Detailed == 0,
                     "missing middle-distance arthropod gait");
