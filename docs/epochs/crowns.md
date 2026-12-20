@@ -123,3 +123,28 @@ unseen seed. Compare the busiest tile, the cost to fit, and the same
 weather and lens at 1.60 m eye height, from the ship and on the move
 beneath an old branch. Offline studies do not establish browser frame
 time, the live mix or artistic acceptance.
+
+## Climbing through stone joints
+
+The [Northern Ireland masonry conservation guide](https://www.communities-ni.gov.uk/sites/default/files/publications/doe/dealing-with-vegetation-historic-masonry-monuments.pdf#page=5)
+distinguishes a climber's roots from the wall that carries it. Keep that
+distinction in the workshop. The original four metre observation owns
+establishment, its species, moisture, height and feeding relationships.
+An attached plant stays in that root's tile. The way up depends on the
+exposed stone, including bevels and fracture planes in neighbouring
+observations. The survey grid itself has no breaks in the rock.
+
+A control on chart 7 at observation 40151 had 4.70 m of potential
+growth and two 145 mm steps. The next block existed in 40150. Elsewhere
+a straight chord from one exposed face to the next went through a raised
+lip. For each shoot section, intersect a vertical slice with the fitted
+triangles. Keep only the connected run starting at the previous contact.
+At each change of plane, turn the stem to follow the stone. Stop at real
+openings and keep clear of moving works. This is a local fitting problem
+at load time. It must add no wall solids, observed plants, draw layers,
+per-frame probes or navigation constraints.
+
+Check a continuous face straddling an observation border and remove
+the middle course with the root and upper stones held fixed. A runner
+must cross the first and stop before the hole in the second. Check the
+centre and both edges against the emitted triangles in the survey run.

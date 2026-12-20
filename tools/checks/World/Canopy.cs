@@ -115,6 +115,7 @@ namespace Labyrinth.Checks
                 Require(Same(wood,again.Bark) && Same(leaves,again.Leaves), "Refitting a tree changed the tile");
                 total += budget;
             }
+            CheckWallVines(forest,island.Seed);
             Require(trees == island.Trees.Count, "Canopy lost an installed tree");
             Require(spread <= 1.001f && height <= 1.001f,"Unbounded sprays");
             Require(peakTree <= 390 && total <= trees*284L && size <= trees*20100L,

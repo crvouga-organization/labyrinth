@@ -32,29 +32,15 @@ namespace Labyrinth.Art
         // needs the same triangle and a continuous run of reachable stone.
         readonly struct Foothold
         {
-            public readonly V A, B, C, Point, Up;
+            public readonly V Point, Up;
             public readonly float Radius;
 
             public Foothold(V a, V b, V c, V normal)
             {
-                A = a; B = b; C = c;
                 float x = V.Distance(b,c), y = V.Distance(c,a), z = V.Distance(a,b);
                 Point = (a*x+b*y+c*z)/(x+y+z);
                 Up = V.Normalize(normal);
                 Radius = normal.Length()/(x+y+z);
-            }
-
-            public bool Reach(V p, V axis, out V next)
-            {
-                next = default;
-                float cosine = V.Dot(axis,Up);
-                if (cosine < .75f) return false;
-                float distance = V.Dot(Up,A-p)/cosine;
-                if (Abs(distance) > .085f) return false;
-                next = p+axis*distance;
-                return V.Dot(V.Cross(B-A,next-A),Up) >= 0 &&
-                       V.Dot(V.Cross(C-B,next-B),Up) >= 0 &&
-                       V.Dot(V.Cross(A-C,next-C),Up) >= 0;
             }
         }
 
@@ -63,6 +49,11 @@ namespace Labyrinth.Art
         void PlantFaces(Chunk stone, Rooting kind)
         {
             if (stone == null) return;
+            if (kind == Rooting.Masonry)
+            {
+                climbingStone = stone;
+                wallSurface = null;
+            }
             V Corner(int i)
             {
                 ref readonly var v = ref stone.Vertices[stone.Indices[i]];
@@ -214,27 +205,9 @@ namespace Labyrinth.Art
                 else Rosette(plant,root,normal);
                 return;
             }
-            V n = V.Normalize(new V(normal.X,0,normal.Z));
-            V side = V.Cross(Y,n);
-            int green = LeafColour(plant);
-            V from = root;
-            for (int i = 1; i*.145f <= s.Height; i++)
-            {
-                V aim = from+Y*.145f+side*(.044f*Sin(i*.743f));
-                float best = float.PositiveInfinity;
-                V next = default;
-                foreach (var f in faces)
-                {
-                    if (!f.Reach(aim,n,out var hit)) continue;
-                    float d = V.DistanceSquared(aim,hit);
-                    if (d >= best) continue;
-                    best = d;
-                    next = hit;
-                }
-                if (best == float.PositiveInfinity) break;
-                Runner(from+n*.021f,next+n*.021f,n,side,i,green);
-                from = next;
-            }
+            wallSurface ??= new WallSurface(climbingStone);
+            WallVine(root,V.Normalize(new V(normal.X,0,normal.Z)),s.Height,
+                     FieldGuide.Plant(s.Subtype).Spread,plant.Light/255f,LeafColour(plant));
         }
 
         void Epiphyte(in PlantObservation plant)
@@ -255,16 +228,6 @@ namespace Labyrinth.Art
                 return;
             }
             HostVine(bole,s.Height,LeafColour(plant));
-        }
-
-        void Runner(V a, V b, V n, V side, int i, int leaf)
-        {
-            V edge = side*.009f;
-            int old = Tint(leaf,.67f);
-            Tri(a-edge,a+edge,b+edge,n,old,Leaf);
-            Tri(a-edge,b-edge,b+edge,n,old,Leaf);
-            V tip = b+side*(i%2 == 0 ? .18f : -.18f)+n*.074f+Y*.06f;
-            smallLeaves.Add(new Spray(b,tip,Y*.118f,Tint(leaf,.81f),Tint(leaf,1.18f),.23f));
         }
 
         void Cushion(in PlantObservation plant, V foot, V up, float radius)
