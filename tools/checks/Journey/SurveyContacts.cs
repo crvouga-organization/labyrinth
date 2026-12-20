@@ -370,6 +370,21 @@ namespace Labyrinth.Checks.Journey
             end += axis * ((stone - end).Dot(axis) - sign * touch);
         }
 
+        // A resting base shares the launch's incremental motion. A load
+        // put down while the boat is moving first slips until dry friction
+        // can match it. Use the weaker of the deck and cylinder contacts,
+        // one gravity impulse per step, and never tow a lifting load.
+        internal static Point Slide(MotionFrame motion, BodyDrive drive)
+        {
+            Point v = drive.Velocity;
+            if (!drive.Start.On(Support.Boat)) return v;
+            float change = .75f * (Mechanics.Gravity * Rules.Seconds - drive.Vertical);
+            if (change <= 0) return v;
+            Point deck = (motion.BoatTo - motion.Boat) * Rules.Hz;
+            Point slip = v - deck;
+            return slip.Squared <= change * change ? deck : v - slip.Unit * change;
+        }
+
         public void Solve(MotionFrame motion, ContactReport report)
         {
             deferred.Retry(motion);
@@ -383,7 +398,9 @@ namespace Labyrinth.Checks.Journey
                 at[i] = b.Position;
                 bottom[i] = b.Y;
                 if (!b.Active || d.Fixed) continue;
-                Point q = b.Position + d.Velocity * Rules.Seconds;
+                bool loose = id == BodyId.Tideglass || id == BodyId.Barrel;
+                Point drive = loose ? Slide(motion, d) : d.Velocity;
+                Point q = b.Position + drive * Rules.Seconds;
                 float vertical = d.Vertical - Mechanics.Gravity * Rules.Seconds;
                 float y = b.Y + vertical * Rules.Seconds;
                 if (id == BodyId.Ballast) q = stone;
@@ -538,7 +555,7 @@ namespace Labyrinth.Checks.Journey
                     y = floor;
                     vertical = 0;
                     report.Bear(id, surface, 1, d.Kg * Mechanics.Gravity * Rules.Seconds);
-                    if (id == BodyId.Tideglass || id == BodyId.Ballast || id == BodyId.Barrel) velocity = default;
+                    if (id == BodyId.Ballast || (loose && surface != Support.Boat)) velocity = default;
                 }
                 report.Resolve(id, q, y, velocity, vertical);
                 at[i] = q;

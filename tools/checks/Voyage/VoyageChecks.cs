@@ -251,6 +251,7 @@ namespace Labyrinth.Checks
                 Require(w.Game.Tick > elapsed && w.Game.HeldBy(0) && !w.Game.Won, "loaded shortcut");
                 w.Go(w.At(0, 59));
                 Require(w.Game[0].Provisions < 120 && w.Game[0].Provisions > 0, "meal used only on foot");
+                DeckCargo(w);
                 w.Home(true);
                 w.Reload();
                 w.Contacts.HoldCradleReaction = true;

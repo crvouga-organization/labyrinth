@@ -39,6 +39,40 @@ namespace Labyrinth.Checks
             CheckSupport();
         }
 
+        // Drop it off-centre on the real return, turn away from the rail
+        // to use the launch, then come back for it after two crossings.
+        static void DeckCargo(Walk start)
+        {
+            using var w = start.Fork();
+            w.Go(w.Harbor.Landing);
+            w.Go(w.Harbor.Berth);
+            Point south = new Point(0, -1);
+            w.Press(Verb.None, look: south);
+            w.Wait(Rules.Hz);
+            w.Press(Verb.Drop, look: south);
+            w.Wait(Rules.Hz);
+            w.Press(Verb.None, look: new Point(0, 1));
+            Point place = w.Game[BodyId.Tideglass].Position - w.Harbor.Berth;
+            Require(w.Game.Grip == Grip.Free && w.Game[BodyId.Tideglass].On(Support.Boat), "loose deck landing");
+            foreach (var direction in new[] { UseAction.Home, UseAction.Ashore })
+            {
+                w.Use(direction);
+                for (int n = 1; n <= Harbor.Journey; ++n)
+                {
+                    if (n == Harbor.Journey / 2) w.Reload();
+                    var load = w.Game[BodyId.Tideglass];
+                    Point here = w.Harbor.Boat(w.Game.Phase);
+                    Require(load.On(Support.Boat) && MathF.Abs(load.Y - Harbor.Deck) < .001f &&
+                            load.Position.Distance(here + place) < .001f && w.Game.Grip == Grip.Free && !w.Game.Won,
+                            $"loose cargo left its support on {direction} step {n}");
+                    if (n < Harbor.Journey) w.Wait(1);
+                }
+            }
+            w.Press(Verb.None, look: south);
+            w.Use(UseAction.Lift);
+            Require(w.Game.HeldBy(0) && !w.Game.Won, "lost returning cargo");
+        }
+
         static void AppleOverEdge()
         {
             const float r = Mechanics.FruitRadius;
