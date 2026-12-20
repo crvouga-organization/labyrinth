@@ -39,8 +39,8 @@ namespace Labyrinth.World
             bool Fixed(Point p, Edge e, bool load)
             {
                 Point d = p - e.Center;
-                return MathF.Abs(d.Dot(e.Normal) + (load ? 5 : 0)) <= (load ? 7.5f : 3) &&
-                       MathF.Abs(d.Dot(e.Normal.Right)) <= (load ? 5 : 3);
+                return MathF.Abs(d.Dot(e.Normal) + (load ? 5 : 0)) <= (load ? 7.5f : ThresholdHalf) &&
+                       MathF.Abs(d.Dot(e.Normal.Right)) <= (load ? 5 : ThresholdHalf);
             }
             bool Rigid(Point p) => Fixed(p, gate, true) || Fixed(p, sluice, true) ||
                 Fixed(p, entry, false) || Fixed(p, shortcut, false);

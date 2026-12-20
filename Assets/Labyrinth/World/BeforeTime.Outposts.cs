@@ -88,16 +88,33 @@ namespace Labyrinth.World
                 profile[road.A] = Level(road.A);
                 profile[road.B] = Level(road.B);
             }
+            // Where two loaded tracks divide, the first bays share a
+            // shoulder. Limit the crossfall between those stations like a
+            // short ramp. This is a grading constraint, never a new road.
+            var grades = new List<(Point A, Point B)>(roads.Count + 2);
+            foreach (var road in roads) grades.Add((road.A, road.B));
+            for (int i = 0; i < roads.Count; i++)
+            for (int j = 0; j < i; j++)
+            {
+                var left = roads[i];
+                var right = roads[j];
+                if (!left.B.Equals(right.B) || left.A.Equals(right.A)) continue;
+                if (left.A.Distance(right.A) <= SurveyGrid.Step + 0.001f)
+                    grades.Add((left.A, right.A));
+            }
             // Share the cut equally between unconstrained stations. Stop
             // below the one-centimetre precision of the fitted ground.
             for (int pass = 0; pass < 12; pass++)
             {
                 bool moved = false;
-                foreach (var road in roads)
+                foreach (var road in grades)
                 {
                     Point a = road.A, b = road.B;
                     float diff = profile[b] - profile[a];
                     float run = a.Distance(b);
+                    // The level gate slab occupies the first part of the
+                    // approach. Only the remaining run can take the rise.
+                    if (a.Equals(entrance)) run -= Masonry.ThresholdHalf;
                     if (AtSpan(a) || AtSpan(b))
                     {
                         // The deck edge and its supporting one-metre tiles
@@ -132,6 +149,11 @@ namespace Labyrinth.World
             {
                 Point a = road.A, b = road.B, axis = b - a;
                 float start = profile[a], rise = profile[b] - start;
+                if (a.Equals(entrance.Center))
+                {
+                    a += axis.Unit * Masonry.ThresholdHalf;
+                    axis = b - a;
+                }
                 int x0 = (int)MathF.Floor(MathF.Min(a.X, b.X) - 3);
                 int z0 = (int)MathF.Floor(MathF.Min(a.Z, b.Z) - 3);
                 for (int x = x0; x <= MathF.Max(a.X, b.X) + 3; x++)
@@ -140,7 +162,8 @@ namespace Labyrinth.World
                     Point p = new Point(x, z);
                     float t = (p - a).Dot(axis) / axis.Squared;
                     float weight = Rules.Ease((3 - p.Distance(a + axis * Saturate(t))) / 2);
-                    if (weight == 0 || p.Distance(entrance.Center) < 3 ||
+                    Point gate = p - entrance.Center;
+                    if (weight == 0 || MathF.Max(MathF.Abs(gate.X), MathF.Abs(gate.Z)) <= Masonry.ThresholdHalf ||
                         Footing(p - watch, TowerRadius) || Footing(p - altar, ShrineRadius) || PierSeat(p)) continue;
                     levels.TryGetValue(p, out var sum);
                     levels[p] = (sum.Weight + weight, sum.Sum + weight * (start + t * rise));

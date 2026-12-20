@@ -91,7 +91,17 @@ deduct the projection of the deck edge and supporting one-metre tiles
 from the available climbing distance. A rigid plinth can also take most of
 a four-metre road segment. Spread excess rise back through the preceding
 links, aiming for at most 30 cm per metre of free run.
-The actual walking surface still needs a separate check at both shoulders.
+At a fork the first bays can occupy the same shoulder. Limit their
+crossfall by the same grade without building another path. The first
+three metres from an outer gate belong to its level foundation. The
+approach from eight metres away therefore has five metres for the climb.
+
+Check the final floor along the centre and 72 cm to either side at
+intervals no longer than half a metre. On 93 a shared shoulder rose
+34.5 cm in 47.1 cm at the fork. On 110 an incline laid out to the
+centre of the gate rose 37.8 cm in the first half metre off the slab.
+The pre-fix `--epochs` checks fail at those locations. Both now pass the
+same checks and paired archive round trips with the new grade constraints.
 A second refuge lies outside the works where cover, wind shelter, rock
 and forage support it.
 

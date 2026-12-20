@@ -324,8 +324,9 @@ namespace Labyrinth.Checks
                         {
                             Point p = built.Frame.ToWorld(edge + s.Direction * (n * run));
                             var floor = built.Sample(p);
-                            Require(floor.Depth <= 0.01f && MathF.Abs(floor.Y - y) <= 0.58f * run + 0.055f,
-                                    $"Broken {s.Kind} on {built.Seed} at {p} ({floor.Y - y:F3} m)");
+                            Require(floor.Depth <= 0.01f, $"Wet {s.Kind} on {built.Seed} at {p} ({floor.Depth:F3} m)");
+                            Require(MathF.Abs(floor.Y - y) <= 0.58f * run + 0.055f,
+                                    $"Broken {s.Kind} on {built.Seed}, side {side} at {p} ({floor.Y - y:F3} m over {run:F3} m)");
                             y = floor.Y;
                         }
                     }

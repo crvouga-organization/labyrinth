@@ -9,6 +9,7 @@ namespace Labyrinth.World
     internal sealed partial class Masonry
     {
         const int Side = 19, Count = Side * Side, Pitch = Stonework.Bay;
+        internal const float ThresholdHalf = 3;
         const int ShelteredDepth = 3 * Pitch;
         const float Thickness = Stonework.Thickness;
         const byte Lower = 1, Upper = 2, Cistern = 3;
@@ -163,7 +164,7 @@ namespace Labyrinth.World
         {
             Point center = e.Center - e.Normal * (load ? 5 : 0);
             float y = plan.Natural(center).Y;
-            var half = load ? (e.Normal.X == 0 ? new Point(5, 7.5f) : new Point(7.5f, 5)) : new Point(3, 3);
+            var half = load ? (e.Normal.X == 0 ? new Point(5, 7.5f) : new Point(7.5f, 5)) : new Point(ThresholdHalf, ThresholdHalf);
             plan.Level(center, half, y, load ? 9 : 5);
         }
 
