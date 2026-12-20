@@ -18,7 +18,19 @@ namespace Labyrinth.Player
         public readonly int Colony;
         public AtlasHit(Point world, float y, AtlasSurface surface, string name, string group = null, int colony = 0)
         {
-            World = world; Y = y; Surface = surface; Object = name; Group = group; Colony = colony;
+            World = world; Y = y; Surface = surface; Object = name; Group = group;
+            Colony = colony > 0 ? colony : Math.Max(ColonyId(name), ColonyId(group));
+        }
+
+        // The presentation may pool and move a body. Its current survey ID
+        // travels on the renderer or parent, never inferred from a near den.
+        static int ColonyId(string name)
+        {
+            const string prefix = "Colony ";
+            if (name == null || !name.StartsWith(prefix, StringComparison.Ordinal)) return 0;
+            int end = prefix.Length;
+            while (end < name.Length && name[end] >= '0' && name[end] <= '9') end++;
+            return int.TryParse(name.Substring(prefix.Length, end - prefix.Length), out int id) ? id : 0;
         }
     }
 
@@ -104,6 +116,13 @@ namespace Labyrinth.Player
                         return Observe($"{home.Work} resident", AtlasPage.Town, home.Bed, Feature.Resident,
                             activity + $"\nHousehold {home.Residents}  ·  work journey {home.WorkMetres} m  ·  trips {home.Trips}");
                     }
+                    if (a.Kind == ActorKind.Sheep)
+                    {
+                        var f = island.Farm;
+                        return Observe("Farm sheep", AtlasPage.Town, f.Pasture, Feature.Pasture,
+                            activity + Invariant($"\nPasture {f.Pasture.Distance(world):F1} m  ·  water {f.Drink.Distance(world):F1} m") +
+                            Invariant($"  ·  shelter {f.Shelter.Distance(world):F1} m from hit"));
+                    }
                     return Observe(a.Kind.ToString(), AtlasPage.Wildlife, a.Body.At,
                         fact: activity + "\nLocal habitat only. This actor has no survey colony ID.");
                 }
@@ -142,6 +161,8 @@ namespace Labyrinth.Player
                         return Observe(name, AtlasPage.Ancients, origin, Feature.Mechanism,
                             Invariant($"Installed position · {origin.Distance(world):F2} m from the hit"));
                     return Observe(name, AtlasPage.Land, world, fact: "Mobile object · support at its current position.");
+                case "Spear":
+                case "Crew arms":
                 case "Tideglass":
                 case "Apple": return Observe(name, AtlasPage.Land, world, fact: "Mobile object · support at its current position.");
             }
@@ -150,12 +171,29 @@ namespace Labyrinth.Player
 
             if (hit.Surface == AtlasSurface.Water)
             {
+                foreach (var pool in atlas.Ruins.Sites)
+                {
+                    if (pool.Kind != Feature.Flood || MathF.Abs(hit.Y - pool.Y - pool.Height) > 0.15f) continue;
+                    Point d = geo - pool.At;
+                    if (MathF.Abs(d.Dot(pool.Direction)) <= pool.Radius && MathF.Abs(d.Dot(pool.Direction.Right)) <= pool.Radius)
+                        return Observe("Flooded floor", AtlasPage.Ruins, island.Frame.ToWorld(pool.At), pool.Kind);
+                }
                 foreach (var site in atlas.Land.Sites)
                     if (site.Kind == Feature.Spring && site.At.Distance(geo) <= site.Radius &&
                         MathF.Abs(hit.Y - site.Y) < site.Height + 0.25f)
                         return Observe("Spring", AtlasPage.Land, island.Frame.ToWorld(site.At), site.Kind);
                 return Observe("Water surface", AtlasPage.Land, world);
             }
+            if (hit.Surface is AtlasSurface.Bark or AtlasSurface.Wood)
+                foreach (var log in atlas.Ruins.Sites)
+                {
+                    if (log.Kind != Feature.FallenTree) continue;
+                    Point d = geo - log.At;
+                    if (MathF.Abs(d.Dot(log.Direction)) <= log.Radius &&
+                        MathF.Abs(d.Dot(log.Direction.Right)) <= log.Height * 0.5f + 0.1f &&
+                        MathF.Abs(hit.Y - ground.Y) < log.Height + 0.25f)
+                        return Observe("Fallen tree", AtlasPage.Ruins, island.Frame.ToWorld(log.At), log.Kind);
+                }
             if (hit.Surface is AtlasSurface.Bark or AtlasSurface.Leaf)
             {
                 int nearest = -1;
@@ -176,9 +214,28 @@ namespace Labyrinth.Player
                         Invariant($"Closest stem {best:F2} m from hit  ·  chart height {tree.Height:F2} m"));
                 }
             }
+            // Crops and pasture are later than the plant community. A
+            // cultivated site owns only the part within its measured reach.
+            if (hit.Surface is AtlasSurface.Earth or AtlasSurface.Meadow or AtlasSurface.Leaf)
+            {
+                foreach (var crop in atlas.Town.Sites)
+                {
+                    if (crop.Kind is not (Feature.Garden or Feature.Field or Feature.Pasture)) continue;
+                    Point d = geo - crop.At;
+                    if (crop.Kind == Feature.Field)
+                    {
+                        if (MathF.Abs(d.Dot(crop.Direction)) > crop.Radius ||
+                            MathF.Abs(d.Dot(crop.Direction.Right)) > 1.5f) continue;
+                    }
+                    else if (d.Length > crop.Radius) continue;
+                    if (hit.Y > crop.Y + crop.Height + 0.65f) continue;
+                    return Observe(crop.Kind.ToString(), AtlasPage.Town, island.Frame.ToWorld(crop.At), crop.Kind);
+                }
+            }
             if (hit.Surface is AtlasSurface.Meadow or AtlasSurface.Leaf or AtlasSurface.Bark)
                 return Observe("Plant community", AtlasPage.Regrowth, world);
 
+            var relief = IslandRelief.For(island);
             if (hit.Surface != AtlasSurface.Earth)
             {
                 var harbor = new Harbor(island.Port.Landing);
@@ -187,6 +244,16 @@ namespace Labyrinth.Player
                 if (island.Port.Bridge.Contains(world, 0.35f) &&
                     MathF.Abs(hit.Y - island.Port.Bridge.Top) < 1.8f)
                     return Observe("Bridge", AtlasPage.Town, island.Port.Bridge.Center, Feature.Bridge);
+                if (world.Distance(island.Farm.Shelter) < 2.5f && hit.Y - ground.Y < 3)
+                    return Observe("Animal shelter", AtlasPage.Town, island.Farm.Shelter, Feature.Workshop);
+                if (world.Distance(island.Port.Counter) < 0.8f && hit.Y - ground.Y < 1.5f)
+                    return Observe("Trading counter", AtlasPage.Town, island.Port.Counter, Feature.Shop);
+                foreach (var slab in relief.Masonry)
+                {
+                    if (!slab.Contains(world, 0.08f) || hit.Y < slab.Bottom - 0.1f || hit.Y > slab.Top + 0.1f) continue;
+                    return Observe(slab.Kind.ToString(), slab.Kind == Feature.Roof ? AtlasPage.Ruins : AtlasPage.Ancients,
+                        slab.Center, slab.Kind, Invariant($"Bottom {slab.Bottom:F2} m  ·  top {slab.Top:F2} m"));
+                }
                 for (int i = 0; i < island.Plots.Count; ++i)
                 {
                     var p = island.Plots[i];
@@ -199,52 +266,55 @@ namespace Labyrinth.Player
                 {
                     var wall = walls[i];
                     if (!wall.Contains(world, 0.4f) || hit.Y > wall.Top + 0.8f) continue;
-                    return Observe($"Wall {i + 1}", AtlasPage.Ancients, wall.Center, Feature.Wall,
-                        Invariant($"Footprint {wall.Half.X * 2:F2} × {wall.Half.Z * 2:F2} m  ·  fitted top {wall.Top:F2} m"), ordinal: i);
+                    string size = Invariant($"Footprint {wall.Half.X * 2:F2} × {wall.Half.Z * 2:F2} m  ·  fitted top {wall.Top:F2} m");
+                    Point centre = island.Frame.ToGeographic(wall.Center);
+                    foreach (var aged in atlas.Ruins.Sites)
+                        if (aged.Kind is Feature.Ruin or Feature.Rubble && aged.At.Distance(centre) <= 0.025f)
+                            return Observe($"{aged.Kind} · wall {i + 1}", AtlasPage.Ruins, wall.Center, aged.Kind, size);
+                    return Observe($"Wall {i + 1}", AtlasPage.Ancients, wall.Center, Feature.Wall, size, ordinal: i);
                 }
                 if (world.Distance(island.Port.Beacon) < 5)
                     return Observe("Light tower", AtlasPage.Town, island.Port.Beacon, Feature.Beacon);
                 if (world.Distance(island.Port.Well) < 2)
                     return Observe("Well", AtlasPage.Town, island.Port.Well, Feature.Well);
             }
-            // Reuse the measured supports of merged stone and terrain.
+            // Mounted relief already excludes quarried rock and missing
+            // roofs. Repeating the raw land inventory would resurrect both.
             if (hit.Surface is AtlasSurface.Stone or AtlasSurface.Earth)
-                foreach (var site in atlas.Land.Sites)
+            {
+                foreach (var cave in relief.Caves)
+                    if (cave.Contains(world, -0.08f) && hit.Y <= cave.Floor + cave.Height + 0.1f)
+                        return Observe("Cavern", AtlasPage.Land, cave.Mouth, Feature.Cavern,
+                            Invariant($"Depth {cave.Depth:F2} m  ·  floor {cave.Floor:F2} m"));
+                foreach (var rock in relief.Rocks)
                 {
-                    if (site.Kind == Feature.Cavern)
+                    if (!rock.Contains(world, 0.08f) || hit.Y > rock.Top + 0.1f || hit.Y < rock.Base - 0.1f) continue;
+                    for (int i = 0; i < atlas.Land.Sites.Count; ++i)
                     {
-                        var cave = new Cavern(site, island.Frame);
-                        if (cave.Contains(world, -0.08f) && hit.Y <= cave.Floor + cave.Height + 0.1f)
-                            return Observe("Cavern", AtlasPage.Land, cave.Mouth, site.Kind,
-                                Invariant($"Depth {cave.Depth:F2} m  ·  floor {cave.Floor:F2} m"));
-                    }
-                    else if (site.Kind is Feature.Boulder or Feature.Outcrop &&
-                             geo.Distance(site.At) < site.Radius * 1.4f + 0.1f)
-                    {
-                        var rock = new RockProfile(site, island.Frame, atlas.Land[site.Source].Rock);
-                        if (rock.Contains(world, 0.08f) && hit.Y <= rock.Top + 0.1f && hit.Y >= rock.Base - 0.1f)
+                        var site = atlas.Land.Sites[i];
+                        if (site.Kind is Feature.Boulder or Feature.Outcrop && atlas.Exposed(i) &&
+                            rock.Center.Equals(island.Frame.ToWorld(site.At)))
                             return Observe(site.Kind.ToString(), AtlasPage.Land, rock.Center, site.Kind);
                     }
                 }
+            }
 
             // Spans are stored by their midpoints. Never use the radius
             // as a circular search area or identify a road by its terminus.
             foreach (var s in atlas.Ancients.Sites)
             {
                 Point offset = geo - s.At;
-                if (s.Kind is Feature.Bridge or Feature.Road or Feature.Stair or Feature.Causeway)
+                if (s.Kind is Feature.Road or Feature.Stair or Feature.Causeway)
                 {
                     float along = offset.Dot(s.Direction), across = offset.Dot(s.Direction.Right);
                     if (MathF.Abs(along) > s.Radius + 0.1f) continue;
-                    if (s.Kind == Feature.Bridge)
-                    {
-                        if (MathF.Abs(across) > s.Subtype * 0.05f + 0.1f ||
-                            hit.Y < s.Y - s.Height - 0.1f || hit.Y > s.Y + 0.2f) continue;
-                    }
-                    else if (ground.Wear <= 0 || MathF.Abs(across) > 1.6f ||
-                             MathF.Abs(hit.Y - (s.Y + along * s.Subtype * 0.005f)) > 0.5f) continue;
+                    if (ground.Wear <= 0 || MathF.Abs(across) > (s.Kind == Feature.Road ? 1.6f : 2.25f) ||
+                        MathF.Abs(hit.Y - (s.Y + along * s.Subtype * 0.005f)) > 0.5f) continue;
+                    foreach (var aged in atlas.Ruins.Sites)
+                        if (aged.Kind == s.Kind && aged.At.Equals(s.At))
+                            return Observe($"Weathered {s.Kind}", AtlasPage.Ruins, island.Frame.ToWorld(s.At), aged.Kind);
                 }
-                else if (s.Kind is Feature.Shrine or Feature.Watchtower or Feature.Cistern)
+                else if (s.Kind == Feature.Cistern)
                 {
                     if (hit.Surface != AtlasSurface.Stone || offset.Length > s.Radius ||
                         hit.Y < s.Y || hit.Y > s.Y + s.Height) continue;

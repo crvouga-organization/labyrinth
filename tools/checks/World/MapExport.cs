@@ -268,13 +268,16 @@ namespace Labyrinth.Checks
                 int cell = AtlasProjection.FromScene(island.Frame, fallback), site = 0, home = 0;
                 for (int j = 0; j < sites.Count; ++j)
                     if (sites[j].Kind == kind) { cell = sites[j].Cell; site = j + 1; break; }
-                if (page is AtlasPage.Animals or AtlasPage.Wildlife)
+                if (kind == Feature.Colony)
                 {
                     var bank = page == AtlasPage.Animals ? atlas.Animals : atlas.Wildlife;
                     if (bank.Homes.Count > 0)
                     {
-                        home = 1; cell = bank.Homes[0].Cell;
-                        if (site > 0 && sites[site - 1].Cell != cell) site = 0;
+                        var colony = bank.Homes[0];
+                        home = 1; cell = colony.Cell; site = 0;
+                        for (int i = 0; i < sites.Count; ++i)
+                            if (sites[i].Kind == Feature.Colony && sites[i].Subtype == colony.Species &&
+                                sites[i].At.Equals(colony.Root)) { site = i + 1; break; }
                     }
                 }
                 if (site == 0 && home == 0) s.AppendLine($"No {kind} record. Showing the measured comparison cell.\n");
@@ -286,11 +289,13 @@ namespace Labyrinth.Checks
             Example("Water supply", AtlasPage.Land, Feature.Spring, island.Port.Well);
             Example("Original tree", AtlasPage.Plants, Feature.Tree, tree);
             Example("First colony", AtlasPage.Animals, Feature.Colony, tree);
+            Example("First animal trail", AtlasPage.Animals, Feature.Trail, tree);
             Example("Original wall", AtlasPage.Ancients, Feature.Wall, wall);
             Example("Mechanism", AtlasPage.Ancients, Feature.Mechanism, island.Works.Lock.Center);
             Example("After weathering", AtlasPage.Ruins, Feature.Ruin, wall);
             Example("Renewed tree", AtlasPage.Regrowth, Feature.Tree, tree);
             Example("Returning colony", AtlasPage.Wildlife, Feature.Colony, tree);
+            Example("Returning animal trail", AtlasPage.Wildlife, Feature.Trail, tree);
             Example("Occupied plot", AtlasPage.Town, Feature.House, plot);
             // Exercise the same address lookup as a browser surface hit.
             // The workshop supplies measured chart points. It has no camera,
@@ -307,6 +312,7 @@ namespace Labyrinth.Checks
                         $"Surface {hit.Object} has no {kind} site at {hit.World}");
                 var publicNote = AtlasInspector.Visible(island, hit, true);
                 Require(publicNote.Links.All(x => !AtlasMap.Protected(x.To.Page) ||
+                    (x.Witnessed && x.Recorded && x.To.Cell == publicNote.At.Cell) ||
                     (!x.Recorded && x.To.Site == 0 && x.To.Home == 0 && x.To.Cell == publicNote.At.Cell)),
                     "Click disclosed a concealed neighbouring site");
                 s.AppendLine("### " + note.Heading).AppendLine().AppendLine("~~~").AppendLine(note.Text).AppendLine("~~~");
@@ -321,14 +327,25 @@ namespace Labyrinth.Checks
                 Surface(new AtlasHit(plot, island.Plots[0].Walls.Top, AtlasSurface.Wood, "District plot"),
                         AtlasPage.Town, Feature.House);
             if (island.Walls.Count > 0)
-                Surface(new AtlasHit(wall, island.FittedWalls()[0].Top, AtlasSurface.Stone, "District wall"),
-                        AtlasPage.Ancients, Feature.Wall);
+            {
+                var masonry = new AtlasHit(wall, island.FittedWalls()[0].Top, AtlasSurface.Stone, "District wall");
+                if (atlas.Ruins.Sites.Any(x => x.Kind == Feature.Ruin))
+                {
+                    Surface(masonry, AtlasPage.Ruins, Feature.Ruin);
+                    var seen = AtlasInspector.Visible(island, masonry, true);
+                    var support = seen.Links.First(x => x.Witnessed);
+                    var parent = AtlasInspector.Follow(atlas, support, new AtlasMap(atlas, AtlasPage.Ancients, true));
+                    Require(parent.At.Site > 0 && atlas.Ancients.Sites[parent.At.Site - 1].Kind == Feature.Wall &&
+                        parent.At.Cell == seen.At.Cell, "Lost original bearing behind observed wall");
+                }
+                else Surface(masonry, AtlasPage.Ancients, Feature.Wall);
+            }
             Surface(new AtlasHit(island.Works.Plate, island.Sample(island.Works.Plate).Y, AtlasSurface.Metal, "Scale"),
                     AtlasPage.Ancients, Feature.Mechanism);
             if (atlas.Wildlife.Homes.Count > 0)
             {
                 var root = island.Frame.ToWorld(atlas.Wildlife.Homes[0].Root);
-                Surface(new AtlasHit(root, island.Sample(root).Y, AtlasSurface.Cloth, "Colony", colony: 1),
+                Surface(new AtlasHit(root, island.Sample(root).Y, AtlasSurface.Cloth, "Colony 1"),
                         AtlasPage.Wildlife, Feature.Colony);
             }
             s.AppendLine("## Rejected fits").AppendLine();
@@ -350,6 +367,9 @@ namespace Labyrinth.Checks
                     AtlasProjection.FromScene(frame, frame.ToWorld(SurveyGrid.At(i))) == i, "Map inverse drift");
             }
             Require(AtlasInspector.Read(null, default).Text == AtlasInspector.Legacy, "Invented legacy survey");
+            Require(new AtlasHit(default, 0, default, "Colony 17").Colony == 17 &&
+                new AtlasHit(default, 0, default, "Wing", "Colony 54").Colony == 54 &&
+                new AtlasHit(default, 0, default, "District 17").Colony == 0, "Actor identities aliased a colony");
             var land = new LandCell[count];
             land[middle] = new LandCell { BedCm = 1725, WaterCm = 1725, Downstream = -1, Grade = 121 };
             var first = new PlantCell[count];

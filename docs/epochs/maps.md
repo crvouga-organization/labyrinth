@@ -31,24 +31,78 @@ generate a fact. Work began at `7b176e2` on `overhaul`.
   Do not create colliders, keep a second district in memory or change
   simulation, room traffic, saves, route visibility or the camera.
 
+## In the browser
+
+Press **Shift + I** in play. Choose one of six chapters. Plants and Animals
+each have **Before ruins** and **After ruins**. Click a node, use **+** or
+**−** to zoom around it and **Fit** to see the coastline. Changing chapters
+keeps the selection. Follow gold links for recorded causes and blue links
+for comparisons. **Back** retraces up to 64 selections.
+
+Choose **Inspect scene** and click the visible surface you want to examine.
+Sky leaves the picker open. **Back to map** restores the book. **Esc** or
+**Resume** returns to play. The chord stays inactive in forms, menus, loading
+screens and offscreen recordings. A legacy chart reports the missing atlas
+without running a survey. No marker, cue or map appears in normal play.
+
+In a hosted expedition, free browsing from Ancient works onward uses 64 m
+sectors until victory. Each sector shows the most frequent active class,
+falling back to the prevailing background. Post-ruin plant loss and trail
+gaps can also disclose a passage, so this includes both returning banks.
+Direct picks can show the seen object and its coincident supports. A link
+to a different concealed location stays withheld. Reopen after victory
+for full detail. The original land, plants and animals predate the puzzle.
+
+## How a click is resolved
+
+[AtlasMap](../../Assets/Labyrinth/Player/AtlasMap.cs) owns projection,
+colour thresholds and node totals. The land legend and peak use sea level.
+Depth uses local water. The notes include the absolute chart datum.
+[AtlasInspector](../../Assets/Labyrinth/Player/AtlasInspector.cs) keeps
+the sampled source cell separate from the support site. Each animal trail
+points to its own bank's colony site and to a predecessor resource cell.
+Colony numbers and site numbers differ. Match the species and exact root
+to find the refuge. Its tree uses the corresponding plant pass.
+
+The district discards CPU triangles after upload. On a scene click
+[AtlasPicker](../../Assets/Labyrinth/Player/Engine/AtlasPicker.cs) draws
+intersecting renderers through a three-pixel camera crop using Unity's
+[renderer command](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/rendering/commandbuffer/drawrenderer)
+and [GPU projection](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/gl/getgpuprojectionmatrix).
+Depth chooses the foremost surface. [One pixel of readback](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/texture2d/readpixels)
+returns a draw ID, material and square-root distance in two 16-bit pairs.
+Readback is synchronous and can stall that click. No per-frame buffer is
+allocated. The map texture lives only while the book is open. Keep cutout
+coverage, flags, waves and leaf motion in the [pick pass](../../Assets/Labyrinth/Player/Resources/Labyrinth/AtlasPick.shader)
+aligned with the district shader.
+
+[AtlasScene](../../Assets/Labyrinth/Player/AtlasScene.cs) joins the hit
+to the chart. Moving parts use their rendered identity. Wildlife bodies
+can carry a one-based name such as `Colony 17` on the renderer or parent.
+An actor without this identity never borrows a nearby animal's refuge.
+Merged geometry uses measured footprints, altitude, material, mounted
+relief and the nearest compatible stem. Overlapping crowns and roof edges
+are approximate. Quantised range and a single sample can differ slightly
+from the antialiased edge of a moving silhouette.
+
 ## Reproduce
 
-In play press **Shift + I** to open the inspector. Use the map to select
-a sample or switch to the scene and click a visible surface. Escape
-returns to play. During a hosted expedition protect the puzzle layout
-and any concealed sites. A chart without the survey reports that fact
-and never triggers a new survey.
-
-From the project root export the five consecutive workshop surveys with
+From the project root export five consecutive workshop surveys with
 
 ```sh
 ./lab check world --maps .local/atlas-tools/maps --seed 0 --count 5
 ```
 
-Keep the output private. These are offline observations of
-`Chronology.Survey`. A failed survey belongs with the batch. Never replace
-it with a more attractive seed. Change one donor or measured input in the
-fixture and check the matching explanation changes while the original
-coast, orientation and unrelated plant pass stay fixed. Check both corners,
-off-chart clicks, one-based links and an absent atlas. Review the packaged
-browser separately for focus, moving objects, occlusion and room secrecy.
+Open the batch's `index.html` locally. Each seed directory contains six
+self-contained SVG plates and an `inspector.md` with source chains,
+surface lookup examples and rejected fits. Keep these offline studies
+private. Use a fresh destination for each comparison. The [exporter](../../tools/checks/World/MapExport.cs)
+also exposes `WorldSuite.ExportMaps(SurveyedIsland, string)` to reuse a
+completed survey. The CLI calls `Chronology.Survey` once per requested
+seed, records each failure and returns a failing status for the batch.
+
+The fixture changes a donor, checks the matching explanation changes
+and preserves the original coast, orientation and prior plant pass.
+Check both corners, off-chart clicks, trail supports, one-based links
+and an absent atlas. Review the packaged browser separately for focus,
+moving objects, occlusion, readback stalls and room secrecy.

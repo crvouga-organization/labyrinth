@@ -26,7 +26,8 @@ namespace Labyrinth.Player
         int selected = -1, zoom = 1;
         float left, top, edge;
 
-        static Color Ink(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+        static Color32 Pixel(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+        static Color Ink(int rgb) => Pixel(rgb);
 
         static VisualElement Box(VisualElement parent, int color = 0, int pad = 0, bool row = false)
         {
@@ -179,7 +180,7 @@ namespace Labyrinth.Player
             var pixels = new Color32[SurveyGrid.Count];
             // Texture row zero is south. All pointer and export addresses
             // have their origin in the opposite (north-west) corner.
-            for (int i = 0; i < pixels.Length; ++i) pixels[i] = Ink(map.Pixels[AtlasProjection.Pixel(i)]);
+            for (int i = 0; i < pixels.Length; ++i) pixels[i] = Pixel(map.Pixels[AtlasProjection.Pixel(i)]);
             texture.SetPixels32(pixels);
             texture.Apply(false);
             mapImage.MarkDirtyRepaint();
@@ -235,7 +236,7 @@ namespace Labyrinth.Player
             left = Mathf.Clamp(p.X - span * .5f, 0, 1 - span);
             top = Mathf.Clamp(p.Z - span * .5f, 0, 1 - span);
             mapImage.uv = new Rect(left, 1 - top - span, span, span);
-            scale.text = $"{zoom}×    /    {SurveyGrid.Step * (SurveyGrid.Side - 1) / zoom} m across";
+            scale.text = $"{zoom}×    /    {SurveyGrid.Step * SurveyGrid.Side / (float)zoom:0.##} m across";
             farther.SetEnabled(zoom > 1);
             closer.SetEnabled(zoom < 16);
             Place();
@@ -312,7 +313,11 @@ namespace Labyrinth.Player
             if (note.Links.Count > 0) Copy(details, "CAUSES AND COMPARISONS", 14, 0xf4ac50).style.marginTop = 12;
             foreach (var link in note.Links)
             {
-                var button = Press(details, link.Label, () => Navigate(link.To), link.Recorded);
+                var button = Press(details, link.Label, () =>
+                {
+                    Open(link.To.Page);
+                    Show(AtlasInspector.Follow(atlas, link, map), link.To.Cell);
+                }, link.Recorded);
                 button.style.whiteSpace = WhiteSpace.Normal;
                 button.style.height = StyleKeyword.Auto;
                 button.style.minHeight = 37;

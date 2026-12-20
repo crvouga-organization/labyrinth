@@ -26,9 +26,12 @@ namespace Labyrinth.Player
         // Only recorded links are evidence. Nearby records and comparison
         // views are useful for exploration but never establish ancestry.
         public readonly bool Recorded;
-        public AtlasLink(string label, AtlasAddress to, bool recorded)
+        // A witnessed support has exactly the same root as the visible
+        // object. A free map click can never produce one of these links.
+        public readonly bool Witnessed;
+        internal AtlasLink(string label, AtlasAddress to, bool recorded, bool witnessed = false)
         {
-            Label = label; To = to; Recorded = recorded;
+            Label = label; To = to; Recorded = recorded; Witnessed = witnessed;
         }
     }
 
@@ -67,6 +70,13 @@ namespace Labyrinth.Player
                     new[] { new AtlasLink("Original ground here", new AtlasAddress(AtlasPage.Land, at.Cell), false) });
             }
             return Measure(atlas, at, false);
+        }
+
+        public static AtlasNote Follow(IslandAtlas atlas, AtlasLink link, AtlasMap map)
+        {
+            if (link.Witnessed && map?.Regional == true && map.Page == link.To.Page)
+                return Measure(atlas, link.To, true);
+            return Read(atlas, link.To, map);
         }
 
         static AtlasNote Measure(IslandAtlas atlas, AtlasAddress at, bool visibleOnly)
@@ -114,7 +124,8 @@ namespace Labyrinth.Player
                 else
                 {
                     Line(Invariant($"Root {s.At} m E,N  ·  base {s.Y:F2} m"));
-                    string measure = s.Kind is Feature.Wall or Feature.Road or Feature.Stair or Feature.Causeway
+                    string measure = s.Kind is Feature.Wall or Feature.Ruin or Feature.Rubble or Feature.FallenTree or
+                        Feature.Road or Feature.Stair or Feature.Causeway
                         ? "Half length" : "Radius";
                     Line(Invariant($"{measure} {s.Radius:F2} m  ·  height {s.Height:F2} m"));
                 }
@@ -131,6 +142,26 @@ namespace Labyrinth.Player
                     Feature.Moss or Feature.Reed or Feature.Lily or Feature.FallenTree)
                     Line(Plant(s.Subtype));
                 if (s.Kind == Feature.Colony) Line(Animal(s.Subtype));
+                if (s.Kind == Feature.Vine && s.Parent == 0)
+                    for (int j = 0; j < sites.Count; ++j)
+                        if (sites[j].Kind == Feature.Tree && sites[j].At.Equals(s.At))
+                        {
+                            var stem = new AtlasAddress(page, sites[j].Cell, j + 1);
+                            // Exact co-location alone is a comparison. A
+                            // wall-supported vine has its own explicit parent.
+                            Link($"At this root · tree #{j + 1}", stem, false);
+                            break;
+                        }
+                if (s.Kind == Feature.Tree && page == AtlasPage.Regrowth)
+                {
+                    var prior = atlas.Plants.Sites;
+                    for (int j = 0; j < prior.Count; ++j)
+                        if (prior[j].Kind == Feature.Tree && prior[j].At.Equals(s.At) && prior[j].Subtype == s.Subtype)
+                        {
+                            Link($"Compare · original tree #{j + 1}", new AtlasAddress(AtlasPage.Plants, cell, j + 1), false);
+                            break;
+                        }
+                }
                 if (s.From > Epoch.Town) Line("Unknown source epoch");
                 else
                 {
@@ -148,14 +179,20 @@ namespace Labyrinth.Player
                     // bank. Its source is still the earlier resource cell.
                     var parentPage = s.Kind == Feature.Trail && (page is AtlasPage.Animals or AtlasPage.Wildlife)
                         ? page : from;
-                    if (s.Parent != 0 && !(visibleOnly && AtlasMap.Protected(parentPage)))
+                    if (s.Parent != 0)
                     {
                         var earlier = AtlasMap.Sites(atlas, parentPage);
                         if (s.Parent < 1 || s.Parent > earlier.Count) Line($"Support #{s.Parent} unavailable");
                         else
                         {
                             var parent = earlier[s.Parent - 1];
-                            Link($"Support · {parent.Kind} #{s.Parent}", new AtlasAddress(parentPage, parent.Cell, s.Parent));
+                            var target = new AtlasAddress(parentPage, parent.Cell, s.Parent);
+                            string label = $"Support · {parent.Kind} #{s.Parent}";
+                            if (!visibleOnly || !AtlasMap.Protected(parentPage)) Link(label, target);
+                            else if (parent.At.Equals(s.At) && (parent.Kind == Feature.Wall ||
+                                     parent.Kind == Feature.Tree || parent.Kind == s.Kind))
+                                links.Add(new AtlasLink(label, target, true, true));
+                            else Line("Support · location withheld");
                         }
                     }
                 }
@@ -198,7 +235,8 @@ namespace Labyrinth.Player
                         var f = FieldGuide.Plant(id);
                         Line($"\n{f.Name}  /  {f.Form}  ·  {f.Support}");
                         Line(Invariant($"Adult {f.Height:0.##} m  ·  radius {f.Spread:0.##} m  ·  dispersal {f.Dispersal:0.##} m"));
-                        Line($"Soil {Range(f.Soil)} m  ·  elevation {Range(f.Elevation)} m  ·  depth {Range(f.Depth)} m");
+                        Line($"Mature yield /255  ·  fruit {f.Fruit}  ·  seeds {f.Seeds}  ·  nectar {f.Nectar}  ·  leaves {f.Leaves}");
+                        Line($"Soil {Range(f.Soil)} m  ·  above sea {Range(f.Elevation)} m  ·  depth {Range(f.Depth)} m");
                         Line($"Heat {Range(f.Temperature)} °C  ·  grade {Range(f.Slope)}");
                         Line($"Fractions  ·  light {Range(f.Light)}  ·  moisture {Range(f.Moisture)}  ·  fertility {Range(f.Fertility)}  ·  salt {Range(f.Salt)}");
                     }

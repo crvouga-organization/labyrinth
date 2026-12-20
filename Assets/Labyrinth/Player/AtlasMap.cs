@@ -168,7 +168,7 @@ namespace Labyrinth.Player
 
         static Key[] Palette(AtlasPage page)
         {
-            var water = new Key(0x183f53, "Water");
+            var water = new Key(0x183f53, "Other water");
             var open = new Key(0x3b5a59, "Other land");
             return page switch
             {
