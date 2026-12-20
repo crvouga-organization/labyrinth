@@ -213,7 +213,9 @@ Shader "Labyrinth/Tide and Timber"
                     o.normal.y = 1 - impact;
                     o.normal.z = mapped ? (round(v.tint.r * 255) - 128) / 64 : 2;
                     o.albedo.a = mapped ? v.surface.z : 1;
-                    o.coating = 6u;
+                    // The integer coating already carries family 6 in its
+                    // low bits. Selecting a new 6u here lets HLSLcc pack it
+                    // into a float vector as a subnormal that WebGL can lose.
                 }
             #endif
             o.clip = TransformWorldToHClip(o.world);
