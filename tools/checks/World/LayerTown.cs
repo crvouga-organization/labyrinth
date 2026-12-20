@@ -49,8 +49,11 @@ namespace Labyrinth.Checks
                     atlas.Town[Cell(p.Market)].Traffic > 0, "Tillage or main street missed its measured use");
             Require(atlas.Land[beacon.Source].Depth > 0 && atlas.Land[beacon.Source].Catchment == 0 &&
                     World(beacon).Distance(p.Beacon) < .001f, "Light lost its shoal");
-            foreach (var eye in new[] { harbor.Berth, harbor.Ship, harbor.Ship - North * Harbor.ShipHalfLength })
-                CheckLantern(island, eye);
+            LanternCrown();
+            var trees = atlas.Regrowth.Sites.Where(s => s.Kind == Feature.Tree).ToDictionary(s => s.Cell);
+            Point shoal = island.Frame.ToWorld(SurveyGrid.At(beacon.Source));
+            foreach (var eye in new[] { harbor.Berth, harbor.Ship, harbor.Ship - North * Harbor.ShipHalfLength, shoal })
+                CheckLantern(island, eye, trees);
             Require(Only(Feature.Stock).Subtype == p.Stock && Only(Feature.Shop).Subtype == (byte)p.Supplier &&
                     p.Stock > 0 && gate.Source == Cell(island.Works.Entrance.Center) &&
                     World(gate).Distance(p.Counter) < .001f && gate.Source != Cell(island.Works.Chest) &&
@@ -307,7 +310,24 @@ namespace Labyrinth.Checks
             return stumps.Count;
         }
 
-        static void CheckLantern(SurveyedIsland island, Point eye)
+        static void LanternCrown()
+        {
+            // A beam rises one metre per metre. At the axis it is 5 m
+            // above the eye, at the near edge just under 4 m. Neither
+            // comparing centrelines nor excluding every stem proves it.
+            const float y = Harbor.Deck + 1.6f;
+            var crown = new SiteRecord { Y = y, Radius = .9f, Height = 3.90f };
+            var root = new Point(5, 0);
+            var lens = new Point(12, 0);
+            Require(!Woodland.Lantern.Screens(root, crown, default, lens, y + 12.21f),
+                "Scrub clear below the whole beam blocked the lamp");
+            crown.Height = 4;
+            Require(Woodland.Lantern.Screens(root, crown, default, lens, y + 12.21f) &&
+                    !Woodland.Lantern.Screens(root + new Point(0, 2), crown, default, lens, y + 12.21f),
+                "The windward edge of the crown failed to screen the lower lens");
+        }
+
+        static void CheckLantern(SurveyedIsland island, Point eye, Dictionary<int, SiteRecord> trees)
         {
             Point lens = island.Port.Beacon;
             float top = island.Sample(lens).Y + Settlement.FocalHeight;
@@ -321,7 +341,26 @@ namespace Labyrinth.Checks
                         $"Hidden light at {island.Seed} from {eye}");
             }
             foreach (var tree in island.Trees)
-                Require(Segment(tree.At, lens, eye) > MathF.Min(2, tree.Height * .12f), "Tree across lantern ray");
+            {
+                int cell = SurveyGrid.Index(island.Frame.ToGeographic(tree.At));
+                var site = trees[cell];
+                // Independently clip a whole horizontal chord to this
+                // sightline and check the lower of its two ray heights.
+                float reach = site.Radius + .12f;
+                Point direction = (lens - eye).Unit;
+                float along = (tree.At - eye).Dot(direction);
+                float side = (tree.At - eye - direction * along).Squared;
+                if (side >= reach * reach) continue;
+                float half = MathF.Sqrt(reach * reach - side);
+                float length = eye.Distance(lens);
+                float first = MathF.Max(0, along - half);
+                float last = MathF.Min(length, along + half);
+                if (first > last) continue;
+                float slope = (top - .21f - (Harbor.Deck + 1.6f)) / length;
+                float lower = Harbor.Deck + 1.6f + slope * (slope > 0 ? first : last);
+                Require(site.Y + tree.Height + .002f <= lower,
+                    $"Tree at {tree.At} crosses lantern ray from {eye} on {island.Seed} at {lower:F2} m");
+            }
         }
 
         // A second community receives exactly the same aged island and

@@ -41,9 +41,7 @@ namespace Labyrinth.World
             var stem = Plants.Sites[TimberRoot(cell) - 1];
             Point root = Plan.Site.Frame.ToWorld(stem.At);
             var port = Plan.Port;
-            var harbor = new Harbor(port.Landing);
-            if (Segment(root, port.Beacon, harbor.Ship) < 3 ||
-                Segment(root, port.Beacon, harbor.Berth) < 3 ||
+            if (!new Woodland.Lantern(this).Allows(root, stem) ||
                 port.Bridge.Contains(root, 3) || root.Distance(port.Wheel) < 5 ||
                 Holding.Contains(Plan.Farm, root, 4)) return false;
             // A full-cover probe detects changes even on a sparse bank.

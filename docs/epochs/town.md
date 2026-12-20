@@ -258,3 +258,34 @@ foundation by 60 cm retained the current and 34 cm of paddle immersion.
 The nearest ground was then more than 47 cm below the bounding box of
 the shaft. These are portable chart and mesh studies. No camera or seed
 participates in the placement rule.
+
+### The low tree at the stern
+
+Start `10000000000000016` exposed a false alarm in the horizontal
+tree test. A 7.14 m stem grew at (216, −664), on a bank 6.04 m below
+datum. Its axis lay 0.761 m from the stern sightline, inside the old
+0.857 m exclusion. The ray was 7.72 m high at the projection. Even the
+highest vertex of the earlier crown reached only 1.24 m above datum.
+Conversely, a wide crown beside the shoal could touch the beam without
+its stem entering either service strip.
+
+Retain the two three-metre strips for boat operations. At the stern,
+ship centre, berth and charted shoal, trace the inclined sightline from
+eye height to the bottom of the lit band. Reserve a vertical cylinder
+through the full tree envelope, allowing 12 cm for horizontal gusts and
+2 mm for vertical rounding. This is conservative where a tree has a bare
+lower trunk. Run the test when granting a forester's lease and again at
+the last felling. Keep the living parent in the renewal map. Existing
+charts keep their original stems.
+
+The independent check solves the entire horizontal chord and compares its
+lower eye height with the crown. The synthetic control grows one tree
+10 cm until its near edge screens the lamp, then moves it two metres
+sideways. On the measured 17bfc8b comparison the four bearings removed
+one additional tree on each of 2, 6, 16 and 17, with unchanged counts on
+the other sixteen. Check the moving envelope and the open view together.
+
+```sh
+./lab check world --epochs --canopy --archive --seed 10000000000000016
+./lab check world --epochs --canopy --archive --seed 0 --count 20
+```

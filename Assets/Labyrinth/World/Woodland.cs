@@ -54,10 +54,50 @@ namespace Labyrinth.World
                    plant.Depth.Allows(surface.Depth) && MathF.Abs(surface.Water - Harbor.Sea) < .01f;
         }
 
+        // Keep the original three-metre service strips to the ship
+        // and the berth. The shoal and stern can see the lamp over low
+        // scrub. Keep the whole moving crown out of each sightline.
+        internal readonly struct Lantern
+        {
+            readonly Point lens, shoal;
+            readonly Harbor harbor;
+            readonly float top;
+
+            internal Lantern(TownSurvey town)
+            {
+                lens = town.Plan.Port.Beacon;
+                shoal = town.World(town.Shoal);
+                harbor = new Harbor(town.Plan.Port.Landing);
+                top = town.Plan.Sample(lens).Y + Settlement.FocalHeight;
+            }
+
+            internal bool Allows(Point root, in SiteRecord tree)
+            {
+                if (Segment(root, lens, harbor.Ship) < 3 || Segment(root, lens, harbor.Berth) < 3) return false;
+                return !Screens(root, tree, harbor.Ship, lens, top) &&
+                       !Screens(root, tree, harbor.Berth, lens, top) &&
+                       !Screens(root, tree, harbor.Ship - North * Harbor.ShipHalfLength, lens, top) &&
+                       !Screens(root, tree, shoal, lens, top);
+            }
+
+            internal static bool Screens(Point root, in SiteRecord tree, Point eye, Point lens, float top)
+            {
+                // The crown can move by 11.1 cm in a gust. Enclose the
+                // bole as well, and resolve the lower edge of the lens.
+                const float from = Harbor.Deck + 1.6f;
+                float to = top - .21f;
+                return QuayFitting.Crosses(root, tree.Radius + .12f, MathF.Min(from, to),
+                    tree.Y + tree.Height + .002f, eye, from, lens, to, 0, 0);
+            }
+        }
+
         // Occupation can fell an existing tree. It cannot re-site one or
         // fund another tree from a second estimate of vegetation density.
-        internal static void Plant(Plan plan, LayerMap<PlantCell> regrowth, CancellationToken token)
+        internal static void Plant(TownSurvey town, CancellationToken token)
         {
+            var plan = town.Plan;
+            var regrowth = town.Plants;
+            var light = new Lantern(town);
             token.ThrowIfCancellationRequested();
             for (int i = 0; i < regrowth.Sites.Count; i++)
             {
@@ -75,7 +115,7 @@ namespace Labyrinth.World
                 var ground = plan.Ground.Apply(new Surface(bed.Y, bed.Water, 0, 0, 0, 1, 0, default), p);
                 if (ground.Y != bed.Y || ground.Cover < 1 || ground.Wear > 0 ||
                     !ClearWater(new Harbor(plan.Port.Landing), p, site.Radius) ||
-                    !Clear(plan, p)) continue;
+                    !Clear(plan, p) || !light.Allows(p, site)) continue;
                 var surface = plan.Sample(p);
                 if (surface.Depth > 0)
                 {
@@ -93,11 +133,9 @@ namespace Labyrinth.World
             var port = plan.Port;
             if (p.Distance(port.Landing) < 192)
             {
-                var harbor = new Harbor(port.Landing);
                 if (port.Bridge.Contains(p, 3) || p.Distance(port.Wheel) < 5 ||
                     p.Distance(port.Landing) < 8 || p.Distance(port.Center) < 9 ||
-                    p.Distance(port.Well) < 4 || Holding.Contains(plan.Farm, p, 4) ||
-                    Segment(p, port.Beacon, harbor.Ship) < 3 || Segment(p, port.Beacon, harbor.Berth) < 3)
+                    p.Distance(port.Well) < 4 || Holding.Contains(plan.Farm, p, 4))
                     return false;
                 foreach (var plot in plan.Plots) if (plot.Walls.Contains(p, 3.5f)) return false;
                 foreach (var axis in Axes) if (plan.Sample(p + axis).Wear > 0.01f) return false;

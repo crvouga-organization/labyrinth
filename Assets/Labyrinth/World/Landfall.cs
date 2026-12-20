@@ -51,7 +51,7 @@ namespace Labyrinth.World
             Settlement.CheckShaft(plan);
             Holding.Graze(plan, town);
             Travel.Connect(plan, token, town);
-            Woodland.Plant(plan, regrowth, token);
+            Woodland.Plant(town, token);
             return town.Finish(token);
         }
     }
