@@ -23,9 +23,9 @@ namespace Labyrinth.Rendering
             if (library == null) throw new ArgumentNullException(nameof(library));
             var glazes = library.Load("glazes");
             // Shared with LabyrinthDistrict.shader. One array and sampler for
-            // seven normal/dye pairs, wave slopes, limewash and skin.
+            // seven normal/dye pairs, wave slopes, limewash, skin and patina.
             string[] names = { "stone", "timber", "linen", "grass", "soil", "bark", "moss" };
-            Glazes = new IngredientTile[17];
+            Glazes = new IngredientTile[18];
             for (int i = 0; i < names.Length; ++i)
             {
                 Glazes[i] = Check(glazes.Tile(names[i]), GlazeSize, GlazeSize, true);
@@ -34,6 +34,7 @@ namespace Labyrinth.Rendering
             Glazes[7] = Check(glazes.Tile("ripples"), GlazeSize, GlazeSize, true);
             Glazes[15] = Check(glazes.Tile("plaster"), GlazeSize, GlazeSize, true);
             Glazes[16] = Check(glazes.Tile("skin"), GlazeSize, GlazeSize, true);
+            Glazes[17] = Check(glazes.Tile("patina"), GlazeSize, GlazeSize, true);
             Wetness = Check(library.Load("pigments").Tile("wetness"), Steps, Rows, false);
             Clouds = Check(library.Load("cumulus").Tile("clouds"), CloudSize, CloudSize, true);
             Cutouts = Check(library.Load("leafage").Tile("cutouts"), CutoutSize, CutoutSize, true);

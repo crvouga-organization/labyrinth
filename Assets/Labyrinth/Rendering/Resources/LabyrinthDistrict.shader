@@ -209,8 +209,8 @@ Shader "Labyrinth/Tide and Timber"
 
         // Slice 0–6 carries normal/roughness, 7 the breaking waves, and
         // 8–14 linear colour ratios with sky visibility in the last channel.
-        // 15 stores the two normal slopes, shaded luminance and roughness
-        // of chipped limewash for the painted walls.
+        // 15–17 store both normal slopes, luminance and roughness for
+        // chipped limewash, skin folds and worn metal.
         struct Finish
         {
             half4 relief;
@@ -294,7 +294,8 @@ Shader "Labyrinth/Tide and Timber"
             uint slice = bark ? 5u : (family == 3u ? 2u : family);
             // A variable vector index becomes a per-fragment lookup into a
             // temporary matrix in WebGL. Select the same three means directly.
-            half mean = family == 7u || bark ? 0.82 : (slice == 0u ? _GlazeRoughness.x :
+            half mean = family == 7u || bark ? 0.82 : family == 2u ? 0.44 :
+                         (slice == 0u ? _GlazeRoughness.x :
                          (slice == 1u ? _GlazeRoughness.y : _GlazeRoughness.z));
             occlusion = 1;
             if (footprint > 0.42 && family != 7u) return mean;
@@ -359,7 +360,18 @@ Shader "Labyrinth/Tide and Timber"
                         tint *= 0.91 + 0.09 * joint;
                     }
                 }
-                if (kind == 8u || drum)
+                if (family == 2u)
+                {
+                    // Track the casting in object space as gates rise and
+                    // equipment turns. A recently rubbed part keeps its lustre.
+                    const float repeat = 2.4;
+                    half4 alloy = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv * repeat, 17,
+                        du * repeat, dv * repeat);
+                    half wear = smoothstep(.38, .91, max(tint.r, tint.g));
+                    tile.relief = half4(alloy.xy, 1, max(.16, alloy.a - wear * .16));
+                    tile.dye = half4(alloy.bbb, 1);
+                }
+                else if (kind == 8u || drum)
                 {
                     half4 lime = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv * scale, 15,
                         du * scale, dv * scale);
@@ -669,10 +681,9 @@ Shader "Labyrinth/Tide and Timber"
                     baseColor += glass * (0.038 + 0.17 * saturate(ray.y));
                     roughness = 0.18;
                 }
-                else if (row != 0u && (family <= 1u || family == 3u || family == 7u))
+                else if (row != 0u && (family <= 3u || family == 7u))
                     roughness = RigidFinish(i.local.xyz, du, dv, footprint, family, (i.coating >> 8u) & 3u,
                                             i.coating >> 13u, half2(i.local.w, i.albedo.a), n, baseColor, occlusion);
-                else if (family == 2u) roughness = 0.31;
                 else if (family == 4u)
                 {
                     // Uncut broad leaves and waxy market fruit share this

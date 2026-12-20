@@ -15,6 +15,7 @@ foreach (var (asset, digest) in new[] {
     ("Bark007", "a376a5208e7e9cb20475805042aee6c7d9fd1d5bcd8f80f38f75bea6e063c6f4"),
     ("Grass001", "902f447a64171c8099589642d5bf2d1d6e52c40e94d957eb78eae722084b0cfb"),
     ("Ground074", "f8013685a870ff56ee8fba669294df43fd5aa816661e3f0676f8d038ec72e59c"),
+    ("Metal015", "76fec89bb8e04d97b90bbf9b47caf27476b7d226645e81bff9d8c8087f27f0db"),
     ("PaintedPlaster006", "fd622afe5f601f3f31eb5c1ab1484dba99b698b857d70b7820a31d7275f74ded"),
     ("Rock051", "036c5c18beb3c63cca9411c898d3a42a6a0dd923b5672ee35b021cd81b888aa9"),
     ("Rock057", "2a1da623c7acfb56060b961bb0a4792ffb519466b3195a2a9f269032db58215c"),
@@ -36,7 +37,7 @@ foreach (var (asset, digest) in new[] {
         return await Decode(jpg, path);
     }
     byte[] rgb = await Map("Color"), normal = await Map("NormalGL"), rough = await Map("Roughness");
-    byte[]? ao = asset == "Wood049" ? null : await Map("AmbientOcclusion");
+    byte[]? ao = asset is "Wood049" or "Metal015" ? null : await Map("AmbientOcclusion");
     // Separate planes keep the two chroma residuals small and compressible.
     // One code step on normal XY corresponds to 0.45 degrees near the pole.
     var fields = new byte[7 * plane];

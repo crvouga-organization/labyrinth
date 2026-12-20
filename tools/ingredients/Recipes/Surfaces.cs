@@ -181,9 +181,9 @@ namespace Labyrinth.Art
                     V normal = V.Normalize(new V(nx * depth, ny * depth, Sqrt(Max(.06f, 1 - nx * nx - ny * ny))));
                     WriteSurface(relief, dye, i, normal, Max(.16f, roughness + (rough - .54f) * 1.3f), color, occlusion);
                 }
-                if (name == "plaster")
+                if (name == "plaster" || name == "patina")
                 {
-                    // The limewash colour belongs to its household. Pack the
+                    // Pigments come from the household and the alloy. Pack the
                     // worn surface into one lookup with a neutral luminance,
                     // the normal slopes and the roughness of the chip.
                     for (int i = 0; i < dye.Length; i += 4)
@@ -201,6 +201,7 @@ namespace Labyrinth.Art
             Surface("moss", "Rock057", 1.42f, .86f, .88f);
             Surface("plaster", "PaintedPlaster006", 1.37f, .79f, 1.06f);
             tiles.Add(Skin(seed ^ 0x506f7265));
+            Surface("patina", "Metal015", 3.3f, .51f, 1.41f);
 
             var linen = new byte[Pixels * 4];
             var yarn = new byte[Pixels * 4];

@@ -183,7 +183,22 @@ namespace Labyrinth.Baking
                     }
                     break;
                 case "glazes":
-                    Check(products == 17);
+                    Check(products == 18);
+                    var patina = family.Tile("patina");
+                    Check(patina.Linear && patina.Width == 256 && patina.Height == 256);
+                    int dents = 0, tarnished = 0, polished = 0, luminance = 0;
+                    for (int j = 0; j < patina.Rgba.Length; j += 4)
+                    {
+                        var rgba = patina.Rgba;
+                        float x = rgba[j] / 127.5f - 1, y = rgba[j+1] / 127.5f - 1;
+                        Check(x*x + y*y < 1.02f && rgba[j+3] >= 40);
+                        if (x*x + y*y > .01f) ++dents;
+                        if (rgba[j+3] > 144) ++tarnished;
+                        if (rgba[j+3] < 86) ++polished;
+                        luminance += rgba[j+2];
+                    }
+                    Check(dents > 2000 && tarnished > 3000 && polished > 3000 &&
+                          Math.Abs(luminance / 65536f - 85) < 2);
                     var skin = family.Tile("skin");
                     Check(skin.Linear && skin.Width == 256 && skin.Height == 256);
                     int colour = 0, furrows = 0;

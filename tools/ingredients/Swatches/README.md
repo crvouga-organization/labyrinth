@@ -1,6 +1,6 @@
 # Material inputs
 
-Created using seven assets by [Lennart Demes, ambientCG](https://docs.ambientcg.com/legal/).
+Created using eight assets by [Lennart Demes, ambientCG](https://docs.ambientcg.com/legal/).
 The [ambientCG licence](https://docs.ambientcg.com/license/) places these
 materials under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
 Modification and redistribution, including commercial game use, are permitted.
@@ -15,9 +15,10 @@ Credit is voluntary. The source archives stay outside the game and repository.
 | [Bark007](https://ambientcg.com/a/Bark007) | Vertical furrows of standing wood | 1.12 × 1.54 m |
 | [Rock057](https://ambientcg.com/a/Rock057) | Lichen in damp, weathered joints | 1.82 × 0.91 m |
 | [PaintedPlaster006](https://ambientcg.com/a/PaintedPlaster006) | Exposed aggregate and worn limewash | 2.78 m |
+| [Metal015](https://ambientcg.com/view?id=Metal015) | Small pits and abrasion on metalwork | 41.7 cm |
 | [Human Skin 001 by 3DTextures](https://3dtextures.me/2016/05/21/human-skin-001/) | Fine creases on hands and faces | 12 cm |
 
-The eighth input is the displacement channel of **Human Skin 001**, published
+The ninth input is the displacement channel of **Human Skin 001**, published
 21 May 2016 by 3DTextures under [CC0](https://3dtextures.me/about/), including
 modification and redistribution. The [author's folder](https://drive.google.com/drive/folders/1X16HTgd2RPl65jwdx-pC9a0X4j419EVb)
 provides `Human_skin_001_DISP.jpg`. The importer pins its SHA-256 and keeps
@@ -37,7 +38,7 @@ From the repository root run the following in Bash.
 
 ```sh
 work="$(mktemp -d)"
-for asset in Bark007 Grass001 Ground074 PaintedPlaster006 Rock051 Rock057 Wood049; do
+for asset in Bark007 Grass001 Ground074 Metal015 PaintedPlaster006 Rock051 Rock057 Wood049; do
   file="${asset}_1K-JPG.zip"
   curl --fail --location --proto '=https' --max-time 60 --max-filesize 16777216 \
     "https://ambientcg.com/get?file=$file" --output "$work/$file" || exit 1
@@ -52,8 +53,8 @@ done
 ```
 
 Only the colour, OpenGL normal, roughness and ambient occlusion JPEGs
-enter the ambientCG conversion. The timber has no ambient occlusion map and uses full sky
-visibility. The converter decodes one frame per map, area filters to 256²,
+enter the ambientCG conversion. Timber and bronze have no ambient occlusion map.
+Both use full sky visibility. The converter decodes one frame per map, area filters to 256²,
 flips the rows to UV origin at the bottom, and stores seven byte planes in
 Brotli. They contain green, signed red and blue differences from green,
 normal X and Y, roughness and ambient visibility. No upstream model, script
@@ -63,6 +64,17 @@ swatch unpacks to 65,536 bytes. Only the `glazes` recipe
 depends on these swatches. Its receipt contains the embedded hashes.
 
 ## From survey to light
+
+A rubbed rail and an oxidized socket share a casting finish. The centred
+green channel of the eroded bronze swatch supplies variation about the
+alloy colour. Roughness and two surface slopes from the same patch travel
+with the rigid part as the lock rises or the spear turns. The brighter
+polished accents get up to 0.16 less roughness. This is an approximation
+of prior use encoded by the maker of the part. The normal strength, size
+and polish are art choices. The treatment of tinted reflections and
+surface roughness draws on [Filament's material model](https://google.github.io/filament/main/filament.html).
+There is one extra 256² RGBA tile with mipmaps, about 341 KiB on the GPU.
+Distant parts use the mean roughness and skip the sample.
 
 Fine skin folds use wrapped height differences and about 19 μm of height per
 step, an art choice. Their troughs scatter the highlight. Adjacent fields of
