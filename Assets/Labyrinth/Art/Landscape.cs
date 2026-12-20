@@ -120,12 +120,19 @@ namespace Labyrinth.Art
             float meadow = Vigour(s,patch);
             int c = Mix(0xcba260,0x798643,Rules.Ease(meadow*2.1f));
             c = Mix(c,0x1b432f,Rules.Ease((meadow-.32f)*1.78f));
-            if (island is ILayeredIsland { Atlas: { } }) RootPigment(s,p,normal,ref c);
-            float bare = Exposure(s,normal,edge);
             V finish = normal;
-            if (bare > 0) c = Mix(c,ExposedBed(p,s,normal,district,edge,out finish),bare);
-            c = Mix(c,0x615f48,s.Flood*.81f);
-            if (s.Y < Harbor.Sea+2.4f) c = Beach(c,s,normal,edge,district);
+            if (geology != null && LandSurface.Sample(geology,island.Frame.ToGeographic(p),out var bed))
+            {
+                RootPigment(s,p,normal,ref c);
+                c = BankColor(bed,s,normal,c,edge,district);
+            }
+            else
+            {
+                float bare = Exposure(s,normal,edge);
+                if (bare > 0) c = Mix(c,ExposedBed(p,s,normal,district,edge,out finish),bare);
+                c = Mix(c,0x615f48,s.Flood*.81f);
+                if (s.Y < Harbor.Sea+2.4f) c = Beach(c,s,normal,edge,district);
+            }
             // A dry lane picks up crushed brick and shell. Flood-prone tracks
             // compact to darker silt, even where the same number of feet pass.
             float compacted = Rules.Ease(Max(s.Wear,WheelRuts(lane))*1.07f);
@@ -146,7 +153,15 @@ namespace Labyrinth.Art
             c = Mix(c,clay,compacted);
             c = Mix(c,0x40615b,Rules.Ease((Max(Harbor.Sea,s.Water)-s.Y+.19f)*1.24f));
             c = WeatheredGround(p,s,normal,c);
-            return Add(At(p,s.Y),finish,Tint(c,.73f+.29f*edge+.24f*district),Earth);
+            int index = Add(At(p,s.Y),finish,Tint(c,.73f+.29f*edge+.24f*district),Earth);
+            if (stages != null)
+            {
+                // Fitting the bank may have inserted additional vertices
+                // which are never part of the water lattice.
+                while (stages.Count < index) stages.Add(0);
+                stages.Add(Max(Harbor.Sea,s.Water));
+            }
+            return index;
         }
 
         // Surveyed communities claim their fitted supports once. Archived
@@ -155,10 +170,13 @@ namespace Labyrinth.Art
         partial void SetStoneGrid(GroundGrid grid);
         partial void RootPigment(Surface s, Point p, V normal, ref int grass);
         Chunk atlasRock;
+        MeshPages<float> stages;
 
         internal IEnumerable<Chunk> Landscape()
         {
             SurveyWalls();
+            geology = (island as ILayeredIsland)?.Atlas?.Land;
+            if (geology != null) stages = new MeshPages<float>();
             Point center = island.Port.Center;
             float[] x = Axis(center.X,Abs(harbor.Landing.X-center.X)+Harbor.PierHalfWidth+.5f);
             float[] z = Axis(center.Z);
@@ -189,10 +207,10 @@ namespace Labyrinth.Art
                 if (Max(x[r]-x[l],z[t]-z[b]) > 4 && depth[id] < 3) up = Gradient(p);
                 GroundCorner(s,p,up,distance[id]);
             }
-            var cells = parts == null ? null : new int[size];
-            FitGround(x,z,depth,cells);
+            var cells = parts == null && geology == null ? null : new int[size];
+            var rivers = FitGround(x,z,depth,cells);
             var ground = HasMesh ? TakeGround() : null;
-            var grid = new GroundGrid(ground,x,z,cells,samples,wet);
+            var grid = new GroundGrid(ground,x,z,cells,samples,wet,rivers);
             if (ground != null && cells != null && island is ILayeredIsland { Atlas: { } }) SetStoneGrid(grid);
             if (ground != null && parts != null)
             {
@@ -201,19 +219,14 @@ namespace Labyrinth.Art
             }
             if (ground != null) yield return ground;
 
-            WaterSheet(grid,x,z,samples,wet,depth);
+            WaterSheet(grid,x,z,samples,wet,depth,rivers);
             if (HasMesh) yield return Take(2);
             bool communities = false;
-            if (hollows != null)
-            {
-                hollows.Finish();
-                hollows = null;
-                atlasRock = HasMesh ? Take() : null;
-            }
+            if (geology != null && ground != null) FitRock(grid);
             if (parts != null && ground != null)
             {
                 FitCommunities(grid,ref communities);
-                if (!communities) Strand(grid,x,z,samples);
+                if (!communities && geology == null) Strand(grid,x,z,samples);
             }
 
             // Colonies, never a sheet of grass. Select from the surveyed port and
@@ -230,7 +243,7 @@ namespace Labyrinth.Art
                     p.Distance(island.Port.Beacon) < 2.2f || p.Distance(island.Port.Market) < 1.58f ||
                     p.Distance(island.Port.Well) < 1 || p.Distance(island.Port.Wheel) < 2.26f) continue;
                 float wear = Max(s.Wear,WheelRuts(distance[i]));
-                if (communities && wear <= .32f) continue;
+                if ((communities || geology != null) && wear <= .32f) continue;
                 bool margin = wet[i-1] || wet[i+1] || wet[i-stride] || wet[i+stride];
                 bool shore = s.Y < Harbor.Sea+1.03f || margin;
                 // Keep the individually modelled seed heads and reeds
@@ -277,27 +290,39 @@ namespace Labyrinth.Art
                 else Tuft(foot,up,key,reed,root);
             }
             if (HasMesh) yield return Take();
-            if (parts != null && ground != null && !communities) SurveyVerge(grid);
+            if (parts != null && ground != null && !communities && geology == null) SurveyVerge(grid);
         }
 
-        void WaterSheet(GroundGrid grid, float[] x, float[] z, Surface[] samples, bool[] wet, float[] depth)
+        void WaterSheet(GroundGrid grid, float[] x, float[] z, Surface[] samples, bool[] wet, float[] depth,
+                        RiverBed rivers)
         {
             int stride = x.Length;
             // One connected water sheet for the sea and the mouth. Never stretch
             // a missing river sample up a dry bank. End the last patch under soil.
             var waterIndex = new int[samples.Length];
+            var corners = rivers == null ? null : new Dictionary<Point,int>();
+            int AtLevel(Point p, float stage, float sounding)
+            {
+                if (corners != null && corners.TryGetValue(p,out int id)) return id;
+                float shoal = 1/(1+Max(0,sounding)*.73f);
+                int c = Mix(0x155566,0x63bca0,shoal);
+                if (stage > Harbor.Sea+.025f)
+                    c = rivers == null ? Mix(c,0x69a992,.45f) : Mix(0x163f45,0x668775,shoal);
+                int v = Add(At(p,stage),Y,c,Water);
+                corners?.Add(p,v);
+                return v;
+            }
             int WaterVertex(int id)
             {
                 if (waterIndex[id] != 0) return waterIndex[id]-1;
                 int j = id/stride, k = id%stride;
-                float stage = grid.WaterStage(id);
-                float shoal = 1/(1+Max(0,depth[id])*.73f);
-                int c = Mix(0x155566,0x63bca0,shoal);
-                if (stage > Harbor.Sea+.025f) c = Mix(c,0x69a992,.45f);
-                int v = Add(new V(x[k],stage,z[j]),Y,c,Water);
+                int v = AtLevel(new Point(x[k],z[j]),grid.WaterStage(id),depth[id]);
                 waterIndex[id] = v+1;
                 return v;
             }
+            int RiverVertex(RiverBed.Sounding at) =>
+                AtLevel(new Point(at.Surface.X,at.Surface.Z),at.Surface.Y,at.Depth);
+            System.Func<RiverBed.Sounding,int> riverVertex = RiverVertex;
 
             // Preserve all banks, shoals and the full launch channel. On
             // the open sea, a single fan can span an eight-cell square,
@@ -314,7 +339,8 @@ namespace Labyrinth.Art
                     int id = row*stride+col;
                     // The chart holds centimetres. An interpolated sample
                     // at the tide line can round a few ulps above sea level.
-                    if (depth[id] < 1.8f || samples[id].Water > Harbor.Sea+.001f) return false;
+                    if (depth[id] < 1.8f || samples[id].Water > Harbor.Sea+.001f ||
+                        (rivers != null && rivers.Covers(id))) return false;
                 }
                 return true;
             }
@@ -338,6 +364,11 @@ namespace Labyrinth.Art
                 for (int k = col+1; k <= col+width && k < stride; k++)
                 {
                     int i = j*stride+k;
+                    if (rivers != null && rivers.Covers(i-stride-1))
+                    {
+                        rivers.Pour(i-stride-1,this,riverVertex);
+                        continue;
+                    }
                     if (!wet[i] && !wet[i-1] && !wet[i-stride] && !wet[i-stride-1]) continue;
                     int a = WaterVertex(i-stride-1), b = WaterVertex(i-1), c = WaterVertex(i), d = WaterVertex(i-stride);
                     Face(a,b,c); Face(a,c,d);

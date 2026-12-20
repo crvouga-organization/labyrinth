@@ -47,6 +47,16 @@ must use the actual water diagonal and the ground triangle at the same
 point. Wave motion is a small optical displacement around the mean stage.
 Retain the older survey fit on charts without these layers.
 
+Use the final occupied surface at every vertex. A channel or flooded
+depression requests the full support of its rotated four-metre survey
+triangle on the finer two-metre grid. Waterworks, blocks and the cavern
+lip request half-metre beds. A shared edge keeps every sample on both sides, including
+the fan that meets a coarser cell downstream. Record water triangles
+before trimming the bed to a jamb or a pier. Structural cuts in stone
+can end at the wall, but a wet edge always needs its opposite. Both
+a plant and the displayed sheet use that triangle's interpolated mean
+stage. Distant open water retains the eight-cell fans.
+
 For each outcrop or boulder, read lithology from the land cell at
 `site.Source`, including after a fall or transport. Its parent determines
 the break. `RockProfile(site, frame, rock)` maps geography to world metres.
@@ -55,7 +65,10 @@ record. Material and transport set the cross-section. `Contains(p, pad)`
 offsets each of the eight planes by the caller’s clearance in metres.
 Within the footprint, `Roof(p)` is the top world elevation. It follows
 the same facets as the centre, crown, shoulder and rim rings. A foot that
-misses the footprint remains on its original supporting bed.
+misses the footprint remains on its original supporting bed. An exposed
+block extends 43 mm below the lowest intersecting bed triangle. At
+fitting time, `Atlas.Exposed(i)` excludes a block consumed by a recorded
+quarry from both the contact and the render batches.
 
 [Solution caves](https://www.nps.gov/subjects/caves/solution-caves.htm)
 require a soluble formation and a water path. A survey flag can describe
@@ -86,3 +99,12 @@ shared chunk edge and both triangles of a wet cell. Measure the actual
 support error, all rejected contacts and the cost of fitting an ordinary
 island. Review from the launch and on foot in daylight, rain and darkness.
 The controls and their camera positions belong only in offline checks.
+
+
+Reproduce the measured bank survey with
+`./lab check world --epochs --seed 0 --count 20 --coast`. The optional
+check fits the bare bank, water and exposed rock on each island after
+occupation. It rejects reversed faces, a wet edge without a neighbour,
+an omitted block and more than 1 mm of stage or depth error at a wet
+canal, cistern or flood root. The reported time covers the offline fit.
+It omits gameplay, foliage, uploading and rendering.

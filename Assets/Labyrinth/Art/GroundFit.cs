@@ -26,7 +26,7 @@ namespace Labyrinth.Art
         // A two-metre lattice supports the trees. At a threshold or under a
         // movable load, match the contact mesh down to its half-metre diagonal.
         // Transition fans use exactly the same edge vertices as the finer grid.
-        void FitGround(float[] x, float[] z, float[] depth, int[] cells)
+        RiverBed FitGround(float[] x, float[] z, float[] depth, int[] cells)
         {
             int stride = x.Length;
             var fine = new bool[depth.Length];
@@ -117,10 +117,15 @@ namespace Labyrinth.Art
                 Bed(works.Latch,reach);
             }
 
+            bool[] inland = Headwaters(x,z,fine,Bed);
             SurveyHollows(x,z,Bed);
+            var rivers = inland == null ? null : new RiverBed(depth.Length);
+            int catchment = -1;
+            RiverBed.Sounding WaterAt(int i) => new RiverBed.Sounding(vertices[i],stages[i]);
             bool opening = false;
             void TerrainFace(int a, int b, int c)
             {
+                if (catchment >= 0) rivers.Add(catchment,WaterAt(a),WaterAt(b),WaterAt(c));
                 if (opening) hollows.Split(a,b,c);
                 else GroundFace(a,b,c);
             }
@@ -202,12 +207,18 @@ namespace Labyrinth.Art
             {
                 int a = j*stride+i, b = a+stride;
                 if (cells != null) cells[a] = indices.Count;
+                // A fitted neighbour also splits the edge of a transition
+                // fan. Include that cell to keep both sides of a wet edge.
+                catchment = inland != null && (inland[a] || fine[a] || fine[a-1] || fine[a+1] ||
+                            fine[a-stride] || fine[b]) ? a : -1;
                 opening = hollows != null && hollows.Select(a);
                 Patch(a,b,b+1,a+1,false);
                 if (cells != null) cells[a+1] = indices.Count;
             }
             SeatTimber();
             FinishGround();
+            stages = null;
+            return rivers;
         }
 
         // Face ranges survive bank cuts and corner packing. Intersect the
@@ -220,14 +231,17 @@ namespace Labyrinth.Art
 
             readonly Surface[] samples;
             readonly bool[] wet;
+            readonly RiverBed rivers;
 
-            public GroundGrid(Chunk ground, float[] x, float[] z, int[] cells, Surface[] samples, bool[] wet)
+            public GroundGrid(Chunk ground, float[] x, float[] z, int[] cells, Surface[] samples, bool[] wet,
+                              RiverBed rivers = null)
             {
                 this.ground = ground;
                 this.x = x;
                 this.z = z;
                 this.cells = cells;
                 this.samples = samples; this.wet = wet;
+                this.rivers = rivers;
             }
 
             // The ground transition fans and water sheet can have different
@@ -241,7 +255,8 @@ namespace Labyrinth.Art
                 if (i < 1 || i+2 >= x.Length || j < 1 || j+2 >= z.Length) return false;
                 int sw = j*x.Length+i, nw = sw+x.Length, ne = nw+1, se = sw+1;
                 if (!GroundPlane(ground,cells,sw,p,out foot,out up)) return false;
-                if (wet[sw] || wet[nw] || wet[ne] || wet[se])
+                if (rivers != null && rivers.Covers(sw)) depth = rivers.Depth(sw,foot);
+                else if (wet[sw] || wet[nw] || wet[ne] || wet[se])
                 {
                     float u = (p.X-x[i])/(x[i+1]-x[i]), v = (p.Z-z[j])/(z[j+1]-z[j]);
                     float stage = WaterStage(sw)*(1-Max(u,v)) + WaterStage(ne)*Min(u,v) +
@@ -254,7 +269,7 @@ namespace Labyrinth.Art
             internal float WaterStage(int id)
             {
                 var s = samples[id];
-                if (wet[id]) return Max(Harbor.Sea,s.Water);
+                if (rivers != null || wet[id]) return Max(Harbor.Sea,s.Water);
                 float highest = Harbor.Sea;
                 int j = id/x.Length, k = id%x.Length;
                 for (int row = System.Math.Max(0,j-1); row <= System.Math.Min(z.Length-1,j+1); row++)
@@ -264,6 +279,28 @@ namespace Labyrinth.Art
                     if (wet[other]) highest = Max(highest,samples[other].Water);
                 }
                 return Max(Harbor.Sea,Min(s.Y-.018f,highest));
+            }
+
+            internal float Lowest(Point center, float radius)
+            {
+                float floor = float.PositiveInfinity;
+                int west = Cell(x,center.X-radius), east = Cell(x,center.X+radius);
+                int south = Cell(z,center.Z-radius), north = Cell(z,center.Z+radius);
+                for (int j = south; j <= north; j++)
+                for (int i = west; i <= east; i++)
+                {
+                    if (i < 1 || i+2 >= x.Length || j < 1 || j+2 >= z.Length) continue;
+                    int cell = j*x.Length+i;
+                    for (int k = cells[cell]; k < cells[cell+1]; k += 3)
+                    {
+                        Vertex a = ground.Vertices[ground.Indices[k]], b = ground.Vertices[ground.Indices[k+1]];
+                        Vertex c = ground.Vertices[ground.Indices[k+2]];
+                        if (Max(a.X,Max(b.X,c.X)) < center.X-radius || Min(a.X,Min(b.X,c.X)) > center.X+radius ||
+                            Max(a.Z,Max(b.Z,c.Z)) < center.Z-radius || Min(a.Z,Min(b.Z,c.Z)) > center.Z+radius) continue;
+                        floor = Min(floor,Min(a.Y,Min(b.Y,c.Y)));
+                    }
+                }
+                return floor;
             }
 
             public bool Bearing(Point p, out V foot, out V up)

@@ -1,0 +1,148 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using Labyrinth.World;
+using static Labyrinth.Checks.Program;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class DistrictChecks
+    {
+        sealed class GravelBank : Yard, IIsland, ILayeredIsland
+        {
+            public IslandAtlas Atlas { get; }
+            internal readonly SiteRecord Block;
+            internal readonly Point Pool = new Point(-186,15);
+
+            public GravelBank(Lithology source, bool mined)
+            {
+                var cells = new LandCell[SurveyGrid.Count];
+                var at = new Point(70,31);
+                var here = Frame.ToGeographic(at);
+                int origin = SurveyGrid.Index(here+new Point(4,4));
+                cells[origin].Rock = source;
+                cells[origin].Form = Landform.Cliff;
+                Block = new SiteRecord
+                {
+                    At = here, Kind = Feature.Boulder, Why = Cause.Rockfall, Source = origin,
+                    Y = base.Sample(at).Y, Direction = new Point(1,0), Radius = .81f, Height = 1.27f
+                };
+                var removed = new SiteRecord
+                {
+                    At = here, Kind = Feature.Quarry, From = Epoch.Land, Source = Block.Cell, Parent = 1
+                };
+                var flood = new SiteRecord
+                {
+                    At = Frame.ToGeographic(Pool), Kind = Feature.Flood, Height = .37f, Radius = .96f
+                };
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(cells,new[] { Block }),null,null,
+                    new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count],mined ? new[] { removed } : null),
+                    new LayerMap<RuinCell>(new RuinCell[SurveyGrid.Count],new[] { flood }),null,null,
+                    new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]));
+            }
+
+            Surface IIsland.Sample(Point p)
+            {
+                if (p.Distance(Pool) > 2) return base.Sample(p);
+                return new Surface(Min(0,p.Distance(Pool)-1),-.63f,.95f,.45f,1,0,0,default);
+            }
+        }
+
+        static void ExposedBank()
+        {
+            static (Chunk rock, Chunk soil, Chunk water) Fit(GravelBank bank)
+            {
+                var art = new Workshop(bank);
+                var parts = art.Landscape().ToArray();
+                return (art.WildGround().FirstOrDefault(),parts[0],parts.Single(c => c.Group == 2));
+            }
+
+            var dark = new GravelBank(Lithology.Basalt,false);
+            var light = new GravelBank(Lithology.Limestone,false);
+            var quarry = new GravelBank(Lithology.Basalt,true);
+            var a = Fit(dark);
+            var b = Fit(light);
+            var c = Fit(quarry);
+            Require(dark.Atlas.Exposed(0) && a.rock != null && b.rock != null &&
+                    !quarry.Atlas.Exposed(0) && c.rock == null,"quarried rock still visible or exposed rock lost");
+            CheckMesh(a.rock);
+            CheckMesh(b.rock);
+            var top = a.rock.Vertices.OrderByDescending(v => v.Y).First();
+            var block = new RockProfile(dark.Block,dark.Frame,Lithology.Basalt);
+            Require(Abs(top.Y-block.Top) < .0001f &&
+                    b.rock.Vertices.Max(v => v.R) > a.rock.Vertices.Max(v => v.R)+.15f &&
+                    Same(a.water,b.water) && Same(a.water,c.water),
+                    "detached boulder ignored source rock or altered unrelated water");
+            for (int i = 0; i < 8; i++)
+            {
+                Point tip = block.Edge(i);
+                var foot = a.rock.Vertices.Where(v => new Point(v.X,v.Z).Distance(tip) < .0001f)
+                    .OrderBy(v => v.Y).First();
+                Require(foot.Y < BedHeight(a.soil,At(foot)),"unsupported boulder skirt");
+            }
+            var pool = new V(dark.Pool.X,0,dark.Pool.Z);
+            Require(Abs(BedHeight(a.water,pool)+.63f) < .0001f &&
+                    Abs(BedHeight(a.soil,pool)+1) < .0001f,
+                    "a narrow pool disappeared between coarse survey corners");
+            CheckWater(dark,a.water);
+            var fitted = new Workshop.RiverBed(1);
+            Workshop.RiverBed.Sounding AtStage(float x, float z, float stage) =>
+                new Workshop.RiverBed.Sounding(new Vertex(new V(x,0,z),V.UnitY,0,7),stage);
+            fitted.Add(0,AtStage(0,0,.5f),AtStage(0,1,.7f),AtStage(1,0,1.3f));
+            Require(Abs(fitted.Depth(0,new V(.4f,.1f,.2f))-.76f) < .00001f &&
+                    fitted.Depth(0,new V(.8f,0,.9f)) == 0,"fitted stage diverged from water triangle");
+        }
+
+        internal static void Coast(SurveyedIsland island)
+        {
+            var clock = Stopwatch.StartNew();
+            var art = new Workshop(island);
+            var parts = art.Landscape().ToArray();
+            var rock = art.WildGround().FirstOrDefault();
+            clock.Stop();
+            var soil = parts[0];
+            var sheet = parts.Single(c => c.Group == 2);
+            CheckMesh(soil);
+            CheckMesh(sheet);
+            CheckWater(island,sheet);
+            if (rock != null) CheckMesh(rock);
+            var atlas = island.Atlas;
+            int blocks = 0;
+            int triangles = 0;
+            for (int i = 0; i < atlas.Land.Sites.Count; i++)
+            {
+                SiteRecord site = atlas.Land.Sites[i];
+                if (site.Kind is not (Feature.Boulder or Feature.Outcrop) || !atlas.Exposed(i)) continue;
+                var profile = new RockProfile(site,island.Frame,atlas.Land[site.Source].Rock);
+                var expected = new V(profile.Center.X,profile.Top,profile.Center.Z);
+                Require(rock != null && triangles*3 < rock.Indices.Length &&
+                        At(rock.Vertices[rock.Indices[triangles*3]]) == expected,
+                        $"seed {island.Seed}, rock site {i} displaced or omitted");
+                triangles += 7*8;
+                blocks++;
+            }
+            int count = 0;
+            float worst = 0;
+            foreach (var site in atlas.Ancients.Sites.Concat(atlas.Ruins.Sites).Concat(atlas.Town.Sites))
+            {
+                if (site.Kind is not (Feature.Cistern or Feature.Canal or Feature.Flood)) continue;
+                Point p = island.Frame.ToWorld(site.At);
+                var at = new V(p.X,0,p.Z);
+                var sample = island.Sample(p);
+                if (sample.Depth <= .001f) continue;
+                float stage = BedHeight(sheet,at);
+                float depth = stage-BedHeight(soil,at);
+                worst = Max(worst,Max(Abs(stage-sample.Water),Abs(depth-sample.Depth)));
+                Require(worst < .001f,$"seed {island.Seed}, {site.Kind} lost its occupied stage or depth");
+                count++;
+            }
+            Console.WriteLine($"Coast {island.Seed} in {clock.ElapsedMilliseconds} ms, " +
+                $"{soil.Indices.Length/3} bed and {sheet.Indices.Length/3} water triangles, " +
+                $"{blocks} exposed blocks, {count} held pools, {worst*1000:F3} mm worst stage or depth error.");
+        }
+    }
+}

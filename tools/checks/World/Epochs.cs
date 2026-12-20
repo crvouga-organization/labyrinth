@@ -26,6 +26,7 @@ namespace Labyrinth.Checks
                 var island = Chronology.Survey(seed, args.Contains("--verbose") ? Console.WriteLine : null,
                                                 CancellationToken.None);
                 clock.Stop();
+                if (args.Contains("--coast")) DistrictChecks.Coast(island);
                 IslandAtlas atlas = island.Atlas;
                 Require(atlas != null && atlas.Land.Cells.Count == Terrain.Length, "Missing survey");
                 for (int i = 0; i < Terrain.Length; i++)

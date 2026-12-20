@@ -55,12 +55,14 @@ namespace Labyrinth.Checks
             var harbor = new Harbor(chart.Port.Landing);
             var edges = new HashSet<(int,int)>();
             var incident = new int[water.Vertices.Length];
+            var leading = new int[water.Vertices.Length];
             var faces = water.Indices;
             for (int i = 0; i < faces.Length; i += 3)
             for (int k = 0; k < 3; k++)
             {
                 int a = faces[i+k], b = faces[i+(k+1)%3];
                 incident[a]++;
+                if (k == 0) leading[a]++;
                 Require(edges.Remove((b,a)) || edges.Add((a,b)),"non-manifold water surface");
             }
             Point Position(int index)
@@ -79,7 +81,11 @@ namespace Labyrinth.Checks
             int fans = 0;
             for (int i = 0; i < incident.Length; i++)
             {
-                if (incident[i] < 16) continue;
+                // On an occupied chart the edge of a much finer bank can
+                // meet a large transition fan. Only the open sea uses its
+                // pivot first for every face of the eight by eight patch.
+                if (incident[i] < 16 || chart is ILayeredIsland { Atlas: { } } &&
+                    leading[i] != incident[i]) continue;
                 Point p = Position(i);
                 Require(chart.Sample(p).Depth >= 1.8f &&
                         (MathF.Abs(p.X-harbor.Landing.X) >= 24 || p.Z >= harbor.Landing.Z+8 ||

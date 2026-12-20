@@ -119,6 +119,11 @@ namespace Labyrinth.Art
             for (int i = 0; i < sites.Count; i++)
             {
                 var site = sites[i];
+                if ((site.Kind == Feature.Boulder || site.Kind == Feature.Outcrop) && layers.Atlas.Exposed(i))
+                {
+                    float r = site.Radius+.13f;
+                    bed(layers.Frame.ToWorld(site.At),new Point(r,r));
+                }
                 if (site.Kind != Feature.Cavern) continue;
                 hollows ??= new CaveCut(this);
                 hollows.Register(new Cavern(site,layers.Frame),x,z,bed);
