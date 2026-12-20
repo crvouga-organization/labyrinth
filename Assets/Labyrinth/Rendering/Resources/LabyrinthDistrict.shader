@@ -646,127 +646,9 @@ Shader "Labyrinth/Tide and Timber"
             return spill;
         }
 
-        // A broad reflection of the shore replaces the bright horizon where
-        // the reflected ray meets the island. Test a low bank and a hillside,
-        // with a wider penumbra for the more distant silhouette.
-        half3 ShoreReflection(float3 p, float3 ray, float eyeHeight, half3 sky)
-        {
-            float rise = max(0.012, lerp(eyeHeight, ray.y, 0.82));
-            float2 reach = min(float2(20, 94), float2(1.82, 7.3) / (rise + 0.027));
-            float2 uv = p.xz * _CoastMap.xy + _CoastMap.zw;
-            float2 path = ray.xz * _CoastMap.xy;
-            half4 bank = SAMPLE_TEXTURE2D_LOD(_Coast, sampler_Coast, uv + path * reach.x, 0);
-            half4 hill = SAMPLE_TEXTURE2D_LOD(_Coast, sampler_Coast, uv + path * reach.y, 0);
-            float2 height = float2(bank.a, hill.a) * 63.75 - (p.y - _Air.w) - reach * rise;
-            half2 intercept = smoothstep(float2(-0.23, -0.94), float2(1.16, 3.6), height);
-            half3 pigment = lerp(hill.rgb, bank.rgb, intercept.x);
-            half3 coast = pigment * pigment * (0.084 + 0.67 * _SkySun.w) * (1 - .39 * _Weather.z);
-            coast += sky * lerp(.22, .083, intercept.x);
-            return lerp(sky, coast, max(intercept.x, intercept.y));
-        }
-
-        half3 Water(float3 p, float4 motion, half fetch, half drop, half impact, float depth, float3 eye, half3 pigment, Light sun, float direct,
-                    float3 dx, float3 dy)
-        {
-            // Offshore triangles span many wave crests. Interpolating their
-            // slopes draws spokes across the sea. Keep swell in the geometry
-            // and derive the optical slope from both filtered wave trains.
-            float2 dir = motion.xy;
-            float2x2 wind = float2x2(dir.x, dir.y, -dir.y, dir.x);
-            float2 uv = mul(wind, p.xz), du = mul(wind, dx.xz), dv = mul(wind, dy.xz);
-            // In a channel the same two samples travel downstream. Use
-            // overlapping, finite time spans so a shear cannot stretch
-            // their coordinates indefinitely. Reset each at zero weight.
-            float2 current = motion.zw;
-            bool running = dot(current, current) > .0001;
-            float2 large, fine;
-            float phaseWeight = 0;
-            float rate = 1.0 / 10.8;
-            float grain = running ? .935 : .472;
-            if (running)
-            {
-                float2 velocity = mul(wind, current);
-                float2 age = frac(_Weather.w * .625 + dot(uv, float2(.045, .038)) + float2(0, .5)) - .5;
-                rate = .834;
-                large = (uv - velocity * (age.x * 1.6)) * rate;
-                fine = FoldField(uv - velocity * (age.y * 1.6)) * grain;
-                phaseWeight = abs(age.x) * 2;
-            }
-            else
-            {
-                large = uv * rate - float2(.142, .006) * _Weather.w;
-                fine = FoldField(uv) * grain - float2(.295, -.026) * _Weather.w;
-            }
-            half4 chop = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                large, 7, du * rate, dv * rate);
-            if (!running) fine += (chop.ba - .5) * float2(.19, .16);
-            half4 ripple = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                fine, 7, FoldField(du) * grain, FoldField(dv) * grain);
-            float2 slope;
-            float2 capillary = mul(ripple.rg - .5, float2x2(.8, .6, -.6, .8));
-            if (running)
-            {
-                slope = lerp(chop.rg - .5, capillary, phaseWeight) * (.17 + .62 * drop + .13 * _Weather.z);
-                chop = lerp(chop, ripple, phaseWeight);
-                ripple = chop;
-            }
-            else
-            {
-                float gust = saturate(length(_Weather.xy) / 8);
-                slope = (chop.rg - .5) * (.25 + .35 * gust) * fetch;
-                slope += capillary * (.27 * fetch + .17 * _Weather.z);
-            }
-            slope = mul(slope, wind);
-            // Grazing rays cover several crests across a single pixel.
-            slope *= saturate(0.65 + 1.51 * eye.y);
-            float3 n = normalize(float3(-slope.x, 1, -slope.y));
-            float3 ray = reflect(-eye, n);
-            float facing = dot(ray, _SkySun.xyz);
-            half3 reflected = Vault(max(0.018, ray.y), facing);
-            half4 field = SAMPLE_TEXTURE2D_LOD(_Clouds, sampler_Clouds, CloudUV(p, ray), 2.7);
-            half cover = CloudCover(field.r) * smoothstep(0.026, 0.19, ray.y);
-            half3 cloud = lerp(half3(0.023, 0.037, 0.057), half3(0.92, 0.946, 0.97), _SkySun.w);
-            cloud *= 1.41 - 0.76 * field.g - 0.64 * _Weather.z;
-            reflected = ShoreReflection(p, ray, eye.y, lerp(reflected, cloud, cover * 0.72));
-            // The water mesh encodes shoaling from the surveyed bed in its
-            // green channel. Deep water absorbs red, foam forms at the dry edge.
-            half inland = smoothstep(.1, .95, p.y - _Air.w);
-            half shoal = saturate((sqrt(pigment.g) - lerp(.301, .222, inland)) * lerp(2.45, 3.69, inland));
-            half3 volume = pigment * lerp(half3(0.27, 0.67, 0.86), half3(0.86, 0.88, 0.73), shoal);
-            // Beyond the mouth the shallow, silty race admits little swell.
-            half3 fines = lerp(half3(.62, .86, .83), half3(1.3, .69, .46), shoal * shoal);
-            volume *= lerp(half3(1, 1, 1), fines, inland);
-            volume *= (0.059 + 0.70 * _SkySun.w) * (0.52 + 0.48 * direct) * (1 - 0.43 * _Weather.z);
-            half grazing = 1 - saturate(dot(eye, n));
-            half fresnel = 0.022 + 0.557 * grazing * grazing * grazing * grazing * grazing;
-            // Crests conceal most of the sky from a downward reflected ray.
-            fresnel *= (0.46 + 0.54 * saturate(3.88 * ray.y + 0.68)) * (1 - 0.33 * shoal);
-            half3 water = lerp(volume, reflected, fresnel);
-            float miss = max(0, 1 - dot(ray, sun.direction));
-            float sunDisk = 1 / (1 + 1860 * miss);
-            float glitter = 0.155 / (1 + 38 * miss) + 6.8 * sunDisk * sunDisk;
-            water += glitter * sun.color * direct * (1 - .74 * _Weather.z);
-            float wash = shoal + 0.27 * (chop.b - 0.5) + 0.51 * (chop.a - 0.5) - 0.19 * inland;
-            half froth = smoothstep(0.804, 1.03, wash) * smoothstep(0.426, 0.65, ripple.a + 0.47 * (ripple.b - 0.5));
-            half white = smoothstep(.596, .764, chop.a + .24 * (chop.b - .5));
-            froth = max(froth * fetch, white * drop * (.31 + .25 * shoal));
-            if (running)
-            {
-                // Reuse the downstream ripples to break the bow wave.
-                water *= 1 - .47 * impact;
-                half strike = saturate(5.2 * chop.a + 3.4 * ripple.b - 4.27);
-                froth = max(froth, impact * strike * .61);
-            }
-            half3 foam = half3(0.78, 0.89, 0.91) * (0.064 + 0.45 * _SkySun.w + 0.43 * direct * sun.color);
-            // Line the water's edge with the sediment showing through
-            // the first few centimetres. The contact stays attached to
-            // the signed depth as moving crests expose or cover it.
-            float reach = depth + .075 * (chop.b - .5) + .048 * (ripple.a - .5);
-            half margin = inland * .79 * (1 - smoothstep(.012, .12, reach));
-            half3 silt = half3(.061, .068, .052) * (.084 + .58 * _SkySun.w + .34 * direct * sun.color);
-            silt *= .64 + .65 * ripple.b;
-            return lerp(lerp(water, foam, froth), silt, margin);
-        }
+        #if !defined(_FOLIAGE)
+            #include "LabyrinthWater.hlsl"
+        #endif
 
         // Roughness controls both the width and the energy of the highlight.
         // Use a GGX distribution, correlated Smith visibility approximation
@@ -899,8 +781,8 @@ Shader "Labyrinth/Tide and Timber"
             #if !defined(_FOLIAGE)
                 if (family == 6u)
                 {
-                    half3 sea = Water(p, i.local, i.albedo.a, i.normal.x, 1 - i.normal.y, i.normal.z, eye, baseColor, sun, direct, dx, dy);
-                    return half4(Haze(sea + 0.13 * LanternLight(p, i.clip, float3(0, 1, 0), eye), p, eye), 1);
+                    half3 sea = Water(i, eye, sun, direct, footprint);
+                    return half4(Haze(sea, p, eye), 1);
                 }
                 if (body != 0u)
                     roughness = Tailoring(i.local.xy, du.xy, dv.xy, dx, dy, body, family, n, baseColor, occlusion);
