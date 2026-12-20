@@ -45,6 +45,7 @@ namespace Labyrinth.Checks
             if (Array.IndexOf(args, "--sweep") >= 0) { LifeSweep(reference); return; }
             if (Array.IndexOf(args, "--profile") >= 0) { LifeProfile(site); return; }
             CheckPasture(site, new Village(site), true);
+            CheckMartinGrounds(site);
             var deserted = new FieldIsland(reference, Supplier.TradingBoat, true);
             CheckPasture(deserted, new Village(deserted));
             bool trace = Array.IndexOf(args, "--trace") >= 0;

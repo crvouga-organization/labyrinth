@@ -35,7 +35,7 @@ namespace Labyrinth.Life
         public int Claimant { get; private set; } = -1;
         public ReadOnlySpan<Resident> Residents => people;
         public ReadOnlySpan<Sheep> Sheep => sheep;
-        public ReadOnlySpan<Bird> Birds => birds;
+        public ReadOnlySpan<Bird> Birds => birds.AsSpan(0, martinCount);
         public ReadOnlySpan<LifeEvent> Events => events.AsSpan(0, eventCount);
 
         partial void PublishPopulation();

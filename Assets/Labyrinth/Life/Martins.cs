@@ -59,6 +59,7 @@ namespace Labyrinth.Life
 
         void Perch()
         {
+            bool surveyed = SurveyMartins();
             Point yard = sites[(int)Errand.Market];
             for (int i = 0; i < birds.Length; i++)
             {
@@ -68,22 +69,29 @@ namespace Labyrinth.Life
                     Random = random, Hunger = (int)(Rules.Stream(random, 92) % MaxHunger),
                     Searches = 4 + (int)(Rules.Stream(random, 93) % 12)
                 };
+                if (i >= martinCount) continue;
+                if (surveyed) yard = martinHomes[i];
                 h.Wait = Hop + h.Draw(48);
                 float yaw = h.Draw(628) * 0.01f;
                 bool clear = false;
                 for (int j = 0; j < 144; j++)
                 {
                     Point p = yard + Point.Forward((i + j * 7) * 2.4f) * (1.05f + j * 0.07f);
-                    if (!ground.Dry(p, Feather)) continue;
+                    if (!ground.Dry(p, surveyed ? WingRadius : Feather)) continue;
+                    if (surveyed && MartinBlocked(p, p, ground.Height(p), true)) continue;
                     clear = true;
                     for (int k = 0; k < i; k++)
                         if (birds[k].Position.Distance(p) < 0.39f) clear = false;
                     if (!clear) continue;
+                    if (surveyed) martinHomes[i] = p;
                     birds[i] = new Bird { Id = i, Position = p, Y = ground.Height(p), Yaw = yaw };
                     h.Aim = p + Point.Forward(yaw);
                     break;
                 }
-                if (!clear) throw new ArgumentException("No dry market roost near the measured frontage");
+                // A lost roost reduces the supported group. It cannot
+                // invalidate a playable survey or substitute a market bird.
+                if (!clear && surveyed) martinCount = i;
+                else if (!clear) throw new ArgumentException("No dry market roost near the measured frontage");
             }
         }
 
@@ -98,13 +106,15 @@ namespace Labyrinth.Life
                 if (sailor && !visitors[i].Active) continue;
                 bool loud = sailor && (calls[i] || visitors[i].Voice >= 65);
                 float surface = sailor ? visitors[i].Y : people[id].Y;
-                if (!loud && y - surface > 1.6f) continue;
+                float head = martinHomes == null ? 1.6f : sailor ? 2.22f : people[id].Identity.Height + .46f;
+                if (!loud && y - surface > head) continue;
                 bool moving = sailor ? visitors[i].Moving : people[id].Moving;
                 Point source = sailor ? visitors[i].Position : people[id].Position;
                 Point d = at - source;
-                if (d.Squared > (loud ? 49 : 4)) continue;
+                if (d.Squared > (loud ? 49 : martinHomes == null ? 4 : 9)) continue;
                 float radius = loud ? 7 : moving ? sailor ? 1.32f :
                     Rules.Clamp(1.32f + people[id].Pressure * 0.1f - 0.15f * Weather.Rain, 1, 1.65f) : 0.48f;
+                if (martinHomes != null && !loud) radius = MathF.Max(radius, moving ? 2.2f : 1.16f);
                 float strength = 1 - d.Length / radius;
                 if (strength <= risk || !ground.Visible(at, y + 0.45f, source, surface + 0.5f)) continue;
                 risk = strength;
@@ -128,7 +138,7 @@ namespace Labyrinth.Life
                 float distance = p.At.Distance(b.Position);
                 if (distance > sight + 2) continue;
                 int crowd = 0;
-                foreach (var other in priorBirds)
+                foreach (var other in priorBirds.AsSpan(0, martinCount))
                     if (other.Id != b.Id && other.Feeding && other.Position.Distance(p.At) < Peck &&
                         ground.Visible(b.Position, b.Y + 0.15f, other.Position, other.Y + 0.15f)) crowd++;
                 float weight = distance + crowd * 0.9f - Math.Min(25, p.Kernels) / 25f;
@@ -168,10 +178,11 @@ namespace Labyrinth.Life
         void Forage()
         {
             Point home = sites[(int)Errand.Market];
-            Array.Copy(birds, priorBirds, birds.Length);
-            for (int i = 0; i < birds.Length; i++) birdAlarm[i] = habits[i].Alarm > 0;
-            for (int i = 0; i < birds.Length; i++)
+            Array.Copy(birds, priorBirds, martinCount);
+            for (int i = 0; i < martinCount; i++) birdAlarm[i] = habits[i].Alarm > 0;
+            for (int i = 0; i < martinCount; i++)
             {
+                if (martinHomes != null) home = martinHomes[i];
                 ref Bird b = ref birds[i];
                 Habit h = habits[i];
                 b.Singing = false;
@@ -182,7 +193,7 @@ namespace Labyrinth.Life
                 Point separation = default, together = default;
                 int peers = 0;
                 bool busy = false;
-                foreach (var other in priorBirds)
+                foreach (var other in priorBirds.AsSpan(0, martinCount))
                 {
                     if (other.Id == i || MathF.Abs(other.Y - b.Y) > 1.35f) continue;
                     Point d = other.Position - b.Position;
@@ -286,19 +297,20 @@ namespace Labyrinth.Life
         void Fly(ref Bird b, Point velocity)
         {
             Point to = b.Position + velocity * Dt;
-            if (b.Airborne && ground.Blocked(b.Position, b.Position + velocity * 0.29f, Feather, b.Y))
+            if (b.Airborne && MartinPath(b.Position, b.Position + velocity * 0.29f, b.Y, true))
             {
                 Point side = velocity.Right;
-                if (ground.Blocked(b.Position, b.Position + side * 0.12f, Feather, b.Y)) side = -side;
+                if (MartinPath(b.Position, b.Position + side * 0.12f, b.Y, true)) side = -side;
                 velocity = (velocity + side * 1.42f).Unit * velocity.Length;
                 to = b.Position + velocity * Dt;
             }
             b.Velocity = default;
-            if (ground.Blocked(b.Position, to, Feather) ||
+            if (ground.Blocked(b.Position, to, martinHomes != null && b.Airborne ? WingRadius : Feather) ||
+                (martinHomes != null && MartinBlocked(b.Position, to, b.Y, b.Airborne)) ||
                 (b.Airborne ? ground.AirFloor(to) > b.Y + 3.6f * Dt :
                  !ground.Dry(to, Feather) || MathF.Abs(ground.Height(to) - ground.Height(b.Position)) > 0.055f))
                 return;
-            foreach (var peer in priorBirds)
+            foreach (var peer in priorBirds.AsSpan(0, martinCount))
             {
                 if (peer.Id == b.Id || MathF.Abs(b.Y - peer.Y) >= 0.45f) continue;
                 float gap = to.Distance(peer.Position);

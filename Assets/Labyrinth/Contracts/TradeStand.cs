@@ -26,6 +26,19 @@ namespace Labyrinth.Contracts
             Table = new Block(Center + Forward * (shop ? .74f : .65f), size, shop ? .84f : .70f);
         }
 
+        // Swept horizontal clearance for flight under the awning.
+        // The table and the two post bases remain the walking contacts.
+        public bool Crosses(Point a, Point b, float pad)
+        {
+            if (!Present) return false;
+            Point d = (b - a) * .5f, offset = a + d - Center;
+            float w = HalfWidth + pad, h = HalfDepth + pad;
+            float x = offset.Dot(Forward.Right), z = offset.Dot(Forward);
+            float dx = d.Dot(Forward.Right), dz = d.Dot(Forward);
+            return MathF.Abs(x) < w + MathF.Abs(dx) && MathF.Abs(z) < h + MathF.Abs(dz) &&
+                   MathF.Abs(x * dz - z * dx) <= w * MathF.Abs(dz) + h * MathF.Abs(dx);
+        }
+
         public Point Post(int side) => Center - Forward * .694f + Forward.Right * (.922f * side);
     }
 }
