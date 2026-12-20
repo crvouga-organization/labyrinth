@@ -16,6 +16,7 @@ namespace Labyrinth.Player
         public readonly uint Run;
         public readonly PlayerAssets Game;
         public readonly IReadOnlyList<Chunk> Chunks;
+        public readonly WildBatch Wildlife;
         public readonly IReadOnlyDictionary<int, Outfit> Residents;
 
         public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token)
@@ -42,6 +43,9 @@ namespace Labyrinth.Player
                 chunks.Add(chunk);
             }
             if (chunks.Count == 0) throw new InvalidDataException("Missing island geometry.");
+            var routes = new WildlifeRoutes(Island, token);
+            if (routes.Ranges.Count != 0)
+                Wildlife = new WildBatch(Island.Frame, routes, token);
             Chunks = chunks;
             Residents = residents;
         }

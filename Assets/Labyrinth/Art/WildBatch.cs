@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Labyrinth.Contracts;
+using V = System.Numerics.Vector3;
+using static System.MathF;
+
+namespace Labyrinth.Art
+{
+    // Ordinary wildlife has a single live mesh. The index covers the
+    // entire trip, including the portion away from the home square.
+    // Angles and distance choose only the uploaded detail. The observer
+    // never starts, pauses or changes an animal's route.
+    public sealed class WildBatch
+    {
+        const int Grid = SurveyGrid.Chunks;
+        const int DetailBudget = 12288;
+        const int Budget = 20480; // leave room for a shoal beyond the detailed animals
+        const int Buckets = 6;
+        readonly Geography frame;
+        readonly Flock[] all;
+        readonly List<Flock>[] nearby = new List<Flock>[Grid * Grid];
+        readonly Visitor[] visitors;
+        readonly WildBody[] previous;
+        readonly int[] heads = new int[Buckets];
+        readonly int[] tails = new int[Buckets];
+
+        public readonly AnimalSkin.Frame[] Frames;
+        public readonly AnimalSkin.Coating[] Coats;
+        public readonly ushort[] Indices;
+        public int Count { get; private set; }
+        public int IndexCount { get; private set; }
+        public int Bodies { get; private set; }
+        public int Detailed { get; private set; }
+        public int Omitted { get; private set; }
+        public bool Changed { get; private set; }
+        public V Minimum { get; private set; }
+        public V Maximum { get; private set; }
+
+        readonly struct Flock
+        {
+            public readonly WildRange Route;
+            public readonly WildBody Near, Far;
+            public readonly float Radius, Limit, Unit;
+            public Flock(WildRange route, WildBody near, WildBody far)
+            {
+                Route = route; Near = near; Far = far;
+                float length = route.Species.Length;
+                // Keep wing tips and the full arch of a leaping animal.
+                Radius = 3 * length;
+                Limit = Min(120, (length < .013f ? 295 : route.Flying ? 244 : 176) * length);
+                Unit = 1 / (length * length);
+            }
+        }
+
+        struct Visitor
+        {
+            public WildPose Pose;
+            public WildBody Near, Far;
+            public int Member, Next;
+        }
+
+        public WildBatch(Geography frame, WildlifeRoutes routes, CancellationToken token = default)
+        {
+            this.frame = frame;
+            var fine = new WildBody[FieldGuide.AnimalCount + 1];
+            var coarse = new WildBody[fine.Length];
+            var flocks = new List<Flock>();
+            int occupants = 0, vertices = 0;
+            foreach (var r in routes.Ranges)
+            {
+                token.ThrowIfCancellationRequested();
+                if (r.HomeStatus != TrailEnd.Resource) continue;
+                int id = r.Species.Id;
+                fine[id] ??= new WildBody(r.Species, true);
+                coarse[id] ??= new WildBody(r.Species, false);
+                var flock = new Flock(r, fine[id], coarse[id]);
+                flocks.Add(flock);
+                occupants += r.Slots;
+                vertices = Math.Min(Budget, vertices + r.Slots * fine[id].Coat.Length);
+                Index(flock);
+            }
+            all = flocks.ToArray();
+            visitors = new Visitor[occupants];
+            previous = new WildBody[occupants];
+            Frames = new AnimalSkin.Frame[vertices];
+            Coats = new AnimalSkin.Coating[vertices];
+            Indices = new ushort[vertices * 6];
+        }
+
+        void Index(in Flock f)
+        {
+            Point a = f.Route.Minimum, b = f.Route.Maximum;
+            Point center = frame.ToGeographic((a + b) * .5f);
+            Point d = (b - a) * .5f;
+            Point x = frame.North.Right, z = frame.North;
+            float w = Abs(x.X) * d.X + Abs(x.Z) * d.Z + f.Limit;
+            float h = Abs(z.X) * d.X + Abs(z.Z) * d.Z + f.Limit;
+            static int Bin(float v) => ((int)Floor(v) + SurveyGrid.Span) / SurveyGrid.Chunk;
+            int x0 = Math.Max(0, Bin(center.X - w)), x1 = Math.Min(Grid - 1, Bin(center.X + w));
+            int z0 = Math.Max(0, Bin(center.Z - h)), z1 = Math.Min(Grid - 1, Bin(center.Z + h));
+            for (int j = z0; j <= z1; ++j)
+            for (int i = x0; i <= x1; ++i)
+                (nearby[j * Grid + i] ??= new List<Flock>()).Add(f);
+        }
+
+        // Stable angular size bands give nearby animals priority at the
+        // vertex budget without sorting a crowd or reshuffling its coat
+        // buffer every time two members pass one another.
+        public void Show(Point eye, float y, float yaw, float pitch, float clock, float seconds,
+                         float diagonalCosine = 0)
+        {
+            int last = Bodies;
+            Count = IndexCount = Bodies = Detailed = Omitted = 0;
+            Changed = false;
+            for (int i = 0; i < heads.Length; i++) heads[i] = -1;
+            int chunk = SurveyGrid.Owner(frame.ToGeographic(eye));
+            var bank = chunk < 0 ? null : nearby[chunk];
+            int n = chunk < 0 ? all.Length : bank?.Count ?? 0;
+            int used = 0, remaining = Math.Min(DetailBudget, Frames.Length);
+            Point forward = Point.Forward(yaw) * Cos(pitch);
+            float lift = Sin(pitch);
+            for (int i = 0; i < n; i++)
+            {
+                var f = chunk < 0 ? all[i] : bank[i];
+                var r = f.Route;
+                float range = f.Limit;
+                if (eye.X + range < r.Minimum.X || eye.X - range > r.Maximum.X ||
+                    eye.Z + range < r.Minimum.Z || eye.Z - range > r.Maximum.Z) continue;
+                for (int j = 0; j < r.Slots; ++j)
+                {
+                    if (!r.ObserveSlot(clock, j, out int member, out var p)) continue;
+                    var d = p.At - eye;
+                    float dy = p.Y - y;
+                    float square = d.Squared + dy * dy;
+                    // Conservative cone around all four frustum corners.
+                    // Roll leaves this angle unchanged.
+                    if (square > range * range) continue;
+                    float depth = d.Dot(forward) + dy * lift + f.Radius;
+                    if (depth < 0 || depth * depth < square * diagonalCosine * diagonalCosine) continue;
+                    float size = square * f.Unit;
+                    int k = size < 36 ? 0 : size < 196 ? 1 : size < 1024 ? 2 :
+                            size < 3600 ? 3 : size < 14400 ? 4 : 5;
+                    visitors[used] = new Visitor { Near = f.Near, Far = f.Far, Member = member, Pose = p, Next = -1 };
+                    remaining -= f.Far.Coat.Length;
+                    if (heads[k] < 0) heads[k] = used;
+                    else visitors[tails[k]].Next = used;
+                    tails[k] = used++;
+                }
+            }
+
+            var low = new V(float.MaxValue);
+            var high = new V(float.MinValue);
+            for (int k = 0; k < heads.Length; ++k)
+            for (int i = heads[k]; i >= 0; i = visitors[i].Next)
+            {
+                ref readonly var v = ref visitors[i];
+                // Reserve a silhouette for every animal before spending
+                // the rest of the batch on fine joints and flight feathers.
+                int extra = v.Near.Coat.Length - v.Far.Coat.Length;
+                bool fine = k < 2 && extra <= remaining;
+                if (fine) { remaining -= extra; ++Detailed; }
+                var body = fine ? v.Near : v.Far;
+                int count = body.Coat.Length;
+                if (Count + count > Frames.Length) { ++Omitted; continue; }
+                if (previous[Bodies] != body)
+                {
+                    previous[Bodies] = body;
+                    Changed = true;
+                }
+                if (Changed)
+                {
+                    Array.Copy(body.Coat, 0, Coats, Count, count);
+                    for (int t = 0; t < body.Indices.Length; ++t)
+                        Indices[IndexCount + t] = (ushort)(Count + body.Indices[t]);
+                }
+                body.Pose(v.Pose, seconds, v.Member, Frames, Count);
+                var at = new V(v.Pose.At.X, v.Pose.Y, v.Pose.At.Z);
+                var margin = new V(3 * body.Species.Length);
+                low = V.Min(low, at - margin);
+                high = V.Max(high, at + margin);
+                Count += count;
+                IndexCount += body.Indices.Length;
+                ++Bodies;
+            }
+            // Invalidate the next unused slot, since a previously longer
+            // prefix could have left its bytes at another vertex offset.
+            if (last != Bodies) Changed = true;
+            if (Bodies < previous.Length) previous[Bodies] = null;
+            Minimum = Count == 0 ? default : low;
+            Maximum = Count == 0 ? default : high;
+        }
+    }
+}

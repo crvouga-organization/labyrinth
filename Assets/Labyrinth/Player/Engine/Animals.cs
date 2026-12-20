@@ -12,18 +12,19 @@ namespace Labyrinth.Player
     // vertices and normals change after the first upload for an individual.
     internal sealed class Animals : IDisposable
     {
+        static readonly VertexAttributeDescriptor[] Layout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4, 1),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 3, 1)
+        };
+
         sealed class Animal : IDisposable
         {
             readonly AnimalSkin skin;
             readonly GameObject node;
             readonly Mesh mesh;
-            static readonly VertexAttributeDescriptor[] Layout =
-            {
-                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4, 1),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 3, 1)
-            };
             public bool Seen;
 
             public Animal(ulong identity, ActorPose actor, Material surface)
@@ -90,10 +91,17 @@ namespace Labyrinth.Player
         readonly Dictionary<(ActorKind, int), Animal> active = new Dictionary<(ActorKind, int), Animal>();
         readonly List<(ActorKind, int)> absent = new List<(ActorKind, int)>();
 
-        public Animals(Material surface) => this.surface = surface;
+        readonly WildlifeView wildlife;
+
+        public Animals(Material surface, WildBatch batch, Camera camera)
+        {
+            this.surface = surface;
+            if (batch != null && batch.Frames.Length > 0) wildlife = new WildlifeView(batch, surface, Layout, camera);
+        }
 
         public void Show(in ViewFrame frame)
         {
+            wildlife?.Show(frame);
             var before = frame.Previous.Actors;
             var after = frame.Current.Actors;
             int prior = 0;
@@ -142,6 +150,7 @@ namespace Labyrinth.Player
 
         public void Dispose()
         {
+            wildlife?.Dispose();
             foreach (var animal in active.Values) animal.Dispose();
             active.Clear();
         }

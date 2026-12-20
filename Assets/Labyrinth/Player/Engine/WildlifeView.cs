@@ -1,0 +1,71 @@
+using System;
+using Labyrinth.Art;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace Labyrinth.Player
+{
+    // One dynamic draw across the surveyed colonies. Its skin and index
+    // streams remain in place until the visible body plans change.
+    internal sealed class WildlifeView : IDisposable
+    {
+        readonly WildBatch batch;
+        readonly Camera camera;
+        readonly GameObject node;
+        readonly Mesh mesh;
+
+        public WildlifeView(WildBatch batch, Material surface, VertexAttributeDescriptor[] layout, Camera camera)
+        {
+            this.batch = batch;
+            this.camera = camera;
+            mesh = new Mesh { name = "Wildlife" };
+            mesh.MarkDynamic();
+            mesh.SetVertexBufferParams(batch.Frames.Length, layout);
+            mesh.SetIndexBufferParams(batch.Indices.Length, IndexFormat.UInt16);
+            mesh.subMeshCount = 1;
+            node = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
+            node.SetActive(false);
+            node.GetComponent<MeshFilter>().sharedMesh = mesh;
+            node.GetComponent<MeshRenderer>().sharedMaterial = surface;
+        }
+
+        public void Show(in ViewFrame frame)
+        {
+            float height = Mathf.Tan(.5f * Mathf.Deg2Rad * camera.fieldOfView);
+            float width = height * camera.aspect;
+            float diagonal = .95f / Mathf.Sqrt(1 + height * height + width * width);
+            batch.Show(frame.Eye, frame.Height, frame.Yaw, frame.Pitch, frame.Clock, (float)frame.Seconds, diagonal);
+            if (batch.Count == 0)
+            {
+                if (node.activeSelf) node.SetActive(false);
+                return;
+            }
+            var lo = batch.Minimum;
+            var hi = batch.Maximum;
+            var bounds = new Bounds();
+            bounds.SetMinMax(new Vector3(lo.X, lo.Y, lo.Z), new Vector3(hi.X, hi.Y, hi.Z));
+            const MeshUpdateFlags flags = MeshUpdateFlags.DontRecalculateBounds;
+            mesh.SetVertexBufferData(batch.Frames, 0, 0, batch.Count, 0, flags);
+            if (batch.Changed)
+            {
+                mesh.SetVertexBufferData(batch.Coats, 0, 0, batch.Count, 1, flags);
+                mesh.SetIndexBufferData(batch.Indices, 0, 0, batch.IndexCount, flags);
+            }
+            var section = new SubMeshDescriptor(0, batch.IndexCount, MeshTopology.Triangles)
+            {
+                bounds = bounds, firstVertex = 0, vertexCount = batch.Count
+            };
+            mesh.SetSubMesh(0, section, flags | MeshUpdateFlags.DontValidateIndices);
+            mesh.bounds = bounds;
+            if (!node.activeSelf) node.SetActive(true);
+        }
+
+        public void Dispose()
+        {
+            node.SetActive(false);
+            Object.Destroy(node);
+            Object.Destroy(mesh);
+        }
+    }
+}

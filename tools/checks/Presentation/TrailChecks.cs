@@ -29,7 +29,7 @@ namespace Labyrinth.Checks
             }
 
             internal TrailIsland(AnimalSpecies s, bool wall = false, bool local = false,
-                                 bool felled = false, bool bloom = true)
+                                 bool felled = false, bool bloom = true, ushort population = 3)
             {
                 Walls = wall ? new[] { new Block(new Point(4, 0), new Point(.036f, 2), 12) } :
                         Array.Empty<Block>();
@@ -39,7 +39,7 @@ namespace Labyrinth.Checks
                 var water = Frame.ToGeographic(new Point(0, 8));
                 var colony = new Colony
                 {
-                    Species = s.Id, Home = wing ? Refuge.Nest : Refuge.Burrow, Population = 3,
+                    Species = s.Id, Home = wing ? Refuge.Nest : Refuge.Burrow, Population = population,
                     Cell = SurveyGrid.Index(origin), Food = SurveyGrid.Index(food), Water = SurveyGrid.Index(water),
                     Root = origin, RangeMetres = 20
                 };

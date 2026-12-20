@@ -1,0 +1,96 @@
+using System;
+using System.Numerics;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        static void CheckWildBatch()
+        {
+            var island = new TrailIsland(GuideForm(Creature.Deer), population: 23);
+            var routes = new WildlifeRoutes(island);
+            var route = routes.Ranges[0];
+            var batch = new WildBatch(island.Frame, routes);
+            var visitors = new bool[route.Colony.Population];
+            int active = 0, peak = 0, when = 0;
+            for (int tick = 0; tick < Rules.Day; tick += 11)
+            {
+                // An indexed departure and an individual observer must
+                // identify the same member in a crowded group.
+                int count = 0;
+                for (int i = 0; i < route.Slots; ++i)
+                {
+                    bool visible = route.ObserveSlot(tick, i, out int member, out var pose);
+                    Require(route.Observe(tick, member, out var other) == visible &&
+                            pose.At.Equals(other.At) && pose.Y == other.Y && pose.Travel == other.Travel &&
+                            pose.Action == other.Action && pose.Forward.Equals(other.Forward),
+                            "departure and individual journey disagree");
+                    if (visible)
+                    {
+                        visitors[member] = true;
+                        ++count;
+                    }
+                }
+                int direct = 0;
+                for (int i = 0; i < route.Colony.Population; ++i)
+                    if (route.Observe(tick, i, out _)) ++direct;
+                Require(count == direct, "two animals departed from the same slot");
+                if (count > peak) { peak = count; when = tick; }
+            }
+            foreach (var member in visitors) if (member) ++active;
+            Require(peak > 1 && active > route.Slots && route.Slots < route.Colony.Population, "visitors failed to rotate");
+
+            Point near = new Point(2, -3), distant = new Point(2, -48);
+            void Draw(Point eye, float yaw, float ticks)
+            {
+                batch.Show(eye, 3.2f, yaw, 0, ticks, ticks / Rules.Hz, .52f);
+            }
+            Draw(near, 0, when);
+            Require(batch.Changed && batch.Detailed == peak && batch.Bodies == peak &&
+                    batch.IndexCount > 0 && batch.Omitted == 0, "missed close visitors");
+            var before = (AnimalSkin.Frame[])batch.Frames.Clone();
+            int n = batch.Count;
+            Draw(near, 0, when);
+            Require(!batch.Changed, "stable silhouettes resubmitted their indices");
+            for (int j = 0; j < batch.IndexCount; ++j)
+                Require(batch.Indices[j] < n, "wildlife batch crossed its live vertex range");
+            for (int j = 0; j < n; ++j)
+            {
+                var p = before[j].At;
+                Require(Vector3.Min(p, batch.Minimum) == batch.Minimum && Vector3.Max(p, batch.Maximum) == batch.Maximum,
+                        "visible limb outside the upload bounds");
+            }
+            Draw(distant, 0, when);
+            int far = batch.Count;
+            Require(batch.Changed && batch.Bodies == peak && batch.Detailed == 0 && far < n,
+                    "distant colony lost or uploaded a detailed body");
+            Draw(distant, MathF.PI, when);
+            Require(batch.Count == 0 && batch.IndexCount == 0, "uploaded a whole flock behind the eye");
+            Draw(near, 0, when);
+            Require(batch.Count == n && batch.Changed, "re-entered a chunk with old topology");
+            for (int j = 0; j < n; ++j)
+                Require(batch.Frames[j].At == before[j].At && batch.Frames[j].Normal == before[j].Normal,
+                        "the camera restarted a trip");
+            static int Run(WildBatch b)
+            {
+                int total = 0;
+                for (int tick = 0; tick < 120; ++tick)
+                {
+                    float t = tick * 31;
+                    b.Show(new Point(2, -3), 3.2f, .001f * tick, 0, t, t / Rules.Hz, .52f);
+                    total += b.Count;
+                }
+                return total;
+            }
+            int expected = Run(batch);
+            long mark = GC.GetAllocatedBytesForCurrentThread();
+            int result = Run(batch);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - mark;
+            Require(expected == result && bytes == 0 && result > 0, "batch allocated or diverged");
+            Console.WriteLine($"Wildlife batch {active} visitors through {route.Slots} slots, peak {peak} bodies, " +
+                              $"{n}/{far} vertices, {bytes} B per 120 observations");
+        }
+    }
+}

@@ -92,7 +92,10 @@ namespace Labyrinth.Contracts
         public readonly Point Facing, Minimum, Maximum;
         public readonly float Pace;
         public readonly bool Flying;
-        readonly float wake, span;
+        // One slot occupies each interval between departures. On the
+        // next round a new member takes the same route from the refuge.
+        public readonly int Slots;
+        readonly float wake, span, meal, forage, drink, first, cycle, spacing;
         const float Day = (float)Rules.Day / Rules.Hz;
 
         internal WildRange(int index, Colony colony, SiteRecord site, AnimalSpecies species, Point facing,
@@ -130,6 +133,19 @@ namespace Labyrinth.Contracts
             wake = Hour(species.Awake);
             span = Hour(species.Sleep) - wake;
             if (span <= 0) span += Day;
+            meal = Species.Activity == Behaviour.Pollinate ? 2.3f : 5 + 2 * length;
+            float rest = 2.4f + .33f * meal;
+            forage = Duration(Food);
+            drink = Duration(Water);
+            first = forage > 0 || Food.End == TrailEnd.Resource ? 2 * forage + meal + rest : 0;
+            cycle = first + (drink > 0 || Water.End == TrailEnd.Resource ? 2 * drink + 2.2f + rest : 0);
+            // Leave enough time for the previous visitor to feed and
+            // clear the site by a body length. Even a populous insect
+            // colony never puts its entire population onto one blossom.
+            float interval = Min(cycle, span);
+            int visitors = forage == 0 && drink == 0 ? 1 : (int)Floor(interval / (meal + length / Pace));
+            Slots = Math.Min(colony.Population, Math.Max(1, visitors));
+            spacing = interval / Slots;
         }
 
         public static bool Flies(Creature f) =>
@@ -166,27 +182,39 @@ namespace Labyrinth.Contracts
         public bool Observe(float clock, int member, out WildPose body)
         {
             if ((uint)member >= Colony.Population) throw new ArgumentOutOfRangeException(nameof(member));
+            bool visible = ObserveSlot(clock, member % Slots, out int visitor, out body);
+            if (visitor == member) return visible;
+            body = Rest();
+            return false;
+        }
+
+        WildPose Rest()
+        {
             var home = Food[0];
-            body = new WildPose(home.At, home.Y, Facing, 0, 0, 0, WildAction.Rest, home.Support, 0);
+            return new WildPose(home.At, home.Y, Facing, 0, 0, 0, WildAction.Rest, home.Support, 0);
+        }
+
+        // Constant work per departure interval independent of population.
+        // Every re-assignment happens at the refuge after the previous
+        // animal has completed its round trip and settled.
+        public bool ObserveSlot(float clock, int slot, out int member, out WildPose body)
+        {
+            if ((uint)slot >= Slots) throw new ArgumentOutOfRangeException(nameof(slot));
+            member = slot;
+            body = Rest();
             if (HomeStatus != TrailEnd.Resource) return false;
-            bool outside = member == 0 && Colony.Home != Refuge.Burrow && Colony.Home != Refuge.Hive &&
+            bool outside = slot == 0 && Colony.Home != Refuge.Burrow && Colony.Home != Refuge.Hive &&
                            Colony.Home != Refuge.Hollow && Colony.Home != Refuge.Den && Colony.Home != Refuge.Lair;
             float local = clock / Rules.Hz - wake;
             if (local < 0) local += Day;
-            if (local >= span) return outside;
-            float meal = Species.Activity == Behaviour.Pollinate ? 2.3f : 5 + 2 * Species.Length;
-            float rest = 2.4f + .33f * meal;
-            float forage = Duration(Food);
-            float drink = Duration(Water);
-            float first = forage > 0 || Food.End == TrailEnd.Resource ? 2 * forage + meal + rest : 0;
-            float cycle = first + (drink > 0 || Water.End == TrailEnd.Resource ? 2 * drink + 2.2f + rest : 0);
-            if (cycle == 0) return outside;
-            // Depart at intervals from the same entrance. Colony size
-            // changes departures, never the site's position or resources.
-            float lag = member * Min(.5f * cycle, meal + Species.Length / Pace);
-            float t = local - lag;
+            if (local >= span || cycle == 0) return outside;
+            float t = local - slot * spacing;
             if (t < 0) return outside;
-            t %= cycle;
+            int rounds = (int)Floor(t / cycle);
+            int occupants = 1 + (Colony.Population - 1 - slot) / Slots;
+            member += (rounds % occupants) * Slots;
+            t -= rounds * cycle;
+            var home = Food[0];
             bool drinking = t >= first;
             if (drinking) t -= first;
             WildTrail trail = drinking ? Water : Food;
@@ -194,7 +222,7 @@ namespace Labyrinth.Contracts
             float visit = drinking ? 2.2f : meal;
             if (trail.Length == 0)
             {
-                if (t >= visit || member != 0) return outside;
+                if (t >= visit || slot != 0) return outside;
                 var atHome = drinking ? WildAction.Drink : Colony.Prey > 0 ? WildAction.Search : WildAction.Feed;
                 float contact = Rules.Ease(Min(t, Min(span - local, visit - t)) / .54f);
                 body = new WildPose(home.At, home.Y, Facing, 0, 0, 0, atHome, home.Support, contact);
