@@ -221,6 +221,46 @@ namespace Labyrinth.Art
             skullPitch += (muzzleTilt - lower - skullPitch) * amount;
         }
 
+        // Walk the turn in alternating diagonal pairs. A planted
+        // ankle stays at the heading and fold of its last touchdown.
+        // Reconstruct that contact analytically on the measured plane
+        // so that a reload or a change of detail needs no last frame.
+        void PivotPair(in WildPose pose, int swings, int lead)
+        {
+            float phase = pose.Effort * swings;
+            float beat = Floor(phase);
+            float step = Rules.Clamp((phase - beat) * 2 - lead, 0, 1);
+            // Accelerate and brake over the outer fifths of each
+            // step. Bound the peak speed through the middle.
+            float t = Min(step, 1 - step);
+            float progress = (t < .2f ? 2.5f * t * t : t - .1f) / .8f;
+            float fold = (beat + (step <= .5f ? progress : 1 - progress)) / swings;
+            float lift = 4 * step * (1 - step);
+            float yaw = pose.Pivot * (pose.Effort - fold);
+            float c = Cos(yaw), s = Sin(yaw);
+            float grade = pose.Slope * c + pose.CrossSlope * s;
+            float cross = pose.CrossSlope * c - pose.Slope * s;
+            var basis = M.CreateRotationX(WildPose.Incline(grade, 0)) *
+                        M.CreateRotationY(yaw) * M.CreateRotationX(-pose.Pitch);
+            fold *= fold;
+            int front = pose.Pivot < 0 ? 1 - lead : lead;
+            Place(front);
+            Place(3 - front);
+
+            void Place(int i)
+            {
+                var anchor = legs[i].Ankle;
+                var pad = anchor + Fold(i, fold);
+                pad.Y += cross * pad.X + lift * (.5f + .5f * lift) * .116f * cut.High;
+                V at = V.Transform(pad, basis);
+                Plant(i, at);
+                bones[Leg + i * 4 + 3] = M.CreateTranslation(-anchor) * basis * M.CreateTranslation(at);
+            }
+        }
+
+        V Fold(int i, float amount) => new V(Sides[i & 1] * .14f * cut.Wide * amount, 0,
+                                               (i < 2 ? -.159f : .23f) * cut.High * amount);
+
         float Stride(in WildPose pose, float stride, float time)
         {
             float h = cut.High;
@@ -234,9 +274,23 @@ namespace Labyrinth.Art
             float move = Rules.Ease(pose.Speed / (.45f + .55f * Species.Length));
             float eat = (pose.Action == WildAction.Feed || pose.Action == WildAction.Drink) ? pose.Effort : 0;
             float rest = pose.Action == WildAction.Rest ? pose.Effort : 0;
-            bool scan = pose.Action == WildAction.Search || pose.Action == WildAction.Rest;
+            // Keep weight on the legs until most of the turn is
+            // complete. Let the chest settle between the last steps.
+            float scan = pose.Action == WildAction.Search || pose.Action == WildAction.Rest ? .30f : .055f;
             float sway = Sin(gait * Tau) * move;
             float pulse = (1 - Cos(gait * 2 * Tau)) * .5f * move;
+            int swings = 0;
+            if (pose.Pivot != 0)
+            {
+                // Keep each change of bearing at most sixty degrees
+                // even for a near reversal on the way back to bed.
+                swings = Abs(pose.Pivot) > 2 * PI / 3 ? 3 : 2;
+                float transfer = Sin(rest * swings * Tau);
+                sway += (pose.Pivot < 0 ? -.54f : .54f) * transfer;
+                pulse += transfer * transfer * .47f;
+                rest *= rest;
+                scan = .055f + .245f * rest;
+            }
             float jump = (hare || low || mouse) ? Max(0, Sin((gait - .177f) * Tau)) * move : 0;
             float down = h * (.027f * pulse + WildMuzzle.Lower * eat - .006f * Sin(time * 2.48f) - .40f * jump);
             down += Max(0, h - cut.Deep - .039f) * rest;
@@ -247,7 +301,7 @@ namespace Labyrinth.Art
             pitch += rest * (.164f + .061f * Sin(.53f * time));
             float nod = .053f * Sin(3.16f * time) - .31f * pitch + rest * .14f;
             if (eat > 0) Browse(pose, time, eat, bodyPitch, ref pitch, ref nod);
-            float look = ((scan ? .30f : .055f) * Sin(time * 1.27f) + .043f * sway) * (1 - eat);
+            float look = (scan * Sin(time * 1.27f) + .043f * sway) * (1 - eat);
             bones[Neck] = Hinge(collar, pitch, look * .42f) * bones[Body];
             bones[Head] = Hinge(jaw, nod, look * .58f, -.037f * sway) * bones[Neck];
             if (fine)
@@ -265,6 +319,12 @@ namespace Labyrinth.Art
                 float flick = Max(0, Sin(time * 2.71f + 8 * i) - .89f);
                 bones[Ear + i] = Hinge(ears[i], -jump * .49f - flick * 1.8f, look * .32f, Sides[i] * flick) * bones[Head];
             }
+            if (swings > 0)
+            {
+                PivotPair(pose, swings, 0);
+                PivotPair(pose, swings, 1);
+                return 0;
+            }
             for (int i = 0; i < 4; i++)
             {
                 float offset = (i & 1) * .5f + (i < 2 ? .21f : 0);
@@ -279,8 +339,7 @@ namespace Labyrinth.Art
                     var stroke = Y * (h * .33f) + Z * (.07f * Sin((gait + offset) * Tau));
                     step = V.Lerp(step, stroke, pose.Buoyancy);
                 }
-                step.Z += (i < 2 ? -.159f : .23f) * h * rest;
-                step.X += Sides[i & 1] * .14f * cut.Wide * rest;
+                if (rest > 0) step += Fold(i, rest);
                 // Keep the torso upright on a side slope. Each ankle
                 // takes its share of the difference in ground height.
                 step.Y += pose.CrossSlope * (legs[i].Ankle.X + step.X);

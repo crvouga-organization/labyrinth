@@ -123,9 +123,16 @@ namespace Labyrinth.Checks
             Require(raised.Y > raw.Y && pick.Pose.HasValue && pick.Pose.Value.Y == raised.Y,
                     "picker and animal stand on different surfaces");
             Require(MeasuredBytes(Show) == 0, "measuring a fitted support allocated");
-            var wing = new WildPose(raw.At, 1, raw.Forward, 0, 0, 0, WildAction.Rest, WildSupport.Air, 0, .6f);
+            var wing = new WildPose(raw.At, 1, raw.Forward, 0, 0, 0, WildAction.Rest, WildSupport.Air, 0, .6f, pivot: 2);
             var drink = new WildPose(raw.At, 1, raw.Forward, 0, 0, 0, WildAction.Drink,
-                                     WildSupport.Ground, 1, waterline: .08f);
+                                     WildSupport.Ground, 1, waterline: .08f, pivot: 2);
+            var turn = new WildPose(raw.At, 1, raw.Forward, 0, 0, 0, WildAction.Rest,
+                                    WildSupport.Ground, .4f, .6f, waterline: .08f, pivot: -2);
+            var swim = new WildPose(raw.At, 1, raw.Forward, 0, 0, 0, WildAction.Rest,
+                                    WildSupport.Water, 0, .6f, waterline: .08f, pivot: 2);
+            Require(wing.Pivot == 0 && drink.Pivot == 0 && swim.Pivot == 0 && swim.Roost == 0 &&
+                    float.IsNaN(swim.Waterline) && turn.WithHeight(2).Pivot == -2 && turn.Roost == 0 &&
+                    float.IsNaN(turn.Waterline), "pose confused the turning arc with another contact");
             Require(wing.WithHeight(2).Roost == wing.Roost &&
                     Abs(drink.WithHeight(1.03f).Waterline - .05f) < .00001f, "changed an absolute contact");
         }

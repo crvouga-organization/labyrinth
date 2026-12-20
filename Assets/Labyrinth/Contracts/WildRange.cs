@@ -14,11 +14,14 @@ namespace Labyrinth.Contracts
     {
         public readonly Point At, Forward;
         public readonly float Y, Slope, Speed, Travel, Effort;
-        // A bat in flight or at a perch can rotate around its toes.
-        // A mammal on its feet or afloat can drink at a measured level.
-        // No possible support needs both contacts.
+        // Exactly one contact applies to a pose. The feet carry a
+        // signed pivot angle in grounded rest, a waterline in metres
+        // when drinking or a roost fraction in flight or on a perch.
         readonly float contact;
         bool Perching => Support == WildSupport.Air || Support == WildSupport.Perch;
+        // Rotation from the settled heading to the standing one, in
+        // radians. Effort walks this arc backwards when settling.
+        public float Pivot => Support == WildSupport.Ground && Action == WildAction.Rest ? contact : 0;
         public float Roost => Perching ? contact : 0;
         // Signed metres relative to the root. A manually constructed
         // pose without a measured bank retains its feeding plane.
@@ -26,7 +29,9 @@ namespace Labyrinth.Contracts
 
         // Radians around the local X axis, positive nose down.
         public float Pitch => Incline(Slope, Buoyancy, Support == WildSupport.Air);
-        internal static float Incline(float slope, float buoyancy, bool air = false)
+        // The feet and torso can occupy different headings on one
+        // slope. Keep the same limits when the rig changes frame.
+        public static float Incline(float slope, float buoyancy, bool air = false)
         {
             float limit = air ? .39f : .73f;
             return -(1 - buoyancy) * Atan(Rules.Clamp(slope, -limit, limit));
@@ -48,14 +53,16 @@ namespace Labyrinth.Contracts
         // Leave feathers folded while the feet are on the branch.
         public WildPose(Point at, float y, Point forward, float slope, float speed, float travel,
                         WildAction action, WildSupport support, float effort, float roost = 0, byte? buoyancy = null,
-                        byte tucked = 0, float crossSlope = 0, float waterline = float.NaN)
+                        byte tucked = 0, float crossSlope = 0, float waterline = float.NaN,
+                        float pivot = 0)
         {
             posture = support == WildSupport.Ground ?
                 unchecked((byte)(sbyte)(127 * Rules.Clamp(crossSlope, -1, 1))) : tucked;
             At = at; Y = y; Forward = forward; Slope = slope; Speed = speed; Travel = travel;
             Action = action; Support = support; Effort = effort;
             contact = support == WildSupport.Air || support == WildSupport.Perch ? roost :
-                      action == WildAction.Drink ? waterline : 0;
+                      action == WildAction.Drink ? waterline :
+                      support == WildSupport.Ground && action == WildAction.Rest ? pivot : 0;
             carried = buoyancy ?? TrailPoint.Afloat(support);
         }
 
@@ -96,6 +103,10 @@ namespace Labyrinth.Contracts
         // Clearance above open water, in adult lengths, for a hovering
         // animal whose feet have no solid or buoyant support.
         public const float Hover = .16f;
+
+        // Half the span of a stance, including the leading foot, in
+        // adult lengths. Sample both sides of the loaded footprint.
+        internal const float HalfStance = .262f;
 
         // Distances in adult lengths along the flight, from the feet.
         // The two lanes share the opening in the fork. Tuck the wings
@@ -577,6 +588,8 @@ namespace Labyrinth.Contracts
                 var soil = drinking ? (inboundPath ? backBank : outBank) : (inboundPath ? backFood : outFood);
                 side = soil.Fit(path, section, along, forward, ref slope);
             }
+            if (action == WildAction.Drink && Bank.HasValue && point.Support == WildSupport.Ground)
+                side += (Bank.Value.CrossSlope - side) * effort;
             byte tucked = 0;
             if (!onFoot && turnRoom > 0 && along < WildTrail.Release * Species.Length)
                 tucked = (byte)(255 * (1 - WildTrail.WingRoom(along / Species.Length)) + .5f);

@@ -70,6 +70,7 @@ namespace Labyrinth.Checks
                     Require(End(herd.Bed(j)).Distance(End(path)) > herd.Species.Length, "overlapping beds");
             }
             var old = (WildPose[])bodies.Clone();
+            bool pivoted = false, drank = false;
             for (int t = 0; t < Rules.Day; ++t)
             for (int i = 0; i < count; ++i)
             {
@@ -84,11 +85,27 @@ namespace Labyrinth.Checks
                 for (int j = 0; j < i; ++j)
                     Require(p.At.Distance(bodies[j].At) > .46f * herd.Species.Length,
                             "a resting or approaching deer occupied another bed");
+                if (p.Support == WildSupport.Ground && p.Action == WildAction.Drink && p.Effort == 1)
+                {
+                    var goal = herd.DrinkingAt.Value;
+                    var across = (goal - p.At).Unit.Right * (.262f * herd.Species.Length);
+                    float gradeAtFeet = (after.Sample(p.At + across).Y - after.Sample(p.At - across).Y) /
+                                        (2 * across.Length);
+                    Require(Abs(p.CrossSlope - gradeAtFeet) < .008f, "lost the slope under a drinking deer");
+                    drank |= Abs(gradeAtFeet) > .04f;
+                }
+                if (!pivoted && Abs(p.Pivot) > 2.8f && old[i].Action == WildAction.Return)
+                {
+                    CheckPivot(herd, replay, after, i, t, true);
+                    CheckPivot(herd, replay, after, i, t, false);
+                    pivoted = true;
+                }
                 if (p.Action == WildAction.Rest)
                     Require(p.At.Equals(End(herd.Bed(i))) && p.Speed == 0, "rested away from its bed");
                 acted[i] |= 1 << (int)p.Action;
                 old[i] = bodies[i] = p;
             }
+            Require(pivoted && drank, "unexercised pivot or wet stance");
             const int journey = 1 << (int)WildAction.Rest | 1 << (int)WildAction.Outward |
                                 1 << (int)WildAction.Feed | 1 << (int)WildAction.Drink | 1 << (int)WildAction.Return;
             foreach (int seen in acted) Require((seen & journey) == journey, "missing a visit from an open lair");

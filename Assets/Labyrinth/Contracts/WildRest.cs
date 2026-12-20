@@ -293,7 +293,7 @@ namespace Labyrinth.Contracts
                     while (n < line.Count && line[n - 1].Along < blendAt + size) n++;
                 }
                 incline = new Point[n];
-                float half = .262f * size;
+                float half = WildTrail.HalfStance * size;
                 var x = new Point(half, 0);
                 var z = new Point(0, half);
                 for (int i = 0; i < n; ++i)
@@ -345,11 +345,11 @@ namespace Labyrinth.Contracts
             {
                 float rest = Rules.Ease((t - duration) / Rise);
                 float delta = RestYaw(member);
-                float angle = (returning ? (delta < 0 ? -PI : PI) - delta : -delta) * (1 - rest);
-                var dir = Point.Forward(p.Forward.Yaw + angle);
+                float arc = returning ? (delta < 0 ? -PI : PI) - delta : -delta;
+                var dir = Point.Forward(p.Forward.Yaw + arc * (1 - rest));
                 var rise = bedding[member].Last;
                 return new WildPose(p.At, p.Y, dir, dir.Dot(rise), 0, 0,
-                                    WildAction.Rest, WildSupport.Ground, rest, crossSlope: dir.Right.Dot(rise));
+                                    WildAction.Rest, WildSupport.Ground, rest, crossSlope: dir.Right.Dot(rise), pivot: arc);
             }
             float along = Leg(t, duration, bed.Length, out float speed);
             int i = bed.At(along, out var point, out var forward, out float grade, Min(.82f * Species.Length, .36f * Pace));

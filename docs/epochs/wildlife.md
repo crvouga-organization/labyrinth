@@ -224,6 +224,26 @@ Check hillside stance, a partly occupied and fully blocked site, a full
 day of continuous approaches and a second mount in
 [LairChecks](../../tools/checks/Presentation/LairChecks.cs).
 
+When an animal turns into an open bed, its hips and head can turn
+farther than a load-bearing foot can slide. Use the
+[footplant constraint](https://pages.cs.wisc.edu/~kovar/footskateCleanup.pdf)
+as a guide. Each diagonal pair steps to the next contact while the
+other remains planted. Turn the terrain plane with each pad, lift
+through the swing and let the chest drop late. Allow two swings per
+pair and three for turns exceeding 120 degrees. These are authored
+cadences. Reconstruct the stance from the rest turn in radians and the
+current settling fraction. There is no previous pose to lose on a
+reload. [PivotChecks](../../tools/checks/Presentation/PivotChecks.cs)
+measures the four sole centroids and their clearance from the slope,
+every half tick, on both skins.
+
+A drinking stand measures cross slope over the same 0.524 adult lengths
+used to fit a bed. Ease each ankle to its side of that grade during the
+sip. Keep the head, fitted lip and swimming draft. Only a grounded
+resting pose uses the contact value for a pivot. The waterline during a
+drink and the roost fraction of an airborne animal have separate
+accessors and mutually exclusive uses.
+
 [WildRefuges](../../Assets/Labyrinth/Art/WildRefuges.cs) fits entrances,
 nest cups, combs and bedding on the supporting limb or terrain facet.
 The [heron's stick platform](https://www.allaboutbirds.org/guide/Great_Blue_Heron/lifehistory)

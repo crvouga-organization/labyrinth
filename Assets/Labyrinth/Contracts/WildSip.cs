@@ -53,15 +53,16 @@ namespace Labyrinth.Contracts
     }
 
     // World coordinates of the low lip, height above the support in
-    // metres and any small change of heading during the sip in radians.
+    // metres, any small change of heading in radians and the lateral
+    // rise per metre under the feet on a solid bank.
     internal readonly struct BankContact
     {
         public readonly Point At;
-        public readonly float Level, Turn;
+        public readonly float Level, Turn, CrossSlope;
 
-        public BankContact(Point at, float level, float turn)
+        public BankContact(Point at, float level, float turn, float crossSlope = 0)
         {
-            At = at; Level = level; Turn = turn;
+            At = at; Level = level; Turn = turn; CrossSlope = crossSlope;
         }
     }
 
@@ -150,6 +151,16 @@ namespace Labyrinth.Contracts
                 {
                     steps.RemoveRange(stop, steps.Count - stop);
                     steps.Add(step);
+                }
+                // Measure across the final stance, after the wettest
+                // reachable lip has won. Leave the jaw solve intact.
+                if (contact.HasValue && step.Support == WildSupport.Ground)
+                {
+                    var bank = contact.Value;
+                    float half = WildTrail.HalfStance * size;
+                    Point across = (bank.At - step.At).Unit.Right * half;
+                    float side = (Level(step.At + across, out _) - Level(step.At - across, out _)) / (2 * half);
+                    return new BankContact(bank.At, bank.Level, bank.Turn, side);
                 }
                 return contact;
 
