@@ -376,15 +376,17 @@ namespace Labyrinth.Checks
                         Vector3.Distance(local.RightFoot.Sole, resting.RightFoot.Sole) < 0.0001f,
                         "missed a confirmed lift or moved planted feet");
             }
-            long before = GC.GetAllocatedBytesForCurrentThread();
             float witness = 0;
-            for (int i = 0; i < 80; ++i)
+            long bytes = MeasuredBytes(() =>
             {
-                var pose = motion.Step(input, Rules.Seconds);
-                witness += new Forearm(pose, false).PalmUp.X + new Forearm(pose, true).PalmUp.Z;
-            }
-            Require(GC.GetAllocatedBytesForCurrentThread() == before && float.IsFinite(witness),
-                    "warm wrist updates allocated or produced an invalid transform");
+                for (int i = 0; i < 80; ++i)
+                {
+                    var pose = motion.Step(input, Rules.Seconds);
+                    witness += new Forearm(pose, false).PalmUp.X + new Forearm(pose, true).PalmUp.Z;
+                }
+            });
+            Require(float.IsFinite(witness), "invalid wrist transform");
+            Require(bytes == 0, $"warm wrist updates allocated {bytes} bytes");
         }
 
         static void CheckPalm(Outfit cut, in BodyPose pose, Vector3 center, bool right)

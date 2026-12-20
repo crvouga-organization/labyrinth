@@ -114,10 +114,10 @@ namespace Labyrinth.Checks
                 return total;
             }
             int expected = Run(batch);
-            long mark = GC.GetAllocatedBytesForCurrentThread();
-            int result = Run(batch);
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - mark;
-            Require(expected == result && bytes == 0 && result > 0, "batch allocated or diverged");
+            int result = 0;
+            long bytes = MeasuredBytes(() => result = Run(batch));
+            Require(expected == result && result > 0, "wildlife batch diverged");
+            Require(bytes == 0, $"wildlife batch allocated {bytes} bytes");
             Console.WriteLine($"Wildlife batch {active} visitors through {route.Slots} slots, peak {peak} bodies, " +
                               $"{n}/{far} vertices, {bytes} B per 120 observations");
         }
