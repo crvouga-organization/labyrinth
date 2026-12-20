@@ -46,6 +46,7 @@ namespace Labyrinth.Checks
                 }
                 CheckLand(island);
                 CheckQuay(island);
+                CheckShoreFittings(island);
                 CheckOutcrops(island);
                 CheckPlants(island);
                 CheckAnimals(island);

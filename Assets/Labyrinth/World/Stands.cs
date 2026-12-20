@@ -79,7 +79,7 @@ namespace Labyrinth.World
                     port.Seller + axis * (shop ? 0.74f : 0.65f),
                     new Point(shop ? 0.228f : 0.332f, 0.487f));
             }
-            Block(origin, width, rows, obstacles, port.Beacon, new Point(2, 2));
+            Block(origin, width, rows, obstacles, port.Beacon, QuayFitting.LightHalf);
             Door(origin, width, rows, obstacles, town.Works.Lock);
             Door(origin, width, rows, obstacles, town.Works.Shortcut);
             Door(origin, width, rows, obstacles, town.Works.Sluice);

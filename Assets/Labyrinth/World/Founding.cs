@@ -212,9 +212,9 @@ namespace Labyrinth.World
 
             Point beacon = Daymark(town, harbor);
             town.Light = beacon;
-            town.Record(Feature.Beacon, beacon, 11, Cause.Navigation, town.Shoal, 2.18f, 20.92f,
+            town.Record(Feature.Beacon, beacon, 11, Cause.Navigation, town.Shoal, QuayFitting.FoundationRadius, QuayFitting.Pinnacle,
                         harbor.Ship - beacon);
-            town.Stamp(beacon, beacon, 11, 2.18f, 1);
+            town.Stamp(beacon, beacon, 11, QuayFitting.FoundationRadius, 1);
             Point market = TradingPlace(town, mill);
             Point exit = CartExit(town, market);
             // An itinerant seller starts with the first cargo. A permanent

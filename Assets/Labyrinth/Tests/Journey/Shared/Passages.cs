@@ -97,6 +97,17 @@ namespace Labyrinth.Tests.Journey
                 }
             }
 
+            // Only the walking survey includes props. The independent
+            // bypass flood must still prove an unsolved gate from stone.
+            void Quay(QuayFitting part)
+            {
+                var half = new Point(part.Radius, part.Radius);
+                Cover(part.Center, half, Stone, (p, y) =>
+                    part.Blocks(p, y, p, y, padding, Mechanics.SailorHeight));
+            }
+            Quay(QuayFitting.Light(site));
+            Quay(QuayFitting.Cask(site.Port.Landing));
+
             // A watchtower or a surviving outcrop can stand well outside
             // the district wall list. Clip only nearby cells and keep the
             // actual clearance under high roofs and suspended spans.

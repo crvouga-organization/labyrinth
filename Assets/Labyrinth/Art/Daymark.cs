@@ -18,8 +18,8 @@ namespace Labyrinth.Art
             // Carry the pigment and the normal around the corners, across
             // both red bands and under the drip edge of the gallery.
             const int sides = District.DaymarkFaces;
-            const float batter = .033f;
-            float Radius(float y) => 1.846f - y * batter;
+            const float batter = QuayFitting.Batter;
+            float Radius(float y) => QuayFitting.ShaftRadius(y);
             float FaceAt(float y) => Radius(y) * Cos(PI / sides);
             Point fetch = harbor.Ship - island.Port.Beacon;
             V sea = fetch.Length > .01f ? At(fetch.Unit,0) : -Z;
@@ -52,11 +52,12 @@ namespace Labyrinth.Art
                 }
                 left = right;
             }
-            Turn(p,Matte,24,(-5,2.18f,Iron),(.12f,2.13f,0x776956),(.35f,2.04f,0xae9878),
-                 (.51f,2.02f,0x99846e),(.62f,1.85f,0xc4b297));
+            Turn(p,Matte,24,(-QuayFitting.FoundationDepth,QuayFitting.FoundationRadius,Iron),(QuayFitting.Foot,QuayFitting.FootRadius,0x776956),
+                 (QuayFitting.Knee,QuayFitting.KneeRadius,0xae9878),
+                 (QuayFitting.Shoulder,QuayFitting.ShoulderRadius,0x99846e),(QuayFitting.Plinth,1.85f,0xc4b297));
             int gallery = vertices.Count;
             Turn(p,Metal,24,(13.55f,1.31f,Iron),(13.64f,1.458f,Iron),(13.77f,1.53f,Iron),(14.68f,2.12f,Jade),
-                 (14.87f,2.15f,Iron),(15.014f,2.08f,Brass),(15.16f,1.39f,Pine),(15.57f,1.28f,Red));
+                 (14.87f,QuayFitting.GalleryRadius,Iron),(15.014f,2.08f,Brass),(15.16f,1.39f,Pine),(15.57f,1.28f,Red));
             // Keep the ring profiles sharp where the metal turns over. Only
             // soften around the circular sweep. The horizontal cap can stay flat.
             for (int i = gallery; i < vertices.Count; i++)
@@ -81,7 +82,7 @@ namespace Labyrinth.Art
                 Spar(p+Y*(h-.024f),p+Y*(h+.024f),1.218f,1.218f,Brass,Metal,12,false);
             Turn(p,Metal,24,(18.017f,1.031f,Tar),(18.025f,1.48f,Iron),(18.19f,1.79f,Pine),(18.29f,1.81f,Brass),
                  (18.54f,1.49f,Jade),(19.25f,.69f,0x378981),(19.61f,.24f,Pine),(19.84f,.134f,Brass));
-            Spar(p+Y*19.8f,p+Y*20.92f,.061f,.035f,Gold,Metal);
+            Spar(p+Y*19.8f,p+Y*QuayFitting.Pinnacle,.061f,.035f,Gold,Metal);
             for (int i = 0; i < 12; i++)
             {
                 V u = Rad(Tau*i/12), v = V.Cross(Y,u);

@@ -64,7 +64,7 @@ namespace Labyrinth.Checks
                     }
                 }
                 else Add(land.Port.Wheel, new Point(1, 1), Blocked);
-                Add(land.Port.Beacon, new Point(2, 2), Blocked);
+                Add(land.Port.Beacon, QuayFitting.LightHalf, Blocked);
                 Door(land.Works.Lock, Lock);
                 Door(land.Works.Shortcut, Shortcut);
                 Door(land.Works.Sluice, Sluice);

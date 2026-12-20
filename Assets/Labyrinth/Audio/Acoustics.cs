@@ -106,6 +106,14 @@ namespace Labyrinth.Audio
             Point path = At - scene.Listener;
             if (path.Squared < 1) return this;
             float blocked = Obstruction;
+            Point ear = scene.Listener, tower = island.Port.Beacon;
+            const float radius = QuayFitting.FoundationRadius;
+            if (tower.X >= MathF.Min(At.X, ear.X) - radius && tower.X <= MathF.Max(At.X, ear.X) + radius &&
+                tower.Z >= MathF.Min(At.Z, ear.Z) - radius && tower.Z <= MathF.Max(At.Z, ear.Z) + radius &&
+                QuayFitting.Light(island).Blocks(ear, scene.Y, At, Y, 0, 0))
+                blocked += (1 - blocked) * .78f;
+            if (QuayFitting.Cask(island.Port.Landing).Blocks(ear, scene.Y, At, Y, 0, 0))
+                blocked += (1 - blocked) * .43f;
             var walls = island.FittedWalls();
             for (int i = 0; i < walls.Count && blocked < 0.98f; ++i)
             {

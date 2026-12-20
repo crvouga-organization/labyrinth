@@ -15,6 +15,7 @@ namespace Labyrinth.Checks.Journey
         readonly Dictionary<(int, int), List<Block>> solids = new Dictionary<(int, int), List<Block>>();
         readonly Guide[] guides = new Guide[(int)DoorId.Count];
         readonly float[] lift = new float[(int)DoorId.Count];
+        readonly List<QuayFitting> quay = new List<QuayFitting>(2);
         readonly Point[] at = new Point[(int)BodyId.Count];
         readonly float[] bottom = new float[(int)BodyId.Count];
         readonly DeferredSolids deferred = new DeferredSolids();
@@ -56,6 +57,8 @@ namespace Labyrinth.Checks.Journey
                 float r = Rules.Clamp(tree.Height * 0.028f, 0.08f, 0.55f);
                 Add(new Block(tree.At, new Point(r, r), site.Sample(tree.At).Y + tree.Height));
             }
+            quay.Clear();
+            QuayContacts.Bind(site, start, deferred, quay.Add, flatEnds: true);
             Add(new Block(works.Chest, chestHalf, site.Sample(works.Chest).Y + Chest.Rim));
             for (int i = 0; i < guides.Length; i++)
             {
@@ -103,6 +106,9 @@ namespace Labyrinth.Checks.Journey
                 float sill = guides[i].Opening.Base + lift[i];
                 if (high > sill && low < sill + guides[i].Height && InDoor(guides[i], a, b, pad)) return true;
             }
+            foreach (var part in quay)
+                if (part.Blocks(a, sightFrom ?? low, b, sightTo ?? low, pad,
+                                sightFrom.HasValue ? 2 * pad : high - low)) return true;
             var extra = new Point(pad, pad);
             for (int z = Tile(MathF.Min(a.Z, b.Z) - pad); z <= Tile(MathF.Max(a.Z, b.Z) + pad); z++)
             for (int x = Tile(MathF.Min(a.X, b.X) - pad); x <= Tile(MathF.Max(a.X, b.X) + pad); x++)
@@ -262,6 +268,23 @@ namespace Labyrinth.Checks.Journey
                                          && !Inside(u, half.X - allowance, half.Z - allowance);
                 }
                 float floor = Floor(id, q, b.Y, out Support surface);
+                // A descending body can clear the side but meet the top
+                // before reaching the bank or pier in this same step.
+                foreach (var part in quay)
+                {
+                    float distance = (q - part.Center).Squared;
+                    float reach = part.Radius + d.Radius;
+                    if (distance >= reach * reach) continue;
+                    for (int j = 0; j < part.FootSections; ++j)
+                    {
+                        var s = part.Section(j);
+                        if (s.Top <= floor || s.Top > b.Y) continue;
+                        reach = s.Radius + d.Radius;
+                        if (distance >= reach * reach) continue;
+                        floor = s.Top;
+                        surface = Support.Other;
+                    }
+                }
                 foreach (var part in machinery)
                 {
                     Block box = part.Box;

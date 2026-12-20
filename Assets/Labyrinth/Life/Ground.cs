@@ -101,6 +101,20 @@ namespace Labyrinth.Life
             Port port = island.Port;
             harbor = new Harbor(port.Landing);
             bridge = port.Bridge;
+            void Quay(QuayFitting part)
+            {
+                // Foot sweeps use the broadest ground section. A high
+                // line of sight can clear the foot and meet the shaft.
+                int count = part.Count > 1 ? part.FootSections + 2 : 1;
+                for (int i = 0; i < count; ++i)
+                {
+                    var section = part.Section(i);
+                    var half = new Point(section.Radius, section.Radius);
+                    Add(new Solid(part.Center, half, section.Top), part.Center, half);
+                }
+            }
+            Quay(QuayFitting.Light(island));
+            Quay(QuayFitting.Cask(port.Landing));
             var north = new Point(0, 1);
             foreach (var slab in relief.Masonry)
                 if (slab.Pier) Add(new Solid(slab.Center, slab.Half, slab.Top, north), slab.Center, slab.Bounds);

@@ -233,7 +233,7 @@ namespace Labyrinth.World
                     }
                 }
                 if (town.Light.HasValue)
-                    Obstacle(new Block(town.Light.Value, new Point(2, 2), 0));
+                    Obstacle(new Block(town.Light.Value, QuayFitting.LightHalf, 0));
                 if (!Freight)
                 {
                     // A dry point immediately outside the deck is across a

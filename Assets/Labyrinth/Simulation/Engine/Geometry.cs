@@ -75,6 +75,7 @@ namespace Labyrinth.Simulation
                 if (!groves.TryGetValue(key, out var stems)) groves.Add(key, stems = new List<Stem>());
                 stems.Add(tree);
             }
+            InstallQuay(start);
         }
 
         void House(Plot plot)

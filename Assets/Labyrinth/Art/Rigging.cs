@@ -331,14 +331,14 @@ namespace Labyrinth.Art
                 int c = Tint(Oak,.77f+.3f*Rules.Unit(344,(ulong)j));
                 for (int i = 0; i < 4; i++)
                 {
-                    float r = h*(.355f+.097f*Sin(PI*i/4)), t = h*(.355f+.097f*Sin(PI*(i+1)/4));
+                    float r = h*(.355f+QuayFitting.Swell*Sin(PI*i/4)), t = h*(.355f+QuayFitting.Swell*Sin(PI*(i+1)/4));
                     V u = p+Y*(i*h*.25f), v = u+Y*(h*.25f);
                     Panel(u+a*r,u+b*r,v+b*t,v+a*t,a+b,Tint(c,.87f),Wood,c);
                 }
             }
             foreach (float y in new[] { .108f,.47f,.852f,.968f })
             {
-                float r = h*(.371f+.097f*Sin(PI*y));
+                float r = h*(QuayFitting.HoopWidth+QuayFitting.Swell*Sin(PI*y));
                 Spar(p+Y*(h*y-.024f),p+Y*(h*y+.024f),r,r,Iron,Metal,14,false);
             }
             Spar(p+Y*(h-.018f),p+Y*h,h*.357f,h*.354f,Teak,Wood,14);
