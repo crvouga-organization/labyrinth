@@ -143,12 +143,12 @@ Shader "Labyrinth/Tide and Timber"
             float2 dx = ddx(card.xy), dy = ddy(card.xy);
             float2 width = abs(dx) + abs(dy);
             half span = max(width.x, width.y);
+            // Compare the projected area with the sum of edge lengths
+            // squared. A small ratio means a streak seen edge on.
+            float area = abs(dx.x * dy.y - dx.y * dy.x);
+            half roundness = 2 * area / max(1e-12, dot(dx, dx) + dot(dy, dy));
             if (kind == 0u || kind == 3u)
             {
-                // Compare the projected area with the sum of edge lengths
-                // squared. A small ratio means a streak seen edge on.
-                float area = abs(dx.x * dy.y - dx.y * dy.x);
-                half roundness = 2 * area / max(1e-12, dot(dx, dx) + dot(dy, dy));
                 half taper = 1 - smoothstep(.34, .65, roundness);
                 half2 mid = card.xy - half2(.5, .51);
                 half visible = opacity - .34 - taper * (.58 + .56 * abs(mid.x) + .40 * card.y);
@@ -159,8 +159,11 @@ Shader "Labyrinth/Tide and Timber"
             }
             else
             {
-                half threshold = lerp(kind == 1u ? 0.37 : 0.34, 0.49, smoothstep(.14, .39, span));
-                clip(opacity - lerp(threshold, 1.02, card.w));
+                // Once a short fan projects to a sliver, no individual
+                // blade should survive as a continuous bright line.
+                half threshold = lerp(kind == 1u ? .376 : .341, 1.02, smoothstep(.15, .75, span));
+                half edge = saturate((.244 - roundness) * 8.2);
+                clip(opacity - lerp(threshold, 1.02, max(card.w, edge)));
             }
             return lerp(0.68, 1.23, saturate((opacity - 0.64) * 2.8));
         }
@@ -756,9 +759,9 @@ Shader "Labyrinth/Tide and Timber"
                 // The flower heads share one batch with their green stems.
                 // Their vertical extent survives the mip chain, even where
                 // a filtered opacity no longer resolves individual petals.
-                if (i.card.z == 2)
-                    baseColor = lerp(half3(.071, .147, .036), baseColor, smoothstep(.54, .71, i.card.y));
-                half openness = smoothstep(0, i.card.z == 1 ? 0.33 : 0.68, i.card.y);
+                if (abs(i.card.z - 2) < .5)
+                    baseColor = lerp(half3(.116, .164, .043), baseColor, smoothstep(.57, .72, i.card.y));
+                half openness = smoothstep(0, abs(i.card.z - 1) < .5 ? 0.49 : 0.68, i.card.y);
                 baseColor *= blade * (0.46 + 0.54 * openness);
                 occlusion = 0.59 + 0.41 * openness;
                 roughness = 0.65;
@@ -880,11 +883,8 @@ Shader "Labyrinth/Tide and Timber"
                 // A spray represents many differently pitched leaves. Only
                 // those on the lit, visible side share a highlight. The
                 // undersides still transmit the colour of the leaf.
-                if (i.card.z < .5 || i.card.z > 2.5)
-                {
-                    glint *= .28 * noV * occlusion;
-                    sheen *= .36 * occlusion;
-                }
+                glint *= .28 * noV * occlusion;
+                sheen *= .36 * occlusion;
             #endif
             half3 reflected = lerp(low, high, saturate(reflect(-eye, n).y * 0.72 + 0.46));
             sheen += reflected * specular * (1 - roughness) * (0.34 + 0.66 * occlusion);
