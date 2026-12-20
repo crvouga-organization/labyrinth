@@ -33,6 +33,7 @@ namespace Labyrinth.Art
     public sealed class PlantCut
     {
         readonly IslandAtlas atlas;
+        readonly IIsland fitted;
         readonly LayerMap<PlantCell> growth;
         readonly bool occupied, renewed;
         readonly int[] stems = new int[SurveyGrid.Count], vines = new int[SurveyGrid.Count];
@@ -50,6 +51,7 @@ namespace Labyrinth.Art
             Dictionary<int,Stem> boles = null;
             if (occupied && island is IIsland mounted)
             {
+                fitted = mounted;
                 boles = new Dictionary<int,Stem>();
                 foreach (var tree in mounted.Trees)
                     boles.Add(SurveyGrid.Index(island.Frame.ToGeographic(tree.At)),tree);
@@ -189,6 +191,8 @@ namespace Labyrinth.Art
                     if (tier == PlantTier.Herb && (form == GrowthForm.Flower || form == GrowthForm.Herb) &&
                         PlantSupport.Flower(atlas,cell,out var flower,occupied ? Epoch.Town : renewed ? Epoch.Ruins : Epoch.Plants))
                     {
+                        if (stem != 0 && fitted != null)
+                            flower = PlantSupport.BesideTree(fitted,Stem(stem),flower);
                         Emit(flower);
                         return;
                     }

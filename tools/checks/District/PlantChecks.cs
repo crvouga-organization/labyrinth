@@ -17,6 +17,8 @@ namespace Labyrinth.Checks
         {
             public IslandAtlas Atlas { get; }
             public readonly int Grove, Pool, Meadow, Joint, Verge;
+            readonly IReadOnlyList<Stem> mounted;
+            IReadOnlyList<Stem> IIsland.Trees => mounted;
             readonly bool wet, buried, lip;
             readonly Works installed;
             Works IIsland.Works => installed;
@@ -36,7 +38,8 @@ namespace Labyrinth.Checks
             }
 
             public Nursery(bool flow = false, bool stone = true, bool paved = false, bool wet = false,
-                           bool buried = false, bool visits = false, bool shortcut = false, bool lip = false)
+                           bool buried = false, bool visits = false, bool shortcut = false, bool lip = false,
+                           bool rooted = false)
                 : base(walls:stone ? null : Array.Empty<Block>())
             {
                 this.wet = wet;
@@ -75,6 +78,21 @@ namespace Labyrinth.Checks
                 }
                 growth[Meadow] = new PlantCell { Herb = 26, Cover = 201, Nectar = 130, Light = 196, Source = Meadow-1 };
                 soil[Meadow].Moisture = 103;
+                mounted = Trees;
+                if (rooted)
+                {
+                    // An otherwise identical daisy trying to emerge
+                    // through a living bole at the chunk boundary.
+                    var at = SurveyGrid.At(Meadow);
+                    var stem = new Stem(Frame.ToWorld(at),7,47);
+                    mounted = Trees.Append(stem).ToArray();
+                    growth[Meadow].Tree = 2;
+                    sites.Add(new SiteRecord
+                    {
+                        Kind = Feature.Tree, Subtype = 2, At = at, Source = Meadow, Height = stem.Height,
+                        Radius = 2, Y = Sample(stem.At).Y, Direction = new Point(.6f,.8f)
+                    });
+                }
                 if (paved) occupation[Meadow].Clearing = 255;
                 Verge = SurveyGrid.Index(new Point(0,24));
                 growth[Verge] = new PlantCell { Herb = 34, Cover = 193, Source = Verge };
@@ -200,6 +218,22 @@ namespace Labyrinth.Checks
                     !PlantSupport.VisibleFlower(shifted,shifted.Atlas,shifted.Meadow,out _) &&
                     PlantSupport.Flower(shifted.Atlas,shifted.Meadow,out var covered) && covered.Equals(open),
                     "mounted grade failed to cover the head or rewrote the earlier stand");
+            var wooded = new Nursery(rooted:true);
+            Require(PlantSupport.VisibleFlower(wooded,wooded.Atlas,wooded.Meadow,out var gap) &&
+                    gap.Cell == open.Cell && gap.Source == open.Source && gap.Subtype == open.Subtype &&
+                    gap.At.Distance(open.At) > gap.Radius+.26f && gap.Height == open.Height &&
+                    PlantSupport.Flower(wooded.Atlas,wooded.Meadow,out var survey) && survey.Equals(open),
+                    "a stem failed to find open soil beside the trunk or changed its owner");
+            var across = new PlantCut(wooded);
+            var moved = across.Resolve(west).Concat(across.Resolve(north))
+                .Single(p => p.Sample == wooded.Meadow && p.Tier == PlantTier.Herb);
+            Require(moved.Site.Equals(gap) && moved.Donor == stand.Meadow-1 &&
+                    across.Resolve(north).Where(p => p.Sample != wooded.Meadow)
+                          .SequenceEqual(a.Where(p => p.Sample != wooded.Meadow)),
+                    "tree clearance duplicated a plant or moved a distant stem");
+            var obstructed = new Nursery(rooted:true,shortcut:true);
+            Require(!PlantSupport.VisibleFlower(obstructed,obstructed.Atlas,obstructed.Meadow,out _),
+                    "root competition rescued a buried or built-over bloom");
             var gated = new Nursery(shortcut:true);
             Require(!PlantSupport.VisibleFlower(gated,gated.Atlas,gated.Meadow,out _) &&
                     PlantSupport.Flower(gated.Atlas,gated.Meadow,out var original) && original.Equals(open) &&
@@ -295,6 +329,14 @@ namespace Labyrinth.Checks
             PlantSupport.Bloom(flower,out var blossom,out float pollen);
             var stems = forward[pasture].Where(c => c.PlantDetail && c.LeafCorners.Length == 0).ToArray();
             Require(Touch(stems,stand.Frame.ToWorld(blossom),pollen),"pollinator misses rigid flower");
+            var wooded = new Nursery(rooted:true);
+            Require(PlantSupport.VisibleFlower(wooded,wooded.Atlas,wooded.Meadow,out var gap),
+                    "missing flower among the roots");
+            PlantSupport.Bloom(gap,out Point point,out float crown);
+            var beside = Fit(wooded).PlantBed(SurveyGrid.Owner(gap.At)).Where(c => c.PlantDetail &&
+                c.LeafCorners.Length == 0).ToArray();
+            Require(Touch(beside,wooded.Frame.ToWorld(point),crown),
+                    "pollinator visited the old tree centre instead of the represented flower");
             Require(!Identical(unbuilt,forward[masonry]),"missing growth on fitted wall");
             var pond = Fit(new Nursery(wet:true)).PlantBed(bank).ToArray();
             var flow = Fit(new Nursery(flow:true,wet:true)).PlantBed(bank).ToArray();

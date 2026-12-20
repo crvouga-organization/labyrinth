@@ -138,7 +138,35 @@ namespace Labyrinth.Contracts
         public static bool VisibleFlower(IIsland island, IslandAtlas atlas, int cell, out SiteRecord head)
         {
             head = default;
-            if (island == null || !Flower(atlas,cell,out var flower) || !Exposed(island,flower)) return false;
+            if (island == null || !Flower(atlas,cell,out var flower)) return false;
+            if (atlas.Regrowth[cell].Tree != 0)
+            {
+                // The atlas can retain a tree cleared during settlement.
+                // PlantCut has this same lookup indexed by sample.
+                var sites = atlas.Regrowth.Sites;
+                for (int i = 0; i < sites.Count; ++i)
+                {
+                    var site = sites[i];
+                    if (site.Kind != Feature.Tree || site.Cell != cell) continue;
+                    Point trunk = island.Frame.ToWorld(site.At);
+                    var trees = island.Trees;
+                    for (int j = 0; j < trees.Count; ++j)
+                    {
+                        if (!trees[j].At.Equals(trunk)) continue;
+                        flower = BesideTree(island,site,flower);
+                        break;
+                    }
+                    break;
+                }
+            }
+            if (!FlowerRoom(island,flower)) return false;
+            head = flower;
+            return true;
+        }
+
+        static bool FlowerRoom(IIsland island, in SiteRecord flower)
+        {
+            if (!Exposed(island,flower)) return false;
             Point root = island.Frame.ToWorld(flower.At);
             float reach = flower.Radius+BedMargin;
             if (!Open(island,new Harbor(island.Port.Landing),root,reach,island.Sample(root).Wear)) return false;
@@ -157,8 +185,73 @@ namespace Labyrinth.Contracts
                 float x = Max(0,Abs(delta.X)-wall.Half.X), z = Max(0,Abs(delta.Z)-wall.Half.Z);
                 if (x*x+z*z < reach*reach) return false;
             }
-            head = flower;
             return true;
+        }
+
+        // Soil in a woody cell is shared with the root fan. A flower
+        // can grow in the nearest clear pocket between buttresses.
+        // Keep the donor, moisture, spread and owning quadrat. A buried
+        // or cleared flower cannot escape that history by moving.
+        public static SiteRecord BesideTree(IIsland island, in SiteRecord tree, in SiteRecord source)
+        {
+            int cell = source.Cell;
+            var fan = new RootFan(island,tree);
+            float reach = source.Radius;
+            float baseLevel = tree.Y;
+            float bark = 1.24f*TrunkRadius(tree);
+            float height = source.Height;
+            Point at = island.Frame.ToWorld(source.At);
+            if ((at-fan.Origin).Length > Max(TrunkReach(tree,height),RootReach(tree))+reach ||
+                Clear(at,source.Y) || !FlowerRoom(island,source)) return source;
+            Point outward = (at-fan.Origin).Unit;
+            if (outward.Squared < .99f) outward = island.Frame.North;
+            SiteRecord winner = source;
+            float best = float.PositiveInfinity;
+            for (int ring = 1; ring <= 5; ++ring)
+            {
+                float run = .39f*ring;
+                if (run*run >= best) break;
+                for (int j = -ring; j < ring; ++j)
+                {
+                    Point v = outward*run+outward.Right*(.39f*j);
+                    Try(at+v); Try(at-v); Try(at+v.Right); Try(at-v.Right);
+                }
+            }
+            return winner;
+
+            bool Clear(Point p, float y)
+            {
+                float lean = .32f*Max(.14f,y+height-baseLevel);
+                if ((fan.Origin-p).Length < bark+lean+reach) return false;
+                for (int i = 0; i < fan.Count; ++i)
+                {
+                    var arm = fan[i];
+                    if (Over(fan.Origin,arm.Bend,arm.HeelRadius) || Over(arm.Bend,arm.Toe,arm.Radius) ||
+                        arm.HasSpur && Over(arm.Bend,arm.Spur,arm.Radius)) return false;
+                }
+                return true;
+
+                bool Over(Point a, Point b, float width)
+                {
+                    Point axis = b-a;
+                    float t = Rules.Clamp((p-a).Dot(axis)/Max(.000001f,axis.Squared),0,1);
+                    return (a+axis*t-p).Squared < (width+reach)*(width+reach);
+                }
+            }
+
+            void Try(Point p)
+            {
+                float distance = (p-at).Squared;
+                if (distance >= best) return;
+                Point geo = island.Frame.ToGeographic(p);
+                if (SurveyGrid.Index(geo) != cell) return;
+                var next = winner;
+                next.At = geo;
+                next.Y = island.Sample(p).Y;
+                if (!Clear(p,next.Y) || !FlowerRoom(island,next)) return;
+                best = distance;
+                winner = next;
+            }
         }
 
         // The centre of the head at rest, before a live gust flexes the tips.
