@@ -50,6 +50,11 @@ namespace Labyrinth.Life
             }
             if (m.Glance == 0 && !m.Pursuing && Tick >= m.Cooldown && (Tick + (ulong)r.Id * 3) % 7 == 0)
                 Notice(ref r, m);
+            if ((m.Glance == 0 || !m.Alarm) && GiveWay(ref r, m))
+            {
+                if (m.Glance > 0) m.Glance--;
+                return true;
+            }
             if (m.Glance == 0) return false;
             bool crew = m.Partner >= people.Length;
             Point q = crew ? visitors[m.Partner - people.Length].Position : before[m.Partner].Position;

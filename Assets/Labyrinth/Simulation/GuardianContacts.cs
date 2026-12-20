@@ -66,7 +66,7 @@ namespace Labyrinth.Simulation
                 }
                 velocity = GuardianContacts.Slide(offset, velocity, GuardianContacts.Radius(h, cargo, body.Y), !cargo);
             }
-            return velocity;
+            return AroundResidents(id, body, velocity);
         }
 
         // The solver can still move us sideways under pressure. Shorten
@@ -91,7 +91,7 @@ namespace Labyrinth.Simulation
                 result = new Body(start.Position + step * t, result.Y, result.Yaw, default,
                                   result.Vertical, result.Support);
             }
-            return result;
+            return CheckResidents(id, drive, result);
         }
 
         // A new placement needs a clear way down. An earlier save

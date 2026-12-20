@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
+using Labyrinth.Life;
 using Labyrinth.Simulation;
 
 namespace Labyrinth.Tests.Journey
@@ -50,16 +51,64 @@ namespace Labyrinth.Tests.Journey
             return default;
         }
 
+        // A person standing in the way is not a wall. Press on. When a
+        // resident holds the line, stand still for two seconds as a player
+        // would, then back a stride the way we came, and try again. Time
+        // spent within a resident's reach does not spend the walking allowance,
+        // but a minute of it is a failed approach.
+        bool HeldUp(int seat)
+        {
+            Point at = game[seat].Position;
+            float y = game[seat].Y;
+            foreach (ref readonly var r in life.Village.Residents)
+            {
+                if (r.Job == Job.Sleep || MathF.Abs(r.Y - y) > 1.2f) continue;
+                float reach = StreetPassage.Radius(r) + Mechanics.SailorRadius + .35f;
+                if (r.Position.Distance(at) < reach ||
+                    game.HeldBy(seat) && r.Position.Distance(Cargo.Position) < reach) return true;
+            }
+            return false;
+        }
+
         void Go(Point target, int seat = 0, Point? face = null, Action witness = null, float pitch = -0.08f)
         {
-            float distance = game[seat].Position.Distance(target);
+            Point origin = game[seat].Position;
+            float distance = origin.Distance(target);
             int budget = Rules.Hz * (2 + (int)MathF.Ceiling(distance));
+            float best = distance;
+            int stalled = 0, waiting = 0, backing = 0, held = 0;
             for (int i = 0; i < budget; i++)
             {
                 Point d = target - game[seat].Position;
                 if (d.Length < 0.045f) return;
-                float pace = MathF.Min(1, d.Length * 7.45f);
-                Command c = Approach(seat, d.Unit * pace, face ?? d, pitch);
+                bool crowded = HeldUp(seat);
+                if (d.Length < best - .02f) { best = d.Length; stalled = 0; }
+                else if (++stalled >= Rules.Hz && waiting + backing == 0 && crowded)
+                {
+                    waiting = 2 * Rules.Hz;
+                    backing = Rules.Hz + Rules.Hz / 2;
+                    stalled = 0;
+                }
+                Point motion = d.Unit * MathF.Min(1, d.Length * 7.45f);
+                if (waiting > 0 || backing > 0)
+                {
+                    if (waiting > 0) { waiting--; motion = default; }
+                    else
+                    {
+                        backing--;
+                        Point behind = origin - game[seat].Position;
+                        motion = behind.Length > .05f ? behind.Unit : default;
+                        if (backing == 0) best = d.Length + .02f;
+                    }
+                    crowded = true;
+                }
+                if (crowded && held < 60 * Rules.Hz)
+                {
+                    held++;
+                    budget++;
+                    report.ResidentWaitTicks++;
+                }
+                Command c = Approach(seat, motion, face ?? d, pitch);
                 if (seat == 0) Step(c, Follow()); else Step(default, c);
                 witness?.Invoke();
             }

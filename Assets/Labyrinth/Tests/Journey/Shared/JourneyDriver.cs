@@ -18,7 +18,7 @@ namespace Labyrinth.Tests.Journey
     internal sealed class JourneyReport
     {
         internal ulong Seed, BankTick, EndTick;
-        internal int Floor, Reloads, LongTicks, ShortTicks, ReverseTicks, NextDayTicks;
+        internal int Floor, Reloads, LongTicks, ShortTicks, ReverseTicks, NextDayTicks, ResidentWaitTicks;
         internal float LongMetres, ShortMetres, CountryMetres, WalkedMetres;
         internal Supplier Supplier;
         internal bool Cooperative;

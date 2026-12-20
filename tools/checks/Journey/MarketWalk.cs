@@ -30,6 +30,13 @@ namespace Labyrinth.Tests.Journey
             var map = Passages.Port(walk.Site);
             walk.Route(port.Counter, map: map);
             walk.Face(port.Seller, -.18f);
+            // A counter is no refuge from the street. Press a worker on a fork.
+            using (var street = walk.Fork())
+            {
+                CheckResidentSweep(walk.Site);
+                Console.WriteLine(walk.life.Village.Residents.Length == 0 ? "Counter press: nobody lives here, the trading boat only" :
+                    "Counter press: " + street.CheckResidentPassage(map));
+            }
             var stand = TradeStand.Fit(walk.Site);
             if (stand.Exchange && !stand.Outboard)
             {

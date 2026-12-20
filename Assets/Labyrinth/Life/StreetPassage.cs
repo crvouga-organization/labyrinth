@@ -1,0 +1,91 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Life
+{
+    // The lane search can tuck an elbow through a doorway. Two people
+    // meeting in the street need room for a planted foot and a greeting.
+    // Keep that space through a turn or a change of work.
+    public static class StreetPassage
+    {
+        public static float Radius(in Resident person) => .30f * person.Identity.Height;
+
+        public static bool Overlaps(in Resident person, float bottom, float top) =>
+            bottom < person.Y + person.Identity.Height && top > person.Y;
+    }
+
+    public sealed partial class Village
+    {
+        // This step's observation from the voyage. An inactive observation
+        // replaces it whenever the coffer is shut or the item has been banked.
+        CargoObservation glass;
+        readonly (int seat, Point pressure)[] approaches;
+
+        // One observation per person for the approaching solve only.
+        // Stronger contact takes precedence, with seat order breaking ties.
+        public void Approach(int id, int seat, Point pressure)
+        {
+            if ((uint)id >= people.Length || seat < -1 || seat >= Rules.Crew || !pressure.Finite)
+                throw new ArgumentOutOfRangeException();
+            if (pressure.Squared > approaches[id].pressure.Squared) approaches[id] = (seat, pressure);
+        }
+
+        bool GiveWay(ref Resident r, Mind m)
+        {
+            var (seat, pressure) = approaches[r.Id];
+            if (pressure.Squared == 0 || m.Pursuing || r.Load == Goods.Tideglass ||
+                glass.Present && glass.Grip == Grip.Resident && glass.Holder == r.Id) return false;
+
+            // Check the settled pose and the actual line of sight. A wall,
+            // a turn away or a retreat can have removed the conflict.
+            Point at;
+            float y;
+            if (seat < 0)
+            {
+                if (!BesideGlass(r)) return false;
+                at = glass.Position;
+                y = glass.Y;
+            }
+            else
+            {
+                var s = visitors[seat];
+                if (!s.Active || !StreetPassage.Overlaps(r, s.Y, s.Y + 1.76f)) return false;
+                at = s.Position;
+                y = s.Y + 1.45f;
+            }
+            Point away = r.Position - at;
+            if (pressure.Dot(away) <= 0 || !Seen(r, at, y, StreetPassage.Radius(r) + .50f)) return false;
+
+            // Prefer the near side of the incoming path. In a head-on
+            // encounter step to one's right. Try the other side at an edge.
+            float radius = Shoulder + (r.LoadKg > 0 ? Basket : 0);
+            var crowd = Nearby(Source.Resident, r.Id, r.Motion, radius);
+            Point normal = away.Unit;
+            Point side = -normal.Right;
+            if (pressure.Dot(side) > 0) side = -side;
+            for (int i = 0; i < 2; i++, side = -side)
+            {
+                Point dir = (side + normal * .12f).Unit;
+                Point space = r.Position + dir * .30f;
+                if (!Neighbour.Clear(crowd, r.Position, space, 0) || !ground.Clear(r.Position, space, radius)) continue;
+                float slope = (ground.Height(space) - r.Y) / .30f;
+                float pace = MathF.Min(.90f, m.Pace * m.Tempo) * (1 - .12f * r.Wetness) /
+                             ((1 + .026f * r.LoadKg) * MathF.Sqrt(1 + slope * slope));
+                float speed = MathF.Min(pace, MathF.Max(0, r.Velocity.Dot(dir)) + Footpath.Acceleration * Dt);
+                Point step = Neighbour.Room(crowd, r.Position, dir * (speed * Dt));
+                Point next = r.Position + step;
+                if (step.Squared < .0002f * .0002f || !ground.Clear(r.Position, next, radius)) continue;
+                Face(ref r.Motion, at, 4.35f);
+                r.Motion.Slope = slope;
+                Move(Source.Resident, r.Id, ref r.Motion, m.Path, next, m.Stride, r.LoadKg, default);
+                r.Job = m.Glance > 0 ? Job.Greet : Job.Walk;
+                return true;
+            }
+            return false;
+        }
+
+        bool BesideGlass(in Resident person) => glass.Present && glass.Grip != Grip.Secured &&
+            !(glass.Grip == Grip.Resident && glass.Holder == person.Id) &&
+            StreetPassage.Overlaps(person, glass.Y - Harbor.CargoHalfHeight, glass.Y + Harbor.CargoHalfHeight);
+    }
+}
