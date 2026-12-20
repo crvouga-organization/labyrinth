@@ -219,6 +219,21 @@ namespace Labyrinth.Checks
                     Require(At(rock.Vertices[rock.Indices[triangles*3+j]]) == expected,
                             $"seed {island.Seed}, rock site {i} corner {j} displaced");
                 }
+                if (atlas.BeddedRock && site.Kind == Feature.Outcrop)
+                {
+                    for (int t = triangles; t < triangles+faces; t++)
+                    {
+                        Vertex a = rock.Vertices[rock.Indices[3*t]], b = rock.Vertices[rock.Indices[3*t+1]],
+                               c = rock.Vertices[rock.Indices[3*t+2]];
+                        V n = V.Normalize(V.Cross(At(b)-At(a),At(c)-At(a)));
+                        bool x = Abs(n.X) > Abs(n.Z);
+                        float axis = x ? n.X : n.Z;
+                        if (Abs(axis) <= 2*Max(Abs(n.Y),Abs(x ? n.Z : n.X))) continue;
+                        bool Follows(Vertex p) => Sign(axis)*(x ? p.NX : p.NZ) > Abs(x ? p.NZ : p.NX);
+                        Require(Follows(a) && Follows(b) && Follows(c),
+                                $"seed {island.Seed}, rock site {i} turned its grain edge-on at face {t}");
+                    }
+                }
                 triangles += faces;
                 blocks++;
             }

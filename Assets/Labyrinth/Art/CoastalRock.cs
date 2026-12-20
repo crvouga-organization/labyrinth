@@ -108,7 +108,23 @@ namespace Labyrinth.Art
                 // A common joint can have two opposing heels under a
                 // single bank. Fade the bank normal out as it becomes
                 // tangent to a face, including an exactly vertical heel.
-                if (attached) weight = Max(weight,edge[i])*Rules.Ease(5*facing);
+                if (attached)
+                {
+                    weight = Max(weight,edge[i])*Rules.Ease(5*facing);
+                    // On steep faces with one clear strike, keep all
+                    // corners on the same side of the projection seam.
+                    // Otherwise a bank normal can turn the grain end-on.
+                    bool x = Abs(face.X) > Abs(face.Z);
+                    float axis = x ? face.X : face.Z;
+                    float cross = Abs(x ? face.Z : face.X);
+                    if (Abs(axis) > 2*Max(cross,Abs(face.Y)))
+                    {
+                        float margin = Abs(axis)-cross;
+                        V s = smooth[i];
+                        float over = Abs(x ? s.Z : s.X)-System.MathF.Sign(axis)*(x ? s.X : s.Z);
+                        if (over > -.03f*margin) weight = Min(weight,.97f*margin/(margin+over));
+                    }
+                }
                 V n = V.Normalize(V.Lerp(face,smooth[i],weight));
                 return Add(Position(i),n,color[i],attached ? Earth : Matte);
             }
