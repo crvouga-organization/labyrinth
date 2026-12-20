@@ -182,3 +182,12 @@ hugging conifer reached outside its roots just 0.069 tree heights up.
 Treat these as observations with margins. Change clearance height on the
 same rooted tree, check the fitted vertices and preserve fork position
 and tree counts. A swept step also needs the moving body's own radius.
+
+The first shoulder estimate missed 34 of 38,289 stems at 25 cm.
+A butt sunk into a steep bank can already lean by the time it emerges.
+For a tighter clearance between arms, intersect the wood with the foot
+plane and check both ends of each projected edge. Distance to the tree
+axis minus a linear allowance is convex on a straight segment, so these
+checks cover the interior. Over 36 mounted and 27 fresh charts the
+largest excess above 1.24 basal radii plus 0.25 m per metre of height
+was 0.159 m. Allow 0.17 m and retain the full bole limit as a cap.

@@ -235,6 +235,23 @@ namespace Labyrinth.Art
                 if (v.Y <= foot+.4f) Require(span <= low,name+" low root");
                 if (v.Y <= foot+1.8f) Require(span <= high,name+" low branch");
             }
+            // Each projected edge is straight. The furthest point
+            // relative to a linear allowance is at an endpoint or at
+            // its crossing of the foot plane.
+            for (int i = 0; i < 12*g.Stem.Sides; ++i)
+            {
+                ref readonly var p = ref bark.Vertices[bark.Indices[i]];
+                ref readonly var q = ref bark.Vertices[bark.Indices[i%3 == 2 ? i-2 : i+1]];
+                var a = new Point(p.X,p.Z);
+                float h = p.Y-foot;
+                if (h < 0 && q.Y > foot)
+                {
+                    a += (new Point(q.X,q.Z)-a)*(-h/(q.Y-p.Y));
+                    h = 0;
+                }
+                Require(fan.Origin.Distance(a) <= PlantSupport.LowerTrunkReach(site,h)+.0003f,
+                        name+" lower trunk");
+            }
             // Some arms are suppressed by the verge or masonry. Locate
             // the actual projected bend and toe of each surviving rib.
             var form = FieldGuide.Plant(site.Subtype).Form;

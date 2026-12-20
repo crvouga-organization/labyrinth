@@ -69,6 +69,12 @@ namespace Labyrinth.Contracts
                                             : .54f*tree.Radius;
         }
 
+        // Radius over the lower bole from the foot up to the animal's
+        // shoulder. A buried butt on a slope can already lean at grade.
+        // Reserve individual flares separately via RootFan.
+        public static float LowerTrunkReach(in SiteRecord tree, float height) =>
+            Min(TrunkReach(tree,0),1.24f*TrunkRadius(tree)+.17f+.25f*Max(0,height));
+
         // Retain only the fraction left after clearing and traffic.
         public static byte Remaining(byte cover, in TownCell town) =>
             (byte)((cover*(255-town.Clearing)*(255-town.Traffic)+32512)/65025);
