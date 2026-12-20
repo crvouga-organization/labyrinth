@@ -34,7 +34,7 @@ namespace Labyrinth.Motion
                 new Ring(0.043f, 0.035f, 0.036f));
             Panel(Bone.Neck, cloth.Skin, Matte, 12,
                 new Ring(-0.047f, 0.047f, 0.036f), new Ring(-0.016f, 0.034f, 0.031f),
-                new Ring(0.008f, 0.026f, 0.029f), new Ring(0.033f, 0.032f, 0.035f));
+                new Ring(0.008f, 0.026f, 0.029f), new Ring(0.052f, 0.032f, 0.032f, 0, 0.005f));
 
             if (cut == Garment.Vest)
             {
@@ -178,29 +178,39 @@ namespace Labyrinth.Motion
 
         void Pocket(float x, float y, float z, uint dye, float size)
         {
-            Panel(Bone.Chest, dye, Hide, 9,
+            const int n = 9;
+            int first = Vertices.Count;
+            Panel(Bone.Chest, dye, Hide, n,
                 new Ring(y - 0.064f, size * 0.82f, 0.016f, x, z),
                 new Ring(y - 0.046f, size, 0.023f, x, z),
                 new Ring(y - 0.027f, size, 0.019f, x, z),
                 new Ring(y - 0.023f, size * 1.07f, 0.025f, x, z),
                 new Ring(y, size, 0.022f, x, z));
-            Stud(x, y - 0.014f, z + 0.023f, 0.006f);
+            Stud(first + 3 * n, 0.006f);
         }
 
-        void Stud(float x, float y, float z, float radius)
+        void Stud(int anchor, float radius)
         {
             const int n = 8;
+            var cloth = Vertices[anchor];
+            var at = cloth.At;
+            var front = cloth.Normal;
+            radius *= h;
+            var across = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, front));
+            var up = Vector3.Cross(front, across);
             int first = Vertices.Count;
-            Vertices.Add(new Sample(new Vector3(x, y, z + 0.64f * radius) * h, Vector3.UnitZ,
-                Brass, Metal, Bone.Chest));
+            Vertices.Add(new Sample(at + front * (0.74f * radius), front, Brass, Metal, Bone.Chest));
+            Vertices.Add(new Sample(at, -front, Tone(Brass, 0.49f), Metal, Bone.Chest));
             for (int k = 0; k < n; ++k)
             {
                 float a = k * (2 * MathF.PI / n);
-                var edge = new Vector3(MathF.Cos(a), MathF.Sin(a), 0);
-                var normal = Vector3.Normalize(edge + Vector3.UnitZ * 0.58f);
-                var p = new Vector3(x, y, z) + edge * radius;
-                Vertices.Add(new Sample(p * h, normal, Tone(Brass, 0.75f), Metal, Bone.Chest));
-                Triangle(first, first + 1 + k, first + 1 + (k + 1) % n);
+                var edge = across * MathF.Cos(a) + up * MathF.Sin(a);
+                var normal = Vector3.Normalize(edge + front * 0.58f);
+                var p = at + (edge + front * 0.12f) * radius;
+                Vertices.Add(new Sample(p, normal, Tone(Brass, 0.75f), Metal, Bone.Chest));
+                int left = first + 2 + k, right = first + 2 + (k + 1) % n;
+                Triangle(first, left, right);
+                Triangle(first + 1, right, left);
             }
         }
 
@@ -279,8 +289,7 @@ namespace Labyrinth.Motion
                 Vertices.Add(new Sample(at * h, default, tint, Cloth, Bone.Chest));
             }
             Surface(first, n, rows, true);
-            var pin = Vertices[first + 4 * n + 1].At / h;
-            Stud(pin.X, pin.Y, pin.Z + 0.002f, 0.009f);
+            Stud(first + 4 * n + 1, 0.009f);
         }
 
         void Sleeve(Bone arm, int side, int bodice, BodyShape shape, Wardrobe cloth, float build, uint linen)

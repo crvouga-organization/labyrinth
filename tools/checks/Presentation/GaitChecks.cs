@@ -154,6 +154,7 @@ namespace Labyrinth.Checks
                 var shape = BodyShape.Resident(id, height);
                 var cloth = Wardrobe.For(id);
                 var cut = new Tailor(shape, cloth);
+                CheckButtons(cut, cloth.Cut);
                 float brim = 0, crown = 0, jaw = 0, hem = 0, mantle = 0, cuff = 0;
                 shoulders += shape.Shoulders / shape.Height;
                 var assigned = new bool[(int)Bone.Count];

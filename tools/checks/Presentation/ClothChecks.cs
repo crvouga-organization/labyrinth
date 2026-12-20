@@ -16,6 +16,26 @@ namespace Labyrinth.Checks
 
         static bool Shoulder(Bone joint) => joint == Bone.Chest || joint == Bone.ArmL || joint == Bone.ArmR;
 
+        // Keep the back of each fastener flush with its supporting cloth
+        // or leather, including the tilted part of the jacket opening.
+        static void CheckButtons(Tailor cut, Garment garment)
+        {
+            int sewn = 0;
+            foreach (var metal in cut.Vertices)
+            {
+                if (metal.Joint != Bone.Chest || metal.Kind != 2) continue;
+                foreach (var panel in cut.Vertices)
+                {
+                    if (panel.Joint != metal.Joint || panel.Kind == 2 || panel.At != metal.At) continue;
+                    Require(Vector3.Dot(metal.Normal, panel.Normal) < -0.999f, "tilted button base");
+                    sewn++;
+                    break;
+                }
+            }
+            int expected = garment == Garment.Jacket ? 4 : garment == Garment.Vest ? 3 : 1;
+            Require(sewn == expected, "fastener adrift");
+        }
+
         // At the midpoint of a linear blend, an untwisted tube loses only
         // the cosine of half the bend angle in cross-sectional area.
         static void CheckElbowArea(ArmPose arm, Forearm wrist)

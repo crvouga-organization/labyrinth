@@ -14,7 +14,7 @@ namespace Labyrinth.Motion
             int side = Rules.Unit(id, 0x64) < 0.5f ? 1 : -1;
             int cut = (int)(Rules.Stream(id, 0x65) % 6);
             uint hair = cloth.Hair;
-            float fall = cut == 4 ? -81 : cut == 2 ? -42 : -36;
+            float fall = cut == 4 ? -81 : -36;
             float bulk = cut == 3 ? 7 : cut == 4 ? 5 : 3;
             bool covered = cut == 1 || cut == 2;
             int firstRoot = Vertices.Count;
@@ -86,7 +86,17 @@ namespace Labyrinth.Motion
                 uint dye = Tone(hair, 0.83f + 0.29f * seed);
                 if (!swept && cos < -0.57f)
                 {
-                    Wisp(dye, knot, end + normal, tip - Vector3.UnitY * (drift * 5), normal, 1.21f);
+                    // Tuck the roots into the occipital curve, then roll
+                    // the ends in toward the neck instead of stopping all
+                    // the wisps at the same height along the lower edge.
+                    var sweep = tangent * (side * (3 + 4 * seed));
+                    var origin = Vector3.Lerp(knot, end, 0.42f) - normal * 1.93f;
+                    var bend = Vector3.Lerp(knot, end, 0.88f) + normal * 0.6f;
+                    tip -= normal * (seed * 3 + 1);
+                    var face = Vector3.Normalize(normal + Scalp(1, part, true) * 0.68f);
+                    Wisp(Tone(dye, 0.84f), origin + sweep, bend, tip - sweep, face, 2.7f);
+                    Wisp(Tone(dye, 0.92f), origin, bend - sweep * 0.71f,
+                         tip - 1.56f * sweep - Vector3.UnitY * (4 * drift), face, 0.86f);
                     continue;
                 }
                 var top = Scalp(high, part + curl, true);
@@ -234,6 +244,8 @@ namespace Labyrinth.Motion
                 float root = Hairline(front, fall) + 8 * (Rules.Unit(id, (ulong)(0x169 + i)) - 0.5f);
                 float seed = Rules.Unit(id, (ulong)(0x192 + i));
                 if (fall < -60 && front < 0.44f) root += (seed - 0.5f) * 9;
+                if (front < 0 && covered)
+                    root += (seed - 0.5f) * 6.9f + 6 * MathF.Sin(a) * side + 1.4f * MathF.Cos(2 * a);
                 root += recession * Falloff((front - 0.73f) / 0.49f);
                 if (covered) root = MathF.Min(root, 33.5f);
                 float y = j switch
@@ -259,6 +271,15 @@ namespace Labyrinth.Motion
                 float ear = fall < -60 ? 8 * Falloff(front / 0.87f) * Falloff((y + 2) / 78) : 0;
                 float x = (44 + bulk + ear) * MathF.Sin(a) * breadth * fullness * nape - side * distance * 4.3f;
                 float z = (59 + bulk) * MathF.Cos(a) * fullness - 4 + (1 - nape) * 23;
+                // A bun or a plait draws the lower hair into the nape.
+                // Turn the underside in beside the neck under the brim.
+                if (covered && front < 0.06f)
+                {
+                    float gather = Rules.Ease((-y + 4) / 31) * Rules.Ease((0.09f - front) / 0.44f);
+                    x = x * (1 - 0.12f * gather) + side * gather * 1.3f;
+                    z += (j == 0 ? 17 : 6.4f) * gather;
+                    if (j == 0) y -= 5.7f * gather;
+                }
                 float lightness = (0.77f + seed * 0.31f) * (j == 0 ? 0.68f : j == 4 ? 1.17f : 1);
                 Vertices.Add(new Sample(new Vector3(x, y, z) * Unit, default, Tone(cloth.Hair, lightness), Hide, Bone.Head));
             }
@@ -334,7 +355,7 @@ namespace Labyrinth.Motion
             uint felt = Mix(Leather, cloth.Linen, Rules.Unit(id, 0x69) * 0.64f);
             uint rim = Tone(felt, 0.66f);
             int first = Vertices.Count;
-            const int n = 18;
+            const int n = 20;
             Band(n, rim, Cloth, 31, 47, 54, 0, -3, 0.16f);
             Band(n, rim, Cloth, 30, radius, radius + 7, 0, -3, 0.6f);
             Band(n, Tone(felt, 1.13f), Cloth, 32, radius + 1, radius + 8, 0, -3, 0.6f);
@@ -344,42 +365,91 @@ namespace Labyrinth.Motion
             Band(n, cloth.Sash, Cloth, 47, 54, 62, 0, -4, 0.15f, 0.09f);
             Band(n, rim, Cloth, 50, 52, 61, 0, -4, 0.14f);
             Band(n, felt, Cloth, 75, 45, 54, side * 3, -6, 0.21f);
-            Band(n, Tone(felt, 1.09f), Cloth, 81, 41, 48, side * 4, -6, 0.29f);
-            Band(n, felt, Cloth, 83, 33, 41, side * 4, -5, 0.23f);
-            Band(n, Tone(felt, 0.81f), Cloth, 75, 18, 31, side * 3, -5);
-            Surface(first, n, 12, true);
-            Cap(first + n * 11, n, true);
+            Band(n, Tone(felt, 1.11f), Cloth, 81, 37, 43, side * 4, -6, 0.29f);
+            Band(n, Tone(felt, 0.71f), Cloth, 73, 16, 28, side * 3, -5);
+            // Finger marks draw the front of the crown inward above the
+            // band. The rolled edge holds the wearer's own asymmetric set.
+            float crush = 0.71f + Rules.Unit(id, 0x6e) * 0.54f;
+            float phase = Rules.Unit(id, 0x6f) * MathF.PI * 2;
+            for (int i = 0; i < n; ++i)
+            {
+                float a = i * 2 * MathF.PI / n;
+                float front = MathF.Cos(a), across = MathF.Sin(a) * side;
+                float pinch = Falloff((MathF.Abs(across) - 0.59f) / 0.34f) * MathF.Max(0, front);
+                float kink = 0.55f * MathF.Sin(a * 4 + phase) + 0.34f * MathF.Sin(a * 5 - 0.46f);
+                float lift = across * (3.6f + 2.7f * MathF.Sin(phase)) - 2.7f * front + 1.9f * kink;
+                float stain = Falloff((front - 0.37f) / 0.24f) * Rules.Ease(across);
+                for (int j = 0; j < 11; ++j)
+                {
+                    int k = first + j * n + i;
+                    var v = Vertices[k];
+                    var p = v.At / Unit;
+                    float edge = j == 1 || j == 2 || j == 3 ? 1 : 0;
+                    float fold = j == 8 ? 1 : j == 9 ? 0.54f : 0;
+                    p.Y += 0.45f * across + 0.44f * kink + edge * lift * crush;
+                    p.Y += fold * (across * 2.3f - front * 2.1f - pinch * 3.2f);
+                    p.X *= 1 + 0.01f * kink * edge - 0.093f * fold * pinch;
+                    p.Z *= 1 + 0.002f * lift * edge - 0.126f * fold * pinch;
+                    float tone = 1 + (edge * 0.08f + 0.04f) * kink - 0.27f * fold * pinch - 0.17f * stain;
+                    Vertices[k] = new Sample(p * Unit, default, Tone(v.Dye, tone), Cloth, Bone.Head);
+                }
+            }
+            Surface(first, n, 11, true);
+            Cap(first + n * 10, n, true);
         }
 
         void Plait(uint hair, uint tie, int side, float breadth)
         {
+            const int n = 9, rows = 14;
             int first = Vertices.Count;
-            const int n = 8;
-            for (int i = 0; i < 12; ++i)
+            // The plait runs over the shoulder from the nape. Alternate
+            // the two exposed lobes at each crossing and wind the tie on
+            // the same centre line just above the free ends.
+            Vector3 Axis(float t)
             {
-                float t = i / 11f;
-                float x = 55 + 7 * MathF.Sin(t * MathF.PI) - t * t * 23;
-                float y = -129 + 156 * t;
-                float z = 52 - 82 * Rules.Ease(t * 1.6f);
-                float width = 3.6f + 8.6f * Rules.Ease(t * 3);
-                // Three intertwined bundles. Vary the ridge depth and tone
-                // together to keep the weave visible as it turns.
+                float x = 44 + 15 * MathF.Sin(t * MathF.PI) - t * t * 14;
+                float z = 57 - 86 * Rules.Ease(t * 1.44f);
+                return new Vector3(side * x * breadth, -133 + 153 * t, z);
+            }
+            for (int i = 0; i < rows; ++i)
+            {
+                float t = i / (rows - 1f);
+                float width = 3.1f + 8.2f * Rules.Ease(t * 3.1f);
+                var center = Axis(t);
+                var up = Vector3.Normalize(Axis(t + 0.01f) - Axis(t - 0.01f));
+                var front = Vector3.Normalize(Vector3.Cross(Vector3.UnitX, up));
+                var across = Vector3.Cross(up, front);
+                float crossing = i % 2 == 0 ? side : -side;
                 for (int k = 0; k < n; ++k)
                 {
-                    float a = k * (MathF.PI * 2 / n) + side * t * 7.2f;
-                    float braid = MathF.Cos(3 * a - side * t * 1.2f);
-                    float strand = width * (0.91f + 0.15f * braid);
-                    var p = new Vector3(side * (x + (i % 2) * 2) * breadth + MathF.Sin(a) * strand,
-                        y + 1.6f * braid, z + MathF.Cos(a) * strand);
-                    Vertices.Add(new Sample(p * Unit, default, Tone(hair, 0.89f + 0.29f * braid), Hide, Bone.Head));
+                    float angle = (2 * MathF.PI / n) * k + side * (3.36f * t - 1.88f);
+                    float x = MathF.Sin(angle), z = MathF.Cos(angle);
+                    float ridge = crossing * (2 * x * z);
+                    float depth = width * (0.94f + 0.091f * ridge);
+                    float crest = MathF.Abs(x) * width * 0.67f;
+                    var p = center + across * (x * depth + 0.051f * crossing * width) +
+                            front * (z * depth) + up * crest;
+                    float shade = 0.94f + 0.34f * ridge + 0.12f * MathF.Sin(3 * angle - t * 3.5f);
+                    Vertices.Add(new Sample(p * Unit, default, Tone(hair, shade), Hide, Bone.Head));
                 }
             }
-            Surface(first, n, 12, true);
+            Surface(first, n, rows, true);
             Cap(first, n, false);
             int start = Vertices.Count;
-            Band(n, Tone(tie, 0.69f), Cloth, -110, 10, 11, side * 57 * breadth, 45);
-            Band(n, tie, Cloth, -104, 12, 13, side * 58 * breadth, 40);
+            var low = Axis(0.132f);
+            var high = Axis(0.18f);
+            Band(n, Tone(tie, 0.69f), Cloth, low.Y, 7.8f, 8.7f, low.X, low.Z);
+            Band(n, tie, Cloth, high.Y, 9.2f, 9.4f, high.X, high.Z);
             Surface(start, n, 2, true);
+            // Loose fibres above the tie and below the wrapped end.
+            for (int k = -1; k <= 1; ++k)
+            {
+                var normal = Vector3.Normalize(new Vector3(k * 0.63f, 0.21f, 1));
+                var a = Axis(0.16f) + normal * 4;
+                var b = Axis(0.05f) + normal * (4.1f + k * 0.6f);
+                var c = Axis(-0.02f) + normal * 3.7f - Vector3.UnitX * (side * 3.3f + k);
+                Wisp(Tone(hair, k == 0 ? 0.86f : 1.21f), a, b, c, normal, 0.94f);
+            }
         }
     }
 }

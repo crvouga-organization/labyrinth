@@ -20,10 +20,11 @@ namespace Labyrinth.Motion
             return Vector3.Lerp(a, b, across - left) + Vector3.UnitZ * (loft * h);
         }
 
-        void Button(int bodice, int row, float column, float loft)
+        // Sew the base of the dome directly to the raised strip. Its
+        // orientation and position follow the actual pleat in this jacket.
+        void Button(int start, int row, int columns)
         {
-            var p = Front(bodice, row, column, loft) / h;
-            Stud(p.X, p.Y, p.Z, 0.0053f);
+            Stud(start + (row - 1) * columns + columns / 2, 0.0053f);
         }
 
         void Placket(int bodice, uint trim)
@@ -46,9 +47,9 @@ namespace Labyrinth.Motion
                 }
             }
             Surface(start, 5, 10);
-            Button(bodice, 3, -0.67f, 0.007f);
-            Button(bodice, 6, -0.67f, 0.007f);
-            Button(bodice, 8, -0.39f, 0.007f);
+            Button(start, 3, 5);
+            Button(start, 6, 5);
+            Button(start, 8, 5);
         }
 
         static float Opening(int row) => row switch
@@ -69,6 +70,9 @@ namespace Labyrinth.Motion
                 Vertices.Add(new Sample(p, default, tint, Cloth, Bone.Chest));
             }
             Surface(start, 7, 10);
+            Button(start, 3, 7);
+            Button(start, 5, 7);
+            Button(start, 7, 7);
             for (int side = -1; side <= 1; side += 2)
             {
                 // Raised lapel with a return at the opening and a shadow
@@ -102,9 +106,6 @@ namespace Labyrinth.Motion
                 }
                 Surface(start, 4, 4, facing: side);
             }
-            Button(bodice, 3, 0, 0.007f);
-            Button(bodice, 5, 0, 0.007f);
-            Button(bodice, 7, 0, 0.007f);
         }
     }
 }

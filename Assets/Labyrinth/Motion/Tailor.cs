@@ -51,6 +51,8 @@ namespace Labyrinth.Motion
                     float u = At.X * (1.6f - 0.64f * front) + swept * MathF.Max(0, At.Y - 0.023f * h) * 0.64f;
                     return new Vector3(u, At.Y + 0.24f * At.Z, -Surface);
                 }
+                if (Joint == Bone.Head && Kind == Cloth)
+                    return new Vector3(At.X * 2.84f + At.Z, At.Y * 2.6f + At.Z * 1.69f, -Surface);
                 // Continuous weave in the same straight bind space as the mesh.
                 return new Vector3(p.X + p.Z * 0.61f, p.Y + p.Z * 0.27f, -Surface);
             }
@@ -69,7 +71,7 @@ namespace Labyrinth.Motion
             }
         }
 
-        public readonly List<Sample> Vertices = new List<Sample>(5180);
+        public readonly List<Sample> Vertices = new List<Sample>(5260);
         public readonly List<int> Indices = new List<int>(27000);
         readonly float h, fold;
 
