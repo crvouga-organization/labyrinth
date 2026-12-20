@@ -102,6 +102,16 @@ intervals no longer than half a metre. On 93 a shared shoulder rose
 centre of the gate rose 37.8 cm in the first half metre off the slab.
 The pre-fix `--epochs` checks fail at those locations. Both now pass the
 same checks and paired archive round trips with the new grade constraints.
+
+Where a short link joins the lane to a doorstep, its two end caps may
+overlap. There is then no spare run to project its slope past either end.
+Use the closest end height there. On 222 the 89 cm tie from the gate
+approach had projected its rise two whole lengths beyond the junction.
+At (−26.57, −97.35) the outer shoulder now rises 32.06 cm in 47.14 cm,
+down from 33.4 cm against an unchanged 32.84 cm limit. The paired survey
+still records 61 rejections. Run `./lab check world --epochs --archive
+--seed 222` to check both shoulders, the central lane and both banks.
+
 A second refuge lies outside the works where cover, wind shelter, rock
 and forage support it.
 

@@ -143,6 +143,7 @@ namespace Labyrinth.World
         // the watercourse, the aperture and each rigid footing.
         void Roadbed(Point watch, Point altar, Portal entrance)
         {
+            const float lane = 1, verge = 2, reach = lane + verge;
             var profile = RoadProfile(watch, altar, entrance.Center);
             var levels = new Dictionary<Point, (float Weight, float Sum)>();
             foreach (var road in roads)
@@ -154,19 +155,23 @@ namespace Labyrinth.World
                     a += axis.Unit * Masonry.ThresholdHalf;
                     axis = b - a;
                 }
-                int x0 = (int)MathF.Floor(MathF.Min(a.X, b.X) - 3);
-                int z0 = (int)MathF.Floor(MathF.Min(a.Z, b.Z) - 3);
-                for (int x = x0; x <= MathF.Max(a.X, b.X) + 3; x++)
-                for (int z = z0; z <= MathF.Max(a.Z, b.Z) + 3; z++)
+                int x0 = (int)MathF.Floor(MathF.Min(a.X, b.X) - reach);
+                int z0 = (int)MathF.Floor(MathF.Min(a.Z, b.Z) - reach);
+                for (int x = x0; x <= MathF.Max(a.X, b.X) + reach; x++)
+                for (int z = z0; z <= MathF.Max(a.Z, b.Z) + reach; z++)
                 {
                     Point p = new Point(x, z);
                     float t = (p - a).Dot(axis) / axis.Squared;
-                    float weight = Rules.Ease((3 - p.Distance(a + axis * Saturate(t))) / 2);
+                    float weight = Rules.Ease((reach - p.Distance(a + axis * Saturate(t))) / verge);
                     Point gate = p - entrance.Center;
                     if (weight == 0 || MathF.Max(MathF.Abs(gate.X), MathF.Abs(gate.Z)) <= Masonry.ThresholdHalf ||
                         Footing(p - watch, TowerRadius) || Footing(p - altar, ShrineRadius) || PierSeat(p)) continue;
                     levels.TryGetValue(p, out var sum);
-                    levels[p] = (sum.Weight + weight, sum.Sum + weight * (start + t * rise));
+                    // A short tie to a doorstep is all junction. Its two
+                    // end caps overlap. Extending the grade across a cap
+                    // would raise the shoulder of the adjoining road.
+                    float gradePosition = axis.Squared < 4 * lane * lane ? Saturate(t) : t;
+                    levels[p] = (sum.Weight + weight, sum.Sum + weight * (start + gradePosition * rise));
                 }
             }
             foreach (var pair in levels)
