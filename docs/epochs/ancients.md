@@ -95,8 +95,12 @@ The actual walking surface still needs a separate check at both shoulders.
 A second refuge lies outside the works where cover, wind shelter, rock
 and forage support it.
 
-Only a rock that intersects a work or its access is quarried. Retain the
-original rock with its one-based parent, position, dimensions and lithology.
+Test the original rock profile against each level bench, wall, plinth,
+deck and road. A wall straddling a bench edge projects 65 cm beyond
+the graded soil. Include that toe and the ends of each jamb. A rock can
+stay under a bridge when its crown clears the underside. Record each
+cut once with the original position, dimensions and lithology, the
+one-based geological parent and the rock's cell.
 
 The six-by-four-metre collector drains toward a two-metre rill with a
 six-percent fall. The nine-square-metre cistern stores up to 0.85 m.
@@ -161,41 +165,81 @@ animation, mix or frame time.
 
 ## Portable field notes
 
-In the independent export of `5b3b09f` with the deck clearance from
-`55af9d8`, `./lab check world --epochs --seed 0 --count 70` passed all
-seventy surveys. There were 10–11 occupied precinct types per island.
-The reported relief includes the outer posts. The two measures of new
-floor use distinct sampling intervals for the same locked district.
+The `8f2f676` construction rules passed all seventy surveys in the
+independent `./lab check world --epochs --seed 0 --count 70` run. Each had
+10–11 occupied precinct types. Relief includes the outer posts. The two
+measures of newly accessible floor refer to the same district after
+opening the grille.
 
 | Measured quantity | Least | Median | Greatest |
 | --- | ---: | ---: | ---: |
-| Relief of the works | 10.6 m | 27.9 m | 45.4 m |
-| Service roads and spans | 58.6 m | 152.4 m | 324.9 m |
+| Relief of the works | 10.6 m | 27.9 m | 44.9 m |
+| Service roads and spans | 58.6 m | 155.6 m | 324.9 m |
 | Monthly stored depth | 0.13 m | 0.33 m | 0.63 m |
-| Newly reachable dry floor at 1 m | 5,504 m² | 6,486 m² | 7,188 m² |
-| Newly reachable dry floor at 0.5 m | 5,806 m² | 6,835 m² | 7,547 m² |
+| Newly reachable dry floor at 1 m | 5,487 m² | 6,486 m² | 7,188 m² |
+| Newly reachable dry floor at 0.5 m | 5,804 m² | 6,836.5 m² | 7,547 m² |
 
-A crossing paid for itself on 27 islands. Roots obstructed two intact
-spans before the deck clearing, on 21 and 52. All thirteen lanes passed
-afterwards. The only naturally required rock extraction in this run was
-on 67. Island 20 took 98 rejected fits. Island 62 had the smallest new
-floor. Checking only the four corners missed up to 11 mm of daylight
-between the bearings at the outer shrine on 61. Bedding the plinth below
-the lowest sounding left about 109 mm of embedment on that edge.
+A crossing paid for itself on 29 islands. Regrowth had obstructed two
+intact spans on 21 and 52. All thirteen lanes passed after excluding
+stems from the deck footprint. A corner check missed 11 mm of daylight
+at the outer shrine on 61. The deeper bed left about 109 mm of embedment
+on that edge. No country road failed on a pier. Island 20 took the most
+rejected fits at 98.
 
-The public sight sweep at `5b3b09f` confirmed all 58 islands. Starting at
-the maximum unsigned seed with `--count 51 --sight` also confirmed the wrap
-and 0–50. A station can still be a short glimpse. On the recorded walk to
-50 the longest continuous view was 19 ticks at 30 Hz. Recheck with
-`./lab check journey --seed 49` followed by
-`./lab check world --seed 49 --sight --recorded`. The same paired checks
-starting on 45 and 6182856564822687579 gave 277 and 119 consecutive ticks
-on the previously missed islands 45 and 6182856564822687580.
+Checking the wall faces separately on 67 exposed four rock overlaps
+of 7–54 cm beyond the level bench. On `8f2f676` this gave five quarry
+records in total. All 515 original sites, both grids and the 365
+weathered sites matched after resolving the 166 shifted wall references
+to their parents. Floor area and the 469 m outward and 129 m return
+passages stayed fixed. On 46 a rock in a terrace cell had 67 cm of
+clearance from the wall and stayed in place. Restoring the old excavation
+in isolation made the new check reject the rock at (51.68, −55.58) on
+67. The same check passed on 46. Recheck both with
+`./lab check world --epochs --seed 67 --stone-art` and seed 46.
 
-On `88f8a7c` the public creation benchmark used a single .NET worker on
-Linux x64. Running `Budget --release --seed 0 --count 20 --passes 2 --edges`
-measured 54 two-island builds. Pair times were 3.61 s at p50, 6.95 s at
-p95 and 9.30 s at worst, on 19/20. The ancient construction phase peaked
-at 0.34 s across both islands. The 27 chart hashes matched on the second
-pass. These figures precede the deeper plinth beds and exclude browser
-startup, rendering and network transfer.
+An improved settlement crossing can admit an earlier candidate on the
+same island. On 45 the fit that passed after 30 rejections on `88f8a7c`
+gave way to one accepted after four. The new site had the least new
+floor in this sample and two clear views at four-metre intervals.
+Rebuilding with just that original bearing and no landing or later
+occupation reproduced its intact records. Across all seventy islands,
+deepening the plinth beds preserved the counts of viewing stations,
+floor area, service road length and water depth.
+
+The public `./lab check world --sweep --sight` passed 58/58 islands on
+both `fa77dcd` and `8f2f676`. On `fa77dcd` five further surveys beginning
+on 2026122007485311 also passed. To recheck a recorded approach,
+run `./lab check journey --seed 45` followed by
+`./lab check world --seed 45 --sight --recorded`. Each pair includes
+its successor. On the recorded approaches to 12, 16, 19, 45 and
+6182856564822687580 three courses stayed visible for 50, 90, 161,
+72 and 119 consecutive ticks at 30 Hz. Start the last pair on
+6182856564822687579.
+
+A successful sight check can still be a short glimpse. Starting on 49
+and 8071651 gave only 19 and four consecutive ticks respectively on
+their second islands. An offline check sampled 198 stations one metre
+apart on 8071652 between 28 and 220 m from the entrance. With an eye at
+1.60 m and pitch of −0.08 rad, four stations passed looking forward and
+21 passed allowing turns of up to 45 degrees. Omitting tree silhouettes
+only in the observer gave 175 clear forward stations. Replacing worn
+walls with their intact forms instead gave ten. No trees were removed
+from play to improve this view.
+
+On `fa77dcd` the portable `./lab check journey --sweep` completed 37
+two-island journeys, including 1,110 reloads. The loaded shortcut saved
+22.23–108.77 s, with a median saving of 37.45 s. The shortest saving
+was on 30. Seed 7 with four sailors, `--actions --replay --overnight`,
+reproduced 33,788 steps with two trophies per sailor. On `8f2f676`,
+the overnight 67/68 replay matched 38,016 steps. Four sailors banked
+both rewards once each. The loaded shortcuts saved 75.57 and 107.73 s.
+
+On Linux x64 with .NET 10.0.14 and one logical processor exposed to
+the runtime, `Budget --release --seed 0 --count 20 --passes 2 --edges`
+measured 54 two-island builds on `8f2f676`, including encode and
+readback. Pair times were 2.88 s at p50, 6.46 s at p95 and 7.79 s at
+worst on 19/20. Raising the ancient works peaked at 360 ms across both
+islands and all retries. The 27 chart hashes matched on the second pass.
+Cumulative allocation reached 992 MiB for a pair, including at most
+28 MiB in the ancient phase. This is allocation over time. Peak live
+memory, browser startup, rendering and network transfer were unmeasured.
