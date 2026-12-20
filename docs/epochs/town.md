@@ -149,7 +149,13 @@ and vacancies. Follow the resident's parent to select a workplace.
   55 cm and the centre of each dry seat can change by at most 1.35 m.
   Allow a step of up to 20 cm. Keep the metre of land beyond both ends
   dry through to each guard, reserving its supporting grid corners
-  against later grading. Recheck the finished crossing after construction.
+  against later grading. A road can approach at an angle or turn away
+  before the span. Check the full deck and these two transfers against
+  the joints of each exposed rock. Sweep the loaded shoulders around the
+  four edges using the same planes as a walking body. A blocking stone is
+  split for the crossing in its construction year. The town's quarry
+  points back to the original rock, which remains in the land survey.
+  Recheck the finished crossing after construction.
   A wet or steep approach rules out the crossing. A dry bench is a
   `Terrace` with peak cut or fill in metres. After exhausting the ordinary
   freight field, a second field from the old entrance can identify one

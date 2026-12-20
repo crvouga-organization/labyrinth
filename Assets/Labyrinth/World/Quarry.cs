@@ -30,10 +30,28 @@ namespace Labyrinth.World
                 s.Kind = Feature.Quarry;
                 s.Why = reason;
                 ushort started = town[s.Cell].Year;
+                if (reason == Cause.Crossing)
+                    foreach (var crossing in town.Sites)
+                        if (crossing.Kind == Feature.Bridge) { started = crossing.Year; break; }
                 s.Year = started == 0 ? (ushort)TownSurvey.Present : started;
                 work.Add(s);
             }
             return town.AppendSites(work);
+        }
+
+        // The road can turn before a local span. Even a stone clear of
+        // the actual boards can impede the metre of dry transfer at a
+        // rail. Sweep the perimeter of the usable lane against the same
+        // expanded joint planes as a walk, including the two end turns.
+        static bool BlocksTransfer(RockProfile rock, Block span)
+        {
+            if (!span.Contains(rock.Center, rock.Radius + 2)) return false;
+            const float pad = .315f;
+            Point run = East * (span.Half.X + 1), side = North * (span.Half.Z - pad);
+            bool Cuts(Point at, Point half) =>
+                rock.Joints.Blocks(at - half, at + half, pad, float.NegativeInfinity);
+            return Cuts(span.Center + side, run) || Cuts(span.Center - side, run) ||
+                   Cuts(span.Center + run, side) || Cuts(span.Center - run, side);
         }
 
         static Cause Need(Plan plan, RockProfile rock)
@@ -59,6 +77,8 @@ namespace Labyrinth.World
             foreach (var lot in plan.Plots)
                 if (Bed(lot.Walls.Center, lot.Walls.Half) || Bed(lot.Door, new Point(1, 1)))
                     return Cause.Foundation;
+            if (Bed(p.Bridge.Center, p.Bridge.Half + East) || BlocksTransfer(rock, p.Bridge))
+                return Cause.Crossing;
             if (Lane(plan.Road, Travel.Load) || Lane(plan.ToCounter, .55f)) return Cause.Access;
             // The surface here carries travel at metre resolution, separate
             // from the four-metre historical maps. Probe each exposed edge too,

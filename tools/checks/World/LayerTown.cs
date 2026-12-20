@@ -77,6 +77,7 @@ namespace Labyrinth.Checks
             Block deck = p.Bridge;
             Require(World(span).Distance(deck.Center) < .001f && span.Y == deck.Top && span.Radius == deck.Half.X &&
                     span.Subtype == Round(deck.Half.Z * 20), "Bridge record differs from the working deck");
+            CheckBridgeStone(island, span);
             CheckDeck(island, ground, deck);
             CheckFoundations(island);
             foreach (var patch in town.Grazing)
@@ -159,6 +160,57 @@ namespace Labyrinth.Checks
             string jobs = string.Join(",", records.Select(s => (Livelihood)s.Subtype).Distinct());
             Console.WriteLine($"Town {island.Seed} {p.Supplier} {people}/{housesBuilt} occupied, {metres} m to work, " +
                 $"longest {longest} m, {p.Stock} provisions, {fell} stems cut, {exposed} households on exposed coast, {jobs}");
+        }
+
+        static void CheckBridgeStone(SurveyedIsland island, SiteRecord span)
+        {
+            var atlas = island.Atlas;
+            var deck = island.Port.Bridge;
+            foreach (var cut in atlas.Town.Sites)
+            {
+                if (cut.Kind != Feature.Quarry) continue;
+                int index = cut.Parent - 1;
+                Require(cut.From == Epoch.Land && (uint)index < atlas.Land.Sites.Count &&
+                        !atlas.Exposed(index), "Town quarry still blocks travel");
+                var original = atlas.Land.Sites[index];
+                Require(original.Kind is Feature.Boulder or Feature.Outcrop &&
+                        cut.Source == original.Cell && cut.At.Equals(original.At) &&
+                        cut.Direction.Equals(original.Direction) && cut.Y == original.Y &&
+                        cut.Radius == original.Radius && cut.Height == original.Height &&
+                        cut.Subtype == original.Subtype, "Town quarry lost its geological parent");
+                if (cut.Why == Cause.Crossing)
+                    Require(cut.Year == span.Year, "Stone cut at the wrong crossing date");
+            }
+            foreach (var rock in island.Relief.Rocks)
+                Require(!rock.Intersects(deck.Center, East, deck.Half.X + 1, deck.Half.Z),
+                        $"Stone at {rock.Center} in the bridge or its dry approaches");
+
+            // A rock below the landward end of one rail may lie clear
+            // of the road and every tread sample. On a copy, add exactly
+            // one such stone and repeat the extraction from its inputs.
+            Point at = deck.Center - East * (deck.Half.X + .6f) - North * (deck.Half.Z - .4f);
+            var geo = island.Frame.ToGeographic(at);
+            int cell = SurveyGrid.Index(geo);
+            var obstruction = new SiteRecord
+            {
+                At = geo, Y = deck.Top - .15f, Direction = North,
+                Radius = .45f, Height = .9f, Kind = Feature.Boulder, Why = Cause.Rockfall,
+                Source = cell, Subtype = (byte)atlas.Land[cell].Rock, From = Epoch.Land
+            };
+            var land = atlas.Land.AppendSites(new[] { obstruction });
+            var copy = new Plan(island.Land, island.Region, island.Site, island.Offers,
+                                new List<string>(), island.Ground) { Port = island.Port };
+            copy.Plots.AddRange(island.Plots);
+            copy.Road.AddRange(island.Road);
+            copy.ToCounter.AddRange(((ISettlement)island).ToCounter);
+            var prior = new LayerMap<TownCell>(atlas.Town.Cells.ToArray(),
+                atlas.Town.Sites.Where(s => s.Kind != Feature.Quarry).ToArray());
+            var revised = Quarry.Open(copy, land, atlas.Ancients, prior).Sites;
+            var last = revised[revised.Count - 1];
+            Require(last.Kind == Feature.Quarry && last.Why == Cause.Crossing && last.Year == span.Year &&
+                    last.Parent == land.Sites.Count && last.At.Equals(geo) &&
+                    revised.Take(revised.Count - 1).SequenceEqual(atlas.Town.Sites),
+                    "A rock at the abutment blocked an approach or changed unrelated works");
         }
 
         static void CheckDeck(SurveyedIsland island, Ground ground, Block deck)
