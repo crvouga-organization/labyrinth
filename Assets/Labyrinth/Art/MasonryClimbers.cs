@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using static System.MathF;
 using V = System.Numerics.Vector3;
@@ -15,7 +16,17 @@ namespace Labyrinth.Art
         sealed partial class WallSurface
         {
             readonly Chunk stone;
-            readonly Dictionary<(int,int),List<int>> bays = new Dictionary<(int,int),List<int>>();
+            readonly Dictionary<Bay,List<int>> bays = new Dictionary<Bay,List<int>>();
+            readonly struct Bay : IEquatable<Bay>
+            {
+                readonly int x, z;
+
+                public Bay(int x, int z) { this.x = x; this.z = z; }
+                public bool Equals(Bay other) => x == other.x && z == other.z;
+                public override bool Equals(object obj) => obj is Bay b && Equals(b);
+                public override int GetHashCode() => unchecked(x*73856093 ^ z*19349663);
+            }
+
             readonly List<(V Low,V High)> spans = new List<(V,V)>();
             readonly List<(V A,V B,V C)> nearby = new List<(V,V,V)>();
             public readonly List<V> Path = new List<V>();
@@ -32,6 +43,42 @@ namespace Labyrinth.Art
                 return new V(v.X,v.Y,v.Z);
             }
 
+            // A climber can spend dozens of steps in one bay. Cache
+            // those triangles and one neighbour for the side sprays.
+            readonly struct Facet
+            {
+                public readonly V A, B, C, Low, High;
+                public readonly bool Supports;
+
+                public Facet(V a, V b, V c, bool supports)
+                {
+                    A = a; B = b; C = c;
+                    Low = V.Min(a,V.Min(b,c));
+                    High = V.Max(a,V.Max(b,c));
+                    Supports = supports;
+                }
+            }
+
+            List<int> active, previous;
+            Facet[] view = Array.Empty<Facet>(), neighbour = Array.Empty<Facet>();
+            ReadOnlySpan<Facet> Read(List<int> faces)
+            {
+                if (active != faces)
+                {
+                    if (faces == previous) return neighbour.AsSpan(0,faces.Count);
+                    (view,neighbour) = (neighbour,view);
+                    previous = active;
+                    if (faces.Count > view.Length)
+                        view = new Facet[Math.Max(2*view.Length,faces.Count)];
+                    int count = 0;
+                    foreach (int i in faces)
+                        view[count++] = new Facet(Corner(i),Corner(i+1),Corner(i+2),
+                            stone.Vertices[stone.Indices[i]].Material == Matte);
+                    active = faces;
+                }
+                return view.AsSpan(0,faces.Count);
+            }
+
             public WallSurface(Chunk stone)
             {
                 this.stone = stone;
@@ -44,8 +91,9 @@ namespace Labyrinth.Art
                     for (int z = BayAt(lo.Z-Pad); z <= BayAt(hi.Z+Pad); z++)
                     for (int x = BayAt(lo.X-Pad); x <= BayAt(hi.X+Pad); x++)
                     {
-                        if (!bays.TryGetValue((x,z),out var list))
-                            bays[(x,z)] = list = new List<int>();
+                        var bay = new Bay(x,z);
+                        if (!bays.TryGetValue(bay,out var list))
+                            bays[bay] = list = new List<int>();
                         list.Add(i);
                     }
                 }
@@ -90,7 +138,7 @@ namespace Labyrinth.Art
             }
 
             public List<int> At(V p) =>
-                bays.TryGetValue((BayAt(p.X),BayAt(p.Z)),out var local) ? local : null;
+                bays.TryGetValue(new Bay(BayAt(p.X),BayAt(p.Z)),out var local) ? local : null;
 
             public bool Climb(Workshop shop, V root, V n, V side, float sway)
             {
@@ -101,13 +149,12 @@ namespace Labyrinth.Art
                 Path.Clear();
                 float top = root.Y+Rise;
                 V section = side-Y*(sway/Rise);
-                foreach (int i in local)
+                foreach (ref readonly var f in Read(local))
                 {
-                    V a = Corner(i), b = Corner(i+1), c = Corner(i+2);
-                    if (Max(a.Y,Max(b.Y,c.Y)) < root.Y || Min(a.Y,Min(b.Y,c.Y)) > top) continue;
+                    if (f.High.Y < root.Y || f.Low.Y > top) continue;
+                    V a = f.A, b = f.B, c = f.C;
                     nearby.Add((a,b,c));
-                    if (stone.Vertices[stone.Indices[i]].Material != Matte ||
-                        V.Dot(V.Cross(b-a,c-a),n) <= 0 ||
+                    if (!f.Supports || V.Dot(V.Cross(b-a,c-a),n) <= 0 ||
                         !Cut(a,b,c,root,section,out V lo,out V hi) || hi.Y-lo.Y < .00001f) continue;
                     spans.Add((lo,hi));
                 }

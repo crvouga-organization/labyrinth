@@ -71,14 +71,14 @@ namespace Labyrinth.Art
                     return new V(V.Dot(v,along),V.Dot(v,across),V.Dot(v,normal));
                 }
 
-                bool Touches(V a, V b, V c)
+                bool Touches(in Facet f)
                 {
-                    if (Max(a.Y,Max(b.Y,c.Y)) < low.Y || Min(a.Y,Min(b.Y,c.Y)) > high.Y ||
-                        Max(a.X,Max(b.X,c.X)) < low.X || Min(a.X,Min(b.X,c.X)) > high.X ||
-                        Max(a.Z,Max(b.Z,c.Z)) < low.Z || Min(a.Z,Min(b.Z,c.Z)) > high.Z) return false;
+                    if (f.High.Y < low.Y || f.Low.Y > high.Y ||
+                        f.High.X < low.X || f.Low.X > high.X ||
+                        f.High.Z < low.Z || f.Low.Z > high.Z) return false;
                     // Six half spaces can add at most six corners.
                     Span<V> s = stackalloc V[9], t = stackalloc V[9];
-                    s[0] = Local(a); s[1] = Local(b); s[2] = Local(c);
+                    s[0] = Local(f.A); s[1] = Local(f.B); s[2] = Local(f.C);
                     int n = Clip(s,3,t,new V(rise,0,1),Epsilon);
                     n = Clip(t,n,s,new V(rise,0,-1),Epsilon);
                     if (n == 0) return false;
@@ -97,9 +97,9 @@ namespace Labyrinth.Art
                     for (int z = BayAt(Min(mid.Z,low.Z+Pad)); z <= BayAt(Max(mid.Z,high.Z-Pad)); ++z)
                     for (int x = BayAt(Min(mid.X,low.X+Pad)); x <= BayAt(Max(mid.X,high.X-Pad)); ++x)
                     {
-                        if (!wall.bays.TryGetValue((x,z),out var faces)) continue;
-                        foreach (int i in faces)
-                            if (Touches(wall.Corner(i),wall.Corner(i+1),wall.Corner(i+2))) return false;
+                        if (!wall.bays.TryGetValue(new Bay(x,z),out var faces)) continue;
+                        foreach (ref readonly var f in wall.Read(faces))
+                            if (Touches(f)) return false;
                     }
                     return true;
                 }
