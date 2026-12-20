@@ -14,6 +14,8 @@ namespace Labyrinth.Checks
         static void Epochs(string[] args)
         {
             CheckWaterDelta();
+            CheckSpecies();
+            CheckGridEdges();
             int first = Array.IndexOf(args, "--seed"), count = Array.IndexOf(args, "--count");
             ulong seed = first < 0 ? 0 : Rules.ParseSeed(args[first + 1]);
             int total = count < 0 ? 1 : int.Parse(args[count + 1]);
@@ -44,6 +46,7 @@ namespace Labyrinth.Checks
                 CheckAnimals(island);
                 CheckAncients(island);
                 CheckRuins(island);
+                if (args.Contains("--stone-art")) CheckStoneArt(island);
                 CheckTown(island);
                 if (args.Contains("--archive")) CheckLayeredChart(island, args, n == 0);
                 Console.WriteLine($"Epochs {seed} {clock.ElapsedMilliseconds}ms {island.Rejections.Count} rejections " +
@@ -88,6 +91,26 @@ namespace Labyrinth.Checks
                     "Flood changed the bed, disagreed with support or escaped its basin");
         }
 
+        static void CheckGridEdges()
+        {
+            for (int i = 0; i <= SurveyGrid.Chunks; i++)
+            for (int j = 0; j < SurveyGrid.Chunks; j++)
+            {
+                float edge = i * SurveyGrid.Chunk - SurveyGrid.Span;
+                float middle = j * SurveyGrid.Chunk - SurveyGrid.Span + 1;
+                for (int k = -1; k <= 1; k++)
+                {
+                    float n = k < 0 ? MathF.BitDecrement(edge) : k > 0 ? MathF.BitIncrement(edge) : edge;
+                    int ix = k < 0 ? i - 1 : i;
+                    bool inside = ix >= 0 && ix < SurveyGrid.Chunks;
+                    Require(SurveyGrid.Owner(new Point(n, middle)) == (inside ? j * SurveyGrid.Chunks + ix : -1) &&
+                            SurveyGrid.Owner(new Point(middle, n)) == (inside ? ix * SurveyGrid.Chunks + j : -1),
+                            "Incorrect chunk ownership at " + n);
+                }
+            }
+        }
+
+        static partial void CheckStoneArt(SurveyedIsland island);
         static partial void CheckLand(SurveyedIsland island);
         static partial void CheckPlants(SurveyedIsland island);
         static partial void CheckAnimals(SurveyedIsland island);

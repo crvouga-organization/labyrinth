@@ -130,8 +130,10 @@ namespace Labyrinth.World
                 s.Why = (Cause)r.ReadByte(); s.From = (Epoch)r.ReadByte();
                 s.Source = Count(r, 0, SurveyGrid.Count - 1); s.Parent = Count(r, 0, SiteLimit);
                 s.Year = r.ReadUInt16();
-                Check(s.Kind > Feature.None && s.Kind <= Feature.Ruin && s.From <= epoch &&
+                Check(s.Kind > Feature.None && s.Kind <= Feature.Quarry && s.From <= epoch &&
                       s.Why > Cause.None && s.Why <= Cause.Occupation, "Missing feature or source");
+                if (s.Kind == Feature.Quarry)
+                    Check(epoch == Epoch.Ancients || epoch == Epoch.Town, "Unrecorded excavation");
                 if (s.Kind == Feature.Tree || s.Kind == Feature.Vine)
                     Check(s.Subtype > 0 && s.Subtype <= FieldGuide.PlantCount, "Unknown plant site");
                 if (s.Kind == Feature.Colony)

@@ -12,15 +12,18 @@ namespace Labyrinth.Contracts
         public static Point At(int cell) => new Point(cell % Side - Half, cell / Side - Half) * Step;
         public static int Index(Point northUp)
         {
-            int x = (int)MathF.Floor(northUp.X / Step + 0.5f) + Half;
-            int z = (int)MathF.Floor(northUp.Z / Step + 0.5f) + Half;
+            int x = (int)Math.Floor(northUp.X / Step + .5) + Half;
+            int z = (int)Math.Floor(northUp.Z / Step + .5) + Half;
             return (uint)x < Side && (uint)z < Side ? z * Side + x : -1;
         }
         public static int Owner(Point northUp)
         {
-            int x = (int)MathF.Floor((northUp.X + Span) / Chunk);
-            int z = (int)MathF.Floor((northUp.Z + Span) / Chunk);
-            return (uint)x < Chunks && (uint)z < Chunks ? z * Chunks + x : -1;
+            // Translating by 704f first rounds away a point just west of zero.
+            if (!(northUp.X >= -Span && northUp.X < Span &&
+                  northUp.Z >= -Span && northUp.Z < Span)) return -1;
+            int x = ((int)MathF.Floor(northUp.X) + Span) / Chunk;
+            int z = ((int)MathF.Floor(northUp.Z) + Span) / Chunk;
+            return z * Chunks + x;
         }
         public static Point Corner(int chunk) =>
             new Point(chunk % Chunks * Chunk - Span, chunk / Chunks * Chunk - Span);
@@ -106,7 +109,7 @@ namespace Labyrinth.Contracts
         Reed, Lily, Litter, Colony, Trail, Wall, Door, Stair, Causeway, Road, Bridge, Canal,
         Court, Shrine, Watchtower, Guardian, Mechanism, Treasure, Rubble, FallenTree, Flood,
         Landing, Ship, Beacon, Mill, House, Fishery, Well, Garden, Field, Pasture, Shop, Inn,
-        Camp, Workshop, Resident, Quest, Stock, Terrace, Gate, Cistern, Gallery, Roof, Ruin
+        Camp, Workshop, Resident, Quest, Stock, Terrace, Gate, Cistern, Gallery, Roof, Ruin, Quarry
     }
     public enum Cause : byte
     {
@@ -142,6 +145,15 @@ namespace Labyrinth.Contracts
         readonly T[] samples;
         public T this[int index] => samples[index];
 
+        public LayerMap<T> AppendSites(IReadOnlyList<SiteRecord> additions)
+        {
+            if (additions.Count == 0) return this;
+            var all = new SiteRecord[Sites.Count + additions.Count];
+            for (int i = 0; i < Sites.Count; i++) all[i] = Sites[i];
+            for (int i = 0; i < additions.Count; i++) all[Sites.Count + i] = additions[i];
+            return new LayerMap<T>(samples, all);
+        }
+
         public LayerMap(T[] cells, SiteRecord[] sites = null)
         {
             if (cells == null || cells.Length != SurveyGrid.Count) throw new ArgumentException("Invalid survey size");
@@ -172,12 +184,32 @@ namespace Labyrinth.Contracts
         public LayerMap<PlantCell> Regrowth { get; }
         public AnimalMap Wildlife { get; }
         public LayerMap<TownCell> Town { get; }
+        readonly bool[] quarried;
+        public bool Exposed(int landSite) => !quarried[landSite];
         public IslandAtlas(LayerMap<LandCell> land, LayerMap<PlantCell> plants, AnimalMap animals,
                            LayerMap<AncientCell> ancients, LayerMap<RuinCell> ruins,
                            LayerMap<PlantCell> regrowth, AnimalMap wildlife, LayerMap<TownCell> town)
         {
             Land = land; Plants = plants; Animals = animals; Ancients = ancients;
             Ruins = ruins; Regrowth = regrowth; Wildlife = wildlife; Town = town;
+            quarried = new bool[land.Sites.Count];
+            Index(ancients.Sites);
+            Index(town.Sites);
+        }
+
+        void Index(IReadOnlyList<SiteRecord> bank)
+        {
+            for (int i = 0; i < bank.Count; i++)
+            {
+                var s = bank[i];
+                if (s.Kind != Feature.Quarry) continue;
+                int j = s.Parent - 1;
+                if (s.From != Epoch.Land || (uint)j >= quarried.Length || quarried[j] ||
+                    Land.Sites[j].Kind is not (Feature.Outcrop or Feature.Boulder) ||
+                    !s.At.Equals(Land.Sites[j].At) || s.Source != Land.Sites[j].Cell)
+                    throw new System.IO.InvalidDataException("Excavation without measured rock");
+                quarried[j] = true;
+            }
         }
     }
 
