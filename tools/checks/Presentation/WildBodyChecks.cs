@@ -7,6 +7,41 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckRoost(WildBody model)
+        {
+            var colony = new TrailIsland(model.Species, population: 1);
+            var route = new WildlifeRoutes(colony).Ranges[0];
+            PlantSupport.Perch(colony.Atlas.Regrowth.Sites[0], out var root, out float top, out float radius);
+            var p = route.Food[0];
+            Require(p.Support == WildSupport.Perch && p.At.Equals(colony.Frame.ToWorld(root)) &&
+                    MathF.Abs(p.Y - (top - 2 * radius)) < .0001f, "bat entered a supporting limb");
+            float first = (Rules.Dusk + Rules.Night) * .5f;
+            var frame = new AnimalSkin.Frame[model.Coat.Length];
+            float previous = 1, length = model.Species.Length;
+            bool turning = false;
+            for (int tick = -1; tick <= 18; ++tick)
+            {
+                float clock = first + tick;
+                Require(route.Observe(clock, 0, out var pose), "disappeared at a roost");
+                Require(pose.Roost <= previous && previous - pose.Roost < .17f,
+                        "inverted landing snapped on release");
+                turning |= pose.Roost > .12f && pose.Roost < .88f;
+                previous = pose.Roost;
+                model.Pose(pose, clock / Rules.Hz, 0, frame);
+                float low = float.PositiveInfinity, high = float.NegativeInfinity;
+                foreach (var v in frame)
+                {
+                    low = MathF.Min(low, v.At.Y);
+                    high = MathF.Max(high, v.At.Y);
+                    Require(MathF.Abs(v.Normal.LengthSquared() - 1) < .002f, "folded membrane lost its normal");
+                }
+                if (tick <= 0)
+                    Require(low < p.Y - .81f * length && MathF.Abs(high - p.Y) < .009f * length,
+                            "claws missed the underside of a roost");
+            }
+            Require(turning && previous == 0, "bat never rotated into flight");
+        }
+
         static void CheckWildBodies()
         {
             int close = 0, distant = 0, triangles = 0;
@@ -27,6 +62,7 @@ namespace Labyrinth.Checks
                 if (tiny != far) Require(tiny.Coat.Length <= 28, "unresolved limbs consume swarm detail");
                 foreach (var model in tiny == far ? new[] { fine, far } : new[] { fine, far, tiny })
                 {
+                    if (species.Form == Creature.Bat) CheckRoost(model);
                     int n = model.Coat.Length;
                     var target = new AnimalSkin.Frame[n+2];
                     var first = new AnimalSkin.Frame[n+2];

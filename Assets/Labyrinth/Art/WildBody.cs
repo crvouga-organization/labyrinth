@@ -95,7 +95,18 @@ namespace Labyrinth.Art
             else rise = Swim(pose, stride, time);
             float pitch = water ? 0 : -Atan(Rules.Clamp(pose.Slope, air ? -.39f : -.73f, air ? .39f : .73f));
             float yaw = pose.Forward.Yaw + (form == Creature.Crab ? .5f * PI : 0);
-            M root = M.CreateRotationX(pitch) * M.CreateRotationY(yaw);
+            M root;
+            if (Bat && pose.Roost > 0)
+            {
+                float grip = pose.Roost;
+                // Fold into the inverted roost about the hind claws.
+                // On release the chest swings below the branch before
+                // the first full wingstroke.
+                root = M.CreateTranslation(0, -.165f * grip, .582f * grip) *
+                       M.CreateRotationX(pitch + (.5f * PI - pitch) * grip) * M.CreateRotationY(yaw);
+                rise -= .386f * Sin(PI * grip);
+            }
+            else root = M.CreateRotationX(pitch) * M.CreateRotationY(yaw);
             V origin = new V(pose.At.X, pose.Y + rise * size, pose.At.Z);
             for (int i = 0; i < bones.Length; ++i) bones[i] *= root;
             for (int i = 0; i < bind.Length; ++i)

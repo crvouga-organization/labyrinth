@@ -40,6 +40,11 @@ the wall to complete the scene.
   can phase their two wing pairs separately. At rates faster than a
   display can resolve, use the swept area of the stroke. Do not slow
   the flight path to make individual wingbeats visible.
+- [Bat landing studies](https://pubmed.ncbi.nlm.nih.gov/26569116/) show
+  that changes in the distribution of wing mass help a bat turn to land.
+  The rig approximates that turn with folded wrists, hind claws against
+  the underside of a surviving branch and a downward swing on release.
+  It does not solve angular momentum.
 - [Aquatic locomotion](https://journals.aps.org/prfluids/abstract/10.1103/PhysRevFluids.2.083102)
   relates tail frequency and excursion to length and cruising speed.
   Increase lateral amplitude toward the tail. A [snake](https://pmc.ncbi.nlm.nih.gov/articles/PMC2700932/)

@@ -193,7 +193,8 @@ namespace Labyrinth.Contracts
                      c.Home == Refuge.Nest || c.Home == Refuge.Roost);
                 if (tree && trees.TryGetValue(c.Cell, out var plant))
                 {
-                    PlantSupport.Perch(plant, out var perch, out float y, out _);
+                    PlantSupport.Perch(plant, out var perch, out float y, out float radius);
+                    if (s.Form == Creature.Bat) y -= 2 * radius;
                     Point branch = frame.ToWorld(perch);
                     home = new TrailPoint(branch, y, WildSupport.Perch);
                 }

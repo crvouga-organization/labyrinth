@@ -13,17 +13,18 @@ namespace Labyrinth.Contracts
     public readonly struct WildPose
     {
         public readonly Point At, Forward;
-        public readonly float Y, Slope, Speed, Travel, Effort;
+        public readonly float Y, Slope, Speed, Travel, Effort, Roost;
         public readonly WildAction Action;
         public readonly WildSupport Support;
 
         // Metres above datum, rise/run, m/s and metres travelled. Effort
         // ramps into a stationary action as the feet come to rest.
+        // Roost is the fraction of a bat's inverted landing rotation.
         public WildPose(Point at, float y, Point forward, float slope, float speed, float travel,
-                        WildAction action, WildSupport support, float effort)
+                        WildAction action, WildSupport support, float effort, float roost = 0)
         {
             At = at; Y = y; Forward = forward; Slope = slope; Speed = speed; Travel = travel;
-            Action = action; Support = support; Effort = effort;
+            Action = action; Support = support; Effort = effort; Roost = roost;
         }
     }
 
@@ -98,7 +99,7 @@ namespace Labyrinth.Contracts
         public readonly Point Facing, Minimum, Maximum;
         public readonly float Pace;
         public readonly bool Flying;
-        readonly bool open;
+        readonly bool open, hanging;
         // One slot occupies each interval between departures. On the
         // next round a new member takes the same route from the refuge.
         public readonly int Slots;
@@ -111,6 +112,7 @@ namespace Labyrinth.Contracts
             Index = index; Colony = colony; Site = site; Species = species;
             Food = food; Water = water; Facing = facing; HomeStatus = homeStatus;
             Flying = Flies(species.Form);
+            hanging = species.Form == Creature.Bat && food[0].Support == WildSupport.Perch;
             // The swept envelope includes the whole walk, not only the
             // home chunk. A long-range hunter remains visible at its prey.
             Point low = food[0].At, high = low;
@@ -225,7 +227,8 @@ namespace Labyrinth.Contracts
         WildPose Rest()
         {
             var home = Food[0];
-            return new WildPose(home.At, home.Y, Facing, 0, 0, 0, WildAction.Rest, home.Support, 0);
+            return new WildPose(home.At, home.Y, Facing, 0, 0, 0, WildAction.Rest, home.Support, 0,
+                                hanging ? 1 : 0);
         }
 
         // Constant work per departure interval independent of population.
@@ -260,7 +263,8 @@ namespace Labyrinth.Contracts
                 if (t >= visit || slot != 0) return outside;
                 var atHome = drinking ? WildAction.Drink : Colony.Prey > 0 ? WildAction.Search : WildAction.Feed;
                 float contact = Rules.Ease(Min(t, Min(span - local, visit - t)) / .54f);
-                body = new WildPose(home.At, home.Y, Facing, 0, 0, 0, atHome, home.Support, contact);
+                body = new WildPose(home.At, home.Y, Facing, 0, 0, 0, atHome, home.Support, contact,
+                                    hanging ? 1 : 0);
                 return true;
             }
             float available = span - start;
@@ -320,7 +324,8 @@ namespace Labyrinth.Contracts
                 forward = Point.Forward(Facing.Yaw + angle * settle);
             }
             body = new WildPose(point.At, point.Y, forward, slope, speed,
-                returning ? distance + reach - along : along, action, point.Support, effort);
+                returning ? distance + reach - along : along, action, point.Support, effort,
+                hanging ? 1 - settle : 0);
             return true;
         }
     }

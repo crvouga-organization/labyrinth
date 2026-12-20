@@ -10,7 +10,7 @@ namespace Labyrinth.Art
     {
         bool Bat => form == Creature.Bat;
         bool Heron => form == Creature.Waterbird && Species.Activity == Behaviour.Fish;
-        float wing, breast, foldWeight;
+        float wing, breast, foldedSpan, foldWeight;
         AnimalSkin.Frame[] folded;
 
         // Secondary rest coordinates. Overlap the primary feathers along
@@ -24,11 +24,22 @@ namespace Labyrinth.Art
                 if (b.Joint < Leg || (b.Joint - Leg) % 3 == 2) continue;
                 int side = b.Joint < Leg + 3 ? -1 : 1;
                 float u = Abs(b.At.X) / wing, chord = b.At.Z / wing;
-                float thick = b.At.Y - breast;
-                var p = new V(side * (.132f + thick * .528f - .081f * u + .056f * Sin(u * PI)),
-                              breast + .021f + chord * .614f + .107f * u, .218f - u * .726f);
-                var n = new V(side * b.Normal.Y, b.Normal.Z, -side * b.Normal.X);
-                folded[i] = new AnimalSkin.Frame { At = p, Normal = n };
+                // A folded primary sweeps towards the tail. Leaving
+                // the entire chord upright would turn a closed wing
+                // into a tall comb. Transform the normal by the same
+                // curved surface's cofactor matrix.
+                float thick = b.At.Y - breast - .056f;
+                float curve = Sin(PI * u), rate = PI * Cos(PI * u);
+                float wide = foldedSpan * (1.037f - .616f * u + .224f * curve);
+                var p = new V(side * (wide + thick * .694f),
+                              breast + .084f - .143f * u - .285f * chord - .056f * curve,
+                              .153f - .421f * u + .78f * chord);
+                var x = new V(foldedSpan * (-.616f + .224f * rate),
+                              side * (-.143f - .056f * rate), -side * .421f) / wing;
+                var y = X * (side * .694f);
+                var z = new V(0, -.285f, .78f) / wing;
+                var n = V.Cross(y, z) * b.Normal.X + V.Cross(z, x) * b.Normal.Y + V.Cross(x, y) * b.Normal.Z;
+                folded[i] = new AnimalSkin.Frame { At = p, Normal = V.Normalize(n) };
             }
         }
         readonly V[] shoulder = new V[2], wrist = new V[2];
@@ -64,7 +75,7 @@ namespace Labyrinth.Art
             int beak = gull || Heron ? 0xe5ae47 : hawk ? 0xca9654 : song ? 0xaf7750 : 0x353032;
             float y = breast = Heron ? .557f : owl ? .293f : Bat ? .201f : .24f;
             float r = owl ? .217f : Heron ? .081f : Bat ? .124f : .135f;
-            float w = owl ? .205f : Bat ? .118f : Heron ? .128f : .158f;
+            float w = foldedSpan = owl ? .205f : Bat ? .118f : Heron ? .128f : .158f;
             float h = w * 1.126f;
             float length = gull ? .67f : song ? .63f : .57f;
             collar = new V(0, y + .038f, .134f);
@@ -141,15 +152,25 @@ namespace Labyrinth.Art
             int surface = Bat ? Hide : Fur;
             Section Wing(int j, V c, float span, float deep, int color, int k = 0, float mix = 0) =>
                 new Section(j, c, Z * span, Y * deep, color, Tint(color, .85f), k, default, mix);
+            if (Bat && !fine)
+            {
+                BatWing(s, b, mid, back, tip);
+                return;
+            }
             mesh.Loft(fine ? 8 : 4, surface, a - X * (.035f * s), end,
                 Wing(b, a, chord, .048f, leading),
                 Wing(b, V.Lerp(a, mid, .46f) - Z * .054f, chord * 1.176f, .043f, back),
                 Wing(b, mid, chord, .032f, back, b + 1, .52f),
                 Wing(b + 1, V.Lerp(mid, end, .58f), chord * .768f, .026f, tip),
                 Wing(b + 1, V.Lerp(mid, end, .839f), chord * .382f, .014f, tip));
+            if (Bat)
+            {
+                BatWing(s, b, mid, back, tip);
+                return;
+            }
             if (fine)
             {
-                int n = Bat ? 5 : slim ? 7 : 9;
+                int n = slim ? 7 : 9;
                 for (int j = 0; j < n; ++j)
                 {
                     float t = (j + .5f) / n;
@@ -159,7 +180,6 @@ namespace Labyrinth.Art
                     var along = V.Normalize(q - p);
                     var side = V.Cross(along, Y);
                     Blade(b + 1, p, q, side * (w * .41f / n), .009f, back, tip, surface);
-                    if (Bat) Stem(b + 1, mid, q, .013f, .004f, tip);
                     if (j % 2 != 0) continue;
                     V from = V.Lerp(a, mid, t);
                     V to = from - Z * (w * .347f) - Y * .034f;
@@ -181,6 +201,54 @@ namespace Labyrinth.Art
             }
         }
 
+        // Between the arm, elongated fingers and ankle a bat carries
+        // one thin membrane. Its trailing edge dips between the digits.
+        void BatWing(int side, int bone, V wrist, int back, int tip)
+        {
+            float width = side * wing;
+            int hand = bone + 1;
+            Section Web(int joint, float u, float chord, float sag, int dye, float share = 0)
+            {
+                var p = new V(width * u, breast + .046f - sag, .073f - chord);
+                return new Section(joint, p, Z * chord, Y * .009f, dye, Tint(dye, .69f), hand, default, share);
+            }
+            var root = new V(side * .051f, breast, -.163f);
+            var end = new V(width, breast + .072f, -.12f);
+            if (!fine)
+                mesh.Loft(4, Hide, root, end,
+                    Web(bone, .106f, .177f, .049f, back),
+                    Web(bone, .56f, .264f, .052f, tip, .48f),
+                    Web(hand, .802f, .217f, .032f, tip));
+            else mesh.Loft(6, Hide, root, end,
+                Web(bone, .06f, .141f, .067f, tip),
+                Web(bone, .21f, .181f, .036f, back),
+                Web(bone, .36f, .235f, .061f, tip),
+                Web(bone, .47f, .201f, .039f, back, .18f),
+                Web(bone, .56f, .264f, .053f, tip, .48f),
+                Web(hand, .682f, .195f, .047f, back),
+                Web(hand, .802f, .217f, .032f, tip),
+                Web(hand, .898f, .151f, .009f, back));
+            if (fine)
+            {
+                Stem(hand, wrist, new V(width * .56f, breast, -.458f), .014f, .004f, tip);
+                Stem(hand, wrist, new V(width * .802f, breast + .014f, -.36f), .013f, .004f, tip);
+                Stem(hand, wrist, new V(width * .98f, breast + .074f, -.129f), .019f, .005f, tip);
+                Stem(hand, wrist, wrist + new V(.038f * side, .048f, .15f), .017f, .005f, tip);
+            }
+            var thigh = new V(side * .076f, .165f, -.198f);
+            var heel = new V(side * .146f, .146f, -.348f);
+            var foot = new V(side * .084f, fine ? .021f : .003f, fine ? -.48f : -.542f);
+            Stem(bone + 2, thigh, heel, .051f, .025f, back, Fur);
+            Stem(bone + 2, heel + (heel - foot) * .055f, foot, .024f, .012f, tip);
+            if (fine)
+                for (int i = -1; i <= 1; ++i)
+                {
+                    var claw = foot + new V(i * .021f, -.02f, -.067f + Abs(i) * .014f);
+                    Stem(bone + 2, foot, claw, .01f, .005f, tip);
+                    Stem(bone + 2, claw, claw + Y * .026f + Z * .009f, .005f, .002f, tip);
+                }
+        }
+
         float Flight(in WildPose pose, float distance, float t)
         {
             bool swim = pose.Support == WildSupport.Water, air = pose.Support == WildSupport.Air;
@@ -188,6 +256,7 @@ namespace Labyrinth.Art
             float moving = Rules.Ease(pose.Speed / (.69f + .98f * Species.Length));
             float spread = air ? moving : 0;
             if (air && pose.Action != WildAction.Outward && pose.Action != WildAction.Return) spread = 1;
+            if (Bat) spread *= 1 - pose.Roost;
             foldWeight = 1 - spread;
             float hz = Min(Bat ? 13 : 12, 1.85f + 1.78f / Sqrt(Species.Length));
             float beat = t * hz * Tau;
@@ -212,8 +281,9 @@ namespace Labyrinth.Art
                 bones[b] = Hinge(a, .047f * flap, s * fold * 1.412f, s * (.128f * spread + flap - .139f * fold));
                 bones[b + 1] = Hinge(wrist[i], 0, s * (.388f * fold + .325f * drive * Max(0, Cos(beat))),
                                      -s * .274f * drive * Cos(beat - .42f)) * bones[b];
-                V foot = new V(s * .071f, breast - .046f, -.036f);
-                float sweep = swim ? -.47f + s * .547f * Sin(t * 6) : spread * (Heron ? 1.56f : 1.717f);
+                V foot = Bat ? new V(s * .076f, .165f, -.198f) : new V(s * .071f, breast - .046f, -.036f);
+                float sweep = Bat ? .47f * Max(spread, pose.Roost) :
+                              swim ? -.47f + s * .547f * Sin(t * 6) : spread * (Heron ? 1.56f : 1.717f);
                 bones[b + 2] = Hinge(foot, sweep);
             }
             return rise;
