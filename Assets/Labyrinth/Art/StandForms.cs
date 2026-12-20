@@ -48,7 +48,7 @@ namespace Labyrinth.Art
         readonly struct Trunk
         {
             public readonly V Foot, Start, Waist, Fork, Perch, Reach, Lee;
-            public readonly float Width, Throat;
+            public readonly float Width, Throat, Seat, Cavity;
             public readonly int Sides;
 
             public Trunk(Workshop forest, in SiteRecord site, int sample)
@@ -70,13 +70,43 @@ namespace Labyrinth.Art
                 V lean = (Perch-basePoint)*.27f + (Lee*.12f+thirst*.19f)*site.Radius;
                 Fork = basePoint+lean;
                 // Keep the perch horizontal, separated from the trunk.
-                if (V.Dot(Perch-Fork,Reach) < 1.7f*Throat)
-                    Fork -= Reach*(1.7f*Throat-V.Dot(Perch-Fork,Reach));
+                Seat = forest.PerchSpace(site,out Cavity);
+                float space = Max(1.7f*Throat,Seat+1.54f*Throat);
+                if (V.Dot(Perch-Fork,Reach) < space)
+                    Fork -= Reach*(space-V.Dot(Perch-Fork,Reach));
                 if (Fork.Y <= Start.Y+.05f)
                     throw new InvalidDataException("Tree crown below fitted ground.");
                 V twist = V.Cross(Y,Reach);
                 Waist = V.Lerp(Start,Fork,.36f)+
                     (twist*(.42f-wind)-Reach*(.19f+.48f*up.Y)-Lee*.49f)*Width;
+            }
+
+            // Extend the leading shoot away from an occupied fork.
+            public V Leader(V tip) => Seat > 0 ?
+                tip-Reach*Max(0,Seat+1.54f*Throat-V.Dot(Perch-tip,Reach)) : tip;
+
+            // A side branch over the nest can survive. Test the whole
+            // sloping segment within the height of a folded adult.
+            public bool Crowded(V start, V end, float radius)
+            {
+                if (Seat <= 0) return false;
+                V a = start-Perch, d = end-start;
+                float bottom = -radius, top = Throat+Seat*1.6f+radius;
+                float lo = 0, hi = 1;
+                if (Abs(d.Y) < .0001f)
+                {
+                    if (a.Y < bottom || a.Y > top) return false;
+                }
+                else
+                {
+                    float r = (bottom-a.Y)/d.Y, s = (top-a.Y)/d.Y;
+                    lo = Max(0,Min(r,s));
+                    hi = Min(1,Max(r,s));
+                    if (lo > hi) return false;
+                }
+                a.Y = d.Y = 0;
+                float t = Rules.Clamp(-V.Dot(a,d)/Max(.000001f,d.LengthSquared()),lo,hi);
+                return (a+d*t).LengthSquared() < (Seat+radius)*(Seat+radius);
             }
 
             public V Grip(float height, V outward)
@@ -112,7 +142,9 @@ namespace Labyrinth.Art
             float turn = (.64f*sun+.36f*plant.Moisture/255f)*Tau;
             float r = tree.Throat;
             Limb(tree.Start,tree.Fork,tree.Width,r*1.32f,bark,tree.Sides,tree.Waist);
-            Limb(tree.Fork,tree.Perch,r*1.13f,r,bark,4);
+            bool occupied = tree.Seat > 0;
+            if (occupied) PerchLimb(tree,bark);
+            else Limb(tree.Fork,tree.Perch,r*1.13f,r,bark,4);
             if (type.Form == GrowthForm.Palm)
             {
                 PalmFronds(tree,site,radius,sun,turn,leaf,bark);
@@ -121,7 +153,7 @@ namespace Labyrinth.Art
 
             if (type.Form == GrowthForm.Conifer)
             {
-                V tip = tree.Fork+Y*(height*.309f)+(aim*.06f+tree.Lee*.17f)*radius;
+                V tip = tree.Leader(tree.Fork+Y*(height*.309f)+(aim*.06f+tree.Lee*.17f)*radius);
                 Limb(tree.Fork,tip,r*1.54f,r*.31f,bark,3);
                 int whorls = site.Subtype == 11 ? 3 : 5;
                 for (int j = 0; j < whorls; j++)
@@ -150,12 +182,14 @@ namespace Labyrinth.Art
             for (int i = 0; i <= arms; i++)
             {
                 float age = i/(float)arms;
-                V ray = i == 0 ? aim : Turn(aim,turn+i*Divergence);
+                V ray = i == 0 ? (occupied ? -aim : aim) : Turn(aim,turn+i*Divergence);
                 Point toward = root + Horizontal(ray)*(radius+SurveyGrid.Step*.74f);
                 int near = SurveyGrid.Index(island.Frame.ToGeographic(toward));
                 float shade = near < 0 ? 0 : habitat.Regrowth[near].Canopy/255f;
                 float room = 1-.36f*shade-.25f*(wind-V.Dot(tree.Lee,ray));
-                V crotch = i == 0 ? tree.Perch :
+                // The snapped fork gives the nest an open seat. Its
+                // leading shoot continues from the protected inside bud.
+                V crotch = i == 0 ? (occupied ? tree.Fork : tree.Perch) :
                     V.Lerp(tree.Fork,tree.Waist,age*(spreading ? .56f : .49f));
                 float lift = i == 0 ? .126f : .092f+.047f*shade+.042f*V.Dot(ray,aim);
                 float reach = i == 0 ? .135f : (.4f+.18f*age)*room;
@@ -163,7 +197,10 @@ namespace Labyrinth.Art
                 V side = V.Cross(Y,ray);
                 V knuckle = V.Lerp(crotch,bud,.51f)+
                     side*(reach*radius*.24f*V.Dot(side,aim))-Y*(height*.018f);
-                Bough(crotch,knuckle,bud,r*(1.1f-.42f*age),bark);
+                float thickness = r*(1.1f-.42f*age);
+                if (occupied && (tree.Crowded(crotch,knuckle,thickness) ||
+                                 tree.Crowded(knuckle,bud,thickness*.68f))) continue;
+                Bough(crotch,knuckle,bud,thickness,bark);
                 for (int j = 0; j < (age > .26f ? 4 : 3); j++)
                 {
                     // Let the lower side of a crown hang under the bough.
@@ -196,7 +233,7 @@ namespace Labyrinth.Art
 
         void PalmFronds(in Trunk tree, in SiteRecord site, float radius, float sun, float turn, int leaf, int bark)
         {
-            V heart = tree.Fork+Y*(site.Height*.12f)+tree.Lee*radius*.135f;
+            V heart = tree.Leader(tree.Fork+Y*(site.Height*.12f)+tree.Lee*radius*.135f);
             Limb(tree.Fork,heart,tree.Throat*1.36f,tree.Throat,bark,4);
             int blades = 9+(int)(sun*4);
             for (int i = 0; i < blades; i++)
@@ -223,6 +260,9 @@ namespace Labyrinth.Art
             // remains at the last sheathed stem just below the crown.
             for (int i = 0; i < 5; i++)
             {
+                // Where the stem has snapped, its lowest leaf base has
+                // come away too. Keep the space below the grip open.
+                if (i == 0 && tree.Seat > 0) continue;
                 V ray = Turn(tree.Reach,i*Divergence);
                 V start = i == 0 ? tree.Perch : V.Lerp(tree.Fork,heart,i/5f);
                 V tip = start+ray*radius*.25f-Y*site.Height*(.117f+.014f*i);

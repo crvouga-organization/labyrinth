@@ -81,8 +81,9 @@ the wall to complete the scene.
   six thousandths of an adult length for the seed or other morsel.
   A drink reaches the water surface from the measured draft or
   `WildTrail.Hover` clearance. Feet stay put during a peck. The sloping
-  path of a landing bird gives no information about the slope of the
-  perch. These poses approximate posture, not the grip of each talon.
+  approach path ends at a level seat. The lowest corners of each foot
+  at each detail level determine its bearing. Toe flexion around
+  individual fibres is an approximation.
 - [Bat landing studies](https://pubmed.ncbi.nlm.nih.gov/26569116/) show
   that changes in the distribution of wing mass help a bat turn to land.
   The rig approximates that turn with folded wrists, hind claws against
@@ -140,6 +141,20 @@ prey on behalf of the authority.
 
 [WildRefuges](../../Assets/Labyrinth/Art/WildRefuges.cs) fits entrances,
 nest cups, combs and bedding on the supporting limb or terrain facet.
+The nest floor stays at the contact height. On a slope the downhill
+skirt follows the bank. The outer wall turns up beyond the splayed toes
+and the loose ends of the weave start inside the rim.
+
+At a surviving tree [the fork](../../Assets/Labyrinth/Art/StandForms.cs)
+reserves the larger of the recorded nest radius and 0.69 adult lengths
+for the folded body. This is a conservative fit to the authored animals.
+The primary shoot grows from the inner bud and side shoots that cross
+the occupied volume break off. Overhanging wood can remain. Bark above
+and below the level limb supports standing birds and hanging bats. An
+owl hollow opens in its broken end. The occupancy comes from the
+mounted colony, so the branch stays put when an animal takes off.
+This tests rigid wood and does not resolve every windblown leaf.
+
 A pressure sample can leave an intermittent track on firm, exposed
 ground. These impressions share the opaque undergrowth batches. A
 roost can be the branch itself. [WildBatch](../../Assets/Labyrinth/Art/WildBatch.cs)
@@ -182,7 +197,12 @@ and zero pose allocations. [Mammal checks](../../tools/checks/Presentation/Quadr
 follow each foot separately on level, rising and falling ground. They
 trace both visible eyes, the span of a blink and the point of contact
 with water or the ground. A search at a blocked stop leaves the head up.
-Archived charts without an atlas keep their existing inhabitants.
+[Perch checks](../../tools/checks/Presentation/PerchChecks.cs) project
+the feet onto the actual lining at four bearings. In the ingredient
+checks change one tree from a heron nest to an owl hollow. Verify the
+same support, departure and return, and unchanged bark and claw contact
+at a separate bat roost. Archived charts without an atlas keep their
+existing inhabitants.
 
 Run `./lab check presentation` and `./lab check world --epochs --seed 0 --count 20`
 separately. Compare the busiest view at walking height and an unobstructed

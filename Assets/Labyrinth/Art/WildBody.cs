@@ -47,6 +47,7 @@ namespace Labyrinth.Art
             else BuildRiver();
             bind = mesh.Bindings();
             if (Mammal) FitMuzzle();
+            if (Bird) FitToes();
             Indices = mesh.Indices();
             mesh = null;
             Coat = new AnimalSkin.Coating[bind.Length];
@@ -108,7 +109,7 @@ namespace Labyrinth.Art
                 // Fold into the inverted roost about the hind claws.
                 // On release the chest swings below the branch before
                 // the first full wingstroke.
-                root = M.CreateTranslation(0, -.165f * grip, .582f * grip) *
+                root = M.CreateTranslation(-gripCenter * grip) *
                        M.CreateRotationX(pitch + (.5f * PI - pitch) * grip) * M.CreateRotationY(yaw);
                 rise -= .386f * Sin(PI * grip);
             }

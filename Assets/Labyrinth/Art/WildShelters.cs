@@ -1,3 +1,4 @@
+using Labyrinth.Contracts;
 using static System.MathF;
 using V = System.Numerics.Vector3;
 
@@ -13,9 +14,8 @@ namespace Labyrinth.Art
             Tri(c, d, a, outward, tip, material, colour);
         }
 
-        void Opening(V at, V up, V front, V right, float mouth, float span, int colour, bool branch)
+        void Opening(V at, V up, V front, V right, float mouth, float span, int colour)
         {
-            int material = branch ? Wood : Earth;
             float bank = Min(span, mouth * 2);
             int n = mouth > .09f ? 9 : 6;
             V rear = at - front * (.83f * bank) - up * (.23f * mouth);
@@ -34,13 +34,13 @@ namespace Labyrinth.Art
                 {
                     int c = Tint(colour, grain);
                     Tri(inner, lip, dark, front, 0x261b15, Matte, 0x0c0a09);
-                    Lining(inner, lip, crest, outer, front, Tint(c, .45f), material, c);
-                    Lining(outer, crest, baseEdge, shoulder, radial - front * .3f, c, material, Tint(c, .74f));
-                    Tri(shoulder, baseEdge, rear, up, c, material);
+                    Lining(inner, lip, crest, outer, front, Tint(c, .45f), Earth, c);
+                    Lining(outer, crest, baseEdge, shoulder, radial - front * .3f, c, Earth, Tint(c, .74f));
+                    Tri(shoulder, baseEdge, rear, up, c, Earth);
                 }
                 inner = lip; outer = crest; shoulder = baseEdge;
             }
-            if (!branch && mouth > .05f)
+            if (mouth > .05f)
             {
                 // Pushed-out clods straddle the route out of the burrow.
                 for (int k = 0; k < 5; ++k)
@@ -86,35 +86,64 @@ namespace Labyrinth.Art
             }
         }
 
-        void NestCup(V at, V up, V front, V right, float r, bool branch, float phase)
+        // A three-sided taper, socketed behind the lip. Short, crossed
+        // ends show the weave without laying a second shell over the cup.
+        void NestTwig(V root, V tip, V radial, float width, int wood)
+        {
+            V a = root + radial * width;
+            V b = root + (Y - radial * .71f) * width;
+            V c = root - (Y + radial * .71f) * width;
+            int end = Tint(wood, 1.31f);
+            Tri(a, b, tip, radial + Y, wood, Wood, end);
+            Tri(b, c, tip, -radial, Tint(wood, .78f), Wood, end);
+            Tri(c, a, tip, radial - Y, Tint(wood, .64f), Wood, end);
+        }
+
+        void NestCup(V at, V grade, Point facing, float r, bool branch)
         {
             r *= .88f;
-            V heart = at + up * (.105f * r);
-            V bottom = at - up * ((branch ? .025f : .16f) * r);
-            V last = default, lip = default;
-            const int n = 12;
+            float phase = facing.Yaw;
+            V front = At(facing, 0), right = V.Cross(Y, front), up = Y;
+            // The load flattens the middle of the cup to the actual
+            // support. Carry the underside past the splayed toes before
+            // turning the twigs up towards the rim.
+            V bottom = at - up * ((branch ? .067f : .16f) * r);
+            V last = default, lip = default, floor = default, baseEdge = default;
+            const int n = 8;
             for (int i = 0; i <= n; ++i)
             {
                 float a = Tau * (i % n) / n;
                 V u = front * Cos(a) + right * Sin(a);
                 V side = right * Cos(a) - front * Sin(a);
+                V seat = at + u * (r * (.409f + .024f * Sin(3 * a + phase)));
+                V edge = u * (r * (.524f + .023f * Cos(2 * a + phase)));
+                // On a bank carry the downhill skirt to the soil. The
+                // nest floor stays level with the bird's standing pose.
+                float drop = Max(0, V.Dot(edge, grade)) / Max(.5f, grade.Y);
+                V keel = bottom + edge - up * drop;
                 V rim = at + u * (r * (.91f + .093f * Sin(5 * a + phase))) +
-                        up * (r * (.43f + .072f * Cos(3 * a + phase)));
+                        up * (r * (.296f + .046f * Cos(3 * a + phase)));
                 V inner = rim - u * (.18f * r);
                 if (i > 0)
                 {
                     int twig = i % 3 == 0 ? 0x846644 : 0x59432b;
-                    Tri(last, rim, bottom, u - up, twig, Wood, 0x392a1b);
+                    Tri(baseEdge, keel, bottom, -up, twig, Wood, 0x392a1b);
+                    Lining(baseEdge, keel, rim, last, u - up, 0x392a1b, Wood, twig);
                     Lining(last, rim, inner, lip, up, twig, Wood, 0x927455);
-                    Tri(lip, inner, heart, up, 0x625036, Wood, 0x312218);
-                    V c = (rim + last) * .5f;
-                    V strand = (rim - last) * .84f + side * (.12f * r);
+                    Lining(lip, inner, seat, floor, up - u, 0x625036, Wood, 0x493720);
+                    Tri(floor, seat, at, up, 0x493720, Wood, 0x312218);
+                    V root = rim - (.108f * u + up * .056f) * r;
                     float crook = Sin(i * 2.23f + phase);
-                    c += up * (r * .028f * crook);
-                    Spar(c - strand + up * ((.04f + .142f * crook) * r), c + strand, .043f * r, .016f * r,
-                         i % 2 == 0 ? 0xb18c59 : 0x735841, Wood, 3, false);
+                    V arm = side * ((.59f + .14f * crook) * r);
+                    NestTwig(root, rim + arm + up * ((.029f + .11f * crook) * r), u,
+                             .031f * r, i % 2 == 0 ? 0x7f6144 : 0x9e8352);
+                    NestTwig(root, rim - arm * .87f - up * ((.075f + .092f * crook) * r), u,
+                             .024f * r, 0x60432c);
+                    V low = V.Lerp(root, keel, .36f);
+                    NestTwig(low, low + arm * .81f + u * (.19f * r) - up * (crook * .08f * r),
+                             u, .028f * r, i % 2 == 1 ? 0x765533 : 0x907147);
                 }
-                last = rim; lip = inner;
+                last = rim; lip = inner; floor = seat; baseEdge = keel;
             }
         }
 

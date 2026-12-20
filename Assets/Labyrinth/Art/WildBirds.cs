@@ -14,6 +14,36 @@ namespace Labyrinth.Art
         int mantle, underside;
         AnimalSkin.Frame[] folded;
 
+        const float Hook = .47f;
+        static readonly V Haunch = new V(0, .165f, -.198f);
+        V gripCenter;
+
+        // A corner of the last toe ring can reach below its tip.
+        // Fit each foot to the actual extreme at this level of detail.
+        // Hanging bats hook the hind claws, then turn about their grip.
+        void FitToes()
+        {
+            var curl = Hinge(Haunch, Hook);
+            for (int side = 0; side < 2; ++side)
+            {
+                int foot = Leg + 3 * side + 2;
+                float floor = float.PositiveInfinity;
+                foreach (var joint in bind)
+                    if (joint.Joint == foot)
+                    {
+                        floor = Min(floor, joint.At.Y);
+                        if (Bat)
+                        {
+                            var bent = V.Transform(joint.At, curl);
+                            if (bent.Z < gripCenter.Z) gripCenter = new V(0, bent.Y, bent.Z);
+                        }
+                    }
+                if (Bat) continue;
+                for (int i = 0; i < bind.Length; ++i)
+                    if (bind[i].Joint == foot) bind[i].At.Y -= floor;
+            }
+        }
+
         // Secondary rest coordinates. Overlap the primary feathers along
         // the flank as the hand closes. Keep toes outside the wing skin.
         void FoldWings()
@@ -174,8 +204,8 @@ namespace Labyrinth.Art
             var heel = new V(thigh.X, .44f * breast, -.136f);
             var foot = new V(thigh.X, fine ? .021f : .002f, .024f);
             bool owl = form == Creature.Owl, hunter = form == Creature.Raptor || owl;
-            Stem(b + 2, thigh, heel, hunter ? .057f : .036f, hunter ? .028f : .017f, back, Fur);
-            Stem(b + 2, heel + (heel - foot) * .094f, foot, .015f, .012f, claw);
+            BirdLeg(b + 2, thigh, heel, foot, hunter ? .057f : .036f, hunter ? .028f : .017f,
+                    .015f, back, claw);
             if (!fine) return;
             bool webbed = form == Creature.Gull || (form == Creature.Waterbird && !Heron);
             // Most perching birds have one rear toe. An owl can turn
@@ -195,6 +225,25 @@ namespace Labyrinth.Art
                 if (webbed && k != 0)
                     Blade(b + 2, foot, toe - X * (k * .025f), X * .031f, .006f, claw, Tint(claw, .71f));
             }
+        }
+
+        // Continuous skin over the flexed hock. The last ring surrounds
+        // the roots of the toes. A distant leg ends directly on the sole.
+        void BirdLeg(int bone, V thigh, V heel, V foot, float hipWidth, float kneeWidth, float shinWidth,
+                     int back, int claw)
+        {
+            var upper = V.Normalize(heel - thigh);
+            var lower = V.Normalize(foot - heel);
+            Section Ring(V center, V along, float radius, int colour)
+            {
+                var up = V.Normalize(V.Cross(along, X));
+                return new Section(bone, center, V.Cross(up, along) * radius, up * radius, colour);
+            }
+            mesh.Loft(fine ? 5 : 3, Bat ? Fur : Hide, thigh, fine ? foot + lower * .011f : foot,
+                Ring(V.Lerp(thigh, heel, .08f), upper, hipWidth, back),
+                Ring(heel, V.Normalize(upper + lower), kneeWidth, back),
+                Ring(V.Lerp(heel, foot, .21f), lower, shinWidth, claw),
+                Ring(fine ? foot : V.Lerp(heel, foot, .94f), lower, .012f, claw));
         }
 
         // Between the arm, elongated fingers and ankle a bat carries
@@ -231,17 +280,16 @@ namespace Labyrinth.Art
                 Stem(hand, wrist, new V(width * .98f, breast + .074f, -.129f), .019f, .005f, tip);
                 Stem(hand, wrist, wrist + new V(.038f * side, .048f, .15f), .017f, .005f, tip);
             }
-            var thigh = new V(side * .076f, .165f, -.198f);
+            var thigh = Haunch + X * (side * .076f);
             var heel = new V(side * .146f, .146f, -.348f);
             var foot = new V(side * .084f, fine ? .021f : .003f, fine ? -.48f : -.542f);
-            Stem(bone + 2, thigh, heel, .051f, .025f, back, Fur);
-            Stem(bone + 2, heel + (heel - foot) * .055f, foot, .024f, .012f, tip);
+            BirdLeg(bone + 2, thigh, heel, foot, .051f, .029f, .02f, back, tip);
             if (fine)
                 for (int i = -1; i <= 1; ++i)
                 {
                     var claw = foot + new V(i * .021f, -.02f, -.067f + Abs(i) * .014f);
                     Stem(bone + 2, foot, claw, .01f, .005f, tip);
-                    Stem(bone + 2, claw, claw + Y * .026f + Z * .009f, .005f, .002f, tip);
+                    Stem(bone + 2, V.Lerp(claw, foot, .084f), claw + Y * .026f + Z * .009f, .005f, .002f, tip);
                 }
         }
 
@@ -313,8 +361,8 @@ namespace Labyrinth.Art
                 bones[b] = Hinge(a, .047f * flap, s * fold * 1.412f, s * lift) * bones[Body];
                 bones[b + 1] = Hinge(wrist[i], 0, s * (.388f * fold + .325f * drive * Max(0, Cos(beat))),
                                      -s * .274f * drive * Cos(beat - .42f)) * bones[b];
-                V foot = Bat ? new V(s * .076f, .165f, -.198f) : new V(s * .071f, breast - .046f, -.036f);
-                float sweep = Bat ? .47f * Max(spread, pose.Roost) : spread * (Heron ? 1.56f : 1.717f);
+                V foot = Bat ? Haunch : new V(s * .071f, breast - .046f, -.036f);
+                float sweep = Bat ? Hook * Max(spread, pose.Roost) : spread * (Heron ? 1.56f : 1.717f);
                 if (!Bat && pose.Buoyancy > 0)
                     sweep += pose.Buoyancy * (-.47f + s * .547f * Sin(t * 6) - sweep);
                 bones[b + 2] = Hinge(foot, sweep);

@@ -226,6 +226,7 @@ namespace Labyrinth.Checks
                     vine.Site.At.Equals(tree.Site.At), "climber detached from trunk");
             Reject(() => cut.Resolve(-1),"plant tile outside island");
             FittedBeds(stand,library,tree.Site,flower.Site);
+            CheckForks(stand,library);
         }
 
         // This check is independent of the art's tile selection. The mounted

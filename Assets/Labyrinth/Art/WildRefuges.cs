@@ -30,6 +30,75 @@ namespace Labyrinth.Art
 
         RefugeTile[] refuges;
 
+        // Reserve the folded adult and nest radius at the surviving
+        // tree. Its use persists through every absence of the occupants.
+        float PerchSpace(in SiteRecord tree, out float cavity)
+        {
+            cavity = 0;
+            var tile = refuges?[SurveyGrid.Owner(tree.At)];
+            if (tile == null) return 0;
+            float span = 0;
+            foreach (var r in tile.Homes)
+            {
+                if (r.Food[0].Support != WildSupport.Perch || !r.Colony.Root.Equals(tree.At)) continue;
+                span = Max(span, Max(r.Site.Radius, .69f * r.Species.Length));
+                if (r.Colony.Home == Refuge.Hollow) cavity = Max(cavity, .26f * r.Species.Length);
+            }
+            return span;
+        }
+
+        // A worn fork has a broad bearing at the upper and lower bark.
+        // Keep the span level through the perch and close the broken end.
+        void PerchLimb(in Trunk tree, int bark)
+        {
+            V axis = V.Normalize(tree.Perch - tree.Fork), side = V.Cross(Y, axis);
+            float radius = tree.Throat;
+            V tip = tree.Perch + axis * (.72f * radius);
+            const int n = 6;
+            V Ray(int i) => i switch
+            {
+                0 => side,  1 => side * .72f + Y,  2 => -side * .72f + Y,
+                3 => -side, 4 => -side * .72f - Y, 5 => side * .72f - Y,
+                _ => side
+            };
+            V Break(V ray) => tip + (ray + axis * (.14f * (1 - Abs(ray.Y)) - .06f * V.Dot(side, ray))) * radius;
+            int ring = vertices.Count;
+            for (int i = 0; i < n; ++i)
+            {
+                V ray = Ray(i);
+                V baseEdge = tree.Fork + (ray + side * (.16f * V.Dot(ray, side))) * radius;
+                Add(baseEdge, V.Normalize(ray), Tint(bark, .83f + .14f * ray.Y), Wood);
+            }
+            for (int i = 0; i < n; ++i)
+            {
+                V ray = Ray(i);
+                Add(Break(ray), V.Normalize(ray), Tint(bark, .98f + .14f * ray.Y), Wood);
+            }
+            for (int i = 0; i < n; ++i)
+            {
+                int a = ring + i, b = ring + (i + 1) % n;
+                Face(a, b, b + n);
+                Face(a, b + n, a + n);
+            }
+            if (tree.Cavity == 0)
+            {
+                int end = Add(tip + (axis * .38f - Y * .18f) * radius, axis, Tint(bark, 1.23f), Wood);
+                for (int i = 0; i < n; ++i) Face(ring + n + i, ring + n + (i + 1) % n, end);
+                return;
+            }
+            // Owls enter under the bearing. Recess the throat into the
+            // broken end so its rim cannot protrude through the feet.
+            float mouth = Min(.79f * radius, tree.Cavity);
+            V inner = tip - axis * (.78f * radius);
+            for (int i = 0; i < n; ++i)
+            {
+                V a = Ray(i), b = Ray((i + 1) % n);
+                V lip = tip + a * mouth, next = tip + b * mouth;
+                Lining(Break(a), Break(b), next, lip, axis, Tint(bark, 1.17f), Wood, 0x60452a);
+                Tri(lip, next, inner, axis, 0x261b15, Wood, 0x0c0a09);
+            }
+        }
+
         internal void SurveyRefuges(WildlifeRoutes routes)
         {
             var map = (island as ILayeredIsland)?.Atlas?.Wildlife;
@@ -157,7 +226,7 @@ namespace Labyrinth.Art
                     return;
                 case Refuge.Nest:
                     if (r.Species.Form == Creature.Ant) break;
-                    NestCup(at, up, facing, right, span, branch, turn);
+                    NestCup(at, up, r.Facing, span, branch);
                     return;
                 case Refuge.Roost:
                     // On the fork itself. No second platform hanging in air.
@@ -178,15 +247,7 @@ namespace Labyrinth.Art
                 default:
                     return;
             }
-            float mouth = branch ? Min(.096f, body) : body;
-            if (branch)
-            {
-                // Hollow beneath a snapped limb. Blend the back of the
-                // bark lip into the branch rather than floating a dark disc.
-                at -= up * (.74f * mouth);
-                loam = 0x664833;
-            }
-            Opening(at, up, facing, right, mouth, span, loam, branch);
+            if (!branch) Opening(at, up, facing, right, body, span, loam);
         }
     }
 }

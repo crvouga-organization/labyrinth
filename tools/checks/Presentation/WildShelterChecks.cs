@@ -31,14 +31,16 @@ namespace Labyrinth.Checks
                 var origin = new V(p.At.X, p.Y, p.At.Z);
                 art.HomeSign(r, origin, up, 0);
                 forms.Add(colony.Home);
-                if (colony.Home == Refuge.Roost)
+                if (colony.Home == Refuge.Roost || tree && colony.Home == Refuge.Hollow)
                 {
-                    Require(!art.HasMesh, "artificial roost over a supporting tree");
+                    Require(!art.HasMesh, "detached roost or hollow through a supporting limb");
                     continue;
                 }
                 Require(art.HasMesh, "missing refuge for " + species.Name);
                 var fit = art.Take();
                 CheckMesh(fit);
+                if (species.Home == Refuge.Nest && species.Form != Creature.Ant)
+                    CheckCup(fit, r, origin);
                 ++signs;
                 int triangles = fit.Indices.Length / 3;
                 max = Math.Max(max, triangles);
@@ -54,7 +56,7 @@ namespace Labyrinth.Checks
                 Require(Same(fit, art.Take()), "neighbour order changed an animal shelter");
             }
             Require(forms.Count == (int)Refuge.Hollow, "missing refuge family");
-            Console.WriteLine($"{forms.Count} refuge types, {signs} fitted signs plus natural roosts, max {max} triangles");
+            Console.WriteLine($"{forms.Count} refuge types, {signs} fitted signs plus integral roosts and hollows, max {max} triangles");
         }
     }
 }
