@@ -109,7 +109,7 @@ the packaged browser review.
 
 ## Portable observations
 
-On the `c4ee61d` survey, consecutive seeds 0 through 23 gave 12 shops,
+On the `b80cf2f` survey, consecutive seeds 0 through 23 gave 12 shops,
 10 travelling merchants and two trading boats. Nineteen ports replenished
 flatbread and three replenished dried fish within the first five minutes.
 At both deserted landings, 19 and 20, the boats still had three of
@@ -125,10 +125,22 @@ fisher delivered four kilograms, leaving three in the kitchen after the
 shelf refilled. Starting dusk just before the handover kept all four
 kilograms with the carrier and left the shelf short.
 
+On 32, routing the timber haul around the working grove in `679cd2c`
+left a source for shafts. Comparing `b0608b1` with `f45a46a`, retained
+stems rose from 1,282 to 1,283 and the actual spear hire fell from three
+coins to two. Both walks saw the same 395,088 m² catchment, 23 occupied
+addresses, 29 flatbread packs, one-coin wraps and a salvage order. The
+first meal delivery arrived 42 ticks earlier on the second walk.
+
 Fourteen walks returned salvage reports, eight protected a passage and
 two brought a sample. Each earned two credit with the hold still empty.
 No gate in this batch was intact enough to ask only for access. The
 control changes the gate record on each survey to exercise that choice.
+A separate portable check cleared the fracture at the entrance on 1
+and 19 (160 and 146 respectively, with no debris) and linked each order
+to the ancient gate. Land, workers, opening stock and staple stayed
+fixed. Those two walks needed only the weight lock and a return to
+port. The shop and the boat each paid once across six reloads.
 
 The longer walk on 1 and 13 kept the sample, paid for food with coins,
 rested at the landing and went back in through the shortcut. Each sailor

@@ -364,6 +364,9 @@ namespace Labyrinth.Tests.Journey
             if (offer.Action == UseAction.BuySpear)
             {
                 var hand = new SpearObservation();
+                Check(Prompts.Aside(after, after.Offers[0]).Contains("cat") &&
+                      Prompts.Pocket(after.Crew[0], false, Market.For(Site).Request).Contains("cat"),
+                      "the spear directions could refer to a villager");
                 Check(!hand.Observe(before, before, 0, 1, before.Contacts).Drawn &&
                       hand.Observe(before, after, 0, 1, after.Contacts).Drawn,
                       "the spear appeared before payment or stayed hidden after it");

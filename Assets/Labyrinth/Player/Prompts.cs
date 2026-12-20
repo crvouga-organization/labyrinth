@@ -24,8 +24,8 @@ namespace Labyrinth.Player
                 Condition.Dead => "Waiting for the crew",
                 Condition.Asleep => "Resting  /  Waiting for the crew",
                 Condition.Awake when sailor.StrikeTicks > 0 => view.HunterHealth == 0
-                    ? "Hunter slain  /  Recovering"
-                    : view.HunterStun > 0 ? "Hunter stunned  /  Recovering" : "Recovering",
+                    ? "Cat slain  /  Recovering"
+                    : view.HunterStun > 0 ? "Cat stunned  /  Recovering" : "Recovering",
                 _ => ""
             };
         }
@@ -143,7 +143,7 @@ namespace Labyrinth.Player
                 case OfferKind.NeedCredit:
                 case OfferKind.Equipped:
                     return view.Crew[view.Seat].Selected == Outfitter.SpearSlot
-                        ? "Keep 2 selected. Face the hunter at close range."
+                        ? "Keep 2 selected. Face the cat at close range."
                         : "Softer steps in every slot. Keep out of sight.";
                 case OfferKind.Talk:
                 case OfferKind.Report:
@@ -174,7 +174,7 @@ namespace Labyrinth.Player
         internal static string Pocket(Sailor sailor, bool returning, MarketRequest request) => sailor.Selected switch
         {
             Outfitter.SpearSlot => (sailor.Gear & Gear.Spear) != 0
-                ? "Spear in hand  /  Face the hunter at close range." : "Hire a spear at the counter.",
+                ? "Spear in hand  /  Face the cat at close range." : "Hire a spear at the counter.",
             Outfitter.WrapsSlot => (sailor.Gear & Gear.Wraps) != 0
                 ? "Foot wraps on  /  Stay out of sight." : "Hire foot wraps for quieter steps.",
             Outfitter.TalkSlot => sailor.Commission switch

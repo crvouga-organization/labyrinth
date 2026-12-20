@@ -16,7 +16,7 @@ The generated Startup scene is empty. `DesktopPlayer` builds its camera, panel a
 
 The highlighted number follows your keypress. A sale or strike appears only after the room confirms that slot. Press E to accept the displayed terms. Food costs coins and speeds up two minutes of walking with the Tideglass. A delivery from the quay or the mill can refill a shelf. At an empty port, look for the trading boat. Equipment and the job box remain available even when the last pack sells.
 
-Gear lasts one expedition and draws on credit before coins. A local supply of shafts or hides can lower the price. Keep 2 selected to thrust at close range. Foot wraps soften steps in any slot, but the hunter can still see you. Apples keep their own place under the same numbers.
+Gear lasts one expedition and draws on credit before coins. A local supply of shafts or hides can lower the price. Keep 2 selected and face the cat at close range to thrust. Foot wraps soften steps in any slot, but the cat can still see you. Apples keep their own place under the same numbers.
 
 Work is optional. Select 4 to ask about the local request or read it again. Follow the road to the works and catch the weight lock. A gardener may want to see the apple near the pen. Salvagers need the barrel left on the plate with the sluice fully raised. A threatened port may ask you to stop the hunting cat. For any of these requests you can instead leave a permanent passage by setting the return lever with the sluice fully raised. An older chart keeps its original terms, which require the lock on the first trip and the lever as well on later voyages.
 

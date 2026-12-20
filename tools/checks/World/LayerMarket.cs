@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using Labyrinth.Tests.Journey;
 using Labyrinth.Contracts;
+using Labyrinth.Player;
 using Labyrinth.World;
 using static Labyrinth.Checks.Program;
 
@@ -21,8 +22,13 @@ namespace Labyrinth.Checks
             for (int id = 0; id < people.Length; id++)
             {
                 var job = sites[people[id].Parent - 1];
-                Require(market.Role(id).ToString() == ((Livelihood)job.Subtype).ToString(),
+                string role = ((Livelihood)job.Subtype).ToString();
+                Require(market.Role(id).ToString() == role,
                         $"Wrong market role at {island.Seed}/{id}");
+                string ask = MarketDialogue.Advice(market, new PlayOffer(OfferKind.Talk, id), default);
+                string report = MarketDialogue.Advice(market, new PlayOffer(OfferKind.Report, id), default);
+                Require(ask.StartsWith(role) && report.StartsWith(role) && ask != report,
+                        $"Missing {role} dialogue at {island.Seed}/{id}");
             }
 
             MarketInputs(island, people);

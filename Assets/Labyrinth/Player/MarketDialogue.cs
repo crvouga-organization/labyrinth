@@ -89,7 +89,7 @@ namespace Labyrinth.Player
             (MarketRole.Miller, false) => "Miller   “Follow the road. Mind the weights in the old works.”",
             (MarketRole.Innkeeper, false) => "Innkeeper   “Come back and tell me over supper.”",
             (MarketRole.Fisher, false) => "Fisher   “I’d go myself, but I’ve nets to mend.”",
-            (MarketRole.Shopkeeper, false) => "Shopkeeper   “Leave word in the box if I’ve shut up.”",
+            (MarketRole.Shopkeeper, false) => "Shopkeeper   “Leave word in the box after I close.”",
             (MarketRole.Gardener, false) when request == MarketRequest.Seed =>
                 "Gardener   “Thin beds this year. Look for fruit near the pen.”",
             (MarketRole.Gardener, false) => "Gardener   “I can mind the beds. Can you see to the works?”",
