@@ -67,6 +67,7 @@ namespace Labyrinth.Simulation
             // Sight covers the fixed world. Reserve the whole resting apple
             // against bodies at their current positions after the last solve.
             float bottom = FruitSeat(q, y);
+            if (AcrossGuardian(p, q, bottom)) return false;
             for (BodyId id = 0; id < BodyId.Count; id++)
                 if (FruitTouches(q, bottom, id, this[id])) return false;
 

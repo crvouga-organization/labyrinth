@@ -141,6 +141,12 @@ namespace Labyrinth.Tests.Journey
             Quay(QuayFitting.Cask(site.Port.Landing));
             for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(site, i));
 
+            // Leave room to walk around the planted body on the way
+            // to a visitor. The independent bypass flood still uses stone.
+            foreach (var home in Guardians.For(site))
+                Cover(home.At, new Point(home.Radius, home.Radius), Stone,
+                    (p, y) => p.Distance(home.At) < home.Radius + clearance);
+
             // A rising bank can bring a sailor's head into the eaves
             // even when both feet clear the shaft and coping.
             Cover(well.Center, Wellhead.Bounds, Stone, (p, y) =>

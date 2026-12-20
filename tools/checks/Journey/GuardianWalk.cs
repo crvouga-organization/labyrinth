@@ -47,54 +47,10 @@ namespace Labyrinth.Tests.Journey
             {
                 using var visit = walk.Fork();
                 visit.Visit(home, port);
+                visit.CheckApproach(home);
+                CheckGuardianSweep(home);
                 visit.Bargain(home, pair);
             }
-        }
-
-        void Visit(GuardianHome home, Passages port)
-        {
-            bool gallery = home.Kind == GuardianKind.Vey;
-            stage = $"Visit {home.Kind}";
-            if (gallery) Step(Input(0, slot: Outfitter.SpearSlot));
-            Use(gallery ? UseAction.BuySpear : UseAction.Buy);
-            Route(Site.Port.Exit, map: port);
-            if (gallery)
-            {
-                // A free stride can clear more of a bridge end than a
-                // loaded return. Walk back to the same counter unladen.
-                using var back = Fork();
-                back.stage = "Unladen return to counter";
-                back.Route(Site.Port.Counter, map: port);
-                back.Face(Site.Port.Seller);
-                back.game.Hint(0, out var status);
-                back.Check(status == OfferStatus.Equipped, "could not address the outfitter again");
-            }
-            Road(true);
-            if (gallery)
-            {
-                foot = Passages.District(Site, .5f, Mechanics.SailorRadius + .35f);
-                Cross(DoorId.Entrance, Works.Entrance, true);
-            }
-            else
-            {
-                Point low = Here, high = Here;
-                void Include(Point p)
-                {
-                    low = new Point(MathF.Min(p.X, low.X), MathF.Min(p.Z, low.Z));
-                    high = new Point(MathF.Max(p.X, high.X), MathF.Max(p.Z, high.Z));
-                }
-                foreach (var wall in Site.FittedWalls()) Include(wall.Center);
-                Include(home.Visitor);
-                Point margin = new Point(45, 45);
-                foot = new Passages(Site, low - margin, high + margin, .5f, Mechanics.SailorRadius + .35f, true);
-            }
-            Route(home.Visitor);
-            Face(Here + (Here - home.At));
-            Check(game.Hint(0).Action != UseAction.Guardian, "offer facing away");
-            Face(home.At);
-            Check(game.Hint(0).Action == UseAction.Guardian && game.Hint(1).Action != UseAction.Guardian,
-                "wrong speaker or distant offer");
-            Reload();
         }
 
         bool Heard(GuardianHome home, GuardianMood mood)
@@ -160,7 +116,7 @@ namespace Labyrinth.Tests.Journey
                 game.PaidMask == 0 && game.Hold.Count == 0 && game.Grip == Grip.Free && !game.Won,
                 "wrong payment or independent state changed");
             ConfirmTrade(pair, saved, trade, h);
-            if (gallery) CompareCarry(screened);
+            if (gallery) CompareCarry(screened, h);
             else CompareSteps(screened, h.At);
             Reload();
             Step(trade);
@@ -180,7 +136,7 @@ namespace Labyrinth.Tests.Journey
 
         // Start both players at the same tick, in the same gallery, one
         // still armed. Lower the screen before solving either mechanism.
-        void CompareCarry(JourneyDriver screened)
+        void CompareCarry(JourneyDriver screened, GuardianHome gallery)
         {
             using var fed = Fork();
             using var armed = new JourneyDriver(chart, digest, contacts, null, screened.game.Checkpoint());
@@ -191,6 +147,7 @@ namespace Labyrinth.Tests.Journey
                 walk.Step(walk.Input(0, slot: Outfitter.FoodSlot));
                 walk.RaiseLock();
                 walk.Retrieve();
+                if (walk == fed) walk.CheckLoadedApproach(gallery);
                 walk.stage = "Carry past the sluice";
                 ulong start = walk.game.Tick;
                 walk.CarryOut(true);
@@ -215,9 +172,12 @@ namespace Labyrinth.Tests.Journey
                 return 0;
             }
             using var bound = Fork();
+            // The first boot can settle against the planted base before
+            // a full stride. Listen on the withdrawal in that case.
+            Point inward = (root - Here).Unit;
             for (int t = 0; t < Rules.Hz; t++)
             {
-                var step = bound.Input(0, (root - bound.Here).Unit);
+                var step = bound.Input(0, t < Rules.Hz / 2 ? inward : -inward);
                 bound.Step(step);
                 bare.Step(step);
                 float level = StepLevel(bare.game);

@@ -37,7 +37,9 @@ namespace Labyrinth.Simulation
                 if (b.Active && advance)
                 {
                     v += Drift(b) * Rules.Hz;
-                    if (!Float(b, ref v, ref rise, false)) rise = WalkingRise(b, v);
+                    bool swimming = Float(b, ref v, ref rise, false);
+                    v = AroundGuardians(id, b, v);
+                    if (!swimming) rise = WalkingRise(b, v);
                 }
                 frame.Bodies[seat] = new BodyDrive(b, Mass(id), Mechanics.SailorRadius, Mechanics.SailorHeight, v, rise);
             }
@@ -113,7 +115,7 @@ namespace Labyrinth.Simulation
             {
                 var id = (BodyId)i;
                 BodyDrive drive = frame[id];
-                Body result = report.Read(id, drive);
+                Body result = CheckGuardians(id, drive, report.Read(id, drive));
                 if (result.Active && !drive.Fixed)
                 {
                     if (drive.Start.Vertical < -1.2f && report.Impact(id) > 0)
