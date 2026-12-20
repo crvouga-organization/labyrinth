@@ -24,7 +24,8 @@ namespace Labyrinth.Checks
             Sailor(center + new Point(.46f, 0));
             Require(AtPost(frame) && !frame.Occupied(center, .2f, 1, 1.04f), "sole or shoulder clearance");
             Sailor(center + new Point(.55f, .75f));
-            Require(!AtCase(frame), "clipped a clear corner");
+            Require(!AtCase(frame) && frame.Occupied(center, half, 1, 2.3f, squarePad: true),
+                    "confused a crew capsule with portable square padding");
             Sailor(center + new Point(1.3f, 0));
             Cargo(center + new Point(.55f, 0), 2.29f);
             Require(AtCase(frame) && !AtPost(frame), "rounded away a cylinder rim");

@@ -90,12 +90,15 @@ namespace Labyrinth.Simulation
         // are, including a free load or one still catching up to the hands.
         // Bounds are absolute metres. A nonzero forward is the local Z axis.
         public bool Occupied(Point center, float radius, float bottom, float top) =>
-            Overlap(center, default, radius, bottom, top, default);
+            Overlap(center, default, radius, bottom, top, default, false);
 
-        public bool Occupied(Point center, Point half, float bottom, float top, Point forward = default) =>
-            Overlap(center, half, 0, bottom, top, forward.Unit);
+        // The portable solver sweeps a square pad around a surveyed block.
+        // Use that same pad there, including the corners, until fully clear.
+        public bool Occupied(Point center, Point half, float bottom, float top, Point forward = default,
+                             bool squarePad = false) =>
+            Overlap(center, half, 0, bottom, top, forward.Unit, squarePad);
 
-        bool Overlap(Point center, Point half, float radius, float bottom, float top, Point forward)
+        bool Overlap(Point center, Point half, float radius, float bottom, float top, Point forward, bool squarePad)
         {
             for (int i = 0; i <= (int)BodyId.Tideglass; ++i)
             {
@@ -110,6 +113,11 @@ namespace Labyrinth.Simulation
                 // The Tideglass is a straight cylinder. Round only the
                 // ends of the crew capsules at a low sill or high beam.
                 float r = drive.Radius;
+                if (squarePad)
+                {
+                    if (x < r && z < r) return true;
+                    continue;
+                }
                 if (i < Rules.Crew)
                 {
                     float cap = MathF.Max(body.Y + r - top, bottom - (head - r));
