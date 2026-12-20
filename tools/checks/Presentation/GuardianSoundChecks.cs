@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Labyrinth.Audio;
 using Labyrinth.Contracts;
 
@@ -17,27 +18,39 @@ namespace Labyrinth.Checks
             Require(screened.Obstruction > .7f && screened.Guardian == open.Guardian && screened.Id == open.Id,
                     "screening replaced the guardian");
             Reject(() => new SoundContact(Cue.Bank, default, 0, guardian: GuardianKind.Orro), "guardian reward");
+            var takes = new List<(SoundMix Mix, float[] Samples, int Block)>();
             float[] Take(SoundContact hit, int block)
             {
                 var mix = new SoundMix(MixRate, 7);
                 mix.SetScene(scene);
                 Require(mix.Schedule(hit, 0), "dropped guardian");
                 var result = new float[3 * MixRate];
-                long mark = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < result.Length; i += block)
-                    mix.Render(result.AsSpan(i, Math.Min(result.Length - i, block)), 2, i / 2);
-                Require(GC.GetAllocatedBytesForCurrentThread() == mark &&
-                        mix.LimitedSamples == 0 && mix.Discarded == 0, "guardian callback cost");
+                takes.Add((mix, result, block));
                 return result;
             }
+            void RenderAll()
+            {
+                foreach (var (mix, samples, block) in takes)
+                {
+                    for (int i = 0; i < samples.Length; i += block)
+                        mix.Render(samples.AsSpan(i, Math.Min(samples.Length - i, block)), 2, i / 2);
+                    Require(mix.LimitedSamples == 0 && mix.Discarded == 0, "guardian callback headroom");
+                }
+            }
+            Take(open, 960);
+            RenderAll();
+            takes.Clear();
             var a = Take(open, 960);
             var b = Take(new SoundContact(Cue.Call, open.At, open.Y, .72f, 51, guardian: GuardianKind.Orro), 960);
             var muted = Take(screened, 960);
             var sailor = new SoundContact(Cue.Call, open.At, open.Y, open.Energy, open.Id);
             var ordinary = Take(sailor, 960);
+            var small = Take(open, 274);
+            long bytes = MeasuredBytes(RenderAll);
+            Require(bytes == 0, $"guardian callbacks allocated {bytes} bytes");
             Require(!a.AsSpan().SequenceEqual(ordinary) && !b.AsSpan().SequenceEqual(ordinary) &&
                     sailor.Guardian == GuardianKind.None, "a distinct source for a sailor's voice");
-            Require(a.AsSpan().SequenceEqual(Take(open, 274)) && !a.AsSpan().SequenceEqual(b) &&
+            Require(a.AsSpan().SequenceEqual(small) && !a.AsSpan().SequenceEqual(b) &&
                     Power(a, 1) > 4 * Power(a) && Power(b, 1) > 4 * Power(b) &&
                     Power(muted, 1) < .2 * Power(a, 1), "guardian timbre, listener, wall or callback boundary");
             Require(Array.FindIndex(a, x => x != 0) / 2 == (int)Math.Round(4 * MixRate / 343.0) + 1,

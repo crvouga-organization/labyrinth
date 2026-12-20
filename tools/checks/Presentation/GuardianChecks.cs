@@ -216,38 +216,46 @@ namespace Labyrinth.Checks
 
         static void GuardianCost(IIsland island, GuardianActor actor)
         {
-            Measure("near", actor.Home.Visitor, actor.Near);
-            Measure("far", actor.Home.At + actor.Home.Forward * 31, actor.Far);
-            Measure("culled", actor.Home.At + actor.Home.Forward * 99, null);
-
-            void Measure(string label, Point at, GuardianSkin expected)
+            const int count = 240;
+            var home = actor.Home;
+            var contact = new[] { new PlayContact(40, 41000, ContactKind.Voice, home.Source, home.At, home.Mouth, .94f) };
+            var cases = new (string Name, Point At, GuardianSkin Skin)[]
             {
-                const int count = 240;
-                var home = actor.Home;
-                var frames = new ViewFrame[count];
-                var contact = new[] { new PlayContact(40, 41000, ContactKind.Voice, home.Source, home.At, home.Mouth, .94f) };
+                ("near", home.Visitor, actor.Near),
+                ("far", home.At + home.Forward * 31, actor.Far),
+                ("culled", home.At + home.Forward * 99, null)
+            };
+            var frames = new ViewFrame[cases.Length * count];
+            var times = new long[frames.Length];
+            for (int k = 0; k < cases.Length; ++k)
+            {
+                var at = cases[k].At;
                 var previous = VisitGuardian(island, home, 0, at);
                 for (int i = 0; i < count; ++i)
                 {
                     var current = VisitGuardian(island, home, (ulong)i + 1, at);
-                    frames[i] = GuardianFrame(previous, current);
+                    frames[k * count + i] = GuardianFrame(previous, current);
                     previous = current;
                 }
-                var times = new long[count];
-                foreach (var f in frames)
-                    Require(actor.Show(f, contact, .65f) == expected, "guardian timing measured the wrong skin");
-                long start = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < count; ++i)
+            }
+            void ShowAll()
+            {
+                for (int i = 0; i < frames.Length; ++i)
                 {
                     long then = Stopwatch.GetTimestamp();
-                    actor.Show(frames[i], contact, .65f);
+                    var skin = actor.Show(frames[i], contact, .65f);
                     times[i] = Stopwatch.GetTimestamp() - then;
+                    Require(skin == cases[i / count].Skin, "guardian timing measured the wrong skin");
                 }
-                long cost = GC.GetAllocatedBytesForCurrentThread() - start;
-                Require(cost == 0, "guardian allocated on a presentation frame");
-                Array.Sort(times);
-                double Us(int percentile) => times[percentile * count / 100] * 1e6 / Stopwatch.Frequency;
-                Console.WriteLine($"{home.Kind} {count} warm + {count} timed {label} observations, {cost} B, " +
+            }
+            ShowAll();
+            long cost = MeasuredBytes(ShowAll);
+            Require(cost == 0, $"{home.Kind} allocated {cost} bytes on presentation frames");
+            for (int k = 0; k < cases.Length; ++k)
+            {
+                Array.Sort(times, k * count, count);
+                double Us(int percentile) => times[k * count + percentile * count / 100] * 1e6 / Stopwatch.Frequency;
+                Console.WriteLine($"{home.Kind} {count} warm + {count} timed {cases[k].Name} observations, {cost} B, " +
                     $"p50/95/99 {Us(50):F1}/{Us(95):F1}/{Us(99):F1} us, portable CPU only");
             }
         }
