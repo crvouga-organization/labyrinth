@@ -3,6 +3,7 @@ using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Life;
 using Labyrinth.Motion;
+using Labyrinth.Player;
 
 namespace Labyrinth.Checks
 {
@@ -16,13 +17,13 @@ namespace Labyrinth.Checks
                               kg, cycle, pose: (byte)job);
             var before = Pose(Job.Tend, r.Position, 0.97f);
             var current = Pose(r.Job, r.Position, 0.05f);
-            var work = HandWork.Observe(town, current, before, 0.5f);
+            var work = WorkObservation.Observe(town, current, before, 0.5f);
             Require(work.Active && work.Role == r.Role && MathF.Abs(work.Phase - 0.01f) < 0.00001f,
                     $"lost {r.Role} at the station or skipped a phase wrap");
             foreach (var other in new[] { Pose(Job.Startled, r.Position, 0), Pose(Job.Walk, r.Position, 0),
                          Pose(Job.Rest, r.Position, 0), Pose(Job.Tend, r.Position, 0, 2),
                          Pose(Job.Tend, r.Home.Bed, 0) })
-                Require(!HandWork.Observe(town, other, current, 1).Active, $"work gesture leaked from {r.Role}");
+                Require(!WorkObservation.Observe(town, other, current, 1).Active, $"work gesture leaked from {r.Role}");
         }
 
         static void CheckHandWork()

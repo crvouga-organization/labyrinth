@@ -114,7 +114,7 @@ namespace Labyrinth.Player
                                       before[prior].Velocity.Squared > 0
                         ? Walking.Blend(before[prior].Phase, actor.Phase, frame.Alpha) : actor.Phase % 1;
                 else
-                    input.Work = HandWork.Observe(current.Island, actor,
+                    input.Work = WorkObservation.Observe(current.Island, actor,
                         prior < before.Count ? before[prior] : default, frame.Alpha);
                 person.Show(input, null, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt, shade);
             }
