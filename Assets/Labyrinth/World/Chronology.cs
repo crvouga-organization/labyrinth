@@ -21,6 +21,7 @@ namespace Labyrinth.World
                 token.ThrowIfCancellationRequested();
             }
             var failures = new List<string>();
+            var scratch = new Travel.Workspace();
             for (int scale = 0; scale <= Surveyor.LastScale; scale++)
             {
                 Phase(scale == 0 ? "Surveying the basement" : "Resurveying the same faults at a wider scale");
@@ -72,7 +73,8 @@ namespace Labyrinth.World
                             var plan = early.Settle(shore);
                             try
                             {
-                                var town = Landfall.Occupy(plan, land, regrowth, wildlife, ancients, ruins, token);
+                                var town = Landfall.Occupy(plan, land, regrowth, wildlife, ancients, ruins,
+                                                           token, scratch);
                                 SiteRejected.Unless(AfterTime.CrossingsHold(plan, ruins),
                                     "Later earthwork undermined a fallen trunk");
                                 town = Quarry.Open(plan, land, ancients, town);
