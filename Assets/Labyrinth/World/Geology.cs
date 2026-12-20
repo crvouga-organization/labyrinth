@@ -101,7 +101,7 @@ namespace Labyrinth.World
                 Relief(cells, i, ref m);
                 Soil(cells, i, ref m, rain, grade, exposure, sun);
             }
-            return new LayerMap<LandCell>(map);
+            return new LayerMap<LandCell>(map, RockSites.Fit(land, map, token));
         }
 
         // Two-pass chamfer distance, metres to the nearest connected salt
