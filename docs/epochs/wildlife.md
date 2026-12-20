@@ -194,6 +194,15 @@ lengths of its home. [Flight checks](../../tools/checks/Presentation/FlightCheck
 exercise both approaches, obstruct the way to food and follow the same
 change of starting address in a deer trail.
 
+The wing model and both flight lanes take their half span from
+`WildTrail.SemiSpan`. In a sweep of both models of all ten birds and
+bats over a level beat, climb and descent, the furthest vertex of
+a flying fox reached 1.879 lengths from its body centre. The pipistrelle
+reached 2.260 and the fish hawk 1.522. Keep at least 1.42 lengths of
+clearance. Allow an eighth of a length beyond the half span for the
+stroke on longer wings. The checks put a post inside that arc, then
+move it outside and verify that the path to water stays fixed.
+
 A pressure sample can leave an intermittent track on firm, exposed
 ground. These impressions share the opaque undergrowth batches. A
 roost can be the branch itself. [WildBatch](../../Assets/Labyrinth/Art/WildBatch.cs)

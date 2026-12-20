@@ -82,15 +82,7 @@ namespace Labyrinth.Art
             bool teal = form == Creature.Waterbird && !Heron;
             bool hunter = Species.Activity == Behaviour.Hunt;
             bool ocean = Species.Activity == Behaviour.Fish;
-            wing = form switch
-            {
-                Creature.Bat => hunter ? 2.22f : 1.84f,
-                Creature.Owl => 1.193f,
-                Creature.Raptor => ocean ? 1.41f : 1.12f,
-                Creature.Gull => 1.291f,
-                Creature.Waterbird => Heron ? 1.075f : .90f,
-                _ => .889f
-            };
+            wing = WildTrail.SemiSpan(Species);
             int back = mantle = form switch
             {
                 Creature.Bat => hunter ? 0x553931 : 0x372826,

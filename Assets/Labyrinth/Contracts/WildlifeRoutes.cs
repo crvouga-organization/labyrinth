@@ -340,7 +340,7 @@ namespace Labyrinth.Contracts
                 float length = s.Length, span = steps[last].Along;
                 float draft = WildTrail.Immersion(s.Form) * length;
                 bool fly = WildRange.Flies(s.Form);
-                float pad = (fly ? 1.42f : .52f) * length;
+                float pad = (fly ? WildTrail.FlightRadius(s) : .52f) * length;
                 bool changed = false;
                 var from = steps[0];
                 returning.Clear();
@@ -428,7 +428,7 @@ namespace Labyrinth.Contracts
                 // the flowers. Reserve space for extended flight feathers.
                 float cruise = .59f + 4 * length;
                 if (fly && length > .08f) cruise = Max(cruise, 2.32f + length);
-                float pad = (fly ? 1.42f : .52f) * length;
+                float pad = (fly ? WildTrail.FlightRadius(species) : .52f) * length;
                 var prev = home;
                 if (throat > 0)
                 {

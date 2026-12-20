@@ -71,6 +71,22 @@ namespace Labyrinth.Contracts
         readonly TrailPoint[] way;
         readonly float draft;
 
+        // From the centreline to extended fingers or primaries in
+        // adult lengths. A beat can take the tips farther from the
+        // flight line as the body banks, so fit the whole stroke.
+        public static float SemiSpan(AnimalSpecies s) => s.Form switch
+        {
+            Creature.Bat => s.Activity == Behaviour.Hunt ? 2.22f : 1.84f,
+            Creature.Owl => 1.193f,
+            Creature.Raptor => s.Activity == Behaviour.Fish ? 1.41f : 1.12f,
+            Creature.Gull => 1.291f,
+            Creature.Waterbird => s.Activity == Behaviour.Fish ? 1.075f : .90f,
+            Creature.Songbird => .889f,
+            _ => 0
+        };
+
+        public static float FlightRadius(AnimalSpecies s) => Max(1.42f, SemiSpan(s) + .125f);
+
         // Fraction of body length between the feet and the waterline
         // when afloat. The joint rig and survey use the same immersion.
         // A fish's route already measures the centre below the surface.
