@@ -75,12 +75,12 @@ See [shared contracts, ownership and review procedure](docs/epochs.md). This wor
 | Order | Work | Owner | Status |
 |---|---|---|---|
 | 0 | Define map units, causes, geographic chunks and six runnable stages | Lead | Contracts and workshop fixtures working |
-| 1 | Evolution of rock, relief, drainage, water and soil, cliff and river detail | Land, coast, independent critic | Open |
-| 2 | Species, competition, succession, support and fine plant detail | Plants, species, undergrowth, critic | Open |
-| 3 | Food budgets, homes, trails, behaviour and appearance | Animals, species, wildlife, critic | Open |
-| 4 | Ancient builders, vertical exploration, hazards, strange inhabitants and outworks | Ancients, content, critic | Open |
-| 5 | Time, damage, flood, traversal, second succession and proof | Ruins, ecology, critic | Open |
-| 6 | Settlement growth, jobs, products, roads, stock and requests | Town, life, critic | Open |
-| All | Map exports, click inspection, costs, chunk streaming and worker progress | Maps, budget, lead | Open |
-| All | Seal and mount bounded charts, preserve old charts, test guests and two voyages | Lead, integration | Open |
+| 1 | Evolution of rock, relief, drainage, water and soil, cliff and river detail | Land, coast, independent critic | Working relief and drainage, 20 initial seeds pass. Shared rock and cave contacts in progress |
+| 2 | Species, competition, succession, support and fine plant detail | Plants, species, undergrowth, critic | 74 guide entries, succession running. Proving shaded saplings, shore roots and crowns |
+| 3 | Food budgets, homes, trails, behaviour and appearance | Animals, species, wildlife, critic | 44 species in the food web. Occupied routes and skinned forms in test |
+| 4 | Ancient builders, vertical exploration, hazards, strange inhabitants and outworks | Ancients, content, critic | Ancient courts and outworks integrated. Supporting structures, mysteries and art in progress |
+| 5 | Time, damage, flood, traversal, second succession and proof | Ruins, ecology, critic | 3,200 years of change integrated. Traversal and post-damage habitat proofs in progress |
+| 6 | Settlement growth, jobs, products, roads, stock and requests | Town, life, critic | Trade, housing and growth in test. Reproducing failed approaches in the wider sweep |
+| All | Map exports, click inspection, costs, chunk streaming and worker progress | Maps, budget, lead | Export and click inspector implemented. Integrating review flight and time-lapse |
+| All | Seal and mount bounded charts, preserve old charts, test guests and two voyages | Lead, integration | Bounded archives read and write both stages of the voyage. Guest and browser replay pending cutover |
 | Review | Audit independent seeds, sign off each stage in order, capture movies and measurements | Auditor, critics, lead | Pending |
