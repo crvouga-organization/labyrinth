@@ -19,8 +19,8 @@ namespace Labyrinth.Player
         {
             var offset = input.Position - bed.Bed;
             float inset = System.MathF.Min(
-                Interior.MatLength / 2 - System.MathF.Abs(offset.Dot(bed.Headward)),
-                Interior.MatWidth / 2 - System.MathF.Abs(offset.Dot(bed.Headward.Right)));
+                bed.HalfLength - System.MathF.Abs(offset.Dot(bed.Headward)),
+                bed.HalfWidth - System.MathF.Abs(offset.Dot(bed.Headward.Right)));
             float t = Rules.Clamp(0.5f + inset / 0.28f, 0, 1);
             input.Bottom += (bed.MatY - input.Bottom) * (t * t * (3 - 2 * t));
             input.Left = input.Right = new FootSupport(input.Position, input.Bottom);
@@ -31,12 +31,12 @@ namespace Labyrinth.Player
             if (actor.Kind != ActorKind.Resident || !actor.Body.Visible || !(island is ISettlement town) ||
                 (uint)actor.Id >= town.Homes.Count) return;
             var home = town.Homes[actor.Id];
-            if (System.MathF.Abs(actor.Body.Bottom - home.Floor) > 0.002f ||
-                !town.Plots[home.Plot].Walls.Contains(input.Position)) return;
+            var walls = town.Plots[home.Plot].Walls;
+            if (System.MathF.Abs(actor.Body.Bottom - home.Floor) > 0.002f || !walls.Contains(input.Position)) return;
             var bed = Interior.TryGet(island, actor.Id, out var room)
                 ? new BedSupport(room.Bed, room.Headward, room.MatY, room.Pillow, room.PillowY)
-                : new BedSupport(home.Bed, -home.Outward, home.Floor + 0.054f,
-                                 home.Bed - home.Outward * 0.738f, home.Floor + 0.153f);
+                : BedSupport.Centred(home.Bed, -home.Outward, home.Floor,
+                                     System.MathF.Abs(walls.Half.Dot(home.Outward)));
             OnMat(bed, ref input);
             // Only confirmed sleep at the address may start the turn.
             // Allow the actor stream's 1/1024 m quantisation per axis.

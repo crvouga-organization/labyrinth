@@ -103,9 +103,14 @@ waking. A cut can start directly in the observed pose. Measure the dressed
 body once at fitting, then support the hands, backs of the sleeves, boots,
 coat and hair while the chest breathes. `Interior` supplies the world axes
 and elevations of the 2.08 × 0.94 m mat and 0.36 × 0.62 m pillow. Earlier
-centred addresses retain the inward axis, 54 mm mat, 153 mm pillow top
-and 738 mm headward pillow offset. This pose has no authority over a trip,
-sleep, stock or a save. The [face and tailoring checks](faces.md) cover
+centred addresses retain the inward axis and the shorter 1.90 × 0.84 m
+roll from `StreetFronts.Entry`. The mat rises 54 mm above the floor.
+The pillow crown rises 153 mm and sits 738 mm towards the head. The
+room depth can shorten the roll. Keep the pillow 212 mm from that end.
+Fit the head to the old pillow's curved surface once per outfit. Use
+the actual foot end to limit heel travel and let the knees bend. This
+pose has no authority over a trip, sleep, stock or a save.
+The [face and tailoring checks](faces.md) cover
 the eyes, skin, hair and clothing that sit on the solved joints.
 
 ## What could disprove it
@@ -232,3 +237,12 @@ mats, the largest settled gaps were 9.89 mm at the pillow, 4.95 mm at
 a shoulder, 8.91 mm under a sleeve, 1.36 mm under a palm and below
 0.01 mm under a heel. The synthetic placements exercise both wall
 orientations. They do not test travel through a newly fitted room.
+
+Checking the older roll separately exposed a 68 mm boot overhang.
+The flat pillow estimate also left up to 27.58 mm under a head on the
+38 installed islands. The check now measures the older pillow's two
+triangles per panel independently of the fit. Across the 444 installed
+residents the maximum gap fell to 2.50 mm, with at least 21.99 mm
+remaining at the ends and 22.57 mm at the sides in the settled pose.
+The support is the top of the mat. The model does not deform its cover
+or simulate compressible cloth.

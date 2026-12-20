@@ -11,16 +11,31 @@ namespace Labyrinth.Motion
     public readonly struct BedSupport
     {
         public readonly Point Bed, Headward, Pillow;
-        public readonly float MatY, PillowY;
+        public readonly float MatY, PillowY, HalfLength;
+        public readonly bool Issued;
+        public float HalfWidth => Issued ? 0.42f : Interior.MatWidth * 0.5f;
         public bool Active => Headward.Squared > 0.5f;
 
         public BedSupport(Point bed, Point headward, float matY, Point pillow, float pillowY)
+            : this(bed, headward, matY, pillow, pillowY, Interior.MatLength, false) { }
+
+        BedSupport(Point bed, Point headward, float matY, Point pillow, float pillowY, float length, bool issued)
         {
             if (!bed.Finite || !pillow.Finite || !headward.Finite || Abs(headward.Squared - 1) > 0.001f ||
-                !Finite(matY) || !Finite(pillowY) || pillowY <= matY)
+                !Finite(matY) || !Finite(pillowY) || pillowY <= matY || !Finite(length) || length <= 0)
                 throw new ArgumentException("Invalid bed support");
             Bed = bed; Headward = headward; Pillow = pillow;
             MatY = matY; PillowY = pillowY;
+            HalfLength = length * 0.5f; Issued = issued;
+        }
+
+        // StreetFronts.Entry gives issued beds a shorter, narrower roll.
+        // The curved bolster sits 212 mm in from the end even in a shallow room.
+        public static BedSupport Centred(Point at, Point axis, float floor, float halfDepth)
+        {
+            float length = Min(1.90f, 2 * halfDepth - 0.67f);
+            Point bolster = at + axis * (0.5f * length - 0.212f);
+            return new BedSupport(at, axis, floor + 0.054f, bolster, floor + 0.153f, length, true);
         }
     }
 
@@ -28,8 +43,19 @@ namespace Labyrinth.Motion
     // a folded cuff and a leather heel all need their own support.
     internal readonly struct SleepFit
     {
-        public readonly float Skull, Collar, Back, Seat, Elbow, Palm, Heel;
+        public readonly float Skull, Bolster, Collar, Back, Seat, Elbow, Palm, Heel;
         public const float Tilt = 0.095f, Splay = 0.19f;
+
+        internal static float HeadOffset(float h) => 0.091f * h - 0.202f;
+
+        // The old pillow has four strips in each direction. Interpolate
+        // the sampled parabola through its centre, half-radius and edge
+        // while fitting the outfit. The settled pose needs only the lift.
+        static float Loft(float distance, float radius)
+        {
+            float t = Min(Abs(distance) / radius, 1);
+            return 1 - Max(0.5f * t, 1.5f * t - 0.5f);
+        }
 
         public SleepFit(Tailor.Sample[] panels, float h)
         {
@@ -42,7 +68,13 @@ namespace Labyrinth.Motion
                 {
                     case Bone.Head:
                         if (at.Y >= -0.095f * h)
-                            Skull = Max(Skull, -at.Z * c - at.Y * s);
+                        {
+                            float depth = -at.Z * c - at.Y * s;
+                            float along = HeadOffset(h) + at.Y * c - at.Z * s;
+                            float drop = 0.091f * (1 - Loft(at.X, 0.312f) * Loft(along, 0.173f));
+                            Skull = Max(Skull, depth);
+                            Bolster = Max(Bolster, depth - drop);
+                        }
                         break;
                     case Bone.Neck:
                         if (at.Y > -0.018f * h) Collar = Max(Collar, -at.Z);
@@ -85,6 +117,7 @@ namespace Labyrinth.Motion
             Seat += 0.0018f;
             Back += 0.0012f;
             Skull += 0.0023f;
+            Bolster += 0.0023f;
         }
     }
 
@@ -141,7 +174,8 @@ namespace Labyrinth.Motion
             // of the raised edge. Both hips and back rest on the long coat.
             var up = Vector3.UnitY;
             var along = XYZ(bed.Headward);
-            var head = XYZ(bed.Pillow, bed.PillowY + padding.Skull) + along * (0.091f * h - 0.202f);
+            float lift = bed.Issued ? padding.Bolster : padding.Skull;
+            var head = XYZ(bed.Pillow, bed.PillowY + lift) + along * SleepFit.HeadOffset(h);
             var chest = head - along * (0.134f * h);
             var pelvis = chest - along * (0.278f * h);
             pelvis.Y = bed.MatY + padding.Seat;
@@ -161,7 +195,7 @@ namespace Labyrinth.Motion
             var forward = XYZ(Point.Forward(pose.HipYaw));
             var across = Vector3.Cross(up, forward);
             var pole = Vector3.Normalize(Vector3.Lerp(forward, up, lie));
-            float legroom = Interior.MatLength * 0.5f + Vector3.Dot(pelvis - XYZ(bed.Bed), along);
+            float legroom = bed.HalfLength + Vector3.Dot(pelvis - XYZ(bed.Bed), along);
             pose.LeftFoot = FoldLeg(pose.LeftFoot, start, pose.Pelvis, -across, pole, forward, -1, rotate, legroom);
             pose.RightFoot = FoldLeg(pose.RightFoot, start, pose.Pelvis, across, pole, forward, 1, rotate, legroom);
             var arm = XYZ(Point.Forward(pose.ChestYaw).Right);
@@ -183,7 +217,7 @@ namespace Labyrinth.Motion
             float apart = h * 0.023f;
             float dy = bed.MatY + padding.Heel - hip.Y;
             // The along-mat limit is measured from this person's final
-            // pelvis. A tall sleeper draws one knee up to make room.
+            // pelvis. A tall sleeper draws the knees up to make room.
             float edge = legroom - shape.Ankle - 0.022f;
             float reach = shape.Thigh + shape.Shin - 0.006f * h;
             float run = Min(edge, Run(reach, dy, apart)) - (sign == leadingHand ? 0.013f * h : 0);

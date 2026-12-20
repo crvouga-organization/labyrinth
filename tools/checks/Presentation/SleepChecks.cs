@@ -17,6 +17,7 @@ namespace Labyrinth.Checks
         {
             readonly Matrix4x4[] joints = new Matrix4x4[(int)Bone.Count];
             public float Width, Foot, Crown, Head, Hand, Elbow, Shoulder, Heel, Low;
+            public float EndMargin = float.PositiveInfinity, SideMargin = float.PositiveInfinity;
             public string Lowest;
 
             void Place(Bone bone, Vector3 at, Vector3 axis, Vector3 forward)
@@ -26,6 +27,20 @@ namespace Labyrinth.Checks
                 var z = Vector3.Cross(x, y);
                 joints[(int)bone] = new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0,
                                                   z.X, z.Y, z.Z, 0, at.X, at.Y, at.Z, 1);
+            }
+
+            // Test the actual two triangles per panel on the older pillow.
+            // The diagonal joins the second and fourth corners of each
+            // square because StreetFronts.Entry winds its surface upwards.
+            static float BolsterDrop(float x, float z)
+            {
+                float i = Min(1, Floor(2 * x)) * 0.5f, j = Min(1, Floor(2 * z)) * 0.5f;
+                float u = (x - i) * 2, v = (z - j) * 2;
+                float Drop(float a, float b) => 0.091f * (1 - (1 - a * a) * (1 - b * b));
+                float right = Drop(i + 0.5f, j), top = Drop(i, j + 0.5f);
+                return u + v <= 1
+                    ? Drop(i, j) * (1 - u - v) + right * u + top * v
+                    : Drop(i + 0.5f, j + 0.5f) * (u + v - 1) + right * (1 - v) + top * (1 - u);
             }
 
             public void Observe(Outfit cut, BodyPose p, BedSupport bed, bool settled = true)
@@ -58,6 +73,9 @@ namespace Labyrinth.Checks
                 Span<float> nearest = stackalloc float[(int)Bone.Count];
                 nearest.Fill(10);
                 float shoulder = 1;
+                float pillowAt = (bed.Pillow - bed.Bed).Dot(bed.Headward);
+                float pillowSide = bed.Issued ? 0.312f : Interior.PillowWidth / 2;
+                float pillowEnd = bed.Issued ? 0.173f : Interior.PillowLength / 2;
                 for (int i = 0; i < cut.Count; i++)
                 {
                     var v = cut[i];
@@ -73,13 +91,20 @@ namespace Labyrinth.Checks
                     }
                     var offset = new Point(world.X, world.Z) - bed.Bed;
                     float along = offset.Dot(bed.Headward);
-                    float across = Abs(offset.Dot(bed.Headward.Right));
+                    float side = -offset.Dot(bed.Headward.Right);
+                    float across = Abs(side);
                     Width = Max(Width, across);
                     Foot = Max(Foot, -along);
                     Crown = Max(Crown, along);
-                    bool pillow = Abs(along - (bed.Pillow - bed.Bed).Dot(bed.Headward)) <= Interior.PillowLength / 2 &&
-                                  across <= Interior.PillowWidth / 2;
+                    if (settled)
+                    {
+                        EndMargin = Min(EndMargin, bed.HalfLength - Abs(along));
+                        SideMargin = Min(SideMargin, bed.HalfWidth - across);
+                    }
+                    bool pillow = Abs(along - pillowAt) <= pillowEnd && across <= pillowSide;
                     float clearance = world.Y - (pillow ? bed.PillowY : bed.MatY);
+                    if (pillow && bed.Issued)
+                        clearance += BolsterDrop(side / pillowSide, (pillowAt - along) / pillowEnd);
                     if (v.Joint == Bone.Chest && v.At.Y >= -0.10f * shape.Height)
                         shoulder = Min(shoulder, clearance);
                     if (v.Joint != Bone.Head || pillow)
@@ -113,11 +138,14 @@ namespace Labyrinth.Checks
             var home = town.Homes[r.Id];
             Require(r.InBed && bed.Active && bed.Bed.Equals(home.Bed), $"lost sleeping resident {r.Id}");
             if (Interior.TryGet(town, r.Id, out var room))
-                Require(bed.Pillow.Equals(room.Pillow) && bed.Headward.Equals(room.Headward) &&
-                        bed.MatY == room.MatY && bed.PillowY == room.PillowY, "sleep missed fitted mat");
+                Require(!bed.Issued && bed.Pillow.Equals(room.Pillow) && bed.Headward.Equals(room.Headward) &&
+                        bed.MatY == room.MatY && bed.PillowY == room.PillowY &&
+                        bed.HalfLength == Interior.MatLength / 2 && bed.HalfWidth == Interior.MatWidth / 2,
+                        "sleep missed fitted mat");
             else
-                Require(bed.Headward.Equals(-home.Outward) && bed.MatY == home.Floor + 0.054f &&
-                        bed.PillowY == home.Floor + 0.153f, "changed the issued sleeping place");
+                Require(bed.Issued && bed.Headward.Equals(-home.Outward) && bed.MatY == home.Floor + 0.054f &&
+                        bed.PillowY == home.Floor + 0.153f && bed.HalfLength <= 0.95f && bed.HalfWidth == 0.42f,
+                        "changed the issued sleeping place");
             var standing = At(Pose(Job.Rest, home.Bed));
             Require(standing.Bottom == bed.MatY && standing.Left.Y == bed.MatY && standing.Right.Y == bed.MatY &&
                     At(Pose(Job.Walk, home.Door)).Bottom == home.Floor, "wrong mat or threshold support");
@@ -164,7 +192,11 @@ namespace Labyrinth.Checks
                 const float y = -3.5f;
                 var bed = id % 2 == 0
                     ? new BedSupport(at, axis, y + 0.070f, at + axis * 0.78f, y + 0.155f)
-                    : new BedSupport(at, axis, y + 0.054f, at + axis * 0.738f, y + 0.153f);
+                    : BedSupport.Centred(at, axis, y, 2.5f);
+                if ((id & 1) != 0)
+                    Require(bed.HalfLength == 0.95f && bed.HalfWidth == 0.42f &&
+                            bed.Pillow.Distance(at + axis * 0.738f) < 0.0001f,
+                            "centred mat lost its original size or pillow");
                 var feet = new FootSupport(at, y);
                 float yaw = id % 4 == 0 ? axis.Yaw : (Rules.Unit(face, 7) - 0.5f) * 2 * PI;
                 var input = new BodyInput(at, y, yaw, default, feet, feet) { Bed = bed };
@@ -252,13 +284,22 @@ namespace Labyrinth.Checks
                 Require(results[id].Equals(trials[id].End), $"sleep allocation replay diverged for resident {id}");
 
             Console.WriteLine($"Sleeping {residents} residents at 30/60/120 Hz, extent {fit.Width:F3}m per side, " +
-                $"{fit.Foot:F3}m foot, {fit.Crown:F3}m head. Gaps in mm, pillow {fit.Head * 1000:F2}, " +
-                $"shoulder {fit.Shoulder * 1000:F2}, sleeve {fit.Elbow * 1000:F2}, palm {fit.Hand * 1000:F2}, " +
-                $"heel {fit.Heel * 1000:F2}, lowest {fit.Low * 1000:F2}, breath {breath * 1000:F2}. " +
+                $"{fit.Foot:F3}m foot, {fit.Crown:F3}m head. Settled margins in mm, " +
+                $"ends {fit.EndMargin * 1000:F2}, sides {fit.SideMargin * 1000:F2}. Gaps in mm, " +
+                $"pillow {fit.Head * 1000:F2}, shoulder {fit.Shoulder * 1000:F2}, sleeve {fit.Elbow * 1000:F2}, " +
+                $"palm {fit.Hand * 1000:F2}, heel {fit.Heel * 1000:F2}, lowest {fit.Low * 1000:F2}, " +
+                $"breath {breath * 1000:F2}. " +
                 $"Down/up {down:F2}/{rise:F2} m/s, limb error {stretch * 1000:F3} mm, {allocated} B managed over {frames} warm steps");
-            Require(fit.Width < Interior.MatWidth * 0.5f && Max(fit.Crown, fit.Foot) < Interior.MatLength * 0.5f &&
-                    fit.Low > -0.002f && fit.Head < 0.012f && fit.Shoulder < 0.009f && fit.Elbow < 0.012f &&
-                    fit.Hand < 0.003f && fit.Heel < 0.0002f, $"missed mat or pillow, lowest at {fit.Lowest}");
+            Require(fit.EndMargin > 0, $"sleeper over the end by {-fit.EndMargin * 1000:F2} mm");
+            Require(fit.SideMargin > 0, $"sleeper over the side by {-fit.SideMargin * 1000:F2} mm");
+            Require(fit.Width < Interior.MatWidth * 0.5f && Max(fit.Crown, fit.Foot) < Interior.MatLength * 0.5f,
+                    "turn left the space reserved for the mat");
+            Require(fit.Low > -0.002f, $"overlap {-fit.Low * 1000:F2} mm at {fit.Lowest}");
+            Require(fit.Head < 0.012f, $"pillow gap {fit.Head * 1000:F2} mm");
+            Require(fit.Shoulder < 0.009f, $"shoulder gap {fit.Shoulder * 1000:F2} mm");
+            Require(fit.Elbow < 0.012f, $"sleeve gap {fit.Elbow * 1000:F2} mm");
+            Require(fit.Hand < 0.003f, $"palm gap {fit.Hand * 1000:F2} mm");
+            Require(fit.Heel < 0.0002f, $"heel gap {fit.Heel * 1000:F2} mm");
             Require(stretch < 0.0002f, $"sleep changed a limb length by {stretch * 1000:F3} mm");
             Require(down < 4, $"lowering onto the mat peaked at {down:F2} m/s");
             Require(rise < 6, $"rising from the mat peaked at {rise:F2} m/s");
