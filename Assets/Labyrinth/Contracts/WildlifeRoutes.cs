@@ -88,8 +88,9 @@ namespace Labyrinth.Contracts
                 Landing(island.Port.Landing);
                 tower = QuayFitting.Light(island);
                 cask = QuayFitting.Cask(island.Port.Landing);
-                stand = new TradeStand(island.Port);
-                if (stand.Present) standTop = Level(stand.Center, out _) + TradeStand.Ridge;
+                stand = TradeStand.Fit(island);
+                if (stand.Present)
+                    standTop = (stand.Exchange ? stand.Level(island) : Level(stand.Center, out _)) + TradeStand.Ridge;
                 relief = IslandRelief.For(island);
                 for (int j = 0; j < relief.Masonry.Count; ++j)
                 {

@@ -30,6 +30,17 @@ namespace Labyrinth.Tests.Journey
             var map = Passages.Port(walk.Site);
             walk.Route(port.Counter, map: map);
             walk.Face(port.Seller, -.18f);
+            var stand = TradeStand.Fit(walk.Site);
+            if (stand.Exchange && !stand.Outboard)
+            {
+                for (int side = -1; side <= 1; ++side)
+                {
+                    using var close = walk.Fork();
+                    close.Go(stand.Slot + stand.Forward * .74f + stand.Forward.Right * (side * .43f));
+                    close.Face(stand.Slot, stand.Present ? -.42f : -.94f);
+                    close.BuyAtPort(pair, Outfitter.FoodSlot);
+                }
+            }
             using (var empty = walk.Fork()) empty.LastPack(pair);
             using (var food = walk.Fork()) food.BuyAtPort(pair, Outfitter.FoodSlot);
             using (var wraps = walk.Fork()) wraps.BuyAtPort(pair, Outfitter.WrapsSlot);
@@ -94,7 +105,8 @@ namespace Labyrinth.Tests.Journey
             Point counter;
             public void Bind(IIsland island, MotionFrame frame)
             {
-                counter = island.Port.Counter;
+                var stand = TradeStand.Fit(island);
+                counter = stand.Exchange ? stand.Slot : island.Port.Counter;
                 ground.Bind(island, frame);
             }
             public void Solve(MotionFrame frame, ContactReport report) => ground.Solve(frame, report);
@@ -342,6 +354,21 @@ namespace Labyrinth.Tests.Journey
             lines.Update(after, use.Slot, .1, true);
             string response = lines.Action + " " + lines.Detail;
             var cue = price > 0 ? ContactKind.Trade : offer.Target >= 0 ? ContactKind.Voice : ContactKind.Impact;
+            var point = TradeStand.Fit(Site);
+            if (point.Exchange && cue != ContactKind.Voice)
+            {
+                Check(after.Contacts.Any(c => c.Kind == cue && c.Tick == after.Tick &&
+                      c.At.Equals(point.Slot) && MathF.Abs(c.Y - point.SlotY(Site)) < .001f),
+                      "trade or job confirmed away from the boat exchange");
+                if (price == 0)
+                {
+                    using var blind = new JourneyDriver(chart, digest, _ => new ShutteredCounter(), null, saved);
+                    var prior = blind.game[0];
+                    blind.Step(use);
+                    Check(blind.game[0].Commission == prior.Commission && blind.game[0].Credit == prior.Credit &&
+                          blind.game.Stock == game.Stock && blind.Cargo.Equals(Cargo), "job through a closed slot");
+                }
+            }
             int credit = before.Crew[0].Credit - after.Crew[0].Credit;
             int coins = before.Crew[0].Purse - after.Crew[0].Purse;
             Check(after.Contacts.Count(c => c.Kind == cue && c.Tick == after.Tick &&

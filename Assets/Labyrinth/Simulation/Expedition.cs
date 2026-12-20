@@ -162,6 +162,7 @@ namespace Labyrinth.Simulation
         void BindContacts()
         {
             guardians = Guardians.For(Island);
+            stall = TradeStand.Fit(Island);
             Prepare(Phase, Lid, default, default, false);
             contacts.Bind(Island, frame);
         }

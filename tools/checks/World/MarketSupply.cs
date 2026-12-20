@@ -12,6 +12,7 @@ namespace Labyrinth.Checks
         {
             var p = island.Port;
             var village = new Village(island);
+            var stand = TradeStand.Fit(island);
             // A boat can sell from the pier several metres above the bed.
             float support = new Ground(island, village.Farmer >= 0).Height(p.Counter);
             Sailor Buyer() => new Sailor
@@ -30,7 +31,8 @@ namespace Labyrinth.Checks
             Require(village.TryBuy(0, ref buyer) && buyer.Purse == 0 && buyer.Provisions == Village.ProvisionSeconds &&
                     !village.TryBuy(0, ref buyer) && village.Stock == p.Stock - 1 &&
                     village.Events.Length == 1 && village.Events[0].Cue == LifeCue.Sale &&
-                    village.Events[0].Amount == p.Price && village.Events[0].Position.Equals(p.Seller),
+                    village.Events[0].Amount == p.Price && village.Events[0].Position.Equals(stand.Exchange ? stand.Slot : p.Seller) &&
+                    (!stand.Exchange || village.Events[0].Y == stand.SlotY(island)),
                     "purchase terms, repacking or point of sale");
 
             // Supply a fresh, eligible buyer at the same address each time.

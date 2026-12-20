@@ -38,18 +38,25 @@ namespace Labyrinth.Simulation
                 deferred.InstallWhenClear(start, frame => frame.Occupied(box.Center, box.Half, part.Bottom, box.Top),
                     () => Slab(box.Center, box.Half, box.Top, box.Top - part.Bottom, Support.Other));
             }
-            var stand = new TradeStand(island.Port);
-            if (island is ILayeredIsland { Atlas: { } } && stand.Present)
+            var stand = TradeStand.Fit(island);
+            if (stand.Installed(island))
             {
                 var table = stand.Table;
-                Slab(table.Center, table.Half, island.Sample(table.Center).Y + table.Top, table.Top + .5f, Support.Other);
-                float top = island.Sample(stand.Center).Y + TradeStand.Eave;
-                var half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
-                for (int i = -1; i <= 1; i += 2)
+                float baseY = stand.Floor(island, table.Center);
+                float top = stand.Level(island) + TradeStand.Eave;
+                void Install()
                 {
-                    Point post = stand.Post(i);
-                    Slab(post, half, top, top - island.Sample(post).Y + .3f, Support.Other);
+                    var half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                    Slab(table.Center, table.Half, baseY + table.Top, table.Top + .5f, Support.Other);
+                    for (int i = -1; i <= 1; i += 2)
+                    {
+                        Point post = stand.Post(i);
+                        Slab(post, half, top, top - stand.Floor(island, post) + .3f, Support.Other);
+                    }
                 }
+                if (stand.Exchange)
+                    deferred.InstallWhenClear(start, f => f.Occupied(table.Center, table.Half, baseY - .5f, top), Install);
+                else Install();
             }
             // A plot is an envelope with a surveyed doorway. If a chart also lists
             // that exact envelope among static solids, install its perimeter only once.

@@ -93,6 +93,8 @@ namespace Labyrinth.Life
             Add(new Solid(p, half, map.Sample(p).Y + height), p, half);
         }
 
+        internal readonly TradeStand Stall;
+
         public Ground(IIsland island, bool workingFarm)
         {
             map = island;
@@ -167,20 +169,21 @@ namespace Labyrinth.Life
                          + f.Outward * (i < 2 ? -2 : 2), 0.11f, 2.32f);
                 Post(Manger(f), 0.38f, 0.43f);
             }
-            var stand = new TradeStand(port);
+            Stall = TradeStand.Fit(island);
+            var stand = Stall;
             if (stand.Present)
             {
                 var table = stand.Table;
                 var size = new Point(TradeStand.HalfCounter, stand.TableDepth * .5f);
-                Add(new Solid(table.Center, size, Height(table.Center) + table.Top, stand.Forward),
+                Add(new Solid(table.Center, size, (stand.Outboard ? Harbor.Deck : Height(table.Center)) + table.Top, stand.Forward),
                     table.Center, table.Half);
-                if (island is ILayeredIsland { Atlas: { } })
+                if (stand.Installed(island))
                 {
                     var half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
                     for (int side = -1; side <= 1; side += 2)
                     {
                         var post = stand.Post(side);
-                        Add(new Solid(post, half, Height(stand.Center) + TradeStand.Eave, north), post, half);
+                        Add(new Solid(post, half, (stand.Exchange ? stand.Level(island) : Height(stand.Center)) + TradeStand.Eave, north), post, half);
                     }
                 }
             }

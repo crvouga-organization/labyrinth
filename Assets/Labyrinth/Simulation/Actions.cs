@@ -172,8 +172,7 @@ namespace Labyrinth.Simulation
                     p.Purse = buyer.Purse;
                     p.Provisions = buyer.Provisions;
                     p.WorkTicks = 0;
-                    Notify(VoyageEventKind.Bought, Island.Port.Counter, seat,
-                           (int)Island.Port.Supplier, Island.Port.Price);
+                    Purchase(seat, Island.Port.Price);
                     break;
                 case UseAction.Lever:
                     Latched = true;

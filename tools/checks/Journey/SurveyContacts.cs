@@ -41,14 +41,21 @@ namespace Labyrinth.Checks.Journey
                 deferred.InstallWhenClear(start,
                     f => f.Occupied(part.Box.Center, part.Box.Half, part.Bottom, part.Box.Top, squarePad: true),
                     () => machinery.Add(part));
-            var stand = new TradeStand(site.Port);
-            if (site is ILayeredIsland { Atlas: { } } && stand.Present)
+            var stand = TradeStand.Fit(site);
+            if (stand.Installed(site))
             {
-                var top = site.Sample(stand.Center).Y + TradeStand.Eave;
-                var half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
-                for (int i = -1; i <= 1; i += 2) Add(new Block(stand.Post(i), half, top));
                 var table = stand.Table;
-                Add(new Block(table.Center, table.Half, site.Sample(table.Center).Y + table.Top));
+                float baseY = stand.Floor(site, table.Center);
+                float top = stand.Level(site) + TradeStand.Eave;
+                void Install()
+                {
+                    var half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                    for (int i = -1; i <= 1; i += 2) Add(new Block(stand.Post(i), half, top));
+                    Add(new Block(table.Center, table.Half, baseY + table.Top));
+                }
+                if (stand.Exchange)
+                    deferred.InstallWhenClear(start, f => f.Occupied(table.Center, table.Half, baseY - .5f, top, squarePad: true), Install);
+                else Install();
             }
             foreach (var wall in site.FittedWalls()) Add(wall);
             foreach (var plot in site.Plots) Add(plot.Walls);

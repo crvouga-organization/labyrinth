@@ -49,8 +49,8 @@ namespace Labyrinth.Tests.Journey
 
             // Match the fixed counter and rear posts in the contact world.
             // The awning itself clears a standing sailor.
-            var stand = new TradeStand(site.Port);
-            if (site is ILayeredIsland { Atlas: { } } && stand.Present)
+            var stand = TradeStand.Fit(site);
+            if (stand.Installed(site))
             {
                 Cover(stand.Table.Center, stand.Table.Half, Stone);
                 var post = new Point(TradeStand.PostHalf, TradeStand.PostHalf);

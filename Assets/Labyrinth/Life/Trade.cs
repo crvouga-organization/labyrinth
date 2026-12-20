@@ -26,12 +26,13 @@ namespace Labyrinth.Life
         {
             if (!buyer.Active) return SupplyOffer.None;
             Port port = island.Port;
-            Point d = port.Seller - buyer.Position;
-            if (!(buyer.Position.Distance(port.Counter) <= 1.12f && d.Length <= 2.25f &&
-                  d.Unit.Dot(Point.Forward(buyer.Yaw)) >= 0.22f)) return SupplyOffer.None;
-            float y = ground.Height(port.Counter);
+            var stand = ground.Stall;
+            bool counter = stand.AtCounter(port, buyer);
+            if (!counter && !stand.AtSlot(buyer)) return SupplyOffer.None;
+            float y = counter ? ground.Height(port.Counter) : stand.Floor(island, stand.Center);
             if (!(MathF.Abs(buyer.Y - y) <= 1) ||
-                !ground.Visible(buyer.Position, buyer.Y + 1.50f, port.Counter, y + 1.50f))
+                counter && !ground.Visible(buyer.Position, buyer.Y + 1.50f, port.Counter, y + 1.50f) ||
+                stand.Exchange && !ground.Visible(buyer.Position, buyer.Y + 1.50f, stand.Slot, stand.SlotY(island)))
                 return SupplyOffer.None;
             if (Stock == 0) return SupplyOffer.SoldOut;
             if (buyer.Provisions != 0) return SupplyOffer.Packed;
@@ -47,8 +48,10 @@ namespace Labyrinth.Life
             buyer.Purse -= Price;
             buyer.Provisions = ProvisionSeconds;
             buyer.WorkTicks = 0;
-            Sound(Source.Crew, seat, LifeCue.Sale, island.Port.Seller, ground.Height(island.Port.Seller),
-                  0.70f, Price);
+            var stand = ground.Stall;
+            Point sale = stand.Exchange ? stand.Slot : island.Port.Seller;
+            float y = stand.Exchange ? stand.SlotY(island) : ground.Height(sale);
+            Sound(Source.Crew, seat, LifeCue.Sale, sale, y, 0.70f, Price);
             return true;
         }
 

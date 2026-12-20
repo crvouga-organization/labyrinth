@@ -69,6 +69,9 @@ namespace Labyrinth.Art
 
     internal sealed partial class Workshop
     {
+        const float PileSpan = (Harbor.PierLength-.5f)/5;
+        V FirstPile(V toe, int side) => toe+X*(side*(Harbor.PierHalfWidth+.02f))+Z*.24f;
+
         internal void Quay()
         {
             V landing = At(harbor.Landing,Harbor.Deck);
@@ -88,8 +91,8 @@ namespace Labyrinth.Art
             Apron(landing);
             foreach (int s in Sides)
             {
-                V start = toe+X*(s*(Harbor.PierHalfWidth+.02f))+Z*.24f;
-                const float span = (Harbor.PierLength-.5f)/5;
+                V start = FirstPile(toe,s);
+                const float span = PileSpan;
                 Beam(start-Y*.246f, start+Z*(5*span)-Y*.246f,.275f,Pitch);
                 for (int i = 0; i <= 5; i++)
                 {

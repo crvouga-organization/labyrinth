@@ -14,6 +14,8 @@ namespace Labyrinth.Simulation
 
     public sealed partial class Expedition
     {
+        TradeStand stall;
+
         bool SluiceSecured => Latched && this[DoorId.Sluice].Stop >= Mechanics.SluiceTravel;
 
         // Only permanent evidence can be required of an already paid report
@@ -76,7 +78,10 @@ namespace Labyrinth.Simulation
                     if (!counter.AtCounter(p, out food)) return default;
                 }
                 else if (!life.CanBuy(p)) return default;
-                if (!contacts.Clear(p.Position, p.Y + 1.5f, port.Counter, Floor(port.Counter) + 1.5f))
+                if ((!stall.Exchange || stall.AtCounter(port, p)) &&
+                    !contacts.Clear(p.Position, p.Y + 1.5f, port.Counter, Floor(port.Counter) + 1.5f))
+                    return default;
+                if (stall.Exchange && !contacts.Clear(p.Position, p.Y + 1.5f, stall.Slot, stall.SlotY(Island)))
                     return default;
             }
             if (p.Selected == Outfitter.TalkSlot)
@@ -103,13 +108,20 @@ namespace Labyrinth.Simulation
         void Hire(int seat)
         {
             ref Sailor p = ref crew.Mutable(seat);
-            Port port = Island.Port;
             byte cost = Market.Price(Island, p.Selected);
             byte credit = Math.Min(p.Credit, cost);
             p.Credit -= credit;
             p.Purse -= (byte)(cost - credit);
             p.Gear |= p.Selected == Outfitter.SpearSlot ? Gear.Spear : Gear.Wraps;
-            Notify(VoyageEventKind.Bought, port.Counter, seat, (int)port.Supplier, cost);
+            Purchase(seat, cost);
+        }
+
+        void Purchase(int seat, int cost)
+        {
+            var port = Island.Port;
+            Point at = stall.Exchange ? stall.Slot : port.Counter;
+            Notify(VoyageEventKind.Bought, at, seat, (int)port.Supplier, cost,
+                   stall.Exchange ? stall.SlotY(Island) : Floor(at));
         }
 
         void Discuss(int seat, Interaction use)
@@ -124,8 +136,9 @@ namespace Labyrinth.Simulation
             }
             else
             {
-                Point box = Island.Port.Counter;
-                Notify(VoyageEventKind.Impact, box, seat, value: 65, y: Floor(box) + 0.85f);
+                Point box = stall.Exchange ? stall.Slot : Island.Port.Counter;
+                float y = stall.Exchange ? stall.SlotY(Island) : Floor(box) + .85f;
+                Notify(VoyageEventKind.Impact, box, seat, value: 65, y: y);
             }
             if (use.Action == UseAction.Talk) p.Commission = Commission.Accepted;
             else
