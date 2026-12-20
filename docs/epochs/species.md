@@ -20,7 +20,7 @@ region, with no imported assets or copied trait tables.
   showed that survival and height growth responded differently to site
   conditions. Upland forms here tolerate thinner soils and include shorter,
   spreading crowns. Elevation limits describe local ridge habitats in metres
-  above the island datum. These small islands have no assumed alpine snow line.
+  above sea level. These small islands have no assumed alpine snow line.
 * [Bertness and Ellison's marsh transplants](https://www.jstor.org/stable/1942621)
   distinguish exposure to flooding and salt from the outcome of competition.
   A dry salt strand, a tidal root bed and a freshwater marsh have different
@@ -59,7 +59,10 @@ ground travel and the need for water have different spatial scales.
 [FieldGuide](../../Assets/Labyrinth/Contracts/FieldGuide.cs) returns copies
 by species ID. Zero means empty. Each plant needs one compatible support and
 must meet all nine inclusive bounds. Soil and water depth are metres at the
-root, slope is rise over run, elevation is bed height and temperature is °C.
+root, slope is rise over run and temperature is °C. Elevation is bed height
+**above sea level** in metres, `cell.Height - Harbor.Sea`. The game datum
+places mean sea level at −6.18 m. A bed at −6.58 m has elevation −0.40 m
+and a 0.40 m water column when its surface is at sea level.
 Moisture, fertility, salt exposure, light and canopy cover are fractions
 from 0 to 1. The survey stores these fractions in bytes. Salt is an exposure
 index, without a conversion to seawater concentration. Light is what reaches
@@ -73,9 +76,11 @@ actual yields, light and accumulated litter. Leaves can become litter even
 when a species bears no edible seed. Grass and roots describe feeding on
 vegetation already present. No additional food is created by the guide.
 
-Animal length is typical adult body length in metres. Radius and water range
+Animal length is typical adult anterior-to-posterior body length in metres,
+excluding wings, legs, antennae and other projecting appendages. Snakes and
+fish include the axial tail. Radius and water range
 are local foraging and water-access distances in metres. Demand is relative
-food cost per animal, with no conversion to calories. Times are local whole
+food cost per animal per survey period, with no conversion to calories. Times are local whole
 hours from waking inclusive to sleep exclusive, wrapping over midnight.
 The window approximates the active season and misses split dawn/dusk peaks.
 One refuge represents the main resting or breeding site. The food web owns

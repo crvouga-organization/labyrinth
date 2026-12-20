@@ -16,7 +16,8 @@ namespace Labyrinth.Contracts
     }
 
     // Closed tolerance interval. Light, moisture, salt and fertility use
-    // fractions, elevation and soil depth metres, gradient rise / run, heat C.
+    // fractions, depths metres, gradient rise / run and temperature °C.
+    // Elevation is metres above sea level (LandCell.Height - Harbor.Sea).
     public readonly struct Tolerance
     {
         public readonly float Min, Max;
@@ -35,7 +36,7 @@ namespace Labyrinth.Contracts
         public GrowthForm Form;
         public Rooting Support;
         public Tolerance Soil, Fertility, Moisture, Light, Slope, Elevation, Salt, Temperature, Depth;
-        public float Height, Spread, Dispersal; // adult height, crown radius, seed reach in metres
+        public float Height, Spread, Dispersal; // adult height, crown radius, local propagule reach in metres
         public byte Fruit, Seeds, Nectar, Leaves; // yield at maturity, 0..255
     }
 
@@ -64,19 +65,24 @@ namespace Labyrinth.Contracts
         public ulong Prey, HuntedBy; // bit 1UL << species id
         public Refuge Home;
         public Behaviour Activity;
-        public byte Awake, Sleep; // local hours, may wrap midnight
+        public byte Awake, Sleep; // [awake, sleep) local hours, may wrap midnight
         public Tolerance Moisture, Canopy, Temperature;
-        public float Length, Radius, WaterRange, Demand; // m, m, m, food units per animal
+        // Anterior-to-posterior body length excluding appendages, then forage and water
+        // distances in metres, then food units per animal per survey period.
+        public float Length, Radius, WaterRange, Demand;
     }
 
     // Explicit ids. Entry zero is reserved for an empty cell.
-    public static class FieldGuide
+    public static partial class FieldGuide
     {
         public static int PlantCount => Flora.Length - 1;
         public static int AnimalCount => Fauna.Length - 1;
         public static PlantSpecies Plant(int id) => Flora[id];
         public static AnimalSpecies Animal(int id) => Fauna[id];
-        static readonly PlantSpecies[] Flora = { default };
+        // Whole centimetres and percentages in the tables, metres and fractions in the contract.
+        static Tolerance Hundredths((int Min, int Max) pair) => new(pair.Min * 0.01f, pair.Max * 0.01f);
+        static Tolerance Whole((int Min, int Max) pair) => new(pair.Min, pair.Max);
+
         static readonly AnimalSpecies[] Fauna = { default };
     }
 }
