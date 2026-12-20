@@ -39,6 +39,48 @@ namespace Labyrinth.Checks
             CheckSupport();
         }
 
+        static void AppleOverEdge()
+        {
+            const float r = Mechanics.FruitRadius;
+            foreach (Point north in new[] { new Point(0, 1), new Point(.8f, -.6f) })
+            {
+                var site = new SiteRecord
+                {
+                    Kind = Feature.Bridge, Direction = new Point(1, 0), At = new Point(12, -30),
+                    Y = -3.24f, Height = .28f, Radius = 6, Subtype = 30
+                };
+                var span = new HistoricalSlab(site, new Geography(default, north));
+                void Check(Point a, float y, Point b, float end, bool touch)
+                {
+                    Require(Journey.SurveyContacts.SweepsSlab(span, a, y, b, end, r) == touch &&
+                            Journey.SurveyContacts.SweepsSlab(span, b, end, a, y, r) == touch,
+                            "Apple clearance changed at a deck edge");
+                }
+                Point lip = span.Center + span.Along * span.Half.X;
+                foreach (float gap in new[] { -.001f, .001f })
+                {
+                    float distance = r + gap;
+                    bool hit = gap < 0;
+                    foreach (bool corner in new[] { false, true })
+                    {
+                        // Approach the end from below. At the nearest point
+                        // each exposed axis contributes equally to the gap.
+                        float d = distance / MathF.Sqrt(corner ? 3 : 2);
+                        Point foot = lip + span.Along * d;
+                        if (corner) foot += span.Along.Right * (span.Half.Z + d);
+                        float y = span.Bottom - d;
+                        Check(foot - span.Along * .37f, y - .37f, foot + span.Along * .24f, y + .24f, hit);
+                        Check(foot, y, foot, y, hit);
+                        Check(foot, y, foot + span.Along * .5f, y, hit);
+                    }
+                    Check(lip + span.Along * distance, span.Top + .25f,
+                          lip + span.Along * distance, span.Bottom - .25f, hit);
+                    Check(span.Center, span.Top + distance, lip, span.Top + distance, hit);
+                }
+                Check(span.Center, span.Bottom - 2, span.Center, span.Top + 2, true);
+            }
+        }
+
         // A clear line to the centre of an apple need not leave room for it.
         // Move only the stone edge beside that line after the same drop.
         static void AppleByReveal(Walk w)
@@ -135,6 +177,7 @@ namespace Labyrinth.Checks
             using var w = new Walk();
             w.Yard();
             w.TakeFruit();
+            AppleOverEdge();
             AppleByReveal(w);
             AppleByWeight(w);
             using var kept = w.Fork();

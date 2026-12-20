@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Simulation;
 
@@ -201,12 +202,68 @@ namespace Labyrinth.Checks.Journey
             return false;
         }
 
+        // The engine casts a sphere. The square expansion used for upright
+        // movement also catches the air around a stone edge or a plank end.
+        internal static bool SweepsSlab(HistoricalSlab slab, Point a, float ay, Point b, float by, float radius)
+        {
+            if (!slab.Blocks(a, ay - radius, b, by - radius, radius, 2 * radius)) return false;
+            if (radius == 0) return true;
+
+            Point p = a - slab.Center, q = b - slab.Center;
+            var start = new Vector3(p.Dot(slab.Along), ay, p.Dot(slab.Along.Right));
+            var delta = new Vector3(q.Dot(slab.Along), by, q.Dot(slab.Along.Right)) - start;
+            var low = new Vector3(-slab.Half.X, slab.Bottom, -slab.Half.Z);
+            var high = new Vector3(slab.Half.X, slab.Top, slab.Half.Z);
+
+            // Crossing a face plane changes which coordinates contribute
+            // to squared distance. Minimise each of at most seven quadratics.
+            Span<float> cuts = stackalloc float[8];
+            cuts[0] = 0;
+            cuts[1] = 1;
+            int count = 2;
+            Split(cuts, ref count, start.X, delta.X, low.X, high.X);
+            Split(cuts, ref count, start.Y, delta.Y, low.Y, high.Y);
+            Split(cuts, ref count, start.Z, delta.Z, low.Z, high.Z);
+            for (int i = 1; i < count; i++)
+            {
+                float left = cuts[i - 1], right = cuts[i];
+                float t = (left + right) * .5f;
+                var middle = start + delta * t;
+                var offset = middle - Vector3.Clamp(middle, low, high);
+                var rate = new Vector3(offset.X == 0 ? 0 : delta.X,
+                                       offset.Y == 0 ? 0 : delta.Y,
+                                       offset.Z == 0 ? 0 : delta.Z);
+                float speed2 = rate.LengthSquared();
+                if (speed2 > 0) t = Math.Clamp(t - Vector3.Dot(offset, rate) / speed2, left, right);
+                var closest = start + delta * t;
+                if (Vector3.DistanceSquared(closest, Vector3.Clamp(closest, low, high)) <= radius * radius)
+                    return true;
+            }
+            return false;
+        }
+
+        static void Split(Span<float> cuts, ref int count, float at, float velocity, float low, float high)
+        {
+            if (velocity == 0) return;
+            for (int side = 0; side < 2; side++)
+            {
+                float t = ((side == 0 ? low : high) - at) / velocity;
+                if (t <= 0 || t >= 1) continue;
+                int i = count;
+                while (t < cuts[i - 1]) { cuts[i] = cuts[i - 1]; i--; }
+                cuts[i] = t;
+                count++;
+            }
+        }
+
         public bool Clear(Point a, float yA, Point b, float yB, float radius = 0)
         {
             if (HitsRail(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
             foreach (var part in machinery)
                 if (part.Crosses(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
-            if (relief.Blocked(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
+            if (relief.TimberBlocks(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
+            for (int i = 0; i < relief.Masonry.Count; i++)
+                if (SweepsSlab(relief.Masonry[i], a, yA, b, yB, radius)) return false;
             if (Blocked(a, b, MathF.Min(yA, yB) - radius, MathF.Max(yA, yB) + radius, radius,
                 sightFrom: yA - radius, sightTo: yB - radius)) return false;
             int n = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) * 2));
