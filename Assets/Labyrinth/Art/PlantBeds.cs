@@ -144,7 +144,7 @@ namespace Labyrinth.Art
         bool FreeBed(Point at, float radius)
         {
             float lane = LaneDistance(at,radius+2);
-            if (lane < radius+1.47f) return false;
+            if (lane < radius+PlantSupport.LaneMargin) return false;
             // Use measured wall, threshold, field and doorway extents at
             // every distance. Do not assume the port or ruin is central.
             int i = SurveyGrid.Index(island.Frame.ToGeographic(at));
@@ -197,7 +197,7 @@ namespace Labyrinth.Art
                 return;
             }
             if (species.Form == GrowthForm.Fern) radius = Max(radius,site.Height+.61f*site.Radius);
-            if (!FreeBed(at,radius+.13f)) return;
+            if (!FreeBed(at,radius+PlantSupport.BedMargin)) return;
             switch (species.Form)
             {
                 case GrowthForm.Shrub: Thicket(plant,foot,outward); break;

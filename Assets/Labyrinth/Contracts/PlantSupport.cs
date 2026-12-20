@@ -58,6 +58,55 @@ namespace Labyrinth.Contracts
             return true;
         }
 
+        // A survey records growth before fitting. Mounted foundations,
+        // water and wear can subsequently bury or remove a pollination
+        // contact. Test the rest point and the whole head, not just a cell.
+        public const float BudClearance = .018f, BedMargin = .13f, LaneMargin = 1.47f;
+
+        public static bool Exposed(IIsland island, in SiteRecord flower)
+        {
+            var surface = island.Sample(island.Frame.ToWorld(flower.At));
+            if (surface.Wear > .32f || !FieldGuide.Plant(flower.Subtype).Depth.Allows(surface.Depth))
+                return false;
+            Bloom(flower,out Point tip,out float y);
+            var beneath = island.Sample(island.Frame.ToWorld(tip));
+            return y >= Max(Max(surface.Y,surface.Water),Max(beneath.Y,beneath.Water))+BudClearance;
+        }
+
+        public static bool AtDoor(IIsland island, Point at, float reach)
+        {
+            var plots = island.Plots;
+            for (int i = 0; i < plots.Count; i++)
+            {
+                var plot = plots[i];
+                if (plot.Walls.Contains(at,reach) || plot.Door.Distance(at) < .92f+reach) return true;
+            }
+            return false;
+        }
+
+        // Wildlife can consult the same physical supports without loading
+        // the rendering mesh. Art additionally clips to the fitted triangle.
+        public static bool VisibleFlower(IIsland island, IslandAtlas atlas, int cell, out SiteRecord head)
+        {
+            head = default;
+            if (island == null || !Flower(atlas,cell,out var flower) || !Exposed(island,flower)) return false;
+            Point root = island.Frame.ToWorld(flower.At);
+            float reach = flower.Radius+BedMargin;
+            if (AtDoor(island,root,reach)) return false;
+            var route = island.Road;
+            for (int i = 1; i < route.Count; i++)
+            {
+                Point line = route[i]-route[i-1], offset = root-route[i-1];
+                float t = Rules.Clamp(offset.Dot(line)/Max(.00001f,line.Squared),0,1);
+                if ((offset-line*t).Length < reach+LaneMargin) return false;
+            }
+            var walls = island.FittedWalls();
+            for (int i = 0; i < walls.Count; i++)
+                if (walls[i].Contains(root,reach)) return false;
+            head = flower;
+            return true;
+        }
+
         // The centre of the head at rest, before a live gust flexes the tips.
         public static void Bloom(in SiteRecord blossom, out Point at, out float y)
         {

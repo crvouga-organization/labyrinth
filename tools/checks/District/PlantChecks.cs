@@ -19,17 +19,21 @@ namespace Labyrinth.Checks
                 new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]);
             public IslandAtlas Atlas { get; }
             public readonly int Grove, Pool, Meadow, Joint, Verge;
-            readonly bool wet;
+            readonly bool wet, buried;
             Surface IIsland.Sample(Point p)
             {
+                if (buried && p.Distance(Frame.ToWorld(SurveyGrid.At(Meadow))) < 1)
+                    return new Surface(.74f,Harbor.Sea,.21f,.35f,.04f,.18f,0,default);
                 var at = Frame.ToWorld(SurveyGrid.At(Pool));
                 if (!wet || p.Distance(at) > 3.2f) return Sample(p);
                 return new Surface(0,.56f,.99f,.69f,.8f,.4f,0,default);
             }
 
-            public Nursery(bool flow = false, bool stone = true, bool paved = false, bool wet = false)
+            public Nursery(bool flow = false, bool stone = true, bool paved = false, bool wet = false,
+                           bool buried = false)
             {
                 this.wet = wet;
+                this.buried = buried;
                 var soil = new LandCell[SurveyGrid.Count];
                 var growth = new PlantCell[SurveyGrid.Count];
                 var wreck = new RuinCell[SurveyGrid.Count];
@@ -118,6 +122,12 @@ namespace Labyrinth.Checks
             Require(b.Any(p => p.Sample == stand.Verge && p.Site.At.X < 0) &&
                     b.Any(p => p.Sample == stand.Pool && p.Support == Rooting.StillWater),
                     "edge bias or still pool missing");
+            var shifted = new Nursery(buried:true);
+            Require(PlantSupport.VisibleFlower(stand,stand.Atlas,stand.Meadow,out var open) &&
+                    open.Equals(flower.Site) &&
+                    !PlantSupport.VisibleFlower(shifted,shifted.Atlas,shifted.Meadow,out _) &&
+                    PlantSupport.Flower(shifted.Atlas,shifted.Meadow,out var covered) && covered.Equals(open),
+                    "mounted grade failed to cover the head or rewrote the earlier stand");
             var flowing = new PlantCut(new Nursery(flow:true));
             Require(!flowing.Resolve(west).Any(p => p.Sample == stand.Pool) &&
                     a.SequenceEqual(flowing.Resolve(north)), "lily in moving water or dry growth moved");

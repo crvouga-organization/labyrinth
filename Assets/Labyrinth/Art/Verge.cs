@@ -51,16 +51,7 @@ namespace Labyrinth.Art
             return true;
         }
 
-        bool AtDoor(Point at, float reach)
-        {
-            var plots = island.Plots;
-            for (int i = 0; i < plots.Count; i++)
-            {
-                var plot = plots[i];
-                if (plot.Walls.Contains(at,reach) || plot.Door.Distance(at) < .92f+reach) return true;
-            }
-            return false;
-        }
+        bool AtDoor(Point at, float reach) => PlantSupport.AtDoor(island,at,reach);
 
         // Include the entire footprint and wind travel. Transport, doors
         // and the working beds come from the mounted chart.

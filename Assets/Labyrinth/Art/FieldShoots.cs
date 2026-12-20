@@ -140,7 +140,7 @@ namespace Labyrinth.Art
             var s = plant.Site;
             PlantSupport.Bloom(s,out Point stem,out float level);
             V bloom = At(World(stem),level);
-            if (bloom.Y < foot.Y+.018f) return;
+            if (bloom.Y < foot.Y+PlantSupport.BudClearance || !PlantSupport.Exposed(island,s)) return;
             int petals = Corolla(s.Subtype);
             int leaf = LeafColour(plant);
             float width = Min(.32f,Max(s.Radius,.14f));
