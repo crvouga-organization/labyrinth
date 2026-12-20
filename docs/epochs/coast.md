@@ -62,8 +62,16 @@ require a soluble formation and a water path. A survey flag can describe
 those conditions. A walkable mouth needs a surveyed lip, clear throat,
 floor, roof and side spans shared by movement, sight and the render cut.
 One bed elevation cannot represent both a roof and the floor under it.
-Until those contact spans exist, do not draw an apparent passage through
-a solid bank.
+`Cavern` takes the geographic lower lip, outward direction, half-span,
+clear height and distance to the supporting roof cell. Its open approach
+blends the bank into a level floor. `Cavern.Cut` clips an upward triangle
+once per plane, returning positions, barycentric weights and face type to
+either a contact mesh or an art batch. It retains the bank above an intact
+roof, exposes the floor where the rock runs out, and closes both flanks and
+the rear along the actual intersection. A ceiling must overlie a floor of
+the same projected area. The orientation check compares twelve rotations
+near the survey boundary. The fitted fixture casts rays into the mouth,
+back toward daylight, up, down and against both shoulders.
 
 ## Falsifiable comparisons
 

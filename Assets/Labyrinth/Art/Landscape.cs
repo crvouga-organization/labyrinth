@@ -200,9 +200,14 @@ namespace Labyrinth.Art
             WaterSheet(grid,x,z,samples,wet,depth);
             if (HasMesh) yield return Take(2);
             bool communities = false;
+            if (hollows != null)
+            {
+                hollows.Finish();
+                hollows = null;
+                atlasRock = HasMesh ? Take() : null;
+            }
             if (parts != null && ground != null)
             {
-                atlasRock = null;
                 FitCommunities(grid,ref communities);
                 if (!communities) Strand(grid,x,z,samples);
             }
@@ -268,7 +273,6 @@ namespace Labyrinth.Art
                 else Tuft(foot,up,key,reed,root);
             }
             if (HasMesh) yield return Take();
-            if (atlasRock != null) yield return atlasRock;
             if (parts != null && ground != null && !communities) SurveyVerge(grid);
         }
 

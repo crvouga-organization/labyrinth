@@ -1,3 +1,4 @@
+using System.Linq;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static Labyrinth.Checks.Program;
@@ -13,6 +14,8 @@ namespace Labyrinth.Checks
         static void FittedBank()
         {
             CaveSection();
+            BankRotations();
+            HollowBank();
             var axis = new float[] { 0,1,2,3,4 };
             var faces = new[] { 0,1,3, 3,1,2 };
             var heights = new[] { new V(1,0,1), new V(1,.25f,2), new V(2,.4f,2), new V(2,0,1) };
@@ -70,6 +73,76 @@ namespace Labyrinth.Checks
                     cave.Clip(At(0,1),7,At(0,1),11,out enter,out exit) && Abs(exit-.75f) < .0001f &&
                     !cave.Clip(At(-1.9f,1),9.9f,At(-1.9f,2),9.9f,out _,out _),
                     "cavern sight crossed solid limestone or stopped before the lip");
+        }
+
+        sealed class Limestone : Yard, ILayeredIsland
+        {
+            public IslandAtlas Atlas { get; }
+            internal readonly Cavern Cut;
+            public Limestone(Point outward)
+            {
+                Point source = new Point(36,68);
+                var lip = source+outward.Unit*4.15f;
+                var site = new SiteRecord
+                {
+                    Kind = Feature.Cavern, Why = Cause.Dissolution, At = lip, Y = Sample(Frame.ToWorld(lip)).Y,
+                    Direction = outward.Unit, Source = SurveyGrid.Index(source), Radius = 1.44f, Height = 2.46f
+                };
+                Cut = new Cavern(site,Frame);
+                var cells = new LandCell[SurveyGrid.Count];
+                cells[site.Source].Rock = Lithology.Limestone;
+                cells[site.Source].Form = Landform.Cave;
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(cells,new[] {site}),null,null,null,null,null,null,null);
+            }
+        }
+
+        static void HollowBank()
+        {
+            var island = new Limestone(new Point(-1,-1));
+            Cavern cave = island.Cut;
+            var art = new Workshop(island);
+            var ground = art.Landscape().ToArray()[0];
+            Chunk lining = art.WildGround().FirstOrDefault();
+            Require(lining != null,"no fitted limestone lining");
+            CheckMesh(ground);
+            CheckMesh(lining);
+            V PointAt(float x, float y, float z)
+            {
+                Point p = cave.Mouth+cave.Inward*z+cave.Inward.Right*x;
+                return new V(p.X,cave.Floor+y,p.Z);
+            }
+            Require(Abs(BedHeight(ground,PointAt(0,0,.6f))-cave.Floor) < .001f &&
+                    BedHeight(ground,PointAt(0,0,cave.Depth-.15f)) > cave.Floor+cave.Height,
+                    "opening sealed or eroded the roof above the rear chamber");
+            // An entering eye ray should see the far wall first. From inside
+            // it must see daylight, a flat floor, both shoulders and a vault.
+            float Cast(V origin, V ray)
+            {
+                float best = float.PositiveInfinity;
+                foreach (var mesh in new[] {ground,lining})
+                {
+                    V P(int i) => At(mesh.Vertices[mesh.Indices[i]]);
+                    for (int i = 0; i < mesh.Indices.Length; i += 3)
+                    {
+                        V a = P(i), b = P(i+1)-a, c = P(i+2)-a;
+                        V u = V.Cross(ray,c), v = V.Cross(origin-a,b);
+                        float area = V.Dot(b,u);
+                        if (area <= 1e-8f) continue;
+                        float s = V.Dot(origin-a,u), t = V.Dot(ray,v);
+                        if (s < -1e-6f || t < -1e-6f || s+t > area+1e-6f) continue;
+                        float length = V.Dot(c,v)/area;
+                        if (length > .0001f) best = Min(best,length);
+                    }
+                }
+                return best;
+            }
+            V along = new V(cave.Inward.X,0,cave.Inward.Z), across = new V(cave.Inward.Z,0,-cave.Inward.X);
+            V eye = PointAt(0,1.55f,cave.Depth-.35f);
+            Require(Abs(Cast(PointAt(0,1.55f,-.33f),along)-cave.Depth-.33f) < .001f &&
+                    Cast(eye,-along) > cave.Depth && Abs(Cast(eye,-V.UnitY)-1.55f) < .001f &&
+                    Abs(Cast(eye,V.UnitY)-(cave.Height-1.55f)) < .001f &&
+                    Abs(Cast(eye,across)-cave.Radius) < .001f && Abs(Cast(eye,-across)-cave.Radius) < .001f,
+                    "hidden face, unsupported section or missing stop in the cave");
         }
     }
 }

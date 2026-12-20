@@ -250,6 +250,7 @@ namespace Labyrinth.Art
         // collision or enters the shadow map. Each field culls independently.
         internal IEnumerable<Chunk> WildGround()
         {
+            if (atlasRock != null) yield return atlasRock;
             shadeMeshes = false;
             ExposedRock();
             foreach (var stone in scree)

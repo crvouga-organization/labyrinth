@@ -7,7 +7,7 @@ namespace Labyrinth.Contracts
     // daylight and the sight volume. Units are world metres. The lip faces
     // away from its roof cell. A short open approach meets uncut ground at
     // both shoulders, even on a bank that falls steeply across the entrance.
-    public readonly struct Cavern
+    public readonly partial struct Cavern
     {
         public readonly Point Mouth, Inward;
         public readonly float Radius, Depth, Height, Floor;
@@ -50,7 +50,7 @@ namespace Labyrinth.Contracts
 
         public float Roof(Point p, float radius = 0) => Along(p) < 0
             ? float.PositiveInfinity
-            : Floor + Height - Max(0, Abs(Across(p)) + radius - Crown) * Bevel;
+            : Vault(Abs(Across(p)) + radius);
 
         public bool Open(Point p, float y, float radius = 0, float height = 0) =>
             Contains(p, radius) && (Along(p) < 0 || y >= Floor && y + height <= Roof(p, radius));

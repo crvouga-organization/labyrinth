@@ -114,6 +114,14 @@ namespace Labyrinth.Art
                 Bed(works.Latch,reach);
             }
 
+            SurveyHollows(x,z,Bed);
+            bool opening = false;
+            void TerrainFace(int a, int b, int c)
+            {
+                if (opening) hollows.Split(a,b,c);
+                else GroundFace(a,b,c);
+            }
+
             var added = new Dictionary<Point,int>();
             int Extra(float px, float pz)
             {
@@ -150,12 +158,12 @@ namespace Labyrinth.Art
                         int nw = AtGrid(col,row+1), se = AtGrid(col+1,row);
                         if (contact)
                         {
-                            GroundFace(lo,nw,se); GroundFace(se,nw,hi);
+                            TerrainFace(lo,nw,se); TerrainFace(se,nw,hi);
                         }
                         else if (near[a]) Patch(lo,nw,hi,se,true);
                         else
                         {
-                            GroundFace(lo,nw,hi); GroundFace(lo,hi,se);
+                            TerrainFace(lo,nw,hi); TerrainFace(lo,hi,se);
                         }
                     }
                     return;
@@ -167,14 +175,14 @@ namespace Labyrinth.Art
                 if (!(left || right || south || north))
                 {
                     if (!contact && depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) return;
-                    GroundFace(a,b,c); GroundFace(a,c,d);
+                    TerrainFace(a,b,c); TerrainFace(a,c,d);
                     return;
                 }
                 int center = Extra(x0+w*.5f,z0+h*.5f);
                 int previous = a;
                 void Edge(int next)
                 {
-                    GroundFace(previous,next,center);
+                    TerrainFace(previous,next,center);
                     previous = next;
                 }
                 if (left) for (int k = 1; k < nz; k++) Edge(AtGrid(0,k));
@@ -191,6 +199,7 @@ namespace Labyrinth.Art
             {
                 int a = j*stride+i, b = a+stride;
                 if (cells != null) cells[a] = indices.Count;
+                opening = hollows != null && hollows.Select(a);
                 Patch(a,b,b+1,a+1,false);
                 if (cells != null) cells[a+1] = indices.Count;
             }
