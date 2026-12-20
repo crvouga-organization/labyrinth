@@ -163,7 +163,8 @@ namespace Labyrinth.Life
             sites[(int)Errand.Garden] = Workplace(Trade.Garden, p.Well, p.Center);
             sites[(int)Errand.Inn] = Workplace(Trade.Inn, p.Market, p.Center);
             sites[(int)Errand.Market] = Stance(p.Market, p.Center);
-            sites[(int)Errand.Well] = Stance(p.Well, p.Center);
+            sites[(int)Errand.Well] = ground.Well.Stance;
+            turns = Wellhead.Lift(island) / (2 * MathF.PI * Wellhead.Drum);
             sites[(int)Errand.Quay] = Stance(p.Landing, p.Center);
             sites[(int)Errand.Serve] = p.Seller;
             for (int i = 0; i < people.Length; i++)
@@ -227,6 +228,7 @@ namespace Labyrinth.Life
             Point site = sites[(int)next];
             float load = 1 + 0.026f * kilograms;
             float pace = m.Pace * m.Tempo * (1 - 0.13f * r.Fatigue);
+            if (next == Errand.Well && r.CapacityKg > 0) return CanDraw(r, m, time, pace);
             if (next == Errand.Serve && counter != null)
                 return (r.Position.Distance(r.Home.Approach) + 2 * counter.Length) * 1.45f / pace + 21 < time;
             float lower = (r.Position.Distance(site) * load + site.Distance(r.Home.Approach)) / pace;
@@ -236,7 +238,7 @@ namespace Labyrinth.Life
             // straight-line round trip. Only skip the search with that much
             // slack or for a current errand. Keep the same service allowance.
             if (next == r.Errand || 4 * lower + 52 < time) return true;
-            float reach = next == Errand.Serve ? 0.17f : 0.82f;
+            float reach = next == Errand.Well ? Wellhead.Tolerance : next == Errand.Serve ? 0.17f : 0.82f;
             float there = search.Metres(r.Position, site, reach, Shoulder + (kilograms > 0 ? Basket : 0));
             float back = search.Metres(site, r.Home.Approach, 0.045f, Shoulder);
             // Keep the allowance for turns, wet slopes and queues over
@@ -299,6 +301,11 @@ namespace Labyrinth.Life
             Rest(ref r.Motion, job == Job.Sleep || r.Errand == Errand.Bed ? r.Home : default, r.LoadKg);
             Face(ref r.Motion, target, 3.6f);
             r.Job = job;
+            if (job == Job.Tend && r.Errand == Errand.Well)
+            {
+                r.Motion.Phase = DrawPhase(r, m);
+                return;
+            }
             float cadence = job == Job.Rest ? 0.21f : job == Job.Sleep ? 0.085f :
                             job == Job.Tend && r.LoadKg == 0 ? WorkRate(r) : 0.58f;
             r.Motion.Phase = Wrap(r.Motion.Phase + cadence * m.Tempo * Dt);
@@ -405,6 +412,11 @@ namespace Labyrinth.Life
                 if (AtWorkshop(r, m) && !m.Visit) Miss(ref r, m);
                 Assign(ref r, m, Errand.Return);
                 Walk(ref r, m, r.Home.Approach, 0.045f);
+                return;
+            }
+            if (r.Errand == Errand.Well)
+            {
+                if (AtBucket(ref r, m)) Service(ref r, m);
                 return;
             }
             float reach = r.Errand == Errand.Serve ? 0.17f : 0.82f;

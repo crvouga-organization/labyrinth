@@ -22,6 +22,7 @@ namespace Labyrinth.Tests.Journey
         readonly int[] previous, queue, offsets;
         readonly IIsland site;
         readonly float clearance;
+        readonly Wellhead well;
 
         internal Passages(IIsland island, Point low, Point high, float step, float padding, bool terrain)
         {
@@ -46,6 +47,7 @@ namespace Labyrinth.Tests.Journey
             Door(w.Shortcut, Shortcut, DoorId.Shortcut);
             Door(w.Sluice, Sluice, DoorId.Sluice);
             if (!terrain) return;
+            well = new Wellhead(site);
 
             // Match the fixed counter and rear posts in the contact world.
             // The awning itself clears a standing sailor.
@@ -133,6 +135,7 @@ namespace Labyrinth.Tests.Journey
             // A watchtower or a surviving outcrop can stand well outside
             // the district wall list. Clip only nearby cells and keep the
             // actual clearance under high roofs and suspended spans.
+            Cover(well.Center, Wellhead.Bounds, Stone, (p, _) => well.Crosses(p, p, clearance));
             var relief = IslandRelief.For(site);
             foreach (var slab in relief.Masonry)
             {
@@ -306,6 +309,9 @@ namespace Labyrinth.Tests.Journey
             return tail;
         }
 
+        // A wall-only survey has no ground fittings at the map origin.
+        bool CrossesWell(Point a, Point b, float pad) => floor != null && well.Crosses(a, b, pad);
+
         // A final short approach to an object can be closer than the margin
         // used for a full turn. The last metres still require actual steps.
         int Nearby(Point point)
@@ -318,7 +324,11 @@ namespace Labyrinth.Tests.Journey
                 int i = center + x + z * width;
                 if ((uint)i >= barriers.Length || barriers[i] != 0) continue;
                 float d = (At(i) - point).Squared;
-                if (d < distance) { best = i; distance = d; }
+                if (d < distance && !CrossesWell(At(i), point, MathF.Min(clearance, Mechanics.SailorRadius)))
+                {
+                    best = i;
+                    distance = d;
+                }
             }
             if (best < 0) throw new InvalidDataException($"Island {site.Seed} no approach near {point}");
             return best;
@@ -327,6 +337,8 @@ namespace Labyrinth.Tests.Journey
         bool Straight(int from, int to)
         {
             Point a = At(from), delta = At(to) - a;
+            // Cell centres can miss a graze of the axle on a long chord.
+            if (CrossesWell(a, At(to), clearance)) return false;
             int span = (int)MathF.Ceiling(delta.Length * 4 / spacing);
             int prior = from;
             for (int j = 1; j <= span; j++)
@@ -393,6 +405,13 @@ namespace Labyrinth.Tests.Journey
             if (points.Count == 0 || target.Distance(points[points.Count - 1]) > 0.02f)
                 points.Add(target);
             LandOnBank(from, points);
+            Point prior = from;
+            foreach (var p in points)
+            {
+                if (CrossesWell(prior, p, MathF.Min(clearance, Mechanics.SailorRadius)))
+                    throw new InvalidDataException($"Island {site.Seed} through well from {prior} to {p}");
+                prior = p;
+            }
             return points;
         }
 

@@ -6,6 +6,16 @@ using static Labyrinth.World.SiteRejected;
 
 namespace Labyrinth.World
 {
+    internal sealed partial class TownSurvey
+    {
+        // Reserve the four-metre lot only after choosing its axis. The
+        // feathered edges of later foundations also change metre samples.
+        internal Wellhead? Headwall;
+
+        internal bool GradesWell(Point center, Point half, float verge) =>
+            Headwall is Wellhead well && new Block(center, half, 0).Contains(well.Center, Wellhead.Apron + verge);
+    }
+
     internal static partial class Settlement
     {
         static bool Available(TownSurvey town, Point p, Point half)
@@ -15,7 +25,7 @@ namespace Labyrinth.World
             float size = MathF.Max(half.X, half.Z);
             var span = town.Crossing ? town.Bridge : site.Bridge;
             if (!town.Free(p, size + 2) || !town.Undisturbed(p, size + 4.3f) ||
-                p.Distance(site.Landing) < 8 + size || p.Distance(town.Well) < 4 + size ||
+                p.Distance(site.Landing) < 8 + size || town.Headwall.HasValue && p.Distance(town.Well) < 4 + size ||
                 p.Distance(town.Garden) < 3 + size || span.Contains(p, 4 + size) ||
                 town.MillSeat.Walls.Contains(p, 4 + size) ||
                 town.Light.HasValue && p.Distance(town.Light.Value) < 5 + size ||
@@ -93,7 +103,7 @@ namespace Labyrinth.World
                 for (int side = -1; side <= 1; side += 2)
                 {
                     Point end = offer.Center + East * (extent * side);
-                    if (!town.Free(end, 5.5f) ||
+                    if (!town.Free(end, 5.5f) || town.GradesWell(end, new Point(1.2f, 2), 3.5f) ||
                         town.MillSeat.Walls.Contains(end, 3) || Holding.Contains(plan.Farm, end, 2))
                         return false;
                     foreach (Plot house in plan.Plots)
@@ -170,17 +180,22 @@ namespace Labyrinth.World
                         Harbor.BoatHalfWidth, Harbor.Deck - Harbor.Sea, -North, support: Harbor.Sea);
             town.Stamp(pier, pier + North, 1, Harbor.PierHalfWidth, 1, 0.5f);
             town.Bank = Travel.Bank(town, token);
-            town.Well = Water(town);
-            town.Record(Feature.Well, town.Well, 1, Cause.Water, town.Spring, 1, 0.8f,
-                        town.World(town.Spring) - town.Well);
+            var well = Water(town, out byte depth);
+            town.Well = well.Center;
+            town.Headwall = well;
+            // The first search priced bare banks. The first carrier must
+            // already walk around the headwall to the working edge.
+            town.Bank = Travel.Bank(town, token);
+            town.Record(Feature.Well, town.Well, 1, Cause.Water, town.Spring, Wellhead.Radius, Wellhead.Lip,
+                        town.World(town.Spring) - town.Well, depth);
             void Journey(Point a, Point b, int year, float traffic) =>
                 town.Walk(Travel.FoundingWalk(town, a, b, token), year, 1.55f, traffic);
-            town.Walk(town.Bank.To(town.Well, "Water carrier"), 1, 1.55f, 0.65f);
+            town.Walk(town.Bank.To(well.Stance, "Water carrier"), 1, 1.55f, 0.65f);
 
             var fisher = new Calling(Livelihood.Fisher, pier, town.Catch, 2);
             Plot quay = Build(town, fisher, token);
             Journey(quay.Door, pier, 2, 0.62f);
-            Journey(quay.Door, town.Well, 2, 0.35f);
+            Journey(quay.Door, well.Stance, 2, 0.35f);
             town.Garden = KitchenGarden(town);
             town.Record(Feature.Garden, town.Garden, 3, Cause.Soil, town.Cell(town.Garden),
                         2, 0.65f, town.Well - town.Garden);
@@ -188,7 +203,7 @@ namespace Labyrinth.World
             var grower = new Calling(Livelihood.Gardener, town.Garden, town.Cell(town.Garden), 3);
             Plot garden = Build(town, grower, token);
             Journey(garden.Door, town.Garden, 3, 0.45f);
-            Journey(town.Garden, town.Well, 3, 0.65f);
+            Journey(town.Garden, well.Stance, 3, 0.65f);
 
             town.Bank = null;
             plan.Farm = Holding.Find(plan, Array.IndexOf(Charter, Trade.Grain), town);
@@ -269,12 +284,13 @@ namespace Labyrinth.World
             town.Fishery = 0.5f * (town.Plan.Site.Fisheries + sum / n);
         }
 
-        static Point Water(TownSurvey town)
+        static Wellhead Water(TownSurvey town, out byte depth)
         {
             Plan plan = town.Plan;
             var site = plan.Site;
             float score = float.MaxValue;
-            Point chosen = default;
+            Wellhead chosen = default;
+            depth = 0;
             for (int x = -40; x <= 40; x += 4)
             for (int z = 8; z <= 68; z += 4)
             {
@@ -286,17 +302,28 @@ namespace Labyrinth.World
                 {
                     var p = Snap(wet + Bearings[j] * step);
                     if (p.Distance(site.Landing) < 11 || p.Distance(site.Wheel) < 9 ||
-                        !town.Free(p, 4) || town.MillSeat.Walls.Contains(p, 4) || site.Bridge.Contains(p, 5) || !Lot(plan, p, new Point(2, 2), out float relief)) continue;
+                        !town.Free(p, 4) || town.MillSeat.Walls.Contains(p, Wellhead.Apron + 4.3f) ||
+                        site.Bridge.Contains(p, 5) ||
+                        !Lot(plan, p, new Point(Wellhead.Apron, Wellhead.Apron), out float relief)) continue;
                     var s = plan.Natural(p);
                     var soil = town.Land[town.Cell(p)];
                     if (soil.Salt >= 112) continue;
-                    float dig = MathF.Max(0, soil.BedCm - AfterTime.HeadCm(soil)) * 0.01f;
+                    // The head is a height above datum at the survey cell.
+                    // The rope starts at the curb on the actual building lot.
+                    float dig = MathF.Max(0, plan.Sample(p).Y - AfterTime.HeadCm(soil) * .01f);
+                    if (dig > Wellhead.MaximumDepth) continue;
+                    // Site the permanent shaft by the surveyed soil. A dry
+                    // harvest can reduce output after the charter is settled.
                     float cost = 2 * dig + town.Bank.Reach(p) * 0.42f + town.Cost(p) + relief * 4 +
-                                 0.5f * step - 3 * s.Moisture + 2 * MathF.Abs(s.Y - town.Land[i].WaterCm * 0.01f);
+                                 0.5f * step - 3 * soil.Moisture / 255f + 2 * MathF.Abs(s.Y - town.Land[i].WaterCm * 0.01f);
                     if (cost >= score) continue;
+                    var well = new Wellhead(p, site.Landing, plan.Sample);
+                    var footing = plan.Sample(well.Stance);
+                    if (footing.Depth > 0 || !well.InReach(well.Stance, footing.Y)) continue;
                     score = cost;
                     town.Spring = i;
-                    chosen = p;
+                    chosen = well;
+                    depth = Wellhead.Reading(dig);
                 }
             }
             Unless(score < float.MaxValue, "No well on a fresh bank");
@@ -394,7 +421,8 @@ namespace Labyrinth.World
                 float traffic = town.Traffic(p);
                 foreach (Point axis in Axes)
                     traffic += 0.35f * town.Traffic(p + axis * 3);
-                if (traffic <= 0 || !town.Free(p, 6) || p.Distance(site.Wheel) < 6 || p.Distance(town.Well) < 4 ||
+                if (traffic <= 0 || !town.Free(p, 6) || p.Distance(site.Wheel) < 6 ||
+                    town.GradesWell(p, new Point(2, 2), 4) ||
                     p.Distance(town.Garden) < 5 || p.Distance(town.Light.Value) < 6 ||
                     Holding.Contains(plan.Farm, p, 3) || town.Bridge.Contains(p, 4) ||
                     GradesSeat(town.Bridge, p, new Point(2, 2), 4) ||
@@ -463,7 +491,8 @@ namespace Labyrinth.World
                 for (int z = 10; z <= 74; z += 2)
                 {
                     Point p = Snap(pier + new Point(x, z));
-                    if (town.Crossing && GradesSeat(town.Bridge, p, half, 4.3f)) continue;
+                    if (town.GradesWell(p, half, 4.3f) ||
+                        town.Crossing && GradesSeat(town.Bridge, p, half, 4.3f)) continue;
                     // Include the 4.3 m foundation verge and the metre
                     // lattice which supports the grove's reserved stem.
                     if (town.SeedTree is Point root && new Block(p, half, 0).Contains(root, 5.3f)) continue;

@@ -11,11 +11,13 @@ namespace Labyrinth.Motion
         public readonly bool Active;
         public readonly MarketRole Role;
         public readonly float Phase;
-        readonly float stroke, lift;
+        readonly float stroke, lift, reach, grip;
+        public bool Drawing => reach > 0;
         readonly bool lookingDown;
 
         public HandWork(MarketRole role, float phase, bool low)
         {
+            reach = grip = 0;
             Active = role != MarketRole.None;
             Role = role;
             Phase = phase;
@@ -25,7 +27,19 @@ namespace Labyrinth.Motion
             lift = MathF.Cos(angle);
         }
 
-        internal float Pitch => Role switch
+        // The turn belongs to the occupied well. Its direction and pause
+        // come from the worker's remaining draw, in the same cycle as Life.
+        public static HandWork Draw(float phase, float distance, float height) =>
+            new HandWork(phase, distance, height);
+
+        HandWork(float phase, float distance, float height) : this(MarketRole.None, phase, true)
+        {
+            Active = true;
+            reach = distance;
+            grip = height;
+        }
+
+        internal float Pitch => Drawing ? -.52f + .035f * lift : Role switch
         {
             MarketRole.Hunter => lookingDown ? -0.76f : 0.03f,
             MarketRole.Forester => lookingDown ? -0.50f : 0.16f + 0.13f * lift,
@@ -36,7 +50,7 @@ namespace Labyrinth.Motion
         };
 
         // Fraction of stature. Knees yield before each low gathering stroke.
-        internal float Bend => Role switch
+        internal float Bend => Drawing ? .02f + .004f * lift : Role switch
         {
             MarketRole.Farmer => 0.047f + 0.015f * stroke,
             MarketRole.Gardener => 0.035f + 0.010f * stroke,
@@ -46,13 +60,17 @@ namespace Labyrinth.Motion
         };
 
         // Metres laterally out from the root and forward, drop as a
-        // fraction of stature below the chest. Both palms stay inside the
-        // same shoulder clearance as the approach. Mirror the leading hand
+        // fraction of stature below the chest. Only the well has a reserved
+        // reach beyond the standing footprint. Mirror the leading hand
         // with the person's natural preference.
         internal Vector3 Palm(bool leading, float height)
         {
             float s = leading ? stroke : -stroke;
             float c = leading ? lift : -lift;
+            // Alternate hands on the working side of the windlass. The
+            // palms circle ahead of the chest at the surveyed grip height.
+            if (Drawing) return new Vector3(.082f, grip - .768f * height + .056f * c,
+                                            reach - .042f + .036f * s);
             Vector3 Aim(float across, float down, float forward) => new Vector3(across, -height * down, forward);
             return Role switch
             {

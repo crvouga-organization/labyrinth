@@ -23,6 +23,7 @@ namespace Labyrinth.Checks.Journey
         readonly DeferredSolids deferred = new DeferredSolids();
         readonly List<MillPart> machinery = new List<MillPart>();
         IIsland site;
+        Wellhead? well;
         IslandRelief relief;
         FarmContacts fold;
         Harbor harbor;
@@ -39,6 +40,9 @@ namespace Labyrinth.Checks.Journey
             boat = start.Boat;
             solids.Clear();
             deferred.Clear();
+            well = null;
+            var head = new Wellhead(island);
+            deferred.InstallWhenClear(start, frame => frame.Occupied(head, squarePad: true), () => well = head);
             machinery.Clear();
             foreach (var part in MillShaft.Contacts(site))
                 deferred.InstallWhenClear(start,
@@ -132,6 +136,13 @@ namespace Labyrinth.Checks.Journey
         bool Blocked(Point a, Point b, float low, float high, float pad, bool cargo = false,
                      float? sightFrom = null, float? sightTo = null)
         {
+            // A supported body may slide along the top face. Sight and
+            // reach keep the exact endpoints, including a grazing hit.
+            if (well is Wellhead head &&
+                head.Blocks(a, sightFrom ?? low + .001f, b, sightTo ?? low + .001f, pad,
+                            sightFrom.HasValue ? 2 * pad : high - low - .001f) &&
+                (sightFrom.HasValue || !head.Egress(a, b, pad) ||
+                 !head.Blocks(a, low + .001f, a, low + .001f, pad, high - low - .001f))) return true;
             if (fold.Blocks(a, sightFrom ?? low, b, sightTo ?? low, pad,
                             sightFrom.HasValue ? 2 * pad : high - low)) return true;
             for (int i = 0; i < guides.Length; i++)
@@ -324,6 +335,8 @@ namespace Labyrinth.Checks.Journey
                                          && !Inside(u, half.X - allowance, half.Z - allowance);
                 }
                 float floor = Floor(id, q, b.Y, out Support surface);
+                float bearing = well?.Bearing(q, b.Y, d.Radius) ?? float.NegativeInfinity;
+                if (bearing > floor) { surface = Support.Other; floor = bearing; }
                 // A descending body can clear the side but meet the top
                 // before reaching the bank or pier in this same step.
                 foreach (var part in quay)

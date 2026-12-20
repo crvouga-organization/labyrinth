@@ -22,6 +22,7 @@ namespace Labyrinth.Motion
         Vector3 leftReach, rightReach;
         Vector3 leftWork, rightWork;
         float workTime, work, stoop;
+        bool drawing;
         float hipYaw, shoulderYaw, headYaw, eyeYaw, headPitch, eyePitch, exertion, grip, balance;
         float walking, speaking, ease, restShift, breathing;
         double elapsed;
@@ -79,6 +80,7 @@ namespace Labyrinth.Motion
                     float step = MathF.Min(1, 1.75f * dt / MathF.Max(0.0001f, Vector3.Distance(previous, target)));
                     return Vector3.Lerp(previous, target, step);
                 }
+                drawing = task.Drawing;
                 leftWork = FollowHand(leftWork, leadingHand < 0);
                 rightWork = FollowHand(rightWork, leadingHand > 0);
                 stoop = cut ? task.Bend : stoop + (task.Bend - stoop) * Follow(10, dt);
@@ -644,9 +646,10 @@ namespace Labyrinth.Motion
             {
                 Vector3 palm = side < 0 ? leftWork : rightWork;
                 var point = XYZ(lastPosition, pose.Chest.Y + palm.Y) + across * palm.X + forward * palm.Z;
-                // Bring both palms in front of the coat before lifting.
-                float height = hand.Y + (point.Y - hand.Y) * work;
-                hand = Vector3.Lerp(hand, point, Ease(workTime * 1.55f));
+                // Clear the coat before lifting. At the well lift first
+                // to clear the stone lip and reverse that arc on release.
+                float height = hand.Y + (point.Y - hand.Y) * (drawing ? Ease(workTime * 1.3f) : work);
+                hand = Vector3.Lerp(hand, point, drawing ? work : Ease(workTime * 1.55f));
                 hand.Y = height;
             }
             if (near && speaking > 0)

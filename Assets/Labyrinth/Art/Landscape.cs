@@ -248,7 +248,7 @@ namespace Labyrinth.Art
                 Point p = new Point(x[k]+.4f*Rules.Unit(key,2)-.2f,z[j]+.4f*Rules.Unit(key,3)-.2f);
                 if (OnTimber(p,.12f) || island.Port.Bridge.Contains(p,.25f) ||
                     p.Distance(island.Port.Beacon) < 2.2f || p.Distance(island.Port.Market) < 1.58f ||
-                    p.Distance(island.Port.Well) < 1 || p.Distance(island.Port.Wheel) < 2.26f) continue;
+                    p.Distance(island.Port.Well) < Wellhead.Apron || p.Distance(island.Port.Wheel) < 2.26f) continue;
                 float wear = Max(s.Wear,WheelRuts(distance[i]));
                 if ((communities || geology != null) && wear <= .32f) continue;
                 bool margin = wet[i-1] || wet[i+1] || wet[i-stride] || wet[i+stride];

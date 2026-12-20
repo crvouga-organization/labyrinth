@@ -72,7 +72,7 @@ namespace Labyrinth.World
             var p = plan.Port;
             if (Bed(p.Landing - North * (Harbor.PierLength * .5f),
                     new Point(Harbor.PierHalfWidth, Harbor.PierLength * .5f)) ||
-                Bed(p.Beacon, QuayFitting.LightHalf) || Bed(p.Well, new Point(1.4f, 1.4f)) ||
+                Bed(p.Beacon, QuayFitting.LightHalf) || Bed(p.Well, new Point(Wellhead.Apron, Wellhead.Apron)) ||
                 Bed(p.Market, new Point(1.5f, 1.5f))) return Cause.Foundation;
             foreach (var lot in plan.Plots)
                 if (Bed(lot.Walls.Center, lot.Walls.Half) || Bed(lot.Door, new Point(1, 1)))

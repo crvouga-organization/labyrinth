@@ -36,7 +36,7 @@ namespace Labyrinth.World
                         Segment(landing, shelter, drink) < 9) continue;
                     if (!DryStrip(plan, drink, shelter, 0) || !DryStrip(plan, pasture, shelter, 3)) continue;
                     float forage = town.Forage(pasture);
-                    if (forage <= 0 || !town.Free(shelter, 5) ||
+                    if (forage <= 0 || !town.Free(shelter, 5) || town.GradesWell(shelter, new Point(2, 2), 3) ||
                         !ClearOfHomes(town, shelter, drink, 9)) continue;
                     meadow++;
                     for (int offset = -24; offset <= 24; offset += 12)

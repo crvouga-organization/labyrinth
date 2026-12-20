@@ -55,14 +55,14 @@ namespace Labyrinth.Checks
                                  bool buried = false, bool shrine = false, bool tent = false,
                                  bool shallows = false, Point? landing = null, float? pool = null,
                                  bool ledge = false, Point? light = null, Point? wheel = null, Point? meal = null,
-                                 bool offCentre = false, bool cellAddress = false)
+                                 bool offCentre = false, bool cellAddress = false, Point? well = null)
             {
                 Frame = new Geography(new Point(offCentre ? 89 : 88, -132), new Point(1, 0));
                 this.shallows = shallows;
                 this.pool = pool;
                 shore = landing.HasValue;
                 Port = new Port(default, landing ?? new Point(-20, -20), light ?? new Point(-18, 18),
-                    wheel ?? default, default, default,
+                    wheel ?? default, well ?? new Point(-14, 10), default,
                     default, default, new Point(4, 1.7f), new Point(4, 0),
                     tent ? Supplier.Shop : Supplier.TradingBoat, 1, 1, false);
                 Walls = wall ? new[] { new Block(new Point(4, 0), new Point(.036f, 2), 12) } :
@@ -302,6 +302,12 @@ namespace Labyrinth.Checks
             Require(old.Food.End == TrailEnd.Resource && headland.Food.End == TrailEnd.Obstacle &&
                     headland.Water.Length == old.Water.Length && headland.Food[0].At.Equals(old.Food[0].At),
                     "Light did not block the food trail independently of the water trail");
+            var curb = new WildlifeRoutes(new TrailIsland(GuideForm(Creature.Ant),
+                landing: free, well: new Point(4, 0))).Ranges[0];
+            Require(old.Food.End == TrailEnd.Resource && curb.Food.End == TrailEnd.Obstacle &&
+                    curb.Food[curb.Food.Count - 1].At.X <= 4 - Wellhead.Radius &&
+                    curb.Water.End == old.Water.End && curb.Water.Length == old.Water.Length &&
+                    curb.Food[0].At.Equals(old.Food[0].At), "Well crossed the food trail or moved the water trail");
             foreach (var landing in new[] { pier, apron })
             {
                 var ant = Road(Creature.Ant, landing);

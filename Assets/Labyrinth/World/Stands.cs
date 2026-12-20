@@ -19,7 +19,8 @@ namespace Labyrinth.World
             var port = town.Port;
             var farm = town.Farm;
             points.Add(port.Landing);
-            points.Add(port.Well);
+            var well = new Wellhead(town);
+            points.Add(well.Stance);
             points.Add(port.Exit);
             points.Add(port.Counter);
             points.Add(port.Seller);
@@ -79,6 +80,7 @@ namespace Labyrinth.World
                     port.Seller + axis * (shop ? 0.74f : 0.65f),
                     new Point(shop ? 0.228f : 0.332f, 0.487f));
             }
+            Block(origin, width, rows, obstacles, well.Center, Wellhead.Bounds);
             Block(origin, width, rows, obstacles, port.Beacon, QuayFitting.LightHalf);
             for (int i = 0; i <= QuayFitting.Piles; i++)
             {
@@ -122,6 +124,23 @@ namespace Labyrinth.World
                 return col < width - 1 && walked[i + 1] >= 0 || col > 0 && walked[i - 1] >= 0 ||
                        i + width < n && walked[i + width] >= 0 || i >= width && walked[i - width] >= 0;
             }
+            // A dry neighbour on the flood is only useful if the final
+            // step onto the apron clears the lip with a full basket.
+            var apron = town.Sample(well.Stance);
+            bool reached = false;
+            foreach (int delta in new[] { 0, 1, -1, width, -width })
+            {
+                int i = Index(well.Stance) + delta;
+                if (walked[i] < 0 || MathF.Abs(height[i] - apron.Y) > Rise) continue;
+                Point at = origin + new Point(i % width, i / width) * .5f;
+                if (!well.Crosses(at, well.Stance, Clearance) && town.Sample((at + well.Stance) * .5f).Depth <= 0)
+                {
+                    reached = true;
+                    break;
+                }
+            }
+            SiteRejected.Unless(reached && apron.Depth <= 0 && well.InReach(well.Stance, apron.Y),
+                                "No dry reach to the bucket");
             for (int j = 0; j < points.Count; j++)
                 SiteRejected.Unless(Stand(points[j]),
                     FormattableString.Invariant($"Disconnected address {j}/{town.Plots.Count} at {points[j]}"));

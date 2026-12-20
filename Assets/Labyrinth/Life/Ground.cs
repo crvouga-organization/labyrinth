@@ -9,6 +9,7 @@ namespace Labyrinth.Life
     internal sealed class Ground
     {
         readonly IIsland map;
+        public readonly Wellhead Well;
         readonly IslandRelief relief;
         internal readonly Farmstead Fold;
         readonly IIslandLevels levels;
@@ -134,6 +135,7 @@ namespace Labyrinth.Life
             relief = IslandRelief.For(island);
             levels = island as IIslandLevels;
             Port port = island.Port;
+            Well = new Wellhead(island);
             harbor = new Harbor(port.Landing);
             bridge = port.Bridge;
             void Quay(QuayFitting part)
@@ -250,6 +252,13 @@ namespace Labyrinth.Life
 
         bool Solids(Point a, Point b, float pad, float level, int owner, float sightTo, bool walking = false)
         {
+            if (level == float.NegativeInfinity)
+            {
+                if (Well.Crosses(a, b, pad) && !(walking && Well.Egress(a, b, pad))) return true;
+            }
+            else if (Well.Blocks(a, level - pad, b, (float.IsNaN(sightTo) ? level : sightTo) - pad, pad, 2 * pad))
+                return true;
+
             int minX = Index(MathF.Min(a.X, b.X) - pad), maxX = Index(MathF.Max(a.X, b.X) + pad);
             int minZ = Index(MathF.Min(a.Z, b.Z) - pad), maxZ = Index(MathF.Max(a.Z, b.Z) + pad);
             for (int z = minZ; z <= maxZ; z++)

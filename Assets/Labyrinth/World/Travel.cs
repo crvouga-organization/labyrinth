@@ -42,7 +42,10 @@ namespace Labyrinth.World
             var farm = plan.Farm;
             var village = new Field(plan, port.Landing - new Point(150, 26),
                                     port.Landing + new Point(150, 172), 1, 0.54f, town, town.Routes.Market);
-            var stands = new[] { port.Counter, port.Seller, port.Well, port.Landing, port.Exit };
+            var well = new Wellhead(port.Well, port.Landing, plan.Sample);
+            SiteRejected.Unless(town.Headwall is Wellhead built && built.Base == well.Base &&
+                                built.Stance.Equals(well.Stance), "Grading moved the well or its approach");
+            var stands = new[] { port.Counter, port.Seller, well.Stance, port.Landing, port.Exit };
             IEnumerable<Point> Destinations()
             {
                 foreach (var plot in plan.Plots)
@@ -185,7 +188,8 @@ namespace Labyrinth.World
         }
 
         // Before there is a bridge, only one bank can supply a well, lots
-        // and gardens. Survey this bank once from the first landing.
+        // and gardens. Survey again from the first landing once the
+        // chosen well is built. Its stone can cut the earlier shortest way.
         internal static Field Bank(TownSurvey town, CancellationToken token)
         {
             Point pier = town.Plan.Site.Landing;
@@ -247,6 +251,7 @@ namespace Labyrinth.World
                 }
                 foreach (var pier in town.Piers) Obstacle(pier);
                 for (int i = 0; i <= QuayFitting.Piles; i++) Obstacle(PierFoot(plan.Site.Landing, i));
+                if (town.Headwall is Wellhead well) Obstacle(new Block(well.Center, Wellhead.Bounds, 0));
                 if (plan.Port.Stock > 0)
                 {
                     var stand = new TradeStand(plan.Port);
@@ -284,7 +289,6 @@ namespace Labyrinth.World
                 }
                 if (Freight)
                 {
-                    Obstacle(new Block(plan.Port.Well, new Point(1, 1), 0));
                     Obstacle(new Block(plan.Port.Market, new Point(1.5f, 1.5f), 0));
                     Obstacle(new Block(plan.Farm.Shelter, new Point(3, 3), 0));
                     Point d = plan.Farm.Near - plan.Farm.Crop;
@@ -378,6 +382,11 @@ namespace Labyrinth.World
                 return true;
             }
 
+            // On the apron the street narrows to one loaded carrier
+            // taking the final step up to the grip. Freight never does.
+            bool ThroughWell(Point a, Point b) => town.Headwall is Wellhead well &&
+                well.Crosses(a, b, !Freight && (a.Equals(well.Stance) || b.Equals(well.Stance)) ? .315f : radius);
+
             int Closest(Point p, bool reached)
             {
                 int center = Index(p), result = -1;
@@ -393,6 +402,7 @@ namespace Labyrinth.World
                     if (distance < best && Visit(i) && !shaft.Obstructs(p, PointAt(i), radius) &&
                         !AcrossPier(plan.Site.Landing, p, PointAt(i), radius) &&
                         (rotor.Box.Half.X == 0 || !rotor.Crosses(p, plan.Drive.Axle, PointAt(i), plan.Drive.Axle, radius, 0)) &&
+                        !ThroughWell(p, PointAt(i)) &&
                         (Freight || Footing(p, PointAt(i)))) { result = i; best = distance; }
                 }
                 return result;
@@ -501,8 +511,11 @@ namespace Labyrinth.World
                 if (path.Count > 1) path[keep++] = path[path.Count - 1];
                 if (path.Count > keep) path.RemoveRange(keep, path.Count - keep);
                 for (int j = 1; j < path.Count; j++)
+                {
                     SiteRejected.Unless(!AcrossPier(plan.Site.Landing, path[j - 1], path[j], radius),
                                         "Route strikes the pier fittings");
+                    SiteRejected.Unless(!ThroughWell(path[j - 1], path[j]), "Route cuts the well");
+                }
                 return path;
             }
         }

@@ -57,18 +57,31 @@ namespace Labyrinth.Art
             var port = island.Port;
             Bridge(port.Bridge);
             Bearings(mount);
-            V well = Ground(port.Well);
-            Turn(well,Matte,14,(-.73f,.895f,Iron),(.14f,.927f,0x817264),(.78f,.842f,0xb19777),
-                 (.84f,.944f,0xd2ad82),(.93f,.918f,0xdab687));
-            Spar(well+Y*.93f,well+Y*.942f,.67f,.665f,Tar,Matte,14);
+            var head = new Wellhead(island);
+            V well = At(head.Center,head.Base);
+            Turn(well,Matte,14,(Wellhead.Foot,.895f,Iron),(.14f,.927f,0x817264),(.78f,.842f,0xb19777),
+                 (Wellhead.Shoulder,Wellhead.Radius,0xd2ad82),(Wellhead.Lip,.918f,0xdab687));
+            Spar(well+Y*Wellhead.Lip,well+Y*Wellhead.Cap,.67f,.665f,Tar,Matte,14);
             foreach (int s in Sides)
             {
-                V a = well+X*(s*.795f);
-                Beam(a,a+Y*2.49f,.145f,Teak);
-                Slab(well+X*(s*.533f)+Y*2.71f,X*1.079f-Y*(s*.632f),Y*.119f,Z*1.832f,Red);
+                V a = At(head.Post(s),head.Base);
+                Beam(a,a+Y*Wellhead.PostTop,2*Wellhead.PostHalf,Teak);
+                Slab(well+X*(s*Wellhead.RoofX)+Y*Wellhead.RoofY,X*Wellhead.Run-Y*(s*Wellhead.Rise),
+                     Y*Wellhead.Thickness,Z*Wellhead.RoofDepth,Red);
             }
-            Spar(well-X*1.112f+Y*1.789f,well+X*1.112f+Y*1.789f,.109f,.109f,Oak);
-            Cord(well+Y*1.72f,well+Y*.936f,0,.016f,Hemp,1);
+            V axle = well+Y*Wellhead.Axle, span = X*Wellhead.HalfSpan;
+            Spar(axle-span,axle+span,Wellhead.Drum,Wellhead.Drum,Oak);
+            Cord(axle,well+Y*Wellhead.Cap,0,.016f,Hemp,1);
+            // A rope loop runs from the hand roller to the drum. Keep it
+            // between the hands and inside both timber uprights.
+            V grip = At(head.Grip,head.Base+Wellhead.GripHeight), crossbar = At(head.Outward.Right,0)*Wellhead.GripHalf;
+            V drive = axle+X*((grip.X-axle.X)*.7f), belt = V.Normalize(V.Cross(X,drive-grip));
+            foreach (int s in Sides)
+            {
+                Beam(grip+crossbar*s,grip+crossbar*s-Y*(Wellhead.GripHeight-Wellhead.Lip+.03f),.034f,Iron);
+                Cord(grip+belt*(s*Wellhead.GripRadius),drive+belt*(s*Wellhead.Drum),0,.011f,Hemp,1);
+            }
+            Spar(grip-crossbar,grip+crossbar,Wellhead.GripRadius,Wellhead.GripRadius,Teak);
             Point face = port.Counter-port.Market;
             if (face.Length < .01f) face = port.Landing-port.Market;
             face = face.Length > .01f ? face.Unit : new Point(0,-1);

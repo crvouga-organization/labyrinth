@@ -55,6 +55,7 @@ namespace Labyrinth.Contracts
             readonly Dictionary<int, SiteRecord> trees = new Dictionary<int, SiteRecord>();
             readonly IslandAtlas atlas;
             readonly IslandRelief relief;
+            readonly Wellhead well;
             readonly TradeStand stand;
             readonly float standTop;
             readonly QuayFitting tower, cask;
@@ -89,6 +90,7 @@ namespace Labyrinth.Contracts
                 foreach (var p in island.Plots) Index(p.Walls);
                 foreach (var part in MillShaft.Contacts(island)) Index(part.Box, underside: part.Bottom);
                 Landing(island.Port.Landing);
+                well = new Wellhead(island);
                 tower = QuayFitting.Light(island);
                 cask = QuayFitting.Cask(island.Port.Landing);
                 for (int i = 0; i < moorings.Length; ++i) moorings[i] = QuayFitting.Timber(island, i);
@@ -162,6 +164,7 @@ namespace Labyrinth.Contracts
             {
                 Point a = start.At, b = end.At;
                 float y = Min(start.Y, end.Y);
+                if (well.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (tower.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2) ||
                     cask.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (QuayFitting.NearPier(island.Port.Landing, a, b, pad))

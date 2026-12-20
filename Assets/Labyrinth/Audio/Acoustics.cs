@@ -143,6 +143,8 @@ namespace Labyrinth.Audio
                     Open(room, wall, At, Y, scene.Listener, scene.Y)) continue;
                 blocked += (1 - blocked) * 0.63f;
             }
+            if (blocked < 0.98f && Wellhead.Screens(island, scene.Listener, scene.Y, At, Y))
+                blocked += (1 - blocked) * 0.78f;
             int steps = Math.Min(32, (int)(path.Length * 0.5f));
             for (int i = 1; i < steps; ++i)
             {

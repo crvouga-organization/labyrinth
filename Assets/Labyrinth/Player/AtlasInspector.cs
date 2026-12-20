@@ -115,7 +115,13 @@ namespace Labyrinth.Player
                     return new AtlasNote(at, title, $"Site #{at.Site} unavailable at this cell.");
                 var s = sites[at.Site - 1];
                 title = $"{s.Kind} #{at.Site}  /  {title}";
-                Line($"{s.Why}  ·  type {s.Subtype}" + (s.Year > 0 ? $"  ·  year {s.Year}" : ""));
+                if (s.Kind == Feature.Well)
+                {
+                    Line($"{s.Why}  ·  year {s.Year}");
+                    Line(Wellhead.Depth(s.Subtype) is float depth
+                        ? Invariant($"Depth to water {depth:F1} m below ground") : "Depth to water unmeasured");
+                }
+                else Line($"{s.Why}  ·  type {s.Subtype}" + (s.Year > 0 ? $"  ·  year {s.Year}" : ""));
                 if (s.Kind == Feature.Bridge)
                 {
                     Line(Invariant($"Centre {s.At} m E,N  ·  deck top {s.Y:F2} m"));

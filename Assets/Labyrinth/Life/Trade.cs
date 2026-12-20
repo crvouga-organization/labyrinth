@@ -116,18 +116,23 @@ namespace Labyrinth.Life
             {
                 int seconds = shift ? ShiftSeconds(r, m.Site) : here == Errand.Quay ? 6 : 2;
                 m.Random = Rules.Stream(m.Random, 392);
-                m.Work = seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
+                m.Work = here == Errand.Well ? DrawTicks(r, m) :
+                         seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
                 if (here == Errand.Serve)
                 {
                     m.Work = Math.Max(1, (int)Stock * (r.Role == MarketRole.Merchant ? 3 : 2) * Hz);
                     if (m.Site != null) m.Visit = true;
                 }
                 if (shift) m.Visit = true;
-                if (!shift || r.Role != MarketRole.Hunter)
+                if (here == Errand.Well)
+                    Sound(Source.Resident, r.Id, LifeCue.Work, ground.Well.Grip,
+                          ground.Well.Base + Wellhead.GripHeight, .45f);
+                else if (!shift || r.Role != MarketRole.Hunter)
                     Cue(Source.Resident, r.Id, LifeCue.Work, r.Motion, 0.45f, r.LoadKg, r.Load);
             }
             bool lookout = r.Role == MarketRole.Sailor && here == Errand.Quay;
-            Point face = shift || lookout ? Lookout(r, m) : here == Errand.Serve ? island.Port.Counter :
+            Point face = here == Errand.Well ? ground.Well.Grip :
+                         shift || lookout ? Lookout(r, m) : here == Errand.Serve ? island.Port.Counter :
                          here == Errand.Quay ? island.Port.Landing - new Point(0, 2) : r.Destination;
             // Short pauses between bouts stay at the same place and leave
             // enough time for the final handling before a collection.
@@ -250,9 +255,7 @@ namespace Labyrinth.Life
             {
                 case Errand.Well:
                     goods = Goods.Water; shelf = false;
-                    destination = r.Occupation == Trade.Garden ||
-                        r.Role == MarketRole.Farmer && m.Seen[(int)Errand.Garden] == 0
-                        ? Errand.Garden : Errand.Inn;
+                    destination = WaterFor(r, m);
                     break;
                 case Errand.Quay:
                     goods = Goods.Fish; shelf = false;

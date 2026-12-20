@@ -92,7 +92,7 @@ namespace Labyrinth.Contracts
                     return false;
             }
             if (port.Bridge.Contains(at,reach+.25f) || at.Distance(port.Wheel) < 2.26f+reach ||
-                at.Distance(port.Well) < 1+reach || at.Distance(port.Market) < 1.58f+reach ||
+                at.Distance(port.Well) < Wellhead.Apron+reach || at.Distance(port.Market) < 1.58f+reach ||
                 at.Distance(port.Counter) < .65f+reach || at.Distance(port.Seller) < .65f+reach ||
                 at.Distance(port.Beacon) < 2.2f+reach) return false;
             if (Abs(at.X-harbor.Landing.X) <= Harbor.BoatHalfWidth+reach &&

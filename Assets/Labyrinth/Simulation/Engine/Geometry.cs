@@ -27,11 +27,35 @@ namespace Labyrinth.Simulation
                    At(p, top - height / 2), surface);
         }
 
+        void InstallWell(Wellhead well)
+        {
+            Static(Cylinder(Wellhead.Radius, Wellhead.Cap - Wellhead.Foot, Masonry),
+                   At(well.Center, well.Base + (Wellhead.Foot + Wellhead.Cap) / 2), Support.Other);
+            Slab(well.Center, new Point(Wellhead.HalfSpan, Wellhead.Drum), well.Base + Wellhead.Axle + Wellhead.Drum,
+                 2 * Wellhead.Drum, Support.Other);
+            var post = new Point(Wellhead.PostHalf, Wellhead.PostHalf);
+            float angle = MathF.Atan2(Wellhead.Rise, Wellhead.Run);
+            float length = MathF.Sqrt(Wellhead.Run * Wellhead.Run + Wellhead.Rise * Wellhead.Rise);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Slab(well.Post(side), post, well.Base + Wellhead.PostTop, Wellhead.PostTop, Support.Other);
+                var roof = BoxCollider.Create(new BoxGeometry
+                {
+                    Orientation = quaternion.RotateZ(-side * angle),
+                    Size = new float3(length, Wellhead.Thickness * MathF.Cos(angle), Wellhead.RoofDepth)
+                }, Filter(Masonry), SurfaceMaterial(.75f));
+                Static(roof, At(well.Center + new Point(side * Wellhead.RoofX, 0), well.Base + Wellhead.RoofY),
+                       Support.Other);
+            }
+        }
+
         readonly DeferredSolids deferred = new DeferredSolids();
 
         void InstallShore(MotionFrame start)
         {
             InstallRelief();
+            var well = new Wellhead(island);
+            deferred.InstallWhenClear(start, frame => frame.Occupied(well), () => InstallWell(well));
             foreach (var part in MillShaft.Contacts(island))
             {
                 Block box = part.Box;

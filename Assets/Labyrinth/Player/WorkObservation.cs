@@ -50,8 +50,32 @@ namespace Labyrinth.Player
 
         public static HandWork Observe(IIsland island, in ActorPose actor, in ActorPose previous, float alpha)
         {
-            if (actor.Pose != Tending || !Still(actor) || !(island is ISettlement town) ||
-                (uint)actor.Id >= town.Homes.Count) return default;
+            if (actor.Pose != Tending || !Still(actor)) return default;
+            bool continuing = previous.Id == actor.Id && previous.Kind == actor.Kind &&
+                              previous.Pose == Tending && previous.LoadKg == 0 && previous.Velocity.Squared == 0;
+
+            // Anyone may draw here, even on charts without a job ledger.
+            // Match the actual grip, gaze and footing in the actor stream.
+            // Both endpoints can be rounded by 1/1024 m on each axis.
+            Point center = island.Port.Well;
+            Point handle = actor.Attention - center;
+            if (System.MathF.Abs(handle.Length - Wellhead.GripOffset) < .002f &&
+                actor.Body.At.Distance(center + handle.Unit * Wellhead.StandOff) < Wellhead.Tolerance + .005f)
+            {
+                Point toGrip = actor.Attention - actor.Body.At;
+                float height = island.Sample(center).Y + Wellhead.GripHeight - actor.Body.Bottom;
+                const float limit = Wellhead.Reach + .005f;
+                if (toGrip.Unit.Dot(Point.Forward(actor.Body.Yaw)) > .965f &&
+                    toGrip.Squared + (height - 1.2f) * (height - 1.2f) <= limit * limit)
+                {
+                    // Unlike a walking cycle, the windlass reverses.
+                    float turn = actor.Phase;
+                    if (continuing && previous.Attention.Distance(actor.Attention) < .004f)
+                        turn = previous.Phase + System.MathF.IEEERemainder(turn - previous.Phase, 1) * alpha;
+                    return HandWork.Draw(turn - System.MathF.Floor(turn), toGrip.Length, height);
+                }
+            }
+            if (!(island is ISettlement town) || (uint)actor.Id >= town.Homes.Count) return default;
             MarketRole role = Market.For(island).Role(actor.Id);
             if (role == MarketRole.None) return default;
             Point at = actor.Body.At;
@@ -61,9 +85,7 @@ namespace Labyrinth.Player
             if (at.Distance(station) > reach + 0.002f &&
                 !(role == MarketRole.Sailor && new Harbor(town.Port.Landing).OnPier(at))) return default;
 
-            float cycle = previous.Id == actor.Id && previous.Kind == actor.Kind && previous.Pose == Tending &&
-                          previous.LoadKg == 0 && previous.Velocity.Squared == 0
-                ? Walking.Blend(previous.Phase, actor.Phase, alpha) : actor.Phase % 1;
+            float cycle = continuing ? Walking.Blend(previous.Phase, actor.Phase, alpha) : actor.Phase % 1;
             return new HandWork(role, cycle, actor.Attention.Distance(at) < 1);
         }
     }

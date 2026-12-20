@@ -25,6 +25,7 @@ namespace Labyrinth.Checks
             int count = village.Residents.Length;
             var market = Market.For(map);
             var previous = village.Residents.ToArray();
+            var water = new WellWatch(map, ground, village);
             var bed = new int[count];
             var worked = new bool[count];
             var duty = new int[count];
@@ -82,6 +83,7 @@ namespace Labyrinth.Checks
             do
             {
                 LifeTick(map, village, crew);
+                water.Sample(village, previous);
                 if (replay != null)
                 {
                     LifeTick(map, replay, crew);
@@ -242,6 +244,7 @@ namespace Labyrinth.Checks
                     restarts++;
                 }
             } while (village.Clock != 0 && village.Tick < 3 * Rules.Day);
+            water.Finish(crew);
             int misses = 0, meals = 0, latest = 0, wait = 0, hay = 0, drank = 0, rest = 0, atWork = 0;
             bool safe = true;
             foreach (var r in village.Residents)

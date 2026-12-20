@@ -64,6 +64,7 @@ namespace Labyrinth.Checks
                     }
                 }
                 else Add(land.Port.Wheel, new Point(1, 1), Blocked);
+                Add(land.Port.Well, Wellhead.Bounds, Blocked);
                 Add(land.Port.Beacon, QuayFitting.LightHalf, Blocked);
                 Door(land.Works.Lock, Lock);
                 Door(land.Works.Shortcut, Shortcut);
@@ -149,7 +150,7 @@ namespace Labyrinth.Checks
                 var farm = island.Farm;
                 var port = island.Port;
                 var publicWay = island.Plots.Select(x => x.Door).ToList();
-                publicWay.AddRange(new[] { port.Landing, port.Well, port.Exit, port.Counter, port.Seller, port.Market,
+                publicWay.AddRange(new[] { port.Landing, new Wellhead(island).Stance, port.Exit, port.Counter, port.Seller, port.Market,
                     farm.Gate, farm.Near, farm.Crop, farm.Far, farm.Pasture, farm.Shelter, farm.Drink });
                 if (island is ISettlement settled)
                 {

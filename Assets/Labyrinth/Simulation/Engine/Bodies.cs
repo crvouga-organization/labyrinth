@@ -152,7 +152,7 @@ namespace Labyrinth.Simulation
                 BodyDrive d = start[id];
                 var shape = id switch
                 {
-                    BodyId.Tideglass => Cylinder(d.Radius, d.Height, Actor, 0.055f),
+                    BodyId.Tideglass => Cylinder(d.Radius, d.Height, Actor, Harbor.CargoBevel),
                     BodyId.Barrel => Cylinder(d.Radius, d.Height, Actor, 0.05f),
                     BodyId.Ballast => Box(new float3(2 * d.Radius, d.Height, 2 * d.Radius), Actor, 0.04f),
                     _ => Capsule(d)
