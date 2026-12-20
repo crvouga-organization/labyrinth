@@ -1,0 +1,82 @@
+# Creation time and repeatability
+
+One observation starts with a decimal unsigned seed and ends with **both**
+landfalls. The worker owns creation. The room owns the sealed bytes. Neither
+the player nor a guest should build a survey. This offline check has no role
+in choosing a seed, a landing or a gameplay event.
+
+## What to measure
+
+* Time the candidate by calling [Chronology](../../Assets/Labyrinth/World/Chronology.cs)
+  twice in the order used by the authority. Include every scale, failed fit
+  and proof. These are survey costs only. Separately time the public
+  [Surveyor](../../Assets/Labyrinth/World/Surveyor.cs) path in a fresh process.
+  `Create` includes sealing. `Chart.Encode` copies the bytes. `Read(bytes, seed)`
+  mounts them and repeats the applicable proofs. Show each cost and apply a
+  strict 20,000 ms ceiling to their sum as well as to the candidate pair.
+  Check elapsed ticks before rounding. A failed fit or an overrun stays in the
+  sample. Finish the series and return failure if any pair fails.
+* The first pair is cold for that process, including first-use compilation.
+  Keep it and report the remaining warm pairs separately. This excludes
+  launching .NET, networking, persistence and player startup. Wall time
+  includes GC and scheduling. Record host, revision, runtime and contention.
+  These measurements cannot establish browser frame rate or M5 performance.
+* Use [Stopwatch timestamps](https://learn.microsoft.com/dotnet/api/system.diagnostics.stopwatch.gettimestamp)
+  at entry, progress callbacks and return. Attribute the interval to the last
+  reported phase. Include repeated phases and keep their call counts. An
+  interval may cover several operations, including recovery after a rejection.
+  Track [managed bytes allocated by the calling thread](https://learn.microsoft.com/dotnet/api/system.gc.getallocatedbytesforcurrentthread)
+  over the same intervals. This includes progress reporting and excludes
+  native memory, other threads and later audits. It measures allocation
+  pressure. It cannot measure retained or peak memory.
+* Use the project's [nearest-rank convention](../performance.md) for p50
+  and p95. Keep the maximum and its seed. Include counts, failures, rejected
+  sites, reasons, scales, offers and actual sealed bytes. Estimate uncompressed
+  atlas storage by counting scalar field bytes, list lengths, sites and
+  colonies. Keep this separate from the chart size limit and heap usage.
+
+## What must agree
+
+Run at least twenty consecutive starts, then repeat in reverse order. Every
+second island overlaps the next first island. A different predecessor, slot
+or evaluation order must leave every cell, placement, cause, colony and
+district unchanged. Exercise starts 0 and 32, both sides of the signed and
+unsigned integer boundaries and the wrap to 0. Keep seed IDs as decimal
+strings throughout the report.
+
+Outside the timed spans compare [atlas](../../Assets/Labyrinth/Contracts/Atlas.cs)
+banks independently, including both successions and both populations.
+Rebuild the accepted scale from scratch and fingerprint each predecessor
+before its consumers run. Compare with the completed island. A rejected fit
+must leave the next fit the same bare survey. Keep the exact order of list
+entries. Write scalar fields in a stable order using
+[BinaryWriter](https://learn.microsoft.com/dotnet/api/system.io.binarywriter.write),
+including the exact single-precision coordinates. Hash only these bytes with
+[SHA-256](https://learn.microsoft.com/dotnet/api/system.security.cryptography.sha256.hashdata).
+Compiler padding and process hash codes have no part in the comparison.
+Check the mounted facts as well as the bytes returned by the public API.
+
+Check each geographic root against its half-open 64 m square. Use independent
+east and north bounds, all 4 m grid nodes and both sides of every chunk seam,
+including [adjacent representable floats](https://learn.microsoft.com/dotnet/api/system.mathf.bitdecrement).
+The southwest corner at (−704, −704) belongs to chunk 0, (0, 0) belongs to
+253, and the last east and north samples at +704 have no owner. An extent or
+source cell crossing a seam must not move a root.
+
+## Reproduce
+
+Use a private export of the revision and the pinned .NET SDK. Build once and
+run each path separately. Retain both JSON Lines files, including any failing
+rows. Use a fresh output directory for the next revision.
+
+```sh
+out="$PWD/.local/budget"
+mkdir -p "$out"
+DOTNET_PROCESSOR_COUNT=1 dotnet build tools/budget -c Release -m:1 --artifacts-path "$out/build"
+exe="$out/build/bin/Budget/release/Budget.dll"
+DOTNET_PROCESSOR_COUNT=1 dotnet "$exe" --seed 0 --count 20 --edges > "$out/candidate.jsonl"
+DOTNET_PROCESSOR_COUNT=1 dotnet "$exe" --release --seed 0 --count 20 --edges > "$out/authority.jsonl"
+```
+
+For a single diagnostic pair use `--seed 7 --count 1 --passes 1`. Short runs
+cannot establish the repeat or overlap guarantees of the full series.
