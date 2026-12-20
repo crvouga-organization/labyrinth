@@ -119,6 +119,7 @@ namespace Labyrinth.Art
                     Bed(rock.Center,new Point(width,width));
                 }
             }
+            FitFarmBeds(Bed);
             if (works.Lock.HalfWidth > 0)
             {
                 Bed(works.Pan,Bearing(Foundations.PanHalf));

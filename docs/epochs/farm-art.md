@@ -53,6 +53,44 @@ of husbandry cannot pay out grain, claim a full manger or move a resident.
 The voyage and its portable checks consume the same hard contacts. A crop
 or grass verge yields underfoot. Keep route probes and cameras in checks.
 
+## What stays on the ground
+
+* [Farmstead](../../Assets/Labyrinth/Contracts/Farmstead.cs) seats four
+  posts independently and puts one plate 2.32 m above the highest post
+  bed or centre. The ridge runs through both open ends. Two contact sheets
+  follow a rise of 0.92 m per metre over each half span. Ties, lashings and
+  individual thatch ends are detail within the frame and overhang. The
+  martins reserve the air beneath the whole fringe for takeoff. People and
+  sheep can see and walk through the gables.
+* [FieldMargin](../../Assets/Labyrinth/Contracts/FieldMargin.cs) cuts each
+  bank at roads, work walks, grazing sites, tree roots, dressed stone and
+  homes. Leave the centre 1.36 m clear. The farmer can sidestep onto the
+  yielding ridges. At a quiet gate, tie a woven hurdle open along a dry
+  flank. It has its own 2.084 m by 0.126 m contact and stands 0.91 m above
+  the high end. If both sides carry traffic, or an old chart lacks measured
+  commutes, lift it out. Lay it flat on a clear headland or border, away
+  from work and the opening. Where even that fails, leave just the two low
+  sockets. Sockets, furrows and the stowed panel are within stepping height
+  and carry no standing obstruction.
+* The terrain pass keeps half-metre triangles around feet, browsed grass
+  and the grant. Loose grass and scatter yield this ground. The field
+  follows the actual wetness, fertility, grade, flooding and traffic of the
+  strip. Layered charts add salt, soil depth, sun and cultivation. Local
+  palm canopy in the renewed woodland changes the bound covering. The tub
+  contains old chaff. Straw under the ewes and the clipped feeding stations
+  show repeated use. All are static mount-time evidence. Wind uses the
+  existing vertex weights. A vacant grant retains worked ground but receives
+  no fresh grain, frame, bedding, hurdle or new contacts.
+* [FarmContacts](../../Assets/Labyrinth/Simulation/FarmContacts.cs) binds
+  the frame and its roof together, the tub separately and a standing hurdle
+  separately again. A crew member or Tideglass occupying an old gap defers
+  that unit until the bodies clear. The picture and town still show the
+  whole holding during this interval. The portable test uses upright swept
+  bodies with a square pad at hurdle corners. Unity uses round crew capsules
+  and a straight load cylinder. A low tub is a single filled collision
+  cylinder even though the staves enclose a visible hollow. A falling load
+  bears on the lip and can slide back off it.
+
 ## Controls
 
 On the same mounted chart disable only the working holding in the ground
@@ -62,6 +100,14 @@ counter must agree. Probe geometry independently, including support under
 each post, cover over the beds, sight over the rim and contact below it.
 Check the gate in both directions and retain any obstruction, missed
 delivery and delay through the next dawn and a replay.
+
+[FarmArt](../../tools/checks/World/FarmArt.cs) casts against the fitted
+faces, walks the openings both ways with the portable solver, rebinds an
+occupied holding and exhausts just the crop soil. Count high moving grain
+corners with and without fertility, holding the shelter corners and colour
+fixed. Limit the isolated fit to 30,000 triangles and 3 MiB of raw vertex,
+index and wind data. Measure the complete district separately to include
+retessellation and removed scatter.
 
 Run `./lab check world --epochs --farm-art --day --archive --seed 0 --count 20`
 and `./lab check journey --seed 7 --actions --replay --overnight` from an

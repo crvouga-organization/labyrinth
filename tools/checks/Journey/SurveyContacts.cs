@@ -22,6 +22,7 @@ namespace Labyrinth.Checks.Journey
         readonly List<MillPart> machinery = new List<MillPart>();
         IIsland site;
         IslandRelief relief;
+        FarmContacts fold;
         Harbor harbor;
         Works works;
         Point boat, chestHalf;
@@ -41,6 +42,7 @@ namespace Labyrinth.Checks.Journey
                 deferred.InstallWhenClear(start,
                     f => f.Occupied(part.Box.Center, part.Box.Half, part.Bottom, part.Box.Top, squarePad: true),
                     () => machinery.Add(part));
+            fold = new FarmContacts(island, start, deferred, portable: true);
             var stand = TradeStand.Fit(site);
             if (stand.Installed(site))
             {
@@ -108,6 +110,8 @@ namespace Labyrinth.Checks.Journey
         bool Blocked(Point a, Point b, float low, float high, float pad, bool cargo = false,
                      float? sightFrom = null, float? sightTo = null)
         {
+            if (fold.Blocks(a, sightFrom ?? low, b, sightTo ?? low, pad,
+                            sightFrom.HasValue ? 2 * pad : high - low)) return true;
             for (int i = 0; i < guides.Length; i++)
             {
                 float sill = guides[i].Opening.Base + lift[i];
@@ -314,6 +318,11 @@ namespace Labyrinth.Checks.Journey
                             vertical = MathF.Min(vertical, 0);
                         }
                     }
+                }
+                if (id == BodyId.Tideglass && fold.Bears(q, b.Y, d.Radius, out float lip) && lip > floor)
+                {
+                    surface = Support.Other;
+                    floor = lip;
                 }
                 if (rim)
                 {

@@ -75,12 +75,11 @@ namespace Labyrinth.Contracts
             var farm = island.Farm;
             if (farm.Outward.Squared > 0)
             {
+                if (Farmstead.Cultivated(island,at,reach)) return false;
                 var row = farm.Far-farm.Gate;
                 var d = at-farm.Gate;
                 float along = Rules.Clamp(d.Dot(row)/Max(.001f,row.Squared),0,1);
-                var pen = at-farm.Shelter;
-                if ((d-row*along).Length < 1.25f+reach || at.Distance(farm.Drink) < .7f+reach ||
-                    Abs(pen.Dot(farm.Outward)) < 2.11f+reach && Abs(pen.Dot(farm.Outward.Right)) < 1.51f+reach)
+                if ((d-row*along).Length < 1.25f+reach || at.Distance(farm.Drink) < .7f+reach)
                     return false;
             }
             if (island is ISettlement town)

@@ -3,9 +3,9 @@ using static System.MathF;
 
 namespace Labyrinth.Contracts
 {
-    // Mount the saved holding in the landing frame. Only the five existing
-    // footprints are solid at walking height. Gate, drills and pasture are
-    // working ground, including on charts that predate the epoch atlas.
+    // Mount the saved holding in the landing frame. Always keep the five
+    // original footprints. An open hurdle can stand off to one side where
+    // charted approaches are clear. Drills and pasture yield underfoot.
     public readonly struct Farmstead
     {
         public const float PostRadius = .11f, MangerRadius = .38f, Lip = .43f;
@@ -16,6 +16,7 @@ namespace Labyrinth.Contracts
         public static readonly float Angle = Atan(Pitch);
         public readonly Point Center, Forward;
         public readonly float Plate;
+        public readonly FieldMargin Field;
         readonly Foot[] feet;
         public int Count => feet?.Length ?? 0;
         public Foot this[int i] => feet[i];
@@ -39,6 +40,7 @@ namespace Labyrinth.Contracts
             this = default;
             if (!Working(map)) return;
             Farm f = map.Farm;
+            Field = new FieldMargin(map);
             Center = f.Shelter;
             Forward = f.Outward;
             feet = new Foot[5];
@@ -71,6 +73,7 @@ namespace Labyrinth.Contracts
 
             public bool Blocks(Point a, float ay, Point b, float by, float pad, float height)
             {
+                if (Min(ay, by) >= Top) return false;
                 float start = 0, end = 1;
                 if (!Clip(ay, by, Bottom - height, Top, ref start, ref end)) return false;
                 Point d = b - a;
@@ -80,10 +83,26 @@ namespace Labyrinth.Contracts
             }
         }
 
+        // The mouths and hooves use the surveyed grazing stations. Keep
+        // the original footprints on fallow holdings for the ground pass.
+        public static bool Browsed(IIsland map, Point p, float pad)
+        {
+            if (!(map is ISettlement town)) return false;
+            var stations = town.Grazing;
+            float extent = .66f + pad;
+            for (int i = 0; i < stations.Count; i++)
+                if ((stations[i]-p).Squared < extent*extent) return true;
+            return false;
+        }
+
+        public static bool Cultivated(IIsland map, Point p, float pad) =>
+            Cultivated(map.Farm,p,pad) || Browsed(map,p,pad);
+
         // Keep the weeds out to the turned edge of the two banks. Older
         // charts have a much longer headland between Gate and Near.
         public static bool Cultivated(Farm f, Point p, float pad)
         {
+            if (f.Outward.Squared == 0) return false;
             Point d = p - f.Shelter;
             if (Abs(d.Dot(f.Outward)) < Gable + pad &&
                 Abs(d.Dot(f.Outward.Right)) < Eave + .08f + pad) return true;
@@ -101,6 +120,7 @@ namespace Labyrinth.Contracts
         // including the fringe, for their take-off and approach.
         public bool UnderCover(Point a, Point b, float y, float pad)
         {
+            if (Field != null && Field.Blocks(a, y-pad, b, y-pad, pad, 2*pad)) return true;
             if (!Nearby(a, b, pad) || y > Ridge + Skin + pad) return false;
             Point p = a - Center, q = b - Center;
             float low = 0, high = 1, across = Eave + .08f + pad, along = Gable + .08f + pad;
@@ -108,17 +128,7 @@ namespace Labyrinth.Contracts
                    Clip(p.Dot(Forward.Right), q.Dot(Forward.Right), -across, across, ref low, ref high);
         }
 
-        // Swept upright body (feet plus height) or inclined sight ray.
-        // Clip in the two roof planes as well as on the world vertical.
-        public bool Blocks(Point a, float ay, Point b, float by, float pad, float height)
-        {
-            if (!Nearby(a, b, pad)) return false;
-            for (int i = 0; i < feet.Length; i++)
-                if (feet[i].Blocks(a, ay, b, by, pad, height)) return true;
-            return Roof(a, ay, b, by, pad, height);
-        }
-
-        bool Nearby(Point a, Point b, float pad)
+        public bool Nearby(Point a, Point b, float pad)
         {
             if (feet == null) return false;
             float r = 3.1f + 1.42f * pad;
@@ -126,6 +136,8 @@ namespace Labyrinth.Contracts
                    Min(a.Z, b.Z) <= Center.Z + r && Max(a.Z, b.Z) >= Center.Z - r;
         }
 
+        // Swept upright body (feet plus height) or inclined sight ray.
+        // Clip in both roof planes as well as on the world vertical.
         public bool Roof(Point a, float ay, Point b, float by, float pad, float height)
         {
             if (feet == null || Max(ay, by) + height < Plane(Eave) - Skin * .5f ||
@@ -151,7 +163,7 @@ namespace Labyrinth.Contracts
             return false;
         }
 
-        static bool Clip(float a, float b, float min, float max, ref float low, ref float high)
+        internal static bool Clip(float a, float b, float min, float max, ref float low, ref float high)
         {
             if (a == b) return a >= min && a <= max;
             float x = (min - a) / (b - a), y = (max - a) / (b - a);

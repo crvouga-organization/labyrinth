@@ -58,6 +58,7 @@ namespace Labyrinth.Contracts
             readonly TradeStand stand;
             readonly float standTop;
             readonly QuayFitting tower, cask;
+            readonly Farmstead fold;
             readonly Dictionary<(int, int), List<Barrier>> blocks = new Dictionary<(int, int), List<Barrier>>();
 
             // Only gather nearby obstacles once, then test the actual
@@ -91,6 +92,7 @@ namespace Labyrinth.Contracts
                 stand = TradeStand.Fit(island);
                 if (stand.Present)
                     standTop = (stand.Exchange ? stand.Level(island) : Level(stand.Center, out _)) + TradeStand.Ridge;
+                fold = new Farmstead(island);
                 relief = IslandRelief.For(island);
                 for (int j = 0; j < relief.Masonry.Count; ++j)
                 {
@@ -160,6 +162,7 @@ namespace Labyrinth.Contracts
                 if (tower.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2) ||
                     cask.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (y < standTop + pad && stand.Crosses(a, b, pad)) return true;
+                if (fold.UnderCover(a, b, y, pad)) return true;
                 Point d = (b - a) * .5f, mid = (a + b) * .5f;
                 for (int z = Bin(Min(a.Z, b.Z) - pad); z <= Bin(Max(a.Z, b.Z) + pad); ++z)
                 for (int x = Bin(Min(a.X, b.X) - pad); x <= Bin(Max(a.X, b.X) + pad); ++x)

@@ -133,6 +133,7 @@ namespace Labyrinth.Art
                 c = Mix(c,0x615f48,s.Flood*.81f);
                 if (s.Y < Harbor.Sea+2.4f) c = Beach(c,s,normal,edge,district);
             }
+            FarmSoil(p,s,ref c);
             // A dry lane picks up crushed brick and shell. Flood-prone tracks
             // compact to darker silt, even where the same number of feet pass.
             float compacted = Rules.Ease(Max(s.Wear,WheelRuts(lane))*1.07f);
@@ -260,6 +261,7 @@ namespace Labyrinth.Art
                     chance *= margin ? .31f : .19f;
                 if (Rules.Unit(key,1) > chance) continue;
                 Surface root = island.Sample(p);
+                if (Farmstead.Cultivated(island,p,.31f)) continue;
                 if (root.Depth > .14f || Abs(root.Y-s.Y) > .26f) continue;
                 bool path = Max(wear,root.Wear) > .32f;
                 // The larger fitted footprints test the doors in ClearVerge.

@@ -10,6 +10,7 @@ namespace Labyrinth.Life
     {
         readonly IIsland map;
         readonly IslandRelief relief;
+        internal readonly Farmstead Fold;
         readonly IIslandLevels levels;
         readonly Harbor harbor;
         readonly Block bridge;
@@ -163,11 +164,15 @@ namespace Labyrinth.Life
                 Post(tree.At, Rules.Clamp(tree.Height * 0.024f, 0.085f, 0.46f), tree.Height);
             if (workingFarm)
             {
-                Farm f = map.Farm;
-                for (int i = 0; i < 4; i++)
-                    Post(f.Shelter + f.Outward.Right * ((i & 1) == 0 ? -1.4f : 1.4f)
-                         + f.Outward * (i < 2 ? -2 : 2), 0.11f, 2.32f);
-                Post(Manger(f), 0.38f, 0.43f);
+                Fold = new Farmstead(map);
+                for (int i = 0; i < Fold.Count; i++)
+                {
+                    var foot = Fold[i];
+                    var half = new Point(foot.Radius, foot.Radius);
+                    Add(new Solid(foot.At, half, foot.Top), foot.At, half);
+                }
+                if (Fold.Field is { Raised: true } gate)
+                    Add(new Solid(gate.Center, FieldMargin.Half, gate.Top, gate.Row), gate.Center, gate.Bounds);
             }
             Stall = TradeStand.Fit(island);
             var stand = Stall;
@@ -189,9 +194,8 @@ namespace Labyrinth.Life
             }
         }
 
-        public static Point Manger(Farm f) => f.Shelter + f.Outward.Right * 1.24f;
-        public static Point Bedding(Farm f, int id) =>
-            f.Shelter + f.Outward * ((id - 1) * 1.05f) - f.Outward.Right * 0.86f;
+        public static Point Manger(Farm f) => Farmstead.Manger(f);
+        public static Point Bedding(Farm f, int id) => Farmstead.Bedding(f, id);
 
         public bool Blocked(Point a, Point b, float pad, float level = float.NegativeInfinity, int owner = -1,
                             float sightTo = float.NaN)
@@ -359,6 +363,7 @@ namespace Labyrinth.Life
         {
             if (Blocked(a, b, 0, eye, sightTo: target)) return false;
             if (relief.Blocked(a, eye, b, target, 0, 0)) return false;
+            if (Fold.Roof(a, eye, b, target, 0, 0)) return false;
             int samples = (int)MathF.Ceiling(a.Distance(b) * 4);
             for (int i = 1; i < samples; i++)
             {

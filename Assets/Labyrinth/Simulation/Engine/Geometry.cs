@@ -38,6 +38,7 @@ namespace Labyrinth.Simulation
                 deferred.InstallWhenClear(start, frame => frame.Occupied(box.Center, box.Half, part.Bottom, box.Top),
                     () => Slab(box.Center, box.Half, box.Top, box.Top - part.Bottom, Support.Other));
             }
+            InstallFarm(start);
             var stand = TradeStand.Fit(island);
             if (stand.Installed(island))
             {

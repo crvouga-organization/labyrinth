@@ -52,6 +52,7 @@ namespace Labyrinth.Art
             }
             else
                 for (int i = 0; i < plots.Count; i++) House(plots[i],i);
+            FitFarm();
             townGrid = null;
             var port = island.Port;
             Bridge(port.Bridge);

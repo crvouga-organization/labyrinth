@@ -97,6 +97,27 @@ namespace Labyrinth.Tests.Journey
                 }
             }
 
+            var fold = new Farmstead(site);
+            for (int i = 0; i < fold.Count; i++)
+            {
+                var foot = fold[i];
+                Cover(foot.At, new Point(foot.Radius, foot.Radius), Stone, (p, y) =>
+                    foot.Blocks(p, y, p, y, padding, Mechanics.SailorHeight));
+            }
+
+            if (fold.Count > 0)
+            {
+                float reach = 3.1f + .42f * padding;
+                Cover(fold.Center, new Point(reach, reach), Stone, (p, y) =>
+                    fold.Roof(p, y, p, y, padding, Mechanics.SailorHeight));
+            }
+            if (fold.Field is { Raised: true } leaf)
+            {
+                float extra = padding * (MathF.Abs(leaf.Row.X) + MathF.Abs(leaf.Row.Z) - 1);
+                Cover(leaf.Center, leaf.Bounds + new Point(extra, extra), Stone, (p, y) =>
+                    leaf.Blocks(p, y, p, y, padding, Mechanics.SailorHeight));
+            }
+
             // Only the walking survey includes props. The independent
             // bypass flood must still prove an unsolved gate from stone.
             void Quay(QuayFitting part)

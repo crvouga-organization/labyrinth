@@ -71,6 +71,7 @@ namespace Labyrinth.Life
         {
             float pad = air ? WingRadius : Feather;
             if (y <= standTop + pad && stand.Crosses(a, b, pad)) return true;
+            if (ground.Fold.UnderCover(a, b, y, pad)) return true;
             Point d = b - a;
             float reach = pad + .35f;
             float square = MathF.Max(.000001f, d.Squared);
