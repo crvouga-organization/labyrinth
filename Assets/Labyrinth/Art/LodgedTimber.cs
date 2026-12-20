@@ -101,7 +101,7 @@ namespace Labyrinth.Art
                 for (int j = 1; j < sides - 1; ++j)
                     Tri(Edge(i, 0), Edge(i, j), Edge(i, j + 1), forward * side, heart, Wood, sap);
             }
-            TornRoots(log, turn, bark, split, heart);
+            TornRoots(log, tree, bark, split, heart);
         }
 
         void Scar(V a, V b, V c, V d, V normal, int tone, int split, int heart, float turn)
@@ -126,51 +126,120 @@ namespace Labyrinth.Art
             }
         }
 
-        // Flared roots run into crushed soil. On the other bank only
-        // short, parallel shards are left where the crown broke away.
-        void TornRoots(LogCrossing log, float turn, int bark, int split, int heart)
+        // The leading roots shear under the trunk. Those facing away
+        // from the fall hold more of their original reach and fork.
+        void TornRoots(LogCrossing log, SiteRecord tree, int bark, int split, int heart)
         {
-            foreach (int end in Sides)
-            for (int j = -3; j <= 3; ++j)
+            float size = log.Diameter;
+            var fan = new PlantSupport.RootFan(island, tree);
+            int earth = Mix(split, 0x67492c, .55f);
+            for (int i = 0; i < fan.Count; ++i)
             {
-                bool butt = end < 0;
-                float twist = .24f * Sin(turn + j);
-                float angle = butt ? j * .46f + twist : j * .052f + twist * .18f;
-                Point axis = log.Along.Right * Sin(angle) + log.Along * (end * Cos(angle));
-                Point seat = (butt ? log.Root : log.Tip) + log.Along.Right * (log.Diameter * j * .083f);
-                Point root = seat;
-                // Start inside the timber, where it emerges from the
-                // fitted bank. The two seats can have different slopes.
-                for (int n = 0; n < 16; n++)
+                var arm = fan[i];
+                Point ray = arm.Toe - fan.Origin;
+                Point radial = ray.Unit;
+                float hold = .88f - .61f * Max(0, radial.Dot(log.Along));
+                float phase = fan.Turn + i * Divergence;
+                Point heel = log.Root + log.Along.Right * (.31f * size * radial.Dot(log.Along.Right));
+                if (!UnderBark(heel, log.Along, out Point start)) continue;
+                float width = Min(.19f * size, arm.HeelRadius * .42f);
+                Point end = log.Root + ray * hold;
+                Point fork = Ridge(start, end, width, phase, Mix(bark, heart, .13f), true);
+                if (hold < .56f) continue;
+                Point spur = arm.HasSpur ? arm.Spur :
+                    arm.Bend + ray.Right * (.46f * Sin(phase)) + ray * .25f;
+                Ridge(fork, log.Root + (spur - fan.Origin) * hold, width * .38f, phase + 1, bark, true);
+            }
+            // Splinters follow the grain. The leading side of an
+            // oblique break extends farther over the bank. A palm
+            // has a compact fibrous heel instead of root arms.
+            float shear = Sin(tree.Direction.Yaw + island.Frame.North.Yaw - log.Along.Yaw);
+            int fibres = (int)Ceiling(size / .096f);
+            float spacing = .67f * size / fibres;
+            foreach (int sign in Sides)
+            {
+                if (sign < 0 && fan.Count > 0) continue;
+                Point axis = log.Along * sign;
+                Point end = sign < 0 ? log.Root : log.Tip;
+                for (int i = 0; i < fibres; ++i)
                 {
-                    if (log.Supports(root, out float top) && top > StoneBed(root) + .052f) break;
-                    root -= log.Along * (end * .07f);
+                    float phase = fan.Turn + i * Divergence + .82f * Sin(.93f * i + shear);
+                    float offset = (i + .5f - fibres * .5f) * spacing;
+                    Point seat = end + log.Along.Right * offset;
+                    float reach = .6f * shear * offset + size * (.068f + .12f * Cos(phase) + .06f * Sin(3 * phase));
+                    Point tip = seat + axis * reach + log.Along.Right * (.29f * spacing * Cos(phase));
+                    int tone = sign < 0 ? bark : Mix(heart, 0xffdf91, .25f * (1 + Sin(phase)));
+                    float width = spacing * (.72f + .21f * Cos(phase));
+                    if (UnderBark(seat, -axis, out Point start)) Ridge(start, tip, width, phase, tone, false);
                 }
-                float reach = log.Diameter * (butt ? 1.64f + .67f * Sin(turn + 2 * j) :
-                    .52f + .34f * Sin(turn + j * Divergence));
-                Point delta = seat + axis * reach - root, foot = root;
-                float size = log.Diameter * (butt ? .24f : .065f);
-                int tone = butt ? Mix(bark, heart, .21f) : Tint(heart, 1.06f + twist);
-                int steps = (int)Max(2, Ceiling(delta.Length / .16f));
+            }
+
+            // Begin inside the wood, just where it leaves the soil.
+            // A buried end can hide an entire strip of broken grain.
+            bool UnderBark(Point seat, Point inward, out Point start)
+            {
+                start = seat;
+                for (float distance = 0; distance < 2 * size; distance += .07f)
+                {
+                    start = seat + inward * distance;
+                    float ground = StoneBed(start);
+                    if (log.Supports(start, out float top) && top > ground + .052f &&
+                        log.Blocks(start, ground, start, ground, 0, 0)) return true;
+                }
+                return false;
+            }
+
+            Point Ridge(Point start, Point end, float width, float phase, int tone, bool root)
+            {
+                Point run = end - start;
+                if (run.Length < .10f) return start;
+                Point across = run.Unit.Right;
+                int steps = (int)Max(3, Ceiling(run.Length / .14f));
+                Point fork = start;
+                Point Path(float t)
+                {
+                    float bend = root ? Sin(phase + 6 * t) * .66f + Sin(phase - 10 * t) * .18f : .05f;
+                    return start + run * t + across * (width * bend * Sin(PI * t));
+                }
+                float taper = .72f + .19f * Cos(phase);
+                float Breadth(float t) => width * (1 - (root ? .91f * t : taper * t * t * t)) *
+                                          (1 + .09f * Sin(phase + t * 15));
                 for (int i = 0; i < steps; ++i)
                 {
-                    float t = (i + 1) / (float)steps;
-                    Point tip = root + delta * t;
-                    if (butt) tip += axis.Right * (size * .5f * Sin(6 * t + turn + j));
-                    float thin = 1 - t, thick = thin + 1f / steps;
-                    V from = OnBed(foot, .036f * thick), to = OnBed(tip, .036f * thin);
-                    foreach (int side in Sides)
+                    float t = i / (float)steps, u = (i + 1f) / steps;
+                    Point a = Path(t), b = Path(u);
+                    if (i == steps / 2) fork = a;
+                    float w = Breadth(t), v = Breadth(u);
+                    float lift = root ? .035f : .025f;
+                    float h = Min(lift, w * .66f), k = Min(lift, v * .66f);
+                    if (i + 1 == steps) k = -.005f;
+                    foreach (int sign in Sides)
                     {
-                        Point wide = axis.Right * (size * side);
-                        V a = OnBed(foot + wide * thick, -.004f);
-                        V b = OnBed(tip + wide * thin, -.004f);
-                        if (!Seated(a, from, to) || thin > 0 && !Seated(a, to, b)) continue;
-                        int shadow = butt ? split : bark;
-                        Tri(a, from, to, Y, side < 0 ? tone : shadow, Wood, tone);
-                        if (thin > 0) Tri(a, to, b, Y, shadow, Wood, tone);
+                        Point side = across * sign;
+                        V from = OnBed(a, h), to = OnBed(b, k);
+                        V left = OnBed(a + side * (.60f * w), h * .67f);
+                        V right = OnBed(b + side * (.60f * v), k * .67f);
+                        int colour = Tint(tone, .90f + .08f * sign + .04f * Cos(phase + 7 * t));
+                        int flank = Mix(colour, split, root ? .37f : .16f);
+                        // Clods skirt the heavy roots and die away before the new tips.
+                        if (root && width > .10f * size)
+                        {
+                            float Rim(float f) => 1 + (1 - f) * (.92f + .55f * Sin(phase + sign + 17 * f));
+                            Strip(OnBed(a, h * .53f), OnBed(b, k * .53f),
+                                OnBed(b + side * (Rim(u) * v), -.005f), OnBed(a + side * (Rim(t) * w), -.005f),
+                                split, earth, Matte);
+                        }
+                        Strip(from, to, right, left, colour, flank);
+                        Strip(left, right, OnBed(b + side * v, -.006f), OnBed(a + side * w, -.006f), flank, split);
                     }
-                    foot = tip;
                 }
+                return fork;
+            }
+
+            void Strip(V a, V b, V c, V d, int light, int dark, int material = Wood)
+            {
+                if (V.Cross(c - a, d - b).Y < 0) { (a, b) = (b, a); (c, d) = (d, c); }
+                if (Seated(a, b, c) && Seated(a, c, d)) Panel(a, b, c, d, Y, light, material, dark);
             }
         }
     }
