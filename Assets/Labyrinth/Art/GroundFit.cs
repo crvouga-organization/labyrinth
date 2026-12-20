@@ -102,7 +102,11 @@ namespace Labyrinth.Art
             var reach = new Point(Harbor.Reach,Harbor.Reach);
             static Point Bearing(float half) => new Point(half,half) +
                 new Point(2*Foundations.Cell,2*Foundations.Cell);
-            if (island is ILayeredIsland { Atlas: { } }) FitAncientBeds(Bed);
+            if (island is ILayeredIsland { Atlas: { } })
+            {
+                FitAncientBeds(Bed);
+                FitFeedingBeds(Bed);
+            }
             if (works.Lock.HalfWidth > 0)
             {
                 Bed(works.Pan,Bearing(Foundations.PanHalf));

@@ -7,6 +7,24 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        // A pollinator approaches an actual feeding head. Keep the
+        // terrain under its occupied footprint at the same half-metre
+        // spacing as the other contacts, even on a remote mountain.
+        void FitFeedingBeds(System.Action<Point,Point> bed)
+        {
+            var atlas = ((ILayeredIsland)island).Atlas;
+            if (atlas.Wildlife == null) return;
+            var homes = atlas.Wildlife.Homes;
+            for (int i = 0; i < homes.Count; i++)
+            {
+                var home = homes[i];
+                if (FieldGuide.Animal(home.Species).Activity != Behaviour.Pollinate ||
+                    !PlantSupport.VisibleFlower(island,atlas,home.Food,out var head)) continue;
+                float reach = head.Radius+PlantSupport.BedMargin;
+                bed(island.Frame.ToWorld(head.At),new Point(reach,reach));
+            }
+        }
+
         // A moss cushion fits inside an actual exposed triangle. A vine
         // needs the same triangle and a continuous run of reachable stone.
         readonly struct Foothold
