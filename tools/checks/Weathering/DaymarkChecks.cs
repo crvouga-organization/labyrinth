@@ -13,6 +13,8 @@ namespace Labyrinth.Checks
         internal static void Daymark(PigmentRows dyes)
         {
             var yard = new Yard();
+            PileSeat(yard);
+            DryingNet(yard);
             Point site = yard.Port.Beacon;
             var p = new V(site.X,yard.Sample(site).Y,site.Z);
             Chunk Build(float moisture)
@@ -75,6 +77,70 @@ namespace Labyrinth.Checks
             Require(runs == 2 && V.Distance(lights[0].Center,p+V.UnitY*16.8f) < .001f &&
                     lights[0].Range > 13 && lights[1].Range < 5 && lights[1].Center.Y < p.Y + 2.3f,
                     "gallery prism and entry light lost their independent reach");
+        }
+
+        static void PileSeat(Yard yard)
+        {
+            var p = new V(yard.Port.Landing.X+Harbor.PierHalfWidth+.02f,Harbor.Deck,
+                          yard.Port.Landing.Z-Harbor.PierLength+.24f);
+            Chunk Pile(float bed)
+            {
+                var art = new Workshop(yard);
+                art.Pile(p,bed,.64f,1);
+                return art.Take();
+            }
+            // Move the bed one metre below the same post. The top, collar,
+            // line and tar boundary should all stay fixed in world space.
+            float bottom = yard.Sample(new Point(p.X,p.Z)).Y;
+            var a = Pile(bottom);
+            var b = Pile(bottom-1);
+            CheckMesh(a);
+            CheckMesh(b);
+            Require(a.Indices.AsSpan().SequenceEqual(b.Indices) && a.Vertices.Length == b.Vertices.Length,
+                    "deeper pile changed the fittings");
+            int heels = 0, iron = 0, knots = 0;
+            for (int i = 0; i < a.Vertices.Length; i++)
+            {
+                ref readonly var from = ref a.Vertices[i];
+                ref readonly var to = ref b.Vertices[i];
+                Require(from.X == to.X && from.Z == to.Z && from.Material == to.Material &&
+                        from.R == to.R && from.G == to.G && from.B == to.B,
+                        "moving the bed moved a fitting or the tide mark");
+                if (from.Y != to.Y)
+                {
+                    Require(MathF.Abs(from.Y-bottom+.34f) < .0001f && MathF.Abs(from.Y-to.Y-1) < .0001f,
+                            "pile heel missed its bed");
+                    ++heels;
+                }
+                if (from.Material == 2 && from.Y > p.Y+.49f) ++iron;
+                if (from.Material == 3 && from.Y > p.Y+.31f && from.Y < p.Y+.43f) ++knots;
+            }
+            Require(heels > 0 && iron > 0 && knots > 0, "incomplete pile head or missing heel");
+        }
+
+        static void DryingNet(Yard yard)
+        {
+            // A span along the quay can also hang from a rack at any
+            // bearing. Both the net and its rope rotate with the pins.
+            Chunk Build(V axis)
+            {
+                var art = new Workshop(yard);
+                art.Net(-axis,axis,.923f);
+                var mesh = art.Take();
+                CheckMesh(mesh);
+                return mesh;
+            }
+            var along = Build(V.UnitZ);
+            var across = Build(V.UnitX);
+            Build(V.Normalize(new V(.74f,0,-.92f)));
+            Require(along.Indices.AsSpan().SequenceEqual(across.Indices), "rotated net lost a strand");
+            for (int i = 0; i < along.Vertices.Length; ++i)
+            {
+                ref readonly var a = ref along.Vertices[i];
+                ref readonly var b = ref across.Vertices[i];
+                Require(V.Distance(new V(a.Z,a.Y,-a.X),At(b)) < .0001f && a.Material == b.Material,
+                        "a rope or cork failed to rotate with the rack");
+            }
         }
     }
 }

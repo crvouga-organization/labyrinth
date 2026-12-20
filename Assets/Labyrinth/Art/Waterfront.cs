@@ -88,24 +88,24 @@ namespace Labyrinth.Art
             Apron(landing);
             foreach (int s in Sides)
             {
-                V start = toe+X*(s*1.57f)+Z*.24f;
-                Beam(start-Y*.246f, start+Z*14-Y*.246f,.275f,Pitch);
+                V start = toe+X*(s*(Harbor.PierHalfWidth+.02f))+Z*.24f;
+                const float span = (Harbor.PierLength-.5f)/5;
+                Beam(start-Y*.246f, start+Z*(5*span)-Y*.246f,.275f,Pitch);
                 for (int i = 0; i <= 5; i++)
                 {
-                    V p = start+Z*(2.8f*i);
-                    V q = p+Z*2.8f;
+                    V p = start+Z*(span*i);
+                    V q = p+Z*span;
                     float h = .56f+.15f*Rules.Unit(island.Seed,(ulong)(i+51+s));
-                    Turn(p,Wood,9,(-3.8f,.184f,Tar),(-.56f,.179f,Tar),(.08f,.152f,Umber),
-                         (h-.136f,.148f,Teak),(h-.042f,.159f,Pine),(h,.161f,Oak));
-                    for (int j = 0; j < 3; j++)
-                        Spar(p+Y*(.164f+j*.047f),p+Y*(.207f+j*.047f),.173f,.173f,Hemp,Cloth,9,false);
+                    float bed = island.Sample(new Point(p.X,p.Z)).Y;
+                    Pile(p,bed,h,s);
                     if (i >= 5) continue;
+                    V from = p+Y*Lashing+Z*.15f, to = q+Y*Lashing-Z*.15f;
                     if (i == 1 && s == 1 || i == 3 && s == -1)
-                        Net(p+Y*.467f,q+Y*.467f,1.065f);
-                    else Cord(p+Y*.37f,q+Y*.37f,.223f,.029f);
+                        Net(from,to,1.065f);
+                    else Headrope(from,to,.212f,.028f);
                     Beam(p-Y*.85f,q-Y*.225f,.128f,Umber);
                 }
-                V post = start+Z*(s == 1 ? 11.2f : 5.6f);
+                V post = start+Z*(s == 1 ? 4*span : 2*span);
                 Spar(post,post+Y*3.15f,.118f,.082f,Teak);
                 V arm = post+Y*3.04f-X*(s*.55f);
                 Beam(post+Y*3.04f+X*(s*.24f),arm,.123f,Pine);
@@ -164,10 +164,79 @@ namespace Labyrinth.Art
             }
         }
 
-        void Net(V left, V right, float h)
+        const float Lashing = .368f;
+
+        // The Environment Agency timber guide describes pile heads and wear
+        // in the splash zone. Fit the heel beneath the local bed and tar the
+        // bottom of the oak through the waterline. The deck stays level.
+        // https://assets.publishing.service.gov.uk/media/602bf1788fa8f5038238ea21/_Manual_on_the_use_of_timber_in_coastal_and_river_engineering_technical_report.pdf#page=207
+        internal void Pile(V p, float bed, float h, int outboard)
         {
-            Cord(left,right,.205f,.019f);
-            V Knot(float u, float v) => V.Lerp(left,right,u)-Y*(h*v+u*(1-u)*(.82f+.47f*v));
+            float heel = Min(Harbor.Sea-.2f,bed-.34f)-p.Y;
+            float wash = Harbor.Sea-p.Y+.19f;
+            const int sides = 8;
+            Spar(p+Y*heel,p+Y*wash,.189f,.178f,0x35312b,Wood,sides,false);
+            Spar(p+Y*wash,p+Y*.012f,.178f,.154f,0x5b4131,Wood,sides,false);
+            Spar(p+Y*.012f,p+Y*(h-.131f),.154f,.157f,0x93613e,Wood,sides,false);
+            // An iron collar binds the head. A short pin sits on the
+            // landward side, clear of both the lamp and the line.
+            Spar(p+Y*(h-.131f),p+Y*(h-.056f),.157f,.161f,0x364248,Metal,sides,false);
+            Spar(p+Y*(h-.056f),p+Y*(h-.049f),.161f,.153f,0x907357,Metal,sides,false);
+            Turn(p,Wood,sides,(h-.049f,.153f,Teak),(h-.022f,.154f,0x946242),(h,.131f,0xaa7650));
+            V shore = -X*outboard;
+            V pin = p+Y*(h-.094f)+shore*.149f;
+            Spar(pin,pin+shore*.022f,.024f,.018f,0x9d7753,Metal,6);
+
+            // Two turns and a crossing tuck at the height where each loaded
+            // line leaves the post. The ends bear on the outside of the wood.
+            V tie = p+Y*Lashing;
+            foreach (int side in Sides)
+            {
+                V row = tie+Y*(side*.025f);
+                int fibre = side > 0 ? Hemp : 0xb48a57;
+                Spar(row-Y*.025f,row,.150f,.178f,fibre,Cloth,sides,false);
+                Spar(row,row+Y*.025f,.178f,.150f,fibre,Cloth,sides,false);
+            }
+            V knot = tie+shore*.14f, crown = tie+shore*.18f;
+            Spar(knot-Y*.034f-Z*.031f,knot+Y*.034f+Z*.031f,.019f,.019f,0x9d764c,Cloth,5,false);
+            Spar(knot-Y*.035f+Z*.042f,crown,.021f,.021f,0xb4905a,Cloth,5,false);
+            Spar(crown,knot+Y*.035f-Z*.042f,.021f,.021f,Hemp,Cloth,5,false);
+        }
+
+        // Sample the same loaded curve as the knots. Each section shares
+        // corners with both neighbours, including on the inside of the sag.
+        void Headrope(V from, V to, float sag, float radius, int spans = 8)
+        {
+            const int sides = 5;
+            V across = V.Normalize(V.Cross(Y,to-from));
+            int first = vertices.Count;
+            for (int i = 0; i <= spans; i++)
+            {
+                float t = i/(float)spans;
+                V p = V.Lerp(from,to,t)-Y*(4*sag*t*(1-t));
+                V up = V.Normalize(V.Cross(to-from-Y*(4*sag*(1-2*t)),across));
+                for (int j = 0; j < sides; j++)
+                {
+                    float turn = Tau*(j/(float)sides+i*.054f);
+                    V n = across*Cos(turn)+up*Sin(turn);
+                    Add(p+n*radius,n,j%2 == 0 ? 0xae8455 : 0xcfaf7d,Cloth);
+                }
+                if (i == 0) continue;
+                int a = first+(i-1)*sides;
+                for (int j = 0; j < sides; j++)
+                {
+                    int k = (j+1)%sides;
+                    Face(a+j,a+k,a+k+sides); Face(a+j,a+k+sides,a+j+sides);
+                }
+            }
+        }
+
+        internal void Net(V left, V right, float h)
+        {
+            const float sag = .205f;
+            Headrope(left,right,sag,.019f,12);
+            V Knot(float u, float v) => V.Lerp(left,right,u)-Y*(h*v+u*(1-u)*(4*sag+.47f*v));
+            float length = V.Distance(right,left);
             for (int i = 0; i < 12; i++)
             {
                 float t = i/12f;
@@ -181,7 +250,13 @@ namespace Labyrinth.Art
                 if (i%2 == 1)
                 {
                     V q = Knot(t,0);
-                    Spar(q-Y*.079f,q+Y*.069f,.062f,.054f,i%4 == 1 ? Red : Linen,Wood,6);
+                    // Bore the painted cork along the lead of the headrope.
+                    V lead = V.Normalize(right-left-Y*(4*sag*(1-2*t))) * Min(1,length*.77f);
+                    int paint = i%4 == 1 ? 0x9b3f28 : 0xd0ab6f;
+                    Spar(q-lead*.096f,q-lead*.062f,.016f,.048f,0x715037,Wood,6,false);
+                    Spar(q-lead*.062f,q+lead*.025f,.048f,.055f,paint,Wood,6,false);
+                    Spar(q+lead*.025f,q+lead*.049f,.055f,.051f,0xd2bd90,Wood,6,false);
+                    Spar(q+lead*.049f,q+lead*.092f,.051f,.016f,0x845937,Wood,6,false);
                 }
             }
         }
