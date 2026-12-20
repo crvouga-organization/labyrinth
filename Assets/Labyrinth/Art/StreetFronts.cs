@@ -370,43 +370,105 @@ namespace Labyrinth.Art
             {
                 V hanger = rack+u*((i-2.5f)*halfSpan*.287f)+n*.078f;
                 V tail = hanger-Y*(.279f+.106f*Sin(1.2f*i));
-                Cord(hanger-n*.08f,tail,0,.012f,Hemp,1);
-                Fish(tail,-Y,n,.41f+.048f*Sin(1.75f*i));
+                float length = .41f+.048f*Sin(1.75f*i);
+                V tie = tail-Y*(length*.212f);
+                Cord(hanger-n*.08f,tie+n*.01f,0,.008f,Hemp,1);
+                Spar(tie+Y*.006f,tie-Y*.006f,.013f,.013f,Hemp,Cloth,6);
+                Fish(tail,-Y,n,length,true);
             }
         }
 
-        void Fish(V tail, V along, V n, float length)
+        // The drying line and display ledge share a forked tail, dark back
+        // and pale belly. Drying draws in the flanks and warms the skin.
+        void Fish(V tail, V along, V n, float length, bool dried = false)
         {
-            V u = along*length, v = V.Cross(n,u);
-            V neck = tail+u*.212f;
-            Tri(tail-v*.119f,tail+v*.119f,neck,n,0xbd7654,Matte,0x647577);
-            V dorsal = neck+u*.388f+v*.154f, belly = dorsal-v*.316f;
-            V nose = tail+u;
-            V high = neck+u*.442f+n*(length*.091f);
-            Tri(neck,dorsal,high,n,0x2e575e,Matte,0xa9c5bb);
-            Tri(dorsal,nose,high,n,0x557f7c,Matte,0xc4dcc8);
-            Tri(nose,belly,high,n,0xefceb1,Matte,0xced8c5);
-            Tri(belly,neck,high,n,0xc7af86,Matte,0xdae1ce);
-            Tri(neck,dorsal,nose,-n,0x536d69);
-            Tri(neck,belly,nose,-n,0xd1a986);
-            V eye = nose-u*.147f+v*.013f+n*(length*.046f);
-            Panel(eye-u*.029f,eye+v*.028f,eye+u*.029f,eye-v*.028f,n,Tar);
+            V u = along*length, v = V.Cross(n,u), w = n*(length*(dried ? .71f : 1));
+            const int back = 0x103842, belly = 0xf1e2bb, silver = 0xa3c5c6, fin = 0x995439;
+            int ring = vertices.Count;
+            void Band(float t, float height, float width, float rake, float light)
+            {
+                for (int i = 0; i < 8; ++i)
+                {
+                    float a = Cos(i*Tau/8), b = Sin(i*Tau/8);
+                    int c = i == 0 ? back : i == 1 || i == 7 ? 0x316f6f :
+                        i == 2 || i == 6 ? silver : i == 4 ? belly : 0xd8e7db;
+                    V normal = V.Normalize(v*(a*width/height)+w*b+u*rake);
+                    if (dried) c = Mix(c,0xba734c,.32f);
+                    int k = Add(tail+u*t+v*(a*height)+w*(b*width),normal,Tint(c,light),Leaf);
+                    if (k < ring+8) continue;
+                    int j = i == 7 ? k-7 : k+1;
+                    Face(k-8,j-8,k);
+                    Face(k,j-8,j);
+                }
+            }
+            Band(.21f,.022f,.018f,-.19f,.83f);
+            Band(.42f,.076f,.052f,-.14f,.99f);
+            Band(.65f,.113f,.073f,.011f,1.03f);
+            Band(.797f,.091f,.063f,.129f,.94f);
+            Band(.926f,.054f,.036f,.313f,.89f);
+            int nose = Add(tail+u-v*.011f,along,0x975f47,Leaf);
+            int root = Add(tail+u*.167f,-along,fin,Leaf);
+            for (int i = 0; i < 8; ++i)
+            {
+                int a = ring+i, b = ring+(i+1)%8;
+                Face(a+32,b+32,nose);
+                Face(b,a,root);
+            }
+            foreach (int side in Sides)
+            {
+                V face = n*side;
+                V fork = tail+u*.103f;
+                foreach (int s in Sides)
+                    Panel(tail+u*.219f,tail+u*.144f+v*(s*.057f),tail+v*(s*.118f),fork,face,back,Leaf,fin);
+                Tri(tail+u*.463f+v*.079f,tail+u*.66f+v*.108f,tail+u*.382f+v*.171f,face,back,Leaf,fin);
+                Tri(tail+u*.719f+w*(.064f*side)+v*.029f,tail+u*.741f+w*(.071f*side)-v*.009f,
+                    tail+u*.508f+w*(.093f*side)-v*.064f,face,back,Leaf,0x939574);
+                V flap = tail+u*.764f+w*(.071f*side);
+                Tri(flap+v*.029f,flap+u*.013f+v*.018f,tail+u*.814f-v*.085f+w*(.037f*side),
+                    face,back,Leaf,fin);
+                // Short barred markings follow the change in section from
+                // the slim tail to the shoulder.
+                for (int i = 0; i < 8; ++i)
+                {
+                    float t = i/7f;
+                    V spot = tail+u*(.372f+.295f*t);
+                    float high = .07f+.043f*t, wide = .052f+.021f*t;
+                    V top = spot+v*(high*.84f)+w*(wide*.63f*side);
+                    V end = spot+v*(high*(.15f+.11f*(i%3)))+w*(wide*side);
+                    Tri(top-u*.009f,top+u*.012f,end+u*.027f,face,back,Leaf,0x538783);
+                }
+                V eye = tail+u*.876f+v*.018f+w*(.049f*side);
+                V l = (u-w*(.178f*side))*.032f, h = (v-w*(.277f*side))*.032f;
+                for (int i = 0; i < 7; i++)
+                {
+                    V Edge(int k) => l*Cos(Tau*k/7)+h*Sin(Tau*k/7);
+                    Tri(eye+Edge(i),eye+Edge(i+1),eye,face,0xedb465,Leaf,belly);
+                }
+                eye += w*(.006f*side);
+                Panel(eye-l*.67f,eye+h*.67f,eye+l*.67f,eye-h*.67f,face,0x101010,Metal);
+            }
         }
 
         void FishBoard(V p, V n, bool stocked)
         {
             V u = V.Cross(Y,n);
-            V counter = p+Y*.797f+n*.244f;
-            Slab(counter,u*1.046f,Y*.086f,n*.493f,Oak);
+            // Let the back of the slab lap the sill, then set all three
+            // bodies down on the board clear of the glass and its frame.
+            V counter = p+Y*.859f+n*.324f;
+            Slab(counter,u*1.046f,Y*.086f,n*.345f,Oak);
             foreach (int s in Sides)
             {
                 V edge = counter+u*(s*.412f);
-                Beam(edge-n*.213f-Y*.414f,edge+n*.123f-Y*.08f,.086f,Teak);
-                Slab(edge+Y*.071f,u*.053f,Y*.109f,n*.481f,Umber);
+                Beam(edge-n*.324f-Y*.414f,edge+n*.123f-Y*.059f,.086f,Teak);
+                Slab(edge+Y*.071f,u*.053f,Y*.109f,n*.343f,Umber);
             }
             if (!stocked) return;
             for (int i = 0; i < 3; i++)
-                Fish(counter-u*.327f+Y*.054f+n*((i-1)*.138f),u,Y,.506f+.021f*i);
+            {
+                float length = .403f+.024f*i;
+                V spot = counter-u*(i == 1 ? .144f : .293f)+n*(i*.1f-.079f);
+                Fish(spot+Y*(.043f+length*.073f),u,Y,length);
+            }
         }
     }
 }
