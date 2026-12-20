@@ -201,7 +201,8 @@ namespace Labyrinth.Checks
                         Point site = town.Homes[r.Id].Workplace;
                         if (day == 1 && r.Job == Job.Walk && r.Destination.Equals(site) && visits[r.Id] == 0 &&
                             r.Position.Distance(site) < 4 && approach[r.Id] == null) approach[r.Id] = village.Save();
-                        if (village.Clock < Rules.Dusk && Tending(r, site)) visits[r.Id]++;
+                        if (village.Clock < Rules.Dusk && Tending(r, site) && ++visits[r.Id] == 1)
+                            CheckStationPose(town, r);
                         if (day == 1 && !called && r.Id == hunter && visits[hunter] == Rules.Hz)
                         {
                             CallAtCamp(town, village, hunter);

@@ -121,6 +121,7 @@ namespace Labyrinth.Motion
         public float? WalkCycle;
         public FootSupport Left, Right;
         public Handholds Handles;
+        public HandWork Work;
         public SpearMotion Spear;
         public Condition Life;
 

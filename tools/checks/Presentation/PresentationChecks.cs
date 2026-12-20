@@ -9,6 +9,7 @@ namespace Labyrinth.Checks
         static void PresentationChecks(string[] args)
         {
             CheckBodyMotion();
+            CheckHandWork();
             CheckHands();
             CheckFittings();
             CheckApple();
