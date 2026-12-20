@@ -110,7 +110,7 @@ namespace Labyrinth.Tests.Journey
             {
                 float radius = rock.Radius * 1.42f;
                 Cover(rock.Center, new Point(radius, radius), Stone, (p, y) =>
-                    rock.Contains(p, padding) && rock.Roof(p) > y);
+                    rock.Contains(p, padding) && rock.Roof(p, padding) > y);
             }
         }
 

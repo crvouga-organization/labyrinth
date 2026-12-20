@@ -122,12 +122,12 @@ namespace Labyrinth.Checks
             CheckMesh(a.rock);
             CheckMesh(b.rock);
             var top = a.rock.Vertices.OrderByDescending(v => v.Y).First();
-            var block = new RockProfile(dark.Block,dark.Frame,Lithology.Basalt);
+            var block = new RockProfile(dark.Block,dark.Frame,dark.Atlas.Land);
             Require(Abs(top.Y-block.Top) < .0001f &&
                     b.rock.Vertices.Max(v => v.R) > a.rock.Vertices.Max(v => v.R)+.15f &&
                     Same(a.water,b.water) && Same(a.water,c.water),
                     "detached boulder ignored source rock or altered unrelated water");
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < block.Sides; i++)
             {
                 Point tip = block.Edge(i);
                 var foot = a.rock.Vertices.Where(v => new Point(v.X,v.Z).Distance(tip) < .0001f)
@@ -203,12 +203,23 @@ namespace Labyrinth.Checks
             {
                 SiteRecord site = atlas.Land.Sites[i];
                 if (site.Kind is not (Feature.Boulder or Feature.Outcrop) || !atlas.Exposed(i)) continue;
-                var profile = new RockProfile(site,island.Frame,atlas.Land[site.Source].Rock);
-                var expected = new V(profile.Center.X,profile.Top,profile.Center.Z);
-                Require(rock != null && triangles*3 < rock.Indices.Length &&
-                        At(rock.Vertices[rock.Indices[triangles*3]]) == expected,
-                        $"seed {island.Seed}, rock site {i} displaced or omitted");
-                triangles += 7*8;
+                var profile = new RockProfile(site,island.Frame,atlas.Land,atlas.JointedRock,island.Sample);
+                var joints = profile.Joints;
+                int faces = joints?.Triangles ?? 56;
+                Require(rock != null && (triangles+faces)*3 <= rock.Indices.Length,
+                        $"seed {island.Seed}, rock site {i} omitted");
+                for (int j = 0; j < (joints == null ? 1 : faces*3); j++)
+                {
+                    var expected = new V(profile.Center.X,profile.Top,profile.Center.Z);
+                    if (joints != null)
+                    {
+                        var p = joints[joints.Index(j)];
+                        expected = new V(p.At.X,p.Y,p.At.Z);
+                    }
+                    Require(At(rock.Vertices[rock.Indices[triangles*3+j]]) == expected,
+                            $"seed {island.Seed}, rock site {i} corner {j} displaced");
+                }
+                triangles += faces;
                 blocks++;
             }
             int count = 0;

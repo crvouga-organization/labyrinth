@@ -16,6 +16,8 @@ namespace Labyrinth.Contracts
         // Fracture dip and the bearing of the eroded channel set the
         // two bends, offset shoulders and joint across the roof.
         readonly float left, right, dip, throwLeft, throwRight, span;
+        readonly float shear, scour;
+        public readonly bool Jointed;
 
         public Cavern(SiteRecord site, Geography frame)
         {
@@ -24,6 +26,8 @@ namespace Labyrinth.Contracts
                 !Rules.Finite(site.Y) || !Rules.Finite(site.Height) || !Rules.Finite(site.Radius) ||
                 site.Radius <= 0 || site.Height <= 0)
                 throw new ArgumentException("Invalid cavern section.", nameof(site));
+            Jointed = false;
+            shear = scour = 0;
             Mouth = frame.ToWorld(site.At);
             Inward = -(frame.North.Right * site.Direction.X + frame.North * site.Direction.Z).Unit;
             Depth = site.At.Distance(SurveyGrid.At(site.Source));
@@ -41,24 +45,61 @@ namespace Labyrinth.Contracts
             throwRight = Radius * .365f + Max(0, dip * Depth);
         }
 
+        public Cavern(SiteRecord site, Geography frame, LayerMap<LandCell> land, bool jointed = true)
+            : this(site, frame)
+        {
+            if (!jointed) return;
+            Jointed = true;
+            LandCell bed = land[site.Source];
+            Point normal = site.Direction.Right;
+            float bank = JointBlock.Descent(land, site.Cell).Dot(normal);
+            float slope = JointBlock.Descent(land, site.Source).Dot(normal);
+            shear = Rules.Clamp(3 * slope + 1.7f * bank, -1, 1);
+            float head = (bed.Height - Floor) / Depth;
+            scour = Rules.Clamp(.17f * Sqrt(bed.Catchment) + .39f * head - .25f * bed.Resistance / 255, 0, 1);
+            float bend = Rules.Clamp(5 * (bank - slope), -1, 1);
+            left = .54f + .17f * bend - .09f * scour;
+            right = .48f - .14f * bend + .16f * shear;
+            dip = Radius * (.21f * shear - .13f * bend) / Depth;
+            throwLeft = Radius * (.32f + .12f * scour + .06f * shear) + Max(0, -dip * Depth);
+            throwRight = Radius * (.39f + .1f * scour - .07f * shear) + Max(0, dip * Depth);
+        }
+
         public float Along(Point p) => (p - Mouth).Dot(Inward);
         public float Across(Point p) => (p - Mouth).Dot(Inward.Right);
-        // Distance to each side is the smaller of two straight cuts.
-        // The two cuts must meet at the measured half-span. The margin
-        // offsets the entire inclined plane, including the fore-aft slope.
+        // The joint opens to its measured span where two cuts meet.
+        // A narrower fracture closes each cheek of the rear wall. Offset
+        // the entire inclined plane by the passing body's horizontal radius.
         float Side(float z, int i, float margin = 0)
         {
             float tilt = i switch { 0 => .31f, 1 => -.63f, 2 => .67f, _ => -.27f };
-            float gradient = Radius * tilt / span;
-            float along = z + Apron - span * (i < 2 ? left : right);
-            float distance = Radius + gradient * along;
+            float gradient, distance;
+            if (i >= 4)
+            {
+                if (!Jointed) return Radius * 2;
+                float turn = i == 4 ? shear : -shear;
+                gradient = -.74f - .29f * turn;
+                distance = Radius * (.31f + .14f * turn) + gradient * (z - Depth);
+            }
+            else
+            {
+                if (Jointed)
+                {
+                    float turn = i < 2 ? shear : -shear;
+                    tilt *= 1 + .31f * turn - .22f * scour;
+                }
+                gradient = Radius * tilt / span;
+                float along = z + Apron - span * (i < 2 ? left : right);
+                distance = Radius + gradient * along;
+            }
             return margin == 0 ? distance : distance - margin * Sqrt(1 + gradient * gradient);
         }
 
         public float Reach(float z, bool positive, float margin = 0)
         {
             int first = positive ? 2 : 0;
-            return Min(Side(z,first,margin),Side(z,first+1,margin));
+            float width = Min(Side(z,first,margin),Side(z,first+1,margin));
+            return Jointed ? Min(width, Side(z,positive ? 5 : 4,margin)) : width;
         }
 
         public bool Contains(Point p, float margin = 0)
@@ -71,8 +112,12 @@ namespace Labyrinth.Contracts
         // unobstructed centre for a laden sailor. A foot or sight ray uses
         // exactly the same support planes as each triangle of the cut.
         float Joint(float z, float x) => x + dip * z;
-        float Crest(float x, bool rightHand) =>
-            Floor + Height - (rightHand ? .097f : -.061f) * x * (Height / Radius);
+        float Crest(float x, bool rightHand)
+        {
+            float pitch = rightHand ? .097f : -.061f;
+            if (Jointed) pitch += .047f * shear;
+            return Floor + Height - pitch * x * (Height / Radius);
+        }
         float Limit(float x, float u, int i)
         {
             float w = i < 2 ? -u - throwLeft : u - throwRight;
@@ -81,14 +126,25 @@ namespace Labyrinth.Contracts
                 0 => .31f * w, 1 => 1.66f * w - Radius * .36f,
                 2 => .64f * w, _ => 1.20f * w - Radius * .18f
             };
+            if (Jointed) cut *= .83f + .17f * scour + (i < 2 ? -.14f : .14f) * shear;
             return Crest(x,i >= 2) - cut * (Height / Radius);
         }
 
         // Inside the headwall the lip stays level. Outside, follow the
         // actual terrain progressively so there is no vertical entry step.
         public float FloorAt(Point p) => Floor;
-        public float FloorAt(Point p, float terrainY) =>
-            Floor + (terrainY - Floor) * Max(0, Min(1, -Along(p) / Apron));
+        public float FloorAt(Point p, float terrainY)
+        {
+            float z = Along(p);
+            float blend = Max(0, Min(1, -z / Apron));
+            if (Jointed && z < 0 && blend < 1)
+            {
+                float x = Across(p), width = Reach(z, x > 0);
+                float shoulder = Rules.Ease((Abs(x) / width - .41f) * 1.7f);
+                blend += (1 - blend) * shoulder * Rules.Ease(6.5f * blend);
+            }
+            return Floor + (terrainY - Floor) * blend;
+        }
 
         public float Roof(Point p, float radius = 0) =>
             Along(p) < -radius ? float.PositiveInfinity : Cap(p,radius);
@@ -109,6 +165,8 @@ namespace Labyrinth.Contracts
                 !Trim(ay-Floor, by-Floor, ref enter, ref exit) ||
                 !Trim(Crest(ax,true)-ay, Crest(bx,true)-by, ref enter,ref exit) ||
                 !Trim(Crest(ax,false)-ay, Crest(bx,false)-by, ref enter,ref exit)) return false;
+            if (Jointed && (!Trim(Side(az,4)+ax, Side(bz,4)+bx, ref enter,ref exit) ||
+                            !Trim(Side(az,5)-ax, Side(bz,5)-bx, ref enter,ref exit))) return false;
             float au = Joint(az,ax), bu = Joint(bz,bx);
             for (int i = 0; i < 4; i++)
             {

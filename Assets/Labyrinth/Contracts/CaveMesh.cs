@@ -44,10 +44,10 @@ namespace Labyrinth.Contracts
                        Min(Min(Limit(l,u-r,0),Limit(l,u-r,1)), Min(Limit(h,u+r,2),Limit(h,u+r,3))));
         }
 
-        // Peel away stock terrain at the six edges of the plan. Partition
+        // Peel away stock terrain at the edges of the plan. Partition
         // the interior at the mouth and along the changes of roof slope
         // before testing against the actual bank. Each cut is planar.
-        const int MouthPlane = 6, RoofPlane = 13;
+        const int MouthPlane = 8, RoofPlane = 15;
 
         float Offset(CavePoint v, int plane)
         {
@@ -58,13 +58,15 @@ namespace Labyrinth.Contracts
             {
                 4 => z + Apron,
                 5 => Depth - z,
+                6 => Side(z,4) + x,
+                7 => Side(z,5) - x,
                 MouthPlane => z,
-                7 => u + throwLeft,
-                8 => u + throwLeft + Radius * (.36f / (1.66f - .31f)),
-                9 => throwRight - u,
-                10 => throwRight - u + Radius * (.18f / (1.20f - .64f)),
-                11 => x,
-                12 => v.Y - Floor,
+                9 => u + throwLeft,
+                10 => u + throwLeft + Radius * (.36f / (1.66f - .31f)),
+                11 => throwRight - u,
+                12 => throwRight - u + Radius * (.18f / (1.20f - .64f)),
+                13 => x,
+                14 => v.Y - Floor,
                 _ => v.Y - Cap(v.At)
             };
         }
@@ -145,7 +147,8 @@ namespace Labyrinth.Contracts
 
         void Edge(CavePoint a, CavePoint b, bool covered, ICaveMesh mesh)
         {
-            if (On(a,b,0) || On(a,b,1) || On(a,b,2) || On(a,b,3) || On(a,b,5))
+            if (On(a,b,0) || On(a,b,1) || On(a,b,2) || On(a,b,3) || On(a,b,5) ||
+                On(a,b,6) || On(a,b,7))
             {
                 var left = covered ? a.Level(Cap(a.At)) : a;
                 var right = covered ? b.Level(Cap(b.At)) : b;

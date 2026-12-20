@@ -178,8 +178,15 @@ namespace Labyrinth.Contracts
                         if (obstacle.Rock >= 0)
                         {
                             var r = relief.Rocks[obstacle.Rock];
-                            var foot = mid - d * Rules.Clamp(p.Dot(d) / Max(.000001f, d.Squared), -1, 1);
-                            if (!r.Contains(foot, pad) || r.Roof(foot) < y - pad) continue;
+                            if (r.Joints != null)
+                            {
+                                if (!r.Joints.Blocks(a, b, pad, y - pad)) continue;
+                            }
+                            else
+                            {
+                                var foot = mid - d * Rules.Clamp(p.Dot(d) / Max(.000001f, d.Squared), -1, 1);
+                                if (!r.Contains(foot, pad) || r.Roof(foot) < y - pad) continue;
+                            }
                         }
                         return true;
                     }

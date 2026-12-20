@@ -21,10 +21,11 @@ namespace Labyrinth.Life
             readonly Point centre, forward, half;
             readonly float top;
             readonly int house;
+            readonly JointBlock joints;
 
-            public Solid(Point at, Point size, float y, Point axis = default, int plot = -1)
+            public Solid(Point at, Point size, float y, Point axis = default, int plot = -1, JointBlock rock = null)
             {
-                centre = at; half = size; top = y; forward = axis; house = plot;
+                centre = at; half = size; top = y; forward = axis; house = plot; joints = rock;
             }
 
             public bool Hit(Point a, Point b, float pad, float level, int owner)
@@ -34,6 +35,7 @@ namespace Labyrinth.Life
                 // test alone could accept a step whose end the point test rejects,
                 // trapping a walker inside the pad where no route can start.
                 if (!a.Equals(b) && Hit(b, b, pad, level, owner)) return true;
+                if (joints != null) return joints.Blocks(a, b, pad, level);
                 Point d = b - a;
                 if (forward.Squared == 0)
                 {
@@ -86,7 +88,7 @@ namespace Labyrinth.Life
             foreach (var rock in relief.Rocks)
             {
                 var extent = new Point(rock.Radius * 1.42f, rock.Radius * 1.42f);
-                Add(new Solid(rock.Center, new Point(rock.Width, rock.Radius), rock.Top, rock.Axis),
+                Add(new Solid(rock.Center, new Point(rock.Width, rock.Radius), rock.Top, rock.Axis, rock: rock.Joints),
                     rock.Center, extent);
             }
             // Keep a full foot on the span. A centre point can be dry on

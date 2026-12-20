@@ -107,12 +107,13 @@ process and source cell. Resolve overlapping roots before handoff.
   edges. Its volume is bounded by a quarter of the stripped source.
 * A cavern's `At` and `Y` mark the dry lip. `Direction` points outward
   from the limestone `Source`. Use the horizontal distance to the source
-  centre for throat length, including the open approach. `Radius` is
-  half the clear span and `Height` is clearance above the lip. Nine
-  samples across the rear section require at least 1.85 m of clearance
-  and 0.55 m plus 30% of the radius in rock cover. Reserve both cells and
-  leave 0.70 m between adjacent throats. The survey models a supported
-  section. A separate consumer must provide any playable interior.
+  centre for throat length. The open approach extends in front of the
+  lip. `Radius` is the maximum half-span and `Height` the clearance above
+  the axis. At the rear, three cross sections with seven samples each
+  require at least 1.90 m of clearance plus 0.55 m and 30% of the radius
+  in rock cover. Reserve both cells and at least 0.70 m between openings.
+  [Outcrops](outcrops.md) describes competing outlets and the occupied
+  section shared by the cut, walking surface, sight and lining.
 
 The survey estimates seepage from rock and catchment. It has no evolving
 groundwater table. Incision, exported fines and coarse fragments are

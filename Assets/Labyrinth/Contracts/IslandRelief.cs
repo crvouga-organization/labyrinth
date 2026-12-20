@@ -25,7 +25,9 @@ namespace Labyrinth.Contracts
         public static IslandRelief For(IIsland island) =>
             island is IIslandRelief fitted ? fitted.Relief : Empty;
 
-        public IslandRelief(IslandAtlas survey, Geography frame)
+        public IslandRelief(IslandAtlas survey, Geography frame) : this(survey, frame, null) { }
+
+        public IslandRelief(IslandAtlas survey, Geography frame, Func<Point, Surface> bank)
         {
             Caves = cuts.AsReadOnly();
             Rocks = stones.AsReadOnly();
@@ -35,9 +37,9 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < sites.Count; i++)
             {
                 var s = sites[i];
-                if (s.Kind == Feature.Cavern) cuts.Add(new Cavern(s, frame));
+                if (s.Kind == Feature.Cavern) cuts.Add(new Cavern(s, frame, survey.Land, survey.JointedRock));
                 else if ((s.Kind == Feature.Boulder || s.Kind == Feature.Outcrop) && survey.Exposed(i))
-                    stones.Add(new RockProfile(s, frame, survey.Land[s.Source].Rock));
+                    stones.Add(new RockProfile(s, frame, survey.Land, survey.JointedRock, bank));
             }
             foreach (var s in survey.Ancients.Sites)
                 if (s.Kind is Feature.Shrine or Feature.Watchtower or Feature.Bridge)
@@ -71,7 +73,7 @@ namespace Labyrinth.Contracts
                 var r = stones[i];
                 float span = r.Radius * 1.42f + pad;
                 if ((p - r.Center).Squared > span * span || !r.Contains(p, pad)) continue;
-                if (r.Roof(p) > feet) return true;
+                if (r.Roof(p, pad) > feet) return true;
             }
             return false;
         }

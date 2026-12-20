@@ -16,6 +16,9 @@ namespace Labyrinth.World
         readonly LandCell[] map;
         readonly bool[] occupied = new bool[Length];
         readonly List<SiteRecord> sites = new List<SiteRecord>();
+        readonly List<(SiteRecord Lip, float Discharge)> outlets = new List<(SiteRecord, float)>();
+        readonly List<(SiteRecord Block, float Spread, float Energy)> falls =
+            new List<(SiteRecord, float, float)>();
         int caverns;
 
         RockSites(Terrain land, LandCell[] map) { this.land = land; this.map = map; }
@@ -28,6 +31,7 @@ namespace Labyrinth.World
                 if ((i & 4095) == 0) token.ThrowIfCancellationRequested();
                 if ((map[i].Form & Landform.Cliff) != 0) rocks.Dissolve(i);
             }
+            rocks.Capture();
             rocks.caverns = rocks.sites.Count;
             for (int i = 0; i < Length; i++)
             {
@@ -37,6 +41,7 @@ namespace Labyrinth.World
                 rocks.Shed(i);
                 rocks.Expose(i);
             }
+            rocks.Talus();
             return rocks.sites.ToArray();
         }
 
@@ -69,37 +74,90 @@ namespace Labyrinth.World
             return true;
         }
 
-        // Use only an actual downhill water path through a soluble face.
-        // The lip is the floor datum. The roof section is one facet inland.
+        // A centred derivative keeps the measured transverse slope even
+        // when the drainage graph can send water down only one edge.
+        Point Descent(int i) => new Point(map[i-1].Height - map[i+1].Height,
+                                           map[i-Size].Height - map[i+Size].Height) * (.5f / Step);
+
+        // Fit dry outlets before choosing among them. The lip follows the
+        // flank toward lower ground. Radius and height respond separately
+        // to contributing area, available head and strength of the cap.
         void Dissolve(int source)
         {
             ref LandCell roof = ref map[source];
-            if (occupied[source] || roof.Rock != Lithology.Limestone || roof.Resistance < 100 ||
-                roof.Catchment < 4) return;
+            if (roof.Rock != Lithology.Limestone || roof.Resistance < 100 || roof.Catchment < 4) return;
             int lip = roof.Downstream;
             ref LandCell foot = ref map[lip];
-            if (occupied[lip] || foot.Depth > 0 || foot.Catchment == 0 ||
+            if (foot.Depth > 0 || foot.Catchment == 0 ||
                 (foot.Form & (Landform.Cliff | Landform.Beach)) != 0 ||
                 roof.BedCm - foot.BedCm < 300) return;
-            Point at = At(lip), outward = (at - At(source)).Unit;
-            Surface floor = land.Sample(at + outward * 1.5f, true);
-            if (floor.Depth > 0 || MathF.Abs(floor.Y - foot.Height) > 0.68f) return;
-            float radius = MathF.Min(1.65f, 0.76f + 0.07f * MathF.Sqrt(roof.Catchment));
-            float clearance = 2.65f;
-            // Require cover over the whole throat and a margin on both sides.
-            float cover = 0.55f + radius * 0.30f;
-            for (int depth = -1; depth <= 1; depth++)
+            Point fall = (At(lip) - At(source)).Unit;
+            float head = roof.Height - foot.Height;
+            float supply = MathF.Sqrt(roof.Catchment);
+            float radius = MathF.Min(1.64f, .74f + .1f * supply + .063f * head);
+            float shear = Descent(lip).Dot(fall.Right);
+            float scour = Saturate((head - 3) * .26f + supply * .074f);
+            Point drift = fall * (.15f + .55f * scour) + fall.Right * (2.1f * shear);
+            Point at = At(lip) + drift * MathF.Min(1, (Step / 2 - radius - .04f) / drift.Length);
+            Point outward = (at - At(source)).Unit;
+            Surface sill = land.Sample(at, true);
+            float apron = MathF.Min(at.Distance(At(source)) * .5f, radius * 1.3f);
+            // Reject a wet approach or a drop with no dry footing outside
+            // the cut. Test a swept centre strip in both directions.
             for (int side = -1; side <= 1; side++)
             {
-                Point p = At(source) + outward * depth + outward.Right * (side * (radius + 0.36f));
+                Point start = at + outward.Right * (.34f * side);
+                for (int step = 0; step <= 4; step++)
+                {
+                    float run = (apron + .4f) * (.25f * step);
+                    Surface floor = land.Sample(start + outward * run, true);
+                    if (floor.Depth > 0 || MathF.Abs(floor.Y - sill.Y) > .35f + run * .43f) return;
+                }
+            }
+            float clearance = 1.81f + head * .122f + supply * .092f + roof.Resistance * .0008f;
+            float cover = .55f + radius * .30f;
+            for (int depth = -1; depth <= 1; depth++)
+            for (int side = -3; side <= 3; side++)
+            {
+                Point p = At(source) + outward * depth + outward.Right * (side * (radius + .36f) / 3);
                 Surface rock = land.Sample(p, true);
                 if (rock.Depth > 0) return;
-                clearance = MathF.Min(clearance, rock.Y - foot.Height - cover);
+                clearance = MathF.Min(clearance, rock.Y - sill.Y - cover);
             }
-            if (clearance < 1.85f) return;
-            if (!Record(source, at, outward, radius, clearance, Feature.Cavern, Cause.Dissolution)) return;
-            occupied[source] = true;
-            foot.Form |= Landform.Cave;
+            if (clearance < 1.9f) return;
+            float gradient = (roof.Height - sill.Y) / at.Distance(At(source));
+            var outlet = new SiteRecord
+            {
+                At = at, Direction = outward, Source = source, Radius = radius, Height = clearance
+            };
+            outlets.Add((outlet, supply * gradient * radius * clearance));
+        }
+
+        // Larger openings capture the supply from adjoining fissures.
+        // Compare unmodified candidates so removing one roof has a bounded
+        // area of influence. Capture extends over the depth of each joint
+        // and its two shoulders. A wider bore draws from a larger face.
+        void Capture()
+        {
+            foreach (var (lip, discharge) in outlets)
+            {
+                float depth = lip.At.Distance(At(lip.Source));
+                bool captured = false;
+                foreach (var other in outlets)
+                {
+                    SiteRecord next = other.Lip;
+                    if (other.Discharge < discharge || other.Discharge == discharge && next.Source >= lip.Source)
+                        continue;
+                    float reach = depth + next.At.Distance(At(next.Source)) + 3 * (lip.Radius + next.Radius);
+                    if (lip.At.Distance(next.At) >= reach) continue;
+                    captured = true;
+                    break;
+                }
+                if (captured || !Record(lip.Source, lip.At, lip.Direction, lip.Radius, lip.Height,
+                                        Feature.Cavern, Cause.Dissolution)) continue;
+                occupied[lip.Source] = true;
+                map[lip.Cell].Form |= Landform.Cave;
+            }
         }
 
         void Stream(int i)
@@ -137,10 +195,17 @@ namespace Labyrinth.World
             // As the channel flattens, transport loses competence. The inside
             // of a bend receives the coarse fraction of the upstream bed.
             Point flow = (At(nout) - At(i)).Unit;
-            float radius = MathF.Min(0.49f, 0.22f + (before - after) * 0.005f);
-            Point bar = At(i) + flow.Right * (-0.47f * incoming.Dot(flow.Right));
+            // Contributing area stands for the flood discharge that
+            // transported this fragment. The permanent stage still
+            // determines whether its crown now stands above the water.
+            float radius = MathF.Min(.54f, .14f + (before-after)*.014f + MathF.Sqrt(up.Catchment)*.004f);
+            float loss = Saturate((before - after) / before);
+            float cross = Rules.Clamp(Descent(i).Dot(flow.Right), -1, 1);
+            Point bar = At(i) + flow * (loss * radius) -
+                        flow.Right * (.47f * incoming.Dot(flow.Right) + .48f * cross);
             if (Supported(bar, radius, true))
-                Record(source, bar, incoming, radius, radius * 1.28f, Feature.Boulder, Cause.Deposition);
+                Record(source, bar, incoming, radius, radius * (.93f + .36f * loss),
+                       Feature.Boulder, Cause.Deposition);
         }
 
         void Shed(int source)
@@ -167,11 +232,69 @@ namespace Labyrinth.World
                 // source footprint survives in one coherent clast.
                 float volume = wear * 0.16f * face.Resistance / (4 * 255);
                 float radius = MathF.Min(1.22f, MathF.Pow(volume * 0.235f, 1f / 3));
-                Point at = At(stop) + (At(n) - At(stop)).Unit * (slope * 1.55f);
+                // Momentum across the toe, transverse grade and penetration
+                // into soil shift the rest point away from the sounding.
+                Point path = (At(stop) - At(source)).Unit;
+                Point downhill = Descent(stop), normal = path.Right;
+                float bend = downhill.Dot(normal) + .28f * Descent(source).Dot(normal);
+                float plunge = (face.Height - toe.Height) / distance;
+                float burial = Saturate(toe.SoilCm * .01f / radius);
+                float travel = (.23f + 1.46f * slope + .29f * plunge) * (1 - .42f * burial);
+                Point drift = path * travel + normal * (bend * 2.37f);
+                Point at = At(stop) + drift * MathF.Min(1, (Step / 2 - radius - .045f) / drift.Length);
                 if (!Supported(at, radius, false)) return;
-                if (Record(source, at, (at - At(source)).Unit, radius, 1.56f * radius,
-                           Feature.Boulder, Cause.Rockfall)) toe.Form |= Landform.Talus;
+                float thickness = face.Rock == Lithology.Shale ? .69f :
+                                  face.Rock == Lithology.Sandstone ? .93f : 1.12f;
+                float height = radius * (thickness + .42f * Saturate(plunge - .49f) +
+                                         .21f * Saturate(MathF.Abs(bend) * 3) - .32f * burial);
+                float drop = face.Height - toe.Height;
+                float spread = radius + drop * (.09f + .055f * (1 - face.Resistance / 255f));
+                var block = new SiteRecord
+                {
+                    At = at, Direction = (at - At(source)).Unit, Source = source, Radius = radius, Height = height
+                };
+                falls.Add((block, spread, drop * radius * radius * height));
                 return;
+            }
+        }
+
+        // Broad scars shed a fan of overlapping falls. Compare all
+        // trajectories first. The more energetic fall keeps its intact
+        // core. A glancing impact breaks a smaller clast off to one side.
+        void Talus()
+        {
+            foreach (var (block, spread, energy) in falls)
+            {
+                SiteRecord obstacle = default;
+                float impact = energy;
+                foreach (var other in falls)
+                {
+                    SiteRecord b = other.Block;
+                    if (other.Energy < energy || other.Energy == energy && b.Source >= block.Source)
+                        continue;
+                    if (block.Cell == b.Cell) { impact = float.PositiveInfinity; break; }
+                    if (other.Energy <= impact || block.Direction.Dot(b.Direction) < .74f ||
+                        At(block.Source).Distance(At(b.Source)) > Step * 1.5f ||
+                        block.At.Distance(b.At) >= spread + other.Spread) continue;
+                    impact = other.Energy;
+                    obstacle = b;
+                }
+                float ratio = energy / impact;
+                if (ratio < .24f) continue;
+                Point at = block.At;
+                float radius = block.Radius, height = block.Height;
+                if (ratio < 1)
+                {
+                    float retained = .36f + .32f * ratio;
+                    Point drift = (at - obstacle.At).Unit * (radius * (1.51f - retained));
+                    radius *= retained;
+                    height *= retained * retained;
+                    Point offset = at - At(block.Cell) + drift;
+                    at = At(block.Cell) + offset * MathF.Min(1, (Step / 2 - radius - .045f) / offset.Length);
+                    if (!Supported(at, radius, false)) continue;
+                }
+                if (Record(block.Source, at, (at - At(block.Source)).Unit, radius, height,
+                           Feature.Boulder, Cause.Rockfall)) map[block.Cell].Form |= Landform.Talus;
             }
         }
 
@@ -201,10 +324,16 @@ namespace Labyrinth.World
                 int other = map[n].Resistance * map[n].Grade;
                 if (other > prominence || (other == prominence && n < i)) return;
             }
-            Point face = (At(bed.Downstream) - At(i)).Unit;
-            float radius = MathF.Min(1.78f, 0.62f + 0.004f * bed.Resistance);
-            float height = MathF.Min(2.8f, 0.82f * bed.Slope + 0.28f);
-            Record(i, At(i), face.Right, radius, height, Feature.Outcrop,
+            Point flow = (At(bed.Downstream) - At(i)).Unit;
+            Point face = (Descent(i) + flow * .35f).Unit;
+            float cut = (land.Cells[i].Rock - bed.BedCm) * .01f;
+            float radius = MathF.Min(1.78f, .55f + .004f * bed.Resistance + .19f * Saturate(cut));
+            float height = MathF.Min(2.35f, .39f + .41f * bed.Slope + .32f * Saturate(cut));
+            // The resistant bench continues into the hill. Keep its root
+            // on the dry side of the contact even along a drowning cliff.
+            Point at = At(i) - face * ((Step / 2 - radius - .04f) * (.33f + .47f * Saturate(bed.Slope)));
+            if (land.Sample(at, true).Depth > 0) return;
+            Record(i, at, face.Right, radius, height, Feature.Outcrop,
                    land.Cells[i].Rock > bed.BedCm ? Cause.Erosion : Cause.Uplift);
         }
     }

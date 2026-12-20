@@ -56,11 +56,11 @@ namespace Labyrinth.World
             Land = plan.Land;
             Region = plan.Region;
             Site = plan.Site;
-            Relief = Atlas == null ? IslandRelief.Empty : new IslandRelief(Atlas, Frame);
             Ground = plan.Ground;
             Port = plan.Port;
             Works = plan.Works;
             foundations = new Foundations(Works, plan.Sample(Works.Chest).Y, plan.Sample(Works.Plate).Y);
+            Relief = Atlas == null ? IslandRelief.Empty : new IslandRelief(Atlas, Frame, Sample);
             Farm = plan.Farm;
             Offers = plan.Offers;
             Plots = Array.AsReadOnly(plan.Plots.ToArray());

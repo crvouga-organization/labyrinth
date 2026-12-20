@@ -88,13 +88,13 @@ namespace Labyrinth.Checks
                     Kind = Feature.Cavern, Why = Cause.Dissolution, At = lip, Y = Sample(Frame.ToWorld(lip)).Y,
                     Direction = outward.Unit, Source = SurveyGrid.Index(source), Radius = 1.44f, Height = 2.46f
                 };
-                Cut = new Cavern(site,Frame);
                 var cells = new LandCell[SurveyGrid.Count];
                 cells[site.Source].Rock = Lithology.Limestone;
                 cells[site.Source].Form = Landform.Cave;
                 Atlas = new IslandAtlas(new LayerMap<LandCell>(cells,new[] {site}),null,null,
                     new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]),null,null,null,
                     new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]));
+                Cut = new Cavern(site,Frame,Atlas.Land);
             }
         }
 

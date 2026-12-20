@@ -21,7 +21,7 @@ namespace Labyrinth.World
                 // Include the farthest corner of the building window,
                 // the apron, and the entire search radius for the outposts.
                 if (s.At.Distance(Frame.Origin) > 310 + s.Radius) continue;
-                rocks.Add((i, new RockProfile(s, Frame, land[s.Source].Rock)));
+                rocks.Add((i, new RockProfile(s, Frame, land)));
             }
         }
 
@@ -88,25 +88,7 @@ namespace Labyrinth.World
             }
         }
 
-        // Separating axes of an oriented bed and the eight-sided contact
-        // profile. Opposite corners share a projection about the centre.
-        internal static bool Intersects(RockProfile rock, Point p, Point axis, float length, float width)
-        {
-            Point d = rock.Center - p;
-            float reach = rock.Radius * 1.42f;
-            if (MathF.Abs(d.Dot(axis)) > length + reach ||
-                MathF.Abs(d.Dot(axis.Right)) > width + reach) return false;
-            Point a = rock.Edge(0) - rock.Center, b = rock.Edge(1) - rock.Center;
-            Point c = rock.Edge(2) - rock.Center, e = rock.Edge(3) - rock.Center;
-            bool Overlap(Point n)
-            {
-                float bed = MathF.Abs(axis.Dot(n)) * length + MathF.Abs(axis.Right.Dot(n)) * width;
-                float span = MathF.Max(MathF.Max(MathF.Abs(a.Dot(n)), MathF.Abs(b.Dot(n))),
-                                       MathF.Max(MathF.Abs(c.Dot(n)), MathF.Abs(e.Dot(n))));
-                return MathF.Abs(d.Dot(n)) < bed + span;
-            }
-            return Overlap(axis) && Overlap(axis.Right) && Overlap((b - a).Right) &&
-                   Overlap((c - b).Right) && Overlap((e - c).Right) && Overlap((a + e).Right);
-        }
+        internal static bool Intersects(RockProfile rock, Point p, Point axis, float length, float width) =>
+            rock.Intersects(p, axis, length, width);
     }
 }

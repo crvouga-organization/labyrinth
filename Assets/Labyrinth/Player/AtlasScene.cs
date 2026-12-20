@@ -318,7 +318,9 @@ namespace Labyrinth.Player
                             Invariant($"Depth {cave.Depth:F2} m  ·  floor {cave.Floor:F2} m"));
                 foreach (var rock in relief.Rocks)
                 {
-                    if (!rock.Contains(world, 0.08f) || hit.Y > rock.Top + 0.1f || hit.Y < rock.Base - 0.1f) continue;
+                    if (!rock.Contains(world, 0.08f) || hit.Y > rock.Top + 0.1f) continue;
+                    float foot = rock.Joints == null ? rock.Base : island.Sample(world).Y;
+                    if (hit.Y < foot - 0.1f) continue;
                     for (int i = 0; i < atlas.Land.Sites.Count; ++i)
                     {
                         var site = atlas.Land.Sites[i];

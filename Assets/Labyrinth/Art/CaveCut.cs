@@ -56,11 +56,17 @@ namespace Labyrinth.Art
                 if (p.U == 0 && p.V == 0) return first;
                 if (p.U == 1 && p.V == 0) return second;
                 if (p.U == 0 && p.V == 1) return third;
+                art.vertices.Add(Interpolate(p));
+                return art.vertices.Count-1;
+            }
+
+            Vertex Interpolate(CavePoint p)
+            {
+                if (p.U == 0 && p.V == 0) return art.vertices[first];
                 V pos = At(p.At,p.Y);
                 float weight = p.U+p.V;
                 Vertex bc = new Vertex(art.vertices[second],art.vertices[third],p.V/weight,pos);
-                art.vertices.Add(new Vertex(art.vertices[first],bc,weight,pos));
-                return art.vertices.Count-1;
+                return new Vertex(art.vertices[first],bc,weight,pos);
             }
 
             readonly HashSet<int> stained = new HashSet<int>();
@@ -88,6 +94,7 @@ namespace Labyrinth.Art
                 float crest = .11f*Sin(4.31f*z-6.8f*x)+.1f*Cos(13.7f*p.Y+2.7f*x);
                 float distance = Sqrt(side*side+cover*cover+beyond*beyond);
                 float edge = Rules.Ease(.92f-.78f*distance+crest);
+                if (cave.Jointed) edge *= Rules.Ease((z+.22f*cave.Apron)/cave.Radius);
                 if (edge <= 0) return id;
                 float vein = Cos(12.7f*(p.Y+.093f*x-.111f*z)+.37f*crest);
                 float line = Rules.Ease(.5f+3.9f*(vein-.75f));
@@ -115,8 +122,43 @@ namespace Labyrinth.Art
                 V u = At(a.At,a.Y), v = At(b.At,b.Y), w = At(c.At,c.Y);
                 if (kind == CaveFace.Approach)
                 {
-                    int Floor(V here) => art.Add(here,Y,Pigment(cave,here),Earth);
-                    art.Face(Floor(u),Floor(v),Floor(w));
+                    // Preserve the uncut bank's pigment at the exposed
+                    // lip and shoulders. Follow the actual inclined apron
+                    // into the shaded, scoured part of the opening.
+                    V up = V.Normalize(V.Cross(v-u,w-u));
+                    int Floor(CavePoint p, V here)
+                    {
+                        int stone = Pigment(cave,here);
+                        if (!cave.Jointed) return art.Add(here,Y,stone,Earth);
+                        float x = cave.Across(p.At), z = cave.Along(p.At);
+                        float inset = cave.Reach(z,x>0)-Abs(x);
+                        float cut = Rules.Ease((z+cave.Apron)/(cave.Depth*.57f));
+                        cut *= Rules.Ease(inset*1.8f+.48f*cut);
+                        Vertex bank = Interpolate(p);
+                        int soil = Byte(bank.R*255)<<16 | Byte(bank.G*255)<<8 | Byte(bank.B*255);
+                        V slope = new V(bank.NX,bank.NY,bank.NZ);
+                        V smooth = V.Normalize(V.Lerp(slope,up,Rules.Ease(1.53f*cut)));
+                        if (V.Dot(smooth,up) < .05f) smooth = up;
+                        return art.Add(here,smooth,Mix(soil,stone,cut),Earth);
+                    }
+                    art.Face(Floor(a,u),Floor(b,v),Floor(c,w));
+                }
+                else if (kind == CaveFace.Wall && cave.Jointed &&
+                         Max(cave.Along(a.At),Max(cave.Along(b.At),cave.Along(c.At))) < .0002f)
+                {
+                    // Outside the lintel the last few centimetres of cut
+                    // run through soil. Continue the bank across that edge.
+                    V normal = V.Normalize(V.Cross(v-u,w-u));
+                    void Shoulder(CavePoint p, V at)
+                    {
+                        Vertex bank = Interpolate(p);
+                        int soil = Byte(bank.R*255)<<16 | Byte(bank.G*255)<<8 | Byte(bank.B*255);
+                        V bankUp = new V(bank.NX,bank.NY,bank.NZ);
+                        V n = V.Normalize(bankUp+normal*.62f);
+                        if (V.Dot(n,normal) <= .01f) n = normal;
+                        lining.Add(new Vertex(at,n,Tint(soil,.87f),Earth));
+                    }
+                    Shoulder(a,u); Shoulder(b,v); Shoulder(c,w);
                 }
                 else if (kind == CaveFace.Wall) Fractures(cave,u,v,w);
                 else Lining(cave,u,v,w);
@@ -235,7 +277,8 @@ namespace Labyrinth.Art
                 }
                 if (site.Kind != Feature.Cavern) continue;
                 hollows ??= new CaveCut(this);
-                hollows.Register(new Cavern(site,layers.Frame),x,z,bed);
+                var cut = new Cavern(site,layers.Frame,layers.Atlas.Land,layers.Atlas.JointedRock);
+                hollows.Register(cut,x,z,bed);
             }
         }
     }

@@ -21,7 +21,7 @@ namespace Labyrinth.World
             {
                 var s = land.Sites[i];
                 if (s.Kind is not (Feature.Boulder or Feature.Outcrop) || prior.Contains(i)) continue;
-                var rock = new RockProfile(s, plan.Site.Frame, land[s.Source].Rock);
+                var rock = new RockProfile(s, plan.Site.Frame, land);
                 Cause reason = Need(plan, rock);
                 if (reason == Cause.None) continue;
                 s.Parent = i + 1;
@@ -61,9 +61,9 @@ namespace Labyrinth.World
                     return Cause.Foundation;
             if (Lane(plan.Road, Travel.Load) || Lane(plan.ToCounter, .55f)) return Cause.Access;
             // The surface here carries travel at metre resolution, separate
-            // from the four-metre historical maps. Probe the octagon too,
+            // from the four-metre historical maps. Probe each exposed edge too,
             // in case only the trailing shoulder crosses a walking lane.
-            for (int j = -1; j < 8; j++)
+            for (int j = -1; j < rock.Sides; j++)
             {
                 Point at = j < 0 ? rock.Center : rock.Edge(j);
                 float wear = plan.Sample(at).Wear;

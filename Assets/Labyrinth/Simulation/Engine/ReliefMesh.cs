@@ -132,6 +132,18 @@ namespace Labyrinth.Simulation
             void Stone(RockProfile rock, IIsland island)
             {
                 int center = points.Count;
+                if (rock.Joints is JointBlock joints)
+                {
+                    for (int i = 0; i < joints.Count; i++)
+                    {
+                        var v = joints[i];
+                        points.Add(At(v.At - origin, v.Y));
+                    }
+                    for (int i = 0; i < joints.Triangles * 3; i += 3)
+                        triangles.Add(new int3(center + joints.Index(i), center + joints.Index(i + 1),
+                                               center + joints.Index(i + 2)));
+                    return;
+                }
                 points.Add(At(rock.Center - origin, rock.Top));
                 float foot = rock.Base;
                 for (int corner = 0; corner < 8; corner++)
