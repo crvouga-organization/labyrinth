@@ -73,6 +73,14 @@ both joints on each folding leg. A byte in each waypoint carries the
 fraction of the load borne by the water. The survey approximates the
 bed between samples and does not model waves around an individual.
 
+The [landing boards](../../Assets/Labyrinth/Art/Waterfront.cs) cover the
+old ground. Stop a walker at the edge of the pier or apron. Check the
+whole horizontal sweep against both rectangles, including the twelve
+sloping end boards. A flying animal can clear the highest end, and a
+swimming one can pass beneath if its whole envelope clears the underside.
+This test covers the boards. It does not model individual ropes or
+fittings along the edge.
+
 [WildRange](../../Assets/Labyrinth/Contracts/WildRange.cs) integrates
 departure, travel, stopping, turning and the return from room time.
 The worker leaving a crowded shelter needs time for the incoming worker

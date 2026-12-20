@@ -25,11 +25,17 @@ namespace Labyrinth.Checks
             public Farm Farm => default;
             public Climate Climate => default;
             public IslandAtlas Atlas { get; }
-            readonly bool shallows;
+            readonly bool shallows, shore;
+            readonly float? pool;
             public Surface Sample(Point p)
             {
                 float bed = 2 + .08f * p.X;
                 float water = p.Z > 6.45f ? 3 : 0;
+                if (shore)
+                {
+                    bed = pool.HasValue ? Harbor.Sea - 1 : Harbor.Deck + .017f;
+                    water = pool ?? Harbor.Sea;
+                }
                 if (shallows)
                 {
                     // A raised lip halfway through one old step followed
@@ -47,12 +53,14 @@ namespace Labyrinth.Checks
             internal TrailIsland(AnimalSpecies s, bool wall = false, bool local = false,
                                  bool felled = false, bool bloom = true, ushort population = 3,
                                  bool buried = false, bool shrine = false, bool tent = false,
-                                 bool shallows = false)
+                                 bool shallows = false, Point? landing = null, float? pool = null)
             {
                 this.shallows = shallows;
-                if (tent)
-                    Port = new Port(default, default, default, default, default, default, default, default,
-                        new Point(4, 1.7f), new Point(4, 0), Supplier.Shop, 1, 1, false);
+                this.pool = pool;
+                shore = landing.HasValue;
+                Port = new Port(default, landing ?? new Point(-20, -20), default, default, default, default,
+                    default, default, new Point(4, 1.7f), new Point(4, 0),
+                    tent ? Supplier.Shop : Supplier.TradingBoat, 1, 1, false);
                 Walls = wall ? new[] { new Block(new Point(4, 0), new Point(.036f, 2), 12) } :
                         Array.Empty<Block>();
                 bool wing = WildRange.Flies(s.Form);
@@ -228,8 +236,35 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckLanding()
+        {
+            static WildRange Road(Creature form, Point landing, float? pool = null) =>
+                new WildlifeRoutes(new TrailIsland(GuideForm(form), landing: landing, pool: pool)).Ranges[0];
+            var pier = new Point(4, 2);
+            var apron = new Point(4, -PlantSupport.ApronDepth * .5f);
+            var free = new Point(4, -2);
+            var old = Road(Creature.Ant, free);
+            foreach (var landing in new[] { pier, apron })
+            {
+                var ant = Road(Creature.Ant, landing);
+                Require(ant.Food.End == TrailEnd.Obstacle && old.Food.End == TrailEnd.Resource &&
+                        ant.Water.Length == old.Water.Length && ant.Food[0].At.Equals(old.Food[0].At),
+                        "boarding the landing left a dry crossing or moved the unrelated trail");
+                foreach (var way in new[] { ant.Food, ant.Food.Inbound })
+                    for (int i = 0; i < way.Count; ++i)
+                        Require(!PlantSupport.OnTimber(new Harbor(landing), way[i].At, ant.Species.Length * .52f),
+                                "dry wildlife entered the boards");
+            }
+            Require(Road(Creature.Rodent, new Point(0, 1)).HomeStatus == TrailEnd.Obstacle &&
+                    Road(Creature.Gull, pier).Food.End == TrailEnd.Resource &&
+                    Road(Creature.Fish, pier, Harbor.Sea).Food.End == TrailEnd.Resource &&
+                    Road(Creature.Fish, pier, Harbor.Deck - .09f).Food.End == TrailEnd.Obstacle,
+                    "landing clearance lost the high flight, submerged passage or deck underside");
+        }
+
         static void CheckWildRoutes()
         {
+            CheckLanding();
             CheckShallows();
             var deer = GuideForm(Creature.Deer);
             var island = new TrailIsland(deer);

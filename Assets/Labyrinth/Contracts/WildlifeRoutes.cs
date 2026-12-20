@@ -65,10 +65,11 @@ namespace Labyrinth.Contracts
             {
                 internal readonly Block Box;
                 internal readonly int Slab, Rock;
+                internal readonly float Underside;
 
-                internal Barrier(Block box, int slab, int rock)
+                internal Barrier(Block box, int slab, int rock, float underside)
                 {
-                    Box = box; Slab = slab; Rock = rock;
+                    Box = box; Slab = slab; Rock = rock; Underside = underside;
                 }
             }
             readonly List<TrailPoint> steps = new List<TrailPoint>();
@@ -83,6 +84,7 @@ namespace Labyrinth.Contracts
                 var plants = atlas.Regrowth;
                 foreach (var b in island.FittedWalls()) Index(b);
                 foreach (var p in island.Plots) Index(p.Walls);
+                Landing(island.Port.Landing);
                 stand = new TradeStand(island.Port);
                 if (stand.Present) standTop = Level(stand.Center, out _) + TradeStand.Ridge;
                 relief = IslandRelief.For(island);
@@ -114,22 +116,43 @@ namespace Labyrinth.Contracts
                 }
             }
 
+            // Match PlantSupport.OnTimber and the fitted apron in
+            // Waterfront. The exposed bank ends at the boards even
+            // when its original elevation was higher than the deck.
+            void Landing(Point at)
+            {
+                const float half = Harbor.PierHalfWidth, run = Harbor.PierLength * .5f;
+                const float depth = PlantSupport.ApronDepth;
+                Index(new Block(at - new Point(0, run), new Point(half, run), Harbor.Deck),
+                      underside: Harbor.Deck - .171f);
+                float low = Harbor.Deck, high = Harbor.Deck;
+                for (int i = 0; i <= 12; ++i)
+                {
+                    float y = Level(at + new Point(i * (2 * half / 12) - half, depth), out _) + .012f;
+                    low = Min(low, y); high = Max(high, y);
+                }
+                Index(new Block(at + new Point(0, depth * .5f), new Point(half, depth * .5f), high),
+                      underside: low - .178f);
+            }
+
             static int Bin(float n) => (int)Floor(n / 16);
-            void Index(Block block, int slab = -1, int rock = -1)
+            void Index(Block block, int slab = -1, int rock = -1, float underside = float.NegativeInfinity)
             {
                 Point a = block.Center - block.Half, b = block.Center + block.Half;
                 for (int z = Bin(a.Z); z <= Bin(b.Z); ++z)
                 for (int x = Bin(a.X); x <= Bin(b.X); ++x)
                 {
                     if (!blocks.TryGetValue((x, z), out var list)) blocks.Add((x, z), list = new List<Barrier>());
-                    list.Add(new Barrier(block, slab, rock));
+                    list.Add(new Barrier(block, slab, rock, underside));
                 }
             }
 
             // Continuous swept test, including a thin corner between two
             // height samples. High flight can clear a low wall.
-            bool Blocked(Point a, Point b, float y, float pad)
+            bool Blocked(in TrailPoint start, in TrailPoint end, float pad)
             {
+                Point a = start.At, b = end.At;
+                float y = Min(start.Y, end.Y);
                 if (y < standTop + pad && stand.Crosses(a, b, pad)) return true;
                 Point d = (b - a) * .5f, mid = (a + b) * .5f;
                 for (int z = Bin(Min(a.Z, b.Z) - pad); z <= Bin(Max(a.Z, b.Z) + pad); ++z)
@@ -140,7 +163,12 @@ namespace Labyrinth.Contracts
                     {
                         var obstacle = list[i];
                         var block = obstacle.Box;
-                        if (block.Top < y - pad) continue;
+                        bool timber = obstacle.Underside > float.NegativeInfinity;
+                        if (block.Top < y - pad &&
+                            !(timber && (start.Support == WildSupport.Ground || end.Support == WildSupport.Ground)))
+                            continue;
+                        if (timber && start.Support == WildSupport.Water && end.Support == WildSupport.Water &&
+                            Max(start.Y, end.Y) + pad < obstacle.Underside) continue;
                         var p = mid - block.Center;
                         float w = block.Half.X + pad, h = block.Half.Z + pad;
                         if (Abs(p.X) >= w + Abs(d.X) || Abs(p.Z) >= h + Abs(d.Z) ||
@@ -212,7 +240,7 @@ namespace Labyrinth.Contracts
                 else if (s.Form == Creature.Fish && water - bed < .29f * s.Length) status = TrailEnd.Dry;
                 else if (home.Support == WildSupport.Ground && water - bed > Max(.07f, .26f * s.Length) &&
                          s.Form != Creature.Crab) status = TrailEnd.Flooded;
-                if (Blocked(home.At, home.At, home.Y, .52f * s.Length)) status = TrailEnd.Obstacle;
+                if (Blocked(home, home, .52f * s.Length)) status = TrailEnd.Obstacle;
 
                 var food = Fit(c.Food, false);
                 var drink = Fit(c.Water, true);
@@ -317,7 +345,7 @@ namespace Labyrinth.Contracts
                         if (Abs(dy) > distance * (s.Form == Creature.Goat ? 1.24f : .81f) + .03f ||
                             Bend(s, a, b, out _, out _)) return false;
                     }
-                    return !Blocked(a.At, b.At, Min(a.Y, b.Y), pad);
+                    return !Blocked(a, b, pad);
                 }
             }
 
@@ -417,7 +445,7 @@ namespace Labyrinth.Contracts
                             return false;
                         }
                     }
-                    if (Blocked(prev.At, next.At, Min(prev.Y, next.Y), pad))
+                    if (Blocked(prev, next, pad))
                     {
                         stop = TrailEnd.Obstacle;
                         return false;
