@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Labyrinth.Contracts;
+using Labyrinth.Life;
 using Labyrinth.World;
 using static Labyrinth.Checks.Program;
 
@@ -197,6 +198,21 @@ namespace Labyrinth.Checks
                         m.Half.Equals(solid.Half) && m.Top == solid.Top && m.Bottom == solid.Bottom),
                         "Mount lost a freestanding contact");
                 if (solid.Pier) piers.Add(solid);
+                else
+                {
+                    // The channel can regrow a trunk through an intact
+                    // deck. Cross both ways with the live stem inventory,
+                    // including the metre of dry bank beyond either end.
+                    var ground = new Ground(island, !island.Port.Abandoned);
+                    Point run = solid.Along * (solid.Half.X + 1);
+                    const float body = 0.3149f;
+                    for (int lane = -6; lane <= 6; lane++)
+                    {
+                        Point at = solid.Center + solid.Along.Right * ((solid.Half.Z - body) * lane / 6);
+                        Require(ground.Clear(at - run, at + run, body) && ground.Clear(at + run, at - run, body),
+                                $"Blocked ancient span on {built.Seed} at {at}");
+                    }
+                }
                 // Scan both bridge ends and all four sides of the square
                 // plinths every decimetre, including the oblique corners.
                 int samples = (int)MathF.Ceiling(solid.Half.Z * 20);

@@ -81,9 +81,11 @@ A lookout must see back to the original approach over intervening land.
 The outer shrine needs footing and a service road. A bridge needs an
 actual watercourse or ravine, two dry banks, a clear underside and a
 cost advantage over reaching the same shrine by land. The deck meets
-graded bank seats. Preserve the natural channel. Where the road meets a
-span obliquely, deduct the projection of the deck edge and supporting
-one-metre tiles from the available climbing distance. A rigid plinth can
+graded bank seats. The deck excludes stems below it without applying
+footfall wear to the channel bed. After regrowth, cross both ways from
+bank to bank on thirteen tracks. Where the road meets a span obliquely,
+deduct the projection of the deck edge and supporting one-metre tiles
+from the available climbing distance. A rigid plinth can
 also take most of a four-metre road segment. Spread excess rise back through
 the preceding links, aiming for at most 30 cm per metre of free run.
 The actual walking surface still needs a separate check at both shoulders.

@@ -338,6 +338,7 @@ namespace Labyrinth.World
                 bearingA = a;
                 bearingB = b;
                 spanAxis = (b - a).Unit;
+                ClearSpan(a, b);
                 Plan.Level(a, new Point(2.1f, 2.1f), deck, 2.45f);
                 Plan.Level(b, new Point(2.1f, 2.1f), deck, 2.45f);
                 Record(Feature.Bridge, Cause.Crossing, (a + b) * 0.5f, (b - a).Unit,
@@ -354,6 +355,17 @@ namespace Labyrinth.World
             }
 
             return shrine;
+        }
+
+        // Remove stems in the shade of the intact deck. Preserve the bed,
+        // water and wear underneath it. Only the banks carry the approach.
+        void ClearSpan(Point a, Point b)
+        {
+            int x0 = (int)MathF.Ceiling(MathF.Min(a.X, b.X) - HalfDeck);
+            int z0 = (int)MathF.Ceiling(MathF.Min(a.Z, b.Z) - HalfDeck);
+            for (int x = x0; x <= MathF.Max(a.X, b.X) + HalfDeck; x++)
+            for (int z = z0; z <= MathF.Max(a.Z, b.Z) + HalfDeck; z++)
+                if (Segment(new Point(x, z), a, b) <= HalfDeck) Plan.Ground.Edit(x, z).Clear = 255;
         }
 
         Point bearingA, bearingB, spanAxis;
