@@ -46,7 +46,7 @@ namespace Labyrinth.Player
                     {
                         MarketPack.DriedFish => "Fresh packs need a catch delivered from the quay.",
                         MarketPack.Flatbread => "Fresh packs need flour delivered from the mill.",
-                        _ => "No more packs on this boat. Gear and the job box are here."
+                        _ => "Out of ship’s biscuit. Gear and the job box are still here."
                     };
                 case OfferKind.BuySpear:
                 case OfferKind.BuyWraps:

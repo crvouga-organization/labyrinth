@@ -11,12 +11,14 @@ namespace Labyrinth.Checks
         static void LocalSupply(SurveyedIsland island)
         {
             var p = island.Port;
+            var village = new Village(island);
+            // A boat can sell from the pier several metres above the bed.
+            float support = new Ground(island, village.Farmer >= 0).Height(p.Counter);
             Sailor Buyer() => new Sailor
             {
                 Occupied = true, Online = true, Purse = p.Price,
-                Position = p.Counter, Y = island.Sample(p.Counter).Y, Yaw = (p.Seller - p.Counter).Yaw
+                Position = p.Counter, Y = support, Yaw = (p.Seller - p.Counter).Yaw
             };
-            var village = new Village(island);
             var buyer = Buyer();
             buyer.Purse--;
             Require(village.Offer(buyer) == SupplyOffer.TooDear && !village.TryBuy(0, ref buyer) &&

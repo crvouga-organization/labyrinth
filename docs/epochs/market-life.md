@@ -94,7 +94,7 @@ work remain available when food sells out.
 
 ## Falsifiable checks
 
-Run `./lab check world --epochs --market --seed 0 --count 20`. Hold the
+Run `./lab check world --epochs --market --seed 0 --count 24`. Hold the
 history fixed and remove access to one local input. Check the affected
 offer, the unchanged food count and an independent geographic fact.
 Compare an accepted offer with the same input behind an obstruction.
@@ -103,6 +103,36 @@ the last available pack and a competing buyer. Reload before and after a
 report, replay the command, then try again. Verify the room's words and
 contact events against the authority, including the absence of a receipt
 on reconnect. Repeat the two-island job and bank separately with
-`./lab check journey --seed 7 --actions --replay --overnight`. Portable
+`./lab check journey --seed 7 --actions --replay --overnight --crew 4 --room`. Portable
 contacts and text checks leave the rendered walk and audible mix for
 the packaged browser review.
+
+## Portable observations
+
+On the `c4ee61d` survey, consecutive seeds 0 through 23 gave 12 shops,
+10 travelling merchants and two trading boats. Nineteen ports replenished
+flatbread and three replenished dried fish within the first five minutes.
+At both deserted landings, 19 and 20, the boats still had three of
+their four packs after 30 seconds. On three of the 38 previously issued
+islands the shop test initially placed the buyer on the seabed. Using
+the supporting planks at the counter brought all three sales into reach.
+
+Seed 1 opened with 27 packs of fish. Removing wood at the working
+forester's source alone raised spear hire from three to four. Removing
+game at the hunter's source instead raised wraps from one to two. Food
+and the seed request stayed put in both comparisons. At tick 3,107 the
+fisher delivered four kilograms, leaving three in the kitchen after the
+shelf refilled. Starting dusk just before the handover kept all four
+kilograms with the carrier and left the shelf short.
+
+Fourteen walks returned salvage reports, eight protected a passage and
+two brought a sample. Each earned two credit with the hold still empty.
+No gate in this batch was intact enough to ask only for access. The
+control changes the gate record on each survey to exercise that choice.
+
+The longer walk on 1 and 13 kept the sample, paid for food with coins,
+rested at the landing and went back in through the shortcut. Each sailor
+used the barrel alone while a crewmate was away. The two accounts held
+two and zero credit on reaching the cradle, then five and three after
+stowing, reconnecting and sailing on to 2 and 14 respectively. Replaying
+the same departure left one trophy and a fresh order at the next port.

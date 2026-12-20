@@ -65,11 +65,20 @@ namespace Labyrinth.Tests.Journey
                 Check(game.Hint(0).Action == UseAction.Talk, "an empty shelf closed the job box");
             }
             Step(Input(0, slot: Outfitter.SpearSlot));
-            bool affordable = game[0].Purse >= Market.Price(Site, Outfitter.SpearSlot);
+            int cost = Market.Price(Site, Outfitter.SpearSlot);
+            bool affordable = game[0].Purse >= cost;
             var next = game.Hint(0, out var status);
             Check(affordable ? next.Action == UseAction.BuySpear : status == OfferStatus.NeedCredit,
                   "provisions overrode equipment terms");
-            if (!affordable)
+            if (affordable)
+            {
+                var current = game.Checkpoint();
+                var hire = Use(UseAction.BuySpear);
+                ConfirmMarket(pair, current, hire, next, cost);
+                Check(game[0].Gear == Gear.Spear && game[0].Purse == shopper.Purse - Site.Port.Price - cost &&
+                      game[0].Provisions == Village.ProvisionSeconds, "packed food prevented a legitimate hire");
+            }
+            else
             {
                 Step(Input(0, verb: Verb.Use));
                 Check(game[0].Purse == shopper.Purse - Site.Port.Price && game[0].Gear == Gear.None,
@@ -229,6 +238,7 @@ namespace Labyrinth.Tests.Journey
             if (request == MarketRequest.Seed)
             {
                 Check(game[0].Items != 0, "report consumed the puzzle apple");
+                BuyAtPort(pair, Outfitter.FoodSlot);
                 Route(Site.Port.Exit, map: port);
                 Face(Site.Road[Site.Road.Count - 1]);
                 Step(Input(0, slot: Outfitter.FoodSlot, verb: Verb.Drop));
@@ -239,7 +249,47 @@ namespace Labyrinth.Tests.Journey
             }
             Console.WriteLine($"Walked {request} on {Site.Seed} in {game.Tick} ticks, {report.Reloads} reloads, " +
                 $"fee {game[0].Credit}, hold {game.Hold.Count}");
-            if (request != MarketRequest.Seed) BuyAtPort(pair, Outfitter.WrapsSlot);
+            if (request == MarketRequest.Seed) BankAfterReport(port);
+            else BuyAtPort(pair, Outfitter.WrapsSlot);
+        }
+
+        // Keep the apple and the report fee. After a voluntary rest, take
+        // the open shortcut back in and work the sluice with the barrel.
+        void BankAfterReport(Passages port)
+        {
+            stage = "Return after report";
+            ulong seed = Site.Seed;
+            Leave(1);
+            Route(Harbor.Landing, map: port);
+            Step(Input(0, verb: Verb.Sleep));
+            Check(game.Clock == 0 && game[0].Items != 0 && game[0].Credit == Outfitter.JobCredit,
+                  "lost the sample or spent credit on food");
+            Reload();
+            for (int i = 1; i < Site.Road.Count - 1; i++) Go(Site.Road[i]);
+            Go(Works.Entrance.Along(-3));
+            Cross(DoorId.Entrance, Works.Entrance, true);
+            Cross(DoorId.Shortcut, Works.Shortcut, true);
+            loaded = Passages.District(Site, .5f, 1.35f);
+            report.Cooperative = true; // use the weight, leave the absent sailor on the launch
+            Retrieve();
+            CarryOut(true);
+            SailHome();
+            Check(game[0].Provisions < Village.ProvisionSeconds && game[0].Credit == Outfitter.JobCredit &&
+                  game[1].Credit == 0 && game.Hold.Count == 0, "food never used or early voyage credit");
+            Secure();
+            byte earned = Outfitter.Earn(Outfitter.JobCredit, Outfitter.BankCredit);
+            Check(game[0].Commission == Commission.Reported && game[0].Credit == earned &&
+                  game[1].Credit == Outfitter.BankCredit, "report replaced or multiplied the bank");
+            var sail = Input(0, verb: Verb.New);
+            Step(sail);
+            Reload();
+            Step(sail);
+            Check(Site.Seed == Rules.Successor(seed) && game.Run == 1 && game.Hold.Count == 1 &&
+                  game.Hold[0] == seed && game[0].Credit == earned && game[1].Credit == Outfitter.BankCredit &&
+                  game[0].Commission == Commission.None && game[0].Items == 0 && game[0].Provisions == 0,
+                  "transfer lost earnings or carried the spent order to another port");
+            Console.WriteLine($"  Banked after report on {seed}, transferred to {Site.Seed}, " +
+                              $"credit {game[0].Credit}/{game[1].Credit}, hold {game.Hold.Count}");
         }
 
         void NoReport(Passages port, string reason)
@@ -302,6 +352,22 @@ namespace Labyrinth.Tests.Journey
                       (credit == 0 || response.Contains($"{credit} credit")) :
                    offer.Action == UseAction.Report ? response.Contains("Job reported  /  +2") :
                    response.Contains("lock") && !response.Contains("+2")), "unconfirmed sale or job");
+            if (cue == ContactKind.Voice)
+            {
+                var actor = after.Actors[offer.Target];
+                var voice = new VoiceObservation();
+                double now = after.Tick / (double)Rules.Hz + .1;
+                float mouth = voice.Observe(after, actor, now, after.Contacts);
+                Check(mouth > 0 && mouth == voice.Observe(after, actor, now, Array.Empty<PlayContact>()),
+                      "the speaker's reply never reached the animation");
+            }
+            if (offer.Action == UseAction.BuySpear)
+            {
+                var hand = new SpearObservation();
+                Check(!hand.Observe(before, before, 0, 1, before.Contacts).Drawn &&
+                      hand.Observe(before, after, 0, 1, after.Contacts).Drawn,
+                      "the spear appeared before payment or stayed hidden after it");
+            }
             lines.Reset();
             lines.Update(after, use.Slot, .2, true);
             Check(!lines.Action.Contains("+") && !lines.Detail.Contains("Bought") && !lines.Detail.Contains("Hired"),
