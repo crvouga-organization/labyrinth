@@ -61,7 +61,7 @@ namespace Labyrinth.World
             var site = plan.Site;
             Camp grove = Find(town, true), range = Find(town, false);
             float exchange = Connection(site, town.Land[town.Cell(port.Landing)].Wind);
-            float catchment = 2 + 20 * town.Fishery;
+            float catchment = ShoalCapacity(town.Fishery);
             float stock = catchment;
             int occupied = plan.Plots.Count, stress = 0, lumber = 0;
             int foresters = 0, hunters = 0, sailors = 0;
@@ -160,14 +160,12 @@ namespace Labyrinth.World
                         case Livelihood.Farmer: hands++; break;
                     }
                 }
-                float fishingDays = 0.4f + 0.6f * site.Shelter;
-                int fish = Round(MathF.Min(stock, boats * (4 + town.Fishery * 5) * fishingDays));
+                int fish = Round(Catch(town.Fishery, stock, boats, site.Shelter));
                 float yield = town.Harvest * 36 * MathF.Min(1.15f, plan.Land.Climate.RainMm / 150f);
                 int grain = Round(MathF.Min(4 + site.Power * 1.5f, MathF.Min(hands * 5, yield)) +
                                   kitchens * MathF.Min(3, town.Crop(town.Garden) * 7));
-                // Meat, cut timber and crew labour can be exchanged for cargo.
-                int imports = occupied == 0 ? 0 : Round(exchange * (5 + 7 * site.Shelter +
-                    sailors * 2 + hunters * range.Yield * 4 + foresters * grove.Yield * 3));
+                int imports = occupied == 0 ? 0 : Round(Cargo(exchange, site.Shelter, sailors,
+                    hunters * range.Yield, foresters * grove.Yield));
                 int shortage = Math.Max(0, 2 * occupied - fish - grain - imports);
                 prior = new Census(plan.Plots.Count, occupied, arrivals, leavers, repairs,
                                    fish, grain, imports, shortage);
@@ -181,6 +179,16 @@ namespace Labyrinth.World
             byte provisions = (byte)Math.Min(40, 4 + prior.Imports + (prior.Fish + prior.Grain) / 3);
             plan.Port = Settlement.Counter(town, port.Market, port.Exit, supplier, price, provisions);
         }
+
+        // The harbour receives fractional loads. Only whole sacks enter the census.
+        internal static float ShoalCapacity(float fishery) => 2 + 20 * fishery;
+
+        internal static float Catch(float fishery, float stock, int boats, float shelter) =>
+            MathF.Min(stock, boats * (4 + fishery * 5) * (0.4f + 0.6f * shelter));
+
+        // Meat, cut timber and crew labour can be exchanged for cargo.
+        internal static float Cargo(float exchange, float shelter, int sailors, float game, float timber) =>
+            exchange * (5 + 7 * shelter + sailors * 2 + game * 4 + timber * 3);
 
         internal static float Connection(Offer site, byte wind) =>
             Saturate(site.Shelter * 0.72f + site.Fisheries * 0.32f - wind / 1020f);

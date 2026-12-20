@@ -344,8 +344,28 @@ namespace Labyrinth.Checks
                     plan.Plots.Take(6).SequenceEqual(island.Plots.Take(6)), "Trade changed earlier geography or addresses");
             var prior = island.History[0];
             var next = plan.History[0];
-            Require(next.Fish + next.Imports < prior.Fish + prior.Imports && next.Grain == prior.Grain,
-                    "Lost shelter did not affect maritime supply independently of grain");
+            // The charter has one boat, a full shoal and no specialist exports.
+            // Check loads before rounding and the actual bookings on both shores.
+            byte wind = a.Land[town.Cell(s.Landing)].Wind;
+            float stock = TownEconomy.ShoalCapacity(town.Fishery);
+            (float fish, float cargo) Charter(Offer shore, Census census)
+            {
+                float fish = TownEconomy.Catch(town.Fishery, stock, 1, shore.Shelter);
+                float cargo = TownEconomy.Cargo(TownEconomy.Connection(shore, wind), shore.Shelter, 0, 0, 0);
+                Require(census.Fish == Round(fish) && census.Imports == Round(cargo),
+                        $"Charter {island.Seed} at shelter {shore.Shelter} booked {census.Fish} fish from {fish:F3}, " +
+                        $"{census.Imports} imports from {cargo:F3}");
+                return (fish, cargo);
+            }
+            var actual = Charter(s, prior);
+            var open = Charter(changed, next);
+            Require(open.fish < actual.fish && open.cargo <= actual.cargo && next.Grain == prior.Grain,
+                    $"Shelter {island.Seed} catch {actual.fish:F3} to {open.fish:F3}, " +
+                    $"cargo {actual.cargo:F3} to {open.cargo:F3}, grain {prior.Grain} to {next.Grain}");
+            if (next.Fish == prior.Fish && next.Imports == prior.Imports)
+                Console.WriteLine($"Shelter {island.Seed} catch {actual.fish:F3} to {open.fish:F3}, " +
+                    $"cargo {actual.cargo:F3} to {open.cargo:F3}, both book {next.Fish} fish, " +
+                    $"{next.Imports} imports and {next.Grain} grain");
             return plan.History.Last().Occupied;
         }
     }

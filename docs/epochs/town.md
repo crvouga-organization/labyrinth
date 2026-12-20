@@ -188,11 +188,24 @@ sweep from each patch back to the pickup. Live sheep still cross the
 strip and can delay a worker.
 
 The offline comparison replays the original inlet and aging, then sets the
-accepted shore's shelter to zero. It checks a loss of maritime supply while
-grain yield, the first six plots, water source, field and ancient walls stay
-fixed. The full checks also compare each ordered walk against the mounted
-collision query in both directions, the swept shop approach, the light from
-three positions at sea, and every timber cut against surviving stems.
+accepted shore's shelter to zero. The charter's one fishing boat must bring
+in less and imports cannot rise. Check both loads before rounding and match
+the whole sacks in each census. Grain yield, the first six plots, water
+source, field and ancient walls stay fixed. The full checks also compare
+each ordered walk against the mounted collision query in both directions,
+the swept shop approach, the light from three positions at sea, and every
+timber cut against surviving stems.
+
+On the `27a93c1` survey both of these exposed quays eventually emptied.
+The original check required a whole sack to disappear. Both lost fishing
+time without crossing a rounding threshold. Use
+`./lab check world --epochs --seed 142 --day --market --archive` and repeat
+with seed 192 to exercise the passing boat, purchases and request.
+
+| Seed | Shelter removed | Catch in sacks | Imports in sacks | Fish, imports and grain in either census |
+| --- | ---: | ---: | ---: | ---: |
+| 142 | 0.289 | 2.486 → 1.734 | 0.182 → 0 | 2, 0, 6 |
+| 192 | 0.205 | 2.487 → 1.903 | 0 → 0 | 2, 0, 8 |
 
 ## Dry floors and transmitted power
 
