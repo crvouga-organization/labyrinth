@@ -1,0 +1,125 @@
+# A crown belongs to its tree
+
+## Field observations and references
+
+The M5 forest flight at 12 and 18 seconds shows the same problem from
+two sides. A few bright flat sprays appear to float beside the wood.
+The lower branch stops at one pointed elbow. At 24 seconds the root
+flare looks like thin spikes. From the deck a repeated outline survives
+after the tips disappear. These are observations of the existing player.
+
+* [Iowa State on tree anatomy](https://naturalresources.extension.iastate.edu/forestry/tree_biology/101.html)
+  and [Thomas on the shape of trees](https://www.cambridge.org/core/books/abs/trees/shape-of-trees/9E82A51807BEB96A3AD5EAF3CFD5EFAB)
+  describe the effect of apical dominance. Keep the spire and side
+  whorls on a fir. Let a mature oak invest in several spreading limbs.
+* [Palubicki and colleagues](https://www.algorithmicbotany.org/papers/selforg.sig2009.html)
+  use competition for space and light in branch development. Fit a bounded
+  approximation here. Shorten the shaded and windward side of the existing
+  tree. Preserve holes between the tips where a low branch cannot thrive.
+* [Broschat on palms](https://ask.ifas.ufl.edu/publication/ep473)
+  describes a single bud, leaf bases and the difference between pinnate
+  and palmate leaves. Fold the fronds from that bud. Carry mangroves
+  on [prop roots](https://floridakeys.noaa.gov/plants/mangroves.html)
+  through their surveyed tidal bed.
+* [Chadwick's tree studies](https://ericchadwick.com/img/tree_shading_examples.html)
+  use bent normals and vertex colour to suggest the volume and shade of
+  foliage. [GPU Gems on wind](https://developer.nvidia.com/gpugems/gpugems3/part-i-geometry/chapter-6-gpu-generated-procedural-wind-animations-trees)
+  separates the response of woody and flexible growth. Keep the existing
+  gust and pin the base of each flexible shoot to its supporting wood.
+
+All geometry and leaf masks are original Labyrinth work. These sources
+inform the method. The proportions below are design estimates for the
+fictional species in the [field guide](species.md).
+
+## Inputs, owner and checks
+
+[Succession](plants.md) supplies the species, root, support height, tip
+height and spread in metres, plus a geographic direction toward open
+sky. The ratio of tree height to species height is a vigour proxy. Age
+in years is unknown. The 4 m land cells store wind exposure, moisture
+and sun as fractions in bytes. The surrounding regrowth canopy records
+intercepted light before town clearing. Fold that history into the
+silhouette at load time. Fit a tree only where the installed chart and
+[PlantCut](../../Assets/Labyrinth/Art/PlantCut.cs) agree.
+
+The measured ground triangle supports the root. [PlantSupport.Perch](../../Assets/Labyrinth/Contracts/PlantSupport.cs)
+owns the surface of the primary limb at 66% of tree height. Keep the same
+bark for approaching animals and climbing plants, including a nest or
+hollow while unoccupied. The survey owns collision and food. Wildlife
+owns movement. Rendering consumes the fitted wood, leaf normals, tints
+and gust weights. A 64 m tile owns the tree at its geographic root.
+Keep trunks and crowns in the same two shadow batches at all distances.
+Leave small details in the existing [understorey](undergrowth.md) batches.
+
+## From the roots to the last leaves
+
+[StandForms](../../Assets/Labyrinth/Art/StandForms.cs) fits a tapered
+trunk to three polygon rings. Its lower end is buried under the bearing
+triangle, including extra depth across the grade. The middle ring bends
+with slope, species and weather. A rigid branch reaches the measured
+perch. At an occupied fork retain the broad upper bearing, level
+underside and fractured end of the existing support.
+
+[Root flares](../../Assets/Labyrinth/Art/RootFlares.cs) use measured
+ground again under the rib and toe. Keep the road margin clear. Discard
+a root crossing a steep drop or missing its ground. A buttress carries
+two skirts down from the collar. A prop root arches out over wet ground
+and can fork into two feet. The wood and its shadow stay with the tree
+through the understorey fade.
+
+[Spreading crowns](../../Assets/Labyrinth/Art/CrownShoots.cs) measure
+canopy beyond the drip line in the direction of each branch. A low
+spreading limb on an old fig can carry an extra inside shoot. Only the
+most open directions can support another fork near the outside. Fir
+retains a deep series of whorls. Pine sheds the lowest tiers. The
+[palm](../../Assets/Labyrinth/Art/PalmAndPine.cs) grows from one bud
+with folded fans or long divided fronds, including the spent lower
+bases. Flexible tips shorten about their attachment to keep the rest
+corners inside the surveyed radius and height.
+
+[Approach openings](../../Assets/Labyrinth/Art/CanopyFlights.cs) follow
+the common first stretch of the real food and water routes. A folded
+adult and its nest reserve space even when absent. Sweep the opening
+wings over the first beat in intervals of at most 0.24 adult lengths.
+Use [WildTrail](../../Assets/Labyrinth/Contracts/WildRange.cs) for the
+unfolding fraction, reach in adult lengths and extended radius by
+species. Check wood along the whole segment and shorten a flexible
+shoot if its swept width would reach a resident. These are conservative
+envelopes around the two departure paths on the tree itself. They do
+not predict contacts with every leaf farther along a journey.
+
+[Climbers](../../Assets/Labyrinth/Art/TrunkClimbers.cs) follow the actual
+polygon faces through each edge and the changing taper at the waist.
+The old chord could pass over 10 cm inside the wood even with both ends
+touching. Keep the centre of an 18 mm ribbon 7 mm above the nominal
+contact to clear the inside lip on a five-sided palm. Keep the old
+leaf pitch and the same surveyed feeding sites.
+
+The [district shader](../../Assets/Labyrinth/Rendering/Resources/LabyrinthDistrict.shader)
+uses the face of the wood for bark projection. A twig or frond spans
+leaves of many orientations. Reduce its shared highlight, taper thin
+streaks at grazing angles and approximate the mask area with a rounded
+outline once the last mip would replace it with a flat average. Use
+the same coverage in the colour, shadow and depth passes. This also
+covers twigs and ferns in the understorey. Their distance fade remains
+at 55–74 m. The same original mask textures, vertex layout and wind
+response are shared by the large and small plants.
+
+## Repeatable checks
+
+Run `./lab check world --epochs --canopy --seed 0 --count 20` in an
+export. [Canopy checks](../../tools/checks/World/Canopy.cs) compare
+all the installed trees with the singleton and full tile meshes. Change
+only incident light on one broadleaf and require different leaves,
+identical wood and an identical full tile after replay. Check every
+perch, broadleaf twig pin and rest corner. Test each vine against the
+planes of the actual emitted bark at seventeen points per span on the
+centre and both edges. Reject inverted faces, wide tree batches and
+more than 390 triangles on one tree. Average budgets are 284 triangles
+and 20,100 bytes of vertex, index and gust data per tree before upload.
+
+Repeat with seeds 32, 33, 45, 102, 111, 18446744073709551615 and an
+unseen seed. Compare the busiest tile, the cost to fit, and the same
+weather and lens at 1.60 m eye height, from the ship and on the move
+beneath an old branch. Offline studies do not establish browser frame
+time, the live mix or artistic acceptance.

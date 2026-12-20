@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using Labyrinth.Contracts;
 using static System.MathF;
 using V = System.Numerics.Vector3;
@@ -83,7 +82,8 @@ namespace Labyrinth.Art
             foreach (var spray in crownLeaves) spray.Open(this);
             if (HasMesh) yield return TakeCards(true);
             crownLeaves.Clear();
-            foreach (var plant in patch) GroundPlant(plant);
+            foreach (var plant in patch)
+                if (plant.Tier != PlantTier.Tree) GroundPlant(plant);
             RefugeBed(tile);
             if (HasMesh)
                 yield return new Chunk(0,vertices.Take(),indices.Take(),castsShadow:false,plantDetail:true);
@@ -94,7 +94,7 @@ namespace Labyrinth.Art
 
         // Each cutout represents a single branch or group of leaves. Its
         // lower width follows the actual surface, the two tips share wind.
-        readonly List<Spray> crownLeaves = new List<Spray>(), smallLeaves = new List<Spray>();
+        readonly List<Spray> smallLeaves = new List<Spray>();
 
         readonly struct Spray
         {
@@ -171,15 +171,7 @@ namespace Labyrinth.Art
                 return;
             }
             if (!roots.Bearing(at,out var foot,out var up,out float depth))
-            {
-                if (plant.Tier == PlantTier.Tree) throw new InvalidDataException("No ground under stem.");
                 return;
-            }
-            if (plant.Tier == PlantTier.Tree)
-            {
-                RootFlare(plant,foot,outward);
-                return;
-            }
             if (plant.Support == Rooting.Tree)
             {
                 Epiphyte(plant);

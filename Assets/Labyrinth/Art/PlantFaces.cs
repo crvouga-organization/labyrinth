@@ -243,8 +243,6 @@ namespace Labyrinth.Art
             var tree = stand.Stem(plant.Stem);
             var bole = new Trunk(this,tree,plant.Sample);
             V aim = bole.Reach;
-            V fork = bole.Fork;
-            V foot = bole.Foot;
             if (s.Kind != Feature.Vine)
             {
                 V basePoint = bole.Grip(tree.Y+tree.Height*.27f,aim);
@@ -256,16 +254,7 @@ namespace Labyrinth.Art
                 else Fronds(plant,basePoint,aim,aim);
                 return;
             }
-            int green = LeafColour(plant);
-            V from = bole.Grip(foot.Y,aim);
-            float step = Max(.184f,s.Height/16f);
-            for (int i = 1; i*step <= s.Height && foot.Y+i*step <= fork.Y; i++)
-            {
-                V ray = Turn(aim,i*.52f);
-                V next = bole.Grip(foot.Y+i*step,ray);
-                Runner(from,next,ray,V.Cross(Y,ray),i,green);
-                from = next;
-            }
+            HostVine(bole,s.Height,LeafColour(plant));
         }
 
         void Runner(V a, V b, V n, V side, int i, int leaf)

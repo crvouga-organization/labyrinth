@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using Labyrinth.Contracts;
 using static System.MathF;
@@ -50,6 +51,7 @@ namespace Labyrinth.Art
             public readonly V Foot, Start, Waist, Fork, Perch, Reach, Lee;
             public readonly float Width, Throat, Seat, Cavity;
             public readonly int Sides;
+            readonly List<Flight> flights;
 
             public Trunk(Workshop forest, in SiteRecord site, int sample)
             {
@@ -63,35 +65,44 @@ namespace Labyrinth.Art
                 float wind = forest.habitat.Land[sample].Wind/255f;
                 Lee = world is IRockSurvey survey ? At(survey.PrevailingWind,0)*wind : default;
                 bool palm = FieldGuide.Plant(site.Subtype).Form == GrowthForm.Palm;
-                Sides = palm ? 4 : 5;
-                Width = site.Height*(palm ? .019f : .034f);
-                Start = Foot-Y*(.05f+Width*.71f);
+                Sides = palm ? 5 : site.Height > 8 ? 7 : 6;
+                float size = site.Subtype switch
+                {
+                    1 or 9 or 10 => .026f, 2 or 6 => .038f, 4 or 11 or 12 => .042f,
+                    13 or 14 or 15 => .019f, _ => .033f
+                };
+                Width = site.Height*size;
+                Start = Foot-Y*(.05f+Width*Max(.71f,(up-Y).Length()/Max(.4f,up.Y)));
                 V thirst = up-Y*up.Y;
                 V lean = (Perch-basePoint)*.27f + (Lee*.12f+thirst*.19f)*site.Radius;
                 Fork = basePoint+lean;
                 // Keep the perch horizontal, separated from the trunk.
                 Seat = forest.PerchSpace(site,out Cavity);
+                flights = Seat > 0 ? forest.Departures(site.At) : null;
                 float space = Max(1.7f*Throat,Seat+1.54f*Throat);
                 if (V.Dot(Perch-Fork,Reach) < space)
                     Fork -= Reach*(space-V.Dot(Perch-Fork,Reach));
                 if (Fork.Y <= Start.Y+.05f)
                     throw new InvalidDataException("Tree crown below fitted ground.");
                 V twist = V.Cross(Y,Reach);
+                float crook = site.Subtype == 4 ? 1.09f : palm ? 1.47f : .96f;
                 Waist = V.Lerp(Start,Fork,.36f)+
-                    (twist*(.42f-wind)-Reach*(.19f+.48f*up.Y)-Lee*.49f)*Width;
+                    (twist*(.57f-1.48f*wind)-Reach*(.19f+.67f*up.Y)-Lee*.89f)*(crook*Width);
             }
 
             // Extend the leading shoot away from an occupied fork.
             public V Leader(V tip) => Seat > 0 ?
-                tip-Reach*Max(0,Seat+1.54f*Throat-V.Dot(Perch-tip,Reach)) : tip;
+                tip-Reach*Max(0,1.97f*Seat+2.3f*Throat-V.Dot(Perch-tip,Reach)) : tip;
 
             // A side branch over the nest can survive. Test the whole
             // sloping segment within the height of a folded adult.
             public bool Crowded(V start, V end, float radius)
             {
                 if (Seat <= 0) return false;
+                foreach (var flight in flights)
+                    if (flight.Meets(start,end,radius)) return true;
                 V a = start-Perch, d = end-start;
-                float bottom = -radius, top = Throat+Seat*1.6f+radius;
+                float bottom = -Throat-Seat*1.6f-radius, top = Throat+Seat*1.6f+radius;
                 float lo = 0, hi = 1;
                 if (Abs(d.Y) < .0001f)
                 {
@@ -125,187 +136,131 @@ namespace Labyrinth.Art
             }
         }
 
+        // A fork, its eaves and the light reaching them are common to
+        // every shoot. Height relative to the field guide measures vigour,
+        // including the effects of competition and exposure at establishment.
+        readonly struct Habit
+        {
+            public readonly Trunk Stem;
+            public readonly float Height, Radius, Top, Vigour, Wind, Sun, Turn;
+            public readonly int Bark, Leaf;
+            public readonly byte Species;
+
+            public V Bud(V tip)
+            {
+                V reach = tip-Stem.Foot;
+                reach.Y = 0;
+                float span = Radius*.746f;
+                return reach.LengthSquared() > span*span ? tip-reach+V.Normalize(reach)*span : tip;
+            }
+
+            public Habit(Workshop forest, in PlantObservation plant, in PlantSpecies type)
+            {
+                var site = plant.Site;
+                Stem = new Trunk(forest,site,plant.Sample);
+                Species = site.Subtype;
+                Height = site.Height;
+                Top = site.Y+Height;
+                var root = Horizontal(Stem.Foot);
+                float clear = Min(forest.WallDistance(root),forest.WorkDistance(root));
+                Radius = Min(site.Radius,Max(clear-.12f,V.Distance(Stem.Fork,Stem.Perch)+Stem.Throat));
+                Vigour = Rules.Ease((Height/type.Height-.68f)*3.8f);
+                var bed = forest.habitat.Land[plant.Sample];
+                Wind = bed.Wind/255f;
+                Sun = plant.Light/255f;
+                // Buds on a thick crown make more turns around the leader.
+                // Inclination breaks radial symmetry on the exposed slope.
+                Turn = Tau*(.74f*Vigour+bed.Slope+.41f*Wind+.42f*plant.Moisture/255f);
+                Bark = Mix(BoleColour(plant),0x584738,.26f);
+                Leaf = Tint(Mix(LeafColour(plant),0x2d5242,.22f),.94f+.16f*Vigour);
+            }
+        }
+
+        // Keep the foundation in the same bark batch at every range.
         void CanopyStem(PlantObservation plant)
         {
-            var site = plant.Site;
-            var tree = new Trunk(this,site,plant.Sample);
-            int bark = BoleColour(plant), leaf = LeafColour(plant);
-            var type = FieldGuide.Plant(site.Subtype);
-            float height = site.Height;
-            Point root = Horizontal(tree.Foot);
-            float space = Min(WallDistance(root),WorkDistance(root));
-            float radius = Min(site.Radius,.94f*space);
-            radius = Max(radius,V.Distance(tree.Fork,tree.Perch)+tree.Throat);
-            V aim = tree.Reach;
-            float sun = plant.Light/255f;
-            float wind = habitat.Land[plant.Sample].Wind/255f;
-            float turn = (.64f*sun+.36f*plant.Moisture/255f)*Tau;
+            var type = FieldGuide.Plant(plant.Site.Subtype);
+            var growth = new Habit(this,plant,type);
+            var tree = growth.Stem;
+            int bark = growth.Bark;
             float r = tree.Throat;
             Limb(tree.Start,tree.Fork,tree.Width,r*1.32f,bark,tree.Sides,tree.Waist);
-            bool occupied = tree.Seat > 0;
-            if (occupied) PerchLimb(tree,bark);
+            if (tree.Seat > 0) PerchLimb(tree,bark);
             else Limb(tree.Fork,tree.Perch,r*1.13f,r,bark,4);
-            if (type.Form == GrowthForm.Palm)
+            RootFlare(growth,type.Form);
+            switch (type.Form)
             {
-                PalmFronds(tree,site,radius,sun,turn,leaf,bark);
-                return;
-            }
-
-            if (type.Form == GrowthForm.Conifer)
-            {
-                V tip = tree.Leader(tree.Fork+Y*(height*.309f)+(aim*.06f+tree.Lee*.17f)*radius);
-                Limb(tree.Fork,tip,r*1.54f,r*.31f,bark,3);
-                int whorls = site.Subtype == 11 ? 3 : 5;
-                for (int j = 0; j < whorls; j++)
-                {
-                    float v = j/(float)whorls;
-                    float level = 1-1.62f*v;
-                    V apex = level > 0 ? V.Lerp(tree.Fork,tip,level) : V.Lerp(tree.Fork,tree.Waist,-level*.73f);
-                    float breadth = radius*(.21f+.75f*v);
-                    for (int i = 0; i < 4; i++)
-                    {
-                        V ray = Turn(aim,turn+j*Divergence+Tau*i/4);
-                        V spray = apex+ray*breadth-Y*height*(.12f+.115f*v);
-                        V edge = (V.Cross(Y,ray)+Y*(.24f*V.Dot(aim,ray)))*breadth*.74f;
-                        crownLeaves.Add(new Spray(apex,spray,edge,Tint(leaf,1.06f),Tint(leaf,.76f+.2f*v),.49f));
-                    }
-                }
-                return;
-            }
-
-            // A leading bud and descending tiers of forked boughs.
-            // The higher an opposing crown, the shorter the facing branch.
-            // Old open-grown fruit trees divide lower and carry a broader dome.
-            bool spreading = site.Subtype == 2 || site.Subtype == 3 || site.Subtype == 4 ||
-                             site.Subtype == 6 || type.Form == GrowthForm.Mangrove;
-            int arms = 3+(int)(plant.Cover/114f);
-            for (int i = 0; i <= arms; i++)
-            {
-                float age = i/(float)arms;
-                V ray = i == 0 ? (occupied ? -aim : aim) : Turn(aim,turn+i*Divergence);
-                Point toward = root + Horizontal(ray)*(radius+SurveyGrid.Step*.74f);
-                int near = SurveyGrid.Index(island.Frame.ToGeographic(toward));
-                float shade = near < 0 ? 0 : habitat.Regrowth[near].Canopy/255f;
-                float room = 1-.36f*shade-.25f*(wind-V.Dot(tree.Lee,ray));
-                // The snapped fork gives the nest an open seat. Its
-                // leading shoot continues from the protected inside bud.
-                V crotch = i == 0 ? (occupied ? tree.Fork : tree.Perch) :
-                    V.Lerp(tree.Fork,tree.Waist,age*(spreading ? .56f : .49f));
-                float lift = i == 0 ? .126f : .092f+.047f*shade+.042f*V.Dot(ray,aim);
-                float reach = i == 0 ? .135f : (.4f+.18f*age)*room;
-                V bud = crotch+ray*(radius*reach)+Y*(height*lift)+tree.Lee*(radius*.09f);
-                V side = V.Cross(Y,ray);
-                V knuckle = V.Lerp(crotch,bud,.51f)+
-                    side*(reach*radius*.24f*V.Dot(side,aim))-Y*(height*.018f);
-                float thickness = r*(1.1f-.42f*age);
-                if (occupied && (tree.Crowded(crotch,knuckle,thickness) ||
-                                 tree.Crowded(knuckle,bud,thickness*.68f))) continue;
-                Bough(crotch,knuckle,bud,thickness,bark);
-                for (int j = 0; j < (age > .26f ? 4 : 3); j++)
-                {
-                    // Let the lower side of a crown hang under the bough.
-                    // Tilt each fan out of the plane of its neighbours.
-                    float arc = j == 3 ? .29f : (j-1)*1.18f-.31f*age;
-                    V direction = Turn(ray,arc);
-                    float climb = j == 3 ? -.052f : j == 1 ? .216f : .163f;
-                    float wide = j == 3 ? .31f : .47f+.05f*age;
-                    float breadth = radius*wide*(.7f+.3f*room);
-                    float rake = .18f*Sin(arc+turn+age*PI)-.09f*V.Dot(direction,tree.Lee);
-                    V origin = j == 3 ? knuckle : V.Lerp(knuckle,bud,j == 1 ? .41f : .26f);
-                    V tip = bud+direction*(breadth*(j == 1 ? .5f : .85f))+tree.Lee*radius*.06f+
-                        Y*(height*climb*(1-.072f*age));
-                    V edge = (V.Cross(Y,direction)+Y*rake)*breadth;
-                    float light = (.95f+.16f*V.Dot(direction,aim))*(1.2f-.26f*age);
-                    if (j == 3) light *= .73f;
-                    crownLeaves.Add(new Spray(origin,tip,edge,Tint(leaf,.51f),Tint(leaf,light),.71f+.12f*sun));
-                }
+                case GrowthForm.Palm: PalmFronds(growth); break;
+                case GrowthForm.Conifer: Whorls(growth); break;
+                default: Spreading(growth); break;
             }
         }
 
-        // A three-sided elbow ends in a pointed twig inside its leaves.
-        void Bough(V from, V mid, V tip, float radius, int colour)
+        // Measure the part of the drip line that faces a sheltered
+        // opening. The sample outside it can belong to another tile.
+        float ClearLight(in Habit growth, V toward)
         {
-            Limb(from,mid,radius,radius*.68f,colour,3);
-            int ring = vertices.Count-3;
-            int end = Add(tip,V.Normalize(tip-mid),Tint(colour,1.13f),Wood);
-            for (int i = 0; i < 3; i++) Face(ring+i,ring+(i+1)%3,end);
+            var tree = growth.Stem;
+            Point at = Horizontal(tree.Foot+toward*(growth.Radius+SurveyGrid.Step));
+            int cell = SurveyGrid.Index(island.Frame.ToGeographic(at));
+            float shade = cell < 0 ? 0 : habitat.Regrowth[cell].Canopy/255f;
+            float weather = growth.Wind-V.Dot(toward,tree.Lee);
+            return Rules.Clamp(1-.23f*weather-.42f*shade+.1f*V.Dot(toward,tree.Reach),.32f,1);
         }
 
-        void PalmFronds(in Trunk tree, in SiteRecord site, float radius, float sun, float turn, int leaf, int bark)
+        // Keep the load-bearing wood continuous up to the last division.
+        // The taper from that fork to a pin is a closed three-faced cone.
+        static V Elbow(V from, V tip, V turn)
         {
-            V heart = tree.Leader(tree.Fork+Y*(site.Height*.12f)+tree.Lee*radius*.135f);
-            Limb(tree.Fork,heart,tree.Throat*1.36f,tree.Throat,bark,4);
-            int blades = 9+(int)(sun*4);
-            for (int i = 0; i < blades; i++)
-            {
-                float age = i/(blades-1f);
-                V ray = Turn(tree.Reach,Divergence*i+turn);
-                V side = V.Cross(Y,ray);
-                V bend = heart+ray*radius*(.1f+.41f*age)+Y*(site.Height*(.123f-.085f*age));
-                V tip = heart+ray*radius*(.29f+.67f*Sin(2.36f*age))+
-                    tree.Lee*(radius*.093f)+Y*(site.Height*(.23f-.41f*age));
-                float breadth = site.Subtype == 14 ? .29f : .144f;
-                V edge = (side+Y*(.27f*V.Dot(ray,tree.Reach)))*radius*breadth;
-                int colour = Tint(leaf,1.09f-.37f*age);
-                // The rigid midrib carries both fans through a gust. The
-                // oldest fronds fold below the crown while new ones rise.
-                V joint = V.Lerp(heart,bend,.78f);
-                V tongue = V.Lerp(bend,tip,.26f);
-                Tri(heart-side*.027f,heart+side*.027f,bend,Y,Tint(leaf,.61f),Wood);
-                Tri(heart-side*.027f,heart+side*.027f,bend,-Y,Tint(leaf,.56f),Wood);
-                crownLeaves.Add(new Spray(heart,tongue,edge*.8f,Tint(colour,.68f),colour,.28f,13));
-                crownLeaves.Add(new Spray(joint,tip,edge,colour,Tint(colour,1.18f),.83f,13));
-            }
-            // Spent fronds persist on lower leaf bases. One live perch
-            // remains at the last sheathed stem just below the crown.
-            for (int i = 0; i < 5; i++)
-            {
-                // Where the stem has snapped, its lowest leaf base has
-                // come away too. Keep the space below the grip open.
-                if (i == 0 && tree.Seat > 0) continue;
-                V ray = Turn(tree.Reach,i*Divergence);
-                V start = i == 0 ? tree.Perch : V.Lerp(tree.Fork,heart,i/5f);
-                V tip = start+ray*radius*.25f-Y*site.Height*(.117f+.014f*i);
-                crownLeaves.Add(new Spray(start,tip,V.Cross(Y,ray)*radius*.16f,
-                                            Tint(leaf,.59f),Tint(bark,1.14f),.5f,13));
-            }
+            V axis = V.Normalize(tip-from);
+            return V.Lerp(from,tip,.53f)+(turn-axis*V.Dot(turn,axis));
         }
 
-        // Buttresses grow towards load-bearing ground. Mangroves instead
-        // carry weight on separate stilt roots through the tidal mud.
-        void RootFlare(in PlantObservation plant, V foot, V aim)
+        void Bough(V from, V elbow, V tip, float radius, int colour, bool old = false)
         {
-            var site = plant.Site;
-            var kind = FieldGuide.Plant(site.Subtype).Form;
-            if (kind == GrowthForm.Palm) return;
-            bool stilts = kind == GrowthForm.Mangrove;
-            int rays = stilts ? 6 : site.Subtype == 7 ? 5 : 3;
-            float height = site.Height;
-            int bark = BoleColour(plant);
-            for (int j = 0; j < rays; j++)
+            // Carry the same ordered ring through the elbow. Its normal
+            // follows the whole branch so neither part can fold back on it.
+            V axis = V.Normalize(tip-from);
+            V u = Across(axis), v = V.Cross(axis,u);
+            int first = vertices.Count;
+            // A lower, older elbow has begun to sag under the outer
+            // branches. Keep two rings here with the side twig between.
+            V bend = old ? V.Lerp(elbow,tip,.23f) : elbow;
+            int rings = old ? 3 : 2;
+            for (int j = 0; j < rings; ++j)
             {
-                V ray = Turn(aim,j*Tau/rays);
-                float reach = Min(site.Radius*.61f,height*(stilts ? .158f : .084f));
-                Point center = Horizontal(foot+ray*reach);
-                if (!roots.Bearing(center,out V toe,out _,out _) || Abs(toe.Y-foot.Y) > .9f*reach ||
-                    WallDistance(center) < .27f || WorkDistance(center) < .48f) continue;
-                if (stilts)
+                V center = j == 0 ? from : j == rings-1 ? bend : V.Lerp(from,elbow,.73f);
+                float r = j == 0 ? radius : j == rings-1 ? .65f*radius : .81f*radius;
+                for (int i = 0; i < 3; i++)
                 {
-                    V start = foot+Y*height*.205f;
-                    V elbow = V.Lerp(start,toe,.51f)+ray*(reach*.23f);
-                    Limb(start,toe-Y*.063f,height*.017f,height*.009f,bark,3,elbow);
-                    continue;
+                    V normal = i == 0 ? u : v*(i == 1 ? .8660254f : -.8660254f)-u*.5f;
+                    Add(center+normal*r,normal,Tint(colour,.82f+.14f*normal.Y),Wood);
                 }
-                V side = V.Cross(Y,ray)*height*.014f;
-                V top = foot+Y*(height*(site.Subtype == 7 ? .16f : .093f));
-                V baseLeft = foot-side-Y*.08f, baseRight = foot+side-Y*.08f;
-                V edge = V.Lerp(top,toe,.6f)-Y*height*.017f;
-                V ankle = toe-Y*.053f;
-                Tri(baseLeft,edge,top,-side,Tint(bark,.56f),Wood,bark);
-                Tri(baseRight,edge,top,side,Tint(bark,.68f),Wood,bark);
-                Tri(baseLeft,ankle,edge,-side,Tint(bark,.53f),Wood,Tint(bark,.92f));
-                Tri(baseRight,ankle,edge,side,Tint(bark,.61f),Wood,Tint(bark,.95f));
             }
+            for (int j = 1; j < rings; ++j, first += 3)
+            for (int i = 0; i < 3; i++)
+            {
+                int p = first+i, q = first+(i+1)%3;
+                Face(p,q,q+3); Face(p,q+3,p+3);
+            }
+            TwigEnd(first,bend,tip,colour);
+        }
+
+        void Spur(V from, V tip, float radius, int colour)
+        {
+            V axis = V.Normalize(tip-from), u = Across(axis), v = V.Cross(axis,u);
+            int first = vertices.Count;
+            Add(from+u*radius,u,Tint(colour,.83f),Wood);
+            V left = v*.8660254f-u*.5f, right = -v*.8660254f-u*.5f;
+            Add(from+left*radius,left,Tint(colour,.78f+.24f*left.Y),Wood);
+            Add(from+right*radius,right,Tint(colour,.78f+.24f*right.Y),Wood);
+            TwigEnd(first,from,tip,colour);
+        }
+
+        void TwigEnd(int first, V from, V tip, int colour)
+        {
+            int end = Add(tip,V.Normalize(tip-from),Tint(colour,1.11f),Wood);
+            for (int i = 0; i < 3; i++) Face(first+i,first+(i+1)%3,end);
         }
     }
 }

@@ -1,0 +1,210 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using Labyrinth.World;
+using static Labyrinth.Checks.Program;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class WorldSuite
+    {
+        static partial void CheckCanopy(SurveyedIsland island) => DistrictChecks.TreeCrowns(island);
+    }
+
+    internal static partial class DistrictChecks
+    {
+        internal static void TreeCrowns(SurveyedIsland island)
+        {
+            var forest = new Workshop(island);
+            forest.SurveyRefuges(new WildlifeRoutes(island));
+            _ = forest.Landscape().ToArray();
+            forest.SurveyTreeBed();
+            var cut = new PlantCut(island);
+            int total = 0, trees = 0, packets = 0, peak = 0, peakTree = 0, pins = 0;
+            long size = 0;
+            bool changed = false;
+            float spread = 0, height = 0;
+            int climbers = 0, segments = 0, sparsest = int.MaxValue;
+            float clearance = float.PositiveInfinity, far = float.NegativeInfinity;
+            for (int tile = 0; tile < SurveyGrid.Chunks*SurveyGrid.Chunks; ++tile)
+            {
+                var patch = cut.Resolve(tile);
+                var bed = patch.Where(p => p.Tier == PlantTier.Tree).ToArray();
+                var (wood, leaves) = forest.Canopy(bed);
+                if (bed.Length == 0)
+                {
+                    Require(wood == null && leaves == null, "Unplanted tree");
+                    continue;
+                }
+                Require(wood != null && wood.Bark && leaves != null && leaves.LeafCorners.Length > 0,
+                        "Missing wood or foliage batch");
+                int budget = 0;
+                foreach (var chunk in new[] { wood, leaves })
+                {
+                    Require(chunk.CastsShadow && !chunk.PlantDetail && chunk.Group == 0 &&
+                            chunk.Vertices.Length < 65536, "Wide or short range canopy");
+                    budget += chunk.Indices.Length/3;
+                    size += 40L*chunk.Vertices.Length+4L*chunk.Indices.Length+
+                            chunk.LeafFlex.Length+chunk.LeafCorners.Length;
+                    peak = Math.Max(peak,chunk.Indices.Length/3);
+                    ++packets;
+                }
+                int pieces = 0;
+                foreach (var plant in bed)
+                {
+                    var site = plant.Site;
+                    var form = FieldGuide.Plant(site.Subtype).Form;
+                    var (bark, sprigs) = forest.Canopy(new[] { plant });
+                    var at = island.Frame.ToWorld(site.At);
+                    string name = $"Canopy {island.Seed} at {plant.Sample}, species {site.Subtype}";
+                    ++trees;
+                    Require(sprigs != null,name+" lost its living crown");
+                    sparsest = Math.Min(sparsest,sprigs.Vertices.Length/4);
+                    int n = (bark.Indices.Length+sprigs.Indices.Length)/3;
+                    pieces += n;
+                    peakTree = Math.Max(peakTree,n);
+                    try
+                    {
+                        CheckMesh(bark);
+                        CheckMesh(sprigs);
+                    }
+                    catch (Exception e) { throw new InvalidOperationException(name,e); }
+                    PlantSupport.Perch(site,out Point bearing,out float y,out _);
+                    Point p = island.Frame.ToWorld(bearing);
+                    V surface = new V(p.X,y,p.Z);
+                    Require(bark.Vertices.Any(w => V.DistanceSquared(At(w),surface) < 1e-7f) ||
+                            Abs(ReliefAt(bark,surface,false,.002f)) < .0003f,name+" lost the perch");
+                    foreach (var vine in patch)
+                    {
+                        if (vine.Site.Kind != Feature.Vine || vine.Support != Rooting.Tree ||
+                            vine.Stem != plant.Stem) continue;
+                        var runner = forest.SampleRunner(vine);
+                        Require(runner != null,name+" missing vine");
+                        CheckMesh(runner);
+                        CheckRunner(bark,runner,ref clearance,ref far,name);
+                        segments += runner.Vertices.Length/4;
+                        ++climbers;
+                    }
+                    var v = sprigs.Vertices;
+                    for (int i = 0; i < v.Length; ++i)
+                    {
+                        spread = Max(spread, new Point(v[i].X,v[i].Z).Distance(at)/site.Radius);
+                        height = Max(height, (v[i].Y-site.Y)/site.Height);
+                        if (i%4 != 0 || form == GrowthForm.Palm || form == GrowthForm.Conifer) continue;
+                        V pin = (At(v[i])+At(v[i+1]))*.5f;
+                        Require(bark.Vertices.Any(w => V.DistanceSquared(pin,At(w)) < 1e-7f),
+                                "Spray separated from its twig");
+                        ++pins;
+                    }
+                    if (changed || form != GrowthForm.Broadleaf) continue;
+                    // Change just incident light on one broadleaf. The bark,
+                    // animals' support and all other stems must stay fixed.
+                    var altered = new PlantObservation(site,plant.Tier,plant.Support,plant.Sample,
+                        plant.Donor,plant.Stem,plant.Cover,plant.Light > 127 ? (byte)0 : byte.MaxValue,plant.Moisture);
+                    var alt = forest.Canopy(new[] { altered });
+                    Require(Same(bark,alt.Bark) && alt.Leaves != null && !Same(sprigs,alt.Leaves),
+                            "Sun changed the fork or left every leaf identical");
+                    changed = true;
+                }
+                Require(budget == pieces, "Missing or duplicated stem");
+                var again = forest.Canopy(bed);
+                Require(Same(wood,again.Bark) && Same(leaves,again.Leaves), "Refitting a tree changed the tile");
+                total += budget;
+            }
+            Require(trees == island.Trees.Count, "Canopy lost an installed tree");
+            Require(spread <= 1.001f && height <= 1.001f,"Unbounded sprays");
+            Require(peakTree <= 390 && total <= trees*284L && size <= trees*20100L,
+                    $"Tree or canopy packet over budget at {peakTree} peak, {total}/{trees} triangles, {size} bytes");
+            Console.WriteLine($"Canopy {island.Seed} {trees} trees, {packets} batches, {peak} busiest, " +
+                $"{peakTree} largest, {total} triangles, {size} bytes, {pins} pinned sprays, " +
+                $"{(trees == 0 ? 0 : sparsest)} sparsest, light {changed}, " +
+                $"reach {spread:0.000}, height {height:0.000}, {climbers} vines, {segments} spans"+
+                (climbers == 0 ? "" : $", {clearance*1000:0.000} to {far*1000:0.000} mm above bark"));
+        }
+
+        // Recover the half-spaces of the emitted trunk itself. Test the full
+        // runner between leaf contacts against the correct set of faces,
+        // including both edges and the bend at the waist.
+        static void CheckRunner(Chunk bark, Chunk runner, ref float clearance, ref float far, string name)
+        {
+            int sides = bark.Indices[2]-1;
+            Require(sides >= 5 && sides <= 7 && runner.Vertices.Length%4 == 0, name+" malformed host");
+            V P(int index) => At(bark.Vertices[index]);
+            V center = default, axis = default;
+            for (int i = 0; i < sides; i++)
+            {
+                center += P(sides+i);
+                axis += P(2*sides+i)-P(i);
+            }
+            center /= sides;
+            float Signed(V point)
+            {
+                float outside = float.NegativeInfinity;
+                int row = V.Dot(point-center,axis) >= 0 ? sides : 0;
+                for (int j = 0; j < sides; ++j)
+                {
+                    V a = P(row+j), b = P(row+(j+1)%sides), c = P(row+j+sides);
+                    V normal = V.Normalize(V.Cross(b-a,c-a));
+                    outside = Max(outside,V.Dot(point-a,normal));
+                }
+                return outside;
+            }
+            var v = runner.Vertices;
+            for (int i = 0; i < v.Length; i+=4)
+            {
+                V a = (At(v[i])+At(v[i+1]))*.5f, b = (At(v[i+2])+At(v[i+3]))*.5f;
+                if (i > 0)
+                    Require(V.DistanceSquared(a,(At(v[i-1])+At(v[i-2]))*.5f) < .0000001f,"Broken vine joint");
+                for (int k = 0; k <= 16; k++)
+                {
+                    float t = k/16f;
+                    float d = Signed(V.Lerp(a,b,t));
+                    clearance = Min(clearance,d);
+                    far = Max(far,d);
+                    Require(d > -.0002f && d < .0092f,name+" vine inside or clear of host");
+                    Require(Signed(V.Lerp(At(v[i]),At(v[i+3]),t)) >= -.0002f &&
+                            Signed(V.Lerp(At(v[i+1]),At(v[i+2]),t)) >= -.0002f,name+" ribbon through bark");
+                }
+            }
+        }
+    }
+}
+
+// The checks run without the optional ingredient library. Use the same
+// measured ground grid that also supports the masonry on that path.
+namespace Labyrinth.Art
+{
+    internal sealed partial class Workshop
+    {
+        // Keep the foundation in the same bark batch at every range.
+        // Each shoot is emitted only after all its supports have been fitted.
+        internal (Chunk Bark, Chunk Leaves) Canopy(IReadOnlyList<PlantObservation> bed)
+        {
+            for (int i = 0; i < bed.Count; ++i)
+                if (bed[i].Tier == PlantTier.Tree) CanopyStem(bed[i]);
+            if (!HasMesh) return default;
+            var bark = new Chunk(0,vertices.Take(),indices.Take(),bark:true);
+            foreach (var shoot in crownLeaves) shoot.Open(this);
+            crownLeaves.Clear();
+            return (bark,HasMesh ? TakeCards(true) : null);
+        }
+
+        internal Chunk SampleRunner(PlantObservation vine)
+        {
+            Epiphyte(vine);
+            smallLeaves.Clear();
+            return HasMesh ? new Chunk(0,vertices.Take(),indices.Take(),castsShadow:false,plantDetail:true) : null;
+        }
+
+        internal void SurveyTreeBed()
+        {
+            bool ready = false;
+            FitCommunities(stoneGrid.Value,ref ready);
+            Require(ready,"Unfitted tree bed");
+        }
+    }
+}
