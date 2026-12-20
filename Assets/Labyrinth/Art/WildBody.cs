@@ -84,7 +84,7 @@ namespace Labyrinth.Art
         bool Bird => WildRange.HasWingBones(form);
         bool Small => form <= Creature.Snail || form == Creature.Dragonfly || form == Creature.Crab;
 
-        public void Pose(in WildPose pose, float seconds, int member, AnimalSkin.Frame[] target, int start = 0)
+        V Articulate(in WildPose pose, float seconds, int member)
         {
             for (int i = 0; i < bones.Length; ++i) bones[i] = M.Identity;
             float size = Species.Length;
@@ -113,6 +113,13 @@ namespace Labyrinth.Art
             else root = M.CreateRotationX(pitch) * M.CreateRotationY(yaw);
             V origin = new V(pose.At.X, pose.Y + rise * size, pose.At.Z);
             for (int i = 0; i < bones.Length; ++i) bones[i] *= root;
+            return origin;
+        }
+
+        public void Pose(in WildPose pose, float seconds, int member, AnimalSkin.Frame[] target, int start = 0)
+        {
+            V origin = Articulate(pose, seconds, member);
+            float size = Species.Length;
             for (int i = 0; i < bind.Length; ++i)
             {
                 ref readonly var b = ref bind[i];

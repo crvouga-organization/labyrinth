@@ -36,8 +36,15 @@ namespace Labyrinth.Contracts
             float limit = air ? .39f : .73f;
             return -(1 - buoyancy) * Atan(Rules.Clamp(slope, -limit, limit));
         }
-        public readonly WildAction Action;
-        public readonly WildSupport Support;
+        // Three action bits and two support bits leave room for a
+        // five-bit alert and six-bit signed glance in this same word.
+        readonly ushort bearing;
+        public WildAction Action => (WildAction)(bearing & 7);
+        public WildSupport Support => (WildSupport)((bearing >> 3) & 3);
+        public float Alert => ((bearing >> 5) & 31) / 31f;
+        // Signed radians about +Y relative to Forward, positive right.
+        public const float LookLimit = .72f;
+        public float Glance => (unchecked((short)bearing) >> 10) * (LookLimit / 31);
         // Wing tuck and side slope need distinct supports. Reuse one
         // contact byte and keep the original 44-byte frame.
         readonly byte carried, posture;
@@ -59,11 +66,24 @@ namespace Labyrinth.Contracts
             posture = support == WildSupport.Ground ?
                 unchecked((byte)(sbyte)(127 * Rules.Clamp(crossSlope, -1, 1))) : tucked;
             At = at; Y = y; Forward = forward; Slope = slope; Speed = speed; Travel = travel;
-            Action = action; Support = support; Effort = effort;
+            bearing = (ushort)((int)action | ((int)support << 3));
+            Effort = effort;
             contact = support == WildSupport.Air || support == WildSupport.Perch ? roost :
                       action == WildAction.Drink ? waterline :
                       support == WildSupport.Ground && action == WildAction.Rest ? pivot : 0;
             carried = buoyancy ?? TrailPoint.Afloat(support);
+        }
+
+        public WildPose WithAttention(float alert, float glance, float speed) =>
+            new WildPose(this, alert, glance, speed);
+
+        WildPose(in WildPose source, float alert, float glance, float speed)
+        {
+            this = source;
+            Speed = speed;
+            int lift = (int)Round(31 * Rules.Clamp(alert, 0, 1));
+            int yaw = (int)Round((31 / LookLimit) * Rules.Clamp(glance, -LookLimit, LookLimit));
+            bearing = unchecked((ushort)((source.bearing & 31) | (lift << 5) | (yaw << 10)));
         }
 
         // Keep the measured water surface fixed when a solid under
@@ -262,6 +282,7 @@ namespace Labyrinth.Contracts
         // A burrow or den can rotate occupants through one entrance.
         // At an exposed lair each member needs a permanent exterior body.
         public readonly int Slots;
+        public bool Walking => HomeStatus == TrailEnd.Resource && Walker(Species);
         internal readonly BankContact? Bank;
         public Point? DrinkingAt => Bank?.At;
         readonly float wake, span, meal, forage, drink, fromFood, fromWater, first, cycle, spacing;

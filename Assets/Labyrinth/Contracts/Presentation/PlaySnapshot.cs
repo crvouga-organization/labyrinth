@@ -121,6 +121,7 @@ namespace Labyrinth.Contracts
         public IReadOnlyList<ulong> EarlierVoyages = Array.Empty<ulong>();
         public IReadOnlyList<PlayOffer> Offers = Array.Empty<PlayOffer>();
         public IReadOnlyList<PlayContact> Contacts = Array.Empty<PlayContact>();
+        public IReadOnlyList<WildEncounter> Encounters = Array.Empty<WildEncounter>();
         public IReadOnlyList<ActorPose> Actors = Array.Empty<ActorPose>();
     }
 }

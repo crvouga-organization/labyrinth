@@ -313,7 +313,13 @@ namespace Labyrinth.Art
             pitch += rest * (.164f + .061f * Sin(.53f * time));
             float nod = .053f * Sin(3.16f * time) - .31f * pitch + rest * .14f;
             if (eat > 0) Browse(pose, time, eat, bodyPitch, ref pitch, ref nod);
-            float look = (scan * Sin(time * 1.27f) + .043f * sway) * (1 - eat);
+            // The lip keeps its measured purchase through the meal.
+            // Carry attention in the neck first as the jaw comes free.
+            float alert = pose.Alert * (1 - eat);
+            float look = ((scan * Sin(time * 1.27f) + .043f * sway) * (1 - pose.Alert) +
+                          pose.Glance) * (1 - eat);
+            pitch -= .147f * alert;
+            nod -= .062f * alert;
             bones[Neck] = Hinge(collar, pitch, look * .42f) * bones[Body];
             bones[Head] = Hinge(jaw, nod, look * .58f, -.037f * sway) * bones[Neck];
             if (fine)

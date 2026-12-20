@@ -266,6 +266,7 @@ namespace Labyrinth.Simulation
                     if (Grip != Grip.Free) DropCargo();
                     Float(item, ref velocity, ref vertical, true);
                 }
+                velocity = AroundWalkers(BodyId.Tideglass, item, velocity);
                 velocity = AroundGuardians(BodyId.Tideglass, item, velocity);
             }
             return new BodyDrive(item, Harbor.CargoKg, Harbor.CargoRadius, Harbor.CargoHalfHeight * 2,

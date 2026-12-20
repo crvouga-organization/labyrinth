@@ -11,7 +11,7 @@ namespace Labyrinth.Art
     // entire trip, including the portion away from the home square.
     // Angles and distance choose only the uploaded detail. The observer
     // never starts, pauses or changes an animal's route.
-    public sealed class WildBatch
+    public sealed partial class WildBatch
     {
         const int Grid = SurveyGrid.Chunks;
         const int DetailBudget = 12288;
@@ -118,7 +118,7 @@ namespace Labyrinth.Art
         // vertex budget without sorting a crowd or reshuffling its coat
         // buffer every time two members pass one another.
         public void Show(Point eye, float y, float yaw, float pitch, float clock, float seconds,
-                         float diagonalCosine = 0)
+                         float diagonalCosine = 0, in WildPassage passage = default)
         {
             int last = Bodies;
             Count = IndexCount = Bodies = Detailed = Omitted = 0;
@@ -139,7 +139,7 @@ namespace Labyrinth.Art
                     eye.Z + range < r.Minimum.Z || eye.Z - range > r.Maximum.Z) continue;
                 for (int j = 0; j < r.Slots; ++j)
                 {
-                    if (!r.ObserveSlot(clock, j, out int member, out var p)) continue;
+                    if (!passage.Observe(r, j, clock, out int member, out var p)) continue;
                     if (supports != null) p = supports.Place(r, p);
                     var d = p.At - eye;
                     float dy = p.Y - y;

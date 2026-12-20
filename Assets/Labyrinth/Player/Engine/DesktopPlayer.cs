@@ -272,7 +272,7 @@ namespace Labyrinth.Player
             var chunks = new List<Chunk>();
             await Task.Yield();
             double resume = Time.realtimeSinceStartupAsDouble;
-            var routes = new WildlifeRoutes(snapshot.Island, token);
+            var routes = WildlifeRoutes.For(snapshot.Island, token);
             var supports = new WildSupports();
             if (Time.realtimeSinceStartupAsDouble - resume >= 0.005)
             {
@@ -569,7 +569,7 @@ namespace Labyrinth.Player
 #else
                 assembling = Task.Run(() =>
                 {
-                    var routes = new WildlifeRoutes(snapshot.Island, token);
+                    var routes = WildlifeRoutes.For(snapshot.Island, token);
                     var supports = new WildSupports();
                     return new SceneAssets(snapshot, content,
                         District.Build(snapshot.Island, content.Library, wildlife: routes, supports: supports), token, routes, supports);

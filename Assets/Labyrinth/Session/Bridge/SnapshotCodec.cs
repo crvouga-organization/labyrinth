@@ -11,12 +11,13 @@ namespace Labyrinth.Session
     internal static partial class SnapshotCodec
     {
         const uint Format = 0x4257564c; // LVWB
+        const uint EncounterFormat = 0x4357564c; // LVWC, active wildlife before contact history
 
         internal static void Write(BinaryWriter w, Expedition game, Village village, ContactHistory contacts,
                                    ActorSamples samples)
         {
             var state = game.Snapshot();
-            w.Write(Format);
+            w.Write(game.Encounters.IsEmpty ? Format : EncounterFormat);
             w.Write(state.Run); w.Write(state.Tick); w.Write(state.Seed);
             w.Write((ushort)state.Phase); w.Write((ushort)state.Clock); w.Write((byte)state.Lid);
             w.Write(state.Wipe); w.Write((byte)state.Grip); w.Write(state.Carrier);
@@ -51,6 +52,7 @@ namespace Labyrinth.Session
             // Variable-length interaction lists follow the stable actor records
             // so walking past a new offer leaves persistent identities in place.
             for (int i = 0; i < Rules.Crew; i++) WriteOffers(w, game, i);
+            if (!game.Encounters.IsEmpty) WildRecords.Write(w, game.Encounters);
             contacts.Write(w);
             Check(w.BaseStream.Length <= RoomLimits.Snapshot);
         }
@@ -60,7 +62,8 @@ namespace Labyrinth.Session
         {
             using var r = RoomWire.Reader(frame.Bytes);
             var island = charts.Island(frame.Run);
-            Check(r.ReadUInt32() == Format && r.ReadUInt32() == frame.Run &&
+            uint format = r.ReadUInt32();
+            Check((format == Format || format == EncounterFormat) && r.ReadUInt32() == frame.Run &&
                   r.ReadUInt64() == frame.Tick && r.ReadUInt64() == island.Seed);
             var view = new PlaySnapshot
             {
@@ -141,6 +144,7 @@ namespace Labyrinth.Session
                 _ => view.Holder == -1
             });
 
+            if (format == EncounterFormat) view.Encounters = Array.AsReadOnly(WildRecords.Read(r, island));
             view.Contacts = ContactHistory.Read(r, view.Tick);
             return view;
         }

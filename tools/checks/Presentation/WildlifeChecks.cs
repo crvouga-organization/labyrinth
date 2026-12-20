@@ -11,6 +11,7 @@ namespace Labyrinth.Checks
         static void CheckAnimalSkins()
         {
             CheckWildRoutes();
+            CheckWildEncounters();
             CheckWildBodies();
             CheckWildBatch();
             Require(Marshal.SizeOf<AnimalSkin.Frame>() == 24 &&

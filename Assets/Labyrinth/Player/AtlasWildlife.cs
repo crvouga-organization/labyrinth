@@ -21,7 +21,7 @@ namespace Labyrinth.Player
             this.supports = supports;
         }
 
-        public AtlasHit Resolve(AtlasHit hit, V vertex, float clock, float seconds)
+        public AtlasHit Resolve(AtlasHit hit, V vertex, float clock, float seconds, in WildPassage passage = default)
         {
             var skins = new Dictionary<byte, (WildBody Near, WildBody Far, WildBody Tiny)>();
             AnimalSkin.Frame[] posed = Array.Empty<AnimalSkin.Frame>();
@@ -35,7 +35,7 @@ namespace Labyrinth.Player
                     vertex.Z + reach < route.Minimum.Z || vertex.Z - reach > route.Maximum.Z) continue;
                 for (int j = 0; j < route.Slots; ++j)
                 {
-                    if (!route.ObserveSlot(clock, j, out int member, out var pose)) continue;
+                    if (!passage.Observe(route, j, clock, out int member, out var pose)) continue;
                     if (supports != null) pose = supports.Place(route, pose);
                     var center = new V(pose.At.X, pose.Y, pose.At.Z);
                     if (V.DistanceSquared(vertex, center) > reach * reach) continue;

@@ -47,7 +47,7 @@ namespace Labyrinth.Player
                 chunks.Add(chunk);
             }
             if (chunks.Count == 0) throw new InvalidDataException("Missing island geometry.");
-            routes ??= new WildlifeRoutes(Island, token);
+            routes ??= WildlifeRoutes.For(Island, token);
             // Picking must use the exact journeys already being drawn. A
             // first click should never rebuild the island's wildlife routes.
             Inspector = new AtlasWildlife(routes, supports);

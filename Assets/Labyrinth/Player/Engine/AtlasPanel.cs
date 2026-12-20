@@ -371,7 +371,7 @@ namespace Labyrinth.Player
                 var view = frame.Current;
                 if (vertex is Vector3 v)
                 {
-                    hit = wildlife.Resolve(hit, new System.Numerics.Vector3(v.x, v.y, v.z), frame.Clock, (float)frame.Seconds);
+                    hit = wildlife.Resolve(hit, new System.Numerics.Vector3(v.x, v.y, v.z), frame.Clock, (float)frame.Seconds, frame.Passage);
                 }
                 var result = AtlasInspector.Visible(view.Island, hit, protect, view.Actors);
                 Show(result, AtlasProjection.FromScene(view.Island.Frame, hit.World));

@@ -38,6 +38,7 @@ namespace Labyrinth.Simulation
                 {
                     v += Drift(b) * Rules.Hz;
                     bool swimming = Float(b, ref v, ref rise, false);
+                    v = AroundWalkers(id, b, v);
                     v = AroundGuardians(id, b, v);
                     if (!swimming) rise = WalkingRise(b, v);
                 }
@@ -116,6 +117,7 @@ namespace Labyrinth.Simulation
                 var id = (BodyId)i;
                 BodyDrive drive = frame[id];
                 Body result = CheckGuardians(id, drive, report.Read(id, drive));
+                result = CheckWalkers(id, drive, result);
                 if (result.Active && !drive.Fixed)
                 {
                     if (drive.Start.Vertical < -1.2f && report.Impact(id) > 0)

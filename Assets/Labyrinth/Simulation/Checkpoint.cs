@@ -17,6 +17,9 @@ namespace Labyrinth.Simulation
         // stored XZ (beneath a solid roof or on a fallen trunk).
         // Earlier saves used the bank or river bed respectively.
         const uint AlternateBedMagic = 0x34505956;
+        // VYP5 wraps the previous layout with an active wildlife
+        // record after the reach. Keep its original validation intact.
+        const uint EncounterMagic = 0x35505956;
         const int DigestSize = 32;
 
         // The production session supplies the verified chart SHA-256. The geometry
@@ -76,6 +79,7 @@ namespace Labyrinth.Simulation
             using var data = new MemoryStream();
             using var w = new BinaryWriter(data);
             bool progress = ValidateProgress();
+            if (!Encounters.IsEmpty) w.Write(EncounterMagic);
             w.Write(alternateFruitBed ? AlternateBedMagic : progress ? ProgressMagic : ReachingSeat < 0 ? Magic : ReachingMagic);
             w.Write(chartIdentity);
             w.Write(tuning.GrazerKg); w.Write(tuning.BarrelKg);
@@ -115,6 +119,7 @@ namespace Labyrinth.Simulation
                 w.Write((byte)reachAction); w.Write((byte)ReachingSeat); w.Write((byte)ReachTicks);
                 w.Write(reachSource); w.Write(reachCommand);
             }
+            if (!Encounters.IsEmpty) WildRecords.Write(w, Encounters);
             byte[] village = life.Save();
             Valid(village != null && village.Length <= Rules.SaveLimit - data.Length - sizeof(int) - DigestSize,
                   "village size");
@@ -139,6 +144,8 @@ namespace Labyrinth.Simulation
             using var data = new MemoryStream(bytes, 0, size, false);
             using var r = new BinaryReader(data);
             uint magic = r.ReadUInt32();
+            bool disturbed = magic == EncounterMagic;
+            if (disturbed) magic = r.ReadUInt32();
             Valid((magic == Magic || magic == ReachingMagic || magic == ProgressMagic || magic == AlternateBedMagic) &&
                   r.ReadBytes(DigestSize).AsSpan().SequenceEqual(chartIdentity),
                   "revision or chart");
@@ -234,13 +241,14 @@ namespace Labyrinth.Simulation
                       reachCommand > 0 && reachCommand <= crew[sender].Ack, "pending command");
             }
 
+            var waiting = disturbed ? WildRecords.Read(r, Island) : null;
             int remaining = r.ReadInt32();
             Valid(remaining >= 0 && remaining == size - data.Position, "village length or trailing bytes");
             ValidateManifest();
             life.Bind(Island, r.ReadBytes(remaining));
             Valid(life.Stock == stock, "village stock");
             Weather = Conditions();
-            BindContacts();
+            BindContacts(waiting);
             if (reaching) Valid(ReachValid(), "unreachable pending grip");
             if (Grip == Grip.Player || Grip == Grip.Stowing || Grip == Grip.Resident)
                 Valid(TryCarrier(out Body who) && Reach(who, this[BodyId.Tideglass], Harbor.Reach + 0.16f) &&

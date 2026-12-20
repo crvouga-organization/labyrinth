@@ -234,8 +234,9 @@ namespace Labyrinth.Simulation
             BindContacts();
         }
 
-        void BindContacts()
+        void BindContacts(WildEncounter[] waiting = null)
         {
+            BindWalkers(waiting);
             guardians = Guardians.For(Island);
             stall = TradeStand.Fit(Island);
             Prepare(Phase, Lid, default, default, false);
@@ -362,11 +363,13 @@ namespace Labyrinth.Simulation
             const int warning = Rules.Day - (Rules.Night - Rules.Dusk);
             if (oldClock < warning && Clock >= warning) Notify(VoyageEventKind.DawnWarning, Island.Works.Entrance.Center);
 
+            FindWalkers(oldClock);
             Prepare(oldPhase, oldLid, grazer, hunter, true);
             report.Begin();
             contacts.Solve(frame, report);
             CommitMotion();
             Survive(helpers);
+            AdvanceWalkers(oldClock);
             ResolveCargo();
             AdvanceReach();
             if (life is IVoyageCargoObserver observer)

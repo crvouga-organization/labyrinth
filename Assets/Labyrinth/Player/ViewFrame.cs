@@ -8,6 +8,7 @@ namespace Labyrinth.Player
     {
         public readonly PlaySnapshot Previous, Current;
         public readonly float Alpha, Clock;
+        public readonly WildPassage Passage;
         public readonly double Seconds;
         public readonly int EyeSeat;
         public readonly Point Eye, Boat, Wind;
@@ -24,6 +25,7 @@ namespace Labyrinth.Player
             Seconds = (previous.Tick + (current.Tick - previous.Tick) * (double)alpha) / Rules.Hz;
             int dayStep = (current.Clock - previous.Clock + Rules.Day) % Rules.Day;
             Clock = dayStep > 8 ? current.Clock : (previous.Clock + alpha * dayStep) % Rules.Day;
+            Passage = new WildPassage(previous.Encounters, current.Encounters, dayStep > 8 ? 1 : alpha);
             var harbor = new Harbor(current.Island.Port.Landing);
             Point start = harbor.Boat(previous.Phase);
             Boat = start + (harbor.Boat(current.Phase) - start) * alpha;
