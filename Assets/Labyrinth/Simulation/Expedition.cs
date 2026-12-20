@@ -63,7 +63,7 @@ namespace Labyrinth.Simulation
             }
         }
 
-        // On a covered cut or a lodged log there are two possible levels
+        // A cut, a lodged tree or a span can leave two possible levels
         // at one address. Select at release, then follow that surface even
         // when the sailor moves away. The open apron has only one floor.
         bool FruitBed(Point at, float? feet, out float y, out bool alternate)
@@ -73,16 +73,51 @@ namespace Labyrinth.Simulation
             var relief = IslandRelief.For(Island);
             if (Harbor.OnPier(at) || Harbor.OnBoat(at, Phase) || Harbor.OnShip(at) ||
                 Island.Port.Bridge.Contains(at)) return true;
+            // An occupied room has one walking surface over its foundation.
+            // The sill overlaps the boards, and the pallet sits on top of them.
+            if (Island is ISettlement town)
+            {
+                for (int i = 0; i < town.Homes.Count; i++)
+                {
+                    // The outside edge of a fitted threshold projects 288 mm.
+                    var walls = town.Plots[town.Homes[i].Plot].Walls;
+                    if (!walls.Contains(at, .3f) || !Interior.TryGet(Island, i, out var room)) continue;
+                    const float margin = Interior.SupportTolerance;
+                    if (room.Bedding.Contains(at, margin))
+                    {
+                        y = room.MatY;
+                        // The rounded pillow has no flat resting place.
+                        Point offset = at - room.Pillow;
+                        return MathF.Abs(offset.Dot(room.Headward)) >= Interior.PillowLength * .5f + Mechanics.FruitRadius ||
+                               MathF.Abs(offset.Dot(room.Headward.Right)) >= Interior.PillowWidth * .5f + Mechanics.FruitRadius;
+                    }
+                    bool boards = room.Boards.Contains(at, margin);
+                    bool sill = room.Threshold.Contains(at, margin);
+                    if (!boards && !sill) continue;
+                    y = boards ? room.Floor : room.Sill;
+                    if (sill) y = MathF.Max(y, room.Sill);
+                    return true;
+                }
+            }
             if (!relief.Cut(at, out var cave))
             {
-                if (relief.OnTimber(at, out float top) && top > y &&
-                    (feet.HasValue ? feet.Value >= top - .22f : alternateFruitBed))
+                if (!feet.HasValue && !alternateFruitBed) return true;
+                // Take the same step up as a walking body. The upper face
+                // can be reached from a bank even if the bed is far below.
+                float top = y;
+                if (relief.OnTimber(at, out float timber)) top = MathF.Max(top, timber);
+                for (int i = 0; i < relief.Masonry.Count; i++)
+                {
+                    var slab = relief.Masonry[i];
+                    if (slab.Top > top && slab.Contains(at)) top = slab.Top;
+                }
+                if (top > y && (feet.HasValue ? feet.Value >= top - .22f : alternateFruitBed))
                 {
                     y = top;
                     alternate = true;
-                    return true;
                 }
-                return !relief.TimberBlocks(at, y, at, y, Mechanics.FruitRadius, Mechanics.FruitHeight);
+                return !feet.HasValue || !relief.Blocked(at, y + .001f, at, y + .001f,
+                    Mechanics.FruitRadius, Mechanics.FruitHeight - .001f);
             }
 
             float bank = y, roof = cave.Roof(at);

@@ -19,7 +19,9 @@ namespace Labyrinth.Checks
             public Body? Footing;
             public void Bind(IIsland island, MotionFrame start) { }
             public void Dispose() { }
-            public bool Clear(Point a, float yA, Point b, float yB, float radius = 0) => true;
+            public HistoricalSlab? Deck;
+            public bool Clear(Point a, float yA, Point b, float yB, float radius = 0) =>
+                !(Deck?.Blocks(a, yA - radius, b, yB - radius, radius, 2 * radius) ?? false);
             public void Solve(MotionFrame frame, ContactReport report)
             {
                 for (BodyId id = 0; id < BodyId.Count; id++)
@@ -37,13 +39,14 @@ namespace Labyrinth.Checks
 
         // Change only the release height at one address. A single flat
         // floor cannot give a correct drop and regrip on both journeys.
-        static void CheckFruitSupport(SurveyedIsland island, IIsland other, Point target, Point forward)
+        static void CheckFruitSupport(SurveyedIsland island, IIsland other, Point target, Point forward, float? deck = null)
         {
             float yaw = MathF.Atan2(forward.X, forward.Z);
             Point start = target - Point.Forward(yaw) * Mechanics.FruitDrop;
             target = start + Point.Forward(yaw) * Mechanics.FruitDrop;
             float bank = island.Sample(target).Y;
-            if (island.Relief.Cut(target, out var cave))
+            if (deck.HasValue) Drop(deck.Value, false);
+            else if (island.Relief.Cut(target, out var cave))
             {
                 bool roof = cave.Along(target) >= 0 && bank > cave.Roof(target);
                 Drop(cave.FloorAt(target, bank, Mechanics.FruitRadius), roof);
@@ -55,9 +58,19 @@ namespace Labyrinth.Checks
                 if (!island.Relief.TimberBlocks(target, bank, target, bank, Mechanics.FruitRadius, Mechanics.FruitHeight))
                     Drop(bank, false);
             }
-            else throw new InvalidOperationException("Missing raised log at " + target);
+            else
+            {
+                foreach (var slab in island.Relief.Masonry)
+                {
+                    if (slab.Kind != Feature.Bridge || !slab.Contains(target)) continue;
+                    Drop(slab.Top, true);
+                    if (bank + Mechanics.FruitHeight < slab.Bottom) Drop(bank, false, slab);
+                    return;
+                }
+                throw new InvalidOperationException("Missing raised support at " + target);
+            }
 
-            void Drop(float surface, bool alternate)
+            void Drop(float surface, bool alternate, HistoricalSlab? span = null)
             {
                 var input = new CargoResult();
                 using var voyage = new Expedition(island, other, input, new BenchVillage());
@@ -72,6 +85,17 @@ namespace Labyrinth.Checks
                         voyage.Fruit is Point at && at.Equals(target) && voyage.FruitBottom == surface &&
                         voyage[0].Items == 0, $"apple off support at {target}, y={surface:F3}");
                 byte[] saved = voyage.Checkpoint();
+                if (span is HistoricalSlab bridge && bridge.Top - surface < 2.05f)
+                {
+                    // Same plan position, same range, opposite side of the
+                    // deck. A low bridge exposes a ray aimed above the fruit.
+                    var above = new CargoResult { Footing = new Body(target, bridge.Top), Deck = bridge };
+                    using var crossing = Expedition.Restore(saved, island, other, above, new BenchVillage());
+                    Require(crossing.Step(ReadOnlySpan<Command>.Empty) &&
+                            crossing.Hint(0).Action != UseAction.TakeFruit &&
+                            crossing.Step(new[] { new Command(3, default, yaw, 0, Verb.Use) }) &&
+                            crossing.Fruit.HasValue && crossing[0].Items == 0, "took fruit through a bridge");
+                }
                 using var back = Expedition.Restore(saved, island, other, input, new BenchVillage());
                 Require((saved[3] == '4') == alternate && back.FruitBottom == surface &&
                         saved.AsSpan().SequenceEqual(back.Checkpoint()) && back.Hint(0).Action == UseAction.TakeFruit,
@@ -84,8 +108,19 @@ namespace Labyrinth.Checks
 
         static void CheckCaveRecovery(SurveyedIsland island)
         {
-            if (island.Relief.Caves.Count == 0 && island.Relief.Timber.Count == 0) return;
             var other = new MeasuredIsland(Rules.Successor(island.Seed), default, Supplier.Shop);
+            if (island is ISettlement town)
+                for (int i = 0; i < town.Homes.Count; i++)
+                {
+                    if (!Interior.TryGet(island, i, out var room)) continue;
+                    CheckFruitSupport(island, other, room.Boards.Center, -room.Outward, room.Floor);
+                    CheckFruitSupport(island, other, room.Threshold.Center, -room.Outward, room.Sill);
+                    CheckFruitSupport(island, other, room.Bed, room.Headward, room.MatY);
+                }
+            foreach (var slab in island.Relief.Masonry)
+                if (slab.Kind == Feature.Bridge && slab.Top > island.Sample(slab.Center).Y)
+                    CheckFruitSupport(island, other, slab.Center, slab.Along);
+            if (island.Relief.Caves.Count == 0 && island.Relief.Timber.Count == 0) return;
             foreach (var log in island.Relief.Timber)
                 CheckFruitSupport(island, other, log.Center, log.Along);
             var input = new CargoResult();

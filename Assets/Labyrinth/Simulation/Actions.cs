@@ -5,12 +5,30 @@ namespace Labyrinth.Simulation
 {
     public sealed partial class Expedition
     {
-        bool Near(Sailor p, Point q, float y)
+        static bool WithinReach(Sailor p, Point q, float y)
         {
             float dy = y - p.Y;
-            return (q - p.Position).Squared + dy * dy < 2.05f * 2.05f &&
-                contacts.Clear(p.Position, p.Y + 1.35f, q, y + 1.15f);
+            return (q - p.Position).Squared + dy * dy < 2.05f * 2.05f;
         }
+
+        bool Near(Sailor p, Point q, float y) => WithinReach(p, q, y) &&
+            contacts.Clear(p.Position, p.Y + 1.35f, q, y + 1.15f);
+
+        // A hand-height target can be above a deck while the apple lies
+        // below it. Aim at the fruit. If the rim obscures it from above,
+        // the same low sweep that set it down must work on the return.
+        bool NearFruit(Sailor p, Point fruit)
+        {
+            float bottom = FruitBottom;
+            if (!WithinReach(p, fruit, bottom)) return false;
+            if (contacts.Clear(p.Position, p.Y + 1.35f, fruit, bottom + Mechanics.FruitHeight * .5f))
+                return true;
+            return (fruit - p.Position).Squared <= Mechanics.FruitDrop * Mechanics.FruitDrop + .0002f &&
+                FruitPath(p, fruit, bottom);
+        }
+
+        bool FruitPath(Sailor p, Point q, float y) => MathF.Abs(p.Y - y) < 1.25f &&
+            contacts.Clear(p.Position, p.Y + 0.25f, q, y + 0.25f, 0.18f);
 
         bool Near(Sailor p, Point q) => Near(p, q, Floor(q));
 
@@ -43,8 +61,7 @@ namespace Labyrinth.Simulation
             if (HeldBy(seat) || Holder == seat) return true;
             if ((p.Items & (1 << p.Selected)) == 0) return false;
             Point q = p.Position + Point.Forward(p.Yaw) * Mechanics.FruitDrop;
-            if (!FruitBed(q, p.Y, out float y, out alternate) || MathF.Abs(p.Y - y) >= 1.25f ||
-                !contacts.Clear(p.Position, p.Y + 0.25f, q, y + 0.25f, 0.18f)) return false;
+            if (!FruitBed(q, p.Y, out float y, out alternate) || !FruitPath(p, q, y)) return false;
 
             // Sight covers the fixed world. Reserve the whole resting apple
             // against bodies at their current positions after the last solve.
@@ -134,7 +151,7 @@ namespace Labyrinth.Simulation
             float along = (p.Position - w.Sluice.Center).Dot(w.Sluice.Outward);
             if (along > 0.3f && this[DoorId.Sluice].Stop < Mechanics.SluiceTravel && Near(p, w.Latch))
                 return new Interaction(UseAction.Lever);
-            if (Fruit is Point fruit && (p.Items & (1 << p.Selected)) == 0 && Near(p, fruit, FruitBottom))
+            if (Fruit is Point fruit && (p.Items & (1 << p.Selected)) == 0 && NearFruit(p, fruit))
                 return new Interaction(UseAction.TakeFruit);
             Body barrel = this[BodyId.Barrel];
             if (Holder < 0 && Near(p, barrel.Position, barrel.Y)) return new Interaction(UseAction.TakeBarrel);
