@@ -95,7 +95,7 @@ The Codex account driving the child agents hit its usage limit and eleven child 
 | Workstream | Predecessor | Status |
 |---|---|---|
 | Wild animals: herd queue, den depth, close-range responses | f94e1504 | Relaunched |
-| Creation under 20 s: Founding search, preflight timings | 824bbd1f | Relaunched, land only if it wins standalone |
+| Creation under 20 s: Founding search, preflight timings | 824bbd1f | Done. The change was already landed in cb370f07. Saves about 3.4% of elapsed time, p95 flat when pooled, zero budget misses in 327 runs. Evidence in fit-time/ |
 | Court A7: island 69 bypass, water-clue sightlines | c1ef805a | Relaunched |
 | Mechanisms: sluice plate feedback | 48ff05be | Relaunched |
 | Working streets: contact observation, paid reports | 5c0363cb | Relaunched |
