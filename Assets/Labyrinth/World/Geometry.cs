@@ -107,56 +107,65 @@ namespace Labyrinth.World
         }
     }
 
-    // One heap slot per vertex. The index is always the secondary key, so
-    // neither event order nor a runtime's handling of equal keys selects paths.
+    // Put the signed priority (including negative bed elevations) in the
+    // high word. The vertex index in the low word breaks ties as before.
+    // Only the position table needs space for every vertex on the map.
     internal sealed class Frontier
     {
-        readonly int[] heap, slot, key;
+        readonly int[] slot;
+        long[] heap;
+        internal int Capacity => slot.Length;
         internal int Count { get; private set; }
+
         internal Frontier(int capacity)
         {
-            heap = new int[capacity + 1];
             slot = new int[capacity];
-            key = new int[capacity];
+            heap = new long[Math.Min(capacity + 1, 1024)];
         }
 
-        bool Earlier(int a, int b) => key[a] < key[b] || (key[a] == key[b] && a < b);
-        void Put(int at, int node)
+        static int Vertex(long key) => unchecked((int)key);
+
+        void Put(int at, long key)
         {
-            heap[at] = node;
-            slot[node] = at;
+            heap[at] = key;
+            slot[Vertex(key)] = at;
         }
 
         internal void Clear()
         {
-            while (Count > 0) slot[heap[Count--]] = 0;
+            while (Count > 0) slot[Vertex(heap[Count--])] = 0;
         }
 
         internal void Offer(int node, int priority)
         {
+            long key = ((long)priority << 32) | (uint)node;
             int i = slot[node];
-            if (i == 0) i = ++Count;
-            else if (priority >= key[node]) return;
-            key[node] = priority;
-            while (i > 1 && Earlier(node, heap[i / 2]))
+            if (i == 0)
+            {
+                i = ++Count;
+                if (i == heap.Length) Array.Resize(ref heap, Math.Min(Capacity + 1, heap.Length * 2));
+            }
+            else if (key >= heap[i]) return;
+            while (i > 1 && key < heap[i / 2])
             {
                 Put(i, heap[i / 2]);
                 i /= 2;
             }
-            Put(i, node);
+            Put(i, key);
         }
 
         internal int Take()
         {
-            int first = heap[1], last = heap[Count--];
+            int first = Vertex(heap[1]);
+            long last = heap[Count--];
             slot[first] = 0;
             if (Count == 0) return first;
             int i = 1;
             while (2 * i <= Count)
             {
                 int next = 2 * i;
-                if (next < Count && Earlier(heap[next + 1], heap[next])) next++;
-                if (!Earlier(heap[next], last)) break;
+                if (next < Count && heap[next + 1] < heap[next]) next++;
+                if (heap[next] >= last) break;
                 Put(i, heap[next]);
                 i = next;
             }

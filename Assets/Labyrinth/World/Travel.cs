@@ -54,7 +54,7 @@ namespace Labyrinth.World
             // The road ends at the entrance. No solution or treasure route
             // influences traffic, planting, a resident or a live mechanism.
             var lane = new Field(plan, port.Landing - new Point(72, 16),
-                                 port.Landing + new Point(72, 105), 1, Load, town);
+                                 port.Landing + new Point(72, 105), 1, Load, town, reuse: true);
             Point start = port.Landing + North * 2;
             lane.Search(start, port.Exit, token);
             var city = lane.To(port.Exit, "Freight lane");
@@ -100,7 +100,7 @@ namespace Labyrinth.World
                     Point min = p.Landing - new Point(55, 8), max = p.Landing + new Point(55, 80);
                     min = new Point(MathF.Min(min.X, stop.X), MathF.Min(min.Z, stop.Z));
                     max = new Point(MathF.Max(max.X, stop.X), MathF.Max(max.Z, stop.Z));
-                    streets = new Field(plan, min - room, max + room, 1, 0.54f, town);
+                    streets = new Field(plan, min - room, max + room, 1, 0.54f, town, reuse: true);
                     streets.Search(stop, null, token, Homes(stop));
                 }
                 for (int id = first; id < count; id++)
@@ -146,7 +146,7 @@ namespace Labyrinth.World
                 low = new Point(MathF.Min(bridge.X, low.X), MathF.Min(bridge.Z, low.Z));
                 high = new Point(MathF.Max(bridge.X, high.X), MathF.Max(bridge.Z, high.Z));
             }
-            var field = new Field(town.Plan, low - room, high + room, 1, 0.54f, town);
+            var field = new Field(town.Plan, low - room, high + room, 1, 0.54f, town, reuse: true);
             try
             {
                 field.Search(from, to, token);
@@ -175,7 +175,7 @@ namespace Labyrinth.World
             readonly TownSurvey town;
             readonly Block bridge;
             readonly Point origin;
-            readonly int step, width, rows;
+            readonly int step, width, rows, count;
             readonly float radius;
             readonly int[] delta, previous, cost;
             readonly byte[] state;
@@ -185,7 +185,7 @@ namespace Labyrinth.World
             Dictionary<Point, int> destinations;
             bool Freight => radius >= 1;
 
-            internal Field(Plan plan, Point min, Point max, int step, float radius, TownSurvey town)
+            internal Field(Plan plan, Point min, Point max, int step, float radius, TownSurvey town, bool reuse = false)
             {
                 this.plan = plan;
                 this.town = town;
@@ -195,12 +195,13 @@ namespace Labyrinth.World
                 origin = new Point(MathF.Floor(min.X / step), MathF.Floor(min.Z / step)) * step;
                 width = (int)MathF.Ceiling((max.X - origin.X) / step) + 1;
                 rows = (int)MathF.Ceiling((max.Z - origin.Z) / step) + 1;
-                int length = width * rows;
-                state = new byte[length];
-                height = new float[length];
-                effort = new float[length];
-                previous = new int[length];
-                cost = new int[length];
+                count = width * rows;
+                var cells = reuse ? town.Routes.Walk(count) : new Buffers(count);
+                state = cells.State;
+                height = cells.Height;
+                effort = cells.Effort;
+                previous = cells.Previous;
+                cost = cells.Cost;
                 delta = new[] { 1, width, -1, -width, width + 1, width - 1, -width - 1, 1 - width };
                 foreach (var p in plan.Plots) Obstacle(p.Walls);
                 foreach (var b in plan.Walls) Obstacle(b);
@@ -270,42 +271,46 @@ namespace Labyrinth.World
             Point PointAt(int index) => origin + new Point(index % width, index / width) * step;
             int Index(Point p) => Round((p.X - origin.X) / step) + Round((p.Z - origin.Z) / step) * width;
 
-            bool Visit(int i)
+            Surface NaturalLevels(Point p) => plan.Land.Sample(plan.Site.Frame.ToGeographic(p), levelsOnly: true);
+            Surface Levels(Point p) => plan.Ground.Apply(NaturalLevels(p), p, levelsOnly: true);
+
+            bool Visit(int i) => state[i] != 0 ? state[i] >= 2 : Measure(i);
+
+            bool Measure(int i)
             {
-                if (state[i] != 0) return state[i] >= 2;
                 state[i] = 1;
-                if (i < width || i >= state.Length - width || i % width == 0 || i % width == width - 1)
+                if (i < width || i >= count - width || i % width == 0 || i % width == width - 1)
                     return false;
                 var p = PointAt(i);
-                var ground = plan.Sample(p);
                 if (bridge.Contains(p))
                 {
                     if (MathF.Abs(p.Z - bridge.Center.Z) > bridge.Half.Z - radius) return false;
                     height[i] = bridge.Top;
                     effort[i] = 1;
+                    state[i] = Freight ? (byte)2 : (byte)3;
+                    return true;
                 }
-                else
+                // Only the centre pays for wear. Shoulders and footfalls
+                // need the same bed and water, including occupation edits.
+                var ground = plan.Ground.Apply(NaturalLevels(p), p);
+                if (ground.Depth > 0 || ground.Y < Harbor.Sea + 0.14f) return false;
+                if (!Freight && bridge.Contains(p, radius) &&
+                    MathF.Abs(p.Z - bridge.Center.Z) < bridge.Half.Z &&
+                    MathF.Abs(ground.Y - bridge.Top) > 0.28f) return false;
+                if (Freight)
                 {
-                    if (ground.Depth > 0 || ground.Y < Harbor.Sea + 0.14f) return false;
-                    if (!Freight && bridge.Contains(p, radius) &&
-                        MathF.Abs(p.Z - bridge.Center.Z) < bridge.Half.Z &&
-                        MathF.Abs(ground.Y - bridge.Top) > 0.28f) return false;
-                    if (Freight)
+                    foreach (var axis in Axes)
                     {
-                        foreach (var axis in Axes)
-                        {
-                            var q = p + axis * radius;
-                            var s = plan.Sample(q);
-                            if (!bridge.Contains(q) && (s.Depth > 0 || MathF.Abs(s.Y - ground.Y) > radius * 0.6f))
-                                return false;
-                        }
+                        var q = p + axis * radius;
+                        if (bridge.Contains(q)) continue;
+                        var s = Levels(q);
+                        if (s.Depth > 0 || MathF.Abs(s.Y - ground.Y) > radius * 0.6f) return false;
                     }
-                    height[i] = ground.Y;
-                    effort[i] = town.Access(p, ground.Wear);
-                    if (!Rules.Finite(effort[i])) return false;
                 }
-                state[i] = !Freight &&
-                    (ground.Water > ground.Y - 0.4f || bridge.Contains(p)) ? (byte)3 : (byte)2;
+                height[i] = ground.Y;
+                effort[i] = town.Access(p, ground.Wear);
+                if (!Rules.Finite(effort[i])) return false;
+                state[i] = !Freight && ground.Water > ground.Y - 0.4f ? (byte)3 : (byte)2;
                 return true;
             }
 
@@ -325,12 +330,12 @@ namespace Labyrinth.World
                     {
                         if (MathF.Abs(at.Z - bridge.Center.Z) > bridge.Half.Z - 0.33f) return false;
                     }
-                    else if (plan.Sample(at).Depth > 0.01f) return false;
+                    else if (Levels(at).Depth > 0.01f) return false;
                     if (deck != span)
                     {
                         Point bank = deck ? at : prior;
                         if (MathF.Abs(bank.X - bridge.Center.X) < bridge.Half.X ||
-                            MathF.Abs(plan.Sample(bank).Y - bridge.Top) > 0.25f) return false;
+                            MathF.Abs(Levels(bank).Y - bridge.Top) > 0.25f) return false;
                     }
                     prior = at;
                     deck = span;
@@ -346,7 +351,7 @@ namespace Labyrinth.World
                 for (int x = -2; x <= 2; x++)
                 {
                     int i = center + x + z * width;
-                    if ((uint)i >= state.Length || (reached && cost[i] == 0)) continue;
+                    if ((uint)i >= count || (reached && cost[i] == 0)) continue;
                     float distance = (p - PointAt(i)).Squared;
                     if (distance < best && Visit(i) &&
                         (Freight || Footing(p, PointAt(i)))) { result = i; best = distance; }
@@ -370,7 +375,8 @@ namespace Labyrinth.World
                     foreach (Point stop in stops) destinations[stop] = Closest(stop, false);
                     remaining = new HashSet<int>(destinations.Values);
                 }
-                var open = new Frontier(state.Length);
+                var open = town.Routes.Open(count);
+                Point target = destination < 0 ? default : PointAt(destination);
                 open.Offer(start, 0);
                 previous[start] = -1;
                 cost[start] = 1;
@@ -381,20 +387,27 @@ namespace Labyrinth.World
                     int i = open.Take();
                     if (i == destination) return;
                     if (remaining != null && remaining.Remove(i) && remaining.Count == 0) return;
+                    int current = cost[i];
+                    // Even on a flat deck or a fully worn path, Access
+                    // charges at least one level metre per horizontal metre.
+                    int cheapest = current + 1000 * step;
                     for (int d = 0; d < delta.Length; d++)
                     {
                         int n = i + delta[d];
+                        int known = cost[n];
+                        if (known != 0 && known <= cheapest) continue;
                         if (!Visit(n)) continue;
-                        if (d >= 4 && (!Visit(i + delta[d - 4]) || !Visit(i + delta[(d - 3) % 4]))) continue;
+                        // The four cardinal neighbours have all been visited.
+                        if (d >= 4 && (state[i + delta[d - 4]] < 2 || state[i + delta[(d - 3) % 4]] < 2)) continue;
                         float length = d < 4 ? step : step * 1.41421356f;
                         float rise = MathF.Abs(height[i] - height[n]);
                         if (rise > (Freight ? 0.43f : 0.62f) * length) continue;
-                        int total = cost[i] + Round(1000 * (length * effort[n] + 3.8f * rise * rise / length + 0.64f * rise));
-                        if (cost[n] != 0 && total >= cost[n]) continue;
+                        int total = current + Round(1000 * (length * effort[n] + 3.8f * rise * rise / length + 0.64f * rise));
+                        if (known != 0 && total >= known) continue;
                         if ((state[n] == 3 || state[i] == 3) && !Footing(PointAt(i), PointAt(n))) continue;
                         previous[n] = i;
                         cost[n] = total;
-                        int lower = destination < 0 ? 0 : (int)(PointAt(n).Distance(PointAt(destination)) * 999);
+                        int lower = destination < 0 ? 0 : (int)(PointAt(n).Distance(target) * 999);
                         open.Offer(n, total + lower);
                     }
                 }
@@ -404,14 +417,14 @@ namespace Labyrinth.World
                     if (step == 2 && Terrace(token)) return;
                     float nearest = float.MaxValue;
                     Point at = default;
-                    for (int k = 0; k < state.Length; k++)
+                    for (int k = 0; k < count; k++)
                     {
                         if (cost[k] == 0) continue;
-                        float d = (PointAt(k) - PointAt(destination)).Squared;
+                        float d = (PointAt(k) - target).Squared;
                         if (d < nearest) { nearest = d; at = PointAt(k); }
                     }
                     throw new SiteRejected(FormattableString.Invariant(
-                        $"Freight {step} m grid reached {at}, {MathF.Sqrt(nearest):F0} m short of {PointAt(destination)}"));
+                        $"Freight {step} m grid reached {at}, {MathF.Sqrt(nearest):F0} m short of {target}"));
                 }
                 if (destination >= 0) throw new SiteRejected(!Freight ? "No footway to the new address" :
                     step == 1 ? "Impassable cart lane" : "No dry route into the hills");
@@ -422,7 +435,7 @@ namespace Labyrinth.World
             internal float Reach(Point p)
             {
                 int i = Index(p);
-                if ((uint)i >= state.Length || cost[i] == 0) return float.PositiveInfinity;
+                if ((uint)i >= count || cost[i] == 0) return float.PositiveInfinity;
                 return cost[i] * 0.001f;
             }
 
