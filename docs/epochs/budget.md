@@ -9,11 +9,14 @@ in choosing a seed, a landing or a gameplay event.
 
 * Time the candidate by calling [Chronology](../../Assets/Labyrinth/World/Chronology.cs)
   twice in the order used by the authority. Include every scale, failed fit
-  and proof. These are survey costs only. Separately time the public
+  and proof. The default mode ends there. With `--archive`, pass those same
+  islands through the layered chart constructor, copy and reader. Separately
+  time the public
   [Surveyor](../../Assets/Labyrinth/World/Surveyor.cs) path in a fresh process.
   `Create` includes sealing. `Chart.Encode` copies the bytes. `Read(bytes, seed)`
   mounts them and repeats the applicable proofs. Show each cost and apply a
-  strict 20,000 ms ceiling to their sum as well as to the candidate pair.
+  strict 20,000 ms ceiling to their sum in each full path. Retain the same
+  upper bound on the survey-only pair for early diagnosis.
   Check elapsed ticks before rounding. A failed fit or an overrun stays in the
   sample. Finish the series and return failure if any pair fails.
 * The first pair is cold for that process, including first-use compilation.
@@ -25,6 +28,8 @@ in choosing a seed, a landing or a gameplay event.
   at entry, progress callbacks and return. Attribute the interval to the last
   reported phase. Include repeated phases and keep their call counts. An
   interval may cover several operations, including recovery after a rejection.
+  The independent replay also measures individual producers at the accepted
+  site. Those samples exclude discarded attempts and have a different scope.
   Track [managed bytes allocated by the calling thread](https://learn.microsoft.com/dotnet/api/system.gc.getallocatedbytesforcurrentthread)
   over the same intervals. This includes progress reporting and excludes
   native memory, other threads and later audits. It measures allocation
@@ -54,7 +59,9 @@ entries. Write scalar fields in a stable order using
 including the exact single-precision coordinates. Hash only these bytes with
 [SHA-256](https://learn.microsoft.com/dotnet/api/system.security.cryptography.sha256.hashdata).
 Compiler padding and process hash codes have no part in the comparison.
-Check the mounted facts as well as the bytes returned by the public API.
+Check the mounted facts, the bytes returned by the public API and a fresh
+encoding of the decoded islands. When the authority uses the issued recipe
+its atlas is absent. Compare physical facts only within the same recipe.
 
 Check each geographic root against its half-open 64 m square. Use independent
 east and north bounds, all 4 m grid nodes and both sides of every chunk seam,
@@ -67,16 +74,32 @@ source cell crossing a seam must not move a root.
 
 Use a private export of the revision and the pinned .NET SDK. Build once and
 run each path separately. Retain both JSON Lines files, including any failing
-rows. Use a fresh output directory for the next revision.
+rows. Use a fresh output directory for the next revision. From the project root
+run the following commands on a committed tool and world.
 
 ```sh
-out="$PWD/.local/budget"
-mkdir -p "$out"
-DOTNET_PROCESSOR_COUNT=1 dotnet build tools/budget -c Release -m:1 --artifacts-path "$out/build"
+out="$PWD/.local/budget/$(git rev-parse --short HEAD)"
+mkdir -p "$out/src"
+git archive HEAD global.json Assets/Labyrinth/Contracts Assets/Labyrinth/World \
+  tools/checks/NuGet.Config tools/budget | tar -xf - -C "$out/src"
+export DOTNET_PROCESSOR_COUNT=1
+dotnet build "$out/src/tools/budget" -c Release -m:1 --artifacts-path "$out/build"
 exe="$out/build/bin/Budget/release/Budget.dll"
-DOTNET_PROCESSOR_COUNT=1 dotnet "$exe" --seed 0 --count 20 --edges > "$out/candidate.jsonl"
-DOTNET_PROCESSOR_COUNT=1 dotnet "$exe" --release --seed 0 --count 20 --edges > "$out/authority.jsonl"
+dotnet "$exe" --archive --seed 0 --count 20 --edges > "$out/archive.jsonl"
+dotnet "$exe" --release --seed 0 --count 20 --edges > "$out/authority.jsonl"
 ```
 
-For a single diagnostic pair use `--seed 7 --count 1 --passes 1`. Short runs
-cannot establish the repeat or overlap guarantees of the full series.
+For a single diagnostic pair use `--seed 7 --count 1 --passes 1`. Use `--grid`
+to isolate survey ownership without generating an island. Short runs cannot
+establish the repeat or overlap guarantees of the full series. On a revision
+before the layered codec, omit `--archive` to measure the candidate surveys.
+
+The `run` line lists the requested starts once, appending only missing edge
+cases. Each `pair` records both island IDs, the pass, phases per slot, complete
+rejection text and per-bank hashes. Slot zero covers chart-wide work.
+`summary` reports all pairs, the consecutive series without additional edge
+cases, and the cold and warm subsets. For each phase, sum both landfalls and
+their retries within a pair before ranking pairs that reached it. Fit counts
+include repetitions. Missing size measurements are null. Keep the final
+`end` row to distinguish a complete series from an interrupted run. Exit 1
+marks a failed check or overrun. Exit 2 marks a tool or argument error.
