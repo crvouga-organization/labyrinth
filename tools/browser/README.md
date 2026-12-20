@@ -88,16 +88,20 @@ browser tools stay on the test host.
 ## Capture one private browser
 
 From the project root, install the browser dependencies and headless shell
-as above, then build the checks decoder. Install the locked Cloudflare
-dependencies in the verified pair's Source directory. Use a trusted local
+as above. After both builds have finished, build the checks decoder and
+install the locked Cloudflare dependencies in the verified pair's Source
+directory. Captures read the chart with that version of the game. The
+observer admits one chart up to the room limit, then enforces an 8 MiB
+backlog for the welcome and subsequent frames. Use a trusted local
 validation pair only. Put real Node, Python and dotnet binary directories
 on PATH. The runner uses the same Linux network namespace as the rehearsal
 and needs the same noninteractive sudo access for unshare.
 
 ```sh
 ./lab verify --contracts
+(cd "$PAIR_SOURCE" && ./lab verify --contracts)
 npm --prefix "$PAIR_SOURCE/platform/cloudflare" ci --ignore-scripts --no-audit --no-fund
-node --test tools/browser/{metrics,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs
+node --test tools/browser/{metrics,observe,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs
 ./lab check browser-frames --index "content/islands/$(cat tools/catalogue/islands.sha256)/islands.index"
 tools/browser/capture.sh "$PAIR_SOURCE" 7 crossing "$HOME/.local/share/labyrinth/review/harbor-7"
 ```
@@ -181,7 +185,8 @@ Mac and keep the validation site off the public network.
 ```sh
 ./lab verify --contracts
 ./lab check browser-frames --return-index "content/islands/$(cat tools/catalogue/islands.sha256)/islands.index"
-node --test tools/browser/{flight,metrics,probe,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs
+(cd "$PAIR_SOURCE" && ./lab verify --contracts)
+node --test tools/browser/{flight,metrics,observe,probe,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs
 gallery="$HOME/.local/share/labyrinth/review"
 mkdir -p "$gallery"
 python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 voyage "$gallery/control-crew" --crew 4

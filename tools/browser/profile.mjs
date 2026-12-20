@@ -112,7 +112,7 @@ try {
   const menuMs = await clock();
   const name = "Voyage";
   for (const key of [...name, "Tab", ...seed, "Tab"]) await menuKey(page, key);
-  const peer = observe(page, host, seed, course);
+  const peer = observe(page, host, seed, course, source);
   peers.push(peer);
   const created = page.waitForResponse(r => r.request().method() === "POST" &&
     new URL(r.url()).pathname === "/play/api/rooms");
@@ -141,7 +141,7 @@ try {
       const browser = await launch(host, true);
       guests.push(browser);
       const guest = await browser.newPage({ viewport: { width: 400, height: 300 } });
-      const observer = observe(guest, host, seed);
+      const observer = observe(guest, host, seed, undefined, source);
       peers.push(observer);
       await guest.goto(page.url());
       await seated(guest, observer);

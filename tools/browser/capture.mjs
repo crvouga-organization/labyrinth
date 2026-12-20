@@ -56,7 +56,7 @@ try {
   const menuMs = await clock();
   const name = "Voyage";
   for (const key of [...name, "Tab", ...seed, "Tab"]) await menuKey(page, key);
-  peer = observe(page, host, seed, sight || scenario === "ruins" ? scenario : market ? "market" : undefined);
+  peer = observe(page, host, seed, sight || scenario === "ruins" ? scenario : market ? "market" : undefined, source);
   const created = page.waitForResponse(r => r.request().method() === "POST" &&
     new URL(r.url()).pathname === "/play/api/rooms");
   const start = await clock();
