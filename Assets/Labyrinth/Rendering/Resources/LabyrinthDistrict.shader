@@ -401,36 +401,38 @@ Shader "Labyrinth/Tide and Timber"
             occlusion = 1;
             if (body == 2u) return 0.18;
             if (family == 2u) return 0.31;
-            // The textile follows the body. A long fibre runs down a lock of
-            // hair, and the short worn grain of hide stays on the boots.
-            bool hair = body == 3u;
-            float2 scale = hair ? float2(3.2, 17) : (family == 3u ? float2(6.9, 6.9) : float2(6, 6));
-            if (hair) { uv = uv.yx; du = du.yx; dv = dv.yx; }
-            uint slice = hair ? 1u : (family == 3u ? 2u : 4u);
-            Finish tile = SampleFinish(uv * scale, du * scale, dv * scale, slice);
-            half3 ratio = tile.dye.rgb * 3;
-            float2 relief = tile.relief.xy * 2 - 1;
+            float2 relief;
+            half roughness;
             if (body == 1u)
             {
-                // Use the short, irregular grain for pigmentation. A second,
-                // finer noise field gives a weak pore normal and breaks the
-                // forehead glint without painting shadows into the skin.
-                half4 pore = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                    uv * 17, 7, du * 17, dv * 17);
-                tint *= 1 + (ratio.g - 1) * half3(.115, .16, .19) + (pore.a - .5) * .22;
-                relief = (pore.rg - .5) * .45 + relief * .18;
+                // The same 18 cm patch follows the head and fingers. The
+                // blue channel modulates the resident's own skin pigment.
+                const float rate = 1.0 / .18;
+                half4 skin = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
+                    uv * rate, 16, du * rate, dv * rate);
+                tint *= 1 + (skin.b * 3 - 1) * half3(.63, .91, 1);
+                relief = skin.xy * 2 - 1;
+                roughness = skin.a;
             }
             else
             {
-                tint *= lerp(half3(1, 1, 1), ratio, family == 1u ? 0.36 : 1);
+                // Long fibres run down a lock of hair. A shorter worn grain
+                // stays on the boots and woven linen follows the clothes.
+                bool hair = body == 3u;
+                float2 scale = hair ? float2(3.2, 17) : (family == 3u ? float2(6.9, 6.9) : float2(6, 6));
+                if (hair) { uv = uv.yx; du = du.yx; dv = dv.yx; }
+                uint slice = hair ? 1u : (family == 3u ? 2u : 4u);
+                Finish tile = SampleFinish(uv * scale, du * scale, dv * scale, slice);
+                tint *= lerp(half3(1, 1, 1), tile.dye.rgb * 3, family == 1u ? 0.36 : 1);
                 occlusion = lerp(1, tile.dye.a, 0.60);
+                relief = tile.relief.xy * 2 - 1;
+                roughness = family == 3u ? tile.relief.a : (hair ? 0.42 : 0.53);
             }
             float3 a = cross(dy, normal), b = cross(normal, dx);
             float3 u = a * du.x + b * dv.x, v = a * du.y + b * dv.y;
             float gain = rsqrt(max(1e-18, max(dot(u, u), dot(v, v))));
             normal = normalize(normal + (u * relief.x + v * relief.y) * (gain * 0.63));
-            if (body == 1u) return .58 + .12 * (ratio.g - 1);
-            return family == 3u ? tile.relief.a : (hair ? 0.42 : 0.53);
+            return roughness;
         }
 
         half Wetness(float3 p, float3 normal, bool wheel)

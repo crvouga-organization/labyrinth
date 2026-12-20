@@ -15,6 +15,13 @@ Credit is voluntary. The source archives stay outside the game and repository.
 | [Bark007](https://ambientcg.com/a/Bark007) | Vertical furrows of standing wood | 1.12 × 1.54 m |
 | [Rock057](https://ambientcg.com/a/Rock057) | Lichen in damp, weathered joints | 1.82 × 0.91 m |
 | [PaintedPlaster006](https://ambientcg.com/a/PaintedPlaster006) | Exposed aggregate and worn limewash | 2.78 m |
+| [Human Skin 001 by 3DTextures](https://3dtextures.me/2016/05/21/human-skin-001/) | Fine creases on hands and faces | 18 cm |
+
+The eighth input is the displacement channel of **Human Skin 001**, published
+21 May 2016 by 3DTextures under [CC0](https://3dtextures.me/about/), including
+modification and redistribution. The [author's folder](https://drive.google.com/drive/folders/1X16HTgd2RPl65jwdx-pC9a0X4j419EVb)
+provides `Human_skin_001_DISP.jpg`. The importer pins its SHA-256 and keeps
+only a quarter-width single channel in `HumanSkin001.swatch`.
 
 The road and turf repeats follow the published patch dimensions. The other
 scales are art decisions. The 2∶1 rock input is stored in a square tile and
@@ -24,7 +31,7 @@ recipes. The baked linen repeat contains 32 threads and spans 14.5 cm on clothin
 ## Reproduce the inputs
 
 The ordinary bake uses only the checked-in swatches and .NET 10. The optional
-[converter](Import.cs) pins each upstream ZIP by SHA-256 before reading any
+[converter](Import.cs) pins each upstream input by SHA-256 before reading any
 map. To reproduce, use the .NET 10.0.403 SDK and FFmpeg 8.0.1 on Linux x64.
 From the repository root run the following in Bash.
 
@@ -35,6 +42,9 @@ for asset in Bark007 Grass001 Ground074 PaintedPlaster006 Rock051 Rock057 Wood04
   curl --fail --location --proto '=https' --max-time 60 --max-filesize 16777216 \
     "https://ambientcg.com/get?file=$file" --output "$work/$file" || exit 1
 done
+curl --fail --location --proto '=https' --max-time 60 --max-filesize 2097152 \
+  'https://drive.usercontent.google.com/download?id=1a8GJWCnsDpzLC5vwopB5tBkfSbJGczl2&export=download' \
+  --output "$work/Human_skin_001_DISP.jpg" || exit 1
 dotnet run --file tools/ingredients/Swatches/Import.cs -- "$work" "$work/converted"
 for input in tools/ingredients/Swatches/*.swatch; do
   cmp "$input" "$work/converted/${input##*/}" || exit 1
@@ -42,16 +52,25 @@ done
 ```
 
 Only the colour, OpenGL normal, roughness and ambient occlusion JPEGs
-enter the importer. The timber has no ambient occlusion map and uses full sky
+enter the ambientCG conversion. The timber has no ambient occlusion map and uses full sky
 visibility. The converter decodes one frame per map, area filters to 256²,
 flips the rows to UV origin at the bottom, and stores seven byte planes in
 Brotli. They contain green, signed red and blue differences from green,
 normal X and Y, roughness and ambient visibility. No upstream model, script
 or project is opened. Each source is at most 16 MiB and each JPEG at most
-4 MiB. Each swatch unpacks to exactly 458,752 bytes. Only the `glazes` recipe
+4 MiB. Each ambientCG swatch unpacks to exactly 458,752 bytes. The skin
+swatch unpacks to 65,536 bytes. Only the `glazes` recipe
 depends on these swatches. Its receipt contains the embedded hashes.
 
 ## From survey to light
+
+Fine skin folds use wrapped height differences and about 28 μm of height per
+step, an art choice. Their troughs scatter the highlight. Adjacent fields of
+warmer and cooler colour follow joint-space positions. The actor supplies
+the base pigment and expression. A single linear RGBA sample carries normal
+XY, relative brightness centred on 85 and roughness. Changing the mottling
+seed must leave all slopes and roughness values untouched. The inspector
+checks the average colour, normal range and variation after baking.
 
 [Surfaces.cs](../Recipes/Surfaces.cs) squares the colour samples to approximate
 linear light, divides by the patch mean, and writes an RGB ratio with neutral

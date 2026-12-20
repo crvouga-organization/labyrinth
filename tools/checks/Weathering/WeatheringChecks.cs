@@ -17,13 +17,14 @@ namespace Labyrinth.Checks
             Require(ReferenceEquals(tiles.Stone, glazes.Tile("stone")) &&
                     ReferenceEquals(tiles.Timber, glazes.Tile("timber")) &&
                     ReferenceEquals(tiles.Linen, glazes.Tile("linen")) &&
+                    ReferenceEquals(tiles.Glazes[16], glazes.Tile("skin")) &&
                     ReferenceEquals(tiles.Glazes[15], glazes.Tile("plaster")) &&
                     ReferenceEquals(tiles.Clouds, library.Load("cumulus").Tile("clouds")) &&
                     ReferenceEquals(tiles.Cutouts, library.Load("leafage").Tile("cutouts")) &&
                     ReferenceEquals(tiles.Wetness, library.Load("pigments").Tile("wetness")),
                     "district replaced a mounted tile");
             string[] names = { "stone", "timber", "linen", "grass", "soil", "bark", "moss" };
-            Require(tiles.Glazes.Length == 16 && ReferenceEquals(tiles.Glazes[7], glazes.Tile("ripples")),
+            Require(tiles.Glazes.Length == 17 && ReferenceEquals(tiles.Glazes[7], glazes.Tile("ripples")),
                     "missing wave spectrum");
             for (int i = 0; i < names.Length; ++i)
                 Require(ReferenceEquals(tiles.Glazes[i], glazes.Tile(names[i])) &&

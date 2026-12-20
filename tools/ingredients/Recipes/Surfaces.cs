@@ -71,6 +71,36 @@ namespace Labyrinth.Art
             return pit;
         }
 
+        // Centre a single 18 cm patch around neutral reflectance. Only the
+        // relief comes from the reference. Pigment is the resident's own.
+        internal static IngredientTile Skin(ulong seed)
+        {
+            using var input = typeof(Workshop).Assembly.GetManifestResourceStream("Swatches/HumanSkin001.swatch")
+                ?? throw new InvalidDataException("Missing skin relief");
+            using var unpack = new BrotliStream(input, CompressionMode.Decompress);
+            var height = new byte[Pixels];
+            unpack.ReadExactly(height);
+            if (unpack.ReadByte() != -1) throw new InvalidDataException("Unexpected skin data");
+            var rgba = new byte[4 * Pixels];
+            for (int i = 0; i < Pixels; ++i)
+            {
+                int x = i % SwatchSize, y = i / SwatchSize;
+                float u = (x + .5f) / SwatchSize, v = (y + .5f) / SwatchSize;
+                // Wrapped central differences follow the same shallow creases
+                // that weaken reflections. Around 28 microns per code step.
+                var n = V.Normalize(new V((height[Pixel(x-1,y)] - height[Pixel(x+1,y)]) * .020f,
+                                          (height[Pixel(x,y-1)] - height[Pixel(x,y+1)]) * .020f, 1));
+                float grain = height[i] - 128;
+                float flush = Field(seed, 11 * u, 11 * v, 11) - .5f;
+                float spots = Max(0, Field(seed ^ 0xfe71, 59 * u, 59 * v, 59) - .84f);
+                rgba[4*i] = UNorm(.5f + n.X * .5f);
+                rgba[4*i+1] = UNorm(.5f + n.Y * .5f);
+                rgba[4*i+2] = UNorm((1 + grain * .012f + .21f * flush - 1.65f * spots) / 3);
+                rgba[4*i+3] = UNorm(.58f - .014f * grain);
+            }
+            return new IngredientTile("skin", SwatchSize, SwatchSize, true, rgba);
+        }
+
         // Each normal + roughness tile is paired with a *linear* colour ratio
         // and the fraction of diffuse sky visible from the same surface point.
         // 85/255 is neutral. Mips retain the island's dye and measured wear.
@@ -161,6 +191,7 @@ namespace Labyrinth.Art
             Surface("bark", "Bark007", .94f, .82f, 1.24f);
             Surface("moss", "Rock057", 1.42f, .86f, .88f);
             Surface("plaster", "PaintedPlaster006", 1.37f, .79f, 1.06f);
+            tiles.Add(Skin(seed ^ 0x506f7265));
 
             var linen = new byte[Pixels * 4];
             var yarn = new byte[Pixels * 4];

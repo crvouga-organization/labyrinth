@@ -16,8 +16,8 @@ namespace Labyrinth.Baking
         // identity, or the hosted reservation and the trusted native host would disagree.
         static string Runtime => Environment.Version.Major + "." + Environment.Version.Minor;
         internal const string Source = "https://github.com/crvouga-organization/labyrinth";
-        internal const string Rights = "Labyrinth original work with CC0 1.0 surface inputs by ambientCG " +
-            "(https://docs.ambientcg.com/license/). See tools/ingredients/Swatches/README.md.";
+        internal const string Rights = "Labyrinth original work with CC0 1.0 inputs by ambientCG " +
+            "(https://docs.ambientcg.com/license/) and 3DTextures (https://3dtextures.me/about/). See tools/ingredients/Swatches/README.md.";
         internal readonly string Family, Key;
         internal readonly SortedDictionary<string, string> Inputs;
         internal readonly string[] Dependencies;

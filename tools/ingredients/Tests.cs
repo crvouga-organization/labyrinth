@@ -72,6 +72,17 @@ namespace Labyrinth.Baking
                 Check((item.Sha256 != revised.Sha256) == (item.Family == "glazes"));
                 Check((item.Recipe != revised.Recipe) == (item.Family == "glazes"));
             }
+            // Changing fine pigmentation leaves the folds and their scattering intact.
+            var skin = Workshop.Skin(1).Rgba;
+            var other = Workshop.Skin(2).Rgba;
+            int pigmentation = 0;
+            for (int i = 0; i < skin.Length; ++i)
+            {
+                if (skin[i] == other[i]) continue;
+                Check(i % 4 == 2);
+                ++pigmentation;
+            }
+            Check(pigmentation > 32000);
             var original = cold.Library.Load("glazes");
             var changed = variant.Library.Load("glazes");
             Check(!original.Tile("timber").Rgba.SequenceEqual(changed.Tile("timber").Rgba));

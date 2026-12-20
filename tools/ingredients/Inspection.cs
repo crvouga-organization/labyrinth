@@ -174,7 +174,19 @@ namespace Labyrinth.Baking
                     }
                     break;
                 case "glazes":
-                    Check(products == 16);
+                    Check(products == 17);
+                    var skin = family.Tile("skin");
+                    Check(skin.Linear && skin.Width == 256 && skin.Height == 256);
+                    int colour = 0, furrows = 0;
+                    for (int j = 0; j < skin.Rgba.Length; j += 4)
+                    {
+                        var rgba = skin.Rgba;
+                        float x = rgba[j] / 127.5f - 1, y = rgba[j+1] / 127.5f - 1;
+                        Check(x*x + y*y < .99f && rgba[j+3] > 0);
+                        if (x*x + y*y > .01f) ++furrows;
+                        colour += rgba[j+2];
+                    }
+                    Check(furrows > 2000 && Math.Abs(colour / 65536f - 85) < 2);
                     var plaster = family.Tile("plaster");
                     Check(plaster.Linear && plaster.Width == 256 && plaster.Height == 256);
                     int flakes = 0, whitewash = 0;

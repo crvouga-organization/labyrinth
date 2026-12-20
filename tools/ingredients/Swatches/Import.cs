@@ -1,5 +1,5 @@
 #:property PublishAot=false
-// Optional, offline conversion of the CC0 ambientCG inputs in README.md.
+// Optional, offline conversion of the CC0 material inputs in README.md.
 // No network, archive extraction, model loader or native library in the bake.
 using System.Diagnostics;
 using System.IO.Compression;
@@ -33,22 +33,7 @@ foreach (var (asset, digest) in new[] {
         var entry = zip.GetEntry(path);
         if (entry == null || entry.Length > 4 << 20) throw new InvalidDataException(path);
         using var jpg = entry.Open();
-        using var decoder = Process.Start(new ProcessStartInfo("ffmpeg",
-            "-loglevel error -cpuflags 0 -threads 1 -f mjpeg -i pipe:0 -frames:v 1 " +
-            "-vf scale=256:256:flags=area+bitexact,vflip -pix_fmt rgb24 -f rawvideo pipe:1")
-        {
-            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true
-        }) ?? throw new IOException("Missing ffmpeg.");
-        byte[] bytes = new byte[3 * plane];
-        Stream pixels = decoder.StandardOutput.BaseStream;
-        var read = pixels.ReadExactlyAsync(bytes.AsMemory());
-        await jpg.CopyToAsync(decoder.StandardInput.BaseStream);
-        decoder.StandardInput.Close();
-        await read;
-        if (pixels.ReadByte() != -1) throw new InvalidDataException(path);
-        decoder.WaitForExit();
-        if (decoder.ExitCode != 0) throw new InvalidDataException(path);
-        return bytes;
+        return await Decode(jpg, path);
     }
     byte[] rgb = await Map("Color"), normal = await Map("NormalGL"), rough = await Map("Roughness");
     byte[]? ao = asset == "Wood049" ? null : await Map("AmbientOcclusion");
@@ -66,6 +51,44 @@ foreach (var (asset, digest) in new[] {
         fields[5 * plane + i] = rough[k];
         fields[6 * plane + i] = ao?[k] ?? 255;
     }
+    Write(asset, fields);
+}
+
+// Keep only height. The resident owns the colour of their skin.
+const string pattern = "Human_skin_001_DISP.jpg";
+using (var source = File.OpenRead(Path.Combine(args[0], pattern)))
+{
+    if (source.Length > 2 << 20 || Convert.ToHexStringLower(SHA256.HashData(source)) !=
+        "78063a6913b0bafe1f691b246e73d834605251ebf4c8d5a22d204d7994439fdc")
+        throw new InvalidDataException(pattern);
+    source.Position = 0;
+    byte[] rgb = await Decode(source, pattern), heights = new byte[plane];
+    for (int i = 0; i < plane; ++i) heights[i] = rgb[i * 3];
+    Write("HumanSkin001", heights);
+}
+
+static async Task<byte[]> Decode(Stream jpg, string name)
+{
+    using var decoder = Process.Start(new ProcessStartInfo("ffmpeg",
+        "-loglevel error -cpuflags 0 -threads 1 -f mjpeg -i pipe:0 -frames:v 1 " +
+        "-vf scale=256:256:flags=area+bitexact,vflip -pix_fmt rgb24 -f rawvideo pipe:1")
+    {
+        UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true
+    }) ?? throw new IOException("Missing ffmpeg.");
+    byte[] bytes = new byte[3 * plane];
+    Stream pixels = decoder.StandardOutput.BaseStream;
+    var read = pixels.ReadExactlyAsync(bytes.AsMemory());
+    await jpg.CopyToAsync(decoder.StandardInput.BaseStream);
+    decoder.StandardInput.Close();
+    await read;
+    if (pixels.ReadByte() != -1) throw new InvalidDataException(name);
+    decoder.WaitForExit();
+    if (decoder.ExitCode != 0) throw new InvalidDataException(name);
+    return bytes;
+}
+
+void Write(string asset, byte[] fields)
+{
     string file = Path.Combine(output, asset + ".swatch");
     using (var destination = File.Create(file))
     using (var compressed = new BrotliStream(destination, CompressionLevel.SmallestSize))
