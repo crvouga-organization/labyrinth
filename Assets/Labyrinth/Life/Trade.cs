@@ -108,15 +108,22 @@ namespace Labyrinth.Life
         {
             Errand here = r.Errand;
             int site = (int)here;
+            bool shift = AtWorkshop(r, m);
             if (m.Work == 0)
             {
-                int seconds = here == Errand.Quay ? 6 : 2;
+                int seconds = shift ? ShiftSeconds(r, m.Site) : here == Errand.Quay ? 6 : 2;
                 m.Random = Rules.Stream(m.Random, 392);
                 m.Work = seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
-                if (here == Errand.Serve) m.Work = Math.Max(1, (int)Stock * 2 * Hz);
-                Cue(Source.Resident, r.Id, LifeCue.Work, r.Motion, 0.45f, r.LoadKg, r.Load);
+                if (here == Errand.Serve)
+                {
+                    m.Work = Math.Max(1, (int)Stock * (r.Role == MarketRole.Merchant ? 3 : 2) * Hz);
+                    m.Visit = true;
+                }
+                if (shift) m.Visit = true;
+                if (!shift || r.Role != MarketRole.Hunter)
+                    Cue(Source.Resident, r.Id, LifeCue.Work, r.Motion, 0.45f, r.LoadKg, r.Load);
             }
-            Point face = here == Errand.Serve ? island.Port.Counter :
+            Point face = shift ? Lookout(r, m) : here == Errand.Serve ? island.Port.Counter :
                          here == Errand.Quay ? island.Port.Landing - new Point(0, 2) : r.Destination;
             Pause(ref r, m, Job.Tend, face);
             if (here == Errand.Serve)
@@ -137,6 +144,24 @@ namespace Labyrinth.Life
             {
                 Assign(ref r, m, Errand.Close, island.Port.Seller);
                 return;
+            }
+            if (FieldStop(r, m))
+            {
+                // Checking sign, inspecting timber or tending a neighbour's
+                // crop moves no shelf stock. Finish the trip in town.
+                if (Fits(r, m, here, 0)) Assign(ref r, m, here);
+                else Assign(ref r, m, Errand.Return);
+                return;
+            }
+            if (shift && r.Role == MarketRole.Sailor && OpenWater(m.Site, r.Position))
+            {
+                Point head = island.Port.Landing - new Point(0, Harbor.PierLength - 0.90f);
+                if (ground.Clear(island.Port.Landing, head, Shoulder) &&
+                    Fits(r, m, Errand.Market, 0) && Clock + 80 * Hz < Rules.Dusk)
+                {
+                    Assign(ref r, m, Errand.Quay, head);
+                    return;
+                }
             }
             if (r.LoadKg > 0)
             {
@@ -164,8 +189,12 @@ namespace Labyrinth.Life
                 r.Load = Goods.None;
                 r.LoadKg = 0;
             }
-            else if (Collecting(r))
-                Collect(ref r, m);
+            else
+            {
+                if (here == Errand.Garden && (Collecting(r) || r.Role == MarketRole.Gardener))
+                    GatherGarden();
+                if (Collecting(r)) Collect(ref r, m);
+            }
 
             if (here == Errand.Inn && m.Hunger > 20 * Hz)
             {
@@ -191,9 +220,20 @@ namespace Labyrinth.Life
             if (r.LoadKg == 0) Next(ref r, m);
         }
 
+        void GatherGarden()
+        {
+            if (ripening < 190 * Hz || Inventory(Errand.Garden, Goods.Water) < 2 ||
+                Inventory(Errand.Garden, Goods.Grain) >= 10) return;
+            ripening = 0;
+            stores[(int)Errand.Garden, (int)Goods.Water] -= 2;
+            stores[(int)Errand.Garden, (int)Goods.Grain] += 15;
+            GardenHarvests++;
+        }
+
         bool Collecting(in Resident r) => r.LoadKg == 0 && r.CapacityKg > 0 && Clock < Rules.Dusk &&
+            !FieldStop(r, minds[r.Id]) &&
             (r.Errand == Errand.Well || r.Errand == Errand.Garden || r.Errand == Errand.Mill ||
-             r.Errand == Errand.Quay && r.Occupation == Trade.Fish ||
+             r.Errand == Errand.Quay && r.Occupation == Trade.Fish && r.Role != MarketRole.Sailor ||
              r.Errand == Errand.Market && (r.Occupation == Trade.Inn || r.Occupation == Trade.Market));
 
         void Collect(ref Resident r, Mind m)
@@ -207,23 +247,23 @@ namespace Labyrinth.Life
             {
                 case Errand.Well:
                     goods = Goods.Water; shelf = false;
-                    destination = r.Occupation == Trade.Garden ? Errand.Garden : Errand.Inn;
+                    destination = r.Occupation == Trade.Garden ||
+                        r.Role == MarketRole.Farmer && m.Seen[(int)Errand.Garden] == 0
+                        ? Errand.Garden : Errand.Inn;
                     break;
                 case Errand.Quay:
                     goods = Goods.Fish; shelf = false;
                     destination = Errand.Market;
                     count = Math.Min(count, (int)(Rules.Stream(m.Random, (ulong)m.Trips) % 8));
+                    if (r.Role == MarketRole.Fisher)
+                    {
+                        if (!OpenWater(m.Site, r.Position)) return;
+                        count = Math.Min(count, (m.Site.Supply.Fish + 31) / 32);
+                    }
                     break;
                 case Errand.Garden:
                     goods = Goods.Grain;
                     destination = Errand.Mill;
-                    if (ripening >= 190 * Hz && Inventory(here, Goods.Water) >= 2 && Inventory(here, goods) < 10)
-                    {
-                        ripening = 0;
-                        stores[(int)here, (int)Goods.Water] -= 2;
-                        stores[(int)here, (int)goods] += 15;
-                        GardenHarvests++;
-                    }
                     break;
                 case Errand.Mill: goods = Goods.Meal; destination = Errand.Market; break;
                 case Errand.Market:

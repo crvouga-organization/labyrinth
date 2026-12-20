@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Threading;
+using Labyrinth.Tests.Journey;
 using Labyrinth.Contracts;
 using Labyrinth.World;
 using static Labyrinth.Checks.Program;
@@ -23,6 +25,8 @@ namespace Labyrinth.Checks
                         $"Wrong market role at {island.Seed}/{id}");
             }
 
+            MarketInputs(island, people);
+            LocalSupply(island);
             byte spear = Market.Price(island, Outfitter.SpearSlot);
             byte wraps = Market.Price(island, Outfitter.WrapsSlot);
             var p = island.Port;
@@ -33,6 +37,8 @@ namespace Labyrinth.Checks
                     "An empty home supplied the trading boat");
             Console.WriteLine($"Market {island.Seed} {p.Supplier}, {p.Stock} {market.Pack} at {p.Price}, " +
                 $"spear {spear}, wraps {wraps}, shafts {market.LocalShafts}, hides {market.LocalHides}, {market.Request}");
+            var next = Chronology.Survey(Rules.Successor(island.Seed), null, CancellationToken.None);
+            JourneyDriver.VisitMarket(new Chart(island, next));
         }
     }
 }

@@ -21,7 +21,25 @@ namespace Labyrinth.Tests.Journey
                 Guardians.For(pair.Second).SequenceEqual(Guardians.For(chart.Second)), "guest refuge mismatch");
             walk.Join(0);
             walk.Join(1);
+            using (var still = walk.Fork())
+            {
+                // A shout on deck cannot reach the refuges. The quiet
+                // breaths still crest at the same local times after a reload.
+                var homes = Guardians.For(walk.Site);
+                still.Step(still.Input(0, verb: Verb.Call));
+                still.Check(!homes.Any(h => still.Heard(h, GuardianMood.Answer)), "answered the distant deck");
+                still.Reload();
+                int last = homes.Max(h => h.BreathTicks / 2);
+                while (still.game.Tick < (ulong)last)
+                {
+                    still.Step();
+                    foreach (var h in homes)
+                        still.Check(still.Heard(h, GuardianMood.Rest) == (still.game.Tick == (ulong)(h.BreathTicks / 2)),
+                            "missing or premature breath");
+                }
+            }
             walk.SailAshore();
+            walk.stage = "Approach counter";
             var port = Passages.Port(walk.Site);
             walk.Route(walk.Site.Port.Counter, map: port);
             walk.Face(walk.Site.Port.Seller, -.18f);
@@ -40,6 +58,17 @@ namespace Labyrinth.Tests.Journey
             if (gallery) Step(Input(0, slot: Outfitter.SpearSlot));
             Use(gallery ? UseAction.BuySpear : UseAction.Buy);
             Route(Site.Port.Exit, map: port);
+            if (gallery)
+            {
+                // A free stride can clear more of a bridge end than a
+                // loaded return. Walk back to the same counter unladen.
+                using var back = Fork();
+                back.stage = "Unladen return to counter";
+                back.Route(Site.Port.Counter, map: port);
+                back.Face(Site.Port.Seller);
+                back.game.Hint(0, out var status);
+                back.Check(status == OfferStatus.Equipped, "could not address the outfitter again");
+            }
             Road(true);
             if (gallery)
             {
@@ -131,6 +160,7 @@ namespace Labyrinth.Tests.Journey
                 game.PaidMask == 0 && game.Hold.Count == 0 && game.Grip == Grip.Free && !game.Won,
                 "wrong payment or independent state changed");
             ConfirmTrade(pair, saved, trade, h);
+            if (!gallery) CompareSteps(screened, h.At);
             Reload();
             Step(trade);
             Check(!Heard(h, GuardianMood.Exchange) && game[0].Gear == p.Gear &&
@@ -138,8 +168,36 @@ namespace Labyrinth.Tests.Journey
             Use(UseAction.Guardian);
             Check(Heard(h, GuardianMood.Answer) && game[0].Gear == p.Gear &&
                 game[0].Provisions == p.Provisions, "second debit");
+            Leave(0);
+            Reload();
+            Join(0);
+            Check(game[0].Gear == p.Gear && game[0].Provisions == p.Provisions && !h.CanTrade(game[0]),
+                "lost trade on reconnect");
             Console.WriteLine($"Visit {Site.Seed} {h.Kind} walked {walked:F1}m from counter, tick {game.Tick}, " +
                 $"gear {original.Gear} to {p.Gear}, provisions {original.Provisions}s to {p.Provisions}s");
+        }
+
+        void CompareSteps(JourneyDriver bare, Point root)
+        {
+            static float StepLevel(Expedition expedition)
+            {
+                foreach (var e in expedition.Events)
+                    if (e.Kind == VoyageEventKind.Foot && e.Seat == 0) return e.Value;
+                return 0;
+            }
+            using var bound = Fork();
+            for (int t = 0; t < Rules.Hz; t++)
+            {
+                var step = bound.Input(0, (root - bound.Here).Unit);
+                bound.Step(step);
+                bare.Step(step);
+                float level = StepLevel(bare.game);
+                if (level == 0) continue;
+                Check(bound.Here.Equals(bare.Here) && StepLevel(bound.game) == .5f * level,
+                    "wraps changed the stride or failed to soften the step");
+                return;
+            }
+            Check(false, "no step at the refuge");
         }
 
         void ConfirmTrade(RoomCharts pair, byte[] saved, Command trade, GuardianHome h)
@@ -163,6 +221,12 @@ namespace Labyrinth.Tests.Journey
                 h.Observe(before).Mood == GuardianMood.Watch, "missing price, payment or attention");
             lines.Update(before, Outfitter.FoodSlot, .1, true);
             Check(!lines.Action.Contains(quote), "pending selection showed stale trade");
+            var controls = new Controls();
+            var settings = new Preferences();
+            controls.Orient(before.Crew[0]);
+            controls.Sample(true, Buttons.None, 0, 0, settings, before);
+            controls.Sample(true, Buttons.One | Buttons.E, 0, 0, settings, before);
+            Check(controls.Next(before.Crew[0].Ack).Action == Verb.None, "spent during selection");
             room.Step(new[] { trade });
             var after = Publish();
             lines.Update(after, Outfitter.TalkSlot, .2, true);
@@ -171,6 +235,15 @@ namespace Labyrinth.Tests.Journey
                 lines.Detail.Contains(h.Kind.ToString()) && game.Checkpoint().SequenceEqual(room.Checkpoint()),
                 "unconfirmed reply or changed payment");
             Console.WriteLine($"  {quote}   {lines.Detail}");
+            room.Step(new[] { Input(0, verb: Verb.Use) });
+            var question = Publish();
+            lines.Update(question, Outfitter.TalkSlot, .3, true);
+            string clue = lines.Detail;
+            Check(h.Observe(question).Mood == GuardianMood.Answer &&
+                clue.Contains(h.Kind == GuardianKind.Vey ? "pan" : "hunter"), "lost free clue");
+            for (int i = 0; i < 5 * Rules.Hz + 1; i++) room.Step(Array.Empty<Command>());
+            lines.Update(Publish(), Outfitter.TalkSlot, 5.4, true);
+            Check(lines.Detail != clue, "stale voice after the contact window");
         }
     }
 }

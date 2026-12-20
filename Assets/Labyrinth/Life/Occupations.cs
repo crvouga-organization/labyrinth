@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Life
+{
+    public sealed partial class Village
+    {
+        // An errand names the public stop. A household can have a field
+        // stop on that trip, e.g. checking the grove before reporting to
+        // market. Keep both the destination and the remaining bends in the
+        // existing checkpoint. Only the mounted chart supplies the work.
+        sealed class Workshop
+        {
+            public readonly Residence Lease;
+            public readonly Point Resource;
+            public readonly Errand Stop;
+            public readonly TownCell Supply;
+            public readonly float Exposure, Risk, Depth;
+            public readonly List<Point> Trail = new List<Point>();
+
+            public Workshop(Residence lease, MarketRole role, SiteRecord job, ILayeredIsland map)
+            {
+                Lease = lease;
+                Stop = role switch
+                {
+                    MarketRole.Miller => Errand.Mill,
+                    MarketRole.Gardener or MarketRole.Farmer => Errand.Garden,
+                    MarketRole.Fisher or MarketRole.Sailor => Errand.Quay,
+                    MarketRole.Merchant or MarketRole.Shopkeeper => Errand.Serve,
+                    _ => Errand.Market
+                };
+                var atlas = map.Atlas;
+                Supply = atlas.Town[job.Source];
+                var land = atlas.Land[job.Source];
+                Depth = land.Depth;
+                Exposure = land.Wind / 255f;
+                Risk = (1 - Supply.Safety / 255f) * (atlas.Wildlife.Map[job.Source].Predators / 255f);
+                // Read the edge of the range. Its colony record is evidence
+                // of habitat, never a sighting of a live animal at its den.
+                Point where = role == MarketRole.Forester ? atlas.Regrowth.Sites[job.Parent - 1].At :
+                              SurveyGrid.At(job.Source);
+                Resource = map.Frame.ToWorld(where);
+            }
+
+            // Leave the last arm's length open for another hand at a
+            // shared wharf or drill. Ordinary local avoidance still checks
+            // each step and can divert round an occupied kerb.
+            public void Depart(Footpath path, Point goal, bool reverse, float reach)
+            {
+                int end = reverse ? 0 : Trail.Count - 1;
+                if (!goal.Equals(Trail[end]))
+                {
+                    end = Trail.IndexOf(goal);
+                    if (end <= 0) return;
+                }
+                int first = reverse ? Trail.Count - 1 : 0;
+                if (Math.Abs(first - end) > path.Points.Length) return;
+                int step = reverse ? -1 : 1;
+                path.Goal = goal;
+                for (int i = first; i != end; i += step)
+                {
+                    Point to = Trail[i + step];
+                    if (i + step == end)
+                    {
+                        Point d = Trail[i] - goal;
+                        to += d.Unit * MathF.Min(d.Length, 0.80f * reach);
+                    }
+                    path.Points[path.Count++] = to;
+                }
+            }
+        }
+
+        void MountWork(Market market)
+        {
+            if (!market.HasLedger || people.Length == 0) return;
+            var map = (ILayeredIsland)island;
+            var bank = map.Atlas.Town.Sites;
+            int count = 0;
+            for (int i = 0; i < bank.Count; i++)
+            {
+                var record = bank[i];
+                if (record.Kind == Feature.Resident)
+                {
+                    var job = bank[record.Parent - 1];
+                    var lease = settlement.Homes[count];
+                    if (map.Frame.ToWorld(job.At).Distance(lease.Workplace) > 0.001f)
+                        throw new InvalidDataException("Household and workshop disagree");
+                    minds[count].Site = new Workshop(lease, market.Role(count), job, map);
+                    count++;
+                }
+                if (record.Kind != Feature.Trail || record.Why != Cause.Occupation) continue;
+                int id = record.Subtype - 1;
+                if ((uint)id >= count || bank[record.Parent - 1].Kind != Feature.Resident)
+                    throw new InvalidDataException("Unassigned work trail");
+                minds[id].Site.Trail.Add(map.Frame.ToWorld(record.At));
+            }
+            if (count != people.Length) throw new InvalidDataException("Missing work assignments");
+            foreach (var m in minds)
+            {
+                var points = m.Site.Trail;
+                var home = m.Site.Lease;
+                if (points.Count < 2 || points[0].Distance(home.Approach) > 0.001f ||
+                    points[points.Count - 1].Distance(home.Workplace) > 0.001f)
+                    throw new InvalidDataException("Work trail misses door or station");
+                // Replace geographic round-trip error at known destinations.
+                points[0] = home.Approach;
+                points[points.Count - 1] = home.Workplace;
+            }
+        }
+
+        bool AtWorkshop(in Resident r, Mind m) => m.Site != null && r.Id != Farmer && r.Id != Attendant &&
+            r.LoadKg == 0 && r.Errand == m.Site.Stop && r.Destination.Equals(m.Site.Lease.Workplace);
+
+        static readonly Errand[] Helpers = { Errand.Well, Errand.Garden, Errand.Mill };
+        static readonly Errand[] Ashore = { Errand.Market, Errand.Inn };
+        static readonly Errand[] Camp = { Errand.Well, Errand.Inn };
+
+        static Errand[] Errands(in Resident r) => r.Role switch
+        {
+            MarketRole.Farmer => Helpers,
+            MarketRole.Sailor => Ashore,
+            MarketRole.Forester or MarketRole.Hunter => Camp,
+            _ => Trades[(int)r.Occupation]
+        };
+
+        bool TimeForWork(in Resident r, Mind m)
+        {
+            var site = m.Site;
+            float pace = m.Pace * m.Tempo * (1 - 0.13f * r.Fatigue);
+            float there = r.Position.Distance(site.Lease.Workplace);
+            if (r.Errand == Errand.Leave) there = site.Lease.WorkMetres;
+            float home = site.Lease.WorkMetres;
+            // The measured return stays in the budget while working. In
+            // exposed country leave an extra margin before losing light.
+            float seconds = (Rules.Dusk - Clock) * Dt;
+            float reserve = 22 + 60 * site.Risk;
+            if (seconds >= (home + 4 * there) * 1.35f / pace + reserve) return true;
+            if (seconds < (home + there) * 1.20f / pace + reserve) return false;
+            float walk = search.Metres(r.Position, site.Lease.Workplace, 0.82f, Shoulder);
+            return seconds >= (home + walk) * 1.25f / pace + reserve;
+        }
+
+        bool BeginShift(ref Resident r, Mind m)
+        {
+            var site = m.Site;
+            if (site == null || r.Id == Farmer || r.Id == Attendant) return false;
+            if (m.Visit)
+            {
+                // Seasonal journey frequency influences how soon another
+                // visit pays. Hunger and actual travel still take priority.
+                int interval = Rules.Dusk / Math.Max(1, (int)site.Lease.Trips);
+                if (r.Errand == site.Stop || m.Since[(int)site.Stop] < interval ||
+                    m.Hunger > 85 * Hz && r.Errand != Errand.Inn) return false;
+            }
+            if (!TimeForWork(r, m)) return false;
+            bool leaving = r.Errand == Errand.Leave;
+            Assign(ref r, m, site.Stop, site.Lease.Workplace);
+            if (leaving) site.Depart(m.Path, r.Destination, false, 0.82f);
+            return true;
+        }
+
+        // A landing links two different kinds of work. The watch can
+        // secure lines ashore even when the fishing ground is closed.
+        bool OpenWater(Workshop site, Point at) => site.Depth > 0 &&
+            Weather.WindAt(at).Length * site.Exposure < 5.5f && Weather.Rain < 0.85f;
+
+        bool FieldStop(in Resident r, Mind m) => AtWorkshop(r, m) &&
+            r.Role is MarketRole.Farmer or MarketRole.Forester or MarketRole.Hunter;
+
+        int ShiftSeconds(in Resident r, Workshop site)
+        {
+            var supply = site.Supply;
+            return r.Role switch
+            {
+                MarketRole.Sailor => OpenWater(site, r.Position) ? 14 : 24,
+                MarketRole.Fisher => 8 + supply.Fish / 32,
+                MarketRole.Hunter => 8 + (int)(supply.Game / 7f * (1 - site.Risk)),
+                MarketRole.Forester => 7 + supply.Timber / 16,
+                MarketRole.Farmer => Crop > Rules.Day / 2 ? 7 : 4,
+                MarketRole.Gardener => 8 + (255 - supply.Cultivation) / 14,
+                MarketRole.Miller => 5 + Math.Min(8, Inventory(Errand.Mill, Goods.Meal)),
+                _ => 5
+            };
+        }
+
+        Point Lookout(in Resident r, Mind m)
+        {
+            var site = m.Site;
+            Point here = r.Position;
+            Point toward = (site.Resource - here).Unit;
+            float sweep = MathF.Sin(m.Work * Dt * 0.94f);
+            switch (r.Role)
+            {
+                case MarketRole.Sailor:
+                    // Watch the sea lane, then turn across the moorings.
+                    return here + toward * 6 + toward.Right * (sweep * 3);
+                case MarketRole.Fisher:
+                    return here + toward * 2;
+                case MarketRole.Hunter:
+                    // Alternate sign underfoot with a scan across cover.
+                    if (site.Supply.Game == 0 || m.Work % (6 * Hz) < 2 * Hz)
+                        return here + toward * 0.65f;
+                    return here + toward * 3 + toward.Right * (sweep * (1 + 4 * site.Risk));
+                case MarketRole.Forester:
+                    // Sight along the retained seed tree and check the
+                    // downwind side. A cleared yard has no standing timber.
+                    if (site.Supply.Timber == 0) return site.Lease.Workplace;
+                    return site.Resource + Weather.WindAt(here) * (0.20f + 0.18f * sweep);
+                case MarketRole.Miller:
+                    return island.Port.Wheel;
+                default:
+                    return r.Destination;
+            }
+        }
+    }
+}

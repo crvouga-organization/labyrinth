@@ -201,10 +201,11 @@ namespace Labyrinth.Player
                     foreach (var r in routes.Ranges)
                     {
                         if (r.HomeStatus != TrailEnd.Resource || r.Flying || r.Species.Form == Creature.Fish) continue;
-                        // Weight the apparent area of a visible, active body.
-                        // Many tiny visitors do not make a readable close-up.
-                        float score = 0;
-                        for (int tick = 10 * Rules.Hz; tick <= 40 * Rules.Hz; tick += 2 * Rules.Hz)
+                        // Count time with an active body in the close view.
+                        // Once a visitor fills the frame, longer attendance
+                        // matters more than a still larger passing animal.
+                        float score = 0, size = Min(.65f, r.Species.Length);
+                        for (int tick = 16 * Rules.Hz; tick <= 42 * Rules.Hz; tick += 2 * Rules.Hz)
                         {
                             float visible = 0;
                             for (int j = 0; j < r.Slots; j++)
@@ -212,9 +213,10 @@ namespace Labyrinth.Player
                                 if (!r.ObserveSlot(tick, j, out _, out var p)) continue;
                                 float activity = p.Action == WildAction.Rest ? .06f : p.Speed > .05f ? 1 : .5f;
                                 if (p.Support == WildSupport.Water) activity *= .15f;
-                                visible = Max(visible, activity / (1 + .06f * (p.At - r.Food[0].At).Squared));
+                                float away = (p.At - r.Food[0].At).Squared;
+                                visible = Max(visible, activity * Max(0, 1 - away / 25));
                             }
-                            score += visible * r.Species.Length * r.Species.Length;
+                            score += visible * size * size;
                         }
                         if (score <= best) continue;
                         score /= 1 + .32f * Crowding(r.Food[0].At);
@@ -222,9 +224,13 @@ namespace Labyrinth.Player
                     }
                     if (range == null || best <= 0) break;
                     var den = range.Food[0];
-                    Point trail = range.Food.Count > 1 ? (range.Food[1].At - den.At).Unit : range.Facing;
+                    var step = range.Food.Count > 1 ? range.Food[1] : den;
+                    Point trail = step.Along > 0 ? (step.At - den.At).Unit : range.Facing;
+                    float part = step.Along > 2.5f ? 2.5f / step.Along : 1;
+                    Point approach = den.At + (step.At - den.At) * part;
+                    float height = den.Y + (step.Y - den.Y) * part;
                     return (new Subject(den.At, den.Y + .55f, 7, 2.9f),
-                            new Subject(den.At + trail * 1.2f, den.Y + .43f, 3.8f, 1.1f), trail.Right);
+                            new Subject(approach, height + .43f, 3.8f, 1.1f), (trail.Right - trail * .7f).Unit);
                 case 4:
                     var portal = island.Works.Entrance;
                     return (new Subject(portal.Center, portal.Base + GateSize.Outer.Height, 12, 3.3f),

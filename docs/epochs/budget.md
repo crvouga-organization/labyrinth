@@ -19,7 +19,8 @@ in choosing a seed, a landing or a gameplay event.
   upper bound on the survey-only pair for early diagnosis.
   Check elapsed ticks before rounding. A failed fit or an overrun stays in the
   sample. Finish the series and return failure if any pair fails.
-* The first pair is cold for that process, including first-use compilation.
+* The first pair is cold for creation in that process, including first-use
+  compilation. Seed parsing and the grid probes have already run.
   Keep it and report the remaining warm pairs separately. This excludes
   launching .NET, networking, persistence and player startup. Wall time
   includes GC and scheduling. Record host, revision, runtime and contention.
@@ -116,8 +117,9 @@ dotnet "$exe" --release --seed 0 --count 20 --edges > "$out/authority.jsonl"
 
 Set `WORLD=7b176e2` before exporting to compare with the original public
 recipe using this same tool. Use `--release` for that comparison. It always
-calls the public path at the selected revision, which can change over time.
-Before the layered codec, omit `--archive` to measure the candidate surveys.
+calls the public path at the selected revision. From `93e75e0` the public
+path runs the same layered survey as `--archive`. Before the layered codec,
+omit `--archive` to measure the candidate surveys.
 For a single diagnostic pair use `--seed 7 --count 1 --passes 1`. Use `--grid`
 to isolate survey ownership without generating an island. Short runs cannot
 establish the repeat or overlap guarantees of the full series.
@@ -134,9 +136,37 @@ landfall. A failed public call can stop before either island is returned.
 cases, and the cold and warm subsets. For each phase, sum both landfalls and
 their retries within a pair before ranking pairs that reached it. Fit counts
 include repetitions and exhausted searches. Missing size measurements are
-null. Keep the final `end` row to distinguish a complete series from an
+null. `repeatedCharts` counts matching encoded bytes even when a read fails.
+Keep the final `end` row to distinguish a complete series from an
 interrupted run. Exit 1 marks a failed check or overrun. Exit 2 marks a tool
 or argument error.
+
+To keep only failures and totals for a quick review, use
+
+```sh
+jq -c 'select(.type == "pair" and (.errors | length) > 0) | {seed, pass, ms, errors}' "$out/authority.jsonl"
+jq -c 'select(.scope == "all") | {pairs, failed, overruns, ms, worstFit, scaleCosts}' "$out/authority.jsonl"
+```
+
+When both paths use the same recipe, compare the complete pair sequence
+and all bank hashes. Keep the two runs' pass order identical. This compares
+facts and sealed bytes independently of progress messages and timing.
+
+```sh
+(
+set -e
+for mode in authority archive
+do
+  jq -e 'select(.type == "end") | .failed == 0 and .gridFailures == 0 and
+    .pairs == 54 and .acceptedReplays == 32 and .repeatedCharts == 27' \
+    "$out/$mode.jsonl"
+  jq -cS 'select(.type == "pair") |
+    [.pass, .seed, .successor, .chartHash, .first.banks, .second.banks]' \
+    "$out/$mode.jsonl" > "$out/$mode.facts"
+done
+cmp "$out/authority.facts" "$out/archive.facts"
+)
+```
 
 ## Fixed comparisons
 
@@ -153,18 +183,86 @@ allocation and retry counts alongside wall time.
 | `7b176e2` public | 1,627 | 408 | 2,391 | 4,443 | 7 | 602 | 4.33 | 4 |
 | `7b176e2` survey only | 1,387 | 355 | 2,023 | 2,588 | 8 | 1,434 | — | 4 |
 | `0732d20` layered land | 1,805 | 517 | 1,573 | 1,805 | 0 | 1,297 | 10.52 | 0 |
+| `07ef524` competing plant cohorts | 2,460 | 781 | 3,009 | 3,109 | 11 | 1,018 | 15.55 | 6 |
+| `34b9233` fitted courts | 2,742 | 1,221 | 3,847 | 4,551 | 10 | 740 | 15.93 | 14 |
 | `3ef0c9c` layered land, plants, works and ruins | 5,682 | 1,543 | 4,304 | 5,682 | 0 | 734 | 16.19 | 2 |
 | `7eac17a` with both animal populations, before town history | 4,073 | 2,589 | 5,669 | 9,677 | 4294967295 | 1,192 | 17.69 | 0 |
 | `b3d0d6b` all six layers | 3,756 | 2,960 | 9,364 | 10,968 | 1 | 1,212 | 19.84 | 0 |
 | `b3d0d6b` public | 4,197 | 731 | 3,174 | 4,197 | 0 | 422 | 4.29 | 0 |
 | `9f871a2` layered with town quarries | 6,204 | 1,866 | 6,204 | 8,780 | 1 | 1,331 | 19.80 | 0 |
 | `9f871a2` public | 2,428 | 539 | 1,852 | 2,428 | 0 | 422 | 4.29 | 2 |
+| `06a28b3` layered | 4,125 | 2,394 | 6,145 | 8,071 | 1 | 1,291 | 19.80 | 0 |
+| `06a28b3` public | 3,665 | 895 | 3,665 | 4,501 | 4294967295 | 422 | 4.29 | 2 |
+| `93e75e0` public, now layered | 5,802 | 2,226 | 5,802 | 7,258 | 4294967295 | 980 | 19.76 | 0 |
+| `93e75e0` direct layered archive | 5,015 | 3,397 | 6,783 | 7,383 | 4294967295 | 980 | 19.76 | 0 |
 
+### Public creation with all six layers
+
+On `93e75e0` the 40 consecutive samples had a p95 of 4,236 ms. Across
+all 53 warm pairs p95 was 5,787 ms. The median across all pairs was
+2,125 ms for `Create` including sealing, 2.7 ms for the copy and 128 ms
+for `Read`. These are independent medians. Verification added a median
+829 ms outside those intervals. The largest atlas pair needed about
+27.52 MB of scalar data. The largest chart used 19,761,135 bytes.
+
+The worker tried 136 scales across 108 landfalls and recorded 1,296
+failed fits including 44 at inlets. Island 7 exhausted 67 shores on
+scale zero. The slowest pair instead started at 4294967295. Its two
+islands rejected 12 and 31 fits. Of 7,258 ms, settlement intervals
+accounted for 2,844 ms, proof intervals for 1,897 ms and weathering,
+regrowth and wildlife together for 1,209 ms. Across the complete series,
+settlement and weathering intervals took 26.8% and 26.6% of wall time.
+
+In 32 isolated rebuilds, the median cost of ageing the works was 17.7 ms,
+the second plant pass 5.0 ms and the renewed animal population 112.8 ms.
+These three calls share the weathering marker during creation. The
+watershed stage took 74.6 ms and includes the geology computation.
+`Geology.Measure` then returns the completed survey.
+
+Both public reads of start 2147483647 now passed. The second island had
+three surveys without enough connected land, then 26 rejections at
+scale 3 before site 12351039. The chart was identical on the return pass.
+Public and direct creation agreed on all 54 chart hashes, 108 sets of
+13 bank hashes and every rejection in order. The two processes ran at
+different times under shared load. Their timing difference cannot
+isolate the cost of the public wrapper.
+
+All 32 distinct islands matched their isolated rebuilds. The two slots
+shared 22 islands. Of 1,311,908 geographic roots, 126,608 belonged to a
+different chunk from the source. All passed the independent bounds check.
+Between `06a28b3`'s direct survey and `93e75e0`, 19 sites changed. The
+terrain and land banks changed on only two islands, 2 and 9223372036854775807,
+both of which selected a different scale. These revisions span several
+changes to the simulation.
+
+Two additional public starts deserve a separate regression check. Run
+`--release --seed 16491380748609205773 --count 2` with both passes.
+At `93e75e0` the first pair used **18,213 ms cold**, leaving 1,787 ms
+under the ceiling. The same bytes took 9,000 ms on return. Peak allocation
+was 1,017 MB. The shared island 16491380748609205774 lost its first
+scale and rejected 61 physical fits on the next. Settlement accounted
+for 6,264 ms, weathering and its two renewal passes 5,082 ms, and proof
+intervals 2,761 ms of the cold pair. A second fresh process starting at
+6996905090718642318 with `--count 2` peaked at 9,189 ms. All eight
+additional observations passed and are outside the 54 samples.
+
+### Earlier failures and changes in the search
+
+* In private negative tests the checker caught a cell changed after its
+  handoff, a town site's year changed during quarry replay, a mounted
+  land record that differed from the original and a change confined to
+  one landfall slot.
+  A simulated overrun and a thrown fit error both produced failed rows.
+  The series still reached the following healthy pair. These tests are
+  excluded from the timing table.
 * Before `d9d7581`, translating a point by 704 m in single precision
   sometimes rounded it into the next chunk. The public baseline put island
   15's landing just south of zero into chunk 249 instead of 227. Both slots
-  failed twice. The separate grid check also failed on `0732d20`. After the
-  correction, all 131,966 probes passed. On `3ef0c9c` all 554,868 roots
+  failed twice. The grid check failed on `0732d20` even though every
+  pair passed. On `07ef524`, the same rounding affected island 17's
+  landing at 255.99997 m north. On `34b9233` it also affected ancient
+  structures on 6 and 33. Both series exhausted island 4294967296.
+  After the correction, all 131,966 probes passed. On `3ef0c9c` all 554,868 roots
   passed, including 34,182 with a source in another chunk.
 * On the slowest original public pair, island 8 entered the freight
   phase 51 times in 99 fits. Those intervals took 3,001 ms. Thirty-five
@@ -216,6 +314,17 @@ allocation and retry counts alongside wall time.
   site 12396479 after 25 rejected fits. Across all 54 layered pairs,
   1,316,698 roots passed. Verification added 452 ms at the median outside
   the creation interval.
+
+### Check usable land before growing plants
+
+`Reservation.Find` reads terrain alone. In a separate `9f871a2` export,
+moving this check and its failure branch just after `Geology.Measure`
+skipped the first plant and animal passes on unusable scales. On start
+2147483647, those calls fell from ten to four and pair allocation fell
+from 805 to 745 MB. On 18446744073709551615 it fell from 386 to 366 MB.
+Start 7 still ran both producers on all three surveys. Both passes on all
+three starts preserved every chart byte, bank and rejection. The original
+54 pairs had ten surveys without connected dry bays.
 
 ### Cost of rejected towns
 

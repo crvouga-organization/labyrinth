@@ -121,6 +121,7 @@ namespace Labyrinth.Life
     {
         public int Id;
         public Trade Occupation;
+        public MarketRole Role; // mounted job, None on earlier charts
         public Identity Identity;
         public Home Home;
         public Motion Motion;

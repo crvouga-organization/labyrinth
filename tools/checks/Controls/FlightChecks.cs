@@ -3,8 +3,12 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using Labyrinth.Art;
+using Labyrinth.Checks.Journey;
 using Labyrinth.Contracts;
 using Labyrinth.Player;
+using Labyrinth.Session;
+using Labyrinth.Simulation;
+using Labyrinth.Tests.Journey;
 using Labyrinth.World;
 using static System.MathF;
 
@@ -21,18 +25,90 @@ namespace Labyrinth.Checks
             ulong seed = start < 0 ? 0 : Rules.ParseSeed(args[start + 1]);
             int n = count < 0 ? 1 : int.Parse(args[count + 1]);
             Require(n > 0 && n <= 10000, "Invalid flight count");
+            try
+            {
+                new AtlasPilot(1, new ControlIsland(), null, Array.Empty<Chunk>());
+                throw new InvalidDataException("Accepted a chart without a survey");
+            }
+            catch (InvalidOperationException) { }
+            if (Array.IndexOf(args, "--bank") >= 0) CheckBankPages(seed);
             IngredientLibrary library = assets < 0 ? null :
                 IngredientLibrary.Open(file => File.ReadAllBytes(Path.Combine(args[assets + 1], file)), args[assets + 2]);
             Console.WriteLine(library == null ? "Portable mesh study" : "Web ingredient and section study");
             for (int i = 0; i < n; i++, seed = Rules.Successor(seed))
             {
-                var island = Chronology.Survey(seed, null, default);
+                var island = Surveyor.Survey(seed, 1, null, default);
                 var routes = new WildlifeRoutes(island);
                 var mesh = (library == null ? District.Build(island) :
                     District.Build(island, library, groupByStreet: true, wildlife: routes))
                     .SelectMany(District.VisibleSections).ToArray();
                 for (int chapter = 1; chapter <= 6; chapter++) Fly(chapter, island, routes, mesh);
             }
+        }
+
+        // Observe the normal two-seat validation journey, including the
+        // transfer. Read the public snapshot on both sides of each bank.
+        static void CheckBankPages(ulong seed)
+        {
+            var chart = Surveyor.Create(seed, null, default);
+            var charts = RoomCharts.Read(seed, chart.Encode(), false);
+            int done = 0;
+            void Observe(JourneyOperation op, int seat, ReadOnlySpan<Command> commands, Expedition game,
+                         VillageLife life, string stage)
+            {
+                if (op != JourneyOperation.Step || game.Tick == 0 || game.Run * 2 + (game.Won ? 1 : 0) != done)
+                    return;
+                var before = game.Checkpoint();
+                using var bytes = new MemoryStream();
+                using var sink = new BinaryWriter(bytes);
+                SnapshotCodec.Write(sink, game, life.Village, new ContactHistory(), new ActorSamples());
+                var frame = new RoomFrame(game.Tick, game[0].Ack, game.Run, bytes.ToArray());
+                var snapshot = SnapshotCodec.Read(frame, charts, new PlayOffer[Rules.Crew][]);
+                Require(game.Won == snapshot.Won, "Lost bank in voyage snapshot");
+                var atlas = ((ILayeredIsland)snapshot.Island).Atlas;
+                for (int i = 0; i < 8; i++)
+                {
+                    var map = new AtlasMap(atlas, (AtlasPage)i, !snapshot.Won);
+                    Require(map.Page == (AtlasPage)i && map.Regional == (!game.Won && i >= 3) &&
+                        map.Pixels.Length == SurveyGrid.Count, "Incorrect hosted page after transfer");
+                }
+                Require(before.AsSpan().SequenceEqual(game.Checkpoint()), "Book changed voyage");
+                done++;
+                Console.WriteLine($"Survey {game.Island.Seed}, leg {game.Run}, tick {game.Tick}, won {game.Won}, pages 1–8");
+            }
+            JourneyDriver.Run(chart, life => new SurveyContacts(), Observe);
+            Require(done == 4, "Missed a survey before or after stow");
+        }
+
+        // Project the ordinary renderer's posed bodies into a 16:9 lens.
+        // Stagger the time of arrival without moving a refuge or an animal.
+        static void WildlifeDetail(AtlasPilot pilot, IIsland island, WildlifeRoutes routes)
+        {
+            var batch = new WildBatch(island.Frame, routes);
+            int seen = 0, total = 0;
+            float vertical = Tan(1.17f / 2), horizontal = vertical * 16 / 9;
+            float cone = .95f / Sqrt(1 + vertical * vertical + horizontal * horizontal);
+            for (int offset = 6; offset <= 18; offset += 4)
+            for (int t = 12; t <= 24; t += 2)
+            {
+                var p = pilot.At(t);
+                int seconds = t + offset;
+                batch.Show(p.Eye, p.Height, p.Yaw, p.Pitch, seconds * Rules.Hz, seconds, cone);
+                total++;
+                Point forward = Point.Forward(p.Yaw);
+                for (int i = 0; i < batch.Count; i++)
+                {
+                    var point = batch.Frames[i].At;
+                    Point delta = new Point(point.X, point.Z) - p.Eye;
+                    float ahead = delta.Dot(forward), dy = point.Y - p.Height;
+                    float depth = ahead * Cos(p.Pitch) + dy * Sin(p.Pitch);
+                    if (depth < .052f || depth > 12 || Abs(delta.Dot(forward.Right)) > horizontal * depth ||
+                        Abs(dy * Cos(p.Pitch) - ahead * Sin(p.Pitch)) > vertical * depth) continue;
+                    seen++;
+                    break;
+                }
+            }
+            Console.WriteLine($"Wildlife {island.Seed}, near detail in frustum {seen}/{total} samples before occlusion");
         }
 
         static void Fly(int chapter, IIsland island, WildlifeRoutes routes, Chunk[] mesh)
@@ -60,7 +136,7 @@ namespace Labyrinth.Checks
                 float depth = ahead * Cos(view.Pitch) + dy * Sin(view.Pitch);
                 float x = delta.Dot(forward.Right), y = dy * Cos(view.Pitch) - ahead * Sin(view.Pitch);
                 float half = depth * Tan(1.17f / 2);
-                Require(depth > .035f && depth < 1650 && Abs(x) < .001f * half &&
+                Require(depth > .052f && depth < 1650 && Abs(x) < .001f * half &&
                     Abs(y) < .001f * half, "Subject left the lens");
                 var soil = island.Sample(view.Eye);
                 ground = Min(ground, view.Height - Max(soil.Y, soil.Water));
@@ -97,8 +173,9 @@ namespace Labyrinth.Checks
             }
             Console.WriteLine(FormattableString.Invariant(
                 $"Flight {island.Seed}/{chapter:D2} prepare {timer.Elapsed.TotalMilliseconds:F1} ms, path {distance:F1} m, mesh {low:F2} m, ground {ground:F2} m, peak {speed:F2} m/s, turn {turn * 180 / PI:F1} deg/s, pitch {pitch * 180 / PI:F1} deg"));
-            Require(ground > .35f && low > .35f, "Lens struck the terrain or occupied geometry");
-            Require(distance > 20 && speed < 25 && turn < 1.5f, "Discontinuous flight");
+            Require(ground > .35f && low > .7f, "Lens struck the terrain or occupied geometry");
+            Require(distance > 20 && speed < 16 && turn < .55f, "Discontinuous flight");
+            if (chapter == 3) WildlifeDetail(pilot, island, routes);
         }
     }
 }

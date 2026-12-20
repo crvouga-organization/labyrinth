@@ -71,6 +71,7 @@ namespace Labyrinth.Tests.Journey
             {
                 if ((barriers[i] & Stone) != 0) continue;
                 Point p = At(i);
+                if (!BridgeFooting(p, deck)) { barriers[i] |= Stone; continue; }
                 // A trader can supply the crew from the pier. Follow the
                 // planks, preserving shoulder clearance from both edges.
                 if (harbor.OnPier(p))
@@ -111,6 +112,26 @@ namespace Labyrinth.Tests.Journey
                 Cover(rock.Center, new Point(radius, radius), Stone, (p, y) =>
                     rock.Contains(p, padding) && rock.Roof(p) > y);
             }
+        }
+
+        // A waypoint on the abutment can still leave the feet on the
+        // boards. Test the next free stride in either direction, including
+        // the half-cell missed when straightening a diagonal across the lip.
+        bool BridgeFooting(Point p, Block deck)
+        {
+            Point d = p - deck.Center;
+            if (MathF.Abs(d.Z) >= deck.Half.Z ||
+                MathF.Abs(MathF.Abs(d.X) - deck.Half.X) > spacing * .5f) return true;
+            const float stride = 4 * Rules.Seconds;
+            float reach = spacing * .5f + stride;
+            for (int i = -1; i <= 1; i++)
+            for (int j = 0; j <= 1; j++)
+            {
+                float x = deck.Center.X + MathF.Sign(d.X) * (deck.Half.X + j * stride);
+                var bank = site.Sample(new Point(x, p.Z + i * reach));
+                if (bank.Depth > .01f || MathF.Abs(bank.Y - deck.Top) > .22f) return false;
+            }
+            return true;
         }
 
         static Point Min(Point a, Point b) => new Point(MathF.Min(a.X, b.X), MathF.Min(a.Z, b.Z));

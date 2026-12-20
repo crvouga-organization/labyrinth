@@ -30,6 +30,7 @@ namespace Labyrinth.Life
 
         sealed class Mind
         {
+            public Workshop Site;
             public readonly Footpath Path = new Footpath();
             public readonly int[] Since = new int[Places], Seen = new int[Places];
             public readonly float[] Interest = new float[Places];
@@ -105,6 +106,7 @@ namespace Labyrinth.Life
         int Settle()
         {
             Port p = island.Port;
+            var market = Market.For(island);
             int[] addresses = settlement == null ? Addresses() : null;
             int seller = people.Length == 0 ? -1 : settlement?.Attendant ?? -1;
             if (seller < -1 || seller >= people.Length) throw new ArgumentException("Missing counter attendant");
@@ -122,6 +124,7 @@ namespace Labyrinth.Life
                 r = new Resident
                 {
                     Id = i, Identity = new Identity(island.Seed, i), Home = home, Occupation = trade,
+                    Role = market.Role(i),
                     CapacityKg = i == Farmer ? Math.Max(ability.kg, 5) : ability.kg, Job = Job.Sleep,
                     Destination = home.Bed, Curiosity = ability.interest,
                     Patience = 0.65f + 0.7f * Rules.Unit(random, 79),
@@ -155,6 +158,7 @@ namespace Labyrinth.Life
                 }
                 OpenStore(trade);
             }
+            MountWork(market);
             sites[(int)Errand.Mill] = Workplace(Trade.Mill, p.Wheel, p.Center);
             sites[(int)Errand.Garden] = Workplace(Trade.Garden, p.Well, p.Center);
             sites[(int)Errand.Inn] = Workplace(Trade.Inn, p.Market, p.Center);
@@ -187,7 +191,8 @@ namespace Labyrinth.Life
                 {
                     if (h.Work != trade || h.Trips <= busiest) continue;
                     busiest = h.Trips;
-                    station = trade == Trade.Garden ? h.Workplace : h.Approach;
+                    station = trade == Trade.Garden || trade == Trade.Mill && Market.For(island).HasLedger
+                        ? h.Workplace : h.Approach;
                 }
                 if (busiest >= 0) return Stance(station, fallback);
             }
@@ -209,6 +214,8 @@ namespace Labyrinth.Life
             m.Work = m.Unload = 0;
             m.Path.Reset();
             m.Missed = false;
+            if (m.Site != null && job == Errand.Return && r.Position.Distance(m.Site.Lease.Workplace) <= 0.82f)
+                m.Site.Depart(m.Path, target, true, 0.045f);
         }
 
         void Assign(ref Resident r, Mind m, Errand job) => Assign(ref r, m, job,
@@ -236,16 +243,22 @@ namespace Labyrinth.Life
 
         void Next(ref Resident r, Mind m)
         {
+            if (BeginShift(ref r, m)) return;
             if (r.Id == Farmer && !m.Visit && CanFarm(r, m))
             {
                 m.Visit = true;
                 m.FieldDone = 0;
                 Point start = Trail(r.Position);
                 if (start.Equals(island.Farm.Gate)) ChooseTask(ref r, m);
-                else Assign(ref r, m, Errand.ToFarm, start);
+                else
+                {
+                    Assign(ref r, m, Errand.ToFarm, start);
+                    m.Site?.Depart(m.Path, start, false, 0.175f);
+                }
                 return;
             }
-            if (r.Id == Attendant && Stock > 0 && r.Errand != Errand.Serve && m.Hunger < 85 * Hz
+            if (r.Id == Attendant && Stock > 0 && r.Errand != Errand.Serve && (m.Hunger < 85 * Hz ||
+                m.Site != null && (!m.Visit || r.Errand == Errand.Inn))
                 && m.Since[(int)Errand.Serve] > (m.Trips == 0 ? -1 : 25 * Hz) && Fits(r, m, Errand.Serve, 0))
             {
                 if (counter == null) Assign(ref r, m, Errand.Serve);
@@ -258,7 +271,7 @@ namespace Labyrinth.Life
                 choice = Errand.Inn;
             else
             {
-                foreach (Errand candidate in Trades[(int)r.Occupation])
+                foreach (Errand candidate in Errands(r))
                 {
                     if (candidate == r.Errand) continue;
                     int k = (int)candidate;
@@ -295,7 +308,8 @@ namespace Labyrinth.Life
             if (m.Path.Stalled > 0)
             {
                 r.DelayedTicks++;
-                if (m.Path.Stalled >= 5 * Hz && r.LoadKg == 0 && r.Errand >= Errand.Well && r.Errand <= Errand.Serve)
+                if (m.Path.Stalled >= 5 * Hz && r.LoadKg == 0 && r.Errand >= Errand.Well && r.Errand <= Errand.Serve &&
+                    (!AtWorkshop(r, m) || m.Visit || m.Path.Stalled >= 30 * Hz))
                 {
                     Miss(ref r, m);
                     Next(ref r, m);
@@ -371,8 +385,10 @@ namespace Labyrinth.Life
             }
             // Preserve a committed parcel through a queue or late arrival.
             if (r.LoadKg == 0 && (Clock >= Rules.Dusk ||
-                (Clock > Rules.Dusk - 270 * Hz && (Tick + (ulong)r.Id) % Hz == 0 && !Fits(r, m, r.Errand, 0))))
+                (Clock > Rules.Dusk - 270 * Hz && (Tick + (ulong)r.Id) % Hz == 0 &&
+                 !(AtWorkshop(r, m) ? TimeForWork(r, m) : Fits(r, m, r.Errand, 0)))))
             {
+                if (AtWorkshop(r, m) && !m.Visit) Miss(ref r, m);
                 Assign(ref r, m, Errand.Return);
                 Walk(ref r, m, r.Home.Approach, 0.045f);
                 return;
