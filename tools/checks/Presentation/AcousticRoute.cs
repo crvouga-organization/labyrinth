@@ -18,7 +18,7 @@ namespace Labyrinth.Checks
             public IReadOnlyList<Point> Road => Array.Empty<Point>();
             public Farm Farm => default;
             public Climate Climate => new Climate(45, 0.63f, 12, 0.7f, 21);
-            public Port Port => new Port(new Point(0, 24), new Point(0, -12), default, default, default,
+            public Port Port => new Port(new Point(0, 24), new Point(0, -12), new Point(22, -6), default, default,
                 default, default, default, default, default, Supplier.Shop, 1, 1, false);
             public Works Works => new Works(new Portal(new Point(0, 168), new Point(0, 1), 12),
                 default, default, default, default, default, default, default, default, default,

@@ -54,12 +54,13 @@ namespace Labyrinth.Checks
                                  bool felled = false, bool bloom = true, ushort population = 3,
                                  bool buried = false, bool shrine = false, bool tent = false,
                                  bool shallows = false, Point? landing = null, float? pool = null,
-                                 bool ledge = false)
+                                 bool ledge = false, Point? light = null)
             {
                 this.shallows = shallows;
                 this.pool = pool;
                 shore = landing.HasValue;
-                Port = new Port(default, landing ?? new Point(-20, -20), default, default, default, default,
+                Port = new Port(default, landing ?? new Point(-20, -20), light ?? new Point(-18, 18),
+                    default, default, default,
                     default, default, new Point(4, 1.7f), new Point(4, 0),
                     tent ? Supplier.Shop : Supplier.TradingBoat, 1, 1, false);
                 Walls = wall ? new[] { new Block(new Point(4, 0), new Point(.036f, 2), 12) } :
@@ -249,6 +250,12 @@ namespace Labyrinth.Checks
             var apron = new Point(4, -PlantSupport.ApronDepth * .5f);
             var free = new Point(4, -2);
             var old = Road(Creature.Ant, free);
+            // Put the same headland light in the path to the food only.
+            var headland = new WildlifeRoutes(new TrailIsland(GuideForm(Creature.Ant),
+                landing: free, light: new Point(4, 0))).Ranges[0];
+            Require(old.Food.End == TrailEnd.Resource && headland.Food.End == TrailEnd.Obstacle &&
+                    headland.Water.Length == old.Water.Length && headland.Food[0].At.Equals(old.Food[0].At),
+                    "Light did not block the food trail independently of the water trail");
             foreach (var landing in new[] { pier, apron })
             {
                 var ant = Road(Creature.Ant, landing);
