@@ -111,10 +111,10 @@ cannot establish in-game appearance, sound or the M5 frame budget.
 
 ## Portable observations
 
-The 0–19 run used survey `ec4a492` and the paired walk in `6245cf0`.
+The 0–19 run used survey `161737e` and the paired walk in `4368190`.
 All 40 approaches succeeded after sailing ashore, buying from the
 outfitter and walking from the counter. Vey's walks ranged from 406.9
-to 1,625.5 m. Orro's ranged from 377.8 to 1,351.6 m. Both longest
+to 1,625.5 m. Orro's ranged from 376.3 to 1,351.6 m. Both longest
 walks were on island 17. These are measured journeys via the existing
 road, including approaches and turns. Other paths may be shorter.
 
@@ -132,13 +132,19 @@ through the shortcut. From clear of the coffer to outside the entrance,
 the fed carrier took 1,272 ticks. Keeping the spear took 1,425 ticks.
 Across 20 runs the saving ranged from 93 to 180 ticks with a median of
 137 ticks (4.57 s). It excludes time spent visiting, so choosing the
-detour still has a cost. On the follow-up survey at `161737e` the fed
-crew on island 7 passed the Tideglass at the pier, recovered it on a
+detour still has a cost. In a separate approach on island 7, Orro took
+30 seconds from a full pack. With 90 seconds left and wraps on, the same
+first step travelled just as far at half the footfall level.
+
+All 20 fed crews passed the Tideglass at the pier, recovered it on a
 disconnect branch and sailed back. Only lowering it into the ship's
-cradle paid both players, once, at tick 15,745. In a separate approach
-on island 7, Orro took
-30 seconds from a full pack. With 90 seconds left and wraps on, the
-same first step travelled just as far at half the footfall level.
+cradle paid both players, once. Island 7 banked at tick 15,745. Island
+11 had the earliest bank at 10,560 and island 17 the latest at 28,695.
+
+A separate quiet observation on island 7 left the crew aboard until
+the next dawn. Checkpoints matched byte for byte at dusk and at night.
+In 28,151 ticks Vey sounded 24 quiet breaths and 27 active ones. Orro
+sounded 10 quiet and 47 active. No trade or award occurred.
 
 The first walking survey could run into the outfitter's table, an
 outlying tower or a steep bridge lip. The terrain walk now accounts for
