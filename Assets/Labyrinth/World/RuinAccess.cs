@@ -15,6 +15,9 @@ namespace Labyrinth.World
         readonly HashSet<Point> interior = new HashSet<Point>();
         readonly Dictionary<Point, bool> dry = new Dictionary<Point, bool>();
 
+        (Point From, Point To)? blocked;
+        float districtWidth;
+
         void Courts()
         {
             // Read the actual runs. A jamb is part of a closed doorway when
@@ -47,6 +50,13 @@ namespace Labyrinth.World
             // a partition. Its chamber cannot certify an alternate crossing.
             foreach (Run r in runs)
                 if (r.Half < HalfBay) interior.Remove(r.Original.Center);
+            Point low = w.Entrance.Center, high = low;
+            foreach (var p in interior)
+            {
+                low = new Point(MathF.Min(p.X, low.X), MathF.Min(p.Z, low.Z));
+                high = new Point(MathF.Max(p.X, high.X), MathF.Max(p.Z, high.Z));
+            }
+            districtWidth = MathF.Max(high.X - low.X, high.Z - low.Z) + Bay;
             Topple();
             Inundate();
         }
@@ -85,12 +95,17 @@ namespace Labyrinth.World
 
         bool Detour(Point from, Point to, Point removed)
         {
+            if (!interior.Contains(from) || !interior.Contains(to) || from.Equals(removed) || to.Equals(removed))
+                return false;
             var seen = new HashSet<Point> { from };
-            var queue = new Queue<Point>();
-            queue.Enqueue(from);
+            var queue = new Queue<(Point At, int Metres)>();
+            queue.Enqueue((from, 0));
             while (queue.Count != 0)
             {
-                var p = queue.Dequeue();
+                var (p, metres) = queue.Dequeue();
+                // A trip farther than the whole district is wide is not a
+                // local way round a fall. Keep that stone in the apron.
+                if (metres + Bay > districtWidth) return false;
                 foreach (Point axis in Axes)
                 {
                     Point joint = p + axis * HalfBay, next = p + axis * Bay;
@@ -98,7 +113,7 @@ namespace Labyrinth.World
                         !interior.Contains(next) || seen.Contains(next) || !Sound(joint, axis)) continue;
                     if (next.Equals(to)) return true;
                     seen.Add(next);
-                    queue.Enqueue(next);
+                    queue.Enqueue((next, metres + Bay));
                 }
             }
             return false;
@@ -152,6 +167,7 @@ namespace Labyrinth.World
                 Point half = across.X == 0 ? new Point(HalfStone, span / 2) : new Point(span / 2, HalfStone);
                 plan.Walls.Add(new Block(mid, half, top));
                 dividers.Add(mid);
+                blocked = (mid - r.Along * HalfBay, mid + r.Along * HalfBay);
                 Proof.AgedPassages(plan, token);
                 sites.Add(new SiteRecord
                 {

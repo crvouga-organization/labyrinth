@@ -60,6 +60,9 @@ namespace Labyrinth.World
                 Point along = r.Along * basin.Side;
                 if (!dividers.Contains(at + along * HalfBay) &&
                     !Detour(at - along * Bay, at + along * Bay, at)) continue;
+                // Inundating a different branch must leave the earlier fall
+                // with its own short, dry alternative in both directions.
+                if (blocked.HasValue && !Detour(blocked.Value.From, blocked.Value.To, at)) continue;
                 if (!Enclosed(at, basin.Head)) continue;
                 Settle(at, along, basin.Head, basin.Bed);
                 SiteRejected.Unless(PoolAccess(at, along), "Broken flooded threshold");
