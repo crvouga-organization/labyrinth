@@ -143,13 +143,17 @@ namespace Labyrinth.Checks
                         Require(MathF.Abs(actor.Body.At.X - resident.Position.X) <= half &&
                             MathF.Abs(actor.Body.At.Z - resident.Position.Z) <= half &&
                             MathF.Abs(actor.Body.Bottom - resident.Y) <= half &&
-                            MathF.Abs(actor.Body.Yaw - resident.Yaw) <= 1f / 8192,
+                            MathF.Abs(actor.Body.Yaw - resident.Yaw) <= 1f / 8192 &&
+                            MathF.Abs(actor.Climb - resident.Motion.RiseSpeed) <= half,
                             "remote resident sample exceeded its precision bound");
                     }
                     for (int i = 0; i < 2; i++)
                         if (game[i].Online && game[i].Position.Distance(resident.Position) < ActorSamples.Range)
                             Require(actor.Body.At.Equals(resident.Position) && actor.Body.Bottom == resident.Y &&
-                                actor.Phase == resident.Phase, "delayed an interactive resident");
+                                actor.Body.Yaw == resident.Yaw && actor.Velocity.Equals(resident.Velocity) &&
+                                actor.Slope == resident.Slope && actor.Phase == resident.Phase &&
+                                MathF.Abs(actor.Climb - resident.Motion.RiseSpeed) <= 1f / 8192,
+                                "delayed an interactive resident or lost walking precision");
                 }
                 int firstBird = life.Village.Residents.Length + life.Village.Sheep.Length;
                 foreach (ref readonly var bird in life.Village.Birds)
