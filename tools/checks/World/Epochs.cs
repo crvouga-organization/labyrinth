@@ -49,6 +49,8 @@ namespace Labyrinth.Checks
                 CheckRuins(island);
                 if (args.Contains("--stone-art")) CheckStoneArt(island);
                 CheckTown(island);
+                if (args.Contains("--guardians")) CheckGuardians(island);
+                if (args.Contains("--market")) CheckMarket(island);
                 if (args.Contains("--archive")) CheckLayeredChart(island, args, n == 0);
                 Console.WriteLine($"Epochs {seed} {clock.ElapsedMilliseconds}ms {island.Rejections.Count} rejections " +
                     $"{island.Walls.Count} walls, {island.Plots.Count} plots, {atlas.Wildlife.Homes.Count} homes");
@@ -112,6 +114,8 @@ namespace Labyrinth.Checks
         }
 
         static partial void CheckStoneArt(SurveyedIsland island);
+        static partial void CheckGuardians(SurveyedIsland island);
+        static partial void CheckMarket(SurveyedIsland island);
         static partial void CheckLand(SurveyedIsland island);
         static partial void CheckPlants(SurveyedIsland island);
         static partial void CheckAnimals(SurveyedIsland island);
