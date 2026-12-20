@@ -130,7 +130,14 @@ namespace Labyrinth.Art
             foreach (var r in routes.Ranges)
             {
                 if (r.HomeStatus != TrailEnd.Resource) continue;
-                int tile = SurveyGrid.Owner(r.Colony.Root);
+                // A ground entrance can occupy the other half of a
+                // quadrat that straddles a tile edge. Keep a perch with
+                // its bearing tree and avoid a round trip on exact lines.
+                Point root = r.Colony.Root;
+                var start = r.Food[0];
+                if (start.Support != WildSupport.Perch && !start.At.Equals(frame.ToWorld(root)))
+                    root = frame.ToGeographic(start.At);
+                int tile = SurveyGrid.Owner(root);
                 if (tile < 0) continue;
                 (refuges[tile] ??= new RefugeTile()).Homes.Add(r);
                 float length = r.Species.Length;

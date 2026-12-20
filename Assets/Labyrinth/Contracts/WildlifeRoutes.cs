@@ -7,7 +7,7 @@ namespace Labyrinth.Contracts
 {
     // Fit the ordered geographic trails against the occupied ground once.
     // No placement, resource search or simulation state belongs to a view.
-    public sealed class WildlifeRoutes
+    public sealed partial class WildlifeRoutes
     {
         public IReadOnlyList<WildRange> Ranges { get; }
 
@@ -48,7 +48,7 @@ namespace Labyrinth.Contracts
             Ranges = Array.AsReadOnly(result);
         }
 
-        sealed class Fitting
+        sealed partial class Fitting
         {
             readonly IIsland island;
             readonly Geography frame;
@@ -122,8 +122,9 @@ namespace Labyrinth.Contracts
                 for (int i = 0; i < plants.Sites.Count; ++i)
                 {
                     var site = plants.Sites[i];
-                    if (site.Kind == Feature.Tree && needed.Contains(site.Cell) && stems.Contains(frame.ToWorld(site.At)))
-                        trees[site.Cell] = site;
+                    if (site.Kind != Feature.Tree || !stems.Contains(frame.ToWorld(site.At))) continue;
+                    if (needed.Contains(site.Cell)) trees[site.Cell] = site;
+                    if (site.Subtype != 0) Index(new Stem(island, site));
                 }
             }
 
@@ -288,12 +289,18 @@ namespace Labyrinth.Contracts
                 else if (home.Support == WildSupport.Ground && water - bed > Max(.07f, .26f * s.Length) &&
                          s.Form != Creature.Crab) status = TrailEnd.Flooded;
                 if (Blocked(home, home, .52f * s.Length)) status = TrailEnd.Obstacle;
+                bearing = home.Support == WildSupport.Perch ? c.Cell : -1;
+                float room = Max(site.Radius, .52f * s.Length);
+                if (status == TrailEnd.Resource && bearing < 0 &&
+                    MeetsTree(home, home, room, out var obstruction) &&
+                    !Entrance(s, c.Cell, facing, room, obstruction, ref home))
+                    status = TrailEnd.Obstacle;
 
                 var food = Fit(c.Food, false);
                 var drink = Fit(c.Water, true);
                 return new WildRange(i, c, site, s, facing, food, drink, status);
 
-                WildTrail Fit(int cell, bool drinking)
+                WildTrail Fit(int cell, bool drinking, bool dry = false)
                 {
                     steps.Clear();
                     steps.Add(home);
@@ -313,7 +320,8 @@ namespace Labyrinth.Contracts
                             // and that cell address in the trace. Start a distant
                             // commute from the fork, never through the trunk to
                             // the address. Keep a resource in that very cell.
-                            if (found && corners.Count == 1 && throat > 0 && cell != c.Cell &&
+                            if (found && corners.Count == 1 && cell != c.Cell &&
+                                (bearing >= 0 || !home.At.Equals(root)) &&
                                 r.At.Equals(SurveyGrid.At(c.Cell))) continue;
                             if (found || !r.At.Equals(c.Root)) Add(frame.ToWorld(r.At));
                             found = true;
@@ -326,6 +334,10 @@ namespace Labyrinth.Contracts
                     if (nectar && PlantSupport.VisibleFlower(island, atlas, cell, out var flower))
                     {
                         PlantSupport.Bloom(flower, out var at, out head);
+                        Point center = SurveyGrid.At(cell);
+                        if (corners.Count > 1 && !center.Equals(flower.At) &&
+                            corners[corners.Count - 1].Equals(frame.ToWorld(center)))
+                            corners.RemoveAt(corners.Count - 1);
                         Add(frame.ToWorld(at));
                         bloom = true;
                     }
@@ -337,9 +349,31 @@ namespace Labyrinth.Contracts
                         float ground = Level(frame.ToWorld(SurveyGrid.At(cell)), out float pool);
                         wet = pool > ground;
                     }
-                    var end = Walk(s, drinking, bloom, head, outward, throat, root);
+                    TrailEnd end;
+                    surveyed.Clear();
+                    surveyed.AddRange(corners);
+                    avoidWater = dry;
+                    int budget = 12;
+                    do
+                    {
+                        if (steps.Count > 1) steps.RemoveRange(1, steps.Count - 1);
+                        end = Walk(s, drinking, bloom, head, outward, throat, root, cell, budget-- > 0, out bool retry);
+                        if (!retry) break;
+                    } while (true);
+                    // Only a failed passage needs the more expensive
+                    // water tests on each candidate detour.
+                    if (!dry && end == TrailEnd.Flooded && (budget < 11 || !home.At.Equals(root)))
+                        return Fit(cell, drinking, true);
                     if (drinking && !wet && end == TrailEnd.Resource) end = TrailEnd.Dry;
                     if (nectar && !bloom && end == TrailEnd.Resource) end = TrailEnd.Missing;
+                    if (end == TrailEnd.Resource && corners.Count > surveyed.Count + 1)
+                    {
+                        float direct = 0;
+                        for (int j = 1; j < surveyed.Count; ++j)
+                            direct += surveyed[j - 1].Distance(surveyed[j]);
+                        if (steps[steps.Count - 1].Along > direct + 1.8f)
+                            Shorten(s, drinking, bloom, head, outward, throat, root, cell);
+                    }
                     var inbound = c.Population > 1 ? Passing(s, end, throat > 0) : null;
                     return new WildTrail(steps, end, WildTrail.Immersion(s.Form) * s.Length, inbound);
                 }
@@ -401,7 +435,7 @@ namespace Labyrinth.Contracts
                         if (Abs(dy) > distance * (s.Form == Creature.Goat ? 1.24f : .81f) + .03f ||
                             Bend(s, a, b, out _, out _)) return false;
                     }
-                    return !Blocked(a, b, pad);
+                    return !Blocked(a, b, pad) && !MeetsTree(a, b, pad, out _);
                 }
             }
 
@@ -429,8 +463,9 @@ namespace Labyrinth.Contracts
             }
 
             TrailEnd Walk(AnimalSpecies species, bool drink, bool bloom, float head,
-                          Point outward, float throat, Point root)
+                          Point outward, float throat, Point root, int cell, bool steer, out bool retry)
             {
+                retry = false;
                 float length = species.Length;
                 bool fly = WildRange.Flies(species.Form);
                 float draft = WildTrail.Immersion(species.Form) * length;
@@ -449,6 +484,7 @@ namespace Labyrinth.Contracts
                 if (fly && length > .08f) cruise = Max(cruise, 2.32f + length);
                 float pad = (fly ? WildTrail.FlightRadius(species) : .52f) * length;
                 var prev = home;
+                Intercept hit = default;
                 if (throat > 0)
                 {
                     // A perch has solid wood below its top and above its
@@ -507,7 +543,12 @@ namespace Labyrinth.Contracts
                             }
                             else next = new TrailPoint(p, y, WildSupport.Air);
                         }
-                        if (!Step(next, water - bed, out var stop)) return stop;
+                        if (!Step(next, water - bed, out var stop))
+                        {
+                            if (steer && hit.Stem != null)
+                                retry = Around(hit, species, a, k, pad, cell, !bloom && !drink);
+                            return stop;
+                        }
                     }
                 }
                 return TrailEnd.Resource;
@@ -527,7 +568,10 @@ namespace Labyrinth.Contracts
                         stop = Passage(species, depth);
                         if (stop != TrailEnd.Resource)
                         {
-                            if (drink && stop == TrailEnd.Flooded) stop = TrailEnd.Resource;
+                            // A turn into another flooded hollow does
+                            // not reach the recorded drinking bank.
+                            if (drink && stop == TrailEnd.Flooded && SamePool(next.At, target))
+                                stop = TrailEnd.Resource;
                             return false;
                         }
                         if (Abs(dy) > run * (species.Form == Creature.Goat ? 1.24f : .81f) + .03f)
@@ -536,7 +580,7 @@ namespace Labyrinth.Contracts
                             return false;
                         }
                     }
-                    if (Blocked(prev, next, pad))
+                    if (Blocked(prev, next, pad) || MeetsTree(prev, next, pad, out hit))
                     {
                         stop = TrailEnd.Obstacle;
                         return false;

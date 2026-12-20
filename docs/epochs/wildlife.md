@@ -233,6 +233,46 @@ supply. Those birds consume grain and respond to people through the
 existing life simulation. The available prefix preserves the archived
 checkpoint layout.
 
+### Walking among trees
+
+A tree recorded at the same four-metre sample as a colony can occupy
+the former entrance. At installation [WildStems](../../Assets/Labyrinth/Contracts/WildStems.cs)
+indexes only surviving stems in eight-metre squares. Each occupied trunk
+has the measured lower profile and a [fan of roots](../../Assets/Labyrinth/Contracts/RootFan.cs).
+Sweep a walking body against each bend, toe and spur. A root can climb
+the bank with the soil. An airborne body can clear it. A seven-millimetre
+ant can use the gaps between two ribs. Ground and air use the same
+half-width as the wall sweep. The conservative fit includes roots the
+artist may omit against a wall and the lower tiers of short trees. It
+does not catch every secondary shoot or windblown leaf.
+
+Fit the entrance to clear ground, within the colony's own sample and
+on the same kind of support. Its visual shelter and both directions
+of both trips start there. A blocked food address can resolve to clear
+soil within that food sample. A pollinator has only one usable target.
+The growth survey supplies the exposed bloom, the plant mesh uses that
+same point and the visitor lands on it. Only the home tree gives a
+visitor the opening at its perch. From one fifth of tree height below
+the seat the trunk and root sweep applies to the occupant too. A bird
+can pick seed on clear ground in its own quadrat.
+
+A disrupted drink can stop on a neighbouring bank only within one
+sample step of the recorded shore and with continuous water between
+the two contacts. Probe this connection every 12 cm or less. A failed
+leg leads to a search and a return.
+
+The [finite segment distance](https://www.geometrictools.com/Documentation/DistanceLine3Line3.pdf)
+test uses the closest horizontal points on the step and the root.
+Try a turn on either side first. Around a wide fan compare sixteen
+bearings by [shortest path](https://link.springer.com/article/10.1007/BF01386390),
+then measure the proposed walk again on the real grade. Limit the
+search to twelve adjustments per leg. A flooded turn can trigger a
+second search that checks water along each candidate. Remove a loop
+only after verifying a shorter walk to the same contact. These are
+local fits. A longer route may exist past the search limit. The
+survey, traffic history and colony records stay intact. All that
+crosses into play is the fitted line, its supports and travel times.
+
 ## Trace and test
 
 [FieldGuide](../../Assets/Labyrinth/Contracts/FieldGuide.cs) names the form,
@@ -250,6 +290,11 @@ shadow range and camera direction may affect drawing cost only. The hunter,
 grazer, farm and martins retain their existing authority, contacts and
 interaction rules. Ordinary wildlife cannot change resources, payouts or
 damage through a renderer.
+
+Run `./lab check presentation` for the [tree passage checks](../../tools/checks/Presentation/StemChecks.cs).
+Put a trunk across the food route, over the burrow and beside a flooded
+inlet in turn. Verify both lanes, the bank, the original food owner, a
+separate undisturbed trip and a bee on the fitted head.
 
 Change the resource or close a passage on the same survey. Check the route,
 feeding reach and contact. The home, geography and unrelated residents

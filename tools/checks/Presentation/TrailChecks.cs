@@ -25,12 +25,13 @@ namespace Labyrinth.Checks
             public Farm Farm => default;
             public Climate Climate => default;
             public IslandAtlas Atlas { get; }
-            readonly bool shallows, shore;
+            readonly bool shallows, shore, inlet;
             readonly float? pool;
             public Surface Sample(Point p)
             {
                 float bed = 2 + .08f * p.X;
-                float water = p.Z > 6.45f ? 3 : 0;
+                bool hollow = inlet && p.X < -.12f && p.Z > 3f && p.Z < 5.9f;
+                float water = p.Z > 6.45f || hollow ? 3 : 0;
                 if (shore)
                 {
                     bed = pool.HasValue ? Harbor.Sea - 1 : Harbor.Deck + .017f;
@@ -55,9 +56,11 @@ namespace Labyrinth.Checks
                                  bool buried = false, bool shrine = false, bool tent = false,
                                  bool shallows = false, Point? landing = null, float? pool = null,
                                  bool ledge = false, Point? light = null, Point? wheel = null, Point? meal = null,
-                                 bool offCentre = false, bool cellAddress = false, Point? well = null)
+                                 bool offCentre = false, bool cellAddress = false, Point? well = null,
+                                 Point? trunk = null, bool inlet = false)
             {
                 Frame = new Geography(new Point(offCentre ? 89 : 88, -132), new Point(1, 0));
+                this.inlet = inlet;
                 this.shallows = shallows;
                 this.pool = pool;
                 shore = landing.HasValue;
@@ -96,8 +99,9 @@ namespace Labyrinth.Checks
                                             history.ToArray()), new[] { colony });
                 var plants = new PlantCell[SurveyGrid.Count];
                 var vegetation = new List<SiteRecord>();
-                Trees = wing && !felled ? new[] { new Stem(default, 6, 27) } : Array.Empty<Stem>();
-                if (wing)
+                bool typedPerch = trunk.HasValue && trunk.Value.Equals(default(Point));
+                Trees = wing && !felled && !typedPerch ? new[] { new Stem(default, 6, 27) } : Array.Empty<Stem>();
+                if (wing && !typedPerch)
                     vegetation.Add(new SiteRecord { Kind = Feature.Tree, At = origin, Y = 2, Radius = 2, Height = 6 });
                 var land = new LandCell[SurveyGrid.Count];
                 if (bloom)
@@ -105,6 +109,16 @@ namespace Labyrinth.Checks
                     land[colony.Food] = new LandCell { BedCm = (short)(buried ? 110 : 264), Moisture = 190 };
                     plants[colony.Food] = new PlantCell
                         { Herb = 26, Nectar = 156, Cover = 180, Source = colony.Food + 1 };
+                }
+                if (trunk.HasValue)
+                {
+                    Point p = trunk.Value;
+                    var wood = new SiteRecord { Kind = Feature.Tree, Subtype = 2, At = Frame.ToGeographic(p),
+                        Y = Sample(p).Y, Height = 6, Radius = 2, Direction = Frame.North };
+                    vegetation.Add(wood);
+                    var standing = new List<Stem>(Trees) { new Stem(p, wood.Height, 27) };
+                    Trees = standing;
+                    plants[wood.Cell].Tree = wood.Subtype;
                 }
                 var stone = new SiteRecord { Kind = Feature.Shrine, At = Frame.ToGeographic(new Point(4, 0)),
                     Radius = .34f, Y = 2, Height = 9 };
@@ -332,6 +346,7 @@ namespace Labyrinth.Checks
             CheckMillTrail();
             CheckShallows();
             CheckFlightOpening();
+            CheckTreePassage();
             var deer = GuideForm(Creature.Deer);
             var island = new TrailIsland(deer);
             var route = new WildlifeRoutes(island).Ranges[0];
