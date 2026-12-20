@@ -236,30 +236,47 @@ namespace Labyrinth.Art
             var waves = new V[24];
             for (int j = 0; j < waves.Length; ++j)
             {
-                float k = 5 + 1.8f * j;
-                waves[j] = new V(Round(k), Round(k * (Rules.Unit(seed ^ 0x5be3, (ulong)j) - .5f) * 1.46f),
+                // Spread the shorter wave vectors more widely about the
+                // wind. Side lobes stop a swell turning into a comb of lines.
+                float k = 4 + 1.85f * j;
+                float heading = (Rules.Unit(seed ^ 0x5be3, (ulong)j) - .5f) * (1.65f + .083f * j);
+                waves[j] = new V(Round(k * Cos(heading)), Round(k * Sin(heading)),
                                  Tau * Rules.Unit(seed ^ 0xf51b, (ulong)j));
             }
             var rgba = new byte[Pixels * 4];
+            var displacement = new float[Pixels];
             for (int i = 0; i < Pixels; ++i)
             {
                 float u = (i % SwatchSize + .5f) / SwatchSize, v = (i / SwatchSize + .5f) / SwatchSize;
-                float x = 0, y = 0, height = 0;
+                // Local gusts shift the crests within a packet. A periodic
+                // warp prevents a straight crest from crossing the whole bay.
+                float p = u + .073f * Field(seed ^ 0x9b26, 6 * u, 6 * v, 6) +
+                          .017f * Field(seed ^ 0x594c, 19 * u, 19 * v, 19);
+                float q = v + .081f * Field(seed ^ 0x4734, 6 * u, 6 * v, 6) +
+                          .017f * Field(seed ^ 0x06b3, 19 * u, 19 * v, 19);
+                float height = 0;
                 foreach (var wave in waves)
                 {
-                    float phase = Tau * (wave.X * u + wave.Y * v) + wave.Z;
-                    float slope = Cos(phase) / (wave.X + 12);
-                    x += slope;
-                    y += slope * wave.Y / wave.X;
-                    height += Sin(phase) / wave.X;
+                    float phase = Tau * (wave.X * p + wave.Y * q) + wave.Z;
+                    float k = Sqrt(wave.X * wave.X + wave.Y * wave.Y);
+                    height += Sin(phase) / (k * (k + 12));
                 }
+                displacement[i] = height;
                 int at = 4 * i;
-                rgba[at] = UNorm(.5f + 1.55f * x);
-                rgba[at + 1] = UNorm(.5f + 1.55f * y);
-                rgba[at + 2] = UNorm(.5f + .68f * height);
+                rgba[at + 2] = UNorm(.5f + 13.7f * height);
                 rgba[at + 3] = UNorm(.54f * Field(seed ^ 0xb261, 7 * u, 7 * v, 7) +
                                       .27f * Field(seed ^ 0x7c92, 16 * u, 16 * v, 16) +
                                       .19f * Field(seed ^ 0xa726, 49 * u, 49 * v, 49));
+            }
+            // Derive the slopes after warping so the specular highlights
+            // and the crest height used by the foam stay in registration.
+            const float rise = 1.55f * SwatchSize / (2 * Tau);
+            for (int y = 0; y < SwatchSize; y++)
+            for (int x = 0; x < SwatchSize; x++)
+            {
+                int at = 4 * Pixel(x, y);
+                rgba[at] = UNorm(.5f + rise * (displacement[Pixel(x+1, y)] - displacement[Pixel(x-1, y)]));
+                rgba[at+1] = UNorm(.5f + rise * (displacement[Pixel(x, y+1)] - displacement[Pixel(x, y-1)]));
             }
             return new IngredientTile("ripples", SwatchSize, SwatchSize, true, rgba);
         }

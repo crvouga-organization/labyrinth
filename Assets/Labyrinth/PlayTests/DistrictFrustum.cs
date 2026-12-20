@@ -56,6 +56,17 @@ namespace Labyrinth.PlayTests
                 var map = view.SurfaceMaterial.GetVector("_GroundMap");
                 Assert.That(map.x, Is.GreaterThan(0));
                 Assert.That(map.y, Is.GreaterThan(0));
+                var coast = (Texture2D)view.SurfaceMaterial.GetTexture("_Coast");
+                Assert.That(coast, Is.Not.Null);
+                Assert.That(coast.width, Is.EqualTo(512));
+                Assert.That(coast.height, Is.EqualTo(coast.width));
+                Assert.That(coast.mipmapCount, Is.EqualTo(1));
+                Assert.That(coast.isReadable, Is.False);
+                Assert.That(coast.wrapMode, Is.EqualTo(TextureWrapMode.Clamp));
+                Assert.That(coast.filterMode, Is.EqualTo(FilterMode.Bilinear));
+                var projection = view.SurfaceMaterial.GetVector("_CoastMap");
+                Assert.That(projection.x, Is.GreaterThan(0));
+                Assert.That(projection.y, Is.GreaterThan(0));
                 var root = GameObject.Find("/District " + start.Island.Seed);
                 Assert.That(root, Is.Not.Null);
                 Inspect(camera, root, chunks, frame.Boat);

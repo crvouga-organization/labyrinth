@@ -14,6 +14,8 @@ Shader "Labyrinth/Tide and Timber"
         [HideInInspector] [NoScaleOffset] _Cutouts ("Twigs, grass, flowers and fronds", 2D) = "" {}
         [HideInInspector] [NoScaleOffset] _GroundCover ("Ground shelter", 2D) = "black" {}
         [HideInInspector] _GroundMap ("Ground projection", Vector) = (0, 0, 0, 0)
+        [HideInInspector] [NoScaleOffset] _Coast ("Coastal terrain and height", 2D) = "black" {}
+        [HideInInspector] _CoastMap ("Coastal projection", Vector) = (0, 0, 0, 0)
         [HideInInspector] _Cull ("Cull", Float) = 2
     }
     SubShader
@@ -36,6 +38,8 @@ Shader "Labyrinth/Tide and Timber"
         SAMPLER(sampler_Cutouts);
         TEXTURE2D(_GroundCover);
         SAMPLER(sampler_GroundCover);
+        TEXTURE2D(_Coast);
+        SAMPLER(sampler_Coast);
 
         struct InputVertex
         {
@@ -498,6 +502,25 @@ Shader "Labyrinth/Tide and Timber"
             return spill;
         }
 
+        // A broad reflection of the shore replaces the bright horizon where
+        // the reflected ray meets the island. Test a low bank and a hillside,
+        // with a wider penumbra for the more distant silhouette.
+        half3 ShoreReflection(float3 p, float3 ray, float eyeHeight, half3 sky)
+        {
+            float rise = max(0.012, lerp(eyeHeight, ray.y, 0.82));
+            float2 reach = min(float2(20, 94), float2(1.82, 7.3) / (rise + 0.027));
+            float2 uv = p.xz * _CoastMap.xy + _CoastMap.zw;
+            float2 path = ray.xz * _CoastMap.xy;
+            half4 bank = SAMPLE_TEXTURE2D_LOD(_Coast, sampler_Coast, uv + path * reach.x, 0);
+            half4 hill = SAMPLE_TEXTURE2D_LOD(_Coast, sampler_Coast, uv + path * reach.y, 0);
+            float2 height = float2(bank.a, hill.a) * 63.75 - (p.y - _Air.w) - reach * rise;
+            half2 intercept = smoothstep(float2(-0.23, -0.94), float2(1.16, 3.6), height);
+            half3 pigment = lerp(hill.rgb, bank.rgb, intercept.x);
+            half3 coast = pigment * pigment * (0.084 + 0.67 * _SkySun.w) * (1 - .39 * _Weather.z);
+            coast += sky * lerp(.22, .083, intercept.x);
+            return lerp(sky, coast, max(intercept.x, intercept.y));
+        }
+
         half3 Water(float3 p, float2 swell, float3 eye, half3 pigment, Light sun, float direct,
                     float3 dx, float3 dy, float footprint)
         {
@@ -507,21 +530,29 @@ Shader "Labyrinth/Tide and Timber"
             float2x2 wind = float2x2(dir.x, dir.y, -dir.y, dir.x);
             float2 uv = mul(wind, p.xz), du = mul(wind, dx.xz), dv = mul(wind, dy.xz);
             half4 chop = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                uv / 6 - float2(0.157, 0.006) * _Weather.w, 7, du / 6, dv / 6);
+                uv / 5 - float2(0.157, 0.006) * _Weather.w, 7, du / 5, dv / 5);
+            // The larger wave displaces the capillaries. Return the second
+            // gradient from its rotated coordinates to the wind frame.
+            float2 flow = (chop.ba - 0.5) * float2(0.29, 0.21);
             half4 ripple = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                FoldField(uv) * 0.431 - float2(0.264, -0.018) * _Weather.w, 7,
+                FoldField(uv) * 0.431 + flow - float2(0.264, -0.018) * _Weather.w, 7,
                 FoldField(du) * 0.431, FoldField(dv) * 0.431);
             float gust = saturate(length(_Weather.xy) / 8);
-            float2 slope = (chop.rg - 0.5) * (0.218 + 0.20 * gust);
-            slope += (ripple.rg - 0.5) * (0.125 + 0.083 * _Weather.z);
+            float2 slope = (chop.rg - 0.5) * (0.245 + 0.20 * gust);
+            float2 fine = mul(ripple.rg - 0.5, float2x2(.8, .6, -.6, .8));
+            slope += fine * (0.165 + 0.083 * _Weather.z);
             slope = swell * (1 - smoothstep(0.21, 1.2, footprint)) + mul(slope, wind);
+            // Grazing rays cover several crests across a single pixel.
+            slope *= saturate(0.46 + 2.57 * eye.y);
             float3 n = normalize(float3(-slope.x, 1, -slope.y));
             float3 ray = reflect(-eye, n);
             float facing = dot(ray, _SkySun.xyz);
             half3 reflected = Vault(max(0.018, ray.y), facing);
-            half4 field = SAMPLE_TEXTURE2D_LOD(_Clouds, sampler_Clouds, CloudUV(p, ray), 1.4);
+            half4 field = SAMPLE_TEXTURE2D_LOD(_Clouds, sampler_Clouds, CloudUV(p, ray), 2.7);
             half cover = CloudCover(field.r) * smoothstep(0.026, 0.19, ray.y);
-            reflected = lerp(reflected, CloudLight(field, cover, facing, 0.43), cover * 0.78);
+            half3 cloud = lerp(half3(0.023, 0.037, 0.057), half3(1.02, 0.99, 0.97), _SkySun.w);
+            cloud *= 1.23 - 0.42 * field.g - 0.53 * _Weather.z;
+            reflected = ShoreReflection(p, ray, eye.y, lerp(reflected, cloud, cover * 0.72));
             // The water mesh encodes shoaling from the surveyed bed in its
             // green channel. Deep water absorbs red, foam forms at the dry edge.
             half shoal = saturate((sqrt(pigment.g) - 0.301) * 2.45);
@@ -531,9 +562,9 @@ Shader "Labyrinth/Tide and Timber"
             volume *= lerp(half3(1, 1, 1), half3(.87, .64, .52), inland);
             volume *= (0.059 + 0.70 * _SkySun.w) * (0.52 + 0.48 * direct) * (1 - 0.43 * _Weather.z);
             half grazing = 1 - saturate(dot(eye, n));
-            half fresnel = 0.029 + 0.90 * grazing * grazing * grazing * grazing * grazing;
-            // A ray reflected back into the next crest sees water, not sky.
-            fresnel *= smoothstep(-0.10, 0.035, ray.y) * (1 - 0.33 * shoal);
+            half fresnel = 0.022 + 0.696 * grazing * grazing * grazing * grazing * grazing;
+            // Crests conceal most of the sky from a downward reflected ray.
+            fresnel *= (0.25 + 0.75 * saturate(4.65 * ray.y + 0.5)) * (1 - 0.33 * shoal);
             half3 water = lerp(volume, reflected, fresnel);
             float miss = max(0, 1 - dot(ray, sun.direction));
             float sunDisk = 1 / (1 + 2750 * miss);

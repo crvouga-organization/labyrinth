@@ -125,9 +125,17 @@ The rough surface highlights and fabric sheen use the GGX, Smith and
 Fresnel models described in [Physically Based Rendering in Filament](https://google.github.io/filament/main/filament.html).
 Skin uses a wider diffuse lobe for red light. The wave split between
 geometric swell and shorter slope trains follows [Mark Finch's water model](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models).
-The sea reflects the sky and moving clouds. Its shoal fraction comes from
-the green channel of the depth-tinted water mesh, so foam approximates the
-bank and does not track individual object contacts. The periodic bank and
+Shorter waves spread farther across the wind. The workshop bends their
+crests in a periodic height field before deriving slopes. The sea reflects
+the sky, moving clouds and the banks, following the height-map idea in
+[Approximate Terrain Reflections](https://blog.uhawkvr.com/rendering/approximate-terrain-reflections/).
+At island load the renderer fits just the exposed terrain to a 512²
+RGBA8 map. Alpha records height in quarter metres up to 63.75 m. Two
+filtered samples along each reflected ray approximate a low bank and
+a distant hill. Thin islands can fall between them. Buildings, people
+and mechanisms never enter the map. The green channel of the depth-tinted
+water mesh supplies the shoal fraction. Foam follows the bank and
+does not track individual object contacts. The periodic cloud bank and
 fine erosion layers draw on the [SIGGRAPH 2015 cloudscape course](https://advances.realtimerendering.com/s2015/).
 This sky approximates cloud thickness with a neighbouring light sample on
 one advected deck. It performs no volumetric ray marching.

@@ -18,15 +18,18 @@ namespace Labyrinth.Rendering
         static readonly int Cutouts = Shader.PropertyToID("_Cutouts");
         static readonly int Cover = Shader.PropertyToID("_GroundCover");
         static readonly int Map = Shader.PropertyToID("_GroundMap");
+        static readonly int Coast = Shader.PropertyToID("_Coast");
+        static readonly int Projection = Shader.PropertyToID("_CoastMap");
         readonly Texture2DArray glazes;
-        readonly Texture2D pigments, clouds, cutouts, cover;
+        readonly Texture2D pigments, clouds, cutouts, cover, coast;
 
         public DistrictTextures(in DistrictTiles tiles, Material surface, Material sky, IIsland island,
                                 IReadOnlyList<Chunk> prepared)
         {
             if (!surface.HasProperty(Glazes) || !surface.HasProperty(Roughness) || !surface.HasProperty(Pigments) ||
                 !surface.HasProperty(Clouds) || !sky.HasProperty(Clouds) || !surface.HasProperty(Cutouts) ||
-                !surface.HasProperty(Cover) || !surface.HasProperty(Map))
+                !surface.HasProperty(Cover) || !surface.HasProperty(Map) ||
+                !surface.HasProperty(Coast) || !surface.HasProperty(Projection))
                 throw new InvalidOperationException("Missing district texture bindings.");
             try
             {
@@ -52,6 +55,15 @@ namespace Labyrinth.Rendering
                 cover.Apply(updateMipmaps: false, makeNoLongerReadable: true);
                 surface.SetTexture(Cover, cover);
                 surface.SetVector(Map, new Vector4(field.Scale.X, field.Scale.Z, field.Offset.X, field.Offset.Z));
+                var bank = DistrictCoast.Fit(prepared);
+                coast = new Texture2D(DistrictCoast.Size, DistrictCoast.Size, TextureFormat.RGBA32, false, true);
+                coast.name = "Coast relief";
+                coast.wrapMode = TextureWrapMode.Clamp;
+                coast.filterMode = FilterMode.Bilinear;
+                coast.SetPixelData(bank.Rgba, 0);
+                coast.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+                surface.SetTexture(Coast, coast);
+                surface.SetVector(Projection, new Vector4(bank.Scale.X, bank.Scale.Z, bank.Offset.X, bank.Offset.Z));
                 var mean = tiles.MeanRoughness;
                 surface.SetVector(Roughness, new Vector4(mean.X, mean.Y, mean.Z, 0));
                 surface.SetTexture(Glazes, glazes);
@@ -95,6 +107,7 @@ namespace Labyrinth.Rendering
             if (clouds) Object.Destroy(clouds);
             if (cutouts) Object.Destroy(cutouts);
             if (cover) Object.Destroy(cover);
+            if (coast) Object.Destroy(coast);
         }
     }
 }
