@@ -30,8 +30,8 @@ namespace Labyrinth.Checks
 
             CheckEarthworks(early, plan, ruins);
             var fitted = new Plan(island.Land, island.Region, inlet, 0, new List<string>(), island.Ground);
-            Require(AfterTime.CrossingsHold(plan, ruins), $"Unstable recorded crossing on {island.Seed}");
-            Require(AfterTime.CrossingsHold(fitted, ruins), $"A ground cut displaced a trunk on {island.Seed}");
+            Require(AfterTime.CrossingsHold(plan, ruins, atlas.Plants), $"Unstable recorded crossing on {island.Seed}");
+            Require(AfterTime.CrossingsHold(fitted, ruins, atlas.Plants), $"A ground cut displaced a trunk on {island.Seed}");
             int wall = 0, blocked = 0, spans = 0, roofs = 0, road = 0, lost = 0;
             float gap = 0, depth = 0;
             foreach (var site in ruins.Sites)
@@ -42,7 +42,7 @@ namespace Labyrinth.Checks
                 if (site.Kind == Feature.FallenTree)
                 {
                     CheckTrunk(island, plan, site);
-                    if (spans == 0) Undercut(plan, ruins, site);
+                    if (spans == 0) Undercut(plan, island, site);
                     spans++;
                     continue;
                 }
@@ -97,6 +97,7 @@ namespace Labyrinth.Checks
                     lost > 0 && road > 0 && ruins.Cells.Any(c => c.Road > 0) &&
                     ruins.Cells.Any(c => c.WallCm == 0 && c.Debris >= 24 && c.Debris < 192),
                     "No physical loss, surviving road metal or accessible stone apron");
+            if (spans > 0) CheckTrailBearings(fitted, island);
             float saved = CheckExposure(early, atlas);
             CheckRootSource(early, atlas);
             CheckTrail(early, atlas);
@@ -132,7 +133,7 @@ namespace Labyrinth.Checks
                     if (pools.Any(c => MathF.Max(MathF.Abs(p.X - c.X), MathF.Abs(p.Z - c.Z)) <= Stonework.Bay / 2))
                         Require(b.WaterRise > a.WaterRise && b.Rise <= a.Rise, "Raised floor or drained pool");
                     else
-                        Require(b.WaterRise == a.WaterRise && b.Rise >= a.Rise &&
+                        Require(b.WaterRise == a.WaterRise && b.Rise == a.Rise && b.Clear == 255 &&
                                 logs.Any(log => Segment(p, log.A, log.B) <= log.R + .841f),
                                 $"Unexplained earthwork at {p}");
                 }
@@ -277,21 +278,111 @@ namespace Labyrinth.Checks
                     "Stone obstructs a water crossing");
         }
 
-        static void Undercut(Plan plan, LayerMap<RuinCell> ruins, SiteRecord site)
+        // Send real herd and burrow trails over each log. The stored
+        // corners alone can miss a strand cut by a passing animal.
+        static void CheckTrailBearings(Plan fitted, SurveyedIsland island)
         {
-            var cut = plan.Settle(plan.Site);
-            Point p = cut.Site.Frame.ToWorld(site.At);
-            int x = (int)MathF.Floor(p.X), z = (int)MathF.Floor(p.Z);
-            for (int a = 0; a <= 1; a++)
-            for (int b = 0; b <= 1; b++) cut.Ground.Edit(x + a, z + b).Rise -= 80;
-            Require(!AfterTime.CrossingsHold(cut, ruins) && cut.Natural(p).Y == plan.Natural(p).Y,
-                    "An unsupported trunk passed, or a ground cut changed the stream bed");
+            var a = island.Atlas;
+            var homes = new List<Colony>();
+            var sites = new List<SiteRecord>();
+            var walkers = Enumerable.Range(1, FieldGuide.AnimalCount).Select(i => FieldGuide.Animal(i))
+                .Where(s => s.Form == Creature.Hare || s.Form == Creature.Goat || s.Form == Creature.Rodent)
+                .GroupBy(s => s.Form).Select(g => g.OrderBy(s => s.Length).First()).ToArray();
+            foreach (var log in island.Relief.Timber)
+            foreach (var s in walkers)
+            foreach (int direction in new[] { -1, 1 })
+            {
+                Point reach = log.Along * ((log.HalfLength + .67f) * direction);
+                Point p = island.Frame.ToGeographic(log.Center - reach);
+                Point q = island.Frame.ToGeographic(log.Center + reach);
+                int food = SurveyGrid.Index(q), parent = sites.Count + 1;
+                homes.Add(new Colony { Species = s.Id, Home = Refuge.Burrow, Population = 3, Root = p,
+                    Cell = SurveyGrid.Index(p), Food = food, Water = -1, RangeMetres = 25 });
+                sites.Add(new SiteRecord { Kind = Feature.Colony, Subtype = s.Id, At = p, Direction = (q - p).Unit });
+                foreach (var point in new[] { p, q })
+                    sites.Add(new SiteRecord { Kind = Feature.Trail, Subtype = 1, Parent = parent, At = point, Source = food });
+            }
+            var changed = new AnimalMap(new LayerMap<AnimalCell>(a.Wildlife.Map.Cells.ToArray(), sites.ToArray()), homes.ToArray());
+            fitted.Atlas = new IslandAtlas(a.Land, a.Plants, a.Animals, a.Ancients, a.Ruins, a.Regrowth, changed,
+                                           a.Town, a.JointedRock, a.BeddedRock);
+            fitted.Works = island.Works;
+            fitted.Port = island.Port;
+            fitted.Farm = island.Farm;
+            fitted.Walls.AddRange(island.Walls);
+            fitted.Trees.AddRange(island.Trees);
+            fitted.Plots.AddRange(island.Plots);
+            fitted.Road.AddRange(island.Road);
+            var routes = new WildlifeRoutes(new SurveyedIsland(fitted));
+            foreach (var group in routes.Ranges)
+            foreach (var trail in new[] { group.Food, group.Food.Inbound })
+            {
+                // A neighbouring stem can physically stop a larger animal.
+                Require(trail.End == TrailEnd.Resource || trail.End == TrailEnd.Obstacle,
+                        "Dry trail flooded at a lodged tree");
+                int count = (int)MathF.Ceiling(trail.Length / .025f);
+                for (int j = 0; j <= count && count > 0; j++)
+                {
+                    trail.At(trail.Length * j / count, out var step, out _, out _);
+                    float y = island.Sample(step.At).Y;
+                    if (island.Relief.OnTimber(step.At, out float top)) y = MathF.Max(y, top);
+                    Require(MathF.Abs(y - step.Y) <= .05f, $"Lost {group.Species.Form} footing on {island.Seed}");
+                }
+            }
+        }
+
+        static void Undercut(Plan plan, SurveyedIsland island, SiteRecord site)
+        {
+            var atlas = island.Atlas;
+            foreach (int end in new[] { -1, 1 })
+            {
+                var cut = plan.Settle(plan.Site);
+                Point p = cut.Site.Frame.ToWorld(site.At + site.Direction * (end * site.Radius));
+                int x = (int)MathF.Floor(p.X), z = (int)MathF.Floor(p.Z);
+                for (int a = 0; a <= 1; a++)
+                for (int b = 0; b <= 1; b++) cut.Ground.Edit(x + a, z + b).Rise -= 80;
+                Require(!AfterTime.CrossingsHold(cut, atlas.Ruins, atlas.Plants) &&
+                        cut.Natural(p).Y == plan.Natural(p).Y, "A missing bank still carries the log");
+                Reject(() => new IslandRelief(atlas, island.Frame, cut.Sample), "undermined log on mount");
+            }
+
+            var sites = atlas.Ruins.Sites.ToArray();
+            int i = Array.FindIndex(sites, s => s.Kind == Feature.FallenTree);
+            LayerMap<RuinCell> Changed() => new LayerMap<RuinCell>(atlas.Ruins.Cells.ToArray(), sites);
+            IslandRelief Mount(Plan bank)
+            {
+                var mixed = new IslandAtlas(atlas.Land, atlas.Plants, atlas.Animals, atlas.Ancients, Changed(),
+                    atlas.Regrowth, atlas.Wildlife, atlas.Town, atlas.JointedRock, atlas.BeddedRock);
+                return new IslandRelief(mixed, island.Frame, bank.Sample);
+            }
+            sites[i].At += site.Direction.Right * .21f;
+            Require(!AfterTime.CrossingsHold(plan, Changed(), atlas.Plants), "Displaced log still rooted");
+            Reject(() => Mount(plan), "displaced tree on mount");
+            sites[i] = site;
+            sites[i].Parent = 0;
+            Require(!AfterTime.CrossingsHold(plan, Changed(), atlas.Plants), "Orphaned log still rooted");
+            Reject(() => Mount(plan), "missing parent on mount");
+            // Issued falls used the occupation grid. Even a partly
+            // lowered ledger must not gain a second, suspended contact.
+            sites[i] = site;
+            sites[i].Why = Cause.Erosion;
+            var middle = island.Frame.ToWorld(site.At);
+            var remnant = plan.Settle(plan.Site);
+            int east = (int)MathF.Floor(middle.X), north = (int)MathF.Floor(middle.Z);
+            for (int x = 0; x <= 1; ++x)
+            for (int z = 0; z <= 1; ++z) remnant.Ground.Edit(east + x, north + z).Rise += 37;
+            var relief = Mount(remnant);
+            Require(remnant.Sample(middle).Y > plan.Sample(middle).Y && !relief.OnTimber(middle, out _) &&
+                    relief.Timber.Count == island.Relief.Timber.Count - 1 && IslandRelief.Empty.Timber.Count == 0,
+                    "Mixed ledger changed how another crossing is mounted");
+            foreach (var other in relief.Timber)
+                Require(island.Relief.OnTimber(other.Center, out float high) && high == other.Crown,
+                        "Mixing old and new falls moved another tree");
         }
 
         static void CheckTrunk(SurveyedIsland island, Plan aged, SiteRecord site)
         {
             var atlas = island.Atlas;
-            Require(site.From == Epoch.Plants && (uint)(site.Parent - 1) < atlas.Plants.Sites.Count,
+            Require(LogCrossing.Lodged(site) && (uint)(site.Parent - 1) < atlas.Plants.Sites.Count,
                     "Unrooted fallen tree");
             var tree = atlas.Plants.Sites[site.Parent - 1];
             Point a = island.Frame.ToWorld(tree.At);
@@ -301,10 +392,14 @@ namespace Labyrinth.Checks
                     tree.Height >= a.Distance(b) && atlas.Regrowth[site.Source].Tree == 0 &&
                     island.Natural(a).Depth == 0 && island.Natural(b).Depth == 0,
                     "Trunk has moved, outgrown its tree or lacks two banks");
+            var log = new LogCrossing(site, island.Frame, tree);
             Point centre = island.Frame.ToWorld(site.At);
-            Require(MathF.Abs(aged.Sample(centre).Y - island.Sample(centre).Y) < .002f &&
-                    MathF.Abs(island.Sample(centre).Y - site.Y - site.Height) < .002f,
-                    $"Missing log support at {centre} on {island.Seed}");
+            Require(island.Relief.OnTimber(centre, out float high) && high == site.Y + site.Height &&
+                    log.Seated(island.Sample(a), island.Sample(b)), "Missing timber or bank");
+            var ground = new Life.Ground(island, !island.Port.Abandoned);
+            Point from = log.Root - log.Along * .75f, to = log.Tip + log.Along * .75f;
+            Require(ground.Clear(from, to, Mechanics.SailorRadius) && ground.Clear(to, from, Mechanics.SailorRadius),
+                    $"A resident cannot cross the log on {island.Seed} at {centre}");
             // Sweep the portable sailor through the actual plots, standing
             // timber and rock, with no gaps between successive drives.
             Point berth = new Harbor(island.Port.Landing).Berth;
@@ -318,34 +413,77 @@ namespace Labyrinth.Checks
             contacts.Bind(island, frame);
             var report = new ContactReport();
             float wet = 0;
-            const int stride = 16;
-            int steps = (int)MathF.Ceiling(a.Distance(b) * stride);
+            Point channel = default;
+            int steps = (int)MathF.Ceiling(from.Distance(to) * 16);
+            Body Drive(BodyId id, Body body, Point v)
+            {
+                var (mass, radius, height) = id switch
+                {
+                    BodyId.Tideglass => (Harbor.CargoKg, Harbor.CargoRadius, 2 * Harbor.CargoHalfHeight),
+                    BodyId.Grazer => (VoyageTuning.Default.GrazerKg, .31f, .90f),
+                    BodyId.Hunter => (85f, .38f, 1.36f),
+                    _ => (Mechanics.SailorKg, Mechanics.SailorRadius, Mechanics.SailorHeight)
+                };
+                frame.Bodies[(int)id] = new BodyDrive(body, mass, radius, height, v,
+                    Expedition.WalkingRise(island, body, v));
+                report.Begin();
+                contacts.Solve(frame, report);
+                Body result = report.Read(id, frame[id]);
+                frame.Bodies[(int)id] = default;
+                return result;
+            }
+            foreach (var id in new[] { BodyId.Seat0, BodyId.Grazer, BodyId.Hunter })
             for (int direction = -1; direction <= 1; direction += 2)
             {
-                Point start = direction < 0 ? b : a;
-                Point run = (b - a) * direction;
-                Body sailor = default;
-                for (int j = -12; j <= steps + 12; j++)
+                Point start = direction < 0 ? to : from;
+                Point run = (to - from) * direction;
+                Body body = new Body(start, island.Sample(start).Y, support: Support.Ground);
+                for (int j = 1; j <= steps; ++j)
                 {
                     Point p = start + run * (j / (float)steps);
-                    var old = island.Natural(p);
+                    var original = island.Natural(p);
                     var s = island.Sample(p);
-                    if (old.Flow.Length > .15f) wet = MathF.Max(wet, old.Depth);
-                    if (j == -12) sailor = new Body(p, s.Y, support: Support.Ground);
-                    if (s.Depth != 0 || !s.Flow.Equals(old.Flow) ||
-                        MathF.Abs(s.Y - sailor.Y) > .65f * run.Length / steps + .001f)
-                        throw new System.IO.InvalidDataException($"Interrupted trunk at {p} on {island.Seed}");
-                    frame.Bodies[0] = new BodyDrive(sailor, Mechanics.SailorKg, Mechanics.SailorRadius,
-                        Mechanics.SailorHeight, (p - sailor.Position) * Rules.Hz, (s.Y - sailor.Y) * Rules.Hz);
-                    report.Begin();
-                    contacts.Solve(frame, report);
-                    sailor = report.Read(BodyId.Seat0, frame.Bodies[0]);
-                    if (!sailor.On(Support.Ground) || sailor.Position.Distance(p) > .001f ||
-                        MathF.Abs(sailor.Y - s.Y) > .001f)
-                        throw new System.IO.InvalidDataException($"Blocked trunk at {p} on {island.Seed}");
+                    var early = aged.Sample(p);
+                    Require(s.Y == original.Y && s.Water == original.Water && s.Flow.Equals(original.Flow) &&
+                            early.Y == s.Y && early.Water == s.Water, "The lodged tree edited its bed or flow");
+                    if (s.Flow.Length > .15f && s.Depth > wet) { wet = s.Depth; channel = p; }
+                    body = Drive(id, body, (p - body.Position) * Rules.Hz);
+                    bool wood = log.Supports(p, out float top) && top > s.Y;
+                    float y = wood ? top : s.Y;
+                    if (body.Position.Distance(p) > .001f || MathF.Abs(body.Y - y) > .001f ||
+                        y < s.Water || !body.On(wood ? Support.Bridge : Support.Ground))
+                        throw new System.IO.InvalidDataException($"Blocked {id} at {p} on {island.Seed} above {y}");
                 }
             }
             Require(wet > .18f, "Spanning trunk never crossed running water");
+            float x = (channel - centre).Dot(log.Along);
+            float crest = log.Top(x), keel = log.Bottom(x), middle = (crest + keel) * .5f;
+            Point side = log.Along.Right * log.Girth(x);
+            Require(keel > island.Sample(channel).Y + .16f &&
+                    !contacts.Clear(channel - side, middle, channel + side, middle) &&
+                    contacts.Clear(channel - side, keel - .04f, channel + side, keel - .04f) &&
+                    !island.Relief.OnTimber(channel + side, out _), "Missing side, excessive width or sealed channel");
+            Point across = log.Along.Right * .75f;
+            float Screen(float y) => new Audio.SoundContact(Audio.Cue.Call, channel + across, y)
+                .Screened(island, new Audio.AcousticScene(channel - across, y, 0)).Obstruction;
+            var foot = Audio.SoundContact.Step(channel, crest, Audio.Footing.Timber, 1, 0, 1);
+            var ear = new Audio.AcousticScene(channel + across * 2, crest + 1.6f, 0);
+            Require(Screen(middle) > 0 && Screen(keel - .04f) == 0 &&
+                    foot.Screened(island, ear).Obstruction == 0, "Timber screened the wrong sound path");
+            var load = Drive(BodyId.Tideglass, new Body(channel, crest + .006f), default);
+            Require(load.On(Support.Bridge) && MathF.Abs(load.Y - crest) < .001f, "Loose load missed the trunk");
+
+            // A step off the side must clear the shoulder, fall to the
+            // water and encounter the flank on trying to return below it.
+            var slip = new Body(channel, crest, support: Support.Bridge);
+            for (int i = 0; i < 30; ++i)
+                slip = Drive(BodyId.Seat0, slip, i < 10 ? log.Along.Right * 3.6f : default);
+            var bank = island.Sample(slip.Position);
+            Require(slip.On(Support.Ground) && MathF.Abs(slip.Y - bank.Y) < .001f &&
+                    slip.Position.Distance(channel) > 1.15f, "A departing sailor hung on the side of the log");
+            for (int i = 0; i < 12; ++i) slip = Drive(BodyId.Seat0, slip, log.Along.Right * -3.6f);
+            Require(!slip.On(Support.Bridge) && (slip.Position - channel).Dot(log.Along.Right) > .16f,
+                    "Approach from the stream climbed through the trunk");
         }
 
         // An observer follows complete stretches of the surviving haulways,

@@ -15,6 +15,7 @@ namespace Labyrinth.Simulation
         void InstallRelief()
         {
             var relief = IslandRelief.For(island);
+            foreach (var log in relief.Timber) InstallTimber(log);
             foreach (var s in relief.Masonry)
             {
                 bool bridge = s.Kind == Feature.Bridge;

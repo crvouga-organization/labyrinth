@@ -122,6 +122,11 @@ namespace Labyrinth.Audio
                     blocked += (1 - blocked) * .16f;
                     break;
                 }
+            // A step radiates from the upper face. Keep the source just
+            // outside the wood so it cannot screen its own direct sound.
+            float sourceY = Kind == Cue.Foot && Surface == Footing.Timber ? Y + .01f : Y;
+            if (IslandRelief.For(island).TimberBlocks(ear, scene.Y, At, sourceY, 0, 0))
+                blocked += (1 - blocked) * .16f;
             blocked += (1 - blocked) * ShaftScreen(island, scene);
             var walls = island.FittedWalls();
             for (int i = 0; i < walls.Count && blocked < 0.98f; ++i)

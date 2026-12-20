@@ -77,13 +77,20 @@ namespace Labyrinth.Simulation
 
         // Match measured rising ground while planted. Unloading a foot at a ledge
         // does not project the body onto a lower surface or through an obstruction.
-        float WalkingRise(Body b, Point v)
+        float WalkingRise(Body b, Point v) => WalkingRise(Island, b, v);
+
+        internal static float WalkingRise(IIsland island, Body b, Point v)
         {
-            if (!b.On(Support.Ground) || v.Squared < 0.0001f) return b.Vertical;
-            var relief = IslandRelief.For(Island);
+            if (!b.On(Support.Ground | Support.Bridge) || v.Squared < 0.0001f) return b.Vertical;
+            var relief = IslandRelief.For(island);
+            bool timber = relief.OnTimber(b.Position, out float top) && b.Y >= top - .22f;
+            if (!b.On(Support.Ground) && !timber) return b.Vertical;
             Point q = b.Position + v * Rules.Seconds;
-            float h = relief.Bed(b.Position, b.Y, Island.Sample(b.Position).Y);
-            float dh = relief.Bed(q, b.Y, Island.Sample(q).Y) - h;
+            float h = relief.Bed(b.Position, b.Y, island.Sample(b.Position).Y);
+            if (timber) h = MathF.Max(h, top);
+            float next = relief.Bed(q, b.Y, island.Sample(q).Y);
+            if (relief.OnTimber(q, out top) && b.Y >= top - .22f) next = MathF.Max(next, top);
+            float dh = next - h;
             if (MathF.Abs(h - b.Y) > 0.22f || MathF.Abs(dh) > 0.65f * v.Length * Rules.Seconds)
                 return b.Vertical;
             return dh * Rules.Hz;

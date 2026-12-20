@@ -143,6 +143,9 @@ namespace Labyrinth.Tests.Journey
                 Cover(slab.Center, slab.Bounds + new Point(extra, extra), Stone, (p, y) =>
                     slab.Blocks(p, y + .22f, p, y + .22f, padding, Mechanics.SailorHeight - .22f));
             }
+            foreach (var log in relief.Timber)
+                Cover(log.Center, log.Bounds, Stone, (p, y) =>
+                    log.Blocks(p, y + .22f, p, y + .22f, padding, Mechanics.SailorHeight - .22f));
             foreach (var rock in relief.Rocks)
             {
                 float radius = rock.Radius * 1.42f;

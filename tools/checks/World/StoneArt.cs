@@ -192,6 +192,15 @@ namespace Labyrinth.Checks
                     if (slab.Contains(At(v), .001f) && v.Y <= slab.Top + .001f && v.Y >= slab.Bottom - .001f)
                         solid[i] = true;
                 }
+                foreach (var log in island.Relief.Timber)
+                foreach (int i in CloseIds(log.Center, log.Bounds + new Point(.035f, .035f)))
+                {
+                    var v = mesh.Vertices[i];
+                    // Allow the shallow split in the skin. The ground
+                    // test below still applies to the entire root fan.
+                    if (v.Material == 1 && log.Blocks(At(v), v.Y - .035f, At(v), v.Y + .035f, .035f, 0))
+                        solid[i] = true;
+                }
                 var w = island.Works;
                 float gap = 0, middle = 0;
                 V at = default, worst = default;
@@ -338,6 +347,20 @@ namespace Labyrinth.Checks
                     {
                         Roofs++;
                         Require(Covered(mesh, slab), "Open surviving roof");
+                    }
+                }
+                foreach (var log in island.Relief.Timber)
+                {
+                    // Recover both rims of every section independently.
+                    // A ribbon painted on the ground has no lower face.
+                    for (int i = 0; i <= LogCrossing.Runs; ++i)
+                    for (int j = 0; j < LogCrossing.Sides; ++j)
+                    {
+                        Point corner = log.Corner(i, j, out float y);
+                        Require(Near(corner, new Point(.001f, .001f)).Any(v =>
+                            v.Material == 1 && Abs(v.Y - y) < .001f), "Open timber section");
+                        if (i == 0 || i == LogCrossing.Runs)
+                            Require(log.Bottom(log.Station(i)) < Bed(corner), "Floating trunk end");
                     }
                 }
                 foreach (var s in island.Atlas.Ruins.Sites)

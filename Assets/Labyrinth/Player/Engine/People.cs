@@ -146,8 +146,18 @@ namespace Labyrinth.Player
                     return;
                 }
             }
-            // A raised support (step or bridge) takes precedence over the
-            // unoccupied terrain under it. Only ground has a sampled gradient.
+            var logs = IslandRelief.For(island).Timber;
+            for (int i = 0; i < logs.Count; i++)
+            {
+                var log = logs[i];
+                if (!log.Supports(at, out float y) || y <= island.Sample(at).Y || MathF.Abs(y - bottom) > .08f)
+                    continue;
+                float x = (at - log.Center).Dot(log.Along);
+                float slope = (log.Top(x + .05f) - log.Top(x - .05f)) * 10;
+                left = right = new FootSupport(at, y, log.Along * slope);
+                return;
+            }
+            // Other raised supports take precedence over the bank below.
             if (island.Port.Bridge.Contains(at) || MathF.Abs(island.Sample(at).Y - bottom) > 0.18f)
             {
                 left = right = new FootSupport(at, bottom);

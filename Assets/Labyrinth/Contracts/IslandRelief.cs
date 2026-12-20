@@ -18,6 +18,8 @@ namespace Labyrinth.Contracts
         readonly List<Cavern> cuts = new List<Cavern>();
         readonly List<RockProfile> stones = new List<RockProfile>();
         readonly List<HistoricalSlab> blocks = new List<HistoricalSlab>();
+        readonly List<LogCrossing> trunks = new List<LogCrossing>();
+        public IReadOnlyList<LogCrossing> Timber { get; }
         public IReadOnlyList<Cavern> Caves { get; }
         public IReadOnlyList<RockProfile> Rocks { get; }
         public IReadOnlyList<HistoricalSlab> Masonry { get; }
@@ -32,6 +34,7 @@ namespace Labyrinth.Contracts
             Caves = cuts.AsReadOnly();
             Rocks = stones.AsReadOnly();
             Masonry = blocks.AsReadOnly();
+            Timber = trunks.AsReadOnly();
             if (survey == null) return;
             var sites = survey.Land.Sites;
             for (int i = 0; i < sites.Count; i++)
@@ -46,6 +49,23 @@ namespace Labyrinth.Contracts
                     blocks.Add(new HistoricalSlab(s, frame));
             foreach (var s in survey.Ruins.Sites)
                 if (s.Kind == Feature.Roof) blocks.Add(new HistoricalSlab(s, frame));
+                else if (LogCrossing.Lodged(s))
+                {
+                    if ((uint)(s.Parent - 1) >= survey.Plants.Sites.Count)
+                        throw new ArgumentException("Missing tree for lodged stem", nameof(survey));
+                    var log = new LogCrossing(s, frame, survey.Plants.Sites[s.Parent - 1]);
+                    if (bank != null && !log.Seated(bank(log.Root), bank(log.Tip)))
+                        throw new ArgumentException("Missing bank under lodged stem", nameof(survey));
+                    trunks.Add(log);
+                }
+        }
+
+        public bool OnTimber(Point p, out float top)
+        {
+            for (int i = 0; i < trunks.Count; i++)
+                if (trunks[i].Supports(p, out top)) return true;
+            top = 0;
+            return false;
         }
 
         public bool Cut(Point p, out Cavern cave)
@@ -78,8 +98,16 @@ namespace Labyrinth.Contracts
             return false;
         }
 
-        public bool Blocked(Point a, float y, Point b, float target, float radius, float height)
+        public bool TimberBlocks(Point a, float y, Point b, float target, float radius, float height, bool step = false)
         {
+            for (int i = 0; i < trunks.Count; i++)
+                if (trunks[i].Blocks(a, y, b, target, radius, height, step)) return true;
+            return false;
+        }
+
+        public bool Blocked(Point a, float y, Point b, float target, float radius, float height, bool step = false)
+        {
+            if (TimberBlocks(a, y, b, target, radius, height, step)) return true;
             for (int i = 0; i < blocks.Count; i++)
                 if (blocks[i].Blocks(a, y, b, target, radius, height)) return true;
             return false;

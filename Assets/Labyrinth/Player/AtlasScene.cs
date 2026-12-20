@@ -186,6 +186,13 @@ namespace Labyrinth.Player
                 foreach (var log in atlas.Ruins.Sites)
                 {
                     if (log.Kind != Feature.FallenTree) continue;
+                    if (LogCrossing.Lodged(log))
+                    {
+                        var stem = new LogCrossing(log, island.Frame, atlas.Plants.Sites[log.Parent - 1]);
+                        if (stem.Blocks(world, hit.Y - .035f, world, hit.Y + .035f, .035f, 0))
+                            return Observe("Fallen tree", AtlasPage.Ruins, stem.Center, log.Kind);
+                        continue;
+                    }
                     Point d = geo - log.At;
                     if (MathF.Abs(d.Dot(log.Direction)) <= log.Radius &&
                         MathF.Abs(d.Dot(log.Direction.Right)) <= log.Height * 0.5f + 0.1f &&

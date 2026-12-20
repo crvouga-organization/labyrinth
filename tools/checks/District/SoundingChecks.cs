@@ -332,10 +332,25 @@ namespace Labyrinth.Checks
                 for (int j = 1; j <= 16; j++) River(a+(b-a)*(j/16f));
             }
 
+            CoastProbe bark = null;
             void Touch(TrailPoint step)
             {
                 if (step.Support is not (WildSupport.Water or WildSupport.Ground)) return;
                 float floor = bed.Height(step.At);
+                if (step.Support == WildSupport.Ground && island.Relief.OnTimber(step.At, out float top) &&
+                    top > floor && step.Y >= top - .05f)
+                {
+                    // Sound the actual bark. A small animal on the bed
+                    // beneath the timber still needs the lower face.
+                    if (bark == null)
+                    {
+                        var wood = new Workshop(island);
+                        wood.Landscape().First();
+                        wood.Masonry();
+                        bark = new CoastProbe(wood.Take(), middle);
+                    }
+                    floor = bark.Height(step.At);
+                }
                 float error = step.Support == WildSupport.Ground ? Abs(step.Y-floor) :
                     Max(0,Max(floor-step.Y,step.Y-stage.Height(step.At)));
                 if (!(error < .05f))

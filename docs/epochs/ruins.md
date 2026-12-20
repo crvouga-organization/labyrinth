@@ -115,11 +115,12 @@ fractions drives a scripted encounter.
   leave a recent tree lodged between dry banks. `FallenTree` references
   the first stand and species. `At ± Direction × Radius` gives its ends,
   from root to crown. `Height` is the diameter, `Y + Height` the middle
-  of the walking surface. The 1 m occupation grid carries the narrow
-  tread and clears the roots. This single surface cannot provide a
-  passage underneath. The original bed and current remain in the land
-  survey. The fit and `CrossingsHold` examine both bank transfers and
-  three foot lines across the ground, edit and half-metre contact grids.
+  of the walking surface. A [lodged stem](log-crossings.md) carries
+  its own tread on two bank seats. The metre grid clears the roots and
+  preserves the stream bed and current under the wood. Issued erosion
+  sites keep their original single raised surface. The fit and
+  `CrossingsHold` examine both bank transfers and three foot lines
+  across the ground, edit, timber and half-metre contact grids.
 
 The existing passage proof runs after each new barrier and after the
 group of bank crossings. It tests the closed perimeter, both unsolved

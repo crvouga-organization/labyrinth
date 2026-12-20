@@ -15,8 +15,8 @@ namespace Labyrinth.Art
 
         bool Seated(V a, V b, V c) => !stoneGrid.HasValue || stoneGrid.Value.Bears(a, b, c);
 
-        // Refine at changes of support only. A bridge spans its channel,
-        // whereas a log is a narrow raised bed on the occupied surface.
+        // Refine at changes of support. Keep the measured stream bed
+        // beneath a fallen tree, including both transfers onto its banks.
         partial void FitAncientBeds(System.Action<Point, Point> bed)
         {
             var atlas = ((ILayeredIsland)island).Atlas;
@@ -235,6 +235,12 @@ namespace Labyrinth.Art
 
         void FallenTimber(SiteRecord log, SiteRecord parent)
         {
+            if (LogCrossing.Lodged(log))
+            {
+                LodgedTimber(new LogCrossing(log, island.Frame, parent), parent, log.Parent);
+                return;
+            }
+            // Older charts have their own surveyed rise and bark fit.
             Point along = WorkAxis(log.Direction), center = island.Frame.ToWorld(log.At);
             float length = log.Radius * 2;
             int cuts = 2 * (int)Ceiling(log.Radius / .74f);

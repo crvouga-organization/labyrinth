@@ -171,6 +171,11 @@ namespace Labyrinth.Contracts
                     foreach (var part in moorings)
                         if (part.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (y < standTop + pad && stand.Crosses(a, b, pad)) return true;
+                // Ground trails already carry the sole elevation. Flight
+                // and swimming need clearance on both sides of the body.
+                bool walking = start.Support == WildSupport.Ground && end.Support == WildSupport.Ground;
+                float low = walking ? .02f : -pad;
+                if (relief.TimberBlocks(a, start.Y + low, b, end.Y + low, pad, pad * 2)) return true;
                 if (fold.UnderCover(a, b, y, pad)) return true;
                 Point d = (b - a) * .5f, mid = (a + b) * .5f;
                 for (int z = Bin(Min(a.Z, b.Z) - pad); z <= Bin(Max(a.Z, b.Z) + pad); ++z)
@@ -220,6 +225,14 @@ namespace Labyrinth.Contracts
                 return surface.Y;
             }
 
+            float TrailLevel(AnimalSpecies s, Point at, out float water)
+            {
+                float y = Level(at, out water);
+                if (s.Form != Creature.Fish && !WildRange.Flies(s.Form) && WildTrail.Immersion(s.Form) == 0 &&
+                    relief.OnTimber(at, out float top)) return Max(y, top);
+                return y;
+            }
+
             static TrailEnd Passage(AnimalSpecies s, float depth)
             {
                 if (s.Form == Creature.Fish) return depth < .29f * s.Length ? TrailEnd.Dry : TrailEnd.Resource;
@@ -246,7 +259,7 @@ namespace Labyrinth.Contracts
                 Point dir = PlantSupport.Outward(site);
                 Point facing = frame.North.Right * dir.X + frame.North * dir.Z;
                 Point root = frame.ToWorld(c.Root);
-                float bed = Level(root, out float water);
+                float bed = TrailLevel(s, root, out float water);
                 var home = Footing(s, root, bed, water);
                 var status = TrailEnd.Resource;
                 Point outward = default;
@@ -351,13 +364,16 @@ namespace Labyrinth.Contracts
                 for (int j = 1; j <= last; ++j)
                 {
                     var point = steps[j];
-                    if (j < last && (!perched || steps[j - 1].Along >= WildTrail.Release * length))
+                    // Keep a single file across a stem. Two admissible
+                    // offsets can still cut across a curved shoulder.
+                    bool narrow = point.Support == WildSupport.Ground && relief.OnTimber(point.At, out _);
+                    if (j < last && !narrow && (!perched || steps[j - 1].Along >= WildTrail.Release * length))
                     {
                         var next = steps[j + 1];
                         Point tangent = (next.At - steps[j - 1].At).Unit;
                         float room = Min(Min(point.Along, span - point.Along) * .53f, length);
                         Point at = point.At + tangent.Right * (.54f * room);
-                        float bed = Level(at, out float water);
+                        float bed = TrailLevel(s, at, out float water);
                         var side = fly ? new TrailPoint(at, Max(point.Y + 1.41f * room, Max(bed, water)), WildSupport.Air)
                                        : Footing(s, at, bed, water);
                         if (side.Support == point.Support &&
@@ -401,7 +417,7 @@ namespace Labyrinth.Contracts
             bool Bend(AnimalSpecies s, TrailPoint a, TrailPoint b, out TrailPoint mid, out float depth)
             {
                 Point at = (a.At + b.At) * .5f;
-                float bed = Level(at, out float water);
+                float bed = TrailLevel(s, at, out float water);
                 depth = water - bed;
                 mid = Footing(s, at, bed, water);
                 if (a.Support != b.Support || a.Support != mid.Support ||
@@ -471,7 +487,7 @@ namespace Labyrinth.Contracts
                     for (int j = 1; j <= count; ++j)
                     {
                         Point p = a + delta * (j / (float)count);
-                        float bed = Level(p, out float water);
+                        float bed = TrailLevel(species, p, out float water);
                         float stride = p.Distance(prev.At);
                         travel += stride;
                         var next = Footing(species, p, bed, water);

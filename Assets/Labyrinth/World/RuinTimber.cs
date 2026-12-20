@@ -65,14 +65,17 @@ namespace Labyrinth.World
 
                 // Same girth estimate as a standing stem's collision cylinder.
                 float radius = Rules.Clamp(tree.Height * 0.028f, 0.08f, 0.55f);
-                if (!SupportLog(root, tip, start.Y, end.Y, radius)) continue;
-                sites.Add(new SiteRecord
+                var fallSite = new SiteRecord
                 {
                     Kind = Feature.FallenTree, From = Epoch.Plants, Parent = fall.Tree + 1,
-                    Source = tree.Cell, Subtype = tree.Subtype, Why = Cause.Erosion, Year = Years,
+                    Source = tree.Cell, Subtype = tree.Subtype, Why = Cause.Support, Year = Years,
                     At = frame.ToGeographic(middle), Direction = GeographicAxis(axis),
-                    Radius = length / 2, Y = plan.Sample(middle).Y - 2 * radius, Height = 2 * radius
-                });
+                    Radius = length / 2, Height = 2 * radius,
+                    Y = (tree.Y + end.Y) * .5f - LogCrossing.Embed * 2 * radius
+                };
+                var log = new LogCrossing(fallSite, frame, tree);
+                if (!SupportLog(log, root, tip, start.Y, end.Y, bank)) continue;
+                sites.Add(fallSite);
                 // The root plate is disturbed. Timber is not masonry debris.
                 cells[tree.Cell].Roots = 255;
             }
@@ -98,124 +101,135 @@ namespace Labyrinth.World
             return true;
         }
 
-        // The occupied one-metre grid supplies the tread to contact, sight
-        // and shading together. Keep the natural bed and current untouched.
-        // This single-surface representation cannot model an underpass.
-        bool SupportLog(Point a, Point b, float low, float high, float radius)
+        // Require an opening above the flowing bed. The one-metre
+        // occupation grid records crushed vegetation only. It never
+        // carries the weight of the stem across the channel.
+        bool SupportLog(LogCrossing log, Point a, Point b, float low, float high, Point channel)
         {
             float length = a.Distance(b);
             Point axis = (b - a).Unit;
+            var stream = plan.Sample(channel);
+            float keel = log.Bottom((channel - log.Center).Dot(log.Along));
+            if (stream.Depth < .24f || keel - stream.Y < .20f) return false;
+            // Retain the stand's original fall-clearance survey. Measure
+            // the swept swath at metre spacing with the same centimetre
+            // rounding as the other works. Relaxing this test changes which
+            // trees displace one another and the subsequent plant census.
+            var swath = new Occupation();
             int x0 = (int)MathF.Floor(MathF.Min(a.X, b.X) - 2);
             int z0 = (int)MathF.Floor(MathF.Min(a.Z, b.Z) - 2);
             int x1 = (int)MathF.Ceiling(MathF.Max(a.X, b.X) + 2);
             int z1 = (int)MathF.Ceiling(MathF.Max(a.Z, b.Z) + 2);
-            var trial = new Occupation();
-            var changes = new List<(int X, int Z, Change Change)>();
+            var changes = new List<(int X, int Z)>();
             for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
             {
                 Point p = new Point(x, z);
-                if (Segment(p, a, b) > radius + 0.84f) continue;
+                if (Segment(p, a, b) > log.Diameter * .5f + .84f) continue;
                 int cell = Cell(p);
                 if (cell < 0 || built[cell].Zone != Precinct.Wild || land[cell].Catchment == 0) return false;
-                float d = (p - a).Dot(axis);
                 var support = plan.Natural(p);
-                float y = low + (high - low) * Saturate(d / length) + MathF.Min(0.28f, radius);
+                float d = (p - a).Dot(axis);
+                float y = low + (high - low) * Saturate(d / length) + MathF.Min(.28f, log.Diameter * .5f);
                 var existing = plan.Sample(p);
-                if (support.Water >= y || support.Y > y + 0.25f || y - support.Y > 4 ||
+                if (support.Water >= y || support.Y > y + .25f || y - support.Y > 4 ||
                     existing.Y != support.Y || existing.Water != support.Water || existing.Wear > 0) return false;
-                ref var change = ref trial.Edit(x, z);
-                change.Rise = Cm(MathF.Max(0, y - support.Y));
-                change.Clear = 255;
-                changes.Add((x, z, change));
+                swath.Edit(x, z).Rise = Cm(MathF.Max(0, y - support.Y));
+                changes.Add((x, z));
             }
-
-            // Include the transfers onto the banks and both sides of the
-            // foot line before committing a single edit. Absolute grades
-            // apply in either direction.
-            if (!Walkable(plan, trial, a, b, .58f)) return false;
-            foreach (var edit in changes)
-            {
-                ref var change = ref plan.Ground.Edit(edit.X, edit.Z);
-                change.Rise = edit.Change.Rise;
-                change.Clear = edit.Change.Clear;
-            }
+            // Discard the envelope. Only the narrow timber can bear a
+            // traveller and it must pass again on the untouched banks.
+            if (!FootLines(plan, a, b, .58f, swath, null) || !Walkable(plan, log, .58f)) return false;
+            foreach (var edit in changes) plan.Ground.Edit(edit.X, edit.Z).Clear = 255;
             return true;
         }
 
-        // Recheck on the fitted ground after any further cuts. Allow for
-        // a sub-millimetre round trip through the geographic record. The
-        // material at the middle of the span must still meet its tread.
-        internal static bool CrossingsHold(Plan plan, LayerMap<RuinCell> ruins)
+        // Recheck the same two seats and transfers after later earthwork.
+        // The recorded pitch stays fixed when somebody cuts a bank away.
+        internal static bool CrossingsHold(Plan plan, LayerMap<RuinCell> ruins, LayerMap<PlantCell> plants)
         {
-            var frame = plan.Site.Frame;
             foreach (var site in ruins.Sites)
             {
-                if (site.Kind != Feature.FallenTree) continue;
-                Point half = site.Direction * site.Radius;
-                Point a = frame.ToWorld(site.At - half), b = frame.ToWorld(site.At + half);
-                float y = plan.Sample(frame.ToWorld(site.At)).Y;
-                if (MathF.Abs(y - site.Y - site.Height) > .002f ||
-                    !Walkable(plan, null, a, b, .60f)) return false;
+                if (!LogCrossing.Lodged(site)) continue;
+                if ((uint)(site.Parent - 1) >= plants.Sites.Count) return false;
+                var tree = plants.Sites[site.Parent - 1];
+                if (tree.At.Distance(site.At - site.Direction * site.Radius) > .002f ||
+                    !Walkable(plan, new LogCrossing(site, plan.Site.Frame, tree), .60f)) return false;
             }
             return true;
         }
 
-        static bool Walkable(Plan plan, Occupation trial, Point a, Point b, float grade)
+        static bool Walkable(Plan plan, LogCrossing log, float grade) =>
+            log.Seated(plan.Sample(log.Root), plan.Sample(log.Tip)) &&
+            FootLines(plan, log.Root, log.Tip, grade, null, log);
+
+        static bool FootLines(Plan plan, Point a, Point b, float grade, Occupation swath, LogCrossing? log)
         {
             var cuts = new List<float>(96);
             Point axis = (b - a).Unit;
             for (int side = -1; side <= 1; side++)
             {
                 Point offset = axis.Right * (.16f * side);
-                if (!FootLine(plan, trial, a + offset - axis * .75f, b + offset + axis * .75f,
-                              grade, cuts)) return false;
+                if (!FootLine(plan, a + offset - axis * .75f, b + offset + axis * .75f,
+                              grade, cuts, swath, log)) return false;
             }
             return true;
         }
 
-        static bool FootLine(Plan plan, Occupation trial, Point start, Point end, float grade, List<float> cuts)
+        // Split the three walking lines on both terrain grids, the contact
+        // triangles and every change of pitch. Within a segment the upper
+        // envelope can change from bank to timber once in either direction.
+        static bool FootLine(Plan plan, Point start, Point end, float grade, List<float> cuts,
+                             Occupation swath, LogCrossing? log)
         {
             FaceEdges(plan.Site.Frame, start, end, cuts);
             Point run = end - start;
-            float length = run.Length, last = 0, contact = 0, previous = -1;
+            float length = run.Length;
+            if (log is LogCrossing wood)
+            {
+                for (int i = 0; i <= LogCrossing.Runs; i++)
+                    cuts.Add((wood.HalfLength + .75f + wood.Station(i)) / length);
+                cuts.Sort();
+            }
+            float last = 0, contact = 0, previous = -1;
+            bool ground = false;
             foreach (float distance in cuts)
             {
                 if (distance == previous) continue;
                 Point p = start + run * distance;
-                var s = Tread(plan, trial, p);
-                float mesh = Footing(plan, trial, p, out _);
-                // The actual face needs an upward normal above .85 to
-                // support a body. A level path along a steep bank can still
-                // have an unsafe transverse grade. Test inside each face.
-                if (previous >= 0)
+                var s = Survey(plan, swath, p);
+                float mesh = Footing(plan, swath, p, out _);
+                float crown = log.HasValue && log.Value.Supports(p, out float top) ? top : float.NegativeInfinity;
+                float y = MathF.Max(s.Y, crown), surface = MathF.Max(mesh, crown);
+                bool exposed = mesh >= crown;
+                if (previous >= 0 && (ground || exposed))
                 {
                     Point middle = start + run * ((previous + distance) * .5f);
-                    Footing(plan, trial, middle, out float slope2);
+                    Footing(plan, swath, middle, out float slope2);
                     if (slope2 > grade * grade) return false;
                 }
                 float rise = grade * length * (distance - previous) + .001f;
-                if (s.Depth > 0 || mesh < s.Water || MathF.Abs(s.Y - mesh) > .15f ||
-                    previous >= 0 && (MathF.Abs(s.Y - last) > rise || MathF.Abs(mesh - contact) > rise)) return false;
-                last = s.Y;
-                contact = mesh;
+                if (y < s.Water || surface < s.Water || MathF.Abs(y - surface) > .15f ||
+                    previous >= 0 && (MathF.Abs(y - last) > rise || MathF.Abs(surface - contact) > rise)) return false;
+                last = y;
+                contact = surface;
+                ground = exposed;
                 previous = distance;
             }
             return true;
         }
 
-        // Spans are restricted to open ground outside the fitted works.
-        static Surface Tread(Plan plan, Occupation trial, Point p)
+        static Surface Survey(Plan plan, Occupation swath, Point p)
         {
-            var surface = plan.Sample(p);
-            return trial == null ? surface : trial.Apply(surface, p, levelsOnly: true);
+            var s = plan.Sample(p);
+            return swath == null ? s : swath.Apply(s, p, levelsOnly: true);
         }
 
         // Faces in the physical terrain join the north-west and south-east
         // corners. The occupied surface beneath is a sum of two other grids.
-        static float Footing(Plan plan, Occupation trial, Point p, out float slope2)
+        static float Footing(Plan plan, Occupation swath, Point p, out float slope2)
         {
-            float Height(Point q) => Tread(plan, trial, q).Y;
+            float Height(Point q) => Survey(plan, swath, q).Y;
             float step = Foundations.Cell;
             Point scaled = p * (1 / step);
             Point origin = new Point(MathF.Floor(scaled.X), MathF.Floor(scaled.Z));

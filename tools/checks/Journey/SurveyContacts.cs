@@ -262,6 +262,11 @@ namespace Labyrinth.Checks.Journey
             }
             surface = Support.Ground;
             float floor = relief.Bed(p, y, site.Sample(p).Y);
+            if (relief.OnTimber(p, out float top) && y >= top - .22f && top > floor)
+            {
+                surface = Support.Bridge;
+                floor = top;
+            }
             for (int j = 0; j < relief.Masonry.Count; j++)
             {
                 var slab = relief.Masonry[j];
@@ -313,7 +318,8 @@ namespace Labyrinth.Checks.Journey
                 if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass) ||
                     relief.InsideRock(q, b.Y, d.Radius) ||
                     relief.HitsEdge(q, b.Y, site.Sample(q).Y, d.Radius, d.Height) ||
-                    relief.Blocked(b.Position, b.Y + .22f, q, b.Y + .22f, d.Radius, MathF.Max(0, d.Height - .22f)))
+                    relief.Blocked(b.Position, b.Y + .22f, q, b.Y + .22f, d.Radius,
+                                   MathF.Max(0, d.Height - .22f), step: true))
                     q = b.Position;
                 if (i < Rules.Crew) Push(b.Position, ref q, ref stone);
                 bool rim = false;

@@ -297,7 +297,7 @@ namespace Labyrinth.Life
                 return floor;
             }
             float y = levels.Elevation(p, out water);
-            planks = Deck(p, out float deck);
+            planks = Deck(p, out float deck) || relief.OnTimber(p, out deck) && deck > y;
             return planks ? deck : y;
         }
 
@@ -305,7 +305,11 @@ namespace Labyrinth.Life
 
         public float Support(Point p, Surface s, out Footing footing)
         {
-            if (Deck(p, out float deck)) { footing = Footing.Planks; return deck; }
+            if (Deck(p, out float deck) || relief.OnTimber(p, out deck) && deck > s.Y)
+            {
+                footing = Footing.Planks;
+                return deck;
+            }
             footing = s.Depth > 0.02f ? Footing.Mud : s.Wear > 0.4f ? Footing.Lane :
                       s.Cover > 0.20f ? Footing.Grass : Footing.Soil;
             return s.Y;
@@ -382,17 +386,17 @@ namespace Labyrinth.Life
         }
 
         public bool Clear(in Stance a, in Stance b, float radius) =>
-            Walkable(a.At, b.At, radius) && Sweep(a.At, b.At, default, a.Y, a.Planks, b);
+            Walkable(a.At, b.At, radius) && Sweep(a.At, b.At, default, a.Y, a.Planks, b, radius);
 
         public bool Clear(Point a, Point b, float radius, int owner = -1, Home home = default)
         {
             if (owner >= 0 && (!home.Passage(a, radius) || !home.Passage(b, radius))) return false;
             if (!Walkable(a, b, radius, owner)) return false;
             float prior = Level(a, home, out _, out bool previousDeck);
-            return Sweep(a, b, home, prior, previousDeck, null);
+            return Sweep(a, b, home, prior, previousDeck, null, radius);
         }
 
-        bool Sweep(Point a, Point b, Home home, float prior, bool previousDeck, Stance? end)
+        bool Sweep(Point a, Point b, Home home, float prior, bool previousDeck, Stance? end, float radius)
         {
             float distance = a.Distance(b);
             int count = Math.Max(1, (int)MathF.Ceiling(distance * 4));
@@ -412,6 +416,7 @@ namespace Labyrinth.Life
                 else y = Level(p, home, out water, out deck);
                 if (!Rules.Finite(y) || water - y > 0.055f || MathF.Abs(y - prior) > 0.28f + step * 0.85f)
                     return false;
+                if (relief.TimberBlocks(previous, prior + .22f, p, y + .22f, radius, 1.54f)) return false;
                 if (previousDeck != deck &&
                     !(deck ? DeckLip(p, previous, y, prior) : DeckLip(previous, p, prior, y)))
                     return false;
@@ -439,7 +444,14 @@ namespace Labyrinth.Life
                 float t = (float)i / samples;
                 Point p = a + (b - a) * t;
                 float y = eye + (target - eye) * t;
+                // The solid timber was clipped above. A ray beneath it
+                // still has the bank and water as its lower limit.
                 float floor = AirFloor(p);
+                if (floor > y && relief.OnTimber(p, out _))
+                {
+                    var bank = map.Sample(p);
+                    floor = MathF.Max(bank.Y, bank.Water);
+                }
                 if (floor > y && relief.Obscures(p, y, floor, 0)) return false;
             }
             return true;

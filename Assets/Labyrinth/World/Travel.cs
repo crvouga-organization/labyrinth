@@ -251,6 +251,7 @@ namespace Labyrinth.World
                 }
                 foreach (var refuge in town.Refuges) Obstacle(refuge);
                 foreach (var pier in town.Piers) Obstacle(pier);
+                foreach (var trunk in town.Trunks) Obstacle(trunk);
                 for (int i = 0; i <= QuayFitting.Piles; i++) Obstacle(PierFoot(plan.Site.Landing, i));
                 if (town.Headwall is Wellhead well) Obstacle(new Block(well.Center, Wellhead.Bounds, 0));
                 if (plan.Port.Stock > 0)

@@ -56,6 +56,10 @@ namespace Labyrinth.Contracts
         public static bool Open(IIsland island, in Harbor harbor, Point at, float reach, float wear)
         {
             if (WorkDistance(island,at) < reach+.5f || OnTimber(harbor,at,reach)) return false;
+            // A fallen stem takes the space where a new shoot would open.
+            var timber = IslandRelief.For(island).Timber;
+            for (int i = 0; i < timber.Count; i++)
+                if (timber[i].Covers(at, reach)) return false;
             // On the edge of a worn patch, test where the live tips can
             // reach. The stem alone can be clear while its leaves cross a lane.
             var port = island.Port;

@@ -144,7 +144,9 @@ namespace Labyrinth.Player
                         (harbor.OnBoat(at, phase) || harbor.OnShip(at) || harbor.OnPier(at));
             // Grass and stone need a clear sole. A worn edge used to flip the
             // timbre on every plant and stack two samples into a crunch.
-            Footing raw = deck || Island.Port.Bridge.Contains(at) ? Footing.Timber :
+            bool wood = IslandRelief.For(Island).OnTimber(at, out float top) && top > ground.Y &&
+                        MathF.Abs(y - top) < .08f;
+            Footing raw = deck || wood || Island.Port.Bridge.Contains(at) ? Footing.Timber :
                 splash || ground.Water > y + 0.025f ? Footing.Water :
                 ground.Wear > 0.82f ? Footing.Stone : ground.Cover > 0.28f ? Footing.Grass : Footing.Earth;
             bool decisive = raw == Footing.Timber || raw == Footing.Water ||

@@ -13,6 +13,7 @@ namespace Labyrinth.World
         internal readonly List<Block> Piers = new List<Block>();
         internal readonly List<Block> Refuges = new List<Block>(2);
         readonly List<Block> logs = new List<Block>();
+        internal readonly List<Block> Trunks = new List<Block>();
         internal readonly LayerMap<LandCell> Land;
         internal readonly LayerMap<PlantCell> Plants;
         internal readonly AnimalMap Wildlife;
@@ -48,6 +49,18 @@ namespace Labyrinth.World
                 // contributing to their interpolated contact.
                 Point half = new Point(MathF.Abs(a.X - b.X), MathF.Abs(a.Z - b.Z)) * 0.5f;
                 logs.Add(new Block((a + b) * 0.5f, half + new Point(2.5f, 2.5f), site.Y + site.Height));
+                if (!LogCrossing.Lodged(site)) continue;
+                // Loaded roads need both shoulders clear. Follow the
+                // taper in short reaches to keep the banks available.
+                int n = (int)MathF.Ceiling(a.Distance(b));
+                Point step = (b - a) * (1f / n);
+                for (int i = 0; i < n; ++i)
+                {
+                    float width = .5f * LogCrossing.Width(site.Height, i / (float)n) +
+                                  LogCrossing.Crook(site.Height);
+                    Trunks.Add(new Block(a + step * (i + .5f), half * (1f / n) +
+                        new Point(width, width), site.Y + site.Height));
+                }
             }
         }
 
