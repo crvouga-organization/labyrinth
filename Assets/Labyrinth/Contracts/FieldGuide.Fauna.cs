@@ -34,7 +34,7 @@ namespace Labyrinth.Contracts
             {
                 Id = id, Name = name, Form = form, Habitat = habitat, Eats = eats, Prey = mask,
                 Home = home, Activity = activity, Awake = awake, Sleep = sleep,
-                Moisture = Hundredths(moisture), Canopy = Hundredths(canopy), Temperature = Whole(celsius),
+                Moisture = Percent(moisture), Canopy = Percent(canopy), Temperature = Whole(celsius),
                 Length = length, Radius = radius, WaterRange = waterRange, Demand = demand
             };
         }
@@ -71,7 +71,7 @@ namespace Labyrinth.Contracts
             Profile(Skipper, "Saffron skipper", Creature.Butterfly, Soil | Bank | Tree, Diet.Nectar,
                 Roost, Pollinate, 8, 17, (23,82), (0,60), (9,32),
                 .023f, 84, 68, .6f),
-            Profile(Hoverfly, "Glass hoverfly", Creature.Fly, Soil | Litter | Bank, Diet.Nectar,
+            Profile(Hoverfly, "Glass hoverfly", Creature.Fly, Tree | Rock, Diet.Nectar,
                 Hollow, Pollinate, 7, 18, (24,94), (0,76), (6,32),
                 .012f, 64, 52, .45f),
             Profile(Midge, "Reed midge", Creature.Fly, Marsh | StillWater | Stream, Diet.Litter,
@@ -143,7 +143,7 @@ namespace Labyrinth.Contracts
             // Body length m, foraging radius m, water range m, food units per animal, prey.
             Profile(Weaver, "Copper orb weaver", Creature.Spider, Tree | Rock | Masonry, Diet.Insects,
                 Hollow, Hunt, 15, 7, (23,95), (0,92), (6,33),
-                .018f, 12, 12, 1.1f, Hoverfly, Midge, Harvester),
+                .018f, 12, 12, 1.1f, Honeybee, MiningBee, Hoverfly, Midge, Harvester),
             Profile(Darter, "Blue fen darter", Creature.Dragonfly, Marsh | StillWater | Stream | Bank, Diet.Insects,
                 ReedBed, Hunt, 8, 19, (62,100), (0,56), (9,34),
                 .057f, 76, 24, 1.8f, Hoverfly, Midge, Skipper),
@@ -194,7 +194,7 @@ namespace Labyrinth.Contracts
                 .79f, 260, 52, 24, Minnow, Trout, ReedFrog, ShoreCrab),
             Profile(GreyWolf, "Ridge wolf", Creature.Wolf, Rock | Soil | Litter, Diet.LargePrey | Diet.SmallPrey,
                 Den, Hunt, 16, 9, (17,84), (0,86), (2,26),
-                1.26f, 512, 416, 63, BarkDeer, CragGoat, RootBoar, BrownHare),
+                1.26f, 512, 416, 45, BarkDeer, CragGoat, RootBoar, BrownHare),
             Profile(Osprey, "Crested fish hawk", Creature.Raptor, Tree | Rock, Diet.Fish,
                 Nest, Fish, 6, 19, (18,95), (0,78), (5,33),
                 .59f, 440, 348, 19, Trout, Mullet, Parrotfish),

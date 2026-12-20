@@ -80,8 +80,7 @@ namespace Labyrinth.Contracts
         public static PlantSpecies Plant(int id) => Flora[id];
         public static AnimalSpecies Animal(int id) => Fauna[id];
 
-        // Whole centimetres and percentages in the tables, metres and fractions in the contract.
-        static Tolerance Hundredths((int Min, int Max) pair) => new(pair.Min * 0.01f, pair.Max * 0.01f);
+        static Tolerance Percent((int Min, int Max) pair) => new(pair.Min / 100f, pair.Max / 100f);
         static Tolerance Whole((int Min, int Max) pair) => new(pair.Min, pair.Max);
     }
 }

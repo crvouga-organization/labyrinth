@@ -1,3 +1,4 @@
+using System;
 using static Labyrinth.Contracts.GrowthForm;
 using static Labyrinth.Contracts.Rooting;
 
@@ -5,6 +6,22 @@ namespace Labyrinth.Contracts
 {
     public static partial class FieldGuide
     {
+        // A closed endpoint includes the nominal value and its LandCell decoding. For
+        // example, 260 * .001f lies one float above .26f. Keep the next survey step out.
+        static Tolerance Metres((int Min, int Max) cm) =>
+            new(MathF.Min(cm.Min / 100f, cm.Min * .01f), MathF.Max(cm.Max / 100f, cm.Max * .01f));
+
+        static Tolerance Gradient((int Min, int Max) percent) =>
+            new(MathF.Min(percent.Min / 100f, percent.Min * 10 * .001f),
+                MathF.Max(percent.Max / 100f, percent.Max * 10 * .001f));
+
+        static Tolerance AboveSea((int Min, int Max) metres)
+        {
+            float SeaRelative(int m) => (100 * m + MathF.Round(Harbor.Sea * 100)) * .01f - Harbor.Sea;
+            return new Tolerance(MathF.Min(metres.Min, SeaRelative(metres.Min)),
+                                 MathF.Max(metres.Max, SeaRelative(metres.Max)));
+        }
+
         static PlantSpecies Herbarium(byte id, string name, GrowthForm form, Rooting support,
             (int, int) soilCm, (int, int) fertility, (int, int) moisture, (int, int) light,
             (int, int) gradePercent, (int, int) elevation, (int, int) salt, (int, int) celsius,
@@ -12,9 +29,9 @@ namespace Labyrinth.Contracts
             byte fruit, byte seeds, byte nectar, byte leaves) => new PlantSpecies
         {
             Id = id, Name = name, Form = form, Support = support,
-            Soil = Hundredths(soilCm), Fertility = Hundredths(fertility), Moisture = Hundredths(moisture),
-            Light = Hundredths(light), Slope = Hundredths(gradePercent), Elevation = Whole(elevation),
-            Salt = Hundredths(salt), Temperature = Whole(celsius), Depth = Hundredths(waterCm),
+            Soil = Metres(soilCm), Fertility = Percent(fertility), Moisture = Percent(moisture),
+            Light = Percent(light), Slope = Gradient(gradePercent), Elevation = AboveSea(elevation),
+            Salt = Percent(salt), Temperature = Whole(celsius), Depth = Metres(waterCm),
             Height = height, Spread = radius, Dispersal = reach,
             Fruit = fruit, Seeds = seeds, Nectar = nectar, Leaves = leaves
         };
@@ -28,7 +45,7 @@ namespace Labyrinth.Contracts
 
             // Deciduous banks and deep loam, evergreen slopes and warm rain forest.
             Herbarium(1, "Silverbank alder", Broadleaf, Bank | Soil | Marsh,
-                (20,400), (12,100), (62,100), (38,100), (0,55), (0,180), (0,14), (5,24), (0,16),
+                (20,400), (12,100), (62,100), (38,100), (0,55), (0,180), (0,14), (5,24), (0,0),
                 13, 3.8f, 48, 0, 65, 0, 138),
             Herbarium(2, "Cask oak", Broadleaf, Soil,
                 (45,500), (32,100), (33,79), (34,100), (0,54), (1,190), (0,16), (7,25), (0,0),
@@ -43,7 +60,7 @@ namespace Labyrinth.Contracts
                 (28,440), (24,96), (49,87), (15,85), (0,68), (3,160), (0,13), (12,27), (0,0),
                 11, 3.9f, 36, 95, 34, 41, 122),
             Herbarium(6, "Button fig", Broadleaf, Soil | Bank,
-                (24,420), (28,100), (56,96), (36,100), (0,58), (0,110), (0,16), (18,35), (0,4),
+                (24,420), (28,100), (56,96), (36,100), (0,58), (0,110), (0,16), (18,35), (0,0),
                 14, 5.8f, 56, 220, 35, 0, 146),
             Herbarium(7, "Copper buttress", Broadleaf, Soil,
                 (54,520), (42,100), (65,94), (51,100), (0,39), (1,135), (0,8), (21,35), (0,0),
@@ -68,7 +85,7 @@ namespace Labyrinth.Contracts
 
             // Strand, alluvial forest and shaded understory palms.
             Herbarium(13, "Raft nut palm", Palm, Sand | Bank,
-                (12,380), (3,76), (29,93), (55,100), (0,38), (0,15), (8,86), (19,36), (0,8),
+                (12,380), (3,76), (29,93), (55,100), (0,38), (0,15), (8,86), (19,36), (0,0),
                 12, 3.6f, 40, 98, 110, 59, 86),
             Herbarium(14, "Wine fan palm", Palm, Soil | Bank,
                 (28,440), (27,100), (47,89), (47,100), (0,52), (1,95), (0,22), (17,34), (0,0),
@@ -202,16 +219,16 @@ namespace Labyrinth.Contracts
                 (0,520), (0,100), (59,98), (12,63), (0,320), (1,210), (0,16), (12,33), (0,0),
                 .48f, .36f, 40, 0, 0, 0, 41),
             Herbarium(54, "Velvet moss", Moss, Rock | Masonry,
-                (0,520), (0,100), (54,100), (3,53), (0,650), (0,290), (0,16), (0,30), (0,0),
+                (0,520), (0,100), (54,100), (3,50), (0,650), (0,290), (0,16), (0,30), (0,0),
                 .035f, .27f, 20, 0, 0, 0, 12),
-            Herbarium(55, "Feather moss", Moss, Litter | Tree | Soil,
+            Herbarium(55, "Feather moss", Moss, Litter | Tree | Rock,
                 (0,520), (0,90), (56,99), (3,44), (0,180), (0,286), (0,12), (1,24), (0,0),
                 .07f, .43f, 28, 0, 0, 0, 19),
             Herbarium(56, "Silver cushion", Moss, Rock | Masonry,
-                (0,280), (0,81), (31,81), (17,74), (0,510), (6,324), (0,26), (-2,27), (0,0),
+                (0,280), (0,81), (50,81), (17,50), (0,510), (6,324), (0,26), (-2,27), (0,0),
                 .05f, .18f, 16, 0, 0, 0, 10),
             Herbarium(57, "Brook beard", Moss, Stream | Bank | Rock,
-                (0,260), (0,92), (81,100), (7,62), (0,250), (1,254), (0,8), (2,23), (0,22),
+                (0,260), (0,92), (81,100), (7,50), (0,250), (1,254), (0,8), (2,23), (0,22),
                 .11f, .28f, 24, 0, 0, 0, 17),
 
             // A clasping shoot needs an actual support even where soil and light are suitable.
@@ -232,22 +249,22 @@ namespace Labyrinth.Contracts
             // Height m, radius m, reach m, fruit, seeds, nectar, leaves.
             // Lily height is the exposed flower above its floating pads. Depth limits the petiole.
             Herbarium(62, "Pearl waterlily", Lily, StillWater,
-                (4,420), (0,100), (86,100), (38,100), (0,49), (0,170), (0,7), (6,26), (16,129),
+                (4,420), (0,100), (86,100), (38,100), (0,49), (0,170), (0,2), (6,26), (16,129),
                 .13f, .72f, 16, 0, 70, 41, 89),
             Herbarium(63, "Rose waterlily", Lily, StillWater,
-                (3,360), (0,100), (89,100), (50,100), (0,40), (0,111), (0,5), (18,35), (25,176),
+                (3,360), (0,100), (89,100), (50,100), (0,40), (0,111), (0,1), (18,35), (25,176),
                 .19f, .94f, 24, 0, 92, 54, 107),
             Herbarium(64, "Amber pond lily", Lily, StillWater,
-                (2,280), (0,91), (82,100), (20,82), (0,55), (0,207), (0,10), (4,23), (8,68),
+                (2,280), (0,91), (82,100), (20,82), (0,55), (0,207), (0,3), (4,23), (8,68),
                 .11f, .46f, 12, 0, 46, 26, 68),
             Herbarium(65, "Ribbon pondweed", Aquatic, StillWater | Stream,
                 (1,370), (0,100), (89,100), (19,100), (0,97), (0,197), (0,15), (4,31), (13,215),
                 .48f, .42f, 28, 0, 54, 0, 109),
             Herbarium(66, "Shoal grass", Aquatic, Sea,
-                (0,280), (0,100), (86,100), (35,100), (0,48), (-5,0), (60,100), (16,35), (14,480),
+                (4,280), (0,100), (86,100), (35,100), (0,48), (-5,0), (60,100), (16,35), (14,480),
                 .41f, .59f, 24, 0, 33, 0, 135),
             Herbarium(67, "Eel ribbon", Aquatic, Sea,
-                (0,330), (0,100), (87,100), (24,100), (0,56), (-7,0), (38,100), (3,24), (24,650),
+                (6,330), (0,100), (87,100), (24,100), (0,56), (-7,0), (38,100), (3,24), (24,650),
                 .79f, .71f, 32, 0, 45, 0, 149),
 
             // Low herbs and water-storing specialists of the strand and rock joints.
@@ -269,6 +286,11 @@ namespace Labyrinth.Contracts
             Herbarium(73, "Glass saltwort", Succulent, Marsh | Sand | Bank,
                 (1,160), (0,88), (48,100), (55,100), (0,27), (-1,6), (34,100), (5,35), (0,14),
                 .29f, .25f, 20, 0, 47, 0, 71),
+
+            // Attached green alga. Its blades are grazeable, its holdfast needs no root bed.
+            Herbarium(74, "Sea ruffle", Aquatic, Sea,
+                (0,2), (0,100), (91,100), (24,100), (0,185), (-6,0), (60,100), (4,35), (9,560),
+                .34f, .44f, 32, 0, 0, 0, 94),
         };
     }
 }
