@@ -18,6 +18,7 @@ import { instrument, summarize } from "./metrics.mjs";
 import { instrumentDetail, detail, legs } from "./probe.mjs";
 import { instrumentMix, offscreenAudio, record, encode } from "./record.mjs";
 import { chapterOf, observeReview, prepareFlight, review } from "./flight.mjs";
+import { fieldbook } from "./fieldbook.mjs";
 
 const [work, source, digits, scenario, dir, count, mode, width, height, scale] = process.argv.slice(2);
 const dpr = Number(scale);
@@ -25,14 +26,16 @@ const movie = mode === "movie";
 assert.ok(dpr === 1 || dpr === 2);
 const seed = islandSeed(digits);
 const chapter = chapterOf(scenario);
-const survey = !!chapter || scenario === "timeline" || scenario === "voyage-timeline";
-const voyage = scenario === "voyage" || scenario === "voyage-timeline";
+const notes = scenario === "fieldbook" || scenario === "voyage-fieldbook";
+const survey = notes || !!chapter || scenario === "timeline" || scenario === "voyage-timeline";
+const voyage = scenario === "voyage" || scenario === "voyage-timeline" || scenario === "voyage-fieldbook";
 const inland = voyage || scenario === "ruins";
 const market = inland || ["market", "watch"].includes(scenario);
 const course = voyage ? "voyage" : scenario === "sight" || inland ? scenario : market ? "market" : undefined;
 assert.ok(seed && (survey || course || scenario === "deck" || scenario === "crossing"));
 const seats = Number(count);
 const viewport = { width: Number(width), height: Number(height) };
+if (notes) assert.ok(viewport.width === 1280 && viewport.height === 720 && dpr === 1, "Fieldbook requires 1280x720 at 1x");
 assert.ok(seats === 1 || seats === 4);
 for (const size of Object.values(viewport)) assert.ok(Number.isInteger(size) && size >= 300 && size <= 4096);
 mkdirSync(dir, { mode: 0o700 });
@@ -201,7 +204,13 @@ try {
   if (!survey || voyage) await delay(6000);
   checkReturn?.();
   if (survey) {
-    const trace = await review(page, peer, chapter, voyage, menuKey, mark);
+    const inspect = notes && (async () => {
+      const picture = recording ? async () => (await recording.still(await clock())).jpeg
+                                : () => page.screenshot();
+      const picks = await fieldbook(page, menuKey, mark, delay, picture);
+      save("inspector.json", JSON.stringify(picks, null, 2) + "\n");
+    });
+    const trace = await review(page, peer, chapter, voyage, menuKey, mark, delay, inspect);
     save("review.json", JSON.stringify(trace, null, 2) + "\n");
     checkReturn?.();
   }

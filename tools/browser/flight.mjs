@@ -43,7 +43,7 @@ export async function prepareFlight(page, chapter, seat) {
   } finally { await page.keyboard.up("j"); }
 }
 
-export async function review(page, peer, chapter, afterVoyage, menuKey, mark, hold = delay) {
+export async function review(page, peer, chapter, afterVoyage, menuKey, mark, hold = delay, inspect = null) {
   const before = peer.last;
   if (afterVoyage) assert.ok(before.state.won, "Survey detail requires actual stow");
   if (chapter) {
@@ -64,6 +64,7 @@ export async function review(page, peer, chapter, afterVoyage, menuKey, mark, ho
       await mark("atlas-" + (i + 1) + "-" + name);
       await hold(2000);
     }
+    if (inspect) await inspect();
   }
   for (const sample of peer.samples.values()) {
     if (sample.tick <= before.tick) continue;

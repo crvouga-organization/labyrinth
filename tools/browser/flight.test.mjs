@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
+import { changed, pickMapPoint } from "./fieldbook.mjs";
 import { chapterOf, observeReview, pages, prepareFlight, review } from "./flight.mjs";
 
 function rig(chapter = 0, won = false) {
@@ -52,7 +53,7 @@ function rig(chapter = 0, won = false) {
     peer.last = { ...seat, tick: tick + 1, ack: ack + 1 };
     peer.samples.set(peer.last.tick, peer.last);
   };
-  const shoot = () => review(page, peer, chapter, won, press, mark, async () => {});
+  const shoot = inspect => review(page, peer, chapter, won, press, mark, async () => {}, inspect);
   return { page, keys, peer, names, frame, shoot };
 }
 
@@ -102,4 +103,37 @@ test("reject a missing pilot, a displaced sailor or a leaked key", async () => {
     moved.peer.samples.set(500, { ...moved.peer.last, tick: 500, [key]: 12 });
     await assert.rejects(moved.shoot, new RegExp("sailor's " + key));
   }
+});
+
+test("inspection uses the visible legend and avoids reselecting a protected district", () => {
+  for (const page of pages.keys()) {
+    // Simulate both positions of the key. Add a small compression error to
+    // the ink on the map and a single isolated pixel near the centre.
+    const first = [1, 2, 5, 6].includes(page) ? 270 : 182;
+    const ink = i => 0x161618 + i * 0x1a180f;
+    function pixel(x, y) {
+      const row = Math.round((y - first) / 35);
+      if (x > 27 && x <= 40 && row >= 0 && Math.abs(y - first - row * 35) < 5) return ink(row);
+      if (x === 568 && y === 407) return ink(4);
+      if (Math.abs(y - 407) <= 4 && (Math.abs(x - 580) <= 4 || Math.abs(x - 649) <= 4))
+        return ink(4) + 0x030206;
+      return 0;
+    }
+    const at = pickMapPoint({ page, pixel });
+    assert.deepEqual(at, { x: 580, y: 407, band: 4, ink: ink(4) + 0x030206 });
+    assert.equal(pickMapPoint({ page, pixel, skip: at }).x, 649);
+    assert.throws(() => pickMapPoint({ page, pixel: () => 0 }), /swatch|legend/);
+    assert.throws(() => pickMapPoint({ page, pixel: (x, y) => x < 100 ? pixel(x, y) : 0 }), /classified/);
+  }
+});
+
+test("reading a scene note must change the panel and leave the sailor on deck", async () => {
+  const dark = () => 0x112233;
+  assert.ok(!changed(dark, () => 0x162430, 4, 2, 25, 25));
+  assert.ok(!changed(dark, (x, y) => x < 16 || y < 16 ? 0xffffff : dark(), 20, 20, 25, 25));
+  assert.ok(changed(dark, (x, y) => x < 16 && y < 16 ? 0xffffff : dark(), 4, 2, 25, 25));
+  const book = rig();
+  await assert.rejects(book.shoot(() => {
+    book.peer.samples.set(500, { ...book.peer.last, tick: 500, yaw: 12 });
+  }), /sailor's yaw/);
 });

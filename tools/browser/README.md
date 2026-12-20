@@ -213,6 +213,14 @@ decoder on the controller.
 - On a fresh layered chart, `flight01` through `flight06` each follow a
   32-second path in the private validation player. `timeline` opens the
   eight survey pages on deck. `voyage-timeline` opens them after banking.
+  Run `fieldbook` on deck or `voyage-fieldbook` after stowing for a second
+  pass with the mouse. At 1280 × 720 and DPR 1, this reads each displayed
+  legend, clicks a matching patch in the visible map, checks the detail
+  panel changed, then uses Inspect scene to select the deck. Check the
+  `why-*.jpg` or `why-*.png` pictures for the cause and follow the clicked
+  positions in `inspector.json`. A changed panel alone cannot judge the
+  explanation. Movie runs read the screencast directly, so the Web player
+  never needs to resize for a cropped capture. These routes need FFmpeg.
   See the [flight guide](../../docs/epochs/flight.md) for marks and checks.
 - `voyage` continues through the second mechanism, chest, loaded shortcut,
   home crossing and physical stow. Each player must remain connected.
