@@ -18,9 +18,22 @@ namespace Labyrinth.Checks
             internal readonly SiteRecord Block;
             internal readonly Point Pool = new Point(-186,15);
 
-            public GravelBank(Lithology source, bool mined)
+            internal readonly Point Gauge;
+            internal readonly Point Outlet;
+            readonly bool channel;
+
+            public GravelBank(Lithology source, bool mined, bool channel = false)
             {
                 var cells = new LandCell[SurveyGrid.Count];
+                this.channel = channel;
+                int from = SurveyGrid.Index(new Point(-168,112)), to = from+1;
+                Gauge = Frame.ToWorld(SurveyGrid.At(from));
+                Outlet = Frame.ToWorld(SurveyGrid.At(to));
+                if (channel)
+                {
+                    cells[from] = new LandCell { Form = Landform.Channel, BedCm = -87, WaterCm = -51, Downstream = to };
+                    cells[to] = new LandCell { Form = Landform.Pond, BedCm = -99, WaterCm = -63, Downstream = -1 };
+                }
                 var at = new Point(70,31);
                 var here = Frame.ToGeographic(at);
                 int origin = SurveyGrid.Index(here+new Point(4,4));
@@ -47,6 +60,13 @@ namespace Labyrinth.Checks
 
             Surface IIsland.Sample(Point p)
             {
+                if (channel)
+                {
+                    Point reach = Outlet-Gauge;
+                    float t = Rules.Clamp((p-Gauge).Dot(reach)/reach.Squared,0,1);
+                    float d = p.Distance(Gauge+reach*t);
+                    if (d < 2) return new Surface(Min(0,-.87f-.12f*t+.88f*d),-.51f-.12f*t,.85f,.35f,1,0,0,default);
+                }
                 if (p.Distance(Pool) > 2) return base.Sample(p);
                 return new Surface(Min(0,p.Distance(Pool)-1),-.63f,.95f,.45f,1,0,0,default);
             }
@@ -89,6 +109,23 @@ namespace Labyrinth.Checks
                     Abs(BedHeight(a.soil,pool)+1) < .0001f,
                     "a narrow pool disappeared between coarse survey corners");
             CheckWater(dark,a.water);
+
+            // Both ends lie between the nearby two-metre vertices. A wet
+            // patch at each end alone still loses the intervening bed.
+            var reach = new GravelBank(Lithology.Basalt,false,channel:true);
+            var d = Fit(reach);
+            CheckMesh(d.soil);
+            CheckWater(reach,d.water);
+            for (int i = 0; i <= 32; i++)
+            {
+                float t = i/32f;
+                Point p = reach.Gauge+(reach.Outlet-reach.Gauge)*t;
+                var at = new V(p.X,0,p.Z);
+                Require(Abs(BedHeight(d.soil,at)+.87f+.12f*t) < .02f &&
+                        Abs(BedHeight(d.water,at)+.51f+.12f*t) < .02f,"rotated channel lost its occupied bed or stage");
+            }
+            Require(Same(a.rock,d.rock) && BedHeight(a.water,pool) == BedHeight(d.water,pool),
+                    "a new stream moved the unrelated rock or pool");
             var fitted = new Workshop.RiverBed(1);
             Workshop.RiverBed.Sounding AtStage(float x, float z, float stage) =>
                 new Workshop.RiverBed.Sounding(new Vertex(new V(x,0,z),V.UnitY,0,7),stage);
@@ -101,6 +138,8 @@ namespace Labyrinth.Checks
         {
             var clock = Stopwatch.StartNew();
             var art = new Workshop(island);
+            var routes = new WildlifeRoutes(island);
+            art.SurveyRefuges(routes);
             var parts = art.Landscape().ToArray();
             var rock = art.WildGround().FirstOrDefault();
             clock.Stop();
@@ -109,6 +148,7 @@ namespace Labyrinth.Checks
             CheckMesh(soil);
             CheckMesh(sheet);
             CheckWater(island,sheet);
+            Soundings(island,routes,soil,sheet);
             float depthError = 0, speedError = 0;
             int moving = 0;
             foreach (ref readonly var v in sheet.Vertices.AsSpan())

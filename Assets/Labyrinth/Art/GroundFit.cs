@@ -122,12 +122,19 @@ namespace Labyrinth.Art
             }
 
             bool[] inland = Headwaters(x,z,fine,Bed);
+            var survey = inland == null ? null : Soundings(x,z,fine,inland);
             SurveyHollows(x,z,Bed);
             var rivers = inland == null ? null : new RiverBed(depth.Length);
             int catchment = -1;
             RiverBed.Sounding WaterAt(int i) => new RiverBed.Sounding(vertices[i],stages[i]);
             bool opening = false;
+            bool measured = false;
             void TerrainFace(int a, int b, int c)
+            {
+                if (measured) survey.Split(a,b,c);
+                else Emit(a,b,c);
+            }
+            void Emit(int a, int b, int c)
             {
                 if (catchment >= 0) rivers.Add(catchment,WaterAt(a),WaterAt(b),WaterAt(c));
                 if (opening) hollows.Split(a,b,c);
@@ -145,6 +152,8 @@ namespace Labyrinth.Art
                 added.Add(point,id);
                 return id;
             }
+
+            if (survey != null) survey.Attach(vertices,Extra,Emit);
 
             bool OnBed(float px, float pz) => beds.Contains(((int)Floor(px*.5f),(int)Floor(pz*.5f)));
             void Patch(int a, int b, int c, int d, bool contact)
@@ -186,7 +195,7 @@ namespace Labyrinth.Art
                 bool north = nx > 1 && (contact ? OnBed(x0,vertices[c].Z) : fine[b]);
                 if (!(left || right || south || north))
                 {
-                    if (!contact && depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) return;
+                    if (!contact && !measured && depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) return;
                     TerrainFace(a,b,c); TerrainFace(a,c,d);
                     return;
                 }
@@ -216,6 +225,7 @@ namespace Labyrinth.Art
                 catchment = inland != null && (inland[a] || fine[a] || fine[a-1] || fine[a+1] ||
                             fine[a-stride] || fine[b]) ? a : -1;
                 opening = hollows != null && hollows.Select(a);
+                measured = survey != null && survey.Present(a);
                 Patch(a,b,b+1,a+1,false);
                 if (cells != null) cells[a+1] = indices.Count;
             }
@@ -318,21 +328,37 @@ namespace Labyrinth.Art
             }
         }
 
+        // An edge is sometimes much shorter than the distance from the
+        // third vertex. Use three independent signed areas so both sides
+        // accept a point on the common edge, including a narrow return path.
+        static double Turn(Point a, Point b, Point p) =>
+            ((double)b.Z-a.Z)*((double)p.X-a.X)-((double)b.X-a.X)*((double)p.Z-a.Z);
+
+        static bool HeightOn(V a, V b, V c, Point p, out float y)
+        {
+            Point u = new Point(a.X,a.Z), v = new Point(b.X,b.Z), w = new Point(c.X,c.Z);
+            y = 0;
+            double wa = Turn(v,w,p);
+            if (wa < 0) return false;
+            double wb = Turn(w,u,p);
+            if (wb < 0) return false;
+            double wc = Turn(u,v,p);
+            if (wc < 0 || wa+wb+wc <= 0) return false;
+            y = (float)((wa*a.Y + wb*b.Y + wc*c.Y)/(wa+wb+wc));
+            return true;
+        }
+
         static bool GroundPlane(Chunk ground, int[] cells, int cell, Point p, out V foot, out V up)
         {
             static V Corner(in Vertex v) => new V(v.X,v.Y,v.Z);
             for (int i = cells[cell]; i < cells[cell+1]; i += 3)
             {
                 V a = Corner(ground.Vertices[ground.Indices[i]]);
-                V ab = Corner(ground.Vertices[ground.Indices[i+1]])-a;
-                V ac = Corner(ground.Vertices[ground.Indices[i+2]])-a;
-                V face = V.Cross(ab,ac);
-                if (face.Y <= 0) continue;
-                float x = p.X-a.X, z = p.Z-a.Z;
-                float s = z*ac.X-x*ac.Z, t = x*ab.Z-z*ab.X;
-                if (s < 0 || t < 0 || s+t > face.Y) continue;
-                foot = At(p,a.Y+(s*ab.Y+t*ac.Y)/face.Y);
-                up = V.Normalize(face);
+                V b = Corner(ground.Vertices[ground.Indices[i+1]]);
+                V c = Corner(ground.Vertices[ground.Indices[i+2]]);
+                if (!HeightOn(a,b,c,p,out float y)) continue;
+                foot = At(p,y);
+                up = V.Normalize(V.Cross(b-a,c-a));
                 return true;
             }
             foot = up = default;

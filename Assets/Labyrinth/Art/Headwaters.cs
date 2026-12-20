@@ -99,12 +99,8 @@ namespace Labyrinth.Art
                 {
                     var f = faces[i-1];
                     i = f.next;
-                    V a = f.a.Surface, ab = f.b.Surface-a, ac = f.c.Surface-a;
-                    V d = foot-a;
-                    float s = d.Z*ac.X-d.X*ac.Z, t = d.X*ab.Z-d.Z*ab.X;
-                    float area = ab.Z*ac.X-ab.X*ac.Z;
-                    if (s < 0 || t < 0 || s+t > area || area <= 0) continue;
-                    return Max(0,a.Y+(s*ab.Y+t*ac.Y)/area-foot.Y);
+                    if (HeightOn(f.a.Surface,f.b.Surface,f.c.Surface,new Point(foot.X,foot.Z),out float stage))
+                        return Max(0,stage-foot.Y);
                 }
                 return 0;
             }

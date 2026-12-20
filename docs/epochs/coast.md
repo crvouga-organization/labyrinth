@@ -57,6 +57,27 @@ can end at the wall, but a wet edge always needs its opposite. Both
 a plant and the displayed sheet use that triangle's interpolated mean
 stage. Distant open water retains the eight-cell fans.
 
+A rotated channel can pass between all four corners of a terrain patch.
+A patch can also bridge the ground beneath a den, even if both ends of
+the trail have support. During preparation, `Soundings` measures each
+inland gauge, each flowing reach in sixteen intervals, each tree root
+and each occupied surface route in both directions. The reach includes
+its actual downstream receiver, even when that lies in the sea. The
+route supplies positions. Only the occupied survey supplies heights.
+Every added corner resamples that survey, preserving the original
+chart and the consequences of subsequent earthworks.
+
+Split a patch where the measured height differs from its plane by
+more than 15 mm on land, 8 mm on water or 0.45 mm at a fixed station.
+These are refinement thresholds. They do not bound interpolation error
+between samples. To preserve [a common edge on both adjacent faces](https://www.cg.informatik.uni-siegen.de/sites/www.cg.informatik.uni-siegen.de/files/data/Publications/2008/schmiade08terrain.pdf#page=31),
+both inspect all routes crossing that edge. A station moves by at most
+0.7 mm horizontally on a binary grid. A new point on an edge must lie
+exactly on its segment at mesh precision. Leave room to split again
+where another crossing would otherwise span two slopes. Prepare the
+cuts once, before stone, timber and foliage take their bearings. The
+player does no work per frame to refine this surface.
+
 The same four attachment bytes used by a dry vertex carry velocity X
 and Z, wind fetch and agitation on a water vertex. X and Z retain
 0.025 m/s steps after turning to the boat frame. Flowing water carries
@@ -137,5 +158,13 @@ occupation. It rejects reversed faces, a wet edge without a neighbour,
 an omitted block and more than 1 mm of stage or depth error at a wet
 canal, cistern or flood root. Check every signed sounding within 8 mm
 of the clamped depth and each drift vector within 18 mm/s of the
-occupied surface. The reported time covers the offline fit.
+occupied surface. An independent vertical projection checks wet reaches
+with at least 30 mm of occupied depth. Require the stage to remain
+above the bed and both heights to agree within 50 mm. Test the same
+limit on dry foot height and on escape from the water column at every
+surface waypoint and four samples per leg, including the return.
+Flight and perch supports belong to the wildlife checks. The workshop
+fixture adds a narrow stream through a rotated survey, checks the trough
+at twice the fitting frequency, and verifies that a separate pool and
+detached boulder stay fixed. The reported time covers the offline fit.
 It omits gameplay, foliage, uploading and rendering.

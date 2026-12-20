@@ -1,0 +1,294 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using static System.MathF;
+
+namespace Labyrinth.Art
+{
+    internal sealed partial class Workshop
+    {
+        // The occupied survey and the terrain patches rotate independently.
+        // A surveyed low point can vanish between all four terrain corners.
+        // Preserve the measured vertices of the drainage and active ground
+        // routes before separating the dry bed, wet triangles and cut bank.
+        BankSites Soundings(float[] x, float[] z, bool[] fine, bool[] inland)
+        {
+            var sites = new BankSites(this,x,z,fine,inland);
+            for (int i = 0; i < geology.Cells.Count; i++)
+            {
+                var s = geology[i];
+                if ((s.Form & Landform.Sea) != 0 || s.Depth <= 0) continue;
+                Point p = island.Frame.ToWorld(SurveyGrid.At(i));
+                sites.Add(p);
+                if ((s.Form & Landform.Channel) == 0 || s.Downstream < 0 || geology[s.Downstream].Depth <= 0)
+                    continue;
+                // Quarter-metre checks follow the occupied bed between
+                // survey gauges, including the final approach to the sea.
+                Point q = island.Frame.ToWorld(SurveyGrid.At(s.Downstream));
+                sites.Link(p,q);
+                sites.Add(q);
+                for (int k = 1; k < 16; k++) sites.Add(p+(q-p)*(k/16f),false);
+            }
+            foreach (var tree in island.Trees) sites.Add(tree.At);
+            // A plant-only survey can contain pollinator homes without
+            // the travel records needed to resolve occupied wildlife routes.
+            if (refuges == null && ((ILayeredIsland)island).Atlas.Wildlife?.Map.Sites.Count > 0)
+                SurveyRefuges(null);
+            if (refuges == null) return sites;
+            foreach (var area in refuges)
+            {
+                if (area == null) continue;
+                foreach (var r in area.Homes)
+                {
+                    Path(r.Food);
+                    Path(r.Water);
+                }
+            }
+            return sites;
+
+            void Path(WildTrail path)
+            {
+                for (int i = 0; i < path.Count; i++)
+                {
+                    var step = path[i];
+                    if (step.Support is WildSupport.Air or WildSupport.Perch) continue;
+                    sites.Add(step.At,i == 0 || i+1 == path.Count);
+                    if (i == 0 || path[i-1].Support is WildSupport.Air or WildSupport.Perch) continue;
+                    sites.Link(path[i-1].At,step.At);
+                }
+                if (path.Inbound != path) Path(path.Inbound);
+            }
+        }
+
+        sealed class BankSites
+        {
+            // Check the highest residual first. Committing every waypoint
+            // as a vertex would subdivide long, already planar reaches.
+            const float Station = .00045f, Wet = .008f, Dry = .015f;
+            readonly Workshop art;
+            readonly struct Spot
+            {
+                public readonly Point At, To;
+                public readonly float Y, Water, Error;
+                public bool Segment => !At.Equals(To);
+                public Spot(Point p, Point q, IIsland chart, bool fixedPoint)
+                {
+                    At = p; To = q;
+                    if (!p.Equals(q)) { Y = Water = Error = 0; return; }
+                    float water;
+                    if (chart is IIslandLevels levels) Y = levels.Elevation(p,out water);
+                    else { var s = chart.Sample(p); Y = s.Y; water = s.Water; }
+                    Water = Max(Harbor.Sea,water);
+                    Error = fixedPoint ? Station : Water > Y ? Wet : Dry;
+                }
+
+                public float Residual(float bed, float water)
+                {
+                    float error = Abs(bed-Y);
+                    if (bed < water || Y < Water) error = Max(error,Abs(water-Water));
+                    return error-Error;
+                }
+            }
+
+            readonly float[] x, z;
+            readonly bool[] fine, inland, present;
+            readonly Dictionary<(int,int),List<Spot>> bins = new Dictionary<(int,int),List<Spot>>();
+            MeshPages<Vertex> vertices;
+            Func<float,float,int> extra;
+            Action<int,int,int> face;
+
+            internal BankSites(Workshop art, float[] x, float[] z, bool[] fine, bool[] inland)
+            {
+                this.art = art; this.x = x; this.z = z; this.fine = fine; this.inland = inland;
+                present = new bool[fine.Length];
+            }
+
+            internal void Attach(MeshPages<Vertex> vertices, Func<float,float,int> extra, Action<int,int,int> face)
+            {
+                this.vertices = vertices;
+                this.extra = extra;
+                this.face = face;
+            }
+
+            internal bool Present(int cell) => present[cell];
+
+            // Snap XZ by at most 0.7 mm. Choose one exact binary lattice
+            // for the whole bank before cutting the first facet. Reserve
+            // two metres around each measurement for the enclosing patch.
+            const float PinGrid = 1024, Margin = .0009f;
+            float grid = 16384;
+            static Point Fixed(Point p) => new Point(Round(p.X*PinGrid)/PinGrid, Round(p.Z*PinGrid)/PinGrid);
+            internal void Add(Point p, bool fixedPoint = true) => Link(p,p,fixedPoint);
+
+            internal void Link(Point p, Point q, bool fixedPoint = false)
+            {
+                p = Fixed(p);
+                q = Fixed(q);
+                float x0 = Min(p.X,q.X)-Margin, x1 = Max(p.X,q.X)+Margin;
+                float z0 = Min(p.Z,q.Z)-Margin, z1 = Max(p.Z,q.Z)+Margin;
+                int i = Cell(x,x0), end = Cell(x,x1), j = Cell(z,z0), last = Cell(z,z1);
+                if (i < 1 || end+2 >= x.Length || j < 1 || last+2 >= z.Length) return;
+                if (x0 < -1022 || z0 < -1022 || x1 > 1022 || z1 > 1022) grid = 8192;
+                for (int k = i; k <= end; k++)
+                for (int l = j; l <= last; l++)
+                {
+                    int id = l*x.Length+k;
+                    present[id] = inland[id] = true;
+                    if (Max(x[k+1]-x[k],z[l+1]-z[l]) > 2) fine[id] = true;
+                }
+                var point = new Spot(p,q,art.island,fixedPoint);
+                int col = (int)Floor(x1*.5f), row = (int)Floor(z1*.5f);
+                for (int k = (int)Floor(x0*.5f); k <= col; k++)
+                for (int l = (int)Floor(z0*.5f); l <= row; l++)
+                {
+                    if (!bins.TryGetValue((k,l),out var list)) bins.Add((k,l),list = new List<Spot>());
+                    list.Add(point);
+                }
+            }
+
+            static Point At(in Vertex v) => new Point(v.X,v.Z);
+
+            readonly Stack<(int,int,int)> pending = new Stack<(int,int,int)>();
+
+            internal void Split(int a, int b, int c)
+            {
+                Point m = (At(vertices[a])+At(vertices[b])+At(vertices[c]))*(1f/6f);
+                if (!bins.TryGetValue(((int)Floor(m.X),(int)Floor(m.Z)),out var points)) face(a,b,c);
+                else
+                {
+                    pending.Push((a,b,c));
+                    while (pending.Count > 0)
+                    {
+                        var (i,j,k) = pending.Pop();
+                        Cut(i,j,k,points);
+                    }
+                }
+            }
+
+            // Both incident triangles measure an edge in the same direction.
+            // For a linear route, the greatest discrepancy occurs at a route
+            // station or where the route enters or leaves a fitted facet.
+            int Cross(int a, int b, List<Spot> points)
+            {
+                if (a > b) (a,b) = (b,a);
+                Point u = At(vertices[a]), v = At(vertices[b]), d = v-u;
+                float span = d.Squared;
+                if (span < 16*Margin*Margin) return -1;
+                double eps = Margin*Sqrt(span);
+                float ya = vertices[a].Y, yb = vertices[b].Y;
+                float wa = art.stages[a], wb = art.stages[b];
+                float worst = 0;
+                Point cut = default;
+                for (int i = 0; i < points.Count; i++)
+                {
+                    var spot = points[i];
+                    Point p = spot.At;
+                    if (Max(p.X,spot.To.X)+Margin < Min(u.X,v.X) || Min(p.X,spot.To.X)-Margin > Max(u.X,v.X) ||
+                        Max(p.Z,spot.To.Z)+Margin < Min(u.Z,v.Z) || Min(p.Z,spot.To.Z)-Margin > Max(u.Z,v.Z)) continue;
+                    double from = Turn(u,v,p);
+                    if (spot.Segment)
+                    {
+                        double to = Turn(u,v,spot.To);
+                        if (from*to >= 0) continue;
+                        p += (spot.To-p)*(float)(from/(from-to));
+                    }
+                    else if (Math.Abs(from) > eps) continue;
+                    float t = (p-u).Dot(d)/span;
+                    if (t <= 0 || t >= 1) continue;
+                    Point pos = u + d*t;
+                    if ((pos-u).Squared < 4*Margin*Margin || (pos-v).Squared < 4*Margin*Margin) continue;
+                    var test = !spot.Segment && spot.At.Equals(pos) ? spot :
+                        new Spot(pos,pos,art.island,spot.Error == Station);
+                    float error = test.Residual(ya+(yb-ya)*t,wa+(wb-wa)*t);
+                    if (error > worst)
+                    {
+                        cut = pos;
+                        worst = error;
+                    }
+                }
+                if (worst <= 0) return -1;
+                // The GCD counts exact intervals on this edge. Splitting
+                // only there makes each child strictly smaller and prevents
+                // a rounded intersection from inverting a narrow triangle.
+                int dx = (int)(d.X*grid), dz = (int)(d.Z*grid);
+                int m = Math.Abs(dx), n = Math.Abs(dz);
+                while (n != 0) (m,n) = (n,m%n);
+                if (m < 2) return -1;
+                // Leave exact intervals on both children for subsequent
+                // crossings between the cut and a third station.
+                int count = m;
+                while (count >= 8 && count%2 == 0 && m/count < grid/PinGrid) count >>= 1;
+                int k = (int)Rules.Clamp(Round((cut-u).Dot(d)/span*count),1,count-1)*(m/count);
+                return extra(u.X+(dx/m*k)/grid,u.Z+(dz/m*k)/grid);
+            }
+
+            void Cut(int a, int b, int c, List<Spot> points)
+            {
+                Point u = At(vertices[a]), v = At(vertices[b]), w = At(vertices[c]);
+                float ya = vertices[a].Y, yb = vertices[b].Y, yc = vertices[c].Y;
+                float wa = art.stages[a], wb = art.stages[b], wc = art.stages[c];
+                double scale = 1/Turn(u,v,w);
+                float worst = 0;
+                Point cut = default;
+                float denA = (v-u).Squared*Margin*Margin, denB = (w-v).Squared*Margin*Margin,
+                      denC = (u-w).Squared*Margin*Margin;
+                for (int i = 0; i < points.Count; i++)
+                {
+                    var at = points[i];
+                    if (at.Segment) continue;
+                    Point p = at.At;
+                    // A near-edge sample belongs to both incident faces.
+                    // Let Cross handle it from their common boundary.
+                    double ab = Turn(u,v,p);
+                    if (ab < 0 || ab*ab <= denA) continue;
+                    double bc = Turn(v,w,p);
+                    if (bc < 0 || bc*bc <= denB) continue;
+                    double ca = Turn(w,u,p);
+                    if (ca < 0 || ca*ca <= denC) continue;
+                    float bed = (float)((ya*bc+yb*ca+yc*ab)*scale);
+                    float water = (float)((wa*bc+wb*ca+wc*ab)*scale);
+                    float error = at.Residual(bed,water);
+                    if (error > worst) { cut = p; worst = error; }
+                }
+                if (worst > 0)
+                {
+                    int h = extra(cut.X,cut.Z);
+                    pending.Push((a,b,h));
+                    pending.Push((b,c,h));
+                    pending.Push((c,a,h));
+                    return;
+                }
+                int d = Cross(a,b,points), e = Cross(b,c,points), f = Cross(c,a,points);
+                // Subdivide every edge independently of the opposite point.
+                // Each neighbour then makes the identical cut.
+                if (d >= 0 && e >= 0 && f >= 0)
+                {
+                    pending.Push((a,d,f)); pending.Push((b,e,d));
+                    pending.Push((c,f,e)); pending.Push((d,e,f));
+                    return;
+                }
+                if (d >= 0 && e >= 0) { Pair(a,d,b,e,c); return; }
+                if (e >= 0 && f >= 0) { Pair(b,e,c,f,a); return; }
+                if (f >= 0 && d >= 0) { Pair(c,f,a,d,b); return; }
+                if (d >= 0) { pending.Push((a,d,c)); pending.Push((d,b,c)); return; }
+                if (e >= 0) { pending.Push((b,e,a)); pending.Push((e,c,a)); return; }
+                if (f >= 0) { pending.Push((c,f,b)); pending.Push((f,a,b)); return; }
+
+                // Two cuts leave a quadrilateral. Use its shorter diagonal.
+                void Pair(int i, int l, int j, int m, int k)
+                {
+                    pending.Push((l,j,m));
+                    if ((At(vertices[i])-At(vertices[m])).Squared < (At(vertices[k])-At(vertices[l])).Squared)
+                    {
+                        pending.Push((i,l,m)); pending.Push((i,m,k));
+                    }
+                    else
+                    {
+                        pending.Push((i,l,k)); pending.Push((l,m,k));
+                    }
+                }
+                face(a,b,c);
+            }
+        }
+    }
+}
