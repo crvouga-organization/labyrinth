@@ -134,7 +134,7 @@ namespace Labyrinth.Art
             }
 
             bool[] inland = Headwaters(x,z,fine,Bed);
-            var survey = inland == null ? null : Soundings(x,z,fine,inland);
+            var survey = inland == null ? null : Soundings(x,z,fine,inland,graded ? depth : null);
             SurveyHollows(x,z,Bed);
             var rivers = inland == null ? null : new RiverBed(depth.Length);
             int catchment = -1;

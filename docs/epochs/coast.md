@@ -76,6 +76,13 @@ Connect the two sides of the strip in that order. A shared water edge
 must follow every retained station. A vertex on the original surface
 is never moved, and the player keeps the occupied survey as authority.
 
+Even four submerged corners cannot rule out a dry spur in the
+middle of a patch. Where all four depths exceed three metres, pass any
+emerged station from the geographic survey through the same contact
+fit used by the rivers. Its occupied elevation must still reach the
+sea. This retains an islet or folded headland without extending the
+high-resolution ground bed to the horizon.
+
 A patch can also bridge the ground beneath a den, even if both ends of
 the trail have support. During preparation, `Soundings` measures each
 inland gauge, each flowing reach in sixteen intervals, each tree root
@@ -188,6 +195,17 @@ Weather stains on the intact bank depend on distance to the cut, seepage
 height and daylight at the mouth. Neither effect adds a second skin.
 
 ## Falsifiable comparisons
+
+The workshop raises two crosswise ridges and a single offshore
+station. Confirm both grades, the emergent shoal and an unchanged
+quay. On each new chart the coast check probes every dry geographic
+station and its east, north and northeast half-steps against the
+finished ground. Exclude measured cave openings and any position that
+ends underwater. Report peak rise and drop. Reject a missing face or
+a mismatch as large as standing eye height (1.6 m). The half-step test
+looks for severe holes away from occupied routes. It cannot bound
+every intermediate position. The tighter contact checks below remain
+independent.
 
 Hold the geography, water stage and road fixed. Turn the surveyed current
 and check that its packed direction rotates with the chart, the rapid

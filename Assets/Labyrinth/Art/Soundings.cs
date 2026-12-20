@@ -11,14 +11,26 @@ namespace Labyrinth.Art
         // A surveyed low point can vanish between all four terrain corners.
         // Preserve the measured vertices of the drainage and active ground
         // routes before separating the dry bed, wet triangles and cut bank.
-        BankSites Soundings(float[] x, float[] z, bool[] fine, bool[] inland)
+        BankSites Soundings(float[] x, float[] z, bool[] fine, bool[] inland, float[] depth)
         {
             var sites = new BankSites(this,x,z,fine,inland);
             for (int i = 0; i < geology.Cells.Count; i++)
             {
                 var s = geology[i];
-                if ((s.Form & Landform.Sea) != 0 || s.Depth <= 0) continue;
+                if ((s.Form & Landform.Sea) != 0 || (s.Depth <= 0 && depth == null)) continue;
                 Point p = island.Frame.ToWorld(SurveyGrid.At(i));
+                // All four boat-frame corners may be soundings several
+                // metres under water even when a surveyed spur rises
+                // above the tide between them.
+                if (s.Depth <= 0)
+                {
+                    int col = Cell(x,p.X), row = Cell(z,p.Z);
+                    if (col < 1 || row < 1 || col+2 >= x.Length || row+2 >= z.Length) continue;
+                    int a = row*x.Length+col, b = a+x.Length;
+                    if (Min(Min(depth[a],depth[a+1]),Min(depth[b],depth[b+1])) > 3 && Level(p) >= Harbor.Sea)
+                        sites.Add(p);
+                    continue;
+                }
                 sites.Add(p);
                 if ((s.Form & Landform.Channel) == 0 || s.Downstream < 0 || geology[s.Downstream].Depth <= 0)
                     continue;

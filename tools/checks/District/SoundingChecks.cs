@@ -75,10 +75,19 @@ namespace Labyrinth.Checks
                 new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]));
 
             internal bool Raised;
+            internal Point Shoal => Frame.ToWorld(SurveyGrid.At(SurveyGrid.Index(
+                Frame.ToGeographic(new Point(486,466)))));
 
             Surface IIsland.Sample(Point p)
             {
                 if (Max(p.X,p.Z) < 400) return base.Sample(p);
+                if (Abs(p.X-486) < 40 && Abs(p.Z-466) < 40)
+                {
+                    // The entire survey square has deep corners, but one
+                    // occupied station can emerge between all of them.
+                    float rise = Raised ? Max(0,8-2*p.Distance(Shoal)) : 0;
+                    return new Surface(Harbor.Sea-5+rise,Harbor.Sea,.18f,.32f,.17f,0,0,default);
+                }
                 float flank = Max(0,Min(1,(160-Abs(Min(p.X,p.Z)))*.125f));
                 float y = Raised ? flank*Max(0,3-.75f*Abs(Max(p.X,p.Z)-452)) : 0;
                 return new Surface(y,Harbor.Sea,.18f,.32f,.17f,0,0,default);
@@ -110,6 +119,9 @@ namespace Labyrinth.Checks
                         Abs(after.Height(p)-y) < .001f && Abs(after.Height(q)-y) < .001f,
                         $"lost or invented a terrace at {p} or {q}");
             }
+            Require(before.Height(bank.Shoal) < Harbor.Sea-3 &&
+                    Abs(after.Height(bank.Shoal)-Harbor.Sea-3) < .005f,
+                    "lost a surveyed shoal between four deep soundings");
             Point yard = new Point(9.25f,1.5f);
             Require(before.Height(yard) == after.Height(yard),"raising the ridge moved the quay");
         }
@@ -227,6 +239,40 @@ namespace Labyrinth.Checks
                               $"edge within {1000*high:F3} mm, heel depth {gap:F3} m, {breaks} wake pins.");
         }
 
+        // Independent of the boat-frame rows, roads and occupied paths.
+        // Check the dry survey stations and their half-step neighbours
+        // against the final terrain mesh, including any detached islets.
+        static void OpenCountry(SurveyedIsland island, CoastProbe bed)
+        {
+            if (!island.Atlas.JointedRock) return;
+            int count = 0;
+            float rise = 0, drop = 0;
+            var east = new Point(.5f*SurveyGrid.Step,0);
+            var north = new Point(0,.5f*SurveyGrid.Step);
+            for (int i = 0; i < SurveyGrid.Count; i++)
+            {
+                if (island.Atlas.Land[i].Depth > 0) continue;
+                var p = SurveyGrid.At(i);
+                Check(p); Check(p+east); Check(p+north); Check(p+east+north);
+            }
+            Require(count > 0,"no dry ground in the open-country survey");
+            Console.WriteLine($"Open country {count} probes, peak rise {rise:F3} m and drop {drop:F3} m.");
+
+            void Check(Point geographic)
+            {
+                var p = island.Frame.ToWorld(geographic);
+                if (island.Relief.Cut(p,out _)) return;
+                float y = ((IIslandLevels)island).Elevation(p,out float water);
+                if (y < water) return;
+                float gap = bed.Height(p)-y;
+                if (!(Abs(gap) < 1.6f))
+                    throw new InvalidOperationException($"head-height difference {gap:F3} m at {p}");
+                rise = Max(rise,gap);
+                drop = Max(drop,-gap);
+                count++;
+            }
+        }
+
         static void BankPigment(SurveyedIsland chart, Chunk ground)
         {
             if (!chart.Atlas.JointedRock)
@@ -259,6 +305,7 @@ namespace Labyrinth.Checks
             var stage = new CoastProbe(water,middle);
             var land = island.Atlas.Land;
             RockBeds(island,bed,water);
+            OpenCountry(island,bed);
             int wet = 0, contacts = 0;
             float greatest = 0, gap = 0;
             void River(Point p)
