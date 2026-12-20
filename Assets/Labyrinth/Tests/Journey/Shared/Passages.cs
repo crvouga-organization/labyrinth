@@ -23,7 +23,7 @@ namespace Labyrinth.Tests.Journey
         readonly IIsland site;
         readonly float clearance;
 
-        Passages(IIsland island, Point low, Point high, float step, float padding, bool terrain)
+        internal Passages(IIsland island, Point low, Point high, float step, float padding, bool terrain)
         {
             site = island;
             clearance = padding;
