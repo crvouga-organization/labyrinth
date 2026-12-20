@@ -83,6 +83,18 @@ takes 1,766 ticks for 224.5 m and the service exit takes 1,624 ticks for
   with both weights parked. The mechanism records point down the
   actual strokes. Positions in Works remain the authority for motion.
 
+* A retaining run is built tall, then worn for 3,200 years to a bearing
+  course. That course used only the ground under the run's own centreline.
+  The court grades its dry shoulder against a wall by as much as 4.6 m, so
+  the fill can end up level with the survivor. The bearing course now also
+  clears made ground within 0.31 m of the run's footprint on the half-metre
+  mesh, but only inside the court's graded footprint. Natural slopes and the
+  other bays' benches keep the earlier rule. On 68 → 69 a long run stood
+  226 mm above the fill, under the survey's 310 mm body radius, and the
+  closed gate could be walked round. The wall is now 2.93 m higher. The
+  focused check in `CheckWaterCourt` fails on the earlier generator and
+  passes on this one. Of 7,095 runs on 28 charts, 19 changed.
+
 There is one pressure latch and one physical coffer. A crew can load
 the pan together or bring the sled down its runner. The cask and the
 feeding animal remain independent ways to raise the inner leaf. The pawl

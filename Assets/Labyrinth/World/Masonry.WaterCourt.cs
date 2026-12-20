@@ -125,6 +125,12 @@ namespace Labyrinth.World
                 Join();
                 var tank = builder.survey.Collect(sill, side, !cross || !LeftHall, Bed);
 
+                // Record where this grading can leave fill against a wall.
+                // The edits below span -5 to 17 across and 1 to 23 deep.
+                Point lo = At(-6, 0), hi = At(18, 24);
+                plan.Court = new Block((lo + hi) * .5f,
+                    new Point(MathF.Abs(hi.X - lo.X), MathF.Abs(hi.Z - lo.Z)) * .5f, 0);
+
                 // Bound every exposed bank by the same grade as a loaded
                 // foundation. A steep uphill cut can lower the whole landing.
                 // Price the full dry perimeter, including the two shoulders

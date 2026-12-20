@@ -129,6 +129,32 @@ namespace Labyrinth.World
             }
         }
 
+        // A run keeps its bearing course above the fill it holds, not just
+        // above the ground under its own centreline. Count only made ground
+        // lifted above the natural surface within the water court's graded
+        // footprint, on the half-metre ground mesh a body's radius can reach.
+        // The court raises its dry shoulder against a wall by as much as
+        // 4.6 m, which would otherwise leave a parapet the survey correctly
+        // treats as passable. Natural slopes and the ordinary beds of other
+        // bays are unchanged.
+        const float Body = .31f, Mesh = .5f, Made = .05f;
+
+        float Held(Block b)
+        {
+            float high = float.NegativeInfinity;
+            Point reach = b.Half + new Point(Body, Body);
+            Point low = (b.Center - reach) * (1 / Mesh), top = (b.Center + reach) * (1 / Mesh);
+            for (int z = (int)MathF.Floor(low.Z); z <= MathF.Ceiling(top.Z); z++)
+            for (int x = (int)MathF.Floor(low.X); x <= MathF.Ceiling(top.X); x++)
+            {
+                Point p = new Point(x, z) * Mesh;
+                if (!plan.Court.Contains(p)) continue;
+                float y = Floor(p).Y;
+                if (y - plan.Natural(p).Y > Made) high = MathF.Max(high, y);
+            }
+            return high;
+        }
+
         Run Measure(Block b)
         {
             Point along = b.Half.X > b.Half.Z ? East : North;
@@ -156,7 +182,7 @@ namespace Labyrinth.World
             return new Run
             {
                 Original = b, Along = along, Half = half, Source = i, Base = y,
-                Bearing = MathF.Min(b.Top - y, high - y + (half < Stonework.Bay / 2 ? 6 : 3.16f)),
+                Bearing = MathF.Min(b.Top - y, MathF.Max(high, Held(b)) - y + (half < Stonework.Bay / 2 ? 6 : 3.16f)),
                 Remaining = b.Top - y, Slender = Saturate((b.Top - high) / (16 * Stonework.Thickness)),
                 Bond = bond, Wet = wet, SeedRoots = roots,
                 Weather = 0.10f + 0.20f * wind + cycling * (0.27f + 0.7f * soil.Salt / 255f + 0.6f * frost),

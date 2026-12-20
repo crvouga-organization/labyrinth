@@ -31,6 +31,31 @@ namespace Labyrinth.Checks
             Load(w.Lock, w.Pan, w.Ballast, 2, Foundations.RunnerHalf);
             Load(w.Sluice, w.Plate, w.Barrel, 4, Foundations.CaskRadius);
 
+            // The court grades its dry shoulder up against the neighbouring
+            // wall by as much as 4.6 m. Wherever that made ground lies within
+            // a body's reach of a surviving run, the run must still stand
+            // clear above it, or the closed gate can be walked around.
+            Point across = w.Sluice.Outward.Right;
+            Point tankAt = frame.ToWorld(works.Single(s => s.Kind == Feature.Cistern).At);
+            if ((tankAt - w.Sluice.Center).Dot(across) < 0) across = -across;
+            const float Body = Mechanics.SailorRadius;
+            foreach (var wall in island.Walls)
+            {
+                Point reach = wall.Half + new Point(Body, Body);
+                Point low = (wall.Center - reach) * 2, high = (wall.Center + reach) * 2;
+                for (int z = (int)MathF.Floor(low.Z); z <= MathF.Ceiling(high.Z); z++)
+                for (int x = (int)MathF.Floor(low.X); x <= MathF.Ceiling(high.X); x++)
+                {
+                    Point p = new Point(x, z) * .5f, d = p - w.Sluice.Center;
+                    float lateral = d.Dot(across), depth = d.Dot(w.Sluice.Outward);
+                    if (lateral < -6 || lateral > 18 || depth < 0 || depth > 24) continue;
+                    var seat = island.Sample(p);
+                    if (seat.Y - island.Natural(p).Y <= .05f) continue;
+                    Require(wall.Top > seat.Y + Body,
+                        $"Fill {seat.Y - wall.Top + Body:F3} m too high against the wall at {wall.Center} on {island.Seed}");
+                }
+            }
+
             var landing = works.Single(s => s.Kind == Feature.Terrace && s.Why == Cause.Storage);
             var shade = island.Atlas.Ruins.Sites.SingleOrDefault(s =>
                 s.Kind == Feature.Roof && s.At.Distance(landing.At) < s.Radius);

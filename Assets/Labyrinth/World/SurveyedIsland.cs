@@ -151,6 +151,9 @@ namespace Labyrinth.World
         internal IslandAtlas Atlas;
         internal Port Port;
         internal Works Works;
+        // The graded footprint of the water court, with a metre of
+        // interpolation margin. Zero half-width means none was fitted yet.
+        internal Block Court;
         internal Farm Farm;
         internal MillDrive Drive;
         internal readonly List<Residence> Homes = new List<Residence>();
@@ -182,7 +185,7 @@ namespace Labyrinth.World
         {
             if (!shore.Frame.North.Equals(Site.Frame.North) || !shore.Frame.Origin.Equals(Site.Frame.Origin))
                 throw new InvalidOperationException("Changed ancient survey frame");
-            var next = new Plan(Land, Region, shore, Offers, Failures) { Works = Works };
+            var next = new Plan(Land, Region, shore, Offers, Failures) { Works = Works, Court = Court };
             foreach (var tile in Ground.Tiles)
                 next.Ground.Tiles.Add(tile.Key, (Change[])tile.Value.Clone());
             next.Walls.AddRange(Walls);
