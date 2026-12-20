@@ -71,8 +71,10 @@ namespace Labyrinth.Checks
                     plants[colony.Food] = new PlantCell
                         { Herb = 26, Nectar = 156, Cover = 180, Source = colony.Food + 1 };
                 }
-                Atlas = new IslandAtlas(new LayerMap<LandCell>(land), null, null, null, null,
-                    new LayerMap<PlantCell>(plants, vegetation.ToArray()), animals, null);
+                var ancient = new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]);
+                var town = new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]);
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(land), null, null, ancient, null,
+                    new LayerMap<PlantCell>(plants, vegetation.ToArray()), animals, town);
             }
         }
 
@@ -157,9 +159,21 @@ namespace Labyrinth.Checks
                     Require(bat.Action == WildAction.Rest, "nocturnal bat awake in daylight");
             }
             Require(night, "bat never left its roost");
+            static float Watch(WildRange r)
+            {
+                float travel = 0;
+                for (int i = 0; i < 512; ++i)
+                {
+                    r.Observe(i*47 + .5f, i%3, out var sample);
+                    travel += sample.Travel;
+                }
+                return travel;
+            }
+            float expected = Watch(route);
             long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < Rules.Day; ++i) route.Observe(i + .5f, i % 3, out _);
-            Require(GC.GetAllocatedBytesForCurrentThread() == before, "wildlife route observation allocated");
+            float measured = Watch(route);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            Require(bytes == 0 && measured > 0 && measured == expected, "warm wildlife observations allocated or diverged");
             Console.WriteLine($"Wildlife day, feeding {route.Food.Length:F2} m, wall stop {obstructed.Food.Length:F2} m, " +
                               $"unchanged bank {route.Water.Length:F2} m, resumed poses equal, 0 B");
         }
