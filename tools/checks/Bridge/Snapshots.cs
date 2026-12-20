@@ -311,7 +311,7 @@ namespace Labyrinth.Checks
             }
             foreach (byte slot in new[] { Outfitter.SpearSlot, Outfitter.WrapsSlot })
             {
-                byte price = Outfitter.Price(slot, opening.Island.Port.Price);
+                byte price = Market.Price(opening.Island, slot);
                 var kind = slot == Outfitter.SpearSlot ? OfferKind.BuySpear : OfferKind.BuyWraps;
                 foreach (var offer in new[] { kind, OfferKind.Equipped, OfferKind.NeedCredit })
                 {

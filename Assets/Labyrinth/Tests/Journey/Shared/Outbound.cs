@@ -63,7 +63,7 @@ namespace Labyrinth.Tests.Journey
             {
                 // Carry the first award through the real transfer. Keep a
                 // comparison at this counter with the same inputs except Use.
-                int cost = Outfitter.Price(Outfitter.WrapsSlot, port.Price);
+                int cost = Market.Price(Site, Outfitter.WrapsSlot);
                 Check(game[0].Credit == Outfitter.BankCredit && game[1].Credit == Outfitter.BankCredit &&
                     game[0].Gear == Gear.None && cost <= game[0].Credit, "first award unavailable");
                 Step(Input(0, slot: Outfitter.WrapsSlot));

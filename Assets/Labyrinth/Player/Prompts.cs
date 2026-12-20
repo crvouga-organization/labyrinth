@@ -30,7 +30,8 @@ namespace Labyrinth.Player
             };
         }
 
-        public static string Describe(PlayOffer offer, Sailor sailor, bool returning = false)
+        public static string Describe(PlayOffer offer, Sailor sailor, bool returning = false,
+                                      MarketRequest request = MarketRequest.Waterworks)
         {
             string item = !string.IsNullOrWhiteSpace(offer.Item) ? offer.Item : offer.Kind switch
             {
@@ -64,6 +65,10 @@ namespace Labyrinth.Player
                 OfferKind.Equipped => sailor.Selected == Outfitter.SpearSlot
                     ? $"Spear in hand  /  Credit {sailor.Credit}  /  Purse {sailor.Purse}"
                     : $"Foot wraps on  /  Credit {sailor.Credit}  /  Purse {sailor.Purse}",
+                OfferKind.Talk when request != MarketRequest.Waterworks =>
+                    $"E   Take job  /  {MarketDialogue.Order(request)}  /  {JobPay(sailor.Credit)}",
+                OfferKind.Report when request != MarketRequest.Waterworks =>
+                    $"E   {MarketDialogue.Report(request)}  /  {JobPay(sailor.Credit)}",
                 OfferKind.Talk => returning
                     ? $"E   Take job  /  Set the return lever  /  {JobPay(sailor.Credit)}"
                     : $"E   Take job  /  Catch the weight lock  /  {JobPay(sailor.Credit)}",
@@ -72,8 +77,9 @@ namespace Labyrinth.Player
                     : $"E   Report the lock caught  /  {JobPay(sailor.Credit)}",
                 OfferKind.Working => sailor.Commission switch
                 {
-                    Commission.Accepted => Task(returning),
+                    Commission.Accepted => Task(returning, request),
                     Commission.Reported => Reported(sailor),
+                    _ when request != MarketRequest.Waterworks => "No open request  /  Work already done",
                     _ => "Waterworks in order  /  No work today"
                 },
                 OfferKind.Strike => "E   Thrust spear",
@@ -92,7 +98,8 @@ namespace Labyrinth.Player
             };
         }
 
-        static string Task(bool returning) => returning
+        static string Task(bool returning, MarketRequest request) => request != MarketRequest.Waterworks
+            ? MarketDialogue.Task(request) : returning
             ? "Catch the lock and set the return lever. Bring word to port."
             : "Get the weight lock to catch. Bring word to port.";
 
@@ -122,6 +129,12 @@ namespace Labyrinth.Player
         // written slip, even when another resident happens to be close.
         internal static string Aside(PlaySnapshot view, PlayOffer offer)
         {
+            var market = Market.For(view.Island);
+            if (market.HasLedger)
+            {
+                string words = MarketDialogue.Advice(market, offer, view.Crew[view.Seat]);
+                if (words != null) return words;
+            }
             switch (offer.Kind)
             {
                 case OfferKind.Buy: return "Provisions make the Tideglass easier to carry.";
@@ -158,7 +171,7 @@ namespace Labyrinth.Player
             }
         }
 
-        internal static string Pocket(Sailor sailor, bool returning) => sailor.Selected switch
+        internal static string Pocket(Sailor sailor, bool returning, MarketRequest request) => sailor.Selected switch
         {
             Outfitter.SpearSlot => (sailor.Gear & Gear.Spear) != 0
                 ? "Spear in hand  /  Face the hunter at close range." : "Hire a spear at the counter.",
@@ -166,7 +179,7 @@ namespace Labyrinth.Player
                 ? "Foot wraps on  /  Stay out of sight." : "Hire foot wraps for quieter steps.",
             Outfitter.TalkSlot => sailor.Commission switch
             {
-                Commission.Accepted => Task(returning),
+                Commission.Accepted => Task(returning, request),
                 Commission.Reported => Reported(sailor),
                 _ => "Face a resident or the counter to ask about work."
             },
@@ -181,6 +194,7 @@ namespace Labyrinth.Player
         readonly StringBuilder line = new StringBuilder(160);
         readonly PlayOffer[] shown = new PlayOffer[4];
         Sailor previous;
+        ulong shownAt;
         uint run;
         int seat = -1, count;
         byte selected;
@@ -198,6 +212,7 @@ namespace Labyrinth.Player
         public void Update(PlaySnapshot view, byte slot, double now, bool prompts)
         {
             var sailor = view.Crew[view.Seat];
+            var request = Market.For(view.Island).Request;
             bool cut = seat != view.Seat || run != view.Run;
             if (cut) { remindUntil = 0; reply = default; }
             else if (selected != slot || previous.Commission != sailor.Commission) remindUntil = now + 3;
@@ -206,13 +221,20 @@ namespace Labyrinth.Player
             bool job = active && !pending && slot == Outfitter.TalkSlot && sailor.Commission == Commission.Accepted;
             if (job && view.Offers.Count > 0 && view.Offers[0].Kind == OfferKind.Lift &&
                 (count == 0 || shown[0].Kind != OfferKind.Lift)) remindUntil = now + 3;
-            bool remind = active && now < remindUntil;
             // A restored balance alone cannot tell us what this job earned.
             string lastReceipt = receipt;
-            if (!remind || pending || slot != Outfitter.TalkSlot) receipt = null;
-            else if (previous.Commission == Commission.Accepted && sailor.Commission == Commission.Reported &&
-                     sailor.Credit == Outfitter.Earn(previous.Credit, Outfitter.JobCredit))
+            if (cut || !active || pending || selected != slot || now >= remindUntil) receipt = null;
+            if (!cut && active && !pending && slot == Outfitter.TalkSlot &&
+                previous.Commission == Commission.Accepted && sailor.Commission == Commission.Reported &&
+                sailor.Credit == Outfitter.Earn(previous.Credit, Outfitter.JobCredit))
                 receipt = $"Job reported  /  +{sailor.Credit - previous.Credit} credit  /  Credit {sailor.Credit} of {Rules.MaxCredit}";
+            else if (!cut && active && !pending && request != MarketRequest.Waterworks &&
+                     count != 0 && slot == selected && (previous.Purse > sailor.Purse || previous.Credit > sailor.Credit))
+            {
+                receipt = MarketDialogue.Purchase(view, shown[0], previous, sailor, shownAt);
+                if (receipt != null) remindUntil = now + 3;
+            }
+            bool remind = active && now < remindUntil;
             bool dirty = cut || receipt != lastReceipt || selected != slot ||
                 previous.Purse != sailor.Purse || previous.Credit != sailor.Credit ||
                 previous.Provisions != sailor.Provisions || previous.Selected != sailor.Selected ||
@@ -240,7 +262,7 @@ namespace Labyrinth.Player
                     else if (offer.Kind == OfferKind.Lift)
                         context = "Step away from it. Report in port before banking.";
                     else if (n == 0 && offer.Kind == OfferKind.DropFruit)
-                        context = Prompts.Pocket(sailor, view.EarlierVoyages.Count > 0);
+                        context = Prompts.Pocket(sailor, view.EarlierVoyages.Count > 0, request);
                 }
                 var old = shown[n];
                 dirty |= old.Kind != offer.Kind || old.Price != offer.Price || old.Stock != offer.Stock ||
@@ -255,6 +277,7 @@ namespace Labyrinth.Player
             seat = view.Seat;
             run = view.Run;
             previous = sailor;
+            shownAt = view.Tick;
             count = n;
             returning = view.EarlierVoyages.Count > 0;
             aside = context;
@@ -263,10 +286,13 @@ namespace Labyrinth.Player
             {
                 if (line.Length != 0) line.Append("      ");
                 line.Append(receipt != null && shown[i].Kind == OfferKind.Working
-                    ? receipt : Prompts.Describe(shown[i], sailor, returning));
+                    ? receipt : Prompts.Describe(shown[i], sailor, returning, request));
             }
             Action = count == 0 && receipt != null ? receipt : line.ToString();
-            Detail = !pending && remind && count == 0 && receipt == null ? Prompts.Pocket(sailor, returning) : context;
+            Detail = count > 0 && receipt != null && slot != Outfitter.TalkSlot &&
+                     shown[0].Kind is OfferKind.Packed or OfferKind.SoldOut or OfferKind.Equipped
+                ? receipt : !pending && remind && count == 0 && receipt == null
+                ? Prompts.Pocket(sailor, returning, request) : context;
         }
     }
 }

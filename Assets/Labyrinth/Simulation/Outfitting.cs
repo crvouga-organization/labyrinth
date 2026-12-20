@@ -14,8 +14,33 @@ namespace Labyrinth.Simulation
 
     public sealed partial class Expedition
     {
-        // A won run already counts its new trophy in the hold.
-        bool CommissionReady => Caught && (hold.Count <= (Won ? 1u : 0u) || Latched);
+        bool SluiceSecured => Latched && this[DoorId.Sluice].Stop >= Mechanics.SluiceTravel;
+
+        // Only permanent evidence can be required of an already paid report
+        // on restore. The apple and barrel can be moved again immediately.
+        // A won run on an issued chart already counts its new trophy.
+        bool CommissionReady => Caught && (Market.For(Island).Request switch
+        {
+            MarketRequest.Waterworks => hold.Count <= (Won ? 1u : 0u) || Latched,
+            MarketRequest.Protection => HunterHealth == 0 || SluiceSecured,
+            _ => true
+        });
+
+        // Check the actual evidence again at handover. Opening a permanent
+        // passage lets the workers go in themselves even if a crewmate has
+        // the apple, the barrel moved or nobody brought a spear.
+        bool CanReport(in Sailor p)
+        {
+            if (!CommissionReady) return false;
+            if (SluiceSecured) return true;
+            return Market.For(Island).Request switch
+            {
+                MarketRequest.Seed => p.Items != 0,
+                MarketRequest.Salvage => Holder < 0 && this[BodyId.Barrel].On(Support.Plate) &&
+                                         this[DoorId.Sluice].Lift >= Mechanics.SluiceTravel - Mechanics.Bevel,
+                _ => true
+            };
+        }
 
         int Speaker(Sailor p)
         {
@@ -56,8 +81,9 @@ namespace Labyrinth.Simulation
             }
             if (p.Selected == Outfitter.TalkSlot)
             {
-                if (p.Commission == Commission.None && !CommissionReady) return new Interaction(UseAction.Talk, id);
-                if (p.Commission == Commission.Accepted && CommissionReady) return new Interaction(UseAction.Report, id);
+                bool ready = CanReport(p);
+                if (p.Commission == Commission.None && !ready) return new Interaction(UseAction.Talk, id);
+                if (p.Commission == Commission.Accepted && ready) return new Interaction(UseAction.Report, id);
                 status = OfferStatus.Working;
                 return default;
             }
@@ -69,7 +95,7 @@ namespace Labyrinth.Simulation
 
             bool spear = p.Selected == Outfitter.SpearSlot;
             if ((p.Gear & (spear ? Gear.Spear : Gear.Wraps)) != 0) status = OfferStatus.Equipped;
-            else if (p.Purse + p.Credit < Outfitter.Price(p.Selected, port.Price)) status = OfferStatus.NeedCredit;
+            else if (p.Purse + p.Credit < Market.Price(Island, p.Selected)) status = OfferStatus.NeedCredit;
             else return new Interaction(spear ? UseAction.BuySpear : UseAction.BuyWraps);
             return default;
         }
@@ -78,7 +104,7 @@ namespace Labyrinth.Simulation
         {
             ref Sailor p = ref crew.Mutable(seat);
             Port port = Island.Port;
-            byte cost = Outfitter.Price(p.Selected, port.Price);
+            byte cost = Market.Price(Island, p.Selected);
             byte credit = Math.Min(p.Credit, cost);
             p.Credit -= credit;
             p.Purse -= (byte)(cost - credit);

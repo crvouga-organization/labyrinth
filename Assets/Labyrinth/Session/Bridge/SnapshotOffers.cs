@@ -57,7 +57,7 @@ namespace Labyrinth.Session
                 if (kind == OfferKind.Pass || kind == OfferKind.Rescue) w.Write(checked((byte)hint.Target));
                 if (kind == OfferKind.Talk || kind == OfferKind.Report) w.Write(checked((sbyte)hint.Target));
                 if (Supply(kind)) { w.Write(game.Island.Port.Price); w.Write(game.Stock); }
-                if (Equipment(kind)) w.Write(Outfitter.Price(game[seat].Selected, game.Island.Port.Price));
+                if (Equipment(kind)) w.Write(Market.Price(game.Island, game[seat].Selected));
             }
         }
 
@@ -100,8 +100,17 @@ namespace Labyrinth.Session
                 else if (Supply(kind))
                 {
                     price = r.ReadByte(); stock = r.ReadByte();
-                    Check(price >= 1 && price <= 5 && (kind != OfferKind.Buy || stock != 0));
-                    item = "provisions";
+                    var port = view.Island.Port;
+                    Check(sailor.Selected == Outfitter.FoodSlot && price == port.Price && stock <= port.Stock &&
+                          (stock == 0) == (kind == OfferKind.SoldOut));
+                    // A sailor may have picked up different food inland.
+                    item = kind == OfferKind.Packed ? "provisions" : Market.For(view.Island).Pack switch
+                    {
+                        MarketPack.DriedFish => "dried fish",
+                        MarketPack.Flatbread => "flatbread",
+                        MarketPack.ShipBiscuit => "ship biscuit",
+                        _ => "provisions"
+                    };
                 }
                 else if (Equipment(kind))
                 {
@@ -110,7 +119,7 @@ namespace Labyrinth.Session
                     Check((kind != OfferKind.BuySpear || slot == Outfitter.SpearSlot) &&
                           (kind != OfferKind.BuyWraps || slot == Outfitter.WrapsSlot));
                     price = r.ReadByte();
-                    Check(price == Outfitter.Price(slot, view.Island.Port.Price));
+                    Check(price == Market.Price(view.Island, slot));
                     item = slot == Outfitter.SpearSlot ? "spear" : "foot wraps";
                 }
                 offers[i] = new PlayOffer(kind, target, price, stock, item);
