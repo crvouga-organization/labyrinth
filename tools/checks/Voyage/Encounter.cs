@@ -65,6 +65,21 @@ namespace Labyrinth.Checks
                 Require(game.HunterStun == Rules.HunterStun && game[0].Life == Condition.Down &&
                     !HasEvent(game, VoyageEventKind.Rescued) && game.Hint(1).Action == UseAction.Rescue,
                     "a casualty masked the aimed defence or a single strike also completed aid");
+                using (var expiry = aid.Fork())
+                {
+                    expiry.Wait(Rules.HunterStun - 2);
+                    Require(expiry.Game.HunterStun == 2 && expiry.Game.Hint(1).Action == UseAction.Rescue,
+                        "lost aid before the final safe tick");
+                    expiry.Wait(1);
+                    expiry.Reload();
+                    Require(expiry.Game.HunterStun == 1 && expiry.Game.Hint(1).Action == UseAction.Strike,
+                        "offered aid for a command that would strike");
+                    expiry.Use(UseAction.Strike, 1);
+                    Require(expiry.Game.HunterHealth == 0 && expiry.Game.Hint(1).Action == UseAction.Rescue,
+                        "missed the last defence or lost aid after it");
+                    expiry.Use(UseAction.Rescue, 1);
+                    Require(expiry.Game[0].Life == Condition.Awake, "could not help after striking");
+                }
                 aid.Use(UseAction.Rescue, 1);
                 Require(game[0].Life == Condition.Awake && HasEvent(game, VoyageEventKind.Rescued) &&
                     !HasEvent(game, VoyageEventKind.Down), "rescue after defence");

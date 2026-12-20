@@ -301,7 +301,7 @@ namespace Labyrinth.Simulation
             int carrying = 0;
             for (int i = 0; i < Rules.Crew; i++)
             {
-                offers[i] = crew.Intent(i).Action == Verb.Use ? Hint(i) : default;
+                offers[i] = crew.Intent(i).Action == Verb.Use ? Offer(i, out _, 0) : default;
                 if (offers[i].Action == UseAction.Guardian && (quotes & (1 << i)) == 0 &&
                     guardians[offers[i].Target].CanTrade(crew[i])) offers[i] = default;
                 if (HeldBy(i) || Holder == i) carrying |= 1 << i;

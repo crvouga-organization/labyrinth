@@ -17,12 +17,12 @@ namespace Labyrinth.Simulation
             }
         }
 
-        bool CanStrike(int seat)
+        bool CanStrike(int seat, int recovery)
         {
             Sailor p = crew[seat];
             Body cat = this[BodyId.Hunter];
             // A fresh stun invalidates competing offers in the same step.
-            if (!p.Active || !cat.Active || HunterStun == Rules.HunterStun || p.StrikeTicks != 0 ||
+            if (!p.Active || !cat.Active || HunterStun - recovery == Rules.HunterStun || p.StrikeTicks > recovery ||
                 p.Selected != Outfitter.SpearSlot || (p.Gear & Gear.Spear) == 0 ||
                 Holder == seat || HeldBy(seat) || ReachingSeat == seat) return false;
 
@@ -181,7 +181,7 @@ namespace Labyrinth.Simulation
             else hunter = Seek(cat, Range(cat, w.Den + (court - w.Den) * 0.1f, 1.36f), 0.52f);
         }
 
-        bool Hunting => Clock >= Rules.Night && HunterHealth > 0 && HunterStun == 0;
+        bool Hunting(int recovery) => Clock >= Rules.Night && HunterHealth > 0 && HunterStun <= recovery;
         bool WithinPounce(Sailor p) => this[BodyId.Hunter].Position.Distance(p.Position) < 1.05f;
 
         void Survive(ReadOnlySpan<int> helpers)
@@ -198,7 +198,7 @@ namespace Labyrinth.Simulation
                 }
                 // Resolve aid against this very step's contacts. A hunter
                 // still on the casualty interrupts aid without buying time.
-                bool caught = Hunting && report.Touched(i) && WithinPounce(p);
+                bool caught = Hunting(0) && report.Touched(i) && WithinPounce(p);
                 if (p.Life == Condition.Down && helpers[i] >= 0 && !caught)
                 {
                     p.Life = Condition.Awake;

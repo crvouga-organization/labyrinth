@@ -92,7 +92,11 @@ namespace Labyrinth.Simulation
         // Use and the contextual prompt follow exactly the same priority and reach tests.
         public Interaction Hint(int seat) => Hint(seat, out _);
 
-        public Interaction Hint(int seat, out OfferStatus status)
+        // The prompt is for the next command. Its timers will have advanced
+        // by one when we take offers, including the last tick of a stun.
+        public Interaction Hint(int seat, out OfferStatus status) => Offer(seat, out status, 1);
+
+        Interaction Offer(int seat, out OfferStatus status, int recovery)
         {
             status = OfferStatus.None;
             CheckSeat(seat);
@@ -119,11 +123,11 @@ namespace Labyrinth.Simulation
                 {
                     // With an aimed spear, a helper can drive the hunter off
                     // their companion. Once stunned, offer aid at the same aim.
-                    if (Hunting && WithinPounce(crew[i]) && CanStrike(seat))
+                    if (Hunting(recovery) && WithinPounce(crew[i]) && CanStrike(seat, recovery))
                         return new Interaction(UseAction.Strike);
                     return new Interaction(UseAction.Rescue, i);
                 }
-            if (CanStrike(seat)) return new Interaction(UseAction.Strike);
+            if (CanStrike(seat, recovery)) return new Interaction(UseAction.Strike);
             Interaction harbor = HarborOffer(p, out status);
             if (harbor.Action != UseAction.None || status != OfferStatus.None) return harbor;
             Works w = Island.Works;
@@ -146,7 +150,7 @@ namespace Labyrinth.Simulation
                     // Losing a race can invalidate an offer, never redirect the same
                     // command to another object or pass a newly received item back.
                     if (requested.Action == UseAction.None) break;
-                    Interaction available = Hint(seat);
+                    Interaction available = Offer(seat, out _, 0);
                     if (available.Action == requested.Action && available.Target == requested.Target)
                         Use(seat, requested, ref castOff, helpers);
                     break;
