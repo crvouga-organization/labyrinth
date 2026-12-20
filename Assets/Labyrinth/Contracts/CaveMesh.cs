@@ -37,6 +37,7 @@ namespace Labyrinth.Contracts
 
         float Cap(Point p, float radius = 0)
         {
+            if (Bedded) return Floor + cut.Cap(Across(p),Along(p),radius);
             float x = Across(p), u = Joint(Along(p),x);
             float r = radius * Sqrt(1 + dip*dip);
             float l = x-radius, h = x+radius;
@@ -47,12 +48,14 @@ namespace Labyrinth.Contracts
         // Peel away stock terrain at the edges of the plan. Partition
         // the interior at the mouth and along the changes of roof slope
         // before testing against the actual bank. Each cut is planar.
-        const int MouthPlane = 8, RoofPlane = 15;
+        const int MouthPlane = 8;
+        int RoofPlane => Bedded ? 19 : 15;
 
         float Offset(CavePoint v, int plane)
         {
             float z = Along(v.At), x = Across(v.At);
             if (plane < 4) return Side(z,plane) + (plane < 2 ? x : -x);
+            if (Bedded && plane > MouthPlane) return cut.Hinge(x,z,v.Y-Floor,plane);
             float u = Joint(z,x);
             return plane switch
             {
@@ -125,7 +128,7 @@ namespace Labyrinth.Contracts
             if (covered)
             {
                 mesh.Face(CaveFace.Bank,a,b,c);
-                mesh.Face(CaveFace.Floor,a.Level(Floor),b.Level(Floor),c.Level(Floor));
+                mesh.Face(CaveFace.Floor,a.Level(FloorAt(a.At)),b.Level(FloorAt(b.At)),c.Level(FloorAt(c.At)));
                 mesh.Face(CaveFace.Ceiling,a.Level(Cap(a.At)),c.Level(Cap(c.At)),b.Level(Cap(b.At)));
             }
             else mesh.Face(CaveFace.Approach,Pad(a),Pad(b),Pad(c));

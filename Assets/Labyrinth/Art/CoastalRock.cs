@@ -22,9 +22,9 @@ namespace Labyrinth.Art
                     continue;
                 LandCell source = geology[site.Source];
                 var rock = index < mounted.Count ? mounted[index++] :
-                           new RockProfile(site,island.Frame,geology,atlas.JointedRock,island.Sample);
+                           new RockProfile(site,island.Frame,geology,atlas.JointedRock,island.Sample,atlas.BeddedRock);
                 if (rock.Joints == null) FitBlock(rock,source,site.Why,grid);
-                else FitJoints(rock,source,grid);
+                else FitJoints(rock,source,grid,atlas.BeddedRock && site.Kind == Feature.Outcrop);
                 Reserve(rock.Center,rock.Radius,rock.Width,true);
             }
             hollows?.Finish();
@@ -38,17 +38,18 @@ namespace Labyrinth.Art
         // Abrasion moves a corner normal toward the adjacent facets in
         // proportion to its angle on each. The positions and indices are
         // the ones used by the mounted contact mesh.
-        void FitJoints(RockProfile block, LandCell source, GroundGrid grid)
+        void FitJoints(RockProfile block, LandCell source, GroundGrid grid, bool attached)
         {
             JointBlock joints = block.Joints;
             var smooth = new V[joints.Count];
             var normals = new V[joints.Triangles];
             var color = new int[joints.Count];
+            var edge = attached ? new float[joints.Count] : null;
             int mineral = Mineral(source.Rock);
             bool layered = source.Rock is Lithology.Shale or Lithology.Sandstone or Lithology.Tuff;
             float frequency = layered ? 24 : source.Rock == Lithology.Limestone ? 11 : 4;
             float sun = source.Sun / 255f, wet = island.Sample(block.Center).Moisture;
-            float softness = .11f + .81f * joints.Wear;
+            float softness = attached ? .54f + .34f * joints.Wear : .11f + .81f * joints.Wear;
             int warm = Mix(0x3b4643,0x875b39,sun);
             V Position(int i) => At(joints[i].At,joints[i].Y);
 
@@ -63,6 +64,9 @@ namespace Labyrinth.Art
                 int a = joints.Index(3*i), b = joints.Index(3*i+1), c = joints.Index(3*i+2);
                 V u = Position(a), v = Position(b), w = Position(c);
                 V face = normals[i] = V.Normalize(V.Cross(v-u,w-u));
+                // The buried back of a peeling bed cannot smooth
+                // the lit edge of the face above it.
+                if (attached && i >= joints.RoofFaces) continue;
                 Weight(a,v-u,w-u,face);
                 Weight(b,w-v,u-v,face);
                 Weight(c,u-w,v-w,face);
@@ -70,30 +74,77 @@ namespace Labyrinth.Art
             for (int i = 0; i < joints.Count; i++)
             {
                 var p = joints[i];
-                float bed = grid.Bearing(p.At,out V foot,out _,out float depth) ? foot.Y : island.Sample(p.At).Y;
+                float bed = grid.Bearing(p.At,out V foot,out V normal,out float depth) ? foot.Y : island.Sample(p.At).Y;
                 float rise = p.Y - bed;
                 float contact = Rules.Ease((.36f-rise)*3.21f);
                 float damp = Rules.Ease((depth+.18f-rise)*4.5f);
-                float seam = Cos(frequency*(p.Y-joints.Dip.Dot(p.At-block.Center)));
+                // Preserve bedding across a shared fracture. The attached
+                // layers dip with the underlying section, irrespective of
+                // which of the two pieces supplied the visible corner.
+                float layer = attached ? bed * (layered ? .17f : .35f) : joints.Dip.Dot(p.At-block.Center);
+                float seam = Cos(frequency*(p.Y-layer));
                 float stain = Rules.Ease(wet*.9f+.26f*seam+.57f*damp-.25f);
                 int skin = Mix(mineral,warm,.41f*stain);
                 skin = Mix(skin,0x414236,.43f*contact+.12f*damp);
                 float light = .94f + .10f*seam + .06f*sun - .43f*contact - .13f*damp;
                 color[i] = Tint(skin,light);
                 if (smooth[i].LengthSquared() > .000001f) smooth[i] = V.Normalize(smooth[i]);
+                if (attached && grid.RockFoot(p.At,out var bank))
+                {
+                    // At daylight pick up the fitted bank's actual pigment
+                    // and normal. Bare mineral replaces soil as it rises.
+                    edge[i] = 1-Rules.Ease((rise+.08f)*1.96f);
+                    int soil = Byte(bank.R*255)<<16 | Byte(bank.G*255)<<8 | Byte(bank.B*255);
+                    int stone = Tint(skin,1.03f+.09f*seam+.11f*sun-.12f*damp);
+                    color[i] = Mix(stone,soil,.29f+.71f*edge[i]);
+                    V up = new V(bank.NX,bank.NY,bank.NZ);
+                    smooth[i] = V.Normalize(V.Lerp(smooth[i],up,edge[i]));
+                }
             }
             int Corner(int i, V face)
             {
                 float facing = V.Dot(smooth[i],face);
                 float weight = softness * Rules.Ease(.68f + facing);
+                if (attached) weight = facing < 0 ? 0 : Max(weight,edge[i]);
                 V n = V.Normalize(V.Lerp(face,smooth[i],weight));
-                return Add(Position(i),n,color[i],Matte);
+                return Add(Position(i),n,color[i],attached ? Earth : Matte);
             }
             for (int i = 0; i < normals.Length; i++)
             {
                 V face = normals[i];
                 Face(Corner(joints.Index(3*i),face),Corner(joints.Index(3*i+1),face),
                      Corner(joints.Index(3*i+2),face));
+            }
+        }
+
+        internal readonly partial struct GroundGrid
+        {
+            // The original triangle carries exposure, rain, shadows and
+            // soil wear. Interpolate it at a bearing rather than shading
+            // a second fictitious bank underneath each slab.
+            internal bool RockFoot(Point p, out Vertex bank)
+            {
+                int i = Cell(x,p.X), j = Cell(z,p.Z);
+                bank = default;
+                if (i < 1 || i+2 >= x.Length || j < 1 || j+2 >= z.Length) return false;
+                int cell = j*x.Length+i;
+                for (int k = cells[cell]; k < cells[cell+1]; k += 3)
+                {
+                    ref readonly var a = ref ground.Vertices[ground.Indices[k]];
+                    ref readonly var b = ref ground.Vertices[ground.Indices[k+1]];
+                    ref readonly var c = ref ground.Vertices[ground.Indices[k+2]];
+                    Point u = new Point(a.X,a.Z), v = new Point(b.X,b.Z), w = new Point(c.X,c.Z);
+                    double wa = Turn(v,w,p), wb = Turn(w,u,p), wc = Turn(u,v,p);
+                    if (wa < 0 || wb < 0 || wc < 0 || wa+wb+wc <= 0) continue;
+                    if (wb+wc == 0) bank = a;
+                    else
+                    {
+                        Vertex bc = new Vertex(b,c,(float)(wc/(wb+wc)),default);
+                        bank = new Vertex(a,bc,(float)((wb+wc)/(wa+wb+wc)),default);
+                    }
+                    return true;
+                }
+                return false;
             }
         }
 

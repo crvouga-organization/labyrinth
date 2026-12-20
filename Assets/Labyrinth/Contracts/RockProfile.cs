@@ -44,11 +44,11 @@ namespace Labyrinth.Contracts
         }
 
         public RockProfile(SiteRecord site, Geography frame, LayerMap<LandCell> land,
-                           bool jointed = true, Func<Point, Surface> bank = null)
+                           bool jointed = true, Func<Point, Surface> bank = null, bool bedded = true)
             : this(site, frame, land[site.Source].Rock)
         {
             if (!jointed) return;
-            Joints = new JointBlock(site, frame, land, bank);
+            Joints = new JointBlock(site, frame, land, bank, bedded);
             Width = Joints.Width;
             Axis = Joints.Axis;
         }

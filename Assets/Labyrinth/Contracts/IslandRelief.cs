@@ -37,9 +37,9 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < sites.Count; i++)
             {
                 var s = sites[i];
-                if (s.Kind == Feature.Cavern) cuts.Add(new Cavern(s, frame, survey.Land, survey.JointedRock));
+                if (s.Kind == Feature.Cavern) cuts.Add(new Cavern(s, frame, survey.Land, survey.JointedRock, survey.BeddedRock));
                 else if ((s.Kind == Feature.Boulder || s.Kind == Feature.Outcrop) && survey.Exposed(i))
-                    stones.Add(new RockProfile(s, frame, survey.Land, survey.JointedRock, bank));
+                    stones.Add(new RockProfile(s, frame, survey.Land, survey.JointedRock, bank, survey.BeddedRock));
             }
             foreach (var s in survey.Ancients.Sites)
                 if (s.Kind is Feature.Shrine or Feature.Watchtower or Feature.Bridge)
@@ -92,7 +92,7 @@ namespace Labyrinth.Contracts
             float floor = cave.FloorAt(p, bank);
             if (y - radius < floor) return true;
             if (cave.Along(p) < 0) return false;
-            return y - radius < bank && !cave.Open(p, y - radius, radius, radius * 2);
+            return y - radius < bank && !cave.Open(p, y - radius, radius, radius * 2, bank);
         }
 
         // Conservative motion at a recess edge. A walker already on
@@ -101,8 +101,9 @@ namespace Labyrinth.Contracts
         public bool HitsEdge(Point p, float y, float ground, float radius, float height)
         {
             if (!Cut(p, out var cave) || cave.Along(p) < 0 || y > ground - .015f) return false;
-            if (y < cave.Floor - .22f) return true;
-            return !cave.Open(p, Max(cave.Floor, y), radius, height);
+            float floor = cave.FloorAt(p, ground, radius);
+            if (y < floor - .22f) return true;
+            return !cave.Open(p, Max(floor, y), radius, height, ground);
         }
     }
 }

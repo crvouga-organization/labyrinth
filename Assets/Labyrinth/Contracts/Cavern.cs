@@ -18,6 +18,7 @@ namespace Labyrinth.Contracts
         readonly float left, right, dip, throwLeft, throwRight, span;
         readonly float shear, scour;
         public readonly bool Jointed;
+        readonly Conduit cut;
 
         public Cavern(SiteRecord site, Geography frame)
         {
@@ -26,6 +27,7 @@ namespace Labyrinth.Contracts
                 !Rules.Finite(site.Y) || !Rules.Finite(site.Height) || !Rules.Finite(site.Radius) ||
                 site.Radius <= 0 || site.Height <= 0)
                 throw new ArgumentException("Invalid cavern section.", nameof(site));
+            cut = null;
             Jointed = false;
             shear = scour = 0;
             Mouth = frame.ToWorld(site.At);
@@ -45,7 +47,8 @@ namespace Labyrinth.Contracts
             throwRight = Radius * .365f + Max(0, dip * Depth);
         }
 
-        public Cavern(SiteRecord site, Geography frame, LayerMap<LandCell> land, bool jointed = true)
+        public Cavern(SiteRecord site, Geography frame, LayerMap<LandCell> land,
+                      bool jointed = true, bool bedded = false)
             : this(site, frame)
         {
             if (!jointed) return;
@@ -56,6 +59,11 @@ namespace Labyrinth.Contracts
             float slope = JointBlock.Descent(land, site.Source).Dot(normal);
             shear = Rules.Clamp(3 * slope + 1.7f * bank, -1, 1);
             float head = (bed.Height - Floor) / Depth;
+            if (bedded)
+            {
+                cut = new Conduit(Radius,Depth,Apron,Height,bank,slope,head,site,land);
+                return;
+            }
             scour = Rules.Clamp(.17f * Sqrt(bed.Catchment) + .39f * head - .25f * bed.Resistance / 255, 0, 1);
             float bend = Rules.Clamp(5 * (bank - slope), -1, 1);
             left = .54f + .17f * bend - .09f * scour;
@@ -72,6 +80,7 @@ namespace Labyrinth.Contracts
         // the entire inclined plane by the passing body's horizontal radius.
         float Side(float z, int i, float margin = 0)
         {
+            if (Bedded) return cut.Side[i].At(0,z,margin);
             float tilt = i switch { 0 => .31f, 1 => -.63f, 2 => .67f, _ => -.27f };
             float gradient, distance;
             if (i >= 4)
@@ -130,10 +139,11 @@ namespace Labyrinth.Contracts
             return Crest(x,i >= 2) - cut * (Height / Radius);
         }
 
-        // Inside the headwall the lip stays level. Outside, follow the
-        // actual terrain progressively so there is no vertical entry step.
-        public float FloorAt(Point p) => Floor;
-        public float FloorAt(Point p, float terrainY)
+        // The central sill stays level. At either shoulder the highest
+        // point under a horizontal footprint comes from the same two
+        // scree planes as the mesh, offset by the load radius.
+        public float FloorAt(Point p) => Bedded ? Floor + cut.Ground(Across(p),Along(p)) : Floor;
+        public float FloorAt(Point p, float terrainY, float radius = 0)
         {
             float z = Along(p);
             float blend = Max(0, Min(1, -z / Apron));
@@ -143,14 +153,21 @@ namespace Labyrinth.Contracts
                 float shoulder = Rules.Ease((Abs(x) / width - .41f) * 1.7f);
                 blend += (1 - blend) * shoulder * Rules.Ease(6.5f * blend);
             }
-            return Floor + (terrainY - Floor) * blend;
+            float baseY = Bedded ? Floor + cut.Ground(Across(p),z,radius) : Floor;
+            // A cut into the bank cannot raise a free-standing lip
+            // where the shoulder daylights on a falling slope.
+            if (Bedded && terrainY < baseY) return terrainY;
+            return blend == 0 ? baseY : baseY + (terrainY - baseY) * blend;
         }
 
         public float Roof(Point p, float radius = 0) =>
             Along(p) < -radius ? float.PositiveInfinity : Cap(p,radius);
 
-        public bool Open(Point p, float y, float radius = 0, float height = 0) =>
-            Contains(p, radius) && (Along(p) < 0 || y >= Floor) && y + height <= Roof(p, radius);
+        // Without a known bank, only the swept void itself is clear.
+        // On a falling bank, a lower foothold may still be in daylight.
+        public bool Open(Point p, float y, float radius = 0, float height = 0, float bank = float.PositiveInfinity) =>
+            Contains(p, radius) && (Along(p) < 0 || y >= FloorAt(p,bank,radius)) &&
+            y + height <= Roof(p, radius);
 
         // Parameter interval of a sight segment passing through the void
         // under the bank. Test the daylight approach separately against its
@@ -162,8 +179,17 @@ namespace Labyrinth.Contracts
             float az = Along(a), bz = Along(b), ax = Across(a), bx = Across(b);
             if (!Trim(az, bz, ref enter, ref exit) ||
                 !Trim(Depth-az, Depth-bz, ref enter, ref exit) ||
-                !Trim(ay-Floor, by-Floor, ref enter, ref exit) ||
-                !Trim(Crest(ax,true)-ay, Crest(bx,true)-by, ref enter,ref exit) ||
+                !Trim(ay-Floor, by-Floor, ref enter, ref exit)) return false;
+            if (Bedded)
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    int sign = i < 2 || i == 4 ? 1 : -1;
+                    if (!Trim(Side(az,i)+sign*ax,Side(bz,i)+sign*bx,ref enter,ref exit)) return false;
+                }
+                return cut.Sight(ax,az,ay-Floor,bx,bz,by-Floor,ref enter,ref exit);
+            }
+            if (!Trim(Crest(ax,true)-ay, Crest(bx,true)-by, ref enter,ref exit) ||
                 !Trim(Crest(ax,false)-ay, Crest(bx,false)-by, ref enter,ref exit)) return false;
             if (Jointed && (!Trim(Side(az,4)+ax, Side(bz,4)+bx, ref enter,ref exit) ||
                             !Trim(Side(az,5)-ax, Side(bz,5)-bx, ref enter,ref exit))) return false;

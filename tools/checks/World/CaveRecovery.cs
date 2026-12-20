@@ -39,6 +39,7 @@ namespace Labyrinth.Checks
             var input = new CargoResult();
             using var game = new Expedition(island, other, input, new BenchVillage());
             game.Join(0);
+            int shoulders = 0;
             foreach (var cave in island.Relief.Caves)
             {
                 input.At = cave.Rear - cave.Inward * .54f;
@@ -51,6 +52,35 @@ namespace Labyrinth.Checks
                 Trial(floor, false);
                 Trial(floor - 1.49f, false);
                 Trial(floor - 1.51f, true);
+                if (cave.Bedded && Shoulder(cave)) shoulders++;
+            }
+            if (shoulders > 0) Console.WriteLine($"Covered Tideglass shoulders {island.Seed}  {shoulders}");
+
+            bool Shoulder(Cavern cave)
+            {
+                // A horizontal load must clear the uphill edge as well
+                // as its centre. The numerical escape threshold follows
+                // the bed below that centre, even on the inclined floor.
+                const float r = Harbor.CargoRadius, height = 2 * Harbor.CargoHalfHeight;
+                for (int step = 17; step >= 9; step--)
+                for (int sign = -1; sign <= 1; sign += 2)
+                {
+                    float depth = cave.Depth*step/20;
+                    float width = cave.Reach(depth,sign > 0,r)-.02f;
+                    Point p = cave.Mouth+cave.Inward*depth+cave.Inward.Right*(sign*width);
+                    float bank = island.Sample(p).Y;
+                    float centre = cave.FloorAt(p,bank), support = cave.FloorAt(p,bank,r);
+                    if (centre <= cave.Floor+.015f || bank <= support+1.5f ||
+                        !cave.Open(p,support,r,height,bank)) continue;
+                    Require(support > centre && !cave.Open(p,centre,r,height,bank),
+                            "Tideglass intersected a raised shoulder");
+                    input.At = p;
+                    Trial(support, false);
+                    Trial(centre - 1.49f, false);
+                    Trial(centre - 1.51f, true);
+                    return true;
+                }
+                return false;
             }
 
             void Trial(float bottom, bool escaped)

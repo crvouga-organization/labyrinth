@@ -259,7 +259,7 @@ namespace Labyrinth.Checks
                 Require(s.From == Epoch.Land && s.Parent == 0 && (uint)s.Source < Length &&
                         SurveyGrid.Owner(s.At) >= 0 && used.Add(s.Cell) && s.At.Finite &&
                         MathF.Abs(s.Direction.Length - 1) < 0.0001f && s.Radius > 0 && s.Height > 0 &&
-                        s.At.Distance(At(s.Cell)) + s.Radius < Step * 0.5f &&
+                        OwnsRoot(s, map) &&
                         MathF.Abs(s.Y - land.Sample(s.At).Y) < 0.0001f, "Unowned or unsupported root");
                 LandCell source = map[s.Source], root = map[s.Cell];
                 Require(s.Subtype == (byte)source.Rock, "Detached block lost its parent material");

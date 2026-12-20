@@ -11,15 +11,38 @@ namespace Labyrinth.Checks
 {
     internal static partial class WorldSuite
     {
+        // The circle used for broad-phase indexing can cross a survey
+        // edge. Every physical corner of a bedded exposure must stay
+        // inside its own closed square, including on the bare map.
+        static bool OwnsRoot(SiteRecord site, LayerMap<LandCell> land)
+        {
+            Point at = SurveyGrid.At(site.Cell);
+            const float half = SurveyGrid.Step * .5f;
+            if (site.Kind != Feature.Outcrop) return site.At.Distance(at) + site.Radius < half;
+            if (site.Source != site.Cell || site.Radius > JointBlock.SectionReach ||
+                site.Radius + Sqrt(2) * Mechanics.BallastHalf >= 3) return false;
+            var frame = new Geography(default, new Point(0, 1));
+            var joints = new RockProfile(site, frame, land).Joints;
+            for (int i = 0; i < joints.Count; i++)
+            {
+                var p = joints[i].At;
+                if (p.Distance(site.At) > site.Radius || Abs(p.X-at.X) > half || Abs(p.Z-at.Z) > half)
+                    return false;
+            }
+            return true;
+        }
+
         static partial void CheckOutcrops(SurveyedIsland island)
         {
             var land = island.Atlas.Land;
             var relief = island.Relief;
+            CheckDiagonalRim();
             int blocks = 0, caves = 0, faces = 0;
             var falls = new List<Point>();
+            var beds = new Dictionary<int,RockProfile>();
             float residual = 0, clearance = float.PositiveInfinity;
             var forms = new HashSet<(int Sides, int Width, int Height, int Cut, int Rise)>();
-            Require(island.Atlas.JointedRock, "New survey fitted historical rock contacts");
+            Require(island.Atlas.JointedRock && island.Atlas.BeddedRock, "New survey fitted historical rock contacts");
             for (int i = 0; i < land.Sites.Count; i++)
             {
                 SiteRecord site = land.Sites[i];
@@ -27,6 +50,8 @@ namespace Labyrinth.Checks
                 {
                     Cavern c = relief.Caves[caves++];
                     clearance = Min(clearance, CheckOutlets(island, c));
+                    CheckBankChange(island,site,c);
+                    _ = new Vault(island,c);
                     continue;
                 }
                 if (site.Kind is not (Feature.Boulder or Feature.Outcrop) || !island.Atlas.Exposed(i)) continue;
@@ -35,9 +60,17 @@ namespace Labyrinth.Checks
                         r.Contains(r.Center) && r.Intersects(r.Center, r.Axis, .02f, .02f),
                         $"Missing block at {site.Cell}");
                 Access(island, r, i);
+                if (site.Kind == Feature.Outcrop) beds.Add(site.Cell,r);
                 if (site.Why == Cause.Rockfall) falls.Add(site.At);
                 JointBlock mesh = r.Joints;
                 faces += mesh.Triangles;
+                for (int j = 0; j < mesh.Count; j++)
+                {
+                    Point p = island.Frame.ToGeographic(mesh[j].At) - SurveyGrid.At(site.Cell);
+                    Require(Max(Abs(p.X),Abs(p.Z)) < SurveyGrid.Step*.5f+.0003f &&
+                            r.Center.Distance(mesh[j].At) <= site.Radius+.0002f,
+                            $"Fitted corner {j} escaped root {site.Cell} or contact index");
+                }
                 for (int j = 0; j < mesh.Sides; j++)
                 {
                     Point p = r.Edge(j);
@@ -70,12 +103,13 @@ namespace Labyrinth.Checks
                            Relative(r.Edge(1).Distance(r.Edge(0))), Relative(r.Roof(r.Center)-r.Base)));
                 if (blocks == 1) CheckSourceChange(island, site, r);
             }
+            int seams = CheckBearings(island,beds);
             CheckFallSpacing(island.Seed, falls);
             Require(blocks == relief.Rocks.Count && caves == relief.Caves.Count &&
                     forms.Count * 20 >= blocks * 19 && faces <= blocks * 84,
                     "Repeated rock form, missing contact or excessive joint mesh");
             string cover = caves == 0 ? "no dry recess" : $"{caves} dry, least headroom {clearance:F3} m";
-            Console.WriteLine($"Outcrops {island.Seed} {forms.Count}/{blocks} profiles, {faces} faces, " +
+            Console.WriteLine($"Outcrops {island.Seed} {forms.Count}/{blocks} profiles, {seams} bed contacts, {faces} faces, " +
                               $"{residual*1000:F3} mm worst roof difference, {cover}");
         }
 
@@ -104,7 +138,7 @@ namespace Labyrinth.Checks
             var cells = land.Cells.ToArray();
             byte strength = cells[site.Source].Resistance;
             cells[site.Source].Resistance = (byte)(strength < 128 ? 255 : 0);
-            var changed = new RockProfile(site,island.Frame,new LayerMap<LandCell>(cells),true,island.Sample);
+            var changed = new RockProfile(site,island.Frame,new LayerMap<LandCell>(cells,land.Sites.ToArray()),true,island.Sample);
             var prior = new RockProfile(site,island.Frame,land,false);
             Require(Abs(original.Width-changed.Width) > .0001f && original.Center.Equals(changed.Center) &&
                     original.Top == changed.Top && land[site.Source].Resistance == strength &&
@@ -138,7 +172,7 @@ namespace Labyrinth.Checks
 
         static float CheckOutlets(SurveyedIsland island, Cavern cave)
         {
-            Require(cave.Jointed, "New passage lost its joint section");
+            Require(cave.Jointed && cave.Bedded, "New passage lost its joint section");
             foreach (var other in island.Relief.Caves)
             {
                 if (other.Mouth.Equals(cave.Mouth)) continue;
@@ -160,7 +194,9 @@ namespace Labyrinth.Checks
                 var ground = island.Sample(p);
                 float feet = cave.FloorAt(p,ground.Y);
                 room = Min(room,cave.Roof(p,radius)-feet);
-                Require(ground.Depth < .001f && cave.Open(p,feet,radius,height) &&
+                Require(ground.Depth < .001f && feet <= ground.Y+.0001f &&
+                        cave.Open(p,feet,radius,height,ground.Y) &&
+                        !island.Relief.HitsEdge(p,feet,ground.Y,radius,height) &&
                         !island.Relief.InsideRock(p,feet,radius),
                         $"Blocked approach at {cave.Mouth}, depth {z}, headroom {room}");
                 if (z <= .05f) continue;
@@ -168,7 +204,20 @@ namespace Labyrinth.Checks
                 {
                     Point edge = p+cave.Inward.Right*(side*cave.Reach(z,side > 0));
                     Require(cave.Contains(edge,-.0002f) && !cave.Contains(edge,.0002f) &&
-                            cave.Roof(edge) > cave.Floor, "Vault failed to meet its side");
+                            cave.Roof(edge) > cave.FloorAt(edge), "Vault failed to meet its side");
+                    Point sample = p+(edge-p)*.85f;
+                    float foot = cave.FloorAt(sample), head = cave.Roof(sample);
+                    float below = cave.Floor-.1f, length = cave.Height+1;
+                    Require(cave.Clip(sample,below,sample,below+length,out float a,out float b) &&
+                            Abs(below+a*length-foot) < .0005f && Abs(below+b*length-head) < .0005f,
+                            "Sight ray escaped a deposited shoulder or ceiling");
+                    Point test = (p+edge)*.5f;
+                    float roof = cave.Roof(test,radius);
+                    float sill = cave.FloorAt(test,float.PositiveInfinity,radius);
+                    foreach (var d in Geometry.Bearings)
+                        Require(roof <= cave.Roof(test+d*radius)+.0005f &&
+                                sill >= cave.FloorAt(test+d*radius)-.0005f,
+                                "Loaded shoulder passed a low joint or raised sill");
                 }
             }
             return room;

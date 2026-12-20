@@ -203,7 +203,7 @@ namespace Labyrinth.Checks
             {
                 SiteRecord site = atlas.Land.Sites[i];
                 if (site.Kind is not (Feature.Boulder or Feature.Outcrop) || !atlas.Exposed(i)) continue;
-                var profile = new RockProfile(site,island.Frame,atlas.Land,atlas.JointedRock,island.Sample);
+                var profile = new RockProfile(site,island.Frame,atlas.Land,atlas.JointedRock,island.Sample,atlas.BeddedRock);
                 var joints = profile.Joints;
                 int faces = joints?.Triangles ?? 56;
                 Require(rock != null && (triangles+faces)*3 <= rock.Indices.Length,

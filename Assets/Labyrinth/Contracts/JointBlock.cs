@@ -8,7 +8,7 @@ namespace Labyrinth.Contracts
     // The first Sides vertices are the exposed ends of the side joints.
     // Their projections bound both the rock and the buried part. The upper
     // envelope is convex so its planes are also exact collision half-spaces.
-    public sealed class JointBlock
+    public sealed partial class JointBlock
     {
         public readonly struct Corner
         {
@@ -132,8 +132,19 @@ namespace Labyrinth.Contracts
                  * (.5f / Step);
         }
 
-        internal JointBlock(SiteRecord site, Geography frame, LayerMap<LandCell> land, Func<Point,Surface> bank)
+        internal JointBlock(SiteRecord site, Geography frame, LayerMap<LandCell> land,
+                            Func<Point,Surface> bank, bool attached)
         {
+            if (attached && site.Kind == Feature.Outcrop)
+            {
+                var section = new Section(site, land);
+                Axis = (frame.North.Right * site.Direction.X + frame.North * site.Direction.Z).Unit;
+                Dip = Axis * section.Along + Axis.Right * section.Across;
+                Wear = section.Wear;
+                inward = new Point[section.Rim.Count];
+                Width = Slab(site, frame, section, bank, land);
+                return;
+            }
             LandCell rock = land[site.Source], toe = land[site.Cell];
             bool ledge = site.Kind == Feature.Outcrop, water = site.Why == Cause.Deposition;
             bool bedded = rock.Rock is Lithology.Shale or Lithology.Tuff or Lithology.Sandstone;
@@ -249,7 +260,7 @@ namespace Labyrinth.Contracts
 
         // Incremental upper convex hull. A new extreme replaces the
         // visible facets. Opposing edges cancel inside the replaced patch.
-        void Chip(Corner p, List<(int A, int B)> border)
+        void Chip(Corner p, List<(int A, int B)> border, bool bed = false)
         {
             void Edge(int a, int b)
             {
@@ -262,7 +273,8 @@ namespace Labyrinth.Contracts
             {
                 Face f = faces[i];
                 Corner a = points[f.A];
-                if (p.Y <= a.Y + f.Rise.Dot(p.At - a.At)) continue;
+                if (bed ? !Above(a, points[f.B], points[f.C], p)
+                        : p.Y <= a.Y + f.Rise.Dot(p.At - a.At)) continue;
                 Edge(f.A, f.B); Edge(f.B, f.C); Edge(f.C, f.A);
                 faces.RemoveAt(i);
             }

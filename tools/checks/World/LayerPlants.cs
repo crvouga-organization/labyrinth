@@ -69,7 +69,7 @@ namespace Labyrinth.Checks
                 foreach (var site in land.Sites)
                 {
                     if (site.Kind is not (Feature.Boulder or Feature.Outcrop)) continue;
-                    Verify(site.At.Distance(At(site.Cell)) + site.Radius < Step * .5f,
+                    Verify(OwnsRoot(site, land),
                            site.Cell, "Rock crosses into a neighbouring root plate");
                     stone[site.Cell] = true;
                 }
@@ -77,6 +77,7 @@ namespace Labyrinth.Checks
                     foreach (var site in ruins.Sites)
                         if (site.Kind == Feature.FallenTree) fallen[site.Source] = true;
                 for (int n = 0; n < map.Sites.Count; n++) Site(n);
+                CheckNeighbours();
                 for (int i = 0; i < Count; i++) Cell(i);
                 for (int i = 0; i < Count; i++)
                 {
@@ -85,6 +86,30 @@ namespace Labyrinth.Checks
                     while (visited[j] == 0 && map[j].Source != j) { visited[j] = 1; j = map[j].Source; }
                     Verify(visited[j] != 1, i, "Cyclic propagule donors");
                     for (j = i; visited[j] == 1; j = map[j].Source) visited[j] = 2;
+                }
+            }
+
+            // The broad circle may now enter the next cell. Compare
+            // the entire footprint to the neighbouring trunk reserve,
+            // once on the original island and again after regrowth.
+            void CheckNeighbours()
+            {
+                var north = new Geography(default, new Point(0,1));
+                foreach (var site in land.Sites)
+                {
+                    if (site.Kind != Feature.Outcrop) continue;
+                    var face = new RockProfile(site,north,land);
+                    for (int x = -1; x <= 1; x++)
+                    for (int z = -1; z <= 1; z++)
+                    {
+                        int i = site.Cell+x+z*Side;
+                        if (trees[i] == 0) continue;
+                        Point root = Trunk(i).At;
+                        for (int k = 0; k < face.Sides; k++)
+                            Verify(!face.Contains(root) &&
+                                   Geometry.Segment(root,face.Edge(k),face.Edge(k+1)) >= .5499f,
+                                   i,"Bole crossed an attached rock");
+                    }
                 }
             }
 

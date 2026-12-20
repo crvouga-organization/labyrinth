@@ -14,6 +14,8 @@ namespace Labyrinth.World
     {
         readonly Terrain land;
         readonly LandCell[] map;
+        readonly List<SiteRecord> faces = new List<SiteRecord>();
+        readonly HashSet<int> exposed = new HashSet<int>();
         readonly bool[] occupied = new bool[Length];
         readonly List<SiteRecord> sites = new List<SiteRecord>();
         readonly List<(SiteRecord Lip, float Discharge)> outlets = new List<(SiteRecord, float)>();
@@ -21,7 +23,11 @@ namespace Labyrinth.World
             new List<(SiteRecord, float, float)>();
         int caverns;
 
-        RockSites(Terrain land, LandCell[] map) { this.land = land; this.map = map; }
+        RockSites(Terrain land, LandCell[] map)
+        {
+            this.land = land;
+            this.map = map;
+        }
 
         internal static SiteRecord[] Fit(Terrain land, LandCell[] map, CancellationToken token)
         {
@@ -41,6 +47,7 @@ namespace Labyrinth.World
                 rocks.Shed(i);
                 rocks.Expose(i);
             }
+            rocks.Join();
             rocks.Talus();
             return rocks.sites.ToArray();
         }
@@ -48,7 +55,7 @@ namespace Labyrinth.World
         bool Record(int source, Point at, Point direction, float radius, float height, Feature kind, Cause why)
         {
             int i = SurveyGrid.Index(at);
-            if (occupied[i] || at.Distance(At(i)) + radius >= 0.5f * Step)
+            if (occupied[i] || (kind != Feature.Outcrop && at.Distance(At(i)) + radius >= 0.5f * Step))
                 throw new InvalidOperationException("Overlapping geological roots");
             // Protect a rock pillar between neighbouring throats, including
             // the flared approach outside each lip.
@@ -331,31 +338,135 @@ namespace Labyrinth.World
             return true;
         }
 
+        // Compare the shoulders above and below this scarp. Weight rises
+        // along the whole fall line rather than following one drainage edge.
+        // A weaker or more deeply eroded neighbour leaves a resistant shelf.
         void Expose(int i)
         {
             ref LandCell bed = ref map[i];
             if (bed.Resistance < 138 || bed.SoilCm > 9) return;
-            // A connected ledge gets a projecting block at a prominence of
-            // exposed relief. Adjacent samples of the same face stay terrain.
-            int prominence = bed.Resistance * bed.Grade;
+            Point slope = Descent(i), face = slope.Unit;
+            if (face.Squared < .1f) return;
+            Point strike = face.Right;
+            float rise = 0, fall = 0, top = 0, foot = 0, weight = 0, wear = 0;
+            float drag = 0;
             foreach (int step in Adjacent)
             {
-                int n = i + step;
-                if ((map[n].Form & Landform.Cliff) == 0) continue;
-                int other = map[n].Resistance * map[n].Grade;
-                if (other > prominence || (other == prominence && n < i)) return;
+                int j = i + step;
+                ref LandCell other = ref map[j];
+                Point edge = At(j) - At(i);
+                float run = edge.Length;
+                float along = edge.Dot(strike) / run, down = edge.Dot(face) / run;
+                float grade = (bed.Height - other.Height) / run;
+                float relief = (bed.Resistance - other.Resistance) * .01f;
+                float cut = (land.Cells[j].Rock - other.BedCm) * .01f;
+                float side = along * along * MathF.Abs(along);
+                float w = down * down * MathF.Abs(down);
+                drag += side * along * (relief - .83f * grade + .39f * cut);
+                if (down < 0)
+                {
+                    rise -= w * grade;
+                    top += w * relief;
+                }
+                else
+                {
+                    weight += w;
+                    fall += w * grade;
+                    foot += w * relief;
+                    wear += w * cut;
+                }
             }
-            Point flow = (At(bed.Downstream) - At(i)).Unit;
-            Point face = (Descent(i) + flow * .35f).Unit;
-            float cut = (land.Cells[i].Rock - bed.BedCm) * .01f;
-            float radius = MathF.Min(1.78f, .55f + .004f * bed.Resistance + .19f * Saturate(cut));
-            float height = MathF.Min(2.35f, .39f + .41f * bed.Slope + .32f * Saturate(cut));
-            // The resistant bench continues into the hill. Keep its root
-            // on the dry side of the contact even along a drowning cliff.
-            Point at = At(i) - face * ((Step / 2 - radius - .04f) * (.33f + .47f * Saturate(bed.Slope)));
+            float scar = (land.Cells[i].Rock - bed.BedCm) * .01f;
+            float convex = (fall - rise) / weight;
+            float stripped = MathF.Max(0, wear / weight - scar);
+            float contrast = MathF.Max(.42f * top, foot) / weight;
+            float strength = (bed.Resistance / 255f - .42f) * 2.1f;
+
+            // Second differences, metres per grid interval squared.
+            // Project the local curvature along strike. A planar cliff
+            // alone supplies no extra ledge, however steep. A resistant
+            // contact, convex spur or twisting fold can stand in relief.
+            float xx = 2 * bed.Height - map[i-1].Height - map[i+1].Height;
+            float zz = 2 * bed.Height - map[i-Size].Height - map[i+Size].Height;
+            float ne = bed.Height - .5f*(map[i+Size+1].Height + map[i-Size-1].Height);
+            float nw = bed.Height - .5f*(map[i+Size-1].Height + map[i-Size+1].Height);
+            float xz = (ne-nw)*.5f;
+            Point turn = new Point(xx*strike.X + xz*strike.Z, xz*strike.X + zz*strike.Z);
+            float rake = turn.Dot(face);
+            // A scarp may be much sharper than a parabolic section.
+            // Match the diagonal measurements as well as both cardinals.
+            // Otherwise the change of pitch across a diagonal rim also
+            // registers as a spur at every sounding along its length.
+            float oblique = 2 * strike.X * strike.Z;
+            float bend = turn.Dot(strike) + .5f*oblique*oblique*(ne+nw-xx-zz);
+            float spur = MathF.Max(0, bend) + .34f * MathF.Abs(rake);
+            // A ridge sloping away on both sides has little free
+            // face in a single direction. Its summit is already present
+            // in the ground. Measure how much of the slope continues
+            // through the sounding before crediting a second projection.
+            float flank = Saturate(slope.Length / bed.Slope);
+            float release = Saturate(.26f*spur + .96f*MathF.Max(0,convex) + .63f*stripped);
+            float reliefM = contrast * (.14f + .12f * bed.Slope + .78f * release) +
+                            flank * flank * ((.34f + .19f * strength) * spur + .38f * convex) +
+                            .17f * stripped - .06f * MathF.Sqrt(bed.Catchment);
+            if (reliefM < .65f) return;
+
+            // The exposed edge retreats toward the uphill contact where
+            // cover is stripped. Unequal retreat at either end kinks the
+            // joint and moves the attached core along strike.
+            float retreat = .38f * scar + .62f * convex + .52f * (top - foot) / weight - .46f * spur;
+            Point offset = face * (.25f - retreat) - strike * (.65f * drag + .37f * rake);
+            Point at = At(i) + offset * (1.1f / (1 + offset.Length));
             if (land.Sample(at, true).Depth > 0) return;
-            Record(i, at, face.Right, radius, height, Feature.Outcrop,
-                   land.Cells[i].Rock > bed.BedCm ? Cause.Erosion : Cause.Uplift);
+            Point axis = (strike - face * (.36f * rake + .32f * drag)).Unit;
+            float cover = MathF.Max(0, -scar) + .01f * bed.SoilCm;
+            float height = .18f + 1.56f * (reliefM - .58f) / (reliefM + .29f) - cover;
+            if (height < .19f) return;
+            exposed.Add(i);
+            faces.Add(new SiteRecord
+            {
+                Source = i, At = at, Direction = axis, Height = height,
+                Why = scar > 0 ? Cause.Erosion : Cause.Uplift
+            });
+        }
+
+        // Stay close enough to a continuing bed to share a joint.
+        // Two opposite neighbours brace the core between them.
+        void Join()
+        {
+            int first = sites.Count;
+            foreach (var face in faces)
+            {
+                int i = face.Source;
+                bool Abuts(int j) => exposed.Contains(j) && map[j].Rock == map[i].Rock;
+                float Brace(float shift, int step)
+                {
+                    bool low = Abuts(i-step), high = Abuts(i+step);
+                    if (low && high) return .14f * shift;
+                    if (low || high) return .35f * shift + (low ? -.39f : .39f);
+                    return shift;
+                }
+                float trend = 0, weight = 1;
+                foreach (int step in Adjacent)
+                {
+                    int j = i + step;
+                    if (!Abuts(j)) continue;
+                    float hold = MathF.Max(0, Descent(j).Unit.Dot(Descent(i).Unit));
+                    float rise = map[j].Height - map[i].Height;
+                    trend += rise * hold;
+                    weight += hold;
+                }
+                trend /= weight;
+                float relief = MathF.Max(.085f, .64f * face.Height + .15f * trend);
+                Point offset = face.At - At(i) + face.Direction.Right * (.27f * trend);
+                offset *= MathF.Min(1, 1.15f / offset.Length);
+                Point at = At(i) + new Point(Brace(offset.X, 1), Brace(offset.Z, Size));
+                if (land.Sample(at, true).Depth > 0) at = face.At;
+                Record(i, at, face.Direction, JointBlock.SectionReach, relief, Feature.Outcrop, face.Why);
+            }
+            var beds = new LayerMap<LandCell>(map, sites.ToArray());
+            for (int j = first; j < sites.Count; j++)
+                sites[j] = JointBlock.MeasureBed(sites[j], beds);
         }
     }
 }
