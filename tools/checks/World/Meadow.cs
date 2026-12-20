@@ -135,10 +135,13 @@ namespace Labyrinth.Checks
             CheckPollination(island,stems.ToArray());
             shop.CheckNectar();
             shop.CheckRootPockets(visited);
-            var box = shop.WindowBed();
+            var box = shop.WindowBed(0);
+            var beside = shop.WindowBed(1.71f);
             CheckMesh(box);
-            Require(box.Indices.Length <= 512*3 && box.LeafFlex.Max() > 0,
-                    "Oversized or rigid window garden");
+            CheckMesh(beside);
+            Require(Same(box,shop.WindowBed(0)) &&
+                    !box.Vertices.Select(v => v.Y).SequenceEqual(beside.Vertices.Select(v => v.Y)),
+                    "Unstable or repeated window garden");
             Require(varied && blades > 0 && flowers > 0,"Missing field controls");
             Console.WriteLine($"Meadow {island.Seed} groups={visited.Count} grass={blades} flowers={flowers} "+
                               $"tris={triangles} draws={packets} peaks={longest}/{peak} packed={packed}");
@@ -458,12 +461,13 @@ namespace Labyrinth.Art
             fieldBlades.Clear();
         }
 
-        internal Chunk WindowBed()
+        internal Chunk WindowBed(float offset)
         {
-            V soil = Z*.071f;
+            V soil = Z*.071f+X*offset;
             WindowGarden(soil,X,Z,island.Seed);
             var bed = Take();
-            int planted = 0, outer = 0;
+            int outer = 0;
+            var planted = new List<Point>();
             for (int i = 0; i < bed.Vertices.Length; ++i)
             {
                 var v = bed.Vertices[i];
@@ -474,11 +478,15 @@ namespace Labyrinth.Art
                     Require(false,$"Garden clipped a casing or sleeve at {v.X}, {v.Y}, {v.Z}, wind {wind}");
                 if (v.Z+wind > .20f) ++outer;
                 if (v.Y > 0) continue;
-                Require(Abs(v.X) <= .526f && Abs(v.Z-soil.Z) <= .080f && bed.LeafFlex[i] == 0,
+                Require(Abs(v.X-offset) <= .526f && Abs(v.Z-soil.Z) <= .080f && bed.LeafFlex[i] == 0,
                         "Planter root outside the soil");
-                ++planted;
+                // The three corners of the same stalk share one collar.
+                Point foot = new Point(v.X,v.Z);
+                if (!planted.Any(p => p.Distance(foot) < .014f)) planted.Add(foot);
             }
-            Require(planted >= 13 && outer*20 <= bed.Vertices.Length,"Missing or overhanging planter");
+            Require(bed.Indices.Length <= 512*3 && bed.Vertices.Length <= 570 && bed.LeafFlex.Max() > 0,
+                    "Oversized or rigid window garden");
+            Require(planted.Count == 13 && outer*20 <= bed.Vertices.Length,"Missing or overhanging planter");
             return bed;
         }
     }

@@ -76,9 +76,11 @@ of a particular animal through the grass.
   conversion back to the storage frame, with the same 13 cm bed margin
   used to emit the parent. Lily pads and flowers use the resting stage.
 * `WindowGarden` uses the box's soil surface, window aspect and the
-  established address key. Roots have a 1.052 m by 0.170 m bed. Leave
-  the back edge clear for the fixed casement. Stems stay attached to
-  their leaves and the rolled petal rims under the same wind response.
+  household seed mix. A half-metre geographic address separates bays
+  on the same wall. Seven flowering stems lean into the light above
+  six leafy shoots in the 1.052 m by 0.170 m bed. Leave the back edge
+  clear for the fixed casement. The petal rims share the shaded throat.
+  Give the two sides of each leaf a common midrib and wind response.
 
 The cutout baker traces each shoot from its foot. For grass and flowers
 it adds a faint fringe below the clipping threshold so a narrow stem can
@@ -149,7 +151,7 @@ and a distant bed fixed and compares the two outlines. It checks ground
 samples along the pinned roots, wind bounds, a bridge with three heights,
 the registered planting strip and measured feeding contacts. Four batches
 per tile and fewer than 65,536 vertices per batch are the limits. A box
-must fit 512 triangles. Read the reported peaks as triangles per tile and
+must fit 512 triangles and 570 vertices. Read the reported peaks as triangles per tile and
 vertices per batch. The survey also reports packed plant bytes.
 
 Review the same positions in still light and in motion. Include the
