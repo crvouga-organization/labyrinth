@@ -68,6 +68,7 @@ namespace Labyrinth.World
         {
             var atlas = island.Atlas;
             var sites = atlas.Town.Sites;
+            Unless(Settlement.DrySeats(town.Port.Bridge, island.Sample), "Later grading broke a bridge abutment");
             int beds = 0, doors = 0, walk = -1;
             float length = 0;
             Point at = default;

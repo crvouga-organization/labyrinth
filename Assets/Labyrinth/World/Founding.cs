@@ -35,6 +35,24 @@ namespace Labyrinth.World
             return true;
         }
 
+        // A later foundation's feathered edge can lower the last dry
+        // foot of an approach without the building touching the span.
+        // Reserve the lattice corners that support the full carrying lane.
+        static bool GradesSeat(Block span, Point p, Point half, float verge)
+        {
+            float left = p.X - half.X - verge, right = p.X + half.X + verge;
+            float behind = p.Z - half.Z - verge, ahead = p.Z + half.Z + verge;
+            if (behind >= MathF.Ceiling(span.Center.Z + Travel.Load) ||
+                ahead <= MathF.Floor(span.Center.Z - Travel.Load)) return false;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = span.Center.X + span.Half.X * side;
+                if (left < MathF.Ceiling(MathF.Max(x, x + side)) &&
+                    right > MathF.Floor(MathF.Min(x, x + side))) return true;
+            }
+            return false;
+        }
+
         // The centre sounding can miss a higher upstream arm of the
         // channel. Probe the entire plank area, including both rails.
         // Keep the span on its chosen banks, raising only dry approaches.
@@ -65,20 +83,10 @@ namespace Labyrinth.World
                 Point end = offer.Center + East * (half.X * side);
                 Unless(MathF.Abs(top - plan.Natural(end).Y) <= 1.35f, "Unsupported bridge seat");
                 plan.Level(end, new Point(1.2f, 2), top, 3.5f);
-                for (int j = -6; j <= 6; j++)
-                {
-                    Point foot = end + North * (Travel.Load * j / 6);
-                    float last = top;
-                    for (int k = 0; k <= 4; k++)
-                    {
-                        var bank = plan.Sample(foot + East * ((0.01f + 0.25f * k) * side));
-                        Unless(bank.Depth == 0 && MathF.Abs(last - bank.Y) <= (k == 0 ? 0.25f : 0.21f),
-                               "Wet or steep bridge abutment");
-                        last = bank.Y;
-                    }
-                }
             }
-            return new Block(offer.Center, half, top);
+            var deck = new Block(offer.Center, half, top);
+            Unless(DrySeats(deck, plan.Sample), "Wet or steep bridge abutment");
+            return deck;
 
             bool Seated(float extent)
             {
@@ -101,6 +109,25 @@ namespace Labyrinth.World
                 }
                 return true;
             }
+        }
+
+        // The finished port must still meet the construction survey
+        // after later grading, including mill, market and seller's home.
+        internal static bool DrySeats(Block deck, Func<Point, Surface> sample)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            for (int j = -6; j <= 6; j++)
+            {
+                Point end = deck.Center + East * (deck.Half.X * side) + North * (Travel.Load * j / 6);
+                float last = deck.Top;
+                for (int k = 0; k <= 4; k++)
+                {
+                    var bank = sample(end + East * ((0.01f + 0.25f * k) * side));
+                    if (bank.Depth > 0 || MathF.Abs(last - bank.Y) > (k == 0 ? 0.25f : 0.21f)) return false;
+                    last = bank.Y;
+                }
+            }
+            return true;
         }
 
         // First contacts are in actual event order. The six charter addresses
@@ -356,6 +383,7 @@ namespace Labyrinth.World
                 if (traffic <= 0 || !town.Free(p, 6) || p.Distance(site.Wheel) < 6 || p.Distance(town.Well) < 4 ||
                     p.Distance(town.Garden) < 5 || p.Distance(town.Light.Value) < 6 ||
                     Holding.Contains(plan.Farm, p, 3) || town.Bridge.Contains(p, 4) ||
+                    GradesSeat(town.Bridge, p, new Point(2, 2), 4) ||
                     !Lot(plan, p, half, out float relief)) continue;
                 bool open = true;
                 foreach (var home in plan.Plots)
@@ -421,6 +449,7 @@ namespace Labyrinth.World
                 for (int z = 10; z <= 74; z += 2)
                 {
                     Point p = Snap(pier + new Point(x, z));
+                    if (town.Crossing && GradesSeat(town.Bridge, p, half, 4.3f)) continue;
                     if ((work.Job == Livelihood.Forester || work.Job == Livelihood.Hunter) &&
                         (p.Distance(work.Station) < 7 || p.Distance(town.World(work.Resource)) < 10)) continue;
                     if (p.Distance(plan.Site.Wheel) < 10 || !Available(town, p, half) ||
