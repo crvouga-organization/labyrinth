@@ -46,7 +46,7 @@ namespace Labyrinth.Art
                 Waist(Neck, 1.18f, .028f, .122f, .133f, Abyss, PearlShade, Head, .38f),
                 Waist(Head, 1.23f, .028f, .102f, .098f, Abyss));
             // Ridged throat sweeps back from the keel towards each hinge.
-            int gills = fine ? 10 : 5;
+            int gills = fine ? 10 : 8;
             for (int i = 0; i < gills; ++i)
             {
                 float u = i / (gills - 1f), y = .584f + .522f * u;
@@ -54,12 +54,12 @@ namespace Labyrinth.Art
                 V notch = Y * y + Z * depth;
                 foreach (int s in Sides)
                     Blade(Breast, notch - Z * .022f, notch + P(s, width * .58f, .044f, -.018f),
-                        notch + P(s, width, .108f, -.119f), Y * (fine ? .030f : .050f), .021f,
+                        notch + P(s, width, .108f, -.119f), Y * (fine ? .030f : .037f), .021f,
                         i % 3 == 1 ? Lip : Gill, i % 3 == 0 ? 0xc06253 : 0xb64a46, Wine, Hide);
             }
             VeyHead();
             // Imbricated plates protect the gap between the two valves.
-            int plates = fine ? 9 : 5;
+            int plates = fine ? 9 : 7;
             for (int i = 0; i < plates; ++i)
             {
                 float t = i / (plates - 1f), width = .091f + .042f * Sin(PI * t);
@@ -126,14 +126,15 @@ namespace Labyrinth.Art
         void VeyValve(int s)
         {
             int joint = Mantle + Side(s);
-            int ribs = fine ? 42 : 12;
-            mesh.Coat(joint, Wet, ribs - 1, fine ? 32 : 12, Shell(s, 0, .5f, 0), Shell(s, 1, .5f, 0),
+            // Keep at least three samples on each of the seven flutes.
+            int ribs = fine ? 42 : 21;
+            mesh.Coat(joint, Wet, ribs - 1, fine ? 32 : 16, Shell(s, 0, .5f, 0), Shell(s, 1, .5f, 0),
                 PearlShade, Lip, (u, angle) =>
                 {
                     float r = .5f - .5f * Cos(angle);
                     float front = -s * Sin(angle);
                     float flute = .5f + .5f * Cos(7 * Tau * u);
-                    int dye = r > .982f ? Lip : r > .94f ? 0xb67656 : r > .89f ? Pearl :
+                    int dye = r > .982f ? Lip : r > .94f && fine ? 0xb67656 : r > .89f ? Pearl :
                               r > .83f ? (front > 0 ? Foam : 0xa68895) :
                               r > .74f ? (front > 0 ? Pearl : 0xdbc7af) :
                               r > .65f ? (front > 0 ? 0xb2a5b8 : 0x908092) :

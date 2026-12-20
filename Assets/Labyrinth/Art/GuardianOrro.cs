@@ -198,7 +198,7 @@ namespace Labyrinth.Art
                 }
             }
             int n = fine ? 8 : 5;
-            for (int layer = 0; layer < (fine ? 3 : 2); ++layer)
+            for (int layer = 0; layer < 3; ++layer)
             for (int i = 0; i < n; ++i)
             {
                 float u = (i + .46f - .21f * (layer % 2)) / n;
@@ -225,11 +225,9 @@ namespace Labyrinth.Art
                 }
                 int dye = layer == 0 ? Moss : order == 0 ? Reed : order == 1 ? 0x42694e : 0x557650;
                 float width = (i < 2 ? .072f : .098f) - .011f * layer;
-                if (!fine)
-                {
-                    Blade(Chest, a0, mid, tip, side * width, .037f, Pine, dye, Olive, Fibre, joint);
-                    continue;
-                }
+                // The smaller mesh keeps every rank. The leaves broaden
+                // over the gaps between their more widely spaced stems.
+                if (!fine) width *= 1.24f;
                 Frond(joint, a0, mid, tip, side, width, dye, order == 1 ? 0xc1ac58 : Olive);
             }
         }
@@ -239,24 +237,25 @@ namespace Labyrinth.Art
             // Arch each leaf over the scapula. Split the highlight with
             // a raised midrib. The tip has the most leverage in a gust.
             V up = V.Normalize(V.Cross(tip - root, side));
-            var leaf = new Section[6];
-            var rib = new Section[6];
+            var leaf = new Section[fine ? 6 : 3];
+            var rib = fine ? new Section[6] : null;
             for (int i = 0; i < leaf.Length; ++i)
             {
-                float t = .056f + .158f * i;
+                float t = fine ? .056f + .158f * i : .14f + .333f * i;
                 V p = Cubic(root, bend + Y * .11f, V.Lerp(bend, tip, .35f), tip, t);
                 float breadth = .22f + .78f * Sin(PI * t);
-                float depth = .026f * (1 - .69f * t);
+                float depth = (fine ? .026f : .050f) * (1 - .69f * t);
                 float influence = Contracts.Rules.Ease((t - .17f) * 1.31f);
                 V cross = side + up * (.32f * (t - .5f));
-                int color = i == 0 ? Pine : i > 3 ? edge : dye;
+                int color = i == 0 ? Pine : t > .67f ? edge : dye;
                 leaf[i] = new Section(Chest, p, cross * (width * breadth), up * depth, color,
                     Workshop.Tint(color, .67f), joint, default, influence);
+                if (!fine) continue;
                 rib[i] = new Section(Chest, p + up * depth, cross * (.005f * breadth), up * .003f,
                     i < 2 ? Moss : edge, other: joint, weight: influence);
             }
-            mesh.Loft(8, Fibre, root, tip, leaf);
-            mesh.Loft(4, Fibre, root, tip, rib);
+            mesh.Loft(fine ? 8 : 4, Fibre, root, tip, leaf);
+            if (fine) mesh.Loft(4, Fibre, root, tip, rib);
         }
 
         void Weaver(int s)

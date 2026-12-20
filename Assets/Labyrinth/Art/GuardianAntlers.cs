@@ -95,8 +95,8 @@ namespace Labyrinth.Art
             Section Pinna(float t, float r, float d, int dye, float z = 0) =>
                 new Section(ear, V.Lerp(start, tip, t) + Z * z, side * r, Z * d, dye, Bark);
             mesh.Loft(fine ? 12 : 5, Fibre, start - X * (.033f * s), tip,
-                Pinna(.06f, .033f, .042f, Russet), Pinna(.32f, .065f, .052f, Flax),
-                Pinna(.57f, .073f, .045f, Cream), Pinna(.81f, .046f, .026f, Flax),
+                Pinna(.06f, .033f, .042f, Russet), Pinna(.32f, .065f, .052f, fine ? Flax : 0xba724f),
+                Pinna(.57f, .073f, .045f, fine ? Cream : 0xce9866), Pinna(.81f, .046f, .026f, Flax),
                 Pinna(.94f, .017f, .015f, Loam));
             if (!fine) return;
             mesh.Loft(10, Hide, start + Z * .03f, V.Lerp(start, tip, .89f) + Z * .021f,
