@@ -43,14 +43,17 @@ namespace Labyrinth.Contracts
                 var c = map.Homes[i];
                 int id = roots[(c.Root, c.Species)];
                 paths.TryGetValue(id, out var records);
-                result[i] = fit.Range(i, c, FieldGuide.Animal(c.Species), sites[id - 1], records);
+                var prey = c.Prey > 0 && c.Prey <= i ? result[c.Prey - 1] : null;
+                result[i] = fit.Range(i, c, FieldGuide.Animal(c.Species), sites[id - 1], records, prey);
             }
+            fit.Departures.Settle(token);
             Ranges = Array.AsReadOnly(result);
         }
 
         sealed partial class Fitting
         {
             readonly IIsland island;
+            public readonly WildRange.Departures Departures = new WildRange.Departures();
             readonly Geography frame;
             readonly Dictionary<int, SiteRecord> trees = new Dictionary<int, SiteRecord>();
             readonly IslandAtlas atlas;
@@ -255,7 +258,8 @@ namespace Labyrinth.Contracts
                                        new TrailPoint(at, bed, WildSupport.Ground, 0, weight);
             }
 
-            public WildRange Range(int i, Colony c, AnimalSpecies s, SiteRecord site, List<SiteRecord> records)
+            public WildRange Range(int i, Colony c, AnimalSpecies s, SiteRecord site,
+                                   List<SiteRecord> records, WildRange prey)
             {
                 Point dir = PlantSupport.Outward(site);
                 Point facing = frame.North.Right * dir.X + frame.North * dir.Z;
@@ -300,7 +304,7 @@ namespace Labyrinth.Contracts
                 var drink = Fit(c.Water, true);
                 if (status == TrailEnd.Resource && WildTrail.CanineBrush(s.Form) > 0)
                     facing = HomeFacing(s, home, facing);
-                return new WildRange(i, c, site, s, facing, food, drink, status);
+                return new WildRange(i, c, site, s, facing, food, drink, status, Departures);
 
                 WildTrail Fit(int cell, bool drinking, bool dry = false)
                 {
@@ -376,6 +380,9 @@ namespace Labyrinth.Contracts
                         if (steps[steps.Count - 1].Along > direct + 1.8f)
                             Shorten(s, drinking, bloom, head, outward, throat, root, cell);
                     }
+                    if (!drinking && prey?.HomeStatus == TrailEnd.Resource &&
+                        end == TrailEnd.Resource && WildRange.Walker(s))
+                        Investigate(s, prey);
                     var inbound = c.Population > 1 ? Passing(s, end, throat > 0) : null;
                     return new WildTrail(steps, end, WildTrail.Immersion(s.Form) * s.Length, inbound,
                                          TurnLeft(s, inbound));
@@ -391,6 +398,7 @@ namespace Labyrinth.Contracts
                 int last = steps.Count - 1;
                 if (last < 2) return null;
                 float length = s.Length, span = steps[last].Along;
+                bool wide = WildRange.Walker(s);
                 float draft = WildTrail.Immersion(s.Form) * length;
                 bool fly = WildRange.Flies(s.Form);
                 float pad = (fly ? WildTrail.FlightRadius(s) : .52f) * length;
@@ -407,18 +415,36 @@ namespace Labyrinth.Contracts
                     if (j < last && !narrow && (!perched || steps[j - 1].Along >= WildTrail.Release * length))
                     {
                         var next = steps[j + 1];
-                        Point tangent = (next.At - steps[j - 1].At).Unit;
-                        float room = Min(Min(point.Along, span - point.Along) * .53f, length);
-                        Point at = point.At + tangent.Right * (.54f * room);
-                        float bed = TrailLevel(s, at, out float water);
-                        var side = fly ? new TrailPoint(at, Max(point.Y + 1.41f * room, Max(bed, water)), WildSupport.Air)
-                                       : Footing(s, at, bed, water);
-                        if (side.Support == point.Support &&
-                            (fly || Passage(s, water - bed) == TrailEnd.Resource) &&
-                            Free(from, side) && Free(side, next))
+                        Point before = steps[j - 1].At;
+                        Point tangent = (next.At - before).Unit;
+                        float room = Min(Min(point.Along, span - point.Along) * (wide ? 1.04f : .53f), length);
+                        float across = wide ? .75f : .54f;
+                        // Bisect the bend to keep a constant shoulder,
+                        // then tighten it against the same grade and
+                        // obstacle tests. Never step back into a turn.
+                        if (wide)
                         {
+                            Point incoming = (point.At - before).Unit;
+                            Point bend = (incoming + (next.At - point.At).Unit).Unit;
+                            if (bend.Squared > .99f)
+                            {
+                                tangent = bend;
+                                across /= Max(.76f, bend.Dot(incoming));
+                            }
+                        }
+                        for (int n = 0; n < (wide ? 3 : 1); ++n)
+                        {
+                            Point at = point.At + tangent.Right * ((n == 0 ? across : n == 1 ? .61f : .48f) * room);
+                            float bed = TrailLevel(s, at, out float water);
+                            var side = fly ? new TrailPoint(at, Max(point.Y + 1.41f * room, Max(bed, water)), WildSupport.Air)
+                                           : Footing(s, at, bed, water);
+                            if (side.Support != point.Support ||
+                                (!fly && Passage(s, water - bed) != TrailEnd.Resource) ||
+                                (wide && (side.At - from.At).Dot(point.At - before) <= 0) ||
+                                !Free(from, side) || !Free(side, next)) continue;
                             point = side;
                             changed = true;
+                            break;
                         }
                     }
                     float ds = point.At.Distance(from.At);

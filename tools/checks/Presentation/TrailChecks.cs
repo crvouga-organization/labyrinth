@@ -395,6 +395,7 @@ namespace Labyrinth.Checks
                         "returning herd slipped through an obstructed corner or rose off the trail");
             }
             CheckLastTrip();
+            CheckDepartures();
 
             var shrine = new WildlifeRoutes(new TrailIsland(deer, shrine: true)).Ranges[0];
             var tent = new WildlifeRoutes(new TrailIsland(deer, tent: true)).Ranges[0];

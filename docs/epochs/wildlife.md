@@ -158,10 +158,37 @@ to clear a body length. Account for braking, the rest at open roosts
 and visits to shared food and water. The last departure must leave
 time to get home. A resource beyond a whole waking interval can receive
 one partial search. Slots represent visitors outside the shelter. Hidden
-occupants take later turns. These kinematic schedules approximate
-traffic. They cannot resolve every brief crossing between individuals
-or queues from unrelated colonies. They do not grant a kill or consume
-prey on behalf of the authority.
+occupants take later turns.
+
+[Departures](../../Assets/Labyrinth/Contracts/WildDeparture.cs) fits the
+daily visits of land animals at least 13 cm long with a sheltered home
+and enough time for a full round. The two approaches diverge where grade,
+water and solid bodies leave shoulder room. At a turn the centre stays
+on the surveyed path while the body anticipates the next heading. A
+hunter approaching a mapped prey colony searches at the edge of the
+prey's passing space within the same 4 m cell when access permits.
+This observation grants no kill and consumes no prey.
+
+For each measured leg, invert the acceleration and braking curve to
+find when the feet pass each station. Project a moving rectangle onto
+the ground, 0.60 adult lengths fore and aft and 0.236 lengths either
+side. Allow a turn in place at the destination. Project pairs of sweeps
+onto both animals' axes and the normal to their relative velocity,
+following [Eberly's separating axes](https://www.geometrictools.com/Documentation/MethodOfSeparatingAxes.pdf).
+This gives intervals when starting one trip would conflict with the
+other. A delayed visitor waits back at the refuge. The next departure
+uses the earliest clear opening, borrowing the waiting principle from
+[Phillips and Likhachev](https://publications.ri.cmu.edu/sipp-safe-interval-path-planning-for-dynamic-environments).
+The paths are fixed. Requests keep their wake order and a late visitor
+can miss the trip. Retain only departure seconds in memory. The same
+chart and room time recover the observation after reload.
+
+These horizontal bounds approximate moving shoulders, with average
+speed between stations and 40 ms of extra space at either end of the
+interval. They cannot guarantee separation of every tail, leg or pair
+of wings. Open roosts, tiny ground animals and flights use their own
+entrance spacing. Check the shared and independent banks, prey, full
+day and replay in [DepartureChecks](../../tools/checks/Presentation/DepartureChecks.cs).
 
 [WildRefuges](../../Assets/Labyrinth/Art/WildRefuges.cs) fits entrances,
 nest cups, combs and bedding on the supporting limb or terrain facet.
