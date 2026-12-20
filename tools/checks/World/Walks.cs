@@ -53,8 +53,8 @@ namespace Labyrinth.Checks
                 foreach (var stem in land.Trees) Add(stem.At, new Point(0.35f, 0.35f), Blocked);
                 if (land is ISettlement town)
                 {
-                    var d = town.Drive;
-                    Add(d.Center, new Point(d.HalfSpan, d.Radius), Blocked);
+                    foreach (var part in MillShaft.Contacts(town))
+                        Add(part.Box.Center, part.Box.Half, Blocked);
                     var p = town.Port;
                     if (p.Supplier != Supplier.TradingBoat)
                     {

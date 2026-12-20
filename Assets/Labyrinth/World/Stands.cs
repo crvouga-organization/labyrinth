@@ -69,8 +69,8 @@ namespace Labyrinth.World
             foreach (var b in town.Walls) Block(origin, width, rows, obstacles, b.Center, b.Half);
             foreach (var home in town.Plots) Block(origin, width, rows, obstacles, home.Walls.Center, home.Walls.Half);
             foreach (var stem in town.Trees) Block(origin, width, rows, obstacles, stem.At, new Point(0.35f, 0.35f));
-            var drive = town.Drive;
-            Block(origin, width, rows, obstacles, drive.Center, new Point(drive.HalfSpan, drive.Radius));
+            foreach (var part in MillShaft.Contacts(town))
+                Block(origin, width, rows, obstacles, part.Box.Center, part.Box.Half);
             if (port.Supplier != Supplier.TradingBoat)
             {
                 bool shop = port.Supplier == Supplier.Shop;

@@ -57,6 +57,7 @@ namespace Labyrinth.Tests.Journey
                 Cover(stand.Post(-1), post, Stone);
                 Cover(stand.Post(1), post, Stone);
             }
+            foreach (var part in MillShaft.Contacts(site)) Cover(part.Box.Center, part.Box.Half, Stone);
             foreach (var plot in site.Plots) Cover(plot.Walls.Center, plot.Walls.Half, Stone);
             foreach (var tree in site.Trees)
             {

@@ -18,6 +18,7 @@ namespace Labyrinth.Checks.Journey
         readonly Point[] at = new Point[(int)BodyId.Count];
         readonly float[] bottom = new float[(int)BodyId.Count];
         readonly DeferredSolids deferred = new DeferredSolids();
+        readonly List<MillPart> machinery = new List<MillPart>();
         IIsland site;
         IslandRelief relief;
         Harbor harbor;
@@ -34,6 +35,11 @@ namespace Labyrinth.Checks.Journey
             boat = start.Boat;
             solids.Clear();
             deferred.Clear();
+            machinery.Clear();
+            foreach (var part in MillShaft.Contacts(site))
+                deferred.InstallWhenClear(start,
+                    f => f.Occupied(part.Box.Center, part.Box.Half, part.Bottom, part.Box.Top, squarePad: true),
+                    () => machinery.Add(part));
             var stand = new TradeStand(site.Port);
             if (site is ILayeredIsland { Atlas: { } } && stand.Present)
             {
@@ -122,6 +128,8 @@ namespace Labyrinth.Checks.Journey
 
         public bool Clear(Point a, float yA, Point b, float yB, float radius = 0)
         {
+            foreach (var part in machinery)
+                if (part.Crosses(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
             if (relief.Blocked(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
             if (Blocked(a, b, MathF.Min(yA, yB) - radius, MathF.Max(yA, yB) + radius, radius,
                 sightFrom: yA - radius, sightTo: yB - radius)) return false;
@@ -254,6 +262,29 @@ namespace Labyrinth.Checks.Journey
                                          && !Inside(u, half.X - allowance, half.Z - allowance);
                 }
                 float floor = Floor(id, q, b.Y, out Support surface);
+                foreach (var part in machinery)
+                {
+                    Block box = part.Box;
+                    if (b.Y >= box.Top)
+                    {
+                        if (box.Contains(q, d.Radius) && box.Top > floor)
+                        {
+                            floor = box.Top;
+                            surface = Support.Other;
+                        }
+                        continue;
+                    }
+                    if (part.Crosses(b.Position, b.Y, q, MathF.Max(floor, y), d.Radius, d.Height))
+                    {
+                        q = b.Position;
+                        floor = Floor(id, q, b.Y, out surface);
+                        if (b.Y + d.Height <= part.Bottom && box.Contains(q, d.Radius))
+                        {
+                            y = MathF.Min(y, part.Bottom - d.Height);
+                            vertical = MathF.Min(vertical, 0);
+                        }
+                    }
+                }
                 if (rim)
                 {
                     surface = Support.Chest;
@@ -299,6 +330,7 @@ namespace Labyrinth.Checks.Journey
         public void Dispose()
         {
             deferred.Clear();
+            machinery.Clear();
             solids.Clear();
         }
     }

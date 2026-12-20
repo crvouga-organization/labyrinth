@@ -32,6 +32,12 @@ namespace Labyrinth.Simulation
         void InstallShore(MotionFrame start)
         {
             InstallRelief();
+            foreach (var part in MillShaft.Contacts(island))
+            {
+                Block box = part.Box;
+                deferred.InstallWhenClear(start, frame => frame.Occupied(box.Center, box.Half, part.Bottom, box.Top),
+                    () => Slab(box.Center, box.Half, box.Top, box.Top - part.Bottom, Support.Other));
+            }
             var stand = new TradeStand(island.Port);
             if (island is ILayeredIsland { Atlas: { } } && stand.Present)
             {

@@ -134,22 +134,22 @@ namespace Labyrinth.World
             var d = plan.Drive;
             Plot mill = plan.Plots[0];
             Block b = mill.Walls;
-            Unless(mill.Use == Trade.Mill && d.Axle - Sill(plan, mill) >= .493f + .028f &&
-                   d.Axle + .232f <= b.Top, "Mill axle misses its bearing");
-            float start = d.HalfSpan + .265f;
-            float run = b.Center.X - d.Center.X;
-            float end = MathF.Abs(run) - b.Half.X;
-            int count = (int)MathF.Ceiling((end - start) * 20);
-            Unless(end > start + .256f && MathF.Abs(d.Center.Z - b.Center.Z) <= b.Half.Z - 1,
+            var shaft = MillShaft.Find(d, plan.Plots, sill: Sill(plan, mill));
+            Unless(mill.Use == Trade.Mill && shaft.Connected && MathF.Abs(d.Center.Z - b.Center.Z) <= b.Half.Z - 1,
                    "Mill axle misses the long wall");
-            for (int i = 0; i <= count; i++)
+            Unless(shaft.Bearing, "Mill axle misses its bearing");
+            var join = shaft.Wall - shaft.Axis * MillShaft.Outside;
+            Check(shaft.Start, join, shaft.Timber);
+            Check(join, shaft.Wall, shaft.Sleeve);
+
+            void Check(Point a, Point b, MillPart part)
             {
-                float x = start + (end - start) * i / count;
-                float radius = end - x < .11f ? .241f : .143f;
+                int count = (int)MathF.Ceiling(a.Distance(b) * 20);
+                for (int i = 0; i <= count; i++)
                 for (int j = -6; j <= 6; j++)
                 {
-                    var s = plan.Sample(d.Center + new Point(Math.Sign(run) * x, radius * j / 6));
-                    Unless(MathF.Max(s.Y, s.Water) + .04f < d.Axle - radius, "Mill shaft fouls the bank");
+                    var s = plan.Sample(a + (b - a) * (i / (float)count) + new Point(0, part.Box.Half.Z * j / 6));
+                    Unless(MathF.Max(s.Y, s.Water) + .04f < part.Bottom, "Mill shaft fouls the bank");
                 }
             }
         }

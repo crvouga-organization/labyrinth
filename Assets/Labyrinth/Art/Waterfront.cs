@@ -254,7 +254,7 @@ namespace Labyrinth.Art
             }
         }
 
-        void Bearings(WheelMount mount)
+        internal void Bearings(WheelMount mount)
         {
             V axis = At(mount.Axis,0), p = At(mount.Center,mount.Axle);
             V flow = V.Cross(axis,Y);
@@ -262,9 +262,9 @@ namespace Labyrinth.Art
             {
                 // Keep the bracing in the bearing strip. Each post extends
                 // to the surveyed bed even when one bank is much higher.
-                V pin = p+axis*(s*(mount.HalfSpan+.158f));
+                V pin = p+axis*(s*(mount.HalfSpan+MillShaft.Journal));
                 float fall = mount.Radius-mount.Immersion;
-                V cap = pin-Y*.274f;
+                V cap = pin-Y*(MillShaft.JournalRadius+.066f);
                 float end = mount.Radius*.54f;
                 Slab(cap,axis*.163f,Y*.132f,flow*(2*end+.34f),Teak);
                 for (int j = -1; j <= 1; ++j)
@@ -280,78 +280,81 @@ namespace Labyrinth.Art
                     V run = cap+flow*(j*.116f)-foot;
                     Slab(foot+run*.5f,axis*.132f,V.Normalize(V.Cross(axis,run))*.117f,run,Oak);
                 }
-                Spar(pin-axis*.087f,pin+axis*.087f,.236f,.236f,Iron,Metal,12);
-                V ring = pin+axis*(s*.074f);
-                Spar(ring,ring+axis*(s*.017f),.201f,.199f,Brass,Metal,12);
+                Shell(pin-axis*.087f,pin+axis*.087f,MillShaft.JournalRadius,.18f,true);
             }
-            for (int i = 0; i < island.Plots.Count; i++)
+            if (island is ISettlement town) MillBearing(MillShaft.For(town));
+        }
+
+        // The iron housing and its bronze bush stay put while the timber
+        // turns with the wheel. Both annular faces leave the journal clear.
+        void Shell(V a, V b, float radius, float bore, bool seated = false)
+        {
+            V axis = V.Normalize(b-a), cross = V.Cross(axis,Y), prior = Y;
+            // A flat iron shoe carries the round bush on the timber cap.
+            if (seated)
+                Slab((a+b)*.5f-Y*(radius-.017f),(b-a)*.93f,Y*.034f,cross*.287f,Iron,Metal);
+            for (int i = 1; i <= 12; i++)
             {
-                Plot plot = island.Plots[i];
-                if (plot.Use != Trade.Mill) continue;
-                float run = V.Dot(At(plot.Walls.Center,mount.Axle)-p,axis);
-                V towards = axis*System.MathF.Sign(run);
-                float projection = mount.HalfSpan+.265f;
-                if (Abs(run) <= projection+.052f) break;
-                V start = p+towards*projection;
-                V tip = p+axis*run;
-                if (island is ISettlement village)
+                float angle = Tau*i/12;
+                V next = i == 12 ? Y : Y*Cos(angle)+cross*Sin(angle);
+                Panel(a+prior*radius,b+prior*radius,b+next*radius,a+next*radius,prior+next,Iron,Metal);
+                Panel(a+prior*bore,b+prior*bore,b+next*bore,a+next*bore,-prior-next,Pitch,Metal);
+                foreach (int s in Sides)
                 {
-                    foreach (var home in village.Homes)
-                    {
-                        if (home.Plot != i) continue;
-                        tip = MillBearing(start,tip,towards,home,plot.Walls);
-                        break;
-                    }
+                    V at = s < 0 ? a : b;
+                    float rim = bore+.023f;
+                    Panel(at+prior*radius,at+next*radius,at+next*rim,at+prior*rim,axis*s,Iron,Metal);
+                    Panel(at+prior*rim,at+next*rim,at+next*bore,at+prior*bore,axis*s,Brass,Metal);
                 }
-                Spar(start,tip,.143f,.143f,Teak);
-                break;
+                prior = next;
             }
         }
 
-        // Stop the shaft in a sleeve on the inside of the wall it reaches.
-        // A sill below the spindle takes the load. Never run a shaft on
-        // through the sleeping place or the household's clear passage.
-        internal V MillBearing(V start, V end, V axis, Residence home, Block room)
-        {
-            float run = Abs(axis.X)*room.Half.X+Abs(axis.Z)*room.Half.Z;
-            V cross = V.Cross(axis,Y);
-            V wall = end-axis*run;
-            V pin = wall+axis*.622f;
-            V normal = At(home.Outward,0);
-            V delta = pin-At(home.Door,pin.Y);
-            float floor = pin.Y-home.Floor;
-            // The 0.41 m radius encloses the entire pedestal. A drive
-            // facing an opening must terminate at the outboard bearing.
-            if (V.Dot(wall-start,axis) <= .256f ||
-                V.Dot(axis,normal) < -.5f && Abs(V.Dot(delta,cross)) < .99f)
-                return start+axis*.156f;
-            float clearance = Abs(V.Dot(delta,V.Cross(Y,normal)))-.41f;
-            if (!room.Contains(new Point(pin.X,pin.Z),-.56f) ||
-                clearance < .566f && -V.Dot(delta,normal) < (home.Door-home.Bed).Length+1.36f ||
-                floor < .493f || pin.Y+.232f > room.Top)
-                return wall;
+        internal V MillBearing(V start, V end, V axis, Residence home, Block room) =>
+            MillBearing(new MillShaft(new Point(start.X,start.Z),end.Y,new Point(axis.X,axis.Z),room,
+                home.Door,home.Outward,home.Bed,home.Floor));
 
-            V plate = pin-Y*.245f;
-            Slab(plate,axis*.237f,Y*.107f,cross*.712f,Umber);
-            float height = floor-.273f;
+        internal V MillBearing(MillShaft shaft)
+        {
+            V tip = At(shaft.Tip,shaft.Axle);
+            if (!shaft.Connected) return tip;
+            V axis = At(shaft.Axis,0), wall = At(shaft.Wall,shaft.Axle);
+            Shell(wall-axis*MillShaft.Outside,wall+axis*shaft.Inset,
+                  MillShaft.SleeveRadius,.151f);
+            if (!shaft.Bearing) return tip;
+
+            V cross = V.Cross(axis,Y), pin = wall+axis*MillShaft.Pin;
+            // Both feet and the heels of the diagonal braces rest on
+            // sleepers. The cap bears the bottom flat of the split housing.
+            const float cap = .107f;
+            float floor = shaft.Axle-shaft.Floor, height = floor-MillShaft.BearingRadius-cap;
+            Slab(pin-Y*(MillShaft.BearingRadius+cap*.5f),axis*.273f,Y*cap,cross*.712f,Umber);
             foreach (int s in Sides)
             {
-                V foot = pin+cross*(s*.241f)-Y*floor;
-                Slab(foot+Y*(height*.5f),axis*.184f,Y*height,cross*.151f,Teak);
-                Slab(foot+Y*.068f,axis*.219f,Y*.136f,cross*.182f,0x67503b);
-                Beam(foot+Y*(height*.44f),foot+Y*(height*.85f)-axis*.46f,.079f,Umber);
+                V foot = pin+cross*(s*.251f)-Y*floor;
+                V heel = foot-axis*.363f;
+                Slab(foot-axis*.136f+Y*.052f,axis*.638f,Y*.104f,cross*.182f,0x67503b);
+                Slab(foot+Y*((height+.104f)*.5f),axis*.184f,Y*(height-.104f),cross*.151f,Teak);
+                Beam(heel+Y*.092f,foot+Y*(height-.028f),.079f,Umber);
+                V bolt = foot+Y*(height+cap*.5f)+axis*.135f;
+                Spar(bolt,bolt+axis*.016f,.032f,.029f,Brass,Metal,6);
             }
-            Spar(pin-axis*.131f,pin+axis*.131f,.212f,.212f,Iron,Metal,10);
-            Spar(pin+axis*.13f,pin+axis*.148f,.193f,.193f,Brass,Metal,10);
-            Spar(wall-axis*.102f,wall+axis*.199f,.241f,.241f,Iron,Metal,10);
-            return pin+axis*.189f;
+            Shell(pin-axis*.131f,pin+axis*.131f,MillShaft.BearingRadius,.151f,true);
+            return tip;
         }
 
         internal void Mill(WheelMount mount)
         {
             V axis = At(mount.Axis,0), flow = V.Cross(axis,Y), p = At(mount.Center,mount.Axle);
-            float end = mount.HalfSpan+.392f;
+            float end = mount.HalfSpan+MillShaft.Projection;
             Spar(p-axis*end,p+axis*end,.172f,.172f,Brass,Metal,12);
+            if (island is ISettlement town)
+            {
+                MillShaft shaft = MillShaft.For(town);
+                if (shaft.Connected)
+                    Spar(At(shaft.Start,shaft.Axle),At(shaft.Tip,shaft.Axle),
+                         MillShaft.Radius,MillShaft.Radius,Teak);
+            }
             // The drive sets the absolute phase. Build the first blade at zero.
             V Ray(int i) => -Y*Cos(Tau*i/mount.Paddles)+flow*Sin(Tau*i/mount.Paddles);
             float dip = Rules.Ease(mount.Immersion/(.18f*mount.Radius));

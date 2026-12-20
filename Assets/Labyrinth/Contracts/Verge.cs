@@ -86,8 +86,11 @@ namespace Labyrinth.Contracts
             if (island is ISettlement town)
             {
                 var wheel = town.Drive;
-                var d = at-wheel.Center;
-                if (Abs(d.X) < wheel.HalfSpan+reach && Abs(d.Z) < wheel.Radius+reach) return false;
+                float cross = Abs(at.Z-wheel.Center.Z)-reach;
+                if (wheel.Radius > 0 && cross < wheel.Radius &&
+                    (MillShaft.Wheel(wheel).Box.Contains(at,reach) ||
+                     cross < MillShaft.SleeveRadius && MillShaft.Find(wheel,town.Plots).Obstructs(at,at,reach)))
+                    return false;
             }
             if (port.Bridge.Contains(at,reach+.25f) || at.Distance(port.Wheel) < 2.26f+reach ||
                 at.Distance(port.Well) < 1+reach || at.Distance(port.Market) < 1.58f+reach ||

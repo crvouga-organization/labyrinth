@@ -175,6 +175,8 @@ namespace Labyrinth.World
             readonly Plan plan;
             readonly TownSurvey town;
             readonly Block bridge;
+            readonly MillShaft shaft;
+            readonly MillPart rotor;
             readonly Point origin;
             readonly int step, width, rows, count;
             readonly float radius;
@@ -208,7 +210,16 @@ namespace Labyrinth.World
                 foreach (var b in plan.Walls) Obstacle(b);
                 var wheel = plan.Drive;
                 if (wheel.Radius > 0)
-                    Obstacle(new Block(wheel.Center, new Point(wheel.HalfSpan + 0.25f, wheel.Radius + 0.1f), 0));
+                {
+                    rotor = MillShaft.Wheel(wheel);
+                    Obstacle(rotor.Box);
+                    shaft = MillShaft.Find(wheel, plan.Plots);
+                    if (shaft.Connected)
+                    {
+                        Obstacle(shaft.Timber.Box);
+                        Obstacle(shaft.Sleeve.Box);
+                    }
+                }
                 foreach (var pier in town.Piers) Obstacle(pier);
                 if (plan.Port.Stock > 0)
                 {
@@ -351,7 +362,10 @@ namespace Labyrinth.World
                     int i = center + x + z * width;
                     if ((uint)i >= count || (reached && cost[i] == 0)) continue;
                     float distance = (p - PointAt(i)).Squared;
-                    if (distance < best && Visit(i) &&
+                    // The unsnapped last metres can cross an axle even
+                    // when the grid node itself has clear shoulders.
+                    if (distance < best && Visit(i) && !shaft.Obstructs(p, PointAt(i), radius) &&
+                        (rotor.Box.Half.X == 0 || !rotor.Crosses(p, plan.Drive.Axle, PointAt(i), plan.Drive.Axle, radius, 0)) &&
                         (Freight || Footing(p, PointAt(i)))) { result = i; best = distance; }
                 }
                 return result;

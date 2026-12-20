@@ -22,14 +22,33 @@ namespace Labyrinth.Life
             readonly float top;
             readonly int house;
             readonly JointBlock joints;
+            readonly float underside;
 
-            public Solid(Point at, Point size, float y, Point axis = default, int plot = -1, JointBlock rock = null)
+            public Solid(Point at, Point size, float y, Point axis = default, int plot = -1, JointBlock rock = null,
+                         float bottom = float.NegativeInfinity)
             {
                 centre = at; half = size; top = y; forward = axis; house = plot; joints = rock;
+                underside = bottom;
             }
 
-            public bool Hit(Point a, Point b, float pad, float level, int owner)
+            public bool Hit(Point a, Point b, float pad, float level, int owner, float to = float.NaN)
             {
+                if (underside > float.NegativeInfinity)
+                {
+                    var drive = new MillPart(new Block(centre, half, top), underside);
+                    if (!float.IsNaN(to)) return drive.Crosses(a, level, b, to, pad, 0);
+                    // A walker already inside an axle on an older save may
+                    // step away from the shared axis, including where
+                    // adjacent shoulders overlap at a bearing.
+                    if (float.IsNegativeInfinity(level) && drive.Box.Contains(a, pad) && !a.Equals(b))
+                    {
+                        Point q = a - centre, delta = b - a;
+                        if (delta.Z != 0 && q.Z * delta.Z >= 0 ||
+                            MathF.Abs(q.X) - half.X > MathF.Abs(q.Z) - half.Z && q.X * delta.X > 0)
+                            return false;
+                    }
+                }
+                if (!float.IsNaN(to)) level = MathF.Min(level, to);
                 if (top < level || (owner >= 0 && house == owner)) return false;
                 // Town coordinates leave about 30 um of float rounding. The swept
                 // test alone could accept a step whose end the point test rejects,
@@ -119,6 +138,11 @@ namespace Labyrinth.Life
                 if (!plot && !(wall.Center.Equals(bridge.Center) && wall.Half.Equals(bridge.Half)))
                     Add(new Solid(wall.Center, wall.Half, wall.Top, north), wall.Center, wall.Half);
             }
+            foreach (var part in MillShaft.Contacts(island))
+            {
+                Block box = part.Box;
+                Add(new Solid(box.Center, box.Half, box.Top, north, bottom: part.Bottom), box.Center, box.Half);
+            }
             foreach (Stem tree in map.Trees)
                 Post(tree.At, Rules.Clamp(tree.Height * 0.024f, 0.085f, 0.46f), tree.Height);
             if (workingFarm)
@@ -152,7 +176,8 @@ namespace Labyrinth.Life
         public static Point Bedding(Farm f, int id) =>
             f.Shelter + f.Outward * ((id - 1) * 1.05f) - f.Outward.Right * 0.86f;
 
-        public bool Blocked(Point a, Point b, float pad, float level = float.NegativeInfinity, int owner = -1)
+        public bool Blocked(Point a, Point b, float pad, float level = float.NegativeInfinity, int owner = -1,
+                            float sightTo = float.NaN)
         {
             int minX = Index(MathF.Min(a.X, b.X) - pad), maxX = Index(MathF.Max(a.X, b.X) + pad);
             int minZ = Index(MathF.Min(a.Z, b.Z) - pad), maxZ = Index(MathF.Max(a.Z, b.Z) + pad);
@@ -161,7 +186,7 @@ namespace Labyrinth.Life
             {
                 if (!cells.TryGetValue(Key(x, z), out var list)) continue;
                 for (int i = 0; i < list.Count; i++)
-                    if (list[i].Hit(a, b, pad, level, owner)) return true;
+                    if (list[i].Hit(a, b, pad, level, owner, sightTo)) return true;
             }
             return false;
         }
@@ -315,7 +340,7 @@ namespace Labyrinth.Life
 
         public bool Visible(Point a, float eye, Point b, float target)
         {
-            if (Blocked(a, b, 0, MathF.Min(eye, target))) return false;
+            if (Blocked(a, b, 0, eye, sightTo: target)) return false;
             if (relief.Blocked(a, eye, b, target, 0, 0)) return false;
             int samples = (int)MathF.Ceiling(a.Distance(b) * 4);
             for (int i = 1; i < samples; i++)
