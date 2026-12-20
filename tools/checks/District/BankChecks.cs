@@ -12,6 +12,7 @@ namespace Labyrinth.Checks
         // it uses the opposite diagonal. A projected root needs both planes.
         static void FittedBank()
         {
+            CaveSection();
             var axis = new float[] { 0,1,2,3,4 };
             var faces = new[] { 0,1,3, 3,1,2 };
             var heights = new[] { new V(1,0,1), new V(1,.25f,2), new V(2,.4f,2), new V(2,0,1) };
@@ -43,6 +44,32 @@ namespace Labyrinth.Checks
             System.Array.Clear(wet,0,wet.Length);
             Require(bank.Bearing(p,out _,out _,out depth) && depth == 0 &&
                     !bank.Bearing(default,out _,out _,out _),"invented water or support beyond the fitted bank");
+        }
+
+        static void CaveSection()
+        {
+            var section = new SiteRecord
+            {
+                Kind = Feature.Cavern, Why = Cause.Dissolution, At = new Point(8,12), Y = 7,
+                Direction = new Point(0,-1), Source = SurveyGrid.Index(new Point(8,16)),
+                Radius = 2, Height = 3
+            };
+            var frame = new Geography(new Point(-42,18),new Point(1,0));
+            var cave = new Cavern(section,frame);
+            Point At(float x,float z) => cave.Mouth+cave.Inward*z+cave.Inward.Right*x;
+            Require(cave.Rear.Distance(frame.ToWorld(SurveyGrid.At(section.Source))) < .0001f &&
+                    cave.Open(At(0,1),7,.23f,2.6f) && !cave.Open(At(1.68f,1),7,.23f,2.6f) &&
+                    !cave.Open(At(1.81f,1),7,.23f) && !cave.Open(At(0,3.9f),7,.23f),
+                    "cavern rotation, shoulder or carrier clearance");
+            Require(cave.FloorAt(At(1,-cave.Apron),8) == 8 &&
+                    cave.FloorAt(At(-1,-cave.Apron),6) == 6 && cave.FloorAt(At(1,0),8) == 7 &&
+                    cave.FloorAt(At(-1,0),6) == 7 && float.IsPositiveInfinity(cave.Roof(At(1,-1))),
+                    "asymmetric lip lost its continuous approach to daylight");
+            Require(cave.Clip(At(0,-2),8,At(0,6),8,out float enter,out float exit) &&
+                    Abs(enter-.25f) < .0001f && Abs(exit-.75f) < .0001f &&
+                    cave.Clip(At(0,1),7,At(0,1),11,out enter,out exit) && Abs(exit-.75f) < .0001f &&
+                    !cave.Clip(At(-1.9f,1),9.9f,At(-1.9f,2),9.9f,out _,out _),
+                    "cavern sight crossed solid limestone or stopped before the lip");
         }
     }
 }
