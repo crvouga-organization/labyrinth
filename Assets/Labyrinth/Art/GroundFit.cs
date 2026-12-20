@@ -223,7 +223,7 @@ namespace Labyrinth.Art
 
         // Face ranges survive bank cuts and corner packing. Intersect the
         // rendered triangle in this cell, including the finer contact fans.
-        internal readonly struct GroundGrid
+        internal readonly partial struct GroundGrid
         {
             readonly Chunk ground;
             readonly float[] x, z;
