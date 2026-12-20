@@ -185,7 +185,11 @@ namespace Labyrinth.Art
             FitGround(x,z,depth,cells);
             var ground = HasMesh ? TakeGround() : null;
             var grid = new GroundGrid(ground,x,z,cells);
-            if (ground != null && parts != null) SeatTrees(grid);
+            if (ground != null && parts != null)
+            {
+                SeatTrees(grid);
+                townGrid = grid;
+            }
             if (ground != null) yield return ground;
 
             WaterSheet(x,z,samples,wet,depth);

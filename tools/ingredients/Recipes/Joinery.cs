@@ -26,8 +26,12 @@ namespace Labyrinth.Art
         {
             var pieces = new List<IngredientModel>();
             void Save(string name) => pieces.Add(new IngredientModel(name, 0, Take()));
-            Window(V.Zero, Z, Pine, false);
+            Window(V.Zero, Z, Pine, false, frameOnly: true);
             Save("casement");
+            Shutter(V.Zero, X, Z, -1, Pine);
+            Save("left-leaf");
+            Shutter(V.Zero, X, Z, 1, Pine);
+            Save("right-leaf");
             Window(V.Zero, Z, Pine, true);
             Save("shutter");
             Window(V.Zero, Z, Pine, false, true);

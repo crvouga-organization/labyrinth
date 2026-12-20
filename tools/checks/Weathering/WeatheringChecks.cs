@@ -43,6 +43,7 @@ namespace Labyrinth.Checks
             Lamp(dyes, ship);
             Panels(dyes, library.Load("houses"));
             DistrictChecks.Daymark(dyes);
+            DistrictChecks.Houses(library);
             GroundCover();
             ReflectedShore();
             Swatches(dyes, palette);

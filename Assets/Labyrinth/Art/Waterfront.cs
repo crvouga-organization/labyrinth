@@ -291,16 +291,67 @@ namespace Labyrinth.Art
                 V ring = pin+axis*(s*.074f);
                 Spar(ring,ring+axis*(s*.017f),.201f,.199f,Brass,Metal,12);
             }
-            foreach (Plot plot in island.Plots)
+            for (int i = 0; i < island.Plots.Count; i++)
             {
+                Plot plot = island.Plots[i];
                 if (plot.Use != Trade.Mill) continue;
-                V delta = At(plot.Walls.Center,mount.Axle)-p;
-                float run = V.Dot(delta,axis);
+                float run = V.Dot(At(plot.Walls.Center,mount.Axle)-p,axis);
+                V towards = axis*System.MathF.Sign(run);
                 float projection = mount.HalfSpan+.265f;
-                if (Abs(run) > projection+.052f)
-                    Spar(p+axis*(System.MathF.Sign(run)*projection),p+axis*run,.143f,.143f,Teak);
+                if (Abs(run) <= projection+.052f) break;
+                V start = p+towards*projection;
+                V tip = p+axis*run;
+                if (island is ISettlement village)
+                {
+                    foreach (var home in village.Homes)
+                    {
+                        if (home.Plot != i) continue;
+                        tip = MillBearing(start,tip,towards,home,plot.Walls);
+                        break;
+                    }
+                }
+                Spar(start,tip,.143f,.143f,Teak);
                 break;
             }
+        }
+
+        // Stop the shaft in a sleeve on the inside of the wall it reaches.
+        // A sill below the spindle takes the load. Never run a shaft on
+        // through the sleeping place or the household's clear passage.
+        internal V MillBearing(V start, V end, V axis, Residence home, Block room)
+        {
+            float run = Abs(axis.X)*room.Half.X+Abs(axis.Z)*room.Half.Z;
+            V cross = V.Cross(axis,Y);
+            V wall = end-axis*run;
+            V pin = wall+axis*.622f;
+            V normal = At(home.Outward,0);
+            V delta = pin-At(home.Door,pin.Y);
+            float floor = pin.Y-home.Floor;
+            // The 0.41 m radius encloses the entire pedestal. A drive
+            // facing an opening must terminate at the outboard bearing.
+            if (V.Dot(wall-start,axis) <= .256f ||
+                V.Dot(axis,normal) < -.5f && Abs(V.Dot(delta,cross)) < .99f)
+                return start+axis*.156f;
+            float clearance = Abs(V.Dot(delta,V.Cross(Y,normal)))-.41f;
+            if (!room.Contains(new Point(pin.X,pin.Z),-.56f) ||
+                clearance < .566f && -V.Dot(delta,normal) < (home.Door-home.Bed).Length+1.36f ||
+                floor < .493f || pin.Y+.232f > room.Top)
+                return wall;
+
+            V plate = pin-Y*.245f;
+            Slab(plate,axis*.237f,Y*.107f,cross*.712f,Umber);
+            float height = floor-.273f;
+            foreach (int s in Sides)
+            {
+                V foot = pin+cross*(s*.241f)-Y*floor;
+                Slab(foot+Y*(height*.5f),axis*.184f,Y*height,cross*.151f,Teak);
+                Slab(foot+Y*.068f,axis*.219f,Y*.136f,cross*.182f,0x67503b);
+                Beam(foot+Y*(height*.44f),foot+Y*(height*.85f)-axis*.46f,.079f,Umber);
+            }
+            Spar(pin-axis*.131f,pin+axis*.131f,.212f,.212f,Iron,Metal,10);
+            Spar(pin+axis*.13f,pin+axis*.148f,.193f,.193f,Brass,Metal,10);
+            Spar(wall-axis*.102f,wall+axis*.199f,.241f,.241f,Iron,Metal,10);
+            return pin+axis*.189f;
         }
 
         internal void Mill(WheelMount mount)

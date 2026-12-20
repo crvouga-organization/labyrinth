@@ -95,15 +95,19 @@ namespace Labyrinth.Baking
                     Deck(family.Model("launch"), 1, Harbor.BoatHalfLength);
                     break;
                 case "houses":
-                    Check(products == 9);
-                    foreach (string part in new[] { "casement", "shutter", "loft", "awning", "fishmonger", "inn" })
+                    Check(products == 11);
+                    foreach (string part in new[] { "casement", "shutter", "left-leaf", "right-leaf", "loft", "awning", "fishmonger", "inn" })
                         Check(family.Model(part).Max.Length() < 3);
-                    // A shutter changes the space needed on each side, but
-                    // shares the same sill, drip and lintel as an open sash.
+                    // The sash and closed shutters share the same sill, drip
+                    // and head. Both open leaves pivot at the pintles.
                     var sash = family.Model("casement");
                     var shutter = family.Model("shutter");
                     var loft = family.Model("loft");
-                    Check(sash.Min.X < shutter.Min.X && shutter.Min.X < loft.Min.X &&
+                    var left = family.Model("left-leaf");
+                    var right = family.Model("right-leaf");
+                    Check(left.Min.X < -.4f && right.Max.X > .4f && left.Max.X < .018f && right.Min.X > -.018f &&
+                          left.Min.Y > sash.Min.Y && right.Max.Y < sash.Max.Y &&
+                          sash.Min.X == shutter.Min.X && shutter.Min.X < loft.Min.X &&
                           sash.Min.Y == shutter.Min.Y && shutter.Min.Y == loft.Min.Y &&
                           sash.Max.Y == shutter.Max.Y && shutter.Max.Y == loft.Max.Y &&
                           sash.Max.Z == shutter.Max.Z && shutter.Max.Z == loft.Max.Z);

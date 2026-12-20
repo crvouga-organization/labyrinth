@@ -123,8 +123,23 @@ slight batter distinguishes the face from pale stone. The lower part of the
 wall takes more damage where the wet bank rises toward it. Overlapping clay
 courses follow the [SPAB account of pantiled roofs](https://www.spab.org.uk/advice/clay-pantiled-roofs).
 The rolled lip breaks the eaves' silhouette while the pans higher on the
-slope use shaded curvature to keep the mesh small. Open casements catch the reflected
-sky. The workshop keeps the gaff, boom and outer sail edges under tension,
+slope use shaded curvature to keep the mesh small.
+
+The house fittings follow SPAB's guidance on
+[ground moisture at the cill](https://www.spab.org.uk/sites/default/files/SPAB%20Technical%20advice%20note-Control%20of%20Dampness.pdf#page=18),
+[timber casements](https://www.spab.org.uk/advice/timber-windows) and
+[rainwater fittings](https://www.spab.org.uk/advice/rainwater-fittings).
+The timber rests on courses cut to the mounted ground triangles. A
+gutter falls one in 120 toward the lower corner. Each open shutter sits
+on its own pins, propped further out where the glazing faces stronger
+midday sun. The stays are static and the glass approximates sky reflection.
+The walkable sill, passage and bed come from the household. Visits wear
+the step, and establishment date, hardship and upkeep affect the paint.
+The open door rests at 106 degrees. A mill shaft ends in a bearing inside
+the wall when there is room clear of the household. The art adds no
+doors to navigation and no new barriers to the walk.
+
+The workshop keeps the gaff, boom and outer sail edges under tension,
 curving the normal with the cut of the cloth. The bearing braces meet the
 sampled bed and clear the turning paddles. The lamp glass uses the same
 rain and dusk response as its point light. The tower's stepped lens follows
