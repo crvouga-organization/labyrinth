@@ -14,7 +14,7 @@ namespace Labyrinth.World
             plan.Drive = Millrace.Fit(plan);
             Holding.Graze(plan);
             Travel.Connect(plan, token);
-            Woodland.Plant(plan, token);
+            Woodland.Plant(plan, regrowth, token);
             return new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]);
         }
     }
