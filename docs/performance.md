@@ -35,6 +35,19 @@ the viewport sizes carrying geometry to distinguish internal 3D resolution
 from UI and canvas dimensions. Chrome heap figures exclude GPU memory and
 do not describe the entire WebAssembly process.
 
+### Check the scene resolution
+
+The Web player sets the [Universal Render Pipeline render scale](https://docs.unity.com/en-us/engine/6000.0/manual/render-pipelines/universal-render-pipeline/urp-reference/universalrp-asset)
+when the camera dimensions change. Through 5.76 million pixels, the scene
+uses the whole window. Above that budget it multiplies both dimensions by
+the square root of budget divided by area, up to 0.95. The pinned renderer
+discards smaller departures from full size. A 5120 × 2880 canvas should
+have a 3200 × 1800 scene, the ordinary shadow passes and full-size UI.
+Check the actual geometry viewports on a detailed run. Do not infer them
+from the canvas dimensions. Report the 5K control separately from
+equal-resolution comparisons. The rule never reads the route, FPS, device
+model, benchmark or UA. Leaving the district restores the prior scale.
+
 ## Rehearse a private player package
 
 Keep M5 Air tests offscreen and silent until the user schedules onscreen

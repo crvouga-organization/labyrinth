@@ -168,6 +168,16 @@ namespace Labyrinth.Checks
             }
             Require(!MeshPolicy.Wide(65535) && MeshPolicy.Wide(65536) && MeshPolicy.Wide(200000) &&
                     MeshPolicy.Channel(0.5f) == 128 && MeshPolicy.Channel(1) == 255, "mesh packing");
+            Require(SceneResolution.Scale(1280, 720) == 1 && SceneResolution.Scale(2880, 1864) == 1 &&
+                    SceneResolution.Scale(0, 900) == 1 && SceneResolution.Scale(3200, 1800) == 1,
+                    "a native window was resized");
+            foreach (var (w, h) in new[] { (3201, 1800), (5120, 2880), (2880, 5120), (4096, 2160) })
+            {
+                float scale = SceneResolution.Scale(w, h);
+                Require(scale > 0 && scale <= .95f && scale == SceneResolution.Scale(h, w) &&
+                        (long)(w * scale) * (int)(h * scale) <= SceneResolution.PixelBudget &&
+                        (w != 5120 || scale == .625f), "dense scene resolution");
+            }
             Lantern small = default, beacon = default;
             small.Extend(new Vector3(-0.14f, 0.82f, -0.17f));
             small.Extend(new Vector3(0.14f, 1.18f, 0.17f));

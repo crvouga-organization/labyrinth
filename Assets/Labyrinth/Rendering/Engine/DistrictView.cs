@@ -20,6 +20,9 @@ namespace Labyrinth.Rendering
         static readonly int MillWater = Shader.PropertyToID("_MillWater");
         readonly GameObject root;
         readonly Camera camera;
+        readonly UniversalRenderPipelineAsset webPipeline;
+        readonly float savedScale;
+        int sceneWidth, sceneHeight;
         readonly float savedFov, savedNear, savedFar;
         readonly CameraClearFlags savedClear;
         readonly Material savedSky, sky;
@@ -86,6 +89,12 @@ namespace Labyrinth.Rendering
                 {
                     pipeline.shadowDistance = 70f;
                     pipeline.shadowCascadeCount = 2;
+                    if (Application.platform == RuntimePlatform.WebGLPlayer)
+                    {
+                        webPipeline = pipeline;
+                        savedScale = pipeline.renderScale;
+                        FitViewport();
+                    }
                 }
 
                 Wheel = District.Wheel(island);
@@ -193,12 +202,22 @@ namespace Labyrinth.Rendering
 
         public double WheelAngle(double seconds) => Wheel.Angle(seconds);
 
+        void FitViewport()
+        {
+            int width = camera.pixelWidth, height = camera.pixelHeight;
+            if (sceneWidth == width && sceneHeight == height) return;
+            sceneWidth = width;
+            sceneHeight = height;
+            webPipeline.renderScale = Mathf.Min(savedScale, SceneResolution.Scale(width, height));
+        }
+
         public void Show(int phase, int clock, double seconds, Point wind, float rain) =>
             Show(harbor.Boat(phase), clock, seconds, wind, rain);
 
         public void Show(Point boat, float clock, double seconds, Point wind, float rain)
         {
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
+            if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
             Point drift = clouds.Advance(seconds, wind);
             this.boat.localPosition = At(boat);
@@ -295,6 +314,7 @@ namespace Labyrinth.Rendering
         {
             if (disposed) return;
             disposed = true;
+            if (webPipeline) webPipeline.renderScale = savedScale;
             if (camera)
             {
                 camera.fieldOfView = savedFov; camera.nearClipPlane = savedNear;

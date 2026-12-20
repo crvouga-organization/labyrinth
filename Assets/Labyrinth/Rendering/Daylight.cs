@@ -70,4 +70,20 @@ namespace Labyrinth.Rendering
 
         public static byte Channel(float value) => (byte)(Rules.Clamp(value, 0, 1) * 255 + 0.5f);
     }
+
+    internal static class SceneResolution
+    {
+        // Leave ordinary windows at native resolution. On a dense display
+        // keep the same field of view, projection and full-resolution UI.
+        public const int PixelBudget = 3200 * 1800;
+
+        public static float Scale(int width, int height)
+        {
+            if (width < 1 || height < 1) return 1;
+            long pixels = (long)width * height;
+            if (pixels <= PixelBudget) return 1;
+            // URP ignores scales strictly within five percent of unity.
+            return Math.Min(.95f, (float)Math.Sqrt((double)PixelBudget / pixels));
+        }
+    }
 }
