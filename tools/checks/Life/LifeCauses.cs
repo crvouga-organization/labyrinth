@@ -11,6 +11,32 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void ShallowDeparture(JsonElement fixture)
+        {
+            // Seed 1's return walk stopped at 54.95 mm of water. Reproduce
+            // the narrow deeper strip on a synthetic shore. A walking
+            // step crosses it, but a worker starting from rest cannot.
+            const float radius = 0.315f;
+            var plain = new FieldIsland(fixture);
+            Point start = new Point(170, -420);
+            while (plain.Sample(start).Depth < 0.04f && start.Z > -440) start -= new Point(0, 0.01f);
+            Point goal = start + new Point(0, 5);
+            var wet = new FieldIsland(fixture, channel: p => p.Z > start.Z && p.Z < start.Z + 0.01f &&
+                                                          MathF.Abs(p.X - start.X) < 0.04f);
+            var ground = new Ground(wet, false);
+            var path = new Footpath();
+            const float first = 2.35f / (Rules.Hz * Rules.Hz);
+            Require(wet.Sample(start).Equals(plain.Sample(start)) && wet.Sample(goal).Equals(plain.Sample(goal)) &&
+                    ground.Clear(start, start + new Point(0, 0.035f), radius) &&
+                    !ground.Clear(start, start + new Point(0, first), radius), "lost narrow waterline fixture");
+            Require(new PedestrianSearch(ground, wet).Plan(path, start, goal, 0.045f, radius, default, 1) &&
+                    path.Count > 1 && ground.Clear(start, start + (path.Points[0] - start).Unit * first, radius),
+                    "a wet first step stranded a stationary carrier");
+            Require(new PedestrianSearch(new Ground(plain, false), plain)
+                    .Plan(path, start, goal, 0.045f, radius, default, 1) && path.Count == 1,
+                    "the dry departure still took a detour");
+        }
+
         static void RoadAcrossStream(JsonElement fixture)
         {
             // The only ford lies well upstream of both endpoints. Both shores
@@ -224,6 +250,7 @@ namespace Labyrinth.Checks
 
         static void LifeCauses(JsonElement fixture, FieldIsland site, byte[] fork)
         {
+            ShallowDeparture(fixture);
             PierCrossing(site);
             CrossingQueue(site);
             RoadAcrossStream(fixture);

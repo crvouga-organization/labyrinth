@@ -146,7 +146,7 @@ namespace Labyrinth.Life
             }
             if (path.Index + 1 == path.Count) speed = MathF.Min(speed, distance * 4.5f);
             float desired = speed * Rules.Clamp((1.45f - turn) * 1.15f, 0, 1);
-            float acceleration = source == Source.Sheep ? 5 : 2.35f;
+            float acceleration = source == Source.Sheep ? 5 : Footpath.Acceleration;
             float step = MathF.Min(distance, (m.Speed + Rules.Clamp(desired - m.Speed, -3.5f * Dt, acceleration * Dt)) * Dt);
             // At a bend the previous body heading can still point into a wall.
             // Follow the certified edge if it is ahead. Never cut a corner or

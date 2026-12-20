@@ -55,6 +55,7 @@ namespace Labyrinth.Life
     // reload changes shoulder clearance and can reorder a contested delivery.
     internal sealed class Footpath
     {
+        public const float Acceleration = 2.35f; // m/s² from a standing start
         public readonly Point[] Points = new Point[96];
         public Point Goal;
         public float Gait;
@@ -176,11 +177,15 @@ namespace Labyrinth.Life
 
         bool FirstStep(Point from, Point to, float radius, float? depth = null)
         {
-            // At the waterline a wet sliver can fit inside the first grid
-            // sample. Test the first loaded foot displacement as well.
+            // From rest the first step is only 2.6 mm. A bank can be too
+            // deep there and already clear at a cruising step of 35 mm.
+            // Recheck both before compressing a route across that sliver.
             Point d = to - from;
-            return d.Squared < 0.06f || (depth ?? island.Sample(from).Depth) < 0.02f ||
-                   ground.Clear(from, from + d.Unit * 0.035f, radius);
+            const float start = Footpath.Acceleration * Rules.Seconds * Rules.Seconds;
+            if (d.Squared <= start * start || (depth ?? island.Sample(from).Depth) < 0.02f) return true;
+            Point direction = d.Unit;
+            return ground.Clear(from, from + direction * start, radius) &&
+                   (d.Squared <= 0.035f * 0.035f || ground.Clear(from, from + direction * 0.035f, radius));
         }
 
         static Point Approach(Point from, Point to, float reach)
