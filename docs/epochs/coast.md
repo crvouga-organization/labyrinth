@@ -58,6 +58,24 @@ a plant and the displayed sheet use that triangle's interpolated mean
 stage. Distant open water retains the eight-cell fans.
 
 A rotated channel can pass between all four corners of a terrain patch.
+The grid of the old town can place a metre-wide strip beside the
+lantern while its other axis crosses 32 m of hillside. A straight
+join from the endpoints to one central vertex formed a false shelf
+in open country. On charts with measured joints, keep the same four
+metres as the survey in broad cells. Resolve an edge that misses by
+180 mm or a diagonal that misses by 145 mm at its midpoint. On the internal edges
+of an already subdivided two-metre strip the threshold is 38 mm.
+
+On a narrow strip, measure each long side every two metres, including
+the shallows between two deep endpoints. Recursively retain the largest
+height discrepancy over 110 mm. This adapts
+[Douglas and Peucker's line simplification](https://doi.org/10.3138/FM57-6770-U75U-7727)
+to vertical error measured at the same horizontal distance. Both faces
+of a seam read those measurements in increasing coordinate order.
+Connect the two sides of the strip in that order. A shared water edge
+must follow every retained station. A vertex on the original surface
+is never moved, and the player keeps the occupied survey as authority.
+
 A patch can also bridge the ground beneath a den, even if both ends of
 the trail have support. During preparation, `Soundings` measures each
 inland gauge, each flowing reach in sixteen intervals, each tree root

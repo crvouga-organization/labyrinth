@@ -29,8 +29,10 @@ namespace Labyrinth.Art
         RiverBed FitGround(float[] x, float[] z, float[] depth, int[] cells)
         {
             int stride = x.Length;
+            bool graded = island is ILayeredIsland { Atlas: { JointedRock: true } };
             var fine = new bool[depth.Length];
             var near = new bool[depth.Length];
+            var wide = new bool[depth.Length];
             var beds = new HashSet<(int, int)>();
             void Fit(Point p)
             {
@@ -53,6 +55,9 @@ namespace Labyrinth.Art
                 var mid = new Point((x[i]+x[i+1])*.5f,(z[j]+z[j+1])*.5f);
                 float distance = Min(Min(mid.Distance(island.Port.Center),mid.Distance(island.Works.Entrance.Center)),
                                      LaneDistance(mid,141));
+                // Beyond the roads both axes can cross a valley in a single
+                // step. Give these patches at least the survey resolution.
+                if (graded && Min(x[i+1]-x[i],z[j+1]-z[j]) >= SurveyGrid.Step) wide[a] = true;
                 if (distance > 140) continue;
                 float y = Level(mid);
                 float error = Max(Abs(y-(vertices[a].Y+vertices[b+1].Y)*.5f),
@@ -162,6 +167,45 @@ namespace Labyrinth.Art
 
             if (survey != null) survey.Attach(vertices,Extra,Emit);
 
+            // The longest survey interval is 64 m. Keep one bit per
+            // interior two-metre station. A road or tree many metres
+            // away can force one axis to half metres while the other
+            // crosses a whole hillside. Fit both sides of that strip
+            // from the same survey, in the same direction on each side.
+            float[] bank = graded ? new float[33] : null;
+            uint Profile(int a, int b, int count, bool vertical)
+            {
+                if (!graded || count < 2) return 0;
+                var start = vertices[a];
+                Point p = new Point(start.X,start.Z);
+                Point step = vertical ? new Point(0,2) : new Point(2,0);
+                bank[0] = start.Y;
+                bank[count] = vertices[b].Y;
+                bool seen = depth[a] <= 3 || depth[b] <= 3;
+                for (int k = 1; k < count; k++)
+                {
+                    bank[k] = Level(p+step*k);
+                    seen |= bank[k] >= Harbor.Sea-3;
+                }
+                return seen ? Split(0,count) : 0;
+            }
+            // Preserve the largest height discrepancy first. Both sides
+            // of a seam see the same profile and retain the same corners.
+            uint Split(int lo, int hi)
+            {
+                float slope = (bank[hi]-bank[lo])/(hi-lo);
+                int m = -1;
+                float worst = .11f;
+                for (int k = lo+1; k < hi; k++)
+                {
+                    float e = Abs(bank[k]-bank[lo]-slope*(k-lo));
+                    if (e <= worst) continue;
+                    worst = e;
+                    m = k;
+                }
+                return m < 0 ? 0 : (1u << m) | Split(lo,m) | Split(m,hi);
+            }
+
             bool OnBed(float px, float pz) => beds.Contains(((int)Floor(px*.5f),(int)Floor(pz*.5f)));
             void Patch(int a, int b, int c, int d, bool contact)
             {
@@ -179,6 +223,7 @@ namespace Labyrinth.Art
                 }
                 if (contact ? OnBed(x0,z0) : fine[a])
                 {
+                    bool fit = graded && !contact && !near[a] && Min(w,h) == 2 && Max(w,h) >= 4;
                     for (int row = 0; row < nz; row++)
                     for (int col = 0; col < nx; col++)
                     {
@@ -189,6 +234,7 @@ namespace Labyrinth.Art
                             TerrainFace(lo,nw,se); TerrainFace(se,nw,hi);
                         }
                         else if (near[a]) Patch(lo,nw,hi,se,true);
+                        else if (fit) Square(lo,nw,hi,se,col,row,1);
                         else
                         {
                             TerrainFace(lo,nw,hi); TerrainFace(lo,hi,se);
@@ -196,14 +242,94 @@ namespace Labyrinth.Art
                     }
                     return;
                 }
-                bool left = nz > 1 && (contact ? OnBed(x0-.5f*Foundations.Cell,z0) : fine[a-1]);
-                bool right = nz > 1 && (contact ? OnBed(vertices[c].X,z0) : fine[d]);
-                bool south = nx > 1 && (contact ? OnBed(x0,z0-.5f*Foundations.Cell) : fine[a-stride]);
-                bool north = nx > 1 && (contact ? OnBed(x0,vertices[c].Z) : fine[b]);
-                if (!(left || right || south || north))
+                if (graded && !contact && wide[a])
+                {
+                    catchment = a;
+                    for (int j = 0; j < nz; j += 2)
+                    for (int i = 0; i < nx; i += 2)
+                        Square(AtGrid(i,j),AtGrid(i,j+2),AtGrid(i+2,j+2),AtGrid(i+2,j),i,j,2);
+                    return;
+                }
+                // Four-metre survey squares retain the midpoint of any
+                // steeper edge. Along the two-metre strips at a measured
+                // contact, also resolve the short edge across the grade.
+                void Square(int sw, int nw, int ne, int se, int i, int j, int radius)
+                {
+                    float cx = x0+2*i+radius, cz = z0+2*j+radius;
+                    int west = Interval(sw,nw,cx-radius,cz,i == 0,a-1);
+                    int north = Interval(nw,ne,cx,cz+radius,j+radius == nz,b);
+                    int east = Interval(se,ne,cx+radius,cz,i+radius == nx,d);
+                    int south = Interval(sw,se,cx,cz-radius,j == 0,a-stride);
+                    if (west < 0 && east < 0 && north < 0 && south < 0 &&
+                        (radius == 1 || Abs(Level(new Point(cx,cz))-.5f*(vertices[sw].Y+vertices[ne].Y)) < .145f))
+                    {
+                        TerrainFace(sw,nw,ne); TerrainFace(sw,ne,se);
+                        return;
+                    }
+                    int mid = Extra(cx,cz);
+                    Attach(sw,west,nw); Attach(nw,north,ne);
+                    Attach(ne,east,se); Attach(se,south,sw);
+                    int Interval(int m, int n, float px, float pz, bool edge, int other)
+                    {
+                        if (edge)
+                        {
+                            if (radius == 1) return -1;
+                            if (fine[other]) return Extra(px,pz);
+                            if (!wide[other]) return -1;
+                        }
+                        float error = Abs(Level(new Point(px,pz))-.5f*(vertices[m].Y+vertices[n].Y));
+                        return error > (radius == 2 ? .18f : .038f) ? Extra(px,pz) : -1;
+                    }
+                    void Attach(int m, int cut, int n)
+                    {
+                        if (cut < 0) TerrainFace(m,n,mid);
+                        else { TerrainFace(m,cut,mid); TerrainFace(cut,n,mid); }
+                    }
+                }
+
+                uint EdgeCuts(int lo, int hi, int count, int neighbour, bool vertical, float px, float pz)
+                {
+                    if (count <= 1) return 0;
+                    if (contact) return OnBed(px,pz) ? uint.MaxValue : 0;
+                    if (fine[neighbour]) return uint.MaxValue;
+                    if (wide[neighbour]) return 0x55555555u; // every second station
+                    return Profile(lo,hi,count,vertical);
+                }
+                uint left = EdgeCuts(a,b,nz,a-1,true,x0-.5f*Foundations.Cell,z0);
+                uint right = EdgeCuts(d,c,nz,d,true,vertices[c].X,z0);
+                uint south = EdgeCuts(a,d,nx,a-stride,false,x0,z0-.5f*Foundations.Cell);
+                uint north = EdgeCuts(b,c,nx,b,false,x0,vertices[c].Z);
+                if ((left | right | south | north) == 0)
                 {
                     if (!contact && !measured && depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) return;
                     TerrainFace(a,b,c); TerrainFace(a,c,d);
+                    return;
+                }
+                // A new bank edge must also split the water on both sides.
+                if (graded && !contact && rivers != null) catchment = a;
+                if (graded && !contact && (nx == 1 || nz == 1) && Max(nx,nz) >= 2)
+                {
+                    // Join the opposite profiles in increasing distance
+                    // along the strip. Nothing in the middle is sampled.
+                    bool vertical = nx == 1;
+                    int n = vertical ? nz : nx;
+                    uint first = vertical ? left : north, second = vertical ? right : south;
+                    int lo = vertical ? a : b, hi = vertical ? d : a;
+                    for (int k = 1; k <= n; k++)
+                    {
+                        if (k == n || (first & (1u << k)) != 0)
+                        {
+                            int next = vertical ? AtGrid(0,k) : AtGrid(k,1);
+                            TerrainFace(lo,next,hi);
+                            lo = next;
+                        }
+                        if (k == n || (second & (1u << k)) != 0)
+                        {
+                            int next = vertical ? AtGrid(1,k) : AtGrid(k,0);
+                            TerrainFace(lo,next,hi);
+                            hi = next;
+                        }
+                    }
                     return;
                 }
                 int center = Extra(x0+w*.5f,z0+h*.5f);
@@ -213,13 +339,17 @@ namespace Labyrinth.Art
                     TerrainFace(previous,next,center);
                     previous = next;
                 }
-                if (left) for (int k = 1; k < nz; k++) Edge(AtGrid(0,k));
+                for (int k = 1; k < nz; k++)
+                    if ((left & (1u << k)) != 0) Edge(AtGrid(0,k));
                 Edge(b);
-                if (north) for (int k = 1; k < nx; k++) Edge(AtGrid(k,nz));
+                for (int k = 1; k < nx; k++)
+                    if ((north & (1u << k)) != 0) Edge(AtGrid(k,nz));
                 Edge(c);
-                if (right) for (int k = nz-1; k > 0; k--) Edge(AtGrid(nx,k));
+                for (int k = nz-1; k > 0; k--)
+                    if ((right & (1u << k)) != 0) Edge(AtGrid(nx,k));
                 Edge(d);
-                if (south) for (int k = nx-1; k > 0; k--) Edge(AtGrid(k,0));
+                for (int k = nx-1; k > 0; k--)
+                    if ((south & (1u << k)) != 0) Edge(AtGrid(k,0));
                 Edge(a);
             }
             for (int j = 1; j+2 < z.Length; j++)

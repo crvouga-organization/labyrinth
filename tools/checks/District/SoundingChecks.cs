@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.World;
@@ -60,6 +61,50 @@ namespace Labyrinth.Checks
                     }
                 throw new InvalidOperationException($"no supporting face at {p}");
             }
+        }
+
+        // A fold between the endpoints of two 32 m profiles. The loss
+        // of relief was largest where these ran beside half-metre strips.
+        sealed class Fold : Yard, IIsland, ILayeredIsland
+        {
+            public IslandAtlas Atlas { get; } = new IslandAtlas(
+                new LayerMap<LandCell>(new LandCell[SurveyGrid.Count]),null,null,
+                new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]),
+                new LayerMap<RuinCell>(new RuinCell[SurveyGrid.Count]),null,null,
+                new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]));
+
+            internal bool Raised;
+
+            Surface IIsland.Sample(Point p)
+            {
+                if (Max(p.X,p.Z) < 400) return base.Sample(p);
+                float flank = Max(0,Min(1,(160-Abs(Min(p.X,p.Z)))*.125f));
+                float y = Raised ? flank*Max(0,3-.75f*Abs(Max(p.X,p.Z)-452)) : 0;
+                return new Surface(y,Harbor.Sea,.18f,.32f,.17f,0,0,default);
+            }
+        }
+
+        static void SurveyFold()
+        {
+            var bank = new Fold();
+            var flat = new Workshop(bank).Landscape().First();
+            bank.Raised = true;
+            var crest = new Workshop(bank).Landscape().First();
+            var before = new CoastProbe(flat,default);
+            var after = new CoastProbe(crest,default);
+            Require(crest.Indices.Length-flat.Indices.Length < 10000*3,$"refitting two ridges used {(crest.Indices.Length-flat.Indices.Length)/3} extra triangles");
+            foreach (float across in new[] { 1.25f, 43.5f, 76.5f })
+            for (int k = 0; k <= 32; k++)
+            {
+                float station = 446+k;
+                float y = Max(0,3-.75f*Abs(station-452));
+                Point p = new Point(across,station), q = new Point(station,across);
+                Require(before.Height(p) == 0 && before.Height(q) == 0 &&
+                        Abs(after.Height(p)-y) < .001f && Abs(after.Height(q)-y) < .001f,
+                        $"lost or invented a terrace at {p} or {q}");
+            }
+            Point yard = new Point(9.25f,1.5f);
+            Require(before.Height(yard) == after.Height(yard),"raising the ridge moved the quay");
         }
 
         // One block above a receiver. Reverse the current without
