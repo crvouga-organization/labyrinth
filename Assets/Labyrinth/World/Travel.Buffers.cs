@@ -4,17 +4,25 @@ namespace Labyrinth.World
 {
     internal sealed partial class TownSurvey
     {
-        internal readonly Travel.Workspace Routes = new Travel.Workspace();
+        Travel.Workspace routes;
+        internal Travel.Workspace Routes
+        {
+            get => routes ??= new Travel.Workspace();
+            set => routes = value;
+        }
     }
 
     internal static partial class Travel
     {
-        // Fields may still be read after another search, but only one
-        // frontier is active at a time within this landing attempt.
+        // One survey tries its banks in order. Only storage is shared
+        // between attempts. A bank and the market must each remain
+        // readable during shorter trips, and bench fitting needs both
+        // directions of the same failed country road.
         internal sealed class Workspace
         {
+            internal readonly Buffers Bank = new Buffers(), Market = new Buffers(), Walk = new Buffers();
+            internal readonly Buffers Country = new Buffers(), Reverse = new Buffers();
             Frontier frontier;
-            Buffers walk;
 
             internal Frontier Open(int length)
             {
@@ -22,37 +30,28 @@ namespace Labyrinth.World
                 else frontier.Clear();
                 return frontier;
             }
-
-            // Founding walks, station trips and the cart lane are consumed
-            // before the next one begins. New wear or grading can change
-            // even the same node, so retain only the storage between walks.
-            internal Buffers Walk(int length)
-            {
-                if (walk == null) walk = new Buffers(length);
-                else if (walk.State.Length < length)
-                    walk = new Buffers(Math.Max(length, 2 * walk.State.Length));
-                else walk.Clear(length);
-                return walk;
-            }
         }
 
         internal sealed class Buffers
         {
-            internal readonly byte[] State;
-            internal readonly float[] Height, Effort;
-            internal readonly int[] Previous, Cost;
+            internal byte[] State;
+            internal float[] Height, Effort;
+            internal int[] Previous, Cost;
 
-            internal Buffers(int length)
+            // New wear or grading may have changed even the same node.
+            // Never carry a measurement or route from the previous field.
+            internal void Prepare(int length)
             {
-                State = new byte[length];
-                Height = new float[length];
-                Effort = new float[length];
-                Previous = new int[length];
-                Cost = new int[length];
-            }
-
-            internal void Clear(int length)
-            {
+                if (State == null || length > State.Length)
+                {
+                    int size = State == null ? length : Math.Max(length, 2 * State.Length);
+                    State = new byte[size];
+                    Height = new float[size];
+                    Effort = new float[size];
+                    Previous = new int[size];
+                    Cost = new int[size];
+                    return;
+                }
                 Array.Clear(State, 0, length);
                 Array.Clear(Height, 0, length);
                 Array.Clear(Effort, 0, length);

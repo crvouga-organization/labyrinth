@@ -16,7 +16,7 @@ namespace Labyrinth.World
             var port = plan.Port;
             var farm = plan.Farm;
             var village = new Field(plan, port.Landing - new Point(150, 26),
-                                    port.Landing + new Point(150, 172), 1, 0.54f, town);
+                                    port.Landing + new Point(150, 172), 1, 0.54f, town, town.Routes.Market);
             var stands = new[] { port.Counter, port.Seller, port.Well, port.Landing, port.Exit };
             IEnumerable<Point> Destinations()
             {
@@ -54,7 +54,7 @@ namespace Labyrinth.World
             // The road ends at the entrance. No solution or treasure route
             // influences traffic, planting, a resident or a live mechanism.
             var lane = new Field(plan, port.Landing - new Point(72, 16),
-                                 port.Landing + new Point(72, 105), 1, Load, town, reuse: true);
+                                 port.Landing + new Point(72, 105), 1, Load, town, town.Routes.Walk);
             Point start = port.Landing + North * 2;
             lane.Search(start, port.Exit, token);
             var city = lane.To(port.Exit, "Freight lane");
@@ -65,7 +65,7 @@ namespace Labyrinth.World
             var minimum = new Point(MathF.Min(end.X, port.Exit.X), MathF.Min(end.Z, port.Exit.Z));
             var maximum = new Point(MathF.Max(end.X, port.Exit.X), MathF.Max(end.Z, port.Exit.Z));
             var room = new Point(180, 180);
-            var country = new Field(plan, minimum - room, maximum + room, 2, Load, town);
+            var country = new Field(plan, minimum - room, maximum + room, 2, Load, town, town.Routes.Country);
             country.Search(port.Exit, end, token);
             var inland = country.To(end, "Loaded approach");
             for (int i = 1; i < inland.Count; i++) plan.Road.Add(inland[i]);
@@ -100,7 +100,7 @@ namespace Labyrinth.World
                     Point min = p.Landing - new Point(55, 8), max = p.Landing + new Point(55, 80);
                     min = new Point(MathF.Min(min.X, stop.X), MathF.Min(min.Z, stop.Z));
                     max = new Point(MathF.Max(max.X, stop.X), MathF.Max(max.Z, stop.Z));
-                    streets = new Field(plan, min - room, max + room, 1, 0.54f, town, reuse: true);
+                    streets = new Field(plan, min - room, max + room, 1, 0.54f, town, town.Routes.Walk);
                     streets.Search(stop, null, token, Homes(stop));
                 }
                 for (int id = first; id < count; id++)
@@ -146,7 +146,7 @@ namespace Labyrinth.World
                 low = new Point(MathF.Min(bridge.X, low.X), MathF.Min(bridge.Z, low.Z));
                 high = new Point(MathF.Max(bridge.X, high.X), MathF.Max(bridge.Z, high.Z));
             }
-            var field = new Field(town.Plan, low - room, high + room, 1, 0.54f, town, reuse: true);
+            var field = new Field(town.Plan, low - room, high + room, 1, 0.54f, town, town.Routes.Walk);
             try
             {
                 field.Search(from, to, token);
@@ -164,7 +164,7 @@ namespace Labyrinth.World
         internal static Field Bank(TownSurvey town, CancellationToken token)
         {
             Point pier = town.Plan.Site.Landing;
-            var field = new Field(town.Plan, pier - new Point(55, 6), pier + new Point(55, 84), 1, 0.54f, town);
+            var field = new Field(town.Plan, pier - new Point(55, 6), pier + new Point(55, 84), 1, 0.54f, town, town.Routes.Bank);
             field.Search(pier, null, token);
             return field;
         }
@@ -185,7 +185,7 @@ namespace Labyrinth.World
             Dictionary<Point, int> destinations;
             bool Freight => radius >= 1;
 
-            internal Field(Plan plan, Point min, Point max, int step, float radius, TownSurvey town, bool reuse = false)
+            internal Field(Plan plan, Point min, Point max, int step, float radius, TownSurvey town, Buffers cells)
             {
                 this.plan = plan;
                 this.town = town;
@@ -196,7 +196,7 @@ namespace Labyrinth.World
                 width = (int)MathF.Ceiling((max.X - origin.X) / step) + 1;
                 rows = (int)MathF.Ceiling((max.Z - origin.Z) / step) + 1;
                 count = width * rows;
-                var cells = reuse ? town.Routes.Walk(count) : new Buffers(count);
+                cells.Prepare(count);
                 state = cells.State;
                 height = cells.Height;
                 effort = cells.Effort;

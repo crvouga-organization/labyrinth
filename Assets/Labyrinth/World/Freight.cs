@@ -16,7 +16,7 @@ namespace Labyrinth.World
             // watercourse, cut through old work or level a whole hillside.
             bool Terrace(CancellationToken token)
             {
-                var reverse = new Field(plan, origin, PointAt(count - 1), step, radius, town);
+                var reverse = new Field(plan, origin, PointAt(count - 1), step, radius, town, town.Routes.Reverse);
                 reverse.Search(PointAt(destination), null, token);
                 var links = new List<(int price, int i, int j)>();
                 for (int i = 0; i < count; i++)
