@@ -22,6 +22,7 @@ its baked indices and the launch stays in boat space.
 | Stem, branch tip and moisture | Paired crown tiers and buried root ends | Fit both tiers and test a rise narrower than a terrain cell |
 | Door, occupation and trade | Windows, shutters, hanging signs and awnings | Clear the offset entrance and close an unoccupied plot |
 | Moisture, shelter, rain and wear | Ground fronds, reeds and growth in stone joints | Remove rain, inspect the basal rings and intersect the actual support triangles |
+| Surveyed height beside an accepted edge | A corner is refused where it would hang a wall steeper than four to one | Count folded faces on the surveyed ground |
 | Shore, grade and water depth | Buried outcrops aligned with the bank | Recover fitted rock and keep the landing clear |
 | Height before erosion, remaining bed, resistance and exposure | Broken ledges, gravel colour, ridge shelter | Change rock resistance on one slope and wind exposure in one grove |
 

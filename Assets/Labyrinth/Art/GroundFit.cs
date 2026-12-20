@@ -9,6 +9,13 @@ namespace Labyrinth.Art
     {
         partial void FitAncientBeds(System.Action<Point,Point> bed);
 
+        // Tolerance in metres between a fitted face and the surveyed surface,
+        // and the steepest fold (rise over run) a new corner may leave beside
+        // an edge already accepted within it. Beyond a quarter-turn of slope
+        // the wall is a sliver a few millimetres wide, facing no light.
+        const float HeightTolerance = .046f;
+        const float MaxFold = 4;
+
         static int Cell(float[] coords, float at)
         {
             int k = System.Array.BinarySearch(coords,at);
@@ -146,27 +153,79 @@ namespace Labyrinth.Art
             // in the rotated land survey. Share each split across the
             // two incident faces, before fitting banks and cutting caves.
             var frame = island.Frame;
+            // Every edge a face accepts stays an edge of everything inside it.
+            // Corners later placed beside one must not hang a fold on it (Folds).
+            var accepted = new List<(Point a, Point b, float ya, float yb)>();
+            var decided = new Dictionary<(int, int),int>();
+            int enclosing = 0;
             void TerrainFace(int a, int b, int c)
             {
                 if (graded)
                 {
-                    int d = Crease(a,b), e = Crease(b,c), f = Crease(c,a);
-                    if (d >= 0 && e >= 0 && f >= 0)
-                    {
-                        TerrainFace(a,d,f); TerrainFace(d,b,e);
-                        TerrainFace(f,e,c); TerrainFace(d,e,f);
-                        return;
-                    }
+                    int start = accepted.Count, outer = enclosing;
+                    int d = Cut(a,b,outer), e = Cut(b,c,outer), f = Cut(c,a,outer);
                     if (d >= 0 || e >= 0 || f >= 0)
                     {
-                        if (d >= 0 && f < 0) Divide(a,b,c,d,e);
+                        Accept(a,b,d); Accept(b,c,e); Accept(c,a,f);
+                        enclosing = start;
+                        if (d >= 0 && e >= 0 && f >= 0)
+                        {
+                            TerrainFace(a,d,f); TerrainFace(d,b,e);
+                            TerrainFace(f,e,c); TerrainFace(d,e,f);
+                        }
+                        else if (d >= 0 && f < 0) Divide(a,b,c,d,e);
                         else if (e >= 0 && d < 0) Divide(b,c,a,e,f);
                         else Divide(c,a,b,f,d);
+                        enclosing = outer;
+                        accepted.RemoveRange(start,accepted.Count-start);
                         return;
                     }
                 }
                 if (measured) survey.Split(a,b,c);
                 else Emit(a,b,c);
+            }
+            // An edge on the boundary of the enclosing face also borders faces
+            // outside it, which cannot see what is accepted in here. Only the
+            // diagonals made inside it are tested, so both faces that share
+            // one reach the same answer.
+            int Cut(int a, int b, int outer)
+            {
+                if (decided.TryGetValue(a < b ? (a,b) : (b,a),out int made)) return made;
+                var v = vertices[a]; var w = vertices[b];
+                var middle = new Point((v.X+w.X)*.5f,(v.Z+w.Z)*.5f);
+                return Decide(a,b,outer < accepted.Count && Nearest(middle,outer,accepted.Count) >= .0001f);
+            }
+            // A face deeper in the same patch meets an edge again as its own
+            // boundary, so the first answer stands for every face that sees it.
+            int Decide(int a, int b, bool interior)
+            {
+                var key = a < b ? (a,b) : (b,a);
+                if (decided.TryGetValue(key,out int made)) return made;
+                made = Crease(a,b,interior);
+                decided.Add(key,made);
+                return made;
+            }
+            void Accept(int a, int b, int cut)
+            {
+                if (cut >= 0)
+                {
+                    Accept(a,cut,Decide(a,cut,false));
+                    Accept(cut,b,Decide(cut,b,false));
+                    return;
+                }
+                var v = vertices[a]; var w = vertices[b];
+                accepted.Add((new Point(v.X,v.Z),new Point(w.X,w.Z),v.Y,w.Y));
+            }
+            float Nearest(Point p, int from, int to)
+            {
+                float best = float.MaxValue;
+                for (int i = from; i < to; i++)
+                {
+                    var e = accepted[i];
+                    Point ab = e.b-e.a, rel = p-e.a;
+                    best = Min(best,(rel-ab*Rules.Clamp(rel.Dot(ab)/Max(.00001f,ab.Squared),0,1)).Length);
+                }
+                return best;
             }
             void Divide(int a, int b, int c, int d, int e)
             {
@@ -194,7 +253,7 @@ namespace Labyrinth.Art
                 float u = v.X-w.X, t = v.Z-w.Z;
                 return u*u+t*t;
             }
-            int Crease(int a, int b)
+            int Crease(int a, int b, bool interior)
             {
                 // Evaluate the edge in a canonical direction. Halves and
                 // quarters on the same 1/1024 m lattice preserve collinearity
@@ -207,7 +266,7 @@ namespace Labyrinth.Art
                 if (u*1024%2 != 0 || t*1024%2 != 0) return -1;
                 Point p = new Point(v.X,v.Z), q = new Point(w.X,w.Z), d = q-p;
                 Point start = frame.ToGeographic(p), end = frame.ToGeographic(q);
-                float ya = v.Y, dy = w.Y-ya, error = .046f, split = 0;
+                float ya = v.Y, dy = w.Y-ya, error = HeightTolerance, split = 0;
                 // The four-metre samples meet on both axes and one of
                 // the two diagonals. Occupied grades can bend between them.
                 Plane(start.X,end.X);
@@ -219,7 +278,9 @@ namespace Labyrinth.Art
                 float fraction = .5f;
                 if (length2 <= 9 && u*1024%4 == 0 && t*1024%4 == 0)
                     fraction = split < 1f/3 ? .25f : split > 2f/3 ? .75f : .5f;
-                return Extra(v.X+u*fraction,v.Z+t*fraction);
+                float px = v.X+u*fraction, pz = v.Z+t*fraction;
+                if (interior && Folds(new Point(px,pz))) return -1;
+                return Extra(px,pz);
 
                 void Check(float at)
                 {
@@ -237,6 +298,27 @@ namespace Labyrinth.Art
                     for (; edge < Max(from,to); edge += SurveyGrid.Step)
                         Check((edge-from)/(to-from));
                 }
+            }
+            // An accepted edge lies within HeightTolerance of the surface, and
+            // the faces beside it keep it straight. A corner at the surface
+            // height a hair from that edge would hang a wall of the edge's own
+            // error across the gap: vertical at a millimetre, with the fold
+            // facing away from every light. Refuse the split.
+            bool Folds(Point at)
+            {
+                float run = float.MaxValue, along = 0;
+                var edge = default((Point a, Point b, float ya, float yb));
+                foreach (var e in accepted)
+                {
+                    Point ab = e.b-e.a, rel = at-e.a;
+                    float t = Rules.Clamp(rel.Dot(ab)/Max(.00001f,ab.Squared),0,1);
+                    float d = (rel-ab*t).Length;
+                    if (d >= run) continue;
+                    run = d; edge = e; along = t;
+                }
+                if (run >= HeightTolerance/MaxFold) return false;
+                float drift = Abs(Level(edge.a+(edge.b-edge.a)*along)-(edge.ya+along*(edge.yb-edge.ya)));
+                return drift > run*MaxFold;
             }
             void Emit(int a, int b, int c)
             {

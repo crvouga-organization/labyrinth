@@ -160,6 +160,7 @@ namespace Labyrinth.Checks
             Require(chunks.Length >= 10 && chunks[1].Group == 1 && chunks[4].Group == 2 && chunks[7].Group == 3,
                     "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
+            CheckGroundFolds(chunks);
             CheckWater(island,chunks[4]);
             CheckPollination(island,chunks);
             CheckSections(chunks,island,library);
