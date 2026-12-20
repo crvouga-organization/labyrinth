@@ -16,21 +16,23 @@ namespace Labyrinth.World
         const byte Lower = 1, Upper = 2, Cistern = 3;
         static readonly int[] Step = { 1, Side, -1, -Side };
         readonly Plan plan;
+        readonly Point approachFrom;
         readonly ulong seed;
         readonly byte[] zone = new byte[Count];
         readonly int[] links = new int[Count];
         readonly float[] floor = new float[Count];
         readonly int[] shelter = new int[Count];
 
-        Masonry(Plan plan)
+        Masonry(Plan plan, Point approachFrom)
         {
             this.plan = plan;
+            this.approachFrom = approachFrom;
             seed = Rules.Stream(plan.Land.Seed, 601);
         }
 
-        internal static void Build(Plan plan, CancellationToken token)
+        internal static void Build(Plan plan, CancellationToken token, Point? approach = null)
         {
-            var works = new Masonry(plan);
+            var works = new Masonry(plan, approach ?? plan.Port.Exit);
             works.Survey();
             token.ThrowIfCancellationRequested();
             works.Cut();
@@ -246,7 +248,7 @@ namespace Labyrinth.World
                     if (cost < sluiceCost) { sluice = e; sluiceCost = cost; }
                 }
                 if (zone[i] != 0 || (uint)e.To >= Count || zone[e.To] != Lower) continue;
-                Point approach = e.Center - plan.Port.Exit;
+                Point approach = e.Center - approachFrom;
                 if (approach.Unit.Dot(e.Normal) < 0.35f ||
                     zone[i - Step[d]] != 0 || plan.Natural(At(i)).Depth > 0) continue;
                 int bid = Round(10 * (approach.Length + floor[e.To] + 9 * Signed(seed + 6, e.Id)));

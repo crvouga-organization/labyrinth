@@ -18,13 +18,14 @@ namespace Labyrinth.World
         }
     }
 
-    public class SurveyedIsland : IIsland, IIslandLevels, IStonework, IRockSurvey
+    public class SurveyedIsland : IIsland, IIslandLevels, IStonework, IRockSurvey, ILayeredIsland
     {
         internal readonly Terrain Land;
         internal readonly Occupation Ground;
         internal readonly Reservation Region;
         internal readonly Offer Site;
         readonly Foundations foundations;
+        public IslandAtlas Atlas { get; }
         public ulong Seed => Land.Seed;
         public Geography Frame => Site.Frame;
         public Climate Climate => Land.Climate;
@@ -50,6 +51,7 @@ namespace Labyrinth.World
 
         internal SurveyedIsland(Plan plan)
         {
+            Atlas = plan.Atlas;
             Land = plan.Land;
             Region = plan.Region;
             Site = plan.Site;
@@ -143,6 +145,7 @@ namespace Labyrinth.World
         internal readonly int Offers;
         internal readonly List<string> Failures;
         internal readonly Occupation Ground;
+        internal IslandAtlas Atlas;
         internal Port Port;
         internal Works Works;
         internal Farm Farm;

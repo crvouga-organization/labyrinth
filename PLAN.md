@@ -67,3 +67,20 @@ On the paired build the same browser route accepted a job, paid for a spear and 
 ## Sightline and audio follow-up
 
 Both missed approaches now pass the original survey and the actual first-person browser check. The private test pair was built from `3444eed`. Later changes are limited to recording, tests and review notes. The [watch comparison](NOTES.md#paired-webgl-playback) includes the failed reference, a matched PNG run and the stream-based recording. All five [clips on the draft](https://github.com/crvouga-organization/labyrinth/pull/29) use the browser mix. Target hardware performance and physical listening review remain open.
+
+## Causal world rebuild
+
+See [shared contracts, ownership and review procedure](docs/epochs.md). This work supersedes the previous generation plan. Earlier performance and presentation work remains in scope.
+
+| Order | Work | Owner | Status |
+|---|---|---|---|
+| 0 | Define map units, causes, geographic chunks and six runnable stages | Lead | Contracts and workshop fixtures working |
+| 1 | Evolution of rock, relief, drainage, water and soil, cliff and river detail | Land, coast, independent critic | Open |
+| 2 | Species, competition, succession, support and fine plant detail | Plants, species, undergrowth, critic | Open |
+| 3 | Food budgets, homes, trails, behaviour and appearance | Animals, species, wildlife, critic | Open |
+| 4 | Ancient builders, vertical exploration, hazards, strange inhabitants and outworks | Ancients, content, critic | Open |
+| 5 | Time, damage, flood, traversal, second succession and proof | Ruins, ecology, critic | Open |
+| 6 | Settlement growth, jobs, products, roads, stock and requests | Town, life, critic | Open |
+| All | Map exports, click inspection, costs, chunk streaming and worker progress | Maps, budget, lead | Open |
+| All | Seal and mount bounded charts, preserve old charts, test guests and two voyages | Lead, integration | Open |
+| Review | Audit independent seeds, sign off each stage in order, capture movies and measurements | Auditor, critics, lead | Pending |

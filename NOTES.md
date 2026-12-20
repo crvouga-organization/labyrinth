@@ -507,3 +507,11 @@ including all of the village when visible. The pier still sees every
 address and costs seven draws in that view. All 23 seed 7 lamps keep
 their positions, ranges and intensities. Measure actual submissions on
 the Air before deciding whether to retain the tradeoff.
+
+## Six epochs
+
+The original creation worker made two independent bare surveys, reserved dry ground, found municipal lots, then fed the town exit to the supposedly ancient works. Its forest compared a per-node random draw with cover. These are direct forward-dependency and placement problems. The replacement starts from the actual watershed and exposes the pre-settlement record independently of what a player can walk on today. The ancient entrance is initially evaluated against natural shore access. Refine that bearing from the ancient catchment before settlement scoring. Keep physical site failures visible, including seed 8 with 99 attempts rejected in the contract test. A seed is never substituted.
+
+The survey has 353 by 353 nodes and 352 intervals in each direction. Sixteen intervals make one 64 m detail chunk. An object belongs to the geographic square under its root and may read neighbouring nodes. Preserve the original coordinate frame through the port rotation. Compile the coupled pair once on the authority. No generation on join or on resuming a chart. Existing banks keep their own recipe. Staged development uses the workshop entry point until the new maps have bounded chart readers, actual rules and evidence. A successful placeholder run checks ordering and coordinates only.
+
+A release browser test of the shader fix on 525a48d held 60.004 FPS over 1,803 deck intervals at 5120×2880 offscreen with 3200×1800 scene rendering on the M5. Median, p95 and p99 intervals were 16.665, 19.095 and 19.925 ms. No missed browser refreshes or stalls. The five-second low was 299 frames. This is a separate deck sample before the new world rules.

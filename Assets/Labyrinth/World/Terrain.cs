@@ -24,7 +24,7 @@ namespace Labyrinth.World
 
     internal sealed class Terrain
     {
-        internal const int Step = 4, Half = 176, Size = 2 * Half + 1, Length = Size * Size;
+        internal const int Step = SurveyGrid.Step, Half = SurveyGrid.Half, Size = SurveyGrid.Side, Length = SurveyGrid.Count;
         internal const int Extent = Half * Step;
         internal static readonly short Tide = Cm(Harbor.Sea);
         internal static readonly int[] Adjacent = { 1, Size, -1, -Size, Size+1, Size-1, -Size-1, 1-Size };
@@ -41,7 +41,7 @@ namespace Labyrinth.World
             Wind = wind;
         }
 
-        internal static Point At(int i) => new Point(i % Size - Half, i / Size - Half) * Step;
+        internal static Point At(int i) => SurveyGrid.At(i);
         internal static int Index(Point p) =>
             (Round(p.Z / Step) + Half) * Size + Round(p.X / Step) + Half;
         internal static bool Inside(Point p, float pad = 0) =>
