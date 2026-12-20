@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using static Labyrinth.Checks.Program;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class DistrictChecks
+    {
+        // Two standing trees from the curved yard, one still pool, a
+        // sheltered wall, a sparse meadow and three ownership boundaries.
+        sealed class Nursery : Yard, ILayeredIsland
+        {
+            public IslandAtlas Atlas { get; }
+            public readonly int Grove, Pool, Meadow, Joint, Verge;
+            public Nursery(bool flow = false, bool stone = true, bool paved = false)
+            {
+                var soil = new LandCell[SurveyGrid.Count];
+                var growth = new PlantCell[SurveyGrid.Count];
+                var wreck = new RuinCell[SurveyGrid.Count];
+                var occupation = new TownCell[SurveyGrid.Count];
+                var sites = new List<SiteRecord>();
+                foreach (var stem in Trees)
+                {
+                    Point root = Frame.ToGeographic(stem.At);
+                    int cell = SurveyGrid.Index(root);
+                    growth[cell] = new PlantCell
+                    {
+                        Tree = 2, Cover = 175, Litter = 144, Canopy = 192, Light = 84, Source = cell
+                    };
+                    soil[cell].Moisture = 169;
+                    sites.Add(new SiteRecord
+                    {
+                        At = root, Y = Sample(stem.At).Y, Radius = 2.5f, Height = stem.Height,
+                        Kind = Feature.Tree, Subtype = 2, Why = Cause.Competition,
+                        Direction = new Point(.6f,.8f), Source = cell, From = Epoch.Plants
+                    });
+                }
+                Grove = sites[0].Cell;
+                growth[Grove].Climber = 59;
+                Meadow = SurveyGrid.Index(new Point(0,36));
+                growth[Meadow] = new PlantCell { Herb = 26, Cover = 201, Nectar = 130, Light = 196, Source = Meadow-1 };
+                soil[Meadow].Moisture = 103;
+                if (paved) occupation[Meadow].Clearing = 255;
+                Verge = SurveyGrid.Index(new Point(0,24));
+                growth[Verge] = new PlantCell { Herb = 34, Cover = 193, Source = Verge };
+                growth[Verge-1].Light = 255;
+                // Force a westward growth bias at a boundary, where a
+                // tile-local gradient would face exactly north instead.
+                soil[Verge-1].Fertility = 255;
+                Pool = SurveyGrid.Index(new Point(-8,36));
+                growth[Pool] = new PlantCell { Herb = 62, Cover = 182, Light = 199, Source = Pool };
+                soil[Pool] = new LandCell
+                {
+                    WaterCm = 56, Form = Landform.Pond, Vx = (sbyte)(flow ? 1 : 0), Moisture = 252
+                };
+                Joint = SurveyGrid.Index(Frame.ToGeographic(new Point(8,51.35f)));
+                growth[Joint] = new PlantCell { Herb = 54, Climber = 58, Cover = 191, Light = 68, Source = Joint };
+                soil[Joint].Moisture = 156;
+                if (stone) wreck[Joint].WallCm = 602;
+                foreach (int i in new[] { 0, SurveyGrid.Count-1 })
+                    growth[i] = new PlantCell { Herb = 26, Cover = 230, Nectar = 132, Source = i };
+                var plants = new LayerMap<PlantCell>(growth,sites.ToArray());
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(soil),plants,null,null,
+                    new LayerMap<RuinCell>(wreck),plants,null,new LayerMap<TownCell>(occupation));
+            }
+        }
+
+        static void CheckUndergrowth(IngredientLibrary library)
+        {
+            var stand = new Nursery();
+            int north = SurveyGrid.Owner(SurveyGrid.At(stand.Meadow));
+            int west = north-1;
+            var cut = new PlantCut(stand);
+            var a = cut.Resolve(north);
+            var b = cut.Resolve(west);
+            var reverse = new PlantCut(stand);
+            Require(b.SequenceEqual(reverse.Resolve(west)) && a.SequenceEqual(reverse.Resolve(north)) &&
+                    a.SequenceEqual(PlantCut.Resolve(stand,north)), "growth depends on chunk order or neighbours");
+            Require(cut.Resolve(0).Any(p => p.Sample == 0) &&
+                    !cut.Resolve(SurveyGrid.Chunks*SurveyGrid.Chunks-1).Any(p => p.Sample == SurveyGrid.Count-1),
+                    "outer ownership boundary");
+            var seen = new HashSet<(int,PlantTier)>();
+            for (int i = 0; i < SurveyGrid.Chunks*SurveyGrid.Chunks; i++)
+                foreach (var p in cut.Resolve(i))
+                    Require(SurveyGrid.Owner(p.Site.At) == i && p.Site.Cell == p.Sample &&
+                            seen.Add((p.Sample,p.Tier)), "duplicate or displaced plant");
+            var flower = a.Single(p => p.Sample == stand.Meadow);
+            Require(flower.Site.At.X == 0 && flower.Site.Kind == Feature.Flower && flower.Donor == stand.Meadow-1 &&
+                    PlantSupport.Flower(stand.Atlas,stand.Meadow,out var bloom) && bloom.Equals(flower.Site),
+                    "pollen and root disagree");
+            Require(b.Any(p => p.Sample == stand.Verge && p.Site.At.X < 0) &&
+                    b.Any(p => p.Sample == stand.Pool && p.Support == Rooting.StillWater),
+                    "edge bias or still pool missing");
+            var flowing = new PlantCut(new Nursery(flow:true));
+            Require(!flowing.Resolve(west).Any(p => p.Sample == stand.Pool) &&
+                    a.SequenceEqual(flowing.Resolve(north)), "lily in moving water or dry growth moved");
+            int joint = SurveyGrid.Owner(SurveyGrid.At(stand.Joint));
+            var cleared = new PlantCut(new Nursery(stone:false));
+            Require(cut.Resolve(joint).Any(p => p.Site.Kind == Feature.Vine && p.Support == Rooting.Masonry) &&
+                    !cleared.Resolve(joint).Any(p => p.Sample == stand.Joint && p.Site.Kind == Feature.Vine),
+                    "climber supported by missing wall");
+            var road = new Nursery(paved:true);
+            Require(!PlantSupport.Flower(road.Atlas,road.Meadow,out _) &&
+                    !PlantCut.Resolve(road,north).Any(p => p.Sample == stand.Meadow) &&
+                    PlantCut.Resolve(road,north,Epoch.Ruins).SequenceEqual(a), "traffic leaked into regrowth");
+            int grove = SurveyGrid.Owner(stand.Frame.ToGeographic(stand.Trees[0].At));
+            var tree = cut.Resolve(grove).Single(p => p.Sample == stand.Grove && p.Tier == PlantTier.Tree);
+            var vine = cut.Resolve(grove).Single(p => p.Sample == stand.Grove && p.Tier == PlantTier.Climber);
+            Require(vine.Support == Rooting.Tree && vine.Stem == tree.Stem && tree.Stem > 0 &&
+                    vine.Site.At.Equals(tree.Site.At), "climber detached from trunk");
+            Reject(() => cut.Resolve(-1),"plant tile outside island");
+        }
+    }
+}
