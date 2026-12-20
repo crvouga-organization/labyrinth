@@ -40,3 +40,7 @@ Seed 7 and its successor passed portable overnight replay, sale, story, sight, c
 ## Presentation checkpoint
 
 At `f8b6ad6`, contracts, assembly isolation, workshop, portable and village checks passed. LVWB confirms whether the spear hand is occupied. The handheld motion, apple, sound and mechanism checks and the late village returns are described in [the evidence log](NOTES.md#presentation-daily-life-and-independent-review). One deck projection fixture needed the existing mesh shadow argument. After correction all four offscreen Play Mode tests passed. All three Edit Mode tests passed, including the Unity Physics round trip. The long survey remains red for two approach views also missed on main. No release or creative acceptance is implied.
+
+## Return and browser rehearsal
+
+The new optional report walk passed on all 37 portable voyages and through Unity Physics. Seed 7's recorded main route is unchanged. Market and court routes are separate from the matched crossing benchmark. The baseline game reached the first court by sending actual browser inputs, pushed the weight and raised both gates. The first version of that gate check waited for a fixed bearing to move. [Notes](NOTES.md#physical-return-and-capture-checks) preserve the failure and the two-stage build recovery.

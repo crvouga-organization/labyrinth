@@ -3,15 +3,17 @@ import { menuKey } from "./sail.mjs";
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-async function face(page, peer, target) {
-  const { x, z, yaw } = peer.last;
+async function face(page, peer, target, pitch = -0.08) {
+  const { x, z, yaw, pitch: before } = peer.last;
   const goal = Math.atan2(target.x - x, target.z - z);
   const delta = goal - yaw;
   const dx = Math.round(Math.atan2(Math.sin(delta), Math.cos(delta)) / 0.0024);
-  await page.locator("#unity-canvas").evaluate((canvas, movementX) => {
-    canvas.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, movementX }));
-  }, dx);
-  await peer.until("turn along the street", s => Math.cos(goal - s.yaw) > 0.99999);
+  const dy = Math.round((before - pitch) / 0.0024);
+  await page.locator("#unity-canvas").evaluate((canvas, [movementX, movementY]) => {
+    canvas.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, movementX, movementY }));
+  }, [dx, dy]);
+  await peer.until("turn along the street", s =>
+    Math.cos(goal - s.yaw) > 0.99999 && Math.abs(pitch - s.pitch) < 0.004);
 }
 
 // With slow software rendering a batch of eight commands can span 1.07 m.
@@ -40,7 +42,7 @@ async function walk(page, peer, target) {
 export async function visitMarket(page, peer, snap, watch) {
   const { path, seller } = peer.first.course;
   for (const target of path) await walk(page, peer, target);
-  await face(page, peer, seller);
+  await face(page, peer, seller, -0.23);
   const turned = peer.last.ack;
   await peer.until("provisions", s => s.offer === "Buy" && s.ack > turned + 16);
   await snap("counter");
@@ -76,21 +78,41 @@ export async function visitMarket(page, peer, snap, watch) {
 // Stay on the published road, enter through the opening and approach
 // the ballast on foot. A collision is a failed study, even late in the walk.
 export async function visitRuins(page, peer, snap) {
-  const { street, country, inside, court, ballast } = peer.first.course;
+  const { street, country, inside, court, ballast, pan, gate } = peer.first.course;
   for (const target of street) await walk(page, peer, target);
   await face(page, peer, country[0]);
   await snap("outskirts");
+  const lengths = country.map((target, i) => distance(i ? country[i - 1] : peer.last, target));
+  let halfway = lengths.reduce((sum, length) => sum + length, 0) / 2;
   for (const [i, target] of country.entries()) {
     await walk(page, peer, target);
-    if (i === Math.floor(country.length / 2)) await snap("country");
+    halfway -= lengths[i];
+    if (halfway <= 0 && halfway + lengths[i] > 0) {
+      await face(page, peer, country[i + 1] ?? inside);
+      await snap("country");
+    }
   }
   await face(page, peer, inside);
   await snap("entrance");
   await walk(page, peer, inside);
   await snap("inside");
   for (const target of court) await walk(page, peer, target);
-  await face(page, peer, ballast);
+  await face(page, peer, ballast, -0.28);
   await snap("ballast");
+  assert.ok(!peer.last.open && peer.last.toPan > 0.48, "Lock already open or weight moved");
+  await face(page, peer, pan, -0.28);
+  await page.keyboard.down("w");
+  try {
+    await peer.until("weight over the pan", s => s.toPan <= 0.48 || s.open, 45_000);
+  } finally { await page.keyboard.up("w"); }
+  try {
+    await peer.until("lock and shortcut open", s => s.open && s.overPan, 20_000);
+  } catch (error) {
+    await snap("lock-failure");
+    throw error;
+  }
+  await face(page, peer, gate);
+  await snap("opened");
 }
 
 // Mirror only the game's final Web Audio gain bus to a second destination.

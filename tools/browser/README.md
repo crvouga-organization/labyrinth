@@ -107,11 +107,13 @@ a stationary look, `crossing` for walking, boarding and arriving, or
 `market` to continue on foot to the supplier, accept work and hire a spear.
 `watch` stops at the counter for five minutes without a purchase or a job.
 `ruins` extends the market scenario with a walk through open country,
-across the entrance and into the first court. The observer plans against
-the public chart. An obstructed walk fails without changing the island.
+across the entrance and into the first court. Push the ballast by walking
+into it. The observer checks that the weight rests over the pan and both
+the lock and shortcut reach full lift. It plans against the public chart. An obstructed walk fails without changing the island.
 The index check plans the paths on disk and exercises the pier approach
 to trading boats. A planned route can still fail when walked.
-Use the Checks decoder from the same revision as the player and authority.
+Keep the guest decoder compatible with the recorded pair. The player and
+authority must have matching build identities and content.
 Seeds are unsigned decimal strings. The scenarios submit ordinary menu
 and player inputs. Only a successful room shutdown and storage check
 publish report.json. Retain failed captures separately.

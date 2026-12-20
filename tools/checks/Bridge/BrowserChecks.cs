@@ -38,7 +38,8 @@ namespace Labyrinth.Checks
                 .Route(inside, works.Ballast - axis * 1.55f);
             return new {
                 path, seller, street = street.ConvertAll(At), country, inside = At(inside),
-                court = court.ConvertAll(At), ballast = At(works.Ballast)
+                court = court.ConvertAll(At), ballast = At(works.Ballast),
+                pan = At(works.Pan), gate = At(works.Lock.Center)
             };
         }
 
@@ -84,6 +85,7 @@ namespace Labyrinth.Checks
                 var captain = view.Crew[0];
                 var guest = view.Crew[1];
                 var offset = harbor.Boat(view.Phase) - captain.Position;
+                float toPan = view.Ballast.At.Distance(view.Island.Works.Pan);
                 Console.WriteLine(JsonSerializer.Serialize(new {
                     tick = frame.Tick, ack = frame.Ack, run = frame.Run,
                     periodic = frame.Tick != 0 && frame.Tick % RoomLimits.SaveEveryTicks == 0,
@@ -98,6 +100,12 @@ namespace Labyrinth.Checks
                     job = (byte)captain.Commission, purse = captain.Purse,
                     offer = market && offers[0].Length > 0 ? offers[0][0].Kind.ToString() : null,
                     price = market && offers[0].Length > 0 ? offers[0][0].Price : 0,
+                    toPan,
+                    // The bearing is fixed. Its depression field is always
+                    // zero. Measure the centre of the weight and both lifts.
+                    overPan = toPan <= Mechanics.PanHalf - Mechanics.BallastHalf,
+                    open = view.Gate >= Mechanics.LockTravel - Mechanics.Bevel &&
+                           view.Shortcut >= Mechanics.LockTravel - Mechanics.Bevel,
                     canSail = Array.Exists(offers[0], offer => offer.Kind == OfferKind.Ashore),
                     phase = view.Phase, landed = view.Phase == Harbor.Journey
                 }));
