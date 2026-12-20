@@ -204,7 +204,7 @@ namespace Labyrinth.Contracts
             var fan = new RootFan(island,tree);
             float reach = source.Radius;
             float baseLevel = tree.Y;
-            float bark = 1.24f*TrunkRadius(tree);
+            var bole = tree;
             float height = source.Height;
             Point at = island.Frame.ToWorld(source.At);
             if ((at-fan.Origin).Length > Max(TrunkReach(tree,height),RootReach(tree))+reach ||
@@ -227,8 +227,8 @@ namespace Labyrinth.Contracts
 
             bool Clear(Point p, float y)
             {
-                float lean = .32f*Max(.14f,y+height-baseLevel);
-                if ((fan.Origin-p).Length < bark+lean+reach) return false;
+                float bark = LowerTrunkReach(bole,y+height-baseLevel);
+                if ((fan.Origin-p).Length < bark+reach) return false;
                 for (int i = 0; i < fan.Count; ++i)
                 {
                     var arm = fan[i];
