@@ -41,12 +41,19 @@ export function isolate(omit) {
 // linked beside the original and the run switches between them every few
 // frames. A fanless machine slows as it warms, so versions measured in
 // separate runs cannot be compared. Install before Unity obtains its context.
+// A version can also be an object that leaves draws out, to find what each
+// kind costs: { pass: "sun" | "eye", foliage: true | false, min, max } with
+// index counts. Every field is optional.
 export const block = 48, settle = 12;
 
 export function compareShaders({ patches, block }) {
   const gl2 = WebGL2RenderingContext.prototype;
   const names = ["original", ...Object.keys(patches)];
-  const hits = names.slice(1).map(name => patches[name].map(() => 0));
+  const lists = names.slice(1).map(name => Array.isArray(patches[name]) ? patches[name] : []);
+  const omit = [null, ...names.slice(1).map(name => Array.isArray(patches[name]) ? null : patches[name])];
+  const hits = lists.map(list => list.map(() => 0));
+  const skipped = names.map(() => 0), kinds = new WeakMap();
+  let square = false, program = null, draws = [];
   const seen = [], turns = [];
   const texts = new WeakMap(), programs = new WeakMap(), places = new WeakMap();
   let arm = 0, order = [], random = 7, count = 0, last = -1, current = null, bound = null;
@@ -72,7 +79,7 @@ export function compareShaders({ patches, block }) {
       let changed = false;
       const next = shaders.map(shader => {
         let text = texts.get(shader);
-        patches[name].forEach(([from, to], j) => {
+        lists[i].forEach(([from, to], j) => {
           if (!text.includes(from)) return;
           ++hits[i][j];
           changed = true;
@@ -117,7 +124,8 @@ export function compareShaders({ patches, block }) {
     if (place && programs.has(program)) places.set(place, name);
     return place;
   };
-  gl2.useProgram = function (program) {
+  gl2.useProgram = function (next) {
+    program = next;
     current = program ? programs.get(program) : null;
     bound = current ? null : program;
     if (!current) return real.useProgram.call(this, program);
@@ -156,8 +164,26 @@ export function compareShaders({ patches, block }) {
   }
   for (const key of ["drawArrays", "drawElements", "drawRangeElements", "drawArraysInstanced", "drawElementsInstanced"]) {
     const draw = gl2[key];
-    gl2[key] = function (...args) { prepare(this); return draw.apply(this, args); };
+    gl2[key] = function (...args) {
+      if (!kinds.has(program)) kinds.set(program, this.getUniformLocation(program, "_Cutouts") !== null);
+      const kind = { pass: square ? "sun" : "eye", foliage: kinds.get(program),
+        count: key === "drawArrays" || key === "drawArraysInstanced" ? args[2] : key === "drawRangeElements" ? args[3] : args[1] };
+      if (!arm) draws.push(kind);
+      const rule = omit[arm];
+      if (rule && (!rule.pass || rule.pass === kind.pass) && kind.count >= (rule.min ?? 0) &&
+          kind.count <= (rule.max ?? Infinity) && (rule.foliage === undefined || rule.foliage === kind.foliage))
+        return void ++skipped[arm];
+      prepare(this);
+      return draw.apply(this, args);
+    };
   }
+  // The sun map is the only square target.
+  const viewport = gl2.viewport;
+  gl2.viewport = function (x, y, width, height) {
+    square = width === height;
+    return viewport.call(this, x, y, width, height);
+  };
+  let sample = [];
   const request = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = callback => request(stamp => {
     // Take every version once a cycle in a fresh order. In a fixed order a
@@ -175,10 +201,12 @@ export function compareShaders({ patches, block }) {
       arm = order.pop();
       turns.push({ ms: performance.now(), arm });
     }
+    if (stamp !== last && draws.length) { sample = draws; draws = []; }
     last = stamp;
     callback(stamp);
   });
-  window.readShaders = () => ({ seen, hits, names, turns });
+  window.readShaders = () => ({ seen, hits, names, turns, sample,
+    idle: names.filter((_, i) => omit[i] && !skipped[i]) });
 }
 
 // Compare versions within each cycle of the list. Leave out the frames at

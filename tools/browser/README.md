@@ -278,6 +278,8 @@ the translated shaders. One run links every version and switches between them
 every 48 frames in a shuffled order. Savings are averaged within each cycle
 of the list and carry a standard error, because a warm fanless Mac slows
 between runs. Include a version that changes nothing to see the noise.
+A version can instead leave draws out, such as `{"pass": "sun", "min": 90000}`
+for the largest shadow casters. The options are listed in `isolate.mjs`.
 The run fails if a pair matches nothing. `shaders.json` holds the original
 text. Use `--uncapped`. The run's overall frame times mix every version and
 never count as the game's performance.

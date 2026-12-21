@@ -231,6 +231,7 @@ try {
     save("shaders.json", JSON.stringify(shaders));
     console.log("Patched shaders", shaders.hits);
     assert.ok(shaders.hits.flat().every(n => n > 0), "A shader patch matched nothing");
+    assert.equal(shaders.idle.length, 0, "Left no draws out: " + shaders.idle);
     versions = compareTurns(measured, shaders);
     console.table(versions);
   }
