@@ -112,7 +112,8 @@ namespace Labyrinth.Checks
                             $"loaded lock {leg.LongMetres:F1} m in {leg.LongTicks} ticks, " +
                             $"shortcut {leg.ShortMetres:F1} m in {leg.ShortTicks}, reverse {leg.ReverseTicks}, " +
                             $"saved {(leg.LongTicks - leg.ShortTicks) * Rules.Seconds:F2} s, " +
-                            $"bank {leg.BankTick}, end {leg.EndTick}, {leg.Reloads} reloads, waited {leg.ResidentWaitTicks} ticks for residents");
+                            $"bank {leg.BankTick}, end {leg.EndTick}, {leg.Reloads} reloads, waited {leg.ResidentWaitTicks} ticks for residents, " +
+                            $"{leg.AnimalDetours} walks round animals");
                         if (overnight)
                             Console.WriteLine($"Island {leg.Seed} stayed outside overnight and crossed both ways " +
                                 $"with the load after dawn, {leg.NextDayTicks} ticks including the night.");
