@@ -34,7 +34,11 @@ def environment():
     # flags, build overrides or release environment enter the process.
     keys = ("HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_ALL", "XDG_RUNTIME_DIR",
             "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "DBUS_SESSION_BUS_ADDRESS")
-    return {key: os.environ[key] for key in keys if key in os.environ}
+    env = {key: os.environ[key] for key in keys if key in os.environ}
+    # Unity's default package cache is under ~/.cache, where host cleanup may
+    # empty it. Every download then needs a fresh Unity session.
+    env["UPM_CACHE_ROOT"] = str(Path(env["HOME"]) / ".local/share/labyrinth/upm-cache")
+    return env
 
 
 def export(source, destination):
