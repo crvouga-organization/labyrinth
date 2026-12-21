@@ -18,6 +18,8 @@ class PublisherTest(unittest.TestCase):
         self.enterContext(patch.object(p, "STATE", Path(directory.name)))
         self.run_cmd = self.enterContext(patch.object(p, "run", return_value=self.sha))
         self.api = self.enterContext(patch.object(p, "api"))
+        self.real_report = p.report
+        self.report = self.enterContext(patch.object(p, "report"))
         self.build = self.enterContext(patch.object(p, "build"))
         self.row = dict(head_sha=self.sha, status="completed", conclusion="success", id=7, run_attempt=1)
         self.plan = dict(revision=self.sha, id=7001, handoff="b"*64)
@@ -99,3 +101,34 @@ class PublisherTest(unittest.TestCase):
             p.tick()
         self.assertEqual(self.state()["phase"], "ready")
         self.assertEqual(self.api.call_count, 4)
+
+    def test_rejected_sign_in_waits_then_retries_the_same_commit(self):
+        self.api.side_effect = lambda path, data=None: (
+            self.variables if path.startswith("actions/variables") else dict(workflow_runs=[self.row]))
+        self.build.side_effect = p.subprocess.CalledProcessError(p.SIGN_IN, "build")
+        clock = self.enterContext(patch.object(p.time, "time", return_value=1000.0))
+        with self.assertRaises(p.subprocess.CalledProcessError):
+            p.tick()
+        self.assertEqual(self.state()["phase"], "blocked")
+        self.assertEqual(self.report.call_args.args[1], "failure")
+        p.tick()
+        self.build.assert_called_once()
+        clock.return_value += p.RETRY
+        with self.assertRaises(p.subprocess.CalledProcessError):
+            p.tick()
+        self.assertEqual(self.build.call_count, 2)
+
+    def test_broken_build_is_marked_on_the_commit_and_not_repeated(self):
+        self.api.side_effect = [dict(workflow_runs=[self.row]), self.variables]
+        self.build.side_effect = p.subprocess.CalledProcessError(1, "build")
+        with self.assertRaises(p.subprocess.CalledProcessError):
+            p.tick()
+        self.assertEqual(self.state()["phase"], "failed")
+        self.assertEqual(self.report.call_args.args[1], "failure")
+        p.tick()
+        self.build.assert_called_once()
+
+    def test_unreachable_status_does_not_stop_the_release(self):
+        self.api.side_effect = p.subprocess.CalledProcessError(1, "gh")
+        self.real_report(self.sha, "success", "done")
+        self.api.assert_called_once()

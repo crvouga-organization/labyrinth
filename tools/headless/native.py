@@ -19,6 +19,10 @@ from player.build import Checkout, NATIVE_EDITOR, WEB_MODULE, local, read_json, 
 from player.package import file_digest, package_digest
 
 
+class SignInRequired(ValueError):
+    """The host's Unity session was refused. The same commit builds after a new sign-in."""
+
+
 def host():
     require(not {"CI", "GITHUB_ACTIONS", "GITHUB_WORKFLOW_REF", "GITHUB_SHA", "BUILD",
                  "LABYRINTH_PREVIOUS_RELEASE_ID"}.intersection(os.environ), "Local validation only")
@@ -186,8 +190,8 @@ def compile_target(source, job, work, record, runner, check=unchanged, *, reserv
         except subprocess.CalledProcessError:
             upm = project / "Logs/upm.log"
             if upm.is_file() and "ERR_UPM_UNAUTHORIZED" in upm.read_text(errors="replace"):
-                raise ValueError("Unity Package Manager rejected the runner sign-in (ERR_UPM_UNAUTHORIZED). "
-                                 "Refresh the standalone Unity sign-in on this worker.") from None
+                raise SignInRequired("Unity Package Manager rejected the runner sign-in (ERR_UPM_UNAUTHORIZED). "
+                                     "Refresh the standalone Unity sign-in on this worker.") from None
             raise
         check(source)
         require(installation(runner, Path.home()) == pins and
