@@ -756,3 +756,7 @@ Run 50695474844 at `d8060933` failed voyages 2, 3, 13, 23 and 31, the room voyag
 Open: wild beds are fitted without reserving the ground people trade on, so the boar still sleeps beside island 3's counter. Reserving it changes where animals live on every island and belongs to whoever owns wildlife.
 
 The runner's Ubuntu 24.04 and a newer host differ: voyage 31 fails on one and passes on the other. Reproduce a survey failure in `mcr.microsoft.com/dotnet/runtime:10.0-noble` before calling it fixed.
+
+### Browser voyage budget
+
+Run 50801694896 passed every step through the captain's rejoin and hit the 390 s total during the server restart. Hosted software rendering seats a player in 36 to 45 s, against 8 to 17 s before the overhaul. The total is now 600 s. Island loading cost is still open.
