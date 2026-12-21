@@ -135,6 +135,10 @@ no status, since only the newest is built.
 
 If Unity refuses the host's sign-in, the publisher retries the same commit
 every 30 minutes. Run `unity auth logout` and `unity auth login` on the host.
+`unity auth status --json` can say `loggedIn` while `sessionState` is `stale`,
+and Unity then refuses package downloads. Builds keep downloaded packages in
+`~/.local/share/labyrinth/upm-cache`, outside `~/.cache`, which host cleanup
+empties when disk space is short.
 
 The private journal is `~/.local/state/labyrinth-publisher/state.json`.
 After an interrupted draft or dispatch the publisher looks in GitHub for the
