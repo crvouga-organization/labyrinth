@@ -319,9 +319,11 @@ namespace Labyrinth.Rendering
             }
             Illuminate(SurfaceMaterial);
             Illuminate(meshes.Foliage);
+            Illuminate(meshes.Plain);
             Illuminate(sky);
             SurfaceMaterial.SetFloat(HorizonFade, light.HorizonFade);
             meshes.Foliage.SetFloat(HorizonFade, light.HorizonFade);
+            meshes.Plain.SetFloat(HorizonFade, light.HorizonFade);
         }
 
         public float SillDepth(int index) => leaves[index].Depth;
@@ -355,7 +357,7 @@ namespace Labyrinth.Rendering
         public void ShowChest(int lidTicks) => lid.localRotation = cofferYaw *
             Quaternion.AngleAxis(Chest.LidAngle(lidTicks) * Mathf.Rad2Deg, Vector3.right);
 
-        public void ShowContacts() => textures.ShowContacts(SurfaceMaterial, Contacts);
+        public void ShowContacts() => textures.ShowContacts(SurfaceMaterial, meshes.Plain, Contacts);
 
         public void ShowBallast(Point at, float bottom, float yaw)
         {

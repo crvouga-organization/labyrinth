@@ -42,6 +42,25 @@ namespace Labyrinth.Checks
             }
             foreach (var group in chunks.GroupBy(Kind).OrderByDescending(g => g.Sum(c => c.Indices.Length))) Row(group.Key, group.ToArray());
             Row("total", chunks);
+            // Meshes the cheaper _PLAIN shader variant can draw. One lamp or
+            // window sends its whole mesh to the full one.
+            var tiles = new DistrictTiles(library);
+            var pigments = new PigmentRows(tiles);
+            bool Plain(Chunk c)
+            {
+                if (c.LeafCorners.Length > 0) return false;
+                var panels = DistrictPanels.Fit(c);
+                for (int i = 0; i < c.Vertices.Length; ++i)
+                    if (c.Vertices[i].Material == 6 || !new DistrictCorner(c.Vertices[i], pigments, 0, c.Group == 3, 0, c.Bark,
+                            !c.CastsShadow, panels.Length == 0 ? (byte)0 : panels[i]).Plain) return false;
+                return true;
+            }
+            foreach (var group in chunks.Where(c => c.LeafCorners.Length == 0).GroupBy(Kind))
+            {
+                var plain = group.Where(Plain).ToArray();
+                Console.WriteLine($"plain {group.Key}: {plain.Length} of {group.Count()} meshes, " +
+                    $"{plain.Sum(c => c.Indices.Length / 3L):N0} triangles");
+            }
             int lamps = 0;
             foreach (var c in chunks)
             {

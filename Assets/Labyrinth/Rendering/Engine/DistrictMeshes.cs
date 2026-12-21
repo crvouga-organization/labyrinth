@@ -26,10 +26,12 @@ namespace Labyrinth.Rendering
         readonly Pennants pennants;
         readonly ILayeredIsland water;
         readonly HashSet<Mesh> cutouts = new HashSet<Mesh>();
+        readonly HashSet<Mesh> plain = new HashSet<Mesh>();
         readonly HashSet<Mesh> detail = new HashSet<Mesh>();
         readonly List<(MeshRenderer Renderer, Vector3 Center, Vector3 Half, bool Visible)> meadow =
             new List<(MeshRenderer, Vector3, Vector3, bool)>();
         public Material Foliage { get; }
+        public Material Plain { get; }
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
         PigmentRows pigments;
@@ -51,6 +53,8 @@ namespace Labyrinth.Rendering
                 Foliage = new Material(material) { name = "Leaves and seed heads" };
                 Foliage.EnableKeyword("_FOLIAGE");
                 Foliage.SetInt("_Cull", (int)CullMode.Off);
+                Plain = new Material(material) { name = "Ground, stone and timber" };
+                Plain.EnableKeyword("_PLAIN");
             }
             pigments = new PigmentRows(tiles);
         }
@@ -66,6 +70,7 @@ namespace Labyrinth.Rendering
             if (corners.Length != 0) cutouts.Add(mesh);
             if (chunk.PlantDetail) detail.Add(mesh);
             var extent = new DistrictExtent();
+            bool simple = true;
             Lantern lamp = default;
             for (int start = 0; start < chunk.Vertices.Length; start += page.Length)
             {
@@ -81,6 +86,7 @@ namespace Labyrinth.Rendering
                         chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index], hem, water);
                     ref readonly var v = ref page[i];
                     extent.Include(v.Position);
+                    simple &= v.Plain;
                     if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position)))
                     {
                         PlaceLight(lamp, parent, origin);
@@ -91,6 +97,7 @@ namespace Labyrinth.Rendering
                 mesh.SetVertexBufferData(page, 0, start, count);
             }
             if (lamp.Lit) PlaceLight(lamp, parent, origin);
+            if (simple) plain.Add(mesh);
             mesh.SetIndices(chunk.Indices, MeshTopology.Triangles, 0, false);
             return Complete(mesh, extent);
         }
@@ -124,6 +131,7 @@ namespace Labyrinth.Rendering
         {
             var mesh = Begin(name, part.Vertices.Count, part.Indices.Count);
             var extent = new DistrictExtent();
+            bool simple = true;
             for (int start = 0; start < part.Vertices.Count; start += page.Length)
             {
                 int count = Math.Min(page.Length, part.Vertices.Count - start);
@@ -131,9 +139,11 @@ namespace Labyrinth.Rendering
                 {
                     page[i] = new DistrictCorner(part.Vertices[start + i], pigments);
                     extent.Include(page[i].Position);
+                    simple &= page[i].Plain;
                 }
                 mesh.SetVertexBufferData(page, 0, start, count);
             }
+            if (simple) plain.Add(mesh);
             mesh.SetIndices(part.Indices, MeshTopology.Triangles, 0, false);
             return Complete(mesh, extent);
         }
@@ -178,7 +188,7 @@ namespace Labyrinth.Rendering
             node.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = node.AddComponent<MeshRenderer>();
             bool leaves = cutouts.Contains(mesh);
-            renderer.sharedMaterial = leaves ? Foliage : material;
+            renderer.sharedMaterial = leaves ? Foliage : plain.Contains(mesh) ? Plain : material;
             renderer.shadowCastingMode = water || !shadows ? ShadowCastingMode.Off : ShadowCastingMode.On;
             renderer.receiveShadows = true;
             renderer.lightProbeUsage = LightProbeUsage.Off;
@@ -212,6 +222,7 @@ namespace Labyrinth.Rendering
         public void Finish()
         {
             cutouts.Clear();
+            plain.Clear();
             detail.Clear();
             page = null;
             pigments = null;
@@ -221,6 +232,7 @@ namespace Labyrinth.Rendering
         {
             Finish();
             if (Foliage) Object.Destroy(Foliage);
+            if (Plain) Object.Destroy(Plain);
             meadow.Clear();
             foreach (var mesh in owned) if (mesh) Object.Destroy(mesh);
             owned.Clear();
