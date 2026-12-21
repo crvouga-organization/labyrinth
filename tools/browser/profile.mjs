@@ -20,7 +20,7 @@ import { chapterOf, observeReview, prepareFlight, review } from "./flight.mjs";
 import { fieldbook } from "./fieldbook.mjs";
 import { isolate, omissions, block, compareShaders, compareTurns } from "./isolate.mjs";
 
-const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped, patchFile] = process.argv.slice(2);
+const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped, patchFile, crowd] = process.argv.slice(2);
 const dpr = Number(scale);
 const movie = mode === "movie";
 assert.ok(!omit || omissions.includes(omit), "Unknown omission");
@@ -132,7 +132,11 @@ try {
   await menuKey(page, "Enter");
   const room = await (await created).json();
   assert.ok(room.seed === seed && room.name === name);
-  await prepareFlight(page, chapter, () => seated(page, peer));
+  // The private build repeats the scenery and cast when K is down as the
+  // island is mounted.
+  if (crowd) await page.keyboard.down("k");
+  try { await prepareFlight(page, chapter, () => seated(page, peer)); }
+  finally { if (crowd) await page.keyboard.up("k"); }
   assert.equal(peer.seat, 0);
   await frame();
   const ready = await clock();
@@ -240,7 +244,7 @@ try {
   const { revision, content, generator, protocol, schema } = host.identity;
   report = { seed, scenario, revision, content, generator, protocol, schema,
     chart: saveSurvey(host.chart(), save), survey: host.survey, viewport, mode,
-    omit: omit || null, uncapped: uncapped === "1", versions,
+    omit: omit || null, uncapped: uncapped === "1", crowd: crowd === "1", versions,
     browser: viewer.version(), machine: readFileSync(join(work, "machine"), "utf8").trim().split("\n"), device,
     seats, finalTick, mix, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory, startMs, endMs, shots,

@@ -284,6 +284,13 @@ The run fails if a pair matches nothing. `shaders.json` holds the original
 text. Use `--uncapped`. The run's overall frame times mix every version and
 never count as the game's performance.
 
+Add `--crowd` for the stress scene: ten times the plants, small buildings,
+lamps, residents and animals, repeated around the originals. Ground, sea and
+large streets stay single. Only a private validation build contains it.
+`flight01` to `flight06` follow a fixed 32 second camera path over the seed,
+so the same flight with and without `--crowd` makes a repeatable pair.
+In any build F3 opens a frame meter.
+
 Count the meshes, triangles and lamps mounted for a seed without a build.
 
 ```sh

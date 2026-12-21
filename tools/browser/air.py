@@ -65,7 +65,8 @@ def run(args):
                   str(args.pair.resolve()), args.seed, args.route, str(args.output.resolve()),
                   str(args.crew), args.mode, str(args.width), str(args.height), str(args.dpr),
                   args.omit, "1" if args.uncapped else "",
-                  str(args.patch.resolve()) if args.patch else ""]
+                  str(args.patch.resolve()) if args.patch else "",
+                  "1" if args.crowd else ""]
         game = subprocess.Popen(launch, cwd=ROOT, stdin=subprocess.DEVNULL)
         remote = None
         try:
@@ -116,5 +117,6 @@ if __name__ == "__main__":
     parser.add_argument("--uncapped", action="store_true", help="measure throughput without waiting for a refresh")
     parser.add_argument("--omit", choices=("", "shadows", "foliage", "opaque", "pixels", "scene"), default="",
                         help="leave one kind of GPU work out to measure its cost")
+    parser.add_argument("--crowd", action="store_true", help="ten times the scenery, lamps, residents and animals")
     parser.add_argument("--patch", type=Path, help="JSON pairs of exact text to replace in translated shaders")
     run(parser.parse_args())

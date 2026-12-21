@@ -38,6 +38,7 @@ namespace Labyrinth.Rendering
         readonly List<(Light Source, float Power)> lanterns = new List<(Light, float)>();
         float brightness = -1;
         public int Count => owned.Count;
+        public int Lamps => lanterns.Count;
         public long Triangles { get; private set; }
 
         public DistrictMeshes(Material material, in DistrictTiles tiles, in Pennants pennants,
@@ -114,6 +115,18 @@ namespace Labyrinth.Rendering
             lamp.color = new Color(1, 0.69f, 0.32f);
             lamp.range = glass.Range;
             lanterns.Add((lamp, glass.Strength));
+        }
+
+        // Repeat the lamps placed since a mark beside a repeated mesh.
+        public void RepeatLamps(int from, int to, Transform parent, Vector3 shift)
+        {
+            for (int i = from; i < to; ++i)
+            {
+                var (source, power) = lanterns[i];
+                var lamp = Object.Instantiate(source, parent, false);
+                lamp.transform.localPosition = source.transform.localPosition + shift;
+                lanterns.Add((lamp, power));
+            }
         }
 
         public void LightLanterns(float amount)
@@ -194,11 +207,11 @@ namespace Labyrinth.Rendering
             renderer.lightProbeUsage = LightProbeUsage.Off;
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
             // During assembly the district root is still inactive. The
-            // meadow is authored directly in immutable world coordinates.
+            // meadow never moves after it is placed.
             if (detail.Contains(mesh))
             {
                 var box = mesh.bounds;
-                meadow.Add((renderer, box.center, box.extents, true));
+                meadow.Add((renderer, box.center + local, box.extents, true));
             }
             return node.transform;
         }

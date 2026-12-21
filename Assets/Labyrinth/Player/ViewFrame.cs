@@ -77,6 +77,14 @@ namespace Labyrinth.Player
             Pitch = lens.Pitch;
             Roll = 0;
         }
+
+        // The same view of two snapshots with more actors in them.
+        internal ViewFrame(in ViewFrame seat, PlaySnapshot previous, PlaySnapshot current)
+        {
+            this = seat;
+            Previous = previous;
+            Current = current;
+        }
 #endif
 
         public float Blend(float from, float to) => from + (to - from) * Alpha;

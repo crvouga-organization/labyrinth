@@ -57,9 +57,12 @@ namespace Labyrinth.Rendering
         public Mesh SpearMesh { get; }
         public WheelMount Wheel { get; }
         public int MeshCount => meshes.Count;
+        public int LampCount => meshes.Lamps;
+        public Transform Root => root.transform;
         public long Triangles => meshes.Triangles;
 
-        public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared)
+        public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared,
+                            Func<Chunk, IEnumerable<Vector3>> repeat = null)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             if (!camera) throw new ArgumentNullException(nameof(camera));
@@ -121,7 +124,16 @@ namespace Labyrinth.Rendering
                     // The launch vertices have global Y. The wheel arrives in
                     // absolute coordinates, translated back under its own axle.
                     Vector3 offset = chunk.Group == 3 ? -axle : Vector3.zero;
-                    meshes.Place(meshes.Upload(chunk, parent, offset), parent, offset, chunk.Group == 2, chunk.CastsShadow);
+                    int lamps = meshes.Lamps;
+                    var mesh = meshes.Upload(chunk, parent, offset);
+                    meshes.Place(mesh, parent, offset, chunk.Group == 2, chunk.CastsShadow);
+                    if (repeat == null) continue;
+                    int lit = meshes.Lamps;
+                    foreach (var shift in repeat(chunk))
+                    {
+                        meshes.Place(mesh, parent, offset + shift, chunk.Group == 2, chunk.CastsShadow);
+                        meshes.RepeatLamps(lamps, lit, parent, shift);
+                    }
                 }
 
                 leaves[0] = new Lift(this, island, "Outer shutter", works.Entrance, GateSize.Outer);

@@ -53,6 +53,7 @@ namespace Labyrinth.Player
                     menu.ScrollTo(element);
             });
             hud = new HeadsUp(root);
+            Meter = new FrameMeter(root);
             toast = Text(root, "", "prompt");
             toast.AddToClassList("lab-toast");
             toast.style.display = DisplayStyle.None;
@@ -60,6 +61,7 @@ namespace Labyrinth.Player
         }
 
         public bool Playing { get; private set; }
+        public FrameMeter Meter { get; }
         public bool AcceptsDocuments { get; private set; }
 
         internal static T Add<T>(VisualElement parent, T child, string style = null) where T : VisualElement
