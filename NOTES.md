@@ -723,3 +723,23 @@ After the right-of-way change in `WildTraffic.cs` and `WildResponse.cs` a 3,500-
 Weathering in `RuinMasonry.cs` now clears the bearing course above made ground within the sailor's 0.31 m body reach, inside the court's graded footprint only. Island 69's wall at (18, 0) rises 2.93 m, the 68→69 journey passes and chart 7 stays byte-identical. Across 28 charts 19 of 7,095 runs changed. The 8→9 JSON differs only in chart digests because one wall on 9 rose 1.84 m. I did not bump the chart recipe, so charts of newly created seeds differ on 14 of 28 compared while pinned bundled charts are unchanged. Whoever owns saves should decide on a bump.
 
 Still open: on islands 0, 10, 12 and 14 water is invisible straight on at 1.12 m and 3 m and appears only after leaning 18 cm toward the pier. A sight term in the tank-candidate cost did not match the real probe and was reverted. Wetted channel width is 0.84 to 1.60 m and tracks film depth (2 to 6 cm). The lip brightness factor 1.13 in `AncientFloors.cs` is unchanged. Fails identically on HEAD: `world --epochs` seed 52 (no round trip at stem -279.63,-23.73) and `journey --seed 44` (island 45 no approach near (0.00, -4.60)). Island 16 fails the new fill check on HEAD and is fixed by this patch.
+
+## The rehearsal that lost its captain
+
+The publish run failed at a quarter turn. The room closed the socket. The
+Web player had sent no command for longer than the server's 12 s, and on
+a slower run it spent most of the 60 s first-command allowance assembling
+the island at 5 ms of each frame. Assembly now takes half of each frame
+and both ends wait 20 s.
+
+Offscreen on Linux with eight threads of a Ryzen 9 9955HX and SwiftShader,
+the build before the overhaul (`eeef949`) seated in 13 to 27 s and passed
+with its longest silence at 11.0 s. `cdb24ea` took 30 s to assemble and
+fell silent for 12.1 s. On four threads it never reached its first command.
+
+On the M5 Air (Chrome 159, ANGLE Metal, seed 7, one captain, deck and
+crossing) both builds held 60 FPS. At 2560 × 1440 the median GPU timer rose
+from 17.7 to 20.5 ms and draw calls from 162 to 268. Creation to seat rose
+from 8.5 to 10.9 s (assembly fix included). At 1280 × 720 the worst load
+stall rose from 148 ms to 2.4 s on `cdb24ea`. The frame and load costs
+remain. Four players, the ruins and the full voyage were not measured.
