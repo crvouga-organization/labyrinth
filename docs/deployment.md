@@ -133,12 +133,27 @@ If main moves on first, the older commit is marked as not released and the
 newest one continues. Commits merged while another release is running may get
 no status, since only the newest is built.
 
-If Unity refuses the host's sign-in, the publisher retries the same commit
-every 30 minutes. Run `unity auth logout` and `unity auth login` on the host.
-`unity auth status --json` can say `loggedIn` while `sessionState` is `stale`,
-and Unity then refuses package downloads. Builds keep downloaded packages in
-`~/.local/share/labyrinth/upm-cache`, outside `~/.cache`, which host cleanup
-empties when disk space is short.
+### Unity sign-in
+
+Expect to sign in only when the pinned Editor or its packages change, or on a
+new host. The CLI renews its session by itself, and builds pass on a renewed
+session as long as every Unity package is already in
+`~/.local/share/labyrinth/upm-cache`. In every refusal logged so far the cache
+was empty and the session was a renewed one. The cache stays outside `~/.cache`,
+which host cleanup empties when disk space is short. Never delete it to save space.
+
+When a download is refused, the commit turns red and asks for one command on
+the release host:
+
+```sh
+labyrinth-sign-in
+```
+
+It opens Unity's browser sign-in and then starts the waiting release at once,
+which refills the cache while the new sign-in is accepted. Otherwise the
+publisher tries the same commit again every 30 minutes. Run it too before the
+first build after changing the pinned Editor or packages. `loggedIn` in
+`unity auth status` does not prove that downloads will work.
 
 The private journal is `~/.local/state/labyrinth-publisher/state.json`.
 After an interrupted draft or dispatch the publisher looks in GitHub for the
