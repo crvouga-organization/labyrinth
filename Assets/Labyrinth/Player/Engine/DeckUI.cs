@@ -294,7 +294,8 @@ namespace Labyrinth.Player
         void BrowserHome()
         {
             home = true;
-            roomName = Field("Room name (optional)", "", SubmitRoom, focus: false);
+            // Typing starts here, for keyboard players and the browser voyage.
+            roomName = Field("Room name (optional)", "", SubmitRoom);
             islandSeed = Field("Island seed (optional)", "", SubmitRoom, focus: false);
             createRoom = Choice(page, "Create room", SubmitRoom, true);
             createRoom.SetEnabled(false);
