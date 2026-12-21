@@ -265,28 +265,31 @@ namespace Labyrinth.Player
 
         async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
         {
-            // Every Task.Yield resumes on another Web player loop. A small
-            // grove shouldn't cost a whole display interval. Spend at most
-            // 5 ms before yielding at the next complete mesh boundary, so
-            // the loading page and socket callbacks still get serviced.
+            // Every Task.Yield resumes on another Web player loop. Give the
+            // assembly half of the wall time: a fixed slice per frame makes
+            // the load grow with the frame time, and the room only waits so
+            // long for a first command. Keep the 5 ms floor for fast frames
+            // and a quarter second ceiling so socket callbacks get serviced.
+            static double Slice() => Math.Min(0.25, Math.Max(0.005, Time.unscaledDeltaTime * 0.5));
             var chunks = new List<Chunk>();
             await Task.Yield();
-            double resume = Time.realtimeSinceStartupAsDouble;
-            var routes = WildlifeRoutes.For(snapshot.Island, token);
-            var supports = new WildSupports();
-            if (Time.realtimeSinceStartupAsDouble - resume >= 0.005)
+            double resume = Time.realtimeSinceStartupAsDouble, slice = Slice();
+            async Task Breathe()
             {
+                if (Time.realtimeSinceStartupAsDouble - resume < slice) return;
                 await Task.Yield();
                 resume = Time.realtimeSinceStartupAsDouble;
+                slice = Slice();
             }
+            var routes = WildlifeRoutes.For(snapshot.Island, token);
+            var supports = new WildSupports();
+            await Breathe();
             foreach (var batch in District.Build(snapshot.Island, content.Library, groupByStreet: true, wildlife: routes, supports: supports))
             foreach (var chunk in District.VisibleSections(batch))
             {
                 token.ThrowIfCancellationRequested();
                 chunks.Add(chunk);
-                if (Time.realtimeSinceStartupAsDouble - resume < 0.005) continue;
-                await Task.Yield();
-                resume = Time.realtimeSinceStartupAsDouble;
+                await Breathe();
             }
 #if LABYRINTH_VALIDATION
             flight = AtlasFlight.Prepare(snapshot.Island, routes, chunks);
