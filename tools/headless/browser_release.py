@@ -228,6 +228,9 @@ def main(argv):
 if __name__ == "__main__":
     try:
         print(json.dumps(main(sys.argv[1:]), sort_keys=True))
+    except native.SignInRequired as error:
+        print(f"Browser release stopped. {error}", file=sys.stderr)
+        raise SystemExit(77) from None  # The publisher retries this one.
     except (OSError, KeyError, ValueError, delivery.policy.Blocked) as error:
         raise SystemExit(f"Browser release stopped. {error}") from None
     except subprocess.SubprocessError:

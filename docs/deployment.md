@@ -116,8 +116,13 @@ and dispatches the existing verification and production jobs. The publisher
 advances the floor only after the matching publish job succeeds. Reinstall
 after reviewing publisher changes. The service never updates itself from a PR.
 
+Each commit on main carries a `release/browser` status from the publisher,
+so a release that never reached production shows red on GitHub. If Unity
+refuses the host's sign-in, the publisher retries the same commit every 30
+minutes. Run `unity auth logout` and `unity auth login` on the host.
+
 The private journal is `~/.local/state/labyrinth-publisher/state.json`.
-A failed publication waits for a new main commit. An interrupted draft
+A failed build or publication waits for a new main commit. An interrupted draft
 creation or dispatch stops further writes. Stop the timer, inspect the draft
 or run in GitHub and reconcile the journal before restarting. For a confirmed
 draft set `draft` to its numeric ID and `phase` to `ready`. For a confirmed

@@ -7,11 +7,14 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 REPO = "crvouga-organization/labyrinth"
 REMOTE = f"https://github.com/{REPO}.git"
 FLOOR = "LABYRINTH_PREVIOUS_RELEASE_ID"
 STATE = Path.home() / ".local/state/labyrinth-publisher"
+SIGN_IN = 77  # browser_release.py: the host's Unity sign-in was refused.
+RETRY = 1800
 
 
 def run(*args, data=None, cwd=None, timeout=300):
@@ -29,6 +32,17 @@ def check_head(sha):
     branch = api("branches/main")
     if branch["protected"] is not True or branch["commit"]["sha"] != sha:
         raise ValueError("Protected main changed")
+
+
+def report(sha, outcome, description, run_id=None):
+    """Put the release result on the commit. A missed report never stops a release."""
+    data = dict(state=outcome, context="release/browser", description=description[:140])
+    if run_id:
+        data["target_url"] = f"https://github.com/{REPO}/actions/runs/{run_id}"
+    try:
+        api(f"statuses/{sha}", data)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        print(f"Could not report {outcome} for {sha}", file=sys.stderr)
 
 
 def floor():
@@ -95,6 +109,7 @@ def publish(state, root):
         reservation=str(number // 1000), draft=str(state["draft"]), handoff=state["handoff"])))
     state.update(phase="pending", run=int(result["workflow_run_id"]))
     save(state)
+    report(sha, "pending", "Publishing to production", state["run"])
     print(f"Dispatched {state['run']} for {number}")
 
 
@@ -106,6 +121,7 @@ def finish(state):
             job["path"] != ".github/workflows/deploy.yml" or job["conclusion"] != "success"):
         state["phase"] = "failed"
         save(state)
+        report(state["revision"], "failure", "Publication failed", state["run"])
         raise ValueError("Publication failed, inspect the Actions run")
     jobs = api(f"actions/runs/{state['run']}/jobs?filter=latest&per_page=100")
     if not any(j["name"] == "publish-web" and j["conclusion"] == "success" for j in jobs["jobs"]):
@@ -114,6 +130,7 @@ def finish(state):
         run("gh", "variable", "set", FLOOR, "--repo", REPO, "--body", str(state["id"]))
     state["phase"] = "published"
     save(state)
+    report(state["revision"], "success", f"Published build {state['id']}", state["run"])
     print(f"Published {state['id']}")
 
 
@@ -129,7 +146,10 @@ def tick():
     sha = run("git", "ls-remote", "--exit-code", REMOTE, "refs/heads/main").split()[0]
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Invalid main revision")
-    if state.get("revision") == sha:
+    blocked = state.get("phase") == "blocked"
+    if blocked and state["revision"] == sha and time.time() < state["retry"]:
+        return
+    if state.get("revision") == sha and not blocked:
         if state["phase"] == "ready":
             publish(state, root)
         elif state["phase"] == "published" and root.exists():
@@ -145,12 +165,18 @@ def tick():
     if number <= floor():
         save(dict(phase="published", revision=sha, id=number))
         return
+    report(sha, "pending", "Building on the release host")
     try:
         plan = build(sha, row["id"], root)
     except subprocess.CalledProcessError as error:
         if error.returncode == 75:  # Temporary failure waiting for host capacity.
             raise
-        save(dict(phase="failed", revision=sha, id=number))
+        if error.returncode == SIGN_IN:
+            save(dict(phase="blocked", revision=sha, id=number, retry=time.time() + RETRY))
+            report(sha, "failure", "Unity sign-in needed on the release host. Retries every 30 minutes.")
+        else:
+            save(dict(phase="failed", revision=sha, id=number))
+            report(sha, "failure", "Build failed on the release host. See its publisher journal.")
         raise
     if plan["revision"] != sha or plan["id"] != number or not re.fullmatch("[0-9a-f]{64}", plan["handoff"]):
         raise ValueError("Mismatched native receipt")
