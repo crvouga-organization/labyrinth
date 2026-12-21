@@ -1,0 +1,334 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Simulation
+{
+    public sealed partial class Expedition
+    {
+        static int Code(RunHint hint, int arg) => (int)hint | (arg + 1) << 8;
+
+        // The one thing the use key would do. The same query answers the
+        // prompt and admits the command.
+        RunHint HuntOffer(int seat, out int arg)
+        {
+            arg = -1;
+            Sailor p = crew[seat];
+            Vital v = Of(seat);
+            if (!p.Active || v.Climb > 0 || Holder == seat) return RunHint.None;
+            if (v.Speaker >= 0)
+            {
+                arg = v.Speaker;
+                if (v.Page == Talk.None) return RunHint.Choose;
+                int reply = run.Reply(v.Page, p.Selected);
+                if (reply < 0) return RunHint.Empty;
+                var c = RunStory.Read(v.Page).Choices[reply];
+                if (c.Cost > run.Coins) return RunHint.Broke;
+                if (c.Take != Ware.None && v.Find(c.Take) < 0) return RunHint.Lacking;
+                return c.Give != Ware.None && !v.Fits(c.Give, c.Count) ? RunHint.Full : RunHint.Choose;
+            }
+            Point face = Point.Forward(p.Yaw);
+            float best = float.MaxValue;
+            RunHint offer = RunHint.None;
+            bool loaded = HeldBy(seat);
+            for (int i = 0; i < plan.Spots.Count; i++)
+            {
+                Spot s = plan.Spots[i];
+                Point d = s.At - p.Position;
+                float reach = s.Solid + 1.75f;
+                float range = d.Squared;
+                if (range > reach * reach || range >= best || MathF.Abs(s.Y - p.Y) > 1.8f ||
+                    range > .25f && d.Dot(face) < .45f * d.Length) continue;
+                var hint = At(s, i, v, loaded);
+                if (hint == RunHint.None) continue;
+                best = range; offer = hint; arg = i;
+            }
+            if (loaded) return offer;
+            for (int i = 0; i < run.Piles.Count; i++)
+            {
+                var pile = run.Piles[i];
+                Point d = pile.At - p.Position;
+                if (d.Squared > 1.9f * 1.9f || d.Squared >= best || MathF.Abs(pile.Y - p.Y) > 1.5f ||
+                    d.Squared > .3f && d.Dot(face) < .3f * d.Length) continue;
+                best = d.Squared; arg = i;
+                offer = v.Fits(pile.Ware, pile.Count) ? RunHint.Take : RunHint.Full;
+            }
+            return offer;
+        }
+
+        // Next thing left inside, or 3 for the coins, or -1 when empty.
+        int Left(in Spot s, int i)
+        {
+            if (s.Coins > 0 && !run.Has(i, RunState.CoinsTaken)) return 3;
+            for (int k = 0; k < 3; k++)
+                if (!s.Lot(k).Empty && !run.Has(i, (byte)(1 << k))) return k;
+            return -1;
+        }
+
+        RunHint At(in Spot s, int i, Vital v, bool loaded)
+        {
+            if (loaded) return s.Kind != SpotKind.Hold ? RunHint.None :
+                run.Has(i, RunState.Opened) || v.Find(Ware.Rope) >= 0 ? RunHint.Climb : RunHint.None;
+            if (s.Holds)
+            {
+                int left = Left(s, i);
+                if (left < 0) return RunHint.None;
+                if (s.Kind == SpotKind.KeyCoffer && !run.Has(i, RunState.Opened) && v.Find(Ware.Key) < 0) return RunHint.NeedKey;
+                if (s.Kind == SpotKind.RuneCoffer && !run.Knows(Mark.RunesOpen)) return RunHint.NeedRunes;
+                if (s.Kind == SpotKind.BellCoffer && !run.Knows(Mark.BellsOpen)) return RunHint.NeedBells;
+                return left < 3 && !v.Fits(s.Lot(left).Ware) ? RunHint.Full : RunHint.Search;
+            }
+            switch (s.Kind)
+            {
+                case SpotKind.Person:
+                    return s.Arg == (byte)Person.Ansel && run.Knows(Mark.AnselTrusted) ? RunHint.None : RunHint.Talk;
+                case SpotKind.Board: case SpotKind.Tablet: case SpotKind.Mural: return RunHint.Read;
+                case SpotKind.Rune: return run.Knows(Mark.RunesOpen) ? RunHint.None : RunHint.Turn;
+                case SpotKind.Bell: return run.Knows(Mark.BellsOpen) || run.ChimePlay > 0 ? RunHint.None : RunHint.Ring;
+                case SpotKind.Chime: return run.Knows(Mark.BellsOpen) || run.ChimePlay > 0 ? RunHint.None : RunHint.Listen;
+                case SpotKind.Hearth: return run.Has(i, RunState.Warmed) ? RunHint.None : RunHint.Warm;
+                case SpotKind.Shrine: return run.Knows(Mark.Blessed) ? RunHint.None : run.Coins < 3 ? RunHint.Broke : RunHint.Offer;
+                case SpotKind.Hold: return run.Has(i, RunState.Opened) || v.Find(Ware.Rope) >= 0 ? RunHint.Climb : RunHint.NeedRope;
+                default: return RunHint.None;
+            }
+        }
+
+        static bool Acts(RunHint hint) => hint is RunHint.Talk or RunHint.Read or RunHint.Search or RunHint.Take or
+            RunHint.Turn or RunHint.Ring or RunHint.Listen or RunHint.Warm or RunHint.Offer or RunHint.Climb or RunHint.Choose;
+
+        void PublishHints()
+        {
+            for (int seat = 0; seat < Rules.Crew; seat++)
+            {
+                Vital v = Of(seat);
+                int arg = -1;
+                v.Hint = crew[seat].Active && !Won && !Wipe ? HuntOffer(seat, out arg) : RunHint.None;
+                v.HintArg = (short)arg;
+                // The coffer looks locked, and says why, while its keeper stands.
+                if (v.Hint == RunHint.None && Lid == 0 && !run.Knows(Mark.WardenDown) && crew[seat].Active &&
+                    crew[seat].Position.Distance(Island.Works.Chest) < 2.4f) v.Hint = RunHint.Sealed;
+            }
+        }
+
+        void UseRun(int seat, int code)
+        {
+            var hint = (RunHint)(code & 255);
+            int i = (code >> 8) - 1;
+            ref Sailor p = ref crew.Mutable(seat);
+            Vital v = Of(seat);
+            if (hint == RunHint.Choose) { Choose(seat, v); return; }
+            if (hint == RunHint.Take)
+            {
+                var pile = run.Piles[i];
+                run.Piles.RemoveAt(i);
+                Receive(seat, pile.Ware, pile.Count);
+                Tell(VoyageEventKind.Gained, pile.At, pile.Y, seat, (int)pile.Ware);
+                return;
+            }
+            Spot s = plan.Spots[i];
+            switch (hint)
+            {
+                case RunHint.Talk:
+                    v.Speaker = (short)i;
+                    v.Page = (Person)s.Arg switch
+                    {
+                        Person.Smith => Talk.Smith, Person.Healer => Talk.Healer, Person.Builder => Talk.Builder,
+                        Person.Keeper => Talk.Keeper, Person.Sedge => Talk.Sedge, Person.Peddler => Talk.Peddler,
+                        Person.Tobin => Talk.Tobin, _ => Talk.Ansel
+                    };
+                    if (v.Page == Talk.Sedge) run.Learn(Mark.SedgeMet);
+                    Tell(VoyageEventKind.Voice, s.At, s.Y + 1.5f, value: 45);
+                    break;
+                case RunHint.Read:
+                    v.Speaker = (short)i;
+                    v.Page = Talk.None;
+                    run.Learn(RunStory.Stones[s.Arg].Set);
+                    break;
+                case RunHint.Search:
+                    if (s.Kind == SpotKind.KeyCoffer && !run.Has(i, RunState.Opened)) v.Spend(v.Find(Ware.Key));
+                    if (!run.Has(i, RunState.Opened))
+                    {
+                        run.Spots[i] |= RunState.Opened;
+                        Tell(VoyageEventKind.Opened, s.At, s.Y + .5f, seat);
+                    }
+                    int left = Left(s, i);
+                    if (left == 3)
+                    {
+                        run.Spots[i] |= RunState.CoinsTaken;
+                        Earn(s.Coins);
+                        Tell(VoyageEventKind.Gained, s.At, s.Y + .6f, seat, 0);
+                        break;
+                    }
+                    run.Spots[i] |= (byte)(1 << left);
+                    run.Taken++;
+                    Receive(seat, s.Lot(left).Ware, s.Lot(left).Count);
+                    Tell(VoyageEventKind.Gained, s.At, s.Y + .6f, seat, (int)s.Lot(left).Ware);
+                    break;
+                case RunHint.Turn:
+                    run.Dials[s.Arg] = (byte)((run.Dials[s.Arg] + 1) % 4);
+                    Tell(VoyageEventKind.Moving, s.At, s.Y + .8f, seat);
+                    if (run.Dials[0] == plan.Rune(0) && run.Dials[1] == plan.Rune(1) && run.Dials[2] == plan.Rune(2))
+                    {
+                        run.Learn(Mark.RunesOpen);
+                        Tell(VoyageEventKind.Unsealed, s.At, s.Y + 1, seat);
+                    }
+                    break;
+                case RunHint.Listen:
+                    run.ChimePlay = 4 * ChimeBeat + 12;
+                    run.ChimeStep = 0;
+                    break;
+                case RunHint.Ring: RingBell(s, seat); break;
+                case RunHint.Warm:
+                    run.Spots[i] |= RunState.Warmed;
+                    Mend(seat, 2);
+                    v.Fever = 0;
+                    break;
+                case RunHint.Offer:
+                    run.Coins -= 3;
+                    run.Learn(Mark.Blessed);
+                    for (int k = 0; k < Rules.Crew; k++)
+                    {
+                        if (!crew[k].Occupied) continue;
+                        run.Crew[k].Most = (byte)Math.Min(RunRules.MostHealth, run.Crew[k].Most + 2);
+                        Mend(k, 2);
+                    }
+                    Tell(VoyageEventKind.Chimed, s.At, s.Y + 1, seat, 2);
+                    break;
+                case RunHint.Climb:
+                    if (!run.Has(i, RunState.Opened))
+                    {
+                        v.Spend(v.Find(Ware.Rope));
+                        run.Spots[i] |= RunState.Opened;
+                        run.Spots[s.Link] |= RunState.Opened;
+                    }
+                    v.Climb = (byte)(HeldBy(seat) ? 2 * RunRules.ClimbTicks : RunRules.ClimbTicks);
+                    v.ClimbTo = s.Link;
+                    break;
+            }
+        }
+
+        void Earn(int coins) => run.Coins = (ushort)Math.Min(RunRules.MostCoins, run.Coins + coins);
+
+        // A new weapon or coat goes on at once. The old one stays on the ground.
+        void Receive(int seat, Ware ware, int count)
+        {
+            Vital v = Of(seat);
+            Sailor p = crew[seat];
+            if (Wares.IsWeapon(ware))
+            {
+                if (v.Weapon != Ware.Knife) Lay(v.Weapon, 1, p);
+                v.Weapon = ware; v.WeaponWear = v.Edge = 0;
+            }
+            else if (Wares.IsArmour(ware))
+            {
+                if (v.Armour != Ware.None) Lay(v.Armour, 1, p);
+                v.Armour = ware; v.ArmourWear = 0;
+            }
+            else v.Stow(ware, count);
+        }
+
+        void Lay(Ware ware, int count, in Sailor p)
+        {
+            if (run.Piles.Count == RunState.MostPiles) run.Piles.RemoveAt(0);
+            Point at = p.Position + Point.Forward(p.Yaw) * .8f;
+            if (!contacts.Clear(p.Position, p.Y + .6f, at, p.Y + .6f, .1f)) at = p.Position;
+            run.Piles.Add(new Pile { Ware = ware, Count = (byte)count, At = at, Y = Floor(at) });
+        }
+
+        bool CanLay(int seat) => run != null && crew[seat].Active && Of(seat).Count[crew[seat].Selected] > 0 &&
+            Of(seat).Speaker < 0;
+
+        void LayPocket(int seat)
+        {
+            Vital v = Of(seat);
+            Sailor p = crew[seat];
+            Lay(v.Pocket[p.Selected], v.Count[p.Selected], p);
+            v.Spend(p.Selected, v.Count[p.Selected]);
+            Tell(VoyageEventKind.Dropped, p.Position, p.Y, seat);
+        }
+
+        void Choose(int seat, Vital v)
+        {
+            if (v.Page == Talk.None) { v.Speaker = -1; return; }
+            Sailor p = crew[seat];
+            int reply = run.Reply(v.Page, p.Selected);
+            if (reply < 0) return;
+            var c = RunStory.Read(v.Page).Choices[reply];
+            if (c.Deed == Deed.Repair && c.Cost > 0 && v.WeaponWear == 0 && v.ArmourWear == 0 ||
+                c.Deed == Deed.Heal && v.Health == v.Most && v.Fever == 0 ||
+                c.Deed == Deed.Meal && v.Health == v.Most ||
+                c.Deed == Deed.Sharpen && c.Cost > 0 && v.Edge > 0) return;
+            if (c.Take != Ware.None) v.Spend(v.Find(c.Take));
+            run.Coins -= c.Cost;
+            if (c.Cost > 0) Tell(VoyageEventKind.Bought, p.Position, p.Y + 1, seat, 0, c.Cost);
+            if (c.Give != Ware.None) Receive(seat, c.Give, Math.Max((int)c.Count, 1));
+            run.Learn(c.Set);
+            switch (c.Deed)
+            {
+                case Deed.Heal: v.Health = v.Most; v.Fever = 0; break;
+                case Deed.Meal: Mend(seat, 4); run.Learn(Mark.Fed); break;
+                case Deed.Repair: v.WeaponWear = v.ArmourWear = 0; break;
+                case Deed.Sharpen: v.Edge = 1; break;
+                case Deed.Hire: HirePorter(plan.Spots[v.Speaker], seat); break;
+                case Deed.Ambush: Betray(plan.Spots[v.Speaker]); break;
+            }
+            v.Page = c.Next;
+            if (c.Next == Talk.None) v.Speaker = -1;
+        }
+
+        void Climbed(int seat)
+        {
+            Vital v = Of(seat);
+            Spot to = plan.Spots[v.ClimbTo];
+            ref Sailor p = ref crew.Mutable(seat);
+            Point from = p.Position;
+            Body b = this[(BodyId)seat];
+            bodies[seat] = new Body(to.At, to.Y + .02f, b.Yaw, support: Support.Ground);
+            p.Position = to.At;
+            p.Y = to.Y + .02f;
+            if (HeldBy(seat))
+            {
+                Body item = this[BodyId.Tideglass];
+                Point hand = to.At + CarryOffset(Point.Forward(b.Yaw));
+                bodies[(int)BodyId.Tideglass] = new Body(hand, p.Y + Harbor.GripHeight, item.Yaw);
+            }
+            v.ClimbTo = -1;
+            Tell(VoyageEventKind.Foot, from, p.Y, seat, value: 3);
+        }
+
+        const int ChimeBeat = 24;
+
+        void PlayChime()
+        {
+            if (run.ChimePlay <= 0) return;
+            run.ChimePlay--;
+            int at = 4 * ChimeBeat - run.ChimePlay;
+            if (at < 0 || at % ChimeBeat != 0 || at / ChimeBeat >= 4) return;
+            GlowBell(plan.Chime(at / ChimeBeat), 16);
+        }
+
+        void GlowBell(int bell, byte ticks)
+        {
+            run.BellLit = (byte)bell;
+            run.BellGlow = ticks;
+            for (int i = 0; i < plan.Spots.Count; i++)
+                if (plan.Spots[i].Kind == SpotKind.Bell && plan.Spots[i].Arg == bell)
+                    Tell(VoyageEventKind.Chimed, plan.Spots[i].At, plan.Spots[i].Y + 1.4f, target: bell);
+        }
+
+        void RingBell(in Spot s, int seat)
+        {
+            GlowBell(s.Arg, 14);
+            if (plan.Chime(run.ChimeStep) == s.Arg)
+            {
+                if (++run.ChimeStep < 4) return;
+                run.ChimeStep = 0;
+                run.Learn(Mark.BellsOpen);
+                Tell(VoyageEventKind.Unsealed, s.At, s.Y + 1, seat);
+                return;
+            }
+            // A wrong bell costs a visitor, never the puzzle.
+            run.ChimeStep = 0;
+            Draw(s.At, 34, seat);
+        }
+    }
+}

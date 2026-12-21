@@ -167,13 +167,16 @@ namespace Labyrinth.Simulation
         public ExpeditionSnapshot Snapshot() => new ExpeditionSnapshot(this);
         public ReadOnlySpan<VoyageEvent> Events => events.AsSpan(0, eventCount);
 
+        // A hunt is one permadeath run. Without it the older voyage rules apply.
         public Expedition(IIsland first, IIsland second, IVoyageContacts contacts, IVoyageLife life,
-                          VoyageTuning? tuning = null, byte[] chartDigest = null)
-            : this(first, second, contacts, life, tuning, chartDigest, null, false) { }
+                          VoyageTuning? tuning = null, byte[] chartDigest = null, bool hunt = false)
+            : this(first, second, contacts, life, tuning, chartDigest, null, hunt) { }
 
         Expedition(IIsland first, IIsland second, IVoyageContacts contacts, IVoyageLife life,
-                   VoyageTuning? tuning, byte[] chartDigest, byte[] saved, bool restoring)
+                   VoyageTuning? tuning, byte[] chartDigest, byte[] saved, bool hunt)
         {
+            bool restoring = saved != null;
+            hunting = restoring ? Hunted(saved) : hunt;
             this.contacts = contacts ?? throw new ArgumentNullException(nameof(contacts));
             this.life = life ?? throw new ArgumentNullException(nameof(life));
             try
@@ -184,7 +187,7 @@ namespace Labyrinth.Simulation
                 this.tuning = tuning ?? VoyageTuning.Default;
                 if (!(this.tuning.BarrelKg > 0)) throw new ArgumentException("Missing barrel mass");
                 chartIdentity = ChartIdentity(first, second, chartDigest);
-                if (restoring) ReadCheckpoint(saved ?? throw new ArgumentNullException(nameof(saved)));
+                if (restoring) ReadCheckpoint(saved);
                 else Begin(null);
             }
             catch
@@ -210,7 +213,8 @@ namespace Labyrinth.Simulation
                     ref Sailor p = ref crew.Mutable(i);
                     p.Ack = previous[i].Ack;
                     p.Trophies = previous[i].Trophies;
-                    p.Credit = previous[i].Credit;
+                    // Nothing but knowledge carries over between runs.
+                    p.Credit = hunting ? (byte)0 : previous[i].Credit;
                     if (previous[i].Online) crew.Join(i);
                 }
             }
@@ -231,6 +235,7 @@ namespace Labyrinth.Simulation
             doors[(int)DoorId.Entrance] = new Shutter(Mechanics.EntranceTravel);
             life.Bind(Island, null);
             Weather = Conditions();
+            BeginRun(null);
             BindContacts();
         }
 
@@ -264,6 +269,7 @@ namespace Labyrinth.Simulation
         {
             CheckSeat(seat);
             eventCount = 0;
+            if (run != null && !crew[seat].Occupied) run.Crew[seat] = new Vital();
             crew.Join(seat);
         }
 
@@ -329,6 +335,7 @@ namespace Labyrinth.Simulation
             pump = false;
             // All fresh commands and all poses are visible before resolving a contested action.
             RecoverStrikes();
+            if (run != null) BreatheRun();
             DecideAnimals(out Body grazer, out Body hunter);
             int receiving = ReachingSeat;
             Span<int> helpers = stackalloc int[Rules.Crew];
@@ -368,6 +375,7 @@ namespace Labyrinth.Simulation
             report.Begin();
             contacts.Solve(frame, report);
             CommitMotion();
+            if (run != null) StepFoes();
             Survive(helpers);
             AdvanceWalkers(oldClock);
             ResolveCargo();
@@ -376,7 +384,8 @@ namespace Labyrinth.Simulation
                 observer.ObserveCargo(Lid == Harbor.Open && !Won ? this[BodyId.Tideglass] : default, Grip, Carrier);
             life.Step(Tick, Clock, crew.Sailors, crew.Commands);
             Weather = Conditions();
-            ResidentClaim();
+            if (run == null) ResidentClaim();
+            else PublishHints();
             return true;
         }
 

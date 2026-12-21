@@ -126,7 +126,7 @@ namespace Labyrinth.Simulation
             if (Lid < Harbor.Open)
             {
                 if (item.Position.Distance(Island.Works.Chest) >= 1) return default;
-                if (Lid == 0) return new Interaction(UseAction.Unseal);
+                if (Lid == 0) return run != null && !run.Knows(Mark.WardenDown) ? default : new Interaction(UseAction.Unseal);
                 status = OfferStatus.Opening;
                 return default;
             }
@@ -268,6 +268,7 @@ namespace Labyrinth.Simulation
                 }
                 velocity = AroundWalkers(BodyId.Tideglass, item, velocity);
                 velocity = AroundGuardians(BodyId.Tideglass, item, velocity);
+                velocity = AroundRun(BodyId.Tideglass, item, velocity);
             }
             return new BodyDrive(item, Harbor.CargoKg, Harbor.CargoRadius, Harbor.CargoHalfHeight * 2,
                                  velocity, vertical, Won);
@@ -332,7 +333,7 @@ namespace Labyrinth.Simulation
                 if (!p.Occupied) continue;
                 PaidMask |= (byte)(1 << i);
                 if (p.Trophies != uint.MaxValue) p.Trophies++;
-                p.Credit = Outfitter.Earn(p.Credit, Outfitter.BankCredit);
+                if (run == null) p.Credit = Outfitter.Earn(p.Credit, Outfitter.BankCredit);
                 NotifyBody(VoyageEventKind.Paid, BodyId.Tideglass, i);
             }
         }

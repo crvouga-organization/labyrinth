@@ -34,7 +34,7 @@ namespace Labyrinth.Simulation
 
         bool Near(Sailor p, Point q) => Near(p, q, Floor(q));
 
-        public bool CanSleep(int seat) => crew[seat].Active && !Wipe && !Won &&
+        public bool CanSleep(int seat) => run != null && !Wipe && !Won ? CanCamp(seat) : crew[seat].Active && !Wipe && !Won &&
             Holder != seat && !HeldBy(seat) && Near(crew[seat], Harbor.Landing);
 
         public bool CanResetWeight(int seat)
@@ -60,7 +60,7 @@ namespace Labyrinth.Simulation
             Sailor p = crew[seat];
             if (!p.Active || Won || Wipe) return false;
             if (ReachTicks > 0 && ReachingSeat == seat) return true;
-            if (HeldBy(seat) || Holder == seat) return true;
+            if (HeldBy(seat) || Holder == seat || CanLay(seat)) return true;
             if ((p.Items & (1 << p.Selected)) == 0) return false;
             Point q = p.Position + Point.Forward(p.Yaw) * Mechanics.FruitDrop;
             if (!FruitBed(q, p.Y, out float y, out alternate) || !FruitPath(p, q, y)) return false;
@@ -126,6 +126,12 @@ namespace Labyrinth.Simulation
             if (Holder == seat) return new Interaction(UseAction.ReleaseBarrel);
             Interaction cargo = Handling(seat, out status);
             if (status != OfferStatus.None) return default;
+            if (run != null)
+            {
+                var hint = HuntOffer(seat, out int arg);
+                if (Acts(hint) && (cargo.Action == UseAction.None || cargo.Action == UseAction.Pass))
+                    return new Interaction(UseAction.Run, Code(hint, arg));
+            }
             if (cargo.Action != UseAction.None && cargo.Action != UseAction.Pass) return cargo;
             Body b = this[(BodyId)seat];
             if (crew.CanCastOff(seat))
@@ -143,13 +149,16 @@ namespace Labyrinth.Simulation
                 {
                     // With an aimed spear, a helper can drive the hunter off
                     // their companion. Once stunned, offer aid at the same aim.
-                    if (Hunting(recovery) && WithinPounce(crew[i]) && CanStrike(seat, recovery))
+                    if (run == null && Hunting(recovery) && WithinPounce(crew[i]) && CanStrike(seat, recovery))
                         return new Interaction(UseAction.Strike);
                     return new Interaction(UseAction.Rescue, i);
                 }
-            if (CanStrike(seat, recovery)) return new Interaction(UseAction.Strike);
-            Interaction harbor = HarborOffer(p, out status);
-            if (harbor.Action != UseAction.None || status != OfferStatus.None) return harbor;
+            if (run == null)
+            {
+                if (CanStrike(seat, recovery)) return new Interaction(UseAction.Strike);
+                Interaction harbor = HarborOffer(p, out status);
+                if (harbor.Action != UseAction.None || status != OfferStatus.None) return harbor;
+            }
             Works w = Island.Works;
             float along = (p.Position - w.Sluice.Center).Dot(w.Sluice.Outward);
             if (along > 0.3f && this[DoorId.Sluice].Stop < Mechanics.SluiceTravel && Near(p, w.Latch))
@@ -177,6 +186,12 @@ namespace Labyrinth.Simulation
                 case Verb.Call:
                     Notify(VoyageEventKind.Call, p.Position, seat, value: 100, y: p.Y + 1.5f);
                     break;
+                case Verb.Attack when run != null && p.Active: Swing(seat); break;
+                case Verb.Dodge when run != null && p.Active: Dodge(seat); break;
+                case Verb.Consume when run != null && p.Active: Consume(seat); break;
+                case Verb.Lamp when run != null && p.Active:
+                    Of(seat).Lit = !Of(seat).Lit && Of(seat).Oil > 0;
+                    break;
                 case Verb.Sleep when CanSleep(seat):
                     if (seat == ReachingSeat) CancelReach();
                     p.Life = Condition.Asleep;
@@ -192,6 +207,7 @@ namespace Labyrinth.Simulation
                     break;
                 case Verb.Drop when carrying == (HeldBy(seat) || Holder == seat) && CanDrop(seat, out bool alternate):
                     if (HeldBy(seat) || Holder == seat) Release(seat);
+                    else if (CanLay(seat)) LayPocket(seat);
                     else
                     {
                         p.Items &= (byte)~(1 << p.Selected);
@@ -210,6 +226,7 @@ namespace Labyrinth.Simulation
             switch (use.Action)
             {
                 case UseAction.None: return;
+                case UseAction.Run: UseRun(seat, use.Target); break;
                 case UseAction.Ashore:
                 case UseAction.Home:
                 case UseAction.Recall:

@@ -112,7 +112,7 @@ namespace Labyrinth.Contracts
             MathF.Abs(p.X - Center.X) < Half.X + pad && MathF.Abs(p.Z - Center.Z) < Half.Z + pad;
     }
 
-    public enum Verb : byte { None, Use, Drop, Call, ResetWeight, Sleep, New }
+    public enum Verb : byte { None, Use, Drop, Call, ResetWeight, Sleep, New, Attack, Dodge, Consume, Lamp }
     public enum Condition : byte { Awake, Down, Dead, Asleep }
     public enum Grip : byte { Free, Player, Resident, Stowing, Secured }
 
@@ -138,7 +138,7 @@ namespace Labyrinth.Contracts
         // Walk length is pace. One is a walk. Walking.Sprint is a run.
         // Anything longer is a bad packet, not a faster gait.
         public bool Valid => Walk.Length <= Walking.Sprint + 0.02f && MathF.Abs(Yaw) <= 10000 &&
-                             MathF.Abs(Pitch) <= 1.55f && Slot < Rules.Slots && Action <= Verb.New;
+                             MathF.Abs(Pitch) <= 1.55f && Slot < Rules.Slots && Action <= Verb.Lamp;
 
         public static Point WorldWalk(float strafe, float forward, float yaw)
         {

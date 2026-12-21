@@ -22,6 +22,7 @@ namespace Labyrinth.Tests.Journey
         readonly int[] previous, queue, offsets;
         readonly IIsland site;
         readonly float clearance;
+        byte passable;
         readonly Wellhead well;
         readonly BridgeRails rails;
         readonly float railClearance;
@@ -239,6 +240,37 @@ namespace Labyrinth.Tests.Journey
                                 .25f, Mechanics.SailorRadius + .25f, true, loaded);
         }
 
+        // The whole island for a run, with its furniture and any wall that
+        // has come down. Bounds follow the places a run can send somebody.
+        internal static Passages Country(IIsland site, RunPlan plan, float pad, bool fallen)
+        {
+            Point low = site.Port.Landing, high = low;
+            void Reach(Point p) { low = Min(low, p); high = Max(high, p); }
+            foreach (var spot in plan.Spots) Reach(spot.At);
+            foreach (var bay in plan.Maze.Bays) Reach(bay.At);
+            foreach (var p in site.Road) Reach(p);
+            Point margin = new Point(14, 14), size = high - low + margin * 2;
+            float step = size.X * size.Z * 4 < 1900000 ? .5f : MathF.Sqrt(size.X * size.Z / 1900000);
+            var map = new Passages(site, low - margin, high + margin, step, pad, true, pad > 1);
+            foreach (var spot in plan.Spots)
+                if (spot.Solid > 0)
+                    map.Cover(spot.At, new Point(spot.Solid, spot.Solid), Stone, (p, y) => p.Distance(spot.At) < spot.Solid + pad);
+            if (fallen)
+                foreach (var fall in plan.Falls)
+                    map.Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +
+                        new Point(MathF.Abs(fall.Normal.Z), MathF.Abs(fall.Normal.X)) * Fall.Half, Stone);
+            return map;
+        }
+
+        // The same walk through whichever gates stand open.
+        internal List<Point> Route(Expedition game, Point target, int seat, float open)
+        {
+            passable = 0;
+            for (int i = 0; i < 4; i++) if (game[(DoorId)i].Lift >= open) passable |= (byte)(1 << i);
+            try { return Route(game, target, seat); }
+            finally { passable = 0; }
+        }
+
         internal static Passages Port(IIsland site)
         {
             Port p = site.Port;
@@ -355,7 +387,7 @@ namespace Labyrinth.Tests.Journey
             for (int x = -4; x <= 4; x++)
             {
                 int i = center + x + z * width;
-                if ((uint)i >= barriers.Length || barriers[i] != 0) continue;
+                if ((uint)i >= barriers.Length || (barriers[i] & ~passable) != 0) continue;
                 float d = (At(i) - point).Squared;
                 if (d < distance && !Obstructed(At(i), point, MathF.Min(clearance, Mechanics.SailorRadius)))
                 {
@@ -378,11 +410,11 @@ namespace Labyrinth.Tests.Journey
             {
                 int cell = Cell(a + delta * (j / (float)span));
                 if (cell == prior) continue;
-                if (barriers[cell] != 0 || MathF.Abs(floor[cell] - floor[prior]) >
+                if ((barriers[cell] & ~passable) != 0 || MathF.Abs(floor[cell] - floor[prior]) >
                     0.61f * At(cell).Distance(At(prior))) return false;
                 if (cell / width != prior / width && cell % width != prior % width &&
-                    (barriers[cell / width * width + prior % width] != 0 ||
-                     barriers[prior / width * width + cell % width] != 0)) return false;
+                    ((barriers[cell / width * width + prior % width] & ~passable) != 0 ||
+                     (barriers[prior / width * width + cell % width] & ~passable) != 0)) return false;
                 prior = cell;
             }
             return true;
@@ -431,7 +463,7 @@ namespace Labyrinth.Tests.Journey
         internal List<Point> Route(Point from, Point target)
         {
             int start = Nearby(from), end = Nearby(target);
-            Flood(start, 0, end);
+            Flood(start, passable, end);
             if (previous[end] < 0)
                 throw new InvalidDataException($"Island {site.Seed} no walk from {from} to {target} " +
                     $"with {clearance:F2} m clearance ({At(start)} to {At(end)})");

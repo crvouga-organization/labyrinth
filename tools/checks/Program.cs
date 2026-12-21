@@ -51,7 +51,7 @@ namespace Labyrinth.Checks
                     !new Command(1, default, float.NaN).Valid &&
                     !new Command(1, default, 0, 1.56f).Valid &&
                     !new Command(1, default, 0, slot: 4).Valid &&
-                    !new Command(1, default, 0, action: (Verb)7).Valid, "invalid input");
+                    !new Command(1, default, 0, action: Verb.Lamp + 1).Valid, "invalid input");
             Require(Outfitter.Earn(8, Outfitter.BankCredit) == Rules.MaxCredit &&
                     Outfitter.Earn(0, Outfitter.JobCredit) == 2, "equipment credit bounds");
             for (byte price = 1; price <= 5; price++)
@@ -135,6 +135,7 @@ namespace Labyrinth.Checks
             ["foundations"] = FoundationChecks,
             ["voyage"] = VoyageChecks,
             ["journey"] = JourneyChecks,
+            ["hunt"] = HuntChecks,
             ["ingredients"] = IngredientChecks
         };
 

@@ -1,0 +1,237 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Simulation
+{
+    public sealed partial class Expedition
+    {
+        void Swing(int seat)
+        {
+            Vital v = Of(seat);
+            if (v.Swing > 0 || v.Ready > 0 || v.Climb > 0 || v.Dodge > 0 || HeldBy(seat) || Holder == seat) return;
+            v.Speaker = -1;
+            var card = Wares.Card(v.Weapon);
+            v.Swing = card.Windup;
+            v.Ready = (byte)(card.Windup + card.Recover);
+            Sailor p = crew[seat];
+            Tell(VoyageEventKind.Thrust, p.Position, p.Y + 1.2f, seat, value: 30);
+        }
+
+        // The blow arrives after its wind-up, along wherever the hunter now faces.
+        void Land(int seat)
+        {
+            Vital v = Of(seat);
+            Sailor p = crew[seat];
+            if (!p.Active) return;
+            var card = Wares.Card(v.Weapon);
+            Point face = Point.Forward(p.Yaw);
+            bool hit = false;
+            for (int i = 0; i < run.FoeCount; i++)
+            {
+                ref Foe f = ref run.Foes[i];
+                if (!f.Alive || f.Kind == FoeKind.Porter || f.State == FoeState.Flee && f.Kind == FoeKind.Hunter) continue;
+                var it = Foes.Card(f.Kind);
+                Point d = f.At - p.Position;
+                float gap = d.Length;
+                if (gap > card.Reach + it.Radius || MathF.Abs(f.Y - p.Y) > 2.2f ||
+                    gap > it.Radius + .4f && d.Dot(face) < card.Arc * gap ||
+                    !contacts.Clear(p.Position, p.Y + 1.2f, f.At, f.Y + MathF.Min(1, it.Height * .6f))) continue;
+                int harm = card.Power + v.Edge;
+                if (f.Kind == FoeKind.Sentinel && v.Weapon != Ware.Maul) harm = (harm + 1) / 2;
+                Wound(i, harm, seat);
+                hit = true;
+            }
+            if (!hit || card.Wear == 0) return;
+            if (++v.WeaponWear < card.Wear) return;
+            v.Weapon = Ware.Knife;
+            v.WeaponWear = v.Edge = 0;
+            Tell(VoyageEventKind.Broke, p.Position, p.Y + 1, seat);
+        }
+
+        void Wound(int i, int harm, int seat, bool burning = false)
+        {
+            ref Foe f = ref run.Foes[i];
+            if (!f.Alive) return;
+            if (burning && f.Kind == FoeKind.Briar) harm *= 3;
+            if (f.State == FoeState.Exposed) harm *= 2;
+            f.Health = (short)Math.Max(0, f.Health - harm);
+            if (seat >= 0 && f.Target < 0) f.Target = (sbyte)seat;
+            Tell(VoyageEventKind.Hit, f.At, f.Y + 1, seat, i, 45 + 8 * harm);
+            if (f.Health == 0) { Fell(i, seat); return; }
+            // A heavy blow, or any blow during a wind-up, breaks the attack.
+            bool stubborn = f.Kind is FoeKind.Warden or FoeKind.Sentinel or FoeKind.Hunter;
+            if (!stubborn && (harm >= 3 || f.State == FoeState.Windup)) Enter(ref f, FoeState.Stunned, 14);
+            else if (f.State is FoeState.Rest or FoeState.Prowl or FoeState.Notice && f.Kind != FoeKind.Warden)
+                Enter(ref f, FoeState.Chase, 150);
+        }
+
+        void Fell(int i, int seat)
+        {
+            ref Foe f = ref run.Foes[i];
+            if (f.Kind == FoeKind.Hunter)
+            {
+                // It cannot be killed. It can be made to think again.
+                f.Health = Foes.Card(FoeKind.Hunter).Health;
+                Enter(ref f, FoeState.Flee, run.Awake ? RunRules.HunterAwayAwake : RunRules.HunterAway);
+                Tell(VoyageEventKind.Growl, f.At, f.Y + 1, target: i, value: 90);
+                return;
+            }
+            Enter(ref f, FoeState.Dead, 0);
+            if (seat >= 0) { Of(seat).Kills++; Earn(Foes.Card(f.Kind).Coins); }
+            Tell(VoyageEventKind.Felled, f.At, f.Y + .6f, seat, i, 70);
+            if (f.Kind != FoeKind.Warden) return;
+            run.Learn(Mark.WardenDown);
+            Notify(VoyageEventKind.Unsealed, Island.Works.Chest, seat);
+            for (int k = 0; k < run.FoeCount; k++)
+                if (run.Foes[k].Alive && run.Foes[k].Kind == FoeKind.Rat && run.Foes[k].Home == plan.Maze.Heart)
+                    Enter(ref run.Foes[k], FoeState.Dead, 0);
+        }
+
+        void Consume(int seat)
+        {
+            Vital v = Of(seat);
+            Sailor p = crew[seat];
+            int slot = p.Selected;
+            if (v.Count[slot] == 0 || v.Ready > 0 || v.Climb > 0 || HeldBy(seat) || Holder == seat) return;
+            Ware ware = v.Pocket[slot];
+            var card = Wares.Card(ware);
+            switch (card.Use)
+            {
+                case WareUse.Heal:
+                    if (v.Health >= v.Most) return;
+                    Mend(seat, card.Power);
+                    break;
+                case WareUse.Cure:
+                    if (v.Health >= v.Most && v.Fever == 0) return;
+                    v.Fever = 0;
+                    Mend(seat, card.Power);
+                    break;
+                case WareUse.Oil:
+                    if (v.Oil >= RunRules.MostOil - 30 * Rules.Hz) return;
+                    v.Oil = (ushort)Math.Min(RunRules.MostOil, v.Oil + RunRules.Flask);
+                    break;
+                case WareUse.Throw:
+                    if (ware == Ware.Handbell) { v.Ready = 40; Toll(seat); return; }
+                    if (!Throw(seat, ware)) return;
+                    break;
+                default: return;
+            }
+            v.Spend(slot);
+            v.Ready = Math.Max(v.Ready, (byte)20);
+            Tell(VoyageEventKind.Used, p.Position, p.Y + 1, seat, (int)ware);
+        }
+
+        bool Throw(int seat, Ware ware)
+        {
+            Sailor p = crew[seat];
+            Point face = Point.Forward(p.Yaw);
+            for (int i = 0; i < run.Missiles.Length; i++)
+            {
+                if (run.Missiles[i].Kind != 0) continue;
+                float tilt = Rules.Clamp(p.Pitch, -.9f, .9f);
+                run.Missiles[i] = new Missile
+                {
+                    Kind = (byte)(ware == Ware.Firepot ? 2 : 3), Owner = (sbyte)seat, Life = 75,
+                    At = p.Position + face * .5f, Y = p.Y + 1.5f,
+                    Velocity = face * (11.5f * MathF.Cos(tilt)), Rise = 3.2f + 11.5f * MathF.Sin(tilt)
+                };
+                return true;
+            }
+            return false;
+        }
+
+        // A bell carries. It stops the Warden if that is what he fears, and
+        // tells everything else exactly where you are.
+        void Toll(int seat)
+        {
+            Sailor p = crew[seat];
+            Tell(VoyageEventKind.Chimed, p.Position, p.Y + 1.2f, seat, 3, 95);
+            ref Foe boss = ref run.Foes[WardenIndex];
+            if (plan.Bane == Ware.Handbell && boss.Alive && boss.At.Distance(p.Position) < 14) Falter(ref boss);
+            Draw(p.Position, 30, seat);
+        }
+
+        void Draw(Point at, float range, int seat)
+        {
+            for (int i = 0; i < run.FoeCount; i++)
+            {
+                ref Foe f = ref run.Foes[i];
+                if (!f.Alive || f.State > FoeState.Notice || f.Kind is FoeKind.Warden or FoeKind.Porter or FoeKind.Sentinel ||
+                    f.At.Distance(at) > range) continue;
+                f.Target = (sbyte)seat;
+                Enter(ref f, FoeState.Chase, 240);
+            }
+        }
+
+        void StepMissiles()
+        {
+            for (int i = 0; i < run.Missiles.Length; i++)
+            {
+                ref Missile m = ref run.Missiles[i];
+                if (m.Kind == 0) continue;
+                Point to = m.At + m.Velocity * Rules.Seconds;
+                if (m.Kind != 1) m.Rise -= 9.8f * Rules.Seconds;
+                float y = m.Y + m.Rise * Rules.Seconds;
+                bool burst = --m.Life <= 0 || y < Floor(to) + .05f || !contacts.Clear(m.At, m.Y, to, y, .06f) || Walled(m.At, to);
+                if (!burst) { m.At = to; m.Y = y; }
+                if (m.Kind == 1)
+                {
+                    for (int seat = 0; seat < Rules.Crew && !burst; seat++)
+                    {
+                        Sailor p = crew[seat];
+                        if (!p.Active || m.Y < p.Y || m.Y > p.Y + 1.9f || p.Position.Distance(m.At) > .55f) continue;
+                        if (Of(seat).Dodge > 0) continue;
+                        Hurt(seat, Foes.Card(FoeKind.Acolyte).Harm, (byte)FoeKind.Acolyte, m.At - m.Velocity);
+                        burst = true;
+                    }
+                }
+                else
+                    for (int k = 0; k < run.FoeCount && !burst; k++)
+                    {
+                        ref Foe f = ref run.Foes[k];
+                        var it = Foes.Card(f.Kind);
+                        burst = f.Alive && f.Kind != FoeKind.Porter && m.Y < f.Y + it.Height && m.Y > f.Y &&
+                                f.At.Distance(m.At) < it.Radius + .25f;
+                    }
+                if (!burst) continue;
+                Tell(VoyageEventKind.Burst, m.At, m.Y, m.Owner, m.Kind, m.Kind == 1 ? 40 : 85);
+                if (m.Kind != 1) Burst(m);
+                m = default;
+            }
+        }
+
+        void Burst(Missile m)
+        {
+            var ware = m.Kind == 2 ? Ware.Firepot : Ware.Salt;
+            for (int k = 0; k < run.FoeCount; k++)
+            {
+                ref Foe f = ref run.Foes[k];
+                if (!f.Alive || f.Kind == FoeKind.Porter || MathF.Abs(f.Y - m.Y) > 3.5f ||
+                    f.At.Distance(m.At) > 2.5f + Foes.Card(f.Kind).Radius) continue;
+                if (f.Kind == FoeKind.Warden && plan.Bane == ware) Falter(ref f);
+                Wound(k, Wares.Card(ware).Power, m.Owner, m.Kind == 2);
+                if (f.Alive && f.Kind != FoeKind.Warden && f.State != FoeState.Flee) Enter(ref f, FoeState.Stunned, m.Kind == 3 ? 75 : 40);
+            }
+        }
+
+        void StepSpikes()
+        {
+            foreach (var spike in plan.Spikes)
+            {
+                int beat = spike.Beat((ulong)run.Ticks);
+                if (beat != Spikes.Period - Spikes.Up && beat != Spikes.Period - Spikes.Up - Spikes.Warn && !spike.Raised((ulong)run.Ticks)) continue;
+                bool close = false;
+                for (int seat = 0; seat < Rules.Crew; seat++)
+                {
+                    Sailor p = crew[seat];
+                    if (!p.Active || p.Position.Distance(spike.At) > 14) continue;
+                    close = true;
+                    if (spike.Raised((ulong)run.Ticks) && spike.Contains(p.Position, .1f) && MathF.Abs(p.Y - spike.Y) < .8f)
+                        Hurt(seat, 2, (byte)Harm.Spikes, spike.At);
+                }
+                if (close && beat == Spikes.Period - Spikes.Up) Tell(VoyageEventKind.Spiked, spike.At, spike.Y, value: 55);
+                else if (close && beat == Spikes.Period - Spikes.Up - Spikes.Warn) Tell(VoyageEventKind.Clicked, spike.At, spike.Y, value: 25);
+            }
+        }
+    }
+}

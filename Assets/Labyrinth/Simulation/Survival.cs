@@ -163,6 +163,11 @@ namespace Labyrinth.Simulation
                 else grazer = Seek(goat, Range(goat, w.Pen, 1.62f), 0.51f);
             }
 
+            if (run != null && cat.Active)
+            {
+                hunter = Prowl(cat);
+                return;
+            }
             if (!cat.Active || HunterStun > 0)
             {
                 hunter = cat;
@@ -186,6 +191,7 @@ namespace Labyrinth.Simulation
 
         void Survive(ReadOnlySpan<int> helpers)
         {
+            if (run != null) { SurviveRun(helpers); return; }
             int awake = 0, sleeping = 0;
             bool absentSurvivor = false;
             for (int i = 0; i < Rules.Crew; i++)
