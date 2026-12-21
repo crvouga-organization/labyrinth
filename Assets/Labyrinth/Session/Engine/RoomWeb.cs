@@ -81,7 +81,7 @@ namespace Labyrinth.Session
         {
             Check(LabyrinthRoomStatus(id));
             if (!pending || progress == 0) progress = Stopwatch.GetTimestamp();
-            else CheckTime(progress, 20);
+            else CheckTime(progress, RoomLimits.SilenceSeconds);
         }
 
         internal async Task Send(byte[] bytes, CancellationToken token)

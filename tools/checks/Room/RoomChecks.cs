@@ -300,7 +300,7 @@ namespace Labyrinth.Checks
                 var command = new Command(1, default, 0, action: Verb.Call);
                 Require(Drive(room, active.ExchangeAsync(command)).Ack == 1, "captain did not enter");
                 var clock = Stopwatch.StartNew();
-                while (clock.Elapsed < TimeSpan.FromSeconds(14))
+                while (clock.Elapsed < TimeSpan.FromSeconds(RoomLimits.SilenceSeconds + 2))
                 {
                     room.Advance();
                     Thread.Sleep(33);

@@ -30,7 +30,7 @@ from longer surveys. Some options select a different check.
 | `voyage` | Measured landing and command traces, two bankings and wrap, save damage, alternative mechanism solutions, night, recovery, handoff, supplies and swimming |
 | `journey` | Two generated islands with the shared driver, carried shortcut both ways, reloads, departure, two crew accounts and display |
 | `room` | Four concurrent loopback guests, refusal of a fifth, interruption, reconnect, ordered commands, deltas, save and chart bounds, local storage callbacks and payouts |
-| `room --mount` | Two confirmed seats on a real socket clock. After 14 seconds, an idle guest must have disconnected and a guest still preparing its first frame must be able to walk. |
+| `room --mount` | Two confirmed seats on a real socket clock. After 22 seconds, an idle guest must have disconnected and a guest still preparing its first frame must be able to walk. |
 | `browser-frames SEED` | Reads length-prefixed public room data on stdin for the [paired browser test](../browser/README.md). Never pass private handshake or ticket data. |
 | `bridge` | Independent profiles, cancellation and damage, local authority, public snapshots, four loopback seats, restart and guest cache repair |
 | `controls` | Launch, document and invitation handling, activation, photos, delayed replies, camera, deck motion and interaction feedback. `--print FILE` writes an SVG. |

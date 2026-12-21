@@ -46,6 +46,9 @@ namespace Labyrinth.Session
         public const int Port = 8080, IdleSeconds = 60, RecoverySeconds = 300;
         public const int StartSeconds = 12, SeededStartSeconds = 120;
         internal const int FirstInputSeconds = 60;
+        // Either end gives up after this much silence. A browser sends nothing
+        // while one frame blocks it: 11 to 15 s on a software renderer.
+        internal const int SilenceSeconds = 20;
         public const int Message = 65536, Chunk = 32768, Window = 32;
         public const int CommandsInFlight = 16;
         public const int MaxTransfer = Rules.ChartLimit + (1 << 20);

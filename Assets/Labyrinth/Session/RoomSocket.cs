@@ -20,14 +20,13 @@ namespace Labyrinth.Session
         internal const bool CaptureContext = false;
         readonly WebSocket socket;
         readonly byte[] incoming;
-        readonly int maxSend, timeout;
+        readonly int maxSend;
 
         RoomSocket(Stream stream, bool server)
         {
             socket = WebSocket.CreateFromStream(stream, server, null, Timeout.InfiniteTimeSpan);
             incoming = new byte[(server ? Rules.InputLimit : RoomLimits.Message) + 1];
             maxSend = server ? RoomLimits.Message : Rules.InputLimit;
-            timeout = server ? 12 : 20;
         }
 
         static string AcceptKey(string key)
@@ -144,7 +143,7 @@ namespace Labyrinth.Session
         internal async Task<byte[]> Receive(CancellationToken token, bool deferClose = false, bool mounting = false)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-            deadline.CancelAfter(TimeSpan.FromSeconds(mounting ? RoomLimits.FirstInputSeconds : timeout));
+            deadline.CancelAfter(TimeSpan.FromSeconds(mounting ? RoomLimits.FirstInputSeconds : RoomLimits.SilenceSeconds));
             int offset = 0;
             while (true)
             {
