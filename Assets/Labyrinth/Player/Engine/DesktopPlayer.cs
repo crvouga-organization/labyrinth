@@ -113,7 +113,7 @@ namespace Labyrinth.Player
             panel = ScriptableObject.CreateInstance<PanelSettings>();
             panel.themeStyleSheet = Resources.Load<ThemeStyleSheet>("Labyrinth/Tideglass");
             panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            panel.referenceResolution = new Vector2Int(1280, 720);
+            panel.referenceResolution = MenuReference;
             panel.screenMatchMode = PanelScreenMatchMode.Expand;
             if (options?.Offscreen == true)
             {
@@ -408,10 +408,15 @@ namespace Labyrinth.Player
             retrying = Updates.Retry();
         }
 
+        internal static Vector2Int MenuReference => new Vector2Int(
+            Mathf.Clamp(Mathf.RoundToInt(720f * Screen.width / Mathf.Max(1, Screen.height)), 560, 1280), 720);
+
         void Update()
         {
             if (closing) { FinishExit(); return; }
             if (ui == null) return;
+            var reference = MenuReference;
+            if (panel.referenceResolution != reference) panel.referenceResolution = reference;
             try
             {
                 Updates?.Poll(Time.realtimeSinceStartupAsDouble);

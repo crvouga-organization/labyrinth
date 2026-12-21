@@ -12,6 +12,7 @@ namespace Labyrinth.Player
     {
         readonly DesktopPlayer player;
         readonly VisualElement cover, page;
+        readonly ScrollView menu;
         readonly HeadsUp hud;
         readonly Label toast;
         Action back;
@@ -36,13 +37,21 @@ namespace Labyrinth.Player
         {
             this.player = player;
             root.AddToClassList("lab");
-            cover = Add(root, new VisualElement());
+            cover = Add(root, new VisualElement(), "cover");
             cover.StretchToParentSize();
             var painting = Add(cover, new VisualElement());
             painting.StretchToParentSize();
             painting.pickingMode = PickingMode.Ignore;
             painting.generateVisualContent += TitlePainting.Paint;
-            page = Add(cover, new VisualElement(), "page");
+            menu = Add(cover, new ScrollView(ScrollViewMode.Vertical), "menu");
+            menu.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            menu.contentContainer.AddToClassList("lab-menu-content");
+            page = Add(menu, new VisualElement(), "page");
+            page.RegisterCallback<FocusInEvent>(evt =>
+            {
+                if (evt.target is VisualElement element && page.Contains(element))
+                    menu.ScrollTo(element);
+            });
             hud = new HeadsUp(root);
             toast = Text(root, "", "prompt");
             toast.AddToClassList("lab-toast");
@@ -87,6 +96,7 @@ namespace Labyrinth.Player
             hud.Hide();
             cover.style.display = DisplayStyle.Flex;
             page.Clear();
+            menu.scrollOffset = Vector2.zero;
             problem = null;
             updates = null;
             retryUpdate = previousBuild = join = null;
@@ -191,7 +201,7 @@ namespace Labyrinth.Player
         {
             Page("Saved voyages", Title);
             Text(page, "Each crew keeps its own history, even on the same chart.", "note");
-            var list = Add(page, new ScrollView(ScrollViewMode.Vertical), "list");
+            var list = Add(page, new VisualElement(), "library");
             var profiles = player.Flow.Profiles;
             for (int i = 0; i < profiles.Count; ++i)
             {
@@ -206,13 +216,12 @@ namespace Labyrinth.Player
                         name += "\nSeed  " + digits;
                 }
                 var button = Choice(list, name, () => player.Begin(PlayRequest.Continue(p.Id)));
-                button.RegisterCallback<FocusInEvent>(_ => list.ScrollTo(button));
                 if (i == 0) Focus(button);
             }
             Choice(page, "Back", Title);
         }
 
-        TextField Field(string label, string value, Action submit)
+        TextField Field(string label, string value, Action submit, bool focus = true)
         {
             Text(page, label, "subtitle");
             var field = Add(page, new TextField { value = value }, "field");
@@ -223,7 +232,7 @@ namespace Labyrinth.Player
                 evt.StopPropagation();
                 submit();
             }, TrickleDown.TrickleDown);
-            Focus(field);
+            if (focus) Focus(field);
             return field;
         }
 
@@ -285,17 +294,16 @@ namespace Labyrinth.Player
         void BrowserHome()
         {
             home = true;
-            Text(page, "Room name", "subtitle");
-            roomName = Add(page, new TextField(), "field");
-            Text(page, "Island seed, or leave this blank", "subtitle");
-            islandSeed = Add(page, new TextField(), "field");
+            roomName = Field("Room name (optional)", "", SubmitRoom, focus: false);
+            islandSeed = Field("Island seed (optional)", "", SubmitRoom, focus: false);
             createRoom = Choice(page, "Create room", SubmitRoom, true);
             createRoom.SetEnabled(false);
-            library = Add(page, new VisualElement(), "list");
+            problem = Text(page, "", "problem");
+            problem.style.display = DisplayStyle.None;
+            Pair("Join with a code", Join, "Settings", () => Settings(Title));
+            library = Add(page, new VisualElement(), "library");
+            Text(library, "Your rooms", "section-title");
             Text(library, "Loading your rooms…", "note");
-            Choice(page, "Join with a code", Join);
-            Choice(page, "Settings", () => Settings(Title));
-            Focus(roomName);
             player.Rooms.List();
         }
 
@@ -315,6 +323,7 @@ namespace Labyrinth.Player
                 try { seed = StartOptions.Digits(Rules.ParseSeed(islandSeed.value.Trim())); }
                 catch (FormatException error) { Problem(error.Message); return; }
             }
+            Problem("");
             createRoom.SetEnabled(false);
             player.Rooms.Create(name, seed);
         }
@@ -352,6 +361,7 @@ namespace Labyrinth.Player
         void FillRooms()
         {
             library.Clear();
+            Text(library, "Your rooms", "section-title");
             createRoom.SetEnabled(!player.Rooms.Busy && player.Rooms.Rooms != null);
             if (player.Rooms.Problem != null) Problem(player.Rooms.Problem);
             var rooms = player.Rooms.Rooms;
@@ -365,15 +375,16 @@ namespace Labyrinth.Player
                 Text(library, "No saved rooms yet.", "note");
                 return;
             }
-            Text(library, "Your rooms", "subtitle");
             for (int i = 0; i < rooms.Length; ++i)
             {
                 var room = rooms[i];
-                string label = room.Name;
-                if (!string.IsNullOrEmpty(room.Seed)) label += "\nSeed  " + room.Seed;
-                Choice(library, label, () => player.Begin(PlayRequest.Join(room.Id)));
-                var row = Add(library, new VisualElement(), "row");
-                Choice(row, "Copy invite", () => CopyInvite(room));
+                var card = Add(library, new VisualElement(), "room");
+                var open = Choice(card, room.Name, () => player.Begin(PlayRequest.Join(room.Id)));
+                open.AddToClassList("lab-room-name");
+                open.tooltip = room.Name;
+                if (!string.IsNullOrEmpty(room.Seed)) Text(card, "Seed " + room.Seed, "room-seed");
+                var row = Add(card, new VisualElement(), "row");
+                Choice(row, "Copy invite", () => CopyInvite(room)).AddToClassList("lab-first");
                 Choice(row, "Delete", () => ConfirmDelete(room));
             }
         }
@@ -404,6 +415,7 @@ namespace Labyrinth.Player
         {
             problem ??= Text(page, "", "problem");
             problem.text = message;
+            problem.style.display = string.IsNullOrEmpty(message) ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
         public void Busy(PlayRequest request)
@@ -430,6 +442,7 @@ namespace Labyrinth.Player
             }, "intro");
             var row = Add(page, new VisualElement(), "row");
             phase = Text(row, "Preparing…", "note");
+            phase.AddToClassList("lab-phase");
             percent = Text(row, "", "caption");
             level = Add(Add(page, new VisualElement(), "track"), new VisualElement(), "level");
             lastPercent = -1;
@@ -564,6 +577,7 @@ namespace Labyrinth.Player
                 Text(row, label, "subtitle");
                 var caption = Text(row, value + unit, "caption");
                 var slider = Add(page, new SliderInt(low, high) { value = value }, "slider");
+                slider.tooltip = label;
                 slider.RegisterValueChangedCallback(evt =>
                 {
                     apply(evt.newValue);

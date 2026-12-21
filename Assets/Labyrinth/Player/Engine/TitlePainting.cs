@@ -15,13 +15,13 @@ namespace Labyrinth.Player
             if (area.width < 1 || area.height < 1) return;
             var print = new TitlePainting(context.painter2D, area);
             print.Draw();
-            print.Wash(area);
+            Wash(context, area);
         }
 
         TitlePainting(Painter2D brush, Rect area)
         {
             this.brush = brush;
-            scale = Mathf.Min(area.height / 720, (area.width - 470) / 810);
+            scale = Mathf.Min(area.height / 720, area.width / 1280);
             origin = new Vector2(area.xMax - 1280 * scale, area.center.y - 360 * scale);
         }
 
@@ -56,23 +56,23 @@ namespace Labyrinth.Player
             brush.Fill();
         }
 
-        void Wash(Rect area)
+        static void Wash(MeshGenerationContext context, Rect area)
         {
-            // A soft edge keeps the menu readable even on a narrow window.
-            float end = Mathf.Max(545, area.width * 0.42f);
-            for (int i = 0; i <= 32; ++i)
+            // Interpolated vertex colors give the reading area a continuous fade.
+            float start = Mathf.Min(area.xMax, area.xMin + Mathf.Max(520, area.width * 0.41f));
+            float end = Mathf.Min(area.xMax, start + 260);
+            Color32 opaque = new Color32(10, 35, 46, 255);
+            Color32 clear = new Color32(10, 35, 46, 0);
+            var mesh = context.Allocate(6, 12);
+            void Column(float x, Color32 color)
             {
-                float x = end + i * 7;
-                float left = i == 0 ? 0 : x - 7.5f;
-                brush.BeginPath();
-                brush.MoveTo(new Vector2(left, 0));
-                brush.LineTo(new Vector2(x, 0));
-                brush.LineTo(new Vector2(x - 46, area.height));
-                brush.LineTo(new Vector2(left - 46, area.height));
-                brush.ClosePath();
-                brush.fillColor = Ink(0x102f3c, (byte)(250 * (1 - Mathf.SmoothStep(0, 1, i / 32f))));
-                brush.Fill();
+                mesh.SetNextVertex(new Vertex { position = new Vector3(x, area.yMin, Vertex.nearZ), tint = color });
+                mesh.SetNextVertex(new Vertex { position = new Vector3(x, area.yMax, Vertex.nearZ), tint = color });
             }
+            Column(area.xMin, opaque);
+            Column(start, opaque);
+            Column(end, clear);
+            mesh.SetAllIndices(new ushort[] { 0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5 });
         }
 
         public static void Sun(MeshGenerationContext context)
