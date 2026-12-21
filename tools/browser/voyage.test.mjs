@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { browserHost } from "../../platform/cloudflare/browser-host.mjs";
-import { origin, menu, menuKey, launch, look, board, seated } from "./sail.mjs";
+import { origin, menu, menuKey, openSavedRoom, launch, look, board, seated } from "./sail.mjs";
 import { observe } from "./observe.mjs";
 
 const seed = "7";
@@ -104,10 +104,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.ok(saved.rooms.some(room => room.name === roomName), "Saved room was not in the Unity list");
     const returnPeer = observe(returning, host, seed);
     peers.push(returnPeer);
-    await menuKey(returning, "Tab");
-    await menuKey(returning, "Tab");
-    await menuKey(returning, "Tab");
-    await menuKey(returning, "Enter");
+    await openSavedRoom(returning);
     const c = await seated(returning, returnPeer);
     assert.equal(c.seat, a.seat);
     assert.ok(c.first.landed && c.first.ack >= left.ack && c.first.tick > left.tick);
@@ -135,10 +132,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.ok(again.rooms.some(room => room.name === roomName), "Saved room was missing after the restart");
     const ownerPeer = observe(ownerAgain, host, seed);
     peers.push(ownerPeer);
-    await menuKey(ownerAgain, "Tab");
-    await menuKey(ownerAgain, "Tab");
-    await menuKey(ownerAgain, "Tab");
-    await menuKey(ownerAgain, "Enter");
+    await openSavedRoom(ownerAgain);
     const e = await seated(ownerAgain, ownerPeer);
     assert.equal(e.seat, c.seat);
     assert.equal(e.first.run, before[0].run);
