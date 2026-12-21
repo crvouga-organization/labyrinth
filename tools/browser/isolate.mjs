@@ -36,24 +36,172 @@ export function isolate(omit) {
   }
 }
 
-// Try a shading change on an existing build. Each patch replaces exact text
-// in every translated fragment shader that holds it. Record the originals
-// so a patch can be written, and count matches so a miss cannot pass as a
-// measurement. Install before Unity obtains its context.
-export function patchShaders(patches) {
+// Try shading changes on an existing build. Each named patch is a list of
+// [from, to] pairs of exact text in the translated shaders. Every version is
+// linked beside the original and the run switches between them every few
+// frames. A fanless machine slows as it warms, so versions measured in
+// separate runs cannot be compared. Install before Unity obtains its context.
+export const block = 48, settle = 12;
+
+export function compareShaders({ patches, block }) {
   const gl2 = WebGL2RenderingContext.prototype;
-  const source = gl2.shaderSource;
-  const seen = [], hits = patches.map(() => 0);
+  const names = ["original", ...Object.keys(patches)];
+  const hits = names.slice(1).map(name => patches[name].map(() => 0));
+  const seen = [], turns = [];
+  const texts = new WeakMap(), programs = new WeakMap(), places = new WeakMap();
+  let arm = 0, order = [], random = 7, count = 0, last = -1, current = null, bound = null;
+  const real = {};
+  for (const key of ["shaderSource", "linkProgram", "useProgram", "bindAttribLocation",
+    "getUniformLocation", "uniformBlockBinding"]) real[key] = gl2[key];
+
   gl2.shaderSource = function (shader, text) {
-    if (text.includes("_Glazes") || text.includes("_Cutouts")) {
-      seen.push(text);
-      patches.forEach(([from, to], i) => {
-        if (!text.includes(from)) return;
-        ++hits[i];
-        text = text.replaceAll(from, to);
-      });
-    }
-    return source.call(this, shader, text);
+    texts.set(shader, text);
+    if (text.includes("_Glazes") || text.includes("_Cutouts")) seen.push(text);
+    return real.shaderSource.call(this, shader, text);
   };
-  window.readShaders = () => ({ seen, hits });
+  const attributes = new WeakMap();
+  gl2.bindAttribLocation = function (program, index, name) {
+    if (!attributes.has(program)) attributes.set(program, []);
+    attributes.get(program).push([index, name]);
+    return real.bindAttribLocation.call(this, program, index, name);
+  };
+  gl2.linkProgram = function (program) {
+    const shaders = this.getAttachedShaders(program);
+    const versions = [program];
+    names.slice(1).forEach((name, i) => {
+      let changed = false;
+      const next = shaders.map(shader => {
+        let text = texts.get(shader);
+        patches[name].forEach(([from, to], j) => {
+          if (!text.includes(from)) return;
+          ++hits[i][j];
+          changed = true;
+          text = text.replaceAll(from, to);
+        });
+        return text;
+      });
+      if (!changed) return void versions.push(program);
+      const twin = this.createProgram();
+      shaders.forEach((shader, j) => {
+        const copy = this.createShader(this.getShaderParameter(shader, this.SHADER_TYPE));
+        real.shaderSource.call(this, copy, next[j]);
+        this.compileShader(copy);
+        this.attachShader(twin, copy);
+      });
+      for (const [index, name] of attributes.get(program) ?? [])
+        real.bindAttribLocation.call(this, twin, index, name);
+      real.linkProgram.call(this, twin);
+      if (!this.getProgramParameter(twin, this.LINK_STATUS))
+        throw new Error("Patch " + name + " does not link: " + this.getProgramInfoLog(twin) +
+          this.getAttachedShaders(twin).map(s => this.getShaderInfoLog(s)).join());
+      versions.push(twin);
+    });
+    if (versions.some(p => p !== program))
+      programs.set(program, { versions, log: new Map(), stamp: 0, done: versions.map(() => 0),
+        at: versions.map(() => new Map()) });
+    return real.linkProgram.call(this, program);
+  };
+  gl2.uniformBlockBinding = function (program, index, binding) {
+    const set = programs.get(program);
+    if (set) {
+      const name = this.getActiveUniformBlockName(program, index);
+      for (const twin of set.versions.slice(1)) {
+        const place = this.getUniformBlockIndex(twin, name);
+        if (twin !== program && place !== this.INVALID_INDEX) real.uniformBlockBinding.call(this, twin, place, binding);
+      }
+    }
+    return real.uniformBlockBinding.call(this, program, index, binding);
+  };
+  gl2.getUniformLocation = function (program, name) {
+    const place = real.getUniformLocation.call(this, program, name);
+    if (place && programs.has(program)) places.set(place, name);
+    return place;
+  };
+  gl2.useProgram = function (program) {
+    current = program ? programs.get(program) : null;
+    bound = current ? null : program;
+    if (!current) return real.useProgram.call(this, program);
+  };
+  // Keep the latest value of each uniform and hand it to whichever version
+  // draws next. Every version, the original included, pays the same cost.
+  for (const key of Object.getOwnPropertyNames(gl2)) {
+    if (!/^uniform(\d|Matrix)/.test(key)) continue;
+    const set = real[key] = gl2[key];
+    gl2[key] = function (place, ...args) {
+      const name = current && place && places.get(place);
+      if (!name) return set.call(this, place, ...args);
+      // Unity passes its entire heap with an offset and a length. Keep
+      // only the values. A plain array comes without either.
+      const i = args.findIndex(a => ArrayBuffer.isView(a));
+      const values = i < 0 ? args : args.slice(0, i);
+      if (i >= 0) {
+        const from = args[i + 1] ?? 0, length = args[i + 2] || args[i].length - from;
+        values.push(args[i].slice(from, from + length));
+      }
+      current.log.set(name, { key, values, stamp: ++current.stamp });
+    };
+  }
+  function prepare(gl) {
+    if (!current) return;
+    const program = current.versions[arm];
+    if (bound !== program) real.useProgram.call(gl, bound = program);
+    if (current.done[arm] === current.stamp) return;
+    const at = current.at[arm];
+    for (const [name, { key, values, stamp }] of current.log) {
+      if (stamp <= current.done[arm]) continue;
+      if (!at.has(name)) at.set(name, real.getUniformLocation.call(gl, program, name));
+      if (at.get(name)) real[key].call(gl, at.get(name), ...values);
+    }
+    current.done[arm] = current.stamp;
+  }
+  for (const key of ["drawArrays", "drawElements", "drawRangeElements", "drawArraysInstanced", "drawElementsInstanced"]) {
+    const draw = gl2[key];
+    gl2[key] = function (...args) { prepare(this); return draw.apply(this, args); };
+  }
+  const request = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = callback => request(stamp => {
+    // Take every version once a cycle in a fresh order. In a fixed order a
+    // cheap version changes the clock speed its neighbour starts with.
+    // The recorder and the game each ask for the same frame.
+    if (stamp !== last && count++ % block === 0) {
+      if (!order.length) {
+        order = names.map((_, i) => i);
+        for (let i = order.length - 1; i > 0; --i) {
+          random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+          const j = Math.floor(random / 2 ** 32 * (i + 1));
+          [order[i], order[j]] = [order[j], order[i]];
+        }
+      }
+      arm = order.pop();
+      turns.push({ ms: performance.now(), arm });
+    }
+    last = stamp;
+    callback(stamp);
+  });
+  window.readShaders = () => ({ seen, hits, names, turns });
+}
+
+// Compare versions within each cycle of the list. Leave out the frames at
+// the start of a turn, still draining the last version.
+export function compareTurns(rows, { names, turns }) {
+  const mean = values => values.reduce((a, b) => a + b, 0) / values.length;
+  const cycles = new Map();
+  turns.forEach(({ ms, arm }, i) => {
+    const end = turns[i + 1]?.ms ?? 0;
+    const own = rows.filter(row => row.ms >= ms && row.ms < end).slice(settle);
+    if (own.length < 12) return;
+    const cycle = Math.floor(i / names.length);
+    if (!cycles.has(cycle)) cycles.set(cycle, []);
+    cycles.get(cycle)[arm] = (own.at(-1).ms - own[0].ms) / (own.length - 1);
+  });
+  // A partly recorded cycle would compare different moments.
+  const whole = [...cycles.values()].filter(c => Object.keys(c).length === names.length);
+  return names.map((name, arm) => {
+    if (!whole.length) return { name, cycles: 0, frameMs: null, savedMs: null, errorMs: null };
+    const saved = whole.map(c => c[0] - c[arm]), savedMs = mean(saved);
+    const error = Math.sqrt(mean(saved.map(v => (v - savedMs) ** 2)) / Math.max(1, whole.length - 1));
+    const round = v => Math.round(v * 1000) / 1000;
+    return { name, cycles: whole.length, frameMs: round(mean(whole.map(c => c[arm]))),
+      savedMs: round(savedMs), errorMs: round(error) };
+  });
 }

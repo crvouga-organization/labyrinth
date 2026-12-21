@@ -18,7 +18,7 @@ import { instrumentDetail, detail, legs } from "./probe.mjs";
 import { instrumentMix, offscreenAudio, record, encode } from "./record.mjs";
 import { chapterOf, observeReview, prepareFlight, review } from "./flight.mjs";
 import { fieldbook } from "./fieldbook.mjs";
-import { isolate, omissions, patchShaders } from "./isolate.mjs";
+import { isolate, omissions, block, compareShaders, compareTurns } from "./isolate.mjs";
 
 const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped, patchFile] = process.argv.slice(2);
 const dpr = Number(scale);
@@ -99,8 +99,9 @@ try {
   await context.addInitScript(mode === "detail" ? instrumentDetail : instrument);
   // The wrapper installed last runs first. An omitted draw is never counted.
   if (omit) await context.addInitScript(isolate, omit);
+  let versions;
   const patches = patchFile ? JSON.parse(readFileSync(patchFile, "utf8")) : null;
-  if (patches) await context.addInitScript(patchShaders, patches);
+  if (patches) await context.addInitScript(compareShaders, { patches, block });
   if (movie) {
     await context.addInitScript(offscreenAudio);
     await context.addInitScript(instrumentMix);
@@ -226,17 +227,19 @@ try {
   const measured = frames.filter(row => row.ms >= startMs && row.ms <= endMs);
   save("frames.json", JSON.stringify(frames));
   if (patches) {
-    const { seen, hits } = await page.evaluate(() => window.readShaders());
-    save("shaders.json", JSON.stringify({ seen, hits }));
-    console.log("Patched shaders", hits);
-    assert.ok(hits.every(n => n > 0), "A shader patch matched nothing");
+    const shaders = await page.evaluate(() => window.readShaders());
+    save("shaders.json", JSON.stringify(shaders));
+    console.log("Patched shaders", shaders.hits);
+    assert.ok(shaders.hits.flat().every(n => n > 0), "A shader patch matched nothing");
+    versions = compareTurns(measured, shaders);
+    console.table(versions);
   }
   const finalTick = peer.last.tick;
   await Promise.all(peers.map(p => p.until("connected until finish", s => s.tick >= finalTick && s.captain)));
   const { revision, content, generator, protocol, schema } = host.identity;
   report = { seed, scenario, revision, content, generator, protocol, schema,
     chart: saveSurvey(host.chart(), save), survey: host.survey, viewport, mode,
-    omit: omit || null, uncapped: uncapped === "1", patched: !!patches,
+    omit: omit || null, uncapped: uncapped === "1", versions,
     browser: viewer.version(), machine: readFileSync(join(work, "machine"), "utf8").trim().split("\n"), device,
     seats, finalTick, mix, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory, startMs, endMs, shots,

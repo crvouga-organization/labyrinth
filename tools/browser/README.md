@@ -272,11 +272,15 @@ The picture is wrong on purpose. Repeat the control at the end to see drift.
 python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 deck "$gallery/no-shadow" --width 1280 --height 832 --dpr 2 --uncapped --omit shadows
 ```
 
-Try a shading change before spending a build on it. `--patch` takes a JSON
-array of `[from, to]` pairs and replaces that exact text in the translated
-fragment shaders. The run keeps their originals in `shaders.json` and fails
-if a pair matches nothing. Start with an empty array to get the text.
-A patched run never counts as the game's performance.
+Try shading changes before spending a build on them. `--patch` takes a JSON
+object of named versions, each an array of `[from, to]` pairs of exact text in
+the translated shaders. One run links every version and switches between them
+every 48 frames in a shuffled order. Savings are averaged within each cycle
+of the list and carry a standard error, because a warm fanless Mac slows
+between runs. Include a version that changes nothing to see the noise.
+The run fails if a pair matches nothing. `shaders.json` holds the original
+text. Use `--uncapped`. The run's overall frame times mix every version and
+never count as the game's performance.
 
 Count the meshes, triangles and lamps mounted for a seed without a build.
 
