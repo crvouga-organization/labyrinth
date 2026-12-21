@@ -298,7 +298,7 @@ def compile_release(state, root):
             raise
         if code == SIGN_IN:
             save(dict(state, phase="blocked", tries=tries - 1, retry=time.time() + RETRY))
-            report(sha, "failure", "Unity sign-in needed on the release host. Retries every 30 minutes.")
+            report(sha, "failure", "Unity sign-in needed. Run labyrinth-sign-in on the release host.")
             raise
         main = head()
         if main != sha:
@@ -315,9 +315,33 @@ def compile_release(state, root):
     publish(state, root)
 
 
+def sign_in():
+    """Renew the Unity session in a browser, then build at once while Unity still accepts downloads."""
+    unity = Path.home() / ".local/bin/unity"
+    subprocess.run([unity, "auth", "logout"], check=False)
+    subprocess.run([unity, "auth", "login"], check=True)
+    path = STATE / "state.json"
+    with (STATE / "lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Signed in. A release is already running.")
+            return
+        state = json.loads(path.read_text()) if path.exists() else {}
+        if state.get("phase") != "blocked":
+            print("Signed in. No release was waiting.")
+            return
+        save(dict(state, retry=0))
+    run("systemctl", "--user", "start", "--no-block", "labyrinth-publisher.service")
+    print("Signed in. The waiting release is starting now.")
+
+
 if __name__ == "__main__":
     os.umask(0o077)
     STATE.mkdir(parents=True, exist_ok=True)
+    if sys.argv[1:] == ["sign-in"]:
+        sign_in()
+        raise SystemExit
     with (STATE / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         tick()
