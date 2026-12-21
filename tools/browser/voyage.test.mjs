@@ -37,7 +37,10 @@ function crossing(peer, departure) {
   return start;
 }
 
-test("Two browser profiles share the launch crossing and recover a saved seat", { timeout: 390_000 }, async t => {
+// A whole-run budget for five seatings on a software renderer. On the hosted
+// runner each takes 36-45 s since the overhaul (8-17 s before), and 390 s ran
+// out during the restart. Each step keeps its own shorter limit.
+test("Two browser profiles share the launch crossing and recover a saved seat", { timeout: 600_000 }, async t => {
   // browserHost verifies the network namespace and package pair first. Only
   // this headless test browser maps the site to the disposable TLS listener.
   const host = await browserHost(t);
