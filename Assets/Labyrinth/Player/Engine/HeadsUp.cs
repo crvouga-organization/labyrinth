@@ -24,8 +24,7 @@ namespace Labyrinth.Player
             status.AddToClassList("lab-status");
             prompt = DeckUI.Text(group, "", "prompt");
             prompt.style.unityFontStyleAndWeight = FontStyle.Bold;
-            slots = DeckUI.Add(group, new VisualElement());
-            slots.style.flexDirection = FlexDirection.Row;
+            slots = DeckUI.Add(group, new VisualElement(), "inventory");
             for (int i = 0; i < keys.Length; ++i)
             {
                 keys[i] = DeckUI.Text(slots, "", "prompt");
@@ -57,9 +56,9 @@ namespace Labyrinth.Player
             if (width == Screen.width && height == Screen.height) return;
             width = Screen.width;
             height = Screen.height;
-            // Match the expanding 1280 x 720 panel. Keep 12 px text on a
-            // 480 x 300 canvas and about 14 px at 800 x 500.
-            float scale = Mathf.Min(width / 1280f, height / 720f);
+            // Use the panel's reference resolution to keep prompts readable in pixels.
+            var reference = DesktopPlayer.MenuReference;
+            float scale = Mathf.Min((float)width / reference.x, (float)height / reference.y);
             float size = Mathf.Clamp(14 / scale, 21, 32);
             status.style.fontSize = prompt.style.fontSize = size;
             for (int i = 0; i < keys.Length; ++i) keys[i].style.fontSize = size;
