@@ -35,3 +35,25 @@ export function isolate(omit) {
     gl2[key] = function (...args) { if (!skip()) return draw.apply(this, args); };
   }
 }
+
+// Try a shading change on an existing build. Each patch replaces exact text
+// in every translated fragment shader that holds it. Record the originals
+// so a patch can be written, and count matches so a miss cannot pass as a
+// measurement. Install before Unity obtains its context.
+export function patchShaders(patches) {
+  const gl2 = WebGL2RenderingContext.prototype;
+  const source = gl2.shaderSource;
+  const seen = [], hits = patches.map(() => 0);
+  gl2.shaderSource = function (shader, text) {
+    if (text.includes("_Glazes") || text.includes("_Cutouts")) {
+      seen.push(text);
+      patches.forEach(([from, to], i) => {
+        if (!text.includes(from)) return;
+        ++hits[i];
+        text = text.replaceAll(from, to);
+      });
+    }
+    return source.call(this, shader, text);
+  };
+  window.readShaders = () => ({ seen, hits });
+}

@@ -272,6 +272,12 @@ The picture is wrong on purpose. Repeat the control at the end to see drift.
 python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 deck "$gallery/no-shadow" --width 1280 --height 832 --dpr 2 --uncapped --omit shadows
 ```
 
+Try a shading change before spending a build on it. `--patch` takes a JSON
+array of `[from, to]` pairs and replaces that exact text in the translated
+fragment shaders. The run keeps their originals in `shaders.json` and fails
+if a pair matches nothing. Start with an empty array to get the text.
+A patched run never counts as the game's performance.
+
 Count the meshes, triangles and lamps mounted for a seed without a build.
 
 ```sh
