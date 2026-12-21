@@ -204,6 +204,24 @@ class PublisherTest(unittest.TestCase):
             p.tick()
         self.assertEqual(self.build.call_count, 2)
 
+    def test_sign_in_releases_the_waiting_commit_at_once(self):
+        with patch.object(p.subprocess, "run") as cli:
+            p.save(dict(phase="blocked", revision=self.sha, id=7001, tries=0, retry=9e12))
+            p.sign_in()
+            self.assertEqual([c.args[0][1:] for c in cli.call_args_list], [["auth", "logout"], ["auth", "login"]])
+            self.assertEqual(self.state()["retry"], 0)
+            self.run_cmd.assert_called_once_with(
+                "systemctl", "--user", "start", "--no-block", "labyrinth-publisher.service")
+            self.run_cmd.reset_mock()
+            p.save(dict(self.plan, phase="published"))
+            p.sign_in()
+            self.run_cmd.assert_not_called()
+            p.save(dict(phase="blocked", revision=self.sha, id=7001, tries=0, retry=9))
+            cli.side_effect = [None, p.subprocess.CalledProcessError(3, "login")]
+            with self.assertRaises(p.subprocess.CalledProcessError):
+                p.sign_in()
+            self.assertEqual(self.state()["retry"], 9)
+
     def test_broken_build_is_tried_twice_then_marked_on_the_commit(self):
         self.api.side_effect = [dict(workflow_runs=[self.row]), self.variables] * 2
         self.build.side_effect = p.subprocess.TimeoutExpired("build", 7200)

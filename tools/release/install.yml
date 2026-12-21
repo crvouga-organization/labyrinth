@@ -21,6 +21,17 @@
         src: publisher.py
         dest: "{{ install }}/publisher.py"
         mode: '0600'
+    - name: Prepare the command directory
+      ansible.builtin.file:
+        path: "{{ home }}/.local/bin"
+        state: directory
+    - name: Install the one-step Unity sign-in
+      ansible.builtin.copy:
+        dest: "{{ home }}/.local/bin/labyrinth-sign-in"
+        mode: '0700'
+        content: |
+          #!/bin/sh
+          exec /usr/bin/python3 -IB "$HOME/.local/lib/labyrinth/publisher.py" sign-in
     - name: Install bounded build service
       ansible.builtin.copy:
         dest: "{{ units }}/labyrinth-publisher.service"
