@@ -723,3 +723,15 @@ After the right-of-way change in `WildTraffic.cs` and `WildResponse.cs` a 3,500-
 Weathering in `RuinMasonry.cs` now clears the bearing course above made ground within the sailor's 0.31 m body reach, inside the court's graded footprint only. Island 69's wall at (18, 0) rises 2.93 m, the 68→69 journey passes and chart 7 stays byte-identical. Across 28 charts 19 of 7,095 runs changed. The 8→9 JSON differs only in chart digests because one wall on 9 rose 1.84 m. I did not bump the chart recipe, so charts of newly created seeds differ on 14 of 28 compared while pinned bundled charts are unchanged. Whoever owns saves should decide on a bump.
 
 Still open: on islands 0, 10, 12 and 14 water is invisible straight on at 1.12 m and 3 m and appears only after leaning 18 cm toward the pier. A sight term in the tank-candidate cost did not match the real probe and was reverted. Wetted channel width is 0.84 to 1.60 m and tracks film depth (2 to 6 cm). The lip brightness factor 1.13 in `AncientFloors.cs` is unchanged. Fails identically on HEAD: `world --epochs` seed 52 (no round trip at stem -279.63,-23.73) and `journey --seed 44` (island 45 no approach near (0.00, -4.60)). Island 16 fails the new fill check on HEAD and is fixed by this patch.
+
+### Survey failures after the overhaul
+
+Run 50695474844 at `d8060933` failed voyages 2, 3, 13, 23 and 31, the room voyage on 17895034512780741868 and the well on 16662648413935325156.
+
+- Voyages 2 and 3 stopped at island 3's counter. A bristle boar is bedded 1.04 m from `Port.Counter`. Voyage 23 stopped among hares and a goat on island 24. The overhaul made wild walkers solid and the portable sailor did not look for them. The sailor now plans a fresh walk round an animal close ahead. A blocked walk with no animal by it still fails. World, wildlife and authority rules are unchanged.
+- Voyage 13 lost its load on island 14. Turning while walking swung the coffer into the cask at (−359.47, −136.08) and the arm stretched to 2.1 m. A loaded sailor now turns on the spot before setting off behind.
+- The well on the installed 16662648413935325156 saw no wait because the one carrier near it stopped to greet a neighbour past the three seconds the visitor stood there. The visitor now stays until a carrier has waited, at most ten seconds, under the same assertions.
+
+Open: wild beds are fitted without reserving the ground people trade on, so the boar still sleeps beside island 3's counter. Reserving it changes where animals live on every island and belongs to whoever owns wildlife.
+
+The runner's Ubuntu 24.04 and a newer host differ: voyage 31 fails on one and passes on the other. Reproduce a survey failure in `mcr.microsoft.com/dotnet/runtime:10.0-noble` before calling it fixed.

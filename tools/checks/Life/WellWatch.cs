@@ -270,7 +270,10 @@ namespace Labyrinth.Checks
                 var blocked = Village.Restore(map, approach);
                 var visitor = new[] { LifeWitness(map, well.Stance) };
                 int waits = 0;
-                for (int i = 0; i < 3 * Rules.Hz; i++)
+                // Hold the grip for three seconds, and on until a worker
+                // has had to wait there. One may stop on the way to greet
+                // a neighbour. Nobody may draw at any point meanwhile.
+                for (int i = 0; i < 3 * Rules.Hz || waits == 0 && i < 10 * Rules.Hz; i++)
                 {
                     LifeTick(map, blocked, visitor);
                     foreach (ref readonly var r in blocked.Residents)
