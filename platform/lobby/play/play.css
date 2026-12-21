@@ -10,13 +10,15 @@ section {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
+  overflow-y: auto;
   text-align: center;
   padding: 1rem;
   background: linear-gradient(#081e2766, #081e27f5 73%), url(../village.webp) center / cover;
 }
+section > * { flex-shrink: 0 }
 h1 { margin: 0; font: normal clamp(3rem, 11vw, 8rem)/1.1 Georgia, serif; letter-spacing: -.045em }
-p { margin: .9rem 0; max-width: 32rem }
+p { margin: .9rem 0; max-width: 32rem; overflow-wrap: anywhere }
 progress { width: min(18rem, 75vw); accent-color: #ffbe62 }
 a { color: #ffbe62; padding: 1rem; text-underline-offset: .26em }
 button {

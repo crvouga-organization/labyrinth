@@ -743,3 +743,16 @@ from 17.7 to 20.5 ms and draw calls from 162 to 268. Creation to seat rose
 from 8.5 to 10.9 s (assembly fix included). At 1280 × 720 the worst load
 stall rose from 148 ms to 2.4 s on `cdb24ea`. The frame and load costs
 remain. Four players, the ruins and the full voyage were not measured.
+
+### Survey failures after the overhaul
+
+Run 50695474844 at `d8060933` failed voyages 2, 3, 13, 23 and 31, the room voyage on 17895034512780741868 and the well on 16662648413935325156.
+
+- Voyages 2 and 3 stopped at island 3's counter. A bristle boar is bedded 1.04 m from `Port.Counter`. Voyage 23 stopped among hares and a goat on island 24. The overhaul made wild walkers solid and the portable sailor did not look for them. The sailor now plans a fresh walk round an animal close ahead. A blocked walk with no animal by it still fails. World, wildlife and authority rules are unchanged.
+- Voyage 13 lost its load on island 14. Turning while walking swung the coffer into the cask at (−359.47, −136.08) and the arm stretched to 2.1 m. A loaded sailor now turns on the spot before setting off behind.
+- Voyage 31 and the room voyage stopped on the same loaded walk back along the pier at the port, on islands 32 and 17895034512780741868. Both pass with the turn.
+- The well on the installed 16662648413935325156 saw no wait because the one carrier near it stopped to greet a neighbour past the three seconds the visitor stood there. The visitor now stays until a carrier has waited, at most ten seconds, under the same assertions.
+
+Open: wild beds are fitted without reserving the ground people trade on, so the boar still sleeps beside island 3's counter. Reserving it changes where animals live on every island and belongs to whoever owns wildlife.
+
+The runner's Ubuntu 24.04 and a newer host differ: voyage 31 fails on one and passes on the other. Reproduce a survey failure in `mcr.microsoft.com/dotnet/runtime:10.0-noble` before calling it fixed.

@@ -14,8 +14,8 @@ namespace Labyrinth.Player
         readonly Func<ViewFrame> current;
         readonly IslandAtlas atlas;
         readonly bool protect;
-        readonly VisualElement root = new VisualElement(), book, scene, tabs, legend, sheet, marker;
-        readonly ScrollView details;
+        readonly VisualElement root = new VisualElement(), scene, tabs, legend, sheet, marker;
+        readonly ScrollView pages, details;
         readonly Image mapImage;
         readonly Label sheetTitle, scale, instruction;
         readonly Button previous, closer, farther;
@@ -62,7 +62,7 @@ namespace Labyrinth.Player
         {
             var b = DeckUI.Add(parent, new Button(action) { text = text, enableRichText = false }, "choice");
             if (primary) b.AddToClassList("lab-primary");
-            b.style.height = 36;
+            b.style.minHeight = 36;
             b.style.flexShrink = 0;
             b.style.fontSize = 16;
             b.style.marginRight = 5;
@@ -82,11 +82,19 @@ namespace Labyrinth.Player
             root.StretchToParentSize();
             root.focusable = true;
             root.RegisterCallback<DetachFromPanelEvent>(_ => ReleaseTexture());
-            book = Box(root, 0x0a2530, 16);
-            book.StretchToParentSize();
+            pages = DeckUI.Add(root, new ScrollView(ScrollViewMode.Vertical), "atlas-scroll");
+            pages.StretchToParentSize();
+            pages.contentContainer.AddToClassList("lab-atlas-content");
+            var book = Box(pages, 0x0a2530, 16);
+            book.AddToClassList("lab-atlas-book");
+            root.RegisterCallback<GeometryChangedEvent>(evt =>
+                book.EnableInClassList("lab-atlas-compact", evt.newRect.width < 1060));
             var header = Box(book, row: true);
+            header.style.flexWrap = Wrap.Wrap;
             DeckUI.Text(header, "ISLAND SURVEY", "studio");
-            Fill(Copy(header, "  /  " + StartOptions.Digits(snapshot.Island.Seed) + "     ·     DEBUG", 17, 0xffe3a2));
+            var address = Copy(header, "Seed " + StartOptions.Digits(snapshot.Island.Seed), 17, 0xffe3a2);
+            address.style.flexGrow = 1;
+            address.style.marginLeft = 12;
             if (atlas != null)
             {
                 previous = Press(header, "Back", Back);
@@ -102,17 +110,13 @@ namespace Labyrinth.Player
             else
             {
                 tabs = Box(book, row: true);
+                tabs.style.flexWrap = Wrap.Wrap;
                 tabs.style.marginBottom = 9;
-                var body = Box(book);
-                body.style.flexDirection = FlexDirection.Row;
-                Fill(body);
-                var rail = DeckUI.Add(body, new ScrollView(ScrollViewMode.Vertical));
-                rail.style.width = 256;
-                rail.style.flexShrink = 0;
+                var body = DeckUI.Add(book, new VisualElement(), "atlas-body");
+                var rail = DeckUI.Add(body, new ScrollView(ScrollViewMode.Vertical), "atlas-legend");
                 legend = Box(rail, 0x123543, 12);
                 var centre = Box(body, 0x061e28, 10);
-                Fill(centre);
-                centre.style.marginLeft = centre.style.marginRight = 12;
+                centre.AddToClassList("lab-atlas-map");
                 var caption = Box(centre, row: true);
                 sheetTitle = Copy(caption, "", 20, 0xffe3a2);
                 Fill(sheetTitle);
@@ -123,6 +127,7 @@ namespace Labyrinth.Player
                 field.style.alignItems = Align.Center;
                 sheet = Box(field);
                 sheet.style.flexShrink = 0;
+                sheet.style.overflow = Overflow.Hidden;
                 mapImage = DeckUI.Add(sheet, new Image { scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore });
                 mapImage.StretchToParentSize();
                 marker = Box(sheet);
@@ -148,8 +153,7 @@ namespace Labyrinth.Player
                 closer = Press(bar, "+", () => Zoom(zoom * 2));
                 Press(bar, "Fit", () => Zoom(1));
                 var record = Box(body, 0x123543, 12);
-                record.style.width = 400;
-                record.style.flexShrink = 0;
+                record.AddToClassList("lab-atlas-notes");
                 Copy(record, "FIELD NOTES", 14, 0xf4ac50);
                 details = DeckUI.Add(record, new ScrollView(ScrollViewMode.Vertical));
                 Fill(details);
@@ -196,7 +200,7 @@ namespace Labyrinth.Player
             {
                 bool active = target == page || after == page;
                 var b = Press(tabs, caption, () => Switch(target), active);
-                Fill(b);
+                b.style.flexGrow = 1;
                 b.style.unityTextAlign = TextAnchor.MiddleCenter;
             }
             Tab("01   Land", AtlasPage.Land);
@@ -349,7 +353,7 @@ namespace Labyrinth.Player
 
         void ShowScene(bool show)
         {
-            book.style.display = show ? DisplayStyle.None : DisplayStyle.Flex;
+            pages.style.display = show ? DisplayStyle.None : DisplayStyle.Flex;
             scene.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             instruction.text = "Click a visible surface   /   Esc to resume";
             root.Focus();
