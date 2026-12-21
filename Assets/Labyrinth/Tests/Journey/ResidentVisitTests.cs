@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Threading;
 using Labyrinth.Contracts;
+using Labyrinth.Simulation;
 using Labyrinth.World;
 using NUnit.Framework;
 
