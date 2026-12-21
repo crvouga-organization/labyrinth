@@ -405,6 +405,19 @@ namespace Labyrinth.Tests.Journey
             return Route(game[seat].Position, target);
         }
 
+        // A fresh local walk from where the sailor stands, with the same
+        // bodies avoided and each animal they can see.
+        internal static List<Point> Detour(Expedition game, Point target, int seat,
+                                           List<(Point At, float Radius)> animals)
+        {
+            Point from = game[seat].Position, margin = new Point(12, 12);
+            var map = new Passages(game.Island, Min(from, target) - margin, Max(from, target) + margin,
+                                   .25f, Mechanics.SailorRadius + .1f, true, game.HeldBy(seat));
+            foreach (var animal in animals)
+                map.Cover(animal.At, new Point(animal.Radius, animal.Radius), Stone);
+            return map.Route(game, target, seat);
+        }
+
         internal List<Point> Around(Point from, Point target, Point obstacle, float radius)
         {
             Cover(obstacle, new Point(radius, radius), Temporary);

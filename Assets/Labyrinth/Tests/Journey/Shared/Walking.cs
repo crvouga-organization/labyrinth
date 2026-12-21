@@ -70,11 +70,58 @@ namespace Labyrinth.Tests.Journey
             return false;
         }
 
+        // A bedded boar or a resting herd is as solid as a wall and may
+        // not move all day. The sailor can see it. When one stands close
+        // ahead, find another way on foot over the same ground. A wall
+        // or a fitting with no animal by it still fails the walk.
+        int detours;
+
+        List<(Point At, float Radius)> Animals(int seat)
+        {
+            var seen = new List<(Point, float)>();
+            float y = game[seat].Y;
+            var ranges = WildlifeRoutes.For(Site).Ranges;
+            for (int i = 0; i < ranges.Count; i++)
+            {
+                WildRange range = ranges[i];
+                Point at = game[seat].Position, low = range.Minimum, high = range.Maximum;
+                if (!range.Walking || at.X < low.X - 8 || at.X > high.X + 8 ||
+                    at.Z < low.Z - 8 || at.Z > high.Z + 8) continue;
+                for (int slot = 0; slot < range.Slots; slot++)
+                {
+                    int delay = 0;
+                    foreach (var w in game.Encounters)
+                        if (w.Range == range.Index && w.Slot == slot) delay = w.Delay;
+                    if (range.ObserveSlot(WildEncounter.Clock(game.Clock, delay), slot, out _, out var pose) &&
+                        MathF.Abs(pose.Y - y) <= 1.2f && pose.At.Distance(at) < 8)
+                        seen.Add((pose.At, .65f * range.Species.Length));
+                }
+            }
+            return seen;
+        }
+
+        bool AnimalAhead(int seat, Point direction, List<(Point At, float Radius)> seen)
+        {
+            Point at = game[seat].Position;
+            foreach (var animal in seen)
+            {
+                Point to = animal.At - at;
+                float reach = animal.Radius + Mechanics.SailorRadius + .5f;
+                if (to.Squared < reach * reach && to.Dot(direction) > 0) return true;
+            }
+            return false;
+        }
+
         void Go(Point target, int seat = 0, Point? face = null, Action witness = null, float pitch = -0.08f)
         {
             Point origin = game[seat].Position;
             float distance = origin.Distance(target);
             int budget = Rules.Hz * (2 + (int)MathF.Ceiling(distance));
+            // Turn a load round on the spot before setting off behind.
+            // Turning while walking swings it wide, into casks and posts.
+            if (game.HeldBy(seat) && face == null && distance > 1 &&
+                MathF.Abs(Arc((target - origin).Yaw - game[seat].Yaw)) > 2)
+                Face(target, pitch, seat);
             float best = distance;
             int stalled = 0, waiting = 0, backing = 0, held = 0;
             for (int i = 0; i < budget; i++)
@@ -83,11 +130,24 @@ namespace Labyrinth.Tests.Journey
                 if (d.Length < 0.045f) return;
                 bool crowded = HeldUp(seat);
                 if (d.Length < best - .02f) { best = d.Length; stalled = 0; }
-                else if (++stalled >= Rules.Hz && waiting + backing == 0 && crowded)
+                else if (++stalled >= Rules.Hz && waiting + backing == 0)
                 {
-                    waiting = 2 * Rules.Hz;
-                    backing = Rules.Hz + Rules.Hz / 2;
-                    stalled = 0;
+                    List<(Point, float)> seen;
+                    if (crowded)
+                    {
+                        waiting = 2 * Rules.Hz;
+                        backing = Rules.Hz + Rules.Hz / 2;
+                        stalled = 0;
+                    }
+                    else if (detours < 8 && AnimalAhead(seat, d, seen = Animals(seat)))
+                    {
+                        detours++;
+                        report.AnimalDetours++;
+                        foreach (var p in Passages.Detour(game, target, seat, seen))
+                            Go(p, seat, face, witness, pitch);
+                        detours--;
+                        return;
+                    }
                 }
                 Point motion = d.Unit * MathF.Min(1, d.Length * 7.45f);
                 if (waiting > 0 || backing > 0)
