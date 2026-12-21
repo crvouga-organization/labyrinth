@@ -38,7 +38,14 @@ export async function menuKey(page, key) {
 }
 
 // BrowserHome focuses the room name. The directory reply enables Create room
-// on a later frame, then saved rooms follow it: room, Copy invite, Delete.
+// on a later frame. Join with a code and Settings follow it, then the saved
+// rooms, each as room, Copy invite, Delete.
+export async function openSavedRoom(page) {
+  // Seed, Create room, Join with a code, Settings, first saved room.
+  for (let i = 0; i < 5; ++i) await menuKey(page, "Tab");
+  await menuKey(page, "Enter");
+}
+
 export async function menu(page) {
   const listed = page.waitForResponse(response => {
     const url = new URL(response.url());
