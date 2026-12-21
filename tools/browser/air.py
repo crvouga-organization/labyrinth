@@ -42,7 +42,7 @@ trap 'rm -rf -- "$profile"' EXIT
   --disable-background-timer-throttling --disable-backgrounding-occluded-windows \
   --disable-features=Translate,MediaRouter,OptimizationHints \
   --no-proxy-server --host-resolver-rules="$1" --ignore-certificate-errors-spki-list="$2" \
-  --remote-debugging-pipe 3<&0 4>&1 </dev/null >/dev/null 2>"$profile/chrome.log"
+  $3 --remote-debugging-pipe 3<&0 4>&1 </dev/null >/dev/null 2>"$profile/chrome.log"
 """
 
 def run(args):
@@ -63,7 +63,8 @@ def run(args):
         launch = ["sudo", "-n", "/usr/bin/unshare", "--net", "--", "/bin/sh", "-eu", "-c", ISOLATE,
                   "sh", str(os.getuid()), str(os.getgid()), work, os.environ["PATH"],
                   str(args.pair.resolve()), args.seed, args.route, str(args.output.resolve()),
-                  str(args.crew), args.mode, str(args.width), str(args.height), str(args.dpr)]
+                  str(args.crew), args.mode, str(args.width), str(args.height), str(args.dpr),
+                  args.omit, "1" if args.uncapped else ""]
         game = subprocess.Popen(launch, cwd=ROOT, stdin=subprocess.DEVNULL)
         remote = None
         try:
@@ -77,7 +78,8 @@ def run(args):
             host, key = json.loads((path / "ready").read_text(encoding="utf-8"))
             port = 49152 + secrets.randbelow(16384)
             resolver = f"MAP {host} 127.0.0.1:{port}, MAP * ~NOTFOUND"
-            command = shlex.join(["/bin/sh", "-c", CHROME, "sh", resolver, key])
+            command = shlex.join(["/bin/sh", "-c", CHROME, "sh", resolver, key,
+                                  "--disable-gpu-vsync --disable-frame-rate-limit" if args.uncapped else ""])
             with socket.socket(socket.AF_UNIX) as control:
                 control.connect(str(path / "control"))
                 remote = subprocess.Popen(ssh + ["-R", f"127.0.0.1:{port}:{path}/site", args.mac, command],
@@ -110,4 +112,7 @@ if __name__ == "__main__":
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--dpr", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--uncapped", action="store_true", help="measure throughput without waiting for a refresh")
+    parser.add_argument("--omit", choices=("", "shadows", "foliage", "opaque", "pixels", "scene"), default="",
+                        help="leave one kind of GPU work out to measure its cost")
     run(parser.parse_args())

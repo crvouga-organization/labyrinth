@@ -18,10 +18,12 @@ import { instrumentDetail, detail, legs } from "./probe.mjs";
 import { instrumentMix, offscreenAudio, record, encode } from "./record.mjs";
 import { chapterOf, observeReview, prepareFlight, review } from "./flight.mjs";
 import { fieldbook } from "./fieldbook.mjs";
+import { isolate, omissions } from "./isolate.mjs";
 
-const [work, source, digits, scenario, dir, count, mode, width, height, scale] = process.argv.slice(2);
+const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped] = process.argv.slice(2);
 const dpr = Number(scale);
 const movie = mode === "movie";
+assert.ok(!omit || omissions.includes(omit), "Unknown omission");
 assert.ok(dpr === 1 || dpr === 2);
 const seed = islandSeed(digits);
 const chapter = chapterOf(scenario);
@@ -95,6 +97,8 @@ try {
   console.log("Connected to clean browser", viewer.version());
   const context = await viewer.newContext({ viewport, deviceScaleFactor: dpr });
   await context.addInitScript(mode === "detail" ? instrumentDetail : instrument);
+  // The wrapper installed last runs first. An omitted draw is never counted.
+  if (omit) await context.addInitScript(isolate, omit);
   if (movie) {
     await context.addInitScript(offscreenAudio);
     await context.addInitScript(instrumentMix);
@@ -224,6 +228,7 @@ try {
   const { revision, content, generator, protocol, schema } = host.identity;
   report = { seed, scenario, revision, content, generator, protocol, schema,
     chart: saveSurvey(host.chart(), save), survey: host.survey, viewport, mode,
+    omit: omit || null, uncapped: uncapped === "1",
     browser: viewer.version(), machine: readFileSync(join(work, "machine"), "utf8").trim().split("\n"), device,
     seats, finalTick, mix, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory, startMs, endMs, shots,

@@ -257,3 +257,23 @@ work issued earlier. The probe makes no extra status requests. Inspect
 the adjacent viewport triangle counts for a render pass appearing or
 disappearing, and repeat in timing mode before drawing conclusions
 about ordinary play.
+
+## Find what a frame spends its time on
+
+A capped run reports the refresh rate once a scene fits its budget. Add
+`--uncapped` to submit the next frame as soon as the last one finishes.
+Add `--omit shadows`, `foliage`, `opaque`, `pixels` or `scene` to leave one
+kind of GPU work out of the same unmodified build. `pixels` keeps every
+vertex and shrinks the scene viewport. The difference from an ordinary
+uncapped run estimates that cost. Savings overlap and must not be added.
+The picture is wrong on purpose. Repeat the control at the end to see drift.
+
+```sh
+python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 deck "$gallery/no-shadow" --width 1280 --height 832 --dpr 2 --uncapped --omit shadows
+```
+
+Count the meshes, triangles and lamps mounted for a seed without a build.
+
+```sh
+./lab check scene --assets "$STREAMING_ASSETS" "$INGREDIENT_INDEX_SHA256" --seed 7
+```
