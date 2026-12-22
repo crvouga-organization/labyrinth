@@ -23,8 +23,10 @@ namespace Labyrinth.Checks
             static Vertex Sample(Chunk ground, int x) =>
                 ground.Vertices.First(v => v.X == x && v.Z == -26);
             Vertex deep = Sample(steep[3],-30), sand = Sample(gentle[3],-30);
+            // The shader lays sand by what the survey knows, which the world
+            // checks hold to. Here no foot or plough may have marked it.
             Require(deep.Y < Harbor.Sea-.6f && sand.Y > Harbor.Sea+.3f &&
-                    sand.R > sand.B+.11f && sand.R > deep.R+.16f,"lost the exposed strand");
+                    sand.R < .1f && sand.B == 0,"lost the exposed strand");
             Require(Sample(steep[3],30).Equals(Sample(gentle[3],30)),"distant bank moved");
             foreach (var v in gentle[5].Vertices)
             {

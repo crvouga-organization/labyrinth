@@ -1,0 +1,863 @@
+using System.Collections.Generic;
+using System.Numerics;
+using Labyrinth.Contracts;
+using static System.MathF;
+
+namespace Labyrinth.Rendering
+{
+    // What the run has built between the old walls. Every piece is drawn from
+    // the box that stops a sailor, and stays within a hand's breadth of it.
+    internal sealed partial class Fittings
+    {
+        // One side of a box: X runs along it, Y up from its foot, Z out of it.
+        readonly struct Side
+        {
+            readonly Vector3 foot, along, away;
+            public readonly float Width, Height;
+            public readonly int Way;
+            public readonly bool Seen;      // looks out on the lane
+            public Side(Vector3 foot, int way, float width, float height, bool seen)
+            {
+                Point w = Maze.Ways[way], r = w.Right;
+                this.foot = foot; away = new Vector3(w.X, 0, w.Z); along = new Vector3(-r.X, 0, -r.Z);
+                Way = way; Width = width; Height = height; Seen = seen;
+            }
+            public Vector3 At(float x, float y, float z = 0) => foot + along * x + Fittings.Y * y + away * z;
+            public Vector3 Out => away;
+            public Vector3 Along => along;
+            // To the right of somebody who stands in front of it.
+            public Vector3 Reading => Vector3.Cross(away, Fittings.Y) * -1;
+        }
+
+        void Panel(in Side s, float x0, float y0, float x1, float y1, float z, uint color, byte kind, byte panel = 0)
+        {
+            Vector3 a = s.At(x0, y0, z), b = s.At(x1, y0, z), c = s.At(x1, y1, z), d = s.At(x0, y1, z);
+            if (Vector3.Dot(Vector3.Cross(b - a, c - a), s.Out) >= 0) Face(a, b, c, color, kind, d, panel);
+            else Face(b, a, d, color, kind, c, panel);
+        }
+
+        void Flat(Vector3 a, Vector3 b, Vector3 c, Vector3 d, uint color, byte kind, byte panel = 0)
+        {
+            if (Vector3.Cross(b - a, c - a).Y >= 0) Face(a, b, c, color, kind, d, panel);
+            else Face(b, a, d, color, kind, c, panel);
+        }
+
+        // A plain beam or board lying against one side, so nobody ever sees
+        // its back. An eye below it never sees its top.
+        void Board(in Side s, float x, float y, float z, float w, float h, float d, uint color, byte kind = Wood, float batter = 0)
+        {
+            float x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, near = z + d / 2, far = z - d / 2, cut = batter > 0 ? Min(batter, Min(w, h) * .3f) : 0;
+            byte panel = kind == Wood ? (byte)(((int)Abs(x * 71 + y * 83) & 3) << 6 | (h > w ? DistrictPanels.CrossGrain : DistrictPanels.Timber)) :
+                kind == Matte && Max(w, h) > .5f && Min(w, h) > .12f ? Courses((int)Abs(x * 7 + y * 5)) : (byte)0;
+            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 e, Vector3 toward)
+            {
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), toward) >= 0) Face(a, b, c, color, kind, e, panel); else Face(b, a, e, color, kind, c, panel);
+            }
+            Vector3 A(in Side t, float u, float v, float o) => t.At(u, v, o);
+            Quad(A(s, x0 + cut, y0 + cut, near), A(s, x1 - cut, y0 + cut, near), A(s, x1 - cut, y1 - cut, near), A(s, x0 + cut, y1 - cut, near), s.Out);
+            Quad(A(s, x0, y0, far), A(s, x0 + cut, y0 + cut, near), A(s, x0 + cut, y1 - cut, near), A(s, x0, y1, far), -s.Along);
+            Quad(A(s, x1, y0, far), A(s, x1 - cut, y0 + cut, near), A(s, x1 - cut, y1 - cut, near), A(s, x1, y1, far), s.Along);
+            if (y1 < 5.5f) Quad(A(s, x0, y1, far), A(s, x1, y1, far), A(s, x1 - cut, y1 - cut, near), A(s, x0 + cut, y1 - cut, near), Y);
+            if (y0 > .15f) Quad(A(s, x0, y0, far), A(s, x1, y0, far), A(s, x1 - cut, y0 + cut, near), A(s, x0 + cut, y0 + cut, near), -Y);
+        }
+
+        static byte Courses(int cut) => (byte)(DistrictPanels.Stone | (cut & 3) << 2);
+
+        // The masses of one court, on the origin of the bed they belong to.
+        sealed class Mason
+        {
+            public Fittings F, Leaves;
+            public RunPlan Plan;
+            public IIsland Island;
+            public Vector3 Origin;
+            public MazeBay Bay;
+            public AreaKind Area;
+            public ulong Seed;
+            ulong n;
+            public List<MazeGlow> Glows;
+            public float Roll() => Rules.Unit(Seed, ++n);
+            // Wax or iron stays with the court. The light goes out with the maze.
+            public void Glow(Vector3 at, GlowKind kind) => Glows.Add(new MazeGlow(at + Origin, kind, Area));
+            public void Candle(Vector3 at, float height)
+            {
+                F.Rod(at, at + Y * height, .022f, .02f, 0xe9dcae, Matte, 7);
+                Glow(at + Y * height, GlowKind.Candle);
+            }
+            public Vector3 Put(Point p, float y) => new Vector3(p.X, y, p.Z) - Origin;
+            public float Ground(Point p) => Island.Sample(p).Y;
+        }
+
+        static readonly uint[] Plasters = { 0xb9a888, 0xa78f72, 0x9aa08c, 0xb0927a, 0xc0b498, 0x8f8a7c };
+        static readonly uint[] Slates = { 0x4a5358, 0x5b4a40, 0x3f4a4c, 0x64483a };
+        static readonly uint[] Paints = { 0x5a7068, 0x7a4238, 0x3f5566, 0x7c6a3a, 0x55603c };
+        static readonly uint[] Spines = { 0x6b2f2a, 0x2f4a42, 0x7a5a2c, 0x38405c, 0x8a7a58, 0x4a2f48, 0x24332a, 0x9a8c6c, 0x5a3a24 };
+
+        // Everything still, for each block of courts that the hedges use too.
+        // One step for each court, so that a browser can breathe in between.
+        internal static IEnumerable<int> Courts(RunPlan plan, IIsland island, List<Bed> order, List<MazeGlow> glows)
+        {
+            var beds = new Dictionary<(int, int), Bed>();
+            var byBay = new Dictionary<int, List<Built>>();
+            foreach (var b in plan.Built.All)
+            {
+                if (!byBay.TryGetValue(b.Bay, out var list)) byBay.Add(b.Bay, list = new List<Built>());
+                list.Add(b);
+            }
+            for (int i = 0; i < plan.Maze.Bays.Count; i++)
+            {
+                var kind = plan.AreaOf(i);
+                if (kind == AreaKind.None) continue;
+                var bay = plan.Maze.Bays[i];
+                var key = ((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)));
+                if (!beds.TryGetValue(key, out var bed)) { beds.Add(key, bed = new Bed { At = bay.At, Y = bay.Y }); order.Add(bed); }
+                var m = new Mason
+                {
+                    F = bed.Core, Leaves = bed.Leaves, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
+                    Bay = bay, Area = kind, Seed = Rules.Stream(plan.Seed, 0x4d6153 + (ulong)i)
+                };
+                int t0 = m.F.Indices.Count; Pave(m); int t1 = m.F.Indices.Count; Dress(m, i);
+                Tally[(int)BuiltKind.Count] += (t1 - t0) / 3; Tally[(int)BuiltKind.Count + 1] += (m.F.Indices.Count - t1) / 3;
+                if (byBay.TryGetValue(i, out var built)) foreach (var b in built) if (!Moves(b.Kind)) Raise(m, b);
+                yield return i;
+            }
+            foreach (var h in plan.Hazards)
+            {
+                var bay = plan.Maze.Bays[h.Bay];
+                var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
+                Warn(new Mason { F = bed.Core, Leaves = bed.Leaves, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
+                    Bay = bay, Area = h.Area, Seed = Rules.Stream(plan.Seed, 0x486178 + (ulong)(h.Bay * 7 + (int)h.Kind)) }, h);
+            }
+            foreach (var (at, half, y) in plan.Stakes)
+            {
+                var bed = beds[((int)Floor(plan.Maze.Bays[plan.Maze.Find(at)].At.X / (Maze.Pitch * 3)), (int)Floor(plan.Maze.Bays[plan.Maze.Find(at)].At.Z / (Maze.Pitch * 3)))];
+                var origin = new Vector3(bed.At.X, bed.Y, bed.At.Z);
+                for (float x = -half.X + .2f; x < half.X; x += .42f)
+                for (float z = -half.Z + .2f; z < half.Z; z += .42f)
+                {
+                    float r = Rules.Unit(plan.Seed, (ulong)((x + 9) * 91 + (z + 9) * 977));
+                    var foot = new Vector3(at.X + x + .1f * r, island.Sample(at + new Point(x, z)).Y - .1f, at.Z + z) - origin;
+                    bed.Core.Rod(foot, foot + new Vector3(.12f * (r - .5f), 1.05f + .35f * r, .1f * (.5f - r)), .035f, .004f, r > .7f ? 0x6f4a3au : 0x707a7cu, Metal, 5, false, false);
+                    if (r > .93f) bed.Core.Lump(foot + Fittings.Y * .7f, new Vector3(.12f, .14f, .13f), Bone, Matte, 7, 5, .1f);
+                }
+            }
+            // The jib and the rail that a rope or a raft hangs from.
+            foreach (var loft in plan.Lofts)
+            {
+                if (loft.Gap is not (GapKind.Rope or GapKind.Raft)) continue;
+                var bay = plan.Maze.Bays[loft.Bay];
+                var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
+                Gallows(bed, loft, bay.At);
+            }
+            order.RemoveAll(b => b.Core.Indices.Count == 0);
+        }
+
+        static void Gallows(Bed bed, Loft loft, Point court)
+        {
+            Point mid = (loft.Near + loft.Far) * .5f, along = (loft.Far - loft.Near).Unit, back = (mid - court).Unit;
+            Vector3 On(float x, float z, float y) { Point p = mid + along * x + back * z; return new Vector3(p.X - bed.At.X, loft.Deck + y - bed.Y, p.Z - bed.At.Z); }
+            void Beam(Vector3 a, Vector3 b, float r) => bed.Core.Rod(a, b, r, r, 0x54402d, Wood, 6);
+            if (loft.Gap == GapKind.Rope)
+            {
+                foreach (int s in Sides) { Beam(On(s * 2.5f, 1.26f, -.1f), On(s * 2.5f, 1.26f, JibHeight + .2f), .1f); Beam(On(s * 2.5f, 1.26f, JibHeight - .7f), On(s * 1.6f, 1.26f, JibHeight), .06f); }
+                Beam(On(-2.7f, 1.26f, JibHeight), On(2.7f, 1.26f, JibHeight), .11f);
+                Beam(On(0, 1.5f, JibHeight + .13f), On(0, -.35f, JibHeight + .13f), .1f);
+                bed.Core.Rod(On(0, 0, JibHeight + .15f), On(0, 0, JibHeight - .08f), .07f, .07f, Iron, Metal, 7);
+                return;
+            }
+            foreach (int s in Sides)
+            {
+                foreach (int z in Sides) Beam(On(s * 2.6f, z * 1.2f, -.1f), On(s * 2.6f, z * .2f, RaftHang + .55f), .08f);
+                bed.Core.Rod(On(-2.9f, s * .2f, RaftHang + .16f), On(2.9f, s * .2f, RaftHang + .16f), .045f, .045f, 0x5f5a54, Metal, 6);
+            }
+        }
+
+        static bool Moves(BuiltKind kind) => kind is BuiltKind.Trap or BuiltKind.Raft or BuiltKind.Riser or BuiltKind.Door;
+
+        // ------------------------------------------------------------ floors
+
+        // Paving laid on the measured ground, worn through where feet and
+        // roots have had their way with it.
+        static void Pave(Mason m)
+        {
+            (uint stone, uint other, float kept, float size, byte kind) = m.Area switch
+            {
+                AreaKind.Hedges => (0x7f7c66u, 0x6c7058u, .22f, 1f, Matte), AreaKind.Garden => (0xa2937au, 0x8e8468u, .5f, 1f, Matte),
+                AreaKind.Ruins => (0x847a6au, 0x6e675cu, .42f, 1f, Matte), AreaKind.Alleys => (0x6d6a66u, 0x57565au, .97f, .5f, Matte),
+                AreaKind.Halls => (0x8f8b80u, 0x74736fu, .94f, 1f, Matte), AreaKind.Flood => (0x4d5a58u, 0x3f4c4cu, .95f, .5f, Matte),
+                AreaKind.Library => (0x6a4a32u, 0x573b29u, .96f, 1f, Wood), AreaKind.Crypt => (0x6c6a6eu, 0x57565cu, .92f, 1f, Matte),
+                AreaKind.Clock => (0x6c6256u, 0x4f4b46u, .95f, 1f, Matte), _ => (0x77786cu, 0x66695fu, .5f, 1f, Matte)
+            };
+            Point c = m.Bay.At;
+            int n = (int)Round(5.5f / size);
+            for (int i = -n; i < n; i++)
+            for (int j = -n; j < n; j++)
+            {
+                Point p = c + new Point((i + .5f) * size, (j + .5f) * size);
+                Point off = p - c;
+                bool path = Min(Abs(off.X), Abs(off.Z)) < 1.6f;
+                ulong id = Rules.Stream(m.Seed, (ulong)((i + 40) * 128 + j + 40));
+                float keep = path ? kept + .18f : kept - .12f, r = Rules.Unit(id, 1);
+                if (r > keep) continue;
+                if (m.Island.Sample(p).Depth > .02f) continue;
+                float half = size * .5f - .012f, lift = .035f + .018f * Rules.Unit(id, 2);
+                Vector3 On(int x, int z) => m.Put(p + new Point(x * half, z * half), m.Ground(p + new Point(x * half, z * half)) + lift);
+                m.F.Flat(On(-1, -1), On(1, -1), On(1, 1), On(-1, 1), Dye(stone, other, Rules.Unit(id, 3)), kind,
+                    kind == Wood ? (byte)(((i + j) & 3) << 6 | DistrictPanels.Timber) : Courses(i + j));
+            }
+        }
+
+        // ------------------------------------------------------------ masses
+
+        internal static readonly int[] Tally = new int[(int)BuiltKind.Count + 3];
+        static void Raise(Mason m, Built b)
+        {
+            int before = m.F.Indices.Count;
+            Raised(m, b);
+            Tally[(int)b.Kind] += (m.F.Indices.Count - before) / 3;
+        }
+        static void Raised(Mason m, Built b)
+        {
+            float low = float.MaxValue;
+            for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) low = Min(low, m.Ground(b.At + new Point(x * b.Half.X, z * b.Half.Z)));
+            low = Max(b.Bottom, low - .12f);
+            Side Of(int d, float top)
+            {
+                Point w = Maze.Ways[d];
+                float deep = d % 2 == 0 ? b.Half.X : b.Half.Z, wide = d % 2 == 0 ? b.Half.Z : b.Half.X;
+                bool seen = (m.Bay.At - b.At).Dot(w) - deep > 1.1f;
+                return new Side(m.Put(b.At + w * deep, low), d, wide * 2, top - low, seen);
+            }
+            switch (b.Kind)
+            {
+                case BuiltKind.House: if (b.Area == AreaKind.Crypt) Vault(m, b, Of); else House(m, b, Of); break;
+                case BuiltKind.Hedge: Yew(m, b, Of); break;
+                case BuiltKind.Shelf: Stack(m, b, Of); break;
+                case BuiltKind.Tomb: Tomb(m, b, low); break;
+                case BuiltKind.Column: Column(m, b, low); break;
+                case BuiltKind.Statue: Statue(m, b, low); break;
+                case BuiltKind.Plinth: Plinth(m, b, Of); break;
+                case BuiltKind.Stairs: Steps(m, b); break;
+                case BuiltKind.Bed: Planter(m, b, Of); break;
+                case BuiltKind.Basin: Basin(m, b, low); break;
+                case BuiltKind.Ruin: Ruin(m, b, Of); break;
+                case BuiltKind.Rail: Parapet(m, b, Of); break;
+                case BuiltKind.Engine: Engine(m, b, Of); break;
+                case BuiltKind.Deck: Deck(m, b); break;
+                case BuiltKind.Core: Pillar(m, b, Of); break;
+                case BuiltKind.Crate:
+                    m.F.Block(m.Put(b.At, (low + b.Top) / 2), b.Half.X * 2, b.Top - low, b.Half.Z * 2, 0x76603f, Wood, .02f);
+                    for (int s = -1; s <= 1; s += 2) m.F.Block(m.Put(b.At, b.Top - .08f) + new Vector3(0, 0, s * (b.Half.Z - .03f)), b.Half.X * 2 + .03f, .1f, .08f, Oak, Wood);
+                    m.F.Sack(m.Put(b.At + new Point(.1f, 0), b.Top), .2f, Canvas);
+                    break;
+                case BuiltKind.Table: Table(m, b, low); break;
+            }
+        }
+
+        delegate Side Sides4(int way, float top);
+
+        // The mass itself: four faces of one stone and a lid.
+        static void Shell(Mason m, in Built b, Sides4 of, float top, uint color, byte kind, byte panel, float unit = 1.7f)
+        {
+            for (int d = 0; d < 4; d++)
+            {
+                var s = of(d, top);
+                int nx = Max1((int)Round(s.Width / unit)), ny = Max1((int)Round(s.Height / unit));
+                for (int i = 0; i < nx; i++)
+                for (int j = 0; j < ny; j++)
+                    m.F.Panel(s, s.Width * ((float)i / nx - .5f), s.Height * j / ny, s.Width * ((i + 1f) / nx - .5f), s.Height * (j + 1) / ny, 0,
+                        Dye(color, 0x2c2c2a, .16f * m.Roll()), kind, panel == 0 ? (byte)0 : (byte)(panel | ((i + j + d) & 3) << (kind == Wood ? 6 : 2)));
+            }
+            var h = b.Half;
+            m.F.Flat(m.Put(b.At + new Point(-h.X, -h.Z), top), m.Put(b.At + new Point(h.X, -h.Z), top), m.Put(b.At + h, top), m.Put(b.At + new Point(-h.X, h.Z), top), Dye(color, 0x20201e, .2f), kind);
+        }
+        static int Max1(int n) => n < 1 ? 1 : n;
+
+        static void House(Mason m, in Built b, Sides4 of)
+        {
+            uint plaster = Plasters[(int)(m.Roll() * 5.99f)], paint = Paints[(int)(m.Roll() * 4.99f)], slate = Slates[b.Face];
+            float eave = b.Top - 1.1f;
+            Shell(m, b, of, eave, plaster, Matte, DistrictPanels.Plaster);
+            int back = -1;
+            bool door = false;
+            for (int d = 0; d < 4; d++)
+            {
+                var s = of(d, eave);
+                if (!s.Seen) { if (back < 0 || m.Bay.At.Distance(b.At + Maze.Ways[d]) > m.Bay.At.Distance(b.At + Maze.Ways[back])) back = d; continue; }
+                float w = s.Width, h = s.Height, floor = Max(2.1f, h * .52f);
+                // A stone foot, corner posts, and beams at each floor.
+                m.F.Board(s, 0, .28f, .035f, w, .56f, .07f, 0x6f6c64, Matte, .03f);
+                foreach (float x in new[] { -.5f, .5f }) m.F.Board(s, x * (w - .18f), h / 2 + .2f, .03f, .17f, h - .4f, .09f, Oak);
+                m.F.Board(s, 0, floor, .05f, w, .2f, .13f, Oak);
+                m.F.Board(s, 0, h - .09f, .05f, w, .18f, .13f, Oak);
+                if (b.Face % 2 == 0) m.F.Rod(s.At(-w * .42f, floor + .15f, .04f), s.At(-w * .12f, h - .2f, .04f), .06f, .06f, Oak, Wood, 4, false, false);
+                float shift = (b.Face - 1.5f) * .16f * w;
+                if (!door && w > 2)
+                {
+                    door = true;
+                    m.F.Panel(s, shift - .47f, .1f, shift + .47f, 2, .045f, 0x17130f, Matte);
+                    for (int i = 0; i < 4; i++) m.F.Board(s, shift - .33f + i * .22f, 1.02f, .055f, .2f, 1.86f, .03f, Dye(paint, 0x2a2018, .25f * m.Roll()));
+                    foreach (int e in Sides) m.F.Board(s, shift + e * .53f, 1.06f, .06f, .12f, 2.1f, .12f, Heart);
+                    m.F.Board(s, shift, 2.1f, .07f, 1.24f, .15f, .15f, Heart);
+                    m.F.Rod(s.At(shift + .3f, 1f, .07f), s.At(shift + .3f, 1.1f, .1f), .025f, .025f, Iron, Metal, 5);
+                    if (m.Roll() < .45f)
+                    {
+                        // A lamp somebody still fills.
+                        m.F.Board(s, shift + .82f, 2.25f, .16f, .04f, .04f, .34f, Iron, Metal);
+                        m.F.Rod(s.At(shift + .82f, 2.18f, .3f), s.At(shift + .82f, 2.26f, .3f), .1f, .03f, Iron, Metal, 6);
+                        m.Glow(s.At(shift + .82f, 2.02f, .3f), GlowKind.Lamp);
+                    }
+                    Window(m, s, -shift * 1.1f + (shift > 0 ? -1 : 1) * w * .27f, 1.35f, .62f, .74f, paint, m.Roll() < .2f);
+                }
+                else Window(m, s, shift * .4f, 1.35f, .66f, .74f, paint, m.Roll() < .2f);
+                int row = w > 3.4f ? 2 : 1;
+                for (int i = 0; i < row; i++) Window(m, s, row == 1 ? 0 : (i - .5f) * w * .5f, floor + (h - floor) * .5f, .6f, Min(.8f, (h - floor) * .5f), paint, m.Roll() < .3f);
+            }
+            if (back < 0) back = 0;
+            // One slope of old slates, rising to the wall behind.
+            var front = of((back + 2) & 3, eave);
+            float run = back % 2 == 0 ? b.Half.X * 2 : b.Half.Z * 2, rise = 1.1f;
+            const int courses = 6;
+            for (int j = 0; j < courses; j++)
+            for (int i = 0; i < 4; i++)
+            {
+                float x0 = (front.Width + .24f) * (i / 4f - .5f), x1 = (front.Width + .24f) * ((i + 1) / 4f - .5f);
+                float z0 = .34f - (run + .34f) * j / courses, z1 = .34f - (run + .34f) * (j + 1) / courses;
+                float y0 = front.Height - .1f + (rise + .05f) * j / courses + .05f, y1 = front.Height - .1f + (rise + .05f) * (j + 1) / courses;
+                Vector3 a = front.At(x0, y0, z0), c = front.At(x1, y1, z1);
+                uint tile = Dye(slate, j % 2 == 0 ? Moss : 0x2e3234, .35f * m.Roll());
+                m.F.Flat(a, front.At(x1, y0, z0), c, front.At(x0, y1, z1), tile, Matte, Courses(i + j));
+                if (j == 0) m.F.Panel(front, x0, y0 - .1f, x1, y0, z0, 0x33302c, Wood);
+            }
+            // The gable ends, and the soffit seen from below.
+            for (int e = -1; e <= 1; e += 2)
+            {
+                Vector3 p = front.At(e * front.Width / 2, front.Height, 0), q = front.At(e * front.Width / 2, front.Height, -run), r = front.At(e * front.Width / 2, front.Height + rise - .1f, -run);
+                if (Vector3.Dot(Vector3.Cross(q - p, r - p), front.Along * e) >= 0) m.F.Face(p, q, r, plaster, Matte); else m.F.Face(q, p, r, plaster, Matte);
+            }
+            Vector3 u = front.At(-front.Width / 2 - .1f, front.Height - .08f, 0), v = front.At(front.Width / 2 + .1f, front.Height - .08f, 0), o = front.Out * .34f;
+            if (Vector3.Cross(v - u, o).Y < 0) m.F.Face(u, v, v + o, 0x2b2722, Wood, u + o); else m.F.Face(v, u, u + o, 0x2b2722, Wood, v + o);
+            if (b.Face == 1)
+            {
+                var stack = front.At(front.Width * .28f, front.Height + .9f, -run * .6f);
+                m.F.Masonry(stack, .5f, 1.7f, .44f, 0x7a5a4a);
+                m.F.Rod(stack + Y * .85f, stack + Y * 1.2f, .11f, .09f, 0x8a5a42, Matte, 7);
+            }
+        }
+
+        static void Window(Mason m, in Side s, float x, float y, float w, float h, uint paint, bool lit)
+        {
+            if (Abs(x) + w > s.Width / 2) return;
+            m.F.Panel(s, x - w / 2, y - h / 2, x + w / 2, y + h / 2, .03f, lit ? 0xffb250u : 0x1d2730u, lit ? Glass : Metal);
+            m.F.Board(s, x, y, .045f, .04f, h, .04f, Heart);
+            m.F.Board(s, x, y, .045f, w, .04f, .04f, Heart);
+            m.F.Board(s, x, y - h / 2 - .05f, .08f, w + .16f, .07f, .16f, Heart);
+            m.F.Board(s, x, y + h / 2 + .05f, .06f, w + .14f, .08f, .12f, Heart);
+            foreach (int e in Sides)
+                if (m.Roll() < .85f) m.F.Board(s, x + e * (w * .5f + .16f), y, .05f, .27f, h, .035f, Dye(paint, 0x1c1a16, .3f * m.Roll()));
+        }
+
+        static void Vault(Mason m, in Built b, Sides4 of)
+        {
+            Shell(m, b, of, b.Top, 0x77757c, Matte, DistrictPanels.Stone);
+            for (int d = 0; d < 4; d++)
+            {
+                var s = of(d, b.Top);
+                if (!s.Seen) continue;
+                m.F.Board(s, 0, s.Height - .12f, .06f, s.Width, .24f, .14f, 0x85838a, Matte, .04f);
+                m.F.Board(s, 0, .16f, .05f, s.Width, .32f, .1f, 0x605f66, Matte, .03f);
+                int n = Max1((int)(s.Width / 1.05f));
+                for (int i = 0; i < n; i++)
+                for (int j = 0; j < 3; j++)
+                {
+                    // Shelves for the dead, one above another.
+                    float x = s.Width * ((i + .5f) / n - .5f), y = .75f + j * .82f, w = Min(.86f, s.Width / n - .14f);
+                    if (y + .5f > s.Height - .2f) break;
+                    m.F.Panel(s, x - w / 2, y - .26f, x + w / 2, y + .26f, .012f, 0x121114, Matte);
+                    m.F.Board(s, x, y - .29f, .05f, w + .1f, .07f, .12f, 0x8a888e, Matte);
+                    m.F.Board(s, x, y + .29f, .03f, w + .1f, .06f, .07f, 0x8a888e, Matte);
+                    float r = m.Roll();
+                    if (r < .45f) m.F.Lump(s.At(x - w * .22f, y - .15f, .06f), new Vector3(.09f, .105f, .1f), Bone, Matte, 7, 5, .08f);
+                    if (r < .3f) m.F.Rod(s.At(x, y - .22f, .06f), s.At(x + w * .4f, y - .21f, .05f), .022f, .02f, Bone, Matte, 5);
+                    if (r > .86f) m.Candle(s.At(x + w * .3f, y - .255f, .07f), .11f);
+                }
+            }
+        }
+
+        static void Yew(Mason m, Built b, Sides4 of)
+        {
+            (uint shade, uint leaf, uint tip) = m.Plan.Theme switch
+            {
+                Theme.Plague => (0x2c3018u, 0x656a32u, 0x9a8e50u), Theme.Haunted => (0x1b2b28u, 0x44685au, 0x82a08au), _ => (0x1d3018u, 0x48702fu, 0x8aa648u)
+            };
+            const float inset = .1f;
+            for (int d = 0; d < 4; d++)
+            {
+                var s = of(d, b.Top);
+                if (!s.Seen && (m.Bay.At - b.At).Dot(Maze.Ways[d]) < 0) continue;
+                int nx = Max1((int)Round(s.Width / .85f)), ny = Max1((int)Round(s.Height / .8f));
+                for (int i = 0; i < nx; i++)
+                for (int j = 0; j < ny; j++)
+                {
+                    float x0 = s.Width * ((float)i / nx - .5f), x1 = s.Width * ((i + 1f) / nx - .5f), y0 = s.Height * j / ny, y1 = s.Height * (j + 1) / ny;
+                    float B(int a, int c) => -inset + .13f * (Rules.Unit(m.Seed + (ulong)d, (ulong)(b.Key + 9 + a * 31 + c * 7 + (int)(b.At.X * 3))) - .5f);
+                    m.F.Leafed(s.At(x0, y0, B(i, j)), s.At(x1, y0, B(i + 1, j)), s.At(x1, y1, B(i + 1, j + 1)), s.At(x0, y1, B(i, j + 1)), s.Out,
+                        Dye(shade, leaf, .06f + .2f * j / ny + .12f * m.Roll()));
+                    for (int k = 0; k < (s.Seen ? 3 : 1); k++)
+                    {
+                        float u = m.Roll(), v = m.Roll(), size = .62f + .4f * m.Roll(), lean = 1.2f * (m.Roll() - .5f);
+                        var up = Vector3.Normalize(Y + s.Along * lean + s.Out * (.15f + .3f * m.Roll()));
+                        var side = Vector3.Normalize(Vector3.Cross(up, s.Out + s.Along * (.3f * (m.Roll() - .5f))));
+                        m.Leaves.Spray(s.At(x0 + (x1 - x0) * u, y0 + (y1 - y0) * v - .25f, -inset * .6f), side * (size * 1.1f), up * size,
+                            Vector3.Normalize(s.Out + Y * .35f), Dye(leaf, tip, .08f + .5f * (j + v) / ny + .3f * (m.Roll() - .5f)));
+                    }
+                }
+            }
+            var h = b.Half;
+            m.F.Leafed(m.Put(b.At + new Point(-h.X, -h.Z), b.Top - .08f), m.Put(b.At + new Point(h.X, -h.Z), b.Top - .08f), m.Put(b.At + h, b.Top - .08f), m.Put(b.At + new Point(-h.X, h.Z), b.Top - .08f), Y, Dye(shade, leaf, .4f));
+            int tufts = (int)(h.X * h.Z * 5) + 4;
+            for (int k = 0; k < tufts; k++)
+            {
+                var at = m.Put(b.At + new Point((m.Roll() * 2 - 1) * h.X, (m.Roll() * 2 - 1) * h.Z), b.Top - .3f);
+                float a = m.Roll() * 6.28f, size = .5f + .4f * m.Roll();
+                m.Leaves.Spray(at, new Vector3(Sin(a), 0, Cos(a)) * size, Vector3.Normalize(Y + new Vector3(Cos(a), 0, Sin(a)) * .3f) * size, Y, Dye(leaf, tip, .35f + .5f * m.Roll()));
+            }
+        }
+
+        static void Stack(Mason m, in Built b, Sides4 of)
+        {
+            float top = b.Top;
+            Shell(m, b, of, top, 0x4a3323, Wood, DistrictPanels.CrossGrain, 2.2f);
+            for (int d = 0; d < 4; d++)
+            {
+                var s = of(d, top);
+                bool broad = s.Width > 1.2f;
+                Point out_ = b.At + Maze.Ways[d] * ((d % 2 == 0 ? b.Half.X : b.Half.Z) + .8f) - m.Bay.At;
+                bool inside = Max(Abs(out_.X), Abs(out_.Z)) < 5.6f;
+                if (!broad || !inside) { if (inside) m.F.Board(s, 0, s.Height - .3f, .03f, s.Width * .7f, .3f, .04f, 0x8a6a34, Metal); continue; }
+                const float shelf = .43f;
+                int rows = (int)((s.Height - .3f) / shelf), cases = Max1((int)Round(s.Width / 1.5f));
+                for (int i = 0; i <= cases; i++) m.F.Board(s, s.Width * ((float)i / cases - .5f) * .97f, s.Height / 2, .07f, .07f, s.Height, .16f, 0x5f422c);
+                m.F.Board(s, 0, s.Height - .04f, .08f, s.Width, .1f, .22f, 0x6a4a30);
+                for (int j = 0; j < rows; j++)
+                {
+                    float y = .14f + j * shelf;
+                    m.F.Board(s, 0, y, .07f, s.Width, .035f, .15f, 0x6a4a30);
+                    for (float x = -s.Width / 2 + .08f; x < s.Width / 2 - .12f;)
+                    {
+                        float w = .09f + .24f * m.Roll(), tall = .2f + .15f * m.Roll(), r = m.Roll();
+                        if (r > .1f)
+                        {
+                            uint spine = Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .3f * m.Roll());
+                            float z = .1f + .03f * m.Roll();
+                            m.F.Panel(s, x, y + .02f, x + w - .012f, y + .02f + tall, z, spine, Weave);
+                            if (y + tall < 1.7f) m.F.Flat(s.At(x, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, 0), s.At(x, y + .02f + tall, 0), 0xb9ab8a, Weave);
+                        }
+                        x += w;
+                    }
+                }
+            }
+        }
+
+        static void Tomb(Mason m, in Built b, float low)
+        {
+            var f = m.F;
+            float h = b.Top - low, w = b.Half.X * 2, d = b.Half.Z * 2;
+            bool longX = b.Half.X > b.Half.Z;
+            f.Masonry(m.Put(b.At, low + .1f), w, .24f, d, 0x5c5b62, .03f);
+            f.Masonry(m.Put(b.At, low + h * .5f), w - .16f, h - .2f, d - .16f, 0x74727a, .02f);
+            var lid = new Fittings();
+            lid.Masonry(default, w, .16f, d, 0x86848c, .03f, .06f);
+            // Some have been moved.
+            float slide = b.Face == 2 ? .13f : 0;
+            f.Add(lid, m.Put(b.At, b.Top - .09f) + (longX ? new Vector3(0, 0, slide) : new Vector3(slide, 0, 0)), slide * .6f);
+            if (b.Face == 1 || b.Face == 3)
+            {
+                // Whoever lies here, in stone, with the hands folded.
+                var body = new Fittings();
+                body.Lump(new Vector3(0, .07f, -.05f), new Vector3(.23f, .13f, .72f), 0x8f8d94, Matte, 9, 6, .04f, 3);
+                body.Lump(new Vector3(0, .13f, .68f), new Vector3(.12f, .12f, .14f), 0x96949a, Matte, 9, 6, .03f);
+                body.Block(new Vector3(0, .05f, .7f), .34f, .09f, .3f, 0x7f7d84, Matte, .03f);
+                body.Lump(new Vector3(0, .2f, .2f), new Vector3(.1f, .06f, .11f), 0x96949a, Matte, 7, 5);
+                f.Add(body, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
+            }
+            else if (m.Roll() < .7f)
+                for (int i = 0; i < 4; i++)
+                    m.Candle(m.Put(b.At + new Point((m.Roll() - .5f) * w * .8f, (m.Roll() - .5f) * d * .7f), b.Top - .02f), .08f + .14f * m.Roll());
+        }
+
+        static void Column(Mason m, in Built b, float low)
+        {
+            var f = m.F;
+            float r = b.Half.X, h = b.Top - low;
+            if (r < .2f) { f.Block(m.Put(b.At, (low + b.Top) / 2), r * 2, h, r * 2, Oak, Wood, .02f); return; }
+            bool iron = b.Area == AreaKind.Clock;
+            uint stone = iron ? 0x4a4f52u : 0x8d897du;
+            byte kind = iron ? Metal : Matte;
+            f.Masonry(m.Put(b.At, low + .22f), r * 2, .5f, r * 2, iron ? 0x5b574fu : 0x7b786du, .05f);
+            f.Rod(m.Put(b.At, low + .46f), m.Put(b.At, low + .62f), r * .96f, r * .82f, stone, kind, 14, false);
+            int drums = Max1((int)(h / 1.5f));
+            for (int i = 0; i < drums; i++)
+            {
+                float y0 = low + .62f + (h - 1.2f) * i / drums, y1 = low + .62f + (h - 1.2f) * (i + 1) / drums - .015f;
+                float t0 = .8f - .1f * i / drums, t1 = .8f - .1f * (i + 1) / drums;
+                f.Rod(m.Put(b.At, y0), m.Put(b.At, y1), r * t0, r * t1, Dye(stone, 0x55564e, .3f * m.Roll()), kind, 14, false, false);
+                if (iron) f.Rod(m.Put(b.At, y1 - .08f), m.Put(b.At, y1), r * t1 + .05f, r * t1 + .05f, Bronze, Metal, 14);
+            }
+            f.Rod(m.Put(b.At, b.Top - .58f), m.Put(b.At, b.Top - .3f), r * .7f, r * .98f, stone, kind, 14, false, false);
+            f.Masonry(m.Put(b.At, b.Top - .16f), r * 2, .3f, r * 2, stone, .04f);
+        }
+
+        static void Statue(Mason m, in Built b, float low)
+        {
+            var f = m.F;
+            float r = b.Half.X, h = b.Top - low, foot = Min(.9f, h * .3f);
+            f.Masonry(m.Put(b.At, low + foot * .5f), r * 2, foot, r * 2, 0x7d7b70, .04f);
+            f.Masonry(m.Put(b.At, low + foot + .04f), r * 1.8f, .12f, r * 1.8f, 0x8f8c7f, .03f);
+            float s = (h - foot) / 2.05f, base_ = foot + .1f;
+            var one = new Fittings();
+            uint stone = b.Area == AreaKind.Hedges || b.Area == AreaKind.Garden ? 0x868b74u : 0x8b887eu;
+            // A long robe with folds in it, bent shoulders and a hood.
+            for (int i = 0; i < 12; i++)
+            {
+                float a = 2 * PI * i / 12, c = 2 * PI * (i + 1) / 12, ra = i % 2 == 0 ? .36f : .31f, rb = i % 2 == 0 ? .31f : .36f;
+                Vector3 P(float t, float k, float y) => new Vector3(Sin(t) * k, y, Cos(t) * k * .86f);
+                one.Face(P(a, ra, 0), P(c, rb, 0), P(c, rb * .62f, 1.05f), Dye(stone, 0x53544a, i % 2 * .22f), Matte, P(a, ra * .62f, 1.05f));
+                one.Face(P(a, ra * .62f, 1.05f), P(c, rb * .62f, 1.05f), P(c, .24f, 1.45f), stone, Matte, P(a, .24f, 1.45f));
+            }
+            one.Lump(new Vector3(0, 1.47f, 0), new Vector3(.27f, .13f, .19f), stone, Matte, 10, 6, .04f);
+            if (b.Face != 2)
+            {
+                one.Lump(new Vector3(0, 1.72f, .03f), new Vector3(.155f, .19f, .175f), stone, Matte, 10, 7, .03f, 2);
+                one.Lump(new Vector3(0, 1.7f, .12f), new Vector3(.09f, .115f, .1f), 0x2e2e2a, Matte, 8, 6);
+            }
+            foreach (int e in Sides)
+            {
+                bool up = b.Face == 0 && e > 0;
+                var hand = up ? new Vector3(.34f, 1.95f, .22f) : new Vector3(e * .08f, 1.12f, .3f);
+                one.Rod(new Vector3(e * .24f, 1.42f, .02f), new Vector3(e * .3f, up ? 1.6f : 1.14f, .12f), .09f, .075f, stone, Matte, 7);
+                one.Rod(new Vector3(e * .3f, up ? 1.6f : 1.14f, .12f), hand, .075f, .05f, stone, Matte, 7);
+            }
+            if (b.Face == 0) one.Rod(new Vector3(.34f, 2.0f, .22f), new Vector3(.34f, 2.06f, .22f), .1f, .13f, Bronze, Metal, 8);
+            Point see = m.Bay.At - b.At;
+            f.Add(one, Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + (b.Face == 3 ? 2.6f : 0)) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_)));
+        }
+
+        static void Plinth(Mason m, in Built b, Sides4 of)
+        {
+            uint stone = b.Area == AreaKind.Flood ? 0x566462u : 0x8a867bu;
+            Shell(m, b, of, b.Top, stone, Matte, DistrictPanels.Stone, 1.2f);
+            for (int d = 0; d < 4; d++)
+            {
+                var s = of(d, b.Top);
+                if (!s.Seen) continue;
+                m.F.Board(s, 0, s.Height - .07f, .02f, s.Width, .15f, .12f, Dye(stone, 0xb0b0a4, .22f), Matte, .03f);
+                if (b.Area != AreaKind.Flood) continue;
+                // The mark the water leaves, and what it leaves behind.
+                m.F.Panel(s, -s.Width / 2, 0, s.Width / 2, s.Height * .62f, .008f, 0x35463c, Matte, Courses(d));
+                for (int i = 0; i < 5; i++) m.F.Lump(s.At(s.Width * (m.Roll() - .5f) * .9f, s.Height * (.2f + .4f * m.Roll()), .02f), new Vector3(.12f, .05f, .05f), 0x4a5c3c, Weave, 6, 4, .3f);
+                if (m.Roll() < .5f) m.F.Rod(s.At(s.Width * .3f, s.Height - .28f, .06f), s.At(s.Width * .3f, s.Height - .28f, .1f), .09f, .09f, Iron, Metal, 8);
+            }
+        }
+
+        static void Steps(Mason m, in Built b)
+        {
+            Point up = b.Rise.Unit, side = up.Right;
+            float run = (b.Rise.X != 0 ? b.Half.X : b.Half.Z) * 2, wide = (b.Rise.X != 0 ? b.Half.Z : b.Half.X) * 2, rise = b.Rise.Length * 2;
+            bool timber = b.Area is AreaKind.Alleys or AreaKind.Library or AreaKind.Ruins or AreaKind.Hedges or AreaKind.Garden;
+            int n = Max1((int)Ceiling(rise / .24f));
+            for (int i = 0; i < n; i++)
+            {
+                float t = (i + .5f) / n, y = b.Top + rise * (t - .5f) + rise * .5f / n;
+                Point at = b.At + up * (run * (t - .5f));
+                float low = Max(b.Bottom, m.Ground(at) - .2f), tread = run / n;
+                if (y < low + .05f) continue;
+                if (timber)
+                {
+                    m.F.Block(m.Put(at, y - .03f), b.Rise.X != 0 ? tread + .04f : wide, .06f, b.Rise.X != 0 ? wide : tread + .04f, i % 2 == 0 ? 0x7a6040u : 0x6c5438u, Wood);
+                    if (i % 3 == 0) foreach (int e in Sides) m.F.Block(m.Put(at + side * (e * (wide / 2 - .06f)), (low + y) / 2 - .03f), .1f, y - low, .1f, Oak, Wood);
+                }
+                else m.F.Masonry(m.Put(at, (low + y) / 2), b.Rise.X != 0 ? tread : wide, y - low, b.Rise.X != 0 ? wide : tread, i % 2 == 0 ? 0x7c7a70u : 0x716f67u, .02f);
+            }
+            if (!timber) return;
+            foreach (int e in Sides)
+            {
+                Vector3 a = m.Put(b.At - up * (run / 2) + side * (e * (wide / 2 - .05f)), b.Top - rise / 2 - .12f), c = m.Put(b.At + up * (run / 2) + side * (e * (wide / 2 - .05f)), b.Top + rise / 2 - .12f);
+                m.F.Rod(a, c, .08f, .08f, Oak, Wood, 4);
+            }
+        }
+
+        static void Planter(Mason m, in Built b, Sides4 of)
+        {
+            Shell(m, b, of, b.Top - .1f, 0x938468, Matte, DistrictPanels.Stone, 1.1f);
+            var h = b.Half;
+            for (int d = 0; d < 4; d++) { var s = of(d, b.Top); m.F.Board(s, 0, s.Height - .06f, -.08f, s.Width, .13f, .2f, 0xa89a7c, Matte, .03f); }
+            m.F.Flat(m.Put(b.At + new Point(-h.X, -h.Z), b.Top - .08f), m.Put(b.At + new Point(h.X, -h.Z), b.Top - .08f), m.Put(b.At + h, b.Top - .08f), m.Put(b.At + new Point(-h.X, h.Z), b.Top - .08f), 0x3f3326, Matte);
+            uint flower = new[] { 0xb8476au, 0xd8b04au, 0x7a62b0u, 0xd9d6c6u }[b.Face];
+            int plants = (int)(h.X * h.Z * 7) + 3;
+            for (int k = 0; k < plants; k++)
+            {
+                var p = b.At + new Point((m.Roll() * 2 - 1) * (h.X - .22f), (m.Roll() * 2 - 1) * (h.Z - .22f));
+                float size = .5f + .55f * m.Roll();
+                var foot = m.Put(p, b.Top - .12f);
+                for (int c = 0; c < 3; c++)
+                {
+                    float a = m.Roll() * 6.28f;
+                    m.Leaves.Spray(foot, new Vector3(Sin(a), 0, Cos(a)) * size, Vector3.Normalize(Y + new Vector3(Cos(a), 0, -Sin(a)) * .35f) * size, Vector3.Normalize(Y + new Vector3(Cos(a), 0, -Sin(a)) * .5f), Dye(0x466a30, 0x9ab058, .2f + .6f * m.Roll()));
+                }
+                for (int c = 0; c < 2; c++)
+                    if (m.Roll() < .6f)
+                    {
+                        var head = foot + new Vector3((m.Roll() - .5f) * size * .7f, size * (.6f + .4f * m.Roll()), (m.Roll() - .5f) * size * .7f);
+                        m.F.Lump(head, new Vector3(.06f, .045f, .06f), Dye(flower, 0xffffff, .3f * m.Roll()), Weave, 6, 4);
+                    }
+            }
+        }
+
+        static void Basin(Mason m, in Built b, float low)
+        {
+            float r = b.Half.X, h = b.Top - low;
+            Vector3 c = m.Put(b.At, low);
+            const int n = 8;
+            for (int i = 0; i < n; i++)
+            {
+                float a = 2 * PI * (i + .5f) / n, e = 2 * PI * (i + 1.5f) / n;
+                Vector3 P(float t, float k, float y) => c + new Vector3(Sin(t) * k, y, Cos(t) * k);
+                m.F.Face(P(a, r * 1.02f, 0), P(e, r * 1.02f, 0), P(e, r * 1.02f, h), 0x938a76, Matte, P(a, r * 1.02f, h), Courses(i));
+                m.F.Face(P(a, r * 1.02f, h), P(e, r * 1.02f, h), P(e, r * .8f, h), 0xa99f88, Matte, P(a, r * .8f, h));
+                m.F.Face(P(e, r * .8f, h - .2f), P(a, r * .8f, h - .2f), P(a, r * .8f, h), 0x6f6a5a, Matte, P(e, r * .8f, h));
+                m.F.Face(c + Y * (h - .16f), P(a, r * .81f, h - .16f), P(e, r * .81f, h - .16f), 0x2f4a48, Metal);
+            }
+            m.F.Rod(c + Y * (h - .3f), c + Y * (h + .55f), .13f, .09f, 0x938a76, Matte, 9);
+            m.F.Lump(c + Y * (h + .62f), new Vector3(.3f, .09f, .3f), 0xa99f88, Matte, 10, 5);
+            if (b.Face < 2) m.F.Lump(c + Y * (h + .78f), new Vector3(.1f, .16f, .1f), Bronze, Metal, 8, 6);
+        }
+
+        static void Ruin(Mason m, in Built b, Sides4 of)
+        {
+            bool alongX = b.Half.X > b.Half.Z;
+            float length = Max(b.Half.X, b.Half.Z) * 2, thick = Min(b.Half.X, b.Half.Z) * 2, tall = b.Top;
+            uint stone = b.Area == AreaKind.Ruins ? 0x8a7d6cu : 0x85827au;
+            int n = Max1((int)Round(length / .62f));
+            for (int i = 0; i < n; i++)
+            {
+                Point at = b.At + (alongX ? new Point(1, 0) : new Point(0, 1)) * (length * ((i + .5f) / n - .5f));
+                float low = m.Ground(at) - .25f;
+                // It never stands lower than the box that stops a sword.
+                float jag = i == 0 || i == n - 1 ? .28f * m.Roll() : .5f * m.Roll(), top = tall - .06f + jag - .12f * (b.Face == 3 ? 1 : 0);
+                float w = length / n - .006f;
+                var c = m.Put(at, (low + top) / 2);
+                m.F.Masonry(c, alongX ? w : thick, top - low, alongX ? thick : w, Dye(stone, b.Face % 2 == 0 ? 0x6a5a48u : 0x9a9a86u, .5f * m.Roll()), .025f);
+                if (m.Roll() < .3f)
+                {
+                    float a = m.Roll() * 6.28f;
+                    m.Leaves.Spray(m.Put(at, top - .5f), new Vector3(Sin(a), 0, Cos(a)) * .8f, Y * .75f, Vector3.Normalize(Y + new Vector3(Cos(a), 0, Sin(a))), Dye(0x3f5f2e, 0x86a04c, m.Roll()));
+                }
+            }
+            if (b.Area != AreaKind.Ruins || length < 1.4f || tall - m.Ground(b.At) < 1.9f) return;
+            for (int d = 0; d < 4; d++)
+            {
+                var s = of(d, tall);
+                if (s.Width < 1.2f) continue;
+                // A window with nothing behind it, and the lintel still up.
+                m.F.Panel(s, -.3f, 1f, .3f, 1.75f, .013f, 0x1a1a1c, Matte);
+                m.F.Board(s, 0, 1.83f, .02f, .84f, .14f, .1f, Heart);
+                m.F.Board(s, 0, .95f, .04f, .78f, .09f, .14f, 0x9c927e, Matte);
+            }
+        }
+
+        static void Parapet(Mason m, in Built b, Sides4 of)
+        {
+            Shell(m, b, of, b.Top, 0x77746b, Matte, DistrictPanels.Stone, .9f);
+            for (int d = 0; d < 4; d++) { var s = of(d, b.Top); if (s.Width > .5f) m.F.Board(s, 0, s.Height - .06f, -.02f, s.Width, .14f, .12f, 0x8d897d, Matte, .03f); }
+        }
+
+        static void Deck(Mason m, in Built b)
+        {
+            var f = m.F;
+            float w = b.Half.X * 2, d = b.Half.Z * 2;
+            bool acrossX = w > d;
+            int n = Max1((int)Round((acrossX ? w : d) / .24f));
+            for (int i = 0; i < n; i++)
+            {
+                float t = (acrossX ? w : d) * ((i + .5f) / n - .5f), off = .02f * m.Roll();
+                f.Block(m.Put(b.At, b.Top - .035f - off * .5f) + (acrossX ? new Vector3(t, 0, 0) : new Vector3(0, 0, t)), acrossX ? w / n - .015f : w, .06f, acrossX ? d : d / n - .015f,
+                    Dye(0x7a6244, 0x4f4334, .8f * m.Roll()), Wood);
+            }
+            for (int e = -1; e <= 1; e++)
+                f.Block(m.Put(b.At, b.Top - .18f) + (acrossX ? new Vector3(0, 0, e * (d / 2 - .1f)) : new Vector3(e * (w / 2 - .1f), 0, 0)), acrossX ? w : .14f, .2f, acrossX ? .14f : d, Oak, Wood);
+        }
+
+        static void Table(Mason m, in Built b, float low)
+        {
+            var f = m.F;
+            float w = b.Half.X * 2, d = b.Half.Z * 2, top = b.Top;
+            f.Block(m.Put(b.At, top - .04f), w, .08f, d, 0x5f432c, Wood, .02f);
+            foreach (int x in Sides) foreach (int z in Sides) f.Block(m.Put(b.At + new Point(x * (b.Half.X - .1f), z * (b.Half.Z - .1f)), (low + top) / 2 - .04f), .1f, top - low, .1f, 0x4a3323, Wood);
+            for (int i = 0; i < 6; i++)
+            {
+                var at = m.Put(b.At + new Point((m.Roll() - .5f) * w * .75f, (m.Roll() - .5f) * d * .7f), top);
+                var pile = new Fittings();
+                int high = 1 + (int)(m.Roll() * 3.5f);
+                for (int k = 0; k < high; k++) pile.Block(new Vector3(.02f * k, .03f + k * .055f, 0), .2f + .06f * m.Roll(), .05f, .28f, Spines[(int)(m.Roll() * 8.99f)], Weave, .008f);
+                f.Add(pile, at, m.Roll() * 3);
+            }
+            m.Candle(m.Put(b.At, top), .2f);
+        }
+
+        // Teeth stand proud of the rim. The hub and the spokes are one piece.
+        void Gear(Side s, float x, float y, float z, float r, int teeth, uint color, float turn)
+        {
+            Vector3 P(float a, float k, float o) => s.At(x + Sin(a) * k, y + Cos(a) * k, z + o);
+            for (int i = 0; i < teeth; i++)
+            {
+                float a = turn + 2 * PI * i / teeth, step = 2 * PI / teeth;
+                float[] at = { a, a + step * .5f, a + step };
+                for (int k = 0; k < 2; k++)
+                {
+                    float o = k == 0 ? r : r * .86f;
+                    Vector3 p = P(at[k], o, .07f), q = P(at[k + 1], o, .07f), u = P(at[k + 1], r * .62f, .07f), v = P(at[k], r * .62f, .07f);
+                    if (Vector3.Dot(Vector3.Cross(q - p, u - p), s.Out) >= 0) Face(p, q, u, color, Metal, v); else Face(q, p, v, color, Metal, u);
+                    Vector3 pb = P(at[k], o, 0), qb = P(at[k + 1], o, 0);
+                    if (Vector3.Dot(Vector3.Cross(q - p, qb - p), p - P(0, 0, .07f)) >= 0) Face(p, q, qb, Dye(color, 0x1c1a18, .4f), Metal, pb); else Face(q, p, pb, Dye(color, 0x1c1a18, .4f), Metal, qb);
+                }
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                float a = turn + PI * i / 4;
+                Rod(P(a, r * .7f, .03f), P(a + PI, r * .7f, .03f), r * .055f, r * .055f, color, Metal, 4, false, false);
+            }
+            Rod(P(0, 0, 0), P(0, 0, .13f), r * .16f, r * .13f, Bronze, Metal, 8);
+        }
+
+        static void Engine(Mason m, in Built b, Sides4 of)
+        {
+            Shell(m, b, of, b.Top, 0x4b453e, Metal, 0, 9);
+            for (int d = 0; d < 4; d++)
+            {
+                var s = of(d, b.Top);
+                if (!s.Seen) continue;
+                float w = s.Width, h = s.Height;
+                foreach (float y in new[] { .12f, h - .1f }) m.F.Board(s, 0, y, .04f, w, .2f, .1f, 0x5f5346, Metal, .02f);
+                for (int i = 0; i <= 3; i++) m.F.Board(s, (i / 3f - .5f) * (w - .14f), h / 2, .03f, .12f, h - .3f, .08f, 0x57504a, Metal, .02f);
+                float r = Min(h * .42f, w * .24f);
+                m.F.Gear(s, -w * .22f, h * .52f, .06f, r, 14, 0x9a7038, m.Roll());
+                m.F.Gear(s, -w * .22f + r * 1.45f, h * .52f + r * .55f, .07f, r * .55f, 9, 0x767c7e, m.Roll());
+                m.F.Gear(s, w * .3f, h * .34f, .05f, r * .5f, 9, 0xa87e42, m.Roll());
+                m.F.Rod(s.At(w * .42f, 0, .1f), s.At(w * .42f, h, .1f), .05f, .05f, 0x8a6a3a, Metal, 7, false, false);
+            }
+        }
+
+        // The pillar people walk round. The painting on its hidden side is
+        // drawn by whatever shows the live run.
+        static void Pillar(Mason m, in Built b, Sides4 of)
+        {
+            Shell(m, b, of, b.Top, 0x7f7a72, Matte, DistrictPanels.Stone, 1.5f);
+            for (int d = 0; d < 4; d++)
+            {
+                var s = of(d, b.Top);
+                if (s.Width < 1.05f) continue;
+                m.F.Board(s, 0, s.Height - .2f, .04f, s.Width, .3f, .12f, 0x8f8a80, Matte, .04f);
+                // Footprints worn into the foot of it, all going one way.
+                if (b.Face == 0) for (int i = 0; i < 4; i++) m.F.Symbol((i + d) % 4, s.At((i / 3f - .5f) * s.Width * .7f, 1.5f + .12f * (i % 2)), s.Reading, .16f, 0x9a4a34);
+            }
+        }
+
+        // ------------------------------------------------------------ warnings
+
+        // Whatever is about to hurt says so in the ground before it does.
+        static void Warn(Mason m, in Hazard h)
+        {
+            var f = m.F;
+            var at = m.Put(h.At, h.Y);
+            switch (h.Kind)
+            {
+                case HazardKind.Roots:
+                    for (int i = 0; i < 13; i++)
+                    {
+                        // Out of the ground, over, and back into it.
+                        float a = 2 * PI * i / 13 + .3f * m.Roll(), r0 = h.Reach * (.1f + .3f * m.Roll()), r1 = h.Reach * (.75f + .3f * m.Roll()), high = .09f + .16f * m.Roll();
+                        Vector3 last = default;
+                        for (int k = 0; k <= 5; k++)
+                        {
+                            float t = k / 5f, r = r0 + (r1 - r0) * t, b = a + .5f * Sin(t * 4 + i);
+                            Point p = h.At + new Point(Sin(b), Cos(b)) * r;
+                            var q = m.Put(p, m.Ground(p) + high * Sin(PI * t) - .03f);
+                            if (k > 0) f.Rod(last, q, .055f * (1.15f - t), .055f * (.95f - t * .8f), i % 3 == 0 ? 0x4a3526u : 0x5b4330u, Wood, 5, false, false);
+                            last = q;
+                        }
+                    }
+                    for (int i = 0; i < 9; i++)
+                    {
+                        float a = m.Roll() * 6.28f, r = h.Reach * m.Roll();
+                        Point p = h.At + new Point(Sin(a), Cos(a)) * r;
+                        f.Rod(m.Put(p, m.Ground(p)), m.Put(p, m.Ground(p)) + new Vector3(.05f, .16f, .04f), .014f, .001f, 0x9a3a34, Wood, 4, false, false);
+                    }
+                    break;
+                case HazardKind.Bells:
+                {
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = m.Roll() * 6.28f;
+                        m.Leaves.Spray(at - Y * .06f, new Vector3(Cos(a), 0, -Sin(a)) * .7f, Vector3.Normalize(new Vector3(Sin(a), .8f, Cos(a))) * .8f, Y, Dye(0x3f6a34, 0x90b060, m.Roll()));
+                    }
+                    break;
+                }
+                case HazardKind.Chimney:
+                {
+                    // Cracked, leaning over the path, with its bricks already below.
+                    Point p = h.At + h.Along * -1.9f;
+                    var stack = new Fittings();
+                    for (int i = 0; i < 9; i++)
+                        stack.Masonry(new Vector3(.012f * i * i * .55f, .3f + i * .56f, .03f * Sin(i * 2)), .92f - .03f * i, .55f, .7f - .02f * i, i % 3 == 1 ? 0x7a5646u : 0x8a6450u, .03f);
+                    f.Add(stack, m.Put(p, m.Ground(p) - .1f), h.Along.Yaw - PI / 2);
+                    for (int i = 0; i < 12; i++)
+                    {
+                        float a = m.Roll() * 6.28f, r = h.Reach * Sqrt(m.Roll());
+                        Point q = h.At + new Point(Sin(a), Cos(a)) * r;
+                        var brick = new Fittings();
+                        brick.Block(default, .24f, .09f, .12f, i % 2 == 0 ? 0x8a6450u : 0x744e40u, Matte, .012f);
+                        f.Add(brick, m.Put(q, m.Ground(q) + .05f), m.Roll() * 3, .3f * (m.Roll() - .5f), .3f * (m.Roll() - .5f));
+                    }
+                    break;
+                }
+                case HazardKind.Window:
+                    // Yesterday's pots, on the stones under the window.
+                    for (int i = 0; i < 9; i++)
+                    {
+                        float a = m.Roll() * 6.28f, r = h.Reach * Sqrt(m.Roll());
+                        Point q = h.At + new Point(Sin(a), Cos(a)) * r;
+                        f.Lump(m.Put(q, m.Ground(q) + .05f), new Vector3(.09f, .03f, .07f), i % 2 == 0 ? 0xa0603eu : 0x8a4e34u, Matte, 5, 4, .4f, (ulong)i);
+                    }
+                    break;
+                case HazardKind.Axe:
+                {
+                    // The groove it has worn, and the frame it hangs from.
+                    var side = new Vector3(h.Along.X, 0, h.Along.Z);
+                    foreach (int e in Sides)
+                    {
+                        Point q = h.At + h.Along * (e * 3.75f);
+                        var foot = m.Put(q, m.Ground(q) - .2f);
+                        f.Block(foot + Y * 2.75f, .34f, 5.5f, .34f, 0x4d3a29, Wood, .03f);
+                        f.Rod(foot + Y * 4.2f, foot + Y * 5.3f - side * (e * 1.05f), .09f, .09f, 0x4d3a29, Wood, 5);
+                    }
+                    f.Block(at + Y * 5.3f, Abs(h.Along.X) > .5f ? 7.9f : .4f, .4f, Abs(h.Along.X) > .5f ? .4f : 7.9f, 0x4d3a29, Wood, .03f);
+                    for (int i = -5; i <= 5; i++)
+                    {
+                        Point q = h.At + h.Along * (i * .5f);
+                        f.Lump(m.Put(q, m.Ground(q) + .045f), new Vector3(.27f, .012f, .27f) * (Abs(h.Along.X) > .5f ? 1 : 1), 0x3a3630, Matte, 7, 3);
+                    }
+                    break;
+                }
+                case HazardKind.Tomb:
+                    // Scratches, and cold blue light under the lid.
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float a = m.Roll() * 6.28f;
+                        Point q = h.At + h.Along * (.95f + .3f * m.Roll()) + h.Along.Right * (1.5f * (m.Roll() - .5f));
+                        f.Rod(m.Put(q, m.Ground(q) + .05f), m.Put(q, m.Ground(q) + .05f) + new Vector3(Sin(a) * .18f, .02f, Cos(a) * .18f), .016f, .014f, Bone, Matte, 5);
+                    }
+                    break;
+            }
+        }
+    }
+}
