@@ -462,8 +462,8 @@ namespace Labyrinth.Checks
                 for (ulong seed = 0; seed < 6; seed++)
                 {
                     var card = Themes.Card(theme);
-                    var always = new FrameFacts();
-                    var facts = new FrameFacts { Spells = true };
+                    var always = new FrameFacts { Spells = false };
+                    var facts = new FrameFacts();
                     always.Settle(card);
                     facts.Settle(card);
                     int falls = 0, stops = 0, turns = 0, end = 10 * (Rules.Day / Rules.Hz);
@@ -474,7 +474,7 @@ namespace Labyrinth.Checks
                         always.Pass(rain, low);
                         facts.Pass(rain, low);
                         var land = facts.Values[FrameFacts.Land];
-                        Require(always.Values[FrameFacts.Land].Z == 1, "it let up before anybody chose that");
+                        Require(always.Values[FrameFacts.Land].Z == 1, "it let up with spells switched off");
                         Require(land.X == card.Snow && land.Y == card.Ash && land.W == (card.Cold ? 1 : 0), "a bright spell cleared the ground");
                         Require(land.Z >= 0 && land.Z <= 1 && (rain < .25f || land.Z == 1), "it rained out of a bright spell");
                         Require(last < 0 || MathF.Abs(land.Z - last) < .25f, "the weather jumped");

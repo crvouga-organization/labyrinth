@@ -111,12 +111,11 @@ namespace Labyrinth.Rendering
             litMist = -1;
         }
 
-        // Snow and ash have so far come down without a break. With spells they
-        // come with the fronts, like the rain: a cold island clears over the
-        // snow that lies, and for some hours the plume leans the other way.
-        // Only what is seen. The rules read the same cold and the same short
-        // sight all day. Off until the creative director chooses.
-        public bool Spells;
+        // Snow and ash come with the fronts, like the rain: a cold island
+        // clears over the snow that lies, and for some hours the plume leans
+        // the other way. Only what is seen. The rules read the same cold and
+        // the same short sight all day. Set to false, they never let up.
+        public bool Spells = true;
 
         // How much of it is falling now, from 0 to 1, low as Fronts has it.
         // Whoever draws a frame says so before asking for its cover or light.
@@ -128,10 +127,10 @@ namespace Labyrinth.Rendering
         float Smoke => Values[Land].Y * Values[Land].Z;
         float Mist => murk * (1 - .75f * (Values[Land].Y - Smoke));
 
-        // A dry sky has so far stood at one cover all voyage. A fair one goes
-        // with the fronts: cloud gathers before rain, parts after it, and lies
-        // thicker over a damp island. Off until the creative director chooses.
-        public bool Fair;
+        // The sky goes with the fronts: cloud gathers before rain, parts after
+        // it, and lies thicker over a damp island. Set to false, a dry sky
+        // stands at one cover all voyage.
+        public bool Fair = true;
 
         // Share of the sky under cloud. Snow and smoke come with a lid on, and
         // take it with them.
