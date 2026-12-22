@@ -65,6 +65,13 @@ namespace Labyrinth.Rendering
             {
                 float low = Top(e) - .1f, high = y + wide;
                 if (Top(e) < y) m.F.Block(m.Put(Foot(e), (low + high) / 2), wide, high - low, wide, color, kind, .02f);
+                else if (kind == Wood)
+                {
+                    // Its foot is let into a stone, and two more step out under that.
+                    Across(m, at + along * (e * 5.65f), y + .21f, along, .62f, .50f, wide + .30f, 0x8f8a7d);
+                    Across(m, at + along * (e * 5.55f), y - .17f, along, .82f, .24f, wide + .22f, 0xa79d88);
+                    Across(m, at + along * (e * 5.65f), y - .41f, along, .62f, .22f, wide + .12f, 0x8f8a7d);
+                }
             }
             return true;
         }
@@ -105,6 +112,7 @@ namespace Labyrinth.Rendering
             }
             var luck = new Luck(Rules.Stream(m.Seed, 0x41726368UL + (ulong)(long)Round(at.X * 4 + at.Z * 1024)));
             var side = new Vector3(-along.Z, 0, along.X) * (deep * .5f);
+            Vector2 crownstone = default;
             foreach (int e in Sides)
             {
                 float top = e < 0 ? left : right, from = spring;
@@ -140,6 +148,7 @@ namespace Labyrinth.Rendering
                     return .5f * (k - 1 + (want - run[k - 1]) / Max(1e-4f, run[k] - run[k - 1])) / fine;
                 }
                 int stands = broken ? 3 + (int)(luck.Roll() * 3.99f) : e < 0 ? n + 1 : n;
+                var spans = new Vector2[stands + 1];    // from where to where each stone goes, square out of the curve
                 for (int i = 0; i < stands; i++)
                 {
                     // No two stones were cut alike. An open joint parts each from
@@ -149,6 +158,8 @@ namespace Labyrinth.Rendering
                     float set = .05f * (luck.Roll() - .5f);
                     Vector2 p = Out(u0), q = Out(u1), a = On(u0) + p * set, b = On(u1) + q * set, down = new Vector2(0, -slip);
                     float tall = thick + .09f * luck.Roll(), other = end ? tall * (.72f + .3f * luck.Roll()) : tall;
+                    spans[i] = new Vector2(set, set + tall * (end ? .75f : 1));
+                    if (!broken && i == n) crownstone = spans[i];
                     float near = 1 - .11f * luck.Roll(), far = 1 - .11f * luck.Roll();
                     uint shade = Dye(color, luck.Roll() < .5f ? 0xb3a993u : 0x514d45u, .10f + .38f * luck.Roll());
                     if (!end) { Wedge(m, Put(a), Put(b + down), Put(b + q * other + down), Put(a + p * tall), side * near, side * far, shade, Matte, true, true, Courses(i)); continue; }
@@ -161,15 +172,14 @@ namespace Labyrinth.Rendering
                         Wedge(m, Put(a), Put(c + way * lean), Put(c + r * (tall * lower) - way * lean), Put(a + p * tall), k == 0 ? side * near : side * (split - .02f), k == 0 ? side * -(split + .02f) : side * far, shade, Matte, true, true, Courses(i + k));
                     }
                 }
-                // The lime the stones are set in, a little in from every face.
-                // Without it the sky would shine through the joints.
-                float over = broken ? Joint(stands - 1) : .5f, was = 0;
-                for (int i = 1; was < over; i++)
+                // The lime in each joint, a finger in from the stones on both sides
+                // of it. Without it the sky would shine through.
+                spans[stands] = crownstone;
+                for (int i = 1; i <= (broken ? stands - 1 : n); i++)
                 {
-                    float next = i < (broken ? stands - 1 : n) ? Joint(i) : over;
-                    Vector2 a = On(was), b = On(next), p = Out(was), q = Out(next);
-                    Wedge(m, Put(a + p * .035f), Put(b + q * .035f), Put(b + q * (thick - .035f)), Put(a + p * (thick - .035f)), side * .8f, side * .8f, Dye(color, 0x3f3b33, .6f), Matte, false, false);
-                    was = next;
+                    float by = .045f / run[fine] * .5f, foot = Max(spans[i - 1].X, spans[i].X) + .010f, head = Min(spans[i - 1].Y, spans[i].Y) - .012f;
+                    Vector2 a = On(Joint(i) - by), b = On(Joint(i) + by), p = Out(Joint(i) - by), q = Out(Joint(i) + by);
+                    Wedge(m, Put(a + p * foot), Put(b + q * foot), Put(b + q * head), Put(a + p * head), side * .84f, side * .84f, Dye(color, 0x3f3b33, .6f), Matte, false, false);
                 }
                 // The wall made up behind the lowest stones, in level beds.
                 float reach = Min(top - .12f, On(Joint(stands < n ? stands : n)).Y + .1f), y = from;
