@@ -206,6 +206,9 @@ Shader "Labyrinth/Tide and Timber"
                 if (family == 5u || kind < 5u && !laid || bond != 0u && max(abs(face.x), abs(face.z)) > .9)
                     face = size.y >= max(size.x, size.z) ? float3(0, face.y < 0 ? -1 : 1, 0) :
                            size.x > size.z ? float3(face.x < 0 ? -1 : 1, 0, 0) : float3(0, 0, face.z < 0 ? -1 : 1);
+                // Carving keeps the courses of the wall it was cut from.
+                uint carved = bond == 1u ? (cut >> 3u) & 3u : 0u;
+                if (carved != 0u) face = carved == 1u ? float3(1, 0, 0) : float3(0, 0, 1);
                 float3 up = abs(face.y) > .96 ? float3(0, 0, 1) : normalize(float3(0, 1, 0) - face * face.y);
                 float3 across = cross(up, face);
                 // The grain of a board follows its long edge.
@@ -226,7 +229,7 @@ Shader "Labyrinth/Tide and Timber"
                 uint saw = (cut & 7u) | ((detail >> 6u) << 3u);
                 if (kind >= 12u) saw = (saw & 7u) | ((kind & 3u) << 3u);
                 saw |= bond << 5u;
-                o.coating = family | (v.surface.z > 0 ? 8u : 0u) | (body << 4u) | (kind << 7u) | (skin << 11u) | (saw << 16u);
+                o.coating = family | (v.surface.z > 0 ? 8u : 0u) | (body << 4u) | (kind << 7u) | (skin << 11u) | (saw << 16u) | (carved != 0u ? 1u << 23u : 0u);
                 o.local = body != 0u ? float4(v.surface.xy, 0, 0) : float4(v.position.xyz, 0);
                 // Reuse the spare fourth components for distances to joints.
                 o.local.w = corner == 1u || corner == 2u ? 1 : 0;
@@ -463,7 +466,7 @@ Shader "Labyrinth/Tide and Timber"
                     c.panel = panel;
                     c.above = i.above;
                     c.away = away;
-                    c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond;
+                    c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond; c.carved = (i.coating & (1u << 23u)) != 0u;
                     c.world = p; c.normal = n;
                     c.dye = baseColor;
                     [branch] if (kind == 3u && family == 0u)
@@ -502,6 +505,9 @@ Shader "Labyrinth/Tide and Timber"
                 if (body == 0u && family <= 2u) ContactShadow(p, i.normal.y, m.shelter, direct);
                 // Only cloth, leaves and skin still show light from behind them.
                 direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);
+                // Light that only just grazes a wall is stopped by its roughness
+                // before it reaches the bottom of a joint.
+                if (body == 0u && family <= 2u) direct *= smoothstep(0, .16, dot(i.normal, _LabSun.xyz));
                 half facing = dot(n, _LabSun.xyz);
                 float edge = 1 - saturate(dot(n, eye));
                 edge *= edge * edge;
