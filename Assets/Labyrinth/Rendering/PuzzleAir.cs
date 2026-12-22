@@ -9,7 +9,7 @@ namespace Labyrinth.Rendering
     // of cards about a metre wide, written once. LabyrinthDust.shader moves
     // them from the seconds since it began, so nothing is made during play.
     // A fire and a jet of water never end: their cards go round and round.
-    internal enum AirKind { Roll, Fall, Spark, Plume, Fire, Jet, Count }
+    internal enum AirKind { Roll, Fall, Spark, Plume, Fire, Jet, Candle, Count }
 
     internal static class PuzzleAir
     {
@@ -77,6 +77,10 @@ namespace Labyrinth.Rendering
                         Card(Tongue, new Vector3(Sin(a) * r, 0, Cos(a) * r), new Vector3(-Sin(a) * r * .7f, .80f - 1.5f * r + .2f * Die(), -Cos(a) * r * .7f),
                             .18f + .06f * Die(), .09f, life * Die(), life, 1);
                     }
+                    break;
+                case AirKind.Candle:
+                    // One quiet flame, as tall as its scale: each tongue takes over from the last.
+                    for (int i = 0; i < 5; i++) Card(Tongue, default, new Vector3(0, .80f, 0), .20f, .14f, i * .22f, 1.1f, 1);
                     break;
                 case AirKind.Jet:
                     // A metre of water going up, and the drops it breaks into, each on its own arc.

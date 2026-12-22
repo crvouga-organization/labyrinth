@@ -99,8 +99,8 @@ Shader "Labyrinth/Dust"
                 }
                 o.world = at;
                 o.corner = v.more.xy;
-                // Nobody has a card pressed against their eye.
-                o.facts = float4(kind, v.facts.y * _Burst.y * smoothstep(.35, 1.4, gap), die, live);
+                // Nobody has a card pressed against their eye. A fire can be walked up to.
+                o.facts = float4(kind, v.facts.y * _Burst.y * (stays ? smoothstep(.12, .4, gap) : smoothstep(.35, 1.4, gap)), die, live);
                 o.clip = TransformWorldToHClip(at);
                 if (!stays && (age <= 0 || age >= 1)) o.clip = float4(2, 2, 2, 1);
                 return o;

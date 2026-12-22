@@ -9,7 +9,7 @@ namespace Labyrinth.Rendering
     // Places what MazeDrawing prepared and moves what the run says moves.
     public sealed partial class HuntScene
     {
-        const float FlameRange = 34;
+        const float FlameRange = 34, CandleRange = 20;
         const int MazeLights = 3;
         MazeDrawing maze;
         Mesh[] mazeShapes, mazeFlames, mazeWaters;
@@ -75,7 +75,11 @@ namespace Labyrinth.Rendering
                 float far = (flameAt[i] - eye).sqrMagnitude;
                 if (far > FlameRange * FlameRange || !maze.Glows[i].Burns(run, i)) continue;
                 float flicker = 1 + .09f * Mathf.Sin(time * 11 + i * 1.7f) + .06f * Mathf.Sin(time * 19 + i);
-                Draw(mazeFlames[(int)maze.Glows[i].Kind], Matrix4x4.TRS(flameAt[i], Turn(i * 1.3f + Mathf.Floor(time * 8) * .9f), new Vector3(1, flicker, 1)));
+                var kind = maze.Glows[i].Kind;
+                bool fire = kind == GlowKind.Fire, candle = kind == GlowKind.Candle;
+                Draw(mazeFlames[(int)kind], Matrix4x4.TRS(flameAt[i], Turn(i * 1.3f), new Vector3(1, fire || candle ? 1 : flicker, 1)));
+                if (fire) Burn(AirKind.Fire, flameAt[i], .62f, .64f, time + i * 3.7f);
+                if (candle && far < CandleRange * CandleRange) Burn(AirKind.Candle, flameAt[i], .09f, .09f, time + i * 3.7f);
                 for (int k = 0, one = i; k < MazeLights; k++)
                 {
                     if (nearest[k] >= 0 && (flameAt[nearest[k]] - eye).sqrMagnitude <= (flameAt[one] - eye).sqrMagnitude) continue;

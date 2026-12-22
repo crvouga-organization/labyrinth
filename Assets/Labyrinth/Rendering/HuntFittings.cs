@@ -693,7 +693,6 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        public static Fittings Flames() { var f = new Fittings(); f.Fire(default, .74f, 9, .2f); return f; }
 
         void Hut()
         {
