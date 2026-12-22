@@ -1,0 +1,168 @@
+    0.0 day 1 hp 10/10 coins  12 Crossing: at -26,-467 with ship's knife, oil 210s
+    0.3 day 1 hp 10/10 coins  12 Forage: at -25,-410 with ship's knife, oil 210s
+    0.6 day 1 hp 10/10 coins  14 Forage: felled cellar rat
+    0.6 day 1 hp 10/10 coins  14 Forage: felled cellar rat
+    2.6 day 1 hp 12/12 coins  37 Forage: felled cellar rat
+    2.6 day 1 hp 12/12 coins  37 Forage: felled cellar rat
+    2.6 day 1 hp 12/12 coins  37 Forage: felled cellar rat
+    3.0 day 1 hp 12/12 coins  43 Town: at -23,109 with spear, leather jerkin, 4 bread, 2 snare, 1 bread, 1 bandage, oil 360s
+    4.1 day 1 hp 12/12 coins  39 Town: learned the weakness
+    4.6 day 1 hp 12/12 coins  33 Errands: at -18,-365 with spear, leather jerkin, 4 bread, 2 snare, 1 bread, 3 bandage, oil 360s
+    4.7 day 1 hp 12/12 coins  40 Errands: did Spoons
+    5.3 day 1 hp 12/12 coins  40 Errands: finished Tell the bees
+    5.6 day 1 hp 12/12 coins  40 Errands: did Bees
+    6.3 day 1 hp 12/12 coins  40 Errands: finished The long mile
+    6.8 day 1 hp 12/12 coins  52 Errands: did Mile
+    6.8 day 1 hp 12/12 coins  52 Errands: hired Wren, who is false
+    6.8 day 1 hp 12/12 coins  52 March: at -9,-368 with spear, leather jerkin, 1 rum, 2 snare, 2 comb of honey, 3 bandage, oil 360s
+    7.0 day 1 hp 12/12 coins  52 March: held up at (-7.78, -299.52) y 8.03 before (-5.50, -227.50), item (12.00, -14.00) loaded False, beside tree (-7.88, -298.84), Porter Chase, animal (-6.61, -299.25) 0.30, animal (-3.09, -298.92) 0.30, animal (-5.52, -301.48) 0.30, animal (-5.50, -298.07) 0.30, animal (-3.10, -300.65) 0.30, animal (-6.62, -300.28) 0.30, animal (-3.90, -298.22) 0.30, animal (-6.34, -298.67) 0.30, animal (-3.05, -299.59) 0.30, animal (-6.15, -301.23) 0.30, animal (-4.88, -297.91) 0.30, animal (-7.19, -299.71) 0.22, animal (-3.17, -298.31) 0.30, animal (-5.10, -301.96) 0.30, animal (-6.22, -297.89) 0.30, animal (-6.73, -300.90) 0.30, animal (-4.19, -297.54) 0.30, animal (-4.45, -302.45) 0.30, rise 0.01 0.00 -0.01 -0.01 -0.01 -0.00 0.01 0.01, creature (-6.61, -299.25), 285.86 from the glass, creature (-3.09, -298.92), 285.32 from the glass, creature (-5.52, -301.48), 288.01 from the glass, creature (-5.50, -298.07), 284.61 from the glass, creature (-3.10, -300.65), 287.05 from the glass, creature (-6.62, -300.28), 286.88 from the glass, creature (-3.90, -298.22), 284.67 from the glass, creature (-6.34, -298.67), 285.26 from the glass, creature (-3.05, -299.59), 285.98 from the glass, creature (-6.15, -301.23), 287.81 from the glass, creature (-4.88, -297.91), 284.41 from the glass, creature (-7.19, -299.71), 286.36 from the glass, creature (-3.17, -298.31), 284.71 from the glass, creature (-5.10, -301.96), 288.46 from the glass, creature (-6.22, -297.89), 284.47 from the glass, creature (-2.65, -300.22), 286.60 from the glass, creature (-6.73, -300.90), 287.51 from the glass, creature (-4.19, -297.54), 284.00 from the glass, creature (-2.47, -301.08), 287.45 from the glass, creature (-4.45, -302.45), 288.92 from the glass, creature (-2.81, -301.91), 288.29 from the glass, creature (-8.86, -305.83), 292.58 from the glass, depth 0.00 floor 8.02 bridge (-39.78, -390.00) half (5.00, 1.90) landing (-25.44, -410.07) support None life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+    8.2 day 1 hp 12/12 coins  52 Hedge: at 72,-63 with spear, leather jerkin, 1 rum, 2 snare, 2 comb of honey, 3 bandage, oil 360s
+    8.6 day 1 hp 12/12 coins  52 Hedge: solved Lamps for Gate in 25 s
+    9.0 day 1 hp 11/12 coins  52 Hedge: hurt 1 by roots, at (37.57, -75.72) y 11.1
+    9.0 day 1 hp 11/12 coins  52 Hedge: felled cellar rat
+    9.0 day 1 hp 11/12 coins  52 Hedge: felled cellar rat
+    9.1 day 1 hp 11/12 coins  52 Hedge: felled cellar rat
+    9.2 day 1 hp 11/12 coins  58 Hedge: robbed the loft in the Hedges over the Whole
+    9.7 day 1 hp 11/12 coins  64 Hedge: robbed the loft in the Hedges over the Whole
+   10.2 day 1 hp 11/12 coins  64 Hedge: felled gloam moth
+   10.2 day 1 hp 11/12 coins  65 Hedge: felled pilferer
+   10.3 day 1 hp 11/12 coins  67 Hedge: felled tethered
+   10.4 day 1 hp 11/12 coins  67 Hedge: felled fever sac
+   10.4 day 1 hp 10/12 coins  67 Hedge: hurt 1 by fever sac, at (-34.54, -52.82) y 15.5
+   10.4 day 1 hp 10/12 coins  67 Hedge: hurt 1 by fever, at (-36.28, -51.18) y 15.6
+   10.5 day 1 hp 10/12 coins  68 Hedge: felled pilferer
+   10.7 day 1 hp 10/12 coins  74 Hedge: robbed the loft in the Ruins over the Boards
+   10.8 day 1 hp 11/12 coins  75 Hedge: felled briar
+   10.9 day 1 hp 11/12 coins  80 Hedge: robbed the loft in the Ruins over the Boards
+   11.3 day 1 hp 11/12 coins  85 Hedge: robbed the loft in the Garden over the Whole
+   11.3 day 1 hp 11/12 coins  85 Hedge: felled gloam moth
+   11.7 day 1 hp 11/12 coins  86 Hedge: felled briar
+   11.8 day 1 hp 11/12 coins  87 Hedge: felled pilferer
+   11.9 day 1 hp 11/12 coins  88 Hedge: felled briar
+   11.9 day 1 hp 11/12 coins  88 Hedge: held up at (-58.50, 32.27) y 6.03 before (-58.50, 31.50), item (12.00, -14.00) loaded False, beside Porter Chase, rise -0.02 -0.02 -0.00 0.01 0.02 0.02 0.00 -0.01, depth 0.00 floor 6.03 bridge (-39.78, -390.00) half (5.00, 1.90) landing (-25.44, -410.07) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   12.0 day 1 hp 11/12 coins  90 Hedge: robbed the loft in the Ruins over the Boards
+   12.3 day 1 hp 11/12 coins  92 Hedge: robbed the loft in the Ruins over the Boards
+   12.5 day 1 hp 11/12 coins  97 Hedge: robbed the loft in the Ruins over the Boards
+   12.8 day 1 hp 11/12 coins 101 Hedge: robbed the loft in the Ruins over the Boards
+   12.9 day 1 hp 11/12 coins 104 Hedge: robbed the loft in the Ruins over the Boards
+   13.0 day 1 hp 11/12 coins 106 Hedge: robbed the loft in the Ruins over the Boards
+   13.2 day 1 hp 11/12 coins 110 Hedge: robbed the loft in the Ruins over the Boards
+   13.9 day 1 hp 11/12 coins 110 Hedge: let a ladder down
+   14.3 day 1 hp 11/12 coins 111 Hedge: solved Drum for Coffer in 16 s
+   14.6 day 1 hp 11/12 coins 114 Hedge: solved Basin for Coffer in 16 s
+   14.6 day 1 hp 11/12 coins 114 Hedge: held up at (36.00, -44.96) y 9.26 before (36.00, -45.40), item (12.00, -14.00) loaded False, beside Part (36.00, -46.20), Prize (36.00, -43.95), Porter Chase, rise 0.01 -0.00 -0.01 -0.01 -0.01 -0.00 0.01 0.02, depth 0.00 floor 9.26 bridge (-39.78, -390.00) half (5.00, 1.90) landing (-25.44, -410.07) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   14.9 day 1 hp 10/12 coins 117 Hedge: hurt 1 by roots, at (79.05, -0.85) y 0.1
+   15.0 day 1 hp 11/12 coins 118 Hedge: felled briar
+   15.6 day 2 hp 11/12 coins 121 Hedge: dawn
+   15.7 day 2 hp 11/12 coins 121 Hedge: still fighting Tethered Recover 22 hp 7 at (-38.14, -51.21) gap 5.3, from (-33.84, -54.27), ready 1 bay 18 its 32
+   15.8 day 2 hp 11/12 coins 121 Hedge: felled fever sac
+   16.4 day 2 hp 11/12 coins 124 Hedge: solved Model for Coffer in 22 s
+   16.9 day 2 hp 11/12 coins 127 Hedge: felled cellar rat
+   17.0 day 2 hp 11/12 coins 127 Hedge: felled cellar rat
+   17.0 day 2 hp 11/12 coins 127 Hedge: felled cellar rat
+   17.1 day 2 hp 12/12 coins 127 Hedge: warmed up
+   17.1 day 2 hp 12/12 coins 127 Sledge: at 62,-72 with axe, leather jerkin, 1 rum, 2 snare, 2 comb of honey, 3 bandage, oil 62s
+   17.6 day 2 hp 12/12 coins 127 Sledge: opened the weight lock
+   17.6 day 2 hp 12/12 coins 127 Stone: at -60,-15 with axe, leather jerkin, 1 rum, 2 snare, 2 comb of honey, 3 bandage, oil 62s
+   17.7 day 2 hp 12/12 coins 128 Stone: felled acolyte
+   18.0 day 2 hp 12/12 coins 128 Stone: solved Heads for Gate in 23 s
+   18.4 day 2 hp 12/12 coins 133 Stone: robbed the loft in the Flood over the Raft
+   18.4 day 2 hp 11/12 coins 133 Stone: hurt 1 by flood, at (1.91, -67.20) y 12.9
+   18.8 day 2 hp 11/12 coins 135 Stone: felled tethered
+   19.1 day 2 hp 11/12 coins 142 Stone: robbed the loft in the Crypt over the Rope
+   19.8 day 2 hp 11/12 coins 142 Stone: the painted door opened
+   20.5 day 2 hp 11/12 coins 154 Stone: opened a tomb (Sealed)
+   20.6 day 2 hp 11/12 coins 154 Stone: opened a tomb (Flowers)
+   20.7 day 2 hp 11/12 coins 154 Stone: opened a tomb (Draught)
+   21.0 day 2 hp 11/12 coins 154 Stone: still fighting Sentinel Chase 114 hp 3 at (0.00, 12.00) gap 2.1, from (-2.08, 11.59), ready 32 bay 108 its 108
+   21.0 day 2 hp 11/12 coins 156 Stone: felled sentinel
+   21.1 day 2 hp 11/12 coins 156 Stone: opened a tomb (Name)
+   21.3 day 2 hp 11/12 coins 156 Stone: opened a tomb (Sealed)
+   21.4 day 2 hp 11/12 coins 156 Stone: opened a tomb (Draught) and the Acolyte in it got up
+   21.4 day 2 hp 11/12 coins 157 Stone: felled acolyte
+   22.0 day 2 hp  9/12 coins 157 Stone: hurt 2 by the Hunter, at (-28.39, 17.09) y 12.4 from (-28.05, 15.53) y 12.8 Strike
+   22.2 day 2 hp  9/12 coins 157 Stone: solved the pillars
+   22.5 day 2 hp 11/12 coins 162 Stone: opened a tomb (Sealed)
+   22.7 day 2 hp 11/12 coins 162 Stone: opened a tomb (Sealed)
+   22.8 day 2 hp 11/12 coins 162 Stone: opened a tomb (Sealed)
+   22.9 day 2 hp 11/12 coins 162 Stone: opened a tomb (Flowers)
+   23.1 day 2 hp 11/12 coins 162 Stone: opened a tomb (Name)
+   23.3 day 2 hp 11/12 coins 162 Stone: opened a tomb (Draught) and the Sentinel in it got up
+   23.3 day 2 hp 11/12 coins 164 Stone: felled sentinel
+   24.3 day 2 hp 11/12 coins 166 Stone: felled sentinel
+   24.6 day 2 hp 11/12 coins 168 Stone: solved the bells
+   25.0 day 2 hp 11/12 coins 172 Stone: opened a tomb (Flies)
+   25.2 day 2 hp 11/12 coins 172 Stone: hurt 0 by flood, at (-16.11, -9.38) y 16.6
+   25.5 day 2 hp 12/12 coins 172 Stone: warmed up
+   25.7 day 2 hp 12/12 coins 161 Stone: paid the rival off
+   25.8 day 2 hp 12/12 coins 161 Stone: still fighting Rootmother Notice 54 hp 49 at (12.00, -36.00) gap 5.6, from (6.38, -36.05), ready 0 bay 50 its 50
+   26.3 day 2 hp 12/12 coins 161 Stone: still fighting Briar Recover 31 hp 5 at (10.52, -37.05) gap 3.4, from (9.95, -40.38), ready 15 bay 50 its 50
+   26.3 day 2 hp 12/12 coins 182 Stone: felled the Rootmother
+   26.3 day 2 hp 12/12 coins 182 Stone: felled briar
+   26.4 day 2 hp 12/12 coins 169 Stone: had the works stopped
+   26.7 day 2 hp 12/12 coins 125 Stone: spent 44 with Quint and now has maul, ringmail, 1 rope and hook, 2 snare, 2 comb of honey, 3 bandage, oil 36s
+   26.8 day 2 hp 12/12 coins 125 Sluice: at -25,-51 with maul, ringmail, 1 rope and hook, 2 snare, 2 comb of honey, 3 bandage, oil 34s
+   27.0 day 2 hp 12/12 coins 125 Sluice: opened the sluice
+   27.0 day 2 hp 12/12 coins 125 Warden: at -12,-2 with maul, ringmail, 1 rope and hook, 2 snare, 2 comb of honey, 3 bandage, oil 21s
+   27.5 day 2 hp 11/12 coins 125 Warden: hurt 1 by the Pale Mother, at (15.17, -3.99) y 14.2 from (13.12, -6.31) y 14.8 Recover
+   27.5 day 2 hp 11/12 coins 125 Warden: still fighting PaleMother Cast 20 hp 93 at (14.70, -3.04) gap 2.8, from (15.86, -0.48), ready 37 bay 94 its 94
+   28.1 day 2 hp 11/12 coins 125 Warden: still fighting PaleMother Cast 23 hp 33 at (11.67, -6.30) gap 2.8, from (9.05, -7.26), ready 40 bay 79 its 79
+   28.2 day 2 hp 10/12 coins 125 Warden: hurt 1 by the Pale Mother, at (7.79, -8.18) y 15.3 from (11.67, -6.30) y 14.8 Recover
+   28.3 day 2 hp  9/12 coins 125 Warden: hurt 1 by the Pale Mother, at (10.71, -12.52) y 15.3 from (10.71, -12.52) y 15.3 Sunk
+   28.4 day 2 hp 10/12 coins 145 Warden: felled the Pale Mother
+   28.4 day 2 hp 10/12 coins 145 Warden: beat the Pale Mother in 84 s
+   28.4 day 2 hp 10/12 coins 145 Chest: at 15,-13 with maul, ringmail, 1 rope and hook, 2 snare, 2 comb of honey, 3 bandage, oil 0s
+   28.5 day 2 hp 12/12 coins 145 Chest: warmed up
+   28.7 day 2 hp 12/12 coins 145 Escape: at 9,-14 with maul, ringmail, 1 rope and hook, 2 snare, 2 comb of honey, 3 bandage, oil 0s
+   28.7 day 2 hp 12/12 coins 145 Escape: CAST: treasure at (-25.37, -8.45) y 17.41, somebody at (-26.16, -10.21), awake True
+   28.8 day 2 hp 10/12 coins 145 Escape: hurt 2 by the Hunter, at (-26.68, -7.03) y 17.1 from (-26.88, -7.56) y 15.6 Recover
+   29.0 day 2 hp 10/12 coins 145 Escape: went up on a bank for it at (-25.37, -8.45)
+   29.0 day 2 hp 10/12 coins 145 Escape: CAST: has it after 22 s at (-22.52, -10.27)
+   29.2 day 2 hp  9/12 coins 145 Escape: hurt 1 by thirst, at (-24.50, -8.17) y 17.4
+   29.6 day 2 hp  9/12 coins 145 Escape: felled cellar rat
+   29.6 day 2 hp  9/12 coins 145 Escape: felled cellar rat
+   29.6 day 2 hp  9/12 coins 145 Escape: felled cellar rat
+   30.0 day 2 hp  8/12 coins 145 Escape: hurt 1 by thirst, at (-51.63, 51.01) y 3.9
+   30.4 day 2 hp  7/12 coins 145 Escape: hurt 1 by thirst, at (11.29, 48.32) y 3.2
+   30.7 day 2 hp  7/12 coins 146 Escape: felled briar
+   30.8 day 2 hp 10/12 coins 146 Escape: hurt 1 by thirst, at (59.46, 12.83) y 1.8
+   30.8 day 2 hp  9/12 coins 146 Escape: hurt 1 by roots, at (59.70, 9.01) y 2.0
+   31.0 day 2 hp  8/12 coins 146 Escape: hurt 1 by roots, at (70.85, -22.84) y 1.6
+   31.2 day 2 hp  7/12 coins 146 Escape: hurt 1 by roots, at (61.20, -50.67) y 4.2
+   31.2 day 2 hp  6/12 coins 146 Escape: hurt 1 by thirst, at (61.19, -50.89) y 4.3
+   31.3 day 3 hp  6/12 coins 146 Escape: dawn
+   31.6 day 3 hp  5/12 coins 146 Escape: hurt 1 by thirst, at (91.87, -7.18) y 0.5
+   31.7 day 3 hp  9/12 coins 146 Escape: still fighting Rat Recover 23 hp 2 at (93.54, 23.84) gap 2.6, from (91.25, 25.06), ready 32 bay -1 its -1
+   32.0 day 3 hp  9/12 coins 146 Escape: felled cellar rat
+   32.0 day 3 hp  9/12 coins 146 Escape: felled cellar rat
+   32.0 day 3 hp  9/12 coins 146 Escape: felled cellar rat
+   32.0 day 3 hp  8/12 coins 146 Escape: hurt 1 by thirst, at (92.52, 29.75) y -5.5
+   32.4 day 3 hp  7/12 coins 146 Escape: hurt 1 by thirst, at (18.88, 91.90) y -5.5
+   32.8 day 3 hp  6/12 coins 146 Escape: hurt 1 by thirst, at (-69.02, 63.67) y 2.7
+   33.2 day 3 hp  5/12 coins 146 Escape: hurt 1 by thirst, at (-91.72, -24.83) y 13.3
+   33.6 day 3 hp  4/12 coins 146 Escape: hurt 1 by thirst, at (-91.58, -123.98) y 22.4
+   34.0 day 3 hp  3/12 coins 146 Escape: hurt 1 by thirst, at (-89.97, -222.42) y 18.9
+   34.4 day 3 hp  2/12 coins 146 Escape: hurt 1 by thirst, at (-58.09, -313.78) y 12.1
+   34.8 day 3 hp  1/12 coins 146 Escape: hurt 1 by thirst, at (-25.73, -399.92) y -1.9
+   34.8 day 3 hp  1/12 coins 146 Launch: at -26,-410 with maul, ringmail, 1 rope and hook, 2 snare, 1 comb of honey, 2 bandage, oil 0s
+   34.9 day 3 hp  1/12 coins 146 Launch: reached the launch 354 s after waking the maze
+WON   seed 2 average: won in Launch, 35.2 min, day 3, 39 kills, 113 blows, 39 dodges, 28 hurts, 2 heals, 3 drops, 0 falls, 0 rescues, 6.8 min to dusk
+      minutes Crossing 0.3, Forage 2.7, Town 1.6, Errands 2.2, March 1.4, Hedge 8.9, Sledge 0.6, Stone 9.1, Sluice 0.2, Warden 1.4, Chest 0.3, Escape 6.2, Launch 0.3; harm thirst 14, roots 5, the Hunter 4, the Pale Mother 3, fever sac 1, fever 1, flood 1; lost Hedge 4, Stone 3, Warden 3, Escape 19; met the Pale Mother with 12/12 health, 125 coins, maul, ringmail, 1 rope and hook, 2 snare, 2 comb of honey, 3 bandage, oil 21s
+      areas Hedges 4.4 min in 26 courts, 11% still, 7 blows, 7 lost, 7 finds, 0 talks, 2 climbs, Garden 2.9 min in 14 courts, 10% still, 16 blows, 2 lost, 5 finds, 0 talks, 1 climbs, Ruins 3.3 min in 16 courts, 12% still, 12 blows, 1 lost, 15 finds, 0 talks, 9 climbs, Alleys 0.7 min in 13 courts, 4% still, 2 blows, 1 lost, 1 finds, 0 talks, 0 climbs, Halls 0.9 min in 9 courts, 23% still, 6 blows, 0 lost, 4 finds, 1 talks, 0 climbs, Flood 4.1 min in 16 courts, 30% still, 25 blows, 4 lost, 4 finds, 2 talks, 1 climbs, Crypt 5.2 min in 23 courts, 51% still, 14 blows, 2 lost, 7 finds, 0 talks, 2 climbs, Heart 1.7 min in 4 courts, 26% still, 23 blows, 3 lost, 1 finds, 0 talks, 0 climbs
+average: won 1 of 1, 35.2 min on average
+    Crossing  reached  1, ended  0, 0.3 min, 0.0 health lost
+    Forage    reached  1, ended  0, 2.7 min, 0.0 health lost
+    Town      reached  1, ended  0, 1.6 min, 0.0 health lost
+    Errands   reached  1, ended  0, 2.2 min, 0.0 health lost
+    March     reached  1, ended  0, 1.4 min, 0.0 health lost
+    Hedge     reached  1, ended  0, 8.9 min, 4.0 health lost
+    Sledge    reached  1, ended  0, 0.6 min, 0.0 health lost
+    Stone     reached  1, ended  0, 9.1 min, 3.0 health lost
+    Sluice    reached  1, ended  0, 0.2 min, 0.0 health lost
+    Warden    reached  1, ended  0, 1.4 min, 3.0 health lost
+    Chest     reached  1, ended  0, 0.3 min, 0.0 health lost
+    Escape    reached  1, ended  0, 6.2 min, 19.0 health lost
+    Launch    reached  1, ended  0, 0.3 min, 0.0 health lost
+the Pale Mother: met 1, beaten 1, average 1 of 1, 85 s and 3.0 health on average
+the Hunter: stalked 5 times, ran in 6 times and was driven off 7 times in 1 runs, never went further than 0.43 m in a tick, and could be heard 11.8 s before it struck at the least
+Played 1 runs, won 1, lost 0, stuck 0
