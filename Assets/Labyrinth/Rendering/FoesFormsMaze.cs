@@ -227,11 +227,11 @@ namespace Labyrinth.Rendering
         // on one arm and the key in the other hand.
         static void Doorward(Sculptor s)
         {
-            const uint iron = 0x5d625c, edge = 0x7d8074, rust = 0x6a4c38, cloth = 0x5b2f2b;
+            const uint iron = 0x34302c, edge = 0x4c443a, rust = 0x5e3a26, cloth = 0x4a2622; // it has stood in the wet for a long time
             Stand(s, 1.08f, .15f, .36f, .27f, .29f, .27f, .03f, .35f, .33f, .1f, V(0, -.03f, .04f));
             int door = s.Joint(Man.HandL, s[Man.HandL] + V(-.04f, -.06f, .12f)), key = s.Joint(Man.HandR, s[Man.HandR] + V(.02f, -.1f, .02f));
             float up = s[Man.ArmR].Y;
-            s.Hide = Hide.Metal; s.Dye = iron; s.Belly = 0; s.Mottle = .34f; s.Grain = 7; s.Loose = .03f;
+            s.Hide = Hide.Metal; s.Dye = iron; s.Belly = 0; s.Mottle = .62f; s.Grain = 7; s.Loose = .03f;
             // A cuirass with a keel, over mail.
             s.Lump(Man.Pelvis, V(0, 1.08f, 0), V(.2f, .13f, .155f), null, rust);
             s.Limb(Man.Pelvis, V(0, 1.14f, 0), V(0, 1.4f, 0), .165f, .165f, rust);
@@ -244,7 +244,7 @@ namespace Labyrinth.Rendering
                 int a = L(Man.ArmL, side), t = L(Man.ThighL, side);
                 // Three lames to a shoulder.
                 for (int i = 0; i < 3; i++) s.Lump(a, s[a] + Vector3.Transform(V(side * .012f, .05f - .075f * i, 0), Hang(side)), V(.135f - .016f * i, .062f, .14f - .014f * i), Hang(side), i == 0 ? edge : iron);
-                Meat(s, a, s[a], s[a + 1], .085f, .08f, .068f, .4f);
+                s.Dye = rust; Meat(s, a, s[a], s[a + 1], .085f, .08f, .068f, .4f); s.Dye = iron;
                 s.Lump(a + 1, s[a + 1], V(.085f, .085f, .09f), null, edge);
                 Meat(s, a + 1, s[a + 1], s[a + 2], .066f, .085f, .062f, .4f);
                 s.Lump(a + 2, s[a + 2], V(.07f, .055f, .07f), Hang(side), edge);
@@ -252,10 +252,10 @@ namespace Labyrinth.Rendering
                 s.Lump(t + 1, s[t + 1] + V(0, 0, .03f), V(.085f, .1f, .085f), null, edge);
                 Meat(s, t + 1, s[t + 1], s[t + 2] + V(0, .03f, 0), .08f, .095f, .066f, .35f);
                 s.Limb(t + 2, s[t + 2] + V(0, -.02f, -.05f), V(s[t + 2].X, .05f, .2f), .075f, .05f, edge);
-                s.Limb(Man.Pelvis, V(side * .1f, 1.1f, .06f), V(side * .17f, .88f, .1f), .1f, .06f, iron); // tassets
+                s.Limb(Man.Pelvis, V(side * .1f, 1.1f, .06f), V(side * .17f, .88f, .1f), .1f, .06f, rust); // tassets
             }
             s.Grow(.034f, .017f, .3f);
-            foreach (int side in Sides) Hand(s, L(Man.HandL, side), side, .16f, .85f, 0x4d5049, 0x4d5049, 4, .2f, .75f);
+            foreach (int side in Sides) Hand(s, L(Man.HandL, side), side, .16f, .85f, 0x37322d, 0x37322d, 4, .2f, .75f);
             // A helm like a tower, with one slit.
             Vector3 head = s[Man.Head];
             s.Hide = Hide.Metal; s.Loose = .02f; s.Grain = 11;
@@ -270,7 +270,7 @@ namespace Labyrinth.Rendering
             // A plume of what is left of a banner.
             s.Hide = Hide.Cloth;
             s.Sheet((u, v) => head + V((u - .5f) * (.03f + .02f * v), .3f - .4f * v * v + .03f * Sin(u * 9), -.02f - .3f * v + .1f * v * v), (u, v) => (Man.Head, Man.Chest, .4f * v), 2, 6, (u, v) => Shade(cloth, 1.1f - .4f * v), .02f);
-            Gown(s, Man.Pelvis, V(0, 1.17f, .01f), .215f, .4f, .5f, cloth, 6, .09f, .32f, .04f, 19, 4, flat: .92f);
+            Gown(s, Man.Pelvis, V(0, 1.17f, .01f), .215f, .42f, .62f, cloth, 6, .09f, .32f, .04f, 19, 4, flat: .92f);
             s.Hide = Hide.Leather;
             s.Ring(Man.Pelvis, V(0, 1.17f, .0f), .2f, .024f, Quaternion.Identity, 0x3a2a1e, 15, 4);
             // The door: planks, straps, a lock, and the hinges it was torn from.
@@ -293,7 +293,7 @@ namespace Labyrinth.Rendering
             foreach (int side in Sides) s.Ring(key, k + V(0, .25f, side * .058f), .058f, .019f, Q(0, 0, PI / 2), edge, 10, 4);
             s.Ring(key, k + V(0, .33f, 0), .058f, .019f, Q(0, 0, PI / 2), edge, 10, 4);
             var bit = new Fittings();
-            bit.Strip(V(0, -.8f, .13f), .05f, .1f, .24f, 0x5d625c); bit.Strip(V(0, -.93f, .15f), .05f, .08f, .28f, 0x5d625c); bit.Strip(V(0, -.865f, .22f), .05f, .1f, .07f, 0x5d625c);
+            bit.Strip(V(0, -.8f, .13f), .05f, .1f, .24f, 0x453e36); bit.Strip(V(0, -.93f, .15f), .05f, .08f, .28f, 0x453e36); bit.Strip(V(0, -.865f, .22f), .05f, .1f, .07f, 0x453e36);
             s.Graft(key, bit, k);
         }
 
