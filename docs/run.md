@@ -17,6 +17,14 @@ start one. Voyages saved before that keep the rules they began with.
 | The planting of the outer ring | [HuntHedges.cs](../Assets/Labyrinth/Rendering/HuntHedges.cs) |
 | Enemy behaviour, the Hunter and the Warden | [Simulation/Run](../Assets/Labyrinth/Simulation/Run) |
 
+## Editions
+
+A plan is derived, never saved, and a saved run points at its spots and foes
+by number. So a run keeps the edition of the plan it began with. Runs saved by
+protocol 15 are the first edition and `./lab check run` pins what it makes.
+Everything new goes behind `Edition >= 2`. The next run in the same room starts
+on the latest edition.
+
 ## Who owns what
 
 `RunPlan.For(island, run)` is worked out from the surveyed chart by every host

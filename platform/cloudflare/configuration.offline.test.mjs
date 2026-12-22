@@ -8,7 +8,7 @@ import template from "./wrangler.example.json" with { type: "json" };
 const staged = { context: "target/server-" + "b".repeat(64), identity: { id: 0n } };
 
 test("the optional browser package must match the authority including every build ID digit", () => {
-  const identity = { protocol: 15, schema: 1, generator: 2, content: "a".repeat(64), revision: "b".repeat(40) };
+  const identity = { protocol: 16, schema: 1, generator: 2, content: "a".repeat(64), revision: "b".repeat(40) };
   const release = { ...identity, id: 9223372036854775806n };
   const json = (id, changes = {}) => JSON.stringify({ identity: { ...identity, ...changes, id: JSON.rawJSON(id) } });
   verifyBrowser(release, "null");

@@ -7,7 +7,7 @@ namespace Labyrinth.Session
 {
     // Fixed-width little endian. The version word, denial, input, chart offer
     // prefix, transfer chunks and windows follow the Worker exchange.
-    // Protocol 15 carries a run. Protocol 14 bound the guest to the authority's complete chart and history.
+    // Protocol 16 names the edition of a run. Protocol 15 carries a run. Protocol 14 bound the guest to the authority's complete chart and history.
     internal static class RoomWire
     {
         internal const uint Welcome = 0, Denied = 1, Chart = 2, Proposed = 3;

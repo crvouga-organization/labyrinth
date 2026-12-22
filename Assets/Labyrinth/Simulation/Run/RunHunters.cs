@@ -15,12 +15,12 @@ namespace Labyrinth.Simulation
         public RunPlan HuntPlan => plan;
         bool GateOpen => Clock < Rules.Night || run != null && run.Awake;
 
-        void BeginRun(RunState saved)
+        void BeginRun(RunState saved, RunPlan begun = null)
         {
             plan = null;
             run = null;
             if (!hunting) return;
-            plan = RunPlan.For(Island, Run) ?? throw new ArgumentException("A hunt needs a surveyed maze");
+            plan = begun ?? RunPlan.For(Island, Run) ?? throw new ArgumentException("A hunt needs a surveyed maze");
             run = saved ?? new RunState(plan);
             if (saved == null) Rouse();
         }

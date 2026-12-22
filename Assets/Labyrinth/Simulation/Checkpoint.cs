@@ -22,9 +22,11 @@ namespace Labyrinth.Simulation
         const uint EncounterMagic = 0x35505956;
         // VYP6 puts a run in front of the layout it needs.
         const uint HuntMagic = 0x36505956;
+        // VYP7 adds the edition of the plan. Runs saved without one are the first.
+        const uint EditionMagic = 0x37505956;
         const int DigestSize = 32;
 
-        static bool Hunted(byte[] saved) => saved.Length > 4 && BitConverter.ToUInt32(saved, 0) == HuntMagic;
+        static bool Hunted(byte[] saved) => saved.Length > 4 && BitConverter.ToUInt32(saved, 0) is HuntMagic or EditionMagic;
 
         // The production session supplies the verified chart SHA-256. The geometry
         // fingerprint also binds stand-alone measured fixtures to the ordered sites.
@@ -83,7 +85,13 @@ namespace Labyrinth.Simulation
             using var data = new MemoryStream();
             using var w = new BinaryWriter(data);
             bool progress = ValidateProgress();
-            if (run != null) { w.Write(HuntMagic); w.Write(Run); run.Save(w); }
+            if (run != null)
+            {
+                // A run of the first edition is still written the way it was read.
+                w.Write(plan.Edition == RunPlan.First ? HuntMagic : EditionMagic); w.Write(Run);
+                if (plan.Edition != RunPlan.First) w.Write(plan.Edition);
+                run.Save(w);
+            }
             if (!Encounters.IsEmpty) w.Write(EncounterMagic);
             w.Write(alternateFruitBed ? AlternateBedMagic : progress ? ProgressMagic : ReachingSeat < 0 ? Magic : ReachingMagic);
             w.Write(chartIdentity);
@@ -149,13 +157,15 @@ namespace Labyrinth.Simulation
             using var data = new MemoryStream(bytes, 0, size, false);
             using var r = new BinaryReader(data);
             uint magic = r.ReadUInt32();
-            if (magic == HuntMagic)
+            if (magic is HuntMagic or EditionMagic)
             {
                 // Run parity picks the island, and the island sets the layout.
                 Run = r.ReadUInt32();
-                plan = RunPlan.For(Island, Run);
-                Valid(plan != null, "run without a maze");
-                BeginRun(RunState.Load(r, plan));
+                byte edition = magic == HuntMagic ? RunPlan.First : r.ReadByte();
+                Valid(edition >= RunPlan.First && edition <= RunPlan.Latest, "edition of the run");
+                var saved = RunPlan.For(Island, Run, edition);
+                Valid(saved != null, "run without a maze");
+                BeginRun(RunState.Load(r, saved), saved);
                 magic = r.ReadUInt32();
             }
             bool disturbed = magic == EncounterMagic;

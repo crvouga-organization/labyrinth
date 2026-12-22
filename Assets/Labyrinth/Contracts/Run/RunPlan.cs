@@ -83,21 +83,27 @@ namespace Labyrinth.Contracts
     // host derives the same plan from the chart, so nothing is sent or saved.
     public sealed partial class RunPlan
     {
+        // What a seed grows into. A run in progress keeps the edition it began
+        // with, since its save points at spots and foes by number. Add new
+        // content behind a check on Edition and leave older editions alone.
+        public const byte First = 1, Latest = 2;
+
         sealed class Mounted { internal RunPlan Plan; internal uint Round; }
         static readonly ConditionalWeakTable<IIsland, Mounted> charts = new ConditionalWeakTable<IIsland, Mounted>();
 
         // A room holds two islands and visits them in turn. Each return is a
         // new round, with its own theme, people, loot, puzzles and curse.
-        public static RunPlan For(IIsland island, uint run = 0)
+        public static RunPlan For(IIsland island, uint run = 0, byte edition = Latest)
         {
+            if (edition < First || edition > Latest) throw new ArgumentOutOfRangeException(nameof(edition));
             if (!Maze.Raised(island)) return null;
             var mounted = charts.GetOrCreateValue(island);
             lock (mounted)
             {
                 uint round = run >> 1;
-                if (mounted.Plan == null || mounted.Round != round)
+                if (mounted.Plan == null || mounted.Round != round || mounted.Plan.Edition != edition)
                 {
-                    mounted.Plan = new RunPlan(island, round);
+                    mounted.Plan = new RunPlan(island, round, edition);
                     mounted.Round = round;
                 }
                 return mounted.Plan;
@@ -112,6 +118,7 @@ namespace Labyrinth.Contracts
         readonly List<Fall> falls = new List<Fall>();
         readonly List<Point[]> trails = new List<Point[]>();
 
+        public byte Edition { get; }
         public Maze Maze { get; }
         public Theme Theme { get; }
         public Curse Curse { get; }
@@ -131,8 +138,9 @@ namespace Labyrinth.Contracts
 
         public ulong Seed { get; }                      // names this run
 
-        RunPlan(IIsland island, uint round)
+        RunPlan(IIsland island, uint round, byte edition)
         {
+            Edition = edition;
             this.island = island;
             Seed = round == 0 ? island.Seed : Rules.Stream(island.Seed, round);
             Maze = Maze.For(island);

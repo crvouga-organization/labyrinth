@@ -114,6 +114,14 @@ namespace Labyrinth.Checks
                 var plans = new[] { RunPlan.For(island, 0), RunPlan.For(island, 0), RunPlan.For(island, 2) };
                 static string Print(RunPlan p) => string.Join(";", p.Spots.Select(s => $"{s.Kind} {s.At} {s.Arg} {s.Coins} {s.A.Ware}{s.A.Count} {s.B.Ware}{s.B.Count} {s.C.Ware}{s.C.Count}"));
                 Require(Print(plans[0]) == Print(plans[1]), "one visit made two plans");
+                // A run saved before editions points into exactly this plan.
+                var first = RunPlan.For(island, 0, RunPlan.First);
+                string kept = Print(first) + string.Join(";", first.Lairs.Select(l => $"{l.Kind} {l.At} {l.Bay} {l.Threat} {l.Woken}")) +
+                    string.Join(";", first.Spikes.Select(l => $"{l.At} {l.Across} {l.Phase}")) + string.Join(";", first.Falls.Select(f => $"{f.At} {f.From} {f.To}")) +
+                    $"{first.Theme} {first.Curse} {first.Weakness} {first.Decoy} {first.TrueFirst} {first.Arena}";
+                string mark = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(kept))).Substring(0, 16);
+                Require(!FirstEdition.TryGetValue(island.Seed, out string want) || mark == want, $"the first edition of seed {island.Seed} changed to {mark}");
+                Console.WriteLine($"seed {island.Seed}: first edition {mark}");
                 Require(Print(plans[0]) != Print(plans[2]), "a second visit to an island was the same run");
                 foreach (var plan in plans.Skip(1))
                 {
@@ -140,6 +148,11 @@ namespace Labyrinth.Checks
                 }
             }
         }
+
+        static readonly Dictionary<ulong, string> FirstEdition = new Dictionary<ulong, string>
+        {
+            { 18446744073709551615UL, "84649AA52639B239" }, { 0UL, "B3F66D1ADDC91EB5" }
+        };
 
         static void CheckEndings(Chart chart)
         {

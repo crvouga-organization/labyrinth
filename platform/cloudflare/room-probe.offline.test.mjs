@@ -7,7 +7,7 @@ import { checkDenial, probeCrew } from "./probe.mjs";
 import { hello, probeRoom, stagedIdentity } from "./room-probe.mjs";
 
 const identity = { id: 9007199254740993n, revision: "a2".repeat(20), content: "e3".repeat(32),
-  protocol: 15, generator: 2, schema: 1 };
+  protocol: 16, generator: 2, schema: 1 };
 const seed = "18446744073709551615";
 const history = Buffer.alloc(16, 73);
 const greeting = Buffer.from("0f000000010002000000" + identity.content, "hex");
@@ -76,7 +76,7 @@ async function transcript(host, id, steps) {
   };
 }
 
-test("protocol 15 transfers an exact chart, restores one ticket and admits four cached guests", async t => {
+test("protocol 16 transfers an exact chart, restores one ticket and admits four cached guests", async t => {
   const host = offline(t);
   const owner = (await host.api("GET")).headers.get("Set-Cookie").split(";")[0];
   const { id } = await (await host.api("POST", owner, { name: "Harbor", seed })).json();

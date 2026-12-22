@@ -12,7 +12,7 @@ internal static partial class Shot {
     return IngredientLibrary.Open(p => File.ReadAllBytes(Path.Combine(home,p)), hash);
   }
   // out seed page cameras
-  static void Main(string[] a) { if (a.Length > 1 && a[1] == "sight") { Sight(a[0]); return; }
+  static void Main(string[] a) { if (a.Length > 3 && a[0] == "restore") { RestoreSaves(a[1], ulong.Parse(a[2]), a[3]); return; } if (a.Length > 1 && a[1] == "sight") { Sight(a[0]); return; }
     CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
     ulong seed = ulong.Parse(a[1]);
     string file = Path.Combine(a[0], "chart-" + seed + ".chart");

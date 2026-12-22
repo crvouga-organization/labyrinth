@@ -172,7 +172,7 @@ def verify(project, evidence, expected, ingredients, islands):
         if not pin.is_file() or pin.is_symlink() or pin.read_bytes() != digest.encode("ascii"):
             raise Blocked(f"The packaged {name} digest differs from the staged index")
     value = json.loads(raw)
-    if (value != {**expected, "protocol": 15, "generator": 2, "schema": 1}
+    if (value != {**expected, "protocol": 16, "generator": 2, "schema": 1}
             or any(type(value[key]) is not int for key in ("id", "protocol", "generator", "schema"))):
         raise Blocked("Build identity disagrees with this revision, content or contract")
     return value

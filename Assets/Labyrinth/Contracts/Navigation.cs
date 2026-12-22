@@ -13,7 +13,7 @@ namespace Labyrinth.Contracts
         public const int Day = 16 * 60 * Hz, Dusk = Day * 2 / 3, Night = Dusk + 30 * Hz;
         public const int ChartLimit = 64 * 1024 * 1024, SaveLimit = 1024 * 1024;
         public const int StoragePart = 512 * 1024, InputLimit = 256;
-        public const ushort Protocol = 15, Schema = 1;
+        public const ushort Protocol = 16, Schema = 1;
         public const uint Generator = 2;
 
         // Decimal text is the interchange type. JSON numbers lose low bits in the lobby.
