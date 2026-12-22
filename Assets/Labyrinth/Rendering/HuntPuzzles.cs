@@ -477,7 +477,7 @@ namespace Labyrinth.Rendering
 
     internal sealed partial class Fittings
     {
-        const uint Lit = 0xffd98a, Cold = 0x9fd8ee, Gold = 0xd9a441, Ochre = 0xb0532c, Paint = 0x8e3b2a, Pool = 0x3f8fa0, Stream = 0x23607a, Whin = 0x504b46;
+        const uint Lit = 0xffd98a, Cold = 0x9fd8ee, Gold = 0xd9a441, Ochre = 0xb0532c, Paint = 0x8e3b2a, Pool = 0x3f8fa0, Stream = 0x2c5358, Whin = 0x504b46;
         // Warm, because a mason's grey with any green in it is taken for moss.
         const uint Dressed = 0xb59f7c, Footing = 0x8c7b62;
 
@@ -544,8 +544,8 @@ namespace Labyrinth.Rendering
                 case PuzzleMesh.Ray: f.Block(Z * .5f, .05f, .05f, 1, 0xfff0b8, Glass, .012f); break;
                 case PuzzleMesh.Eye: f.Lump(Z * .22f, new Vector3(.24f, .15f, .1f), kind == 0 ? Lit : 0xff3a1au, Glass, 12, 8); break;
                 case PuzzleMesh.Straight: case PuzzleMesh.Bend: f.Channel(mesh == PuzzleMesh.Bend); break;
-                case PuzzleMesh.WetStraight: f.Flat(X * -.97f, X * .97f, .28f, .1f, Stream); break;
-                case PuzzleMesh.WetBend: f.Flat(default, X * .97f, .28f, .1f, Stream); f.Flat(-Z * .14f, Z * .97f, .28f, .101f, Stream); break;
+                case PuzzleMesh.WetStraight: f.Race(X * -.97f, X * .97f, .1f, kind); break;
+                case PuzzleMesh.WetBend: f.Race(default, X * .97f, .1f, 1); f.Race(-Z * .14f, Z * .97f, .101f, 2); break;
                 case PuzzleMesh.Collar:
                     f.Rod(-Y * .05f, Y * .05f, .27f, .27f, Lit, Metal, 16);
                     f.Rod(Y * .05f, Y * .08f, .27f, .2f, Bright, Metal, 16);
@@ -624,10 +624,24 @@ namespace Labyrinth.Rendering
             Face(new Vector3(-half, 0, half), new Vector3(half, 0, half), new Vector3(half, 0, -half), color, Glass, new Vector3(-half, 0, -half));
         }
 
-        void Flat(Vector3 a, Vector3 b, float wide, float y, uint color)
+        void Flat(Vector3 a, Vector3 b, float wide, float y, uint color, byte kind = Glass)
         {
             var side = Vector3.Normalize(Vector3.Cross(Y, b - a)) * (wide * .5f);
-            Face(a - side + Y * y, b - side + Y * y, b + side + Y * y, color, Glass, a + side + Y * y);
+            Face(a - side + Y * y, b - side + Y * y, b + side + Y * y, color, kind, a + side + Y * y);
+        }
+
+        // Water on its way: dark, with the foam drawn out along it.
+        void Race(Vector3 a, Vector3 b, float y, int seed)
+        {
+            Vector3 way = Vector3.Normalize(b - a), side = Vector3.Cross(Y, way);
+            float far = (b - a).Length();
+            Flat(a, b, .28f, y, Stream, Metal);
+            for (int i = 0; i < 5; i++)
+            {
+                float at = far * (i + Rules.Unit(31, (ulong)(seed * 8 + i))) / 5.6f, off = (Rules.Unit(32, (ulong)(seed * 8 + i)) - .5f) * .2f;
+                Vector3 from = a + way * at + side * off;
+                Flat(from, from + way * MathF.Min(.34f, far - at), .014f + .012f * (i % 2), y + .004f, 0xcfe0dc, Matte);
+            }
         }
 
         void Crystal(float wide, float tall, uint color, byte kind)
@@ -972,7 +986,7 @@ namespace Labyrinth.Rendering
         void Channel(bool bend)
         {
             // A round slab in low relief: two banks, and the cut between.
-            Rod(-Y * .24f, Y * .05f, .95f, .94f, 0x5b6664, Matte, 24);
+            Rod(-Y * .24f, Y * .05f, .95f, .94f, Footing, Matte, 24);
             const float bank = .13f, half = .14f;
             void Curb(Vector3 a, Vector3 b)
             {
@@ -990,7 +1004,7 @@ namespace Labyrinth.Rendering
         public static Fittings Gutter()
         {
             var f = new Fittings();
-            f.Masonry(-Y * .09f, .62f, .28f, .72f, 0x5b6664, .03f);
+            f.Masonry(-Y * .09f, .62f, .28f, .72f, Footing, .03f);
             foreach (int s in Sides) f.Block(new Vector3(s * .21f, .11f, 0), .14f, .13f, .72f, Dressed, Matte, .03f);
             return f;
         }
