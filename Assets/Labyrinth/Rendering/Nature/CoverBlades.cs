@@ -31,7 +31,7 @@ namespace Labyrinth.Rendering
         // Painted tufts on the tiles of the first levels, two cards each and
         // one from further off, and corners up a card.
         public const int TuftLevels = 3;
-        public static readonly int[] Tufts = { 220, 140, 60 }, Cards = { 2, 2, 1 }, Bends = { 2, 1, 1 };
+        public static readonly int[] Tufts = { 300, 192, 81 }, Cards = { 2, 2, 1 }, Bends = { 2, 1, 1 };
 
         // The same corners as a blade. Part is the number of the card.
         public static void BuildTufts(int level, out BladeCorner[] corners, out ushort[] faces)
