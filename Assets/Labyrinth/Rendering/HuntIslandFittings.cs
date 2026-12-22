@@ -26,12 +26,20 @@ namespace Labyrinth.Rendering
         {
             Rod(foot, foot + Y * tall, .035f, .024f, Oak, Wood, 7);
             const int folds = 6;
+            float deep = Abs(fly) * .55f;
             for (int i = 0; i < folds; i++)
             {
                 Vector3 On(int k, float drop) => foot + new Vector3(fly * k / folds, tall - .06f - drop - .05f * k / folds,
                     .09f * Sin(k * 1.4f + seed) * k / folds);
                 float end = i == folds - 1 ? .12f : 0;
-                Sheer(On(i, 0), On(i, fly * .55f), On(i + 1, fly * .55f - end), i % 2 == 0 ? dye : Dye(dye, 0x111111u, .18f), Weave, On(i + 1, end * .4f));
+                Sheer(On(i, 0), On(i, deep), On(i + 1, deep - end), i % 2 == 0 ? dye : Dye(dye, 0x111111u, .18f), Weave, On(i + 1, end * .4f));
+            }
+            // Laced to the pole, above, below and between.
+            for (int i = 0; i < 3; i++)
+            {
+                var at = foot + Y * (tall - .075f - (deep - .03f) * i / 2);
+                Rod(at - Y * .014f, at + Y * .014f, .033f, .033f, Rope, Weave, 7, false, false);
+                Lump(at + new Vector3(Sign(fly) * .036f, 0, 0), new Vector3(.013f, .016f, .013f), Rope, Weave, 6, 4);
             }
         }
 
@@ -784,11 +792,11 @@ namespace Labyrinth.Rendering
         public static Fittings Dressing(Theme theme, int which, Func<float, float, float> fall = null)
         {
             var f = new Fittings();
-            float x = which % 2 == 0 ? 1.45f : -1.45f;
+            float x = which % 2 == 0 ? 1.45f : -1.45f, away = Sign(x);     // whatever flies here flies clear of the awning
             switch (theme)
             {
                 case Theme.Plague:
-                    f.Flag(new Vector3(x, 0, -.35f), 2.5f, 0xc9a92e, .62f, (ulong)which);
+                    f.Flag(new Vector3(x, 0, -.35f), 2.5f, 0xc9a92e, .62f * away, (ulong)which);
                     f.Firebasket(new Vector3(x, 0, .45f), .42f, .2f, true, (ulong)which % 7 + 1);
                     f.Sack(new Vector3(x * 1.18f, 0, .1f), .19f, Dye(Chalk, Canvas, .35f));
                     break;
@@ -809,9 +817,9 @@ namespace Labyrinth.Rendering
                     }
                     break;
                 case Theme.Pirates:
-                    f.Flag(new Vector3(x, 0, -.4f), 2.9f, 0x1d1a20, .95f, (ulong)which);
-                    foreach (int s in Sides) f.Rod(new Vector3(x + .28f, 2.52f - .08f * s, -.37f), new Vector3(x + .62f, 2.52f + .08f * s, -.36f), .018f, .018f, Chalk, Weave, 4);
-                    f.Lump(new Vector3(x + .45f, 2.62f, -.36f), new Vector3(.08f, .08f, .035f), Chalk, Weave, 8, 5);
+                    f.Flag(new Vector3(x, 0, -.4f), 2.9f, 0x1d1a20, .95f * away, (ulong)which);
+                    foreach (int s in Sides) f.Rod(new Vector3(x + .28f * away, 2.52f - .08f * s, -.37f), new Vector3(x + .62f * away, 2.52f + .08f * s, -.36f), .018f, .018f, Chalk, Weave, 4);
+                    f.Lump(new Vector3(x + .45f * away, 2.62f, -.36f), new Vector3(.08f, .08f, .035f), Chalk, Weave, 8, 5);
                     f.Rod(new Vector3(x, 0, .35f), new Vector3(x, .5f, .35f), .19f, .19f, Cedar, Wood, 12); foreach (float y in new[] { .08f, .42f }) f.Rod(new Vector3(x, y, .35f), new Vector3(x, y + .04f, .35f), .2f, .2f, Iron, Metal, 12);
                     f.Rod(new Vector3(x + .05f, .5f, .35f), new Vector3(x + .05f, .68f, .35f), .04f, .05f, 0x3f5a48, Metal, 8);
                     break;

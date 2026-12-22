@@ -284,16 +284,24 @@ namespace Labyrinth.Rendering
                     f.Saucer(new Vector3(.05f, .875f, .46f));
                     f.Candle(new Vector3(.05f, .883f, .46f), .152f);
                     // The sign of the house: two boards in a frame, and a mug of brass.
+                    // It hangs from an iron arm on the post, under the hem of the
+                    // awning and beside whoever serves.
+                    var sign = new Fittings();
                     foreach (int s in Sides)
                     {
-                        f.Block(new Vector3(0, 1.88f + s * .068f, .95f), .68f, .134f, .026f, Dye(Sea, 0x24484c, .2f + .2f * s), Wood, .004f);
-                        f.Block(new Vector3(s * .345f, 1.88f, .95f), .035f, .3f, .04f, Oak, Wood, .008f);
-                        f.Block(new Vector3(0, 1.88f + s * .138f, .95f), .66f, .026f, .04f, Oak, Wood, .008f);
-                        f.Bent(Wrought, Metal, 5, .006f, .006f, new Vector3(s * .25f, 2.03f, .95f), new Vector3(s * .262f, 2.05f, .95f), new Vector3(s * .25f, 2.075f, .95f), new Vector3(s * .238f, 2.05f, .95f), new Vector3(s * .25f, 2.03f, .95f));
+                        sign.Block(new Vector3(0, 1.88f + s * .068f, .95f), .68f, .134f, .026f, Dye(Sea, 0x24484c, .2f + .2f * s), Wood, .004f);
+                        sign.Block(new Vector3(s * .345f, 1.88f, .95f), .035f, .3f, .04f, Oak, Wood, .008f);
+                        sign.Block(new Vector3(0, 1.88f + s * .138f, .95f), .66f, .026f, .04f, Oak, Wood, .008f);
+                        sign.Bent(Wrought, Metal, 5, .006f, .006f, new Vector3(s * .25f, 2.03f, .95f), new Vector3(s * .262f, 2.05f, .95f), new Vector3(s * .25f, 2.075f, .95f), new Vector3(s * .238f, 2.05f, .95f), new Vector3(s * .25f, 2.03f, .95f));
+                        sign.Rod(new Vector3(s * .25f, 2.065f, .95f), new Vector3(s * .25f, 2.20f, .95f), .0055f, .0055f, Wrought, Metal, 5);
                     }
-                    f.Turned(new Vector3(-.015f, 1.80f, .966f), 12, Bright, Metal, (0, 0), (.062f, 0), (.066f, .010f), (.058f, .022f), (.056f, .104f), (.062f, .120f), (.056f, .126f), (0, .126f));
-                    f.Bent(Bright, Metal, 6, .010f, .008f, new Vector3(.040f, 1.90f, .968f), new Vector3(.076f, 1.902f, .968f), new Vector3(.088f, 1.872f, .968f), new Vector3(.076f, 1.836f, .968f), new Vector3(.040f, 1.832f, .968f));
-                    foreach (int s in new[] { -1, 0, 1 }) f.Lump(new Vector3(-.015f + s * .034f, 1.932f + .008f * (1 - s * s), .968f), new Vector3(.030f, .022f, .024f), 0xe6dcc0, Matte, 8, 5);
+                    sign.Turned(new Vector3(-.015f, 1.80f, .966f), 12, Bright, Metal, (0, 0), (.062f, 0), (.066f, .010f), (.058f, .022f), (.056f, .104f), (.062f, .120f), (.056f, .126f), (0, .126f));
+                    sign.Bent(Bright, Metal, 6, .010f, .008f, new Vector3(.040f, 1.90f, .968f), new Vector3(.076f, 1.902f, .968f), new Vector3(.088f, 1.872f, .968f), new Vector3(.076f, 1.836f, .968f), new Vector3(.040f, 1.832f, .968f));
+                    foreach (int s in new[] { -1, 0, 1 }) sign.Lump(new Vector3(-.015f + s * .034f, 1.932f + .008f * (1 - s * s), .968f), new Vector3(.030f, .022f, .024f), 0xe6dcc0, Matte, 8, 5);
+                    f.Add(sign, new Vector3(.53f, -.33f, -.10f), 0);
+                    f.Rod(new Vector3(.93f, 1.87f, .85f), new Vector3(.24f, 1.87f, .85f), .013f, .010f, Wrought, Metal, 6);
+                    f.Lump(new Vector3(.235f, 1.87f, .85f), new Vector3(.017f, .017f, .017f), Wrought, Metal, 7, 5);
+                    f.Bent(Wrought, Metal, 6, .010f, .008f, new Vector3(.92f, 1.72f, .85f), new Vector3(.89f, 1.79f, .85f), new Vector3(.84f, 1.84f, .85f), new Vector3(.77f, 1.865f, .85f));
                     break;
                 case Person.Peddler:
                 case Person.Quint:
