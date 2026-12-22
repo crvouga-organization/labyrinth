@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 # search for other Editors, so each case decides whether one is present.
 DRIVER = ("import sys; sys.path.insert(0, sys.argv[1]); import supervise; "
           "name = sys.argv[2]; supervise.editor = lambda args: bool(name) and name in args; "
-          "supervise.GRACE = 0.5; sys.exit(supervise.main(int(sys.argv[3]), sys.argv[4:]))")
+          "supervise.GRACE = 0.5; supervise.SHM = supervise.Path(supervise.os.environ['HOME']); sys.exit(supervise.main(int(sys.argv[3]), sys.argv[4:]))")
 # Leaves its session and parent, like an asset import worker.
 WORKER = "setsid sleep 300 & echo $! >> {pids}; "
 STUBBORN = "setsid bash -c 'trap \"\" TERM; while :; do sleep 0.1; done' & echo $! >> {pids}; "
@@ -86,6 +86,16 @@ class SuperviseTest(unittest.TestCase):
         caller.kill()
         caller.wait()
         self.wait(lambda: not any(map(alive, self.started())))
+
+    def test_a_stopped_data_store_gives_back_its_shared_memory(self):
+        mine, other = "a" * 32, "b" * 32
+        for name in (mine, other):
+            (self.home / ("udsMem" + name)).touch()
+        script = ("setsid bash -c 'exec -a Unity.DataStore " + sys.executable +
+                  " -c \"import time; time.sleep(300)\" --shared-postfix " + mine + "' & echo $! >> {pids}; sleep 0.5")
+        self.assertEqual(self.start(script).wait(20), 0)
+        self.assertFalse(any(map(alive, self.started())))
+        self.assertEqual([p.name for p in self.home.glob("udsMem*")], ["udsMem" + other])
 
     def test_unrelated_processes_are_never_touched(self):
         other = subprocess.Popen(["sleep", "300"], start_new_session=True)

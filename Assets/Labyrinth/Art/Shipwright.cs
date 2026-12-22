@@ -65,9 +65,7 @@ namespace Labyrinth.Art
 
         static float Breadth(float z, bool boat)
         {
-            if (!boat) return Harbor.Beam(z);
-            float t = z / Harbor.BoatHalfLength;
-            return Harbor.BoatHalfWidth*(1-.215f*t*t*t*t-.055f*t);
+            return boat ? Harbor.LaunchBeam(z) : Harbor.Beam(z);
         }
 
         void Vessel(V o, bool boat)

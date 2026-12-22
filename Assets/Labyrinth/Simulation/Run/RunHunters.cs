@@ -142,7 +142,9 @@ namespace Labyrinth.Simulation
             if (!pierce)
             {
                 v.Mercy = RunRules.Mercy;
-                v.Swing = 0;
+                // A nip stops nobody's arm, or three rats would hold a grown
+                // person still until there was nothing left of them.
+                if (harm > 1 || plan.Edition < 2) v.Swing = 0;
                 v.Speaker = -1;
                 if (plan.Edition < 2) v.Climb = 0;
                 if (from.Squared > 0) v.Push = (p.Position - from).Unit * (2 + harm);

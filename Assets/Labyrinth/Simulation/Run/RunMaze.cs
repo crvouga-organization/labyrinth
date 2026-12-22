@@ -65,9 +65,11 @@ namespace Labyrinth.Simulation
             return plan.Built.Slide(body.Position, body.Y, high, girth, velocity, run, run.Ticks, cargo ? .1f : Buildings.Step);
         }
 
-        // A foe looks for something lower than its knee as well.
+        // A foe looks for something lower than its knee as well. One that a
+        // blow or a leap has put inside something may always walk out of it.
         bool Boxed(Point from, Point to) => plan.Edition > 1 && plan.Built.All.Count > 0 &&
-            plan.Built.Crosses(from, Floor(from) + .5f, to, Floor(to) + .5f, run, run.Ticks, .28f);
+            plan.Built.Crosses(from, Floor(from) + .5f, to, Floor(to) + .5f, run, run.Ticks, .28f) &&
+            !plan.Built.Inside(from, Floor(from), Floor(from) + 1, .2f, run, run.Ticks);
 
         // How far a moving platform takes whoever stands on it this tick.
         Point Ride(in Body b)
@@ -98,9 +100,13 @@ namespace Labyrinth.Simulation
             Body start = drive.Start;
             if (plan.Maze.Find(result.Position) < 0) return result;
             if (cargo && Grip != Grip.Free) return result;
-            // Never end a step inside something solid.
+            // Never end a step inside something solid. Who already leaned over
+            // it and only came down beside it, off a stair say, is let through:
+            // the next stride leads them out. Held back, they would stand there
+            // for good.
+            float sunk = MathF.Min(start.Y, result.Y);
             if (plan.Built.Inside(result.Position, result.Y, result.Y + drive.Height, drive.Radius - .06f, run, run.Ticks) &&
-                !plan.Built.Inside(start.Position, start.Y, start.Y + drive.Height, drive.Radius - .06f, run, run.Ticks))
+                !plan.Built.Inside(start.Position, sunk, sunk + drive.Height, drive.Radius - .06f, run, run.Ticks))
                 result = new Body(start.Position, result.Y, result.Yaw, default, result.Vertical, result.Support);
             float top = plan.Built.Footing(result.Position, start.Y, run, run.Ticks, out int i);
             bool held = start.On(Support.Other) && start.Vertical > -.6f;
@@ -304,7 +310,7 @@ namespace Labyrinth.Simulation
                 Point down = new Point(-dx, -dz);
                 v.Push = (down.Squared < .002f ? Maze.Ways[bay & 3] : down.Unit) * 2.4f;
                 v.Lit = false;
-                if (run.Ticks % RunRules.SurgeBeat == 0) Hurt(seat, 1, (byte)Harm.Flood, default, pierce: true);
+                if (surge >= RunRules.SurgeBreath && (surge - RunRules.SurgeBreath) % RunRules.SurgeBeat == 0) Hurt(seat, 1, (byte)Harm.Flood, default, pierce: true);
             }
             if (deep < .5f || run.Ticks % 10 != 0) return;
             Freeze(AreaKind.Flood);

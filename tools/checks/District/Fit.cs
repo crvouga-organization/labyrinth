@@ -94,10 +94,11 @@ namespace Labyrinth.Checks
         // The bank is drawn from wide triangles that miss the survey between
         // their corners. Set the forest down on `ground` and measure how far
         // the shallowest root of each level still reaches into that bank.
-        static void Planted(IIsland island, Chunk terrain, Func<Point,float> ground, int most)
+        static void Planted(IIsland island, Chunk terrain, IngredientLibrary library, Func<Point,float> ground, int most)
         {
+            var stock = new TreeStock(run => library.Load("trees").Runs[run]);
             var woods = Woods.For(island);
-            var forest = new Forest(woods,null,ground);
+            var forest = new Forest(woods,stock,ground);
             var feet = new System.Collections.Generic.Dictionary<int,float>();
             float worst = float.MinValue;
             int step = Math.Max(1,woods.Count/most), count = 0;
@@ -107,11 +108,8 @@ namespace Labyrinth.Checks
                 int kind = TreeSpecies.Index(tree);
                 if (!feet.TryGetValue(kind,out float foot))
                 {
-                    // Leaf cards stay as wide as their cell, only the wood counts.
-                    var build = new TreeStock.Build { Index = kind, Habit = TreeSpecies.Habit(kind),
-                        Levels = new[] { new TreeShape(),new TreeShape(),new TreeShape() } };
-                    foreach (bool _ in TreeStock.Carve(build,(_,cuts) =>
-                        (0,1,Enumerable.Repeat(-1f,cuts+1).ToArray(),Enumerable.Repeat(1f,cuts+1).ToArray()))) { }
+                    foreach (int _ in stock.Prepare(new[] { kind })) { }
+                    var build = stock[kind];
                     feet.Add(kind,foot = build.Levels.Max(level => level.Corners.Min(c => c.Position.Y))/build.Habit.Height);
                 }
                 worst = MathF.Max(worst,forest.Heights[i]+foot*tree.Height-BedHeight(terrain,new V(tree.At.X,0,tree.At.Z)));
