@@ -118,7 +118,7 @@ function setup() {
   sky(); cascades()
 }
 function sky() {
-  if (dome) { gl.deleteFramebuffer(dome.fb); gl.deleteTexture(dome.id) }
+  if (dome) { gl.deleteFramebuffer(dome.fb); gl.deleteTexture(dome.id); gl.deleteFramebuffer(dome.next); gl.deleteTexture(dome.spare) }
   const id = gl.createTexture(), fb = gl.createFramebuffer()
   gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, id)
   gl.texStorage2D(gl.TEXTURE_2D, 1 + Math.floor(Math.log2(DW)) - 4, gl.RGBA16F, DW, DH)
@@ -126,7 +126,10 @@ function sky() {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, id, 0)
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) fail('No half float target')
-  dome = { id, fb, key: null }
+  const spare = gl.createTexture(), next = gl.createFramebuffer()
+  gl.bindTexture(gl.TEXTURE_2D, spare); gl.texStorage2D(gl.TEXTURE_2D, 1 + Math.floor(Math.log2(DW)) - 4, gl.RGBA16F, DW, DH)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, next); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, spare, 0)
+  dome = { id, fb, spare, next, key: null }
   textures._LabDome = { target: gl.TEXTURE_2D, id }
 }
 function cascades() {
@@ -141,16 +144,19 @@ function cascades() {
   shadow = { id: depth, fb: sfb }
   textures._DepthMap = { target: gl.TEXTURE_2D, id: depth }
 }
-function size(w, h, samples) {
+function size(w, h, samples, wide = w, high = h) {
   W = canvas.width = w; H = canvas.height = h; SAMPLES = Math.min(samples, gl.getParameter(gl.MAX_SAMPLES))
-  if (main) { gl.deleteFramebuffer(main.fb); gl.deleteRenderbuffer(main.color); gl.deleteRenderbuffer(main.depth); gl.deleteFramebuffer(main.out); gl.deleteTexture(main.flat) }
+  if (main) { gl.deleteFramebuffer(main.fb); gl.deleteRenderbuffer(main.color); gl.deleteRenderbuffer(main.depth); gl.deleteFramebuffer(main.out); gl.deleteTexture(main.flat); gl.deleteFramebuffer(main.screen); gl.deleteTexture(main.full) }
   const buffer = (format, at) => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, SAMPLES, format, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r); return r }
   const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
   const color = buffer(gl.SRGB8_ALPHA8, gl.COLOR_ATTACHMENT0), depth = buffer(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT)
   const flat = gl.createTexture(), out = gl.createFramebuffer()
   gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, flat); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.SRGB8_ALPHA8, w, h)
   gl.bindFramebuffer(gl.FRAMEBUFFER, out); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, flat, 0)
-  main = { fb, color, depth, flat, out }
+  const full = gl.createTexture(), screen = gl.createFramebuffer()
+  gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, full); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.SRGB8_ALPHA8, wide, high)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, screen); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, full, 0)
+  main = { fb, color, depth, flat, out, full, screen, wide, high }
 }
 let current
 function use(name) {
@@ -181,7 +187,10 @@ function shown(m, cam) { return (m.cam === undefined || m.cam === cam) }
 const skip = new Set()
 // What a quality step may change. "far" and "sky" count frames between redraws.
 // "casts" draws the shadow maps' geometry several times over, to find the price of a triangle.
-const tune = { far: 1, sky: 0, casts: 1, tick: 0 }
+// "solid" lays down the depth of solid things first and "strip" draws a slice of
+// the next sky every frame, both as the game does.
+const tune = { far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0 }
+const SLICES = 32
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0 }
@@ -201,6 +210,14 @@ function render(cam, index, seconds) {
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     textures._LabDome = own; current = null
     gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, dome.id); gl.generateMipmap(gl.TEXTURE_2D)
+  }
+  if (tune.strip) {
+    const n = tune.tick % SLICES, own = textures._LabDome; textures._LabDome = textures.blank
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dome.next); gl.viewport(0, 0, DW, DH); gl.disable(gl.DEPTH_TEST)
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(n * DW / SLICES, 0, DW / SLICES, DH)
+    use('Dome.Dome'); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.disable(gl.SCISSOR_TEST); textures._LabDome = own; current = null
+    if (n === SLICES - 1) { gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, dome.spare); gl.generateMipmap(gl.TEXTURE_2D) }
   }
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL)
   const V = view.slice(0, 16)
@@ -228,6 +245,14 @@ function render(cam, index, seconds) {
   view.set(V, 0); put(0, viewBuffer, view)
   gl.bindFramebuffer(gl.FRAMEBUFFER, main.fb); gl.viewport(0, 0, W, H)
   gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+  if (tune.solid) {
+    gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); gl.enable(gl.CULL_FACE)
+    for (const m of meshes) {
+      const solid = m.program.replace(/\..*/, '.Solid')
+      if (m.pass === 'opaque' && !skip.has('opaque') && programs[solid] && shown(m, cam) && !left(m) && visible(m.box, V, .5)) draw(m, solid)
+    }
+    gl.colorMask(true, true, true, true); gl.disable(gl.POLYGON_OFFSET_FILL)
+  }
   for (const pass of ['opaque', 'cutout']) {
     if (skip.has(pass)) continue
     if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
@@ -241,7 +266,7 @@ function render(cam, index, seconds) {
   // The sky sits on the far plane.
   gl.disable(gl.CULL_FACE); gl.depthMask(false)
   view[67] = 1; view[14] -= 0; put(0, viewBuffer, view)
-  gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Dome.Sky'); gl.depthRange(0, 1)
+  gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Sky.Sky'); gl.depthRange(0, 1)
   view[67] = 0; put(0, viewBuffer, view)
   gl.depthMask(true)
   if (!skip.has('water')) {
@@ -256,6 +281,10 @@ function render(cam, index, seconds) {
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, main.out)
   gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST)
   gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT])
+  if (main.wide !== W) {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, main.screen)
+    gl.blitFramebuffer(0, 0, W, H, 0, 0, main.wide, main.high, gl.COLOR_BUFFER_BIT, gl.LINEAR)
+  }
   return stats
 }
 // Asking stops the browser until its GPU process answers, so not in a timed frame.
@@ -265,7 +294,7 @@ window.look = {
   async load(more = []) {
     scene = JSON.parse(await text('scene/scene.json'))
     bin = await (await fetch('scene/scene.bin')).arrayBuffer()
-    const wanted = new Set(['Dome.Dome', 'Dome.Sky', ...scene.meshes.flatMap(m => [m.program, m.shadow])].filter(Boolean))
+    const wanted = new Set(['Dome.Dome', 'Sky.Sky', ...scene.meshes.flatMap(m => [m.program, m.shadow, m.program.replace(/\..*/, '.Solid')])].filter(Boolean))
     // A second translation of the shaders can be drawn beside the first.
     for (const set of ['', ...more]) {
       const from = 'shaders' + (set && '-' + set), all = sets[set] = {}
@@ -289,12 +318,21 @@ window.look = {
     const c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(flat, W, H), 0, 0)
     return c.convertToBlob({ type, quality }).then(b => b.arrayBuffer()).then(b => { let s2 = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 32768) s2 += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return { png: btoa(s2), stats: s } })
   },
+  // How far apart two ways of drawing a view are, in steps of 255.
+  apart(cam, one, two) {
+    const take = to => { look.tune({ ...to, strip: 0 }); render(cam, 0); const d = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d }
+    const a = take(one), b = take(two), count = new Uint32Array(256)
+    let sum = 0, signed = 0
+    for (let i = 0; i < a.length; i += 4) { let most = 0; for (let k = 0; k < 3; k++) { const e = b[i + k] - a[i + k]; signed += e; sum += Math.abs(e); most = Math.max(most, Math.abs(e)) } count[most]++ }
+    const at = q => { let n = 0; for (let i = 0; i < 256; i++) { n += count[i]; if (n >= q * W * H) return i } }
+    return { mean: sum / (W * H * 3), shift: signed / (W * H * 3), p95: at(.95), p99: at(.99), most: at(1), over8: count.slice(9).reduce((x, y) => x + y, 0) / (W * H) }
+  },
   tune(to = {}) {
     const atlas = to.atlas ?? 4096, wide = to.dome ?? 2048
     if (atlas !== ATLAS) { ATLAS = atlas; cascades() }
     if (wide !== DW) { DW = wide; DH = wide * 3 / 8; sky() }
     chosen = to.set ?? ''; programs = sets[chosen] ?? fail('No shaders ' + chosen); current = null
-    tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.tick = 0
+    tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.tick = 0
     skip.clear(); for (const k of to.without ?? []) skip.add(k)
   },
   // Two frames in flight, the way a game loop runs. Each frame gives the time

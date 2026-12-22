@@ -2,11 +2,6 @@ Shader "Labyrinth/Ground"
 {
     // The surveyed land, from the sea bed to the ridge. Each vertex carries
     // what the survey knows. The scans supply the grain.
-    Properties
-    {
-        [HideInInspector] [NoScaleOffset] _LabSkin ("Colour and height", 2DArray) = "" {}
-        [HideInInspector] [NoScaleOffset] _LabGrain ("Slope, roughness and shelter", 2DArray) = "" {}
-    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }

@@ -43,7 +43,12 @@ try {
     const [name, frames] = info.cams[cam]
     if (only && !only.has(name)) continue
     if (o.time) {
-      const set = t => page.evaluate(([t, w, h, n]) => { look.tune(t); look.size(w, h, n) }, [t, Math.round(w * (t.scale ?? 1)), Math.round(h * (t.scale ?? 1)), t.samples ?? o.samples ?? 4])
+      // The game caps the pixels it draws and stretches them over the window.
+      const set = t => {
+        t = { ...o.with, ...t }
+        const k = t.scale ?? Math.min(1, Math.sqrt((t.pixels ?? 5760000) / (w * h)))
+        return page.evaluate(([t, w, h, n, wide, high]) => { look.tune(t); look.size(w, h, n, wide, high) }, [t, Math.round(w * k), Math.round(h * k), t.samples ?? o.samples ?? 4, w, h])
+      }
       const f = (a, n = 1) => a.map(x => x === null ? '-' : x.toFixed(n).padStart(5)).join(' ')
       await set(o.hold ? o.tries?.[0] ?? {} : {})
       if (o.hold) {
@@ -67,9 +72,10 @@ try {
           two[side].push(got.frame[0]); if (side) r = got
         }
         const mid = a => { a = [...a].sort((x, y) => x - y); return (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 }, gains = two[0].map((x, i) => two[1][i] - x)
-        const label = t.name ?? (t.without ? 'no ' + t.without.join('+') : Object.entries(t).map(e => e.join(' ')).join(' '))
-        timed.push({ view: name, try: label, change: mid(gains), least: Math.min(...gains), most: Math.max(...gains), frame: mid(two[1]), triangles: r.triangles, calls: r.calls })
-        console.log(name.padEnd(10), label.padEnd(26), `${mid(gains) > 0 ? '+' : ''}${mid(gains).toFixed(1)} ms (${f([Math.min(...gains), Math.max(...gains)]).trim()})  ${mid(two[1]).toFixed(1)} against ${mid(two[0]).toFixed(1)}  ${(r.triangles / 1e6).toFixed(2)} M tris ${r.calls} draws`)
+        const off = t.set !== undefined || o.apart ? await page.evaluate(([c, a, b]) => look.apart(c, a, b), [cam, { ...o.with }, { ...o.with, ...t }]) : null
+        const label = t.name ?? (t.without ? 'no ' + t.without.join('+') : Object.entries(t).filter(e => e[0] !== 'name').map(e => e.join(' ')).join(' '))
+        timed.push({ view: name, try: label, change: mid(gains), least: Math.min(...gains), most: Math.max(...gains), frame: mid(two[1]), triangles: r.triangles, calls: r.calls, apart: off })
+        console.log(name.padEnd(10), label.padEnd(26), `${mid(gains) > 0 ? '+' : ''}${mid(gains).toFixed(1)} ms (${f([Math.min(...gains), Math.max(...gains)]).trim()})  ${mid(two[1]).toFixed(1)} against ${mid(two[0]).toFixed(1)}  ${(r.triangles / 1e6).toFixed(2)} M tris ${r.calls} draws${off ? `  apart ${off.mean.toFixed(2)} (${off.shift.toFixed(2)}), p99 ${off.p99}, most ${off.most}, ${(100 * off.over8).toFixed(2)}% over 8` : ''}`)
       }
       continue
     }

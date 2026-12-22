@@ -27,6 +27,9 @@ Shader "Labyrinth/Dome"
                 float2 p = float2(id == 1 ? 3 : -1, id == 2 ? 3 : -1);
                 o.clip = float4(p, 0, 1);
                 o.uv = p * .5 + .5;
+                #if UNITY_UV_STARTS_AT_TOP
+                    o.uv.y = 1 - o.uv.y;
+                #endif
                 return o;
             }
 
@@ -86,16 +89,17 @@ Shader "Labyrinth/Dome"
             float Mass(float3 p, float cover, bool fine)
             {
                 float h = saturate((p.y - 1.1) / 1.6);
-                float2 drift = _LabDeck.xy;
-                float4 broad = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .10 + drift.x, .31, p.z * .10 + drift.y), 0);
-                float4 body = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .48 + drift.x * 4, p.y * .55, p.z * .48 + drift.y * 4), 0);
+                // All three grains repeat within the ten kilometres of the drift.
+                p.xz -= _LabDeck.xy * 10;
+                float4 broad = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .1, .31, p.z * .1), 0);
+                float4 body = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .5, p.y * .55, p.z * .5), 0);
                 float base = broad.r * .62 + body.r * .38;
                 float edge = 1 - cover;
                 float round = saturate(h * 7) * saturate((1 - h) * 1.9);
                 float mass = saturate((base * (.42 + .58 * round) - edge * .72) * 3.1) * round;
                 if (fine && mass > 0)
                 {
-                    float4 curl = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, p * 1.55 + float3(drift.x * 4, 0, drift.y * 4), 0);
+                    float4 curl = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, p * 1.5, 0);
                     mass = saturate(mass - (1 - curl.g) * .42 * (1 - mass));
                 }
                 return mass;
@@ -156,48 +160,6 @@ Shader "Labyrinth/Dome"
                 float3 color = sky * cut + light;
                 if (ray.y < 0) color = lerp(color, _LabDown.rgb, saturate(-ray.y * 4));
                 return half4(color, cut);
-            }
-            ENDHLSL
-        }
-        Pass
-        {
-            // The camera's own view of it.
-            Name "Sky"
-            Cull Off ZWrite Off ZTest LEqual
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex SkyVertex
-            #pragma fragment SkyFragment
-            #include "LabyrinthFrame.hlsl"
-
-            struct SkyVaryings { float4 clip : SV_POSITION; float3 ray : TEXCOORD0; };
-
-            SkyVaryings SkyVertex(float4 position : POSITION)
-            {
-                SkyVaryings o;
-                o.clip = TransformObjectToHClip(position.xyz);
-                o.ray = position.xyz;
-                return o;
-            }
-
-            half4 SkyFragment(SkyVaryings i) : SV_Target
-            {
-                float3 ray = normalize(i.ray);
-                half4 seen = SAMPLE_TEXTURE2D_LOD(_LabDome, sampler_LabDome, DomeUV(ray), 0);
-                half3 color = seen.rgb;
-                half open = seen.a * seen.a;
-                float apart = length(ray - _LabSun.xyz);
-                if (_LabSun.w > .5) color += _LabKey.rgb * (open * 60 * (1 - smoothstep(.0085, .0105, apart)));
-                else
-                {
-                    color += half3(.9, .96, 1) * (open * .5 * _LabWet.w * (1 - smoothstep(.0112, .0124, apart)));
-                    float3 q = ray * 260;
-                    float3 cell = floor(q);
-                    float size = Hash12(cell.xy + cell.z * 17.13);
-                    float spark = 1 - smoothstep(.02, .2, length(frac(q) - .5));
-                    color += spark * smoothstep(.985, 1, size) * _LabWet.w * open * saturate(ray.y * 5) * .55;
-                }
-                return half4(Develop(color), 1);
             }
             ENDHLSL
         }
