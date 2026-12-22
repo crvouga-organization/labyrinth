@@ -13,7 +13,7 @@ namespace Labyrinth.Contracts
         // back. In the lee the seedlings outgrew them, and woods closed again.
         // Per cent of the way that was grazed, how far from it in decimetres of
         // level walking, and over how many of those the wood thins out.
-        const int Grazed = 36, Reach = 1100, Edge = 60, Dale = 80;
+        const int Grazed = 36, Reach = 1000, Edge = 60, Dale = 80;
         // Wind, in the units of the survey, that keeps grazed ground open.
         const int Windy = 200;
         static short[] Pasture(IslandAtlas atlas, IReadOnlyList<int> way, int sea)
@@ -62,7 +62,7 @@ namespace Labyrinth.Contracts
                     if (land[j].WaterCm > land[j].BedCm) continue;
                     // A slope of one in three costs twice the steps, and so
                     // does the scrub that thrives half out of the wind.
-                    int rough = 100 + land[j].Grade / 3 + Math.Max(0, Windy - land[j].Wind) * 2;
+                    int rough = 100 + land[j].Grade / 3 + Math.Max(0, Windy - land[j].Wind);
                     int step = effort[i] + (u == x || v == z ? 40 : 57) * rough / 100;
                     if (step >= effort[j] || step / 10 >= open.Length) continue;
                     effort[j] = step;
