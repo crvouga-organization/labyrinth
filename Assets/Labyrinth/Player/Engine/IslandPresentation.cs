@@ -51,7 +51,7 @@ namespace Labyrinth.Player
                 if (start.Plan != null)
                     folk = new HuntFolk(start.Cast, start.Plan, Island, crowd, district.SurfaceMaterial,
                                         district.Hunt.Weapon(Ware.Count), district.Hunt.Ember);
-                animals = new Animals(district.SurfaceMaterial, start.Wildlife, camera);
+                animals = new Animals(district.SurfaceMaterial, start.Wildlife, start.Animals, camera);
                 guardians = new GuardianView[start.Guardians.Length];
                 for (int i = 0; i < guardians.Length; ++i)
                     guardians[i] = new GuardianView(start.Guardians[i], district.SurfaceMaterial, camera);
@@ -97,6 +97,13 @@ namespace Labyrinth.Player
             if (sound != null) Listen(f, contacts);
             people.Show(f, contacts, dt, district.Contacts);
             animals.Show(f, district.Contacts);
+            if (sound != null)
+                for (int i = 0; i < animals.Cries; i++)
+                {
+                    var cry = animals.Cry(i);
+                    byte tone = cry.Kind switch { AnimalKind.Gull => 0, AnimalKind.Crow => 1, AnimalKind.Dog => 2, _ => 3 };
+                    Emit(new SoundContact(Cue.Beast, new Point(cry.At.X, cry.At.Z), cry.At.Y, cry.Loud, b.Tick * 32 + (ulong)i, tone: tone));
+                }
             if (b.Hunt != null && district.Hunt != null) Hunt(f, contacts, dt);
             foreach (var guardian in guardians)
             {
@@ -153,7 +160,7 @@ namespace Labyrinth.Player
             }
             scene = AcousticScene.Observe(Island, f.Eye, f.Height, f.Yaw, f.Wind, f.Rain,
                 view.Grip != Grip.Free || view.Won, shelter,
-                HuntWords.Around(view, f.Eye), HuntWords.Surge(view));
+                HuntWords.Around(view, f.Eye), HuntWords.Surge(view), animals.Song, animals.Dark);
             sound.SetScene(scene);
             var works = Island.Works;
             for (int i = 0; i < contacts.Count; ++i)

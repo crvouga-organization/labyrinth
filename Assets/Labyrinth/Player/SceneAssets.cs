@@ -46,6 +46,7 @@ namespace Labyrinth.Player
         public readonly PlayerAssets Game;
         public readonly IReadOnlyList<Chunk> Chunks;
         public readonly WildBatch Wildlife;
+        public readonly AnimalField Animals;
         public readonly AtlasWildlife Inspector;
         public readonly GuardianActor[] Guardians;
         public readonly SpearSpace SpearSpace;
@@ -83,7 +84,9 @@ namespace Labyrinth.Player
             // first click should never rebuild the island's wildlife routes.
             Inspector = new AtlasWildlife(routes, supports);
             if (routes.Ranges.Count != 0)
-                Wildlife = new WildBatch(Island.Frame, routes, token, supports);
+                Wildlife = new WildBatch(Island.Frame, routes, token, supports, species => AnimalWild.Knows(species, out _));
+            foreach (var _ in AnimalSheet.Prepare()) token.ThrowIfCancellationRequested();
+            Animals = new AnimalField(Island, Plan, routes, supports, AnimalField.Lamps(chunks), token);
             Guardians = GuardianActor.Prepare(Island, token, chunks);
             SpearSpace = new SpearSpace(Island, token);
             Chunks = chunks;

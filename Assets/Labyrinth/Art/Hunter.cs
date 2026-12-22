@@ -15,7 +15,7 @@ namespace Labyrinth.Art
         const int Slate = 0x73695c, Shadow = 0x383533, Smoke = 0xaf9c81, Mist = 0xe4d7bc;
         const float ShoulderLink = .276f, ShinLink = .273f, Pastern = .177f;
         static readonly V FirstBend = new V(0, 0, -.247f), SecondBend = new V(0, 0, -.226f);
-        static readonly V HipJoint = new V(0, 0, -.306f);
+        static readonly V HipJoint = new V(0, 0, -.306f), JawHinge = new V(0, -.06f, .057f);
 
         internal static AnimalSkin Hunter(ulong identity)
         {
@@ -53,7 +53,7 @@ namespace Labyrinth.Art
             HunterHead(form, guard);
             HunterTail(form);
             for (int i = 0; i < 4; i++) HunterLeg(form, Leg + 4 * i, i < 2, guard);
-            var skin = new AnimalSkin(form, TailEnd + 1, Species.Hunter, identity, 1);
+            var skin = new AnimalSkin(form, TailEnd + 1, identity, 1);
             skin.PoseHunter(default, 0, 0, default, 0, new Point(0, 1), 0);
             skin.lastPose = float.NaN;
             return skin;
