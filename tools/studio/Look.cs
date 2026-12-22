@@ -13,18 +13,18 @@ internal static partial class Shot {
     public long Put<T>(T[] data) where T : struct => Put(MemoryMarshal.AsBytes(data.AsSpan()));
     public void Texture(string name, string kind, string format, int width, int height, int layers, ReadOnlySpan<byte> data, string wrap = "repeat", int mips = 0, bool generate = true, int aniso = 0) =>
       textures.Add($"{{\"name\":\"{name}\",\"kind\":\"{kind}\",\"format\":\"{format}\",\"w\":{width},\"h\":{height},\"layers\":{layers},\"offset\":{Put(data)},\"wrap\":\"{wrap}\",\"mips\":{mips},\"generate\":{(generate ? "true" : "false")},\"aniso\":{aniso}}}");
-    public void Mesh<T>(string name, string layout, T[] vertices, int[] faces, V low, V high, string program, string pass, string shadow = null, bool twosided = false, float[] placed = null, bool writes = true, bool everywhere = false) where T : struct {
+    public void Mesh<T>(string name, string layout, T[] vertices, int[] faces, V low, V high, string program, string pass, string shadow = null, bool twosided = false, float[] placed = null, bool writes = true, bool everywhere = false, string at = null) where T : struct {
       if (faces.Length == 0) return;
       string F(float x) => x.ToString("R", CultureInfo.InvariantCulture);
       long vo = Put(vertices), io = Put(faces), no = placed == null ? 0 : Put(placed);
       meshes.Add($"{{\"name\":\"{name}\",\"layout\":\"{layout}\",\"vo\":{vo},\"vb\":{vertices.Length * Marshal.SizeOf<T>()},\"io\":{io},\"count\":{faces.Length},\"program\":\"{program}\",\"pass\":\"{pass}\"" +
-        (shadow != null ? $",\"shadow\":\"{shadow}\"" : "") + (twosided ? ",\"twosided\":true" : "") + (writes ? "" : ",\"writes\":false") + (placed != null ? $",\"placed\":{placed.Length / 8},\"no\":{no}" : "") +
+        (shadow != null ? $",\"shadow\":\"{shadow}\"" : "") + (twosided ? ",\"twosided\":true" : "") + (writes ? "" : ",\"writes\":false") + (at == null ? "" : "," + at) + (placed != null ? $",\"placed\":{placed.Length / 8},\"no\":{no}" : "") +
         (everywhere ? "" : $",\"box\":[{F(low.X)},{F(low.Y)},{F(low.Z)},{F(high.X)},{F(high.Y)},{F(high.Z)}]") + "}");
     }
     // attributes: as WebGL names them: components, type, normalized, offset. "\"position\":[4,\"UNSIGNED_SHORT\",true,0]"
     public void Layout(string name, int stride, string attributes) => layouts.Add($"\"{name}\":{{\"stride\":{stride},{attributes}}}");
-    public void Camera(string name, IEnumerable<(float[] View, float[] Frame)> frames) =>
-      cams.Add($"{{\"name\":\"{name}\",\"frames\":[{string.Join(",", frames.Select(f => $"{{\"view\":{Put(f.View)},\"frame\":{Put(f.Frame)}}}"))}]}}");
+    public void Camera(string name, IEnumerable<(float[] View, float[] Frame, byte[] Levels)> frames) =>
+      cams.Add($"{{\"name\":\"{name}\",\"frames\":[{string.Join(",", frames.Select(f => $"{{\"view\":{Put(f.View)},\"frame\":{Put(f.Frame)},\"levels\":{Put(f.Levels)}}}"))}]}}");
     public void Finish() { w.Dispose(); File.WriteAllText(Path.Combine(dir, "scene.json"), $"{{\"textures\":[{string.Join(",\n", textures)}],\n\"meshes\":[{string.Join(",\n", meshes)}],\n\"cams\":[{string.Join(",\n", cams)}],\"extra\":{Extra},\"layouts\":{{{string.Join(",", layouts)}}}}}"); }
   }
   // The game reads its scans with the same anisotropy. 8 costs 2 ms more on the Mac and moves the picture by a quarter of a step.
@@ -92,16 +92,26 @@ internal static partial class Shot {
     var shelter = DistrictShade.Fit(S, chunks); pack.Texture("_LabShelter", "2d", "r8", DistrictShade.Size, DistrictShade.Size, 1, shelter.Cover, "clamp");
     facts.Values[FrameFacts.Shelter] = new Vector4(shelter.Scale.X, shelter.Scale.Z, shelter.Offset.X, shelter.Offset.Z);
     Lap("maps");
+    var reducer = new Reducer(); var surfaces = new List<(V Low, V High)>(); var saved = new long[4]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
     var lamps = new List<Lantern>(); var wheel = District.Wheel(S);
     void Corners(string name, DistrictCorner[] corners, int[] faces, string program, string pass, string shadow, bool twosided = false, bool writes = true) {
       V low = new V(1e9f), high = new V(-1e9f); foreach (var c in corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
       Lantern lamp = default;
       foreach (var v in corners) { if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position))) { if (lamp.Radius >= .04f) lamps.Add(lamp); lamp = default; } if (v.Material == 5) lamp.Extend(v.Position); }
       if (lamp.Lit && lamp.Radius >= .04f) lamps.Add(lamp);
-      pack.Mesh(name, "corner", corners, faces, low, high, program, pass, shadow, twosided, writes: writes);
+      int cuts = 0; reduction.Start();
+      bool grown = twosided || name.StartsWith("plant"); foreach (var cut in grown ? new[] { new Shape(corners, faces) } : Levels.Cut(new Shape(corners, faces), reducer)) {
+        var levels = grown ? new[] { cut, cut, cut, cut } : Levels.Of(cut, reducer); low = new V(1e9f); high = new V(-1e9f); foreach (var c in cut.Corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
+        for (int i = 0; i < levels.Length; i++) { if (i < 3) saved[i] += levels[i].Faces.Length / 3; else saved[3] += levels[i].Faces.Length / 3; if (i > 0 && levels[i] == levels[i - 1]) continue;
+          int end = i; while (end + 1 < levels.Length && levels[end + 1] == levels[i]) end++;
+          extra += i == 0 ? 0 : levels[i].Corners.Length * 32L + levels[i].Faces.Length * 2;
+          reduction.Stop(); pack.Mesh(cuts == 0 ? name : name + " cut " + cuts, "corner", levels[i].Corners, levels[i].Faces, low, high, program, pass, shadow, twosided, writes: writes, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]"); reduction.Start(); }
+        surfaces.Add((low, high)); cuts++;
+      }
+      reduction.Stop();
     }
     int n = 0;
-    foreach (var chunk in chunks) {
+    foreach (var chunk in chunks.SelectMany(District.VisibleSections)) {
       var corners = new DistrictCorner[chunk.Vertices.Length]; var panels = DistrictPanels.Fit(chunk); bool cards = chunk.LeafCorners.Length > 0;
       for (int i = 0; i < corners.Length; i++)
         corners[i] = new DistrictCorner(chunk.Vertices[i], rows, chunk.LeafFlex.Length > 0 ? chunk.LeafFlex[i] : (byte)0, chunk.Group == 3,
@@ -110,7 +120,7 @@ internal static partial class Shot {
       bool ground = chunk.Vertices.Length > 0 && chunk.Vertices[0].Material == 7;
       if (ground) Corners("ground", corners, chunk.Indices, "Ground.Ground", "opaque", "Ground.Shadows");
       else if (chunk.Group == 2) Corners("stream", corners, chunk.Indices, "Stream.Stream", "water", null, writes: false);
-      else Corners("part " + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
+      else Corners((chunk.Bark ? "trunk " : chunk.PlantDetail ? "plant " : cards ? "canopy " : "part ") + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
     }
     var points = new List<DistrictCorner>(); var ids = new List<int>();
     Beds = Fittings.Hedges(Run = Labyrinth.Contracts.RunPlan.For(S, 0), S);
@@ -124,7 +134,8 @@ internal static partial class Shot {
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
     AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows);
-    Lap("meshes");
+    Lap("meshes"); Console.WriteLine($"  {surfaces.Count} surfaces, triangles by level {string.Join(" ", saved)}, {extra / 1e6:F1} MB more, cut and reduced in {reduction.ElapsedMilliseconds} ms");
+    float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
     pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, tiles.MeanRoughness.X, tiles.MeanRoughness.Y, tiles.MeanRoughness.Z, 0, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
     foreach (var c in cams) {
       V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 ? float.Parse(c[6]) : 0;
@@ -132,9 +143,11 @@ internal static partial class Shot {
       string clip = c.Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); string to = c.Skip(5).FirstOrDefault(x => x.StartsWith("to="));
       float seconds = clip == null ? 0 : float.Parse(clip.Substring(5).Split('@')[0]), rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
       int count = Math.Max(1, (int)(seconds * rate)); V eye2 = eye, look2 = look; if (to != null) { var f = to.Substring(3).Split(';'); eye2 = Spot(f[0], f[1]); look2 = Spot(f[2], f[3]); }
+      Array.Clear(shown);
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
         float t = count > 1 ? k / (count - 1f) : 0, ease = t * t * (3 - 2 * t);
-        return Frame(V.Lerp(eye, eye2, ease), V.Lerp(look, look2, ease), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell);
+        var at = V.Lerp(eye, eye2, ease); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
+        var (seen, facts1) = Frame(at, V.Lerp(look, look2, ease), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell); return (seen, facts1, shown.Select(x => (byte)x).ToArray());
       }));
     }
     pack.Finish(); Lap("written");

@@ -182,20 +182,23 @@ function draw(m, name) {
   else { gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); stats.triangles += m.count / 3 }
   stats.calls++
 }
-function shown(m, cam) { return (m.cam === undefined || m.cam === cam) }
+// Which level of each surface this frame shows, as the exporter worked it out.
+let levels
+const shown = (m, cam) => (m.cam === undefined || m.cam === cam) && (m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] : Math.min(tune.level, 3)))
 // Leave out a pass, a shader, a mesh or everything whose name starts so.
 const skip = new Set()
 // What a quality step may change. "far" and "sky" count frames between redraws.
 // "casts" draws the shadow maps' geometry several times over, to find the price of a triangle.
 // "solid" lays down the depth of solid things first and "strip" draws a slice of
 // the next sky every frame, both as the game does.
-const tune = { far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0 }
+const tune = { level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0 }
 const SLICES = 32
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0 }
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
   view.set(new Float32Array(bin, F.view, view.length)); frame.set(new Float32Array(bin, F.frame, frame.length))
+  levels = F.levels === undefined ? null : new Uint8Array(bin, F.levels)
   if (seconds !== undefined) frame[27] = seconds
   view[71] = 1 / ATLAS; tune.tick++
   if (tune.sky && tune.tick % tune.sky === 0) dome.key = null
@@ -318,21 +321,29 @@ window.look = {
     const c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(flat, W, H), 0, 0)
     return c.convertToBlob({ type, quality }).then(b => b.arrayBuffer()).then(b => { let s2 = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 32768) s2 += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return { png: btoa(s2), stats: s } })
   },
-  // How far apart two ways of drawing a view are, in steps of 255.
-  apart(cam, one, two) {
+  // How far apart two ways of drawing a view are, in steps of 255, and both of
+  // them side by side where they differ most.
+  async apart(cam, one, two) {
     const take = to => { look.tune({ ...to, strip: 0 }); render(cam, 0); const d = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d }
     const a = take(one), b = take(two), count = new Uint32Array(256)
+    const cw = Math.min(W, 640), ch = Math.min(H, 480), cell = 80, across = Math.ceil(W / cell), sums = new Float64Array(across * Math.ceil(H / cell))
     let sum = 0, signed = 0
-    for (let i = 0; i < a.length; i += 4) { let most = 0; for (let k = 0; k < 3; k++) { const e = b[i + k] - a[i + k]; signed += e; sum += Math.abs(e); most = Math.max(most, Math.abs(e)) } count[most]++ }
+    for (let i = 0; i < a.length; i += 4) { let most = 0; for (let k = 0; k < 3; k++) { const e = b[i + k] - a[i + k]; signed += e; sum += Math.abs(e); most = Math.max(most, Math.abs(e)) } count[most]++; sums[Math.floor((i >> 2) / W / cell) * across + Math.floor((i >> 2) % W / cell)] += most }
+    const worst = sums.indexOf(Math.max(...sums)), x0 = Math.max(0, Math.min(W - cw, (worst % across + .5) * cell - cw / 2 | 0)), y0 = Math.max(0, Math.min(H - ch, (Math.floor(worst / across) + .5) * cell - ch / 2 | 0))
+    const c = new OffscreenCanvas(cw * 2 + 8, ch), crop = new Uint8ClampedArray((cw * 2 + 8) * ch * 4).fill(255)
+    for (const [n, d] of [a, b].entries()) for (let y = 0; y < ch; y++) crop.set(d.subarray(((y0 + ch - 1 - y) * W + x0) * 4, ((y0 + ch - 1 - y) * W + x0 + cw) * 4), (y * (cw * 2 + 8) + n * (cw + 8)) * 4)
+    for (let i = 3; i < crop.length; i += 4) crop[i] = 255
+    c.getContext('2d').putImageData(new ImageData(crop, cw * 2 + 8, ch), 0, 0)
+    const u = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()); let png = ''; for (let i = 0; i < u.length; i += 32768) png += String.fromCharCode.apply(null, u.subarray(i, i + 32768))
     const at = q => { let n = 0; for (let i = 0; i < 256; i++) { n += count[i]; if (n >= q * W * H) return i } }
-    return { mean: sum / (W * H * 3), shift: signed / (W * H * 3), p95: at(.95), p99: at(.99), most: at(1), over8: count.slice(9).reduce((x, y) => x + y, 0) / (W * H) }
+    return { png: btoa(png), mean: sum / (W * H * 3), shift: signed / (W * H * 3), p95: at(.95), p99: at(.99), most: at(1), over8: count.slice(9).reduce((x, y) => x + y, 0) / (W * H) }
   },
   tune(to = {}) {
     const atlas = to.atlas ?? 4096, wide = to.dome ?? 2048
     if (atlas !== ATLAS) { ATLAS = atlas; cascades() }
     if (wide !== DW) { DW = wide; DH = wide * 3 / 8; sky() }
     chosen = to.set ?? ''; programs = sets[chosen] ?? fail('No shaders ' + chosen); current = null
-    tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.tick = 0
+    tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.tick = 0
     if (ext.aniso) for (const t of Object.values(textures)) if (t.aniso) {
       const want = Math.min(t.aniso, to.aniso ?? 16)
       if (t.now !== want) { t.now = want; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(t.target, t.id); gl.texParameterf(t.target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, want) }
