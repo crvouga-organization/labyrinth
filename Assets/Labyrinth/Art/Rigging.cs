@@ -255,6 +255,13 @@ namespace Labyrinth.Art
                 Spar(front+X*(s*.115f)+Y,front+X*(s*.115f)+Y+Z*.1f,.064f,.058f,Gold,Metal);
                 V window = front+X*(s*1.18f)+Y*1.22f;
                 Spar(window,window+Z*.035f,.328f,.328f,Iron,Metal,16);
+                // Two lights fill the ring between them. Their corners end
+                // under the brass, and somebody may have left a lamp inside.
+                foreach (bool tall in new[] { false,true })
+                {
+                    V half = X*(tall ? .166f : .272f), rise = Y*(tall ? .272f : .166f), at = window+Z*(tall ? .037f : .039f);
+                    Panel(at-half-rise,at+half-rise,at+half+rise,at-half+rise,Z,0x182632,Matte,0x5a7b91);
+                }
                 Hoop(window+Z*.051f,X,Y,.314f,.046f,Brass,Metal);
                 foreach (V axis in new[] { X,Y })
                     Beam(window-axis*.28f+Z*.044f,window+axis*.28f+Z*.044f,.027f,Gold,Metal);
@@ -266,6 +273,12 @@ namespace Labyrinth.Art
                     Beam(a+Z*1.57f,b+Z*1.57f,.062f,Brass,Metal);
                 }
             }
+            // One lamp burns by the door for whoever comes home after dark.
+            V hook = front+new V(.78f,1.93f,.1f), drop = hook+Z*.21f;
+            Beam(hook-Z*.05f,drop+Z*.03f,.034f,Iron,Metal);
+            Beam(hook-Y*.17f,drop-Y*.012f,.024f,Iron,Metal);
+            Spar(drop-Y*.09f,drop,.009f,.009f,Iron,Metal,5,false);
+            Lantern(drop-Y*.44f,.58f);
         }
 
         void Coil(V floor, float r)

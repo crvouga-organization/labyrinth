@@ -67,8 +67,10 @@ namespace Labyrinth.Checks
         static void StreetChecks(IIsland island, IngredientLibrary library, Chunk village)
         {
             var stock = new[] { village };
+            // Creepers hang beside their street in a cut-out batch of their own.
             var streets = District.Build(island,library,groupByStreet: true).Skip(6)
-                .TakeWhile(c => c.Group != 3).SelectMany(District.VisibleSections).ToArray();
+                .TakeWhile(c => c.Group != 3).Where(c => c.LeafCorners.Length == 0)
+                .SelectMany(District.VisibleSections).ToArray();
             Require(streets.Length >= 3 && streets.Length <= 7 &&
                     streets.All(c => c.Group == village.Group && c.CastsShadow == village.CastsShadow &&
                                 c.LeafCorners.Length == 0 && !c.Bark),"street batch, movement or shadow changed");

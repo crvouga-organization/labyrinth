@@ -28,9 +28,22 @@ namespace Labyrinth.Art
             {
                 string name = Key();
                 int w = input.ReadUInt16(), h = input.ReadUInt16(), flags = input.ReadByte();
-                Check(w > 0 && w <= 512 && h > 0 && h <= 512 && flags <= 3);
+                Check(w > 0 && w <= 512 && h > 0 && h <= 512 && flags <= 5);
                 byte[] rgba;
-                if ((flags & 2) == 0) rgba = Exact(input, 4 * w * h);
+                if (flags >> 1 == 0) rgba = Exact(input, 4 * w * h);
+                else if (flags >> 1 == 2)
+                {
+                    rgba = new byte[4 * w * h];
+                    for (int c = 0; c < 4; c++)
+                    {
+                        var run = Run(input, w * h);
+                        for (int k = 0; k < run.Length; k++)
+                        {
+                            Check((run[k] & ~255) == 0);
+                            rgba[4 * k + c] = (byte)run[k];
+                        }
+                    }
+                }
                 else
                 {
                     int size = input.ReadInt32();
@@ -111,7 +124,7 @@ namespace Labyrinth.Art
                 Vector3 p = new Vector3(Real(0, i), Real(1, i), Real(2, i)), n = new Vector3(Real(3, i), Real(4, i), Real(5, i));
                 int r = column[6][i], g = column[7][i], b = column[8][i], material = column[9][i];
                 Check(p.LengthSquared() <= 256 * 256 && Math.Abs(n.LengthSquared() - 1) < .01f);
-                Check(((r | g | b) & ~255) == 0 && material >= 0 && material <= 6);
+                Check(((r | g | b) & ~255) == 0 && (material >= 0 && material <= 6 || material >= 8 && material <= 12));
                 vertices[i] = new Vertex(p, n, r << 16 | g << 8 | b, material);
                 if (bones == 0) continue;
                 int bone = column[10][i];

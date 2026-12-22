@@ -47,10 +47,14 @@ namespace Labyrinth.Baking
                 Name(output, tile.Name);
                 output.Write(checked((ushort)tile.Width));
                 output.Write(checked((ushort)tile.Height));
-                // Small pictures and ramps stay exact, larger ones are coded.
-                bool coded = tile.Width == tile.Height && tile.Width >= 64 && (tile.Width & tile.Width - 1) == 0;
-                output.Write((byte)((tile.Linear ? 1 : 0) | (coded ? 2 : 0)));
-                if (!coded) { output.Write(tile.Rgba); continue; }
+                // Outlines and ramps pack well and stay exact. Scans are coded.
+                using var exact = new MemoryStream();
+                using (var packed = new BinaryWriter(exact, Encoding.ASCII, true))
+                    for (int c = 0; c < 4; c++) Packing.Write(packed, Plane(tile.Rgba, c));
+                bool coded = exact.Length > tile.Rgba.Length / 4 && tile.Width == tile.Height && tile.Width >= 64 &&
+                             (tile.Width & tile.Width - 1) == 0;
+                output.Write((byte)((tile.Linear ? 1 : 0) | (coded ? 2 : 4)));
+                if (!coded) { output.Write(exact.ToArray()); continue; }
                 var bytes = Slices.Tile(tile);
                 output.Write(bytes.Length);
                 output.Write(bytes);
@@ -73,6 +77,13 @@ namespace Labyrinth.Baking
                 output.Write(slice.Relief);
             }
             return buffer.ToArray();
+        }
+
+        static int[] Plane(byte[] rgba, int channel)
+        {
+            var plane = new int[rgba.Length / 4];
+            for (int i = 0; i < plane.Length; i++) plane[i] = rgba[4 * i + channel];
+            return plane;
         }
 
         static void Model(BinaryWriter output, IngredientModel model)

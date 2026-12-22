@@ -9,11 +9,11 @@ namespace Labyrinth.Art
         static bool WorkBay(Interior room, V pane) =>
             room.Window.Distance(new Point(pane.X,pane.Z)) < .001f;
 
-        void WindowWall(V p, V n, float width, float h, int paint, float wet, Interior room)
+        void WindowWall(V p, V n, float width, float h, int paint, float wet, Interior room, int facing = Matte)
         {
             if (!room.Bench.Face.Equals(new Point(-n.X,-n.Z)))
             {
-                Limewall(p,n,width,h,paint,wet);
+                Limewall(p,n,width,h,paint,wet,true,facing);
                 return;
             }
             const float span = Interior.WindowWidth;
@@ -22,11 +22,11 @@ namespace Labyrinth.Art
             foreach (int s in Sides)
             {
                 float length = (width-span)*.5f-s*offset;
-                Limewall(at+u*(s*(span+length)*.5f),n,length,h,paint,wet);
+                Limewall(at+u*(s*(span+length)*.5f),n,length,h,paint,wet,true,facing);
             }
             float head = room.WindowHead-room.Sill;
-            Limewall(at,n,span,room.WindowFoot-room.Sill,paint,wet);
-            Limewall(at+Y*head,n,span,h-head,paint,wet,false);
+            Limewall(at,n,span,room.WindowFoot-room.Sill,paint,wet,true,facing);
+            Limewall(at+Y*head,n,span,h-head,paint,wet,false,facing);
         }
 
         // With the shutters pinned back the bench looks straight out.
