@@ -53,7 +53,7 @@ Shader "Labyrinth/Sea"
             float2 with = p - SwellHeading() * (seconds * 1.6);
             float lump = sin(with.x * 2.1 + 1.7 * sin(with.y * 1.3)) * sin(with.y * 2.7 + 1.3 * sin(with.x * 1.7 + seconds * 2.3));
             float tumble = w.broken * smoothstep(-.09, -.01, w.part) * exp(-9 * max(0, w.part)) * (1 - w.wash) * saturate(1.6 - cell);
-            float h = shape.x + chop + lump * .16 * w.high * tumble;
+            float h = shape.x + chop + lump * .24 * w.high * tumble;
             float2 moved = p + way * shape.y;
             o.still = float4(p, late);
             o.facts = coast;
@@ -96,7 +96,7 @@ Shader "Labyrinth/Sea"
                 w.sharp = min(w.sharp, max(1.5, SWELL_PERIOD / slow / (2 * sqrt(max(dot(px, px), dot(py, py))))));
                 float crest = SwellCrest(w.part, w.sharp, w.lean);
                 float2 borne = way * (w.high * (w.part < 0 ? crest : 1 - smoothstep(0, .5, w.part)));
-                float2 lie = i.world.xz - 1.2 * borne;
+                float2 lie = p - borne;
                 // Its lifts jump from one block of pixels to the next, so the size
                 // of a pixel is taken from the water at rest.
                 float2 dx = px, dy = py;
@@ -189,7 +189,7 @@ Shader "Labyrinth/Sea"
                 float close = saturate(1.2 - print * 1.1);
                 [branch] if (amount + roll + lip + edge > .012)
                 {
-                    float2 f = lie - .5 * borne - d * (.05 * seconds);
+                    float2 f = lie - .3 * borne - d * (.05 * seconds);
                     // Drawn out along the way it runs. One frame serves the whole
                     // sea: turned from place to place it would shear.
                     float2 run = SwellHeading(), g = float2(dot(f, run) * .115, (run.x * f.y - run.y * f.x) * .155);
@@ -204,11 +204,15 @@ Shader "Labyrinth/Sea"
                     // Thick in the middle of a patch, a film along its rim.
                     float heaped = amount * (.55 + .75 * s.b);
                     white = Froth(heaped, thick, soft) * lerp(.34, .94, saturate((thick - 1 + heaped) * 1.6 + .5 * amount));
-                    float churn = saturate(roll * 1.5 + lip * 1.2);
+                    // It spills in lobes, some already at the foot of the face
+                    // while others still hang under the crest.
+                    float lobe = 1.9 * (s.b - .5) + 1.1 * (t.b - .5) + .5 * (t.r - .5);
+                    roll = w.broken * smoothstep(-2.5, -1.1, w.part * keen + lobe) * exp(-11 * age);
+                    float churn = saturate(roll * 1.35 + lip * 1.2);
                     // Tumbling foam: whole lumps where it is thick, torn into
                     // bubbles and holes where it thins.
                     float torn = .62 * (1 - t.r) + .30 * (1 - s.b) + .16 * (1 - t.g);
-                    white = max(white, smoothstep(-.10, .16, churn * 1.12 - torn));
+                    white = max(white, smoothstep(-.08, .20, churn * 1.02 - torn));
                     white = max(white, smoothstep(.15, .7, edge * 1.25 - .5 * (1 - thick)));
                     // Heaped foam shades itself.
                     float heap = s.b * .55 + t.r * .30 + t.g * .15;
@@ -216,7 +220,8 @@ Shader "Labyrinth/Sea"
                     float det = dx.x * dy.y - dx.y * dy.x;
                     bulge = float2(dh.x * dy.y - dh.y * dx.y, dh.y * dx.x - dh.x * dy.x) / (abs(det) < 1e-9 ? 1e-9 : det);
                     bulge = clamp(bulge * (.22 + .5 * churn), -.9, .9) * close;
-                    puff = lerp(.86, .60 + .52 * heap, saturate(.35 + churn) * lerp(.5, 1, close));
+                    // The face hangs over, so less and less sky reaches down it.
+                    puff = lerp(.86, .46 + .68 * heap, saturate(.35 + churn) * lerp(.5, 1, close)) * (1 - .38 * w.broken * smoothstep(0, -2.4, w.part * keen));
                 }
 
                 half shade = 1;
@@ -304,7 +309,7 @@ Shader "Labyrinth/Sea"
 
                 // Foam is many small mirrors, near enough white.
                 float3 fn = normalize(float3(n.x - bulge.x, max(n.y, 0) + .45, n.z - bulge.y));
-                half3 foam = half3(.88, .91, .92) * (_LabKey.rgb * shade * (.22 + .78 * saturate(dot(fn, _LabSun.xyz))) + AmbientLight(fn, .92)) * puff;
+                half3 foam = lerp(half3(.62, .82, .80), half3(.90, .92, .92), saturate(puff * 2.4 - .9)) * (_LabKey.rgb * shade * (.22 + .78 * saturate(dot(fn, _LabSun.xyz))) + AmbientLight(fn, .92)) * puff;
                 seen = lerp(seen, foam, white);
                 cover = lerp(cover, 1, white);
                 seen += LampLight(i.world, i.clip, n, .06);
