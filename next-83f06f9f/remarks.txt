@@ -1,0 +1,46 @@
+next-83f06f9f: 84695fb8 on the left, 83f06f9f on the right. Same camera, hour and weather on both sides. 1600x1000 each.
+
+1 HEDGES (seed 7 court4): BETTER in the evening, SAME at noon and in the morning
+  - Hedge at the end of the way, evening: 128 100 37 -> 107 91 35. The glowing yellow-orange is gone, it is mustard olive now.
+    Left hedge 91 81 19 -> 78 77 18, right hedge 98 89 26 -> 85 84 25. Wall behind it hardly moves (141 126 116 -> 139 126 116).
+  - Noon: hedge 78 89 71 on both sides.
+  - Still wrong: the far hedge has a little more red than green in the evening, so it still leans to yellow rather than green.
+    The boards of the roof are a dark red brown in the evening and an ordinary brown by day; both versions.
+
+2 ROOFED VIEW (seed 21 court7, without the front as in the earlier measurements): BETTER than the first roofs, darker than 84695fb8
+  - By day nearly black: 3 % before the roofs, 27 % with the first roofs, 11 % now. Paving 66 65 64 -> 53 50 45, boards 59 45 28 -> 36 25 13.
+    One can see the way and the stone again. It reads as a roofed passage.
+  - Evening: 0 % -> 21 % nearly black, about as bright as by day (mean 50 47 36 against 45 44 33), no longer brighter than by day.
+  - Still wrong: tufts of ivy under the roof read as black cut-outs against the pale stone, by day and in the evening.
+    Slabs of the way end in saw teeth at both sides, with bare dark gaps between them; both versions.
+
+3 FIRE BOWLS AND JET (seed 2): BETTER
+  - Lit at night: flame orange-yellow instead of white, soft foot, no grey wisps. About a third taller.
+    The hard black bands on the post are gone, its coils can still be counted.
+  - Unlit at night and by day: SAME.
+  - Jet by day: BETTER, drops that turn over and fall instead of grey fluff.
+  - Still wrong: the coals are nearly white at night and brighter than the fire; close by they are plain lumps with a few flat sides.
+    The underside of the bowl and the front of its foot are fully black at night, right beside the fire.
+    Without a fire the bowl is closed by a flat disc, so it looks like a table.
+    Falling drops of the front jet are short upright scratches.
+
+4 IVY ON A WALLED COURT (seed 21): SAME in the sun and in an open court, DARKER under the roof
+  - Sun (court2 at .42): leaves 53 69 32 -> 55 71 33. Morning, wall in its own shade (.34): 39 56 24 -> 39 57 25. No leaf nearly black there.
+  - Under the roof (court7): tufts 10 20 6 -> 9 18 5, green beside them 19 32 11 -> 13 24 7; nearly black 56 -> 62 % and 6 -> 27 %.
+    Without the ivy fix the roofs alone had 93 % and 68 %. So both changes work together, but the tufts still look cut out of black paper.
+  - Still wrong: the lattice stands in front of the wall with hardly any shadow.
+
+5 STATUE, FOUNTAIN, DOORWAY: BETTER, with two new things to look at
+  - Statues (seed 21, garden): MUCH BETTER. Smooth stone with folds and a face in the hood instead of cracked masonry with streaks.
+    Still wrong: they are the only pale, clean, slightly green things in a dark mossy court, without a speck of moss, and look like plaster or soap.
+    The sleeves meet in a hard straight seam, and there is a sharp dark spot between nose and mouth.
+  - Fountain bowl (seed 21): BETTER. A real turned bowl on a waisted stem and a coping round the pool, instead of a striped mushroom.
+    Still wrong: cream white, without wear or moss, on a dark grey pool; seen from below its underside is a flat ochre ring with a hard edge.
+    The water in the pool is nearly black.
+  - Doorway (seed 12, halls): the broken line of a buried slab across the doorway is GONE. In its place a patch of yellow gravel lies open
+    in the middle of the grey strip between the two floors, and the strip itself is still bare, smooth mud. Half better.
+  - Paving near by (seed 12): SAME to slightly better. The black spots at the corners are gone, the joints are filled with brown grit.
+    A few slabs still stand up at one edge with a dark step.
+  - Obvious, both versions (05-statue-a): two grey six-sided lumps of stone hang in the air beside the statue, one of them half a metre wide.
+    See "spores" at the end.
+
