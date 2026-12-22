@@ -129,6 +129,34 @@ half3 Glow(Matter m, float3 eye, half shade)
     return m.albedo * _LabKey.rgb * (half3(1.15, 1.35, .30) * (m.through * shade * behind * (.12 + .9 * ahead * ahead * ahead)) + within);
 }
 
+// The light that Shine gives, for leaves. What they show of the sky is the mean
+// of that side of it, which needs no look at the dome, and the glint of the sun
+// ends where a leaf is smaller than a dot.
+static const float LeafGlint = 26;
+half3 LeafShine(Matter m, float3 eye, half shade, float away)
+{
+    [branch] if (_LabLand.x + _LabLand.y > 0) m = Settled(m);
+    float3 n = m.normal, l = _LabSun.xyz;
+    float nl = dot(n, l), nv = max(.02, dot(n, eye));
+    half3 key = _LabKey.rgb * shade;
+    half behind = saturate(-dot(eye, l));
+    behind *= behind;
+    half3 dyed = m.albedo * lerp(1, m.albedo / max(.02, dot(m.albedo, half3(.2126, .7152, .0722))), .55);
+    half3 color = m.albedo * (key * saturate(nl) + AmbientLight(n, m.shelter));
+    color += dyed * m.through * (key * (saturate(.35 - .9 * nl) * (.75 + 1.9 * behind * behind)) + .75 * AmbientLight(-n, m.shelter));
+    // Karis' fit once more, for a surface that gives little back but at its edge.
+    half smooth_ = 1 - m.rough;
+    half edge = min(smooth_ * smooth_, exp2(-9.28 * nv)) * smooth_;
+    color += AmbientLight(reflect(-eye, n), 1) * ((m.shine * .7 + edge * saturate(m.shine * 40)) * m.shelter * lerp(1, .35, m.rough));
+    [branch] if (away < LeafGlint)
+    {
+        float3 h = normalize(l + eye);
+        float nh = saturate(dot(n, h)), lh = saturate(dot(l, h)), a = max(.02, m.rough * m.rough), d = nh * nh * (a * a - 1) + 1;
+        color += key * (min(24, a * a / (d * d * max(.1, lh * lh) * (4 * a + 2))) * m.shine * saturate(nl) * saturate((LeafGlint - away) * .125));
+    }
+    return color;
+}
+
 // What each kind of tree makes of the painted pages. TreeSpecies.cs has the same.
 static const half3 TreeTint[7] = { half3(1.30, 1.55, 1.60), half3(1.60, 1.80, 1.65), half3(1.30, 1.65, 1.65), half3(1.15, 1.80, 1.85), half3(1.50, 1.95, 2.40), half3(1.75, 2.05, 1.45), half3(1.30, 1.25, 1.30) };
 

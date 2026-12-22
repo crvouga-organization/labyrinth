@@ -34,6 +34,7 @@ Shader "Labyrinth/Tree"
             float2 uv : TEXCOORD3;
             nointerpolation float leaf : TEXCOORD4;
             nointerpolation half3 tint : TEXCOORD5;
+            half3 lamps : TEXCOORD6;
         };
 
         TreeVaryings Grown(TreeVertex v)
@@ -56,6 +57,7 @@ Shader "Labyrinth/Tree"
             o.uv = slice < 0 ? v.uv * 16 : v.uv;
             o.leaf = slice < 0 ? -1 - round(v.facts.w * 255) : slice;
             o.tint = TreeTint[slice < 0 ? 0 : (int)(v.facts.w * 255 + .5)];
+            o.lamps = 0;
             o.clip = o.normal.w <= 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(o.world);
             return o;
         }
@@ -77,6 +79,16 @@ Shader "Labyrinth/Tree"
                 cover -= .75 * smoothstep(.56, .74, Patch(at + i.facts.w * 57 + i.facts.z * 23));
             return Shed(Edge(cover, du, dv), i.normal.w, i.facts.w);
         }
+        // Lamps reach a leaf by its corners. They are too few and too near to
+        // each other for anybody to miss them inside of a spray.
+        TreeVaryings Lit(TreeVertex v)
+        {
+            TreeVaryings o = Grown(v);
+            #if !_CLUSTER_LIGHT_LOOP
+                [branch] if (o.leaf >= 0) o.lamps = LampLight(o.world, float4(0, 0, 0, 1), o.normal.xyz, 1);
+            #endif
+            return o;
+        }
         ENDHLSL
 
         Pass
@@ -86,7 +98,7 @@ Shader "Labyrinth/Tree"
             AlphaToMask On
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex Grown
+            #pragma vertex Lit
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma fragment TreeFragment
@@ -145,7 +157,9 @@ Shader "Labyrinth/Tree"
                     float3 rate = _LabSkinRate[(int)(-1 - i.leaf + .5)].xyz;
                     // The scans are grey as in open shade. Wood is warmer than the sky.
                     half4 a = half4(1.10, 1, .84, 1) * SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, i.uv, rate.z, du, dv);
-                    half4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, i.uv, rate.z, du, dv);
+                    // Ridges in the bark are finer than a dot from here on.
+                    half4 b = half4(.5, .5, .85, 1);
+                    [branch] if (away < 40) b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, i.uv, rate.z, du, dv);
                     float2 lean = (b.xy * 2 - 1) * rate.y;
                     float high = i.facts.y * 16;
                     // Moss climbs the shaded side of an old bole, lichen the bright one.
@@ -165,9 +179,19 @@ Shader "Labyrinth/Tree"
                 half wet = _LabWet.y * (.4 + .6 * m.shelter);
                 m.albedo *= 1 - .34 * wet * (i.leaf >= 0 ? .5 : 1);
                 m.rough = lerp(m.rough, .28, wet * .8);
-                // Leaves in front keep the sun off those behind.
-                half shade = i.leaf >= 0 ? LeafShade(p, n) * lit : KeyShade(p, n);
-                half3 color = Shine(m, eye, shade) + Glow(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
+                half3 color;
+                [branch] if (i.leaf >= 0)
+                {
+                    // Leaves in front keep the sun off those behind.
+                    half shade = LeafShade(p, n) * lit;
+                    color = LeafShine(m, eye, shade, away) + Glow(m, eye, shade);
+                    #if _CLUSTER_LIGHT_LOOP
+                        color += LampLight(p, i.clip, m.normal, m.albedo);
+                    #else
+                        color += m.albedo * i.lamps;
+                    #endif
+                }
+                else color = Shine(m, eye, KeyShade(p, n)) + LampLight(p, i.clip, m.normal, m.albedo);
                 return half4(Develop(Through(color, p)), cover);
             }
             ENDHLSL
