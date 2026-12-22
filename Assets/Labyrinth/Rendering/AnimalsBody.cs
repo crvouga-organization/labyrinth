@@ -130,6 +130,20 @@ namespace Labyrinth.Rendering
         // What grows here, and how long its locks, feathers or plates are.
         public void Wear(Coat coat, int millimetres = 0) => Hide = (Hide)((int)coat | Math.Min(31, (millimetres + 4) / 8) << 3);
 
+        // How far out to the right the skin laid so far reaches beside a place,
+        // so that what sits on it is neither buried nor adrift.
+        public float Side(Vector3 at)
+        {
+            float far = float.MinValue;
+            for (int i = 0; i < indices.Count; i += 3)
+            {
+                Vector3 a = corners[indices[i]].At, b = corners[indices[i + 1]].At, c = corners[indices[i + 2]].At;
+                float u = (c.Y - b.Y) * (at.Z - b.Z) - (c.Z - b.Z) * (at.Y - b.Y), v = (a.Y - c.Y) * (at.Z - c.Z) - (a.Z - c.Z) * (at.Y - c.Y), w = (b.Y - a.Y) * (at.Z - a.Z) - (b.Z - a.Z) * (at.Y - a.Y), all = u + v + w;
+                if (all != 0 && u / all >= 0 && v / all >= 0 && w / all >= 0) far = MathF.Max(far, (u * a.X + v * b.X + w * c.X) / all);
+            }
+            return far == float.MinValue ? at.X : far;
+        }
+
         // A thin skin seen from both sides in two colours: a wing, a fin, an ear.
         public void Blade(Func<float, float, Vector3> shape, Func<float, float, (int One, int Two, float Share)> held, int across, int down,
                           Func<float, float, uint> over, Func<float, float, uint> under, Func<float, float, Vector2> cloth = null, float thick = .003f)

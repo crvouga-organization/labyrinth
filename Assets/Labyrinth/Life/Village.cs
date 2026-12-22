@@ -42,6 +42,10 @@ namespace Labyrinth.Life
 
         // With families everybody the chart counts lives here, not only the
         // householder whose work it records.
+        // Told once, before the first step or after a reload. Runs begun before
+        // there were woods never are, and keep their old ways round the stems.
+        public void Plant(Woods woods) => ground.Plant(woods ?? throw new ArgumentNullException(nameof(woods)));
+
         public Village(IIsland island, bool families = false)
         {
             this.island = island ?? throw new ArgumentNullException(nameof(island));
