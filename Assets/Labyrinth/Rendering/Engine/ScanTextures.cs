@@ -35,11 +35,11 @@ namespace Labyrinth.Rendering
         // Time spent so far, for the frame meter.
         public float Milliseconds => skins.Milliseconds + leaves.Milliseconds;
 
-        // The small pairs of both first, then the full ones.
+        // Materials and leaves take turns, so that both grow sharp together.
         public void Step(double milliseconds)
         {
             if (Complete) return;
-            var next = !skins.Colour ? skins : !leaves.Colour ? leaves : !skins.Complete ? skins : leaves;
+            var next = !skins.Complete && (leaves.Complete || skins.Width <= leaves.Width) ? skins : leaves;
             if (next.Step(milliseconds)) Bind();
         }
 

@@ -9,7 +9,7 @@
     <Game>../../Assets/Labyrinth</Game><Checks>../../tools/checks</Checks>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="*.cs" />
+    <Compile Include="*.cs;../ingredients/Recipes/Macro.cs" />
     <Compile Include="$(Game)/**/*.cs" Exclude="$(Game)/**/Engine/**/*.cs;$(Game)/**/Editor/**/*.cs;$(Game)/*Tests/**/*.cs" />
     <Compile Include="$(Game)/Tests/Journey/Shared/*.cs" />
     <Compile Include="$(Checks)/**/*.cs" Exclude="$(Checks)/obj/**/*.cs;$(Checks)/bin/**/*.cs" />
