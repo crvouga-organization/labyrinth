@@ -1,7 +1,9 @@
 using System;
 using System.Numerics;
+using System.Linq;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using Labyrinth.Rendering;
 using static Labyrinth.Checks.Program;
 using V = System.Numerics.Vector3;
 
@@ -89,18 +91,23 @@ namespace Labyrinth.Checks
             throw new InvalidOperationException("No ground below plant.");
         }
 
-        static float TrunkGap(Chunk terrain, Chunk wood)
+        // A trunk is set down on the survey, and the bank under it is drawn
+        // from wide triangles. Every root must still end inside the bank.
+        static void Rooted(Yard yard, Chunk terrain)
         {
-            // Average the lower edge of each of the first trunk's seven
-            // panels. The bark ring can tilt with the measured lean.
-            V center = default;
-            for (int i = 0; i < 7; i++)
+            var woods = Woods.For(yard);
+            Require(woods.Count >= yard.Trees.Count,"a surveyed stem was never planted");
+            var forest = new Forest(woods);
+            forest.Settle(p => yard.Sample(p).Y);
+            foreach (var stem in yard.Trees)
             {
-                center += At(wood.Vertices[wood.Indices[i*6]]);
-                center += At(wood.Vertices[wood.Indices[i*6+1]]);
+                int i = Enumerable.Range(0,woods.Count).Single(k => woods[k].At.Equals(stem.At));
+                var tree = woods[i];
+                var habit = Forest.Grow(TreeSpecies.Index(tree));
+                float foot = habit.Levels.Max(level => level.Corners.Min(c => c.Position.Y))*(tree.Height/habit.Habit.Height);
+                Require(forest.Heights[i]+foot < BedHeight(terrain,new V(stem.At.X,0,stem.At.Z))-.05f,
+                        "trunk base misses the rendered bank");
             }
-            center /= 14;
-            return center.Y-BedHeight(terrain,center);
         }
 
         static bool Rooted(Yard yard, Chunk terrain, Chunk growth, IngredientModel part)

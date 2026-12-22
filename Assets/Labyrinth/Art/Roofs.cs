@@ -120,12 +120,18 @@ namespace Labyrinth.Art
                 Add(p, V.Normalize(n), Tint(dye, j == rows - 1 ? .74f : age), Reed);
             }
             bool turned = V.Dot(V.Cross(top[1] - top[0] + along * 1e-4f, top[cols] - top[0]), Y) < 0;
+            // Two hips meet in one point, where a course of reed has no width.
+            void Lay(int o, int p, int q)
+            {
+                V corner = top[o];
+                if (V.Cross(top[p] - corner, top[q] - corner).LengthSquared() > 1e-11f) Face(first + o, first + p, first + q);
+            }
             for (int j = 0; j + 1 < rows; j++)
             for (int i = 0; i + 1 < cols; i++)
             {
-                int k = first + j * cols + i;
-                if (turned) { Face(k, k + cols, k + 1); Face(k + 1, k + cols, k + cols + 1); }
-                else { Face(k, k + 1, k + cols); Face(k + 1, k + cols + 1, k + cols); }
+                int k = j * cols + i;
+                if (turned) { Lay(k, k + cols, k + 1); Lay(k + 1, k + cols, k + cols + 1); }
+                else { Lay(k, k + 1, k + cols); Lay(k + 1, k + cols + 1, k + cols); }
             }
             // The cut ends, dark with the damp they shed.
             int cut = Tint(dye, .52f);
