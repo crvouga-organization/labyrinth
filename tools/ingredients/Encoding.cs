@@ -47,15 +47,20 @@ namespace Labyrinth.Baking
                 Name(output, tile.Name);
                 output.Write(checked((ushort)tile.Width));
                 output.Write(checked((ushort)tile.Height));
-                output.Write(tile.Linear);
-                output.Write(tile.Rgba);
+                // Small pictures and ramps stay exact, larger ones are coded.
+                bool coded = tile.Width == tile.Height && tile.Width >= 64 && (tile.Width & tile.Width - 1) == 0;
+                output.Write((byte)((tile.Linear ? 1 : 0) | (coded ? 2 : 0)));
+                if (!coded) { output.Write(tile.Rgba); continue; }
+                var bytes = Slices.Tile(tile);
+                output.Write(bytes.Length);
+                output.Write(bytes);
             }
             foreach (var clip in family.Sounds)
             {
                 Name(output, clip.Name);
                 output.Write(clip.Rate);
                 output.Write(clip.Mono.Length);
-                foreach (short sample in clip.Mono) output.Write(sample);
+                Packing.Write(output, Array.ConvertAll(clip.Mono, sample => (int)sample));
             }
             foreach (var slice in family.Surfaces)
             {
@@ -80,17 +85,15 @@ namespace Labyrinth.Baking
             output.Write(checked((byte)model.JointCount));
             output.Write(mesh.Vertices.Length);
             output.Write(mesh.Indices.Length);
-            static byte Channel(float value) => checked((byte)(value * 255 + .5f));
-            for (int i = 0; i < mesh.Vertices.Length; i++)
-            {
-                var v = mesh.Vertices[i];
-                output.Write(v.X); output.Write(v.Y); output.Write(v.Z);
-                output.Write(v.NX); output.Write(v.NY); output.Write(v.NZ);
-                output.Write(Channel(v.R)); output.Write(Channel(v.G)); output.Write(Channel(v.B));
-                output.Write(checked((byte)v.Material));
-                if (model.JointCount != 0) output.Write(model.Joints[i]);
-            }
-            foreach (var index in mesh.Indices) output.Write(index);
+            static int Channel(float value) => checked((byte)(value * 255 + .5f));
+            static int Real(float value) => PackedRun.Order(BitConverter.SingleToInt32Bits(value));
+            void Column(Func<Vertex, int> of) => Packing.Write(output, Array.ConvertAll(mesh.Vertices, v => of(v)));
+            Column(v => Real(v.X)); Column(v => Real(v.Y)); Column(v => Real(v.Z));
+            Column(v => Real(v.NX)); Column(v => Real(v.NY)); Column(v => Real(v.NZ));
+            Column(v => Channel(v.R)); Column(v => Channel(v.G)); Column(v => Channel(v.B));
+            Column(v => checked((byte)v.Material));
+            if (model.JointCount != 0) Packing.Write(output, Array.ConvertAll(model.Joints, joint => (int)joint));
+            Packing.Write(output, mesh.Indices);
         }
     }
 }
