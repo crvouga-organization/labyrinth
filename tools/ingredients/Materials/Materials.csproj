@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
-    <Compile Include="$(Game)/Art/Ingredients/Surface*.cs" />
+    <Compile Include="$(Game)/Art/Ingredients/Surface*.cs;$(Game)/Art/Ingredients/IngredientSurface.cs" />
+    <Compile Include="$(Game)/Contracts/Leaves.cs;$(Game)/Contracts/Surfaces.cs" />
   </ItemGroup>
 </Project>

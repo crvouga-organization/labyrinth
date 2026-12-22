@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Labyrinth.Art;
@@ -72,6 +73,71 @@ namespace Labyrinth.Baking
             }
         }
 
+        static readonly HashSet<string> Seen = new HashSet<string>();
+
+        // Decode both pictures to the last byte and compare them with what the
+        // slice says about itself. The same bytes are decoded once a run.
+        static void Slice(IngredientSurface slice)
+        {
+            string digest = Digest(slice.Colour) + Digest(slice.Relief) + slice.Metres + slice.Mean;
+            lock (Seen) if (Seen.Contains(digest)) return;
+            byte[] Finest(byte[] coded, Action<int, byte[]> level)
+            {
+                var stream = new SurfaceStream(coded, 0);
+                Check(stream.Size == 1024 && stream.Levels == 11);
+                int expected = 10;
+                foreach (bool ready in stream.Decode())
+                {
+                    if (!ready) continue;
+                    Check(stream.Level == expected--);
+                    level?.Invoke(stream.Level, stream.Texels);
+                }
+                Check(expected == -1);
+                return stream.Texels;
+            }
+            static float Linear(int v) => v <= 10 ? v / 255f / 12.92f : MathF.Pow((v / 255f + .055f) / 1.055f, 2.4f);
+            // Coverage of a cutout must survive every mip that still has room for it.
+            var covered = new int[11];
+            var colour = Finest(slice.Colour, (level, texels) =>
+            {
+                for (int i = 3; i < 4 << (20 - 2 * level); i += 4) if (texels[i] >= 128) covered[level]++;
+            });
+            var mean = Vector3.Zero;
+            double height = 0;
+            for (int i = 0; i < colour.Length; i += 4)
+            {
+                mean += new Vector3(Linear(colour[i]), Linear(colour[i + 1]), Linear(colour[i + 2]));
+                height += colour[i + 3];
+            }
+            mean /= colour.Length / 4;
+            var relief = Finest(slice.Relief, null);
+            int steep = 0, open = 0;
+            for (int i = 0; i < relief.Length; i += 4)
+            {
+                float x = relief[i] / 127.5f - 1, y = relief[i + 1] / 127.5f - 1;
+                if (x * x + y * y > 1) steep++;
+                open += relief[i + 3] > 64 ? 1 : 0;
+            }
+            int count = colour.Length / 4;
+            Check(steep < count / 200 && open > count / 3);
+            if (slice.Cutout)
+            {
+                float share = covered[0] / (float)count;
+                Check(share > .08f && share < .8f);
+                for (int level = 1; level < 6; level++)
+                    Check(Math.Abs(covered[level] / (float)(count >> (2 * level)) - share) < .04f);
+                for (int i = 0; i < 1024; i++)
+                    foreach (int at in new[] { i, i * 1024, 1023 * 1024 + i, i * 1024 + 1023 })
+                        Check(colour[4 * at + 3] < 128);
+            }
+            else
+            {
+                Check((mean - slice.Mean).Length() < .08f * slice.Mean.Length() + .004f);
+                Check(height / count > 40 && height / count < 215);
+            }
+            lock (Seen) Seen.Add(digest);
+        }
+
         internal static void CheckFamily(Recipe recipe, IngredientFamily family)
         {
             int count = recipe.Inputs.TryGetValue("variants", out var n) ? int.Parse(n) : 0;
@@ -86,7 +152,10 @@ namespace Labyrinth.Baking
                 if (recipe.Family != "people") Check(model.JointCount == 0);
                 if (recipe.Family != "flagship") Check(model.Geometry.Group == 0);
             }
-            int products = models.Count + tiles.Count + sounds.Count;
+            int products = models.Count + tiles.Count + sounds.Count + family.Surfaces.Count;
+            Check(family.Surfaces.Count == 0 || family.Surfaces.Count == products);
+            System.Threading.Tasks.Parallel.ForEach(family.Surfaces,
+                new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, Slice);
             switch (recipe.Family)
             {
                 case "flagship":
@@ -307,6 +376,18 @@ namespace Labyrinth.Baking
                         Check(clip.Rate == 48000 && clip.Mono.Length > clip.Rate / 4);
                     }
                     break;
+                case "surfaces":
+                    Check(products == Surfaces.Count);
+                    for (int i = 0; i < products; i++)
+                        Check(family.Surfaces[i].Name == Surfaces.Name((Ground)i) && family.Surfaces[i].Metres == Surfaces.Metres((Ground)i));
+                    break;
+                case "foliage":
+                    Check(products == Leaves.Pages.Length && family.Surfaces.All(s => s.Cutout));
+                    for (int i = 0; i < products; i++) Check(family.Surfaces[i].Name == Leaves.Pages[i]);
+                    foreach (var cell in Leaves.All)
+                        Check(cell.Slice < products && cell.X >= 0 && cell.Y >= 0 && cell.X + cell.Wide <= LeafCell.Page &&
+                              cell.Y + cell.High <= LeafCell.Page && cell.Height > .1f && cell.Height < 4);
+                    break;
                 default: throw new ArgumentException("Unknown recipe.");
             }
         }
@@ -326,6 +407,10 @@ namespace Labyrinth.Baking
                 name = s.Name, rate = s.Rate, samples = s.Mono.Length, seconds = s.Mono.Length / (double)s.Rate,
                 peak = s.Mono.Max(x => Math.Abs((int)x)) / 32768d,
                 rms = Math.Sqrt(s.Mono.Average(x => x * (double)x)) / 32768d
+            }).ToArray(),
+            slices = kit.Surfaces.Select(s => new {
+                name = s.Name, metres = s.Metres, cutout = s.Cutout, meanLinear = Coords(s.Mean),
+                colourBytes = s.Colour.Length, reliefBytes = s.Relief.Length
             }).ToArray()
         };
     }

@@ -29,6 +29,12 @@
     <EmbeddedResource Include="Swatches/*.swatch">
       <LogicalName>Swatches/%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="Materials/Coded/*.surface">
+      <LogicalName>Materials/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Materials/Foliage/*.surface">
+      <LogicalName>Foliage/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="$(Game)/Rendering/Resources/LabyrinthLight.hlsl" LogicalName="Game/Rendering/LabyrinthLight.hlsl" />
   </ItemGroup>
 </Project>

@@ -17,9 +17,9 @@ namespace Labyrinth.Baking
         static string Runtime => Environment.Version.Major + "." + Environment.Version.Minor;
         internal const string Source = "https://github.com/crvouga-organization/labyrinth";
         internal const string Rights = "Labyrinth original work with CC0 1.0 inputs by ambientCG " +
-            "(https://docs.ambientcg.com/license/), 3DTextures (https://3dtextures.me/about/) and " +
+            "(https://docs.ambientcg.com/license/), Poly Haven (https://polyhaven.com/license), 3DTextures (https://3dtextures.me/about/) and " +
             "MakeHuman 1.2.0 base.obj (https://github.com/makehumancommunity/makehuman/blob/v1.2.0/LICENSE.md). " +
-            "See tools/ingredients/Swatches/README.md and tools/ingredients/References/fit_faces.py.";
+            "See tools/ingredients/Swatches/README.md, tools/ingredients/Materials/README.md and tools/ingredients/References/fit_faces.py.";
         internal readonly string Family, Key;
         internal readonly SortedDictionary<string, string> Inputs;
         internal readonly string[] Dependencies;
@@ -90,6 +90,7 @@ namespace Labyrinth.Baking
                 throw new ArgumentException("Expected 1–8 variants and 4–32 grain cycles.");
             const string joinery = "Recipes/Joinery.cs", masonry = "Recipes/Masonry.cs";
             const string canopy = "Recipes/Canopy.cs", surface = "Recipes/Surfaces.cs";
+            const string slices = "Recipes/Slices.cs";
             return new[] {
                 new Recipe("ashlar", () => new Workshop().Ashlar(seed, variants), seed, variants, null, joinery, masonry),
                 new Recipe("bower", () => new Workshop().Canopy(seed, variants), seed, variants, null,
@@ -98,6 +99,7 @@ namespace Labyrinth.Baking
                            surface, "Game/Rendering/LabyrinthLight.hlsl"),
                 new Recipe("flagship", () => new Workshop().Ships(), null, null, null,
                            joinery, "Game/Art/Shipwright.cs", "Game/Art/Rigging.cs"),
+                new Recipe("foliage", Slices.Foliage, null, null, null, slices, "Foliage/"),
                 new Recipe("glazes", () => Workshop.Glazes(seed, grain), seed, null, grain, surface, "Swatches/"),
                 new Recipe("houses", () => new Workshop().Joinery(), null, null, null,
                            joinery, "Recipes/Produce.cs", "Game/Art/Village.cs", "Game/Art/StreetFronts.cs"),
@@ -107,6 +109,7 @@ namespace Labyrinth.Baking
                 new Recipe("pigments", Workshop.Pigments, null, null, null, surface),
                 new Recipe("skerries", () => new Workshop().Skerries(seed, variants), seed, variants, null,
                            joinery, masonry),
+                new Recipe("surfaces", Slices.Surfaces, null, null, null, slices, "Materials/"),
                 new Recipe("timbres", () => Timbres.Contacts(seed), seed, null, null,
                            "Recipes/Timbres.cs", "Game/Audio/")
             };
