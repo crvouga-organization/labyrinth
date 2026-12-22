@@ -266,6 +266,12 @@ Clothed Dress(Clad c, half3 turn)
         albedo = lerp(albedo, worn * half3(1.08, 1, .84), .40 * outside);
         albedo *= lerp(half3(1, 1, 1), lerp(half3(.44, .40, .33), half3(.84, .80, .73), smoothstep(.32, .70, .55 * wide + .45 * mid)), outside);
     }
+    // Bronze and copper turn green in the open, where no hand polishes them.
+    if (iron)
+    {
+        half bronze = smoothstep(.45, .70, 1 - min(c.dye.r, c.dye.b) / max(1e-3, max(c.dye.r, c.dye.b)));
+        albedo = lerp(albedo, half3(.085, .150, .115) * (.7 + .8 * height), bronze * outside * .60 * smoothstep(.42, .72, mid + .3 * (fine - .5)));
+    }
     // Splashed earth and rising damp at the foot of a wall.
     half foot = upright * smoothstep(.85, .02, c.above + .55 * (mid - .5) + .25 * (fine - .5)) * step(-1.5, c.above);
     albedo *= lerp(half3(1, 1, 1), half3(.56, .47, .36), foot * nature.z * (.35 + .5 * outside));
@@ -433,7 +439,37 @@ half3 Opening(Clad c, float3 eye, half key, half3 lamps)
     // What the sky sends in falls away from the opening.
     float3 from = hit - float3(size * .5, room ? deep : 0);
     float reach = dot(from, from) + .30;
-    half open = room ? .02 + .34 * size.x * size.y * from.z / (reach * sqrt(reach)) : lerp(1, niche ? .16 : .34, smoothstep(0, deep, hit.z));
+    half open = room ? .06 + .34 * size.x * size.y * from.z / (reach * sqrt(reach)) : lerp(1, niche ? .16 : .34, smoothstep(0, deep, hit.z));
+    half beyond = 0;
+    if (room)
+    {
+        // The far wall of most of these rooms has fallen in somewhere, each in
+        // its own place. The gap moves behind the window as somebody walks by.
+        float3 luck = frac((c.cut & 7u) * float3(.618, .755, .570) + .1);
+        float3 gap = float3(size.x * .5 + 1.5 * (luck.x - .5), size.y * (.35 + .5 * luck.y), deep + 2.7);
+        float2 torn = float2(.24 + .22 * luck.y, .34 + .34 * luck.z);
+        half fallen = step(.22, luck.z);
+        if (face.z < -.5)
+        {
+            // Whole stones have dropped out of each course, more of them the
+            // higher it lies, so its edge is a flight of steps. The nearest other course softens the step.
+            const float bed = .21;
+            float blur = max(.005, length(c.dx) * 1.3), course = hit.y / bed + luck.x, row = floor(course), t = course - row;
+            float2 rows = float2(row, t > .5 ? row + 1 : row - 1);
+            float2 rise = saturate(((rows + .5 - luck.x) * bed - gap.y) / (2 * torn.y) + .5);
+            float2 middle = gap.x + .10 * (frac(rows * .618 + luck.y) - .5), spread = torn.x * (.25 + 1.05 * rise + .34 * (frac(rows * .755 + luck.z) - .5));
+            float2 gone = saturate(.5 - (abs(hit.x - middle) - spread) / blur) * step(abs((rows + .5 - luck.x) * bed - gap.y), torn.y);
+            beyond = fallen * lerp(gone.x, gone.y, saturate(.5 - min(t, 1 - t) * bed / blur));
+            // The broken edge of the wall catches the light it lets by.
+            float2 q = max(abs(hit.xy - gap.xy) - torn, 0);
+            open += fallen * .34 / (1 + 40 * dot(q, q));
+        }
+        else
+        {
+            float3 to = gap - hit;
+            open += fallen * 1.1 * torn.x * torn.y * saturate(dot(to, face)) / pow(dot(to, to) + .25, 1.5);
+        }
+    }
     float2 uv = abs(face.z) > .5 ? hit.xy : abs(face.x) > .5 ? hit.zy : hit.xz;
     uv += c.cut * float2(.317, .719);
     float3 rate = _LabSkinRate[(int)c.skin].xyz;
@@ -447,7 +483,12 @@ half3 Opening(Clad c, float3 eye, half key, half3 lamps)
     half3 light = lerp(AmbientLight(toward, 1), _LabSide.rgb, room ? .7 : 0) * open + _LabKey.rgb * lit;
     // Sun on the sill or the floor lights the rest a little.
     light += _LabKey.rgb * (key * saturate(-sun.z) * (room ? .035 : .07) * size.x);
-    return stone * (light + lamps * saturate(1 - hit.z * 1.6));
+    half3 seen = stone * (light + lamps * saturate(1 - hit.z * 1.6));
+    // Sky in haze, and the dark tops of whatever stands on the far side.
+    float2 bearing = way.xy / way.z;
+    half sky = smoothstep(-.01, .03, bearing.y - .10 - .22 * Patch(float2(bearing.x * 9 + c.cut * 3.1, 2.7)));
+    half3 air = AmbientLight(normalize(float3(0, .45, 0) - c.normal), 1) * lerp(half3(.24, .27, .23) * (.72 + .56 * Patch(bearing * 21 + c.cut)), half3(.82, .82, .82), sky);
+    return lerp(seen, air, beyond);
 }
 
 // A flame seen from the side: white at the wick, yellow, then red and torn.

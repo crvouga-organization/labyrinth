@@ -179,7 +179,7 @@ Shader "Labyrinth/People"
                 float near = 1 - smoothstep(.0015, .0065, width);
                 float a = Mottle(uv * 130), b = Mottle(uv * 41 + 7);
                 float crease = smoothstep(.34, .5, a) - smoothstep(.5, .66, a);
-                slope = (float2(a, Mottle(uv * 130 + 19)) - .5) * .42 * near;
+                slope = (float2(a, Mottle(uv * 130 + 19)) - .5) * .28 * near;
                 tint = lerp(1, .87 + .30 * b - .16 * crease, max(.4, near));
             }
             else if (kind == MAIL)
@@ -262,7 +262,7 @@ Shader "Labyrinth/People"
                 base *= 1 + half3(.10, .20, .22) * ((blotch - .5) * fade.x);
                 base *= 1 - .22 * fade.y * smoothstep(.34, .10, pore);
                 m.rough = .55 + .16 * (blotch - .5) * fade.x + .10 * (pore - .5) * fade.y;
-                m.shine = .028;
+                m.shine = .028 * smoothstep(.24, .50, i.colour.a);   // nothing glances off the inside of a mouth
             }
             else if (kind == EYE)
             {
@@ -290,7 +290,7 @@ Shader "Labyrinth/People"
                     m.rough = lerp(.70, .50, bare);
                     m.shine = lerp(.012, .028, bare);
                 }
-                else if (kind == LEATHER) { m.rough = .54; m.shine = .036; }
+                else if (kind == LEATHER) { m.rough = .63; m.shine = .032; }
                 else if (kind == METAL || kind == MAIL)
                 {
                     m.shine = (.16 + .62 * max(base.r, max(base.g, base.b))) * (kind == MAIL ? .62 : 1);

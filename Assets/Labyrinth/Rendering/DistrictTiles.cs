@@ -227,6 +227,13 @@ namespace Labyrinth.Rendering
             Position = at;
         }
 
+        // The same corner, facing another way.
+        public DistrictCorner(Vector3 facing, in DistrictCorner from)
+        {
+            this = from;
+            Normal = facing;
+        }
+
         public DistrictCorner(in Fittings.Vertex v, PigmentRows dyes)
         {
             Position = v.Position;

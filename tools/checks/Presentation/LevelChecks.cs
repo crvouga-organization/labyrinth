@@ -123,18 +123,20 @@ namespace Labyrinth.Checks
             Require(Levels.At(edge + .1f, focus, 0) == 2 && Levels.At(edge - .1f, focus, 2) == 2 && Levels.At(edge - .1f, focus, 1) == 1 &&
                     Levels.At(edge * .85f, focus, 2) == 1, "the level flickers at its edge");
 
-            // The evening changes the shadow map once, whatever the hour does next.
-            var high = SceneQuality.At(SceneQuality.Default);
-            int side = high.ShadowSide(.5f, 0), changes = 0;
+            // The evening changes a large shadow map once, whatever the hour does next, and never a small one.
+            var fine = SceneQuality.At(3);
+            int side = fine.ShadowSide(.5f, 0), changes = 0;
             for (float height = .3f; height > 0; height -= .001f)
                 foreach (float shake in new[] { 0f, .004f, -.004f })
                 {
-                    int next = high.ShadowSide(height + shake, side);
+                    int next = fine.ShadowSide(height + shake, side);
                     if (next != side) changes++;
                     side = next;
                 }
-            Require(changes == 1 && side < high.ShadowMap && high.ShadowSide(.2f, side) == high.ShadowMap &&
-                    SceneQuality.At(0).ShadowSide(.05f, 0) == SceneQuality.At(0).ShadowMap, "the shadow map flickers at dusk");
+            Require(changes == 1 && side < fine.ShadowMap && fine.ShadowSide(.2f, side) == fine.ShadowMap, "the shadow map flickers at dusk");
+            for (int i = 0; i <= SceneQuality.Default; i++)
+                foreach (float height in new[] { .05f, .16f, .5f })
+                    Require(SceneQuality.At(i).ShadowSide(height, 0) == SceneQuality.At(i).ShadowMap, "a small shadow map changed with the hour");
 
             // Two lamps in one chunk, one after the other, are two lights.
             var glass = new List<Vertex>();

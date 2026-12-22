@@ -83,6 +83,12 @@ Shader "Labyrinth/Tide and Timber"
             return dot(wind, wind) < 0.001 ? float2(0.6, 0.8) : normalize(wind);
         }
 
+        // A cord thinner than a dot would break into dashes, and those would
+        // crawl. Metres its surface moves out, which is the way its corners
+        // face. What it gains in width it loses in strength.
+        #define CORD 4u
+        float Widened(float3 p) { return max(0, .62 * _LabSlide.w * distance(p, _WorldSpaceCameraPos) - .016); }
+
         float3 Displaced(InputVertex v, uint family, out float2 waveDirection)
         {
             float3 p = TransformObjectToWorld(v.position.xyz);
@@ -104,6 +110,8 @@ Shader "Labyrinth/Tide and Timber"
                 p.z += reach * (.073 * clamp(_Weather.y * .1, -1, 1) + billow * speed);
                 p.y += reach * (.053 * sin(phase * .83) * speed - .19 * (1 - speed));
             }
+            if (family == 3 && v.surface.z == 0 && (uint)round(v.surface.w * 255.0) == CORD)
+                p += TransformObjectToWorldNormal(v.normal) * Widened(p);
             return p;
         }
 
@@ -469,11 +477,13 @@ Shader "Labyrinth/Tide and Timber"
                     [branch] if (kind == 3u && family == 0u)
                         return half4(Develop(Through(Opening(c, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
                     Clothed o = Dress(c, half3(wheel, 0, 0));
-                    m.albedo = o.albedo * (1 - .8 * o.metal);
+                    // A coloured metal keeps its colour, where iron only mirrors the sky.
+                    half most = max(o.albedo.r, max(o.albedo.g, o.albedo.b)), hue = saturate(1.6 - 1.6 * min(o.albedo.r, min(o.albedo.g, o.albedo.b)) / max(most, 1e-3) - .3);
+                    m.albedo = o.albedo * (1 - .8 * o.metal * (1 - .6 * hue));
                     m.rough = o.rough;
                     m.normal = o.normal;
                     m.shelter = o.shelter;
-                    m.shine = lerp(lerp(.035, .025, o.soak), .10 + 1.6 * max(o.albedo.r, max(o.albedo.g, o.albedo.b)), o.metal);
+                    m.shine = lerp(lerp(.035, .025, o.soak), (.10 + 1.6 * most) * (1 - .55 * hue), o.metal);
                     m.through = family == 3u ? .42 : 0;
                     n = o.normal;
                 }
@@ -535,6 +545,16 @@ Shader "Labyrinth/Tide and Timber"
                 // Whoever moves shakes it off.
                 if (body != 0u) _Swept = 1;
                 half3 lit = Shine(m, eye, direct) + sheen + m.albedo * lamps;
+                // A cord as thin as most of them, before the sky it hangs in or
+                // the sea that mirrors it. Land behind it could be any colour,
+                // and so could a deck: a cabin's roof is 3.2 m above the sea, and
+                // a hull may go on for eight metres behind the cord.
+                [branch] if (family == 3u && kind == 1u && body == 0u)
+                {
+                    half open = GroundAt(p.xz) < -.4 ? smoothstep(2.6, 4.2, p.y - _LabHaze.w - 8 * eye.y) : smoothstep(-.02, .04, -eye.y);
+                    half3 behind = Dome(float3(-eye.x, abs(eye.y), -eye.z), 2) * lerp(1, .8, saturate(eye.y * 25));
+                    lit = lerp(behind, lit, lerp(1, .022 / (.022 + Widened(p)), open));
+                }
                 #if !defined(_PLAIN)
                 if (family == 5u)
                 {
