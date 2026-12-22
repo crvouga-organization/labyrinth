@@ -70,8 +70,8 @@ namespace Labyrinth.Rendering
                 Span<float> low = stackalloc float[] { b.Low.X, b.Low.Y, b.Low.Z }, top = stackalloc float[] { b.High.X, b.High.Y, b.High.Z };
                 int s = axis == 0 ? 2 : 0, t = axis == 1 ? 2 : 1;
                 bool Seen(int a, bool h) => a == 0 ? h ? b.Right : b.Left : a == 1 ? h && b.Top : h ? b.Front : b.Back;
-                Ticks(gridA, low[s], top[s], Seen(s, false), Seen(s, true), Rounding, .46f);
-                Ticks(gridB, low[t], top[t], Seen(t, false), Seen(t, true), Rounding, .46f);
+                Ticks(gridA, low[s], top[s], Seen(s, false), Seen(s, true), Rounding, .58f);
+                Ticks(gridB, low[t], top[t], Seen(t, false), Seen(t, true), Rounding, .58f);
                 int first = Corners.Count, wide = gridA.Count;
                 Span<float> q = stackalloc float[3];
                 q[axis] = high ? top[axis] : low[axis];
@@ -131,7 +131,7 @@ namespace Labyrinth.Rendering
             float wide = box.High.X - box.Low.X, tall = box.High.Y - box.Low.Y, deep = box.High.Z - box.Low.Z;
             void Some(float area, int axis, bool high, ref Luck roll, in HedgeBox b, in HedgeLook k)
             {
-                int small = (int)(area * 5.2f * k.Growth), large = (int)(area * 1.1f * k.Growth);
+                int small = (int)(area * 3.8f * k.Growth), large = (int)(area * 1.1f * k.Growth);
                 for (int i = 0; i < small + large; i++)
                 {
                     bool big = i >= small;
@@ -146,7 +146,7 @@ namespace Labyrinth.Rendering
                     var across = Vector3.Cross(along, facing + b.Along * (roll.Bell() * .8f));
                     if (across.LengthSquared() < 1e-4f) continue;
                     across = Vector3.Normalize(across);
-                    float rise = Rules.Clamp((q.Y - b.Low.Y) / tall, 0, 1), size = big ? roll.Between(.75f, 1.15f) : roll.Between(.45f, .85f);
+                    float rise = Rules.Clamp((q.Y - b.Low.Y) / tall, 0, 1), size = big ? roll.Between(.75f, 1.15f) : roll.Between(.55f, .95f);
                     var root = b.World(p) - facing * .05f - along * (.10f * size);
                     var s = k.At(root, rise, n.Y, b.Seed);
                     s.Sky = Min(1, s.Sky * 1.1f + .1f); s.Draw = roll.Roll(); s.Sway = .55f; s.Dye *= roll.Between(.95f, 1.3f);

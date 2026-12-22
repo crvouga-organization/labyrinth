@@ -82,9 +82,6 @@ internal static partial class Shot {
     var pack = new Pack(dir); var tiles = new DistrictTiles(dist); var rows = new PigmentRows(tiles);
     var facts = new FrameFacts();
     // Older surfaces.
-    pack.Texture("_Glazes", "array", "rgba8", 256, 256, 18, tiles.Glazes.SelectMany(t => t.Rgba).ToArray(), aniso: 4);
-    pack.Texture("_Pigments", "2d", "srgb8", 32, 15, 1, tiles.Wetness.Rgba, "clamp", generate: false);
-    pack.Texture("_Cutouts", "2d", "rgba8", 512, 512, 1, tiles.Cutouts.Rgba, "clamp");
     // Scans.
     Skins(pack, facts, Environment.GetEnvironmentVariable("SKINS") ?? ".local/studio/surfaces/surfaces.raw");
     LeafPages(pack);
@@ -149,7 +146,7 @@ internal static partial class Shot {
     AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddFoes(pack);
     Lap("meshes"); Console.WriteLine($"  {surfaces.Count} surfaces, triangles by level {string.Join(" ", saved)}, {extra / 1e6:F1} MB more, cut and reduced in {reduction.ElapsedMilliseconds} ms");
     float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
-    pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, tiles.MeanRoughness.X, tiles.MeanRoughness.Y, tiles.MeanRoughness.Z, 0, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
+    pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
     foreach (var c in cams) {
       V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 ? float.Parse(c[6]) : 0;
       // "clip=6@30" films six seconds; "to=ANCHOR,h,ANCHOR,h" moves the camera meanwhile.

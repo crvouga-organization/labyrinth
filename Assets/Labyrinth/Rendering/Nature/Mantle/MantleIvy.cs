@@ -122,7 +122,8 @@ namespace Labyrinth.Rendering
                     int column = Math.Min(wide - 1, (int)((x + face.Half) / Grain)), row = Math.Max(0, Math.Min(tall - 1, (int)((y - low) / Grain)));
                     ref byte seen = ref crowd[column + wide * row];
                     if (seen > 0) s.Left -= Grain * 1.5f;
-                    if (bark && run < 4.5f && (++knots & 1) == 0) stem.Add(face.At(x, y, Joint + .03f + .02f * luck.Roll()));
+                    // Farther up the leaves cover the wood.
+                    if (bark && run < (trunk ? 4.5f : 1.3f) && (++knots & 1) == 0) stem.Add(face.At(x, y, Joint + .03f + .02f * luck.Roll()));
                     // Old wood close to the root has dropped its leaves.
                     bool leafy = !trunk || run > .7f || luck.Roll() < .3f;
                     if (leafy && seen < 2)
@@ -171,8 +172,8 @@ namespace Labyrinth.Rendering
             if (bare) Put(cards, s.Falls ? luck.Between(.7f, 1f) : luck.Between(1f, 1.4f), s.Falls ? .10f : .07f, s.Falls ? .05f : Joint, luck.Bell() * .5f, false, ref luck, s, look);
             // Nobody gets within arm's length of what grows higher up.
             if (height > 5) return;
-            for (int k = luck.Roll() < .45f ? 1 : 0; k >= 0; k--)
-                Put(fine, luck.Between(.45f, .75f), luck.Between(.14f, .42f), luck.Between(-.01f, .05f), luck.Bell() * 1.1f, true, ref luck, s, look);
+            if (luck.Roll() < .8f)
+                Put(fine, luck.Between(.55f, .85f), luck.Between(.14f, .42f), luck.Between(-.01f, .05f), luck.Bell() * 1.1f, true, ref luck, s, look);
         }
 
         // Where a shoot reaches the top it finds light, bushes out along the
@@ -220,17 +221,17 @@ namespace Labyrinth.Rendering
                 // Now and then along a joint, otherwise down.
                 way += luck.Bell() * .6f - way * .22f;
                 if (luck.Roll() < .13f) way = (luck.Roll() < .5f ? -1 : 1) * 1.35f;
-                float nx = x + Sin(way) * .34f, ny = y - Cos(way) * .34f;
-                if (!face.Free(nx, ny)) { way = -way * .8f; nx = x + Sin(way) * .34f; ny = y - Cos(way) * .34f; if (!face.Free(nx, ny)) { stopped = true; break; } }
-                x = nx; y = ny; left -= .34f;
+                float nx = x + Sin(way) * .42f, ny = y - Cos(way) * .42f;
+                if (!face.Free(nx, ny)) { way = -way * .8f; nx = x + Sin(way) * .42f; ny = y - Cos(way) * .42f; if (!face.Free(nx, ny)) { stopped = true; break; } }
+                x = nx; y = ny; left -= .42f;
                 float ground = face.GroundAt(x);
                 path.Add(face.At(x, y, -.035f + .03f * luck.Roll()));
                 if (y < ground) { path.Add(face.At(x + way * .1f, ground - .15f, .12f)); break; }
-                if (order < 2 && luck.Roll() < .17f)
+                if (order < 2 && luck.Roll() < (order == 0 ? .16f : .08f))
                     Strand(solid, face, x, y, girth * luck.Between(.4f, .65f), way + (luck.Roll() < .5f ? -1 : 1) * luck.Between(.5f, 1.1f), order + 1, dye, ref luck);
             }
             bool ends = order > 0 || stopped;
-            solid.Tube(path, girth, ends ? girth * .15f : girth * .5f, girth > .06f ? 6 : girth > .03f ? 4 : 3, Skin.Oak, new Sprig(dye * luck.Between(.85f, 1.15f), .6f, luck.Roll()));
+            solid.Tube(path, girth, ends ? girth * .15f : girth * .5f, girth > .065f ? 5 : girth > .045f ? 4 : 3, Skin.Oak, new Sprig(dye * luck.Between(.85f, 1.15f), .6f, luck.Roll()));
         }
 
         // Small ferns root in the open joints of a wall that never dries. They

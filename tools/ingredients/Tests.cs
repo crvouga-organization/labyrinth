@@ -15,60 +15,6 @@ namespace Labyrinth.Baking
             finally { Directory.Delete(work, true); }
         }
 
-        // A thin stalk can vanish before the head as the cutout
-        // shrinks. Inspect the supported area at the two clip levels
-        // after each reduction to a 32 px spray.
-        static void CheckMeadow(IngredientTile tile, int layer)
-        {
-            int size = tile.Width, cutoff = layer == 1 ? 95 : 87;
-            var alpha = new byte[size * size];
-            for (int i = 0; i < alpha.Length; ++i) alpha[i] = tile.Rgba[4 * i + layer];
-            var queue = new int[alpha.Length];
-            while (size >= 32)
-            {
-                int count = 0, visible = 0, high = 0;
-                var seen = new bool[size * size];
-                void Add(int i)
-                {
-                    if (!seen[i] && alpha[i] >= cutoff)
-                    {
-                        seen[i] = true;
-                        queue[count++] = i;
-                    }
-                }
-                for (int x = 0; x < size; ++x) Add(x);
-                if (size == tile.Width) Check(count > 12 && count < size * 2 / 3);
-                for (int i = 0; i < seen.Length; ++i)
-                {
-                    if (alpha[i] < cutoff) continue;
-                    if (size == tile.Width)
-                        Check(i % size > 0 && i % size < size - 1 && i < seen.Length - size);
-                    ++visible;
-                    if (i >= 3 * seen.Length / 4) ++high;
-                }
-                for (int j = 0; j < count; ++j)
-                {
-                    int i = queue[j], x = i % size, y = i / size;
-                    for (int v = Math.Max(0, y - 1); v <= Math.Min(size - 1, y + 1); ++v)
-                        for (int u = Math.Max(0, x - 1); u <= Math.Min(size - 1, x + 1); ++u)
-                            Add(v * size + u);
-                }
-                if (size == tile.Width) Check(high > 500 && visible == count);
-                else Check(high > 0 && 100 * count >= 97 * visible);
-
-                // Approximate the bilinear mip chain in linear UNorm8.
-                int next = size / 2;
-                for (int j = 0; j < next; ++j)
-                for (int i = 0; i < next; ++i)
-                {
-                    int p = 2 * (size * j + i);
-                    alpha[next * j + i] =
-                        (byte)((alpha[p] + alpha[p + 1] + alpha[p + size] + alpha[p + size + 1] + 2) / 4);
-                }
-                size = next;
-            }
-        }
-
         static object Exercise(string work)
         {
             int refused = 0;
@@ -88,10 +34,6 @@ namespace Labyrinth.Baking
             edits["Recipes/Produce.cs"] = new string('2', 64);
             foreach (var recipe in recipes)
                 Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "houses"));
-            edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
-            edits["Swatches/Grass001.swatch"] = new string('1', 64);
-            foreach (var recipe in recipes)
-                Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "glazes"));
             foreach (var (file, family) in new[] { ("Materials/sand.surface", "surfaces"), ("Foliage/oak.surface", "foliage"),
                 ("Scans/scans.pack", "scans") })
             {
@@ -115,46 +57,23 @@ namespace Labyrinth.Baking
             Reject(() => Package.Verify(At("cold"), new string('0', 64), recipes));
             Reject(() => Package.Stage(At("nested"), At("nested/cache"), recipes));
             Reject(() => Recipe.All(variants: 0));
-            Reject(() => Recipe.All(grain: 33));
-            Reject(() => Program.Batch(At("duplicates"), "7,7", cache, 4, 12));
-            Reject(() => Program.Batch(At("too-many"), "0,1,2,3,4,5,6,7,8", cache, 4, 12));
+            Reject(() => Recipe.All(variants: 9));
+            Reject(() => Program.Batch(At("duplicates"), "7,7", cache, 4));
+            Reject(() => Program.Batch(At("too-many"), "0,1,2,3,4,5,6,7,8", cache, 4));
             Check(!Directory.Exists(At("duplicates")) && !Directory.Exists(At("too-many")));
 
-            // Changing timber grain invalidates one family. Restore the first
-            // profile exclusively from its verified cache and compare all bytes.
-            var variant = Package.Stage(At("study"), cache, Recipe.All(grain: 18));
-            Check(variant.Hits == recipes.Length - 1 && variant.Digest != cold.Digest);
+            // More kinds of crown and stone leave the scans and the ships alone.
+            // Restore the first profile exclusively from its verified cache
+            // and compare all bytes.
+            string[] varied = { "ashlar", "bower", "skerries" };
+            var variant = Package.Stage(At("study"), cache, Recipe.All(variants: 5));
+            Check(variant.Hits == recipes.Length - varied.Length && variant.Digest != cold.Digest);
             foreach (var item in cold.Library.Entries)
             {
                 var revised = variant.Library.Entries.Single(e => e.Family == item.Family);
-                Check((item.Sha256 != revised.Sha256) == (item.Family == "glazes"));
-                Check((item.Recipe != revised.Recipe) == (item.Family == "glazes"));
+                Check((item.Sha256 != revised.Sha256) == varied.Contains(item.Family));
+                Check((item.Recipe != revised.Recipe) == varied.Contains(item.Family));
             }
-            // Changing fine pigmentation leaves the folds and their scattering intact.
-            var skin = Workshop.Skin(1).Rgba;
-            var other = Workshop.Skin(2).Rgba;
-            int pigmentation = 0;
-            for (int i = 0; i < skin.Length; ++i)
-            {
-                if (skin[i] == other[i]) continue;
-                Check(i % 4 == 2);
-                ++pigmentation;
-            }
-            Check(pigmentation > 32000);
-            foreach (var tile in new[] { cold.Library.Load("leafage").Tile("cutouts"),
-                                         new Workshop().Leafage(7, 1).Tile("cutouts"),
-                                         new Workshop().Leafage(ulong.MaxValue, 1).Tile("cutouts") })
-            {
-                CheckMeadow(tile, 1);
-                CheckMeadow(tile, 2);
-            }
-            var original = cold.Library.Load("glazes");
-            var changed = variant.Library.Load("glazes");
-            Check(!original.Tile("timber").Rgba.SequenceEqual(changed.Tile("timber").Rgba));
-            Check(!original.Tile("timber-dye").Rgba.SequenceEqual(changed.Tile("timber-dye").Rgba));
-            foreach (var tile in original.Tiles)
-                if (!tile.Name.StartsWith("timber", StringComparison.Ordinal))
-                    Check(tile.Rgba.SequenceEqual(changed.Tile(tile.Name).Rgba));
             Reject(() => Package.Verify(At("study"), variant.Digest, recipes));
             var restored = Package.Stage(At("restored"), cache, recipes);
             Check(restored.Hits == recipes.Length && restored.Digest == cold.Digest);

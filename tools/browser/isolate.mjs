@@ -21,7 +21,7 @@ export function isolate(omit) {
     if (program) {
       if (!kinds.has(program)) kinds.set(program, {
         foliage: this.getUniformLocation(program, "_LabPage") !== null,
-        scene: this.getUniformLocation(program, "_Glazes") !== null,
+        scene: this.getUniformLocation(program, "_ContactMap") !== null,
       });
       ({ foliage, scene } = kinds.get(program));
     }
@@ -66,7 +66,7 @@ export function compareShaders({ patches, block }) {
 
   gl2.shaderSource = function (shader, text) {
     texts.set(shader, text);
-    if (text.includes("_Glazes") || text.includes("_LabPage")) seen.push(text);
+    if (text.includes("_ContactMap") || text.includes("_LabPage")) seen.push(text);
     return real.shaderSource.call(this, shader, text);
   };
   const attributes = new WeakMap();

@@ -7,57 +7,19 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Rendering
 {
-    // Resolve every tile before allocating any scene resources. The library
-    // owns these bottom-row-first bytes. No image data is copied or edited.
+    // How each dye of the port darkens in the rain. The library owns these
+    // bottom-row-first bytes. No image data is copied or edited.
     internal readonly struct DistrictTiles
     {
-        public const int GlazeSize = 256, CutoutSize = 512, Steps = 32, Rows = 15;
-        public readonly IngredientTile[] Glazes;
-        public readonly IngredientTile Wetness, Cutouts;
-        public IngredientTile Stone => Glazes[0];
-        public IngredientTile Timber => Glazes[1];
-        public IngredientTile Linen => Glazes[2];
-        public readonly Vector3 MeanRoughness;
+        public const int Steps = 32, Rows = 15;
+        public readonly IngredientTile Wetness;
 
         public DistrictTiles(IngredientLibrary library)
         {
             if (library == null) throw new ArgumentNullException(nameof(library));
-            var glazes = library.Load("glazes");
-            // Shared with LabyrinthDistrict.shader. One array and sampler for
-            // seven normal/dye pairs, wave slopes, limewash, skin and patina.
-            string[] names = { "stone", "timber", "linen", "grass", "soil", "bark", "moss" };
-            Glazes = new IngredientTile[18];
-            for (int i = 0; i < names.Length; ++i)
-            {
-                Glazes[i] = Check(glazes.Tile(names[i]), GlazeSize, GlazeSize, true);
-                Glazes[i + 8] = Check(glazes.Tile(names[i] + "-dye"), GlazeSize, GlazeSize, true);
-            }
-            Glazes[7] = Check(glazes.Tile("ripples"), GlazeSize, GlazeSize, true);
-            Glazes[15] = Check(glazes.Tile("plaster"), GlazeSize, GlazeSize, true);
-            Glazes[16] = Check(glazes.Tile("skin"), GlazeSize, GlazeSize, true);
-            Glazes[17] = Check(glazes.Tile("patina"), GlazeSize, GlazeSize, true);
-            Wetness = Check(library.Load("pigments").Tile("wetness"), Steps, Rows, false);
-            Cutouts = Check(library.Load("leafage").Tile("cutouts"), CutoutSize, CutoutSize, true);
-            MeanRoughness = new Vector3(MeanAlpha(Glazes[0].Rgba), MeanAlpha(Glazes[1].Rgba), MeanAlpha(Glazes[2].Rgba));
-        }
-
-        // The same mean centres close-up shading and replaces the tile once
-        // its relief falls below the pixel footprint. Alpha is linear UNorm.
-        internal static float MeanAlpha(ReadOnlySpan<byte> rgba)
-        {
-            if (rgba.Length != GlazeSize * GlazeSize * 4)
-                throw new InvalidDataException("Invalid relief tile.");
-            int total = 0;
-            for (int i = 3; i < rgba.Length; i += 4) total += rgba[i];
-            return total / (255f * GlazeSize * GlazeSize);
-        }
-
-        static IngredientTile Check(IngredientTile tile, int width, int height, bool linear)
-        {
-            if (tile.Width != width || tile.Height != height || tile.Linear != linear ||
-                tile.Rgba.Length != width * height * 4)
-                throw new InvalidDataException("Incompatible district texture " + tile.Name);
-            return tile;
+            Wetness = library.Load("pigments").Tile("wetness");
+            if (Wetness.Width != Steps || Wetness.Height != Rows || Wetness.Linear || Wetness.Rgba.Length != Steps * Rows * 4)
+                throw new InvalidDataException("Incompatible district texture " + Wetness.Name);
         }
     }
 

@@ -97,7 +97,7 @@ namespace Labyrinth.Rendering
             try
             {
                 SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
-                textures = new DistrictTextures(tiles, SurfaceMaterial);
+                textures = new DistrictTextures(SurfaceMaterial);
                 scans = ScanTextures.For(ingredients);
                 scans.Need();
                 parts = ScanMeshes.For(ingredients);

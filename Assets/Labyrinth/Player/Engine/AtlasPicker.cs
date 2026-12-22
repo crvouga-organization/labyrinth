@@ -67,11 +67,7 @@ namespace Labyrinth.Player
                             pass.SetVector("_SurveyEye", sight);
                             pass.SetVector("_SurveyWeather", Weather());
                             pass.SetFloat("_SurveyCards", cutout ? 1 : 0);
-                            if (cutout)
-                            {
-                                pass.SetInt("_Cull", (int)CullMode.Off);
-                                pass.SetTexture("_Cutouts", source.GetTexture("_Cutouts"));
-                            }
+                            if (cutout) pass.SetInt("_Cull", (int)CullMode.Off);
                         }
                         if (r.gameObject.name == "Wildlife" && r is MeshRenderer)
                         {

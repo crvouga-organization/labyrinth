@@ -19,7 +19,7 @@ namespace Labyrinth.Baking
         internal const string Rights = "Labyrinth original work with CC0 1.0 inputs by ambientCG " +
             "(https://docs.ambientcg.com/license/), Poly Haven (https://polyhaven.com/license), 3DTextures (https://3dtextures.me/about/) and " +
             "MakeHuman 1.2.0 base.obj (https://github.com/makehumancommunity/makehuman/blob/v1.2.0/LICENSE.md). " +
-            "See tools/ingredients/Swatches/README.md, tools/ingredients/Materials/README.md, tools/scans/README.md and tools/ingredients/References/fit_faces.py.";
+            "See tools/ingredients/Materials/README.md, tools/scans/README.md and tools/ingredients/References/fit_faces.py.";
         internal readonly string Family, Key;
         internal readonly SortedDictionary<string, string> Inputs;
         internal readonly string[] Dependencies;
@@ -42,7 +42,7 @@ namespace Labyrinth.Baking
             return result;
         }
 
-        Recipe(string family, Func<IngredientFamily> make, ulong? seed, int? variants, int? grain,
+        Recipe(string family, Func<IngredientFamily> make, ulong? seed, int? variants,
                params string[] dependencies)
         {
             Family = family;
@@ -56,7 +56,6 @@ namespace Labyrinth.Baking
             };
             if (seed.HasValue) Inputs["seed"] = seed.Value.ToString();
             if (variants.HasValue) Inputs["variants"] = variants.Value.ToString();
-            if (grain.HasValue) Inputs["grain"] = grain.Value.ToString();
             var files = new SortedSet<string>(StringComparer.Ordinal);
             foreach (string prefix in dependencies.Concat(new[] {
                 "Recipes/Ingredients.csproj", "Recipes/Recipe.cs", "Recipes/Encoding.cs", "Recipes/Packing.cs", "Recipes/Slices.cs", "Recipes/SurfaceWriter.cs",
@@ -84,33 +83,29 @@ namespace Labyrinth.Baking
             return IngredientLibrary.Digest(Encoding.UTF8.GetBytes(descriptor.ToString()));
         }
 
-        internal static Recipe[] All(ulong seed = 0, int variants = 4, int grain = 12)
+        internal static Recipe[] All(ulong seed = 0, int variants = 4)
         {
-            if (variants < 1 || variants > 8 || grain < 4 || grain > 32)
-                throw new ArgumentException("Expected 1–8 variants and 4–32 grain cycles.");
+            if (variants < 1 || variants > 8) throw new ArgumentException("Expected 1–8 variants.");
             const string joinery = "Recipes/Joinery.cs", masonry = "Recipes/Masonry.cs";
             const string canopy = "Recipes/Canopy.cs", surface = "Recipes/Surfaces.cs";
             const string slices = "Recipes/Slices.cs";
             return new[] {
-                new Recipe("ashlar", () => new Workshop().Ashlar(seed, variants), seed, variants, null, joinery, masonry),
-                new Recipe("bower", () => new Workshop().Canopy(seed, variants), seed, variants, null,
+                new Recipe("ashlar", () => new Workshop().Ashlar(seed, variants), seed, variants, joinery, masonry),
+                new Recipe("bower", () => new Workshop().Canopy(seed, variants), seed, variants,
                            joinery, canopy, "Game/Art/Hillside.cs"),
-                new Recipe("flagship", () => new Workshop().Ships(), null, null, null,
+                new Recipe("flagship", () => new Workshop().Ships(), null, null,
                            joinery, "Game/Art/Shipwright.cs", "Game/Art/Rigging.cs"),
-                new Recipe("foliage", Slices.Foliage, null, null, null, slices, "Foliage/"),
-                new Recipe("glazes", () => Workshop.Glazes(seed, grain), seed, null, grain, surface, "Swatches/"),
-                new Recipe("houses", () => new Workshop().Joinery(), null, null, null,
+                new Recipe("foliage", Slices.Foliage, null, null, slices, "Foliage/"),
+                new Recipe("houses", () => new Workshop().Joinery(), null, null,
                            joinery, "Recipes/Produce.cs", "Game/Art/Village.cs", "Game/Art/StreetFronts.cs"),
-                new Recipe("leafage", () => new Workshop().Leafage(seed, variants), seed, variants, null,
-                           joinery, canopy),
-                new Recipe("pigments", Workshop.Pigments, null, null, null, surface),
-                new Recipe("scans", Slices.Scans, null, null, null, slices, "Scans/", "Game/Art/Scans/"),
-                new Recipe("skerries", () => new Workshop().Skerries(seed, variants), seed, variants, null,
+                new Recipe("pigments", Workshop.Pigments, null, null, surface),
+                new Recipe("scans", Slices.Scans, null, null, slices, "Scans/", "Game/Art/Scans/"),
+                new Recipe("skerries", () => new Workshop().Skerries(seed, variants), seed, variants,
                            joinery, masonry),
-                new Recipe("surfaces", Slices.Surfaces, null, null, null, slices, "Materials/"),
-                new Recipe("timbres", () => Timbres.Contacts(seed), seed, null, null,
+                new Recipe("surfaces", Slices.Surfaces, null, null, slices, "Materials/"),
+                new Recipe("timbres", () => Timbres.Contacts(seed), seed, null,
                            "Recipes/Timbres.cs", "Game/Audio/"),
-                new Recipe("weather", Slices.Weather, null, null, null, slices, "Recipes/Macro.cs", "Game/Rendering/")
+                new Recipe("weather", Slices.Weather, null, null, slices, "Recipes/Macro.cs", "Game/Rendering/")
             };
         }
     }

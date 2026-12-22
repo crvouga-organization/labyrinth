@@ -301,9 +301,10 @@ namespace Labyrinth.Baking
                     }
                     break;
                 case "bower":
-                    Check(products == 2 * count);
+                    Check(products == 3 * count);
                     for (int i = 0; i < count; i++)
                     {
+                        Check(family.Model("frond-" + i).Max.Z < .8f);
                         var near = family.Model("near-" + i);
                         var far = family.Model("far-" + i);
                         Twigs(near, 6);
@@ -312,118 +313,12 @@ namespace Labyrinth.Baking
                         Check(near.Max.Y == far.Max.Y && near.Min.Y == far.Min.Y);
                     }
                     break;
-                case "leafage":
-                    var cutouts = family.Tile("cutouts");
-                    Check(products == count + 1 && cutouts.Linear && cutouts.Width == 512 && cutouts.Height == 512);
-                    for (int layer = 0; layer < 4; layer++)
-                    {
-                        int opaque = 0, feet = 0;
-                        for (int j = layer; j < cutouts.Rgba.Length; j += 4)
-                        {
-                            if (cutouts.Rgba[j] < 87) continue;
-                            if (j < 4 * cutouts.Width) feet++;
-                            opaque++;
-                        }
-                        Check(feet > 0 && opaque > 20000 && opaque < 176000);
-                    }
-                    for (int i = 0; i < count; i++) Check(family.Model("frond-" + i).Max.Z < .8f);
-                    break;
                 case "skerries":
                     Check(products == count);
                     for (int i = 0; i < count; i++)
                     {
                         var rock = family.Model("outcrop-" + i);
                         Check(rock.Min.Y < 0 && rock.Max.Y > .5f);
-                    }
-                    break;
-                case "glazes":
-                    Check(products == 18);
-                    var patina = family.Tile("patina");
-                    Check(patina.Linear && patina.Width == 256 && patina.Height == 256);
-                    int dents = 0, tarnished = 0, polished = 0, luminance = 0;
-                    for (int j = 0; j < patina.Rgba.Length; j += 4)
-                    {
-                        var rgba = patina.Rgba;
-                        float x = rgba[j] / 127.5f - 1, y = rgba[j+1] / 127.5f - 1;
-                        Check(x*x + y*y < 1.05f && rgba[j+3] >= 36);
-                        if (x*x + y*y > .01f) ++dents;
-                        if (rgba[j+3] > 144) ++tarnished;
-                        if (rgba[j+3] < 86) ++polished;
-                        luminance += rgba[j+2];
-                    }
-                    Check(dents > 2000 && tarnished > 3000 && polished > 3000 &&
-                          Math.Abs(luminance / 65536f - 85) < 2);
-                    var skin = family.Tile("skin");
-                    Check(skin.Linear && skin.Width == 256 && skin.Height == 256);
-                    int colour = 0, furrows = 0;
-                    for (int j = 0; j < skin.Rgba.Length; j += 4)
-                    {
-                        var rgba = skin.Rgba;
-                        float x = rgba[j] / 127.5f - 1, y = rgba[j+1] / 127.5f - 1;
-                        Check(x*x + y*y < 1.02f && rgba[j+3] > 0);
-                        if (x*x + y*y > .01f) ++furrows;
-                        colour += rgba[j+2];
-                    }
-                    Check(furrows > 2000 && Math.Abs(colour / 65536f - 85) < 2);
-                    var plaster = family.Tile("plaster");
-                    Check(plaster.Linear && plaster.Width == 256 && plaster.Height == 256);
-                    int flakes = 0, whitewash = 0;
-                    for (int j = 0; j < plaster.Rgba.Length; j += 4)
-                    {
-                        var rgba = plaster.Rgba;
-                        float x = rgba[j] / 127.5f - 1, y = rgba[j + 1] / 127.5f - 1;
-                        Check(x*x + y*y < 1.05f && rgba[j + 3] > 0);
-                        if (rgba[j + 2] < 65) ++flakes;
-                        if (rgba[j + 2] > 85) ++whitewash;
-                    }
-                    Check(flakes > 512 && whitewash > 12000 && flakes < whitewash);
-                    foreach (string name in new[] { "timber", "stone", "linen", "grass", "soil", "bark", "moss" })
-                    {
-                        var tile = family.Tile(name);
-                        var dye = family.Tile(name + "-dye");
-                        Check(tile.Linear && tile.Width == 256 && tile.Height == 256);
-                        Check(dye.Linear && dye.Width == tile.Width && dye.Height == tile.Height);
-                        var rgba = tile.Rgba;
-                        int countTexels = tile.Width * tile.Height;
-                        var sum = new long[4];
-                        int detail = 0;
-                        int pores = 0, poreDye = 0, poreRoughness = 0;
-                        for (int j = 0; j < rgba.Length; j += 4)
-                        {
-                            var normal = new Vector3(rgba[j], rgba[j + 1], rgba[j + 2]) / 127.5f - Vector3.One;
-                            // Coded to a few parts in 255, so not quite of unit length.
-                            Check(normal.Z > 0 && Math.Abs(normal.LengthSquared() - 1) < .09f && rgba[j + 3] > 0);
-                            for (int c = 0; c < 4; ++c) sum[c] += dye.Rgba[j + c];
-                            detail += Math.Abs(dye.Rgba[j + 1] - 85);
-                            if (name == "stone" && dye.Rgba[j + 3] < 170)
-                            {
-                                ++pores;
-                                poreDye += dye.Rgba[j + 1];
-                                poreRoughness += rgba[j + 3];
-                            }
-                        }
-                        if (name == "stone")
-                            Check(pores > countTexels/100 && pores < countTexels/8 &&
-                                  poreDye < 68*pores && poreRoughness > 220*pores);
-                        // A coarser mip must retain the measured dry colour.
-                        Check(detail > 4 * countTexels && sum[3] > 180 * countTexels);
-                        for (int c = 0; c < 3; ++c) Check(Math.Abs(sum[c] - 85 * countTexels) < 7 * countTexels);
-                    }
-                    var waves = family.Tile("ripples");
-                    Check(waves.Linear && waves.Width == 256 && waves.Height == 256);
-                    int Crest(int x, int y) => waves.Rgba[4 * ((x & 255) + (y & 255) * 256) + 2];
-                    for (int c = 0; c < 2; c++)
-                    {
-                        int net = 0, energy = 0;
-                        for (int j = c; j < waves.Rgba.Length; j += 4)
-                        {
-                            net += waves.Rgba[j] - 128;
-                            energy += Math.Abs(waves.Rgba[j] - 128);
-                            int x = j / 4 % waves.Width, y = j / 4 / waves.Width;
-                            int rise = c == 0 ? Crest(x+1,y) - Crest(x-1,y) : Crest(x,y+1) - Crest(x,y-1);
-                            Check(Math.Abs(rise) < 9 || Math.Abs(waves.Rgba[j] - 128) < 9 || rise > 0 == waves.Rgba[j] > 128);
-                        }
-                        Check(Math.Abs(net) < waves.Width * waves.Height && energy > 7 * waves.Width * waves.Height);
                     }
                     break;
                 case "pigments":

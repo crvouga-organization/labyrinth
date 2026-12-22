@@ -87,9 +87,7 @@ namespace Labyrinth.Editor
                 throw new BuildFailedException($"Missing or invalid shader {name}.");
             var material = new Material(shader) { enableInstancing = instancing };
             AssetDatabase.CreateAsset(material, $"{Generated}/Resources/Labyrinth/{resource}.mat");
-            if (resource == "LabyrinthDistrict" && (!material.HasProperty("_Glazes") || !material.HasProperty("_GlazeRoughness") ||
-                               !material.HasProperty("_Pigments") || !material.HasProperty("_Cutouts") ||
-                               !material.HasProperty("_Cull") || !material.HasProperty("_Coverage")))
+            if (resource == "LabyrinthDistrict" && (!material.HasProperty("_Contacts") || !material.HasProperty("_Cull") || !material.HasProperty("_Coverage")))
                 throw new BuildFailedException($"Incomplete material bindings on {name}.");
         }
     }
