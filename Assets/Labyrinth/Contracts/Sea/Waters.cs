@@ -11,10 +11,10 @@ namespace Labyrinth.Contracts
         public readonly float Level, Bed;       // metres, as every height
         public readonly Point Current;          // m/s near the surface
         public readonly float White;            // share of it that is broken
-        public readonly bool Marine;
-        internal Water(float level, float bed, Point current, float white, bool marine)
+        public readonly bool Marine, Frozen;    // salt water, and ice that bears a body
+        internal Water(float level, float bed, Point current, float white, bool marine, bool frozen = false)
         {
-            Level = level; Bed = bed; Current = current; White = white; Marine = marine;
+            Level = level; Bed = bed; Current = current; White = white; Marine = marine; Frozen = frozen;
         }
         public float Depth => MathF.Max(0, Level - Bed);
         public bool Dry => Level <= Bed;
@@ -53,18 +53,21 @@ namespace Labyrinth.Contracts
         // Metres from trough to crest of the open swell.
         public static float Size(float rain) => .85f + .7f * rain;
 
-        public Water At(Point p, float seconds, float rain)
+        // Fresh water freezes where it is cold: still water from bank to bank,
+        // quick water only along its sides. The sea never does.
+        public Water At(Point p, float seconds, float rain, bool cold = false)
         {
             Surface s = island.Sample(p);
             float level = s.Depth > 0 ? s.Water : -1e3f, white = 0;
             Point current = s.Depth > 0 ? s.Flow : default;
-            bool marine = s.Water <= Harbor.Sea + .06f;
+            bool marine = s.Water <= Harbor.Sea + .06f, closed = cold;
             if (!marine && s.Depth > 0 && s.Flow.Squared > .01f && Brook.Abreast(p, out var run, out float across) && run.Share > .5f)
             {
                 // Beside the water lies the gravel it leaves dry.
                 level = MathF.Abs(across) <= 1 ? Brook.Surface(run, across, run.Level, s.Y) : -1e3f;
                 current = Brook.Current(run, across);
                 white = run.White;
+                closed &= MathF.Abs(across) > Swell.BrookOpen(run.Speed);
             }
             if (Swell.Charted && s.Y < Harbor.Sea + 1.6f)
             {
@@ -81,6 +84,7 @@ namespace Labyrinth.Contracts
                     }
                 }
             }
+            if (closed && !marine && level > s.Y && level - s.Y <= IslandRules.IceDepth) return new Water(level, s.Y, default, 0, false, true);
             return new Water(level, s.Y, current, white, marine);
         }
 
@@ -130,7 +134,7 @@ namespace Labyrinth.Contracts
             }
         }
 
-        public Voice Heard(Point ear, float seconds, float rain)
+        public Voice Heard(Point ear, float seconds, float rain, bool cold = false)
         {
             float surf = 0, crash = 0, wash = 0, size = Size(rain), weight = 0;
             Point shore = default;
@@ -152,7 +156,8 @@ namespace Labyrinth.Contracts
                     weight += near * breaks;
                 }
             shore = weight > 0 ? shore * (1 / weight) : ear;
-            float brook = Brook.Heard(ear, out Point bank);
+            // Ice shuts most of a brook's voice in.
+            float brook = Brook.Heard(ear, out Point bank) * (cold ? .45f : 1);
             Surface under = island.Sample(ear);
             return new Voice(Loud(surf * .16f), Loud(crash * .5f), Loud(wash * .4f), brook,
                              rain * (.25f + .75f * Rules.Clamp(weight * .2f + (under.Depth > 0 ? .5f : 0), 0, 1)), shore, bank);

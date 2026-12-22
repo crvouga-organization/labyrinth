@@ -28,8 +28,8 @@ namespace Labyrinth.Rendering
     // the last frame and never tells the game anything.
     internal sealed class WaterMarks
     {
-        public const int Most = 192;
-        public const byte Ring = 1, Crown = 2, Foam = 3, Hem = 4, Mist = 5;
+        public const int Most = 256;
+        public const byte Ring = 1, Crown = 2, Foam = 3, Hem = 4, Mist = 5, Rain = 6;
 
         readonly Waters waters;
         readonly MarkCorner[] corners = new MarkCorner[Most * 4];
@@ -41,7 +41,9 @@ namespace Labyrinth.Rendering
         bool sailed;
         ulong dice;
 
-        public WaterMarks(Waters waters) { this.waters = waters; }
+        // Nothing marks ice.
+        readonly bool cold;
+        public WaterMarks(Waters waters, bool cold = false) { this.waters = waters; this.cold = cold; }
 
         public MarkCorner[] Corners => corners;
         // Something was written since the last look.
@@ -71,8 +73,8 @@ namespace Labyrinth.Rendering
         // A foot, a hand or a fall into the water. Force from 0 to 1.
         public void Strike(Point at, float y, float force, double now, float rain)
         {
-            var water = waters.At(at, (float)now, rain);
-            if (water.Depth < .025f || y > water.Level + .25f) return;
+            var water = waters.At(at, (float)now, rain, cold);
+            if (water.Frozen || water.Depth < .025f || y > water.Level + .25f) return;
             Point drift = water.Current * .8f;
             float deep = Min(1, water.Depth * 3);
             Add(Ring, at, water.Level, drift, now, 1.3f, .06f, .34f + .55f * force, .35f + .6f * force * deep, water.Marine);
@@ -85,8 +87,8 @@ namespace Labyrinth.Rendering
         public void Body(int id, Point at, float bottom, float height, float wide, double now, float rain)
         {
             bodies.TryGetValue(id, out var last);
-            var water = waters.At(at, (float)now, rain);
-            float under = water.Dry ? 0 : water.Level - bottom;
+            var water = waters.At(at, (float)now, rain, cold);
+            float under = water.Dry || water.Frozen ? 0 : water.Level - bottom;
             float past = (float)(now - last.When);
             if (last.When <= 0 || past > .5f || past <= 0) { bodies[id] = new Seen(at, under, now, now); return; }
             double due = last.Next;
@@ -114,7 +116,7 @@ namespace Labyrinth.Rendering
             float pace = velocity.Length;
             if (!sailed) { stern = middle; sailed = true; }
             if (middle.Distance(stern) > 6) stern = middle;
-            if (pace < .25f || middle.Distance(stern) < .55f) return;
+            if (pace < .25f || middle.Distance(stern) < .8f) return;
             stern = middle;
             Point way = velocity.Unit, side = way.Right;
             float quick = Min(1, pace / 3.6f), level = Harbor.Sea;
@@ -122,9 +124,9 @@ namespace Labyrinth.Rendering
             {
                 Point bow = middle + way * (Harbor.BoatHalfLength * .80f) + side * (k * Harbor.BoatHalfWidth * .62f);
                 Add(Foam, bow, level, side * (k * (.28f + .16f * pace)) + way * (.12f * pace), now, 3.2f + 2 * quick, .22f, .55f + .75f * quick, .30f + .55f * quick, true);
-                if (quick > .3f)
+                if (quick > .3f && (dice & 1) == 0)
                     Add(Crown, bow + way * .3f, level, side * (k * .5f * pace) + way * (.6f * pace), now, .42f, .10f, .20f + .34f * quick, .7f * quick, true);
-                Add(Foam, middle - way * Harbor.BoatHalfLength + side * (k * .7f), level, side * (k * .10f), now, 5.5f + 3 * quick, .45f, 1.1f + .5f * quick, .16f + .26f * quick, true);
+                Add(Foam, middle - way * Harbor.BoatHalfLength + side * (k * .7f), level, side * (k * .10f), now, 5.5f + 3 * quick, .55f, 1.2f + .6f * quick, .20f + .30f * quick, true);
             }
         }
 
@@ -207,6 +209,26 @@ namespace Labyrinth.Rendering
                 if (stone.Top < Harbor.Sea - .1f || stone.Y > Harbor.Sea + .35f || island.Sample(stone.At).Water > Harbor.Sea + .1f) continue;
                 if (corners.Count > 24000) break;
                 Collar(corners, faces, Round(stone.At, stone.Radius * .82f), .25f + stone.Radius * .55f, 1, (byte)(stone.At.X * 7 + stone.At.Z * 13));
+            }
+        }
+
+        // Drops that leap where rain strikes the sea. The shader deals them out
+        // round the eye, as many as the rain is heavy.
+        public static void Splashes(List<MarkCorner> corners, List<int> faces)
+        {
+            const int cards = 900;
+            for (int i = 0; i < cards; i++)
+            {
+                ulong id = 0x5241494eUL + (ulong)i;
+                int first = corners.Count;
+                for (int c = 0; c < 4; c++)
+                    corners.Add(new MarkCorner
+                    {
+                        Position = new V(Rules.Unit(id, 1), 0, Rules.Unit(id, 2)), Motion = new V4(0, 0, 8 * Rules.Unit(id, 3), 1.9f + .5f * Rules.Unit(id, 4)),
+                        Shape = new V4((c & 1) * 2 - 1, (c & 2) - 1, .022f, .050f + .035f * Rules.Unit(id, 5)),
+                        Kind = Rain, Strength = (byte)(255 * (i + .5f) / cards), Seed = (byte)(id * 37), Marine = 255
+                    });
+                Card(faces, first);
             }
         }
 

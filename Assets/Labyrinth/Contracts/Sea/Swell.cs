@@ -53,7 +53,7 @@ namespace Labyrinth.Contracts
         // round the landing, or crests would run over its deck.
         void Calm(Point landing)
         {
-            const float near = 3, far = 20, left = .40f;
+            const float near = 1.5f, far = 9.5f, left = .42f;
             float length = Harbor.PierLength + 2 * Harbor.BoatHalfLength;
             for (int i = 0; i < open.Length; i++)
             {
@@ -342,6 +342,14 @@ namespace Labyrinth.Contracts
             float level = w.high * SwellCrest(part, w.sharp, w.lean) - min(.20f * size * open, .12f * max(depth, 0));
             float climb = .46f * w.tall * SwellRush(part) - .05f;
             return lerp(level, climb, w.wash);
+        }
+
+        // Where a brook freezes: the share of the way from its middle to the
+        // bank that stays open. Still water closes over, quick water keeps a
+        // dark lead between two shelves of ice.
+        public static float BrookOpen(float speed)
+        {
+            return .64f * smoothstep(.40f, 1.5f, speed);
         }
         // </twin>
 

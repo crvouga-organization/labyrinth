@@ -42,22 +42,33 @@ Shader "Labyrinth/Spray"
                 float kind = floor(v.facts.x * 255 + .5), now = _LabWind.w;
                 float3 at = TransformObjectToWorld(v.position.xyz);
                 float age = (now - v.flow.z) / max(.01, v.flow.w), size = 0, passing = 0;
-                bool collar = kind == 4, mist = kind == 5;
+                bool collar = kind == 4, mist = kind == 5, rain = kind == 6;
+                [branch] if (rain)
+                {
+                    // Another place in the box round the eye at every beat.
+                    const float box = 18;
+                    float beat = now * v.flow.w + v.flow.z, n = floor(beat);
+                    float2 cell = v.position.xz + float2(Hash12(float2(n, v.facts.z * 91)), Hash12(float2(v.facts.z * 57, n)));
+                    at.xz = _WorldSpaceCameraPos.xz + (frac(cell - _WorldSpaceCameraPos.xz / box) - .5) * box;
+                    age = (beat - n) * (v.facts.y < Drops() ? 2.2 : 99);
+                }
                 if (mist) age = frac(age);
                 if (collar) age = 0;
                 float lived = age * v.flow.w;
-                float2 p = at.xz + (collar ? 0 : v.flow.xy * lived);
+                float2 p = at.xz + (collar || rain ? 0 : v.flow.xy * lived);
                 float grown = 1 - (1 - saturate(age)) * (1 - saturate(age));
                 size = lerp(v.more.z, v.more.w, grown);
-                bool upright = kind == 2 || mist;
+                bool upright = kind == 2 || mist || rain;
                 if (!upright && !collar) p += v.more.xy * size;
                 float y = at.y;
+                bool dry = false;
                 if (v.facts.w > .5)
                 {
                     float4 coast = CoastAt(p);
                     Wave w = WaveAt(coast, p, now);
                     y = _LabHaze.w + SwellLevel(w, w.part, coast.y, coast.z, SwellSize()) + SeaChop(p, coast, now, 0);
                     passing = exp(-6 * abs(w.part)) * w.high;
+                    dry = y - _LabHaze.w + coast.y < .02;
                 }
                 o.world = float3(p.x, y + .012, p.y);
                 if (upright)
@@ -80,6 +91,7 @@ Shader "Labyrinth/Spray"
                 o.clip.z = held.z / held.w * o.clip.w;
                 // Not made yet, or gone.
                 if (!collar && !mist && (age < 0 || age > 1 || v.flow.w <= 0)) o.clip = float4(2, 2, 2, 1);
+                if (rain) { o.facts.xy = float2(2, .75); if (dry) o.clip = float4(2, 2, 2, 1); }
                 return o;
             }
 

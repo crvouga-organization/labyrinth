@@ -151,22 +151,25 @@ internal static partial class Shot {
     float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
     pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
     foreach (var c in cams) {
-      V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 ? float.Parse(c[6]) : 0;
-      // "clip=6@30" films six seconds; "to=ANCHOR,h,ANCHOR,h" moves the camera meanwhile.
+      V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 && float.TryParse(c[6], out float wet) ? wet : 0;
+      // "clip=6@30" films six seconds; "to=ANCHOR;h;ANCHOR;h" moves the camera meanwhile, four more for every further stop.
       string clip = c.Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); string to = c.Skip(5).FirstOrDefault(x => x.StartsWith("to="));
       float seconds = clip == null ? 0 : float.Parse(clip.Substring(5).Split('@')[0]), rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
-      int count = Math.Max(1, (int)(seconds * rate)); V eye2 = eye, look2 = look; if (to != null) { var f = to.Substring(3).Split(';'); eye2 = Spot(f[0], f[1]); look2 = Spot(f[2], f[3]); }
+      int count = Math.Max(1, (int)(seconds * rate)); var stops = new List<(V Eye, V Look)> { (eye, look) }; if (to != null) { var f = to.Substring(3).Split(';'); for (int i = 0; i + 3 < f.Length; i += 4) stops.Add((Spot(f[i], f[i + 1]), Spot(f[i + 2], f[i + 3]))); }
+      // Through every stop without a corner.
+      V Along(float at, Func<(V Eye, V Look), V> of) { float u = at * (stops.Count - 1); int i = Math.Min((int)u, Math.Max(0, stops.Count - 2)); V S0(int j) => of(stops[Math.Clamp(j, 0, stops.Count - 1)]); return stops.Count == 1 ? of(stops[0]) : stops.Count == 2 ? V.Lerp(S0(0), S0(1), at) : CatmullRom(S0(i - 1), S0(i), S0(i + 1), S0(i + 2), u - i); }
       Array.Clear(shown);
       Seen.Add(new List<(V, M, V, V)>());
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
         float t = count > 1 ? k / (count - 1f) : 0, ease = t * t * (3 - 2 * t);
-        var at = V.Lerp(eye, eye2, ease); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
-        var (seen, facts1) = Frame(at, V.Lerp(look, look2, ease), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell); return (seen, facts1, shown.Select(x => (byte)x).ToArray());
+        var at = Along(ease, x => x.Eye); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
+        var (seen, facts1) = Frame(at, Along(ease, x => x.Look), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell); return (seen, facts1, shown.Select(x => (byte)x).ToArray());
       }));
     }
     SeeForest(pack); pack.Finish(); Lap("written");
   }
 
+  static V CatmullRom(V a, V b, V c, V d, float t) => .5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
   // What every camera saw: its eye, its view and the three shadow maps.
   static readonly List<List<(V Eye, M View, V Ahead, V Key)>> Seen = new List<List<(V, M, V, V)>>();
   // How many pictures a camera takes, and how many a second. "clip=6@30" films six seconds.
