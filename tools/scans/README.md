@@ -15,9 +15,10 @@ dotnet run --project tools/scans -c Release -- try OUT PART  # one part, its pai
 or SHA-256 differs stops the run. FFmpeg decodes the pictures. The downloads
 never enter Git or a build. Two bakes of one checkout give the same bytes.
 
-`OUT/scans.pack` is the pack. `OUT/ScansTable.cs` is its index and belongs in
-`Assets/Labyrinth/Contracts`. Change a recipe in [Catalogue.cs](Catalogue.cs),
-never the table.
+`OUT/scans.pack` is the pack and belongs in `tools/ingredients/Scans`, where the
+`scans` ingredient family takes it up. `OUT/ScansTable.cs` is its index and
+belongs in `Assets/Labyrinth/Contracts`. Always replace both together. Change a
+recipe in [Catalogue.cs](Catalogue.cs), never the table.
 
 ## From a scan to a part
 
@@ -47,8 +48,8 @@ greatest distance the simplifier accepted, not a measured Hausdorff distance.
 | Piece | Where |
 | --- | --- |
 | Index without an engine | `Contracts/Scans.cs`: `Scans.All`, `Find(name)`, `Of(kind)`, `Pick(kind, draw)`. Box, `Radius`, `Height`, `Levels`, `Triangles(level)` and `Cutout`, in metres |
-| Reader | `Art/Scans/ScanPack.cs`: `Part(i)` gives page and levels, `Open(map, page, limit)` a `SurfaceStream` |
-| Loader | `Rendering/Engine/ScanMeshes.cs`: step `Load(pack)` while the island loads, then `Bind(material)`, `Describe(part, block)` and `At(part, level)` for `Graphics.RenderMeshInstanced` |
+| Reader | `Art/Scans/ScanPack.cs` over `library.Load("scans").Scans`: `Part(i)` gives page and levels, `Pages` the coded paintings |
+| Loader | `Rendering/Engine/ScanMeshes.cs`: call `Step(milliseconds)` each frame until `Complete`. From `Ready` on, draw `At(part, level)` with `Graphics.RenderMeshInstanced` and the block that `Describe(part, block)` fills. The pages are bound for every shader |
 | Shader | `Rendering/Resources/LabyrinthScan.hlsl` |
 
 The order of the index changes with the catalogue, so look parts up by name or
@@ -61,9 +62,9 @@ and light let through, then the place on the page. `cross(b - a, c - a)` points
 out. The second tangent is `cross(normal, tangent)`. Only a mirrored instance
 needs its sign turned.
 
-The two texture arrays follow the ground materials: sRGB albedo with coverage
-in alpha, then normal X and Y, roughness and open sky. They are clamped, 1024
-texels a side with 7 mips, row 0 at the bottom. Cut leaves at 0.5. Use the
+The two texture arrays are laid out and loaded like the leaf pages: sRGB albedo
+with coverage in alpha, then normal X and Y, roughness and open sky. Row 0 lies
+at the bottom. Cut leaves at 0.5. Use the
 corner's open sky far away or the map's close by, never both.
 
 A level is good while its error in metres times the pixels per metre stays
@@ -78,6 +79,8 @@ ground material over it and fade that out by 8 m.
 - Castaño, "Computing Alpha Mipmaps", 2010, for coverage.
 - Cigolle and others, "A Survey of Efficient Representations for Independent Unit Vectors", 2014.
 - Khronos Data Format Specification 1.3, section 20, for BC7.
+- Forsyth, "Linear-Speed Vertex Cache Optimisation", 2006, for the order of the triangles.
+- Pavlov, LZMA SDK (public domain), for the arithmetic of the range coder that keeps the shapes.
 
 ## Credits
 
