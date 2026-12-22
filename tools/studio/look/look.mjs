@@ -34,6 +34,7 @@ if (o.share) {
   if (cams.every(c => c.frames.every((_, i) => existsSync(join(out, `${c.name}-${String(i).padStart(4, '0')}.jpg`))))) { console.log('Nothing left to draw'); process.exit(0) }
 }
 const soft = ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'], metal = ['--use-angle=metal', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit']
+if (o.time && !o.metal) soft.push('--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit')
 const browser = await chromium.launch({ headless: true, executablePath: o.chrome ?? found(), args: [...(o.metal ? metal : o.swift ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : soft), '--mute-audio', '--js-flags=--max-old-space-size=4096'] })
 try {
   const show = async at => {
@@ -45,6 +46,7 @@ try {
   }
   const page = await show('')
   const info = await page.evaluate(sets => look.load(sets), Object.keys(o.sets ?? {}))
+  if (o.time && /swiftshader|llvmpipe|softpipe/i.test(info.gpu)) console.log('SOFTWARE: these times say nothing about a graphics chip')
   console.log(info.gpu, (info.bytes / 1e6).toFixed(0) + ' MB', 'bc7', info.bptc)
   const [w, h] = (o.size ?? '1280x800').split('x').map(Number)
   await page.evaluate(([w, h, s]) => look.size(w, h, s), [w, h, o.samples ?? 2])
