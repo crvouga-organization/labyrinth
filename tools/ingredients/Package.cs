@@ -129,7 +129,7 @@ namespace Labyrinth.Baking
                     {
                         // Name the rule that refused it, not only that one did.
                         var cause = error.GetBaseException();
-                        string where = string.Join(" <", (cause.StackTrace ?? "").Split('\n').Skip(1).Take(2).Select(l => l.Trim()));
+                        string where = (cause.StackTrace ?? "").Split('\n').FirstOrDefault(l => l.Contains("Labyrinth.") && !l.Contains(".Check("))?.Trim();
                         throw new InvalidDataException("Cannot bake " + recipe.Family + ". " + cause.Message + " " + where, error);
                     }
                 }

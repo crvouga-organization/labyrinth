@@ -127,7 +127,7 @@ namespace Labyrinth.Baking
                 // The face of a clipped hedge is closed and repeats, so its
                 // sides carry on into each other. Any other leaf page is loose
                 // sprays that must end inside it.
-                bool closed = slice.Name == "clipped";
+                bool closed = Leaves.Tiles(Array.IndexOf(Leaves.Pages, slice.Name));
                 float share = covered[0] / (float)count;
                 Check(closed ? share > .5f && share < .98f : share > .08f && share < .8f);
                 for (int level = 1; level < 6; level++)
