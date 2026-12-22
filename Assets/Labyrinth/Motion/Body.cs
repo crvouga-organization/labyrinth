@@ -127,6 +127,7 @@ namespace Labyrinth.Motion
         public FootSupport Left, Right;
         public Handholds Handles;
         public HandWork Work;
+        public Stint Stint;                // what a resident is busy with where they stand or sit
         public BedSupport Bed;
         public SpearMotion Spear;
         public Condition Life;
@@ -179,6 +180,9 @@ namespace Labyrinth.Motion
         public Vector3 Trail;
         internal Point RailForward;
         internal float List;                // radians, positive with the right hip high
+        public Stint Doing;                 // the tool in hand, which can outlast the wish by a moment
+        public BodyTool Tool;
+        public float Seated;                // 1 down on a stool
         internal Vector3 Tumble, TumbleAbout; // the whole body turned, axis times radians, and the point it turns about
         public float Recline;
         public float HipYaw, ChestYaw, HeadYaw, HeadPitch, EyeYaw, EyePitch, Blink, Mouth, Effort, Grip;

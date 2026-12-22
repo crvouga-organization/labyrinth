@@ -258,6 +258,7 @@ namespace Labyrinth.Motion
             var hand = From(side.HandFrame, Frame(wrist.PalmForward, wrist.PalmUp));
             // Unloaded hands hang a little in front of the sleeve, thumbs inward.
             float hold = Math.Max(pose.Grip, isRight && pose.SpearAxis.LengthSquared() > .5f ? 1 : 0);
+            if (pose.Tool.Hold > 0 && (isRight || pose.Doing != Stint.Drink)) hold = Math.Max(hold, pose.Tool.Hold);
             if (hold < 1)
             {
                 var loose = From(side.HandFrame, Frame(wrist.Forward, wrist.Up));

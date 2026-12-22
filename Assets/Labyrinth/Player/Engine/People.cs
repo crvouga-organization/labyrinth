@@ -4,6 +4,7 @@ using Labyrinth.Contracts;
 using Labyrinth.Motion;
 using Labyrinth.Rendering;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Labyrinth.Player
 {
@@ -26,7 +27,7 @@ namespace Labyrinth.Player
                 View = new BodyView(outfit, crowd, tools, spear);
             }
 
-            public void Show(BodyInput input, Camera eye, bool carrying, in ViewFrame frame, float dt,
+            public BodyPose Show(BodyInput input, Camera eye, bool carrying, in ViewFrame frame, float dt,
                              ContactShade shade)
             {
                 var viewer = new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z);
@@ -46,12 +47,17 @@ namespace Labyrinth.Player
                 Foot(pose.LeftFoot);
                 Foot(pose.RightFoot);
                 Seen = true;
+                return pose;
             }
         }
 
         readonly Crowd crowd;
         readonly Material surface;
         readonly Mesh spearMesh;
+        readonly Mesh[] chattels;
+        readonly RenderParams solid;
+        readonly DayLife.Held[] held = new DayLife.Held[DayLife.Most];
+        const float Told = 45; // metres at which a mug or a broom can still be made out
         readonly HuntScene hunt;
         readonly SpearSpace space;
         readonly Camera camera;
@@ -63,7 +69,7 @@ namespace Labyrinth.Player
         readonly List<int> absent = new List<int>();
 
         public People(SceneAssets assets, Crowd crowd, Material surface, Camera camera, Mesh spearMesh,
-                      HuntScene hunt = null)
+                      Mesh[] chattels, HuntScene hunt = null)
         {
             this.hunt = hunt;
             harbor = new Harbor(assets.Island.Port.Landing);
@@ -74,6 +80,11 @@ namespace Labyrinth.Player
             this.surface = surface;
             this.camera = camera;
             this.spearMesh = spearMesh;
+            this.chattels = chattels;
+            solid = new RenderParams(surface)
+            {
+                shadowCastingMode = ShadowCastingMode.On, receiveShadows = true, lightProbeUsage = LightProbeUsage.Off
+            };
         }
 
         public void Show(in ViewFrame frame, IReadOnlyList<PlayContact> contacts, float dt, ContactShade shade)
@@ -134,6 +145,7 @@ namespace Labyrinth.Player
                     Speaking = person.Voice.Observe(current, actor, frame.Seconds, contacts)
                 };
                 WorkObservation.Bedroom(current.Island, actor, ref input);
+                DayLife.Observe(current.Island, actor, ref input);
                 if (actor.Velocity.Squared > 0)
                     input.WalkCycle = prior < before.Count && before[prior].Id == actor.Id &&
                                       before[prior].Velocity.Squared > 0
@@ -141,7 +153,12 @@ namespace Labyrinth.Player
                 else
                     input.Work = WorkObservation.Observe(current.Island, actor,
                         prior < before.Count ? before[prior] : default, frame.Alpha);
-                person.Show(input, null, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt, shade);
+                bool carrying = current.Grip == Grip.Resident && current.Holder == actor.Id;
+                var shown = person.Show(input, null, carrying, frame, dt, shade);
+                if (carrying || pose.At.Distance(frame.Eye) > Told) continue;
+                int things = DayLife.Have(shown, input, person.Motion.Height, held);
+                for (int k = 0; k < things; k++)
+                    Graphics.RenderMesh(solid, chattels[(int)held[k].What], 0, HuntScene.Convert(held[k].At));
             }
             foreach (var pair in residents)
             {

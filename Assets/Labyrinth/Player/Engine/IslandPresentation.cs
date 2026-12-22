@@ -47,7 +47,7 @@ namespace Labyrinth.Player
             {
                 district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze, start.Models);
                 crowd = new Crowd();
-                people = new People(start, crowd, district.SurfaceMaterial, camera, district.SpearMesh, district.Hunt);
+                people = new People(start, crowd, district.SurfaceMaterial, camera, district.SpearMesh, district.Chattels, district.Hunt);
                 if (start.Plan != null)
                     folk = new HuntFolk(start.Cast, start.Plan, Island, crowd, district.SurfaceMaterial,
                                         district.Hunt.Weapon(Ware.Count), district.Hunt.Ember);

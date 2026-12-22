@@ -235,6 +235,7 @@ namespace Labyrinth.Simulation
             bodies[(int)BodyId.Hunter] = Rest(w.Den);
             bodies[(int)BodyId.Tideglass] = new Body(w.Chest, Floor(w.Chest) + Chest.Rest + 0.015f);
             doors[(int)DoorId.Entrance] = new Shutter(Mechanics.EntranceTravel);
+            (life as IVoyageFamilies)?.Invite(hunting);
             life.Bind(Island, null);
             BeginRun(null);
             Weather = Conditions();
