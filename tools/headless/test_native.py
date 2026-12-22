@@ -15,6 +15,7 @@ from unittest.mock import patch
 import native
 import retention
 import run
+import scratch
 from player import build
 from player.package import file_digest
 
@@ -131,6 +132,8 @@ class NativePair(unittest.TestCase):
         self.enterContext(patch.object(os, "geteuid", return_value=1000))
         self.enterContext(patch.object(native, "installation", return_value=("cli", "editor")))
         self.enterContext(patch.object(run.doctor, "project_lock"))
+        # Each test chooses where projects are staged, whatever this host has free.
+        self.headroom = self.enterContext(patch.object(scratch, "headroom", return_value=0))
         ingredients = run.identity.ingredient_files(web.index.parent)
         islands = run.identity.catalogue_files(server.collection)
         recipe, content = run.identity.source_content(source.trees, islands["islands.index"],
@@ -148,8 +151,8 @@ class NativePair(unittest.TestCase):
             job = stage.name
             self.assertIn("-nographics", command)
             self.assertNotIn("-labRelease", command)
-            project = stage / "Project"
-            evidence = stage / "run"
+            project = command[2]
+            evidence = project.parent / "run"
             identity = json.dumps(dict(server.record["identity"], revision=source.revision, content=content))
             resources = project / "Assets/Generated/Resources/Labyrinth"
             if job in ("edit", "play"):
@@ -319,6 +322,33 @@ class NativePair(unittest.TestCase):
         with self.assertRaises(ValueError):
             native.command([])
         self.assertEqual(linked, [True])
+
+    def test_project_in_memory_gives_the_same_verified_pair_and_leaves_nothing(self):
+        invoke = self.isolated_build()
+        disk = native.command([])
+        self.headroom.return_value = 1 << 50
+        shm = self.temp / "shm"
+        shm.mkdir()
+        with patch.object(scratch, "SHM", shm), patch.object(scratch, "VALIDATION", (0, 0)):
+            memory = native.command(["--rebuild"])
+            project = invoke.call_args.args[0][2]
+            self.assertTrue(project.is_relative_to(shm))
+            for key in ("identity", "serverSha256", "webSha256"):
+                self.assertEqual(memory[key], disk[key])
+            normal = invoke.side_effect
+
+            def fail(command, stage, env, log):
+                normal(command, stage, env, log)
+                if stage.name == "web":
+                    (command[2] / "Logs").mkdir()
+                    (command[2] / "Logs/upm.log").write_text("the reason")
+                    raise subprocess.CalledProcessError(1, command)
+            invoke.side_effect = fail
+            with self.assertRaises(subprocess.CalledProcessError):
+                native.command(["--rebuild"])
+            self.assertEqual([p.read_text() for p in native.ROOT.glob(
+                ".local/pairs/*/Source/.local/headless/web/Project/Logs/upm.log")], ["the reason"])
+            self.assertEqual([list(p.iterdir()) for p in shm.iterdir()], [[]])
 
     def test_failed_run_keeps_its_logs_and_a_bounded_number_stay(self):
         invoke = self.isolated_build()

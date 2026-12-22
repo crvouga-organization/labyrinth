@@ -49,6 +49,19 @@ namespace Labyrinth.Rendering
             return level;
         }
 
+        // Whether a frame has a moment to spare for making levels, by how long
+        // the one before it was on screen. A display shows a frame that is in
+        // time for 16.7 ms however little work it was, so only a late one can
+        // be told. A machine that is always late still gets there, slowly.
+        public static bool Spare(float before, ref int waited)
+        {
+            const float late = .018f;
+            const int most = 8;
+            if (before > late && ++waited < most) return false;
+            waited = 0;
+            return true;
+        }
+
         // The surface and its reductions. A level that would save too little
         // is the one before it again, so a level always means one distance.
         // No faces at all: too small to see from there.

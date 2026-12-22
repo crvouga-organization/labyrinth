@@ -75,7 +75,7 @@ namespace Labyrinth.Art
             float wet = wear.Damp / 255f;
             int stone = Mix(arm.Rock, water ? 0x718688 : 0xc29962, water ? .19f : .15f);
             int pale = Mix(stone, 0xffdfaa, .42f);
-            int deep = Mix(Tint(stone, .59f), 0x424741, .11f + .45f * wet);
+            int deep = Mix(Tint(stone, .80f), 0x424741, .11f + .45f * wet);
             float salt = atlas.Land[arm.Ruin.Cell].Salt / 255f;
             int bronze = Mix(0xbb7131, 0x3b7568, wet * (water ? 1 : .52f) + salt * .39f);
             int scale = Mix(Iron, 0x72422e, (.17f + wet + salt) * arm.Loss);
@@ -94,7 +94,7 @@ namespace Labyrinth.Art
                     Panel(AtLip(back, 0, y), AtLip(back, fold, y), AtLip(back, fold, h),
                           AtLip(back, 0, h), -u, heel, Matte, face);
                 }
-                RevealBed(bottom, 0, deep, Tint(stone, .78f));
+                RevealBed(bottom, 0, deep, Tint(stone, .92f));
                 // The thick outer leaf overhangs the wall on both sides.
                 // Keep both wear strips on its solid edge. Return the
                 // lips into the bed at the ends, without a buried bar.
@@ -131,7 +131,7 @@ namespace Labyrinth.Art
                 int upper = (int)Max(1, Round((top - travel) / 1.53f));
                 for (int j = 0; j < upper; ++j)
                     RevealBed(travel + (top - travel) * j / upper, travel + (top - travel) * (j + 1) / upper,
-                              Tint(stone, .65f), stone);
+                              Tint(stone, .90f), stone);
 
                 // The thick shutter bears against a spreading cheek.
                 // The narrow grille bed takes replaceable timber packing.
@@ -166,7 +166,7 @@ namespace Labyrinth.Art
                         {
                             // A short, sloping fillet catches light across
                             // its entire width. On a plumb bed shade the toe.
-                            int heel = step == 0 || reach == projection ? Tint(color, .78f) : color;
+                            int heel = step == 0 || reach == projection ? Tint(color, material == Matte ? .94f : .78f) : color;
                             Panel(a, c, d, b, outward, heel, material, color);
                         }
                         if (high == top)
@@ -201,20 +201,20 @@ namespace Labyrinth.Art
                         Cut(leaf.Grated ? 1.061f : .853f, 0, tie ? bronze : pale, band, 0, 1);
                     }
                     Cut(-.061f, 0, tie ? binding : tone, band, 1, 1, divided ? 0 : Min(width, next) - .203f);
-                    Cut(.059f, -.103f, tie ? bronze : Tint(tone, .74f), band, 1, 1);
+                    Cut(.059f, -.103f, tie ? bronze : Tint(tone, .91f), band, 1, 1);
                     if (divided)
                     {
                         // Keep the first clamp. There is no longer a seat
                         // for a second washer between the splay and light.
-                        Cut(1.2f, WallRadius, Tint(tone, .73f));
+                        Cut(1.2f, WallRadius, Tint(tone, .91f));
                         Cut(span, WallRadius, tone);
                     }
                     else
                     {
                         Cut(.158f, .327f, deep, Matte, 1);
-                        Cut(arm.Half + .09f, .327f, Tint(tone, .68f));
+                        Cut(arm.Half + .09f, .327f, Tint(tone, .90f));
                         Cut(span - .48f, .56f, tone);
-                        Cut(span - .33f, WallRadius, Tint(tone, .7f));
+                        Cut(span - .33f, WallRadius, Tint(tone, .90f));
                         Cut(span, WallRadius, Tint(tone, 1.08f));
                     }
                     low = high;
@@ -245,7 +245,7 @@ namespace Labyrinth.Art
                     }
                     Band(y, .591f, pale);
                     Band(y + collar, .591f, stone, true);
-                    Band(y + collar + .13f, .556f, Tint(pale, .72f));
+                    Band(y + collar + .13f, .556f, Tint(pale, .90f));
                 }
                 Band(seat - .24f, .639f, stone);
                 Band(seat, .639f, pale);
@@ -319,7 +319,7 @@ namespace Labyrinth.Art
             V root = At(pier.Wall.Center, 0) + u * pier.Half;
             float wet = atlas.Ruins[slab.Ruin.Cell].Damp / 255f;
             int stone = Mix(slab.Rock, 0x738e8e, .27f);
-            int toe = Mix(Tint(stone, .75f), 0x244738, .31f + .56f * wet);
+            int toe = Mix(Tint(stone, .90f), 0x244738, .31f + .56f * wet);
             int rows = (int)Max(2, Round((slab.Wall.Top - slab.Foot) / (.81f + .43f * slab.Hard)));
             float low = slab.Foot;
             for (int j = 1; j <= rows; ++j)
@@ -365,7 +365,7 @@ namespace Labyrinth.Art
             if (width <= 0) throw new System.InvalidOperationException("No masonry behind the light");
             float wet = atlas.Ruins[arm.Ruin.Cell].Damp / 255f;
             int rock = Mix(arm.Rock, 0x718688, .19f);
-            int toe = Mix(Tint(rock, .68f), 0x26493c, .31f + .55f * wet);
+            int toe = Mix(Tint(rock, .88f), 0x26493c, .31f + .55f * wet);
             RevealLight(arm, rock, toe);
             int rows = (int)Max(2, Round(height / (1.17f + .63f * arm.Hard)));
             V axis = At(inward.Right, 0);

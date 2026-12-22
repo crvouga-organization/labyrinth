@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / name) for name in ("tools/headless", "platform/cloudflare", "tools")]
 import retention
 import run
+import scratch
 from player import build
 from player.build import Checkout, NATIVE_EDITOR, WEB_MODULE, local, read_json, require
 from player.package import file_digest, package_digest
@@ -128,12 +129,13 @@ def check_bake(source, work, runner):
 MODES = {"edit": "EditMode", "play": "PlayMode"}
 
 
-def arguments(job, stage, cli, editor):
+def arguments(job, stage, cli, editor, *, project=None):
+    project = project or stage / "Project"
     quiet = ["-nographics", "-job-worker-count", "2"]
     if job in MODES or job == "prepare":
         quiet.insert(1, "-noaudio")
     if job in MODES:
-        return [cli, "test", stage / "Project", "--mode", MODES[job], "--output", stage / "results.xml",
+        return [cli, "test", project, "--mode", MODES[job], "--output", stage / "results.xml",
                 "--editor-path", editor, "--no-accelerator", "--no-log-proxy", "--json", "--", *quiet,
                 "-logFile", stage / f"{job}.log", "-assemblyNames", run.TESTS[job][1]]
     prepare = job == "prepare"
@@ -141,7 +143,7 @@ def arguments(job, stage, cli, editor):
               "prepare": ["Linux64", "-standaloneBuildSubtarget", "Player"]}[job]
     method = "PreparePlay" if prepare else job.title()
     # 'unity run' supplies batch mode, the project path and the quit request.
-    return [cli, "run", stage / "Project", "--editor-path", editor, "--no-tail",
+    return [cli, "run", project, "--editor-path", editor, "--no-tail",
             "--log-file", stage / ("prepare.log" if prepare else "editor.log"),
             "--no-accelerator", "--no-log-proxy", "--json", "--", *quiet, "-buildTarget", *target,
             "-executeMethod", "Labyrinth.Editor.Build." + method, "-labNative"]
@@ -179,13 +181,27 @@ def compile_target(source, job, work, record, runner, check=unchanged, *, reserv
         expected = reservation
     stage = work / job
     stage.mkdir()
-    project, evidence = stage / "Project", stage / "run"
+    home = scratch.Home(stage, release)
+    if home.memory:
+        retention.say(f"Staging the {job} project in memory")
+    failed = True
+    try:
+        result = compile_project(source, job, stage, home, work, record, runner, check, expected, release)
+        failed = False
+        return result
+    finally:
+        home.close(failed)
+
+
+def compile_project(source, job, stage, home, work, record, runner, check, expected, release):
+    project, evidence = home.project, stage / "run"
     runner.stage_project(project)
     evidence.mkdir()
     stream = project / "Assets/StreamingAssets"
-    # Links to this run's own bake. The Editor only reads them, and the check
+    # On disk these are links to this run's own bake. The Editor only reads them, and the check
     # below hashes every file again after each launch.
-    shutil.copytree(work / "content/StreamingAssets", stream, symlinks=True, copy_function=os.link)
+    shutil.copytree(work / "content/StreamingAssets", stream, symlinks=True,
+                    copy_function=shutil.copy2 if home.memory else os.link)
     recipe = record["contentInputs"]
     art, islands = recipe["reusable"], recipe["islands.index"]
     inputs = dict(expected, ingredients=art, islands=islands)
@@ -201,7 +217,7 @@ def compile_target(source, job, work, record, runner, check=unchanged, *, reserv
         # independently of the Editor's -job-worker-count.
         env = dict(environment(), EMCC_CORES="3", DOTNET_PROCESSOR_COUNT="2",
                    BEE_BUILD_THREADS="1" if step == "server" else "2")
-        args = arguments(step, stage, *pins)
+        args = arguments(step, stage, *pins, project=project)
         if release:
             args += ["-labRelease", "-labBrowserRelease"]
             env.update(BEE_BUILD_THREADS="6", DOTNET_PROCESSOR_COUNT="6", EMCC_CORES="5")
@@ -229,8 +245,17 @@ def compile_target(source, job, work, record, runner, check=unchanged, *, reserv
                       packagesSha256=source.packages)
         if job == "play":
             result["preparedIdentity"] = identity
-        shutil.rmtree(project)
+        if not home.memory:
+            shutil.rmtree(project)
         return result
+    # Drops the bundled islands from the Web player before anything is copied.
+    runner.check_catalogue(project / "Builds", job, record["Labyrinth"], record["Ingredients"])
+    if home.memory:
+        if not release:
+            for debug in project.glob("Builds/*/*_BackUpThisFolder_*"):
+                shutil.rmtree(debug)
+        home.settle()
+        project = home.project
     receipt = dict(job=job, revision=source.revision, release=release, packagesSha256=source.packages,
                    contentInputs=recipe, identity=identity,
                    build=runner.verify_report(evidence / "build.json", job, release),
@@ -243,7 +268,6 @@ def compile_target(source, job, work, record, runner, check=unchanged, *, reserv
     else:
         receipt["nativeEditor"] = NATIVE_EDITOR
         build.check_report(source, job, receipt, local_server=True, local_web=True)
-    runner.check_catalogue(project / "Builds", job, record["Labyrinth"], record["Ingredients"])
     runner.install_build(stage, job, receipt)
     # Each target starts cold, so nothing reads this disposable project again.
     # A release keeps the symbols of the server it ships.

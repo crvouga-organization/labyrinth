@@ -20,13 +20,16 @@ namespace Labyrinth.Checks.Run
         {
             if (plan.Hazards.Count == 0) return false;
             if (AreaHere == AreaKind.Library && (Run.Flying(out bool rustle) || rustle)) { Waits++; return true; }
+            // A load is slower across, and so is a coat of rings.
+            float speed = (Loaded ? 3.45f : 4) * (Me.Armour == Ware.Mail ? .95f : 1) * (Loaded && plan.Curse == Curse.Leaden ? RunRules.HeavyPace : 1);
             foreach (var h in plan.Hazards)
             {
                 if (h.At.Distance(Here) > 8 || Run.Still(h.Kind) || h.Kind is HazardKind.Roots or HazardKind.Tomb or HazardKind.Chimney) continue;
                 bool ahead = false, here = false;
-                for (int k = 1; k <= 26; k++)
+                for (int k = 1; k <= 30; k++)
                 {
-                    ahead |= h.Strikes(Here + walk * (4 * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake);
+                    ahead |= h.Strikes(Here + walk * (speed * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake) ||
+                             h.Strikes(Here + walk * (speed * .8f * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake);
                     here |= h.Strikes(Here, Self.Y, .4f, Run.Ticks + k, Run.Awake);
                 }
                 if (ahead && !here) { Waits++; return true; }
@@ -81,6 +84,20 @@ namespace Labyrinth.Checks.Run
             Say($"rested by the fire from {was} to {Me.Health}");
         }
 
+        // Hurt, with nothing left to put on it. Nobody goes looking for the
+        // next coffer like that while they have money and know of a fire.
+        int recovered;
+        void Recover(Ring ring)
+        {
+            if (!habit.Explore || Me.Health > Me.Most / 2 || Run.Ticks < recovered || Run.Awake) return;
+            if (Me.Find(Ware.Bread) >= 0 || Me.Find(Ware.Bandage) >= 0 || Me.Find(Ware.Tonic) >= 0) return;
+            recovered = Run.Ticks + 180 * Rules.Hz;
+            Say("is hurt and has nothing left for it");
+            try { Barter(ring); if (ring == Ring.Stone) Spend(true); }
+            catch (Blocked) { }
+            if (Me.Health <= Me.Most / 2) Breathe(ring);
+        }
+
         // Where running costs more than it saves.
         bool Softly()
         {
@@ -131,6 +148,25 @@ namespace Labyrinth.Checks.Run
             }
             finally { sheltering = false; }
             return true;
+        }
+
+        // Off a bank or its steps by the way that leads down, if that is where
+        // somebody was left standing.
+        bool StepDown()
+        {
+            int bay = plan.Maze.Find(Here);
+            foreach (var b in plan.Built.All)
+            {
+                if (b.Bay != bay || b.Kind is not (BuiltKind.Plinth or BuiltKind.Stairs) || b.Gap(Here) > .1f || Self.Y < b.Bottom + .3f) continue;
+                foreach (var stair in plan.Built.All)
+                {
+                    if (stair.Kind != BuiltKind.Stairs || stair.Bay != bay || stair.At.Distance(b.At) > 3.4f || plan.Lofts.Any(l => l.Bay == bay)) continue;
+                    float half = stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z;
+                    if (b.Kind == BuiltKind.Plinth) Walk(stair.At + stair.Rise.Unit * half * .9f, 60);
+                    if (Walk(stair.At, 60) && Walk(Foot(stair), 90)) return true;
+                }
+            }
+            return false;
         }
 
         static Point Foot(in Built stair) => stair.At - stair.Rise.Unit * ((stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z) + .45f);
@@ -225,6 +261,35 @@ namespace Labyrinth.Checks.Run
             return true;
         }
 
+        // A ladder let down on the way in spares whoever carries the treasure
+        // the walk round on the way out. Taken where it saves a court or more.
+        internal int Hauled;
+        internal float Saved;
+        readonly HashSet<int> climbed = new HashSet<int>();
+        bool OverWall(Point target)
+        {
+            var map = Map(Loaded ? .9f : .42f);
+            float open = Loaded ? 2.3f : Open, plain = map.Length(game, Here, target, open), least = plain - 14;
+            int best = -1;
+            for (int i = 0; i < plan.Spots.Count; i++)
+            {
+                var s = plan.Spots[i];
+                if (s.Kind != SpotKind.Ladder || !Run.Has(i, RunState.Opened) || climbed.Contains(i) || s.Arg > 1 || plan.Spots[s.Link].Arg > 1) continue;
+                float by = map.Length(game, Here, s.At, open) + map.Length(game, plan.Spots[s.Link].At, target, open) + 8;
+                if (by < least) { least = by; best = i; }
+            }
+            if (best < 0) return false;
+            climbed.Add(best);
+            climbed.Add(plan.Spots[best].Link);
+            bool had = Loaded;
+            Go(plan.Spots[best].At, .3f, () => Loaded != had);
+            if (Loaded != had) return false;
+            if (!Descend(best)) { Say("could not get over the ladder with it"); return false; }
+            if (Loaded) { Hauled++; Saved += plain - least; }
+            Say($"went over a ladder {(Loaded ? "with the treasure" : "with nothing")} and saved {plain - least:F0} m of {plain:F0}");
+            return true;
+        }
+
         // Round the great pillar, the way the stone says.
         internal bool Circle()
         {
@@ -254,6 +319,7 @@ namespace Labyrinth.Checks.Run
             foreach (var loft in plan.Lofts.Where(l => plan.Maze.Bays[l.Bay].Ring == ring).ToList())
             {
                 if (Run.Has(loft.Chest, RunState.Opened)) continue;
+                Recover(ring);
                 try { Ascend(loft); }
                 catch (Blocked e) { Say("no loft: " + e.Message); }
             }
@@ -262,7 +328,8 @@ namespace Labyrinth.Checks.Run
             {
                 var s = plan.Spots[i];
                 if (s.Kind != SpotKind.Ladder || s.Arg != 1 || plan.Spots[s.Link].Arg != 0 || s.Ring != ring || Run.Has(i, RunState.Opened)) continue;
-                Go(s.At, .3f);
+                try { Go(s.At, .3f); }
+                catch (Blocked e) { Say("no way to a ladder: " + e.Message); continue; }
                 Turnface(plan.Spots[s.Link].At);
                 if (Me.Hint == RunHint.LetDown) { Tick(verb: Verb.Use); Laddered++; Say("let a ladder down"); }
                 else Say($"no ladder to let down at {s.At}, offered {Me.Hint} {Me.HintArg}");

@@ -366,8 +366,16 @@ namespace Labyrinth.Rendering
                     return;
                 }
                 if (spot.Wear > .35f) return;
-                if (draw < .52f * line && Any(ScanKind.Seaweed)) { if (Seat(p, .3f, .5f, out at)) Put(bed, at, yaw, .6f + .7f * Rules.Unit(key, 5), Scans.Pick(ScanKind.Seaweed, pick)); }
-                else if (draw < .52f * line + .09f * Rules.Clamp(line + .3f, 0, 1) && Any(ScanKind.Driftwood)) Timber(bed, p, key, ScanKind.Driftwood, .30f);
+                if (draw < .70f * line)
+                {
+                    for (int k = 0; k < 2; k++)
+                    {
+                        ulong id = Rules.Stream(key, (ulong)k + 51);
+                        Point q = p + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (.55f * k);
+                        if (Seat(q, .3f, .5f, out at)) Put(bed, at, 2 * PI * Rules.Unit(id, 2), .7f + .8f * Rules.Unit(id, 3), Strewn.Of(PlantKind.Wrack));
+                    }
+                }
+                else if (draw < .70f * line + .09f * Rules.Clamp(line + .3f, 0, 1) && Any(ScanKind.Driftwood)) Timber(bed, p, key, ScanKind.Driftwood, .30f);
                 else if (draw > .93f && line > .05f && Any(ScanKind.Shell)) { if (Seat(p, .08f, .6f, out at)) Put(bed, at, yaw, .7f + .5f * Rules.Unit(key, 5), Scans.Pick(ScanKind.Shell, pick)); }
                 else if (draw > .86f && Seat(p, .1f, 1, out at)) Pebble(bed, at, key, 1);
                 return;
@@ -393,9 +401,10 @@ namespace Labyrinth.Rendering
             {
                 // Drifts of fern with litter between them, then low creepers
                 // and the seedlings that wait for a crown to fall.
-                float ferns = .62f * Rules.Ease((drift - .30f) * 3) * (.35f + .65f * damp), creep = ferns + .10f + .12f * Rules.Ease((.45f - drift) * 4);
-                if (draw < ferns) Stand(bed, p, key, Rules.Unit(key, 42) < .6f ? PlantKind.Fern : PlantKind.Buckler, 1 + (int)(2.6f * drift * Rules.Unit(key, 44)), .40f + .34f * Rules.Unit(key, 43));
-                else if (draw < ferns + .06f) Plant(bed, p, key, Rules.Unit(key, 42) < .5f ? PlantKind.Laurel : PlantKind.Broadleaf, .5f + .9f * Rules.Unit(key, 43));
+                float ferns = .62f * Rules.Ease((drift - .30f) * 3) * (.45f + .55f * damp), creep = ferns + .24f + .12f * Rules.Ease((.45f - drift) * 4);
+                if (draw < ferns) Stand(bed, p, key, damp < .3f ? PlantKind.Bracken : Rules.Unit(key, 42) < .6f ? PlantKind.Fern : PlantKind.Buckler,
+                                            1 + (int)(2.6f * drift * Rules.Unit(key, 44)), (damp < .3f ? .60f : .40f) + .34f * Rules.Unit(key, 43));
+                else if (draw < ferns + .08f) Plant(bed, p, key, Rules.Unit(key, 42) < .5f ? PlantKind.Laurel : PlantKind.Broadleaf, .5f + .9f * Rules.Unit(key, 43));
                 else if (draw < creep) Stand(bed, p, key, Rules.Unit(key, 42) < .5f ? PlantKind.Sorrel : PlantKind.Periwinkle, 2 + (int)(3 * Rules.Unit(key, 44)), .16f + .08f * Rules.Unit(key, 43));
                 else return false;
                 return true;

@@ -80,7 +80,7 @@ internal static partial class Shot {
       var q = Run.Spots.Where((x, i) => x.Kind.ToString() == who[0] && (who.Length < 2 || Name(x) == who[1] || who[1] == "Shut" && Run.Shut(i))).ElementAt(int.Parse(f[1]));
       return q.At + q.Facing * float.Parse(f[2]) + q.Facing.Right * (f.Length > 3 ? float.Parse(f[3]) : 0); }
     if (PuzzleAnchor(s) is Point found) return found + off;
-    Point b = s switch { "landing" => S.Port.Landing, "center" => S.Port.Center, "counter" => S.Port.Counter, "exit" => S.Port.Exit,
+    Point b = s switch { "landing" => S.Port.Landing, "center" => S.Port.Center, "counter" => S.Port.Counter, "exit" => S.Port.Exit, "beacon" => S.Port.Beacon, "bridge" => S.Port.Bridge.Center, "wheel" => S.Port.Wheel,
       "entrance" => w.Entrance.Center, "lock" => w.Lock.Center, "shortcut" => w.Shortcut.Center, "sluice" => w.Sluice.Center, "chest" => w.Chest, "pen" => w.Pen, "den" => w.Den,
       "ship" => H.Ship, "boat" => H.Boat(Phase), _ => throw new Exception(s) };
     return b + off;
@@ -134,8 +134,8 @@ internal static partial class Shot {
     void Prop(Spot q) {
       switch (q.Kind) {
         case SpotKind.Person: Part(Fittings.Stall((Person)q.Arg).Footed(IslandPieces.Fall(S, q)), q.At, q.Y, q.Facing.Yaw); break;
-        case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: break; // with their puzzle
-        case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Prize: case SpotKind.Barrel: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
+        case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: case SpotKind.Barrel: break; // with their puzzle, and Props
+        case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Prize: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
           Part(Fittings.Casket(q.Kind, false), q.At, q.Y, q.Facing.Yaw);
           Part(Fittings.Casket(q.Kind, true), q.At + q.Facing * Fittings.CasketBack, q.Y + Fittings.CasketRim, q.Facing.Yaw); break;
         case SpotKind.Rune: Part(Fittings.PillarFoot(), q.At, q.Y, q.Facing.Yaw); Part(Fittings.Pillar(), q.At, q.Y, q.Facing.Yaw); break;
