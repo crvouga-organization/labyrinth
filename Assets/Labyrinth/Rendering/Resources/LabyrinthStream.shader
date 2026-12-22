@@ -155,7 +155,7 @@ Shader "Labyrinth/Stream"
 
                 half shade = 1;
                 [branch] if (away < 120) shade = KeyShade(i.world, float3(0, 1, 0));
-                float fresnel = .02 + .98 * pow(1 - nv, 5 * exp(-2.69 * sigma)) / (1 + 22.7 * sigma * sqrt(sigma));
+                float fresnel = .02 + .98 * pow(saturate(1 - nv), 5 * exp(-2.69 * sigma)) / (1 + 22.7 * sigma * sqrt(sigma));
                 float3 mirror = reflect(-eye, n);
                 mirror.y = abs(mirror.y) + .02 + .6 * sigma;
                 mirror = normalize(mirror);
