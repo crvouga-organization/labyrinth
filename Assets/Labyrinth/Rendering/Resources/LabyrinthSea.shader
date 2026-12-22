@@ -107,6 +107,7 @@ Shader "Labyrinth/Sea"
                 // Seen along the surface a pixel is a long strip. Two looks at
                 // the small ripples cover it without a blur.
                 float2 stretch = (lx > ly ? dx : dy) * .25 * saturate(print / max(1e-5, texel) - 1);
+                bool twice = dot(stretch, stretch) > 0;
 
                 float bed = -coast.y;
                 [branch] if (coast.y < 9) bed = GroundAt(p);
@@ -136,7 +137,8 @@ Shader "Labyrinth/Sea"
                 {
                     float2 qc = float2(.92 * q.x + .39 * q.y, .92 * q.y - .39 * q.x);
                     float2 sc = float2(.92 * strip.x + .39 * strip.y, .92 * strip.y - .39 * strip.x);
-                    float4 c = .5 * (WindTile(qc + sc, TILE_C, seconds, lod.z) + WindTile(qc - sc, TILE_C, seconds, lod.z));
+                    float4 c = WindTile(qc + sc, TILE_C, seconds, lod.z);
+                    [branch] if (twice) c = .5 * (c + WindTile(qc - sc, TILE_C, seconds, lod.z));
                     slope += float2(.92 * c.x - .39 * c.y, .92 * c.y + .39 * c.x) * gain.z;
                 }
                 float2 twinkle = 0;
@@ -144,7 +146,8 @@ Shader "Labyrinth/Sea"
                 {
                     float2 qd = float2(.97 * q.x - .24 * q.y, .97 * q.y + .24 * q.x);
                     float2 sd = float2(.97 * strip.x - .24 * strip.y, .97 * strip.y + .24 * strip.x);
-                    float4 e = WindTile(qd + sd + 1.7, TILE_D, seconds, lod.w), e2 = WindTile(qd - sd + 1.7, TILE_D, seconds, lod.w);
+                    float4 e = WindTile(qd + sd + 1.7, TILE_D, seconds, lod.w), e2 = e;
+                    [branch] if (twice) e2 = WindTile(qd - sd + 1.7, TILE_D, seconds, lod.w);
                     // What the two looks disagree about still glitters.
                     twinkle = float2(.97 * (e.x - e2.x) + .24 * (e.y - e2.y), .97 * (e.y - e2.y) - .24 * (e.x - e2.x)) * (.5 * 6.667 * gain.w);
                     e = .5 * (e + e2);
@@ -300,7 +303,7 @@ Shader "Labyrinth/Sea"
                 [branch] if (sunk > 0)
                 {
                     float murk = saturate(.25 + .02 * bed), dance = 1;
-                    [branch] if (deep < 5 && away < 40)
+                    [branch] if (deep < 5 && away < 40 && white < .8)
                         dance += (Caustic(p + _LabSun.xz * deep - n.xz * deep, seconds, dx, dy) * 3.2 - .75) * saturate(deep * 2.2) * exp(-.22 * deep);
                     half3 lying = _LabKey.rgb * shade * saturate(_LabSun.y) * dance * WaterClear(deep / max(.3, abs(_LabSun.y)), murk) + AmbientLight(float3(0, 1, 0), .9) * WaterClear(deep * 1.2, murk);
                     seen = lerp(seen, seen + half3(.23, .185, .125) * lying * WaterClear(look, murk) * (1 - cover), sunk);

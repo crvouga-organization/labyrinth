@@ -281,6 +281,8 @@ Shader "Labyrinth/Ground"
                 {
                     // The sea licks the beach bare, and carts keep a road half open.
                     _Swept = saturate(max(1.4 * wash, max(.55 * path + .30 * rut, .35 * smoothstep(1.2, .6, lane))));
+                    // Snow drifts against the ice of a brook and rounds its bank.
+                    if (_LabLand.w > .5 && !marine) m.normal = normalize(m.normal + float3(0, 2.2 * smoothstep(-.55, -.25, under) * (1 - path), 0));
                     color = Shine(m, eye, shade) + LampLight(p, i.clip, facing, m.albedo);
                 }
                 return half4(Develop(Through(color, p)), 1);
