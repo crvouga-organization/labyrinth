@@ -45,7 +45,7 @@ function texture(t) {
   const target = targets[t.kind], id = gl.createTexture()
   gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, id)
   const F = { rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1],
-    rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
+    rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], rgba16h: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
   const flat = t.kind === '2d', block = t.format.startsWith('bc7'), mips = Math.max(1, t.mips || 0)
   const all = t.mips > 0 ? t.mips : 1 + Math.floor(Math.log2(Math.max(t.w, t.h)))
   if (flat) gl.texStorage2D(target, t.generate === false ? mips : all, F[0], t.w, t.h)
@@ -55,7 +55,7 @@ function texture(t) {
   for (let m = 0; m < mips; m++) {
     const w = Math.max(1, t.w >> m), h = Math.max(1, t.h >> m), d = t.kind === '3d' ? Math.max(1, t.layers >> m) : t.layers || 1
     const bytes = (block ? Math.ceil(w / 4) * Math.ceil(h / 4) * 16 : w * h * F[3]) * d
-    const data = F[2] === gl.FLOAT ? new Float32Array(bin, at, bytes / 4) : new Uint8Array(bin, at, bytes)
+    const data = F[2] === gl.FLOAT ? new Float32Array(bin, at, bytes / 4) : F[2] === gl.HALF_FLOAT ? new Uint16Array(bin, at, bytes / 2) : new Uint8Array(bin, at, bytes)
     if (block) flat ? gl.compressedTexSubImage2D(target, m, 0, 0, w, h, F[0], data) : gl.compressedTexSubImage3D(target, m, 0, 0, 0, w, h, d, F[0], data)
     else flat ? gl.texSubImage2D(target, m, 0, 0, w, h, F[1], F[2], data) : gl.texSubImage3D(target, m, 0, 0, 0, w, h, d, F[1], F[2], data)
     at += bytes
@@ -66,8 +66,10 @@ function texture(t) {
   gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, t.generate === false && mips === 1 ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR)
   if (ext.aniso && t.aniso) gl.texParameterf(target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, t.aniso)
-  textures[t.name] = { target, id }
+  textures[t.cam === undefined ? t.name : t.name + '@' + t.cam] = { target, id }
 }
+// Maps that surround the eye come once for each camera.
+function around(cam) { for (const t of scene.textures) if (t.cam === cam) textures[t.name] = textures[t.name + '@' + cam] }
 
 function mesh(m) {
   const vb = gl.createBuffer(), ib = gl.createBuffer()
@@ -76,7 +78,10 @@ function mesh(m) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(bin, m.io, m.count * 4), gl.STATIC_DRAW)
   let inst = null
   if (m.placed) { inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bin, m.no, m.placed * 32), gl.STATIC_DRAW) }
-  meshes.push({ ...m, vb, ib, inst, arrays: {} })
+  // Constants of one draw, in the order the shader declares them.
+  let own = null
+  if (m.extras) { own = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, own); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(bin, m.extra, m.extras), gl.STATIC_DRAW) }
+  meshes.push({ ...m, vb, ib, inst, own, arrays: {} })
 }
 const layouts = { corner: { stride: 32, position: [3, gl.FLOAT, false, 0], normal: [3, gl.FLOAT, false, 12], tint: [4, gl.UNSIGNED_BYTE, true, 24], facts: [4, gl.UNSIGNED_BYTE, true, 24], surface: [4, gl.UNSIGNED_BYTE, true, 28], more: [4, gl.UNSIGNED_BYTE, true, 28], flow: [4, gl.UNSIGNED_BYTE, true, 28] },
   point: { stride: 12, position: [3, gl.FLOAT, false, 0] } }
@@ -163,14 +168,16 @@ const view = new Float32Array(16 * 4 + 8 + 64), frame = new Float32Array(188)
 function put(slot, buffer, data) { gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, buffer); gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data) }
 function draw(m, name) {
   use(name); bindMesh(m, name)
+  if (m.own) gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, m.own)
   if (m.placed) { gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0, m.placed); stats.triangles += m.count / 3 * m.placed }
   else { gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); stats.triangles += m.count / 3 }
+  if (m.own) gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, extraBuffer)
   stats.calls++
 }
 function shown(m, cam) { return (m.cam === undefined || m.cam === cam) }
 const skip = new Set()
 function render(cam, index, seconds) {
-  current = null; stats = { triangles: 0, calls: 0, cast: 0 }
+  current = null; stats = { triangles: 0, calls: 0, cast: 0 }; around(cam)
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
   view.set(new Float32Array(bin, F.view, view.length)); frame.set(new Float32Array(bin, F.frame, frame.length))
   if (seconds !== undefined) frame[27] = seconds
@@ -197,7 +204,7 @@ function render(cam, index, seconds) {
       gl.viewport(k === 1 ? half : 0, k === 2 ? half : 0, half, half)
       view.set(M, 0); put(0, viewBuffer, view)
       for (const m of meshes) {
-        if (!m.shadow || !shown(m, cam) || !visible(m.box, M, 1)) continue
+        if (!m.shadow || !shown(m, cam) || (m.box && !visible(m.box, M, 1))) continue
         m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
         draw(m, m.shadow)
       }
@@ -213,7 +220,7 @@ function render(cam, index, seconds) {
     if (skip.has(pass)) continue
     if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     for (const m of meshes) {
-      if (m.pass !== pass || !shown(m, cam) || !visible(m.box, V, .5)) continue
+      if (m.pass !== pass || !shown(m, cam) || (m.box && !visible(m.box, V, .5))) continue
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
       draw(m, m.program)
     }

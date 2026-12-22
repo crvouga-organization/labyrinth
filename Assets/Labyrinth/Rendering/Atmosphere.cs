@@ -94,7 +94,8 @@ namespace Labyrinth.Rendering
         const float SunPower = 20, MoonPower = .052f;
         static readonly Vector3 Weigh = new Vector3(.2126f, .7152f, .0722f);
         Vector3 litFrom;
-        float litMist = -1, litRain;
+        float litMist = -1, litRain, blownAt = float.MinValue;
+        Point blown;
 
         public void Light(Vector3 sun, float rain, float humidity, float cover)
         {
@@ -167,6 +168,13 @@ namespace Labyrinth.Rendering
             Values[Wet].X = rain;
             Values[Wet].Y = soaked;
             Values[Deck] = new Vector4(drift.X, drift.Z, cover, 0);
+            // Gusts ride on the air, so add up how far it has blown.
+            float passed = seconds - blownAt;
+            blown = passed >= 0 && passed < 1 ? blown + wind * passed : wind * seconds;
+            blownAt = seconds;
+            blown = new Point(blown.X % 65536, blown.Z % 65536);
+            Values[FieldTo].Z = blown.X;
+            Values[FieldTo].W = blown.Z;
         }
     }
 }

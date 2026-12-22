@@ -1,0 +1,261 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using static System.MathF;
+
+namespace Labyrinth.Rendering
+{
+    // What a spot of land carries. Fractions, except the height in metres.
+    // Wear, sand, litter and moisture are the ground's own facts, so blades
+    // and soil share one edge.
+    internal struct CoverSpot
+    {
+        public float Height, Wear, Sand, Litter, Moisture;
+        public float Room;      // 0 on floors, in fields and under walls
+        public float Tall;      // from cropped turf to standing hay
+        public float Dune;      // marram at the top of a beach
+        public float Reed;      // rushes along fresh water
+    }
+
+    // Reads the chart for the plants underfoot. No clock, no camera.
+    internal sealed class CoverSurvey
+    {
+        const int Tile = 8;
+        readonly IIsland island;
+        readonly ILayeredIsland layered;
+        readonly Maze maze;
+        readonly Harbor harbor;
+        readonly IslandRelief relief;
+        readonly Dictionary<long, List<(Point A, Point B)>> lanes = new Dictionary<long, List<(Point, Point)>>();
+        readonly Dictionary<long, List<(Block Wall, float Pad)>> walls = new Dictionary<long, List<(Block, float)>>();
+        readonly Dictionary<long, List<(Point At, float Radius)>> discs = new Dictionary<long, List<(Point, float)>>();
+
+        public CoverSurvey(IIsland island)
+        {
+            this.island = island;
+            layered = island as ILayeredIsland;
+            maze = Maze.For(island);
+            harbor = new Harbor(island.Port.Landing);
+            relief = IslandRelief.For(island);
+            foreach (var plot in island.Plots)
+            {
+                Mark(plot.Walls, .10f);
+                Mark(plot.Door, .75f);
+            }
+            foreach (var wall in island.Walls) Mark(wall, .04f);
+            var port = island.Port;
+            Mark(port.Bridge, .2f);
+            Mark(port.Well, Wellhead.Apron); Mark(port.Beacon, 2.2f); Mark(port.Market, 1.6f); Mark(port.Wheel, 1.4f);
+            foreach (var rock in relief.Rocks) Mark(rock.Center, rock.Radius * .8f);
+            foreach (var tree in island.Trees) Mark(tree.At, .16f + .012f * tree.Height);
+            for (int i = 1; i < island.Road.Count; i++)
+            {
+                Point a = island.Road[i - 1], b = island.Road[i];
+                Cover(new Point(Min(a.X, b.X) - 3, Min(a.Z, b.Z) - 3), new Point(Max(a.X, b.X) + 3, Max(a.Z, b.Z) + 3),
+                    key => Listed(lanes, key).Add((a, b)));
+            }
+        }
+
+        static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+        static long Key(Point p) => Key((int)Floor(p.X / Tile), (int)Floor(p.Z / Tile));
+        static List<T> Listed<T>(Dictionary<long, List<T>> map, long key)
+        {
+            if (!map.TryGetValue(key, out var list)) map.Add(key, list = new List<T>());
+            return list;
+        }
+
+        static void Cover(Point low, Point high, Action<long> tile)
+        {
+            for (int x = (int)Floor(low.X / Tile); x <= (int)Floor(high.X / Tile); x++)
+            for (int z = (int)Floor(low.Z / Tile); z <= (int)Floor(high.Z / Tile); z++) tile(Key(x, z));
+        }
+
+        void Mark(Block wall, float pad)
+        {
+            Point reach = wall.Half + new Point(pad + 1, pad + 1);
+            Cover(wall.Center - reach, wall.Center + reach, key => Listed(walls, key).Add((wall, pad)));
+        }
+
+        // Keeps a disc clear. Other parts add what they have set down.
+        public void Mark(Point at, float radius)
+        {
+            var reach = new Point(radius + .5f, radius + .5f);
+            Cover(at - reach, at + reach, key => Listed(discs, key).Add((at, radius)));
+        }
+
+        public float Level(Point p) => island is IIslandLevels levels ? levels.Elevation(p, out _) : island.Sample(p).Y;
+
+        public float Lane(Point p)
+        {
+            float best = 9;
+            if (lanes.TryGetValue(Key(p), out var near))
+                foreach (var (a, b) in near)
+                {
+                    Point ab = b - a, d = p - a;
+                    best = Min(best, (d - ab * Rules.Clamp(d.Dot(ab) / Max(1e-5f, ab.Squared), 0, 1)).Squared);
+                }
+            return Sqrt(best);
+        }
+
+        // 1 in the open, falling to 0 within a hand of what stands there.
+        float Room(Point p)
+        {
+            float room = 1;
+            long key = Key(p);
+            if (walls.TryGetValue(key, out var solid))
+                foreach (var (wall, pad) in solid)
+                {
+                    float gap = Max(Abs(p.X - wall.Center.X) - wall.Half.X, Abs(p.Z - wall.Center.Z) - wall.Half.Z) - pad;
+                    room = Min(room, gap * 3);
+                }
+            if (discs.TryGetValue(key, out var round))
+                foreach (var (at, radius) in round) room = Min(room, (at.Distance(p) - radius) * 3);
+            return Max(0, room);
+        }
+
+        // The town keeps its grass short, more so the closer it is to a door.
+        float Mown(Point p)
+        {
+            float best = 1e9f;
+            foreach (var plot in island.Plots) best = Min(best, (plot.Walls.Center - p).Squared);
+            return 1 - Rules.Ease((Sqrt(best) - 9) * .06f);
+        }
+
+        public CoverSpot At(Point p)
+        {
+            var s = island.Sample(p);
+            var spot = new CoverSpot { Height = s.Y };
+            float above = s.Y - Harbor.Sea, depth = s.Water - s.Y;
+            if (above < -.6f || depth > 1.2f) return spot;
+            var facts = new GroundFacts(layered, p, s.Y, 1);
+            spot.Sand = facts.Sand / 255f; spot.Litter = facts.Litter / 255f; spot.Moisture = facts.Moisture / 255f;
+            float lane = Lane(p);
+            spot.Wear = Rules.Ease(Max(s.Wear, .84f * Rules.Ease((1.94f - lane) * .79f)) * 1.07f);
+            float room = Room(p);
+            if (room > 0 && (PlantSupport.OnTimber(harbor, p, .1f) || Farmstead.Cultivated(island.Farm, p, .3f) ||
+                             relief.OnTimber(p, out _) || relief.Cut(p, out _))) room = 0;
+            if (Farmstead.Browsed(island, p, 0)) room *= .5f;
+            bool ruin = maze != null && maze.Contains(p);
+            // Weeds push up between old flags. They hide nothing that bites.
+            if (ruin) room *= .30f;
+            float fresh = s.Water > Harbor.Sea + .06f ? 1 : 0;
+            if (depth > .02f && fresh == 0) room = 0;
+            float mown = ruin ? 1 : Mown(p);
+            float open = 1 - spot.Litter;
+            spot.Room = Min(1, room);
+            spot.Tall = Rules.Clamp((.22f + .55f * s.Fertility + .45f * open) * (1 - .86f * mown) *
+                                    (1 - Rules.Ease(spot.Wear * 2.6f)) * Rules.Ease((lane - 1.2f) * .55f), 0, 1);
+            // Marram holds the back of the beach, above the storm waves.
+            spot.Dune = ruin ? 0 : Rules.Ease((above - 1.05f) * 1.5f) * Rules.Ease((5.2f - above) * .8f) *
+                        Rules.Ease(spot.Sand * 2.6f) * (1 - Rules.Ease(spot.Wear * 2));
+            // Rushes stand with their feet in slow fresh water and just above it.
+            float bank = fresh * Rules.Ease((depth + .34f) * 5) * Rules.Ease((.42f - depth) * 5);
+            spot.Reed = ruin ? 0 : bank * Rules.Ease(1.35f - s.Flow.Length * 1.1f) * (1 - .8f * mown);
+            if (depth > .02f) spot.Room *= spot.Reed;
+            return spot;
+        }
+    }
+
+    // The same facts on a square of half metres that travels with the eye.
+    // It wraps, so a step only reads the rows that come into view.
+    internal sealed class CoverMap
+    {
+        public const int Side = 192;
+        public const float Texel = .5f, Metres = Side * Texel;
+        // Height in two parts, so that a half float keeps the millimetres:
+        // whole quarters, then the rest. Then the slope along x and z.
+        public readonly ushort[] Lay = new ushort[4 * Side * Side];
+        public readonly byte[] Facts = new byte[4 * Side * Side];   // wear, sand, litter, moisture
+        public readonly byte[] Sward = new byte[4 * Side * Side];   // room, tall, dune, reed
+        readonly CoverSurvey survey;
+        readonly int[] owner = new int[2 * Side * Side];
+        int x0 = int.MinValue, z0;
+
+        public CoverMap(CoverSurvey survey)
+        {
+            this.survey = survey;
+            Array.Fill(owner, int.MinValue);
+        }
+
+        static int Wrap(int i) => ((i % Side) + Side) % Side;
+
+        // Reads at most so many new spots. True once the square is whole.
+        public bool Follow(Point eye, int spots, out bool changed)
+        {
+            int x = (int)Floor(eye.X / Texel) - Side / 2, z = (int)Floor(eye.Z / Texel) - Side / 2;
+            changed = false;
+            if (x == x0 && z == z0) return true;
+            for (int j = z; j < z + Side; j++)
+            for (int i = x; i < x + Side; i++)
+            {
+                int at = Wrap(j) * Side + Wrap(i);
+                if (owner[2 * at] == i && owner[2 * at + 1] == j) continue;
+                if (spots-- <= 0) return false;
+                Read(i, j, at);
+                owner[2 * at] = i; owner[2 * at + 1] = j;
+                changed = true;
+            }
+            x0 = x; z0 = z;
+            return true;
+        }
+
+        // The whole square at once, for offline pictures.
+        public void Fill(Point eye) => Follow(eye, int.MaxValue, out _);
+
+        void Read(int i, int j, int at)
+        {
+            var p = new Point((i + .5f) * Texel, (j + .5f) * Texel);
+            var s = survey.At(p);
+            float east = survey.Level(p + new Point(Texel, 0)) - survey.Level(p - new Point(Texel, 0));
+            float north = survey.Level(p + new Point(0, Texel)) - survey.Level(p - new Point(0, Texel));
+            float whole = Round(s.Height * 4) * .25f;
+            int k = 4 * at;
+            Lay[k] = Half(whole); Lay[k + 1] = Half(s.Height - whole);
+            Lay[k + 2] = Half(east / (2 * Texel)); Lay[k + 3] = Half(north / (2 * Texel));
+            Facts[k] = Byte(s.Wear); Facts[k + 1] = Byte(s.Sand); Facts[k + 2] = Byte(s.Litter); Facts[k + 3] = Byte(s.Moisture);
+            Sward[k] = Byte(s.Room); Sward[k + 1] = Byte(s.Tall); Sward[k + 2] = Byte(s.Dune); Sward[k + 3] = Byte(s.Reed);
+        }
+
+        static byte Byte(float x) => (byte)(Rules.Clamp(x, 0, 1) * 255 + .5f);
+
+        // Rounds to the nearest half float. No rounding mode, no hardware path.
+        internal static ushort Half(float value)
+        {
+            int bits = BitConverter.SingleToInt32Bits(value), sign = (bits >> 16) & 0x8000;
+            int exponent = ((bits >> 23) & 255) - 112, fraction = bits & 0x7fffff;
+            if (exponent >= 31) return (ushort)(sign | 0x7bff);
+            if (exponent <= 0)
+            {
+                if (exponent < -10) return (ushort)sign;
+                fraction |= 0x800000;
+                int shift = 14 - exponent;
+                return (ushort)(sign | (fraction + (1 << shift - 1)) >> shift);
+            }
+            return (ushort)(sign | ((exponent << 10) + ((fraction + 0x1000) >> 13)));
+        }
+
+        // Anything to draw on this tile? Reads the finished square.
+        public bool Grows(Point low, float metres)
+        {
+            int i0 = (int)Floor(low.X / Texel), j0 = (int)Floor(low.Z / Texel), n = (int)(metres / Texel);
+            for (int j = 0; j <= n; j += 2)
+            for (int i = 0; i <= n; i += 2)
+                if (Sward[4 * (Wrap(j0 + j) * Side + Wrap(i0 + i))] > 8) return true;
+            return false;
+        }
+
+        public float HeightAt(Point p)
+        {
+            int k = 4 * (Wrap((int)Floor(p.Z / Texel)) * Side + Wrap((int)Floor(p.X / Texel)));
+            return Open(Lay[k]) + Open(Lay[k + 1]);
+        }
+
+        internal static float Open(ushort half)
+        {
+            int e = (half >> 10) & 31, f = half & 1023;
+            float v = e == 0 ? f * 5.9604645e-8f : BitConverter.Int32BitsToSingle((e + 112) << 23 | f << 13);
+            return (half & 0x8000) != 0 ? -v : v;
+        }
+    }
+}

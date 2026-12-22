@@ -1,0 +1,45 @@
+#ifndef LABYRINTH_LAND_INCLUDED
+#define LABYRINTH_LAND_INCLUDED
+// What grows where. The ground paints its turf and the blades take root by
+// the same sums, so a meadow ends where its soil begins to show. Needs
+// Patch() from LabyrinthSkins.hlsl.
+
+struct Mottle { float wide, mid, fine, all; };   // each 0 to 1
+
+Mottle MottleAt(float2 p)
+{
+    Mottle m;
+    m.wide = Patch(p * .043);
+    m.mid = Patch(p * .21 + 7.3);
+    m.fine = Patch(p * .9 + 3.1);
+    m.all = m.wide * .5 + m.mid * .33 + m.fine * .17;
+    return m;
+}
+
+// Where the beach gives way to soil, by height above the sea.
+float ShoreEdge(float sand, float above, Mottle m)
+{
+    return sand * smoothstep(3.4, 1.2, above + 1.1 * (m.all - .5));
+}
+
+// Share of closed turf. wear, tilled, litter and edge from 0 to 1.
+float TurfShare(float wear, float tilled, float litter, float edge, float slope, Mottle m)
+{
+    float turf = saturate(1.30 - 1.05 * litter - 2.1 * wear - 1.4 * tilled - 1.35 * edge + .7 * (m.all - .5));
+    return turf * smoothstep(.62, .40, slope + .2 * (m.mid - .5));
+}
+
+// Sun-bleached on dry banks, deep green in the damp. 0 dry, 1 lush.
+float Lushness(float moist, Mottle m)
+{
+    return saturate(moist * 1.25 - .12 + .75 * (m.wide - .5) + .25 * (m.mid - .5));
+}
+
+// Mean colour of a meadow seen from far enough to lose the blades.
+half3 MeadowColor(float lush, Mottle m)
+{
+    half3 straw = half3(.205, .165, .072), olive = half3(.105, .115, .034), green = half3(.052, .088, .021);
+    half3 c = lush < .5 ? lerp(straw, olive, lush * 2) : lerp(olive, green, lush * 2 - 1);
+    return c * (.82 + .36 * m.mid);
+}
+#endif
