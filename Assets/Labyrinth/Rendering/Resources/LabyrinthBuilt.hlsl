@@ -669,9 +669,9 @@ half3 Rill(half3 bed, float3 p, float3 n, float3 eye)
 // A way into a thick wall with no glass left in it, all on one flat panel.
 // The eye runs past the jambs, the sill and the lintel into a dim room, or up
 // against the back of a niche. The sun reaches in as far as it would.
-half3 Opening(Clad c, float3 eye, half key, half3 lamps)
+// px and py are the slopes of its panel, which no branch may take.
+half3 Opening(Clad c, float2 px, float2 py, float3 eye, half key, half3 lamps)
 {
-    float2 px = ddx(c.panel), py = ddy(c.panel);
     float turned = px.x * py.y - py.x * px.y, gain = (turned < 0 ? -1 : 1) / max(1e-9, abs(turned));
     float3 wide = (c.dx * py.y - c.dy * px.y) * gain, tall = (c.dy * px.x - c.dx * py.x) * gain;
     // Openings are cut to five centimetres, which holds a distant one still.
