@@ -38,9 +38,6 @@ half3 CladNature(uint skin)
 TEXTURE2D(_LabWorks);
 SAMPLER(sampler_LabWorks);
 #define WORKS_HALLS 5u
-#define WORKS_FLOOD 6u
-#define WORKS_CRYPT 8u
-#define WORKS_CLOCK 9u
 #define WORKS_HEART 10u
 
 // Who laid a stone and how: the height of two courses, the length of a block
@@ -171,10 +168,13 @@ half Coil(float2 q, float turns, float pixel)
 float Fresco(inout Clad c, Mason by, float2 at, float wide, float mid, float fine, out half4 paint)
 {
     float h = by.above;
-    float coat = .60 * wide + .40 * mid + .10 * (fine - .5) - .47 - .32 * smoothstep(5.1, 7.2, h) - .45 * smoothstep(1.1, .2, c.above);
+    // Water finds the same few ways down behind the mortar. Shoulders, carts
+    // and rising damp have had the lowest two metres.
+    float leak = smoothstep(.56, .80, Patch(float2(at.x * .83 + 5.1 + .10 * mid, .5 + .05 * h))) * smoothstep(5.6, 4.6, h);
+    float coat = .60 * wide + .40 * mid + .10 * (fine - .5) - .465 - .32 * smoothstep(5.1, 7.2, h) - .45 * smoothstep(1.1, .2, c.above) - .06 * smoothstep(2.4, .7, h + .8 * (mid - .5)) - .17 * leak;
     paint = 0;
     if (coat <= 0) return coat;
-    const half3 red = half3(.235, .062, .034), blue = half3(.060, .118, .128), soot = half3(.040, .034, .030), gold = half3(.34, .20, .065);
+    const half3 red = half3(.205, .064, .040), blue = half3(.060, .118, .128), soot = half3(.040, .034, .030), gold = half3(.34, .20, .065);
     c.skin = SKIN_PLASTER; c.kind = 0u; c.bond = 0u; c.cut = 0u;
     c.dye = half3(.43, .37, .27);
     float pixel = max(1e-3, max(length(c.dx), length(c.dy)));
@@ -204,31 +204,48 @@ float Fresco(inout Clad c, Mason by, float2 at, float wide, float mid, float fin
     }
     half rule = max(max(Line(h - 1.55, .034, pixel), Line(h - 1.68, .013, pixel)), max(Line(h - 4.22, .03, pixel), Line(h - 5.14, .034, pixel)));
     paint = lerp(paint, half4(soot, 1), rule);
-    // Most of it has come away as powder.
-    paint.a *= .16 + .84 * smoothstep(.36, .50, .62 * Patch(float2(at.x + .4 * at.y, at.y - .4 * at.x) * .83 + 17.3) + .24 * mid + .14 * fine);
+    // Most of it has come away as powder, and the sun has eaten what it
+    // reaches: high up, and on the walls that look south.
+    half bleached = smoothstep(.6, 4.6, h) * saturate(.34 - .46 * c.normal.z) + .30 * leak;
+    paint.rgb = lerp(paint.rgb, half3(.33, .28, .21), .50 * bleached);
+    paint.a *= (.12 + .76 * smoothstep(.37, .53, .62 * Patch(float2(at.x + .4 * at.y, at.y - .4 * at.x) * .83 + 17.3) + .24 * mid + .14 * fine)) * (1 - .45 * bleached);
     return coat;
 }
 
 // The oldest walls carry one border, cut before anybody wrote: coils that
-// turn against each other, hand to hand. Slope along the face and how deep.
-float3 Coils(float2 at, float h, float pixel)
+// turn against each other, hand to hand. Each was cut by eye, no two alike.
+// Some have weathered to a shadow and some have dropped off with the face of
+// their block. Slope along the wall, how deep, and how far it has broken out.
+float4 Coils(float2 at, float h, float wall, float mid, float fine, float pixel, out half shade)
 {
     const float wide = 1.30;
     float n = floor(at.x / wide), hand = frac(n * .5) > .25 ? -1 : 1;
-    float2 q = float2((frac(at.x / wide) - .5) * wide, h - 3.64);
-    float r = length(q);
+    float a = Hash12(float2(n, wall)), b = Hash12(float2(n + 17.3, wall * 1.7 + 3.1));
+    float4 luck = frac(float4(a, b, a, b) * float4(37.7, 53.3, 131.1, 91.7));
+    float2 q = float2((frac(at.x / wide) - .5) * wide - .09 * (luck.x - .5), h - 3.64 - .12 * (luck.y - .5));
+    float r = length(q), size = .46 + .14 * b, pitch = .142 + .045 * luck.x;
     float2 way = q / max(r, 1e-3);
-    float s = r / .165 - hand * atan2(q.y, q.x) / 6.2831853;
-    float within = smoothstep(.66, .60, r) * saturate(1.4 - 5 * pixel / .165), turn = 6.2831853 * s;
+    float s = r / pitch - hand * atan2(q.y, q.x) / 6.2831853 + a;
+    // It wears from the edge inwards, and by patches.
+    float stay = smoothstep(.06, .44, luck.w + .5 * (mid - .5)) * lerp(1, .55, smoothstep(.5, 1, r / size) * luck.y);
+    float within = smoothstep(size + .04, size - .02, r) * saturate(1.4 - 5 * pixel / pitch) * stay, turn = 6.2831853 * s;
     // Between two coils the ground was cut away.
-    float ground = smoothstep(.60, .66, r) * step(abs(h - 3.64), .60) * saturate(1.4 - 3 * pixel / .165);
-    return float3(way * (sin(turn) * .62 * within), within * (.5 - .5 * cos(turn)) + .8 * ground);
+    float ground = smoothstep(size, size + .06, r) * step(abs(h - 3.64), .60) * saturate(1.4 - 3 * pixel / pitch) * (.3 + .7 * stay);
+    // The face came off in one shell, deepest at its upper edge.
+    float2 o = q - .5 * size * (float2(luck.y, a) * 2 - 1);
+    float gone = (luck.z < .24 ? .30 + .30 * luck.x : -1) - length(o * float2(.85, 1.1)) + .30 * (mid - .5) + .15 * (fine - .5);
+    float out0 = smoothstep(-.006 - pixel, .006 + pixel, gone);
+    shade = out0 * smoothstep(.10, .0, gone) * saturate(.45 + 1.8 * o.y);
+    float2 rim = o / max(length(o), 1e-3) * (smoothstep(.05, 0, abs(gone)) * .8);
+    return float4(way * (sin(turn) * .62 * within * (1 - out0)) - rim, (within * (.5 - .5 * cos(turn)) + .8 * ground) * (1 - out0), out0);
 }
 
 Clothed Dress(Clad c, half3 turn)
 {
     Clothed o;
-    float2 uv = float2(dot(c.at, c.side), dot(c.at, c.rise));
+    // Whatever is laid in courses stands still, and is laid in the ground's own metres.
+    float3 at0 = c.bond == 1u ? c.world : c.at;
+    float2 uv = float2(dot(at0, c.side), dot(at0, c.rise));
     float2 ux = float2(dot(c.dx, c.side), dot(c.dx, c.rise)), uy = float2(dot(c.dy, c.side), dot(c.dy, c.rise));
     bool laid = c.bond != 0u;
     float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
@@ -247,7 +264,8 @@ Clothed Dress(Clad c, half3 turn)
             c.dye = by.stone * lerp(1, clamp(own / .19, .5, 1.5), .5);
             if (c.bond == 1u && by.area == WORKS_HALLS) coat = Fresco(c, by, uv, wide, mid, fine, paint);
         }
-        else { by.area = 0u; if (c.carved) by.dressed = .62; }
+        else if (c.carved && by.area != 0u) by.dressed = .62;
+        else by.area = 0u;
     }
     laid = c.bond != 0u;
     bool lime = c.skin == SKIN_PLASTER, iron = c.skin == SKIN_IRON, cloth = c.skin == SKIN_CLOTH;
@@ -315,7 +333,9 @@ Clothed Dress(Clad c, half3 turn)
         half near = smoothstep(60, 25, c.away);
         slope += (.13 * (float2(bond.key, frac(bond.key * 7.31)) - .5) + bond.away * (.55 * smoothstep(.050, .006, edge))) * near * (1 - .6 * by.dressed);
         // The biggest blocks have a margin cut round them and a rough middle.
-        if (by.area == WORKS_HEART) slope += bond.away * (.75 * smoothstep(.09, .13, edge) * smoothstep(.20, .15, edge) * near);
+        if (by.area == WORKS_HEART && !c.carved) slope += bond.away * (.75 * smoothstep(.09, .13, edge) * smoothstep(.20, .15, edge) * near);
+        // The joints of the wall run through whatever was carved from it.
+        if (c.carved) slope += bond.away * (.70 * smoothstep(.030, .004, edge) * near);
     }
     else if (piece)
     {
@@ -357,10 +377,13 @@ Clothed Dress(Clad c, half3 turn)
         float pixel = max(length(c.dx), length(c.dy));
         [branch] if (!c.carved && abs(by.above - 3.64) < .72)
         {
-            float3 cut = Coils(uv0, by.above, pixel) * (.45 + .55 * smoothstep(.28, .50, wide + .3 * (fine - .5)));
-            slope += cut.xy;
-            shelter *= 1 - .55 * cut.z;
-            albedo *= 1 - .30 * cut.z;
+            float3 axis = round(cross(c.rise, c.side));
+            half shade;
+            float4 cut = Coils(uv0, by.above, floor(dot(c.world, axis) / 6 + .5) + 7 * axis.x, mid, fine, pixel, shade);
+            slope = slope * (1 + .8 * cut.w) + cut.xy;
+            shelter *= (1 - .55 * cut.z) * (1 - .60 * shade);
+            // The dark crust went with it, and the rock behind is still pale.
+            albedo *= (1 - .30 * cut.z) * lerp(half3(1, 1, 1), half3(1.75, 1.66, 1.50) * (.62 + .76 * height), cut.w * .8) * (1 - .45 * shade);
         }
         // Bronze has bled down the stone from the two bands.
         // Each run went as far as its water did, and thin ones went beside it.
@@ -467,6 +490,7 @@ Clothed Dress(Clad c, half3 turn)
         joint = lerp(1, joint, block ? .30 + .70 * smoothstep(.30, .75, mid) : 1);
         shelter *= block ? .80 + .20 * joint : .62 + .38 * joint;
         if (block) albedo *= lerp(half3(.68, .63, .55), half3(1, 1, 1), joint);
+        if (c.carved) albedo *= .42 + .58 * smoothstep(.003, .024 + .020 * mid, edge);
         // Hands, boots and weather take the corners off first.
         half worn = smoothstep(.020, .003, edge + .022 * (mid - .5)) * joint * (iron ? 1 : .55);
         if (!painted && !tile) albedo = lerp(albedo, albedo * 1.45 + .012, worn);
@@ -512,7 +536,8 @@ Clothed Dress(Clad c, half3 turn)
     rough = lerp(rough, .14 + .30 * rough, soak * (cloth ? .25 : .85));
     half pool = soak * smoothstep(.55, .28, height + .5 * (wide - .5)) * smoothstep(.96, .995, c.normal.y);
     rough = lerp(rough, .05, pool);
-    o.normal = normalize(lerp(n, c.normal, .92 * pool));
+    // Water fills the grain of a floor long before it stands on it.
+    o.normal = normalize(lerp(n, c.normal, max(.92 * pool, .6 * soak * smoothstep(.7, .9, c.normal.y))));
     o.albedo = albedo;
     o.rough = rough;
     o.shelter = shelter;

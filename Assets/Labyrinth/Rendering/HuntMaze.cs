@@ -704,7 +704,7 @@ namespace Labyrinth.Rendering
         // spreads less than a hand's breadth beyond it.
         static void Ruin(Mason m, in Built b, Sides4 of)
         {
-            const float batter = .09f, sill = 1, lintel = 1.75f, half = .3f, core = .17f;
+            const float batter = .09f, lean = .018f, sill = 1, lintel = 1.75f, half = .3f, core = .17f;
             bool alongX = b.Half.X > b.Half.Z;
             float length = Max(b.Half.X, b.Half.Z) * 2, thick = Min(b.Half.X, b.Half.Z) * 2, tall = b.Top - .02f;
             uint stone = b.Area == AreaKind.Ruins ? 0x8a7d6cu : 0x85827au;
@@ -717,7 +717,10 @@ namespace Labyrinth.Rendering
             {
                 Side s = of(d, tall), other = of((d + 2) & 3, tall);
                 float w = s.Width, h = s.Height;
-                Vector3 On(in Side t, float x, float y, float z = 0) { float o = batter * (1 - y / h); return t.At(x * (1 + 2 * o / t.Width), y, o + z); }
+                // The batter counts from the floor of the court, so that two
+                // lengths of wall that meet lie in one plane.
+                float Out(in Side t, float y) => batter - lean * (t.At(0, y).Y + m.Origin.Y - m.Bay.Y);
+                Vector3 On(in Side t, float x, float y, float z = 0) { float o = Out(t, y); return t.At(x * (1 + 2 * o / t.Width), y, o + z); }
                 var holes = new List<(float X0, float X1, float Y0, float Y1, bool Through)>(3);
                 if (window && w > 1.2f) holes.Add((-half, half, sill, lintel, true));
                 // Whole stones come away, never half of one.
@@ -783,7 +786,8 @@ namespace Labyrinth.Rendering
             {
                 var s = of(d, tall);
                 if (s.Width < 1.6f || tall - m.Ground(b.At) < 1.2f) continue;
-                MantleGrowth.Over(m.Bed, m.Plan.Theme, s.At(0, 0), s.Along, s.Out, s.Width / 2, s.Height, window, key + (ulong)d, batter);
+                float high = batter - lean * (s.At(0, s.Height).Y + m.Origin.Y - m.Bay.Y);
+                MantleGrowth.Over(m.Bed, m.Plan.Theme, s.At(0, 0, high), s.Along, s.Out, s.Width / 2, s.Height, window, key + (ulong)d, lean * s.Height);
             }
             // What fell lies under the gap it left, close in against the wall.
             if (torn >= 0 && hurt > .6f) Heap(m, of(torn, tall), worst, 4 + (int)(m.Roll() * 4), stone, Rules.Stream(key, 77));
@@ -1008,10 +1012,21 @@ namespace Labyrinth.Rendering
                     }
                     f.Block(at + Y * 5.3f, Abs(h.Along.X) > .5f ? 7.9f : .4f, .4f, Abs(h.Along.X) > .5f ? .4f : 7.9f, 0x4d3a29, Wood, .03f);
                     var floor = Levelled(m);
-                    for (int i = -5; i <= 5; i++)
+                    for (int i = -5; i <= 5 && floor == null; i++)
                     {
                         Point q = h.At + h.Along * (i * .5f);
-                        f.Lump(m.Put(q, (floor?.Over(q) ?? m.Ground(q)) + (floor == null ? .045f : .012f)), new Vector3(.27f, .012f, .27f) * (Abs(h.Along.X) > .5f ? 1 : 1), 0x3a3630, Matte, 7, 3);
+                        f.Lump(m.Put(q, m.Ground(q) + .045f), new Vector3(.27f, .012f, .27f), 0x3a3630, Matte, 7, 3);
+                    }
+                    // On flags it is one long scar, widest where it swings lowest.
+                    for (int i = -9; i < 9 && floor != null; i++)
+                    {
+                        Vector3 On(int k, int e)
+                        {
+                            float t = k / 9f;
+                            Point q = h.At + h.Along * (t * 2.7f) + h.Along.Right * (e * (.012f + .10f * Sqrt(1 - t * t)));
+                            return m.Put(q, floor.Over(q) + .006f);
+                        }
+                        f.Flat(On(i, -1), On(i + 1, -1), On(i + 1, 1), On(i, 1), 0x35312b, Matte);
                     }
                     break;
                 }

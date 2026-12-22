@@ -216,7 +216,7 @@ Shader "Labyrinth/Tide and Timber"
                            size.x > size.z ? float3(face.x < 0 ? -1 : 1, 0, 0) : float3(0, 0, face.z < 0 ? -1 : 1);
                 // Carving keeps the courses of the wall it was cut from.
                 uint carved = bond == 1u ? (cut >> 3u) & 3u : 0u;
-                if (carved != 0u) face = carved == 1u ? float3(1, 0, 0) : float3(0, 0, 1);
+                if (carved != 0u) face = carved == 1u ? float3(face.x < 0 ? -1 : 1, 0, 0) : float3(0, 0, face.z < 0 ? -1 : 1);
                 float3 up = abs(face.y) > .96 ? float3(0, 0, 1) : normalize(float3(0, 1, 0) - face * face.y);
                 float3 across = cross(up, face);
                 // The grain of a board follows its long edge.
