@@ -21,10 +21,10 @@ namespace Labyrinth.Simulation
                 if (v.Page == Talk.None) return RunHint.Choose;
                 int reply = run.Reply(v.Page, p.Selected);
                 if (reply < 0) return RunHint.Empty;
-                var c = RunStory.Read(v.Page).Choices[reply];
-                if (c.Cost > run.Coins) return RunHint.Broke;
+                var c = plan.Read(v.Page).Choices[reply];
+                if (run.Price(c) > run.Coins) return RunHint.Broke;
                 if (c.Take != Ware.None && v.Find(c.Take) < 0) return RunHint.Lacking;
-                return c.Give != Ware.None && !v.Fits(c.Give, c.Count) ? RunHint.Full : RunHint.Choose;
+                return c.Give != Ware.None && !v.Fits(c.Give, c.Count) ? RunHint.Full : plan.Edition < 2 ? RunHint.Choose : Refusal(v, c);
             }
             Point face = Point.Forward(p.Yaw);
             float best = float.MaxValue;
@@ -34,7 +34,7 @@ namespace Labyrinth.Simulation
             {
                 Spot s = plan.Spots[i];
                 Point d = s.At - p.Position;
-                float reach = s.Solid + 1.75f;
+                float reach = Reach(s);
                 float range = d.Squared;
                 if (range > reach * reach || range >= best || MathF.Abs(s.Y - p.Y) > 1.8f ||
                     range > .25f && d.Dot(face) < .45f * d.Length) continue;
@@ -68,12 +68,18 @@ namespace Labyrinth.Simulation
         {
             if (s.Kind is SpotKind.Ladder or SpotKind.Swing or SpotKind.TurnCoffer && MazeHint(s, i, loaded, out var maze)) return maze;
             if (loaded) return s.Kind != SpotKind.Hold ? RunHint.None :
-                run.Has(i, RunState.Opened) || v.Find(Ware.Rope) >= 0 ? RunHint.Climb : RunHint.None;
+                run.Has(i, RunState.Opened) || v.Find(Ware.Rope) >= 0 || v.Find(Ware.Ladder) >= 0 ? RunHint.Climb : RunHint.None;
+            if (!run.Present(i)) return RunHint.None;
+            if (plan.Edition > 1)
+            {
+                var hint = IslandOffer(s, i, v);
+                if (hint != RunHint.None) return hint;
+            }
             if (s.Holds)
             {
                 int left = Left(s, i);
                 if (left < 0) return RunHint.None;
-                if (s.Kind == SpotKind.KeyCoffer && !run.Has(i, RunState.Opened) && v.Find(Ware.Key) < 0) return RunHint.NeedKey;
+                if (s.Kind == SpotKind.KeyCoffer && !run.Has(i, RunState.Opened) && v.Find(Ware.Key) < 0 && v.Find(Ware.Picks) < 0) return RunHint.NeedKey;
                 if (s.Kind == SpotKind.RuneCoffer && !run.Knows(Mark.RunesOpen)) return RunHint.NeedRunes;
                 if (s.Kind == SpotKind.BellCoffer && !run.Knows(Mark.BellsOpen)) return RunHint.NeedBells;
                 return left < 3 && !v.Fits(s.Lot(left).Ware) ? RunHint.Full : RunHint.Search;
@@ -81,20 +87,20 @@ namespace Labyrinth.Simulation
             switch (s.Kind)
             {
                 case SpotKind.Person:
-                    return s.Arg == (byte)Person.Ansel && run.Knows(Mark.AnselTrusted) ? RunHint.None : RunHint.Talk;
+                    return RunHint.Talk;
                 case SpotKind.Board: case SpotKind.Tablet: case SpotKind.Mural: return RunHint.Read;
                 case SpotKind.Rune: return run.Knows(Mark.RunesOpen) ? RunHint.None : RunHint.Turn;
                 case SpotKind.Bell: return run.Knows(Mark.BellsOpen) || run.ChimePlay > 0 ? RunHint.None : RunHint.Ring;
                 case SpotKind.Chime: return run.Knows(Mark.BellsOpen) || run.ChimePlay > 0 ? RunHint.None : RunHint.Listen;
                 case SpotKind.Hearth: return run.Has(i, RunState.Warmed) ? RunHint.None : RunHint.Warm;
                 case SpotKind.Shrine: return run.Knows(Mark.Blessed) ? RunHint.None : run.Coins < 3 ? RunHint.Broke : RunHint.Offer;
-                case SpotKind.Hold: return run.Has(i, RunState.Opened) || v.Find(Ware.Rope) >= 0 ? RunHint.Climb : RunHint.NeedRope;
+                case SpotKind.Hold: return run.Has(i, RunState.Opened) || v.Find(Ware.Rope) >= 0 || v.Find(Ware.Ladder) >= 0 ? RunHint.Climb : RunHint.NeedRope;
                 default: return RunHint.None;
             }
         }
 
         static bool Acts(RunHint hint) => hint is RunHint.Talk or RunHint.Read or RunHint.Search or RunHint.Take or
-            RunHint.LetDown or RunHint.SwingOver or RunHint.Turn or RunHint.Ring or RunHint.Listen or RunHint.Warm or RunHint.Offer or RunHint.Climb or RunHint.Choose;
+            RunHint.LetDown or RunHint.SwingOver or RunHint.Turn or RunHint.Ring or RunHint.Listen or RunHint.Warm or RunHint.Offer or RunHint.Climb or RunHint.Choose || Handled(hint);
 
         void PublishHints()
         {
@@ -125,6 +131,7 @@ namespace Labyrinth.Simulation
                 Tell(VoyageEventKind.Gained, pile.At, pile.Y, seat, (int)pile.Ware);
                 return;
             }
+            if (Handled(hint)) { UseIsland(seat, hint, i); return; }
             Spot s = plan.Spots[i];
             switch (hint)
             {
@@ -136,16 +143,18 @@ namespace Labyrinth.Simulation
                         Person.Keeper => Talk.Keeper, Person.Sedge => Talk.Sedge, Person.Peddler => Talk.Peddler,
                         Person.Tobin => Talk.Tobin, Person.Quint => Talk.Quint, _ => Talk.Ansel
                     };
+                    if (plan.Edition > 1 && Opening(i) is var opening && opening != Talk.None) v.Page = opening;
                     if (v.Page == Talk.Sedge) run.Learn(Mark.SedgeMet);
                     Tell(VoyageEventKind.Voice, s.At, s.Y + 1.5f, value: 45);
                     break;
                 case RunHint.Read:
                     v.Speaker = (short)i;
                     v.Page = Talk.None;
-                    run.Learn(RunStory.Stone(s.Arg).Set);
+                    if (s.Kind == SpotKind.Lore) run.Lore |= 1u << s.Arg;
+                    else run.Learn(RunStory.Stone(s.Arg).Set);
                     break;
                 case RunHint.Search:
-                    if (s.Kind == SpotKind.KeyCoffer && !run.Has(i, RunState.Opened)) v.Spend(v.Find(Ware.Key));
+                    if (s.Kind == SpotKind.KeyCoffer && !run.Has(i, RunState.Opened)) v.Spend(v.Find(v.Find(Ware.Key) >= 0 ? Ware.Key : Ware.Picks));
                     if (!run.Has(i, RunState.Opened))
                     {
                         run.Spots[i] |= RunState.Opened;
@@ -197,13 +206,14 @@ namespace Labyrinth.Simulation
                     Tell(VoyageEventKind.Chimed, s.At, s.Y + 1, seat, 2);
                     break;
                 case RunHint.Climb:
-                    if (!run.Has(i, RunState.Opened))
+                    bool ladder = v.Find(Ware.Ladder) >= 0;
+                    if (!run.Has(i, RunState.Opened) && !ladder)
                     {
                         v.Spend(v.Find(Ware.Rope));
                         run.Spots[i] |= RunState.Opened;
                         run.Spots[s.Link] |= RunState.Opened;
                     }
-                    if (plan.Edition > 1) { Mount(seat, s.Link); break; }
+                    if (plan.Edition > 1) { Mount(seat, s.Link, ladder); break; }
                     v.Climb = (byte)(HeldBy(seat) ? 2 * RunRules.ClimbTicks : RunRules.ClimbTicks);
                     v.ClimbTo = s.Link;
                     break;
@@ -256,15 +266,18 @@ namespace Labyrinth.Simulation
             Sailor p = crew[seat];
             int reply = run.Reply(v.Page, p.Selected);
             if (reply < 0) return;
-            var c = RunStory.Read(v.Page).Choices[reply];
+            var c = plan.Read(v.Page).Choices[reply];
             if (c.Deed == Deed.Repair && c.Cost > 0 && v.WeaponWear == 0 && v.ArmourWear == 0 ||
                 c.Deed == Deed.Heal && v.Health == v.Most && v.Fever == 0 ||
                 c.Deed == Deed.Meal && v.Health == v.Most ||
                 c.Deed == Deed.Sharpen && c.Cost > 0 && v.Edge > 0) return;
             if (c.Take != Ware.None) v.Spend(v.Find(c.Take));
-            run.Coins -= c.Cost;
-            if (c.Cost > 0) Tell(VoyageEventKind.Bought, p.Position, p.Y + 1, seat, 0, c.Cost);
-            if (c.Give != Ware.None) Receive(seat, c.Give, Math.Max((int)c.Count, 1));
+            int cost = run.Price(c);
+            if (cost > run.Coins) return;
+            run.Coins -= (ushort)cost;
+            if (cost > 0) Tell(VoyageEventKind.Bought, p.Position, p.Y + 1, seat, 0, cost);
+            if (c.Give != Ware.None) Receive(seat, plan.Edition < 2 ? c.Give : Goods(v, c), Math.Max((int)c.Count, 1));
+            if (plan.Edition > 1) Agree(seat, v, c);
             run.Learn(c.Set);
             switch (c.Deed)
             {

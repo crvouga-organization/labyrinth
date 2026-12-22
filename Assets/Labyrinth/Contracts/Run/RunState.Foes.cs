@@ -4,60 +4,60 @@ namespace Labyrinth.Contracts
 {
     // Something a foe left on the ground or in the air. All of them warn
     // first. A wall stops every one, and a roll clears those that strike once.
-    public enum HazardKind : byte { None, Cloud, Lane, Wave, Drop, Web, Slime, Count }
+    public enum PerilKind : byte { None, Cloud, Lane, Wave, Drop, Web, Slime, Count }
 
-    public readonly struct HazardCard
+    public readonly struct PerilCard
     {
         public readonly short Warn, Live; // ticks before it can hurt, and for how long it then may
         public readonly byte Harm;
         public readonly float Size;       // metres: a radius, or the length of a lane
-        public HazardCard(short warn, short live, byte harm, float size) { Warn = warn; Live = live; Harm = harm; Size = size; }
+        public PerilCard(short warn, short live, byte harm, float size) { Warn = warn; Live = live; Harm = harm; Size = size; }
         public int Span => Warn + Live;
     }
 
-    public static class Hazards
+    public static class Perils
     {
-        static readonly HazardCard[] cards =
+        static readonly PerilCard[] cards =
         {
             default,
-            new HazardCard(12, 150, 1, 2.6f),
-            new HazardCard(27, 11, 3, 8),
-            new HazardCard(0, 40, 2, 9),
-            new HazardCard(32, 4, 3, 1.5f),
-            new HazardCard(10, 540, 0, 1.9f),
-            new HazardCard(8, 260, 0, 1.6f),
+            new PerilCard(12, 150, 1, 2.6f),
+            new PerilCard(27, 11, 3, 8),
+            new PerilCard(0, 40, 2, 9),
+            new PerilCard(32, 4, 3, 1.5f),
+            new PerilCard(10, 540, 0, 1.9f),
+            new PerilCard(8, 260, 0, 1.6f),
         };
         public const float LaneHalf = .7f, WaveSpeed = 7.2f, WaveHalf = .42f;
-        public static HazardCard Card(HazardKind kind) => cards[(int)kind];
+        public static PerilCard Card(PerilKind kind) => cards[(int)kind];
 
         // How far a wave has come, in metres.
-        public static float Front(in Hazard h, float age) => .6f + WaveSpeed * Rules.Seconds * age;
+        public static float Front(in Peril h, float age) => .6f + WaveSpeed * Rules.Seconds * age;
 
-        public static bool Covers(in Hazard h, Point p, float pad = 0)
+        public static bool Covers(in Peril h, Point p, float pad = 0)
         {
             Point d = p - h.At;
             switch (h.Kind)
             {
-                case HazardKind.Lane:
+                case PerilKind.Lane:
                     Point way = Point.Forward(h.Yaw);
                     float along = d.Dot(way);
                     return along > -pad && along < h.Size + pad && MathF.Abs(d.Dot(way.Right)) < LaneHalf + pad;
-                case HazardKind.Wave: return MathF.Abs(d.Length - Front(h, h.Age)) < WaveHalf + pad;
+                case PerilKind.Wave: return MathF.Abs(d.Length - Front(h, h.Age)) < WaveHalf + pad;
                 default: return d.Squared < (h.Size + pad) * (h.Size + pad);
             }
         }
     }
 
-    public struct Hazard
+    public struct Peril
     {
-        public HazardKind Kind;
+        public PerilKind Kind;
         public FoeKind By;
         public byte Hits;     // a bit per seat already hurt by it
         public short Age;     // ticks, below nothing while it has yet to begin
         public Point At;
         public float Y, Yaw, Size;
-        public bool Warning => Age < Hazards.Card(Kind).Warn;
-        public bool Live => Kind != HazardKind.None && !Warning;
+        public bool Warning => Age < Perils.Card(Kind).Warn;
+        public bool Live => Kind != PerilKind.None && !Warning;
     }
 
     // What some foes keep in mind besides where they are. Most have nothing
@@ -77,9 +77,9 @@ namespace Labyrinth.Contracts
 
     public sealed partial class RunState
     {
-        public const int MostHazards = 24;
+        public const int MostPerils = 24;
         public readonly Mind[] Minds = new Mind[MostFoes];
-        public readonly Hazard[] Hazards = new Hazard[MostHazards];
+        public readonly Peril[] Perils = new Peril[MostPerils];
 
         partial void ExchangeFoes(Pipe p)
         {
@@ -96,16 +96,16 @@ namespace Labyrinth.Contracts
                 Pipe.Check(m.Phase <= 3 && m.Mate < FoeCount && m.Mate != i &&
                     (m.Count == 0 ? loot == 0 : Wares.Pocketed(m.Loot) && m.Count <= Wares.Card(m.Loot).Stack));
             }
-            for (int i = 0; i < Hazards.Length; i++)
+            for (int i = 0; i < Perils.Length; i++)
             {
-                ref var h = ref Hazards[i];
+                ref var h = ref Perils[i];
                 byte kind = (byte)h.Kind, by = (byte)h.By;
                 p.Byte(ref kind);
                 if (kind == 0) { h = default; continue; }
                 p.Byte(ref by); p.Byte(ref h.Hits); p.Short(ref h.Age); p.At(ref h.At);
                 p.Real(ref h.Y); p.Real(ref h.Yaw); p.Real(ref h.Size);
-                h.Kind = (HazardKind)kind; h.By = (FoeKind)by;
-                Pipe.Check(h.Kind < HazardKind.Count && h.By < FoeKind.Count && h.Age >= -300 && h.Size > 0 && h.Size < 40);
+                h.Kind = (PerilKind)kind; h.By = (FoeKind)by;
+                Pipe.Check(h.Kind < PerilKind.Count && h.By < FoeKind.Count && h.Age >= -300 && h.Size > 0 && h.Size < 40);
             }
         }
     }

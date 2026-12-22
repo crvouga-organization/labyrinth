@@ -118,7 +118,8 @@ namespace Labyrinth.Simulation
         bool FindPorter(out int index)
         {
             for (index = 0; index < run.FoeCount; index++)
-                if (run.Foes[index].Kind == FoeKind.Porter && run.Foes[index].Alive) return true;
+                if (run.Foes[index].Kind == FoeKind.Porter && run.Foes[index].Alive &&
+                    (plan.Edition < 2 || run.Mated(index) is var m && m >= 0 && run.Party[m].Kind == MateKind.Bram)) return true;
             index = -1;
             return false;
         }
@@ -143,7 +144,7 @@ namespace Labyrinth.Simulation
                 ref Foe f = ref run.Foes[i];
                 if (!f.Alive) { if (f.Timer < 300) f.Timer++; continue; }
                 if (f.Timer > 0) f.Timer--;
-                if (f.Kind == FoeKind.Porter) { Follow(ref f); continue; }
+                if (f.Kind == FoeKind.Porter) { if (plan.Edition < 2) Follow(ref f); else Attend(ref f, i); continue; }
                 if (!f.Woken && !Watched(f.At, RunRules.NearFoes))
                 {
                     if (f.State != Home(f.Kind)) { f.At = f.Anchor; f.Target = -1; Nest(i); }
@@ -177,6 +178,7 @@ namespace Labyrinth.Simulation
             Point d = p.Position - f.At;
             float gap = d.Length;
             Vital v = Of(seat);
+            if (plan.Edition > 1 && (range = Veil(f, seat, range)) <= 0) return false;
             if (v.Lit && Clock >= Rules.Dusk) range *= 1.3f;
             if (HeldBy(seat) && plan.Curse == Curse.Burning) range *= 2;
             if (HeldBy(seat) && plan.Curse == Curse.Singing && gap < 42) return true;
@@ -234,7 +236,9 @@ namespace Labyrinth.Simulation
                 Point way = Point.Forward(heading + turn);
                 Point probe = f.At + way * (step + card.Radius + .15f), at = f.At + way * step;
                 float y = Floor(at);
-                if (MathF.Abs(y - f.Y) > .45f || Island.Sample(at).Depth > .7f || Walled(f.At, probe) || Boxed(f.At, probe) ||
+                var bed = Island.Sample(at);
+                // Deep water stops them. A bridge over it does not.
+                if (MathF.Abs(y - f.Y) > .45f || bed.Depth > .7f && y < bed.Y + .4f || Walled(f.At, probe) || Boxed(f.At, probe) ||
                     f.Kind != FoeKind.Porter && Sheltered(at) && !Sheltered(f.At) ||
                     !contacts.Clear(f.At, knee, probe, Floor(probe) + knee - f.Y, MathF.Min(card.Radius * .6f, .3f))) continue;
                 f.At = at;
@@ -329,7 +333,8 @@ namespace Labyrinth.Simulation
         {
             var card = Foes.Card(f.Kind);
             float pace = card.Pace * RunRules.FoePace(run.Threat);
-            bool night = Clock >= Rules.Dusk || run.Awake;
+            bool night = Clock >= Rules.Dusk || run.Awake || plan.Edition > 1 && (plan.Card.Cold || run.Since(Dawn.Hounds));
+            if (plan.Edition > 1 && Stray(ref f, index, pace)) return;
             if (f.Kind == FoeKind.Hound && !night && f.State == FoeState.Rest && !Watched(f.At, 4)) return;
             if (f.Kind == FoeKind.Sentinel && (f.State == FoeState.Chase || f.State == FoeState.Windup) && Pinned(f))
             {

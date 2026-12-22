@@ -147,11 +147,12 @@ namespace Labyrinth.Simulation
             Tell(VoyageEventKind.Dropped, plan.Spots[s.Link].At, plan.Spots[s.Link].Y, seat);
         }
 
-        void Mount(int seat, int to)
+        void Mount(int seat, int to, bool ladder = false)
         {
             Vital v = Of(seat);
             int ticks = plan.Haul(to);
             if (HeldBy(seat)) ticks = Math.Min(250, ticks * 3 / 2);
+            if (ladder) ticks /= 2;
             v.Climb = (byte)ticks;
             v.ClimbTo = (short)to;
             run.Haul[seat] = (short)ticks;

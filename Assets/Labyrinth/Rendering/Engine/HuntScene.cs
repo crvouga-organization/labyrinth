@@ -33,7 +33,7 @@ namespace Labyrinth.Rendering
         readonly float[] lidTurn, dial;
         readonly Transform[] teeth, falls;
         readonly Mesh[][] beasts = new Mesh[(int)FoeKind.Count][];
-        readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[4], puffs = new Mesh[4];
+        readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[5], puffs = new Mesh[5];
         readonly Mesh flames, lamp;
         readonly List<(Light Source, float Power)> fires = new List<(Light, float)>();
         readonly List<Vector3> hearths = new List<Vector3>();
@@ -105,6 +105,7 @@ namespace Labyrinth.Rendering
                         ropes[i] = Put(Shape(kind + 1, Fittings.HungRope));
                         ropes[i].gameObject.SetActive(false);
                         break;
+                    case SpotKind.Place: case SpotKind.Errand: case SpotKind.Lore: case SpotKind.Pool: case SpotKind.Blind: break; // BuildIsland
                     default:
                         int arg = spot.Kind is SpotKind.Mural or SpotKind.Fallen ? spot.Arg : 0;
                         var prop = spot.Kind;
@@ -159,10 +160,10 @@ namespace Labyrinth.Rendering
                 beasts[i] = new Mesh[parts.Length];
                 for (int k = 0; k < parts.Length; k++) beasts[i][k] = meshes.Upload(((FoeKind)i).ToString() + " " + k, parts[k]);
             }
-            for (int i = (int)Ware.Knife; i <= (int)Ware.Maul; i++) { var ware = (Ware)i; weapons[i] = Shape(100 + i, () => Fittings.Weapon(ware)); }
+            for (int i = 1; i < (int)Ware.Count; i++) { var ware = (Ware)i; if (Wares.IsWeapon(ware)) weapons[i] = Shape(100 + i, () => Fittings.Weapon(ware)); }
             weapons[(int)Ware.Count] = Shape(100 + (int)Ware.Count, () => Fittings.Weapon(Ware.Count));
             for (int i = 1; i < piles.Length; i++) { var ware = (Ware)i; piles[i] = Shape(200 + i, () => Fittings.Pile(ware)); }
-            for (int i = 1; i < 4; i++) { int kind = i; thrown[i] = Shape(300 + i, () => Fittings.Thrown(kind)); puffs[i] = Shape(310 + i, () => Fittings.Puff(kind)); }
+            for (int i = 1; i < thrown.Length; i++) { int kind = i; thrown[i] = Shape(300 + i, () => Fittings.Thrown(kind)); puffs[i] = Shape(310 + i, () => Fittings.Puff(kind)); }
             flames = Shape(320, Fittings.Flames);
             lamp = Shape(321, Fittings.HandLamp);
 
