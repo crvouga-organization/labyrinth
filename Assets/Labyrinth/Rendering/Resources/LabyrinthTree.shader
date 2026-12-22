@@ -143,17 +143,21 @@ Shader "Labyrinth/Tree"
                     // Trees differ, and so do the boughs of one tree.
                     half warm = i.facts.z * .7 + i.facts.w * .3;
                     m.albedo = leaf.rgb * i.tint * LeafTone(warm, i.facts.x);
+                    // Leaves shade one another. The pages keep that in the upper
+                    // half of their range, the painted boughs in the middle.
+                    half deep = saturate(bough ? lie.a * 1.5 - .22 : lie.a * 2 - 1);
+                    m.albedo *= .66 + .60 * deep;
                     float2 tilt = lie.xy * 2 - 1;
                     float3 blade = cross(dy, dx);
                     blade *= rsqrt(max(1e-12, dot(blade, blade)));
                     blade *= dot(blade, n) < 0 ? -1 : 1;
-                    m.normal = normalize(n + blade * .22 + (along * tilt.x + up * tilt.y) * (bough ? 1.3 : lerp(1.1, .7, saturate(away / 20))));
+                    m.normal = normalize(n + blade * .22 + (along * tilt.x + up * tilt.y) * (bough ? 1.3 : lerp(1.9, 1, saturate(away / 20))));
                     m.rough = .5;
-                    m.shelter = LeafSky(i.facts.x * lie.a);
+                    m.shelter = min(1, LeafSky(i.facts.x) * (.20 + 1.35 * deep));
                     // Wax on the upper side gives some of the sky back.
                     m.shine = .011;
                     m.through = lie.b * .95;
-                    lit = lerp(.7, 1, smoothstep(.35, .95, lie.a));
+                    lit = min(1, .05 + 1.5 * deep);
                 }
                 else
                 {

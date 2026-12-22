@@ -195,6 +195,7 @@ namespace Labyrinth.Baking
             float trim = leaf == TreeLeaf.Palm ? 1 : .94f;
             var plate = new TreePlate(Of, TreeLeaf.Cell * 2, TreeLeaf.Cell * 2);
             plate.Draw(shape, V.UnitX, V.UnitY, V.UnitZ, new V(0, top * .5f * trim, 0), left * trim, top * .5f * trim, false);
+            plate.Overlap(left * trim / TreeLeaf.Cell);
             plate.Into(Boughs, (leaf & 3) * TreeLeaf.Cell, (leaf >> 2) * TreeLeaf.Cell, TreeLeaf.Cell, TreeLeaf.Cell, V.UnitX, V.UnitY, .35f, leaf == TreeLeaf.Pine || leaf == TreeLeaf.Fir ? 1 : 0);
             Boughs.Bleed((leaf & 3) * TreeLeaf.Cell, (leaf >> 2) * TreeLeaf.Cell, TreeLeaf.Cell);
         }

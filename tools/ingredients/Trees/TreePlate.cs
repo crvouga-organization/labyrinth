@@ -79,6 +79,34 @@ namespace Labyrinth.Baking
             }
         }
 
+        // Leaves lie over one another. What is under the rim of a nearer one sees
+        // less of the sky: without that a bough is a flat plate of one green.
+        public void Overlap(float metres)
+        {
+            ReadOnlySpan<int> ways = stackalloc int[] { 1, 0, -1, 0, 0, 1, 0, -1, 1, 1, 1, -1, -1, 1, -1, -1 };
+            var open = new float[sky.Length];
+            for (int y = 0; y < tall; y++)
+                for (int x = 0; x < wide; x++)
+                {
+                    int i = y * wide + x;
+                    if (deep[i] == float.MaxValue) continue;
+                    float hidden = 0;
+                    for (int way = 0; way < 16; way += 2)
+                    {
+                        float most = 0, step = way < 8 ? metres : metres * 1.4142135f;
+                        for (int far = 2; far <= 18; far += far / 2)
+                        {
+                            int u = x + ways[way] * far, v = y + ways[way + 1] * far;
+                            if ((uint)u >= (uint)wide || (uint)v >= (uint)tall || deep[v * wide + u] == float.MaxValue) continue;
+                            most = MathF.Max(most, (deep[i] - deep[v * wide + u]) / (far * step) - .15f);
+                        }
+                        hidden += MathF.Min(1, most);
+                    }
+                    open[i] = 1 - .85f * hidden / 8;
+                }
+            for (int i = 0; i < sky.Length; i++) sky[i] *= open[i];
+        }
+
         // Average down into one cell of a larger sheet. Fill closes thin
         // leaf, for a crown has more layers than a picture of it can hold.
         public void Into(LeafSheet sheet, int left, int low, int cellWide, int cellTall, V right, V up, float shade, float fill)
