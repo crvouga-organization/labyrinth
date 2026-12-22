@@ -101,7 +101,34 @@ namespace Labyrinth.Checks
                 Require(Scans.At(t.Part).Height * t.Size < Stones.Knee * 1.05f || Scans.At(t.Part).Kind == ScanKind.Seaweed,
                     $"{Scans.At(t.Part).Name} is {Scans.At(t.Part).Height * t.Size:F2} m high and nobody but the renderer knows");
             }
-            Console.WriteLine($"island {island.Seed} page {page}: {stones.All.Count} rocks, {scatter.All.Count()} things laid, up to {most} within reach all round, {worst} triangles, {draws} draws");
+            int green = CheckCourts(plan, survey);
+            Console.WriteLine($"island {island.Seed} page {page}: {stones.All.Count} rocks, {scatter.All.Count()} things laid, up to {most} within reach all round, {worst} triangles, {draws} draws, {green}% of the open courts is soil");
+        }
+
+        // Grass comes up between the slabs of the open courts. No floor, slab
+        // or trap has any, so what bites can be seen.
+        static int CheckCourts(RunPlan plan, CoverSurvey survey)
+        {
+            foreach (var s in plan.Spikes) Require(survey.At(s.At).Room == 0, "grass hides the spikes");
+            foreach (var h in plan.Hazards) Require(survey.At(h.At).Room == 0, $"grass hides the {h.Kind}");
+            foreach (var s in plan.Spots) Require(survey.At(s.At).Room == 0, $"grass grows through a {s.Kind}");
+            int soil = 0, all = 0;
+            for (int i = 0; i < plan.Maze.Bays.Count; i++)
+            {
+                var area = plan.AreaOf(i);
+                if (area == AreaKind.None) continue;
+                bool open = area is AreaKind.Hedges or AreaKind.Garden or AreaKind.Ruins;
+                for (int k = 0; k < 36; k++)
+                {
+                    Point p = plan.Maze.Bays[i].At + new Point(k % 6 * 1.7f - 4.2f, k / 6 * 1.7f - 4.2f);
+                    float room = survey.At(p).Room;
+                    if (!open) { Require(room == 0 || area == AreaKind.Alleys && room < .3f, $"grass grows on the floor of the {area}"); continue; }
+                    all++;
+                    if (room > .4f) { soil++; Require(!Fittings.Laid(plan, i, p), "grass grows through a slab"); }
+                }
+            }
+            Require(all == 0 || soil > all / 10, $"only {soil} of {all} places in the open courts grow anything");
+            return 100 * soil / Math.Max(1, all);
         }
 
         static float Gap(Point p, Point a, Point b)

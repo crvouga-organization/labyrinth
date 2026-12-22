@@ -114,7 +114,7 @@ namespace Labyrinth.Rendering
                 var m = new Mason
                 {
                     F = bed.Core, Leaves = bed.Leaves, Fine = bed.Fine, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
-                    Bay = bay, Area = kind, Seed = Rules.Stream(plan.Seed, 0x4d6153 + (ulong)i)
+                    Bay = bay, Area = kind, Seed = Seeded(plan, i)
                 };
                 Lightly(m, () => Pave(m));
                 Dress(m, i);
@@ -185,34 +185,62 @@ namespace Labyrinth.Rendering
 
         // ------------------------------------------------------------ floors
 
+        static (uint Stone, uint Other, float Kept, float Size, byte Kind) Flooring(AreaKind area) => area switch
+        {
+            AreaKind.Hedges => (0x7f7c66u, 0x6c7058u, .22f, 1f, Matte), AreaKind.Garden => (0xa2937au, 0x8e8468u, .5f, 1f, Matte),
+            AreaKind.Ruins => (0x847a6au, 0x6e675cu, .42f, 1f, Matte), AreaKind.Alleys => (0x6d6a66u, 0x57565au, .97f, .5f, Matte),
+            AreaKind.Halls => (0x8f8b80u, 0x74736fu, .94f, 1f, Matte), AreaKind.Flood => (0x4d5a58u, 0x3f4c4cu, .95f, .5f, Matte),
+            AreaKind.Library => (0x6a4a32u, 0x573b29u, .96f, 1f, Wood), AreaKind.Crypt => (0x6c6a6eu, 0x57565cu, .92f, 1f, Matte),
+            AreaKind.Clock => (0x6c6256u, 0x4f4b46u, .95f, 1f, Matte), _ => (0x77786cu, 0x66695fu, .5f, 1f, Matte)
+        };
+
+        internal static ulong Seeded(RunPlan plan, int bay) => Rules.Stream(plan.Seed, 0x4d6153 + (ulong)bay);
+
+        // Rows run across the lane. No two slabs in a row are as wide, and no
+        // joint carries on into the next row. The rim stays put, where the
+        // next court begins. Metres from the middle of the court.
+        static float Row(ulong seed, int n, float size, int j) => Abs(j) == n ? j * size : (j + .30f * (Rules.Unit(seed, (ulong)(j + 900)) - .5f)) * size;
+        static float Joint(ulong seed, int n, float size, int i, int j) =>
+            Abs(i) == n ? i * size : (i + .62f * (Rules.Unit(seed, (ulong)((i + 40) * 128 + j + 9000)) - .5f)) * size;
+
+        // Whether a slab still lies, and from where to where. The ways through
+        // keep more of them than the corners.
+        static bool Laid(ulong seed, AreaKind area, int i, int j, out ulong id, out Point near, out Point far)
+        {
+            var (_, _, kept, size, _) = Flooring(area);
+            int n = (int)Round(5.5f / size);
+            near = new Point(Joint(seed, n, size, i, j), Row(seed, n, size, j));
+            far = new Point(Joint(seed, n, size, i + 1, j), Row(seed, n, size, j + 1));
+            id = Rules.Stream(seed, (ulong)((i + 40) * 128 + j + 40));
+            return Rules.Unit(id, 1) <= (Min(Abs(near.X + far.X), Abs(near.Z + far.Z)) < 3.2f ? kept + .18f : kept - .12f);
+        }
+
+        // The same for a place in a court, for whatever would grow there.
+        internal static bool Laid(RunPlan plan, int bay, Point p)
+        {
+            var area = plan.AreaOf(bay);
+            float size = Flooring(area).Size;
+            Point off = p - plan.Maze.Bays[bay].At;
+            ulong seed = Seeded(plan, bay);
+            int n = (int)Round(5.5f / size), i = (int)Floor(off.X / size), j = (int)Floor(off.Z / size);
+            for (int v = Math.Max(-n, j - 1); v <= Math.Min(n - 1, j + 1); v++)
+            for (int u = Math.Max(-n, i - 1); u <= Math.Min(n - 1, i + 1); u++)
+                if (Laid(seed, area, u, v, out _, out Point near, out Point far) && off.X >= near.X && off.X < far.X && off.Z >= near.Z && off.Z < far.Z) return true;
+            return false;
+        }
+
         // Paving laid on the measured ground, worn through where feet and
         // roots have had their way with it.
         static void Pave(Mason m)
         {
-            (uint stone, uint other, float kept, float size, byte kind) = m.Area switch
-            {
-                AreaKind.Hedges => (0x7f7c66u, 0x6c7058u, .22f, 1f, Matte), AreaKind.Garden => (0xa2937au, 0x8e8468u, .5f, 1f, Matte),
-                AreaKind.Ruins => (0x847a6au, 0x6e675cu, .42f, 1f, Matte), AreaKind.Alleys => (0x6d6a66u, 0x57565au, .97f, .5f, Matte),
-                AreaKind.Halls => (0x8f8b80u, 0x74736fu, .94f, 1f, Matte), AreaKind.Flood => (0x4d5a58u, 0x3f4c4cu, .95f, .5f, Matte),
-                AreaKind.Library => (0x6a4a32u, 0x573b29u, .96f, 1f, Wood), AreaKind.Crypt => (0x6c6a6eu, 0x57565cu, .92f, 1f, Matte),
-                AreaKind.Clock => (0x6c6256u, 0x4f4b46u, .95f, 1f, Matte), _ => (0x77786cu, 0x66695fu, .5f, 1f, Matte)
-            };
+            var (stone, other, _, size, kind) = Flooring(m.Area);
             Point c = m.Bay.At;
             int n = (int)Round(5.5f / size);
-            // Rows run across the lane. No two slabs in a row are as wide,
-            // and no joint carries on into the next row. The rim stays put,
-            // where the next court begins.
-            float Row(int j) => Abs(j) == n ? j * size : (j + .30f * (Rules.Unit(m.Seed, (ulong)(j + 900)) - .5f)) * size;
-            float Joint(int i, int j) => Abs(i) == n ? i * size : (i + .62f * (Rules.Unit(m.Seed, (ulong)((i + 40) * 128 + j + 9000)) - .5f)) * size;
             for (int i = -n; i < n; i++)
             for (int j = -n; j < n; j++)
             {
-                Point near = c + new Point(Joint(i, j), Row(j)), far = c + new Point(Joint(i + 1, j), Row(j + 1)), p = (near + far) * .5f;
-                Point off = p - c;
-                bool path = Min(Abs(off.X), Abs(off.Z)) < 1.6f;
-                ulong id = Rules.Stream(m.Seed, (ulong)((i + 40) * 128 + j + 40));
-                float keep = path ? kept + .18f : kept - .12f, r = Rules.Unit(id, 1);
-                if (r > keep) continue;
+                if (!Laid(m.Seed, m.Area, i, j, out ulong id, out Point near, out Point far)) continue;
+                Point p = c + (near + far) * .5f;
                 if (m.Island.Sample(p).Depth > .02f) continue;
                 Point half = (far - near) * .5f - new Point(.012f, .012f);
                 float lift = .035f + .018f * Rules.Unit(id, 2);
