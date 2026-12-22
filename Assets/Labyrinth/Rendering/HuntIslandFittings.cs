@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
 using static System.MathF;
@@ -671,24 +672,27 @@ namespace Labyrinth.Rendering
 
         // The water itself, drawn as the brooks are. Nobody dug the survey
         // out for a flood, so the depth is judged from the distance to the
-        // edge, in metres above 128 at 64 to the metre.
-        public static Fittings Standing(in Mire pool, IIsland island)
+        // edge.
+        internal static WaterBrook.Piece Standing(in Mire pool, IIsland island)
         {
-            var f = new Fittings();
+            var corners = new List<BrookCorner>();
+            var faces = new List<ushort>();
             for (int ring = 0; ring < PoolRings; ring++) for (int i = 0; i <= PoolSides; i++)
             {
                 float t = ring / (PoolRings - 1f);
-                uint depth = 128 + (uint)(64 * .7f * (1 - t * t));
-                f.Vertices.Add(new Vertex(Shore(pool, island, ring, i, .05f), Y, depth << 16, Water));
+                var p = Shore(pool, island, ring, i, .05f) + new Vector3(pool.At.X, pool.Y, pool.At.Z);
+                corners.Add(new BrookCorner
+                {
+                    Position = p, Travel = p.X, Across = p.Z, Deep = .7f * (1 - t * t), WayX = 255, WayZ = 128, Share = 255, Bank = 255, Middle = 64
+                });
                 if (ring == 0 || i == 0) continue;
-                int here = f.Vertices.Count - 1, inner = here - PoolSides - 1;
-                f.Indices.AddRange(new[] { inner - 1, here - 1, here, inner - 1, here, inner });
+                int here = corners.Count - 1, inner = here - PoolSides - 1;
+                foreach (int k in new[] { inner - 1, here - 1, here, inner - 1, here, inner }) faces.Add((ushort)k);
             }
-            return f;
+            return WaterBrook.Finish(corners, faces);
         }
 
         const int PoolSides = 32, PoolRings = 8;
-        const byte Water = 6;
 
         // One corner of a pool, from the middle outwards. The outermost ring
         // goes a little way into the ground.

@@ -127,10 +127,10 @@ internal static partial class Shot {
     foreach (var chunk in Environment.GetEnvironmentVariable("SPECIMENS") == null ? chunks.SelectMany(District.VisibleSections) : Array.Empty<Chunk>()) {
       var source = new ChunkCorners(chunk, rows, pennants, S as ILayeredIsland); var corners = new DistrictCorner[source.Length]; bool cards = chunk.LeafCorners.Length > 0;
       for (int i = 0; i < corners.Length; i++) corners[i] = source[i];
-      if (chunk.Group == 1) { var b = H.Boat(Phase); var bytes = MemoryMarshal.AsBytes(corners.AsSpan()); for (int i = 0; i < corners.Length; i++) MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 12))[0] += new V(b.X, 0, b.Z); }
+      if (chunk.Group == 1) { var b = H.Boat(Phase); var ride = Afloat(b); var bytes = MemoryMarshal.AsBytes(corners.AsSpan()); for (int i = 0; i < corners.Length; i++) { ref var c = ref MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 12))[0]; c += new V(b.X, ride.Lift(new Point(c.X, c.Z)), b.Z); } }
       bool ground = chunk.Vertices.Length > 0 && chunk.Vertices[0].Material == 7;
       if (ground) Corners("ground", corners, chunk.Indices, "Ground.Ground", "opaque", "Ground.Shadows");
-      else if (chunk.Group == 2) Corners("stream", corners, chunk.Indices, "Stream.Stream", "water", null, writes: false);
+      else if (chunk.Group == 2) continue; // WaterBrook and SeaGrid draw all water
       else Corners((chunk.Bark ? "trunk " : chunk.PlantDetail ? "plant " : cards ? "canopy " : "part ") + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
     }
     var points = new List<DistrictCorner>(); var ids = new List<int>();
@@ -139,7 +139,6 @@ internal static partial class Shot {
     var fate = Enum.TryParse<Theme>(Environment.GetEnvironmentVariable("THEME"), out var other) ? other : Run.Theme; facts.Settle(Themes.Card(fate)); Console.WriteLine($"  {fate}");
     Fixtures(rows, points, ids);
     Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
-    foreach (var pool in Pools) { var sheet = pool.Shape(); Corners("pool " + pool.Key, sheet.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + new V(pool.At.X, pool.Y, pool.At.Z), v.Normal, v.Color, v.Material), rows)).ToArray(), sheet.Indices.ToArray(), "Stream.Stream", "water", null, writes: false); }
     for (int i = 0; i < Blocks.Count; i++) Corners("court " + i, Blocks[i].Corners, Blocks[i].Faces, "District.District", "opaque", Blocks[i].Casts ? "District.Shadows" : null);
     foreach (var bed in Beds) {
       if (bed.Leaves.Indices.Count == 0) continue;
@@ -179,7 +178,7 @@ internal static partial class Shot {
     var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = facts.Cover(S.Climate, rain);
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
     facts.Light(s.Sun, rain, S.Climate.Humidity, cover);
-    facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), 0);
+    facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
     V ahead = V.Normalize(look - eye), key = new V(facts.Values[0].X, facts.Values[0].Y, facts.Values[0].Z);
     var view = M.CreateLookAtLeftHanded(eye, look, V.UnitY) * M.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000);
     float[] reach = { 15, 48, 170 }; int map = SceneQuality.At(SceneQuality.Default).ShadowSide(key.Y, 0); var casts = new M[3];

@@ -62,12 +62,21 @@ namespace Labyrinth.Rendering
         public HuntScene Hunt { get; }      // null for a voyage from before runs
         public int MeshCount => meshes.Count;
         public int LampCount => meshes.Lamps;
+        // Marks on the water: a foot or a fall, something in it, the launch.
+        public void Strike(Point at, float y, float force, double now, float rain) => nature.Trails.Marks.Strike(at, y, force, now, rain);
+        public void Dip(int id, Point at, float bottom, float height, float wide, double now, float rain) =>
+            nature.Trails.Marks.Body(id, at, bottom, height, wide, now, rain);
+        public void Sail(Point middle, Point velocity, double now, float rain)
+        {
+            nature.Trails.Marks.Hull(middle, velocity, now, rain);
+            nature.Trails.Show();
+        }
         public Transform Root => root.transform;
         public long Triangles => meshes.Triangles;
 
         public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared,
                             RunPlan plan = null, Func<Chunk, IEnumerable<Vector3>> repeat = null, MazeDrawing maze = null,
-                            DistrictModels models = null)
+                            DistrictModels models = null, WaterDrawing water = null)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             if (!camera) throw new ArgumentNullException(nameof(camera));
@@ -92,11 +101,12 @@ namespace Labyrinth.Rendering
                 scans = ScanTextures.For(ingredients);
                 scans.Need();
                 parts = ScanMeshes.For(ingredients);
-                nature = new SeaAndSky(island, prepared, root.transform, ingredients);
+                water = (water ?? new WaterDrawing(island, plan)).Finish();
+                nature = new SeaAndSky(island, prepared, root.transform, ingredients, water);
                 if (plan != null) nature.Facts.Settle(Themes.Card(plan.Theme));
                 meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
                 {
-                    Ground = nature.Ground, Stream = nature.Stream, Models = models
+                    Ground = nature.Ground, Models = models
                 };
                 cover = new CoverView(island, plan, ingredients);
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
@@ -132,9 +142,11 @@ namespace Labyrinth.Rendering
                 wheel = Group("Wheel");
                 wheel.localPosition = axle;
                 boat = Group("Landing boat");
+                nature.Follow(island, water, root.transform, boat);
                 for (int i = 0; i < prepared.Count; ++i)
                 {
                     var chunk = prepared[i] ?? throw new ArgumentException("Missing district mesh", nameof(prepared));
+                    if (chunk.Group == 2) continue; // SeaAndSky draws all water.
                     if (chunk.Group > 3) throw new ArgumentException("Unknown district motion group");
                     Transform parent = chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
                     // The launch vertices have global Y. The wheel arrives in
@@ -147,8 +159,8 @@ namespace Labyrinth.Rendering
                     var mesh = pieces == null ? meshes.Upload(chunk, parent, offset) : null;
                     void Place(Vector3 at)
                     {
-                        if (pieces != null) meshes.Place(pieces, parent, at, chunk.Group == 2, chunk.CastsShadow);
-                        else meshes.Place(mesh, parent, at, chunk.Group == 2, chunk.CastsShadow);
+                        if (pieces != null) meshes.Place(pieces, parent, at, chunk.CastsShadow);
+                        else meshes.Place(mesh, parent, at, chunk.CastsShadow);
                     }
                     Place(offset);
                     if (repeat == null) continue;
@@ -333,14 +345,18 @@ namespace Labyrinth.Rendering
         public void Show(int phase, int clock, double seconds, Point wind, float rain) =>
             Show(harbor.Boat(phase), clock, seconds, wind, rain);
 
-        public void Show(Point boat, float clock, double seconds, Point wind, float rain)
+        public void Show(Point boat, float clock, double seconds, Point wind, float rain, Ride ride = default)
         {
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
             if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
             parts.Share(scans, 3);
-            nature.Show(light, wind, seconds);
-            this.boat.localPosition = At(boat);
+            nature.Show(light, wind, seconds, camera);
+            // The launch keeps its heights in the world, so it turns about its deck.
+            var tilt = Quaternion.Euler(-ride.Pitch * Mathf.Rad2Deg, 0, -ride.Roll * Mathf.Rad2Deg);
+            var pivot = new Vector3(0, Harbor.Deck, 0);
+            this.boat.localPosition = At(boat, ride.Heave) + pivot - tilt * pivot;
+            this.boat.localRotation = tilt;
             wheel.localRotation = Quaternion.AngleAxis((float)(WheelAngle(seconds) % (2 * Math.PI)) *
                                                       Mathf.Rad2Deg, axis);
             // The shaders take the colour of the light from the same facts.

@@ -156,14 +156,14 @@ namespace Labyrinth.Player
                       out FootSupport left, out FootSupport right)
         {
             var island = frame.Current.Island;
+            float lift = frame.Ride.Lift(at - frame.Boat);
+            if (MathF.Abs(bottom - lift - Harbor.Deck) < 0.32f && harbor.OnBoat(at - frame.Boat + harbor.Boat(frame.Current.Phase), frame.Current.Phase))
+            {
+                left = right = FootSupport.Deck(frame.Boat, frame.Ride);
+                return;
+            }
             if (MathF.Abs(bottom - Harbor.Deck) < 0.32f)
             {
-                int phase = frame.Current.Phase;
-                if (harbor.OnBoat(at - frame.Boat + harbor.Boat(phase), phase))
-                {
-                    left = right = FootSupport.Deck(frame.Boat);
-                    return;
-                }
                 if (harbor.OnShip(at) || harbor.OnPier(at))
                 {
                     left = right = FootSupport.Deck(harbor.Ship, 2);

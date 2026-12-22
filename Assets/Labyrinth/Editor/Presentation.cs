@@ -63,6 +63,8 @@ namespace Labyrinth.Editor
             MaterialAsset("LabyrinthRock", "Labyrinth/Rock", true);
             MaterialAsset("LabyrinthPlant", "Labyrinth/Plant", true);
             MaterialAsset("LabyrinthStream", "Labyrinth/Stream", false);
+            MaterialAsset("LabyrinthCobble", "Labyrinth/Cobble", false);
+            MaterialAsset("LabyrinthSpray", "Labyrinth/Spray", false);
             MaterialAsset("LabyrinthFall", "Labyrinth/Fall", false);
             if (!AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
                     "Assets/Labyrinth/Player/Resources/Labyrinth/Tideglass.tss"))

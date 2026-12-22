@@ -59,6 +59,10 @@ namespace Labyrinth.Motion
         public static FootSupport Deck(Point origin, ulong id = 1) =>
             new FootSupport(origin, Harbor.Deck, default, id, origin);
 
+        // A launch under way, tilted as it lies on the water.
+        public static FootSupport Deck(Point origin, in Ride ride, ulong id = 1) =>
+            new FootSupport(origin, Harbor.Deck + ride.Heave, new Point(-ride.Roll, ride.Pitch), id, origin);
+
         // For unbuilt terrain only. A resolved support overrides this on stairs, decks and bridges.
         public static FootSupport Ground(IIsland island, Point at)
         {

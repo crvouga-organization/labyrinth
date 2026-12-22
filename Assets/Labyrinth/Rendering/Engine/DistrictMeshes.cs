@@ -65,8 +65,8 @@ namespace Labyrinth.Rendering
 
         public Material Foliage { get; }
         public Material Plain { get; }
-        // Land and running water have shaders of their own.
-        public Material Ground, Stream;
+        // Land has a shader of its own.
+        public Material Ground;
         readonly HashSet<Mesh> ground = new HashSet<Mesh>();
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
@@ -131,7 +131,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < pieces.Length; i++)
             {
                 var whole = models[i].Levels[0];
-                var skin = whole.Corners[0].Material == 7 && Ground ? Ground : whole.Corners[0].Material == 6 && Stream ? Stream :
+                var skin = whole.Corners[0].Material == 7 && Ground ? Ground :
                     models[i].Plain ? Plain : material;
                 waiting.Add(pieces[i] = new Piece(Upload(name, whole), models[i], skin));
             }
@@ -277,11 +277,11 @@ namespace Labyrinth.Rendering
             return mesh;
         }
 
-        public Transform Place(Mesh mesh, Transform parent, Vector3 local, bool water = false, bool shadows = true)
+        public Transform Place(Mesh mesh, Transform parent, Vector3 local, bool shadows = true)
         {
             bool leaves = cutouts.Contains(mesh);
-            var renderer = Node(mesh, parent, local, water && Stream ? Stream : Ground && ground.Contains(mesh) ? Ground :
-                leaves ? Foliage : plain.Contains(mesh) ? Plain : material, !water && shadows);
+            var renderer = Node(mesh, parent, local, Ground && ground.Contains(mesh) ? Ground :
+                leaves ? Foliage : plain.Contains(mesh) ? Plain : material, shadows);
             // During assembly the district root is still inactive. The
             // meadow never moves after it is placed.
             if (detail.Contains(mesh))
@@ -308,11 +308,11 @@ namespace Labyrinth.Rendering
         }
 
         // parent: the district itself, which never moves.
-        public void Place(Piece[] pieces, Transform parent, Vector3 local, bool water = false, bool shadows = true)
+        public void Place(Piece[] pieces, Transform parent, Vector3 local, bool shadows = true)
         {
             var shift = new System.Numerics.Vector3(local.x, local.y, local.z);
             foreach (var piece in pieces)
-                standing.Add(new Standing(Node(piece.Levels[0], parent, local, piece.Skin, !water && shadows), piece, shift));
+                standing.Add(new Standing(Node(piece.Levels[0], parent, local, piece.Skin, shadows), piece, shift));
         }
 
         // A part that stands still, in pieces if the loading cut it.

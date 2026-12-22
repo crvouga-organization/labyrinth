@@ -33,12 +33,12 @@ internal static partial class Shot {
     if (a[3] == "cams") { AreaCams(); return; }
     if (a[3] == "near") { AreaNear(float.Parse(a[4]), float.Parse(a[5])); return; }
     if (a[3] == "rivers") { Rivers(); return; }
-    if (a[3] == "woods") { WoodsInfo(); return; }
     if (a[3] == "drops") { Drops(); return; }
     if (a[3] == "loading") { Loading(File.ReadAllBytes(file), seed, a[2] == "1"); return; }
+    if (a[3] == "woods") { WoodsInfo(); return; }
     if (a[3] == "map") { MapCommand(a[0], seed); return; }
     var cams = File.ReadAllLines(a[3]).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
-    Phase = 0;
+    Phase = int.Parse(Environment.GetEnvironmentVariable("PHASE") ?? "0");
     var timer = System.Diagnostics.Stopwatch.StartNew();
     var lib = Library();
     var chunks = District.Build(S, lib, groupByStreet: true, wildlife: new WildlifeRoutes(S), undergrowth: Environment.GetEnvironmentVariable("BARE") != null).ToArray();
@@ -105,7 +105,7 @@ internal static partial class Shot {
     float y = h[0] == '=' ? float.Parse(h.Substring(1)) : h[0] == '~' ? Harbor.Deck + float.Parse(h.Substring(1)) : Math.Max(S.Sample(p).Y, Harbor.Sea) + float.Parse(h);
     return new V(p.X, y, p.Z);
   }
-  static RunPlan Run; static List<Fittings.Bed> Beds; static readonly List<IslandPiece> Pools = new();
+  static RunPlan Run; static List<Fittings.Bed> Beds;
   // The flattest dry 20 m in the open country beside the road.
   static (Point At, Point Side, float Yaw) Line() {
     float best = 1e9f; (Point, Point, float) found = default;
@@ -153,7 +153,7 @@ internal static partial class Shot {
       foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail, v.Lean), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     });
-    Pools.Clear();
+
     // The island as it is on the first morning, or as DAY and DONE=1 leave it.
     var run = new RunState(plan);
     if (Environment.GetEnvironmentVariable("DAY") is string day) run.Day = byte.Parse(day);
@@ -162,8 +162,7 @@ internal static partial class Shot {
       for (int i = 0; i < plan.Spots.Count; i++) run.Spots[i] |= RunState.Opened | RunState.Cut;
     }
     foreach (var piece in IslandPieces.For(plan, S))
-      if (piece.Water) Pools.Add(piece);
-      else if (piece.When == null || piece.When(run)) Part(piece.Shape(), piece.At, piece.Y, piece.Yaw, wide: piece.Wide, tall: piece.Tall);
+      if (piece.When == null || piece.When(run)) Part(piece.Shape(), piece.At, piece.Y, piece.Yaw, wide: piece.Wide, tall: piece.Tall);
     Blocks.Clear(); foreach (var bed in Beds) Block(bed, bed.Core, rows, false);
     MazeLive(points, ids, rows, plan);
     var spire = plan.Maze.Spire;

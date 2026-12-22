@@ -86,7 +86,7 @@ namespace Labyrinth.Rendering
 
         // Boats and wheels move, plants have a rule of their own, and the
         // trunks of the old trees go with them.
-        static bool Still(Chunk chunk) => (chunk.Group == 0 || chunk.Group == 2) && chunk.LeafCorners.Length == 0 &&
+        static bool Still(Chunk chunk) => chunk.Group == 0 && chunk.LeafCorners.Length == 0 &&
             !chunk.Bark && !chunk.PlantDetail;
 
         public IEnumerable<object> Steps(Chunk chunk)

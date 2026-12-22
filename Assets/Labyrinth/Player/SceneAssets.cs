@@ -54,10 +54,11 @@ namespace Labyrinth.Player
         public readonly HuntCast Cast;
         public readonly MazeDrawing Maze;  // null outside a hunt
         public readonly DistrictModels Models;
+        public readonly WaterDrawing Water;
 
         public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token,
                            WildlifeRoutes routes = null, WildSupports supports = null, MazeDrawing maze = null,
-                           DistrictModels models = null, Dressing dressed = null)
+                           DistrictModels models = null, Dressing dressed = null, WaterDrawing water = null)
         {
             token.ThrowIfCancellationRequested();
             Island = snapshot.Island;
@@ -68,6 +69,7 @@ namespace Labyrinth.Player
             while (dressed.Step()) token.ThrowIfCancellationRequested();
             Cast = dressed.Cast;
             if (Plan != null) Maze = (maze ?? new MazeDrawing(Plan, Island)).Finish();
+            Water = (water ?? new WaterDrawing(Island, Plan)).Finish();
             var chunks = new List<Chunk>();
             foreach (var chunk in district)
             {
