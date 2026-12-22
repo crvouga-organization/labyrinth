@@ -66,6 +66,7 @@ namespace Labyrinth.Simulation
             if (!f.Alive || Foes.Hidden(f)) return;
             if (plan.Edition > 1) Provoke(f, seat);
             if (burning && f.Kind is FoeKind.Briar or FoeKind.FalseCoffer) harm *= 3;
+            if (f.State == FoeState.Notice && Foes.Boss(f.Kind) && f.Kind != FoeKind.Warden) harm = (harm + 1) / 2;
             if (f.State == FoeState.Exposed) harm *= 2;
             f.Health = (short)Math.Max(0, f.Health - harm);
             if (seat >= 0 && f.Target < 0) f.Target = (sbyte)seat;
@@ -75,13 +76,14 @@ namespace Labyrinth.Simulation
             // Only a heavy blow breaks an attack. With a light weapon the
             // hunter has to be somewhere else when it lands.
             if (!Foes.Stubborn(f.Kind) && harm >= 3) Enter(ref f, FoeState.Stunned, 14);
-            else if (f.State is FoeState.Rest or FoeState.Prowl or FoeState.Notice && f.Kind != FoeKind.Warden)
+            else if (f.State is FoeState.Rest or FoeState.Prowl or FoeState.Notice && !Foes.Boss(f.Kind))
                 Enter(ref f, FoeState.Chase, 150);
         }
 
         void Fell(int i, int seat)
         {
             ref Foe f = ref run.Foes[i];
+            if (f.Kind == FoeKind.Hunter && plan.Edition > 1) { Rebuff(ref f); return; }
             if (f.Kind == FoeKind.Hunter)
             {
                 // It cannot be killed. It can be made to think again.
@@ -95,11 +97,11 @@ namespace Labyrinth.Simulation
             Enter(ref f, FoeState.Dead, 0);
             if (seat >= 0) { Of(seat).Kills++; Earn(Foes.Card(f.Kind).Coins); }
             Tell(VoyageEventKind.Felled, f.At, f.Y + .6f, seat, i, 70);
-            if (f.Kind != FoeKind.Warden) return;
+            if (i != WardenIndex) { if (Foes.Boss(f.Kind)) Bequeath(f); return; }
             run.Learn(Mark.WardenDown);
             Notify(VoyageEventKind.Unsealed, Island.Works.Chest, seat);
             for (int k = 0; k < run.FoeCount; k++)
-                if (run.Foes[k].Alive && run.Foes[k].Kind == FoeKind.Rat && run.Foes[k].Home == plan.Maze.Heart)
+                if (k > WardenIndex && run.Foes[k].Alive && run.Foes[k].Home == plan.Maze.Heart && run.Foes[k].Kind != FoeKind.Porter)
                     Enter(ref run.Foes[k], FoeState.Dead, 0);
         }
 
@@ -164,7 +166,10 @@ namespace Labyrinth.Simulation
             Sailor p = crew[seat];
             Tell(VoyageEventKind.Chimed, p.Position, p.Y + 1.2f, seat, 3, 95);
             ref Foe boss = ref run.Foes[WardenIndex];
-            if (plan.Bane == Ware.Handbell && boss.Alive && boss.At.Distance(p.Position) < 14) Falter(ref boss);
+            if (plan.Bane == Ware.Handbell && boss.Alive && boss.At.Distance(p.Position) < 14)
+                if (boss.Kind == FoeKind.Warden) Falter(ref boss); else Quail(ref boss, WardenIndex);
+            for (int i = WardenIndex + 1; i < run.FoeCount; i++)
+                if (Foes.Boss(run.Foes[i].Kind) && Foes.Bane(run.Foes[i].Kind) == Ware.Handbell && run.Foes[i].At.Distance(p.Position) < 12) Quail(ref run.Foes[i], i);
             Draw(p.Position, 30, seat);
         }
 
@@ -175,7 +180,7 @@ namespace Labyrinth.Simulation
                 ref Foe f = ref run.Foes[i];
                 if (!f.Alive || f.State > FoeState.Notice || f.At.Distance(at) > range) continue;
                 if (f.Kind == FoeKind.Listener) { Startle(ref f, i, at); continue; }
-                if (f.Kind is FoeKind.Warden or FoeKind.Porter or FoeKind.Sentinel or FoeKind.Doorward or FoeKind.FalseCoffer or FoeKind.Crier) continue;
+                if (Foes.Boss(f.Kind) || f.Kind is FoeKind.Porter or FoeKind.Sentinel or FoeKind.Doorward or FoeKind.FalseCoffer or FoeKind.Crier) continue;
                 f.Target = (sbyte)seat;
                 Enter(ref f, FoeState.Chase, 240);
             }
@@ -224,15 +229,19 @@ namespace Labyrinth.Simulation
             if (m.Kind == 4) { Fume(m); return; }
             if (m.Kind == 2 && plan.Edition > 1) Singe(m.At);
             var ware = m.Kind == 2 ? Ware.Firepot : Ware.Salt;
+            Cleanse(m.At, m.Y, ware);
             for (int k = 0; k < run.FoeCount; k++)
             {
                 ref Foe f = ref run.Foes[k];
                 if (!f.Alive || f.Kind == FoeKind.Porter || MathF.Abs(f.Y - m.Y) > 3.5f ||
                     f.At.Distance(m.At) > 2.5f + Foes.Card(f.Kind).Radius) continue;
                 if (f.Kind == FoeKind.Warden && plan.Bane == ware) Falter(ref f);
-                if (f.State == FoeState.Sunk) Enter(ref f, FoeState.Prowl, 0); // it breaks the surface
+                else if (Foes.Boss(f.Kind) && f.Kind != FoeKind.Warden && BaneOf(f, k) == ware) Quail(ref f, k);
+                if (f.State == FoeState.Sunk && !Foes.Boss(f.Kind)) Enter(ref f, FoeState.Prowl, 0); // it breaks the surface
+                // It has a coat, and it has been burned before.
+                if (f.Kind == FoeKind.Hunter && ware == Ware.Firepot && plan.Edition > 1 && f.State != FoeState.Flee) { Rebuff(ref f); continue; }
                 Wound(k, Force(ware, f.Kind), m.Owner, m.Kind == 2);
-                if (f.Alive && f.Kind != FoeKind.Warden && f.State is not (FoeState.Flee or FoeState.Fallen)) Enter(ref f, FoeState.Stunned, m.Kind == 3 ? 75 : 40);
+                if (f.Alive && !Foes.Boss(f.Kind) && f.State is not (FoeState.Flee or FoeState.Fallen)) Enter(ref f, FoeState.Stunned, m.Kind == 3 ? 75 : 40);
             }
         }
 
