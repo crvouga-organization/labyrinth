@@ -100,19 +100,16 @@ namespace Labyrinth.Checks
             return $"seed {island.Seed}: a person {times[walks / 10]:F0} to {times[walks * 9 / 10]:F0} min, middle {times[walks / 2]:F0}, {courts / walks:F0} of {bays.Count} courts seen, {metres / walks:F0} m on the way in, {back / walks / 60:F0} min out";
         }
 
-        static IEnumerable<(string What, bool Good, string Note)> Tombs(Chart chart, bool second, HuntBot alone)
+        // Every trial has a sailor of its own on an island of its own, with
+        // nothing on them and nothing done. One who had robbed a loft before
+        // went through the floors in the mail they had found there.
+        static readonly (string Name, int Mates, Func<HuntBot, IEnumerable<(string What, bool Good, string Note)>> Try)[] Trials =
         {
-            foreach (var one in alone.TryGraves()) yield return one;
-            using var pair = new HuntBot(chart, second, Players[0], 1);
-            foreach (var one in pair.TryGravesTogether()) yield return one;
-        }
-
-        static IEnumerable<(string What, bool Good, string Note)> Floors(Chart chart, bool second, HuntBot alone)
-        {
-            foreach (var one in alone.TryFloors(false)) yield return one;
-            using var pair = new HuntBot(chart, second, Players[0], 1);
-            foreach (var one in pair.TryFloors(true)) yield return one;
-        }
+            ("stairs", 0, b => b.TryStairs()), ("foes", 0, b => b.TryFoes()), ("hunter", 0, b => b.TryHunter()),
+            ("tombs", 0, b => b.TryGraves()), ("tombs", 1, b => b.TryGravesTogether()),
+            ("floors", 0, b => b.TryFloors(false)), ("floors", 1, b => b.TryFloors(true)),
+            ("deeds", 0, b => b.TryMaze()), ("loads", 0, b => b.TryLoads())
+        };
 
         // Everything near one point that could stop somebody, for when a
         // log says that something did.
@@ -231,11 +228,13 @@ namespace Labyrinth.Checks
                         catch (InvalidDataException e) { lock (totals) { totals["ways"] = (totals.GetValueOrDefault("ways").Good, totals.GetValueOrDefault("ways").All + 1); faults.Add(e.Message); } }
                     return;
                 }
-                foreach (bool second in new[] { false, true })
+                var jobs = Trials.Where(t => only == null || t.Name == only).SelectMany(t => new[] { (t, false), (t, true) }).ToList();
+                Require(jobs.Count > 0, $"there is no trial called {only}");
+                Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = count == 1 ? threads : 1 }, job =>
                 {
-                    // The floors and the loads come last. They lift the treasure, that wakes the maze, and then the people leave it.
-                    using var bot = new HuntBot(chart, second, Players[0]);
-                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : only == "foes" ? bot.TryFoes() : only == "hunter" ? bot.TryHunter() : only == "tombs" ? Tombs(chart, second, bot) : only == "floors" ? Floors(chart, second, bot) : bot.TryStairs().Concat(bot.TryFoes()).Concat(bot.TryHunter()).Concat(Tombs(chart, second, bot)).Concat(bot.TryMaze()).Concat(Floors(chart, second, bot)).Concat(bot.TryLoads())))
+                    var (trial, second) = job;
+                    using var bot = new HuntBot(chart, second, Players[0], trial.Mates);
+                    foreach (var (what, good, note) in trial.Try(bot))
                         lock (totals)
                         {
                             var t = totals.TryGetValue(what, out var had) ? had : default;
@@ -243,7 +242,7 @@ namespace Labyrinth.Checks
                             if (!good) faults.Add($"seed {(second ? chart.Second : chart.First).Seed} {what}: {note}");
                         }
                     if (log) lock (totals) foreach (string line in bot.Lines) Console.WriteLine(line);
-                }
+                });
             });
             if (tally) Console.Write(Show(given));
             foreach (var fault in faults.OrderBy(f => f, StringComparer.Ordinal).Take(log ? 400 : 40)) Console.WriteLine(fault);

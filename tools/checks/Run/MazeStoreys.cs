@@ -54,7 +54,14 @@ namespace Labyrinth.Checks.Run
                     bool held = Self.Y > b.Top - .1f && most == 1;
                     game.Place(0, plan.Maze.Bays[b.Bay].At, site.Sample(plan.Maze.Bays[b.Bay].At).Y);
                     for (int i = 0; i < 4; i++) Tick();
-                    yield return ("floor bears one", held && Run.Boards[b.Key] == 0, $"{where}: at {Self.Y:F2}, sank to {most}, then {Run.Boards[b.Key]}");
+                    yield return ("floor bears one", held && Run.Boards[b.Key] == 0, $"{where}: at {Self.Y:F2}, sank to {most}, then {Run.Boards[b.Key]}, wearing {Me.Armour}");
+                    Mend();
+                    On(0, 0);
+                    Me.Armour = Ware.Mail;
+                    for (n = 0; n < 60 && Self.Y > b.Top - 1.2f; n++) Tick();
+                    Me.Armour = Ware.None;
+                    yield return ("floor under mail", n < 60 && n >= RunState.BoardGives, $"{where}: at {Self.Y:F2} after {n} ticks");
+                    for (int i = 0; i < 20; i++) Tick();
                     Mend();
                     On(0, 0);
                     n = 0;
