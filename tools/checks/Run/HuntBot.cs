@@ -1230,6 +1230,15 @@ namespace Labyrinth.Checks.Run
                 Point to = game[BodyId.Tideglass].Position - Here;
                 Tick(to.Unit, to, pitch: -.7f);
             }
+            // Or a step to one side, or back to where they came from.
+            if (slips == 0 && (Here - item.Position).Length < 2.5f)
+                foreach (Point stand in Enumerable.Range(0, 12).Select(k => item.Position + Point.Forward(k * MathF.PI / 6) * .85f)
+                             .Where(p => !plan.Built.Inside(p, item.Y, item.Y + 1.6f, .3f, Run, Run.Ticks)).OrderBy(p => p.Distance(Here)).ToList())
+                    for (int t = 0; t < 24 && game.Hint(0).Action != UseAction.Lift && Here.Distance(stand) > .1f; t++)
+                    {
+                        if (Defend()) return false;
+                        Tick((stand - Here).Unit * MathF.Min(1, Here.Distance(stand) * 4), item.Position - Here, pitch: -.7f);
+                    }
             if (game.Hint(0).Action == UseAction.Lift) return Lift();
             float yaw = d.Yaw;
             for (int turn = 0; turn < 6; turn++)
