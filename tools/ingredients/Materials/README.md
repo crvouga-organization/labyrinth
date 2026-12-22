@@ -125,4 +125,5 @@ dotnet run -c Release -- pages foliage.json "$work/leaves" "$work/Foliage"
 `show FOLDER OUTPUT` does the same for coded materials. `sheet Coded Foliage
 OUTPUT` draws every material on a ball and on the ground at its real size, dry
 and wet under one sun, and the leaf pages against the sky, with an `index.html`.
-`blocks FOLDER OUTPUT NAMES` packs BC7 for an offline renderer.
+`outline Foliage ../../../Assets/Labyrinth/Contracts/Leaves.cs` measures the
+corners in that table again after a page has changed. `blocks FOLDER OUTPUT NAMES` packs BC7 for an offline renderer.

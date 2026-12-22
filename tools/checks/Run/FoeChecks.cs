@@ -16,7 +16,7 @@ namespace Labyrinth.Checks
             ulong first = 0;
             int count = 8;
             string charts = null, watch = null;
-            bool trials = false;
+            bool trials = false, reigns = false;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
                 {
@@ -24,8 +24,9 @@ namespace Labyrinth.Checks
                     case "--count": count = int.Parse(args[++i]); break;
                     case "--charts": charts = args[++i]; break;
                     case "--trials": trials = true; break;
+                    case "--bosses": reigns = true; break;
                     case "--watch": watch = args[++i]; break;
-                    default: throw new ArgumentException("Use foes [--seed ID] [--count N] [--charts DIRECTORY] [--trials] [--watch KIND]");
+                    default: throw new ArgumentException("Use foes [--seed ID] [--count N] [--charts DIRECTORY] [--trials] [--bosses] [--watch KIND]");
                 }
             Chart Load(ulong seed)
             {
@@ -34,7 +35,10 @@ namespace Labyrinth.Checks
             }
             // The trials alone, or one kind tick by tick against somebody who stands still.
             if (trials) { CheckBlows(Load(7)); return; }
+            if (reigns) { using var court = new HuntTrials(Load(7)); CheckBosses(court); CheckHunter(court); return; }
             if (watch != null) { using var stage = new HuntTrials(Load(7)); stage.Watch(Enum.Parse<FoeKind>(watch, true)); return; }
+            var bosses = new int[(int)FoeKind.Count + 1];
+            var lessers = new int[(int)FoeKind.Count + 1];
             for (int n = 0; n < count; n++)
             {
                 ulong seed = unchecked(first + (ulong)n);
@@ -43,10 +47,12 @@ namespace Labyrinth.Checks
                 {
                     if (island == chart.Second && count > 1) break;
                     var plan = RunPlan.For(island);
+                    bosses[(int)plan.Boss]++;
+                    lessers[(int)plan.Lesser]++;
                     string Kinds(Func<FoeDen, bool> of) => string.Join(", ", plan.Lairs.Where(of).GroupBy(l => l.Kind)
                         .OrderBy(g => g.Key).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}" : g.Key.ToString()));
                     Ring Lies(FoeDen l) => l.Bay < 0 ? Ring.None : plan.Maze.Bays[l.Bay].Ring;
-                    Console.WriteLine($"seed {island.Seed} {plan.Theme}: way {plan.Way.Count} courts, {plan.Lairs.Count(l => !l.Woken)} lie in wait and {plan.Lairs.Count(l => l.Woken)} rise");
+                    Console.WriteLine($"seed {island.Seed} {plan.Theme}: way {plan.Way.Count} courts, {plan.Lairs.Count(l => !l.Woken)} lie in wait and {plan.Lairs.Count(l => l.Woken)} rise, {plan.Boss} at the heart and {plan.Lesser} in the stone ring");
                     foreach (var ring in new[] { Ring.None, Ring.Hedge, Ring.Stone, Ring.Heart })
                     {
                         string asleep = Kinds(l => Lies(l) == ring && !l.Woken), risen = Kinds(l => Lies(l) == ring && l.Woken);
@@ -56,6 +62,8 @@ namespace Labyrinth.Checks
                         .Where(b => b.at.Length > 0).Select(b => $"{b.k} {b.at}")));
                 }
             }
+            string Tally(int[] of) => string.Join(", ", Enumerable.Range(0, of.Length).Where(k => of[k] > 0).Select(k => $"{(FoeKind)k} {of[k]}"));
+            Console.WriteLine($"at the heart {Tally(bosses)}; in the stone ring {Tally(lessers)}");
         }
     }
 }

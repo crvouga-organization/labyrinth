@@ -1,0 +1,79 @@
+using System; using System.Collections.Generic; using System.Globalization; using System.Linq;
+using Labyrinth.Contracts; using Labyrinth.Rendering; using Labyrinth.World;
+using M = System.Numerics.Matrix4x4;
+namespace Studio {
+// Puzzles in the offline pictures. PUZZLE=start, busy or solved says how far
+// somebody has got with all of them. The game's own rules take them there.
+internal static partial class Shot {
+  static readonly List<PuzzleCue> Said = new List<PuzzleCue>();
+  static void Bring(Puzzle p, PuzzleLive live, string how) {
+    if (how == "start") return;
+    bool all = how == "solved";
+    void Use(int part, int times = 1) { for (int i = 0; i < times; i++) { live.Timer = 0; Puzzles.Use(p, live, part, Said); } }
+    void Step(int ticks, params Point[] local) { var w = local.Select(q => new Walker(p.Place(q.X, q.Z), false)).ToArray(); for (int i = 0; i < ticks; i++) Puzzles.Step(p, live, i, w, Said); }
+    switch (p.Kind) {
+      case PuzzleKind.Lamps: for (int i = 0; i < (all ? 4 : 2); i++) Use(i); break;
+      case PuzzleKind.Scales: { int right = Enumerable.Range(1, 31).First(set => Enumerable.Range(0, 5).Sum(i => (set >> i & 1) * p.Fact(i)) == p.Fact(5));
+        for (int i = 0, n = 0; i < 5; i++) if ((right & 1 << i) != 0 && (all || n++ < 2)) Use(i); break; }
+      case PuzzleKind.Basin: {
+        var from = new Dictionary<int, (int At, int Valve)> { { live.Cells[0], (-1, -1) } }; var queue = new Queue<int>(from.Keys);
+        while (queue.Count > 0) { int at = queue.Dequeue(); for (int v = 0; v < 3; v++) { int to = Math.Max(0, at + Puzzles.Pour(p, v)); if (to <= Puzzles.BasinDepth && from.TryAdd(to, (at, v))) queue.Enqueue(to); } }
+        var moves = new List<int>(); for (int at = Puzzles.Notch(p); from[at].Valve >= 0; at = from[at].At) moves.Insert(0, from[at].Valve);
+        foreach (int v in all ? moves : moves.Take(Math.Max(1, moves.Count - 1))) Use(v); break; }
+      case PuzzleKind.Path: Use(0); Step(all ? 400 : 3 * Puzzles.PathBeat + 6, new Point(3.2f, 4.3f)); if (all) foreach (byte t in p.Key) Step(1, Puzzles.PathTile(t)); break;
+      case PuzzleKind.Shadow: for (int i = p.Key.Length - 1; i >= (all ? 0 : 1); i--) Use(i, (p.Key[i] - live.Cells[i] + 8) % (i == 0 ? Puzzles.Sizes : Puzzles.Turns)); break;
+      case PuzzleKind.Kings: { int[] turns = Enumerable.Range(0, 256).Select(s => new[] { s & 3, s >> 2 & 3, s >> 4 & 3, s >> 6 }).First(t => { var k = (byte[])live.Cells.Clone(); for (int i = 0; i < 4; i++) for (int n = 0; n < t[i]; n++) Puzzles.Push(k, p.Data, i); return k.All(x => x == 0); });
+        for (int i = 0; i < (all ? 4 : 1); i++) Use(i, turns[i]); break; }
+      case PuzzleKind.Model: {
+        var from = new Dictionary<int, int> { { Puzzles.ModelHere, -1 } }; var queue = new Queue<int>(from.Keys);
+        while (queue.Count > 0) { int at = queue.Dequeue(); for (int w = 0; w < 4; w++) { int to = Puzzles.ModelBeside(at, w); if (to >= 0 && Puzzles.ModelOpen(p, at, w) && from.TryAdd(to, at)) queue.Enqueue(to); } }
+        var way = new List<int>(); for (int at = Puzzles.ModelGoal(p); at >= 0; at = from[at]) way.Insert(0, at);
+        foreach (int t in all ? way : way.Take(way.Count / 2 + 1)) Step(1, p.Local(p.At + Puzzles.ModelTile(t))); break; }
+      case PuzzleKind.Drum: Use(0); for (int i = 0; i < 2000 && !live.Solved && (all || live.Cells[0] < 3); i++) Step(1, Puzzles.Pad(p.Data[live.Step])); break;
+      case PuzzleKind.Mirrors: case PuzzleKind.Channels: for (int i = 0; i < p.Parts && !live.Solved; i++) { Use(i, p.Key[i] - live.Cells[i] & 3); if (!all) break; } break;
+      case PuzzleKind.Organ: if (all) { for (int i = 0; i < 4; i++) Use(i, (p.Key[i] - live.Cells[i] + 5) % 5); Use(Puzzles.Bellows); Step(200); } else { Use(Puzzles.Fork); Step(Puzzles.OrganBeat + 8); } break;
+      case PuzzleKind.Stars: for (int i = 0, n = 0; i < 9 && (all || n < 2); i++) if ((Puzzles.Constellation(p) & 1 << i) != 0) { Use(i); n++; } break;
+      case PuzzleKind.Clock: Use(0, all ? (p.Key[0] - live.Cells[0] + 12) % 12 : 3); Use(1, all ? p.Key[1] - live.Cells[1] & 3 : 1); if (all) Use(2); break;
+      case PuzzleKind.Heads: if (all) Use(p.Key[0]); break;
+      case PuzzleKind.Echo: Use(0, all ? p.Key[0] : 3); if (all) Step(Puzzles.Hush + 1); break;
+      case PuzzleKind.Watchers: if (all) Use(0); break;
+    }
+    if (all != live.Solved) throw new Exception($"{p.Kind} is {(live.Solved ? "" : "not ")}solved");
+    if (all) live.Timer = PuzzleLive.Settling;
+  }
+
+  static void PuzzleFixtures(RunPlan plan, Action<Fittings, M> place) {
+    string how = Environment.GetEnvironmentVariable("PUZZLE") ?? "start"; float tick = float.Parse(Environment.GetEnvironmentVariable("TICK") ?? "0");
+    double Make() { var t = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < plan.Puzzles.Count; i++) { var stage = new PuzzleStage(plan, i, S); foreach (var (mesh, kind) in stage.Shapes()) Fittings.PuzzlePart(mesh, kind); } foreach (var b in plan.Bars) { Fittings.Bars(b.Wall, S); Fittings.BarFrame(b.Wall, S, plan.Puzzles[b.Puzzle]); } return t.Elapsed.TotalMilliseconds; }
+    Make(); Console.WriteLine($"puzzle courts, pieces and bars take {Make():F1} ms to make on this machine");
+    var run = new RunState(plan); int pieces = 0, corners = 0, still = 0;
+    for (int i = 0; i < plan.Puzzles.Count; i++) {
+      var stage = new PuzzleStage(plan, i, S); var live = run.Puzzles[i];
+      Bring(plan.Puzzles[i], live, how); stage.Settle(live);
+      place(stage.Still, M.CreateTranslation(stage.Origin)); still += stage.Still.Vertices.Count;
+      if (plan.Puzzles[i].Lamps.Length > 0) place(stage.Milestones(S), M.CreateTranslation(stage.Origin));
+      var posed = new List<(PuzzleMesh Mesh, int Kind, M At)>(); stage.Pose(plan, live, tick, 1.3f, posed);
+      foreach (var (mesh, kind, at) in posed) { if (!stage.Shapes().Contains((mesh, kind))) throw new Exception($"{plan.Puzzles[i].Kind} never made {mesh} {kind}"); var f = Fittings.PuzzlePart(mesh, kind); place(f, at); corners += f.Vertices.Count; }
+      pieces += posed.Count;
+    }
+    foreach (var q in plan.Spots) {
+      if (q.Kind == SpotKind.Riddle && q.Arg == 1) place(Fittings.Slab(plan.Puzzles[q.Link], 1), M.CreateRotationY(q.Facing.Yaw) * M.CreateTranslation(q.At.X, q.Y, q.At.Z));
+      if (q.Kind == SpotKind.Brazier) { place(Fittings.Brazier(), M.CreateTranslation(q.At.X, q.Y, q.At.Z)); if (run.Puzzles[q.Link].Solved) place(Fittings.Flames(), M.CreateTranslation(q.At.X, q.Y + .78f, q.At.Z)); }
+    }
+    for (int i = 0; i < plan.Bars.Count; i++) {
+      var w = plan.Bars[i].Wall; place(Fittings.BarFrame(w, S, plan.Puzzles[plan.Bars[i].Puzzle]), M.CreateTranslation(w.At.X, w.Y, w.At.Z));
+      if (run.Sunk(i) < 1) place(Fittings.Bars(w, S), M.CreateTranslation(w.At.X, w.Y - Fittings.BarDrop * run.Sunk(i), w.At.Z));
+    }
+    Console.WriteLine($"puzzles {how}: {plan.Puzzles.Count} courts of {still / Math.Max(1, plan.Puzzles.Count)} corners, {pieces} moving pieces of {corners} corners: " + string.Join(", ", plan.Puzzles.Select(p => $"{p.Kind}/{p.Gift}")));
+  }
+
+  // @puzzleKind/x/z in the court's own metres, @barsN/side/ahead, @tale/Kind/ahead.
+  static Point? PuzzleAnchor(string s) {
+    Run ??= RunPlan.For(S, 0);
+    float N(string t) => float.Parse(t, CultureInfo.InvariantCulture);
+    if (s.StartsWith("puzzle")) { var f = s.Substring(6).Split('/'); return Run.Puzzles.First(p => p.Kind.ToString() == f[0]).Place(N(f[1]), N(f[2])); }
+    if (s.StartsWith("bars")) { var f = s.Substring(4).Split('/'); var w = Run.Bars[int.Parse(f[0])].Wall; return w.At + w.Normal.Right * N(f[1]) + w.Normal * N(f[2]); }
+    if (s.StartsWith("tale")) { var f = s.Substring(5).Split('/'); int i = Enumerable.Range(0, Run.Puzzles.Count).First(k => Run.Puzzles[k].Kind.ToString() == f[0]); var q = Run.Spots.First(x => x.Kind == SpotKind.Riddle && x.Arg == 1 && x.Link == i); return q.At + q.Facing * N(f[1]); }
+    return null;
+  }
+}}

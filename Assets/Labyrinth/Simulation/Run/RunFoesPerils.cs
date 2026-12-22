@@ -21,7 +21,7 @@ namespace Labyrinth.Simulation
             return slot;
         }
 
-        void StepHazards()
+        void StepPerils()
         {
             for (int i = 0; i < run.Perils.Length; i++)
             {
@@ -30,6 +30,7 @@ namespace Labyrinth.Simulation
                 var card = Perils.Card(h.Kind);
                 if (++h.Age >= card.Span || h.Kind == PerilKind.Wave && Perils.Front(h, h.Age) > h.Size) { h = default; continue; }
                 if (h.Age == card.Warn && h.Kind is PerilKind.Lane or PerilKind.Drop) Tell(VoyageEventKind.Impact, h.At, h.Y, value: 80);
+                if (h.Age == card.Warn && h.Kind == PerilKind.Drop && h.By == FoeKind.PaleMother) Leave(PerilKind.Slime, h.By, h.At, h.Y);
                 if (!h.Live) continue;
                 bool beat = h.Kind != PerilKind.Cloud || (h.Age - card.Warn) % 36 == 6;
                 if (card.Harm == 0 || !beat) continue;
@@ -42,6 +43,7 @@ namespace Labyrinth.Simulation
                     if (!Hurt(seat, card.Harm, (byte)h.By, h.At)) { if (h.Kind == PerilKind.Wave && Of(seat).Dodge > 0) h.Hits |= (byte)(1 << seat); continue; }
                     h.Hits |= (byte)(1 << seat);
                     if (h.Kind == PerilKind.Cloud) Of(seat).Fever = (byte)Math.Max(1, (int)Of(seat).Fever);
+                    if (h.Kind == PerilKind.Wave && h.By == FoeKind.BlindKing) Of(seat).Lit = false;
                 }
                 if (h.Kind != PerilKind.Cloud) continue;
                 // It is no kinder to anything else that breathes.
