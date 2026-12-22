@@ -184,6 +184,9 @@ namespace Labyrinth.Contracts
                     int hand = dice.Below(2) * 2 - 1;
                     bool some = dice.Below(100) < 58 || turn++ == 0;
                     float phase = dice.Below(100) / 100f;
+                    // A chimney, the arm of an axe and a pot on an upper sill
+                    // are higher than a roof the survey left.
+                    if (area.Kind is AreaKind.Ruins or AreaKind.Alleys or AreaKind.Halls or AreaKind.Clock && new Pitches.Court(land, c).Ceiling < float.MaxValue) continue;
                     if (area.Kind == AreaKind.Alleys)
                     {
                         // These belong to a house that is really there.

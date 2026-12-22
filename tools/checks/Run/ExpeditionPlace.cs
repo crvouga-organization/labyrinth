@@ -160,6 +160,32 @@ namespace Labyrinth.Simulation
         }
 
         // Puts the treasure into somebody's hands, or back into its chest.
+        // The treasure lying where somebody let go of it.
+        internal void Lay(Point at)
+        {
+            Lid = Harbor.Open;
+            Found = true;
+            Grip = Grip.Free;
+            Carrier = -1;
+            bodies[(int)BodyId.Tideglass] = new Body(at, Floor(at) + .02f);
+        }
+        // Somebody set down on both feet, looking that way, if there is room.
+        internal bool Stands(int seat, Point at, float y, Point look)
+        {
+            if (plan.Built.Inside(at, y, y + 1.6f, Mechanics.SailorRadius, run, run.Ticks) || Stones.For(Island, plan).Blocked(at, y, Mechanics.SailorRadius)) return false;
+            bodies[seat] = new Body(at, y, (look - at).Yaw, support: Support.Ground);
+            ref var p = ref crew.Mutable(seat);
+            p.Position = at; p.Y = y; p.Yaw = (look - at).Yaw;
+            return true;
+        }
+        // Whether the next steps that way are over ice. A wolf stays off it.
+        internal bool Thin(Point at, Point goal)
+        {
+            Point way = (goal - at).Unit;
+            for (float far = .05f; far < .6f; far += .05f) if (Freezing && Floor(at) != Ice(at) && Floor(at + way * far) == Ice(at + way * far)) return true;
+            return false;
+        }
+
         internal void Give(int seat)
         {
             bool held = seat >= 0;

@@ -45,7 +45,9 @@ namespace Labyrinth.Contracts
                     foreach (var s in plan.spikes) if (s.At.Distance(edge) < 5) Out[d] = 4.7f;
                     foreach (var f in plan.falls) if (f.At.Distance(edge) < 1) Out[d] = 5.2f;
                     foreach (var r in plan.risers) if (r.At.Distance(edge) < 1) Out[d] = 5.2f;
-                    foreach (var b in plan.bars) if (b.Wall.At.Distance(edge) < 1) Out[d] = 5;
+                    // Room to walk past while they are shut. What stands
+                    // close to them makes a corner nobody gets out of.
+                    foreach (var b in plan.bars) if (b.Wall.At.Distance(edge) < 1) Out[d] = 4.3f;
                 }
                 foreach (var den in plan.lairs) if (den.At.Distance(Place.At) < 7) foes.Add((den.At, .85f));
             }
@@ -53,7 +55,9 @@ namespace Labyrinth.Contracts
             internal bool Try(in Built b, float pad = .3f)
             {
                 foreach (var (at, r) in foes) if (b.Gap(at) < r) return false;
-                return Court.Room(b.At, b.Half, pad);
+                // Whoever climbs it wants to stand up there.
+                float head = b.Kind is BuiltKind.Stairs or BuiltKind.Deck or BuiltKind.Plinth or BuiltKind.Trap ? 1.85f : 0;
+                return Court.Room(b.At, b.Half, pad, b.Top + b.Rise.Length + head);
             }
         }
 
@@ -122,7 +126,10 @@ namespace Labyrinth.Contracts
         {
             if (half.X < .1f || half.Z < .1f) return false;
             n.Court.Ground(at, half, out float low, out float high);
-            var b = new Built(kind, n.Area, n.Bay, at, half, low - .4f, high + height, face);
+            float top = MathF.Min(high + height, n.Court.Ceiling);
+            // A pillar bears any roof. A wall ends under it. A giant does not fit.
+            if (kind == BuiltKind.Statue ? top < high + height : top < high + 1.2f && top < high + height) return false;
+            var b = new Built(kind, n.Area, n.Bay, at, half, low - .4f, top, face);
             if (!n.Try(b, pad)) return false;
             n.Pending.Add(b);
             return true;

@@ -346,7 +346,7 @@ namespace Labyrinth.Checks.Run
                         Point at = bays[i].At + new Point(n % 11 - 5, n / 11 - 5);
                         if (!walk.Contains((n % 11 * 4 - 20, n / 11 * 4 - 20)) || !game.Room(at)) continue;
                         Point end = game.Prowl(kind, at, goal, 8 * Rules.Hz);
-                        bool away = end.Distance(at) > 1 || end.Distance(goal) < 1.6f;
+                        bool away = end.Distance(at) > 1 || end.Distance(goal) < 1.6f || kind == FoeKind.Hound && game.Thin(end, goal);
                         yield return (i == plan.Maze.Heart ? "boss let go" : "foe let go", away, away ? "" : $"{kind} at {at} in {plan.AreaOf(i)} got to {end}: {game.Held(kind, end, goal)}");
                         if (end.Distance(goal) > 1.6f) yield return ("  held up", true, $"{kind}");
                     }
@@ -499,8 +499,50 @@ namespace Labyrinth.Checks.Run
 
         // Over every ladder, both ways, with both arms round the treasure.
         // Last of all, for it wakes the maze.
+        // The treasure let go on a stair, a bank or beside a wall is taken up
+        // again: some side of it offers that, and the bot finds it.
+        IEnumerable<(string What, bool Good, string Note)> TryLifts()
+        {
+            var all = plan.Built.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var b = all[i];
+                if (b.Kind is not (BuiltKind.Stairs or BuiltKind.Plinth) || b.Kind == BuiltKind.Plinth && i % 3 != 0) continue;
+                Point up = b.Rise.Squared > 0 ? b.Rise.Unit : new Point(1, 0);
+                for (int n = -1; n < 2; n++)
+                {
+                    Point at = b.At + up * (n * .55f * MathF.Abs(b.Half.Dot(new Point(MathF.Abs(up.X), MathF.Abs(up.Z)))));
+                    Point middle = plan.Maze.Bays[b.Bay].At;
+                    game.Place(0, middle, site.Sample(middle).Y);
+                    game.Lay(at);
+                    for (int t = 0; t < 40; t++) Tick();
+                    at = game[BodyId.Tideglass].Position;
+                    int sides = 0;
+                    for (int k = 0; k < 24; k++)
+                    {
+                        Point stand = at + Point.Forward(k * MathF.PI / 12) * .85f;
+                        float y = Under(stand, game[BodyId.Tideglass].Y);
+                        if (!game.Stands(0, stand, y, at)) continue;
+                        if (game.Hint(0).Action == UseAction.Lift) sides++;
+                    }
+                    game.Place(0, middle, site.Sample(middle).Y);
+                    game.Lay(at);
+                    slips = 0;
+                    int from = Run.Ticks, tries = 0;
+                    string note = "";
+                    try { for (; tries < 60 && !Loaded && Run.Ticks - from < 90 * Rules.Hz; tries++) Regrip(); }
+                    catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
+                    yield return ("treasure offered", sides > 0, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}");
+                    yield return ("treasure lifted", Loaded, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}, {sides} sides offer it, {tries} tries, {(Run.Ticks - from) / Rules.Hz} s, now {Here} y {Self.Y:F2}: {note}");
+                    if (Loaded) { Tick(verb: Verb.Drop); for (int t = 0; t < 20; t++) Tick(); }
+                }
+            }
+            game.Give(-1);
+        }
+
         internal IEnumerable<(string What, bool Good, string Note)> TryLoads()
         {
+            foreach (var one in TryLifts()) yield return one;
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var s = plan.Spots[i];

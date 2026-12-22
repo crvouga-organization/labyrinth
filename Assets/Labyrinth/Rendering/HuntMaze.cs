@@ -376,7 +376,9 @@ namespace Labyrinth.Rendering
         static void House(Mason m, in Built b, Sides4 of)
         {
             uint plaster = Plasters[(int)(m.Roll() * 5.99f)], paint = Paints[(int)(m.Roll() * 4.99f)], slate = Slates[b.Face];
-            float eave = b.Top - 1.1f;
+            // Under a roof the survey left, the front runs up into it.
+            bool under = b.Top - m.Ground(b.At) < 3.35f;
+            float eave = under ? b.Top : b.Top - 1.1f;
             Shell(m, b, of, eave, plaster, Matte, DistrictPanels.Plaster);
             var solid = m.F;
             m.F = m.Fine;
@@ -413,10 +415,11 @@ namespace Labyrinth.Rendering
                     Window(m, s, -shift * 1.1f + (shift > 0 ? -1 : 1) * w * .27f, 1.35f, .62f, .74f, paint, m.Roll() < .2f);
                 }
                 else Window(m, s, shift * .4f, 1.35f, .66f, .74f, paint, m.Roll() < .2f);
-                int row = w > 3.4f ? 2 : 1;
+                int row = under ? 0 : w > 3.4f ? 2 : 1;
                 for (int i = 0; i < row; i++) Window(m, s, row == 1 ? 0 : (i - .5f) * w * .5f, floor + (h - floor) * .5f, .6f, Min(.8f, (h - floor) * .5f), paint, m.Roll() < .3f);
             }
             m.F = solid;
+            if (under) return;
             if (back < 0) back = 0;
             // One slope of old slates, rising to the wall behind.
             var front = of((back + 2) & 3, eave);

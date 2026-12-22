@@ -1155,18 +1155,23 @@ namespace Labyrinth.Checks.Run
             Until(() => game.Won, 5 * Rules.Hz, "the cradle");
         }
 
+        // What there is to stand on here, no more than a step above this height.
+        float Under(Point at, float y) => MathF.Max(site.Sample(at).Y, plan.Built.Footing(at, y + .7f, Run, Run.Ticks, out _));
+
         int slips; // tries in a row from sides where something was in the way
         bool Regrip()
         {
             if (Defend()) return false;
             Body item = game[BodyId.Tideglass];
             Point d = Here - item.Position;
-            // From a side with room to stand on.
+            // From a side with room to stand on, on a level with it. On a stair
+            // that is only above it or below.
             float yaw = d.Yaw;
-            for (int turn = 0; turn < 6; turn++)
+            for (int turn = 0; turn < 12; turn++)
             {
                 if (d.Length < .9f || slips + turn > 0) d = Point.Forward(yaw + (slips + turn) * 1.1f);
-                if (!plan.Built.Inside(item.Position + d.Unit * .85f, item.Y, item.Y + 1.6f, .32f, Run, Run.Ticks)) break;
+                Point stand = item.Position + d.Unit * .85f;
+                if (!plan.Built.Inside(stand, item.Y, item.Y + 1.6f, .32f, Run, Run.Ticks) && MathF.Abs(Under(stand, item.Y) - item.Y) < .5f) break;
             }
             try { Go(item.Position + d.Unit * .85f, .2f, () => Loaded); }
             catch (Blocked) when (slips % 6 != 0) { slips++; return false; }

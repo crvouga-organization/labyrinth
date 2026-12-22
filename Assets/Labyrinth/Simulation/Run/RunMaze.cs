@@ -78,6 +78,7 @@ namespace Labyrinth.Simulation
         // of no nook that opens the other way.
         const int Paces = 49;       // quarter metres across a court
         const float Berth = .36f;   // from the middle of a body to a face
+        readonly float[] ahead = new float[4];
         readonly bool[] solid = new bool[Paces * Paces];
         readonly short[] trail = new short[Paces * Paces];
         readonly int[] queue = new int[Paces * Paces];
@@ -108,12 +109,16 @@ namespace Labyrinth.Simulation
             Point c = plan.Maze.Bays[bay].At, corner = c - new Point(6, 6);
             int cells = side * side;
             Point Cell(int i) => corner + new Point(i % side, i / side) * cell;
+            // How far out each side can be walked: to the surveyed wall, to
+            // whatever fills the opening, or through it.
+            for (int k = 0; k < 4; k++)
+                ahead[k] = !plan.Maze.Open(bay, k) ? 5.35f - Berth : Closed(bay, k) ? Maze.Pitch * .5f - Fall.Thick - .3f : Maze.Pitch;
             for (int i = 0; i < cells; i++)
             {
-                // The surveyed walls, and the corners where they meet.
+                // The corners where the walls meet stick out.
                 Point p = Cell(i) - c;
                 solid[i] = MathF.Abs(p.X) > 5.35f - Berth && MathF.Abs(p.Z) > 5.35f - Berth;
-                for (int k = 0; k < 4 && !solid[i]; k++) solid[i] = p.Dot(Maze.Ways[k]) > 5.35f - Berth && !plan.Maze.Open(bay, k);
+                for (int k = 0; k < 4 && !solid[i]; k++) solid[i] = p.Dot(Maze.Ways[k]) > ahead[k];
                 trail[i] = -1;
             }
             // Everything lower than this is stepped over, as it is by Boxed.
