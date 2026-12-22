@@ -198,7 +198,7 @@ class ServerImage(unittest.TestCase):
                 ("identity", "protocol", 13), ("identity", "schema", True), ("identity", "generator", 3),
                 ("contentInputs", "trees", {}), ("contentInputs", "reusable", None),
                 ("build", "subtarget", "Player"), ("build", "backend", "Mono2x"),
-                ("build", "release", True), ("build", "protocol", 16), ("build", "schema", 2),
+                ("build", "release", True), ("build", "protocol", 17), ("build", "schema", 2),
                 ("build", "generator", 1), ("build", "hz", 60), ("build", "assemblies", ["Labyrinth.Session"]),
                 ("build", "assemblies", self.names + ["Labyrinth.Rendering"])]:
             with self.subTest(group=group, field=field):

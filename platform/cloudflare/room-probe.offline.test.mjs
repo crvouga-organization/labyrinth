@@ -10,7 +10,7 @@ const identity = { id: 9007199254740993n, revision: "a2".repeat(20), content: "e
   protocol: 16, generator: 2, schema: 1 };
 const seed = "18446744073709551615";
 const history = Buffer.alloc(16, 73);
-const greeting = Buffer.from("0f000000010002000000" + identity.content, "hex");
+const greeting = Buffer.from("10000000010002000000" + identity.content, "hex");
 const sha = bytes => createHash("sha256").update(bytes).digest();
 const number = n => { const packet = Buffer.alloc(4); packet.writeInt32LE(n); return packet; };
 const wide = n => { const packet = Buffer.alloc(8); packet.writeBigUInt64LE(BigInt(n)); return packet; };
@@ -27,7 +27,7 @@ test("the staged build ID survives JSON and the signed wire field without roundi
 // and snapshots. It cannot generate, load or advance an island.
 function offer(bytes, id = identity.id) {
   const prefix = [number(2), sha(bytes), number(2), wide(seed), number(bytes.length), history, greeting, wide(id)];
-  if (id) prefix.push(Buffer.from(identity.revision), number(15), Buffer.from(identity.content), number(2), number(1));
+  if (id) prefix.push(Buffer.from(identity.revision), number(16), Buffer.from(identity.content), number(2), number(1));
   return Buffer.concat(prefix);
 }
 
