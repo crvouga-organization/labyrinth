@@ -227,6 +227,7 @@ namespace Labyrinth.Rendering
                     seals[i].gameObject.SetActive(false);
                 }
                 forest = new ForestView(island, plan?.Woods ?? Woods.Old(island), ingredients);
+                MazeStoneMap.Show(plan, island);
                 if (plan != null) Hunt = new HuntScene(plan, island, meshes, SurfaceMaterial, root.transform, maze);
                 meshes.Finish();
 

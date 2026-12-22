@@ -52,7 +52,7 @@ namespace Studio { internal static partial class Shot {
     var watch = System.Diagnostics.Stopwatch.StartNew();
     double worst = 0, last = 0; int courts = 0; var maze = new MazeDrawing(plan, S);
     foreach (var _ in maze.Steps()) { double now = watch.Elapsed.TotalMilliseconds; if (courts++ > 3) worst = Math.Max(worst, now - last); last = now; }
-    double still = watch.Elapsed.TotalMilliseconds; var beds = maze.Beds; var live = maze.Live; Glows.AddRange(maze.Glows);
+    double still = watch.Elapsed.TotalMilliseconds; var beds = maze.Beds; var live = maze.Live; InMaze = maze.Sight; Glows.AddRange(maze.Glows);
     var run = new RunState(plan) { Ticks = Read("TICK", 40) }; int awake = Read("AWAKE", 0);
     if (awake > 0) { run.Awake = true; run.AwakeTicks = awake * Rules.Hz; for (int i = 0; i < plan.Risers.Count; i++) if (plan.Risers[i].Delay < awake) run.Rises[i] = Riser.Rise; }
     void Put(Fittings shape, M m) {
