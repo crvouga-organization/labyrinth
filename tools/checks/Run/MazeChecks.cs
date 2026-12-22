@@ -207,7 +207,7 @@ namespace Labyrinth.Checks
                 if (look is Point spot)
                 {
                     using var one = new HuntBot(chart, false, Players[0]);
-                    lock (totals) { Around(chart.First, spot); if (only == "hunter") foreach (string line in one.Follow(spot)) Console.WriteLine(line); }
+                    lock (totals) { Around(chart.First, spot); if (only == "hunter") foreach (string line in one.Follow(spot)) Console.WriteLine(line); if (only == "foes") foreach (string line in one.Trail(spot)) Console.WriteLine(line); }
                     return;
                 }
                 if (stand is Point here)
@@ -393,6 +393,20 @@ namespace Labyrinth.Checks.Run
                 yield return ("Hunter let go", away, away ? "" : $"at {at} in {plan.AreaAt(at)} got to {end}{string.Concat(path)}");
             }
             game.Place(0, Here, Self.Y);
+        }
+
+        // The first eight seconds of other foes from one place.
+        internal IEnumerable<string> Trail(Point at)
+        {
+            int bay = plan.Maze.Find(at);
+            int next = Enumerable.Range(0, 4).Where(d => game.Lets(bay, d)).Select(d => plan.Maze.Beside(bay, d)).FirstOrDefault(n => n >= 0 && plan.Maze.Bays[n].Depth >= 0, -1);
+            Point goal = plan.Maze.Bays[next < 0 ? bay : next].At;
+            foreach (var kind in new[] { FoeKind.Sentinel, FoeKind.Hound, FoeKind.Crawler })
+                for (int t = 0; t <= 8 * Rules.Hz; t += 12)
+                {
+                    Point end = game.Prowl(kind, at, goal, t);
+                    yield return $"{kind} {t,4} {end}: {game.Held(kind, end, goal)}";
+                }
         }
 
         // Its first four seconds from one place, a line every fifth of a second.
