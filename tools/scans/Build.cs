@@ -157,9 +157,13 @@ namespace Labyrinth.Scanning
             }
             laps += Lap("levels");
             foreach (var l in part.Levels) Occlude(source, l, size);
-            float behind = Behind(first, size);
-            if (behind > .04f) throw new InvalidOperationException($"{r.Name} is inside out over {100 * behind:0}% of its surface");
-            part.Log += ", turned " + string.Join('/', part.Levels.Select(l => (100 * Astray(source, l, size)).ToString("0.0"))) + $"%, behind {100 * behind:0.0}%, published {100 * Published(whole):0.0}%, normals " + string.Join('/', part.Levels.Select(l => Agree(l).ToString("0.00")));
+            // A scan has normals of its own to bear witness. An open sheet such
+            // as a cliff may well see more sky from its back. What is made here
+            // is whole, and only the sky can tell.
+            bool made = r.Asset.StartsWith(Made.Mark, StringComparison.Ordinal);
+            float behind = Behind(first, size), published = Published(whole);
+            if (made ? behind > .04f : published > .1f) throw new InvalidOperationException($"{r.Name} is inside out: {100 * behind:0}% sees more sky behind, {100 * published:0}% faces away from the published normals");
+            part.Log += ", turned " + string.Join('/', part.Levels.Select(l => (100 * Astray(source, l, size)).ToString("0.0"))) + $"%, behind {100 * behind:0.0}%, published {100 * published:0.0}%, normals " + string.Join('/', part.Levels.Select(l => Agree(l).ToString("0.00")));
             part.Log += " (" + laps + Lap("open") + " ms)";
         }
 

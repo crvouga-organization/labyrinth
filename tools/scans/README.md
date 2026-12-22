@@ -44,8 +44,12 @@ sits together on one temperate coast. Shape is never changed, only scaled.
 surface of the scan facing its way nearby. `behind` is the share in pieces that
 see more sky from their backs than from their fronts. `published` is the share
 of the download's faces that turn away from its own normals. `normals` says how
-well normals and faces agree on each level. A part that shows its inside stops
-the bake, and the ingredient tool inspects the finished pack again.
+well normals and faces agree on each level.
+
+A part that shows its inside stops the bake. For a download, `published` decides,
+since an open sheet such as a cliff can see more sky from its back. For a part
+made here, `behind` decides. The ingredient tool inspects the finished pack again
+and refuses a closed piece whose volume is negative.
 
 The far levels are approximations. Each level's error in the pack is the
 greatest distance the simplifier accepted, not a measured Hausdorff distance.
