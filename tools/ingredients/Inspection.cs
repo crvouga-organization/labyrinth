@@ -259,7 +259,8 @@ namespace Labyrinth.Baking
                     foreach (var c in level.Corners)
                     {
                         var p = c.Position;
-                        Check(MathF.Abs(c.Normal.Length() - 1) < .02f && p.Y > -3 && p.Y < b.Tall + 1 && MathF.Sqrt(p.X * p.X + p.Z * p.Z) < b.Wide + 1);
+                        Hold(MathF.Abs(c.Normal.Length() - 1) < .02f, $"tree {i} has a normal {c.Normal.Length():0.000} long at level {l}");
+                        Hold(p.Y > -3 && p.Y < b.Tall + 1 && MathF.Sqrt(p.X * p.X + p.Z * p.Z) < b.Wide + 1, $"tree {i}, {b.Tall:0.0} m tall and {b.Wide:0.0} wide, has a corner at {p:0.0} at level {l}");
                     }
                     if (l > 0) Hold(level.Triangles < b.Levels[l - 1].Triangles, $"tree {i} grows at level {l}");
                 }
