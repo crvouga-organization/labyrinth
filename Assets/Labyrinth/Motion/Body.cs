@@ -168,6 +168,8 @@ namespace Labyrinth.Motion
     {
         public Vector3 Pelvis, Chest, Neck, Head;
         public Vector3 SpearAxis;
+        // How far loose cloth and long hair hang from plumb. Radians, in the body's own frame.
+        public Vector3 Trail;
         internal Point RailForward;
         public float Recline;
         public float HipYaw, ChestYaw, HeadYaw, HeadPitch, EyeYaw, EyePitch, Blink, Mouth, Effort, Grip;
