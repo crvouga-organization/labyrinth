@@ -466,7 +466,7 @@ namespace Labyrinth.Rendering
 
     internal sealed partial class Fittings
     {
-        const uint Lit = 0xffd98a, Cold = 0x9fd8ee, Gold = 0xd9a441, Ochre = 0xb0532c, Paint = 0x8e3b2a, Pool = 0x3f8fa0, Stream = 0x23607a, Basalt = 0x454c50;
+        const uint Lit = 0xffd98a, Cold = 0x9fd8ee, Gold = 0xd9a441, Ochre = 0xb0532c, Paint = 0x8e3b2a, Pool = 0x3f8fa0, Stream = 0x23607a;
 
         public static Fittings PuzzlePart(PuzzleMesh mesh, int kind)
         {
