@@ -109,3 +109,7 @@ OBVIOUS THINGS IN THIS VERSION, worst first
   4. Statues and bowls are cream white and spotless in dark mossy courts (05, 10-seed40).
   5. Yellow gravel patch in the doorway of seed 12 (05-doorway).
   6. The resting dog's forelegs hang in the air on a bank, pale dent on its flank (08).
+
+FRAME TIMES 84695fb8 -> 83f06f9f, four runs each in alternating order, by day, 800x500, drawn in software (no measure for a real graphics chip)
+  - Seed 21 court7 (roofed): 979 971 988 1008 -> 952 969 959 1014 ms, mean 987 -> 973, the same within the scatter. 1.23 -> 1.21 M triangles, 567 -> 521 draws.
+  - Seed 7 court4 (hedges): 1923 1902 1839 1881 -> 1536 1469 1452 1459 ms, mean 1886 -> 1479, 22 % less. 1.85 -> 1.60 M triangles, 1227 -> 803 draws.
