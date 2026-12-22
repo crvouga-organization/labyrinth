@@ -338,9 +338,12 @@ Shader "Labyrinth/Sea"
                     }
                 }
 
-                // Far off the corners know the shadows well enough.
+                // Far off the corners know the shadows well enough. Nearer by
+                // the ripples tear the edge of a shadow, and what the corners
+                // know softens it: no water shows a straight one.
                 half shade = i.lamps.w;
-                [branch] if (away < 24 && shore > 0) shade = WaterShade(i.world + float3(slope.x, 0, slope.y) * .25);
+                [branch] if (away < 24 && shore > 0)
+                    shade = lerp(shade, WaterShade(i.world + float3(slope.x, 0, slope.y) * 2.2), .65 * smoothstep(24, 18, away));
                 half3 key = _LabKey.rgb * shade;
 
                 // From below. The whole sky lies in a round window overhead,
