@@ -81,6 +81,14 @@ light a fire to rest by, let down a ladder between two courts, or light stones
 along the way to the next lock. When the maze wakes all bars go down, so that
 nobody is shut in with the treasure.
 
+Puzzles choose their courts while they are bare: after the lofts, ladders and
+rising walls, before the areas furnish the rest (`GrowPuzzles`, called from
+`GrowMaze`). An area builds nothing in a puzzle's court and lays no hazard
+there, but its walls, paving and light are the area's. The undercroft floods,
+so a puzzle stands there only if a ring could not have its lock otherwise.
+The fire that a puzzle lights keeps burning when the maze wakes and the other
+hearths go out.
+
 `Puzzle` is the plan and is derived. `PuzzleLive` is a few bytes in the run,
 checked on reading. `Puzzles.Use` and `Puzzles.Step` are the only code that
 changes them. Drawing asks the same questions (`Beam`, `Flow`, `Lit`, `Gaze`)
