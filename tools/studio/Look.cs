@@ -216,7 +216,8 @@ internal static partial class Shot {
     if (amount <= .005f) touching.Clear();
     if (Seen[^1].Count == 1) Console.WriteLine($"  view {Seen.Count}: {touching.Count} of {lamps.Count} lamps reach the picture, {touching.Count(i => share[i] > 0)} are lit");
     // The viewer chooses from them for each draw.
-    data.AddRange(new[] { (float)touching.Count, 0, 0, 0 });
+    var own = Burning(Seen.Count - 1); int now = Math.Min(Seen[^1].Count, own.Length) - 1; data.AddRange(new[] { (float)touching.Count + (now < 0 ? 0 : 1), 0, 0, 0 });
+    if (now >= 0) data.AddRange(new[] { own[now].X, own[now].Y + .25f, own[now].Z, 1 / (15f * 15), 4.6f, 4.6f * .477f, 4.6f * .119f, 1 }); // HuntScene.Lantern
     foreach (int i in touching) { var x = lamps[i]; float p = x.Strength * amount; data.AddRange(new[] { x.Center.X, x.Center.Y, x.Center.Z, 1 / (x.Range * x.Range), p, p * .434f, p * .084f, share[i] }); }
     return (data.ToArray(), Floats(facts.Values));
   }
