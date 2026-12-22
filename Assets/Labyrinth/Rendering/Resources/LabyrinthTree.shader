@@ -6,6 +6,10 @@ Shader "Labyrinth/Tree"
     {
         [HideInInspector] [NoScaleOffset] _LabBough ("Boughs, colour and cover", 2D) = "" {}
         [HideInInspector] [NoScaleOffset] _LabBoughLie ("Boughs, facing, light let through, sky", 2D) = "" {}
+        // Set by ForestView.cs together with _LAID, where SceneDepth goes ahead.
+        [HideInInspector] _TreeTest ("Depth test", Float) = 4
+        [HideInInspector] _TreeWrite ("Depth writing", Float) = 1
+        [HideInInspector] _TreeMask ("Cut by coverage", Float) = 1
     }
     SubShader
     {
@@ -72,7 +76,7 @@ Shader "Labyrinth/Tree"
             return saturate((cover - lerp(.5, .3, level)) / max(fwidth(cover) * lerp(1, .7, level), .08) + .5);
         }
 
-        // The same sum for the depth and for the colour that follows it.
+        // The same sum for the depth and for the colour, where that cuts too.
         half LeafCover(TreeVaryings i, half cover, float2 du, float2 dv)
         {
             // No two sprays are alike: each has lost other leaves.
@@ -98,17 +102,27 @@ Shader "Labyrinth/Tree"
         {
             Name "Tree"
             Tags { "LightMode"="UniversalForwardOnly" }
-            AlphaToMask On
+            // Where the depth has gone ahead it has cut the leaves out, and only
+            // what it left is lit: with the depth equal, nothing written and
+            // nothing thrown away. A tile GPU has to wait for every dot that
+            // may be thrown away, and that cost more than the light.
+            ZTest [_TreeTest]
+            ZWrite [_TreeWrite]
+            AlphaToMask [_TreeMask]
             HLSLPROGRAM
             #pragma target 3.5
+            // The depth has to be equal to the last bit, and Unity doesn't ask
+            // the browser for that. So both passes have one and the same vertex
+            // program: these lines are the same in "Solid".
             #pragma vertex Lit
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
-            #pragma fragment TreeFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma fragment TreeFragment
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_local_fragment _ _LAID
 
             half4 TreeFragment(TreeVaryings i) : SV_Target
             {
@@ -139,8 +153,10 @@ Shader "Labyrinth/Tree"
                         leaf = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabPage, sampler_LabPage, i.uv, i.leaf, level);
                         lie = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabVein, sampler_LabVein, i.uv, i.leaf, level);
                     }
-                    cover = LeafCover(i, leaf.a, du, dv);
-                    clip(cover - .02);
+                    #ifndef _LAID
+                        cover = LeafCover(i, leaf.a, du, dv);
+                        clip(cover - .02);
+                    #endif
                     // Trees differ, and so do the boughs of one tree.
                     half warm = i.facts.z * .7 + i.facts.w * .3;
                     m.albedo = leaf.rgb * i.tint * LeafTone(warm, i.facts.x);
@@ -180,8 +196,10 @@ Shader "Labyrinth/Tree"
                     m.shelter = i.facts.x * b.w;
                     m.shine = .03;
                     m.through = 0;
-                    cover = Barked(i.normal.w);
-                    clip(cover - .02);
+                    #ifndef _LAID
+                        cover = Barked(i.normal.w);
+                        clip(cover - .02);
+                    #endif
                 }
                 // Rain sits on the leaves and soaks the bark.
                 half wet = _LabWet.y * (.4 + .6 * m.shelter);
@@ -208,17 +226,20 @@ Shader "Labyrinth/Tree"
         Pass
         {
             // SceneDepth draws this ahead of the colour. A crown is many
-            // sprays deep, and only the front of it is worth lighting.
+            // sprays deep, and only the front of it is worth lighting. Here the
+            // leaves are cut out, for both passes.
             Name "Solid"
             Tags { "LightMode"="LabyrinthSolid" }
             AlphaToMask On
             ColorMask 0
-            Offset 1, 1
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex Grown
+            #pragma vertex Lit
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma fragment SolidFragment
             half4 SolidFragment(TreeVaryings i) : SV_Target
             {
