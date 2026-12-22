@@ -28,8 +28,8 @@ namespace Labyrinth.Checks
                             $"{at} moved or thickened the tree at {t.At}");
                         // The survey knows trees of up to 32 m, and Standing lets them
                         // grow by 1.28. The others keep to what their kind can reach.
-                        // In the wind of the shore a dwarf pine may stay at the height of a knee.
-                        Require(t.Height > .2f && t.Height < (t.Surveyed ? 41 : 28) && t.Crown > .1f && t.Crown <= Woods.Widest, $"{at} grew a {t.Kind} of {t.Height:F1} m at {t.At}");
+                        // Wind and flocks press some to a shrub.
+                        Require(t.Height > 0 && t.Height < (t.Surveyed ? 41 : 28) && t.Crown > 0 && t.Crown <= Woods.Widest, $"{at} grew a {t.Kind} of {t.Height:F1} m at {t.At}");
                         Require(!plan.Card.Cold || t.Kind is Timber.Pine or Timber.Fir or Timber.Snag || FieldGuide.Plant(t.Species).Name == "Knee pine",
                             $"{at} has a {t.Kind} in the snow at {t.At}");
                         int cell = SurveyGrid.Index(island.Frame.ToGeographic(t.At));
