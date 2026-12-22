@@ -14,6 +14,9 @@ namespace Labyrinth.Player
         public readonly Point Eye, Boat, Wind;
         public readonly float Height, Yaw, Pitch, Roll, Rain;
         public readonly PropPose Cargo, Ballast, Barrel;
+        // How the launch lies on the swell. Everything aboard is lifted by it.
+        // Contacts and reach stay with the level deck.
+        public readonly Ride Ride;
 
         public ViewFrame(PlaySnapshot previous, PlaySnapshot current, float alpha, Controls look, Preferences settings)
         {
@@ -29,6 +32,8 @@ namespace Labyrinth.Player
             var harbor = new Harbor(current.Island.Port.Landing);
             Point start = harbor.Boat(previous.Phase);
             Boat = start + (harbor.Boat(current.Phase) - start) * alpha;
+            Ride = settings.DeckMotion <= 0 ? default : Ride.Between(default, Waters.For(current.Island)
+                .Aboard(Boat, Harbor.BoatHalfLength, Harbor.BoatHalfWidth, (float)Seconds, Rain, Berth(harbor, Boat)), settings.DeckMotion * .01f);
 
             EyeSeat = Watching(current);
             var to = current.Crew[EyeSeat];
@@ -50,18 +55,34 @@ namespace Labyrinth.Player
             {
                 // A small cosmetic balance response, not a displacement of the
                 // hull, cargo, contact or input ray. A launch yields more than a ship.
+                float onLaunch = OnLaunch(harbor, from, previous.Phase) || OnLaunch(harbor, to, current.Phase) ? 1 : 0;
                 float strength = aboard * settings.DeckMotion * 0.01f *
                     (0.42f + 0.58f * Rules.Clamp(Wind.Length / 12, 0, 1));
                 float wave = (float)(Seconds % (Math.PI * 4));
                 Height += 0.029f * strength * MathF.Sin(1.5f * wave);
                 Roll = 0.013f * strength * MathF.Sin(wave + 0.5f);
                 Pitch += 0.005f * strength * MathF.Cos(1.5f * wave);
+                // Eyes go with the deck but keep the horizon steadier than it.
+                Point off = Eye - Boat, ahead = Point.Forward(Yaw);
+                Height += onLaunch * Ride.Lift(off);
+                Pitch += onLaunch * .3f * (Ride.Pitch * ahead.Z - Ride.Roll * ahead.X);
+                Roll += onLaunch * .3f * (Ride.Roll * ahead.Z + Ride.Pitch * ahead.X);
             }
 
+            Point boat = Boat;
+            Ride ride = Ride;
+            PropPose Lifted(PropPose pose)
+            {
+                Point off = pose.At - boat;
+                bool rides = pose.Visible && MathF.Abs(off.X) <= Harbor.BoatHalfWidth && MathF.Abs(off.Z) <= Harbor.BoatHalfLength &&
+                             MathF.Abs(pose.Bottom - Harbor.Deck) < 1.6f;
+                return rides ? new PropPose(pose.At, pose.Bottom + ride.Lift(off), pose.Yaw) : pose;
+            }
             Cargo = previous.Grip == current.Grip && previous.Holder == current.Holder
                 ? Interpolate(previous.Cargo, current.Cargo, alpha) : current.Cargo;
+            Cargo = Lifted(Cargo);
             Ballast = Interpolate(previous.Ballast, current.Ballast, alpha);
-            Barrel = Interpolate(previous.Barrel, current.Barrel, alpha);
+            Barrel = Lifted(Interpolate(previous.Barrel, current.Barrel, alpha));
         }
 
 #if !UNITY_5_3_OR_NEWER || (LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR)
@@ -86,6 +107,14 @@ namespace Labyrinth.Player
             Current = current;
         }
 #endif
+
+        // Metres the launch lifts whatever stands on it here.
+        public float Lift(Point at, float bottom)
+        {
+            Point off = at - Boat;
+            return MathF.Abs(bottom - Harbor.Deck) <= .32f && MathF.Abs(off.X) <= Harbor.BoatHalfWidth &&
+                   MathF.Abs(off.Z) <= Harbor.BoatHalfLength ? Ride.Lift(off) : 0;
+        }
 
         public float Blend(float from, float to) => from + (to - from) * Alpha;
 
@@ -113,11 +142,14 @@ namespace Labyrinth.Player
             var pose = Interpolate(new PropPose(from.Position, from.Y, from.Yaw),
                                    new PropPose(to.Position, to.Y, to.Yaw), Alpha);
             to.Position = pose.At;
-            to.Y = pose.Bottom;
+            to.Y = pose.Bottom + Lift(pose.At, pose.Bottom);
             to.Yaw = pose.Yaw;
             to.Pitch = Blend(from.Pitch, to.Pitch);
             return to;
         }
+
+        static float Berth(Harbor harbor, Point boat) =>
+            1 - Rules.Ease(MathF.Min(boat.Distance(harbor.Boat(0)), boat.Distance(harbor.Boat(Harbor.Journey))) / 7);
 
         static bool OnLaunch(Harbor harbor, Sailor sailor, int phase) =>
             MathF.Abs(sailor.Y - Harbor.Deck) <= 0.32f && harbor.OnBoat(sailor.Position, phase);

@@ -53,7 +53,9 @@ namespace Labyrinth.Art
                 roof = covered ? room.Cover : room.Original;
                 plate = roof.Kind == Feature.Roof && roof.Y + roof.Height < head;
                 wing = Min(1, end * .39f);
-                barrel = arm.Screen ? .494f : .397f + .053f * arm.Hard;
+                // A finger's length behind the arris at most. The scans carry the
+                // relief of a face, so the bed no longer has to.
+                barrel = arm.Screen ? .575f : .550f + .027f * arm.Hard;
                 load = Rules.Ease((head - floor - 3) / 13);
                 // Wider beds arrive along easier, well used links.
                 // A bank without a haul route retains the broad local cut.
@@ -123,7 +125,7 @@ namespace Labyrinth.Art
                 // chambers protect just the foot of the upright slabs.
                 float height = cargo.Kind == Feature.Mechanism ? cargo.Y + cargo.Height : floor + .69f;
                 float baseAt = Rules.Clamp(height - .16f, foot + .31f, ledge - .56f);
-                float plinth = sled ? .623f : water ? .616f : .572f;
+                float plinth = sled ? .623f : water ? .616f : .600f;
                 if (sled)
                 {
                     Course(foot, plinth, baseAt - .22f, plinth, 3.21f, BedCut.Foundation);
@@ -242,7 +244,7 @@ namespace Labyrinth.Art
                 tone = Wash(tone, source, high, atlas.Ruins[arm.Ruin.Cell]);
                 float wet = atlas.Ruins[arm.Ruin.Cell].Damp / 255f;
                 float contact = Rules.Ease((floor + .73f - low) * .87f);
-                int heel = Mix(Tint(tone, .77f), Mix(0x794929, 0x314d34, wet), contact * .72f);
+                int heel = Mix(Tint(tone, .92f), Mix(0x794929, 0x314d34, wet), contact * .72f);
                 V corner = bottom + u * x, crest = top + u * y;
                 if (shoulder > .3f && !plate && wing > .8f)
                 {
@@ -254,10 +256,10 @@ namespace Labyrinth.Art
                     shop.Panel(p, l, h, q, n, heel, Matte, tone);
                     V f = V.Lerp(l, corner, .29f) - n * (.49f * (WallRadius - depth));
                     V g = V.Lerp(h, crest, .29f) - n * (.49f * (WallRadius - reach));
-                    shop.Facet(l, f, g, h, n, Tint(heel, .61f), heel);
+                    shop.Facet(l, f, g, h, n, Tint(heel, .90f), heel);
                     p = f; q = g;
                 }
-                shop.Facet(p, corner, crest, q, n, heel, Tint(tone, .75f));
+                shop.Facet(p, corner, crest, q, n, heel, Tint(tone, .94f));
             }
 
             void Course(float low, float depth, float high, float reach, float size, BedCut cut)
@@ -335,7 +337,7 @@ namespace Labyrinth.Art
                         shop.SplitFace(l, r, g, h, n, heel, skin, fracture, grain);
                     else if (reach != depth)
                         shop.Facet(l, r, g, h, n, heel, skin);
-                    else shop.Panel(l, r, g, h, n, Tint(heel, .79f), Matte, skin);
+                    else shop.Panel(l, r, g, h, n, Tint(heel, .93f), Matte, skin);
                     l = r; h = g;
                 }
             }

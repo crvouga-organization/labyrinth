@@ -125,7 +125,7 @@ float2 Washed(float4 coast, float2 p, float seconds)
 float4 WindTile(float2 p, float tile, float seconds, float lod)
 {
     float beat = seconds / (4 * sqrt(.6405 * tile));
-    return SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(p / tile, beat), lod) - float4(.5, .5, .5, 0);
+    return SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(p / tile, beat), lod);
 }
 
 float2 Downwind() { return normalize(_LabWind.xy + 1e-3); }

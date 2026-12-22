@@ -17,9 +17,7 @@ namespace Labyrinth.Rendering
         internal void Add(Fittings part, Matrix4x4 m)
         {
             int first = Vertices.Count;
-            foreach (var v in part.Vertices)
-                Vertices.Add(new Vertex(Vector3.Transform(v.Position, m), Vector3.Normalize(Vector3.TransformNormal(v.Normal, m)),
-                    v.Color, v.Material, v.Detail));
+            foreach (var v in part.Vertices) Vertices.Add(v.Turned(m));
             foreach (int i in part.Indices) Indices.Add(first + i);
         }
 
@@ -214,6 +212,7 @@ namespace Labyrinth.Rendering
                     f.Candle(new Vector3(.5f, 0, .1f), .2f);
                     f.Candle(new Vector3(-.45f, 0, .2f), .24f);
                     break;
+                case >= Person.Una and <= Person.Esker: f.MazeStand(who); break;
                 default: f.Stand(who); break;
             }
             return f;

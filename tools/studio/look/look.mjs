@@ -62,6 +62,13 @@ try {
       }
       const f = (a, n = 1) => a.map(x => x === null ? '-' : x.toFixed(n).padStart(5)).join(' ')
       await set(o.hold ? o.tries?.[0] ?? {} : {})
+      // {"swap":[4096,2048]}: what changing the shadow map's size costs the frames it happens in.
+      if (o.swap) {
+        for (const r of await page.evaluate(([c, s]) => look.swap(c, s), [cam, o.swap])) {
+          timed.push({ view: name, ...r }); console.log(name.padEnd(10), `to ${r.side}: steady ${f([r.steady])} (cpu ${f([r.steadyCpu])}), first ${f(r.first)}  next ${f(r.next)}  cpu of first ${f(r.cpu)}`)
+        }
+        continue
+      }
       if (o.hold) {
         const r = await page.evaluate(([c, s]) => look.hold(c, s), [cam, o.hold])
         timed.push({ view: name, ...r })

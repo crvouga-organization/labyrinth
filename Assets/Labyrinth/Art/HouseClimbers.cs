@@ -35,8 +35,11 @@ namespace Labyrinth.Art
             climbers.Add(new Climber(root, n, height, Min(1.25f, room) * (.6f + .5f * thrive), thrive, key));
         }
 
-        // Leaves for the houses just built, as one cut-out batch beside theirs.
-        Chunk Climbers()
+        // Leaves for the houses just built, as one cut-out batch. The village
+        // keeps its place among the batches: these follow the mill wheel.
+        internal readonly List<Chunk> Vines = new List<Chunk>();
+
+        void Climbers()
         {
             foreach (var vine in climbers)
             {
@@ -60,18 +63,20 @@ namespace Labyrinth.Art
                     V side = V.Normalize(V.Cross(up, n)) * (size * .56f);
                     V normal = V.Normalize(n + Y * .32f + u * (.5f * (Rules.Unit(key, 7) - .5f)));
                     int leaf = Mix(old, young, .15f + .5f * rise * Rules.Unit(key, 8) + .2f * Rules.Unit(key, 9));
+                    // Corners run round from the foot of the leaf, so turn the
+                    // card about its own rib until it looks away from the wall.
+                    if (V.Dot(V.Cross(side, up), normal) > 0) side = -side;
                     V tip = root + up * size;
                     int a = Add(root + side, normal, Tint(leaf, .62f), Leaf);
                     Add(root - side, normal, Tint(leaf, .62f), Leaf);
                     Add(tip - side, normal, leaf, Leaf);
                     Add(tip + side, normal, leaf, Leaf);
-                    if (V.Dot(V.Cross(-side * 2, up), normal) > 0) { Face(a, a + 1, a + 2); Face(a, a + 2, a + 3); }
-                    else { Face(a, a + 2, a + 1); Face(a, a + 3, a + 2); }
+                    Face(a, a + 1, a + 2); Face(a, a + 2, a + 3);
                 }
                 WeightCards(first, 1, .10f);
             }
             climbers.Clear();
-            return HasMesh ? TakeCards(true) : null;
+            if (HasMesh) Vines.Add(TakeCards(true));
         }
     }
 }

@@ -3,7 +3,8 @@ using Labyrinth.Art; using Labyrinth.Contracts;
 namespace Studio {
 internal static partial class Shot {
   // The leaf pages and the slow change over tens of metres, with the mips the
-  // game gets. Read from the checkout, so an older bake will do.
+  // game gets. Read from the checkout, so an older bake will do. The game
+  // binds the pages as _LabLeaf, the trees put their own sheet in its place.
   static void LeafPages(Pack pack) {
     const int size = 1024, levels = 11; int count = Leaves.Pages.Length;
     var starts = new int[levels + 1]; for (int m = 0; m < levels; m++) starts[m + 1] = starts[m] + 4 * (size >> m) * (size >> m) * count;

@@ -13,6 +13,9 @@ start one. Voyages saved before that keep the rules they began with.
 | A person, a job, a line, a clue, a theme, a curse | a page in [RunStory.cs](../Assets/Labyrinth/Contracts/Run/RunStory.cs) |
 | What the island holds and where | [RunPlan.Island.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Island.cs) |
 | What the maze holds, who guards it, what falls | [RunPlan.Maze.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Maze.cs) |
+| An area of the maze: its name, rule and lane | a row in [MazeAreas.cs](../Assets/Labyrinth/Contracts/Run/MazeAreas.cs), its filling in [RunPlan.MazeFill.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeFill.cs), its look in [HuntMaze.cs](../Assets/Labyrinth/Rendering/HuntMaze.cs) |
+| What hurts there, and when | [MazeHazards.cs](../Assets/Labyrinth/Contracts/Run/MazeHazards.cs), placed by [RunPlan.MazeWays.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeWays.cs) and [RunPlan.MazeDials.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeDials.cs) |
+| Who lives in the maze, and what they say | [RunPlan.MazeFolk.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeFolk.cs), [RunStory.Maze.cs](../Assets/Labyrinth/Contracts/Run/RunStory.Maze.cs), and what comes of it in [RunMazeFolk.cs](../Assets/Labyrinth/Simulation/Run/RunMazeFolk.cs) |
 | The tower over the heart | [Spire.cs](../Assets/Labyrinth/Contracts/Run/Spire.cs) for its height, [HuntSpire.cs](../Assets/Labyrinth/Rendering/HuntSpire.cs) for its look |
 | What kind of trouble an island is in | a row in [Themes.cs](../Assets/Labyrinth/Contracts/Run/Themes.cs) |
 | An errand, or a place worth a walk | a row in [Errands.cs](../Assets/Labyrinth/Contracts/Run/Errands.cs) |
@@ -118,6 +121,14 @@ light a fire to rest by, let down a ladder between two courts, or light stones
 along the way to the next lock. When the maze wakes all bars go down, so that
 nobody is shut in with the treasure.
 
+Puzzles choose their courts while they are bare: after the lofts, ladders and
+rising walls, before the areas furnish the rest (`GrowPuzzles`, called from
+`GrowMaze`). An area builds nothing in a puzzle's court and lays no hazard
+there, but its walls, paving and light are the area's. The undercroft floods,
+so a puzzle stands there only if a ring could not have its lock otherwise.
+The fire that a puzzle lights keeps burning when the maze wakes and the other
+hearths go out.
+
 `Puzzle` is the plan and is derived. `PuzzleLive` is a few bytes in the run,
 checked on reading. `Puzzles.Use` and `Puzzles.Step` are the only code that
 changes them. Drawing asks the same questions (`Beam`, `Flow`, `Lit`, `Gaze`)
@@ -178,8 +189,49 @@ the way in, they stay empty on the way out. When the treasure moves the town
 shuts, packs leave the gate at a steady beat, and whoever the crew has earned
 stands at the quay.
 
+Whatever a run puts in the woods stands in a clearing. `Woods.For(island, plan)`
+fells the trees round it, and everything that draws the woods or bumps into them
+for a run has to ask for that one. Trees the survey names are part of the chart
+and stay. A pool is a mud bed and a sheet of water with the brook's material.
+Nobody dug the survey out for a flood, so its depth is drawn, not measured.
+
+Of the three rumours in the tavern one is about a slab that really stands in
+this maze, and one is always the liar's.
+
 What a run was like ends with it. The journal keeps words: stones read, foes
 met and their tells, deaths, and curses brought home.
+
+## The maze
+
+From the second edition each ring falls into areas, picked for the run from
+nine. An area has a rule, and the rule is on the threshold in words: walk over
+roots, hold your breath for the bells, get off the floor when it roars. What is
+built there stands on and between the surveyed walls, which never move. Every
+court keeps a lane as wide as the treasure and its bearer.
+
+A solid is a `Built` box. The same box stops a body, a thrown pot, a beast and
+a line of sight, and `Fittings` draws what is in it. Boxes that come and go ask
+`RunState.Stands`. Everything that swings, falls or breathes depends only on
+the ticks of the run, so nothing about it is sent or saved.
+
+Upper floors stand in blind courts: a stair, something missing in the middle, a
+coffer, and a ladder down that stays down. Ladders over walls let down from
+their far side only. One court holds a painted door that opens to whoever goes
+round the pillar the right way.
+
+What stops a person stops a beast as well. When the books rise or the water
+comes, whatever hunts there stands as still as the crew has to. Without that
+the two would ask for opposite things and there would be no right answer.
+
+The people belong to kinds of places, so the areas of a run decide who is
+there. One of two sisters lies about everything, starting with where she is
+sitting. Whoever is crossed or promised to turns up again when the maze wakes.
+
+Lifting the treasure wakes the maze. Two walls fall and up to four rise, always
+leaving a way from every court. Fires go out from the inside, blades and
+shutters quicken, the hand of the clock turns back, roots feel a walk, and
+`RunRules.Waves` times something new gets up ahead of the treasure. Only the
+fire in the heart, lit by the end of the Warden, burns on.
 
 ## Checks
 
@@ -190,6 +242,10 @@ met and their tells, deaths, and curses brought home.
 ./lab check hunt --seed 12 --count 30            # a sweep, with health lost and runs ended by stage
 ./lab check hunt --seed 12 --count 12 --crew 2   # the same with company
 ./lab check hunt --seed 0 --count 60 --ways      # only that every court and every find can be walked to
+./lab check maze --seed 0 --count 8              # every loft, ladder, person, deal and clock hand is tried
+./lab check maze --seed 0 --count 36 --ways      # reach alone, much faster than hunt --ways
+./lab check maze --seed 0 --count 12 --pace      # an estimate of a person's time, apart from any bot
+./lab check maze --seed 7 --at 33.5,-81.5        # everything near a point that could stop somebody
 ./lab check island --seed 0 --count 50          # what fifty islands offer, every page's height, every sign
 ./lab check island --seed 0 --count 6 --play     # somebody goes on every errand there is
 ./lab check hunt --seed 7 --keep DIRECTORY       # leaves a checkpoint of every new moment

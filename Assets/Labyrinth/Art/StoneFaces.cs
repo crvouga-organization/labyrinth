@@ -32,7 +32,7 @@ namespace Labyrinth.Art
         // broad face of the stretcher beside it. Give both a common bed.
         void Header(V a, V b, V c, V d, V n, int heel, int face, float wear, bool end)
         {
-            V step = n * (end ? .195f - .053f * wear : .077f);
+            V step = n * (end ? .062f - .017f * wear : .024f);
             float seat = end ? .39f : .19f;
             V p = V.Lerp(a, d, seat) + step, q = V.Lerp(b, c, seat) + step;
             V r = V.Lerp(b, c, .89f) + step, s = V.Lerp(a, d, .89f) + step;
@@ -42,11 +42,11 @@ namespace Labyrinth.Art
             V head = (r - s) * (end ? .057f : .039f);
             s += head; r -= head;
             int lip = Mix(face, 0xd6b98d, end ? .48f : .19f);
-            Panel(a, b, q, p, n, Tint(heel, .49f), Matte, heel);
+            Panel(a, b, q, p, n, Tint(heel, .86f), Matte, heel);
             Panel(p, q, r, s, n, heel, Matte, lip);
             Facet(s, r, c, d, n, lip, face);
-            Facet(a, p, s, d, -jamb, Tint(heel, .69f), face);
-            Facet(b, q, r, c, jamb, Tint(heel, .69f), face);
+            Facet(a, p, s, d, -jamb, Tint(heel, .89f), face);
+            Facet(b, q, r, c, jamb, Tint(heel, .89f), face);
         }
 
         // Keep the broad bed plumb. A tilted fourth corner on a tall ashlar
@@ -56,17 +56,17 @@ namespace Labyrinth.Art
         void Boss(V a, V b, V c, V d, V n, int heel, int face, float loss, float grain, bool dressed)
         {
             float cut = dressed ? .115f : .11f + .18f * loss;
-            V push = n * (dressed ? .086f : .12f - .047f * loss);
+            V push = n * (dressed ? .031f : .044f - .017f * loss);
             V mid = (a + b + c + d) * .25f;
             V p = V.Lerp(a, mid, cut * (.98f + .39f * grain)) + push;
             V q = V.Lerp(b, mid, cut) + push;
             V r = V.Lerp(c, mid, cut * (.94f + .51f * loss)) + push;
             V s = V.Lerp(d, mid, cut * (.86f + grain)) + push;
-            int joint = Tint(heel, .44f);
+            int joint = Tint(heel, .84f);
             Panel(a, b, q, p, n, joint, Matte, heel);
-            Facet(b, c, r, q, n, joint, Tint(face, .78f));
-            Panel(c, d, s, r, n, Tint(face, 1.09f));
-            Facet(d, a, p, s, n, joint, Tint(heel, .85f));
+            Facet(b, c, r, q, n, joint, Tint(face, .93f));
+            Panel(c, d, s, r, n, Tint(face, 1.04f));
+            Facet(d, a, p, s, n, joint, Tint(heel, .94f));
             Panel(p, q, r, s, n, heel, Matte, face);
         }
 
@@ -76,13 +76,13 @@ namespace Labyrinth.Art
         void Orthostat(V a, V b, V c, V d, V n, int heel, int face, float split, float load)
         {
             float edge = .145f + .15f * split;
-            V rise = n * (.158f + .033f * load);
+            V rise = n * (.050f + .018f * load);
             V left = V.Lerp(a, b, edge), right = V.Lerp(b, a, edge);
             V p = V.Lerp(left, V.Lerp(d, c, edge), .14f) + rise;
             V q = V.Lerp(right, V.Lerp(c, d, edge), .14f) + rise;
             V r = V.Lerp(V.Lerp(b, a, .071f), V.Lerp(c, d, .071f), .906f) + rise;
             V s = V.Lerp(V.Lerp(a, b, .071f), V.Lerp(d, c, .071f), .906f) + rise;
-            int foot = Tint(heel, .74f), top = Mix(face, 0xc7a476, .34f);
+            int foot = Tint(heel, .90f), top = Mix(face, 0xc7a476, .21f);
             Panel(a, b, q, p, n, foot, Matte, heel);
             Panel(p, q, r, s, n, heel, Matte, top);
             Facet(a, p, s, d, n, foot, face);
@@ -95,15 +95,15 @@ namespace Labyrinth.Art
         // Cut back the whole slab towards the drier head.
         void Liner(V a, V b, V c, V d, V n, int heel, int head, float fracture, float wet, float wick, float salt)
         {
-            float reach = .187f - .061f * fracture;
+            float reach = .066f - .021f * fracture;
             V seat = (b - a) * .049f, brow = (c - d) * .064f;
             V p = V.Lerp(a, d, .061f) + seat + n * reach;
             V q = V.Lerp(b, c, .061f) - seat + n * reach;
-            V s = V.Lerp(a, d, .86f) + brow + n * .074f;
-            V r = V.Lerp(b, c, .86f) - brow + n * .074f;
+            V s = V.Lerp(a, d, .86f) + brow + n * .031f;
+            V r = V.Lerp(b, c, .86f) - brow + n * .031f;
             int dark = Mix(heel, 0x264a43, .25f + .59f * wet);
             int pale = Mix(head, 0xd1ccb0, .24f);
-            Panel(a, b, q, p, n, Tint(dark, .73f));
+            Panel(a, b, q, p, n, Tint(dark, .88f));
             Facet(b, c, r, q, n, dark, head);
             Panel(c, d, s, r, n, pale);
             Facet(d, a, p, s, n, heel, dark);
@@ -134,7 +134,7 @@ namespace Labyrinth.Art
         {
             if (a.Y > c.Y) (heel, skin) = (skin, heel);
             float cut = .059f + .168f * loss + .076f * grain;
-            V push = n * (.114f + .023f * grain - .052f * loss);
+            V push = n * (.030f + .012f * grain - .012f * loss);
             V mid = (a + b + c + e) * .25f;
             V p = V.Lerp(a, mid, cut) + push, q = V.Lerp(b, mid, cut) + push;
             V r = V.Lerp(c, mid, cut) + push, s = V.Lerp(e, mid, cut) + push;
@@ -147,17 +147,17 @@ namespace Labyrinth.Art
             V toe = V.Lerp(p, q, .036f + stress * .29f);
             V lip = V.Lerp(p, s, .15f + loss * .37f);
             bool chip = whole && stress > .23f && (forward ? 1 : -1) * Area(lip, toe, key) > .001f;
-            int dark = Tint(heel, .4f);
-            Panel(a, b, q, chip ? toe : p, n, Tint(heel, .87f));
-            Panel(b, c, r, q, n, dark, Matte, Tint(skin, .61f));
-            Panel(e, a, chip ? lip : p, s, n, dark, Matte, Tint(heel, .59f));
+            int dark = Tint(heel, .86f);
+            Panel(a, b, q, chip ? toe : p, n, Tint(heel, .95f));
+            Panel(b, c, r, q, n, dark, Matte, Tint(skin, .91f));
+            Panel(e, a, chip ? lip : p, s, n, dark, Matte, Tint(heel, .90f));
             if (!whole)
             {
                 Panel(c, e, s, r, n, skin);
                 Panel(p, q, r, s, n, heel, Matte, skin);
                 return;
             }
-            Panel(c, d, key, r, n, Tint(skin, .82f));
+            Panel(c, d, key, r, n, Tint(skin, .95f));
             Panel(d, e, s, key, n, Tint(skin, .95f));
             int left = Add(chip ? toe : p, n, heel, Matte);
             int right = Add(q, n, heel, Matte);
@@ -185,8 +185,8 @@ namespace Labyrinth.Art
         void Crag(V a, V b, V c, V d, V e, V n, float grain, float loss, int color, bool whole)
         {
             if (grain < .5f) { (a, b) = (b, a); (c, e) = (e, c); }
-            int foot = Tint(color, .76f);
-            int lip = Tint(color, 1.09f);
+            int foot = Tint(color, .92f);
+            int lip = Tint(color, 1.04f);
             if (a.Y > c.Y) (foot, lip) = (lip, foot);
             if (!whole)
             {
@@ -195,11 +195,11 @@ namespace Labyrinth.Art
             }
             // Chip the exposed corner, leaving the other two thirds
             // on the bed. Keep the fall of the wash vertical.
-            V key = V.Lerp(c, (b + d) * .5f, .103f + .39f * loss) + n * (.079f + .086f * grain);
+            V key = V.Lerp(c, (b + d) * .5f, .103f + .39f * loss) + n * (.030f + .034f * grain);
             Panel(a, b, d, e, n, foot, Matte, lip);
             Tri(b, key, d, n, color, Matte, lip);
-            Tri(b, c, key, n, Tint(color, .51f), Matte, lip);
-            Tri(c, d, key, n, Tint(color, .64f), Matte, lip);
+            Tri(b, c, key, n, Tint(color, .87f), Matte, lip);
+            Tri(c, d, key, n, Tint(color, .91f), Matte, lip);
         }
 
         // Under a heavy cap the lip throws water clear of the split
@@ -213,8 +213,8 @@ namespace Labyrinth.Art
             V forward = n * V.Dot(left - a, n);
             V p = V.Lerp(left, right, cut) - forward;
             V q = V.Lerp(right, left, cut * (.73f + grain * .62f)) - forward;
-            Panel(a, b, q, p, n, Tint(heel, .72f), Matte, face);
-            Panel(p, q, c, d, n, Tint(heel, .53f), Matte, Tint(face, .84f));
+            Panel(a, b, q, p, n, Tint(heel, .92f), Matte, face);
+            Panel(p, q, c, d, n, Tint(heel, .84f), Matte, Tint(face, .95f));
             Tri(a, p, d, n, heel, Matte, face);
             Tri(b, q, c, n, heel, Matte, face);
         }
@@ -223,10 +223,10 @@ namespace Labyrinth.Art
         {
             if (grain < .5f) { (a, b) = (b, a); (c, d) = (d, c); }
             V tip = c + (b - c) * (.047f + .077f * loss) + (d - c) * (.028f + .034f * loss) +
-                    n * (.104f + .036f * grain);
-            Facet(a, b, tip, d, n, Tint(heel, .83f), skin);
-            Tri(b, c, tip, n, Tint(heel, .47f), Matte, skin);
-            Tri(c, d, tip, n, Tint(skin, .52f), Matte, skin);
+                    n * (.038f + .014f * grain);
+            Facet(a, b, tip, d, n, Tint(heel, .94f), skin);
+            Tri(b, c, tip, n, Tint(heel, .86f), Matte, skin);
+            Tri(c, d, tip, n, Tint(skin, .88f), Matte, skin);
         }
 
         // A thick drip over a protected bed. Quoins keep their full head.
@@ -254,7 +254,7 @@ namespace Labyrinth.Art
                 V root = center + u * x, top = root + Y * arm.Cap;
                 V a = top - n * WallRadius + (n * .18f - Y * (.39f + .21f * vein)) * edge;
                 V b = top + n * WallRadius - (n * .17f + Y * (.52f - .19f * vein)) * edge;
-                V peak = i == count / 2 ? top : top - Y * (edge * (.16f + .16f * vein));
+                V peak = i == count / 2 ? top : top - Y * (edge * (.20f + .27f * vein));
                 int cap = Mix(Tint(arm.Rock, 1.17f), 0x52603b, state.Damp / 255f * (.31f + .49f * loss));
                 if (i > 0)
                 {

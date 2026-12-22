@@ -17,10 +17,23 @@ namespace Labyrinth.Rendering
         readonly int[] order;
         readonly V4[] where;                 // root and scale
         readonly V4[] turned;                // sine, cosine, unused, draw
-        readonly byte[] room;
+        readonly byte[] build;
         readonly float[] tall, wide;
-        // Levels: 0 near, 1 middle, 2 far for the eye; 3 and 4 the two nearest shadow maps.
-        public const int Lists = 5;
+        // Three levels for the eye. Then the nearest shadow map with the middle
+        // and the far level, and the next map with the far level. Beyond Mid
+        // the plates of the far sheet throw the shadows.
+        public const int Lists = 6;
+        const float Crisp = 30;              // metres from the eye that a shadow needs the middle level
+        static readonly int[] LevelOf = { 0, 1, 2, 1, 2, 2 };
+        public static int Map(int list) => list < 3 ? -1 : list < 5 ? 0 : 1;
+        readonly float[] away;
+        readonly Nearest nearest;
+        sealed class Nearest : IComparer<int>
+        {
+            readonly float[] away;
+            public Nearest(float[] away) => this.away = away;
+            public int Compare(int a, int b) => away[a] != away[b] ? away[a].CompareTo(away[b]) : a - b;
+        }
         readonly List<int>[,] lists;
         public float[] Placed = new float[8 * 1024];
         public readonly struct Draw
@@ -36,8 +49,8 @@ namespace Labyrinth.Rendering
             this.forest = forest;
             var woods = forest.Woods;
             int n = woods.Count;
-            where = new V4[n]; turned = new V4[n]; room = new byte[n]; tall = new float[n]; wide = new float[n];
-            order = new int[n];
+            where = new V4[n]; turned = new V4[n]; build = new byte[n]; tall = new float[n]; wide = new float[n];
+            order = new int[n]; away = new float[n]; nearest = new Nearest(away);
             var keys = new long[n];
             for (int i = 0; i < n; i++)
             {
@@ -45,7 +58,7 @@ namespace Labyrinth.Rendering
                 float size = forest.Scale(t), a = t.Turn * (6.2831853f / 255);
                 where[i] = new V4(t.At.X, forest.Heights[i], t.At.Z, size);
                 turned[i] = new V4(MathF.Sin(a), MathF.Cos(a), 0, t.Draw / 255f);
-                room[i] = (byte)b.Room; tall[i] = b.Tall * size; wide[i] = b.Wide * size + .4f;
+                build[i] = (byte)b.Index; tall[i] = b.Tall * size; wide[i] = b.Wide * size + .4f;
                 order[i] = i;
                 keys[i] = ((long)(MathF.Floor(t.At.Z / Tile) + 4096) << 40) + ((long)(MathF.Floor(t.At.X / Tile) + 4096) << 20);
             }
@@ -63,8 +76,8 @@ namespace Labyrinth.Rendering
                 i = j;
             }
             squares = all.ToArray();
-            lists = new List<int>[Lists, forest.Builds.Count];
-            for (int l = 0; l < Lists; l++) for (int b = 0; b < forest.Builds.Count; b++) lists[l, b] = new List<int>(64);
+            lists = new List<int>[Lists, TreeSpecies.Count];
+            for (int l = 0; l < Lists; l++) for (int b = 0; b < TreeSpecies.Count; b++) lists[l, b] = new List<int>(64);
         }
 
         // Clip planes of a view, pointing inwards. Row vectors, as System.Numerics has them.
@@ -73,6 +86,24 @@ namespace Labyrinth.Rendering
             V4 x = new V4(m.M11, m.M21, m.M31, m.M41), y = new V4(m.M12, m.M22, m.M32, m.M42), w = new V4(m.M14, m.M24, m.M34, m.M44);
             planes[0] = w + x; planes[1] = w - x; planes[2] = w + y; planes[3] = w - y;
             for (int i = 0; i < 4; i++) planes[i] /= MathF.Sqrt(planes[i].X * planes[i].X + planes[i].Y * planes[i].Y + planes[i].Z * planes[i].Z);
+        }
+
+        // The part of a view between two depths, as the smallest ball around it,
+        // which is how the engine fits a shadow map.
+        public static float Ball(V eye, V ahead, float slope, float near, float far, out V centre)
+        {
+            // slope: tangent of the angle between the axis and a corner of the view.
+            float t = slope * slope, at = MathF.Min(far, (near + far) * .5f * (1 + t));
+            centre = eye + ahead * at;
+            return MathF.Sqrt((far - at) * (far - at) + far * far * t);
+        }
+
+        // All that can throw a shadow into a ball: a square shaft to the light.
+        public static void Shaft(V centre, float radius, V toward, Span<V4> planes)
+        {
+            V right = V.Normalize(V.Cross(MathF.Abs(toward.Y) > .9f ? V.UnitZ : V.UnitY, toward)), up = V.Cross(toward, right);
+            planes[0] = new V4(right, radius - V.Dot(right, centre)); planes[1] = new V4(-right, radius + V.Dot(right, centre));
+            planes[2] = new V4(up, radius - V.Dot(up, centre)); planes[3] = new V4(-up, radius + V.Dot(up, centre));
         }
 
         static bool Meets(ReadOnlySpan<V4> planes, V low, V high)
@@ -98,42 +129,57 @@ namespace Labyrinth.Rendering
                 {
                     int i = order[k];
                     V root = new V(where[i].X, where[i].Y, where[i].Z);
-                    float away = V.Distance(root, eye);
+                    float away = this.away[i] = V.Distance(root, eye);
                     if (away >= Forest.Far || !Meets(planes, root - new V(wide[i], 1, wide[i]), root + new V(wide[i], tall[i], wide[i]))) continue;
-                    if (away < Forest.Close) lists[0, room[i]].Add(i);
-                    if (away < Forest.Mid && away > Forest.Close * (1 - Forest.Blend)) lists[1, room[i]].Add(i);
-                    if (away > Forest.Mid * (1 - Forest.Blend)) lists[2, room[i]].Add(i);
+                    if (away < Forest.Close) lists[0, build[i]].Add(i);
+                    if (away < Forest.Mid && away > Forest.Close * (1 - Forest.Blend)) lists[1, build[i]].Add(i);
+                    if (away > Forest.Mid * (1 - Forest.Blend)) lists[2, build[i]].Add(i);
                     Trees++;
                 }
             }
         }
 
-        // The nearest map takes the middle level, the next one the far level.
-        // The last draws the plates.
-        public void Cast(int map, ReadOnlySpan<V4> planes)
+        // Trees that can shade a ball of the world, which is what one shadow
+        // map covers. A tree too far towards a low sun throws its shadow short.
+        public void Cast(int map, V centre, float radius, V toward, V eye)
         {
+            Shaft(centre, radius, toward, planes);
+            float flat = MathF.Sqrt(toward.X * toward.X + toward.Z * toward.Z), x = toward.X / MathF.Max(1e-4f, flat), z = toward.Z / MathF.Max(1e-4f, flat);
+            float steep = toward.Y / MathF.Max(1e-4f, flat), floor = eye.Y - 3;
+            foreach (var s in squares)
+                if (s.Low.X < centre.X + radius && s.High.X > centre.X - radius && s.Low.Z < centre.Z + radius && s.High.Z > centre.Z - radius)
+                    floor = MathF.Min(floor, s.Low.Y);
             foreach (var s in squares)
             {
-                if (!Meets(planes, s.Low, s.High)) continue;
+                V near = V.Clamp(eye, s.Low, s.High);
+                if ((near - eye).LengthSquared() > Forest.Mid * Forest.Mid || !Meets(planes, s.Low, s.High)) continue;
                 for (int k = s.From; k < s.To; k++)
                 {
                     int i = order[k];
                     V root = new V(where[i].X, where[i].Y, where[i].Z);
-                    if (Meets(planes, root - new V(wide[i], 1, wide[i]), root + new V(wide[i], tall[i], wide[i]))) lists[3 + map, room[i]].Add(i);
+                    float gone = V.Distance(root, eye);
+                    if (gone >= Forest.Mid) continue;
+                    float along = (root.X - centre.X) * x + (root.Z - centre.Z) * z;
+                    if (along < -radius - wide[i] || (along - radius - wide[i]) * steep > root.Y + tall[i] - floor) continue;
+                    if (Meets(planes, root - new V(wide[i], 1, wide[i]), root + new V(wide[i], tall[i], wide[i])))
+                        lists[map == 1 ? 5 : gone < Crisp ? 3 : 4, build[i]].Add(i);
                 }
             }
         }
+        readonly V4[] planes = new V4[4];
 
         // One run of placements, a draw for each build and level in use.
         public int End()
         {
             int n = 0;
             for (int l = 0; l < Lists; l++)
-                for (int b = 0; b < forest.Builds.Count; b++)
+                for (int b = 0; b < TreeSpecies.Count; b++)
                 {
                     var list = lists[l, b];
                     if (list.Count == 0) continue;
-                    Draws.Add(new Draw(b, l < 3 ? l : l - 2, l, n, list.Count));
+                    // What stands in front hides the rest.
+                    if (l < 3) list.Sort(nearest);
+                    Draws.Add(new Draw(b, LevelOf[l], l, n, list.Count));
                     if (Placed.Length < 8 * (n + list.Count)) Array.Resize(ref Placed, Math.Max(2 * Placed.Length, 8 * (n + list.Count)));
                     foreach (int i in list)
                     {
