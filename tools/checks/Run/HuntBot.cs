@@ -116,6 +116,17 @@ namespace Labyrinth.Checks.Run
             return report;
         }
 
+        // Whoever leads is dead, and the run goes on for the others. They stand where they are.
+        internal void Outlive(int ticks)
+        {
+            for (int t = 0; t < ticks && !game.Won && !game.Wipe; t++)
+            {
+                for (int i = 0; i < input.Length; i++) input[i] = new Command(game[i].Ack + 1, default, game[i].Yaw, 0);
+                if (!game.Step(input)) throw new InvalidOperationException("Authority stopped with a survivor");
+                Watch?.Invoke(game, life);
+            }
+        }
+
         // A trace is read while it runs: a bot that never ends has no log to print.
         void Say(string line)
         {
