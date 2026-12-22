@@ -288,8 +288,8 @@ Shader "Labyrinth/Cover"
             half3 mean = cell.y > 0 ? (cell.x > 0 ? half3(.148, .136, .078) : half3(.179, .143, .077)) : (cell.x > 0 ? half3(.116, .123, .065) : half3(.058, .094, .032));
             o.uv = (cell + float2(.004 + .992 * v.position.w, .003 + .985 * t)) * .5;
 
-            float high = (isDune ? .62 + .40 * own.x : lerp(.12, .74, saturate(tall)) * (.72 + .55 * own.x)) * kept;
-            float broad = isDune ? high * .95 : max(high * .92, .27 + .10 * own.y);
+            float high = (isDune ? .62 + .40 * own.x : lerp(.13, .74, saturate(tall)) * (.68 + .60 * own.x)) * kept;
+            float broad = high * (isDune ? .95 : 1.06 + .24 * own.y);
             float turn = 6.2831853 * own.y + v.trait.w * 255 * 1.25;
             float2 ahead = float2(sin(turn), cos(turn));
             float3 side = float3(ahead.y, 0, -ahead.x);
@@ -318,7 +318,7 @@ Shader "Labyrinth/Cover"
             half3 meadow = MeadowColor(saturate(lush + .30 * (own.x - .5)), m);
             // The meadow's own colour, and some of what the picture brings.
             half3 dye = isDune ? half3(.80, .86, .80) : lerp(1, meadow / mean, cell.x + cell.y > 0 ? .55 : .85);
-            o.tint.rgb = dye * (.86 + .30 * own.z) * lerp(1.0, 1.22, t) * lerp(1, .74, _LabWet.y);
+            o.tint.rgb = dye * (.80 + .28 * own.z) * lerp(.72, 1.14, t) * lerp(1, .74, _LabWet.y);
             o.tint.a = ShadeAt(foot + up * (high * .7)) * lerp(.45, 1, saturate(t * 1.6));
             o.normal = half4(normalize(lerp(normal, up, .60 + .25 * smoothstep(4, 20, away))), lerp(.40, 1, saturate(t * 1.4)));
             o.world = p;
@@ -372,7 +372,7 @@ Shader "Labyrinth/Cover"
                 m.normal = normalize(i.normal.xyz);
                 m.shelter = i.normal.w;
                 m.shine = 0;
-                m.through = .5;
+                m.through = .38;
                 half3 color = Shine(m, eye, i.tint.a) + LampLight(i.world, i.clip, m.normal, m.albedo);
                 return half4(Develop(color * i.veil.w + i.veil.rgb), cover);
             }

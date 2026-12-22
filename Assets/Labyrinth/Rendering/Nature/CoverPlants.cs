@@ -147,7 +147,7 @@ namespace Labyrinth.Rendering
                 case PlantKind.Berry: Dome(g, Berry, near ? 26 : 11, near, .38f, .54f, .94f); break;
                 case PlantKind.Reed: Stand(g, near ? Reed0 : Reed0, Reed1, near ? 6 : 3, near ? 3 : 2, .22f, .92f); break;
                 case PlantKind.Rush: Stand(g, Rush0, Rush0, near ? 5 : 3, near ? 2 : 1, .10f, .95f); break;
-                case PlantKind.Wrack: g.Weed = true; Tangle(g, near ? 22 : 9, near ? 2 : 1, near ? 1 : 2.2f); break;
+                case PlantKind.Wrack: g.Weed = true; Tangle(g, near ? 26 : 10, near ? 2 : 1, near ? 1 : 2); break;
                 default:
                     var herb = Herbs[kind - PlantKind.Nettle];
                     bool tall = kind <= PlantKind.Dock;
@@ -192,11 +192,11 @@ namespace Labyrinth.Rendering
         {
             for (int i = 0; i < count; i++)
             {
-                float turn = i * Golden, out_ = .30f * Sqrt(g.Draw(i, 1)), length = .30f + .34f * g.Draw(i, 2);
-                float lift = .22f * g.Draw(i, 5);
-                var root = new V(Sin(turn) * out_, .012f + .055f * (1 - out_ / .30f) * g.Draw(i, 3), Cos(turn) * out_);
+                float turn = i * Golden, out_ = .24f * Sqrt(g.Draw(i, 1)), length = .22f + .30f * g.Draw(i, 2);
+                float lift = .13f * g.Draw(i, 5);
+                var root = new V(Sin(turn) * out_, .012f + .055f * (1 - out_ / .24f) * g.Draw(i, 3), Cos(turn) * out_);
                 g.Bow(i % 3 == 0 ? Rush0 : Reed1, root, 2 * PI * g.Draw(i, 4), lift, 1.6f * lift + .08f * g.Draw(i, 6), length,
-                      (.07f + .06f * g.Draw(i, 7)) * wide, parts, .5f * (g.Draw(i, 8) - .5f), new V(0, -.5f, 0), .3f, .55f, g.Draw(i, 9));
+                      (.05f + .05f * g.Draw(i, 7)) * wide, parts, .3f * (g.Draw(i, 8) - .5f), new V(0, -.5f, 0), .3f, .55f, g.Draw(i, 9));
             }
         }
 

@@ -182,8 +182,8 @@ namespace Labyrinth.Rendering
             CoverBlades.Choose(eye, map, box, tiles);
             for (int l = 0; l < blades.Length; l++)
             {
-                Lay(grass, blades[l], tiles[l], around);
-                if (l < tufts.Length) Lay(tuft, tufts[l], tiles[l], around);
+                Spread(grass, blades[l], tiles[l], around);
+                if (l < tufts.Length) Spread(tuft, tufts[l], tiles[l], around);
             }
             if (!scans.Complete) scans.Step(3);
             if (scans.Ready && !described) Describe();
@@ -212,7 +212,7 @@ namespace Labyrinth.Rendering
             }
         }
 
-        void Lay(Material material, Mesh mesh, List<V> where, Bounds around)
+        void Spread(Material material, Mesh mesh, List<V> where, Bounds around)
         {
             var draw = new RenderParams(material) { worldBounds = around, receiveShadows = true, shadowCastingMode = ShadowCastingMode.Off };
             int n = 0;

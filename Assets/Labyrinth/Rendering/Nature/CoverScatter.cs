@@ -401,9 +401,10 @@ namespace Labyrinth.Rendering
             {
                 // Drifts of fern with litter between them, then low creepers
                 // and the seedlings that wait for a crown to fall.
-                float ferns = .62f * Rules.Ease((drift - .30f) * 3) * (.35f + .65f * damp), creep = ferns + .10f + .12f * Rules.Ease((.45f - drift) * 4);
-                if (draw < ferns) Stand(bed, p, key, Rules.Unit(key, 42) < .6f ? PlantKind.Fern : PlantKind.Buckler, 1 + (int)(2.6f * drift * Rules.Unit(key, 44)), .40f + .34f * Rules.Unit(key, 43));
-                else if (draw < ferns + .06f) Plant(bed, p, key, Rules.Unit(key, 42) < .5f ? PlantKind.Laurel : PlantKind.Broadleaf, .5f + .9f * Rules.Unit(key, 43));
+                float ferns = .62f * Rules.Ease((drift - .30f) * 3) * (.45f + .55f * damp), creep = ferns + .24f + .12f * Rules.Ease((.45f - drift) * 4);
+                if (draw < ferns) Stand(bed, p, key, damp < .3f ? PlantKind.Bracken : Rules.Unit(key, 42) < .6f ? PlantKind.Fern : PlantKind.Buckler,
+                                            1 + (int)(2.6f * drift * Rules.Unit(key, 44)), (damp < .3f ? .60f : .40f) + .34f * Rules.Unit(key, 43));
+                else if (draw < ferns + .08f) Plant(bed, p, key, Rules.Unit(key, 42) < .5f ? PlantKind.Laurel : PlantKind.Broadleaf, .5f + .9f * Rules.Unit(key, 43));
                 else if (draw < creep) Stand(bed, p, key, Rules.Unit(key, 42) < .5f ? PlantKind.Sorrel : PlantKind.Periwinkle, 2 + (int)(3 * Rules.Unit(key, 44)), .16f + .08f * Rules.Unit(key, 43));
                 else return false;
                 return true;
