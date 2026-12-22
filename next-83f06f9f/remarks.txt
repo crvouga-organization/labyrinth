@@ -1,0 +1,12 @@
+Seed 3 (snow, without the front), 84695fb8 on the left, 83f06f9f on the right. 1600x1000 each.
+
+Court7 in the evening: BETTER
+  - Golden glow: weaker, not gone. End of the way 140 113 92 -> 116 90 72. It is now a soft orange brown mist in the far third only.
+  - Hedge under the roof: 93 74 30 -> 53 38 11 (top 96 81 44 -> 55 43 21, foot 90 70 23 -> 50 34 8). No longer glowing rust, but still brown, not green:
+    red stays above green everywhere, and 3 to 6 % of it is nearly black.
+  - Hedge in the open beyond it: 96 86 52 -> 80 76 46.
+  - Snow under the roof: 150 154 160 -> 101 101 105, in the open next to it 138 133 126 -> 125 122 116. Under the roof is now darker than outside.
+  - The shadow of the roof ends on the snow in a soft edge. I see no line in the haze, neither over a wall nor under a roof beam.
+  - Still wrong: the boards are dark red brown, and snow lies under the closed roof as thick as outside.
+Court7 by day: a little darker, SAME otherwise. Snow 145 151 160 -> 129 132 133, hedge 82 81 41 -> 64 63 29, boards 113 102 91 -> 92 80 69.
+Court4 in the evening: SAME to the eye.
