@@ -94,7 +94,11 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 
 Coordinates are metres in X, Y up and Z. Vertex colour is sRGB. Textures
 contain bottom-row-first RGBA bytes. PCM is signed 16-bit. Numeric fields
-are little endian. The reader bounds allocations, rejects invalid indices,
+are little endian. Files are small because they are fetched by a browser that
+does not unpack them. [PackedRun](../../Assets/Labyrinth/Art/Ingredients/PackedRun.cs)
+stores the columns of a mesh, its triangles, the samples of a sound and flat
+pictures exactly. Pictures with fine grain are coded by the
+[surface codec](../../Assets/Labyrinth/Art/Ingredients/SurfaceStream.cs) to a few parts in 255. The reader bounds allocations, rejects invalid indices,
 bad normals, silent or clipped clips and unexpected trailing bytes. The bake
 also checks both deck spans, mesh and colour-space budgets, posed garment
 seams, crown tiers and every coded slice. These tests cover the reusable parts.
