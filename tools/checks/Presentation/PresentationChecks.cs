@@ -10,16 +10,17 @@ namespace Labyrinth.Checks
         static void PresentationChecks(string[] args)
         {
             if (GuardianStudy(args)) return;
-            CheckBodyMotion();
-            CheckHandWork();
-            CheckSleep();
-            CheckHands();
-            CheckFittings();
-            CheckLevels();
-            CheckApple();
-            CheckAudio(args);
-            GuardianChecks();
-            CheckGuardianSound();
+            // Name some of the parts to run only those, or run two sets side by side.
+            var parts = new (string Name, Action Run)[]
+            {
+                ("people", CheckPeople), ("motion", CheckBodyMotion), ("work", CheckHandWork), ("sleep", CheckSleep),
+                ("hands", CheckHands), ("fittings", CheckFittings), ("levels", CheckLevels), ("apple", CheckApple), ("audio", () => CheckAudio(args)),
+                ("guardian", GuardianChecks), ("guardian-sound", CheckGuardianSound)
+            };
+            var asked = Array.FindAll(args, a => Array.Exists(parts, p => p.Name == a));
+            foreach (var (name, run) in parts)
+                if (asked.Length == 0 || Array.IndexOf(asked, name) >= 0) run();
+            if (asked.Length > 0) { Console.WriteLine("Checked " + string.Join(", ", asked)); return; }
             Console.WriteLine("Presentation checks passed (portable observations only)");
         }
 

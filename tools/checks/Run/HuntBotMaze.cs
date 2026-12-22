@@ -261,6 +261,35 @@ namespace Labyrinth.Checks.Run
             return true;
         }
 
+        // A ladder let down on the way in spares whoever carries the treasure
+        // the walk round on the way out. Taken where it saves a court or more.
+        internal int Hauled;
+        internal float Saved;
+        readonly HashSet<int> climbed = new HashSet<int>();
+        bool OverWall(Point target)
+        {
+            var map = Map(Loaded ? .9f : .42f);
+            float open = Loaded ? 2.3f : Open, plain = map.Length(game, Here, target, open), least = plain - 14;
+            int best = -1;
+            for (int i = 0; i < plan.Spots.Count; i++)
+            {
+                var s = plan.Spots[i];
+                if (s.Kind != SpotKind.Ladder || !Run.Has(i, RunState.Opened) || climbed.Contains(i) || s.Arg > 1 || plan.Spots[s.Link].Arg > 1) continue;
+                float by = map.Length(game, Here, s.At, open) + map.Length(game, plan.Spots[s.Link].At, target, open) + 8;
+                if (by < least) { least = by; best = i; }
+            }
+            if (best < 0) return false;
+            climbed.Add(best);
+            climbed.Add(plan.Spots[best].Link);
+            bool had = Loaded;
+            Go(plan.Spots[best].At, .3f, () => Loaded != had);
+            if (Loaded != had) return false;
+            if (!Descend(best)) { Say("could not get over the ladder with it"); return false; }
+            if (Loaded) { Hauled++; Saved += plain - least; }
+            Say($"went over a ladder {(Loaded ? "with the treasure" : "with nothing")} and saved {plain - least:F0} m of {plain:F0}");
+            return true;
+        }
+
         // Round the great pillar, the way the stone says.
         internal bool Circle()
         {

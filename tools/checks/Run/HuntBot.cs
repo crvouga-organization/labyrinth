@@ -404,7 +404,7 @@ namespace Labyrinth.Checks.Run
             var near = new List<string>();
             Point at = Here;
             foreach (var s in plan.Spots) if (s.At.Distance(at) < 3 + s.Solid) near.Add($"{s.Kind} {s.At}");
-            foreach (var t in site.Trees) if (t.At.Distance(at) < 2.2f) near.Add($"tree {t.At}");
+            foreach (var t in plan.Woods.Trunks) if (t.At.Distance(at) < 2.2f) near.Add($"tree {t.At}");
             foreach (var g in Guardians.For(site)) if (g.At.Distance(at) < 4) near.Add($"guardian {g.At}");
             foreach (var r in life.Village.Residents) if (r.Position.Distance(at) < 2.5f) near.Add($"resident {r.Position} {r.Job}");
             foreach (var r in IslandRelief.For(site).Rocks) if (r.Center.Distance(at) < 2 + r.Radius * 1.4f) near.Add($"rock {r.Center} {r.Radius:F1}");
@@ -1105,7 +1105,7 @@ namespace Labyrinth.Checks.Run
                 if (Run.Ticks - start > 40 * 60 * Rules.Hz) throw new Blocked("the way home");
                 // The outer gate may still be rising, or something may stand
                 // in the only gap. Look again before calling it shut.
-                try { Go(Harbor.Landing, .4f, () => !Loaded); lost = 0; }
+                try { if (habit.Explore) while (Loaded && OverWall(Harbor.Landing)) { } Go(Harbor.Landing, .4f, () => !Loaded); lost = 0; }
                 catch (Blocked e) when (++lost < 12) { if (lost == 3) Say(e.Message + Beside()); Wait(45); }
             }
             Enter("Launch");

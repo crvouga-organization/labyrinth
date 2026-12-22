@@ -42,7 +42,7 @@ namespace Studio { internal static partial class Shot {
   static void Block(Fittings.Bed bed, Fittings shape, PigmentRows rows, bool casts) {
     if (shape.Indices.Count == 0) return;
     var at = new V(bed.At.X, bed.Y, bed.At.Z);
-    Blocks.Add((shape.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + at, v.Normal, v.Color, v.Material, v.Detail), rows)).ToArray(), shape.Indices.ToArray(), casts));
+    Blocks.Add((shape.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + at, v.Normal, v.Color, v.Material, v.Detail, v.Lean), rows)).ToArray(), shape.Indices.ToArray(), casts));
   }
   // The live half of the maze as it stands on one tick: TICK=, AWAKE= seconds.
   static void MazeLive(List<DistrictCorner> points, List<int> ids, PigmentRows rows, RunPlan plan) {

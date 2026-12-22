@@ -28,15 +28,16 @@ Shader "Labyrinth/Sea"
             return float2(level, fling);
         }
 
-        // The three sizes of wind sea and the slope each of them has.
+        // The four sizes of wind sea and the slope each of them has.
         #define TILE_A 47.0
         #define TILE_B 10.3
         #define TILE_C 2.45
+        #define TILE_D .59
         #define RISE .0393
-        float3 WindSlopes()
+        float4 WindSlopes()
         {
             float u = _LabWind.z;
-            return float3(.018 + .0072 * u, .030 + .0078 * u, .045 + .0075 * u);
+            return float4(.018 + .0072 * u, .030 + .0078 * u, .045 + .0075 * u, .028 + .0105 * u);
         }
 
         SeaVaryings SeaVertex(float4 position : POSITION)
@@ -120,7 +121,7 @@ Shader "Labyrinth/Sea"
                 float2 lie = i.world.xz - way * (i.world.y - sea);
                 float2 dx = ddx(lie), dy = ddy(lie);
                 float lx = length(dx), ly = length(dy), print = max(lx, ly);
-                float texel = max(min(lx, ly), print * .35);
+                float texel = max(min(lx, ly), print * .62);
 
                 float bed = -coast.y;
                 [branch] if (coast.y < 9) bed = GroundAt(p);
@@ -135,15 +136,15 @@ Shader "Labyrinth/Sea"
                 float crest = SwellCrest(w.part, w.sharp, w.lean);
                 float2 tip = -way * rise;
 
-                // The wind sea, three sizes of it. What a pixel cannot show
+                // The wind sea, four sizes of it. What a pixel cannot show
                 // becomes roughness.
                 float calm = saturate(.25 + coast.z) * saturate(.10 + max(0, deep) * .8);
-                float3 gain = WindSlopes() * float3(coast.z * saturate(coast.y * .45), calm, saturate(.35 + calm));
+                float4 gain = WindSlopes() * float4(coast.z * saturate(coast.y * .45), calm, saturate(.35 + calm), saturate(.35 + calm));
                 // Gusts darken the water in patches.
                 float gust = .80 + .28 * sin(p.x * .017 + 1.9 * sin(p.y * .011 - seconds * .05)) * sin(p.y * .023 - seconds * .09 + 1.3 * sin(p.x * .013));
-                gain.yz *= gust;
+                gain.yzw *= float3(gust, gust, gust * gust);
                 float2 d = Downwind(), q = float2(dot(lie, d), d.x * lie.y - d.y * lie.x);
-                float3 lod = max(0, log2(texel * 128 / float3(TILE_A, TILE_B, TILE_C)));
+                float4 lod = max(0, log2(texel * 128 / float4(TILE_A, TILE_B, TILE_C, TILE_D)));
                 float4 a = WindTile(q, TILE_A, seconds, lod.x);
                 float2 qb = float2(.87 * q.x - .49 * q.y, .87 * q.y + .49 * q.x);
                 float4 b = WindTile(qb + 3.1, TILE_B, seconds, lod.y);
@@ -154,17 +155,24 @@ Shader "Labyrinth/Sea"
                     float4 c = WindTile(qc, TILE_C, seconds, lod.z);
                     slope += float2(.92 * c.x - .39 * c.y, .92 * c.y + .39 * c.x) * gain.z;
                 }
+                [branch] if (lod.w < 4)
+                {
+                    float2 qd = float2(.97 * q.x - .24 * q.y, .97 * q.y + .24 * q.x);
+                    float4 e = WindTile(qd + 1.7, TILE_D, seconds, lod.w);
+                    slope += float2(.97 * e.x + .24 * e.y, .97 * e.y - .24 * e.x) * gain.w;
+                }
                 slope *= 6.667;
                 slope = d * slope.x + float2(-d.y, d.x) * slope.y;
                 [branch] if (_LabWet.x > .02 && away < 26)
                     slope += RainRings(lie, seconds) * (.55 * _LabWet.x * smoothstep(26, 8, away));
-                float3 lost = saturate((lod - .5) * .24);
-                float spread = dot(lost, gain * gain) + .0012 + .0005 * _LabWind.z + .010 * _LabWet.x;
+                float4 lost = saturate((lod - .5) * .24);
+                float spread = dot(lost, gain * gain) + .0022 + .0005 * _LabWind.z + .010 * _LabWet.x;
 
                 float3 n = float3(tip.x - slope.x, draw, tip.y - slope.y);
                 n = normalize(n);
                 float nv = dot(n, eye);
-                if (nv < .02) { n = normalize(n + eye * (.04 - nv)); nv = max(.02, dot(n, eye)); }
+                bool under = _LabSwell.w > 0;
+                if (nv < .02 && !under) { n = normalize(n + eye * (.04 - nv)); nv = max(.02, dot(n, eye)); }
 
                 // Foam. A roller tumbles down the broken face. Behind it the
                 // foam is left lying, opens into a web and thins to threads,
@@ -180,7 +188,7 @@ Shader "Labyrinth/Sea"
                 float up = smoothstep(-.17, -.05, w.part) * (1 - smoothstep(.10, .40, w.part));
                 float edge = w.wash * smoothstep(.038, .004, deep) * (.22 + .78 * up);
                 float sheet = saturate(w.wash * 1.4) * lerp(.16, .74, up) * smoothstep(-.6, .1, w.tall - .2);
-                float caps = saturate((_LabWind.z - 5) * .13) * smoothstep(.10, .26, a.w - .5 + .75 * (b.w - .5) * gust) * saturate(coast.y * .4);
+                float caps = saturate((_LabWind.z - 5) * .13) * smoothstep(.10, .26, a.w + .75 * b.w * gust) * saturate(coast.y * .4);
                 float amount = saturate(max(max(trail * .92, sheet), caps * .85));
                 float white = 0, thick = .5, bubbles = .5, puff = .8;
                 float2 bulge = 0;
@@ -191,16 +199,20 @@ Shader "Labyrinth/Sea"
                     float2 f = lie - way * (2.6 * w.high * surge) - d * (.05 * seconds);
                     // Drawn out along the way it runs.
                     float2 g = float2(dot(f, way) * .115, (way.x * f.y - way.y * f.x) * .155);
-                    float2 gx = dx * .16, gy = dy * .16;
-                    float4 s = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, g, gx, gy);
+                    // Seen along the surface it would blur the long way.
+                    float2 fx = dx * min(1, 2.2 * ly / max(lx, 1e-5)), fy = dy * min(1, 2.2 * lx / max(ly, 1e-5));
+                    float4 s = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, g, fx * .16, fy * .16);
                     float2 g2 = float2(.8 * f.x + .6 * f.y, .8 * f.y - .6 * f.x) * .43;
-                    float4 t = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, g2, dx * .43, dy * .43);
+                    float4 t = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, g2, fx * .43, fy * .43);
                     thick = saturate(s.r * .66 + t.r * .44 - .05);
                     bubbles = t.g;
                     float soft = lerp(.30, .10, close);
                     white = Froth(amount * (.62 + .55 * s.b), thick, soft) * lerp(.55, .92, saturate(amount * 1.6));
                     float churn = saturate(roll * 1.5 + lip * 1.2);
-                    white = max(white, smoothstep(.05, .75, churn * 1.35 - .55 * (1 - t.r) * (1 - .5 * churn)));
+                    // Tumbling foam: whole lumps where it is thick, torn into
+                    // bubbles and holes where it thins.
+                    float torn = .62 * (1 - t.r) + .30 * (1 - s.b) + .16 * (1 - t.g);
+                    white = max(white, smoothstep(-.10, .16, churn * 1.12 - torn));
                     white = max(white, smoothstep(.15, .7, edge * 1.25 - .5 * (1 - thick)));
                     // Heaped foam shades itself.
                     float heap = s.b * .55 + t.r * .30 + t.g * .15;
@@ -214,6 +226,21 @@ Shader "Labyrinth/Sea"
                 half shade = 1;
                 [branch] if (away < 170) shade = KeyShade(i.world, float3(0, 1, 0));
 
+                // From below. The whole sky lies in a round window overhead,
+                // and past its rim the surface mirrors the deep.
+                [branch] if (under)
+                {
+                    float3 ray = refract(-eye, -n, 1.33), back = reflect(-eye, -n);
+                    half3 deep3 = Depths(float3(back.x, -abs(back.y), back.z)) * 1.25, out3 = deep3;
+                    if (dot(ray, ray) > .5)
+                    {
+                        float rim = 1 - saturate(ray.y), lost2 = saturate(.02 + .98 * rim * rim * rim * rim * rim);
+                        out3 = lerp(Dome(ray, 2) + _LabKey.rgb * shade * (30 * pow(saturate(dot(ray, _LabSun.xyz)), 900)), deep3, lost2);
+                    }
+                    out3 = lerp(out3, _LabUp.rgb * half3(.20, .30, .31), white * .85);
+                    return half4(Develop(Through(out3, i.world)), 1);
+                }
+
                 // Sky in the surface. Bruneton 2010 for a rough sea far away.
                 float sigma = sqrt(spread);
                 float fresnel = .02 + .98 * pow(1 - nv, 5 * exp(-2.69 * sigma)) / (1 + 22.7 * sigma * sqrt(sigma));
@@ -225,9 +252,21 @@ Shader "Labyrinth/Sea"
                 sky = lerp(sky, _LabDown.rgb * half3(.9, 1.0, .95) + _LabSide.rgb * .10, low);
                 half3 seen = sky * fresnel;
 
-                // The sun on ripples.
-                float3 h = normalize(_LabSun.xyz + eye);
-                float nh = saturate(dot(n, h)), a2 = min(.5, 2 * spread + .0004);
+                // The sun on ripples. Ripples a pixel cannot show still turn one
+                // by one into the light, so near the eye they twinkle.
+                float3 h = normalize(_LabSun.xyz + eye), glint = n;
+                float rough = spread;
+                [branch] if (lod.w < 6.5 && dot(n, h) > .90 && _LabSun.y > 0)
+                {
+                    float2 qg = float2(.80 * q.x + .60 * q.y, .80 * q.y - .60 * q.x);
+                    float keep = smoothstep(6.5, 3.5, lod.w), finer = max(0, lod.w - 2.2);
+                    float2 g3 = WindTile(qg + 4.3, TILE_D, seconds * 1.13, finer).xy;
+                    g3 = float2(.80 * g3.x - .60 * g3.y, .80 * g3.y + .60 * g3.x) * (6.667 * keep * sqrt(saturate(lod.w * .5)) * length(gain.zw));
+                    g3 = d * g3.x + float2(-d.y, d.x) * g3.y;
+                    glint = normalize(n - float3(g3.x, 0, g3.y));
+                    rough = lerp(spread, .0016 + .3 * dot(saturate((lod - 2) * .24), gain * gain), keep);
+                }
+                float nh = saturate(dot(glint, h)), a2 = min(.5, 2 * rough + .0004);
                 float e = nh * nh * (a2 - 1) + 1;
                 float f0 = .02 + .98 * pow(1 - saturate(dot(h, eye)), 5);
                 seen += _LabKey.rgb * shade * min(140, a2 / (e * e) * .25 * f0 / max(.14, nv));

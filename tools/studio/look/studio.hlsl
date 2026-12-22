@@ -7,6 +7,10 @@
 #define TEXTURE3D(n) Texture3D n
 #define TEXTURE2D_ARRAY(n) Texture2DArray n
 #define SAMPLER(n) SamplerState n
+#define LOAD_TEXTURE2D(t,p) t.Load(int3(p,0))
+// A clip holds a sheet of bones for every picture, one under the other: rows a sheet, first second, pictures a second.
+#define PEOPLE_ROW(row) ((row) + (int)(clamp((_LabWind.w - peopleReel.y) * peopleReel.z + .5, 0, peopleReel.w)) * (int)peopleReel.x)
+#define PEOPLE_SHEET cbuffer People { float4 peopleReel; }; Texture2D<float4> _Bones;
 #define SAMPLE_TEXTURE2D(t,s,u) t.Sample(s,u)
 #define SAMPLE_TEXTURE2D_LOD(t,s,u,l) t.SampleLevel(s,u,l)
 #define SAMPLE_TEXTURE2D_GRAD(t,s,u,x,y) t.SampleGrad(s,u,x,y)
@@ -40,6 +44,7 @@ float3 TransformObjectToWorldNormal(float3 n) { return normalize(Placed(n)); }
 float3 TransformObjectToWorldDir(float3 p, bool b) { return p; }
 float3 TransformWorldToObjectDir(float3 p, bool b) { return p; }
 float4 TransformWorldToHClip(float3 p) { return mul(viewProjection, float4(p, 1)); }
+#define UNITY_MATRIX_VP viewProjection
 float4 TransformObjectToHClip(float3 p) { return mul(viewProjection, float4(p + viewEye.xyz * viewEye.w, 1)); }
 float3 SRGBToLinear(float3 c) { return pow((c + .055) / 1.055, 2.4); }
 float3 SafeNormalize(float3 p) { return p * rsqrt(max(1e-20, dot(p, p))); }

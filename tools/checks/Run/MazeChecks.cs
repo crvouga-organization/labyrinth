@@ -275,6 +275,13 @@ namespace Labyrinth.Checks.Run
                 // And back from the other side, where it now stands.
                 (good, note) = Attempt(plan.Spots[s.Link].At, () => Descend(s.Link));
                 yield return ("ladder back", good, note);
+                // Both ways again, with both arms round the treasure.
+                foreach (int from in new[] { up, s.Link })
+                {
+                    (good, note) = Attempt(plan.Spots[from].At, () => { Turnface(plan.Spots[plan.Spots[from].Link].At); game.Give(0); Tick(); return Loaded && Descend(from) && Loaded; });
+                    yield return ("ladder loaded", good, $"holds it {Loaded}, {note}");
+                    game.Give(-1);
+                }
             }
             if (plan.Turning >= 0)
             {

@@ -91,7 +91,7 @@ namespace Labyrinth.Rendering
         static readonly uint[] Plasters = { 0xb9a888, 0xa78f72, 0x9aa08c, 0xb0927a, 0xc0b498, 0x8f8a7c };
         static readonly uint[] Slates = { 0x4a5358, 0x5b4a40, 0x3f4a4c, 0x64483a };
         static readonly uint[] Paints = { 0x5a7068, 0x7a4238, 0x3f5566, 0x7c6a3a, 0x55603c };
-        static readonly uint[] Spines = { 0x6b2f2a, 0x2f4a42, 0x7a5a2c, 0x38405c, 0x8a7a58, 0x4a2f48, 0x24332a, 0x9a8c6c, 0x5a3a24 };
+        static readonly uint[] Spines = { 0x5c2f28, 0x33403a, 0x6e5230, 0x3a3f4a, 0x83745a, 0x4a3632, 0x2a332c, 0x93866a, 0x54382a };
 
         // Everything still, for each block of courts that the hedges use too.
         // One step for each court, so that a browser can breathe in between.
@@ -265,11 +265,14 @@ namespace Labyrinth.Rendering
             for (int d = 0; d < 4; d++)
             {
                 var s = of(d, top);
-                int nx = Max1((int)Round(s.Width / unit)), ny = Max1((int)Round(s.Height / unit));
+                // Stone finds its own courses, however wide the panel.
+                bool laid = (panel & 60) == DistrictPanels.Stone;
+                int nx = laid ? 1 : Max1((int)Round(s.Width / unit)), ny = laid ? 1 : Max1((int)Round(s.Height / unit));
                 for (int i = 0; i < nx; i++)
                 for (int j = 0; j < ny; j++)
                     m.F.Panel(s, s.Width * ((float)i / nx - .5f), s.Height * j / ny, s.Width * ((i + 1f) / nx - .5f), s.Height * (j + 1) / ny, 0,
-                        Dye(color, 0x2c2c2a, .16f * m.Roll()), kind, panel == 0 ? (byte)0 : (byte)(panel | ((i + j + d) & 3) << (kind == Wood || panel == DistrictPanels.Plaster ? 6 : 2)));
+                        Dye(color, 0x2c2c2a, .16f * m.Roll()), kind, laid ? (byte)(panel | (d & 3) << 2) :
+                        panel != 0 && (kind == Wood || panel == DistrictPanels.Plaster) ? (byte)(panel | ((i + j + d) & 3) << 6) : panel);
             }
             var h = b.Half;
             m.F.Flat(m.Put(b.At + new Point(-h.X, -h.Z), top), m.Put(b.At + new Point(h.X, -h.Z), top), m.Put(b.At + h, top), m.Put(b.At + new Point(-h.X, h.Z), top), Dye(color, 0x20201e, .2f), kind);
@@ -614,7 +617,7 @@ namespace Labyrinth.Rendering
                 for (int c = 0; c < 3; c++)
                 {
                     float a = m.Roll() * 6.28f;
-                    m.Leaves.Spray(foot, new Vector3(Sin(a), 0, Cos(a)) * size, Vector3.Normalize(Y + new Vector3(Cos(a), 0, -Sin(a)) * .35f) * size, Vector3.Normalize(Y + new Vector3(Cos(a), 0, -Sin(a)) * .5f), Dye(0x466a30, 0x9ab058, .2f + .6f * m.Roll()));
+                    m.Leaves.Spray(foot, new Vector3(Sin(a), 0, Cos(a)) * size, Vector3.Normalize(Y + new Vector3(Cos(a), 0, -Sin(a)) * .35f) * size, Vector3.Normalize(Y + new Vector3(Cos(a), 0, -Sin(a)) * .5f), Dye(0x466a30, 0x9ab058, .2f + .6f * m.Roll()), LeafCards.Shrub);
                 }
                 for (int c = 0; c < 2; c++)
                     if (m.Roll() < .6f)
@@ -649,22 +652,18 @@ namespace Labyrinth.Rendering
             bool alongX = b.Half.X > b.Half.Z;
             float length = Max(b.Half.X, b.Half.Z) * 2, thick = Min(b.Half.X, b.Half.Z) * 2, tall = b.Top;
             uint stone = b.Area == AreaKind.Ruins ? 0x8a7d6cu : 0x85827au;
-            int n = Max1((int)Round(length / .62f));
-            for (int i = 0; i < n; i++)
-            {
-                Point at = b.At + (alongX ? new Point(1, 0) : new Point(0, 1)) * (length * ((i + .5f) / n - .5f));
-                float low = m.Ground(at) - .25f;
-                // It never stands lower than the box that stops a sword.
-                float jag = i == 0 || i == n - 1 ? .28f * m.Roll() : .5f * m.Roll(), top = tall - .06f + jag - .12f * (b.Face == 3 ? 1 : 0);
-                float w = length / n - .006f;
-                var c = m.Put(at, (low + top) / 2);
-                m.F.Masonry(c, alongX ? w : thick, top - low, alongX ? thick : w, Dye(stone, b.Face % 2 == 0 ? 0x6a5a48u : 0x9a9a86u, .5f * m.Roll()), .025f);
+            // One wall, laid in courses, and the stones its top has kept. It
+            // never stands lower than the box that stops a sword.
+            stone = Dye(stone, b.Face % 2 == 0 ? 0x6a5a48u : 0x9a9a86u, .4f * m.Roll());
+            Shell(m, b, of, tall - .02f, stone, Matte, DistrictPanels.Stone);
+            var run = new Point(alongX ? length / 2 : 0, alongX ? 0 : length / 2);
+            m.F.BrokenTop(m.Put(b.At - run, tall - .02f), m.Put(b.At + run, tall - .02f), thick, b.Face == 3 ? .4f : .62f, stone, Rules.Stream(m.Seed, (ulong)(long)Round(b.At.X * 8 + b.At.Z * 4096)));
+            for (float t = .3f; t < length; t += .62f)
                 if (m.Roll() < .3f)
                 {
                     float a = m.Roll() * 6.28f;
-                    m.Leaves.Spray(m.Put(at, top - .5f), new Vector3(Sin(a), 0, Cos(a)) * .8f, Y * .75f, Vector3.Normalize(Y + new Vector3(Cos(a), 0, Sin(a))), Dye(0x3f5f2e, 0x86a04c, m.Roll()));
+                    m.Leaves.Spray(m.Put(b.At + run * (2 * t / length - 1), tall - .5f), new Vector3(Sin(a), 0, Cos(a)) * .8f, Y * .75f, Vector3.Normalize(Y + new Vector3(Cos(a), 0, Sin(a))), Dye(0x3f5f2e, 0x86a04c, m.Roll()), LeafCards.Shrub);
                 }
-            }
             if (b.Area != AreaKind.Ruins || length < 1.4f || tall - m.Ground(b.At) < 1.9f) return;
             for (int d = 0; d < 4; d++)
             {
@@ -810,7 +809,7 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 8; i++)
                     {
                         float a = m.Roll() * 6.28f;
-                        m.Leaves.Spray(at - Y * .06f, new Vector3(Cos(a), 0, -Sin(a)) * .7f, Vector3.Normalize(new Vector3(Sin(a), .8f, Cos(a))) * .8f, Y, Dye(0x3f6a34, 0x90b060, m.Roll()));
+                        m.Leaves.Spray(at - Y * .06f, new Vector3(Cos(a), 0, -Sin(a)) * .7f, Vector3.Normalize(new Vector3(Sin(a), .8f, Cos(a))) * .8f, Y, Dye(0x3f6a34, 0x90b060, m.Roll()), LeafCards.Shrub);
                     }
                     break;
                 }

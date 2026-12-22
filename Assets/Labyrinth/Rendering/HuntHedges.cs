@@ -124,23 +124,25 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // A card from the shared leaf page. Corners run round from the foot.
-        void Spray(Vector3 foot, Vector3 side, Vector3 up, Vector3 normal, uint color, int page = 0)
+        // A card from the scanned leaf pages, box unless told otherwise.
+        // Corners run round from the foot.
+        void Spray(Vector3 foot, Vector3 side, Vector3 up, Vector3 normal, uint color, byte[] of = null)
         {
             int first = Vertices.Count;
+            byte leaf = LeafCards.Pick(of ?? LeafCards.Hedge, first >> 2);
             Vector3 left = foot - side / 2, right = foot + side / 2;
-            Vertices.Add(new Vertex(left, normal, color, Leafage, (byte)(page * 4 + 1)));
-            Vertices.Add(new Vertex(right, normal, color, Leafage, (byte)(page * 4 + 2)));
-            Vertices.Add(new Vertex(right + up, normal, color, Leafage, (byte)(page * 4 + 3)));
-            Vertices.Add(new Vertex(left + up, normal, color, Leafage, (byte)(page * 4 + 4)));
+            Vertices.Add(new Vertex(left, normal, color, Leafage, 1, leaf));
+            Vertices.Add(new Vertex(right, normal, color, Leafage, 2, leaf));
+            Vertices.Add(new Vertex(right + up, normal, color, Leafage, 3, leaf));
+            Vertices.Add(new Vertex(left + up, normal, color, Leafage, 4, leaf));
             foreach (int i in new[] { 0, 1, 2, 0, 2, 3 }) Indices.Add(first + i);
         }
 
         // One patch of growth, turned to face the way it is seen from.
         void Leafed(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 toward, uint color)
         {
-            if (Vector3.Dot(Vector3.Cross(b - a, c - a), toward) >= 0) Face(a, b, c, color, Leafage, d);
-            else Face(d, c, b, color, Leafage, a);
+            if (Vector3.Dot(Vector3.Cross(b - a, c - a), toward) >= 0) Face(a, b, c, color, Leafage, d, DistrictPanels.Stone);
+            else Face(d, c, b, color, Leafage, a, DistrictPanels.Stone);
         }
     }
 }

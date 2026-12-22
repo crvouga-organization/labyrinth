@@ -54,12 +54,14 @@ namespace Labyrinth.Rendering
             public double Weight => weight;
         }
 
-        readonly List<DistrictCorner> corners = new List<DistrictCorner>();
+        DistrictCorner[] corners = Array.Empty<DistrictCorner>();
+        int count, places;                                  // corners and places in use
         int[] faces = Array.Empty<int>(), place = Array.Empty<int>(), first = Array.Empty<int>(), around = Array.Empty<int>();
+        int[] mark = Array.Empty<int>();                    // the place of each face corner, as Around found it
         int[] table = Array.Empty<int>(), up = Array.Empty<int>(), scratch = Array.Empty<int>();
-        readonly List<int> spot = new List<int>();          // the place of each corner
-        readonly List<Vector3> at = new List<Vector3>();     // where each place is, from the first corner
-        readonly List<int> seat = new List<int>();          // one corner of each place
+        int[] spot = Array.Empty<int>();                    // the place of each corner
+        Vector3[] at = Array.Empty<Vector3>();              // where each place is, from the first corner
+        int[] seat = Array.Empty<int>();                    // one corner of each place
         Vector3[] least = Array.Empty<Vector3>(), most = Array.Empty<Vector3>();
         Quadric[] errors = Array.Empty<Quadric>();
         // How the paint of land runs over the faces around a place, after
@@ -71,12 +73,19 @@ namespace Labyrinth.Rendering
         static double Faint(float error) => .035 + .3 * error;
         Quadric[] paints = Array.Empty<Quadric>();
         double[] runs = Array.Empty<double>();              // slope and origin of each paint, summed
+        double[] dyes = Array.Empty<double>();              // the paint at each place
         bool land;
         double dear;                                        // square metres a full step of paint is worth
         bool[] held = Array.Empty<bool>(), busy = Array.Empty<bool>();
+        // What a place already costs where it stands, or less than nothing
+        // when that must be asked again. A calm place had no edge worth
+        // collapsing and has not changed since.
+        double[] stands = Array.Empty<double>(), faded = Array.Empty<double>();
+        bool[] calm = Array.Empty<bool>();
         readonly List<ulong> order = new List<ulong>();
         readonly List<(int From, int To)> edges = new List<(int, int)>();
         int used;                                           // face corners in use
+        int slots;                                          // the table's size, less one
 
         static void Room<T>(ref T[] page, int count) { if (page.Length < count) page = new T[Math.Max(count, page.Length * 2)]; }
 
@@ -84,55 +93,77 @@ namespace Labyrinth.Rendering
 
         public Shape Reduce(Shape source, float error) { foreach (int _ in Steps(source, error)) { } return Result; }
 
-        // One pass at a time, so that a browser can breathe in between.
+        // So many faces, corners or edges at a time: a fraction of a
+        // millisecond, so that a browser can draw a frame in between.
+        const int Slice = 400;
+
         public IEnumerable<int> Steps(Shape source, float error)
         {
             Begin(source);
+            for (int i = 0; i < count; i += 4 * Slice) { Seat(i, Math.Min(i + 4 * Slice, count)); yield return 0; }
+            Join();
+            yield return 0;
             DropSmall(error);
+            yield return 0;
             double limit = (double)error * error * .25;     // half as the mean leaves the whole for the worst
             land = used > 0 && Land(corners[faces[0]]);
             dear = limit / (Faint(error) * Faint(error));
-            Measure(source.Seam, error < .1f);
+            Prepare(source.Seam);
+            yield return 0;
+            if (land) for (int i = 0; i < places; i += Slice) { Dye(i, Math.Min(i + Slice, places)); yield return 0; }
+            for (int f = 0; f < used; f += 3 * Slice) { Measure(f, Math.Min(f + 3 * Slice, used), error < .1f); yield return 0; }
             for (int pass = 0; pass < 12; pass++)
             {
-                yield return pass;
                 int before = used;
-                Gather(limit);
-                Collapse();
+                Around();
+                order.Clear(); edges.Clear();
+                yield return pass;
+                for (int f = 0; f < used; f += 3 * Slice) { Gather(f, Math.Min(f + 3 * Slice, used), limit); yield return pass; }
+                Sort();
+                yield return pass;
+                for (int i = 0; i < order.Count; i += Slice) { Collapse(i, Math.Min(i + Slice, order.Count)); yield return pass; }
+                Tidy();
                 if (used > before * .97f) break;
             }
             var kept = new int[used];
             Array.Copy(faces, kept, used);
-            Room(ref scratch, corners.Count);
-            Array.Clear(scratch, 0, corners.Count);
-            bool[] seam = source.Seam == null ? null : new bool[corners.Count];
+            Room(ref scratch, count);
+            Array.Clear(scratch, 0, count);
+            bool[] seam = source.Seam == null ? null : new bool[count];
             if (seam != null) for (int i = 0; i < seam.Length; i++) seam[i] = held[spot[i]];
-            Result = Levels.Pack(corners.ToArray(), kept, scratch, seam);
+            Result = Levels.Pack(corners, kept, scratch, seam);
         }
 
-        // Corners at one point are one place, whatever their normals say.
         void Begin(Shape source)
         {
-            corners.Clear(); spot.Clear(); at.Clear(); seat.Clear();
-            corners.AddRange(source.Corners);
+            count = source.Corners.Length;
+            places = 0;
+            Room(ref corners, count); Room(ref spot, count); Room(ref at, count); Room(ref seat, count);
+            Array.Copy(source.Corners, corners, count);
             used = source.Faces.Length;
             Room(ref faces, used);
             Array.Copy(source.Faces, faces, used);
             int size = 16;
-            while (size < corners.Count * 2) size *= 2;
+            while (size < count * 2) size *= 2;
             Room(ref table, size);
             Array.Clear(table, 0, size);
-            Vector3 origin = corners.Count > 0 ? corners[0].Position : default;
-            for (int i = 0; i < corners.Count; i++)
+            slots = size - 1;
+        }
+
+        // Corners at one point are one place, whatever their normals say.
+        void Seat(int from, int to)
+        {
+            Vector3 origin = corners[0].Position;
+            for (int i = from; i < to; i++)
             {
                 Vector3 p = corners[i].Position - origin;
                 uint key = unchecked((uint)BitConverter.SingleToInt32Bits(p.X) * 73856093u ^
                                      (uint)BitConverter.SingleToInt32Bits(p.Y) * 19349663u ^
                                      (uint)BitConverter.SingleToInt32Bits(p.Z) * 83492791u);
-                int slot = (int)((key ^ key >> 15) & (uint)(size - 1));
-                while (table[slot] != 0 && at[table[slot] - 1] != p) slot = slot + 1 & size - 1;
-                if (table[slot] == 0) { at.Add(p); seat.Add(i); table[slot] = at.Count; }
-                spot.Add(table[slot] - 1);
+                int slot = (int)((key ^ key >> 15) & (uint)slots);
+                while (table[slot] != 0 && at[table[slot] - 1] != p) slot = slot + 1 & slots;
+                if (table[slot] == 0) { at[places] = p; seat[places] = i; table[slot] = ++places; }
+                spot[i] = table[slot] - 1;
             }
         }
 
@@ -145,17 +176,17 @@ namespace Labyrinth.Rendering
         // Which places hang together, and the box of each such piece.
         void Join()
         {
-            Room(ref up, at.Count);
-            for (int i = 0; i < at.Count; i++) up[i] = i;
+            Room(ref up, places);
+            for (int i = 0; i < places; i++) up[i] = i;
             for (int i = 0; i < used; i += 3)
             {
                 int a = Root(spot[faces[i]]);
                 up[Root(spot[faces[i + 1]])] = a;
                 up[Root(spot[faces[i + 2]])] = a;
             }
-            Room(ref least, at.Count); Room(ref most, at.Count);
-            for (int i = 0; i < at.Count; i++) { least[i] = new Vector3(float.MaxValue); most[i] = new Vector3(float.MinValue); }
-            for (int i = 0; i < at.Count; i++)
+            Room(ref least, places); Room(ref most, places);
+            for (int i = 0; i < places; i++) { least[i] = new Vector3(float.MaxValue); most[i] = new Vector3(float.MinValue); }
+            for (int i = 0; i < places; i++)
             {
                 int r = Root(i);
                 least[r] = Vector3.Min(least[r], at[i]);
@@ -167,27 +198,26 @@ namespace Labyrinth.Rendering
         // are many: a field of them still shows when no single one does.
         void DropSmall(float error)
         {
-            Join();
-            int count = 0;
+            int left = 0;
             for (int i = 0; i < used; i += 3)
             {
                 int r = Root(spot[faces[i]]);
                 if (Vector3.Distance(least[r], most[r]) < error * (corners[faces[i]].Material == 4 ? .4f : 1.5f)) continue;
-                for (int k = 0; k < 3; k++) faces[count++] = faces[i + k];
+                for (int k = 0; k < 3; k++) faces[left++] = faces[i + k];
             }
-            used = count;
+            used = left;
         }
 
         // The faces around every place.
         void Around()
         {
-            int places = at.Count;
             Room(ref first, places + 1);
             Room(ref around, used);
             Array.Clear(first, 0, places + 1);
-            for (int i = 0; i < used; i++) first[spot[faces[i]] + 1]++;
+            Room(ref mark, used);
+            for (int i = 0; i < used; i++) first[(mark[i] = spot[faces[i]]) + 1]++;
             for (int i = 0; i < places; i++) first[i + 1] += first[i];
-            for (int i = 0; i < used; i++) around[first[spot[faces[i]]]++] = i / 3 * 3;
+            for (int i = 0; i < used; i++) around[first[mark[i]]++] = i / 3 * 3;
             for (int i = places; i > 0; i--) first[i] = first[i - 1];
             first[0] = 0;
         }
@@ -200,37 +230,49 @@ namespace Labyrinth.Rendering
             {
                 int f = around[n];
                 for (int k = 0; k < 3; k++)
-                    if (spot[faces[f + k]] == b && spot[faces[f + (k + 1) % 3]] == a) { found = f; more++; }
+                    if (mark[f + k] == b && mark[f + (k + 1) % 3] == a) { found = f; more++; }
             }
             return found;
         }
 
-        void Measure(bool[] seam, bool paint)
+        void Prepare(bool[] seam)
         {
-            int places = at.Count;
             Room(ref errors, places); Room(ref held, places); Room(ref busy, places);
-            Array.Clear(errors, 0, places); Array.Clear(held, 0, places);
+            Room(ref stands, places); Room(ref faded, places); Room(ref calm, places);
+            Array.Clear(errors, 0, places); Array.Clear(held, 0, places); Array.Clear(calm, 0, places);
+            for (int i = 0; i < places; i++) stands[i] = faded[i] = -1;
             if (land)
             {
-                Room(ref paints, places); Room(ref runs, places * Paints * 4);
+                Room(ref paints, places); Room(ref runs, places * Paints * 4); Room(ref dyes, places * Paints);
                 Array.Clear(paints, 0, places); Array.Clear(runs, 0, places * Paints * 4);
             }
             if (seam != null) for (int i = 0; i < seam.Length; i++) held[spot[i]] |= seam[i];
             Around();
             // A blade or a leaf has no width to give away.
-            for (int i = 0; i < used; i++) held[spot[faces[i]]] |= corners[faces[i]].Material == 4;
-            for (int f = 0; f < used; f += 3)
+            for (int i = 0; i < used; i++) held[mark[i]] |= corners[faces[i]].Material == 4;
+        }
+
+        void Dye(int from, int to)
+        {
+            for (int i = from; i < to; i++) for (int k = 0; k < Paints; k++) dyes[i * Paints + k] = Paint(corners[seat[i]], k);
+        }
+
+        void Measure(int start, int end, bool paint)
+        {
+            for (int f = start; f < end; f += 3)
             {
-                Vector3 a = at[spot[faces[f]]], b = at[spot[faces[f + 1]]], c = at[spot[faces[f + 2]]];
+                Vector3 a = at[mark[f]], b = at[mark[f + 1]], c = at[mark[f + 2]];
                 Vector3 n = Vector3.Cross(b - a, c - a);
                 float twice = n.Length();
                 if (twice < 1e-12f) continue;
                 n /= twice;
                 if (land) Run(f, n, twice);
+                Quadric plane = default;
+                plane.Add(n, a, twice);
                 for (int k = 0; k < 3; k++)
                 {
-                    int from = spot[faces[f + k]], to = spot[faces[f + (k + 1) % 3]];
-                    errors[from].Add(n, at[from], twice);
+                    int from = mark[f + k], to = mark[f + (k + 1) % 3];
+                    errors[from].Add(plane);
                     int other = Neighbour(from, to, out int more);
                     // Keep the edge of an open piece, the line where one
                     // material meets another and, near by, one colour.
@@ -240,8 +282,10 @@ namespace Labyrinth.Rendering
                     float length = wall.Length();
                     if (length < 1e-9f) continue;
                     wall /= length;
-                    errors[from].Add(wall, at[from], along.LengthSquared());
-                    errors[to].Add(wall, at[from], along.LengthSquared());
+                    Quadric edge = default;
+                    edge.Add(wall, at[from], along.LengthSquared());
+                    errors[from].Add(edge);
+                    errors[to].Add(edge);
                 }
             }
         }
@@ -261,29 +305,41 @@ namespace Labyrinth.Rendering
             a.Material == b.Material && (Land(a) || a.Detail == b.Detail && a.Wheel == b.Wheel && a.LeafFlex == b.LeafFlex &&
                 Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) < 24);
 
-        void Gather(double limit)
+        void Gather(int start, int end, double limit)
         {
-            Around();
-            order.Clear(); edges.Clear();
-            for (int f = 0; f < used; f += 3)
+            for (int f = start; f < end; f += 3)
                 for (int k = 0; k < 3; k++)
                 {
-                    int a = spot[faces[f + k]], b = spot[faces[f + (k + 1) % 3]];
-                    if (a > b || held[a] && held[b]) continue;  // the face across brings the other half
-                    double ab = held[a] ? double.MaxValue : Cost(a, b), ba = held[b] ? double.MaxValue : Cost(b, a);
+                    int a = mark[f + k], b = mark[f + (k + 1) % 3];
+                    // The face across brings the other half.
+                    if (a > b || held[a] && held[b] || calm[a] && calm[b]) continue;
+                    double ab = held[a] ? double.MaxValue : Cost(a, b, limit), ba = held[b] ? double.MaxValue : Cost(b, a, limit);
                     double cost = Math.Min(ab, ba);
                     if (cost > limit) continue;
                     order.Add((ulong)(uint)BitConverter.SingleToInt32Bits((float)cost) << 32 | (uint)edges.Count);
                     edges.Add(ab <= ba ? (a, b) : (b, a));
                 }
-            order.Sort();       // no two keys are alike, so no sort may differ
         }
 
-        double Cost(int from, int to)
+        void Sort()
+        {
+            for (int i = 0; i < places; i++) calm[i] = true;
+            foreach (var (from, to) in edges) calm[from] = calm[to] = false;
+            order.Sort();       // no two keys are alike, so no sort may differ
+            Array.Clear(busy, 0, places);
+        }
+
+        double Cost(int from, int to, double limit)
         {
             Vector3 p = at[to];
-            double cost = Math.Max(errors[from].At(p), errors[to].At(p));
-            if (land) cost += dear * Math.Max(Faded(from, to), Faded(to, to));
+            if (stands[to] < 0) stands[to] = errors[to].At(p);
+            double cost = Math.Max(errors[from].At(p), stands[to]);
+            if (cost > limit) return double.MaxValue;
+            if (land)
+            {
+                if (faded[to] < 0) faded[to] = Faded(to, to);
+                cost += dear * Math.Max(Faded(from, to), faded[to]);
+            }
             // Among equals, take the short ones first.
             return cost + 1e-9 * Vector3.DistanceSquared(at[from], p);
         }
@@ -304,11 +360,10 @@ namespace Labyrinth.Rendering
             double weight = q.Weight;
             if (weight <= 0) return 0;
             Vector3 p = at[to];
-            var corner = corners[seat[to]];
             double sum = q.Sum(p);
-            for (int k = 0, r = around * Paints * 4; k < Paints; k++, r += 4)
+            for (int k = 0, r = around * Paints * 4, dye = to * Paints; k < Paints; k++, r += 4)
             {
-                double s = Paint(corner, k);
+                double s = dyes[dye + k];
                 sum += s * (s * weight - 2 * (runs[r] * p.X + runs[r + 1] * p.Y + runs[r + 2] * p.Z + runs[r + 3]));
             }
             return Math.Max(0, sum / weight);
@@ -316,31 +371,36 @@ namespace Labyrinth.Rendering
 
         void Run(int f, Vector3 n, float twice)
         {
-            Vector3 a = at[spot[faces[f]]], b = at[spot[faces[f + 1]]], c = at[spot[faces[f + 2]]];
+            int p = mark[f], q = mark[f + 1], o = mark[f + 2];
+            Vector3 a = at[p], b = at[q], c = at[o];
             Vector3 u = Vector3.Cross(c - a, n) / twice, v = Vector3.Cross(n, b - a) / twice;
-            for (int j = 0; j < 3; j++) paints[spot[faces[f + j]]].Weigh(twice);
+            Quadric all = default;
+            all.Weigh(twice);
             for (int k = 0; k < Paints; k++)
             {
                 double s = Paint(corners[faces[f]], k), t = Paint(corners[faces[f + 1]], k), w = Paint(corners[faces[f + 2]], k);
                 Vector3 slope = u * (float)(t - s) + v * (float)(w - s);
                 double d = s - Vector3.Dot(slope, a);
-                for (int j = 0; j < 3; j++)
+                all.Add(slope, d, twice);
+                double x = twice * slope.X, y = twice * slope.Y, z = twice * slope.Z, one = twice * d;
+                for (int j = 0, place = p; j < 3; j++, place = j == 1 ? q : o)
                 {
-                    int place = spot[faces[f + j]], r = (place * Paints + k) * 4;
-                    paints[place].Add(slope, d, twice);
-                    runs[r] += twice * slope.X; runs[r + 1] += twice * slope.Y; runs[r + 2] += twice * slope.Z; runs[r + 3] += twice * d;
+                    int r = (place * Paints + k) * 4;
+                    runs[r] += x; runs[r + 1] += y; runs[r + 2] += z; runs[r + 3] += one;
                 }
             }
+            paints[p].Add(all); paints[q].Add(all); paints[o].Add(all);
         }
 
-        void Collapse()
+        void Collapse(int start, int end)
         {
-            Array.Clear(busy, 0, at.Count);
-            foreach (ulong key in order)
+            for (int i = start; i < end; i++)
             {
-                var (from, to) = edges[(int)(uint)key];
+                var (from, to) = edges[(int)(uint)order[i]];
                 if (busy[from] || busy[to] || !Clean(from, to)) continue;
                 errors[to].Add(errors[from]);
+                stands[to] = faded[to] = -1;
+                calm[to] = false;
                 if (land)
                 {
                     paints[to].Add(paints[from]);
@@ -349,14 +409,19 @@ namespace Labyrinth.Rendering
                 Follow(from, to);
                 busy[from] = busy[to] = true;
             }
-            int count = 0;
+        }
+
+        // Without the faces that have become lines.
+        void Tidy()
+        {
+            int left = 0;
             for (int f = 0; f < used; f += 3)
             {
                 int a = faces[f], b = faces[f + 1], c = faces[f + 2];
                 if (spot[a] == spot[b] || spot[b] == spot[c] || spot[c] == spot[a]) continue;
-                faces[count++] = a; faces[count++] = b; faces[count++] = c;
+                faces[left++] = a; faces[left++] = b; faces[left++] = c;
             }
-            used = count;
+            used = left;
         }
 
         // No face may turn over, and the surface may not fold onto itself.
@@ -413,9 +478,11 @@ namespace Labyrinth.Rendering
                     if (alike > closest) { closest = alike; best = other; }
                 }
             if (best >= 0) return best;
-            corners.Add(new DistrictCorner(mine, corners[seat[to]].Position));
-            spot.Add(to);
-            return corners.Count - 1;
+            if (count == corners.Length) Array.Resize(ref corners, 2 * count);
+            if (count == spot.Length) Array.Resize(ref spot, 2 * count);
+            corners[count] = new DistrictCorner(mine, corners[seat[to]].Position);
+            spot[count] = to;
+            return count++;
         }
 
         // The square each face belongs to, its column and row laced together
@@ -423,8 +490,9 @@ namespace Labyrinth.Rendering
         public int[] Squares(Shape whole, Vector3 low, float side, int rank)
         {
             Begin(whole);
+            Seat(0, count);
             Join();
-            Vector3 origin = corners.Count > 0 ? corners[0].Position : default;
+            Vector3 origin = count > 0 ? corners[0].Position : default;
             var owner = new int[used / 3];
             int last = (1 << rank) - 1;
             for (int f = 0; f < used; f += 3)
@@ -445,15 +513,15 @@ namespace Labyrinth.Rendering
         // straight after Squares, of the same surface.
         public bool[] Seams(int[] owner)
         {
-            var mine = new int[at.Count];
-            var shared = new bool[at.Count];
+            var mine = new int[places];
+            var shared = new bool[places];
             for (int i = 0; i < used; i++)
             {
                 int p = spot[faces[i]], square = owner[i / 3] + 1;
                 shared[p] |= mine[p] != 0 && mine[p] != square;
                 mine[p] = square;
             }
-            var seam = new bool[corners.Count];
+            var seam = new bool[count];
             for (int i = 0; i < seam.Length; i++) seam[i] = shared[spot[i]];
             return seam;
         }

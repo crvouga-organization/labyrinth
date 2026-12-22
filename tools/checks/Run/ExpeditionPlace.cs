@@ -16,5 +16,19 @@ namespace Labyrinth.Simulation
             run.Crew[seat].Health = run.Crew[seat].Most;
             run.Crew[seat].Fever = 0;
         }
+
+        // Puts the treasure into somebody's hands, or back into its chest.
+        internal void Give(int seat)
+        {
+            bool held = seat >= 0;
+            Lid = held ? Harbor.Open : 0;
+            Found = held;
+            Grip = held ? Grip.Player : Grip.Free;
+            Carrier = seat;
+            Body by = held ? bodies[seat] : default;
+            bodies[(int)BodyId.Tideglass] = held
+                ? new Body(by.Position + CarryOffset(Point.Forward(by.Yaw)), by.Y + Harbor.GripHeight, by.Yaw)
+                : new Body(Island.Works.Chest, Floor(Island.Works.Chest) + Chest.Rest + .015f);
+        }
     }
 }

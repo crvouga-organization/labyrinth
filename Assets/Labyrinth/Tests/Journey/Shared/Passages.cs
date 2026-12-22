@@ -264,7 +264,11 @@ namespace Labyrinth.Tests.Journey
                 map.Cover(box.At, box.Half + new Point(MathF.Abs(box.Travel.X), MathF.Abs(box.Travel.Z)), Stone, (p, y) =>
                     box.Bottom < y + Mechanics.SailorHeight && box.TopAt(p - box.At) > y + Buildings.Step * .8f);
             }
-            foreach (var stone in Stones.For(site, plan).All)
+            // The surveyed stems are on every map already.
+            foreach (var trunk in plan.Woods.Trunks)
+                if (!trunk.Surveyed)
+                    map.Cover(trunk.At, new Point(trunk.Radius, trunk.Radius), Stone, (p, y) => p.Distance(trunk.At) < trunk.Radius + pad);
+            foreach (var stone in Stones.For(site, plan).Bodies)
                 map.Cover(stone.At, new Point(stone.Radius, stone.Radius), Stone, (p, y) => p.Distance(stone.At) < stone.Radius + pad);
             void Wall(Fall fall) => map.Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +
                 new Point(MathF.Abs(fall.Normal.Z), MathF.Abs(fall.Normal.X)) * Fall.Half, Stone);
@@ -337,6 +341,22 @@ namespace Labyrinth.Tests.Journey
             alive = seen;
             try { return Route(game, target, seat); }
             finally { passable = 0; alive = null; }
+        }
+
+        // How far it is to walk, or infinity. For weighing one way against another.
+        internal float Length(Expedition game, Point from, Point to, float open)
+        {
+            passable = 0;
+            for (int i = 0; i < 4; i++) if (game[(DoorId)i].Lift >= open) passable |= (byte)(1 << i);
+            try
+            {
+                float length = 0;
+                Point last = from;
+                foreach (Point p in Route(from, to)) { length += p.Distance(last); last = p; }
+                return length;
+            }
+            catch (InvalidDataException) { return float.PositiveInfinity; }
+            finally { passable = 0; }
         }
 
         internal static Passages Port(IIsland site)
