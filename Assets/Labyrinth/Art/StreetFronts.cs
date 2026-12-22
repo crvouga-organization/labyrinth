@@ -6,7 +6,7 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
-        void Limewall(V foot, V n, float width, float height, int paint, float wet, bool atGround = true)
+        void Limewall(V foot, V n, float width, float height, int paint, float wet, bool atGround = true, int facing = Matte)
         {
             // Each face meets a different part of the graded bank. Keep the
             // same inner face. Recess the daub behind the cut edges.
@@ -23,7 +23,7 @@ namespace Labyrinth.Art
                 float soil = Rules.Ease(bank.Flood*.6f+bank.Moisture*.5f+.34f*wet);
                 baseColor = Mix(Tint(paint,.72f),0x5b543f,.54f*soil);
             }
-            Panel(a-u+drip,a+u+drip,a+u+rise,a-u+rise,n,baseColor,Matte,paint);
+            Panel(a-u+drip,a+u+drip,a+u+rise,a-u+rise,n,baseColor,facing,paint);
             Panel(b-u,b+u,b+u+rise,b-u+rise,-n,baseColor,Matte,Tint(paint,.84f));
             foreach (int s in Sides)
                 Panel(a+u*s+drip,b+u*s,b+u*s+rise,a+u*s+rise,u*s,baseColor,Matte,paint);

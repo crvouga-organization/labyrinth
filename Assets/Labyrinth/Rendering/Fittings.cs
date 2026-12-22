@@ -32,8 +32,8 @@ namespace Labyrinth.Rendering
             }
         }
 
-        const uint Iron = 0x244556, Copper = 0x9e522f, Brass = 0xd08842, Bright = 0xf4ac50;
-        const uint Cedar = 0x955332, Ash = 0xbb8051, Dark = 0x4a312c, Jade = 0x398c80;
+        const uint Iron = 0x3b3e41, Copper = 0x7f523b, Brass = 0x9b7242, Bright = 0xc08a4a;
+        const uint Cedar = 0x7b5740, Ash = 0x957650, Dark = 0x3f322a, Jade = 0x5f7f70;
         const byte Matte = 0, Wood = 1, Metal = 2, Glass = 5;
         static readonly Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
         static readonly int[] Sides = { -1, 1 };

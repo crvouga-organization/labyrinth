@@ -44,22 +44,20 @@ namespace Labyrinth.Player
         public static string Offer(PlaySnapshot view, PlayOffer offer)
         {
             if (offer.Kind != OfferKind.Sleep || view.HuntPlan == null || view.HuntPlan.Edition < 2) return Offer(offer);
-            return "Z   Sleep until dawn   /   " + Tomorrow(view);
+            return "Z   Sleep until dawn   /   " + Tomorrow(view.HuntPlan, view.Hunt);
         }
 
-        static string Tomorrow(PlaySnapshot view)
+        static string Tomorrow(RunPlan plan, RunState run)
         {
-            var plan = view.HuntPlan;
-            int next = view.Hunt.Day - 1;
+            int next = run.Day - 1;
             string price = next < plan.Dawns.Count ? "By then " + plan.Overnight(Dawns.Card(plan.Dawns[next]).Will) : "It only gets worse";
             return price + ". The maze will be stronger.";
         }
 
         // What the night did, for the card at dawn and for the board.
-        public static string Overnight(PlaySnapshot view)
+        public static string Overnight(RunPlan plan, RunState run)
         {
-            var plan = view.HuntPlan;
-            int day = view.Hunt.Day;
+            int day = run.Day;
             if (plan.Edition < 2 || day < 2) return "";
             var text = new StringBuilder(256);
             int now = day - 2;
@@ -71,17 +69,16 @@ namespace Labyrinth.Player
             return text.ToString();
         }
 
-        public static string DawnCard(PlaySnapshot view) => view.HuntPlan.Edition < 2 ? "" : "Day " + view.Hunt.Day + "\n" + Overnight(view) +
-            (view.Hunt.Awake ? "" : "\n\nWait another day? " + Tomorrow(view));
+        public static string DawnCard(RunPlan plan, RunState run) => plan.Edition < 2 ? "" : "Day " + run.Day + "\n" + Overnight(plan, run) +
+            (run.Awake ? "" : "\n\nWait another day? " + Tomorrow(plan, run));
 
-        static string Board(PlaySnapshot view)
+        public static string Board(RunPlan plan, RunState run)
         {
-            var plan = view.HuntPlan;
             string text = "THE MAZE GATE SHUTS AT NIGHTFALL AND OPENS AT DAWN.\n" + plan.Card.Rule;
             if (plan.Card.Masked)
                 text += "\nKNOW YOUR TRADERS: Marrow cannot help rhyming. Odile will not look at blood. Pim counts. Hesper has a brother.";
-            string night = Overnight(view);
-            return night.Length > 0 ? text + "\nLAST NIGHT: " + night : text + "\nWaiting costs. " + Tomorrow(view);
+            string night = Overnight(plan, run);
+            return night.Length > 0 ? text + "\nLAST NIGHT: " + night : text + "\nWaiting costs. " + Tomorrow(plan, run);
         }
 
         // Something that is happening to this hunter now.
