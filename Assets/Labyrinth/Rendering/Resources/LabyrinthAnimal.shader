@@ -126,21 +126,20 @@ Shader "Labyrinth/Animal"
             return lerp(lerp(Hash12(c), Hash12(c + float2(1, 0)), f.x), lerp(Hash12(c + float2(0, 1)), Hash12(c + 1), f.x), f.y);
         }
 
-        // Overlapping plumes, each as long as the grain. Gives how high the web
-        // of the topmost lies, how near its edge, and a number of its own.
-        float3 Plumes(float2 at, float grain)
+        // Overlapping plumes, laid like shingles: the round end of one row lies
+        // on the roots of the next. Gives how far along the topmost it is, how
+        // near its edge, a number of its own, and the light under that end.
+        float4 Plumes(float2 at, float grain)
         {
             float2 q = at / float2(grain * .62, grain * .5);
-            float3 top = 0;
-            for (int k = 0; k < 2; k++)
-            {
-                float row = floor(q.y) - k;
-                float2 c = float2(floor(q.x + .5 * fmod(abs(row), 2)), row);
-                float2 d = float2(q.x + .5 * fmod(abs(row), 2) - c.x - .5, (q.y - row) * .5);
-                float edge = 1 - saturate(length(float2(d.x * 1.75, max(0, d.y - .38) * 1.75)));
-                if (edge > 0 || k == 1) { top = float3(1 - d.y, edge, Hash12(c)); break; }
-            }
-            return top;
+            float row = floor(q.y) - 1, shift = .5 * fmod(abs(row), 2), t = q.y - row;
+            float2 c = float2(floor(q.x + shift), row);
+            float edge = 1 - length(float2((q.x + shift - c.x - .5) * 1.9, t - 1));
+            if (edge > 0) return float4(t * .5, edge, Hash12(c), 1);
+            float lit = smoothstep(0, .35, -edge);
+            row += 1; shift = .5 * fmod(abs(row), 2);
+            c = float2(floor(q.x + shift), row);
+            return float4((q.y - row) * .5, 1 - 1.9 * abs(q.x + shift - c.x - .5), Hash12(c), lit);
         }
 
         half4 BeastFragment(BeastSeen i, bool front : SV_IsFrontFace) : SV_Target
@@ -193,15 +192,17 @@ Shader "Labyrinth/Animal"
             else if (sort == FEATHER)
             {
                 float near = 1 - smoothstep(grain * .10, grain * .45, width);
-                float3 plume = Plumes(uv, grain);
+                float4 plume = Plumes(uv, grain);
                 float barbs = Speck(float2(uv.x * 700 + uv.y * 500, uv.y * 60)) - .5;
+                // No two are quite the same colour, nor any two patches of them.
+                float patch = Speck(uv / (grain * float2(2.3, 3.4)) + 5) - .5;
                 slope = float2(barbs * .2 * (1 - smoothstep(.0005, .0025, width)), -.30 * near);
-                float rim = smoothstep(.0, .22, plume.y);
-                base *= lerp(1, (.72 + .28 * rim) * (.90 + .2 * plume.z) + .10 * barbs, near);
+                float rim = smoothstep(.0, .30, plume.y) * (.45 + .55 * plume.w);
+                base *= lerp(1, (.50 + .56 * rim) * (.84 + .32 * plume.z) + .14 * barbs, near) * (1 + .26 * patch);
                 gap = lerp(1, .72 + .28 * rim, near);
                 half pale = dot(base, half3(.3, .6, .1));
-                m.rough = lerp(.42, .74, smoothstep(.02, .25, pale)); m.shine = .045; m.through = .12; fringe = .25;
-                gloss = 1 - smoothstep(.02, .10, pale);
+                m.rough = lerp(.42, .80, smoothstep(.015, .07, pale)); m.shine = .045; m.through = .12; fringe = .25;
+                gloss = 1 - smoothstep(.012, .045, pale);
             }
             else if (sort == HORN)
             {
