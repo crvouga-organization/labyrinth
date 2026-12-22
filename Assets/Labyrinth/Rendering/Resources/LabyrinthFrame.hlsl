@@ -172,7 +172,7 @@ half RoofOver(float3 p, float3 n)
     float2 far = float2(along, 12 - along), seen = 1 - far / sqrt(far * far + 10);
     half open = dot(seen, float2((roof & 4u) != 0u ? 1 : 0, (roof & 8u) != 0u ? 1 : 0));
     // Walls go on above it, and it has a top of its own.
-    float hangs = 3.2 + .2 * floor((w.r * 255 + .5) / 16);
+    float hangs = 3.2 + .4 * floor((w.r * 255 + .5) / 16);
     return saturate(1.3 - 1.3 * open) * (n.y > .5 && above > hangs ? 0 : 1 - smoothstep(hangs + .46, hangs + .70, above));
 }
 

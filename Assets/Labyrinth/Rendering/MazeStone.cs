@@ -64,7 +64,7 @@ namespace Labyrinth.Rendering
         // under it runs along Z, and 4 and 8 where the day comes in at its low
         // and its high end. Both sides are walls, or it would have come down.
         // It clears the highest corner of its floor by 3.2 m, so over the middle
-        // it hangs higher than that, here in fifths of a metre.
+        // it hangs higher than that, here in steps of 40 cm, rounded up.
         static byte[] Roofs(RunPlan plan, IIsland island, out byte[] over)
         {
             var maze = plan.Maze;
@@ -79,7 +79,7 @@ namespace Labyrinth.Rendering
                 Point way = north.Right * s.Direction.X + north * s.Direction.Z;
                 if (bay < 0) continue;
                 roofs[bay] = (byte)(MathF.Abs(way.Z) > MathF.Abs(way.X) ? 3 : 1);
-                over[bay] = (byte)Rules.Clamp(MathF.Ceiling((s.Y - maze.Bays[bay].Y - 3.2f) * 5 - .01f), 0, 15);
+                over[bay] = (byte)Rules.Clamp(MathF.Ceiling((s.Y - maze.Bays[bay].Y - 3.2f) * 2.5f - .01f), 0, 15);
             }
             for (int i = 0; i < roofs.Length; i++)
             {

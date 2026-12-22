@@ -37,8 +37,8 @@ namespace Labyrinth.Checks
                 int at = 4 * ((int)MathF.Floor(p.Z / Maze.Pitch + .5f + MazeStone.Side / 2) * MazeStone.Side + (int)MathF.Floor(p.X / Maze.Pitch + .5f + MazeStone.Side / 2));
                 Require((map[at + 3] & 8) != 0 && slab.Center.Distance(p) < .1f && MathF.Abs(slab.Half.X - Maze.Pitch / 2) < .01f,
                     $"seed {island.Seed} lights court {i} as if it had no roof");
-                float hangs = 3.2f + .2f * (map[at] >> 4), soffit = slab.Bottom - plan.Maze.Bays[i].Y;
-                Require(hangs > soffit - .01f && hangs < soffit + .21f, $"seed {island.Seed} hangs the roof of court {i} at {hangs:F2} m instead of {soffit:F2}");
+                float hangs = 3.2f + .4f * (map[at] >> 4), soffit = slab.Bottom - plan.Maze.Bays[i].Y;
+                Require(hangs > soffit - .01f && hangs < soffit + .41f, $"seed {island.Seed} hangs the roof of court {i} at {hangs:F2} m instead of {soffit:F2}");
                 roofed++;
             }
             Require(Enumerable.Range(0, map.Length / 4).Count(i => (map[4 * i + 3] & 8) != 0) == roofed, $"seed {island.Seed} keeps the light out of a court without a roof");
