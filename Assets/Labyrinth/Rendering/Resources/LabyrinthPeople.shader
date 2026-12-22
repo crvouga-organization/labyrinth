@@ -385,7 +385,7 @@ Shader "Labyrinth/People"
                 half3 along = _LabKey.rgb * ((.034 + .08 * wet) * first + (base * .55 + .010) * second) * (saturate(facing * .7 + .3) * shade * open);
                 // The sky lies on it as a band as well.
                 float sky = dot(strand, normalize(float3(0, 1, 0) + eye));
-                along += above * (base * .42 + .024 + .02 * wet) * pow(saturate(1 - sky * sky), 7);
+                along += above * (base * .42 + .015 + .02 * wet) * pow(saturate(1 - sky * sky), 7);
                 sheen += along * ((1 - bare) * gap * (1 + 1.2 * streak));
             }
             _Swept = 1; // whoever is warm and moving keeps no snow
