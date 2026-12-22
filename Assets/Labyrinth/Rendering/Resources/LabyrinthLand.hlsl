@@ -24,10 +24,16 @@ float ShoreEdge(float sand, float above, Mottle m)
 
 // Wear across a cart road. Weeds come up on the hump between the wheels
 // where the road is little used, thin at first. lane in metres from its middle.
-float WornAt(float wear, float lane, Mottle m)
+float HumpAt(float lane, Mottle m)
 {
-    return wear * (1 - .76 * smoothstep(.46, .04, lane + .26 * (m.fine - .5)) * smoothstep(.36, .74, m.wide * .6 + m.mid * .4));
+    return smoothstep(.46, .04, lane + .26 * (m.fine - .5)) * smoothstep(.36, .74, m.wide * .6 + m.mid * .4);
 }
+float WornAt(float wear, float lane, Mottle m) { return wear * (1 - .70 * HumpAt(lane, m)); }
+
+// The hump is narrower than two readings of CoverMap. So the map holds the
+// turf as if the hump were everywhere near the middle of the road, and
+// whatever stands there takes the rest off again.
+float Strip(float lane) { return 1.23 * saturate((1.3 - lane) / .6); }
 
 // Share of closed turf. wear, tilled, litter and edge from 0 to 1.
 float TurfShare(float wear, float tilled, float litter, float edge, float slope, Mottle m)

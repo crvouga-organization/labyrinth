@@ -255,11 +255,12 @@ namespace Labyrinth.Rendering
 
         public float Edge(in CoverSpot s) => s.Sand * Step(3.2f, 1.5f, s.Height - Harbor.Sea + 1.5f * (All - .5f) + .8f * (Fine - .5f));
 
+        // With the hump of a cart road spread over its middle: see Strip there.
         public float Turf(in CoverSpot s, float slope)
         {
             float edge = Edge(s);
-            float wear = s.Wear * (1 - .76f * Step(.46f, .04f, s.Lane + .26f * (Fine - .5f)) * Step(.36f, .74f, Wide * .6f + Mid * .4f));
-            float turf = Rules.Clamp(1.30f - 1.05f * s.Litter - 2.1f * wear - 1.35f * edge + .7f * (All - .5f), 0, 1);
+            float strip = 1.23f * Rules.Clamp((1.3f - s.Lane) / .6f, 0, 1);
+            float turf = Rules.Clamp(1.30f - 1.05f * s.Litter - 2.1f * s.Wear - 1.35f * edge + .7f * (All - .5f) + strip, 0, 1);
             return turf * Step(.62f, .40f, slope + .2f * (Mid - .5f));
         }
 

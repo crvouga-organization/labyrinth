@@ -106,6 +106,14 @@ Shader "Labyrinth/Cover"
             float away = length(look);
             look /= away;
             float turf = soil.x, lush = soil.y, tuft = kin.z, tall = sward.y;
+            // Between the wheels it stands no higher than an axle lets it.
+            float lane = sward.w * 2.55;
+            [branch] if (lane < 1.3)
+            {
+                float hump = HumpAt(lane, MottleAt(heart));
+                turf = saturate(turf - Strip(lane) * (1 - hump));
+                tall = max(tall, .13 * hump);
+            }
             Mottle m = (Mottle)0;
             m.mid = soil.z;
 
@@ -276,6 +284,13 @@ Shader "Labyrinth/Cover"
             float3 foot = float3(root.x, lay.x + lay.y, root.y), up = normalize(float3(-lay.z, 1, -lay.w));
             float3 look = _WorldSpaceCameraPos - foot;
             float away = length(look), turf = soil.x, lush = soil.y, tall = sward.y;
+            float lane = sward.w * 2.55;
+            [branch] if (lane < 1.3)
+            {
+                float hump = HumpAt(lane, MottleAt(root));
+                turf = saturate(turf - Strip(lane) * (1 - hump));
+                tall = min(tall, .10);
+            }
             float marram = saturate(sward.z * 2 - 1.02);
             bool isDune = marram > .16 + .5 * own.z;
             // A tuft stands or it does not, but it leaves and comes slowly.

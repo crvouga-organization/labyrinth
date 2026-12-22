@@ -280,7 +280,7 @@ Shader "Labyrinth/Ground"
                 else
                 {
                     // The sea licks the beach bare, and carts keep a road half open.
-                    _Swept = saturate(max(1.4 * wash, .55 * path + .30 * rut));
+                    _Swept = saturate(max(1.4 * wash, max(.55 * path + .30 * rut, .35 * smoothstep(1.2, .6, lane))));
                     color = Shine(m, eye, shade) + LampLight(p, i.clip, facing, m.albedo);
                 }
                 return half4(Develop(Through(color, p)), 1);
