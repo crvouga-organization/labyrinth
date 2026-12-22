@@ -38,6 +38,7 @@ half3 CladNature(uint skin)
 TEXTURE2D(_LabWorks);
 SAMPLER(sampler_LabWorks);
 #define WORKS_HALLS 5u
+#define WORKS_CRYPT 8u
 #define WORKS_HEART 10u
 
 // Who laid a stone and how: the height of two courses, the length of a block
@@ -77,6 +78,9 @@ Mason MasonOf(float3 p, float3 n)
         o.set = float4(rock == 3u ? 1.76 : rock == 1u || rock == 6u ? 2.10 : 2.44, 1.75, 1.1, .46);
         o.joint = .75; o.dressed = 0; o.stone = lerp(BED[rock], half3(.072, .090, .072), .58);
     }
+    // Dug out of its own ground, sawn small enough for one man to carry, and
+    // limewashed for the dead.
+    else if (o.area == WORKS_CRYPT) { o.set = float4(.50, .46, .22, .30); o.joint = .32; o.dressed = .45; o.stone = lerp(BED[rock], half3(.42, .39, .32), .62); }
     else o.area = 0u;
     return o;
 }
@@ -393,6 +397,16 @@ Clothed Dress(Clad c, half3 turn)
         drip = saturate(1 - down / (.12 + 2.9 * reach * reach)) * (.25 + .75 * smoothstep(.30, .70, thread)) + .5 * smoothstep(.16, 0, down);
         albedo = lerp(albedo, half3(.090, .185, .145) * (.50 + 1.0 * height), .66 * saturate(drip));
     }
+    else if (by.area == WORKS_CRYPT)
+    {
+        // Every lamp that burned here has left its smoke on the stone above
+        // it. Salt has come out of the chalk where the smoke never reached.
+        half tongue = Patch(float2(uv0.x * 1.3, by.above * .28 + 7.1));
+        half smoke = c.normal.y > .7 ? .35 * wide : smoothstep(.8, 3.5, by.above + 1.6 * (tongue - .5) + .5 * (mid - .5));
+        albedo *= lerp(half3(1, 1, 1), half3(.17, .155, .14), smoke * (.72 + .28 * tongue));
+        albedo = lerp(albedo, half3(.47, .45, .40) * (.6 + .7 * height), .55 * (1 - smoke) * smoothstep(.55, .78, .6 * mid + .4 * fine));
+        rough = lerp(rough, .95, smoke);
+    }
     [branch] if (cloth && c.kind == 1u && c.away < 16)
     {
         // Three strands laid up right handed. Tar and dirt sit between them.
@@ -512,7 +526,7 @@ Clothed Dress(Clad c, half3 turn)
     // Nobody but the dead has swept the halls, yet boots keep most of it off.
     if (by.area != 0u && c.normal.y > .5)
     {
-        half much = Mossy(wide, .5, .5, nature.y * damp) * (by.area == WORKS_HALLS ? .55 : .9) * (.7 + .6 * mid);
+        half much = Mossy(wide, .5, .5, nature.y * damp) * (by.area == WORKS_HALLS ? .55 : by.area == WORKS_CRYPT ? .5 : .9) * (.7 + .6 * mid);
         half low0 = .16 + .30 * much + .34 * much * smoothstep(.10, .0, edge);
         moss = smoothstep(low0 + .05, low0 - .05, height) * smoothstep(.04, .25, much);
     }
@@ -692,6 +706,8 @@ half3 Opening(Clad c, float3 eye, half key, half3 lamps)
     const half3 weigh = half3(.2126, .7152, .0722);
     half3 stone = a.rgb * clamp(dot(c.dye, weigh) / dot(CLAD_MEAN[c.skin].rgb, weigh), .3, 2);
     stone = lerp(stone, half3(.060, .046, .033) * (.6 + a.a), joist);
+    // A lamp has burned on the shelves of the dead for as long as anybody came.
+    if (niche && MasonOf(c.world, c.normal).area == WORKS_CRYPT) stone *= lerp(half3(.62, .55, .46), half3(.22, .19, .16), saturate(hit.y / size.y * .8 + hit.z));
     if (face.y > .5)
         stone = room ? stone * half3(.62, .52, .40) : lerp(stone, half3(.060, .064, .022), .7 * smoothstep(.38, .60, Patch(hit.xz * 6 + c.world.y)));
     float3 toward = side * face.x + float3(0, face.y, 0) - c.normal * face.z;

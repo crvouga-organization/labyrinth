@@ -352,6 +352,25 @@ namespace Labyrinth.Rendering
                 case AreaKind.Heart: Throne(m, s, d); break;
                 case AreaKind.Crypt:
                     f.Board(s, 0, Min(h, 4.9f), .1f, 10.4f, .3f, .24f, 0x6f6d74, Matte, .05f);
+                    // The first of them were laid in the wall itself, three
+                    // deep, and some of the shelves have been walled up since.
+                    for (int i = 0; i < 4; i++)
+                    for (int j = 0; j < 3; j++)
+                    {
+                        float x = (i - 1.5f) * 2.5f, y = 1.0f + j * 1.05f, luck = m.Roll();
+                        if (y + .9f > Min(h, 4.9f) || luck < .16f) continue;
+                        const float w = 1.95f, tall = .56f;
+                        if (luck < .40f)
+                        {
+                            f.Board(s, x, y, .015f, w + .04f, tall + .06f, .05f, Dye(0xb3ac9a, 0x6a675f, .5f * m.Roll()), Matte);
+                            if (luck < .30f) f.Symbol((int)(m.Roll() * 3.99f), s.At(x - .6f, y, .045f), s.Reading, .15f, 0x3a3630);
+                            continue;
+                        }
+                        f.Panel(s, x - w / 2, y - tall / 2, x + w / 2, y + tall / 2, .012f, 0xa8a290, Matte, DistrictPanels.Niche);
+                        f.Board(s, x, y - tall / 2 - .04f, .03f, w + .12f, .08f, .08f, 0xa8a290, Matte);
+                        if (luck < .50f) f.Lump(s.At(x - w * .36f, y - tall / 2 + .10f, .02f), new Vector3(.10f, .105f, .09f), Dye(Bone, 0x6a6350, .4f * m.Roll()), Matte, 7, 5, .06f);
+                        if (luck > .88f) { m.Candle(s.At(x + w * .3f, y - tall / 2 + .005f, .05f), .12f); m.Candle(s.At(x + w * .3f - .09f, y - tall / 2 + .005f, .04f), .07f); }
+                    }
                     for (int i = 0; i < 4; i++)
                     {
                         // Skulls on a ledge, all looking the same way.
