@@ -16,6 +16,8 @@ namespace Labyrinth.Rendering
             public Vector3 Low, High;
             // Which of the sides -x +x +y -z +z anybody can see.
             public bool Left, Right, Top, Back, Front;
+            // The back stands in the middle of a wall up to this height.
+            public float Buried;
             // Metres the ground and the top differ from the box at x.
             public Func<float, float> Ground, Lift;
             // How uneven it has grown, 0 for the shears of last week.
@@ -59,6 +61,19 @@ namespace Labyrinth.Rendering
             return p;
         }
 
+        // Whether a point stands in the middle of a hedge, where the outer
+        // leaves close before anybody could see it.
+        static bool Within(in HedgeBox b, Vector3 at)
+        {
+            var d = at - b.Foot;
+            var p = new Vector3(Vector3.Dot(d, b.Along), d.Y, Vector3.Dot(d, b.Out));
+            // What the plants and the ground may take away from the box.
+            float round = b.Round + .22f, ground = b.Ground(p.X);
+            if (p.X < b.Low.X + (b.Left ? round : 0) || p.X > b.High.X - (b.Right ? round : 0) ||
+                p.Y < b.Low.Y + ground || p.Y > b.High.Y + ground - .28f - round) return false;
+            return p.Z < OnHedge(b, new Vector3(p.X, p.Y - ground, b.High.Z), out _).Z - .08f;
+        }
+
         // The closed face of a hedge. The shader opens it into three depths of
         // leaves, so nothing has to be drawn twice.
         public void Hedge(in HedgeBox box, in HedgeLook look)
@@ -71,8 +86,11 @@ namespace Labyrinth.Rendering
                 Span<float> low = stackalloc float[] { b.Low.X, b.Low.Y, b.Low.Z }, top = stackalloc float[] { b.High.X, b.High.Y, b.High.Z };
                 int s = axis == 0 ? 2 : 0, t = axis == 1 ? 2 : 1;
                 bool Seen(int a, bool h) => a == 0 ? h ? b.Right : b.Left : a == 1 ? h && b.Top : h ? b.Front : b.Back;
-                Ticks(gridA, low[s], top[s], Seen(s, false), Seen(s, true), b.Round, .58f);
-                Ticks(gridB, low[t], top[t], Seen(t, false), Seen(t, true), b.Round, .58f);
+                // What the shears have been over is flat.
+                float step = b.Wild < .5f ? .9f : .6f;
+                Ticks(gridA, low[s], top[s], Seen(s, false), Seen(s, true), b.Round, step);
+                float from = axis == 2 && !high && b.Buried > low[t] ? b.Buried : low[t];
+                Ticks(gridB, from, top[t], Seen(t, false), Seen(t, true), b.Round, step);
                 int first = Corners.Count, wide = gridA.Count;
                 Span<float> q = stackalloc float[3];
                 q[axis] = high ? top[axis] : low[axis];
@@ -143,6 +161,7 @@ namespace Labyrinth.Rendering
                         axis == 2 ? high ? b.High.Z : b.Low.Z : b.Low.Z + deep * (axis == 0 ? x : y));
                     var p = OnHedge(b, q, out var n);
                     var facing = b.Turned(n);
+                    bool buried = axis == 2 && !high && b.Buried > 0 && q.Y < b.Buried;
                     // Growth looks for light: out of the face, then up.
                     var drift = b.Along * roll.Bell() * .9f + Up * (.35f + .55f * roll.Roll());
                     var along = Vector3.Normalize(facing * roll.Between(.25f, big ? .9f : 1.1f) + drift);
@@ -155,7 +174,7 @@ namespace Labyrinth.Rendering
                     s.Sky = Min(1, s.Sky * 1.1f + .1f); s.Draw = roll.Roll(); s.Sway = .55f; s.Dye *= roll.Between(.95f, 1.3f);
                     s.Reach = big ? Far : roll.Between(24, 38);
                     int cell = roll.Roll() < k.Bare ? Leaves.Pick(LeafKind.Twig, (uint)i) : first + roll.Pick(count);
-                    (big ? cards : fine).Card(cell, root, along, across, Vector3.Normalize(facing + along * .5f), cell >= first + count || cell < first ? size * .5f : size, 0, s);
+                    if (!buried) (big ? cards : fine).Card(cell, root, along, across, Vector3.Normalize(facing + along * .5f), cell >= first + count || cell < first ? size * .5f : size, 0, s);
                 }
             }
             if (box.Front) Some(wide * tall, 2, true, ref luck, box, look);

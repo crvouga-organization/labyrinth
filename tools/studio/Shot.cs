@@ -31,6 +31,8 @@ internal static partial class Shot {
     if (a[3] == "maze") { MazeText(); return; }
     if (a[3] == "areas") { AreaStats(); return; }
     if (a[3] == "cams") { AreaCams(); return; }
+    if (a[3] == "growth") { GrowthInfo(); return; }
+    if (a[3] == "ruins") { RuinCams(); return; }
     if (a[3] == "near") { AreaNear(float.Parse(a[4]), float.Parse(a[5])); return; }
     if (a[3] == "rivers") { Rivers(); return; }
     if (a[3] == "fauna") { Fauna(); return; }
