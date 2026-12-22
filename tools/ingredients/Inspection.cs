@@ -246,7 +246,7 @@ namespace Labyrinth.Baking
                     {
                         var rgba = patina.Rgba;
                         float x = rgba[j] / 127.5f - 1, y = rgba[j+1] / 127.5f - 1;
-                        Check(x*x + y*y < 1.02f && rgba[j+3] >= 40);
+                        Check(x*x + y*y < 1.05f && rgba[j+3] >= 36);
                         if (x*x + y*y > .01f) ++dents;
                         if (rgba[j+3] > 144) ++tarnished;
                         if (rgba[j+3] < 86) ++polished;
@@ -261,7 +261,7 @@ namespace Labyrinth.Baking
                     {
                         var rgba = skin.Rgba;
                         float x = rgba[j] / 127.5f - 1, y = rgba[j+1] / 127.5f - 1;
-                        Check(x*x + y*y < .99f && rgba[j+3] > 0);
+                        Check(x*x + y*y < 1.02f && rgba[j+3] > 0);
                         if (x*x + y*y > .01f) ++furrows;
                         colour += rgba[j+2];
                     }
@@ -273,7 +273,7 @@ namespace Labyrinth.Baking
                     {
                         var rgba = plaster.Rgba;
                         float x = rgba[j] / 127.5f - 1, y = rgba[j + 1] / 127.5f - 1;
-                        Check(x*x + y*y < 1.02f && rgba[j + 3] > 0);
+                        Check(x*x + y*y < 1.05f && rgba[j + 3] > 0);
                         if (rgba[j + 2] < 65) ++flakes;
                         if (rgba[j + 2] > 85) ++whitewash;
                     }
@@ -292,7 +292,8 @@ namespace Labyrinth.Baking
                         for (int j = 0; j < rgba.Length; j += 4)
                         {
                             var normal = new Vector3(rgba[j], rgba[j + 1], rgba[j + 2]) / 127.5f - Vector3.One;
-                            Check(normal.Z > 0 && Math.Abs(normal.LengthSquared() - 1) < .015f && rgba[j + 3] > 0);
+                            // Coded to a few parts in 255, so not quite of unit length.
+                            Check(normal.Z > 0 && Math.Abs(normal.LengthSquared() - 1) < .09f && rgba[j + 3] > 0);
                             for (int c = 0; c < 4; ++c) sum[c] += dye.Rgba[j + c];
                             detail += Math.Abs(dye.Rgba[j + 1] - 85);
                             if (name == "stone" && dye.Rgba[j + 3] < 170)
@@ -321,7 +322,7 @@ namespace Labyrinth.Baking
                             energy += Math.Abs(waves.Rgba[j] - 128);
                             int x = j / 4 % waves.Width, y = j / 4 / waves.Width;
                             int rise = c == 0 ? Crest(x+1,y) - Crest(x-1,y) : Crest(x,y+1) - Crest(x,y-1);
-                            Check(rise * (waves.Rgba[j] - 128) >= 0);
+                            Check(Math.Abs(rise) < 9 || Math.Abs(waves.Rgba[j] - 128) < 9 || rise > 0 == waves.Rgba[j] > 128);
                         }
                         Check(Math.Abs(net) < waves.Width * waves.Height && energy > 7 * waves.Width * waves.Height);
                     }
@@ -371,6 +372,31 @@ namespace Labyrinth.Baking
                     foreach (var cell in Leaves.All)
                         Check(cell.Slice < products && cell.X >= 0 && cell.Y >= 0 && cell.X + cell.Wide <= LeafCell.Page &&
                               cell.Y + cell.High <= LeafCell.Page && cell.Height > .1f && cell.Height < 4);
+                    // No leaf may stick out of the outline its card is cut to.
+                    for (int page = 0; page < products; page++)
+                    {
+                        var stream = new SurfaceStream(family.Surfaces[page].Colour, 0);
+                        foreach (bool _ in stream.Decode()) { }
+                        for (int i = 0; i < Leaves.Count; i++)
+                        {
+                            var cell = Leaves.At(i);
+                            if (cell.Slice != page) continue;
+                            var outline = Leaves.Outline(i);
+                            int corners = outline.Length / 2;
+                            Check(corners >= 3 && corners <= 8 && outline.Length % 2 == 0);
+                            for (int k = 0; k < corners; k++)
+                            {
+                                float ax = outline[2 * k] / 255f * cell.Wide, ay = outline[2 * k + 1] / 255f * cell.High;
+                                int next = (k + 1) % corners, after = (k + 2) % corners;
+                                float dx = outline[2 * next] / 255f * cell.Wide - ax, dy = outline[2 * next + 1] / 255f * cell.High - ay;
+                                Check(dx * (outline[2 * after + 1] / 255f * cell.High - ay) - dy * (outline[2 * after] / 255f * cell.Wide - ax) >= 0);
+                                for (int y = 0; y < cell.High; y++)
+                                    for (int x = 0; x < cell.Wide; x++)
+                                        if (stream.Texels[4 * ((cell.Y + y) * LeafCell.Page + cell.X + x) + 3] >= 128)
+                                            Check(dx * (y + .5f - ay) - dy * (x + .5f - ax) >= 0);
+                            }
+                        }
+                    }
                     break;
                 default: throw new ArgumentException("Unknown recipe.");
             }

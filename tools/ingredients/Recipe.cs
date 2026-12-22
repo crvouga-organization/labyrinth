@@ -59,7 +59,7 @@ namespace Labyrinth.Baking
             if (grain.HasValue) Inputs["grain"] = grain.Value.ToString();
             var files = new SortedSet<string>(StringComparer.Ordinal);
             foreach (string prefix in dependencies.Concat(new[] {
-                "Recipes/Ingredients.csproj", "Recipes/Recipe.cs", "Recipes/Encoding.cs",
+                "Recipes/Ingredients.csproj", "Recipes/Recipe.cs", "Recipes/Encoding.cs", "Recipes/Packing.cs", "Recipes/Slices.cs", "Recipes/SurfaceWriter.cs",
                 "Game/Contracts/", "Game/Art/District.cs", "Game/Art/Ingredients/"
             }))
             {
@@ -109,7 +109,7 @@ namespace Labyrinth.Baking
                 new Recipe("surfaces", Slices.Surfaces, null, null, null, slices, "Materials/"),
                 new Recipe("timbres", () => Timbres.Contacts(seed), seed, null, null,
                            "Recipes/Timbres.cs", "Game/Audio/"),
-                new Recipe("weather", Slices.Weather, null, null, null, slices, "Recipes/SurfaceWriter.cs", "Recipes/Macro.cs", "Game/Rendering/")
+                new Recipe("weather", Slices.Weather, null, null, null, slices, "Recipes/Macro.cs", "Game/Rendering/")
             };
         }
     }

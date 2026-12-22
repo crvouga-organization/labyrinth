@@ -29,6 +29,7 @@ namespace Labyrinth.Rendering
         {
             var list = new List<IslandPiece>();
             if (plan.Edition < 2) return list;
+            var woods = Woods.For(island, plan);
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var spot = plan.Spots[i];
@@ -38,7 +39,7 @@ namespace Labyrinth.Rendering
                 bool Opened(RunState run) => run.Has(index, RunState.Opened);
                 switch (spot.Kind)
                 {
-                    case SpotKind.Place: Put("Place " + arg, () => Fittings.Landmark((PlaceKind)arg)); break;
+                    case SpotKind.Place: Put("Place " + index, () => Fittings.Landmark((PlaceKind)arg).Footed(Fall(island, spot))); break;
                     case SpotKind.Errand:
                         var quest = plan.Jobs[arg].Quest;
                         var ready = (Mark)((int)Mark.Ready0 + arg);
@@ -59,7 +60,7 @@ namespace Labyrinth.Rendering
                     case SpotKind.Person:
                         var who = (Person)arg;
                         if (who > Person.Keeper) break;
-                        Put("Dressing " + arg % 2, () => Fittings.Dressing(plan.Theme, arg));
+                        Put("Dressing " + arg, () => Fittings.Dressing(plan.Theme, arg, Fall(island, spot)));
                         // Boarded up by somebody leaving, or by everybody at once.
                         Put("Shutters", Fittings.Shuttered, run => run.Awake || !run.Present(index));
                         break;
@@ -79,13 +80,15 @@ namespace Labyrinth.Rendering
                 Point road = plan.Walkers[i].At, ahead = Along(island, road), at = default;
                 float level = island.Sample(road).Y, best = 1.2f;
                 foreach (int side in new[] { 1, -1 })
+                foreach (float along in new[] { 0f, 2.5f, -2.5f, 5 })
                 {
-                    Point p = road + ahead.Right * (4.6f * side);
+                    Point p = road + ahead.Right * (4.6f * side) + ahead * along;
                     var here = island.Sample(p);
                     bool clear = here.Depth <= 0;
                     foreach (var s in plan.Spots) clear &= s.At.Distance(p) > s.Solid + 1.6f;
+                    clear &= !woods.Meets(p, p, 1.6f, out _);
                     float step = MathF.Abs(here.Y - level);
-                    if (clear && step < best) { best = step; at = p; }
+                    if (clear && step < best - .1f) { best = step; at = p; }
                 }
                 if (best == 1.2f) continue;
                 list.Add(new IslandPiece("Grave", Fittings.Grave, at, island.Sample(at).Y, ahead.Yaw,
@@ -94,6 +97,11 @@ namespace Labyrinth.Rendering
             if (plan.Tolled) list.Add(new IslandPiece("Toll posts", Fittings.TollPosts, plan.Gate, island.Sample(plan.Gate).Y, plan.GateAhead.Yaw));
             return list;
         }
+
+        // How far the ground lies above or below a thing's own floor, in its
+        // own metres to the right and ahead.
+        public static Func<float, float, float> Fall(IIsland island, Spot spot) =>
+            (x, z) => island.Sample(spot.At + spot.Facing.Right * x + spot.Facing * z).Y - spot.Y;
 
         // A lit beacon can be seen from the ship.
         public static List<(Point At, float Y, int Spot)> Beacons(RunPlan plan)

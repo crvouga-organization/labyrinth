@@ -210,7 +210,7 @@ namespace Labyrinth.Checks
                 var corner = new DistrictCorner(v, dyes, 255, false);
                 Require(corner.Position.X == v.X && corner.Position.Y == v.Y && corner.Position.Z == v.Z &&
                         corner.Normal.X == v.NX && corner.Normal.Y == v.NY && corner.Normal.Z == v.NZ &&
-                        corner.Material == v.Material && corner.LeafFlex == 0 && corner.Wheel == 0 &&
+                        corner.Material == Finishes.Family((int)v.Material) && corner.LeafFlex == 0 && corner.Wheel == 0 &&
                         (corner.Pigment > 0 || corner.Material == 5) && corner.Pigment <= Finishes.Iron + 1 &&
                         corner.R == MeshPolicy.Channel(v.R) && corner.G == MeshPolicy.Channel(v.G) &&
                         corner.B == MeshPolicy.Channel(v.B), "hull position, normal, pigment or material changed");
@@ -245,31 +245,34 @@ namespace Labyrinth.Checks
 
         static void Lamp(PigmentRows dyes, Chunk ship)
         {
-            // One brass lantern at the forward post. Each glass band remains
-            // in the same run measured by DistrictMeshes at upload.
-            Lantern globe = default;
-            int bands = 0;
+            // A brass lantern at the forward post and a smaller one by the
+            // cabin door. DistrictMeshes puts one light in each run of glass.
+            var lamps = new System.Collections.Generic.List<(Lantern Globe, float Dark, float Bright)>();
             bool glass = false;
-            float dark = 1, bright = 0;
             foreach (ref readonly var v in ship.Vertices.AsSpan())
             {
                 if (v.Material != 5) { glass = false; continue; }
                 var corner = new DistrictCorner(v, dyes, 0, false);
+                if (!glass) lamps.Add((default, 1, 0));
+                glass = true;
+                var (globe, dark, bright) = lamps[^1];
                 Require(corner.Detail == DistrictPanels.Lamp && globe.Accepts(corner.Position),
                     "a lamp band lost the dusk response or split the fitted light");
-                if (!glass) ++bands;
-                glass = true;
                 globe.Extend(corner.Position);
-                dark = MathF.Min(dark, v.G);
-                bright = MathF.Max(bright, v.G);
+                lamps[^1] = (globe, MathF.Min(dark, v.G), MathF.Max(bright, v.G));
             }
-            const float size = .88f;
             V post = new V(-1.62f, Harbor.Deck + 1.02f, 9.42f);
-            V half = new V(.181f, .17f, .181f) * size;
-            Require(bands == 1 && bright - dark > .42f &&
-                    V.Distance(globe.Center, post + V.UnitY * (.253f * size)) < .0001f &&
-                    MathF.Abs(globe.Radius - half.Length()) < .0001f,
-                    "soot or rolled lips changed the lamp location or reach");
+            Require(lamps.Count == 2, $"the ship carries {lamps.Count} lit lamps instead of two");
+            foreach (var (globe, dark, bright) in lamps)
+            {
+                bool forward = V.Distance(globe.Center, post) < 1;
+                float size = forward ? .88f : .58f;
+                V half = new V(.181f, .17f, .181f) * size;
+                Require(bright - dark > .42f && MathF.Abs(globe.Radius - half.Length()) < .0001f &&
+                        (!forward || V.Distance(globe.Center, post + V.UnitY * (.253f * size)) < .0001f),
+                        "soot or rolled lips changed the lamp location or reach");
+            }
+            Require(V.Distance(lamps[0].Globe.Center, lamps[1].Globe.Center) > 3, "two lamps burn in one place");
             int facets = 0;
             foreach (var v in Fittings.Tideglass().Vertices)
                 if (v.Material == 5)

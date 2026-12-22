@@ -89,13 +89,17 @@ namespace Labyrinth.Checks
                 }
             // At forty metres a sailor is a coat, a pair of legs and a height.
             float alike = 9;
+            string pair = "";
             for (int a = 0; a < 4; a++)
                 for (int b = 0; b < a; b++)
-                    alike = MathF.Min(alike, Vector3.Distance(sailors[a].Upper, sailors[b].Upper) +
-                        .5f * Vector3.Distance(sailors[a].Lower, sailors[b].Lower) + 1.5f * MathF.Abs(sailors[a].Height - sailors[b].Height));
+                {
+                    float apart = Vector3.Distance(sailors[a].Upper, sailors[b].Upper) +
+                        .5f * Vector3.Distance(sailors[a].Lower, sailors[b].Lower) + 1.5f * MathF.Abs(sailors[a].Height - sailors[b].Height);
+                    if (apart < alike) { alike = apart; pair = $"{b} and {a}"; }
+                }
             Console.WriteLine($"{count} dressed people, {outlines.Count} outlines and {faces.Count} heads at 1 cm, " +
                 $"triangles up to {most[0]}/{most[1]}/{most[2]}, mean {total[0] / count}/{total[1] / count}/{total[2] / count}, " +
-                $"longest strain while moving {stretch * 100:F1} cm ({worst}), skirts {skirt * 100:F1} cm, closest two sailors {alike:F2} apart");
+                $"longest strain while moving {stretch * 100:F1} cm ({worst}), skirts {skirt * 100:F1} cm, closest two sailors {pair}, {alike:F2} apart");
             Require(most[0] <= 11500 && most[1] <= 3000 && most[2] <= 700, "a person costs too much to draw");
             Require(outlines.Count >= 44 && faces.Count >= 30, "identical silhouettes");
             Require(alike > .3f, "two sailors look alike from the far bank");

@@ -11,7 +11,7 @@ Git and outside the game. [materials.json](materials.json) and
 
 ## What is kept
 
-`Coded/` holds 28 materials and `Foliage/` twelve leaf pages, each a pair of
+`Coded/` holds 28 materials and `Foliage/` thirteen leaf pages, each a pair of
 1024² pictures in one `.surface` file. The colour picture carries sRGB colour
 and height, or coverage on a leaf page. The relief picture carries the slope
 along U and V, roughness, or the light a leaf lets through, and open sky.
@@ -82,7 +82,7 @@ the twice divided leaves of a jacaranda.
 | [LeafSet012](https://ambientcg.com/a/LeafSet012) | Lennart Demes, ambientCG | 2019-11-09 | fallen oak |
 | [LeafSet016](https://ambientcg.com/a/LeafSet016) | Lennart Demes, ambientCG | 2020-05-10 | oak |
 | [LeafSet017](https://ambientcg.com/a/LeafSet017) | Lennart Demes, ambientCG | 2020-05-10 | ivy |
-| [LeafSet022](https://ambientcg.com/a/LeafSet022) | Lennart Demes, ambientCG | 2021-06-06 | laurel shrub |
+| [LeafSet022](https://ambientcg.com/a/LeafSet022) | Lennart Demes, ambientCG | 2021-06-06 | laurel shrub, holm oak |
 | [LeafSet024](https://ambientcg.com/a/LeafSet024) | Lennart Demes, ambientCG | 2021-12-19 | beech |
 | [LeafSet030](https://ambientcg.com/a/LeafSet030) | Lennart Demes, ambientCG | 2025-12-09 | red fallen leaves |
 | [Foliage001](https://ambientcg.com/a/Foliage001) | Lennart Demes, ambientCG | 2019-01-03 | grass and reed blades, palm leaflets |
@@ -125,4 +125,5 @@ dotnet run -c Release -- pages foliage.json "$work/leaves" "$work/Foliage"
 `show FOLDER OUTPUT` does the same for coded materials. `sheet Coded Foliage
 OUTPUT` draws every material on a ball and on the ground at its real size, dry
 and wet under one sun, and the leaf pages against the sky, with an `index.html`.
-`blocks FOLDER OUTPUT NAMES` packs BC7 for an offline renderer.
+`outline Foliage ../../../Assets/Labyrinth/Contracts/Leaves.cs` measures the
+corners in that table again after a page has changed. `blocks FOLDER OUTPUT NAMES` packs BC7 for an offline renderer.

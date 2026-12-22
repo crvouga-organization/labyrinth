@@ -153,7 +153,7 @@ namespace Labyrinth.Simulation
         bool Stray(ref Foe f, int index, float pace)
         {
             if (f.State is not (FoeState.Rest or FoeState.Prowl or FoeState.Notice or FoeState.Chase)) return false;
-            if (run.Bird > 0 && f.Kind is not (FoeKind.Sentinel or FoeKind.Warden) && f.At.Distance(run.BirdAt) < 32 &&
+            if (run.Bird > 0 && f.Kind != FoeKind.Sentinel && !Foes.Boss(f.Kind) && f.At.Distance(run.BirdAt) < 32 &&
                 (f.Target < 0 || crew[f.Target].Position.Distance(f.At) > 5))
             {
                 f.Target = -1;
@@ -179,7 +179,7 @@ namespace Labyrinth.Simulation
                 for (int i = 1; i < run.FoeCount; i++)
                 {
                     ref Foe f = ref run.Foes[i];
-                    if (!f.Alive || f.Kind is FoeKind.Porter or FoeKind.Moth or FoeKind.Warden || f.At.Distance(run.Snares[k].At) > .8f ||
+                    if (!f.Alive || f.Kind is FoeKind.Porter or FoeKind.Moth || Foes.Boss(f.Kind) || f.At.Distance(run.Snares[k].At) > .8f ||
                         MathF.Abs(f.Y - run.Snares[k].Y) > 1) continue;
                     Tell(VoyageEventKind.Clicked, f.At, f.Y + .3f, target: i, value: 65);
                     run.Snares[k] = default;
@@ -279,7 +279,7 @@ namespace Labyrinth.Simulation
             for (int i = 1; i < run.FoeCount; i++) if (run.Foes[i].Alive && run.Foes[i].Woken) hunting++;
             if (hunting > 9) return;
             run.Packs++;
-            var kind = Theme.Night is FoeKind.Briar or FoeKind.Rival ? FoeKind.Hound : Theme.Night;
+            var kind = Theme.Night is FoeKind.Briar or FoeKind.Rival or FoeKind.FeverSac ? FoeKind.Hound : Theme.Night;
             // One to throw and one to chase is as many as a running crew can read.
             for (int i = 0; i < 2; i++)
                 Spawn(i == 1 && kind == FoeKind.Acolyte ? FoeKind.Rat : kind, gate + door.Outward.Right * (1.6f * i - .8f), Pack, true, FoeState.Prowl);

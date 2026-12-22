@@ -107,21 +107,46 @@ namespace Labyrinth.Motion
 
         static readonly uint[] Hides = { 0x4b2f1f, 0x3a2519, 0x5e3f28, 0x2c211b, 0x6d4b30 };
         static readonly uint[] Homespun = { 0x4a4238, 0x5a4d3c, 0x38393b, 0x6a5a45, 0x3f4637, 0x54402f, 0x2f3640 };
+        // What roots, leaves, bark and the sheep themselves give. Madder, woad,
+        // weld, weld over woad, madder over woad, onion skins and walnut.
+        static readonly uint[] Plants =
+        {
+            0x7f4a3b, 0x8d6552, 0x46566a, 0x687682, 0x8f7d50, 0x5b6248, 0x6d6e54, 0x5c484c, 0x8d6844, 0x57442f
+        };
+        static readonly uint[] Fleeces = { 0xa59880, 0x8b8070, 0x6b6257, 0x4a4037, 0x36332f };
         static readonly uint[] Irises = { 0x4a2e1a, 0x3b2414, 0x5c3d1f, 0x6f6233, 0x4e6b52, 0x5a7d92, 0x3f5f7c };
+
+        // The nearest thing to a colour that a village can boil up. Hue counts for more than depth.
+        static uint Plant(uint wanted, float kept)
+        {
+            var w = Rgb(wanted);
+            float light = (w.X + w.Y + w.Z) / 3, best = 9;
+            uint found = 0;
+            foreach (uint plant in Plants)
+            {
+                var c = Rgb(plant);
+                float depth = (c.X + c.Y + c.Z) / 3;
+                float off = Vector3.Distance((w - new Vector3(light)) * .45f, c - new Vector3(depth)) + .22f * MathF.Abs(light - depth);
+                if (off < best) { best = off; found = plant; }
+            }
+            return Wardrobe.Mix(found, wanted, kept);
+        }
 
         void Dyes(in Wardrobe worn)
         {
+            // A third wear wool as it came off the sheep. One in ten has something new and strong.
+            float means = Unit(66), strong = means > .9f ? .42f : .08f;
             this[Dye.Skin] = worn.Skin;
             this[Dye.Hair] = this[Dye.Lash] = worn.Hair;
-            this[Dye.Coat] = worn.Coat;
-            this[Dye.Linen] = Wardrobe.Mix(worn.Linen, 0xb9a98a, .25f + .35f * Unit(60));
-            this[Dye.Trim] = worn.Sash;
+            this[Dye.Coat] = means < .34f ? Fleeces[Rules.Stream(identity, 0x5067) % (ulong)Fleeces.Length] : Plant(worn.Coat, strong);
+            this[Dye.Linen] = Wardrobe.Mix(worn.Linen, 0xb0a288, .45f + .35f * Unit(60));
+            this[Dye.Trim] = Plant(worn.Sash, strong);
             this[Dye.Legs] = Homespun[Rules.Stream(identity, 0x5061) % (ulong)Homespun.Length];
             this[Dye.Leather] = Hides[Rules.Stream(identity, 0x5062) % (ulong)Hides.Length];
             this[Dye.Sole] = 0x1d1713;
-            this[Dye.Wool] = Wardrobe.Mix(worn.Sash, 0x6b6458, .35f + .3f * Unit(63));
+            this[Dye.Wool] = Wardrobe.Mix(Plant(worn.Sash, 0), 0x6b6458, .2f + .5f * Unit(63));
             this[Dye.Metal] = 0x8d949a;
-            fast = .46f + .22f * Unit(65);
+            fast = .78f + .22f * Unit(65);
             this[Dye.Mouth] = 0x4a1c1c;
             // Pale eyes go with pale people more often than not.
             float light = ((worn.Skin >> 8) & 255) / 255f;
@@ -240,27 +265,26 @@ namespace Labyrinth.Motion
                 else Wear("jerkin", "jerkinskirt", "undershirt", "belt.wide");
             }
             grime = .45f;
-            fast = .80f;
+            fast = .95f;
             switch (seat)
             {
-                case 0: // The bosun: a broad blue jumper, a red cap and a full beard.
+                case 0: // The bosun: a broad woad jumper, a madder cap and a full beard.
                     Shape("male", 1); Shape("strong", .55f); Shape("heavy", .35f); Shape("chin-width", .5f); Shape("nose-width1", .5f); Shape("smile", .3f);
-                    Colours(0xdba279, 0x6b3a1e, 0x25466e, 0xd9cfb4, 0x34302c, 0x3f2718, 0xb3372a, 0xb3372a, 0x4f7186);
-                    this[Dye.Trim] = 0x27466b;
+                    Colours(0xdba279, 0x6b3a1e, 0x2e3f55, 0xb8ad93, 0x2f2b27, 0x3f2a1c, 0x3f4f62, 0x7a3f33, 0x4f7186);
                     Hair("crop", "hat.knit");
                     Wear("hat.knit", "brow.full", "beard.full", "beard.lip");
                     Over("smock", "smockskirt", "belt"); Wear("skin.hands", "tucked", "boots");
                     break;
-                case 1: // The pilot: a long ochre coat and a black braid.
+                case 1: // The pilot: a long weld coat and a black braid.
                     Shape("male", -.9f); Shape("strong", .25f); Shape("thin", .15f); Shape("cheek-bones", .7f); Shape("asian", .55f); Shape("eye-epicanthus-in", .4f); Shape("smile", .2f);
-                    Colours(0xc98f63, 0x17120f, 0xc88a2c, 0xe6dcc4, 0x2f3437, 0x4d2f1c, 0x2f7f79, 0x2f7f79, 0x3b2414);
+                    Colours(0xc98f63, 0x17120f, 0xb0965c, 0xc6bb9f, 0x6f6655, 0x4a3120, 0x55706c, 0x55706c, 0x3b2414);
                     Hair("braid", null);
                     Wear("brow.fine", "scarf");
                     Over("coat", "coatskirt", "belt.wide"); Wear("skin.hands", "tucked", "boots");
                     break;
                 case 2: // The purser: white sleeves, a black vest, a wide hat and a satchel.
                     Shape("male", .85f); Shape("thin", .45f); Shape("african", .85f); Shape("head-rectangular", .4f); Shape("chin-prominent", .4f); Shape("smile", .25f);
-                    Colours(0x5a3525, 0x120e0d, 0x2c2d35, 0xf0e8d6, 0x7c6a4c, 0x5b3a22, 0xe0b13f, 0x8a8172, 0x3b2414);
+                    Colours(0x5a3525, 0x120e0d, 0x29292e, 0xd6ccb4, 0x857558, 0x563a26, 0x9a8249, 0x7f7667, 0x3b2414);
                     Hair("crop", "hat.felt");
                     Wear("hat.felt", "brow.full", "beard.lip");
                     if (plated) Over(); else Wear("undershirt", "vest", "sash");
@@ -268,7 +292,7 @@ namespace Labyrinth.Motion
                     break;
                 default: // The forager: a moss green cape over madder wool and a cloud of red hair.
                     Shape("male", -.75f); Shape("heavy", .3f); Shape("hips", .4f); Shape("head-round", .5f); Shape("nose-point-up", .5f); Shape("smile", .4f);
-                    Colours(0xefc3a0, 0xa8481c, 0x64864a, 0xdccfa9, 0x6b5440, 0x6a4226, 0x93402f, 0x93402f, 0x4e7a52);
+                    Colours(0xefc3a0, 0xa8481c, 0x68785a, 0xb9ac8c, 0x4a3529, 0x5c3d28, 0x80493a, 0x80493a, 0x4e7a52);
                     Hair("round", null);
                     Wear("brow.fine", "mantle", "hooddown");
                     if (plated) Over(); else Wear("jumper", "belt");
@@ -301,7 +325,7 @@ namespace Labyrinth.Motion
                 c *= 1 + .035f * patch;
                 if (slot != Dye.Hair && slot != Dye.Lash)
                 {
-                    c = Vector3.Lerp(c, new Vector3(light) * 1.12f + new Vector3(.05f, .045f, .03f), .13f * Math.Max(0, normal.Y) * Rules.Clamp((at.Y - .5f) * 4, 0, 1));
+                    c = Vector3.Lerp(c, new Vector3(light) * 1.15f + new Vector3(.06f, .053f, .035f), .30f * Math.Max(0, normal.Y) * Rules.Clamp((at.Y - .5f) * 4, 0, 1));
                     float mud = grime * Rules.Clamp((.20f + .025f * patch - at.Y) / .20f, 0, 1);
                     c = Vector3.Lerp(c, new Vector3(.33f, .26f, .185f), .7f * mud * mud);
                 }
