@@ -183,8 +183,9 @@ function draw(m, name) {
   stats.calls++
 }
 // Which level of each surface this frame shows, as the exporter worked it out.
-let levels
-const shown = (m, cam) => (m.cam === undefined || m.cam === cam) && (m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] : Math.min(tune.level, 3)))
+let levels, parts = null
+const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] : Math.min(tune.level, 3))
+function shown(m, cam) { return (m.cam === undefined || m.cam === cam) && level(m) && (!parts || parts.test(m.name)) }
 // Leave out a pass, a shader, a mesh or everything whose name starts so.
 const skip = new Set()
 // What a quality step may change. "far" and "sky" count frames between redraws.
@@ -311,6 +312,7 @@ window.look = {
     return { cams: scene.cams.map(c => [c.name, c.frames.length]), gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?', bytes: bin.byteLength, bptc: !!ext.bptc, samples: gl.getParameter(gl.MAX_SAMPLES) }
   },
   size, skip,
+  parts(match) { parts = match ? new RegExp(match) : null },
   shot(cam, index, type = 'image/png', quality) {
     const s = render(cam, index); check()
     // Rows arrive bottom first.

@@ -39,6 +39,10 @@ try {
   await page.evaluate(([w, h, s]) => look.size(w, h, s), [w, h, o.samples ?? 4])
   const only = o.only ? new Set(o.only.split(',')) : null
   const timed = []
+  // {"skip":"shadows,cutout"} leaves passes out, {"parts":"ground|sea"} draws only such meshes: quick studies of one surface.
+  await page.evaluate(([skip, parts]) => { for (const s of skip) look.skip.add(s); look.parts(parts) }, [(o.skip ?? '').split(',').filter(Boolean), o.parts ?? ''])
+  // {"every":4,"from":1} draws frames 1, 5, 9 of a clip, so that several browsers can share one.
+  const every = o.every ?? 1, from = o.from ?? 0
   for (let cam = 0; cam < info.cams.length; cam++) {
     const [name, frames] = info.cams[cam]
     if (only && !only.has(name)) continue
@@ -80,10 +84,10 @@ try {
       }
       continue
     }
-    for (let i = 0; i < frames; i++) {
+    for (let i = from; i < frames; i += every) {
       const t = Date.now(), r = await page.evaluate(([c, i, type]) => look.shot(c, i, type, .95), [cam, i, frames > 1 ? 'image/jpeg' : 'image/png'])
       await writeFile(join(out, frames > 1 ? `${name}-${String(i).padStart(4, '0')}.jpg` : `${name}.png`), Buffer.from(r.png, 'base64'))
-      if (i === 0) console.log(name, `${Date.now() - t} ms`, JSON.stringify(r.stats))
+      if (i === from) console.log(name, `${Date.now() - t} ms`, JSON.stringify(r.stats))
     }
   }
   if (o.time) await writeFile(join(out, 'timing.json'), JSON.stringify({ gpu: info.gpu, size: [w, h], samples: o.samples ?? 4, timed }, null, 1))

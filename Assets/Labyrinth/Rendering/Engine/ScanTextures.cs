@@ -1,0 +1,66 @@
+using System;
+using Labyrinth.Art;
+using UnityEngine;
+
+namespace Labyrinth.Rendering
+{
+    // The scanned materials and leaf pages, bound once for every shader. They
+    // belong to the game content and not to an island, so they outlive a run
+    // and the player may start on them behind the title.
+    public sealed class ScanTextures : IDisposable
+    {
+        static readonly int Skin = Shader.PropertyToID("_LabSkin"), Grain = Shader.PropertyToID("_LabGrain");
+        static readonly int Leaf = Shader.PropertyToID("_LabLeaf"), Vein = Shader.PropertyToID("_LabVein");
+        static ScanTextures shared;
+        readonly IngredientLibrary library;
+        readonly SurfaceArrays skins, leaves;
+
+        ScanTextures(IngredientLibrary library)
+        {
+            this.library = library;
+            skins = new SurfaceArrays(library.Load("surfaces").Surfaces);
+            leaves = new SurfaceArrays(library.Load("foliage").Surfaces);
+        }
+
+        public static ScanTextures For(IngredientLibrary library)
+        {
+            if (shared != null && shared.library == library) return shared;
+            shared?.Dispose();
+            return shared = new ScanTextures(library);
+        }
+
+        public bool Complete => skins.Complete && leaves.Complete;
+        // Time spent so far, for the frame meter.
+        public float Milliseconds => skins.Milliseconds + leaves.Milliseconds;
+
+        // The small pairs of both first, then the full ones.
+        public void Step(double milliseconds)
+        {
+            if (Complete) return;
+            var next = !skins.Colour ? skins : !leaves.Colour ? leaves : !skins.Complete ? skins : leaves;
+            if (next.Step(milliseconds)) Bind();
+        }
+
+        // A scene may not open on empty textures. Usually there is nothing
+        // left to do here.
+        public void Need()
+        {
+            while (!skins.Colour) skins.Step(1000);
+            while (!leaves.Colour) leaves.Step(1000);
+            Bind();
+        }
+
+        void Bind()
+        {
+            if (skins.Colour) { Shader.SetGlobalTexture(Skin, skins.Colour); Shader.SetGlobalTexture(Grain, skins.Relief); }
+            if (leaves.Colour) { Shader.SetGlobalTexture(Leaf, leaves.Colour); Shader.SetGlobalTexture(Vein, leaves.Relief); }
+        }
+
+        public void Dispose()
+        {
+            skins.Dispose();
+            leaves.Dispose();
+            if (shared == this) shared = null;
+        }
+    }
+}

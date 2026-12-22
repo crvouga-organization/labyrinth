@@ -61,7 +61,7 @@ revision and input trees, package lock, Unity build report, native executable,
 runtime, every packaged file and the staged copy. Both the island catalogue
 and ingredient index must match their SHA-256 digests in the receipt. The
 catalogue must contain precisely the 38 indexed pages, each with its recorded
-length and SHA-256. Each of the eleven ingredient files must match the digest
+length and SHA-256. Each of the thirteen ingredient files must match the digest
 in its name. Every target reports a sorted list of Burst library names.
 The importer compares those names with the package and checks the native
 headers. An empty list is valid only when no generated library is present.

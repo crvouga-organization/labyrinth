@@ -35,7 +35,7 @@ class ServerImage(unittest.TestCase):
         ingredients.mkdir()
         self.index = ingredients / "ingredients.index"
         self.index.write_bytes(b"fixture ingredients")
-        for i in range(11):
+        for i in range(13):
             payload = f"ingredient {i}".encode()
             self.ingredient = ingredients / (sha256(payload).hexdigest() + ".ingredient")
             self.ingredient.write_bytes(payload)
