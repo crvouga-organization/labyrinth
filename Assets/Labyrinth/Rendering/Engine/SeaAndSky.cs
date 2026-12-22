@@ -119,7 +119,7 @@ namespace Labyrinth.Rendering
                     map.filterMode = FilterMode.Trilinear;
                     if (!map.Create()) throw new InvalidOperationException("The browser cannot draw to half float textures.");
                 }
-                for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Ground)i), Surfaces.Relief((Ground)i), i);
+                for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Skin)i), Surfaces.Relief((Skin)i), i);
                 Open(root, sea);
             }
             catch

@@ -14,8 +14,30 @@ Shader "Labyrinth/Sea"
         {
             float4 clip : SV_POSITION;
             float3 world : TEXCOORD0;
-            float2 still : TEXCOORD1;
+            float4 still : TEXCOORD1;   // where this water rests, seconds later per metre along x and z
+            float4 facts : TEXCOORD2;   // seconds late, depth, share of the swell, metres to the shore
         };
+
+        // Height of a crest and how far it is thrown ahead of its foot.
+        float2 Crested(Wave w, float part, float depth, float open, float throwing)
+        {
+            float crest = SwellCrest(part, w.sharp, w.lean);
+            float level = SwellLevel(w, part, depth, open, SwellSize());
+            float lip = saturate((crest - .30) * 1.43);
+            float fling = w.high * (1 - w.wash) * throwing * (.30 * w.lean * crest + .95 * w.pitch * lip * lip);
+            return float2(level, fling);
+        }
+
+        // The three sizes of wind sea and the slope each of them has.
+        #define TILE_A 47.0
+        #define TILE_B 10.3
+        #define TILE_C 2.45
+        #define RISE .0393
+        float3 WindSlopes()
+        {
+            float u = _LabWind.z;
+            return float3(.018 + .0072 * u, .030 + .0078 * u, .045 + .0075 * u);
+        }
 
         SeaVaryings SeaVertex(float4 position : POSITION)
         {
@@ -25,18 +47,31 @@ Shader "Labyrinth/Sea"
             float2 p = position.xz + round(_WorldSpaceCameraPos.xz / (cell * 2)) * (cell * 2);
             float4 coast = CoastAt(p);
             float seconds = _LabWind.w;
-            Breaker b = SwellAt(coast, p, seconds);
-            float far = saturate(1.6 - cell * .35);
-            float3 chop = WindSea(p, seconds, coast.z * saturate(coast.y * .5));
-            float h = b.height * lerp(saturate(1.9 - cell * .16), 1, 0) + chop.z * far;
-            // A breaking crest is thrown ahead of its foot.
-            float2 ahead = SwellHeading();
-            float step = 3;
-            float a = CoastAt(p + float2(step, 0)).x, c = CoastAt(p + float2(0, step)).x;
-            float2 way = float2(a - coast.x, c - coast.x);
-            ahead = dot(way, way) > 1e-6 ? normalize(way) : ahead;
-            float2 moved = p + ahead * (b.steep * saturate(b.height) * .75 * far);
-            o.still = p;
+            const float reach = 3;
+            float2 late = float2(CoastAt(p + float2(reach, 0)).x, CoastAt(p + float2(0, reach)).x) - coast.x;
+            late /= reach;
+            float slow = max(length(late), 1e-3);
+            float2 way = late / slow;
+            Wave w = WaveAt(coast, p, seconds);
+            // Draw the nearest corners onto the crest, so that it runs as a
+            // line across a grid that knows nothing of it.
+            float run = SWELL_PERIOD / slow, ahead = -w.part * run;
+            float shift = (round(ahead / cell) * cell - ahead) * w.lean * (1 - w.wash) * smoothstep(9 * cell, 5 * cell, abs(ahead));
+            p += way * shift;
+            coast.x += slow * shift;
+            w.part -= shift / run;
+            // A crest narrower than the grid would come and go between corners.
+            w.sharp = min(w.sharp, max(1.5, run / (3.0 * cell)));
+            float2 shape = Crested(w, w.part, coast.y, coast.z, saturate(1.7 - cell));
+            float calm = coast.z * saturate(coast.y * .45);
+            float2 d = Downwind(), q = float2(dot(p, d), d.x * p.y - d.y * p.x);
+            float chop = 0;
+            [branch] if (cell < 12)
+                chop = WindTile(q, TILE_A, seconds, log2(max(1, cell * 128 / TILE_A))).z * (6.667 * RISE * TILE_A) * WindSlopes().x * saturate(1.5 - cell * .12);
+            float h = shape.x + chop * calm;
+            float2 moved = p + way * shape.y;
+            o.still = float4(p, late);
+            o.facts = coast;
             o.world = float3(moved.x, _LabHaze.w + h, moved.y);
             o.clip = TransformWorldToHClip(o.world);
             return o;
@@ -58,84 +93,164 @@ Shader "Labyrinth/Sea"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
+            // Rings where drops fall. Slope only.
+            float2 RainRings(float2 p, float seconds)
+            {
+                float2 sum = 0;
+                for (int k = 0; k < 2; k++)
+                {
+                    float2 q = p * (3.1 + 1.3 * k) + k * 7.7, c = floor(q);
+                    float a = Hash12(c + k * 31), beat = seconds * 1.6 + a * 9, n = floor(beat), age = beat - n;
+                    float2 at = c + .25 + .5 * float2(Hash12(c + n * .37), Hash12(c.yx + n * .73 + 5)), d = q - at;
+                    float r = length(d), front = age * .62;
+                    float wave = sin((r - front) * 34) * exp(-140 * (r - front) * (r - front)) * (1 - age);
+                    sum += d / max(.02, r) * wave;
+                }
+                return sum;
+            }
+
             half4 SeaFragment(SeaVaryings i) : SV_Target
             {
-                float2 p = i.still;
+                float2 p = i.still.xy;
+                float4 coast = i.facts;
                 float3 eye = _WorldSpaceCameraPos - i.world;
                 float away = length(eye);
                 eye /= max(1e-3, away);
-                float seconds = _LabWind.w;
+                float seconds = _LabWind.w, sea = _LabHaze.w;
                 float2 dx = ddx(p), dy = ddy(p);
-                float print = max(length(dx), length(dy));
-                float4 coast = CoastAt(p);
-                float bed = GroundAt(p);
-                float deep = _LabHaze.w + (i.world.y - _LabHaze.w) - (_LabHaze.w + bed);
-                float still = max(0, -bed);
-                Breaker b = SwellAt(coast, p, seconds);
-                // Slope of the swell, read a hand's breadth away.
-                float reach = max(.35, print);
-                float hx = SwellAt(CoastAt(p + float2(reach, 0)), p + float2(reach, 0), seconds).height;
-                float hz = SwellAt(CoastAt(p + float2(0, reach)), p + float2(0, reach), seconds).height;
-                float2 slope = float2(hx - b.height, hz - b.height) / reach;
-                slope = clamp(slope, -1.6, 1.6);
-                float3 chop = WindSea(p, seconds, coast.z * saturate(coast.y * .5));
-                slope += chop.xy * saturate(1.4 - print * .8);
-                float2 lace;
-                float2 small = Ripples(p, seconds, dx, dy, lace);
-                float calm = .35 + .65 * coast.z;
-                slope += small * ((.16 + .040 * _LabWind.z) * calm * saturate(.25 + still * 1.4) * (1 - .55 * smoothstep(60, 600, away)));
-                float3 n = normalize(float3(-slope.x, 1, -slope.y));
-                if (dot(n, eye) < .02) n = normalize(n + eye * (.03 - dot(n, eye)));
+                float lx = length(dx), ly = length(dy), print = max(lx, ly);
+                float texel = max(min(lx, ly), print * .35);
 
-                // Foam: a roller on the broken face, then lace that thins as it is left behind.
-                float roll = b.broken * smoothstep(.10, .30, b.part) * (1 - smoothstep(.46, .62, b.part));
-                float left = b.broken * smoothstep(.34, .50, b.part) * exp(-3.4 * max(0, b.part - .42)) ;
-                float swash = smoothstep(.5, .0, coast.y) * smoothstep(.14, .02, deep) * saturate(1.2 - b.part);
-                float web = lace.x * .62 + lace.y * .38;
-                float froth = smoothstep(.02, .55, roll * 1.7 - .45 * web);
-                froth = max(froth, smoothstep(web - .10, web + .22, left * 1.05) * .85);
-                froth = max(froth, smoothstep(web - .06, web + .20, swash * .82) * .8);
-                float caps = saturate((_LabWind.z - 7) * .12) * smoothstep(.10, .17, chop.z + .05 * lace.x) * smoothstep(.55, .75, lace.y);
-                froth = saturate(max(froth, caps * .7)) * smoothstep(-.02, .03, deep);
+                float bed = -coast.y;
+                [branch] if (coast.y < 9) bed = GroundAt(p);
+                float deep = i.world.y - sea - bed;
 
-                half shade = KeyShade(i.world, float3(0, 1, 0));
-                float3 back = reflect(-eye, n);
-                back.y = abs(back.y);
-                float nv = saturate(dot(n, eye));
-                float edge = 1 - nv;
-                float rough = saturate(.05 + .16 * smoothstep(10, 500, away) + .10 * _LabWet.x);
-                float fresnel = .02 + .98 * pow(edge, 5) / (1 + 3.5 * rough);
-                half3 sky = Dome(normalize(back + float3(0, .04 + .3 * rough, 0)), 1.2 + 5 * rough);
+                // The swell. Ahead of a crest is where it arrives later.
+                float slow = max(length(i.still.zw), 1e-3);
+                float2 way = i.still.zw / slow;
+                Wave w = WaveAt(coast, p, seconds);
+                float reach = clamp(print, .05, 3), back = reach * slow / SWELL_PERIOD;
+                w.sharp = min(w.sharp, max(1.5, SWELL_PERIOD / slow / (2 * print)));
+                float2 ahead = Crested(w, w.part - back, coast.y, coast.z, 1), behind = Crested(w, w.part + back, coast.y, coast.z, 1);
+                float rise = (ahead.x - behind.x) / (2 * reach), draw = 1 + (ahead.y - behind.y) / (2 * reach);
+                float crest = SwellCrest(w.part, w.sharp, w.lean);
+                float2 tip = -way * rise;
+
+                // The wind sea, three sizes of it. What a pixel cannot show
+                // becomes roughness.
+                float calm = saturate(.25 + coast.z) * saturate(.10 + max(0, deep) * .8);
+                float3 gain = WindSlopes() * float3(coast.z * saturate(coast.y * .45), calm, saturate(.35 + calm));
+                // Gusts darken the water in patches.
+                float gust = .80 + .28 * sin(p.x * .017 + 1.9 * sin(p.y * .011 - seconds * .05)) * sin(p.y * .023 - seconds * .09 + 1.3 * sin(p.x * .013));
+                gain.yz *= gust;
+                float2 d = Downwind(), q = float2(dot(p, d), d.x * p.y - d.y * p.x);
+                float3 lod = max(0, log2(texel * 128 / float3(TILE_A, TILE_B, TILE_C)));
+                float4 a = WindTile(q, TILE_A, seconds, lod.x);
+                float2 qb = float2(.87 * q.x - .49 * q.y, .87 * q.y + .49 * q.x);
+                float4 b = WindTile(qb + 3.1, TILE_B, seconds, lod.y);
+                float2 slope = a.xy * gain.x + float2(.87 * b.x + .49 * b.y, .87 * b.y - .49 * b.x) * gain.y;
+                [branch] if (lod.z < 5)
+                {
+                    float2 qc = float2(.92 * q.x + .39 * q.y, .92 * q.y - .39 * q.x);
+                    float4 c = WindTile(qc, TILE_C, seconds, lod.z);
+                    slope += float2(.92 * c.x - .39 * c.y, .92 * c.y + .39 * c.x) * gain.z;
+                }
+                slope *= 6.667;
+                slope = d * slope.x + float2(-d.y, d.x) * slope.y;
+                [branch] if (_LabWet.x > .02 && away < 26)
+                    slope += RainRings(p, seconds) * (.55 * _LabWet.x * smoothstep(26, 8, away));
+                float3 lost = saturate((lod - .5) * .24);
+                float spread = dot(lost, gain * gain) + .0012 + .0005 * _LabWind.z + .010 * _LabWet.x;
+
+                float3 n = float3(tip.x - slope.x, draw, tip.y - slope.y);
+                n = normalize(n);
+                float nv = dot(n, eye);
+                if (nv < .02) { n = normalize(n + eye * (.04 - nv)); nv = max(.02, dot(n, eye)); }
+
+                // Foam. A roller tumbles down the broken face. Behind it the
+                // foam is left lying, opens into a web and thins to threads,
+                // carried up with the crest and drawn back down the beach.
+                float keen = 3.14159 * w.sharp * (1 + 1.7 * w.lean);
+                float age = max(0, w.part);
+                float often = saturate((SwellSize() * coast.z * 1.12 / max(.05, coast.y) - .82) * 2.2);
+                float roll = w.broken * smoothstep(-2.6 / keen, -.7 / keen, w.part) * exp(-11 * age);
+                float lip = w.pitch * saturate((crest - .72) * 4);
+                float trail = lerp(w.broken, often, smoothstep(.15, .5, w.part)) * exp(-2.3 * age) * smoothstep(-1.2 / keen, 0, w.part);
+                trail = max(trail, often * exp(-2.3 * (w.part + 1)));
+                // The last run up the sand carries a white edge.
+                float up = smoothstep(-.17, -.05, w.part) * (1 - smoothstep(.10, .40, w.part));
+                float edge = w.wash * smoothstep(.085, .0, deep) * (.30 + .70 * up);
+                float sheet = saturate(w.wash * 1.4) * (.20 + .42 * up) * smoothstep(-.6, .1, w.tall - .2);
+                float caps = saturate((_LabWind.z - 5) * .13) * smoothstep(.10, .26, a.w - .5 + .75 * (b.w - .5) * gust) * saturate(coast.y * .4);
+                float amount = saturate(max(max(trail * .92, sheet), caps * .85));
+                float white = 0, thick = .5, bubbles = .5;
+                float close = saturate(1.2 - print * 1.1);
+                [branch] if (amount + roll + lip + edge > .012)
+                {
+                    float surge = smoothstep(-.05, .05, w.part) * (1 - smoothstep(.08, .5, w.part));
+                    float2 f = p - way * (2.6 * w.high * surge) - d * (.05 * seconds);
+                    // Drawn out along the way it runs.
+                    float2 g = float2(dot(f, way) * .115, (way.x * f.y - way.y * f.x) * .155);
+                    float2 gx = dx * .16, gy = dy * .16;
+                    float4 s = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, g, gx, gy);
+                    float2 g2 = float2(.8 * f.x + .6 * f.y, .8 * f.y - .6 * f.x) * .43;
+                    float4 t = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, g2, dx * .43, dy * .43);
+                    thick = saturate(s.r * .66 + t.r * .44 - .05);
+                    bubbles = t.g;
+                    float soft = lerp(.30, .10, close);
+                    white = Froth(amount * (.62 + .55 * s.b), thick, soft) * lerp(.55, .92, saturate(amount * 1.6));
+                    float churn = saturate(roll * 1.5 + lip * 1.2);
+                    white = max(white, smoothstep(.05, .75, churn * 1.35 - .55 * (1 - t.r) * (1 - .5 * churn)));
+                    white = max(white, smoothstep(.15, .7, edge * 1.25 - .5 * (1 - thick)));
+                }
+
+                half shade = 1;
+                [branch] if (away < 170) shade = KeyShade(i.world, float3(0, 1, 0));
+
+                // Sky in the surface. Bruneton 2010 for a rough sea far away.
+                float sigma = sqrt(spread);
+                float fresnel = .02 + .98 * pow(1 - nv, 5 * exp(-2.69 * sigma)) / (1 + 22.7 * sigma * sqrt(sigma));
+                float3 mirror = reflect(-eye, n);
+                mirror.y = abs(mirror.y) + .9 * sigma * (1 - nv);
+                half3 sky = Dome(normalize(mirror), 2 + 9 * sigma);
                 half3 seen = sky * fresnel;
 
                 // The sun on ripples.
                 float3 h = normalize(_LabSun.xyz + eye);
-                float nh = saturate(dot(n, h)), a2 = max(2e-4, pow(rough * .8 + .02, 4) + .0009);
-                float d = nh * nh * (a2 - 1) + 1;
-                float f = .02 + .98 * pow(1 - saturate(dot(h, eye)), 5);
-                seen += _LabKey.rgb * shade * min(90, a2 / (d * d) * .25 * f / max(.12, nv));
+                float nh = saturate(dot(n, h)), a2 = min(.5, 2 * spread + .0004);
+                float e = nh * nh * (a2 - 1) + 1;
+                float f0 = .02 + .98 * pow(1 - saturate(dot(h, eye)), 5);
+                seen += _LabKey.rgb * shade * min(140, a2 / (e * e) * .25 * f0 / max(.14, nv));
 
-                // Light scattered back out of the body of the water.
-                float murk = saturate(.25 - .02 * still);
+                // Light scattered back out of the body of the water. Surf
+                // stirs up sand.
+                float stir = saturate(often * 1.1) * smoothstep(3, .3, coast.y);
                 float look = max(0, deep) / max(.22, eye.y);
                 half3 fall = AmbientLight(float3(0, 1, 0), 1) + _LabKey.rgb * shade * saturate(_LabSun.y) * .9;
-                half3 body = lerp(half3(.0030, .0225, .0310), half3(.014, .052, .045), saturate(murk * 3.2)) * 1.5;
-                float veil = 1 - exp(-look * .21);
-                half3 glow = body * fall * veil;
-                // A thin crest lets the sun through.
-                float thin = saturate(b.height * .9) * b.steep;
-                glow += half3(.05, .32, .26) * _LabKey.rgb * shade * (thin * .22 * pow(saturate(dot(-eye, normalize(_LabSun.xyz + n * .35))), 3) + thin * .035);
-                seen += glow * (1 - fresnel);
-                float cover = 1 - (1 - fresnel) * (1 - veil * .92);
+                half3 body = lerp(half3(.0042, .0300, .0440), half3(.0165, .0680, .0640), saturate(1.15 - .11 * coast.y));
+                body = lerp(body, half3(.105, .110, .078), stir * .55);
+                float veil = 1 - exp(-look * lerp(.20, .62, stir));
+                seen += body * fall * (veil * (1 - fresnel));
+
+                // Through a wave that stands up the light behind it shows,
+                // green where it is thin.
+                float stand = saturate((abs(rise) - .10) * 1.9) * (1 - w.wash);
+                float body2 = (w.high * (1 - crest) * 1.5 + .16) / max(.25, saturate(stand));
+                half3 lit = exp(-body2 * float3(2.3, .62, .78));
+                float toward = pow(saturate(dot(-eye, normalize(_LabSun.xyz + n * .4))), 3);
+                half3 behind3 = _LabSide.rgb * .55 + _LabKey.rgb * shade * (.10 + .75 * toward);
+                seen += lit * half3(.33, .82, .72) * behind3 * (stand * .55 * (1 - fresnel));
+                float cover = 1 - (1 - fresnel) * (1 - veil * .93) * (1 - .75 * stand);
 
                 // Foam is many small mirrors, near enough white.
-                half3 white = half3(.86, .90, .92) * (_LabKey.rgb * shade * (.35 + .65 * saturate(dot(n, _LabSun.xyz))) + AmbientLight(n, .9));
-                white *= .72 + .28 * web;
-                seen = lerp(seen, white, froth);
-                cover = lerp(cover, 1, froth);
-                seen += LampLight(i.world, i.clip, n, .06) ;
+                float3 fn = normalize(float3(n.x, max(n.y, 0) + .45, n.z));
+                float puff = .62 + .38 * lerp(.7, bubbles, close) * (.6 + .4 * thick);
+                half3 foam = half3(.88, .91, .92) * (_LabKey.rgb * shade * (.22 + .78 * saturate(dot(fn, _LabSun.xyz))) + AmbientLight(fn, .92)) * puff;
+                seen = lerp(seen, foam, white);
+                cover = lerp(cover, 1, white);
+                seen += LampLight(i.world, i.clip, n, .06);
 
-                float shore = smoothstep(-.005, .05, deep);
+                float shore = smoothstep(-.004, .028, deep);
                 half3 color = Through(seen / max(.02, cover), i.world);
                 cover *= shore;
                 return half4(Develop(color) * cover, cover);
