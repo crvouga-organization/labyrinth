@@ -3,6 +3,11 @@ Shader "Labyrinth/Cover"
     // Blades, rushes and meadow flowers around the eye. One small mesh is laid
     // out on tiles. Each blade finds its root, its kind and its height in the
     // maps that CoverMap keeps, by the same sums the ground paints with.
+    // With _TUFTS the mesh holds cards that wear the painted tufts of grass.
+    Properties
+    {
+        [HideInInspector] _Mask ("Alpha to coverage", Float) = 0
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry+20" }
@@ -45,8 +50,8 @@ Shader "Labyrinth/Cover"
         float StandingAt(float away)
         {
             float k = lerp(1, .65, smoothstep(2, 5.1, away));
-            k = lerp(k, .333, smoothstep(5.5, 12.1, away));
-            k = lerp(k, .166, smoothstep(13, 24.1, away));
+            k = lerp(k, .384, smoothstep(5.5, 12.1, away));
+            k = lerp(k, .230, smoothstep(13, 24.1, away));
             return k * (1 - smoothstep(33, 46, away));
         }
 
@@ -222,6 +227,105 @@ Shader "Labyrinth/Cover"
             o.veil = Air(p);
             return o;
         }
+
+        // Cards of a whole tuft each, close to the eye. The blades stand among
+        // them. A tuft roots, bends and fades by the same facts.
+        #if defined(LABYRINTH_STUDIO)
+            #define _LabLeaf _LabPage
+            #define sampler_LabLeaf sampler_LabPage
+            TEXTURE2D_ARRAY(_LabPage);
+            SAMPLER(sampler_LabPage);
+        #else
+            TEXTURE2D_ARRAY(_LabLeaf);
+            SAMPLER(sampler_LabLeaf);
+        #endif
+        #define GRASS_PAGE 7.0
+
+        struct TuftVaryings
+        {
+            float4 clip : SV_POSITION;
+            float3 world : TEXCOORD0;
+            half4 normal : TEXCOORD1;   // facing, open sky
+            half4 tint : TEXCOORD2;     // colour, sun
+            float2 uv : TEXCOORD3;
+            half4 veil : TEXCOORD4;     // Air in front
+        };
+
+        TuftVaryings TuftVertexMain(BladeVertex v)
+        {
+            UNITY_SETUP_INSTANCE_ID(v);
+            TuftVaryings o;
+            float3 tile = TransformObjectToWorld(float3(0, 0, 0));
+            float t = v.position.z, sided = v.position.w * 2 - 1;
+            float2 root = tile.xz + v.position.xy * COVER_TILE;
+            float4 own = float4(Hash12(root * 7.13 + v.trait.y * 31), Hash12(root.yx * 5.37 + v.trait.z * 17),
+                                Hash12(root * 3.71 + v.trait.z * 53), Hash12(root.yx * 9.17 + v.trait.y * 11));
+            root += (own.xy - .5) * .5;
+            float2 uv = root / COVER_METRES;
+            float4 lay = SAMPLE_TEXTURE2D_LOD(_LabLay, sampler_LabLay, uv, 0);
+            float4 soil = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, uv, 0);
+            float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, uv, 0);
+            float3 foot = float3(root.x, lay.x + lay.y, root.y), up = normalize(float3(-lay.z, 1, -lay.w));
+            float3 look = _WorldSpaceCameraPos - foot;
+            float away = length(look), turf = soil.x, lush = soil.y, tall = sward.y;
+            float marram = saturate(sward.z * 2 - 1.02);
+            bool isDune = marram > .16 + .5 * own.z;
+            // A tuft stands or it does not, but it leaves and comes slowly.
+            float stands = isDune ? 1 : smoothstep(0, .05, turf - .40 - .34 * own.z * (1 - turf));
+            float ranks = lerp(1, .64, smoothstep(2, 5.1, away));
+            ranks = lerp(ranks, .27, smoothstep(5.5, 12.1, away)) * (1 - smoothstep(15, 24.1, away));
+            float kept = saturate((ranks - v.trait.x) * 9) * stands * saturate(sward.x * 2 - .5 * own.w);
+            [branch] if (kept <= .02 || away < .3)
+            {
+                o = (TuftVaryings)0;
+                o.clip = float4(0, 0, -9, 1);
+                return o;
+            }
+            // Green, in seed, bleached or marram: quarters of one page, and the
+            // mean colour of each.
+            float straw = saturate(1 - 2.2 * lush), pick = own.w;
+            float2 cell = isDune ? float2(1, 1) : pick < straw * .5 ? float2(0, 1) : pick > 1 - .5 * saturate(tall * 2 - .5) ? float2(1, 0) : float2(0, 0);
+            half3 mean = cell.y > 0 ? (cell.x > 0 ? half3(.148, .136, .078) : half3(.179, .143, .077)) : (cell.x > 0 ? half3(.116, .123, .065) : half3(.058, .094, .032));
+            o.uv = (cell + float2(.004 + .992 * v.position.w, .003 + .985 * t)) * .5;
+
+            float high = (isDune ? .62 + .40 * own.x : lerp(.12, .74, saturate(tall)) * (.72 + .55 * own.x)) * kept;
+            float broad = isDune ? high * .95 : max(high * .92, .27 + .10 * own.y);
+            float turn = 6.2831853 * own.y + v.trait.w * 255 * 1.25;
+            float2 ahead = float2(sin(turn), cos(turn));
+            float3 side = float3(ahead.y, 0, -ahead.x);
+            float gust = GustAt(root), limp = saturate(high * 2.2);
+            float2 lean = ahead * (.16 + .42 * own.z) + Downwind() * (gust * (.10 + .62 * limp))
+                        + ahead.yx * (sin(_LabWind.w * (5.1 + 2.7 * own.x) + 6.28 * own.w) * .06 * gust);
+            float trodden = 0;
+            [branch] if (distance(foot, _CoverGather.xyz) < _CoverGather.w)
+                for (int k = 0; k < 8; k++)
+                {
+                    float2 d = root - _CoverPress[k].xz;
+                    float near = length(d), push = saturate(1.25 - near / max(.01, _CoverPress[k].w)) * step(abs(foot.y - _CoverPress[k].y), 1.2);
+                    lean += d / max(.05, near) * push * 1.2;
+                    trodden = max(trodden, push);
+                }
+            high *= 1 - .5 * trodden;
+            float bow = min(1.2, length(lean));
+            float3 along = float3(lean.x, 0, lean.y), p = foot + up * (high * (t - .30 * bow * t * t) - .012) + along * (high * t * t);
+            side = normalize(side - up * dot(side, up));
+            p += side * (sided * .5 * broad);
+            float3 normal = normalize(cross(side, normalize(up + 2 * t * along)));
+            normal *= dot(normal, up) < 0 ? -1 : 1;
+
+            Mottle m = (Mottle)0;
+            m.mid = soil.z;
+            half3 meadow = MeadowColor(saturate(lush + .30 * (own.x - .5)), m);
+            // The meadow's own colour, and some of what the picture brings.
+            half3 dye = isDune ? half3(.80, .86, .80) : lerp(1, meadow / mean, cell.x + cell.y > 0 ? .55 : .85);
+            o.tint.rgb = dye * (.86 + .30 * own.z) * lerp(1.0, 1.22, t) * lerp(1, .74, _LabWet.y);
+            o.tint.a = ShadeAt(foot + up * (high * .7)) * lerp(.45, 1, saturate(t * 1.6));
+            o.normal = half4(normalize(lerp(normal, up, .60 + .25 * smoothstep(4, 20, away))), lerp(.40, 1, saturate(t * 1.4)));
+            o.world = p;
+            o.clip = TransformWorldToHClip(p);
+            o.veil = Air(p);
+            return o;
+        }
         ENDHLSL
 
         Pass
@@ -229,16 +333,18 @@ Shader "Labyrinth/Cover"
             Name "Blade"
             Tags { "LightMode"="UniversalForwardOnly" }
             Cull Off
+            AlphaToMask [_Mask]
             HLSLPROGRAM
             #pragma target 3.5
             #pragma multi_compile_instancing
-            #pragma vertex BladeVertexMain
-            #pragma fragment BladeFragment
+            #pragma multi_compile_local _ _TUFTS
+            #pragma vertex CoverVertex
+            #pragma fragment CoverFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
-            half4 BladeFragment(BladeVaryings i) : SV_Target
+            half4 BladeFragment(BladeVaryings i)
             {
                 float3 eye = normalize(_WorldSpaceCameraPos - i.world);
                 Matter m;
@@ -253,6 +359,31 @@ Shader "Labyrinth/Cover"
                 half3 color = Shine(m, eye, i.more.x) + LampLight(i.world, i.clip, m.normal, m.albedo);
                 return half4(Develop(color * i.veil.w + i.veil.rgb), 1);
             }
+
+            half4 TuftFragment(TuftVaryings i)
+            {
+                half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv, GRASS_PAGE);
+                half cover = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5);
+                clip(cover - .02);
+                float3 eye = normalize(_WorldSpaceCameraPos - i.world);
+                Matter m;
+                m.albedo = leaf.rgb * i.tint.rgb;
+                m.rough = lerp(.6, .32, _LabWet.y);
+                m.normal = normalize(i.normal.xyz);
+                m.shelter = i.normal.w;
+                m.shine = 0;
+                m.through = .5;
+                half3 color = Shine(m, eye, i.tint.a) + LampLight(i.world, i.clip, m.normal, m.albedo);
+                return half4(Develop(color * i.veil.w + i.veil.rgb), cover);
+            }
+
+            #if defined(_TUFTS)
+                TuftVaryings CoverVertex(BladeVertex v) { return TuftVertexMain(v); }
+                half4 CoverFragment(TuftVaryings i) : SV_Target { return TuftFragment(i); }
+            #else
+                BladeVaryings CoverVertex(BladeVertex v) { return BladeVertexMain(v); }
+                half4 CoverFragment(BladeVaryings i) : SV_Target { return BladeFragment(i); }
+            #endif
             ENDHLSL
         }
     }
