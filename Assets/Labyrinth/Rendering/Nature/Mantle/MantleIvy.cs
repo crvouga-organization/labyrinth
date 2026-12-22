@@ -70,7 +70,10 @@ namespace Labyrinth.Rendering
         static readonly Stack<Shoot> shoots = new Stack<Shoot>();
         static readonly List<Vector3> stem = new List<Vector3>();
         static byte[] crowd = new byte[0];
-        static bool[] laid = new bool[0];
+        static bool[] laid = new bool[0], crowned = new bool[0];
+        // The broad sprays of one wall: where they lie and what they are made of.
+        static readonly List<(int Cell, int Corner, int Corners, int Face, int Faces)> sprays = new List<(int, int, int, int, int)>();
+        static readonly List<(int, int, int, int)> shaded = new List<(int, int, int, int)>();
 
         static bool Hidden(WallFace face, Vector3 at)
         {
@@ -100,7 +103,11 @@ namespace Labyrinth.Rendering
             Array.Clear(crowd, 0, wide * tall);
             if (laid.Length < wide * tall) laid = new bool[wide * tall];
             Array.Clear(laid, 0, wide * tall);
-            shoots.Clear();
+            if (crowned.Length < wide) crowned = new bool[wide];
+            Array.Clear(crowned, 0, wide);
+            shoots.Clear(); sprays.Clear(); shaded.Clear();
+            // Sound leaves close over the wood sooner than sick ones.
+            float covered = look.Bare + look.Lost > .3f ? 1 : .6f;
             for (int k = 0; k < look.Plants; k++)
             {
                 float x = (2 * luck.Roll() - 1) * (face.Half - .3f);
@@ -142,7 +149,13 @@ namespace Labyrinth.Rendering
                     }
                     if (!s.Falls && y > face.Top - .12f)
                     {
+                        int corner = cards.Corners.Count, first = cards.Faces.Count;
                         Crown(cards, fine, face, x, look, ref luck);
+                        // There is room for one bush on a metre of coping. Whoever
+                        // comes up later grows on through it and hangs down.
+                        ref bool full = ref crowned[Math.Min(wide - 1, (int)((x + face.Half) / Grain)) / 4];
+                        if (full) shaded.Add((corner, cards.Corners.Count - corner, first, cards.Faces.Count - first));
+                        full = true;
                         break;
                     }
                     if (s.Falls && y < face.GroundAt(x) + .5f) break;
@@ -151,14 +164,21 @@ namespace Labyrinth.Rendering
                     ref byte seen = ref crowd[column + wide * row];
                     if (seen > 0) s.Left -= Grain * 1.5f;
                     // Farther up the leaves cover the wood.
-                    if (bark && run < (trunk ? 4.5f : 1.3f) && (++knots & 1) == 0) stem.Add(face.At(x, y, Joint + .03f + .02f * luck.Roll()));
+                    if (bark && run < (trunk ? 4.5f : 1.3f) && (++knots & 1) == 0)
+                    {
+                        var knot = face.At(x, y, Joint + .03f + .02f * luck.Roll());
+                        if (run < (trunk ? 4.5f : 1.3f) * covered) stem.Add(knot);
+                    }
                     // Old wood close to the root has dropped its leaves.
                     bool leafy = !trunk || run > .7f || luck.Roll() < .3f;
                     if (leafy && seen < 2)
                     {
                         // One broad spray covers two steps each way.
-                        ref bool under = ref laid[column / 2 + wide * (row / 2)];
+                        int cell = column / 2 + wide * (row / 2);
+                        ref bool under = ref laid[cell];
+                        int corner = cards.Corners.Count, first = cards.Faces.Count;
                         Cover(cards, fine, face, s, look, !under, ref luck);
+                        if (cards.Corners.Count > corner && !s.Falls) sprays.Add((cell, corner, cards.Corners.Count - corner, first, cards.Faces.Count - first));
                         under = true; seen++;
                     }
                     if (s.Order < 3 && !s.Falls && luck.Roll() < (s.Order == 0 ? .36f : .2f))
@@ -167,12 +187,30 @@ namespace Labyrinth.Rendering
                 if (stem.Count > 1)
                     solid.Tube(stem, s.Girth * 1.25f, s.Girth * .4f, s.Girth > .02f ? 4 : 3, Skin.Oak, new Sprig(new Vector3(1.15f, .98f, .82f), .55f, luck.Roll()), face);
             }
+            // Leaves share out the light. A spray that has others on three sides
+            // never opens, and those reach over its place. So however much grows
+            // on a wall, it costs no more than one closed cover.
+            foreach (var spray in sprays)
+            {
+                int x = spray.Cell % wide, y = spray.Cell / wide, near = 0;
+                if ((x + y & 1) == 0) continue;
+                if (x > 0 && laid[spray.Cell - 1]) near++;
+                if (x + 1 < wide && laid[spray.Cell + 1]) near++;
+                if (y > 0 && laid[spray.Cell - wide]) near++;
+                if (y + 1 < tall && laid[spray.Cell + wide]) near++;
+                if (near >= 3) shaded.Add((spray.Corner, spray.Corners, spray.Face, spray.Faces));
+            }
+            shaded.Sort();
+            cards.Drop(shaded);
         }
 
         internal static Sprig Leafy(in IvyLook look, Vector3 at, float height, ref Luck luck, bool young)
         {
-            float broad = Field(at * .5f, 71), t = Rules.Clamp(.15f + .5f * broad + (young ? .35f : 0) + .25f * luck.Bell(), 0, 1);
-            var s = new Sprig(Vector3.Lerp(look.Old, look.Young, t) * luck.Between(.85f, 1.12f), Rules.Clamp(.45f + .07f * height + (young ? .3f : .05f), 0, 1), luck.Roll());
+            // It stands in cushions a foot across, with dusk between them.
+            float broad = Field(at * .5f, 71), cushion = Rules.Clamp(1.6f * Field(at * 2.7f, 73) - .3f, 0, 1);
+            float t = Rules.Clamp(.02f + .5f * broad + .22f * cushion + (young ? .35f : 0) + .25f * luck.Bell(), 0, 1);
+            var s = new Sprig(Vector3.Lerp(look.Old, look.Young, t) * (luck.Between(.85f, 1.12f) * (.72f + .5f * cushion)),
+                Rules.Clamp(.26f + .06f * height + .34f * cushion + (young ? .3f : .03f), 0, 1), luck.Roll());
             s.Lost = look.Lost;
             return s;
         }
@@ -196,7 +234,7 @@ namespace Labyrinth.Rendering
                 if (young) leaf.Reach = roll.Between(20, 36);
                 if (dead) { leaf.Lost = 0; leaf.Dye = new Vector3(1.05f, 1, .95f) * roll.Between(.8f, 1.2f); }
                 int corners = to.Corners.Count, faces = to.Faces.Count;
-                to.Card(dead ? Leaves.Pick(LeafKind.Twig, (uint)(leaf.Draw * 4096)) : first + roll.Pick(count), root, along, across, facing, dead ? size * .9f : size, young || dead ? 0 : .07f * size, leaf, height > 3);
+                to.Card(dead ? Leaves.Pick(LeafKind.Twig, (uint)(leaf.Draw * 4096)) : first + roll.Pick(count), root, along, across, facing, dead ? size * .9f : size, young || dead ? 0 : .07f * size, leaf, height > 2.4f);
                 to.Unseen(corners, faces, face);
             }
             if (bare) Put(cards, s.Falls ? luck.Between(.6f, .95f) * Min(1, .5f + .3f * s.Left) : luck.Between(1f, 1.4f), s.Falls ? .10f : .07f, s.Falls ? .05f : Joint, luck.Bell() * .5f, false, ref luck, s, look);
@@ -244,15 +282,21 @@ namespace Labyrinth.Rendering
             shoots.Push(new Shoot { X = x + luck.Bell() * .5f, Y = face.Top + .02f, Way = PI, Left = luck.Between(.6f, 2.2f), Girth = .006f, Order = 3, Falls = true });
         }
 
+        // Where a root already lies on this wall, by squares as wide as a step.
+        static readonly HashSet<int> taken = new HashSet<int>();
+
         // Roots of the wood outside. They come over the coping, feel their way
-        // down the joints and part wherever two of them meet.
-        internal static void Rooted(Mantle solid, WallFace face, int count, Vector3 dye)
+        // down the joints and part. A side root that meets another grows into it.
+        internal static void Rooted(Mantle solid, Mantle cards, WallFace face, int count, Vector3 dye, in IvyLook look)
         {
             var luck = new Luck(face.Seed ^ 0x526f6f74);
+            taken.Clear();
             for (int k = 0; k < count; k++)
             {
                 float x = (2 * luck.Roll() - 1) * (face.Half - .6f);
                 Strand(solid, face, x, face.Top, luck.Between(.045f, .105f), luck.Bell() * .3f, 0, dye, ref luck);
+                // Leaves gather where one bends over the coping, or it would end there like a cut pole.
+                Spill(cards, face, x + luck.Bell() * .3f, look, ref luck);
             }
         }
 
@@ -273,6 +317,8 @@ namespace Labyrinth.Rendering
                 x = nx; y = ny; left -= .42f;
                 float ground = face.GroundAt(x);
                 path.Add(face.At(x, y, -.035f + .03f * luck.Roll()));
+                // The first steps still lie beside the root it came from.
+                if (!taken.Add((int)((x + face.Half) / .42f) + 256 * (int)((y + 512) / .42f)) && order > 0 && path.Count > 3) break;
                 if (y < ground) { path.Add(face.At(x + way * .1f, ground - .15f, .12f)); break; }
                 if (order < 2 && luck.Roll() < (order == 0 ? .16f : .08f))
                     Strand(solid, face, x, y, girth * luck.Between(.4f, .65f), way + (luck.Roll() < .5f ? -1 : 1) * luck.Between(.5f, 1.1f), order + 1, dye, ref luck);

@@ -139,6 +139,7 @@ namespace Labyrinth.Checks
             ["cover"] = CoverChecks,
             ["weather"] = WeatherSurvey,
             ["props"] = PropChecks,
+            ["scans"] = ScanChecks,
             ["animals"] = AnimalChecks,
             ["hunt"] = HuntChecks,
             ["island"] = IslandChecks,

@@ -226,12 +226,15 @@ namespace Labyrinth.Rendering
             Values[Wet].W = dark;
         }
 
+        // How far the eye has opened in the shade. 1 on open ground.
+        public void Open(float gain) => Values[Deck].W = gain;
+
         public void Weather(Point wind, float seconds, float rain, float soaked, Point drift, float cover)
         {
             Values[Wind] = new Vector4(wind.X, wind.Z, wind.Length, seconds);
             Values[Wet].X = rain;
             Values[Wet].Y = soaked;
-            Values[Deck] = new Vector4(drift.X, drift.Z, cover, 0);
+            Values[Deck] = new Vector4(drift.X, drift.Z, cover, Values[Deck].W > 0 ? Values[Deck].W : 1);
             // Gusts ride on the air, so add up how far it has blown.
             float passed = seconds - blownAt;
             blown = passed >= 0 && passed < 1 ? blown + wind * passed : wind * seconds;

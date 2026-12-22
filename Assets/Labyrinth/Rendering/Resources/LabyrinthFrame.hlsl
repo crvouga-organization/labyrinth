@@ -23,7 +23,7 @@ float4 _LabSwell;   // the way the open swell travels, its height m, metres of s
 float4 _LabField;   // world to coast field: rotation and offset
 float4 _LabFieldTo; // offset, metres the air has blown along x and z
 float4 _LabBed;     // world to height map: scale then offset
-float4 _LabDeck;    // cloud drift in tiles of 10 km, cover
+float4 _LabDeck;    // cloud drift in tiles of 10 km, cover, how far the eye has opened in the shade
 float4 _LabSlide;   // km the clouds have moved since the dome was drawn, halvings of its size, metres a dot covers at one metre
 float4 _LabShelterMap;   // world to shelter map: scale then offset
 float4 _LabLand;         // snow and ash lying on it, how much of that falls now, ice on still water
@@ -57,7 +57,7 @@ half3 Dome(float3 ray, float mip)
 // Wrensch's compact fit. Bright colours run to white the way film does.
 half3 Develop(float3 c)
 {
-    c = max(c, 1e-6);
+    c = max(c * _LabDeck.w, 1e-6);
     c = float3(dot(c, float3(.842479, .0784336, .0792237)),
                dot(c, float3(.0423282, .8784686, .0791661)),
                dot(c, float3(.0423757, .0784336, .879143)));
@@ -130,7 +130,8 @@ half3 AmbientLight(float3 n, half shelter)
 {
     half3 sky = n.y > 0 ? lerp(_LabSide.rgb, _LabUp.rgb, n.y) : lerp(_LabSide.rgb, _LabDown.rgb, -n.y);
     // Light that has already met the neighbours comes back a little warmer.
-    return sky * lerp(half3(.14, .135, .105) + .86 * shelter, 1, shelter);
+    // What hides the sky stands in the same day, and sends some of it on.
+    return sky * lerp(half3(.14, .135, .105) + .86 * shelter, 1, shelter) + _LabDown.rgb * (1.6 * shelter * (1 - shelter));
 }
 
 // Where feet, water or a body keep the ground clear. A surface sets it

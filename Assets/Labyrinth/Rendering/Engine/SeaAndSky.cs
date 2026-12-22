@@ -41,6 +41,7 @@ namespace Labyrinth.Rendering
         double last;
 
         public readonly FrameFacts Facts = new FrameFacts();
+        readonly EyeLight sight;
         public Material Sky { get; }
         public Material Ground { get; }
         public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
@@ -48,6 +49,7 @@ namespace Labyrinth.Rendering
         public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null)
         {
             climate = island.Climate;
+            sight = new EyeLight(island);
             seed = island.Seed;
             for (int i = 0; i < names.Length; i++) names[i] = Shader.PropertyToID(FrameFacts.Names[i]);
             try
@@ -239,6 +241,7 @@ namespace Labyrinth.Rendering
             Facts.Weather(wind, (float)seconds, light.Rain, Mathf.Min(1, soaked * 1.3f), drift, cover);
             Facts.Light(light.Sun, light.Rain, climate.Humidity, cover);
             Vector3 eye = camera.transform.position;
+            sight.Adapt(new System.Numerics.Vector3(eye.x, eye.y, eye.z), Facts, seconds);
             Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain),
                 FrameFacts.Under(waters, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));
             // Between two drawings of the sky its clouds are slid along.
