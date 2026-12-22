@@ -459,8 +459,8 @@ Shader "Labyrinth/Tide and Timber"
                 along *= rsqrt(max(1e-12, dot(along, along))); up *= rsqrt(max(1e-12, dot(up, up)));
                 half2 tilt = vein.xy * 2 - 1;
                 m.normal = n = normalize(n + float3(0, .23, 0) + (along * tilt.x + up * tilt.y) * lerp(1.0, .4, saturate(away / 40)));
-                m.shine = .02;
-                m.rough = .6 - .25 * soak;
+                m.shine = .004 + .02 * soak;
+                m.rough = .5 - .15 * soak;
                 m.through = vein.b * .7;
                 half shade = KeyShade(p, n);
                 half3 lit = Shine(m, eye, shade) + LampLight(p, i.clip, n, m.albedo);
