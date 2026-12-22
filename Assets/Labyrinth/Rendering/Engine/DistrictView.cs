@@ -23,7 +23,7 @@ namespace Labyrinth.Rendering
         readonly int savedShadowMap;
         SceneQuality quality = SceneQuality.At(SceneQuality.Default);
         readonly SceneDepth depth;
-        int sceneWidth, sceneHeight, shadowSide;
+        int sceneWidth, sceneHeight, shadowSide, waited;
         readonly float savedFov, savedNear, savedFar;
         readonly CameraClearFlags savedClear;
         readonly Material savedSky;
@@ -103,7 +103,7 @@ namespace Labyrinth.Rendering
                 scans.Need();
                 parts = ScanMeshes.For(ingredients);
                 water = (water ?? new WaterDrawing(island, plan)).Finish();
-                nature = new SeaAndSky(island, prepared, root.transform, ingredients, water);
+                nature = new SeaAndSky(island, prepared, root.transform, ingredients, water, plan?.Woods ?? Woods.Old(island));
                 if (plan != null) nature.Facts.Settle(Themes.Card(plan.Theme));
                 meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
                 {
@@ -352,7 +352,7 @@ namespace Labyrinth.Rendering
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
             if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
-            parts.Share(scans, 3);
+            if (!forest.Settle(3)) parts.Share(scans, 3);
             nature.Show(light, wind, seconds, camera);
             // The launch keeps its heights in the world, so it turns about its deck.
             var tilt = Quaternion.Euler(-ride.Pitch * Mathf.Rad2Deg, 0, -ride.Roll * Mathf.Rad2Deg);
@@ -378,7 +378,7 @@ namespace Labyrinth.Rendering
             forest.Show(camera, toward, quality.ShadowMetres, NearShadow, MiddleShadow);
             meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
                 Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));
-            meshes.MakeLevels(.001);
+            if (Levels.Spare(Time.unscaledDeltaTime, ref waited)) meshes.MakeLevels(.001);
             meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
         }
 

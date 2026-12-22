@@ -477,7 +477,7 @@ namespace Labyrinth.Rendering
 
     internal sealed partial class Fittings
     {
-        const uint Lit = 0xffd98a, Cold = 0x9fd8ee, Gold = 0xd9a441, Ochre = 0xb0532c, Paint = 0x8e3b2a, Pool = 0x3f8fa0, Stream = 0x2c5358, Whin = 0x504b46;
+        const uint Lit = 0xffb64e, Cold = 0x9fd8ee, Gold = 0xd9a441, Ochre = 0xb0532c, Paint = 0x8e3b2a, Pool = 0x3f8fa0, Stream = 0x2a6a78, Whin = 0x504b46;
         // Warm, because a mason's grey with any green in it is taken for moss.
         const uint Dressed = 0xb59f7c, Footing = 0x8c7b62;
 
@@ -511,7 +511,7 @@ namespace Labyrinth.Rendering
                     }
                     break;
                 }
-                case PuzzleMesh.Water: f.Rod(-Y * .02f, default, 1.02f, 1.02f, Pool, Metal, 24); break;
+                case PuzzleMesh.Water: f.Rod(-Y * .02f, default, 1.02f, 1.02f, Pool, Glass, 24); f.Finish(DistrictPanels.Rill); break;
                 case PuzzleMesh.Valve:
                     f.Hoop(default, .21f, .024f, Ochre);
                     for (int i = 0; i < 3; i++) { float a = i * PI / 3; var d = new Vector3(Cos(a), Sin(a), 0) * .2f; f.Rod(-d, d, .014f, .014f, Ochre, Metal, 5); }
@@ -584,9 +584,9 @@ namespace Labyrinth.Rendering
                     break;
                 case PuzzleMesh.Watcher:
                 {
-                    f.Lump(Y * .36f, new Vector3(.34f, .42f, .36f), 0x8a8f88, Matte, 12, 9, .05f, 6);
-                    f.Lump(new Vector3(0, .3f, .36f), new Vector3(.07f, .13f, .08f), 0x7c827b, Matte, 7, 6);
-                    f.Masonry(new Vector3(0, .52f, .3f), .5f, .08f, .16f, 0x7c827b, .02f);
+                    f.Lump(Y * .36f, new Vector3(.34f, .42f, .36f), 0x9c8c72, Matte, 12, 9, .05f, 6);
+                    f.Lump(new Vector3(0, .3f, .36f), new Vector3(.07f, .13f, .08f), 0x86775f, Matte, 7, 6);
+                    f.Masonry(new Vector3(0, .52f, .3f), .5f, .08f, .16f, 0x86775f, .02f);
                     f.Masonry(new Vector3(0, .78f, 0), .5f, .1f, .5f, Footing, .06f, .2f);
                     foreach (int s in Sides) f.Lump(new Vector3(s * .14f, .42f, .33f), new Vector3(.07f, .05f, .04f), kind == 0 ? Cold : kind == 1 ? 0xff4a22u : 0x33383bu, kind == 2 ? Matte : Glass, 8, 6);
                     break;
@@ -595,6 +595,7 @@ namespace Labyrinth.Rendering
                 case PuzzleMesh.Crystal: f.Crystal(.13f, .34f, Cold, Glass); break;
                 case PuzzleMesh.Knock: f.Lump(default, new Vector3(.034f, .034f, .034f), Lit, Glass, 7, 5); break;
             }
+            if (mesh != PuzzleMesh.Flame) f.Finish(DistrictPanels.Glow);
             return f;
         }
 
@@ -630,17 +631,30 @@ namespace Labyrinth.Rendering
             Face(a - side + Y * y, b - side + Y * y, b + side + Y * y, color, kind, a + side + Y * y);
         }
 
-        // Water on its way: dark, with the foam drawn out along it.
+        // What is lit without burning, and water. Glass is a flame until told otherwise.
+        void Finish(byte panel, int first = 0)
+        {
+            for (int i = first; i < Vertices.Count; i++)
+            {
+                var v = Vertices[i];
+                if (v.Material == Glass && (v.Detail & 60) == DistrictPanels.Flame)
+                    Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, v.Material, (byte)(panel | v.Detail & 3));
+            }
+        }
+
+        // Water on its way, with the foam drawn out along it.
         void Race(Vector3 a, Vector3 b, float y, int seed)
         {
             Vector3 way = Vector3.Normalize(b - a), side = Vector3.Cross(Y, way);
             float far = (b - a).Length();
-            Flat(a, b, .28f, y, Stream, Metal);
+            int first = Vertices.Count;
+            Flat(a, b, .28f, y, Stream);
+            Finish(DistrictPanels.Rill, first);
             for (int i = 0; i < 5; i++)
             {
                 float at = far * (i + Rules.Unit(31, (ulong)(seed * 8 + i))) / 5.6f, off = (Rules.Unit(32, (ulong)(seed * 8 + i)) - .5f) * .2f;
                 Vector3 from = a + way * at + side * off;
-                Flat(from, from + way * MathF.Min(.34f, far - at), .014f + .012f * (i % 2), y + .004f, 0xcfe0dc, Matte);
+                Flat(from, from + way * MathF.Min(.34f, far - at), .008f + .01f * (i % 2), y + .004f, 0xcfe0dc, Weave);
             }
         }
 
@@ -789,9 +803,9 @@ namespace Labyrinth.Rendering
                 f.Face(On(i, 1.3f, -.3f), On(i + 1, 1.3f, -.3f), On(i + 1, 1.24f, wall - .1f), i % 2 == 0 ? Dressed : 0x8f8775u, Matte, On(i, 1.24f, wall - .1f), DistrictPanels.Stone);
                 f.Face(On(i, 1.28f, wall - .1f), On(i + 1, 1.28f, wall - .1f), On(i + 1, 1.28f, wall), Footing, Matte, On(i, 1.28f, wall));
                 f.Face(On(i, 1.28f, wall), On(i + 1, 1.28f, wall), On(i + 1, 1.04f, wall), Footing, Matte, On(i, 1.04f, wall));
-                f.Face(On(i + 1, 1.04f, .1f), On(i, 1.04f, .1f), On(i, 1.04f, wall), 0x55605e, Matte, On(i + 1, 1.04f, wall));
+                f.Face(On(i + 1, 1.04f, .1f), On(i, 1.04f, .1f), On(i, 1.04f, wall), 0x5d5446, Matte, On(i + 1, 1.04f, wall));
             }
-            f.Rod(Y * .05f, Y * .1f, 1.04f, 1.04f, 0x3c4a4a, Matte, sides);
+            f.Rod(Y * .05f, Y * .1f, 1.04f, 1.04f, 0x443d34, Matte, sides);
             // The staff in the middle. A ring for each hand, and the mark.
             f.Rod(Y * .1f, Y * 1.75f, .05f, .045f, Dressed, Matte, 8);
             for (int i = 1; i <= Puzzles.BasinDepth; i++) f.Rod(Y * (CisternFloor + Hand * i - .006f), Y * (CisternFloor + Hand * i + .006f), .062f, .062f, 0x3a4144, Matte, 8);
@@ -969,6 +983,7 @@ namespace Labyrinth.Rendering
                 foreach (int s in Sides) f.Masonry(new Vector3(s * .22f, 1.3f, 0), .1f, .44f, .46f, Dressed, .02f);
                 f.Masonry(Y * 1.58f, .62f, .12f, .56f, Footing, .05f);
                 f.Rod(new Vector3(0, 1.3f, -.08f), new Vector3(0, 1.3f, .2f), .12f, .16f, 0xfff0b8, Glass, 12);
+                f.Finish(DistrictPanels.Glow);
                 return f;
             }
             uint stone = kind == 1 ? Gold : Whin;
@@ -1018,7 +1033,8 @@ namespace Labyrinth.Rendering
             f.Lump(new Vector3(0, .74f, .24f), new Vector3(.27f, .28f, .12f), Brass, Metal, 12, 8, .12f, 3);
             f.Lump(new Vector3(0, .7f, .36f), new Vector3(.13f, .11f, .12f), Bronze, Metal, 9, 7);
             foreach (int s in Sides) { f.Lump(new Vector3(s * .1f, .82f, .35f), new Vector3(.03f, .03f, .02f), Char, Matte, 6, 5); f.Lump(new Vector3(s * .19f, .97f, .25f), new Vector3(.06f, .07f, .04f), Brass, Metal, 7, 5); }
-            f.Rod(new Vector3(0, .62f, .44f), new Vector3(0, .16f, .62f), .035f, .06f, Pool, Metal, 7);
+            f.Rod(new Vector3(0, .62f, .44f), new Vector3(0, .16f, .62f), .035f, .06f, Pool, Glass, 7);
+            f.Finish(DistrictPanels.Rill);
             return f;
         }
 
@@ -1028,7 +1044,7 @@ namespace Labyrinth.Rendering
             f.Masonry(Y * .1f, .8f, .34f, .8f, Footing, .08f);
             f.Rod(Y * .26f, Y * .5f, .22f, .46f, Gold, Metal, 18);
             f.Rod(Y * .5f, Y * .54f, .46f, .47f, Bright, Metal, 18, true, false);
-            f.Rod(Y * .44f, Y * .46f, .4f, .4f, 0x3a3f3c, Matte, 18);
+            f.Rod(Y * .44f, Y * .46f, .4f, .4f, 0x3f3a32, Matte, 18);
             return f;
         }
 
@@ -1128,7 +1144,7 @@ namespace Labyrinth.Rendering
             f.Lump(new Vector3(0, 1.18f, .46f), new Vector3(.09f, .19f, .11f), stone, Matte, 8, 6);
             foreach (int s in Sides)
             {
-                f.Lump(new Vector3(s * .19f, 1.36f, .37f), new Vector3(.1f, .055f, .07f), 0x4b4f4a, Matte, 9, 6);
+                f.Lump(new Vector3(s * .19f, 1.36f, .37f), new Vector3(.1f, .055f, .07f), 0x504941, Matte, 9, 6);
                 f.Masonry(new Vector3(s * .19f, 1.48f, .38f), .24f, .05f, .12f, stone, .015f);
             }
             f.Lump(new Vector3(0, .92f, .4f), new Vector3(.16f, .045f, .07f), 0x4b4038, Matte, 10, 6);
@@ -1139,8 +1155,8 @@ namespace Labyrinth.Rendering
             }
             else if (who == 1)
             {
-                for (int i = 0; i < 9; i++) { float a = (i - 4) * .27f; f.Rod(new Vector3(Sin(a) * .4f, .98f, Cos(a) * .4f), new Vector3(Sin(a) * .3f, .5f + .06f * (i % 2), Cos(a) * .52f), .085f, .03f, 0x6d746c, Matte, 6); }
-                f.Lump(new Vector3(0, 1.02f, .46f), new Vector3(.23f, .06f, .09f), 0x6d746c, Matte, 9, 6);
+                for (int i = 0; i < 9; i++) { float a = (i - 4) * .27f; f.Rod(new Vector3(Sin(a) * .4f, .98f, Cos(a) * .4f), new Vector3(Sin(a) * .3f, .5f + .06f * (i % 2), Cos(a) * .52f), .085f, .03f, 0x746a5a, Matte, 6); }
+                f.Lump(new Vector3(0, 1.02f, .46f), new Vector3(.23f, .06f, .09f), 0x746a5a, Matte, 9, 6);
             }
             else
             {
@@ -1168,7 +1184,7 @@ namespace Labyrinth.Rendering
         {
             var f = new Fittings();
             f.Masonry(Y * .12f, 1.5f, .46f, .9f, Footing, .08f);
-            f.Masonry(new Vector3(0, 1.16f, -.12f), 1.3f, 1.8f, .4f, 0x8a8f86, .08f, .04f);
+            f.Masonry(new Vector3(0, 1.16f, -.12f), 1.3f, 1.8f, .4f, 0x988a72, .08f, .04f);
             // Rim, fold and lobe.
             for (int i = 0; i < 15; i++)
             {

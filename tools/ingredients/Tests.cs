@@ -98,7 +98,7 @@ namespace Labyrinth.Baking
                 edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
                 edits[file] = new string('3', 64);
                 foreach (var recipe in recipes)
-                    Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == family));
+                    Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == family || family == "foliage" && recipe.Family == "trees"));
             }
             edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
             edits["Game/Contracts/Harbor.cs"] = new string('1', 64);

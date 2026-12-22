@@ -288,7 +288,7 @@ namespace Labyrinth.Simulation
             mind.Clock = 0;
             f.Health = (short)(Foes.Card(FoeKind.Hunter).Health + 3 * mind.Phase);
             Withdraw(ref f);
-            Enter(ref f, FoeState.Flee, run.Awake ? RunRules.HunterAwayAwake : RunRules.HunterAway);
+            Enter(ref f, FoeState.Flee, run.Awake ? RunRules.HunterAwayLate : RunRules.HunterAway);
             Tell(VoyageEventKind.Growl, f.At, f.Y + 1, target: HunterIndex, value: 100);
         }
     }

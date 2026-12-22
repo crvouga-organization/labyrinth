@@ -15,10 +15,13 @@ namespace Labyrinth.Rendering
 
     internal static partial class FoesForms
     {
-        static readonly Flesh[] grown = new Flesh[(int)FoeKind.Count];
+        static readonly Flesh[] grown = new Flesh[(int)FoeKind.Count], distant = new Flesh[(int)FoeKind.Count];
 
         // One body for each kind, for as long as the game runs.
         public static Flesh Grown(FoeKind kind) => Has(kind) ? grown[(int)kind] ??= Make(kind) : null;
+
+        // For twenty metres and more. A third of the triangles.
+        public static Flesh Distant(FoeKind kind) => Has(kind) ? distant[(int)kind] ??= Sculptor.Far(Grown(kind), .34f) : null;
 
         // Whatever may turn up in this run.
         public static IEnumerable<FoeKind> Cast(RunPlan plan)
@@ -44,8 +47,10 @@ namespace Labyrinth.Rendering
         {
             foreach (var kind in Cast(plan))
             {
-                if (grown[(int)kind] != null) continue;
+                if (distant[(int)kind] != null) continue;
                 Grown(kind);
+                yield return null;
+                Distant(kind);
                 yield return null;
             }
         }

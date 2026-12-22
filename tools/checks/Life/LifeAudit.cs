@@ -32,6 +32,7 @@ namespace Labyrinth.Checks
         sealed class LifeAudit
         {
             readonly IIsland map;
+            readonly Woods woods;
             readonly Resident[] last;
             readonly Sheep[] sheep;
             readonly Bird[] birds;
@@ -43,6 +44,7 @@ namespace Labyrinth.Checks
             public LifeAudit(IIsland map, Village v)
             {
                 this.map = map;
+                woods = Woods.For(map);
                 last = v.Residents.ToArray();
                 sheep = v.Sheep.ToArray();
                 birds = v.Birds.ToArray();
@@ -76,6 +78,9 @@ namespace Labyrinth.Checks
                     Require(!wall.Contains(at, radius - 0.0001f) && !wall.Contains((from + at) * 0.5f, radius - 0.0001f),
                             "body inside another building or rock");
                 }
+                // Nobody who lives here walks through a tree.
+                if (at.Finite && woods.Meets(from, at, radius - .02f, out int tree))
+                    throw new InvalidOperationException($"body at {at} inside a tree {woods[tree].Radius:F2} m wide at {woods[tree].At} on {map.Seed}, surveyed {woods[tree].Surveyed}, owner {owner}");
                 Surface s = map.Sample(at);
                 Require(at.Finite && Rules.Finite(y) && y >= s.Water - 0.055f, "unsupported contact");
                 for (int i = 0; i < map.Trees.Count; i++)

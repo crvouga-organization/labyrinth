@@ -18,12 +18,17 @@
     <Runtime Include="$(Game)/Art/Scans/*.cs" Area="Art/Scans" />
     <Runtime Include="$(Game)/Audio/*.cs" Area="Audio" />
     <Runtime Include="$(Game)/Rendering/Nature/NatureTiles.cs;$(Game)/Rendering/Nature/WaterTiles.cs" Area="Rendering" />
-    <Compile Include="@(Recipes);@(Runtime)" />
+    <Runtime Include="$(Game)/Rendering/Nature/Trees/Tree*.cs" Area="Trees" />
+    <Growth Include="Trees/*.cs" />
+    <Compile Include="@(Recipes);@(Growth);@(Runtime)" />
     <!-- Sound and soil name these, but no baked piece depends on them. -->
     <Compile Include="$(Game)/Contracts/*/**/*.cs" />
     <!-- Hash the code that this offline executable was actually built from. -->
     <EmbeddedResource Include="@(Recipes)">
       <LogicalName>Recipes/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="@(Growth)">
+      <LogicalName>Trees/%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="@(Runtime)">
       <LogicalName>Game/%(Area)/%(Filename)%(Extension)</LogicalName>
