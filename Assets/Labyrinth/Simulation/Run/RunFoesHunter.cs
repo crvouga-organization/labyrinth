@@ -29,7 +29,7 @@ namespace Labyrinth.Simulation
             var card = Foes.Card(FoeKind.Hunter);
             float chase = (run.Awake ? RunRules.HunterAwake : RunRules.HunterChase) * RunRules.FoePace(run.Threat) * (1 + .03f * Scars);
             if (f.Target >= 0 && !Quarry(f.Target)) f.Target = -1;
-            Point Ahead(Point goal) => Skirt(cat, Waypoint(cat.Position, goal));
+            Point Ahead(Point goal) => Skirt(cat, Lead(cat.Position, Waypoint(cat.Position, goal)));
             Breathe(f, mind);
             switch (f.State)
             {
@@ -99,7 +99,7 @@ namespace Labyrinth.Simulation
                     // Out of sight it goes to where it last knew them to be.
                     Point goal = clear || heard || run.Awake ? prey.Position : mind.Aim;
                     if (!clear && !run.Awake && cat.Position.Distance(mind.Aim) < 1.5f) f.Timer = (short)Math.Min((int)f.Timer, 24);
-                    return Seek(cat, clear && gap < 11 ? Skirt(cat, goal) : Ahead(goal), chase, gap < 5);
+                    return Seek(cat, clear && gap < 11 ? Skirt(cat, Lead(cat.Position, goal)) : Ahead(goal), chase, gap < 5);
             }
             if (run.Awake) { Enter(ref f, FoeState.Chase, FoeRules.Lost); return Seek(cat, cat.Position + Point.Forward(cat.Yaw), 0); }
             return Haunt(cat, ref f, ref mind, Ahead);
@@ -160,7 +160,7 @@ namespace Labyrinth.Simulation
                         return new Body(back.Position, back.Y, back.Yaw, away.Unit * 1.9f, back.Vertical, back.Support);
                     }
                     if (gap < 8.5f && clear) return Seek(cat, p.Position, 0);
-                    return Seek(cat, clear && gap < 11 ? Skirt(cat, p.Position) : ahead(clear ? p.Position : mind.Aim), 2.7f);
+                    return Seek(cat, clear && gap < 11 ? Skirt(cat, Lead(here, p.Position)) : ahead(clear ? p.Position : mind.Aim), 2.7f);
                 }
                 case Searching:
                     if (mind.Clock == 0) { mind.Step = Roaming; f.Home = -1; break; }

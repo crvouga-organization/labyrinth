@@ -150,7 +150,7 @@ namespace Labyrinth.Checks
                     case "--only": only = args[++i]; break;
                     case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
                     case "--stand": var on = args[++i].Split(','); stand = new Point(float.Parse(on[0]), float.Parse(on[1])); if (on.Length > 3) toward = new Point(float.Parse(on[2]), float.Parse(on[3])); break;
-                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--only stairs|foes|deeds|loads] [--at X,Z] [--stand X,Z[,X,Z]]");
+                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--only stairs|foes|hunter|deeds|loads] [--at X,Z] [--stand X,Z[,X,Z]]");
                 }
             var totals = new SortedDictionary<string, (int Good, int All)>();
             var faults = new List<string>();
@@ -166,7 +166,12 @@ namespace Labyrinth.Checks
                     return;
                 }
                 if (tally) { foreach (var island in new IIsland[] { chart.First, chart.Second }) { RunPlan.For(island, 0); lock (given) Count(island, given); } return; }
-                if (look is Point spot) { lock (totals) Around(chart.First, spot); return; }
+                if (look is Point spot)
+                {
+                    using var one = new HuntBot(chart, false, Players[0]);
+                    lock (totals) { Around(chart.First, spot); if (only == "hunter") foreach (string line in one.Follow(spot)) Console.WriteLine(line); }
+                    return;
+                }
                 if (stand is Point here)
                 {
                     using var one = new HuntBot(chart, false, Players[0]);
@@ -184,7 +189,7 @@ namespace Labyrinth.Checks
                 foreach (bool second in new[] { false, true })
                 {
                     using var bot = new HuntBot(chart, second, Players[0]);
-                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : only == "foes" ? bot.TryFoes() : bot.TryStairs().Concat(bot.TryFoes()).Concat(bot.TryMaze()).Concat(bot.TryLoads())))
+                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : only == "foes" ? bot.TryFoes() : only == "hunter" ? bot.TryHunter() : bot.TryStairs().Concat(bot.TryFoes()).Concat(bot.TryHunter()).Concat(bot.TryMaze()).Concat(bot.TryLoads())))
                         lock (totals)
                         {
                             var t = totals.TryGetValue(what, out var had) ? had : default;
@@ -307,6 +312,55 @@ namespace Labyrinth.Checks.Run
                         yield return (i == plan.Maze.Heart ? "boss let go" : "foe let go", away, away ? "" : $"{kind} at {at} in {plan.AreaOf(i)} got to {end}: {game.Held(kind, end, goal)}");
                         if (end.Distance(goal) > 1.6f) yield return ("  held up", true, $"{kind}");
                     }
+            }
+        }
+
+        // The same of the Hunter, who has a body and walks by the solver. It
+        // starts behind furniture and in nooks, a few hundred of them spread
+        // over the whole island, with an errand in the next court.
+        internal IEnumerable<(string What, bool Good, string Note)> TryHunter()
+        {
+            var bays = plan.Maze.Bays;
+            var starts = new List<(Point At, int Next)>();
+            game.Place(0, Here, Self.Y);
+            for (int i = 0; i < bays.Count; i++)
+            {
+                if (bays[i].Depth < 0 || i == plan.Maze.Heart || game.Lit(i)) continue;
+                int next = Enumerable.Range(0, 4).Where(d => game.Lets(i, d)).Select(d => plan.Maze.Beside(i, d)).FirstOrDefault(n => n >= 0 && bays[n].Depth >= 0 && n != plan.Maze.Heart, -1);
+                if (next < 0) continue;
+                var walk = game.Walk(i);
+                for (int n = 0; n < 121; n++)
+                {
+                    // Every 90 centimetres, right up to the walls.
+                    var (x, z) = ((n % 11 - 5) * 3.75f, (n / 11 - 5) * 3.75f);
+                    Point at = bays[i].At + new Point(MathF.Round(x), MathF.Round(z)) * .25f;
+                    if (walk.Contains(((int)MathF.Round(x), (int)MathF.Round(z))) && game.Fits(at) && game.Behind(at, bays[next].At)) starts.Add((at, next));
+                }
+            }
+            const int most = 300;
+            for (int n = 0; n < Math.Min(most, starts.Count); n++)
+            {
+                var (at, next) = starts[(int)((long)n * starts.Count / Math.Min(most, starts.Count))];
+                game.Loose(at, next);
+                // The flood and the books hold it still, as they do everybody.
+                for (int t = 0, all = 0; t < 8 * Rules.Hz && all < 30 * Rules.Hz && game.Prowler.Distance(at) < 4; all++) { Tick(); if (!game.Dazed) t++; }
+                Point end = game.Prowler;
+                bool away = end.Distance(at) > 1;
+                yield return ("Hunter let go", away, away ? "" : $"at {at} in {plan.AreaAt(at)} got to {end}, {game.Mood}");
+            }
+            game.Place(0, Here, Self.Y);
+        }
+
+        // Its first four seconds from one place, a line every fifth of a second.
+        internal IEnumerable<string> Follow(Point at)
+        {
+            int bay = plan.Maze.Find(at);
+            game.Place(0, Here, Self.Y);
+            game.Loose(at, Enumerable.Range(0, 4).Where(d => game.Lets(bay, d)).Select(d => plan.Maze.Beside(bay, d)).First(n => n >= 0 && plan.Maze.Bays[n].Depth >= 0 && n != plan.Maze.Heart));
+            for (int t = 0; t < 4 * Rules.Hz; t++)
+            {
+                if (t % 6 == 0) yield return $"{t,4} {game.Prowler} {game.Mood}";
+                Tick();
             }
         }
 

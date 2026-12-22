@@ -34,6 +34,7 @@ namespace Labyrinth.Checks.Run
         internal readonly Dictionary<string, int> Stage = new Dictionary<string, int>();
         internal readonly Dictionary<string, int> Harm = new Dictionary<string, int>();
         internal readonly Dictionary<string, int> Toll = new Dictionary<string, int>(); // health lost in each stage
+        internal readonly SortedDictionary<AreaKind, Spell> Areas = new SortedDictionary<AreaKind, Spell>(); // what it did where
         internal string Boss = "";
         internal int Stalked, Chased, Driven;   // what the Hunter did: followed unseen, ran in, was made to leave
         internal float Leap;                    // the furthest it went in one tick, metres
@@ -164,6 +165,7 @@ namespace Labyrinth.Checks.Run
                 if (e.Kind == VoyageEventKind.Broke) { Say("something broke"); Wrongs++; }
                 if (e.Kind == VoyageEventKind.Chimed) chimes.Add(e.Target);
             }
+            Dwell(Math.Max(0, health - Me.Health));
             health = Me.Health;
             Trail();
             for (int i = 1; i < input.Length; i++)
