@@ -9,14 +9,14 @@ namespace Labyrinth.Rendering
     // Places what MazeDrawing prepared and moves what the run says moves.
     public sealed partial class HuntScene
     {
-        const float FlameRange = 34;
-        const int MazeLights = 3;
+        const float FlameRange = 34, CandleRange = 12;
+        const int MazeLights = 3, SoftCandles = 16;
         MazeDrawing maze;
         Mesh[] mazeShapes, mazeFlames, mazeWaters;
         RenderParams torrent;
         Vector3[] flameAt;
         readonly Light[] mazeLights = new Light[MazeLights];
-        readonly int[] nearest = new int[MazeLights];
+        readonly int[] nearest = new int[MazeLights], soft = new int[SoftCandles];
 
         IEnumerable<object> BuildMaze(DistrictMeshes meshes, Transform parent)
         {
@@ -68,14 +68,30 @@ namespace Labyrinth.Rendering
                 else Draw(mazeShapes[shape], Convert(pose));
             }
 
-            // Every flame nearby is drawn. The nearest few give light.
+            // Every flame nearby is drawn. The nearest few give light. Of the
+            // candles the nearest burn softly, and the rest are small and solid:
+            // a library has a hundred.
             for (int k = 0; k < MazeLights; k++) nearest[k] = -1;
+            for (int k = 0; k < SoftCandles; k++) soft[k] = -1;
+            void Solid(int i)
+            {
+                var kind = maze.Glows[i].Kind;
+                if (kind == GlowKind.Fire) Draw(mazeFlames[(int)kind], Matrix4x4.TRS(flameAt[i], Turn(i * 1.3f), Vector3.one));
+                else Draw(mazeFlames[(int)kind], Matrix4x4.TRS(flameAt[i], Turn(i * 1.3f + Mathf.Floor(time * 8) * .9f), new Vector3(1, 1 + .09f * Mathf.Sin(time * 11 + i * 1.7f) + .06f * Mathf.Sin(time * 19 + i), 1)));
+            }
             for (int i = 0; i < flameAt.Length; i++)
             {
                 float far = (flameAt[i] - eye).sqrMagnitude;
                 if (far > FlameRange * FlameRange || !maze.Glows[i].Burns(run, i)) continue;
-                float flicker = 1 + .09f * Mathf.Sin(time * 11 + i * 1.7f) + .06f * Mathf.Sin(time * 19 + i);
-                Draw(mazeFlames[(int)maze.Glows[i].Kind], Matrix4x4.TRS(flameAt[i], Turn(i * 1.3f + Mathf.Floor(time * 8) * .9f), new Vector3(1, flicker, 1)));
+                int rest = i;
+                if (maze.Glows[i].Kind == GlowKind.Fire) Burn(AirKind.Fire, flameAt[i], .62f, .64f, time + i * 3.7f);
+                else if (maze.Glows[i].Kind == GlowKind.Candle && far < CandleRange * CandleRange)
+                    for (int k = 0; k < SoftCandles && rest >= 0; k++)
+                    {
+                        if (soft[k] >= 0 && (flameAt[soft[k]] - eye).sqrMagnitude <= (flameAt[rest] - eye).sqrMagnitude) continue;
+                        (soft[k], rest) = (rest, soft[k]);
+                    }
+                if (rest >= 0) Solid(rest);
                 for (int k = 0, one = i; k < MazeLights; k++)
                 {
                     if (nearest[k] >= 0 && (flameAt[nearest[k]] - eye).sqrMagnitude <= (flameAt[one] - eye).sqrMagnitude) continue;
@@ -85,6 +101,7 @@ namespace Labyrinth.Rendering
                     one = other;
                 }
             }
+            for (int k = 0; k < SoftCandles && soft[k] >= 0; k++) Burn(AirKind.Candle, flameAt[soft[k]], .09f, .09f, time + soft[k] * 3.7f);
             for (int k = 0; k < MazeLights; k++)
             {
                 var light = mazeLights[k];
