@@ -6,12 +6,14 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import native
+import retention
 import run
 from player import build
 from player.package import file_digest
@@ -285,6 +287,94 @@ class NativePair(unittest.TestCase):
         another = native.command(["--server-only"])
         self.assertNotEqual(result["source"], another["source"])
         self.assertEqual(native.command(["--finish-web", another["source"]])["identity"], pair["identity"])
+
+    def test_success_keeps_the_products_and_drops_the_staging(self):
+        self.isolated_build()
+        source = Path(native.command(["--server-only"])["source"])
+        work = source / ".local/headless"
+        self.assertTrue((work / "content").is_dir())
+        self.assertFalse((work / "server/Project").exists())
+        native.command(["--finish-web", str(source)])
+        for name in ("content", "server/Project", "web/Project", "server/server-debug"):
+            self.assertFalse((work / name).exists(), name)
+        for name in ("server.json", "web.json", "server/job.json", "web/job.json"):
+            self.assertTrue((work / name).is_file(), name)
+        self.assertEqual(sorted(p.name for p in (source / "Builds").iterdir()), ["Server", "Web"])
+        usage = build.read_json(source.parent / "usage.json")
+        self.assertEqual(set(usage["written"]), {"export", "bake", "server", "web"})
+        self.assertGreater(usage["held"], 0)
+
+    def test_content_is_linked_within_one_run_and_a_write_through_a_link_fails(self):
+        invoke = self.isolated_build()
+        normal = invoke.side_effect
+        linked = []
+
+        def change(command, stage, env, log):
+            normal(command, stage, env, log)
+            if stage.name == "server":
+                page = stage / "Project/Assets/StreamingAssets/Labyrinth/0.island"
+                linked.append(page.samefile(stage.parent / "content/StreamingAssets/Labyrinth/0.island"))
+                page.write_bytes(b"changed")
+        invoke.side_effect = change
+        with self.assertRaises(ValueError):
+            native.command([])
+        self.assertEqual(linked, [True])
+
+    def test_failed_run_keeps_its_logs_and_a_bounded_number_stay(self):
+        invoke = self.isolated_build()
+        normal = invoke.side_effect
+
+        def fail(command, stage, env, log):
+            normal(command, stage, env, log)
+            if stage.name == "server":
+                (stage / "editor.log").write_text("the reason")
+                (stage / "Project/Library/cache").touch()
+                raise subprocess.CalledProcessError(1, command)
+        invoke.side_effect = fail
+        for _ in range(retention.KEEP["failed"] + 2):
+            with self.assertRaises(subprocess.CalledProcessError):
+                native.command([])
+        # The fixture's commit was never pushed, so its copies lose only their products.
+        copies = sorted((native.ROOT / ".local/pairs").iterdir(), key=lambda p: p.stat().st_mtime)
+        for directory in copies:
+            work = directory / "Source/.local/headless"
+            self.assertEqual((work / "server/editor.log").read_text(), "the reason")
+            self.assertFalse((work / "server/Project/Library").exists())
+        self.assertEqual([(p / "Source/.local/headless/server/Project").exists() for p in copies],
+                         [False] * 2 + [True] * retention.KEEP["failed"])
+
+    def test_verified_pair_is_reused_only_while_it_still_matches(self):
+        invoke = self.isolated_build()
+        first = native.command([])
+        invoke.reset_mock()
+        self.assertEqual(native.command([]), first)
+        invoke.assert_not_called()
+        self.assertNotEqual(native.command(["--rebuild"])["source"], first["source"])
+        self.assertEqual(invoke.call_count, 3)
+        for directory in (native.ROOT / ".local/pairs").iterdir():
+            (directory / "Source/Builds/Web/Build/Labyrinth.wasm.gz").write_bytes(b"changed")
+        invoke.reset_mock()
+        self.assertNotIn(native.command([])["source"], {first["source"]})
+        self.assertEqual(invoke.call_count, 3)
+
+    def test_finish_refuses_a_copy_that_another_run_holds(self):
+        invoke = self.isolated_build()
+        source = Path(native.command(["--server-only"])["source"])
+        invoke.reset_mock()
+        handle = retention.lock(source.parent)
+        with self.assertRaisesRegex(ValueError, "Another run"):
+            native.command(["--finish-web", str(source)])
+        os.close(handle)
+        native.command(["--finish-web", str(source)])
+        self.assertEqual(invoke.call_count, 1)
+
+    def test_invoke_reports_failure_and_waits_for_cleanup(self):
+        with patch.object(native, "host"):
+            env = dict(os.environ, HOME=str(self.temp))
+            native.invoke(["true"], self.temp, env, self.temp / "good.log")
+            with self.assertRaises(subprocess.CalledProcessError):
+                native.invoke(["bash", "-c", "echo reason; exit 4"], self.temp, env, self.temp / "bad.log")
+        self.assertEqual((self.temp / "bad.log").read_text(), "reason\n")
 
     def test_finish_stops_before_any_launch_on_one_changed_input(self):
         invoke = self.isolated_build()

@@ -90,6 +90,12 @@ namespace Labyrinth.Editor
                         "Unexpected validation settings in a release build.");
             }
             var backend = ScriptingImplementation.IL2CPP;
+            // Debug information never enters the player, yet it is most of what a
+            // native server build writes. A release keeps it to read crash reports.
+            // Unity's toolchain appends -g after these flags, so -g0 has no effect.
+            if (server && !Release)
+                PlayerSettings.SetAdditionalIl2CppArgs(
+                    "--compiler-flags=-Xclang --compiler-flags=-debug-info-kind=line-directives-only");
             if (web)
             {
                 PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
