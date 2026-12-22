@@ -30,8 +30,9 @@ namespace Labyrinth.Rendering
 
         public Mesh At(int part, int level) => meshes[part][level];
 
-        // Advance this once a frame while the island loads. Each step uploads
-        // one part or one mip, and the last step hands the textures over.
+        // Advance this while the island loads, as many steps a frame as the
+        // frame allows: each is about a millisecond. The finest level of a page
+        // takes a few hundred, the last step hands the textures over.
         public IEnumerator<object> Load(ScanPack pack)
         {
             const MeshUpdateFlags trusted = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
@@ -59,33 +60,45 @@ namespace Labyrinth.Rendering
                 yield return null;
             }
             bool blocks = SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
-            // Without BC7 the pages arrive opened, at half the side.
+            // Without BC7 the pages stay open, at half the side.
             int skip = blocks ? 0 : 1, side = pack.PageSize >> skip, mips = pack.Mips - skip;
             Texture2DArray Make(string name, bool linear) => new Texture2DArray(side, side, pack.Pages,
                 blocks ? TextureFormat.BC7 : TextureFormat.RGBA32, mips, linear)
                 { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
             colour = Make("Scanned colour", false);
             slope = Make("Scanned slope", true);
+            var rows = new int[4];
+            var packed = new byte[side * side];
             for (int map = 0; map < 2; map++)
             {
                 var into = map == 0 ? colour : slope;
+                var packer = map == 0 ? new SurfaceBlocks(.6f, 1, .4f, .6f) : new SurfaceBlocks(1, 1, .7f, .45f);
                 for (int page = 0; page < pack.Pages; page++)
-                    for (int mip = 0; mip < mips; mip++)
+                {
+                    var stream = pack.Open(map, page, side);
+                    foreach (bool ready in stream.Decode())
                     {
-                        if (blocks) into.SetPixelData(pack.Bytes, mip, page, pack.Blocks(map, page, mip));
-                        else
+                        int mip = stream.Level - skip, wide = side >> Math.Max(0, mip);
+                        if (ready && mip < mips)
                         {
-                            int rows = (side >> mip) / 4;
-                            var rgba = new byte[rows * rows * 64];
-                            for (int row = 0; row < rows; row += 16)
+                            if (blocks)
                             {
-                                pack.Unpack(map, page, mip + skip, row, Math.Min(16, rows - row), rgba);
-                                yield return null;
+                                for (int y = 0; y < wide; y += 4)
+                                {
+                                    for (int x = 0; x < wide; x += 4)
+                                    {
+                                        for (int k = 0; k < 4; k++) rows[k] = 4 * ((y + k) * wide + x);
+                                        packer.Pack(stream.Texels, rows, packed, y * wide + 4 * x);
+                                    }
+                                    if ((y & 28) == 28) yield return null;
+                                }
+                                into.SetPixelData(packed, mip, page);
                             }
-                            into.SetPixelData(rgba, mip, page);
+                            else into.SetPixelData(stream.Texels, mip, page);
                         }
-                        if (mip == 0) yield return null;
+                        yield return null;
                     }
+                }
                 into.Apply(updateMipmaps: false, makeNoLongerReadable: true);
                 yield return null;
             }

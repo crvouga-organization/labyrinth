@@ -45,6 +45,10 @@ namespace Labyrinth.Scanning
                 return image;
             }
             var coords = new List<int>();
+            // Bark and leaves can share one picture. Only a finish that asks to be
+            // cut out is, unless the model never says.
+            bool Cut(JsonElement m) => m.TryGetProperty("alphaMode", out var mode) && mode.GetString() != "OPAQUE";
+            bool says = g.GetProperty("materials").EnumerateArray().Any(Cut);
             foreach (var m in g.GetProperty("materials").EnumerateArray())
             {
                 var f = new Finish { Name = m.GetProperty("name").GetString() };
@@ -65,7 +69,7 @@ namespace Labyrinth.Scanning
                     foreach (string mask in Directory.GetFiles(Path.Combine(folder, "textures"), "*alpha.png"))
                     {
                         string part = Path.GetFileName(mask)[..^"alpha.png".Length];
-                        if (stem.StartsWith(part + "diff", StringComparison.Ordinal))
+                        if (stem.StartsWith(part + "diff", StringComparison.Ordinal) && (!says || Cut(m)))
                             f.Alpha = Read("textures/" + Path.GetFileName(mask), true);
                     }
                 }
@@ -197,9 +201,9 @@ namespace Labyrinth.Scanning
         }
 
         // Triangles joined through shared positions, largest piece first.
-        internal List<List<int>> Pieces()
+        internal List<List<int>> Pieces(float near = 0)
         {
-            var weld = Weld(P, out int count);
+            var weld = Weld(near > 0 ? P.Select(v => new Vector3(MathF.Round(v.X / near), MathF.Round(v.Y / near), MathF.Round(v.Z / near)) + Vector3.Zero).ToArray() : P, out int count);
             var root = new int[count];
             for (int i = 0; i < count; i++) root[i] = i;
             int Find(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }

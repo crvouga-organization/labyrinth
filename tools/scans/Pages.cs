@@ -21,9 +21,9 @@ namespace Labyrinth.Scanning
 
         static bool Seat(Page page, int w, int h, out int px, out int py)
         {
-            int cw = Math.Max(1, w / Unit), ch = Math.Max(1, h / Unit), n = Size / Unit;
-            for (int y = 0; y + ch <= n; y += Math.Min(cw, ch))
-                for (int x = 0; x + cw <= n; x += Math.Min(cw, ch))
+            int cw = Math.Max(1, w / Unit), ch = Math.Max(1, h / Unit), n = Size / Unit, step = (cw | ch) & -(cw | ch);
+            for (int y = 0; y + ch <= n; y += step)
+                for (int x = 0; x + cw <= n; x += step)
                 {
                     bool free = true;
                     for (int j = 0; j < ch && free; j++) for (int i = 0; i < cw && free; i++) free = !page.Used[y + j, x + i];
@@ -65,32 +65,30 @@ namespace Labyrinth.Scanning
                 foreach (int i in group) home[i] = seat;
             }
 
-            var blocks = new byte[2][][][];
-            for (int map = 0; map < 2; map++) { blocks[map] = new byte[pages.Count][][]; for (int p = 0; p < pages.Count; p++) blocks[map][p] = new byte[Mips][]; }
-            for (int p = 0; p < pages.Count; p++) Encode(pages[p], blocks[0][p], blocks[1][p]);
+            var pictures = new byte[pages.Count][][];
+            for (int p = 0; p < pages.Count; p++) pictures[p] = Encode(pages[p]);
 
             using var file = new MemoryStream();
             using var write = new BinaryWriter(file);
-            var starts = new int[parts.Count];
+            var starts = new List<int>();
             write.Write(Encoding.ASCII.GetBytes(ScanPack.Tag));
-            write.Write(pages.Count); write.Write(Size); write.Write(Mips); write.Write(parts.Count); write.Write(0); write.Write(0);
-            foreach (int _ in starts) write.Write(0);
+            write.Write(pages.Count); write.Write(Size); write.Write(Mips); write.Write(parts.Count); write.Write(0);
+            for (int i = 0; i < parts.Count + 2 * pages.Count; i++) write.Write(0);
             for (int i = 0; i < parts.Count; i++)
             {
-                starts[i] = (int)file.Position;
+                starts.Add((int)file.Position);
                 write.Write(home[i]); write.Write(parts[i].Levels.Count);
                 for (int l = 0; l < parts[i].Levels.Count; l++)
                     Shape(write, parts[i], parts[i].Levels[l], at[parts[i].Canvases[parts[i].Paint[l]]]);
             }
             int start = (int)file.Position;
-            for (int mip = 0; mip < Mips; mip++)
-                for (int map = 0; map < 2; map++)
-                    for (int p = 0; p < pages.Count; p++) write.Write(blocks[map][p][mip]);
+            foreach (var page in pictures) foreach (var picture in page) { starts.Add((int)file.Position); write.Write(picture); }
             write.Flush();
             var bytes = file.ToArray();
             void Put(int where, int value) => BitConverter.TryWriteBytes(bytes.AsSpan(where), value);
-            Put(24, start); Put(28, bytes.Length);
-            for (int i = 0; i < starts.Length; i++) Put(32 + 4 * i, starts[i]);
+            Put(24, bytes.Length);
+            for (int i = 0; i < starts.Count; i++) Put(28 + 4 * i, starts[i]);
+            Console.WriteLine("pages " + string.Join(", ", pictures.Select(p => $"{p[0].Length / 1024}+{p[1].Length / 1024} kB")));
             double used = pages.Sum(p => p.Used.Cast<bool>().Count(u => u)) / (double)(pages.Count * Size / Unit * Size / Unit);
             report = $"{parts.Count} parts, {pages.Count} pages ({used:P0} taken), {start} bytes of shapes, {bytes.Length - start} bytes of texture, {bytes.Length} in all";
             return bytes;
@@ -199,8 +197,16 @@ namespace Labyrinth.Scanning
             internal Layer(int side) { Side = side; Colour = new Vector4[side * side]; Normal = new Vector3[side * side]; Rough = new float[side * side]; Shade = new float[side * side]; }
         }
 
-        static void Encode(Page page, byte[][] colour, byte[][] slope)
+        // How finely each channel is kept: light finely, tint coarsely, and
+        // cutouts without grain, which would leave specks around the leaves.
+        static readonly Labyrinth.Materials.SurfaceGrade[] ColourGrades =
+            { new(2.4f, 1.6f), new(3f, 1.5f, true), new(3f, 1.5f, true), new(12f, 2f, false, 0) };
+        static readonly Labyrinth.Materials.SurfaceGrade[] SlopeGrades =
+            { new(4.4f, 2.4f), new(4.4f, 2.4f), new(8f, 3f), new(9f, 3f) };
+
+        static byte[][] Encode(Page page)
         {
+            var colour = new byte[(int)Math.Log2(Size) + 1][]; var slope = new byte[colour.Length][];
             var layer = new Layer(Size);
             Array.Fill(layer.Colour, new Vector4(.05f, .05f, .04f, 1)); Array.Fill(layer.Normal, Vector3.UnitZ);
             Array.Fill(layer.Rough, .5f); Array.Fill(layer.Shade, 1);
@@ -214,8 +220,9 @@ namespace Labyrinth.Scanning
                         layer.Colour[to] = new Vector4(c.Colour[from] * weight, a);
                         layer.Normal[to] = c.Normal[from]; layer.Rough[to] = MathF.Pow(c.Rough[from], 4); layer.Shade[to] = c.Shade[from];
                     }
+            Calm(layer, page);
             var cover = page.Items.Select(i => i.Canvas.Alpha.Any(a => a < .5f) ? Cover(layer, i, 0, 1) : -1).ToArray();
-            for (int mip = 0; mip < Mips; mip++)
+            for (int mip = 0; mip < colour.Length; mip++)
             {
                 if (mip > 0) layer = Half(layer);
                 int side = layer.Side;
@@ -239,7 +246,62 @@ namespace Labyrinth.Scanning
                     b[4 * i] = Unit8(n.X * .5f + .5f); b[4 * i + 1] = Unit8(n.Y * .5f + .5f);
                     b[4 * i + 2] = Unit8(MathF.Pow(MathF.Min(1, layer.Rough[i] + spread), .25f)); b[4 * i + 3] = Unit8(layer.Shade[i]);
                 }
-                colour[mip] = Blocks(a, side, .6f, 1, .4f, .6f); slope[mip] = Blocks(b, side, 1, 1, .7f, .45f);
+                colour[mip] = a; slope[mip] = b;
+            }
+            return new[] { Labyrinth.Materials.SurfaceWriter.Write(colour, Size, true, ColourGrades, 1), Labyrinth.Materials.SurfaceWriter.Write(slope, Size, false, SlopeGrades, 1) };
+        }
+
+        // What no level ever reads costs download all the same. Beyond a few
+        // texels from the paint, keep only the broad local mean.
+        static void Calm(Layer l, Page page)
+        {
+            var near = new bool[Size * Size];
+            foreach (var (c, px, py) in page.Items)
+                for (int y = 0; y < c.H; y++)
+                    for (int x = 0; x < c.W; x++)
+                    {
+                        if (!c.Full[y * c.W + x]) continue;
+                        for (int dy = -3; dy <= 3; dy++)
+                            for (int dx = -3; dx <= 3; dx++)
+                            {
+                                int qx = x + dx, qy = y + dy;
+                                if (qx >= 0 && qy >= 0 && qx < c.W && qy < c.H) near[(Size - 1 - py - qy) * Size + px + qx] = true;
+                            }
+                    }
+            var levels = new List<(Vector3 C, Vector3 N, float R, float S, float W)[]>();
+            var first = new (Vector3 C, Vector3 N, float R, float S, float W)[Size * Size];
+            for (int i = 0; i < near.Length; i++) if (near[i]) { var c = l.Colour[i]; first[i] = (new Vector3(c.X, c.Y, c.Z) / MathF.Max(c.W, 1e-3f), l.Normal[i], l.Rough[i], l.Shade[i], 1); }
+            levels.Add(first);
+            for (int side = Size / 2; side > 0; side /= 2)
+            {
+                var from = levels[^1]; var to = new (Vector3 C, Vector3 N, float R, float S, float W)[side * side];
+                for (int i = 0; i < from.Length; i++)
+                {
+                    int at = i / (2 * side) / 2 * side + i % (2 * side) / 2; var f = from[i]; ref var t = ref to[at];
+                    t = (t.C + f.C * f.W, t.N + f.N * f.W, t.R + f.R * f.W, t.S + f.S * f.W, t.W + f.W);
+                }
+                for (int i = 0; i < to.Length; i++) if (to[i].W > 0) { ref var t = ref to[i]; t = (t.C / t.W, t.N / t.W, t.R / t.W, t.S / t.W, 1); }
+                levels.Add(to);
+            }
+            // Fill each level's gaps from the coarser one, blended between its texels.
+            for (int k = levels.Count - 2, side = 2; k >= 0; k--, side *= 2)
+            {
+                var up = levels[k + 1]; var to = levels[k]; int half = side / 2;
+                for (int i = 0; i < to.Length; i++)
+                {
+                    if (to[i].W > 0) continue;
+                    float x = Math.Clamp((i % side + .5f) / 2 - .5f, 0, half - 1), y = Math.Clamp((i / side + .5f) / 2 - .5f, 0, half - 1);
+                    int x0 = (int)x, y0 = (int)y, x1 = Math.Min(x0 + 1, half - 1), y1 = Math.Min(y0 + 1, half - 1); float fx = x - x0, fy = y - y0;
+                    var a = up[y0 * half + x0]; var b = up[y0 * half + x1]; var c = up[y1 * half + x0]; var d = up[y1 * half + x1];
+                    float wa = (1 - fx) * (1 - fy), wb = fx * (1 - fy), wc = (1 - fx) * fy, wd = fx * fy;
+                    to[i] = (a.C * wa + b.C * wb + c.C * wc + d.C * wd, a.N * wa + b.N * wb + c.N * wc + d.N * wd, a.R * wa + b.R * wb + c.R * wc + d.R * wd, a.S * wa + b.S * wb + c.S * wc + d.S * wd, 1);
+                }
+            }
+            for (int i = 0; i < near.Length; i++)
+            {
+                if (near[i]) continue;
+                var f = first[i]; float a = l.Colour[i].W;
+                l.Colour[i] = new Vector4(f.C * MathF.Max(a, 1e-3f), a); l.Normal[i] = f.N.LengthSquared() > 1e-6f ? Vector3.Normalize(f.N) : Vector3.UnitZ; l.Rough[i] = f.R; l.Shade[i] = f.S;
             }
         }
 
@@ -275,22 +337,6 @@ namespace Labyrinth.Scanning
                     next.Normal[to] /= weight; next.Rough[to] /= weight; next.Shade[to] /= weight;
                 }
             return next;
-        }
-
-        static byte[] Blocks(byte[] rgba, int side, float r, float g, float b, float a)
-        {
-            int n = side / 4;
-            var result = new byte[n * n * 16];
-            Parallel.For(0, n, Paint.Threads, () => (new SurfaceBlocks(r, g, b, a, true), new int[4]), (y, _, local) =>
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    for (int k = 0; k < 4; k++) local.Item2[k] = 4 * ((4 * y + k) * side + 4 * x);
-                    local.Item1.Pack(rgba, local.Item2, result, 16 * (y * n + x));
-                }
-                return local;
-            }, _ => { });
-            return result;
         }
 
         // The C# table the authority and the renderer share.

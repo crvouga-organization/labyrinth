@@ -41,18 +41,17 @@ namespace Labyrinth.Art
         internal ScanPart(int page, ScanLevel[] levels) { Page = page; Levels = levels; }
     }
 
-    // One file, read in steps. Shapes come first, then the pages as BC7 blocks
-    // in the order a texture array takes them. Nothing is allocated before its
+    // One file, read in steps. Shapes come first, then two coded pictures for
+    // every page, which SurfaceStream opens. Nothing is allocated before its
     // size has been checked against the bytes at hand.
     public sealed class ScanPack
     {
         public const string Path = "Scans/scans.pack";
-        public const string Tag = "LABSCAN1";
-        public const int Limit = 48 << 20, PartLimit = 128, PageLimit = 16;
+        public const string Tag = "LABSCAN2";
+        public const int Limit = 16 << 20, PartLimit = 128, PageLimit = 24;
         const int Stored = 18;         // bytes of a corner in the file
         readonly byte[] bytes;
-        readonly int[] starts;
-        readonly int blocks;
+        readonly int[] starts, pictures;
         public readonly int Pages, PageSize, Mips;
         public int Count => starts.Length;
 
@@ -63,18 +62,17 @@ namespace Labyrinth.Art
             Check(Encoding.ASCII.GetString(bytes, 0, 8) == Tag);
             Pages = Int(8); PageSize = Int(12); Mips = Int(16);
             int parts = Int(20);
-            blocks = Int(24);
-            Check(Int(28) == bytes.Length && Pages > 0 && Pages <= PageLimit && (PageSize == 512 || PageSize == 1024 || PageSize == 2048));
+            Check(Int(24) == bytes.Length && Pages > 0 && Pages <= PageLimit && (PageSize == 512 || PageSize == 1024 || PageSize == 2048));
             Check(Mips > 0 && PageSize >> Mips - 1 >= 4 && parts > 0 && parts <= PartLimit && parts == Scans.Count);
-            starts = new int[parts];
-            for (int i = 0; i < parts; i++)
+            starts = new int[parts]; pictures = new int[2 * Pages];
+            int last = 28 + 4 * (parts + 2 * Pages) - 1;
+            for (int i = 0; i < parts + 2 * Pages; i++)
             {
-                starts[i] = Int(32 + 4 * i);
-                Check(starts[i] >= 32 + 4 * parts && starts[i] < blocks && (i == 0 || starts[i] > starts[i - 1]));
+                int start = Int(28 + 4 * i);
+                Check(start > last && start < bytes.Length);
+                last = start;
+                if (i < parts) starts[i] = start; else pictures[i - parts] = start;
             }
-            long size = 0;
-            for (int mip = 0; mip < Mips; mip++) size += 2L * Pages * MipBytes(mip);
-            Check(blocks + size == bytes.Length);
         }
 
         static void Check(bool condition)
@@ -88,27 +86,19 @@ namespace Labyrinth.Art
             return bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16 | bytes[at + 3] << 24;
         }
 
-        public int MipBytes(int mip)
+        // Map 0 is colour with alpha. Map 1 is the normal's X and Y, roughness
+        // and open sky. A limit of half the page leaves the finest level coded.
+        public SurfaceStream Open(int map, int page, int limit = int.MaxValue)
         {
-            int side = Math.Max(1, (PageSize >> mip) / 4);
-            return side * side * 16;
-        }
-
-        // Both maps share the file. Map 0 is colour with alpha, map 1 is the
-        // normal's X and Y, roughness and open sky. Set with SetPixelData and a
-        // start index, so nothing is copied.
-        public byte[] Bytes => bytes;
-        public int Blocks(int map, int page, int mip)
-        {
-            Check(map >= 0 && map < 2 && page >= 0 && page < Pages && mip >= 0 && mip < Mips);
-            int at = blocks;
-            for (int m = 0; m < mip; m++) at += 2 * Pages * MipBytes(m);
-            return at + (map * Pages + page) * MipBytes(mip);
+            Check(map >= 0 && map < 2 && page >= 0 && page < Pages);
+            var stream = new SurfaceStream(bytes, pictures[2 * page + map], limit);
+            Check(stream.Size == PageSize);
+            return stream;
         }
 
         public ScanPart Part(int index)
         {
-            int at = starts[index], end = index + 1 < starts.Length ? starts[index + 1] : blocks;
+            int at = starts[index], end = index + 1 < starts.Length ? starts[index + 1] : pictures[0];
             ref readonly var scan = ref Scans.At(index);
             int page = Int(at), levels = Int(at + 4);
             at += 8;
@@ -153,21 +143,6 @@ namespace Labyrinth.Art
         }
 
         static ushort Step(ushort coded) => (ushort)(coded >> 1 ^ -(coded & 1));
-
-        // For a browser without BC7: one page's mip as RGBA bytes, a few rows of
-        // blocks at a time so the page stays alive.
-        public void Unpack(int map, int page, int mip, int firstRow, int rows, byte[] rgba)
-        {
-            int side = PageSize >> mip, n = side / 4, from = Blocks(map, page, mip);
-            Check(rgba != null && rgba.Length == side * side * 4 && firstRow >= 0 && rows >= 0 && firstRow + rows <= n);
-            var texels = new byte[64];
-            for (int y = firstRow; y < firstRow + rows; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    ScanBlock.Read(bytes, from + 16 * (y * n + x), texels);
-                    for (int k = 0; k < 4; k++) Buffer.BlockCopy(texels, 16 * k, rgba, 4 * ((4 * y + k) * side + 4 * x), 16);
-                }
-        }
 
         ushort[] Triangles(ref int at, int count, int corners)
         {

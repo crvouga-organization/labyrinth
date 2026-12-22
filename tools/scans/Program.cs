@@ -22,6 +22,13 @@ namespace Labyrinth.Scanning
                     Sources.Save(pins, all.Values);
                     return 0;
                 }
+                case "prune":
+                {
+                    // Keep only what the catalogue reads.
+                    var used = Catalogue.All.Select(r => r.Asset).ToHashSet();
+                    Sources.Save(pins, Sources.Pins(pins).Values.Where(p => used.Contains(p.Path.Split('/')[0])));
+                    return 0;
+                }
                 case "look":
                 {
                     foreach (string asset in args.Skip(2))
@@ -39,10 +46,10 @@ namespace Labyrinth.Scanning
                             var (lo, hi) = part.Box();
                             Console.WriteLine($"  {node.Name} box {lo} {hi} size {hi - lo}");
                             var s = new Source(part);
-                            foreach (float turn in new[] { .6f, 2.7f, 4.6f })
-                                cells.Add(Studio.Shoot(s, (lo + hi) / 2, (hi - lo).Length() / 2, lo.Y, 420, 320, turn));
+                            foreach (float turn in new[] { .6f, 3.6f })
+                                cells.Add(Studio.Shoot(s, (lo + hi) / 2, (hi - lo).Length() / 2, lo.Y, 300, 220, turn, zoom: 1.35f));
                         }
-                        var sheet = Studio.Sheet(cells, 6, 420, 320, out int w, out int h);
+                        var sheet = Studio.Sheet(cells, 6, 300, 220, out int w, out int h);
                         Studio.Save(Path.Combine(args[1], asset + ".png"), w, h, sheet);
                     }
                     return 0;
@@ -87,14 +94,16 @@ namespace Labyrinth.Scanning
                     var names = args.Skip(2).ToHashSet();
                     foreach (var r in Catalogue.All.Where(r => names.Count == 0 || names.Contains(r.Name)))
                     {
-                        var part = Build.Make(root, r);
+                        Part part;
+                        try { part = Build.Make(root, r); }
+                        catch (InvalidOperationException e) { Console.WriteLine(r.Name + ": " + e.Message); continue; }
                         Console.WriteLine(part.Log);
                         var cells = new List<byte[]>();
                         var centre = (part.Min + part.Max) / 2; float radius = (part.Max - part.Min).Length() / 2;
                         for (int i = 0; i < part.Levels.Count; i++)
-                            cells.Add(Studio.Shoot(new Finished(part.Levels[i], part.Canvases[part.Paint[i]]), centre, radius, 0, 480, 360, zoom: 1.5f));
-                        cells.Add(Studio.Shoot(new Finished(part.Levels[0], part.Canvases[0]), centre, radius, 0, 480, 360, zoom: 1.5f, grey: true));
-                        var sheet = Studio.Sheet(cells, 4, 480, 360, out int w, out int h);
+                            cells.Add(Studio.Shoot(new Finished(part.Levels[i], part.Canvases[part.Paint[i]]), centre, radius, 0, 360, 300, zoom: 1.5f));
+                        cells.Add(Studio.Shoot(new Finished(part.Levels[0], part.Canvases[0]), centre, radius, 0, 360, 300, zoom: 1.5f, grey: true));
+                        var sheet = Studio.Sheet(cells, 4, 360, 300, out int w, out int h);
                         Studio.Save(Path.Combine(args[1], "try-" + r.Name + ".png"), w, h, sheet);
                         var c = part.Canvases[0];
                         var rgb = new byte[c.W * c.H * 6];
@@ -111,7 +120,7 @@ namespace Labyrinth.Scanning
                     return 0;
                 }
             }
-            Console.Error.WriteLine("scans pin|look");
+            Console.Error.WriteLine("scans pin ASSET... | prune | look DIR ASSET... | try DIR [PART...] | bake DIR | preview PACK DIR");
             return 2;
         }
     }
