@@ -771,23 +771,36 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // A fountain: a pool with eight sides, a foot to it and a coping round
+        // the top, and a turned bowl on a stem that ran over into it.
         static void Basin(Mason m, in Built b, float low)
         {
             float r = b.Half.X, h = b.Top - low;
+            const uint stone = 0x938a76, worn = 0xa99f88, still = 0x2f4a48;
             Vector3 c = m.Put(b.At, low);
             const int n = 8;
+            var side = new (float K, float Y)[]
+            {
+                (1.02f, 0), (1.02f, .11f), (.97f, .15f), (.97f, h - .13f), (1.02f, h - .10f), (1.02f, h - .025f), (.995f, h), (.80f, h), (.785f, h - .02f), (.785f, h - .25f)
+            };
             for (int i = 0; i < n; i++)
             {
                 float a = 2 * PI * (i + .5f) / n, e = 2 * PI * (i + 1.5f) / n;
-                Vector3 P(float t, float k, float y) => c + new Vector3(Sin(t) * k, y, Cos(t) * k);
-                m.F.Face(P(a, r * 1.02f, 0), P(e, r * 1.02f, 0), P(e, r * 1.02f, h), 0x938a76, Matte, P(a, r * 1.02f, h), Courses(i));
-                m.F.Face(P(a, r * 1.02f, h), P(e, r * 1.02f, h), P(e, r * .8f, h), 0xa99f88, Matte, P(a, r * .8f, h));
-                m.F.Face(P(e, r * .8f, h - .2f), P(a, r * .8f, h - .2f), P(a, r * .8f, h), 0x6f6a5a, Matte, P(e, r * .8f, h));
-                m.F.Face(c + Y * (h - .16f), P(a, r * .81f, h - .16f), P(e, r * .81f, h - .16f), 0x2f4a48, Metal);
+                Vector3 P(float t, float k, float y) => c + new Vector3(Sin(t) * r * k, y, Cos(t) * r * k);
+                uint cope = Dye(worn, stone, .7f * Rules.Unit(m.Seed, (ulong)(8300 + i)));
+                for (int k = 0; k + 1 < side.Length; k++)
+                {
+                    var (from, to) = (side[k], side[k + 1]);
+                    m.F.Face(P(a, from.K, from.Y), P(e, from.K, from.Y), P(e, to.K, to.Y), k > 7 ? 0x6f6a5au : k > 2 ? cope : stone, Matte, P(a, to.K, to.Y), k == 2 ? Courses(i) : (byte)0);
+                }
+                m.F.Face(c + Y * (h - .16f), P(a, .79f, h - .16f), P(e, .79f, h - .16f), still, Metal);
             }
-            m.F.Rod(c + Y * (h - .3f), c + Y * (h + .55f), .13f, .09f, 0x938a76, Matte, 9);
-            m.F.Lump(c + Y * (h + .62f), new Vector3(.3f, .09f, .3f), 0xa99f88, Matte, 10, 5);
-            if (b.Face < 2) m.F.Lump(c + Y * (h + .78f), new Vector3(.1f, .16f, .1f), Bronze, Metal, 8, 6);
+            Vector3 up = c + Y * h;
+            m.F.Turned(up, 14, stone, Matte, (.23f, -.2f), (.23f, -.09f), (.165f, -.04f), (.115f, .06f), (.10f, .22f), (.125f, .33f), (.16f, .37f), (.15f, .41f), (.27f, .455f), (.40f, .53f));
+            m.F.Turned(up, 14, worn, Matte, (.40f, .53f), (.462f, .598f), (.47f, .625f), (.47f, .665f), (.452f, .685f), (.42f, .682f), (.405f, .65f), (.39f, .62f));
+            m.F.Turned(up, 14, still, Metal, (.40f, .643f), (0, .645f));
+            if (b.Face < 2)
+                m.F.Turned(up, 10, Dye(Drowned, Verdigris, .45f), Metal, (.075f, .63f), (.07f, .665f), (.035f, .69f), (.026f, .74f), (.05f, .785f), (.056f, .815f), (.04f, .85f), (.02f, .865f), (.017f, .90f), (0, .902f));
         }
 
         // What is left of a house front. It was built thicker at the foot, and
