@@ -11,18 +11,18 @@ namespace Labyrinth.Rendering
         readonly int wide, tall;
         readonly float[] deep, sky, thin;
         readonly V[] color, normal;
-        readonly LeafSheet sheet;
+        readonly Func<int, LeafSheet> sheets;
         static readonly V[] Barks = { new V(.36f, .33f, .27f), new V(.42f, .34f, .28f), new V(.45f, .45f, .41f) };
 
-        public TreePlate(LeafSheet sheet, int wide, int tall)
+        public TreePlate(Func<int, LeafSheet> sheets, int wide, int tall)
         {
-            this.sheet = sheet; this.wide = wide; this.tall = tall;
+            this.sheets = sheets; this.wide = wide; this.tall = tall;
             deep = new float[wide * tall]; sky = new float[wide * tall]; thin = new float[wide * tall];
             color = new V[wide * tall]; normal = new V[wide * tall];
         }
 
         // Look along ahead at a box of the given half width and height range.
-        public void Draw(TreeShape shape, V right, V up, V ahead, V centre, float halfWide, float halfTall)
+        public void Draw(TreeShape shape, V right, V up, V ahead, V centre, float halfWide, float halfTall, bool tinted)
         {
             Array.Fill(deep, float.MaxValue);
             var at = new V[shape.Corners.Count];
@@ -39,8 +39,12 @@ namespace Labyrinth.Rendering
                 if (MathF.Abs(area) < 1e-6f) continue;
                 TreeCorner ca = shape.Corners[ia], cb = shape.Corners[ib], cc = shape.Corners[ic];
                 int slice = ca.Slice - 1;
-                byte[] light = slice < 0 ? null : sheet.Light[slice], lie = slice < 0 ? null : sheet.Lie[slice];
-                if (slice >= 0 && light == null) continue;
+                var sheet = slice < 0 ? null : sheets(slice);
+                byte[] light = sheet?.Light, lie = sheet?.Lie;
+                int side = sheet?.Size ?? 0;
+                // The sheets hold sRGB, the tint is meant for linear light.
+                V tint = tinted && slice >= 0 ? TreeLeaf.Tint[ca.Skin] : V.One;
+                tint = new V(MathF.Pow(tint.X, .4545f), MathF.Pow(tint.Y, .4545f), MathF.Pow(tint.Z, .4545f)) / 255;
                 V bark = slice < 0 ? Barks[ca.Skin == 24 ? 1 : ca.Skin == 25 ? 2 : 0] : default;
                 int x0 = Math.Max(0, (int)MathF.Min(a.X, MathF.Min(b.X, c.X))), x1 = Math.Min(wide - 1, (int)MathF.Max(a.X, MathF.Max(b.X, c.X)) + 1);
                 int y0 = Math.Max(0, (int)MathF.Min(a.Y, MathF.Min(b.Y, c.Y))), y1 = Math.Min(tall - 1, (int)MathF.Max(a.Y, MathF.Max(b.Y, c.Y)) + 1);
@@ -62,10 +66,10 @@ namespace Labyrinth.Rendering
                         float open = (ca.Sky * w0 + cb.Sky * w1 + cc.Sky * w2) / 255;
                         if (slice < 0) { deep[i] = z; color[i] = bark; normal[i] = n; sky[i] = open; thin[i] = 0; continue; }
                         float u = (ca.U * w0 + cb.U * w1 + cc.U * w2) / 65535, v = (ca.W * w0 + cb.W * w1 + cc.W * w2) / 65535;
-                        int q = 4 * (Math.Clamp((int)(v * LeafSheet.Size), 0, LeafSheet.Size - 1) * LeafSheet.Size + Math.Clamp((int)(u * LeafSheet.Size), 0, LeafSheet.Size - 1));
+                        int q = 4 * (Math.Clamp((int)(v * side), 0, side - 1) * side + Math.Clamp((int)(u * side), 0, side - 1));
                         if (light[q + 3] < 110) continue;
                         deep[i] = z;
-                        color[i] = new V(light[q], light[q + 1], light[q + 2]) / 255;
+                        color[i] = new V(light[q], light[q + 1], light[q + 2]) * tint;
                         normal[i] = n + right * ((lie[q] / 255f - .5f) * 1.1f) + up * ((lie[q + 1] / 255f - .5f) * 1.1f);
                         sky[i] = open * lie[q + 3] / 255;
                         thin[i] = lie[q + 2] / 255f;
@@ -75,7 +79,7 @@ namespace Labyrinth.Rendering
         }
 
         // Average down into one cell of a larger sheet.
-        public void Into(byte[] light, byte[] lie, int stride, int left, int low, int cellWide, int cellTall, V right, V up, float shade)
+        public void Into(LeafSheet sheet, int left, int low, int cellWide, int cellTall, V right, V up, float shade)
         {
             int kx = wide / cellWide, ky = tall / cellTall;
             for (int y = 0; y < cellTall; y++)
@@ -89,9 +93,9 @@ namespace Labyrinth.Rendering
                             if (deep[q] == float.MaxValue) continue;
                             hit++; c += color[q] * (1 - shade + shade * sky[q]); n += normal[q]; s += sky[q]; t += thin[q];
                         }
-                    if (hit == 0) { LeafSheet.Store(light, lie, (low + y) * stride + left + x, default, 0, default, 0, 1); continue; }
+                    if (hit == 0) { sheet.Store((low + y) * sheet.Size + left + x, default, 0, default, 0, 1); continue; }
                     n = n.LengthSquared() > 1e-6f ? V.Normalize(n) : up;
-                    LeafSheet.Store(light, lie, (low + y) * stride + left + x, c / hit, hit / (float)(kx * ky), new System.Numerics.Vector2(V.Dot(n, right), V.Dot(n, up)), t / hit, s / hit);
+                    sheet.Store((low + y) * sheet.Size + left + x, c / hit, hit / (float)(kx * ky), new System.Numerics.Vector2(V.Dot(n, right), V.Dot(n, up)), t / hit, s / hit);
                 }
         }
     }

@@ -44,6 +44,7 @@ namespace Labyrinth.Rendering
     {
         public V Root, Along, Face;
         public float Size, Phase, Sky;
+        public int Cell;                       // on the painted pages
         public V Middle => Root + Along * (Size * .5f);
     }
 
@@ -138,7 +139,7 @@ namespace Labyrinth.Rendering
                     face -= along * V.Dot(face, along);
                     if (face.LengthSquared() < .01f) continue;
                     float size = habit.Card * dice.Span(.8f, 1.24f);
-                    Sprays.Add(new Spray { Root = at - along * (size * .12f), Along = along, Face = V.Normalize(face), Size = size, Phase = dice.Next() });
+                    Sprays.Add(new Spray { Root = at - along * (size * .12f), Along = along, Face = V.Normalize(face), Size = size, Phase = dice.Next(), Cell = TreeLeaf.Pick(habit.Leaf, dice.Next()) });
                 }
             }
         }
@@ -162,7 +163,7 @@ namespace Labyrinth.Rendering
                     V face = up + dice.Ball() * .28f;
                     face = V.Normalize(face - along * V.Dot(face, along));
                     float size = habit.Card * dice.Span(.72f, 1.1f) * (.62f + .38f * MathF.Min(1, out_ * 1.6f)) * MathF.Min(1, .5f + step * 2.4f);
-                    Sprays.Add(new Spray { Root = at - along * (size * .1f), Along = along, Face = face, Size = size, Phase = dice.Next() });
+                    Sprays.Add(new Spray { Root = at - along * (size * .1f), Along = along, Face = face, Size = size, Phase = dice.Next(), Cell = TreeLeaf.Pick(habit.Leaf, dice.Next()) });
                 }
             }
         }
@@ -177,7 +178,7 @@ namespace Labyrinth.Rendering
                 float age = (k + .5f) / habit.Fronds, a = k * 2.39996f + dice.Even() * .15f, rise = 1.25f - 1.75f * age + dice.Even() * .12f;
                 V along = V.Normalize(new V(MathF.Cos(a) * MathF.Cos(rise), MathF.Sin(rise), MathF.Sin(a) * MathF.Cos(rise)) + up * .1f);
                 V face = V.UnitY - along * along.Y;
-                Sprays.Add(new Spray { Root = bud - up * (.25f * age), Along = along, Face = V.Normalize(face), Size = habit.Spread * dice.Span(.88f, 1.1f) * (.7f + .5f * MathF.Sin(age * 3)), Phase = dice.Next() });
+                Sprays.Add(new Spray { Root = bud - up * (.25f * age), Along = along, Face = V.Normalize(face), Size = habit.Spread * dice.Span(.88f, 1.1f) * (.7f + .5f * MathF.Sin(age * 3)), Phase = dice.Next(), Cell = TreeLeaf.Pick(habit.Leaf, dice.Next()) });
             }
         }
 
@@ -186,8 +187,9 @@ namespace Labyrinth.Rendering
         {
             foreach (var s in Sprays)
             {
-                V side = V.Normalize(V.Cross(s.Along, s.Face)) * (s.Size * .19f), flat = V.Normalize(new V(s.Along.X, 0, s.Along.Z) + new V(1e-4f, 0, 0));
+                V side = V.Normalize(V.Cross(s.Along, s.Face)) * (s.Size * .25f), flat = V.Normalize(new V(s.Along.X, 0, s.Along.Z) + new V(1e-4f, 0, 0));
                 int first = shape.Corners.Count, across = folded ? 3 : 2;
+                var (slice, u0, v0, u1, v1) = Patch(folded ? s.Cell : ~habit.Leaf);
                 float sag = .55f + .25f * s.Phase;
                 for (int i = 0; i <= cuts; i++)
                 {
@@ -198,7 +200,7 @@ namespace Labyrinth.Rendering
                     {
                         float x = folded ? k - 1 : 2 * k - 1;
                         V q = p + side * x - n * (folded ? MathF.Abs(x) * s.Size * .055f : 0);
-                        shape.Corners.Add(new TreeCorner(q, V.Normalize(n + side * (x * .5f)), s.Phase, habit.Leaf + 1, s.Sky * (.75f + .25f * t), .35f + .65f * t, .15f + .4f * t, 0, .5f + .5f * x, t));
+                        shape.Corners.Add(new TreeCorner(q, V.Normalize(n + side * (x * .5f)), s.Phase, slice, s.Sky * (.75f + .25f * t), .35f + .65f * t, .15f + .4f * t, habit.Leaf, u0 + (u1 - u0) * (.5f + .5f * x), v0 + (v1 - v0) * t));
                     }
                     if (i == 0) continue;
                     for (int k = 0; k + 1 < across; k++)
@@ -233,10 +235,24 @@ namespace Labyrinth.Rendering
 
         float Sway(V p) => Rules.Clamp(new V(p.X, 0, p.Z).Length() / (habit.Spread * 1.1f), 0, 1);
 
-        void Card(TreeShape shape, V root, V along, V face, float length, float width, float droop, int slice, float phase, float sky, int cuts)
+        // Where a cell lies: a painted page, or below zero one of the boughs.
+        static (int, float, float, float, float) Patch(int cell)
+        {
+            if (cell >= 0)
+            {
+                ref readonly var c = ref Leaves.At(cell);
+                return (c.Slice + 1, c.U0, c.V0, c.U1, c.V1);
+            }
+            const float side = TreeLeaf.Cell / (float)TreeLeaf.Sheet, rim = 1.5f / TreeLeaf.Sheet;
+            float u = (~cell & 3) * side, v = (~cell >> 2) * side;
+            return (TreeLeaf.Bough + 1, u + rim, v + rim, u + side - rim, v + side - rim);
+        }
+
+        void Card(TreeShape shape, V root, V along, V face, float length, float width, float droop, int cell, float phase, float sky, int cuts)
         {
             V side = V.Normalize(V.Cross(along, face)) * (width * .5f);
             int first = shape.Corners.Count;
+            var (slice, u0, v0, u1, v1) = Patch(cell);
             for (int i = 0; i <= cuts; i++)
             {
                 float t = i / (float)cuts;
@@ -244,7 +260,7 @@ namespace Labyrinth.Rendering
                 for (int s = -1; s <= 1; s += 2)
                 {
                     V q = p + side * s;
-                    shape.Corners.Add(new TreeCorner(q, Round(q, face), phase, slice + 1, sky * (.86f + .14f * t), Sway(q), .25f + .75f * t, 0, .5f + .5f * s, t));
+                    shape.Corners.Add(new TreeCorner(q, Round(q, face), phase, slice, sky * (.86f + .14f * t), Sway(q), .25f + .75f * t, habit.Leaf, u0 + (u1 - u0) * (.5f + .5f * s), v0 + (v1 - v0) * t));
                 }
                 if (i == 0) continue;
                 int a = first + 2 * i - 2;
@@ -373,7 +389,7 @@ namespace Labyrinth.Rendering
             Timbers(shape, .013f, 16, 4, .012f, 1.1f);
             if (habit.Flare > 0) Roots(shape, new TreeDice(Rules.Stream(seed, 0x524f4f54)));
             if (habit.Fronds > 0) Fronds(shape, 7, true);
-            else foreach (var s in Sprays) Card(shape, s.Root, s.Along, s.Face, s.Size, s.Size, .10f, habit.Leaf, s.Phase, s.Sky, 2);
+            else foreach (var s in Sprays) Card(shape, s.Root, s.Along, s.Face, s.Size, s.Size, .10f, s.Cell, s.Phase, s.Sky, 2);
             return shape;
         }
 
@@ -409,9 +425,9 @@ namespace Labyrinth.Rendering
             if (habit.Fronds > 0) { Fronds(shape, 4, false); return shape; }
             foreach (var b in Boughs(habit.Card * 1.5f))
             {
-                Card(shape, b.At - b.Along * (b.Size * .55f), b.Along, b.Face, b.Size * 1.1f, b.Size * 1.1f, .06f, habit.Leaf + 8, b.Phase, b.Sky, 1);
+                Card(shape, b.At - b.Along * (b.Size * .55f), b.Along, b.Face, b.Size * 1.1f, b.Size * 1.1f, .06f, ~habit.Leaf, b.Phase, b.Sky, 1);
                 V turned = V.Normalize(V.Cross(b.Along, b.Face) + b.Face * .35f);
-                Card(shape, b.At - b.Along * (b.Size * .5f), b.Along, turned, b.Size, b.Size, .06f, habit.Leaf + 8, b.Phase, b.Sky * .92f, 1);
+                Card(shape, b.At - b.Along * (b.Size * .5f), b.Along, turned, b.Size, b.Size, .06f, ~habit.Leaf, b.Phase, b.Sky * .92f, 1);
             }
             return shape;
         }
@@ -423,8 +439,8 @@ namespace Labyrinth.Rendering
             if (habit.Fronds > 0) { Fronds(shape, 2, false); return shape; }
             foreach (var b in Boughs(habit.Card * 3))
             {
-                Card(shape, b.At - b.Along * (b.Size * .55f), b.Along, b.Face, b.Size * 1.1f, b.Size * 1.15f, 0, habit.Leaf + 8, b.Phase, b.Sky, 1);
-                Card(shape, b.At - b.Along * (b.Size * .5f), b.Along, V.Normalize(V.Cross(b.Along, b.Face) + b.Face * .3f), b.Size, b.Size, 0, habit.Leaf + 8, b.Phase, b.Sky * .92f, 1);
+                Card(shape, b.At - b.Along * (b.Size * .55f), b.Along, b.Face, b.Size * 1.1f, b.Size * 1.15f, 0, ~habit.Leaf, b.Phase, b.Sky, 1);
+                Card(shape, b.At - b.Along * (b.Size * .5f), b.Along, V.Normalize(V.Cross(b.Along, b.Face) + b.Face * .3f), b.Size, b.Size, 0, ~habit.Leaf, b.Phase, b.Sky * .92f, 1);
             }
             return shape;
         }

@@ -53,6 +53,8 @@ namespace Labyrinth.Editor
             QualitySettings.renderPipeline = pipeline;
 
             MaterialAsset("LabyrinthDistrict", "Labyrinth/Tide and Timber", true);
+            MaterialAsset("LabyrinthTree", "Labyrinth/Tree", true);
+            MaterialAsset("LabyrinthFarTree", "Labyrinth/FarTree", false);
             MaterialAsset("LabyrinthSky", "Labyrinth/High Water Sky", false);
             MaterialAsset("LabyrinthDome", "Labyrinth/Dome", false);
             MaterialAsset("LabyrinthGround", "Labyrinth/Ground", false);
@@ -78,7 +80,7 @@ namespace Labyrinth.Editor
                 throw new BuildFailedException($"Missing or invalid shader {name}.");
             var material = new Material(shader) { enableInstancing = instancing };
             AssetDatabase.CreateAsset(material, $"{Generated}/Resources/Labyrinth/{resource}.mat");
-            if (instancing && (!material.HasProperty("_Glazes") || !material.HasProperty("_GlazeRoughness") ||
+            if (resource == "LabyrinthDistrict" && (!material.HasProperty("_Glazes") || !material.HasProperty("_GlazeRoughness") ||
                                !material.HasProperty("_Pigments") || !material.HasProperty("_Cutouts") ||
                                !material.HasProperty("_Cull") || !material.HasProperty("_Coverage")))
                 throw new BuildFailedException($"Incomplete material bindings on {name}.");
