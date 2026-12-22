@@ -13,7 +13,6 @@
   <ItemGroup>
     <Recipes Include="*.cs;Recipes/*.cs;Materials/SurfaceWriter.cs" />
     <Runtime Include="$(Game)/Contracts/*.cs" Area="Contracts" />
-    <Runtime Include="$(Game)/Contracts/Run/*.cs" Area="Contracts/Run" />
     <Runtime Include="$(Game)/Art/*.cs" Area="Art" />
     <Runtime Include="$(Game)/Art/Ingredients/*.cs" Area="Art/Ingredients" />
     <Runtime Include="$(Game)/Art/Scans/*.cs" Area="Art/Scans" />
