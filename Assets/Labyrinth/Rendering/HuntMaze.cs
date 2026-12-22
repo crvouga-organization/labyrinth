@@ -432,7 +432,9 @@ namespace Labyrinth.Rendering
         static void House(Mason m, in Built b, Sides4 of)
         {
             uint plaster = Plasters[(int)(m.Roll() * 5.99f)], paint = Paints[(int)(m.Roll() * 4.99f)], slate = Slates[b.Face];
-            float eave = b.Top - 1.1f;
+            // Under a roof the survey left, the front runs up into it.
+            bool under = b.Top - m.Ground(b.At) < 3.35f;
+            float eave = under ? b.Top : b.Top - 1.1f;
             Shell(m, b, of, eave, plaster, Matte, DistrictPanels.Plaster);
             var solid = m.F;
             m.F = m.Fine;
@@ -469,10 +471,11 @@ namespace Labyrinth.Rendering
                     Window(m, s, -shift * 1.1f + (shift > 0 ? -1 : 1) * w * .27f, 1.35f, .62f, .74f, paint, m.Roll() < .2f);
                 }
                 else Window(m, s, shift * .4f, 1.35f, .66f, .74f, paint, m.Roll() < .2f);
-                int row = w > 3.4f ? 2 : 1;
+                int row = under ? 0 : w > 3.4f ? 2 : 1;
                 for (int i = 0; i < row; i++) Window(m, s, row == 1 ? 0 : (i - .5f) * w * .5f, floor + (h - floor) * .5f, .6f, Min(.8f, (h - floor) * .5f), paint, m.Roll() < .3f);
             }
             m.F = solid;
+            if (under) return;
             if (back < 0) back = 0;
             // One slope of old slates, rising to the wall behind.
             var front = of((back + 2) & 3, eave);
@@ -592,6 +595,8 @@ namespace Labyrinth.Rendering
             bool longX = b.Half.X > b.Half.Z;
             f.Masonry(m.Put(b.At, low + .1f), w, .24f, d, 0x5c5b62, .03f);
             f.Masonry(m.Put(b.At, low + h * .5f), w - .16f, h - .2f, d - .16f, 0x74727a, .02f);
+            int grave = GraveAt(m.Plan, b);
+            if (grave >= 0) { Opened(m, b, m.Plan.Graves[grave], low); return; }
             var lid = new Fittings();
             lid.Masonry(default, w, .16f, d, 0x86848c, .03f, .06f);
             // Some have been moved.
@@ -1078,15 +1083,6 @@ namespace Labyrinth.Rendering
                     }
                     break;
                 }
-                case HazardKind.Tomb:
-                    // Scratches, and cold blue light under the lid.
-                    for (int i = 0; i < 5; i++)
-                    {
-                        float a = m.Roll() * 6.28f;
-                        Point q = h.At + h.Along * (.95f + .3f * m.Roll()) + h.Along.Right * (1.5f * (m.Roll() - .5f));
-                        f.Rod(m.Put(q, m.Ground(q) + .05f), m.Put(q, m.Ground(q) + .05f) + new Vector3(Sin(a) * .18f, .02f, Cos(a) * .18f), .016f, .014f, Bone, Matte, 5);
-                    }
-                    break;
             }
         }
     }

@@ -53,7 +53,7 @@ namespace Labyrinth.Checks.Run
             float speed = (Loaded ? 3.45f : 4) * (Me.Armour == Ware.Mail ? .95f : 1) * (Loaded && plan.Curse == Curse.Leaden ? RunRules.HeavyPace : 1);
             foreach (var h in plan.Hazards)
             {
-                if (h.At.Distance(Here) > 8 || Run.Still(h.Kind) || h.Kind is HazardKind.Roots or HazardKind.Tomb or HazardKind.Chimney) continue;
+                if (h.At.Distance(Here) > 8 || Run.Still(h.Kind) || h.Kind is HazardKind.Roots or HazardKind.Chimney) continue;
                 bool ahead = false, here = false;
                 for (int k = 1; k <= 30; k++)
                 {

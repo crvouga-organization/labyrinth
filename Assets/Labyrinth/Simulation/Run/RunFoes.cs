@@ -367,13 +367,20 @@ namespace Labyrinth.Simulation
                 {
                     if (!maze.Open(i, d)) continue;
                     int k = maze.Beside(i, d);
-                    if (trailBack[k] >= 0 || (run.AwakeTicks >= 45 && plan.Fallen(i, k) || run.Risen(i, k)) || Shut(i, d)) continue;
+                    if (trailBack[k] >= 0 || Closed(i, d)) continue;
                     trailBack[k] = i;
                     if (k == from) return i;
                     trailQueue[tail++] = k;
                 }
             }
             return -1;
+        }
+
+        // An opening nobody gets through just now, whatever it is that fills it.
+        bool Closed(int bay, int way)
+        {
+            int next = plan.Maze.Beside(bay, way);
+            return run.AwakeTicks >= 45 && plan.Fallen(bay, next) || run.Risen(bay, next) || Shut(bay, way);
         }
 
         bool Shut(int bay, int way)

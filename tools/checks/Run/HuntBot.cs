@@ -142,7 +142,7 @@ namespace Labyrinth.Checks.Run
                 yaw += Rules.Clamp(Arc(d.Yaw - yaw), -Turn, Turn);
             float tilt = p.Pitch + Rules.Clamp(pitch - p.Pitch, -Turn, Turn);
             input[0] = new Command(p.Ack + 1, walk, yaw, tilt, verb, (byte)(slot < 0 ? p.Selected : slot));
-            for (int i = 1; i < input.Length; i++) input[i] = Follow(i);
+            for (int i = 1; i < input.Length; i++) input[i] = helpers ? new Command(game[i].Ack + 1, default, game[i].Yaw, 0) : Follow(i);
             if (!input[0].Valid) throw new InvalidOperationException("Illegal input " + walk.Length);
             if (!game.Step(input)) throw new InvalidOperationException("Authority stopped");
             watch?.Invoke();
@@ -333,6 +333,37 @@ namespace Labyrinth.Checks.Run
         // Room left round each animal, more after walking into the middle of a flock.
         float wary;
 
+        // An animal on the plate opens the last gate, and it falls shut behind
+        // whoever slipped in. The lever beside it opens it for good.
+        bool LetOut()
+        {
+            int bay = plan.Maze.Find(Here);
+            float need = Loaded ? 2.3f : Open;
+            if (leaving || bay < 0 || plan.Maze.Bays[bay].Ring != Ring.Heart || game[DoorId.Sluice].Lift >= need) return false;
+            leaving = true;
+            try
+            {
+                PullLatch();
+                // Every pull lifts it by some teeth, and there it holds.
+                for (int i = 0; i < 400 && game[DoorId.Sluice].Lift < need && Press(UseAction.Lever); i++) { }
+            }
+            catch (Blocked) { }
+            finally { leaving = false; }
+            bool open = game[DoorId.Sluice].Lift >= need;
+            Say(open ? "let itself out by the lever" : "is shut in with the gate at " + game[DoorId.Sluice].Lift);
+            return open;
+        }
+
+        bool leaving;
+
+        void PullLatch()
+        {
+            Point latch = site.Works.Latch;
+            Go(latch + (Here - latch).Unit * .9f, .3f);
+            Face(latch, -.25f);
+            Press(UseAction.Lever);
+        }
+
         void Go(Point target, float near = .15f, Func<bool> until = null)
         {
             Thaw();
@@ -344,7 +375,7 @@ namespace Labyrinth.Checks.Run
                 try { way = Way(target); }
                 catch (Blocked) when (attempt < 6)
                 {
-                    if (StepDown()) continue;
+                    if (StepDown() || LetOut()) continue;
                     // Hemmed in by people at a bridge end, say. Step aside and look again.
                     for (int i = 0; i < 20 + attempt * 10; i++)
                     {
@@ -951,6 +982,7 @@ namespace Labyrinth.Checks.Run
                 if (s.Kind == SpotKind.TurnCoffer || plan.Lofts.Any(l => l.Chest == i)) continue;
                 if (s.Kind == SpotKind.KeyCoffer && Me.Find(Ware.Key) < 0 || s.Kind == SpotKind.RuneCoffer && !Runes(ring) ||
                     s.Kind == SpotKind.BellCoffer && !Bells(ring) || s.Kind == SpotKind.Prize && !Solve(s.Link)) continue;
+                if (s.Kind == SpotKind.Grave && !Unearth(i)) continue;
                 if (s.Kind == SpotKind.Mural) Read(i); else Search(i);
             }
             foreach (var kind in new[] { SpotKind.Hearth, SpotKind.Brazier })
@@ -1115,12 +1147,7 @@ namespace Labyrinth.Checks.Run
             Enter("Chest");
             if (Duelling) throw new RunOver("beaten");
             Loot(Ring.Heart);
-            if (!game.Latched)
-            {
-                Go(w.Latch + (Here - w.Latch).Unit * .9f, .3f);
-                Face(w.Latch, -.25f);
-                Press(UseAction.Lever);
-            }
+            if (!game.Latched) PullLatch();
             Point front = JourneyDriver.ChestApproach(site);
             Go(w.Chest + front * 1.25f, .1f);
             Face(w.Chest, -.64f);

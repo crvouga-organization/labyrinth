@@ -18,7 +18,7 @@ namespace Labyrinth.Checks
             internal readonly SortedDictionary<string, int> Kinds = new SortedDictionary<string, int>(StringComparer.Ordinal);
         }
 
-        static void Count(IIsland island, SortedDictionary<AreaKind, Tally> all)
+        static void Count(IIsland island, SortedDictionary<AreaKind, Tally> all, bool log)
         {
             var plan = RunPlan.For(island, 0);
             for (int i = 0; i < plan.Maze.Bays.Count; i++)
@@ -46,7 +46,11 @@ namespace Labyrinth.Checks
                 if (height) t.Height++;
                 if (ways > 2) t.Choice++;
                 if (ways < 2) t.Blind++;
-                if (!foe && !harm && !find && !person && !puzzle && !read && !height) t.Bare++;
+                if (!foe && !harm && !find && !person && !puzzle && !read && !height)
+                {
+                    t.Bare++;
+                    if (log) Console.WriteLine($"bare {kind} seed {island.Seed} at {plan.Maze.Bays[i].At}: {string.Join(", ", boxes.GroupBy(b => b.Kind).Select(g => $"{g.Count()} {g.Key}"))}");
+                }
                 t.Boxes += boxes.Count; t.Shapes += boxes.Select(b => b.Kind).Distinct().Count();
                 foreach (var den in dens) Add("foe " + den.Kind);
                 foreach (var h in harms) Add("harm " + h.Kind);

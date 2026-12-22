@@ -280,6 +280,14 @@ namespace Labyrinth.Simulation
                 float gap = bays[bay].At.Distance(crew[near].Position);
                 if (gap < least) { least = gap; best = bay; }
             }
+            // Shut out of the ring it keeps to, it goes about where it is.
+            int den = plan.Maze.Find(Island.Works.Den);
+            if (best >= 0 || roam || den < 0 || den == from || NextBay(from, den) >= 0) return best;
+            for (int i = 0; i < 24; i++)
+            {
+                int bay = (int)(Rules.Stream(Island.Seed ^ Run, (ulong)(run.Ticks + i)) % (ulong)bays.Count);
+                if (bay != from && bays[bay].Depth >= 0 && bays[bay].Ring != Ring.Heart && NextBay(from, bay) >= 0) return bay;
+            }
             return best;
         }
 

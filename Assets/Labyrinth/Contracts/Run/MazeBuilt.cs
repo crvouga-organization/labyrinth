@@ -31,6 +31,10 @@ namespace Labyrinth.Contracts
             Face = (byte)face; Rise = rise; Key = (short)key; Travel = travel; Period = (short)period;
         }
 
+        // Bends under one person, and bears them. It gives way under two, or
+        // under one with the treasure in their arms or iron on their back.
+        public bool Firm => Kind == BuiltKind.Trap && Face > 3;
+
         // Rests a little at each end, long enough to step on or off.
         public Point Shift(float ticks)
         {
