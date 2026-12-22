@@ -535,6 +535,8 @@ namespace Labyrinth.Rendering
             bool longX = b.Half.X > b.Half.Z;
             f.Masonry(m.Put(b.At, low + .1f), w, .24f, d, 0x5c5b62, .03f);
             f.Masonry(m.Put(b.At, low + h * .5f), w - .16f, h - .2f, d - .16f, 0x74727a, .02f);
+            int grave = GraveAt(m.Plan, b);
+            if (grave >= 0) { Opened(m, b, m.Plan.Graves[grave], low); return; }
             var lid = new Fittings();
             lid.Masonry(default, w, .16f, d, 0x86848c, .03f, .06f);
             // Some have been moved.
@@ -1011,15 +1013,6 @@ namespace Labyrinth.Rendering
                     }
                     break;
                 }
-                case HazardKind.Tomb:
-                    // Scratches, and cold blue light under the lid.
-                    for (int i = 0; i < 5; i++)
-                    {
-                        float a = m.Roll() * 6.28f;
-                        Point q = h.At + h.Along * (.95f + .3f * m.Roll()) + h.Along.Right * (1.5f * (m.Roll() - .5f));
-                        f.Rod(m.Put(q, m.Ground(q) + .05f), m.Put(q, m.Ground(q) + .05f) + new Vector3(Sin(a) * .18f, .02f, Cos(a) * .18f), .016f, .014f, Bone, Matte, 5);
-                    }
-                    break;
             }
         }
     }

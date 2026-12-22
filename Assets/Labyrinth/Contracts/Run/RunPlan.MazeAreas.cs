@@ -72,6 +72,7 @@ namespace Labyrinth.Contracts
             SettleFolk(land, dice, free);
             GrowPuzzles(land, new Dice(Seed, 0x50555a32));
             LayDials(land, dice);
+            RaiseStoreys(land, new Dice(Seed, 0x53544f52)); // its own, so that the other areas keep what they had
             FillCourts(land, dice);
         }
 

@@ -34,6 +34,7 @@ namespace Labyrinth.Checks.Run
         internal readonly Dictionary<string, int> Stage = new Dictionary<string, int>();
         internal readonly Dictionary<string, int> Harm = new Dictionary<string, int>();
         internal readonly Dictionary<string, int> Toll = new Dictionary<string, int>(); // health lost in each stage
+        internal readonly SortedDictionary<AreaKind, Spell> Areas = new SortedDictionary<AreaKind, Spell>(); // what it did where
         internal string Boss = "";
         internal int Stalked, Chased, Driven;   // what the Hunter did: followed unseen, ran in, was made to leave
         internal float Leap;                    // the furthest it went in one tick, metres
@@ -136,7 +137,7 @@ namespace Labyrinth.Checks.Run
                 yaw += Rules.Clamp(Arc(d.Yaw - yaw), -Turn, Turn);
             float tilt = p.Pitch + Rules.Clamp(pitch - p.Pitch, -Turn, Turn);
             input[0] = new Command(p.Ack + 1, walk, yaw, tilt, verb, (byte)(slot < 0 ? p.Selected : slot));
-            for (int i = 1; i < input.Length; i++) input[i] = Follow(i);
+            for (int i = 1; i < input.Length; i++) input[i] = helpers ? new Command(game[i].Ack + 1, default, game[i].Yaw, 0) : Follow(i);
             if (!input[0].Valid) throw new InvalidOperationException("Illegal input " + walk.Length);
             if (!game.Step(input)) throw new InvalidOperationException("Authority stopped");
             watch?.Invoke();
@@ -164,6 +165,7 @@ namespace Labyrinth.Checks.Run
                 if (e.Kind == VoyageEventKind.Broke) { Say("something broke"); Wrongs++; }
                 if (e.Kind == VoyageEventKind.Chimed) chimes.Add(e.Target);
             }
+            Dwell(Math.Max(0, health - Me.Health));
             health = Me.Health;
             Trail();
             for (int i = 1; i < input.Length; i++)
@@ -927,6 +929,7 @@ namespace Labyrinth.Checks.Run
                 if (s.Kind == SpotKind.TurnCoffer || plan.Lofts.Any(l => l.Chest == i)) continue;
                 if (s.Kind == SpotKind.KeyCoffer && Me.Find(Ware.Key) < 0 || s.Kind == SpotKind.RuneCoffer && !Runes(ring) ||
                     s.Kind == SpotKind.BellCoffer && !Bells(ring) || s.Kind == SpotKind.Prize && !Solve(s.Link)) continue;
+                if (s.Kind == SpotKind.Grave && !Unearth(i)) continue;
                 if (s.Kind == SpotKind.Mural) Read(i); else Search(i);
             }
             foreach (var kind in new[] { SpotKind.Hearth, SpotKind.Brazier })

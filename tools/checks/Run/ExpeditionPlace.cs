@@ -96,6 +96,32 @@ namespace Labyrinth.Simulation
             return seen;
         }
 
+        // The Hunter itself, set down somewhere with an errand in another court.
+        internal void Loose(Point at, int errand)
+        {
+            float y = Floor(at);
+            bodies[(int)BodyId.Hunter] = new Body(at, y + .02f, (plan.Maze.Bays[errand].At - at).Yaw, support: Support.Ground);
+            run.Foes[HunterIndex] = new Foe { Kind = FoeKind.Hunter, At = at, Anchor = at, Y = y, Home = (short)errand, Target = -1, Health = (byte)Foes.Card(FoeKind.Hunter).Health, State = FoeState.Prowl };
+            run.Minds[HunterIndex] = default;
+        }
+        // Keeps the Hunter out of a trial that it would come to, and it would:
+        // a lid can be heard all over the ring.
+        internal void Hush() => run.Foes[HunterIndex].State = FoeState.Dead;
+        internal Point Prowler => bodies[(int)BodyId.Hunter].Position;
+        internal float Din(int seat) => din[seat];
+        internal bool Dazed => run.Foes[HunterIndex].State == FoeState.Stunned;
+        internal string Mood => $"{run.Foes[HunterIndex].State} {run.Minds[HunterIndex].Step} after {run.Minds[HunterIndex].Aim}, {bodies[(int)BodyId.Hunter].Support}, for court {run.Foes[HunterIndex].Home}, led to {Lead(Prowler, Waypoint(Prowler, plan.Maze.Bays[Math.Max((short)0, run.Foes[HunterIndex].Home)].At))}";
+        // It is stouter than a person. Set down inside a wall it proves nothing.
+        internal bool Fits(Point at)
+        {
+            float y = Floor(at);
+            if (plan.Built.Inside(at, y, y + 1.3f, .4f, run, run.Ticks) || Stones.For(Island, plan).Blocked(at, y, .4f)) return false;
+            foreach (Point way in Maze.Ways) if (!contacts.Clear(at, y + .7f, at + way * .1f, y + .7f, .38f)) return false;
+            return true;
+        }
+        // Whether something stands between here and there.
+        internal bool Behind(Point at, Point goal) => plan.Built.Crosses(at, Floor(at) + .5f, goal, Floor(goal) + .5f, run, run.Ticks, .28f);
+
         // Whether anything can leave a court this way. Not through a gate that
         // is still shut, or bars that nobody has lifted.
         internal bool Lets(int bay, int way)

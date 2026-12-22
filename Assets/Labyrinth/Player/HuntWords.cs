@@ -29,7 +29,7 @@ namespace Labyrinth.Player
             SpotKind.Herb => "the herbs", SpotKind.RuneCoffer => "the carved coffer", SpotKind.KeyCoffer => "the iron coffer",
             SpotKind.BellCoffer => "the bronze coffer", SpotKind.Wreck => "the wreck", SpotKind.HollowTree => "the hollow tree",
             SpotKind.Cairn => "the cairn", SpotKind.Camp => "the camp", SpotKind.Board => "the notice board",
-            SpotKind.Tablet => "the tablet", SpotKind.Lore => "the old stone", SpotKind.Mural => "the painted stone", SpotKind.TurnCoffer => "the coffer behind the door", SpotKind.Prize => "the sealed coffer", _ => "it"
+            SpotKind.Tablet => "the tablet", SpotKind.Lore => "the old stone", SpotKind.Mural => "the painted stone", SpotKind.TurnCoffer => "the coffer behind the door", SpotKind.Prize => "the sealed coffer", SpotKind.Grave => "the tomb", _ => "it"
         };
 
         static string Many(Ware ware, int count) => count > 1 ? count + " " + Wares.Card(ware).Name : Wares.Card(ware).Name;

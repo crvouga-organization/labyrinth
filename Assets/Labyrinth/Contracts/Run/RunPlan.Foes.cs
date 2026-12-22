@@ -136,6 +136,7 @@ namespace Labyrinth.Contracts
                 if (!placed) lairs.Add(new FoeDen(FoeKind.Rat, pack.At, pack.Bay, pack.Threat, pack.Woken));
             }
             Enthrone(land, dice, lairs);
+            Lodge(land, dice);
             lairs.AddRange(abroad);
         }
 

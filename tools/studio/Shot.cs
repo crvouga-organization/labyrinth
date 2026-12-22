@@ -142,7 +142,7 @@ internal static partial class Shot {
     void Prop(Spot q) {
       switch (q.Kind) {
         case SpotKind.Person: Part(Fittings.Stall((Person)q.Arg).Footed(IslandPieces.Fall(S, q)), q.At, q.Y, q.Facing.Yaw); break;
-        case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: case SpotKind.Barrel: break; // with their puzzle, and Props
+        case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: case SpotKind.Grave: case SpotKind.Barrel: break; // with their puzzle, and Props
         case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Prize: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
           Part(Fittings.Casket(q.Kind, false), q.At, q.Y, q.Facing.Yaw);
           Part(Fittings.Casket(q.Kind, true), q.At + q.Facing * Fittings.CasketBack, q.Y + Fittings.CasketRim, q.Facing.Yaw); break;

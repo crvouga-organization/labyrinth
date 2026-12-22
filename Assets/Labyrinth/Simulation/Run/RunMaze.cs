@@ -35,6 +35,7 @@ namespace Labyrinth.Simulation
             StepBoards();
             StepRisers();
             StepTurning();
+            StepGraves();
             StepLibrary();
             StepFlood();
             StepFolk();
@@ -289,6 +290,10 @@ namespace Labyrinth.Simulation
                 case SpotKind.Swing:
                     hint = loaded ? RunHint.None : RunHint.SwingOver;
                     return true;
+                case SpotKind.Grave:
+                    if (loaded || run.Has(i, RunState.Opened)) return false;
+                    hint = RunHint.Pry;
+                    return true;
                 default:
                     if (run.Turned || loaded) return false;
                     hint = RunHint.NeedTurn;
@@ -326,17 +331,23 @@ namespace Labyrinth.Simulation
                 var b = plan.Built.All[i];
                 if (b.Kind != BuiltKind.Trap) continue;
                 ref byte state = ref run.Boards[b.Key];
+                int load = 0, last = -1;
+                bool heavy = false;
+                for (int seat = 0; seat < Rules.Crew && state < RunState.BoardGives; seat++)
+                {
+                    Sailor p = crew[seat];
+                    if (!p.Active || b.Gap(p.Position) > .05f || MathF.Abs(p.Y - b.Top) > .2f) continue;
+                    load++; last = seat;
+                    heavy |= HeldBy(seat) || Of(seat).Armour == Ware.Mail;
+                }
                 if (state == 0)
                 {
-                    for (int seat = 0; seat < Rules.Crew; seat++)
-                    {
-                        Sailor p = crew[seat];
-                        if (!p.Active || b.Gap(p.Position) > .05f || MathF.Abs(p.Y - b.Top) > .2f) continue;
-                        state = 1;
-                        Tell(VoyageEventKind.Clicked, b.At, b.Top, seat, value: 55);
-                        break;
-                    }
+                    if (load == 0) continue;
+                    state = 1;
+                    Tell(VoyageEventKind.Clicked, b.At, b.Top, last, value: 55);
                 }
+                // It comes back up behind whoever was light enough.
+                else if (b.Firm && state < RunState.BoardGives && load < 2 && !heavy) state = (byte)(load == 0 ? 0 : 1);
                 else if (state < RunState.BoardGone)
                 {
                     if (++state == RunState.BoardGives) Tell(VoyageEventKind.Impact, b.At, b.Top, value: 80);
@@ -498,18 +509,16 @@ namespace Labyrinth.Simulation
                         Hurt(seat, 1, (byte)Harm.Roots, default);
                         break;
                     case HazardKind.Chimney:
-                    case HazardKind.Tomb:
                         if (d.Length > h.Reach || p.Moving || !Quarry(seat)) break;
                         dozing = true;
                         int most = run.Awake ? RunRules.DozeAwake : RunRules.Doze;
                         if (run.Nook[seat] != (byte)i) { run.Nook[seat] = (byte)i; run.Doze[seat] = 0; }
                         run.Doze[seat]++;
-                        if (run.Doze[seat] == most * 2 / 5) Tell(VoyageEventKind.Clicked, h.At, h.Y + (h.Kind == HazardKind.Tomb ? .8f : 3), value: 70);
+                        if (run.Doze[seat] == most * 2 / 5) Tell(VoyageEventKind.Clicked, h.At, h.Y + 3, value: 70);
                         if (run.Doze[seat] < most) break;
                         run.Doze[seat] = 0;
-                        Tell(h.Kind == HazardKind.Tomb ? VoyageEventKind.Growl : VoyageEventKind.Impact, h.At, h.Y + .5f, value: 85);
-                        if (h.Kind == HazardKind.Tomb) run.Snare[seat] = (byte)(run.Loose + RunRules.SnareTicks);
-                        Hurt(seat, 2, (byte)(h.Kind == HazardKind.Tomb ? Harm.Grave : Harm.Crash), h.At);
+                        Tell(VoyageEventKind.Impact, h.At, h.Y + .5f, value: 85);
+                        Hurt(seat, 2, (byte)Harm.Crash, h.At);
                         break;
                     default:
                         if (!Quarry(seat) || run.Still(h.Kind) || !h.Strikes(p.Position, p.Y, Mechanics.SailorRadius, run.Ticks, run.Awake)) break;

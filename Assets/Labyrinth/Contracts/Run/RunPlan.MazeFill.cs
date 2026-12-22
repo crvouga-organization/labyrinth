@@ -108,10 +108,13 @@ namespace Labyrinth.Contracts
                         if (n.Court.Taken(s.At + to.Unit * t, .5f)) { land.Keep(s.At + to.Unit * t, 2.6f); n.Court.Keep(s.At, 2.6f); break; }
                 }
                 if (beside.Count > 0) n = new Nook(this, land, i);
-                foreach (var plot in Plots(n)) Furnish(n, plot, dice);
+                bool half = storeyed.TryGetValue(i, out int back);
+                foreach (var plot in Plots(n)) if (!half || (plot.At - n.At).Dot(Maze.Ways[back]) < 2) Furnish(n, plot, dice);
                 Commit(n);
+                if (kind == AreaKind.Crypt) Entomb(n, dice);
             }
             LayHazards(land, dice);
+            LayGraves(land, dice);
         }
 
         // A box standing on whatever ground lies under it.
@@ -222,6 +225,36 @@ namespace Labyrinth.Contracts
                         Stand(n, BuiltKind.Engine, p.At - front * (deep * .5f), Turned(p.Front, across * .8f, deep * .45f), 1.2f + vary, look);
                     }
                     break;
+            }
+        }
+
+        // No court of the Crypt goes without a tomb if there is room for one.
+        void Entomb(Nook n, Dice dice)
+        {
+            foreach (var b in n.Pending) if (b.Kind == BuiltKind.Tomb) return;
+            int look = dice.Below(4), first = n.Pending.Count;
+            foreach (var p in Plots(n))
+            {
+                // Bars and falling walls want the ground before them clear.
+                bool clear = true;
+                for (int d = 0; d < 4; d++) clear &= !n.Open(d) || n.Out[d] >= 5.4f || (p.At - n.At).Dot(Maze.Ways[d]) < 1;
+                if (!clear) continue;
+                Point front = Maze.Ways[p.Front], half = Turned(p.Front, 1.15f, .55f);
+                foreach (float far in new[] { 1, 0, -1 })
+                {
+                    Point at = p.At + front * (far * MathF.Max(0, Deep(p) - .75f));
+                    bool room = true;
+                    // Against something, or with room to walk between.
+                    for (int i = 0; i < first; i++)
+                    {
+                        Point d = n.Pending[i].At - at, sum = n.Pending[i].Half + half;
+                        float x = MathF.Abs(d.X) - sum.X, z = MathF.Abs(d.Z) - sum.Z;
+                        room &= MathF.Max(x, z) > .95f;
+                    }
+                    if (!room || !Stand(n, BuiltKind.Tomb, at, half, .86f, look, .15f)) continue;
+                    if (!Blocks(n, true, out _)) { Built.Add(n.Pending[first]); return; }
+                    n.Pending.RemoveAt(first);
+                }
             }
         }
 

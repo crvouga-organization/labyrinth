@@ -23,6 +23,7 @@ namespace Labyrinth.Simulation
                 if (p.Moving && v.Armour == Ware.Mail) loud += 2.5f;
                 if (v.Dodge >= RunRules.DodgeTicks - 1) loud = MathF.Max(loud, 7);
                 if (v.Swing == 1) loud = MathF.Max(loud, 10);
+                loud = MathF.Max(loud, Scrape(seat));
                 loud = MathF.Max(loud, will.Action == Verb.Call ? 22 : will.Loud * .16f);
                 if (HeldBy(seat) && plan.Curse == Curse.Singing) loud = MathF.Max(loud, 26);
                 din[seat] = loud;
