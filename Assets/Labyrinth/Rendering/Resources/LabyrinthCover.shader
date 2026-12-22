@@ -69,7 +69,12 @@ Shader "Labyrinth/Cover"
 
         // Snow lies on the upper half of a blade, and the more of it the farther
         // that leans over. The foot stands dark in the shelter of the rest.
-        float HoldsAt(float t, float bow) { return smoothstep(.30, .95, t) * saturate(.18 + .95 * bow); }
+        // Ash is dust and clings to all of it.
+        float HoldsAt(float t, float bow)
+        {
+            float snow = smoothstep(.34, .86, t) * saturate(.60 + .80 * bow);
+            return lerp(snow, .42 + .50 * t, _LabLand.y / max(.001, _LabLand.x + _LabLand.y));
+        }
         // It weighs a blade down.
         float Laden() { return 1 + .55 * _LabLand.x + .15 * _LabLand.y; }
 
@@ -346,10 +351,11 @@ Shader "Labyrinth/Cover"
             // Most are low, a few shoot up, and they do so in company.
             float company = Hash12(floor(root / 1.7) + 3.3), shoot = own.x * own.x * own.x;
             float high = (isDune ? .62 + .40 * own.x : lerp(.10, .70, saturate(tall)) * (.55 + .45 * company + .95 * shoot * (.4 + company))) * lerp(.55, 1.22, sheaf.x) * kept;
-            // Narrow where it leaves the ground, spread at the tips.
-            float broad = high * slice * (isDune ? 1 : 1.25) * lerp(.45, 1.55, t);
+            // Narrow where it leaves the ground, spread at the tips. Short grass
+            // grows in low combs, wide for their height, that close over the soil.
+            float wide = isDune ? high * slice : max(high * slice * 1.25, lerp(.085, .15, apart) * kept), broad = wide * lerp(.45, 1.55, t);
             // A blade is as wide as a blade, however tall the tuft.
-            o.sheaf.x *= round(clamp(high * slice * 1.25 / lerp(.0095, .024, apart), 4, 26));
+            o.sheaf.x *= round(clamp(wide / lerp(.0095, .024, apart), 4, 26));
             float3 side = float3(ahead.y, 0, -ahead.x);
             foot.xz += ahead * (high * .10 * sheaf.y);
             float gust = GustAt(root), limp = saturate(high * 2.2);
@@ -426,11 +432,12 @@ Shader "Labyrinth/Cover"
             // A sheaf is a handful of blades, each with a point, a length and
             // a tone of its own. The picture gives them their grain. From afar
             // they are finer than a texel and hide what they do on average.
-            half Pointed(half4 sheaf, out half tone)
+            half Pointed(half4 sheaf, out half tone, out half up)
             {
                 float wide = max(fwidth(sheaf.x), .02), blade = floor(sheaf.x);
                 float own = Hash12(float2(blade + .5, sheaf.z)), other = Hash12(float2(sheaf.z, blade + 9.5));
-                float up = sheaf.y / lerp(.40, 1, own), thin = .40 * (1 - up * up * sqrt(up));
+                up = sheaf.y / lerp(.40, 1, own);
+                float thin = .40 * (1 - up * up * sqrt(up));
                 float off = sheaf.x - blade - .5 - (other - .5) * (1 - 2 * max(0, thin)) * .9;
                 tone = lerp(.70, 1.26, other);
                 return lerp(saturate((thin - abs(off)) / wide + .5), saturate(3.2 * thin - .15), saturate(wide * 1.6 - .5)) * step(up, 1);
@@ -439,15 +446,16 @@ Shader "Labyrinth/Cover"
             half4 TuftFragment(TuftVaryings i)
             {
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv, GRASS_PAGE);
-                half tone, cover = Pointed(i.sheaf, tone);
-                if (i.sheaf.z < .5) { cover = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5); tone = 1; }
+                half tone, up, cover = Pointed(i.sheaf, tone, up);
+                if (i.sheaf.z < .5) { cover = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5); tone = 1; up = i.sheaf.y; }
                 clip(cover - .02);
                 float3 eye = normalize(_WorldSpaceCameraPos - i.world);
                 Matter m;
                 m.albedo = leaf.rgb * i.tint.rgb * tone;
                 m.rough = lerp(.6, .32, _LabWet.y);
                 m.normal = normalize(i.normal.xyz);
-                _Swept = 1 - HoldsAt(i.sheaf.y, i.sheaf.w);
+                // Dust settles into the grain, so that a tuft stays a tuft.
+                _Swept = 1 - HoldsAt(up, i.sheaf.w) * lerp(1, saturate(.20 + 6.5 * leaf.g), saturate(_LabLand.y * 2));
                 m.shelter = i.normal.w;
                 m.shine = 0;
                 m.through = .38;

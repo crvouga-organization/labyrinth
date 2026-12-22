@@ -111,7 +111,7 @@ namespace Labyrinth.Rendering
                 {
                     Ground = nature.Ground, Models = models
                 };
-                cover = new CoverView(island, plan, ingredients);
+                cover = new CoverView(island, plan, prepared, ingredients);
                 props = new PropView(island, plan);
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
                 key.type = LightType.Directional;

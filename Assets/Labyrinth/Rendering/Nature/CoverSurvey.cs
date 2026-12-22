@@ -147,7 +147,14 @@ namespace Labyrinth.Rendering
             Cover(at - reach, at + reach, key => Listed(discs, key).Add((at, radius)));
         }
 
-        public float Level(Point p) => island is IIslandLevels levels ? levels.Elevation(p, out _) : island.Sample(p).Y;
+        // The land as it is drawn, once that is known.
+        public DrawnGround Drawn;
+
+        public float Level(Point p)
+        {
+            float y = island is IIslandLevels levels ? levels.Elevation(p, out _) : island.Sample(p).Y;
+            return Drawn == null ? y : Drawn.At(p, y);
+        }
 
         public float Lane(Point p)
         {
@@ -188,7 +195,7 @@ namespace Labyrinth.Rendering
         public CoverSpot At(Point p)
         {
             var s = island.Sample(p);
-            var spot = new CoverSpot { Height = s.Y, Lane = 9 };
+            var spot = new CoverSpot { Height = Drawn == null ? s.Y : Drawn.At(p, s.Y), Lane = 9 };
             float above = s.Y - Harbor.Sea, depth = s.Water - s.Y;
             if (above < -.6f || depth > 1.2f) return spot;
             var facts = new GroundFacts(layered, p, s.Y, 1);

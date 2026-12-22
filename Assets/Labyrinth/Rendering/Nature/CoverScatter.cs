@@ -237,10 +237,15 @@ namespace Labyrinth.Rendering
             float size = Rules.Clamp(high / card.Height, .45f, 2.2f);
             // Nothing tall grows in the courts. It would hide what hunts there.
             if (maze != null && maze.Contains(p)) size = Min(size, .55f / card.Height);
-            if (!Open(p, card.Radius * size * .6f, out _) || Hides(p, kind, size) || !Seat(p, .25f, steep, out var at)) return false;
+            if (!Open(p, card.Radius * size * .6f, out var spot) || Brackish(p, spot, kind) || Hides(p, kind, size) || !Seat(p, .25f, steep, out var at)) return false;
             Put(bed, at - new V(0, .02f, 0), 2 * PI * Rules.Unit(key, 61), size, Strewn.Of(kind));
             return true;
         }
+
+        // Damp ground at a shore is no bank of a brook. Nothing roots where the
+        // sea comes, and no bush in the open sand that a storm turns over.
+        internal static bool Brackish(Point p, in CoverSpot spot, PlantKind kind) => kind != PlantKind.Wrack && spot.Reed <= 0 &&
+            spot.Height < LandMottle.Tide(p) + (kind <= PlantKind.Berry && spot.Sand > .5f ? .8f : .1f);
 
         // Whatever visits a flower has to get to it, and be seen there.
         internal bool Hides(Point p, PlantKind kind, float size)
@@ -331,7 +336,7 @@ namespace Labyrinth.Rendering
                 Point p = root + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (k * .45f);
                 var spot = survey.At(p);
                 float size = Rules.Clamp(high * (.7f + .45f * Rules.Unit(id, 3)) / CoverPlants.At(kind).Height, .4f, 1.4f);
-                if (spot.Wear > .3f || spot.Lane < 2 || Hides(p, kind, size) || !Seat(p, .2f, 1, out var at)) continue;
+                if (spot.Wear > .3f || spot.Lane < 2 || Brackish(p, spot, kind) || Hides(p, kind, size) || !Seat(p, .2f, 1, out var at)) continue;
                 Put(bed, at, 2 * PI * Rules.Unit(id, 2), size, Strewn.Of(kind));
             }
         }

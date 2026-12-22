@@ -168,6 +168,13 @@ namespace Labyrinth.Checks
                 Require(Scans.At(t.Part).Height * t.Size < Stones.Knee * 1.05f || Scans.At(t.Part).Kind == ScanKind.Seaweed,
                     $"{Scans.At(t.Part).Name} is {Scans.At(t.Part).Height * t.Size:F2} m high and nobody but the renderer knows");
             }
+            foreach (var t in scatter.All)
+            {
+                var p = new Point(t.At.X, t.At.Z);
+                if (!t.Planted || t.Visited) continue;
+                var kind = (PlantKind)(t.Part - Scans.Count);
+                Require(!CoverScatter.Brackish(p, survey.At(p), kind), $"a {kind} stands in the sea at {p.X:F0},{p.Z:F0} on {island.Seed}");
+            }
             int green = CheckCourts(plan, survey);
             CheckFloors(island, plan);
             Console.WriteLine($"island {island.Seed} page {page}: {stones.All.Count} rocks, {scatter.All.Count()} things laid, up to {most} within reach all round, {worst} triangles, {draws} draws, {green}% of the open courts is soil");
