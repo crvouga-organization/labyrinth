@@ -156,7 +156,7 @@ internal static partial class Shot {
     float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
     pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, tiles.MeanRoughness.X, tiles.MeanRoughness.Y, tiles.MeanRoughness.Z, 0, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
     foreach (var c in cams) {
-      V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 ? float.Parse(c[6]) : 0;
+      V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 && float.TryParse(c[6], out float wet) ? wet : 0;
       // "clip=6@30" films six seconds; "to=ANCHOR;h;ANCHOR;h" moves the camera meanwhile, four more for every further stop.
       string clip = c.Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); string to = c.Skip(5).FirstOrDefault(x => x.StartsWith("to="));
       float seconds = clip == null ? 0 : float.Parse(clip.Substring(5).Split('@')[0]), rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);

@@ -192,6 +192,10 @@ half3 WaterClear(float metres, float murk)
     return exp(-metres * lerp(float3(.42, .085, .062), float3(.95, .52, .62), murk));
 }
 
+// Metres of water that somebody looks through. The look bends down at the
+// surface, so even a low one goes through half as much again and no more.
+float WaterLook(float depth, float up) { return depth / sqrt(1 - .5625 * saturate(1 - up * up)); }
+
 // Foam that thins into a web and then into threads. Amount 0 to 1, thick
 // from the texture.
 float Froth(float amount, float thick, float soft)

@@ -255,7 +255,7 @@ Shader "Labyrinth/Ground"
                     // Seen and lit through water: both paths cost light.
                     float murk = marine ? saturate(.25 - .02 * drowned) : .55;
                     float path = drowned * (1 / max(.3, abs(_LabSun.y))) ;
-                    float look = drowned / max(.28, eye.y);
+                    float look = marine ? WaterLook(drowned, eye.y) : drowned / max(.28, eye.y);
                     m.shine = 0;
                     half focus = Caustic(flat + _LabSun.xz * drowned, _LabWind.w, dx.xz, dy.xz);
                     half3 dance = 1 + (focus * 3.2 - .75) * saturate(drowned * 2.2) * exp(-.22 * drowned);

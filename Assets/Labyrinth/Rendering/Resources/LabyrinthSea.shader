@@ -88,14 +88,24 @@ Shader "Labyrinth/Sea"
                 float seconds = _LabWind.w, sea = _LabHaze.w;
                 float slow = max(length(i.still.zw), 1e-3);
                 float2 way = i.still.zw / slow;
-                // Grain is laid along the surface, down the face of a wave too.
-                float2 lie = i.world.xz - way * (i.world.y - sea);
-                float2 dx = ddx(lie), dy = ddy(lie);
+                // Grain is laid along the surface. The front of a wave carries it
+                // up, and behind the crest it slides back slowly, or it would be
+                // drawn out into threads there.
+                Wave w = WaveAt(coast, p, seconds);
+                float2 px = ddx(p), py = ddy(p);
+                w.sharp = min(w.sharp, max(1.5, SWELL_PERIOD / slow / (2 * sqrt(max(dot(px, px), dot(py, py))))));
+                float crest = SwellCrest(w.part, w.sharp, w.lean);
+                float2 borne = way * (w.high * (w.part < 0 ? crest : 1 - smoothstep(0, .5, w.part)));
+                float2 lie = i.world.xz - 1.2 * borne;
+                // Its lifts jump from one block of pixels to the next, so the size
+                // of a pixel is taken from the water at rest.
+                float2 dx = px, dy = py;
                 float lx = length(dx), ly = length(dy), print = max(lx, ly);
-                float texel = max(min(lx, ly), print * .5);
+                // A ripple swings what it mirrors through half the sky. One that
+                // is only a few pixels wide would turn clouds into dots.
+                float small = 3 * min(lx, ly), texel = max(small * .6, print * .5), fine = max(small, print * .95);
                 // Seen along the surface a pixel is a long strip. Two looks at
                 // the small ripples cover it without a blur.
-                float fine = max(min(lx, ly), print * .30);
                 float2 stretch = (lx > ly ? dx : dy) * .25 * saturate(print / max(1e-5, texel) - 1);
 
                 float bed = -coast.y;
@@ -103,12 +113,9 @@ Shader "Labyrinth/Sea"
                 float deep = i.world.y - sea - bed;
 
                 // The swell. Ahead of a crest is where it arrives later.
-                Wave w = WaveAt(coast, p, seconds);
                 float reach = clamp(print, .05, 3), back = reach * slow / SWELL_PERIOD;
-                w.sharp = min(w.sharp, max(1.5, SWELL_PERIOD / slow / (2 * print)));
                 float2 ahead = Crested(w, w.part - back, coast.y, coast.z, 1), behind = Crested(w, w.part + back, coast.y, coast.z, 1);
                 float rise = (ahead.x - behind.x) / (2 * reach), draw = 1 + (ahead.y - behind.y) / (2 * reach);
-                float crest = SwellCrest(w.part, w.sharp, w.lean);
                 float2 tip = -way * rise;
 
                 // The wind sea, four sizes of it. What a pixel cannot show
@@ -178,8 +185,7 @@ Shader "Labyrinth/Sea"
                 float close = saturate(1.2 - print * 1.1);
                 [branch] if (amount + roll + lip + edge > .012)
                 {
-                    float surge = smoothstep(-.05, .05, w.part) * (1 - smoothstep(.08, .5, w.part));
-                    float2 f = lie - way * (2.6 * w.high * surge) - d * (.05 * seconds);
+                    float2 f = lie - .5 * borne - d * (.05 * seconds);
                     // Drawn out along the way it runs. One frame serves the whole
                     // sea: turned from place to place it would shear.
                     float2 run = SwellHeading(), g = float2(dot(f, run) * .115, (run.x * f.y - run.y * f.x) * .155);
@@ -225,6 +231,8 @@ Shader "Labyrinth/Sea"
                     return half4(Develop(Through(out3, i.world)), 1);
                 }
 
+                // Surf stirs up sand.
+                float stir = saturate(often * 1.1) * smoothstep(3, .3, coast.y);
                 // Sky in the surface. Bruneton 2010 for a rough sea far away.
                 // A surface that turns within one pixel mirrors that much more
                 // sky. Kaplanyan 2016 for the measure.
@@ -238,7 +246,7 @@ Shader "Labyrinth/Sea"
                 float low = saturate(-mirror.y * 3.5) * saturate(coast.y * 2.2 - .5);
                 mirror.y = abs(mirror.y) + .9 * sigma * (1 - nv);
                 half3 sky = Dome(normalize(mirror), max(2 + 9 * sigma, 1 + log2(1 + 260 * sqrt(bend))));
-                sky = lerp(sky, _LabDown.rgb * half3(.9, 1.0, .95) + _LabSide.rgb * .10, low);
+                sky = lerp(sky, _LabDown.rgb * lerp(half3(.9, 1.0, .95), half3(1.25, 1.12, .84), stir) + _LabSide.rgb * .10, low);
                 half3 seen = sky * fresnel;
 
                 // The sun on ripples. Near the eye they turn into it one by one.
@@ -252,10 +260,8 @@ Shader "Labyrinth/Sea"
                 float f0 = .02 + .98 * pow(1 - saturate(dot(h, eye)), 5);
                 seen += _LabKey.rgb * shade * min(140, a2 / (e * e) * .25 * f0 / max(.14, nv));
 
-                // Light scattered back out of the body of the water. Surf
-                // stirs up sand.
-                float stir = saturate(often * 1.1) * smoothstep(3, .3, coast.y);
-                float look = max(0, deep) / max(.22, eye.y);
+                // Light scattered back out of the body of the water.
+                float look = WaterLook(max(0, deep), eye.y);
                 half3 fall = AmbientLight(float3(0, 1, 0), 1) + _LabKey.rgb * shade * saturate(_LabSun.y) * .9;
                 half3 body = lerp(half3(.0042, .0300, .0440), half3(.0165, .0680, .0640), saturate(1.15 - .11 * coast.y));
                 body = lerp(body, half3(.105, .110, .078), stir * .55);
@@ -267,11 +273,28 @@ Shader "Labyrinth/Sea"
                 // Too thin, and it is as clear as a window.
                 float stand = saturate((abs(rise) - .10) * 1.9) * (1 - w.wash) * saturate(coast.y * 2.2 - .5) * saturate((w.high - .16) * 2.6);
                 float inside = (w.high * (1 - crest) * 1.7 + .10) / max(.25, stand);
-                half3 lit = exp(-inside * float3(2.6, .85, 1.0));
+                // Over the last of the beach it is full of sand.
+                half3 lit = exp(-inside * lerp(float3(2.6, .85, 1.0), float3(1.3, 1.5, 2.2), stir));
                 float toward = pow(saturate(dot(-eye, normalize(_LabSun.xyz + n * .4))), 3);
                 half3 behind3 = _LabSide.rgb * .55 + _LabKey.rgb * shade * (.10 + .75 * toward);
-                seen += lit * half3(.42, .80, .70) * behind3 * (stand * .50 * (1 - fresnel));
+                seen += lit * lerp(half3(.42, .80, .70), half3(.58, .54, .40), stir) * behind3 * (stand * .50 * (1 - fresnel));
                 float cover = 1 - (1 - fresnel) * (1 - veil * .93) * (1 - .75 * stand);
+
+                // The ground is only laid out to three metres of water, and a low
+                // look would pass over its end. It bends down at the surface and
+                // meets the bed close by, so there the bed is worked out here.
+                float sunk = max(smoothstep(-2.0, -2.9, bed), smoothstep(.50, .26, eye.y) * smoothstep(.02, .22, deep));
+                [branch] if (sunk < .99 && coast.y > .3)
+                    sunk = max(sunk, smoothstep(-2.2, -2.9, GroundAt(p - eye.xz * (2.6 / max(.1, eye.y)))));
+                [branch] if (sunk > 0)
+                {
+                    float murk = saturate(.25 + .02 * bed), dance = 1;
+                    [branch] if (deep < 5 && away < 40)
+                        dance += (Caustic(p + _LabSun.xz * deep - n.xz * deep, seconds, dx, dy) * 3.2 - .75) * saturate(deep * 2.2) * exp(-.22 * deep);
+                    half3 lying = _LabKey.rgb * shade * saturate(_LabSun.y) * dance * WaterClear(deep / max(.3, abs(_LabSun.y)), murk) + AmbientLight(float3(0, 1, 0), .9) * WaterClear(deep * 1.2, murk);
+                    seen = lerp(seen, seen + half3(.23, .185, .125) * lying * WaterClear(look, murk) * (1 - cover), sunk);
+                    cover = lerp(cover, 1, sunk);
+                }
 
                 // Foam is many small mirrors, near enough white.
                 float3 fn = normalize(float3(n.x - bulge.x, max(n.y, 0) + .45, n.z - bulge.y));

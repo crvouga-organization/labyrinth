@@ -74,9 +74,13 @@ and only falls downstream. Its foam, stones and ice follow its speed and its
 steps. On a frozen island quick water stays open between shelves of ice, and
 only what `Waters.At` calls frozen bears a walker.
 
-The spectrum follows [Tessendorf](https://people.computing.clemson.edu/~jtessen/reports/papers_files/coursenotes2004.pdf),
-the far sea [Bruneton and colleagues](https://hal.inria.fr/inria-00443630) and
-the shoaling Green's law.
+The wind sea is a loop of 44 travelling waves of equal steepness, each at the
+speed its length has in deep water, after
+[Tessendorf](https://people.computing.clemson.edu/~jtessen/reports/papers_files/coursenotes2004.pdf).
+Four sizes of the loop make the chop. What a pixel is too coarse to show widens
+the glitter instead, after [Bruneton and colleagues](https://hal.inria.fr/inria-00443630)
+and [Kaplanyan and colleagues](https://research.nvidia.com/publication/2016-06_filtering-distributions-normals-shading-antialiasing).
+The swell grows towards the beach by Green's law.
 
 ## Make and review a change
 
