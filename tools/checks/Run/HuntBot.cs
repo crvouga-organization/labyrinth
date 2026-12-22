@@ -523,7 +523,8 @@ namespace Labyrinth.Checks.Run
         {
             if (Self.Life != Condition.Awake) return false;
             bool night = game.Clock >= Rules.Dusk;
-            if (Me.Lit != (night && Me.Oil > 0 && !game.Quenched(0))) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
+            // A drowned glass puts the lamp out by itself, and a press beside it only lights it again for a moment.
+            if (!game.Quenched(0) && Me.Lit != (night && Me.Oil > 0)) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
             // Nothing can follow a boat, and nobody should step out of one.
             if (game.Phase % Harbor.Journey != 0 && Harbor.OnBoat(Here, game.Phase)) return false;
             if (Clear() || Shelter() || Statue() || Duck()) return true;
