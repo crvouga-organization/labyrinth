@@ -283,6 +283,13 @@ Before merging any pull request, verify that the branch is up to date
 with its base and all checks have passed on its latest commit. Recheck
 after every push. See [required checks](docs/deployment.md#what-runs-in-actions).
 
+Many worktrees share one computer. Unity builds, reviews, captures and full
+verification [wait for a turn](tools/headless/README.md#share-the-computer)
+by themselves. Start any other browser session, recording or long survey with
+`./lab turn browser|render|verify -- COMMAND`. Run contracts, single suites and
+edits at once. Expect to wait, so give a queued command time or run it in the
+background. Never start a second copy, and stop only your own.
+
 Report exact checks and owned paths. Follow [review practice](docs/review.md).
 Give every agent the same review brief. Share a visual only when something
 material has changed and the user can steer it. Label offline studies,
