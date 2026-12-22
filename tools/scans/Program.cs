@@ -83,7 +83,7 @@ namespace Labyrinth.Scanning
                             var scan = Labyrinth.Contracts.Scans.At(i);
                             Vector3 lo = new(scan.MinX, 0, scan.MinZ), hi = new(scan.MaxX, scan.MaxY, scan.MaxZ);
                             for (int l = 0; l < 3; l++)
-                                cells.Add(l < scan.Levels ? Studio.Shoot(pack.Level(i, l), (lo + hi) / 2, (hi - lo).Length() / 2, 0, cw, ch, zoom: 1.45f) : new byte[cw * ch * 3]);
+                                cells.Add(l < scan.Levels ? Studio.Shoot(pack.Level(i, l), (lo + hi) / 2, (hi - lo).Length() / 2, 0, cw, ch, zoom: 1.45f) : Enumerable.Repeat((byte)186, cw * ch * 3).ToArray());
                         }
                         var sheet = Studio.Sheet(cells, 6, cw, ch, out int w, out int h);
                         Studio.Save(Path.Combine(args[2], $"levels-{first / 8}.png"), w, h, sheet);
@@ -93,11 +93,12 @@ namespace Labyrinth.Scanning
                 case "try":
                 {
                     var names = args.Skip(2).ToHashSet();
-                    foreach (var r in Catalogue.All.Where(r => names.Count == 0 || names.Contains(r.Name)))
+                    System.Threading.Tasks.Parallel.ForEach(Catalogue.All.Where(r => names.Count == 0 || names.Contains(r.Name)),
+                        new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 }, r =>
                     {
                         Part part;
                         try { part = Build.Make(root, r); }
-                        catch (InvalidOperationException e) { Console.WriteLine(r.Name + ": " + e.Message); continue; }
+                        catch (InvalidOperationException e) { Console.WriteLine(r.Name + ": " + e.Message); return; }
                         Console.WriteLine(part.Log);
                         var cells = new List<byte[]>();
                         var centre = (part.Min + part.Max) / 2; float radius = (part.Max - part.Min).Length() / 2;
@@ -117,7 +118,7 @@ namespace Labyrinth.Scanning
                                 rgb[q] = (byte)(m.X * 255); rgb[q + 1] = (byte)(m.Y * 255); rgb[q + 2] = (byte)(c.Shade[j] * 255);
                             }
                         Studio.Save(Path.Combine(args[1], "map-" + r.Name + ".png"), 2 * c.W, c.H, rgb);
-                    }
+                    });
                     return 0;
                 }
             }

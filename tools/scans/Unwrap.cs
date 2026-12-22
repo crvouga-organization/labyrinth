@@ -74,7 +74,25 @@ namespace Labyrinth.Scanning
             if (where == null) throw new InvalidOperationException("Charts do not fit");
             density = lo; pieces = charts.Count;
             var normals = s.Normals();
-            var made = new Dictionary<(int, int), int>();
+            var round = new List<int>[s.P.Length];
+            for (int c = 0; c < s.I.Length; c++) (round[s.I[c]] ??= new List<int>()).Add(c / 3);
+            // One normal serves all faces about a vertex unless it would point
+            // into one of them. Such a face only shares with those that turn
+            // its way, or a thin wall would be lit from behind.
+            Vector3 Normal(int v, int f)
+            {
+                const float least = .4f;
+                if (Vector3.Dot(normals[v], flat[f]) >= least) return normals[v];
+                Vector3 sum = default;
+                foreach (int o in round[v])
+                {
+                    if (area[o] <= 1e-14f || Vector3.Dot(flat[o], flat[f]) < least) continue;
+                    int k = s.I[3 * o] == v ? 0 : s.I[3 * o + 1] == v ? 1 : 2;
+                    sum += flat[o] * Shape.Angle(s.P[s.I[3 * o + (k + 1) % 3]] - s.P[v], s.P[s.I[3 * o + (k + 2) % 3]] - s.P[v]);
+                }
+                return sum.LengthSquared() > 1e-12f ? Vector3.Normalize(sum) : flat[f];
+            }
+            var made = new Dictionary<(int, int, Vector3), int>();
             var p = new List<Vector3>(); var n2 = new List<Vector3>(); var t = new List<Vector2>(); var index = new List<int>();
             for (int c = 0; c < charts.Count; c++)
             {
@@ -83,10 +101,11 @@ namespace Labyrinth.Scanning
                     for (int k = 0; k < 3; k++)
                     {
                         int v = s.I[3 * chart.Faces[f] + k];
-                        if (!made.TryGetValue((c, v), out int to))
+                        var normal = Normal(v, chart.Faces[f]);
+                        if (!made.TryGetValue((c, v, normal), out int to))
                         {
-                            made.Add((c, v), to = p.Count);
-                            p.Add(s.P[v]); n2.Add(normals[v]);
+                            made.Add((c, v, normal), to = p.Count);
+                            p.Add(s.P[v]); n2.Add(normal);
                             t.Add(At(chart, chart.Corner[3 * f + k], where[c], lo, gutter));
                         }
                         index.Add(to);

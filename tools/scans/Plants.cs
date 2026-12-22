@@ -31,7 +31,7 @@ namespace Labyrinth.Scanning
             part.Levels.Add(near); part.Paint.Add(0);
             // A sprig of a few cards is its own far level.
             if (r.Triangles.Length < 2 || near.Triangles < r.Triangles[1] * 3 / 2) return;
-            part.Levels.Add(Far(near, r.Triangles[1])); part.Paint.Add(0);
+            part.Levels.Add(Far(near, canvas, r.Triangles[1])); part.Paint.Add(0);
         }
 
         // Wind bends what stands far from the root. Phase separates the blades.
@@ -81,9 +81,11 @@ namespace Labyrinth.Scanning
             return c;
         }
 
-        // Far off only the largest leaves count. They grow a little to stand in
-        // for the ones left out, so the plant keeps its weight and its outline.
-        static Level Far(Level near, int budget)
+        // Far off only the largest leaves count, and those of another colour: a
+        // meadow without its flowers would change as it comes near. They grow a
+        // little to stand in for the ones left out, so the plant keeps its
+        // weight and its outline.
+        static Level Far(Level near, Canvas canvas, int budget)
         {
             var weld = Model.Weld(near.P, out int count);
             var root = Enumerable.Range(0, count).ToArray();
@@ -91,8 +93,19 @@ namespace Labyrinth.Scanning
             for (int f = 0; f < near.I.Length; f += 3)
                 for (int k = 1; k < 3; k++) { int a = Find(weld[near.I[f]]), b = Find(weld[near.I[f + k]]); if (a != b) root[Math.Max(a, b)] = Math.Min(a, b); }
             float Area(int f) => Vector3.Cross(near.P[near.I[3 * f + 1]] - near.P[near.I[3 * f]], near.P[near.I[3 * f + 2]] - near.P[near.I[3 * f]]).Length() / 2;
-            var leaves = Enumerable.Range(0, near.Triangles).GroupBy(f => Find(weld[near.I[3 * f]])).Select(g => (Faces: g.ToArray(), Area: g.Sum(Area))).OrderByDescending(g => g.Area).ThenBy(g => g.Faces[0]).ToList();
+            Vector3 Tint(int f)
+            {
+                var t = (near.T[near.I[3 * f]] + near.T[near.I[3 * f + 1]] + near.T[near.I[3 * f + 2]]) / 3;
+                var c = canvas.Colour[Math.Clamp((int)t.Y, 0, canvas.H - 1) * canvas.W + Math.Clamp((int)t.X, 0, canvas.W - 1)];
+                return c / MathF.Max(1e-3f, c.X + c.Y + c.Z);
+            }
+            var common = Vector3.Zero; float whole = 0;
+            for (int f = 0; f < near.Triangles; f++) { common += Tint(f) * Area(f); whole += Area(f); }
+            common /= whole;
+            var leaves = Enumerable.Range(0, near.Triangles).GroupBy(f => Find(weld[near.I[3 * f]])).Select(g => (Faces: g.ToArray(), Area: g.Sum(Area)))
+                .OrderByDescending(g => g.Area * (1 + 12 * (g.Faces.Aggregate(Vector3.Zero, (sum, f) => sum + Tint(f)) / g.Faces.Length - common).Length())).ThenBy(g => g.Faces[0]).ToList();
             var kept = leaves.Take(Math.Max(3, budget / 5)).ToList();
+            Hold(near, leaves, kept);
             float grow = Math.Clamp(MathF.Sqrt(leaves.Sum(l => l.Area) / kept.Sum(l => l.Area)), 1, 1.15f);
             var few = Reduce.Pick(near, kept.SelectMany(l => l.Faces).SelectMany(f => new[] { near.I[3 * f], near.I[3 * f + 1], near.I[3 * f + 2] }).ToArray(), near.Error);
             weld = Model.Weld(few.P, out _);
@@ -105,6 +118,36 @@ namespace Labyrinth.Scanning
             }
             for (int i = 0; i < few.P.Length; i++) few.P[i] = foot[i] + (few.P[i] - foot[i]) * grow;
             return Reduce.To(few, budget);
+        }
+
+        // Nothing kept may hang in the air. What carries a leaf stays with it,
+        // down to the ground, and a leaf nothing carries goes.
+        static void Hold(Level l, List<(int[] Faces, float Area)> leaves, List<(int[] Faces, float Area)> kept)
+        {
+            float tall = l.P.Max(p => p.Y), near = .05f * tall;
+            Vector3 Foot((int[] Faces, float Area) leaf) => leaf.Faces.SelectMany(f => new[] { l.P[l.I[3 * f]], l.P[l.I[3 * f + 1]], l.P[l.I[3 * f + 2]] }).OrderBy(p => p.Y).First();
+            float Away((int[] Faces, float Area) leaf, Vector3 p)
+            {
+                float best = float.MaxValue;
+                foreach (int f in leaf.Faces)
+                    for (int k = 0; k < 3; k++)
+                    {
+                        Vector3 a = l.P[l.I[3 * f + k]], b = l.P[l.I[3 * f + (k + 1) % 3]] - a;
+                        float along = Math.Clamp(Vector3.Dot(p - a, b) / MathF.Max(1e-12f, b.LengthSquared()), 0, 1);
+                        best = MathF.Min(best, (a + b * along - p).Length());
+                    }
+                return best;
+            }
+            var held = new HashSet<int>(kept.Select(k => k.Faces[0]));
+            for (int i = 0; i < kept.Count; i++)
+            {
+                var foot = Foot(kept[i]);
+                if (foot.Y < 2 * near) continue;
+                var under = leaves.Where(o => o.Faces[0] != kept[i].Faces[0] && Foot(o).Y < foot.Y).Select(o => (Leaf: o, Away: Away(o, foot))).Where(o => o.Away < near)
+                    .OrderBy(o => held.Contains(o.Leaf.Faces[0]) ? 0 : 1).ThenBy(o => o.Away).ThenBy(o => o.Leaf.Faces[0]).Take(1).ToArray();
+                if (under.Length == 0) { held.Remove(kept[i].Faces[0]); kept.RemoveAt(i--); }
+                else if (held.Add(under[0].Leaf.Faces[0])) kept.Add(under[0].Leaf);
+            }
         }
 
         // An orthographic photograph with coverage in alpha.

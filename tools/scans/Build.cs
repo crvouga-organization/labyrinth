@@ -157,7 +157,37 @@ namespace Labyrinth.Scanning
             }
             laps += Lap("levels");
             foreach (var l in part.Levels) Occlude(source, l, size);
+            part.Log += ", turned " + string.Join('/', part.Levels.Select(l => (100 * Astray(source, l, size)).ToString("0.0"))) + "%, normals " + string.Join('/', part.Levels.Select(l => Agree(l).ToString("0.00")));
             part.Log += " (" + laps + Lap("open") + " ms)";
+        }
+
+        // Share of a level that has no surface of the scan facing its way
+        // nearby. Says whether a face turned over, whatever its normals claim.
+        static float Astray(Source source, Level l, float size)
+        {
+            float lost = 0, all = 0;
+            for (int f = 0; f < l.I.Length; f += 3)
+            {
+                Vector3 a = l.P[l.I[f]], b = l.P[l.I[f + 1]], c = l.P[l.I[f + 2]], n = Vector3.Cross(b - a, c - a);
+                float area = n.Length();
+                if (area < 1e-14f) continue;
+                n /= area; all += area;
+                if (!source.Tree.Nearest((a + b + c) / 3, MathF.Max(.02f * size, 2 * l.Error), t => Vector3.Dot(source.Facing[t], n) > 0, out _)) lost += area;
+            }
+            return lost / MathF.Max(all, 1e-20f);
+        }
+
+        // Mean cosine between faces and their first normals, the way the
+        // ingredient tool inspects the pack.
+        static float Agree(Level l)
+        {
+            float agree = 0, all = 0;
+            for (int f = 0; f < l.I.Length; f += 3)
+            {
+                var n = Vector3.Cross(l.P[l.I[f + 1]] - l.P[l.I[f]], l.P[l.I[f + 2]] - l.P[l.I[f]]);
+                agree += Vector3.Dot(n, l.N[l.I[f]]); all += n.Length();
+            }
+            return agree / MathF.Max(all, 1e-20f);
         }
 
         static Canvas Projected(Source source, Level l, int w, int h, float size, Recipe r) =>

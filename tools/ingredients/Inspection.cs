@@ -161,13 +161,18 @@ namespace Labyrinth.Baking
             {
                 var scan = Scans.At(i);
                 Vector3 low = new Vector3(scan.MinX, scan.MinY, scan.MinZ), span = new Vector3(scan.MaxX, scan.MaxY, scan.MaxZ) - low;
-                Check(Scans.Find(scan.Name) == i && scan.Height > .005f && scan.Radius > .005f && scan.Radius < 40);
-                Check(span.X > .005f && span.Y > .005f && span.Z > .005f);
+                void Hold(bool rule, string what)
+                {
+                    if (!rule) throw new InvalidDataException("Part " + scan.Name + ": " + what + ".");
+                }
+                Hold(Scans.Find(scan.Name) == i && scan.Height > .005f && scan.Radius > .005f && scan.Radius < 40, "name or size");
+                Hold(span.X > .005f && span.Y > .005f && span.Z > .005f, "flat box");
                 float error = -1;
                 int triangles = int.MaxValue;
                 foreach (var level in pack.Part(i).Levels)
                 {
-                    Check(level.Error >= error && level.Indices.Length / 3 < triangles && level.Indices.Length <= 3 * 8000);
+                    Hold(level.Indices.Length / 3 < triangles && level.Indices.Length <= 3 * 8000, "levels do not get coarser");
+                    Hold(level.Error >= error, "a coarser level claims to be closer to the scan");
                     error = level.Error; triangles = level.Indices.Length / 3;
                     double agree = 0, area = 0;
                     Vector3 At(int corner)
@@ -178,13 +183,13 @@ namespace Labyrinth.Baking
                     for (int f = 0; f < level.Indices.Length; f += 3)
                     {
                         int a = level.Indices[f], b = level.Indices[f + 1], c = level.Indices[f + 2];
-                        Check(a != b && b != c && c != a);
+                        Hold(a != b && b != c && c != a, "empty triangle");
                         var face = Vector3.Cross(At(b) - At(a), At(c) - At(a));
                         var normal = Direction(level.Corners[a].NormalX, level.Corners[a].NormalY);
                         area += face.Length();
                         agree += Vector3.Dot(face, normal);
                     }
-                    Check(area > 0 && (scan.Cutout || agree > .6 * area));
+                    Hold(area > 0 && (scan.Cutout || agree > .6 * area), $"normals agree with faces by {agree / area:0.00}");
                 }
             }
             System.Threading.Tasks.Parallel.For(0, 2 * pack.Pages.Count,
