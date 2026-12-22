@@ -8,13 +8,15 @@ using Object = UnityEngine.Object;
 namespace Labyrinth.Rendering
 {
     // The scanned materials or the leaf pages on the graphics card, as two
-    // arrays with the same slices. A small pair is there almost at once. The
-    // full pair grows beside it within the time each frame can spare, then
+    // arrays with the same slices. A small pair is there almost at once. Each
+    // larger pair grows beside the last within the time a frame can spare, then
     // takes its place. With BC7 the full pair is 1024 texels wide and takes
     // 2.8 MB a slice, without it 512 texels and 2.8 MB a slice too.
     public sealed class SurfaceArrays : IDisposable
     {
-        const int Early = 256;
+        // The middle size costs a quarter more work in all and looks finished
+        // from a few steps away.
+        static readonly int[] Packed = { 256, 512, 1024 }, Plain = { 256, 512 };
         readonly IReadOnlyList<IngredientSurface> slices;
         readonly bool blocks;
         readonly IEnumerator<bool> work;
@@ -26,6 +28,7 @@ namespace Labyrinth.Rendering
         public Texture2DArray Colour { get; private set; }
         public Texture2DArray Relief { get; private set; }
         public bool Complete { get; private set; }
+        public int Width => Colour ? Colour.width : 0;
         public float Milliseconds { get; private set; }
 
         public SurfaceArrays(IReadOnlyList<IngredientSurface> slices)
@@ -56,7 +59,7 @@ namespace Labyrinth.Rendering
 
         IEnumerable<bool> Fill()
         {
-            foreach (int size in new[] { Early, blocks ? 1024 : 512 })
+            foreach (int size in blocks ? Packed : Plain)
             {
                 Texture2DArray first = null;
                 for (int map = 0; map < 2; ++map)

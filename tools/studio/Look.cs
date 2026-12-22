@@ -86,6 +86,7 @@ internal static partial class Shot {
     pack.Texture("_Cutouts", "2d", "rgba8", 512, 512, 1, tiles.Cutouts.Rgba, "clamp");
     // Scans.
     Skins(pack, facts, Environment.GetEnvironmentVariable("SKINS") ?? ".local/studio/surfaces/surfaces.raw");
+    LeafPages(pack);
     Lap("scans");
     pack.Texture("_LabRipple", "2d", "rgba8", NatureTiles.Ripple, NatureTiles.Ripple, 1, NatureTiles.Ripples(), aniso: 8);
     pack.Texture("_LabNoise", "3d", "rgba8", NatureTiles.Billow, NatureTiles.Billow, NatureTiles.Billow, NatureTiles.Billows());
