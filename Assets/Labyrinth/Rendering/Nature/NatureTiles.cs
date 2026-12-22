@@ -120,12 +120,12 @@ namespace Labyrinth.Rendering
     // z in metres from the eye, y the size of the cell.
     internal static class SeaGrid
     {
-        public const int Cells = 160, Levels = 9;
-        public const float Fine = .36f;
+        public const int Cells = 160, Levels = 10;
+        public const float Fine = .18f;
         // The faces lie in the order of the compass, so that a view draws only
         // the water before it. The first part is the patch around the feet.
         public const int Sectors = 16, Parts = Sectors + 1;
-        const float Core = 24;
+        const float Core = 48;
 
         // Whether a view looks at any water in this part. Angles from +z
         // towards +x, looking up is a positive pitch.

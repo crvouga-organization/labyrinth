@@ -110,6 +110,8 @@ Shader "Labyrinth/Ground"
                 bool marine = above < 6 && sand > .02 || under > 0 && above < .04;
                 float drowned = marine || under < 1.9 && above < .05 ? max(under, -above) : under;
                 if (above < -.3) drowned = max(drowned, -above);
+                // The ice of a brook closes against its bank, and snow lies on both.
+                if (_LabLand.w > .5 && !marine) drowned -= .10;
                 float slope = 1 - n.y;
 
                 // The sea's reach, moved by the last few waves.

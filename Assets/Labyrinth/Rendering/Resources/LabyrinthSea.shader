@@ -43,6 +43,15 @@ Shader "Labyrinth/Sea"
             float slow = max(length(late), 1e-3);
             float2 way = late / slow;
             Wave w = WaveAt(coast, p, seconds);
+            // The lip of a breaker is as thin as a cell. The corners nearest to
+            // it in each row stand on it, or it would run in teeth where it
+            // crosses the rows at a slant.
+            float bend = SwellWander(p.x + way.x, p.y + way.y, seconds) - SwellWander(p.x, p.y, seconds);
+            float ahead = w.part / max(.02, slow / SWELL_PERIOD - bend);
+            float pull = smoothstep(1.25, .75, abs(ahead) / (cell * max(abs(way.x), abs(way.y)))) * w.lean * (1 - w.wash);
+            p += way * (ahead * pull);
+            coast.x += slow * ahead * pull;
+            w.part *= 1 - pull;
             // A crest narrower than the grid would come and go between corners.
             w.sharp = min(w.sharp, max(1.5, .26 * SWELL_PERIOD / (slow * cell * (1 + 1.7 * w.lean))));
             float2 shape = Crested(w, w.part, coast.y, coast.z, saturate(1.35 - .9 * cell));
@@ -295,11 +304,16 @@ Shader "Labyrinth/Sea"
                 float cover = 1 - (1 - fresnel) * (1 - veil * .93) * (1 - .75 * stand);
 
                 // The ground is only laid out to three metres of water, and a low
-                // look would pass over its end. It bends down at the surface and
-                // meets the bed close by, so there the bed is worked out here.
-                float sunk = max(smoothstep(-2.0, -2.9, bed), smoothstep(.50, .26, eye.y) * smoothstep(.02, .22, deep));
-                [branch] if (sunk < .99 && coast.y > .3)
-                    sunk = max(sunk, smoothstep(-2.2, -2.9, GroundAt(p - eye.xz * (2.6 / max(.1, eye.y)))));
+                // look would pass over its end, or on a steep beach meet it far
+                // too deep. Light bends down at the surface and meets the bed
+                // close by, so there the bed is worked out here.
+                float sunk = max(smoothstep(-2.0, -2.9, bed), smoothstep(.50, .26, eye.y));
+                [branch] if (sunk < .99 && deep > .02)
+                {
+                    float dip = (bed - GroundAt(p - eye.xz * (deep / max(.1, eye.y)))) / deep;
+                    sunk = max(sunk, max(smoothstep(.2, .5, dip), smoothstep(2.2, 2.9, deep / max(.1, 1 - dip))));
+                }
+                sunk *= smoothstep(.02, .16, deep);
                 [branch] if (sunk > 0)
                 {
                     float murk = saturate(.25 + .02 * bed), dance = 1;
