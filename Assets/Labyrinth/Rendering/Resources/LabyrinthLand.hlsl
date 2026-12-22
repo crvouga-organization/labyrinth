@@ -45,7 +45,7 @@ float Lushness(float moist, Mottle m)
 // Mean colour of a meadow seen from far enough to lose the blades.
 half3 MeadowColor(float lush, Mottle m)
 {
-    half3 straw = half3(.158, .136, .058), olive = half3(.084, .103, .031), green = half3(.044, .080, .019);
+    half3 straw = half3(.158, .136, .058), olive = half3(.086, .101, .035), green = half3(.050, .079, .024);
     half3 c = lush < .5 ? lerp(straw, olive, lush * 2) : lerp(olive, green, lush * 2 - 1);
     return c * (.82 + .36 * m.mid);
 }
@@ -58,7 +58,7 @@ half3 Dye(float slice, half3 meadow, float moist, Mottle m)
 {
     if (slice == SKIN_TURF) return meadow / half3(.076, .093, .030);
     half damp = saturate(moist + .5 * (m.mid - .5));
-    if (slice == SKIN_LEAVES) return lerp(half3(.98, 1.12, 1.10), half3(.46, .62, .60), damp);
+    if (slice == SKIN_LEAVES) return lerp(half3(1.30, 1.24, 1.02), half3(.86, .80, .64), damp);
     if (slice == SKIN_SOIL) return lerp(half3(.84, .92, 1.02), half3(.44, .50, .56), damp);
     if (slice == SKIN_PATH) return half3(.84, .82, .77) * (.80 + .32 * m.mid);
     // Packed by the sea, but the same sand.

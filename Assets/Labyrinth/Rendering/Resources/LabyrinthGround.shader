@@ -243,7 +243,7 @@ Shader "Labyrinth/Ground"
                 m.albedo = ground.albedo;
                 m.rough = ground.rough;
                 m.normal = facing;
-                float shelter = 1 - SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, flat * _LabShelterMap.xy + _LabShelterMap.zw, 0).r * .8;
+                float shelter = 1 - SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, flat * _LabShelterMap.xy + _LabShelterMap.zw, 0).r * .62;
                 m.shelter = ground.shelter * shelter;
                 // Between blades there is mostly shade to reflect.
                 m.shine = lerp(.035 * (1 - .92 * sward), .022, soak * (1 - .6 * sward));

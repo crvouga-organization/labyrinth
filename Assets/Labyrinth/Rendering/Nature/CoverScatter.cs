@@ -391,13 +391,20 @@ namespace Labyrinth.Rendering
             float damp = Rules.Ease((spot.Moisture - .22f) * 2.6f);
             if (spot.Litter > .42f)
             {
-                float ferns = .34f * Rules.Ease((drift - .38f) * 3) * damp;
-                if (draw < ferns) return Plant(bed, p, key, Rules.Unit(key, 42) < .6f ? PlantKind.Fern : PlantKind.Buckler, .38f + .34f * Rules.Unit(key, 43));
-                if (draw < ferns + .035f) return Plant(bed, p, key, Rules.Unit(key, 42) < .5f ? PlantKind.Laurel : PlantKind.Broadleaf, .5f + .8f * Rules.Unit(key, 43));
-                if (draw > .965f) return Plant(bed, p, key, PlantKind.Sorrel, .16f + .08f * Rules.Unit(key, 43));
-                return false;
+                // Drifts of fern with litter between them, then low creepers
+                // and the seedlings that wait for a crown to fall.
+                float ferns = .62f * Rules.Ease((drift - .30f) * 3) * (.35f + .65f * damp), creep = ferns + .10f + .12f * Rules.Ease((.45f - drift) * 4);
+                if (draw < ferns) Stand(bed, p, key, Rules.Unit(key, 42) < .6f ? PlantKind.Fern : PlantKind.Buckler, 1 + (int)(2.6f * drift * Rules.Unit(key, 44)), .40f + .34f * Rules.Unit(key, 43));
+                else if (draw < ferns + .06f) Plant(bed, p, key, Rules.Unit(key, 42) < .5f ? PlantKind.Laurel : PlantKind.Broadleaf, .5f + .9f * Rules.Unit(key, 43));
+                else if (draw < creep) Stand(bed, p, key, Rules.Unit(key, 42) < .5f ? PlantKind.Sorrel : PlantKind.Periwinkle, 2 + (int)(3 * Rules.Unit(key, 44)), .16f + .08f * Rules.Unit(key, 43));
+                else return false;
+                return true;
             }
-            if (spot.Litter > .10f && draw < .30f * Rules.Ease((drift - .45f) * 4)) return Plant(bed, p, key, PlantKind.Bracken, .7f + .5f * Rules.Unit(key, 43));
+            if (spot.Litter > .10f && draw < .40f * Rules.Ease((drift - .42f) * 4))
+            {
+                Stand(bed, p, key, PlantKind.Bracken, 1 + (int)(2 * Rules.Unit(key, 44)), .7f + .5f * Rules.Unit(key, 43));
+                return true;
+            }
             if (spot.Lane > 2.1f && spot.Lane < 4 && draw < .10f) return Plant(bed, p, key, Rules.Unit(key, 42) < .6f ? PlantKind.Dock : PlantKind.Nettle, .35f + .3f * Rules.Unit(key, 43));
             if (spot.Tall > .3f && spot.Sand < .2f && draw < .012f + .05f * Rules.Ease((drift - .62f) * 5)) return Plant(bed, p, key, PlantKind.Berry, .55f + .75f * Rules.Unit(key, 43));
             return false;

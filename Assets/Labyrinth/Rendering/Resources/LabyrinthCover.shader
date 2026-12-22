@@ -85,11 +85,12 @@ Shader "Labyrinth/Cover"
             float2 cell = floor(root / bunch);
             float3 kin = float3(Hash12(cell + .5), Hash12(cell.yx * 1.7 + 9.1), Hash12(cell * 2.3 + 4.7));
             float2 heart = (cell + .5 + (kin.xy - .5) * .7) * bunch, out_ = root - heart;
-            root = heart + out_ * lerp(.42, .85, kin.z);
-            float2 uv = root / COVER_METRES;
-            float4 lay = SAMPLE_TEXTURE2D_LOD(_LabLay, sampler_LabLay, uv, 0);
-            float4 soil = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, uv, 0);
-            float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, uv, 0);
+            // One reading decides for the whole tuft what it is and if it stands.
+            float2 at = heart / COVER_METRES;
+            float4 soil = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, at, 0);
+            float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, at, 0);
+            root = heart + out_ * lerp(.34, .85, kin.z) * lerp(.72, 1, saturate(sward.y * 3));
+            float4 lay = SAMPLE_TEXTURE2D_LOD(_LabLay, sampler_LabLay, root / COVER_METRES, 0);
             float3 foot = float3(root.x, lay.x + lay.y, root.y), up = normalize(float3(-lay.z, 1, -lay.w));
             float3 look = _WorldSpaceCameraPos - foot;
             float away = length(look);
@@ -98,16 +99,16 @@ Shader "Labyrinth/Cover"
             Mottle m = (Mottle)0;
             m.mid = soil.z;
 
-            // What grows here, and which of it this blade is. At the edge of
-            // the sod whole tufts stand or fail, never one blade.
-            float sod = smoothstep(0, .10, turf - .34 - .30 * tuft * (1 - turf));
-            float meadow = turf * sod * (.62 + .62 * tuft) * sward.x;
+            // What grows here. At the edge of the sod and out on the sand whole
+            // tufts stand or fail, never one blade.
+            float sod = smoothstep(0, .05, turf - .34 - .30 * tuft * (1 - turf));
+            float meadow = lerp(.55, 1, turf) * sod * (.66 + .60 * tuft) * sward.x;
             float marram = saturate(sward.z * 2 - 1.02), rush = saturate(.98 - sward.z * 2);
-            float dune = marram * smoothstep(0, .15, marram - .55 * (1 - tuft)) * sward.x;
-            float reed = rush * smoothstep(0, .20, rush - .35 * (1 - tuft)) * sward.x;
-            float all = max(1e-4, meadow + dune + reed), pick = own.z * all;
+            float dune = smoothstep(0, .06, marram - .12 - .50 * (1 - tuft)) * (.62 + .38 * marram) * sward.x;
+            float reed = smoothstep(0, .06, rush - .08 - .35 * (1 - tuft)) * (.62 + .38 * rush) * sward.x;
+            float all = max(1e-4, meadow + dune + reed), pick = frac(kin.x * 7.31 + kin.y * 3.17 + kin.z * 5.71) * all;
             float isReed = step(pick, reed), isDune = (1 - isReed) * step(pick, reed + dune);
-            float standing = StandingAt(away), share = max(meadow, max(dune * .8, reed * .8));
+            float standing = StandingAt(away), share = isReed > 0 ? reed : isDune > 0 ? dune : meadow;
 
             float high = lerp(.055, .56, saturate(tall)) * (.55 + .60 * own.x) * (.62 + .62 * tuft);
             high = lerp(high, (.42 + .42 * own.x) * (.7 + .45 * tuft), isDune);
@@ -179,9 +180,9 @@ Shader "Labyrinth/Cover"
             // Pale at the foot, full in the blade, sunlit at the tip. The mean
             // over a tuft is the colour the turf is painted with.
             half3 ground = MeadowColor(saturate(lush + .34 * (kin.x - .5)), m);
-            half3 base = ground * lerp(half3(.92, .95, .80), half3(1.62, 1.55, 1.30), t) * (.80 + .40 * own.x) * (.84 + .32 * kin.y);
+            half3 base = ground * lerp(half3(.92, .95, .80), lerp(half3(1.28, 1.26, 1.10), half3(1.62, 1.55, 1.30), saturate(tall * 3)), t) * (.80 + .40 * own.x) * (.84 + .32 * kin.y);
             half3 dead = half3(.24, .185, .088) * (.65 + .6 * t);
-            base = lerp(base, dead, step(1 - (.04 + .28 * (1 - lush)), own.y) * .85);
+            base = lerp(base, dead, step(1 - (.04 + .28 * (1 - lush)) * lerp(.4, 1, saturate(tall * 3)), own.y) * .85);
             base = lerp(base, half3(.25, .19, .092), hay * smoothstep(.4, .7, t));
             base = lerp(base, lerp(half3(.10, .115, .05), half3(.27, .27, .135), t) * (.75 + .5 * own.w), isDune);
             base = lerp(base, lerp(half3(.035, .060, .018), half3(.115, .135, .045), t) * (.75 + .5 * own.x), isReed);
