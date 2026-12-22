@@ -155,10 +155,12 @@ Shader "Labyrinth/FarTree"
         Pass
         {
             // Ahead of the colour, as the near trees have it. A wood on a hill
-            // is a dozen plates deep.
+            // is a dozen plates deep. Unity leaves coverage off where no colour is
+            // written, whatever the pass asks for. So only what the colour is sure
+            // to fill goes ahead, and the colour cuts the rims itself: depth
+            // without colour is a hole through the whole picture.
             Name "Solid"
             Tags { "LightMode"="LabyrinthSolid" }
-            AlphaToMask On
             ColorMask 0
             Offset 1, 1
             HLSLPROGRAM
@@ -170,9 +172,8 @@ Shader "Labyrinth/FarTree"
                 half4 leaf, lie;
                 Taken(i, false, leaf, lie);
                 clip(leaf.a - .02);
-                half cover = Opened(leaf.a, i.extra.y);
-                clip(cover - .02);
-                return half4(0, 0, 0, cover);
+                clip(Opened(leaf.a, i.extra.y) - .995);
+                return 0;
             }
             ENDHLSL
         }
