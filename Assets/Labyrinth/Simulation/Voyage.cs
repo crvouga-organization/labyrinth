@@ -37,6 +37,13 @@ namespace Labyrinth.Simulation
         void Invite(bool families);
     }
 
+    // Told after each island is bound, when its run has woods: these are the
+    // boles that everybody on it walks round.
+    public interface IVoyageWoods
+    {
+        void Plant(Woods woods);
+    }
+
     // A local seller returns true. Only an actionable offer has status None.
     public interface IVoyageCounter
     {
