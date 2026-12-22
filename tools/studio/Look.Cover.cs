@@ -35,7 +35,7 @@ internal static partial class Shot {
   }
   static partial void AddGround(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
     if (Environment.GetEnvironmentVariable("BARE") != null) return;
-    var clock = Stopwatch.StartNew(); var survey = new CoverSurvey(S);
+    var clock = Stopwatch.StartNew(); var survey = new CoverSurvey(S, RunPlan.For(S));
     pack.Layout("blade", BladeCorner.Size, "\"position\":[4,\"UNSIGNED_SHORT\",true,0],\"trait\":[4,\"UNSIGNED_BYTE\",true,8]");
     var blades = new (BladeCorner[] C, int[] F)[CoverBlades.Levels];
     for (int l = 0; l < blades.Length; l++) { CoverBlades.Build(l, out var c, out var f); blades[l] = (c, f.Select(x => (int)x).ToArray()); }

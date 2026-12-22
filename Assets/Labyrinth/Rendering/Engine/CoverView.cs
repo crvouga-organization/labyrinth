@@ -49,7 +49,7 @@ namespace Labyrinth.Rendering
 
         public CoverView(IIsland island, RunPlan plan, IngredientLibrary ingredients)
         {
-            var survey = new CoverSurvey(island);
+            var survey = new CoverSurvey(island, plan);
             map = new CoverMap(survey);
             scatter = new CoverScatter(island, survey, Stones.For(island, plan));
             box = (low, high) =>

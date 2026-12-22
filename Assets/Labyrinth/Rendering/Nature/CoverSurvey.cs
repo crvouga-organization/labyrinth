@@ -32,7 +32,7 @@ namespace Labyrinth.Rendering
         readonly Dictionary<long, List<(Block Wall, float Pad)>> walls = new Dictionary<long, List<(Block, float)>>();
         readonly Dictionary<long, List<(Point At, float Radius)>> discs = new Dictionary<long, List<(Point, float)>>();
 
-        public CoverSurvey(IIsland island)
+        public CoverSurvey(IIsland island, RunPlan plan = null)
         {
             this.island = island;
             layered = island as ILayeredIsland;
@@ -49,7 +49,7 @@ namespace Labyrinth.Rendering
             Mark(port.Bridge, .2f);
             Mark(port.Well, Wellhead.Apron); Mark(port.Beacon, 2.2f); Mark(port.Market, 1.6f); Mark(port.Wheel, 1.4f);
             foreach (var rock in relief.Rocks) Mark(rock.Center, rock.Radius * .8f);
-            foreach (var tree in Woods.For(island).Trunks) Mark(tree.At, tree.Radius * 1.2f);
+            foreach (var tree in Woods.For(island, plan).Trunks) Mark(tree.At, tree.Radius * 1.2f);
             for (int i = 1; i < island.Road.Count; i++)
             {
                 Point a = island.Road[i - 1], b = island.Road[i];

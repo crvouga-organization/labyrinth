@@ -71,11 +71,11 @@ namespace Labyrinth.Checks
                 foreach (var trail in plan.Trails)
                     for (int i = 1; i < trail.Length; i++) Require(Gap(body.At, trail[i - 1], trail[i]) > body.Radius + .5f, "a rock lies on a path");
                 for (int i = 1; i < island.Road.Count; i++) Require(Gap(body.At, island.Road[i - 1], island.Road[i]) > body.Radius + .7f, "a rock lies on the road");
-                Require(!Woods.For(island).Meets(body.At, body.At, body.Radius + .3f, out _), "a rock and a tree close a gap");
+                Require(!Woods.For(island, plan).Meets(body.At, body.At, body.Radius + .3f, out _), "a rock and a tree close a gap");
             }
 
             // Everywhere a player may look: the port, the road and the shore.
-            var survey = new CoverSurvey(island);
+            var survey = new CoverSurvey(island, plan);
             var scatter = new CoverScatter(island, survey, stones);
             var eyes = new List<Point> { island.Port.Landing, island.Port.Bridge.Center, island.Road[island.Road.Count / 2] };
             var sorted = Enumerable.Range(0, 3 * Strewn.Kinds).Select(_ => new List<Strewn>()).ToArray();
