@@ -149,8 +149,8 @@ Shader "Labyrinth/Stream"
                     float4 t = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, v, ux * float2(.9063, .7188), uy * float2(.9063, .7188));
                     float close = saturate(1.3 - print * 3);
                     float thick = saturate(s.r * .55 + t.r * .55 - .05), soft = lerp(.32, .12, close);
-                    float churn = saturate(white * 1.5 - .45);
-                    foam = Froth(saturate(white * (.55 + .75 * s.b)), thick, soft) * lerp(.55, .93, white);
+                    float churn = saturate(white * 1.35 - .50);
+                    foam = Froth(saturate(white * (.45 + .75 * s.b)), thick, soft) * lerp(.45, .93, white);
                     foam = max(foam, smoothstep(.10, .85, churn * 1.35 - .6 * (1 - t.r)));
                     foam = max(foam, Froth(lines * (.4 + 1.1 * s.b), thick, soft) * .62);
                     foam = max(foam, hem * .55 * smoothstep(.45, .75, t.r));
@@ -158,7 +158,7 @@ Shader "Labyrinth/Stream"
                     float2 dh = float2(ddx(heap), ddy(heap));
                     float det = dx.x * dy.y - dx.y * dy.x;
                     bulge = float2(dh.x * dy.y - dh.y * dx.y, dh.y * dx.x - dh.x * dy.x) / (abs(det) < 1e-9 ? 1e-9 : det);
-                    bulge = clamp(bulge * (.06 + .16 * churn), -.9, .9) * close;
+                    bulge = clamp(bulge * (.05 + .09 * churn), -.7, .7) * close;
                     puff = lerp(.9, .56 + .56 * heap, saturate(.3 + churn) * lerp(.5, 1, close));
                 }
                 float3 fn = normalize(float3(n.x - bulge.x, max(n.y, 0) + .45, n.z - bulge.y));

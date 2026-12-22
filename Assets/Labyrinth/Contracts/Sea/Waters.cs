@@ -59,9 +59,10 @@ namespace Labyrinth.Contracts
             float level = s.Depth > 0 ? s.Water : -1e3f, white = 0;
             Point current = s.Depth > 0 ? s.Flow : default;
             bool marine = s.Water <= Harbor.Sea + .06f;
-            if (!marine && s.Depth > 0 && Brook.Abreast(p, out var run, out float across) && run.Share > .5f)
+            if (!marine && s.Depth > 0 && s.Flow.Squared > .01f && Brook.Abreast(p, out var run, out float across) && run.Share > .5f)
             {
-                level = run.Level;
+                // Beside the water lies the gravel it leaves dry.
+                level = MathF.Abs(across) <= 1 ? Brook.Surface(run, across, run.Level, s.Y) : -1e3f;
                 current = Brook.Current(run, across);
                 white = run.White;
             }

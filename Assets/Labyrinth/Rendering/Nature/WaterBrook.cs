@@ -23,6 +23,17 @@ namespace Labyrinth.Rendering
         public byte Pitch, Bank, Middle, Valley;
     }
 
+    // A stone in the brook. Wet as far as the water reaches it.
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct CobbleCorner
+    {
+        public const int Size = 20;
+        public V Position;
+        public byte NormalX, NormalY, NormalZ, Tone;
+        // Metres over the water + .5, moss, height over the bed, spare.
+        public byte Above, Moss, Foot, Spare;
+    }
+
     // The surface of the brooks and of the pools, in pieces small enough to
     // leave out when nobody looks at them.
     internal sealed class WaterBrook
@@ -31,6 +42,8 @@ namespace Labyrinth.Rendering
         {
             public BrookCorner[] Corners;
             public ushort[] Faces;
+            public CobbleCorner[] Cobbles = Array.Empty<CobbleCorner>();
+            public ushort[] CobbleFaces = Array.Empty<ushort>();
             public V Low, High;
         }
 
@@ -47,22 +60,43 @@ namespace Labyrinth.Rendering
         // One piece at a time, so a host can spread them over frames.
         public static IEnumerable<Piece> Build(IIsland island)
         {
-            foreach (var reach in Brook.For(island).Reaches)
+            var brook = Brook.For(island);
+            int stone = 0;
+            for (int r = 0; r < brook.Reaches.Count; r++)
             {
-                int from = 0;
+                var reach = brook.Reaches[r];
+                var own = new List<Brook.Stone>();
+                for (; stone < brook.Stones.Count && brook.Stones[stone].Reach == r; stone++) own.Add(brook.Stones[stone]);
+                own.Sort((a, b) => a.Along != b.Along ? a.Along.CompareTo(b.Along) : a.Key.CompareTo(b.Key));
+                int from = 0, first = 0;
                 while (from + 1 < reach.Length)
                 {
                     int to = from + 1;
                     while (to + 1 < reach.Length && reach[to].Along - reach[from].Along < Longest) to++;
-                    yield return Run(island, reach, from, to);
+                    int last = first;
+                    float end = to + 1 == reach.Length ? float.MaxValue : reach[to].Along;
+                    while (last < own.Count && own[last].Along < end) last++;
+                    var piece = Run(island, reach, from, to, own, first);
+                    Cobble(piece, own, first, last);
+                    yield return piece;
+                    first = last;
                     from = to;
                 }
             }
             foreach (var pool in Pools(island)) yield return pool;
         }
 
-        static Piece Run(IIsland island, Brook.Station[] reach, int from, int to)
+        // No sill is straight. It bows with the stones that hold it.
+        static float Bow(float across, float along, ulong seed)
         {
+            float turn = Rules.Unit(seed, 11) * 6.28f;
+            return .34f * Sin(across * 1.05f + turn + .21f * along) + .20f * Sin(across * 2.7f + 2 * turn - .37f * along) + .11f * Sin(across * 6.1f + .8f * along);
+        }
+
+        static Piece Run(IIsland island, Brook.Station[] reach, int from, int to, List<Brook.Stone> stones, int first)
+        {
+            // Water from a few stones above still reaches in here.
+            while (first > 0 && stones[first - 1].Along > reach[from].Along - 3) first--;
             var corners = new List<BrookCorner>((to - from + 1) * Columns);
             float last = -1;
             int rows = 0;
@@ -75,23 +109,47 @@ namespace Labyrinth.Rendering
                 if (quiet) continue;
                 last = s.Along;
                 rows++;
-                ref readonly var above = ref reach[Math.Max(0, i - 1)];
-                ref readonly var below = ref reach[Math.Min(reach.Length - 1, i + 1)];
-                float pitch = (above.Level - below.Level) / Max(.02f, below.Along - above.Along);
                 for (int k = 0; k < Columns; k++)
                 {
                     float share = Shares[k], across = share * (share < 0 ? s.Left : s.Right);
                     Point p = s.At + s.Way.Right * across;
                     float inside = Rules.Clamp(1 - share * share, 0, 1);
-                    float deep = s.Level - Ground(island, p);
+                    // Read the falls a little further up or down the brook.
+                    int near = i;
+                    float along = s.Along + Bow(across, s.Along, island.Seed) * s.Share;
+                    while (near > 0 && reach[near].Along > along) near--;
+                    while (near + 2 < reach.Length && reach[near + 1].Along <= along) near++;
+                    ref readonly var a = ref reach[near];
+                    ref readonly var b = ref reach[Math.Min(near + 1, reach.Length - 1)];
+                    float t = Rules.Clamp((along - a.Along) / Max(.01f, b.Along - a.Along), 0, 1);
+                    float level = a.Level + (b.Level - a.Level) * t, white = a.White + (b.White - a.White) * t;
+                    float pitch = (a.Level - b.Level) / Max(.02f, b.Along - a.Along);
+                    float ground = Ground(island, p);
+                    // Water piles up before a stone and is torn behind it.
+                    for (int q = first; q < stones.Count && stones[q].Along < s.Along + 1.2f; q++)
+                    {
+                        var stone = stones[q];
+                        Point d = p - stone.At;
+                        float down = d.Dot(s.Way), side = d.Dot(s.Way.Right) / (stone.Radius * 1.15f + .08f);
+                        if (down < -.6f || down > 3 || Abs(side) > 2.2f) continue;
+                        float proud = Rules.Clamp((stone.Y + stone.Rise - s.Level) / .08f + 1, 0, 1), pull = Min(1.5f, s.Speed);
+                        float shape = Exp(-side * side) * proud;
+                        white = Max(white, shape * .62f * Rules.Clamp(s.Speed * .8f, 0, 1) * (down < 0 ? Exp(down * 5) : Exp(-down / (.25f + .55f * pull))));
+                        level += shape * .035f * pull * pull * (down < 0 ? Exp(down * 4) : -Exp(-down * 3));
+                    }
+                    level = Brook.Surface(s, share, level, ground);
+                    if (Abs(share) < .9f) level = Max(level, Min(s.Level, ground + .06f));
+                    // The edge goes into the bank and never stands above it.
+                    else if (ground > level - .4f) level = Min(level, ground + (Abs(share) < 1 ? .015f : -.14f));
+                    float deep = level - ground;
                     // Water stands a little higher where it is quick, and a
                     // brook that ends dives under the water it joins.
-                    float y = s.Level + .012f * s.Speed * inside - (1 - s.Share) * .16f;
+                    float y = level + .012f * s.Speed * inside - (1 - s.Share) * .16f;
                     corners.Add(new BrookCorner
                     {
                         Position = new V(p.X, y, p.Z), Travel = s.Travel, Across = across, Deep = deep,
                         Speed = s.Speed * (.35f + .65f * Pow(inside, .6f)), WayX = Signed(s.Way.X), WayZ = Signed(s.Way.Z),
-                        White = Part(s.White * (.55f + .45f * inside)), Share = Part(s.Share), Pitch = Part(pitch * .5f),
+                        White = Part(white * (.6f + .4f * inside)), Share = Part(s.Share), Pitch = Part(pitch * .5f),
                         Bank = Part(1 - Abs(share)), Middle = Part(Rules.Clamp(s.Speed, .45f, 3.2f) * .25f), Valley = Part(s.Slope * 2)
                     });
                 }
@@ -107,6 +165,100 @@ namespace Labyrinth.Rendering
                 faces.Add((ushort)b); faces.Add((ushort)c); faces.Add((ushort)d);
             }
             return Finish(corners, faces);
+        }
+
+        // Twelve corners of an icosahedron, each edge halved once.
+        static readonly V[] Round = new V[42];
+        static readonly byte[] RoundFaces = new byte[240];
+
+        static WaterBrook()
+        {
+            const float g = 1.618034f;
+            var twelve = new[] { new V(-1, g, 0), new V(1, g, 0), new V(-1, -g, 0), new V(1, -g, 0), new V(0, -1, g), new V(0, 1, g),
+                                 new V(0, -1, -g), new V(0, 1, -g), new V(g, 0, -1), new V(g, 0, 1), new V(-g, 0, -1), new V(-g, 0, 1) };
+            int[] sides = { 0,11,5, 0,5,1, 0,1,7, 0,7,10, 0,10,11, 1,5,9, 5,11,4, 11,10,2, 10,7,6, 7,1,8,
+                            3,9,4, 3,4,2, 3,2,6, 3,6,8, 3,8,9, 4,9,5, 2,4,11, 6,2,10, 8,6,7, 9,8,1 };
+            int n = 0, f = 0;
+            foreach (var v in twelve) Round[n++] = V.Normalize(v);
+            var half = new Dictionary<int, int>();
+            int Middle(int a, int b)
+            {
+                int key = Math.Min(a, b) * 64 + Math.Max(a, b);
+                if (half.TryGetValue(key, out int at)) return at;
+                Round[n] = V.Normalize(Round[a] + Round[b]);
+                half.Add(key, n);
+                return n++;
+            }
+            for (int i = 0; i < sides.Length; i += 3)
+            {
+                int a = sides[i], b = sides[i + 1], c = sides[i + 2], d = Middle(a, b), e = Middle(b, c), m = Middle(c, a);
+                foreach (int k in new[] { a, d, m, d, b, e, m, e, c, d, e, m }) RoundFaces[f++] = (byte)k;
+            }
+        }
+
+        static void Cobble(Piece piece, List<Brook.Stone> stones, int from, int to)
+        {
+            to = Math.Min(to, from + ushort.MaxValue / Round.Length);
+            if (to <= from) return;
+            var corners = new CobbleCorner[(to - from) * Round.Length];
+            var faces = new ushort[(to - from) * RoundFaces.Length];
+            var shape = new V[Round.Length];
+            var normal = new V[Round.Length];
+            int v = 0, f = 0;
+            for (int s = from; s < to; s++)
+            {
+                var stone = stones[s];
+                float cos = Cos(stone.Turn), sin = Sin(stone.Turn), sink = stone.Radius * .35f;
+                float high = (stone.Rise + sink) * .5f, wide = stone.Radius * (.92f + .3f * Rules.Unit(stone.Key, 21)), deep = stone.Radius * (.72f + .3f * Rules.Unit(stone.Key, 22));
+                // Water has rounded it, but a few flat faces are left.
+                var cuts = new System.Numerics.Vector4[7];
+                for (int k = 0; k < cuts.Length; k++)
+                {
+                    float turn = Rules.Unit(stone.Key, (ulong)(30 + k)) * 6.283f, lift = Rules.Unit(stone.Key, (ulong)(40 + k)) * 1.7f - .45f;
+                    var way = V.Normalize(new V(Cos(turn), lift, Sin(turn)));
+                    cuts[k] = new System.Numerics.Vector4(way, .50f + .36f * Rules.Unit(stone.Key, (ulong)(50 + k)));
+                }
+                float tilt = stone.Turn, lean = stone.Radius * (.5f * Rules.Unit(stone.Key, 25) - .25f);
+                for (int i = 0; i < shape.Length; i++)
+                {
+                    var p = Round[i];
+                    foreach (var cut in cuts)
+                    {
+                        var way = new V(cut.X, cut.Y, cut.Z);
+                        float over = V.Dot(p, way) - cut.W;
+                        if (over > 0) p -= way * (over * .85f);
+                    }
+                    p *= 1 + .10f * Sin(p.X * 3.7f + tilt) * Sin(p.Y * 4.1f - tilt * 2) * Sin(p.Z * 3.3f + tilt * 3);
+                    shape[i] = new V(p.X * wide + p.Y * lean, p.Y * high, p.Z * deep);
+                    normal[i] = default;
+                }
+                for (int i = 0; i < RoundFaces.Length; i += 3)
+                {
+                    int a = RoundFaces[i], b = RoundFaces[i + 1], c = RoundFaces[i + 2];
+                    var n = V.Cross(shape[b] - shape[a], shape[c] - shape[a]);
+                    normal[a] += n; normal[b] += n; normal[c] += n;
+                    faces[f++] = (ushort)(v + a); faces[f++] = (ushort)(v + b); faces[f++] = (ushort)(v + c);
+                }
+                float middle = stone.Y - sink + high;
+                byte tone = Part(Rules.Unit(stone.Key, 23)), moss = Part(Rules.Clamp(Rules.Unit(stone.Key, 24) * 1.6f - .7f, 0, 1));
+                for (int i = 0; i < shape.Length; i++)
+                {
+                    var p = new V(shape[i].X * cos + shape[i].Z * sin, shape[i].Y, shape[i].Z * cos - shape[i].X * sin);
+                    var n = V.Normalize(new V(normal[i].X * cos + normal[i].Z * sin, normal[i].Y, normal[i].Z * cos - normal[i].X * sin));
+                    // Wound to face outwards.
+                    if (V.Dot(n, p) < 0) n = -n;
+                    p += new V(stone.At.X, middle, stone.At.Z);
+                    corners[v++] = new CobbleCorner
+                    {
+                        Position = p, NormalX = Signed(n.X), NormalY = Signed(n.Y), NormalZ = Signed(n.Z), Tone = tone,
+                        Above = Part(p.Y - stone.Level + .5f), Moss = moss, Foot = Part(p.Y - stone.Y)
+                    };
+                    piece.Low = V.Min(piece.Low, p);
+                    piece.High = V.Max(piece.High, p);
+                }
+            }
+            piece.Cobbles = corners;
+            piece.CobbleFaces = faces;
         }
 
         static Piece Finish(List<BrookCorner> corners, List<ushort> faces)

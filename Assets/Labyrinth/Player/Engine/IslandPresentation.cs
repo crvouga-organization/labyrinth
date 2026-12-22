@@ -80,7 +80,7 @@ namespace Labyrinth.Player
         {
             var a = f.Previous;
             var b = f.Current;
-            district.Show(f.Boat, f.Clock, f.Seconds, f.Wind, f.Rain);
+            district.Show(f.Boat, f.Clock, f.Seconds, f.Wind, f.Rain, f.Ride);
             district.ShowMechanisms(f.Blend(a.Entrance, b.Entrance), f.Blend(a.Gate, b.Gate),
                 f.Blend(a.Shortcut, b.Shortcut), f.Blend(a.Sluice, b.Sluice));
             district.ShowPlates(f.Blend(a.PanDepression, b.PanDepression), f.Blend(a.PlateDepression, b.PlateDepression));

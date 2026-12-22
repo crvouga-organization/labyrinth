@@ -315,13 +315,17 @@ namespace Labyrinth.Rendering
         public void Show(int phase, int clock, double seconds, Point wind, float rain) =>
             Show(harbor.Boat(phase), clock, seconds, wind, rain);
 
-        public void Show(Point boat, float clock, double seconds, Point wind, float rain)
+        public void Show(Point boat, float clock, double seconds, Point wind, float rain, Ride ride = default)
         {
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
             if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
             nature.Show(light, wind, seconds);
-            this.boat.localPosition = At(boat);
+            // The launch keeps its heights in the world, so it turns about its deck.
+            var tilt = Quaternion.Euler(-ride.Pitch * Mathf.Rad2Deg, 0, -ride.Roll * Mathf.Rad2Deg);
+            var pivot = new Vector3(0, Harbor.Deck, 0);
+            this.boat.localPosition = At(boat, ride.Heave) + pivot - tilt * pivot;
+            this.boat.localRotation = tilt;
             wheel.localRotation = Quaternion.AngleAxis((float)(WheelAngle(seconds) % (2 * Math.PI)) *
                                                       Mathf.Rad2Deg, axis);
             // The shaders take the colour of the light from the same facts.

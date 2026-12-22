@@ -22,9 +22,12 @@ namespace Labyrinth.Contracts
             // that stands in white water below a step, and how much is left of
             // the brook where it ends in still water.
             public readonly float Level, Left, Right, Speed, Along, Travel, Slope, White, Share;
+            // 1 where no bank holds the water on that side.
+            public readonly float LeftOpen, RightOpen;
             internal Station(Point at, Point way, float level, float left, float right, float speed, float along,
-                             float travel, float slope, float white, float share)
+                             float travel, float slope, float white, float share, float leftOpen = 0, float rightOpen = 0)
             {
+                LeftOpen = leftOpen; RightOpen = rightOpen;
                 At = at; Way = way; Level = level; Left = left; Right = right; Speed = speed; Along = along;
                 Travel = travel; Slope = slope; White = white; Share = share;
             }
@@ -35,11 +38,14 @@ namespace Labyrinth.Contracts
         public readonly struct Stone
         {
             public readonly Point At;
-            public readonly float Y, Radius, Rise, Turn;
+            // The bed under it, its half width, how far it stands up from the
+            // bed, the level of the water beside it and metres down the reach.
+            public readonly float Y, Radius, Rise, Turn, Level, Along;
+            public readonly int Reach;
             public readonly ulong Key;
-            internal Stone(Point at, float y, float radius, float rise, float turn, ulong key)
+            internal Stone(Point at, float y, float radius, float rise, float turn, float level, float along, int reach, ulong key)
             {
-                At = at; Y = y; Radius = radius; Rise = rise; Turn = turn; Key = key;
+                At = at; Y = y; Radius = radius; Rise = rise; Turn = turn; Level = level; Along = along; Reach = reach; Key = key;
             }
         }
 
@@ -159,14 +165,47 @@ namespace Labyrinth.Contracts
             }
             int n = at.Count;
             if (n < 8) return null;
-            // The level only ever falls.
+            // Keep to the deep of the channel. The survey's own chain runs from
+            // the middle of one cell to the next and cuts across the bank.
+            var aside = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                Point way = (at[Math.Min(n - 1, i + 3)] - at[Math.Max(0, i - 3)]).Unit;
+                float best = float.MaxValue;
+                for (int k = -6; k <= 6; k++)
+                {
+                    float o = k * .45f, y = Ground(island, at[i] + way.Right * o, out _) + .035f * o * o;
+                    if (y < best) { best = y; aside[i] = o; }
+                }
+            }
+            for (int pass = 0; pass < 24; pass++)
+            {
+                float before = aside[0];
+                for (int i = 1; i + 1 < n; i++) { float own = aside[i]; aside[i] = (before + 2 * own + aside[i + 1]) * .25f; before = own; }
+            }
+            var middle = new Point[n];
+            for (int i = 0; i < n; i++)
+                middle[i] = at[i] + (at[Math.Min(n - 1, i + 3)] - at[Math.Max(0, i - 3)]).Unit.Right * (aside[i] * Rules.Ease(MathF.Min(i, n - 1 - i) / 8f));
+            at.Clear();
+            at.AddRange(middle);
+            // The level only ever falls. Quick water is shallow: on a slope it
+            // stays well under the survey's stage, which has no bank there.
             var level = new float[n];
+            var bed = new float[n];
             float lowest = float.MaxValue;
             for (int i = 0; i < n; i++)
             {
-                float y = Ground(island, at[i], out float water);
-                float stage = water > y ? water : MathF.Min(lowest, y + .12f);
+                bed[i] = Ground(island, at[i], out float water);
+                float stage = water > bed[i] ? water : MathF.Min(lowest, bed[i] + .12f);
                 lowest = level[i] = MathF.Max(Harbor.Sea, MathF.Min(lowest, stage));
+            }
+            for (int i = n - 1; i >= 0; i--)
+            {
+                float steep = (level[Math.Max(0, i - 8)] - level[Math.Min(n - 1, i + 8)]) / (Pace * 16) / .11f;
+                float most = MathF.Max(bed[i] + .25f + .40f / (1 + steep * steep), Harbor.Sea);
+                // What lies further down holds it up.
+                if (i + 1 < n) most = MathF.Max(most, level[i + 1]);
+                level[i] = MathF.Min(level[i], most);
             }
             for (int pass = 0; pass < 8; pass++)
                 for (int i = 1; i + 1 < n; i++) level[i] = (level[i - 1] + 2 * level[i] + level[i + 1]) * .25f;
@@ -190,13 +229,16 @@ namespace Labyrinth.Contracts
             for (int guard = 0; from < length && guard < 4000; guard++)
             {
                 float slope = Slope((int)(from / Pace)), stride = 1.6f;
-                if (slope > .022f)
+                if (slope > .04f)
                 {
-                    float want = Rules.Clamp(.10f + 1.15f * slope, .12f, .62f) * (.7f + .6f * Rules.Unit(dice, 100 + (ulong)guard));
-                    stride = Rules.Clamp(want / slope, 1.0f, 8);
+                    // Some are a knee high, most only a hand.
+                    float draw = Rules.Unit(dice, 100 + (ulong)guard);
+                    float want = Rules.Clamp(.08f + 1.25f * slope, .12f, .62f) * (.35f + .5f * draw + .9f * draw * draw * draw);
+                    stride = Rules.Clamp(want / slope, .9f, 9);
                 }
                 float to = MathF.Min(length, from + stride), drop = Read(level, from) - Read(level, to);
-                lips.Add(new Lip { From = from, To = to, Level = Read(level, (from + to) * .5f), Steps = Rules.Ease((drop / MathF.Max(.5f, to - from) - .016f) / .02f) });
+                lips.Add(new Lip { From = from, To = to, // It lies in its bed, so it is the sill below that holds it.
+                    Level = Read(level, to) + .22f * drop, Steps = Rules.Ease((drop / MathF.Max(.5f, to - from) - .035f) / .035f) });
                 from = to;
             }
             var stops = new List<float>();
@@ -238,7 +280,7 @@ namespace Labyrinth.Contracts
                         y = own.Level + over.Drop * (1 - fall);
                         quick = MathF.Sqrt(quick * quick + 14 * over.Drop * fall);
                     }
-                    if (over.Drop > .05f && down > .35f && down < 1.5f) made = Rules.Clamp(.25f + over.Drop * 2.2f, 0, 1);
+                    if (over.Drop > .05f && down > .30f && down < 1.3f) made = Rules.Clamp(.10f + over.Drop * 2.1f, 0, .95f) * Rules.Ease((down - .30f) / .5f);
                 }
                 // It gathers pace towards a sill and rests in a pool.
                 float room = own.To - s;
@@ -247,11 +289,12 @@ namespace Labyrinth.Contracts
                 y = MathF.Max(Harbor.Sea + .004f, y);
                 quick = MathF.Max(.15f, quick);
                 float slope = Slope(i);
-                made = MathF.Max(made, .42f * Rules.Ease((slope - .16f) / .3f));
-                white = MathF.Max(made, white * MathF.Exp(-gone / (.5f + .55f * quick)));
+                made = MathF.Max(made, .30f * Rules.Ease((slope - .18f) / .3f));
+                white = MathF.Max(made, white * MathF.Exp(-gone / (.22f + .75f * white)));
                 float share = Rules.Ease(s / 2.5f), end = length - s, left, right;
                 if (line.Count % 2 == 1 && gone < .5f) { left = line[line.Count - 1].Left; right = line[line.Count - 1].Right; }
-                else { left = Bank(island, p, way.Right * -1, y); right = Bank(island, p, way.Right, y); }
+                else { // A film a hand deep over the grass is no brook.
+                    float brim = MathF.Min(y, mean) - .07f, holds = 3.2f / (.6f + Read(paces, s)); left = Bank(island, p, way.Right * -1, brim, holds); right = Bank(island, p, way.Right, brim, holds); }
                 if (sea)
                 {
                     float spread = Rules.Clamp(1 - end / (Reach + 2), 0, 1);
@@ -263,6 +306,40 @@ namespace Labyrinth.Contracts
                 line.Add(new Station(p, way, y, left, right, quick, s, travel, slope, white, share));
                 // Ripples bunch up in slow water, within reason.
                 travel += gone / Rules.Clamp(quick, .45f, 3.2f);
+            }
+            // No bank jumps out and back within a few steps.
+            var sides = new[] { new float[line.Count], new float[line.Count] };
+            for (int side = 0; side < 2; side++)
+            {
+                var raw = new float[line.Count];
+                for (int i = 0; i < raw.Length; i++) raw[i] = side == 0 ? line[i].Left : line[i].Right;
+                var some = new float[9];
+                for (int i = 0; i < raw.Length; i++)
+                {
+                    for (int k = 0; k < 9; k++) some[k] = raw[Math.Min(raw.Length - 1, Math.Max(0, i + (k - 4) * 2))];
+                    Array.Sort(some);
+                    sides[side][i] = MathF.Min(some[3], raw[i] + .5f);
+                }
+                for (int pass = 0; pass < 6; pass++)
+                    for (int i = 1; i + 1 < raw.Length; i++)
+                        sides[side][i] = (sides[side][i - 1] + 2 * sides[side][i] + sides[side][i + 1]) * .25f;
+            }
+            var open = new[] { new float[line.Count], new float[line.Count] };
+            for (int side = 0; side < 2; side++)
+            {
+                for (int i = 0; i < line.Count; i++)
+                {
+                    float hang = line[i].Level - Ground(island, line[i].At + line[i].Way.Right * (side == 0 ? -sides[0][i] : sides[1][i]), out _);
+                    open[side][i] = line[i].Level < Harbor.Sea + .15f ? 0 : Rules.Ease((hang - .12f) / .22f);
+                }
+                for (int pass = 0; pass < 4; pass++)
+                    for (int i = 1; i + 1 < line.Count; i++)
+                        open[side][i] = MathF.Max(open[side][i], (open[side][i - 1] + 2 * open[side][i] + open[side][i + 1]) * .25f);
+            }
+            for (int i = 0; i < line.Count; i++)
+            {
+                var s = line[i];
+                line[i] = new Station(s.At, s.Way, s.Level, sides[0][i], sides[1][i], s.Speed, s.Along, s.Travel, s.Slope, s.White, s.Share, open[0][i], open[1][i]);
             }
             foreach (var lip in lips) if (lip.Drop > .05f) sills.Add((reaches.Count, lip.To, lip.Drop));
             return line.ToArray();
@@ -281,19 +358,24 @@ namespace Labyrinth.Contracts
             return s.Y;
         }
 
-        // Metres to the side before the ground comes up through the surface.
-        static float Bank(IIsland island, Point p, Point side, float level)
+        // Metres to the side before the ground stays above the surface. A
+        // stone's width of shoal is still the bed. Open ground takes no more
+        // than the brook has to give: square metres of water on this side.
+        static float Bank(IIsland island, Point p, Point side, float level, float holds)
         {
             const float step = .3f;
-            float before = level - Ground(island, p, out _);
-            if (before <= 0) return .1f;
+            float before = level - Ground(island, p, out _), edge = .3f;
             for (float d = step; d <= Widest; d += step)
             {
                 float deep = level - Ground(island, p + side * d, out _);
-                if (deep <= 0) return d - step * deep / (deep - before);
+                holds -= step * MathF.Max(0, deep + .07f);
+                if (holds < 0) break;
+                if (deep > 0) edge = d;
+                else if (before > 0) edge = d - step * deep / (deep - before);
+                else if (d - edge > .9f) break;
                 before = deep;
             }
-            return Widest;
+            return edge;
         }
 
         // Stones lie across every sill, and thickest where the water is quick.
@@ -301,11 +383,12 @@ namespace Labyrinth.Contracts
         {
             ulong dice = Rules.Stream(island.Seed ^ 0x53544f4e45UL, (ulong)reach);
             var wheel = island.Port.Wheel;
-            void Lay(Point p, float level, float radius, float proud, ulong id)
+            void Lay(Point p, float level, float along, float radius, float proud, ulong id)
             {
                 float ground = Ground(island, p, out _), rise = level - ground + proud;
-                if (rise < radius * .35f || rise > 1.35f || p.Distance(wheel) < 4 || island.Port.Bridge.Contains(p, .6f)) return;
-                stones.Add(new Stone(p, ground, MathF.Max(radius, rise * .52f), rise, Rules.Unit(id, 6) * 2 * MathF.PI, id));
+                radius = MathF.Max(radius, rise * .58f);
+                if (rise < radius * .35f || radius > .56f || p.Distance(wheel) < 4 || island.Port.Bridge.Contains(p, .6f)) return;
+                stones.Add(new Stone(p, ground, radius, rise, Rules.Unit(id, 6) * 2 * MathF.PI, level, along, reach, id));
             }
             foreach (var sill in sills)
             {
@@ -319,11 +402,11 @@ namespace Labyrinth.Contracts
                 for (int k = 0; x < s.Right && k < 40; k++)
                 {
                     ulong id = Rules.Stream(key, (ulong)k);
-                    float radius = .13f + .24f * Rules.Unit(id, 2) * (.5f + sill.Drop * 1.4f);
+                    float radius = .15f + .30f * Rules.Unit(id, 2) * (.5f + sill.Drop * 1.4f);
                     x += radius;
                     // Now and then a gap, where most of the water goes over.
                     float proud = (Rules.Unit(id, 5) - .50f) * .34f;
-                    Lay(s.At + s.Way.Right * x + s.Way * (.30f * (Rules.Unit(id, 4) - .5f)), s.Level, radius, proud, id);
+                    if (Rules.Unit(id, 8) < .35f + sill.Drop) Lay(s.At + s.Way.Right * x + s.Way * (.30f * (Rules.Unit(id, 4) - .5f)), s.Level, s.Along, radius, proud, id);
                     x += radius * (.8f + .7f * Rules.Unit(id, 7));
                 }
             }
@@ -332,13 +415,13 @@ namespace Labyrinth.Contracts
                 ref readonly var s = ref line[i];
                 if (s.Share < .9f) continue;
                 ulong key = Rules.Stream(dice, (ulong)i);
-                float many = .08f + .5f * Rules.Ease((s.Slope - .01f) / .09f) + .3f * s.White;
+                float many = .07f + .16f * Rules.Ease((s.Slope - .01f) / .09f) + .1f * s.White;
                 if (Rules.Unit(key, 1) > many * .8f) continue;
                 float big = Rules.Unit(key, 2), across = Rules.Unit(key, 3) * 2 - 1;
                 // The middle stays open. Banks collect.
                 across = MathF.Sign(across) * MathF.Pow(MathF.Abs(across), .55f);
                 float radius = .10f + .05f * big + .30f * big * big * big;
-                Lay(s.At + s.Way.Right * (across > 0 ? across * s.Right : across * s.Left), s.Level, radius, (Rules.Unit(key, 5) - .45f) * radius, key);
+                Lay(s.At + s.Way.Right * (across > 0 ? across * s.Right : across * s.Left), s.Level, s.Along, radius, (Rules.Unit(key, 5) - .45f) * radius, key);
             }
         }
 
@@ -396,6 +479,16 @@ namespace Labyrinth.Contracts
             }
             bank = sum > 0 ? bank * (1 / sum) : ear;
             return sum / (.6f + sum) * 1.2f;
+        }
+
+        // The surface over a place this far across. Water has a level where a
+        // bank holds it. On open ground it thins out along the slope.
+        public static float Surface(in Station s, float across, float level, float ground)
+        {
+            float open = across < 0 ? s.LeftOpen : s.RightOpen;
+            if (open <= 0) return level;
+            float thin = ground + (.04f + .42f * MathF.Sqrt(MathF.Max(0, 1 - MathF.Abs(across))));
+            return level + (MathF.Min(level, thin) - level) * open;
         }
 
         // Metres a second. Fast in the middle, slack along the banks.

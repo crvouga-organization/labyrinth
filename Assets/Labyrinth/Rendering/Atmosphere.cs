@@ -102,7 +102,7 @@ namespace Labyrinth.Rendering
         public static float Cover(Climate climate, float rain) => .27f + .12f * climate.Humidity + .25f * rain;
 
         // Height of the open swell in metres.
-        public static float Sea(float rain) => .85f + .7f * rain;
+        public static float Sea(float rain) => Waters.Size(rain);
 
         // Clouds wander over a pattern that repeats every ten kilometres.
         // The shorter way round from one place on it to another, in km.

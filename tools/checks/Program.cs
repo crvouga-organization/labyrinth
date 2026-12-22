@@ -126,6 +126,7 @@ namespace Labyrinth.Checks
         {
             ["contracts"] = _ => { CheckContracts(); AdmissionChecks(); },
             ["world"] = WorldChecks,
+            ["water"] = WaterChecks,
             ["life"] = LifeChecks,
             ["presentation"] = PresentationChecks,
             ["controls"] = ControlChecks,
