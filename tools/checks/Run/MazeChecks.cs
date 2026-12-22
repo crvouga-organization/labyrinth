@@ -296,13 +296,6 @@ namespace Labyrinth.Checks.Run
                 // And back from the other side, where it now stands.
                 (good, note) = Attempt(plan.Spots[s.Link].At, () => Descend(s.Link));
                 yield return ("ladder back", good, note);
-                // Both ways again, with both arms round the treasure.
-                foreach (int from in new[] { up, s.Link })
-                {
-                    (good, note) = Attempt(plan.Spots[from].At, () => { Turnface(plan.Spots[plan.Spots[from].Link].At); game.Give(0); Tick(); return Loaded && Descend(from) && Loaded; });
-                    yield return ("ladder loaded", good, $"holds it {Loaded}, {note}");
-                    game.Give(-1);
-                }
             }
             if (plan.Turning >= 0)
             {
@@ -344,6 +337,24 @@ namespace Labyrinth.Checks.Run
                     return false;
                 }
                 yield return ("clock hand", Struck(2.6f) && !Struck(4.6f), $"{h.At}");
+            }
+            // Over every ladder again, both ways, with both arms round the
+            // treasure. Last of all, for it wakes the maze.
+            for (int i = 0; i < plan.Spots.Count; i++)
+            {
+                var s = plan.Spots[i];
+                if (s.Kind != SpotKind.Ladder || s.Arg > 1 || plan.Spots[s.Link].Arg > 1) continue;
+                Point back = (s.At - plan.Spots[s.Link].At).Unit;
+                var (good, note) = Attempt(s.At + back * 1.8f, () =>
+                {
+                    Turnface(s.At);
+                    game.Give(0);
+                    Tick();
+                    if (!Loaded) { Say($"could not hold it at {Here}"); return false; }
+                    return Descend(i) && Loaded;
+                });
+                yield return ("ladder loaded", good, $"holds it {Loaded}, {note}");
+                game.Give(-1);
             }
         }
     }
