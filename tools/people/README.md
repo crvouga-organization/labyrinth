@@ -29,7 +29,7 @@ It needs numpy, scipy and a C compiler, and takes about 20 seconds.
 ## How it works
 
 - `builds.py` mixes the average adult and 71 ways to differ from it: sex, age,
-  weight, muscle, face, resting mood. Heads, eyes and hands are a few percent
+  weight, muscle, face. Moods are bones: brows and mouth corners move live. Heads, eyes and hands are a few percent
   larger than life.
 - `pieces.py`, `garments.py`, `heads.py` and `skin.py` cut 67 pieces from that
   body. A piece is a function of a build, so it has the same corners in every

@@ -16,7 +16,9 @@ namespace Labyrinth.Checks
         {
             get
             {
-                using var from = typeof(Program).Assembly.GetManifestResourceStream("LabyrinthFigure");
+                // FIGURE tries a newly reduced figure without another build.
+                using var from = Environment.GetEnvironmentVariable("FIGURE") is string file
+                    ? File.OpenRead(file) : typeof(Program).Assembly.GetManifestResourceStream("LabyrinthFigure");
                 using var to = new MemoryStream();
                 from.CopyTo(to);
                 return to.ToArray();
@@ -190,7 +192,7 @@ namespace Labyrinth.Checks
                 for (int k = 0; k < 32; k += 8)
                 {
                     uint b = v.Bones >> k & 255;
-                    Require(b < (uint)Joint.FingersL && (b < (uint)Joint.Jaw || b > (uint)Joint.LidR), $"{who}: a distant figure needs unsolved bones");
+                    Require(b < (uint)Joint.FingersL && (b < (uint)Joint.Jaw || b > (uint)Joint.LipR), $"{who}: a distant figure needs unsolved bones");
                 }
         }
 
@@ -242,7 +244,7 @@ namespace Labyrinth.Checks
                     if ((Leg(level.Corners[a].Bones) | Leg(level.Corners[b].Bones)) == 3) { skirt = MathF.Max(skirt, grown); continue; }
                     if (grown <= worst) continue;
                     worst = grown;
-                    where = $"{(Stuff)(level.Corners[a].Kind >> 8 & 255)} on {(Joint)(level.Corners[a].Bones & 255)}, tick {tick}";
+                    where = $"{(Stuff)(level.Corners[a].Kind >> 8 & 255)} on {(Joint)(level.Corners[a].Bones & 255)} and {(Joint)(level.Corners[b].Bones & 255)}, {level.Corners[a].At.X:F2} {level.Corners[a].At.Y:F2} {level.Corners[a].At.Z:F2} to {level.Corners[b].At.X:F2} {level.Corners[b].At.Y:F2} {level.Corners[b].At.Z:F2} m, tick {tick}";
                 }
             }
             return worst;

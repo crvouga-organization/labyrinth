@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-BONES = ['pelvis', 'waist', 'chest', 'neck', 'head', 'jaw', 'eye.L', 'eye.R', 'lid.L', 'lid.R']
+BONES = ['pelvis', 'waist', 'chest', 'neck', 'head', 'jaw', 'eye.L', 'eye.R', 'lid.L', 'lid.R', 'brow.L', 'brow.R', 'lip.L', 'lip.R']
 for s in 'LR':
     BONES += [b + '.' + s for b in ('clav', 'arm', 'fore', 'twist', 'hand')]
 for s in 'LR':
@@ -14,6 +14,8 @@ for s in 'LR':
     BONES += [f'f{f}{k}.{s}' for f in range(1, 6) for k in range(1, 4)]
 BONE = {b: i for i, b in enumerate(BONES)}
 BODY = slice(0, 13380)
+# What moves in a face. All of it rides on the head.
+FACE = [BONE[b] for b in ('jaw', 'eye.L', 'eye.R', 'lid.L', 'lid.R', 'brow.L', 'brow.R', 'lip.L', 'lip.R')]
 
 
 def bone_for(name):
@@ -67,6 +69,19 @@ class Raw:
                 d[int(a[0])] = [float(x) for x in a[1:4]]
             self.cache[name] = d
         return self.cache[name]
+
+    def express(self, mean):
+        """Hands the skin about the brows and the corners of the mouth to bones of its own."""
+        x, y, z = mean[BODY].T
+        front = np.clip((z - .055) / .015, 0, 1)
+        for s, side in (('L', 1), ('R', -1)):
+            over = y - .9445
+            brow = np.exp(-((x * side - .0215) / .0150) ** 4 - (over / np.where(over > 0, .0135, .0065)) ** 2)
+            lip = .9 * np.exp(-((x * side - .0205) / .0125) ** 2 - ((y - .8925) / .0125) ** 2)
+            for name, w in (('brow.', brow), ('lip.', lip)):
+                w = np.where(w * front > .03, w * front, 0)[:, None]
+                self.weights[BODY] *= 1 - w
+                self.weights[BODY, BONE[name + s]] += w[:, 0]
 
     def quads(self, group):
         return np.array([[c[0] for c in q] for q in self.groups[group]])

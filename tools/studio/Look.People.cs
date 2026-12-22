@@ -12,7 +12,7 @@ namespace Studio {
 //          swing, hit, dodge, fall, down, basket, mend, sweep, sit, drink, angle
 internal static partial class Shot {
   sealed class Being {
-    public string Who = "", Doing = ""; public Outfit Wears, Day; public BodyMotion Motion; public FigureRig Rig; public BodyPose Pose; public Point At;
+    public string Who = "", Doing = "", Mood = ""; public Outfit Wears, Day; public BodyMotion Motion; public FigureRig Rig; public BodyPose Pose; public Point At;
     public Point Start, Facing; public float Speed, Phase; public ActorPose Before; public BodyInput Last; public Fittings Holds;
   }
   static Figure bodies; static Figure Bodies => bodies ??= Figure.Read(File.ReadAllBytes("Assets/Labyrinth/Motion/Resources/LabyrinthFigure.bytes"));
@@ -26,8 +26,9 @@ internal static partial class Shot {
       if (f[0].StartsWith("sailor")) wears = Outfit.Crew(Bodies, f[0][6] - '0', f[0].EndsWith("mail") ? Ware.Mail : f[0].EndsWith("jerkin") ? Ware.Jerkin : Ware.None);
       else { bool small = f[0].StartsWith("child"); ulong id = ulong.Parse(f[0].Substring(small ? 5 : 8)), face = Rules.Stream(id, 77); int age = small ? 6 + (int)(id % 8) : 18 + (int)(60 * Rules.Unit(face, 6));
         wears = new Outfit(Bodies, BodyShape.Resident(face, (1.52f + .36f * Rules.Unit(face, 5)) * (small ? .985f - .0275f * (17 - age) : 1)), Wardrobe.For(face, 12345, age, Rules.Unit(face, 8), (Trade)(id % 6))); }
-      var b = Dress(wears, f[0]); b.At = b.Start = Anchor(f[1]); b.Doing = f[3]; b.Speed = f.Length > 4 ? float.Parse(f[4]) : f[3] == "walk" ? 1.4f : f[3] == "limp" ? 1.1f : 0;
+      var b = Dress(wears, f[0]); b.At = b.Start = Anchor(f[1]); b.Doing = f[3]; b.Speed = f.Length > 4 && float.TryParse(f[4], out float pace) ? pace : f[3] == "walk" ? 1.4f : f[3] == "limp" ? 1.1f : 0;
       b.Facing = f[2][0] == '@' ? (Anchor(f[2].Length > 1 && (char.IsDigit(f[2][1]) || f[2][1] == '-') ? f[2].Substring(1) : f[2]) - b.At).Unit : Point.Forward(float.Parse(f[2]) * MathF.PI / 180);
+      b.Mood = f[^1];
       if (b.Doing == "carry") b.Holds = Fittings.Tideglass();
       cast.Add(b);
     }
@@ -49,7 +50,8 @@ internal static partial class Shot {
     var input = new BodyInput(at, y, b.Facing.Yaw, b.Facing * b.Speed, left, right);
     if (b.Speed > 0) { b.Phase += dt * b.Speed / (2 * Walking.StepLength(b.Wears.Shape.Height, b.Speed, 0, 0, 0, 0)); b.Phase -= MathF.Floor(b.Phase); input.WalkCycle = b.Phase; }
     if (Enum.TryParse<Stint>(b.Doing, true, out var stint)) input.Stint = stint; if (b.Doing == "basket") input.LoadKg = 6;
-    if (b.Doing == "talk") input.Speaking = .5f + .5f * MathF.Sin(t * 9) * MathF.Sin(t * 2.3f);
+    if (b.Doing == "talk") input.Speaking = .55f * Labyrinth.Audio.CallShape.At((t + b.Start.X) % 1.4f);
+    if (b.Mood == "tired") input.Fatigue = .9f; if (b.Mood == "glad") input.Cheer = 1; if (b.Mood == "wary") input.Alarm = .55f;
     if (b.Doing == "carry") { input.Handles = Handholds.Tideglass(at + b.Facing * .52f, y + .6f, b.Facing.Yaw); input.LoadKg = Harbor.CargoKg; }
     if (b.Doing.StartsWith("work-")) input.Work = new HandWork(Enum.Parse<MarketRole>(b.Doing.Substring(5)), t * .4f % 1, false);
     if (b.Doing == "guard") input.Spear = new SpearMotion(true); if (b.Doing == "thrust") input.Spear = new SpearMotion(true, .9f);
@@ -122,7 +124,7 @@ internal static partial class Shot {
             extra: new[] { seen.Count, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), rate, pictures - 1 });
         }
         foreach (var b in seen) {
-          b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, b.Wears.Hide, 0 });
+          b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, b.Wears.Hide, b.Wears.Shape.Height });
           for (int bone = 0; bone < Figure.Bones; bone++) { sheets[at + bone * 12 + 3] += b.Rig.Origin.X; sheets[at + bone * 12 + 7] += b.Rig.Origin.Y; sheets[at + bone * 12 + 11] += b.Rig.Origin.Z; }
         }
         Held(pack, rows, seen, cam, pictures > 1 ? k : -1);

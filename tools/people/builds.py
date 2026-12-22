@@ -5,7 +5,7 @@ multiplies by a person's own height. Every morph is a difference from the
 same average adult, so any mixture of them is a plausible person.
 """
 import numpy as np
-from raw import BONE
+from raw import BONE, FACE as FEATURES
 
 EVEN = {'caucasian': .34, 'african': .33, 'asian': .33}
 BOTH = {'male': .5, 'female': .5}
@@ -18,13 +18,10 @@ eyebrows/eyebrows-angle-up eyebrows/eyebrows-trans-down eyebrows/eyebrows-trans-
 eyes/l-eye-scale-incr eyes/l-eye-trans-out eyes/l-eye-height2-incr eyes/l-eye-corner2-up eyes/l-eye-epicanthus-in eyes/l-eye-bag-incr eyes/l-eye-eyefold-down
 nose/nose-scale-vert-incr nose/nose-scale-horiz-incr nose/nose-scale-depth-incr nose/nose-hump-incr nose/nose-curve-concave
 nose/nose-point-up nose/nose-point-width-incr nose/nose-volume-incr nose/nose-width1-incr nose/nose-nostrils-width-incr
-mouth/mouth-scale-horiz-incr mouth/mouth-upperlip-volume-incr mouth/mouth-lowerlip-volume-incr mouth/mouth-trans-up mouth/mouth-angles-up mouth/mouth-laugh-lines-in
+mouth/mouth-scale-horiz-incr mouth/mouth-upperlip-volume-incr mouth/mouth-lowerlip-volume-incr mouth/mouth-angles-up mouth/mouth-laugh-lines-in
 chin/chin-prominent-incr chin/chin-width-incr chin/chin-height-incr chin/chin-cleft-incr chin/chin-jaw-drop-incr
 cheek/l-cheek-bones-incr cheek/l-cheek-volume-incr cheek/l-cheek-inner-decr ears/l-ear-scale-incr ears/l-ear-wing-incr ears/l-ear-lobe-incr
 neck/neck-double-incr'''.split()
-# Held expressions. A face at rest still leans one way.
-MOODS = {'smile': ['mouth-corner-puller'], 'stern': ['eyebrows-left-down', 'eyebrows-right-down'],
-         'worry': ['eyebrows-left-inner-up', 'eyebrows-right-inner-up'], 'sour': ['mouth-depression']}
 BODY = ['male', 'old', 'child', 'heavy', 'thin', 'strong', 'slack', 'african', 'asian', 'belly', 'shoulders', 'hips', 'chestdeep', 'neckthick']
 
 
@@ -33,6 +30,7 @@ class Builds:
         self.raw = raw
         self.mean = self.settle(self.macro())
         self.scale = self.last
+        raw.express(self.mean)
         self.names, self.deltas = [], []
         for name in BODY:
             self.names.append(name)
@@ -42,9 +40,8 @@ class Builds:
             pair = [path] if '/l-' not in path else [path, path.replace('/l-', '/r-')]
             self.names.append(path.split('/')[-1].replace('l-', '', 1).replace('-incr', '').replace('-decr', ''))
             self.deltas.append(self.styled(self.macro(), sum(raw.target(p) for p in pair)))
-        for name, parts in MOODS.items():
-            self.names.append(name)
-            self.deltas.append(self.styled(self.macro(), sum(w * raw.target(f'expression/units/{r}/{p}') for r, w in EVEN.items() for p in parts)))
+        # The base face hangs its mouth a little. A calm one is level.
+        self.mean = self.mean + raw.weights[:, [BONE['lip.L'], BONE['lip.R']]].sum(1)[:, None] * [0, .0022, 0]
 
     def macro(self, gender=BOTH, age='young', muscle='average', weight='average', race=EVEN):
         t, r = self.raw.target, self.raw.points.copy()
@@ -76,7 +73,7 @@ class Builds:
         """A light hand: slightly larger head, eyes and hands, all of it smooth."""
         r, w = self.raw, self.raw.weights
         p = p + .35 * (r.target('eyes/l-eye-scale-incr') + r.target('eyes/r-eye-scale-incr'))
-        head = w[:, [BONE[b] for b in ('head', 'jaw', 'eye.L', 'eye.R', 'lid.L', 'lid.R')]].sum(1) + .5 * w[:, BONE['neck']]
+        head = w[:, [BONE['head']] + FEATURES].sum(1) + .5 * w[:, BONE['neck']]
         q = p + (head * .075)[:, None] * (p - r.joint(p, 'neck'))
         for s in 'lr':
             c = r.joint(p, f's-hand'.replace('s-', s + '-'))

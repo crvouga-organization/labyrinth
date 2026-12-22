@@ -229,13 +229,19 @@ namespace Labyrinth.Motion
             // The upper lid rides on the eye and closes over it.
             // At rest it covers the top of the iris. Only fright shows the whole of it.
             float lid = .09f - .55f * up + (.53f + .55f * up) * pose.Blink;
+            lid += .17f * pose.Face.Heavy * (1 - pose.Blink);
             for (int k = 0; k < 2; k++)
             {
                 int eye = (int)Joint.EyeL + k, cover = (int)Joint.LidL + k;
                 var at = Carry((int)Joint.Head, rest[eye]);
                 Put(eye, Then(Then(About(Vector3.UnitX, -up), About(Vector3.UnitY, aside)), head), rest[eye], at);
                 Put(cover, Then(About(Vector3.UnitX, lid), head), rest[eye], at);
+                float side = Math.Sign(rest[eye].X), smile = pose.Face.Smile, wide = Math.Max(0, smile);
+                Shift((int)Joint.BrowL + k, new Vector3(-.0016f * side * pose.Face.Knit, .0055f * pose.Face.Brow - .0026f * pose.Face.Knit, 0), side * .26f * pose.Face.Knit);
+                Shift((int)Joint.LipL + k, new Vector3(.0034f * side * wide, (smile > 0 ? .0062f : .0040f) * smile + .0006f * pose.Mouth, -.0020f * wide), 0);
             }
+            void Shift(int bone, Vector3 by, float roll) =>
+                Put(bone, Then(About(Vector3.UnitZ, roll), head), rest[bone], Carry((int)Joint.Head, rest[bone] + by * h));
         }
 
         // A cape and a plait hang, whatever the back they lie on does.
@@ -408,17 +414,18 @@ namespace Labyrinth.Motion
                     for (int k = 0; k < 3; k++)
                     {
                         int i = 3 * f + k;
-                        float relaxed = f == 0 ? .20f : (k == 0 ? .11f : k == 1 ? .23f : .13f) + .035f * f;
+                        // Let go, a hand half closes, and the little finger the most.
+                        float relaxed = f == 0 ? (k == 0 ? .16f : .30f) : (k == 0 ? .24f : k == 1 ? .42f : .24f) + .055f * f;
                         float angle = relaxed + (closed[i] - relaxed) * hold;
                         angle += ((f == 0 ? -.10f : .05f) - angle) * open;
                         var pivot = rest[side.Fingers + i];
                         var q = About(f == 0 ? thumb : side.Curl, angle);
                         // Loose fingers lie together. Those of the model are spread.
-                        if (f > 0 && k == 0)
+                        if (k == 0)
                         {
                             var finger = rest[side.Fingers + i + 1] - pivot;
                             float apart = Atan2(Vector3.Dot(finger, Vector3.Cross(side.Palm, side.Out)), Vector3.Dot(finger, side.Out));
-                            q = Then(About(side.Palm, -.8f * apart * (1 - .6f * open)), q);
+                            q = Then(About(side.Palm, (f == 0 ? -.50f * (1 - hold) : -1.04f) * apart * (1 - .6f * open)), q);
                         }
                         Vector3 x = Vector3.Transform(Vector3.UnitX, q), y = Vector3.Transform(Vector3.UnitY, q), z = Vector3.Transform(Vector3.UnitZ, q);
                         var move = pivot - (x * pivot.X + y * pivot.Y + z * pivot.Z);
