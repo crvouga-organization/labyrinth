@@ -99,7 +99,7 @@ namespace Labyrinth.Rendering
         const float SunPower = 20, MoonPower = .052f;
         static readonly Vector3 Weigh = new Vector3(.2126f, .7152f, .0722f);
         Vector3 litFrom;
-        float litMist = -1, litRain, blownAt = float.MinValue, murk;
+        float litMist = -1, litRain, blownAt = float.MinValue, murk, hangs = 1;
         Point blown;
 
         // What the island's fate lays on the land and hangs in the air.
@@ -119,13 +119,16 @@ namespace Labyrinth.Rendering
 
         // How much of it is falling now, from 0 to 1, low as Fronts has it.
         // Whoever draws a frame says so before asking for its cover or light.
-        public void Pass(float rain, float low) =>
+        public void Pass(float rain, float low)
+        {
             Values[Land].Z = Spells ? MathF.Max(Rules.Ease(.5f + 2.2f * low), Rules.Ease(4 * rain)) : 1;
+            hangs = Fair ? .25f + .75f * MathF.Max(Rules.Ease(.55f + 1.1f * low), Rules.Ease(4 * rain)) : 1;
+        }
 
         // Smoke in the air, and the mist that hangs with it. A little of the
-        // smoke always stays about.
+        // smoke always stays about. Mist gathers before rain and thins after.
         float Smoke => Values[Land].Y * Values[Land].Z;
-        float Mist => murk * (1 - .75f * (Values[Land].Y - Smoke));
+        float Mist => murk * hangs * (1 - .75f * (Values[Land].Y - Smoke));
 
         // The sky goes with the fronts: cloud gathers before rain, parts after
         // it, and lies thicker over a damp island. Set to false, a dry sky
