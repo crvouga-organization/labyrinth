@@ -404,7 +404,7 @@ Shader "Labyrinth/Sea"
                     float3 mirror = reflect(-eye, n);
                     // What a steep face mirrors is the beach and the water before it.
                     float low = saturate(-mirror.y * 3.5) * saturate(coast.y * 2.2 - .5);
-                    mirror.y = abs(mirror.y) + .9 * sigma * (1 - nv);
+                    mirror.y = abs(mirror.y) + 2.2 * sigma * (1 - nv);
                     // Ripples too small to draw blur the clouds even where the water
                     // between larger ones lies flat. Low in the sky clouds lie in
                     // thin bands and the dome has more rows to a degree, so the
