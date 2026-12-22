@@ -355,6 +355,8 @@ namespace Labyrinth.Art
                 Plane(start.X-start.Z,end.X-end.Z);
                 Plane(start.X+start.Z,end.X+end.Z);
                 if (split == 0) Check(.5f);
+                // Beds and banks were cut into the courts between those planes.
+                if (split == 0 && error == PavedTolerance) { Check(.25f); Check(.75f); }
                 if (split == 0) return -1;
                 float fraction = .5f;
                 if (length2 <= 9 && u*1024%4 == 0 && t*1024%4 == 0)

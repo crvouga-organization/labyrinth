@@ -271,11 +271,12 @@ Shader "Labyrinth/Ground"
                 ground.push *= 1 - .5 * packed;
                 float3 bumped = ground.push;
 
-                // Water darkens a surface by filling it, and makes it shine.
+                // Water darkens a surface by filling it, and makes it shine. It
+                // runs off leaves: turf darkens as little as the blades on it.
                 float soak = saturate(max(wash, max(smoothstep(-.32, .04, under), _LabWet.y * saturate(.4 + n.y))));
                 float pool = saturate(film + _LabWet.y * smoothstep(.62, .3, ground.height + .3 * (mid - .5)) * smoothstep(.93, .985, n.y) * .9);
                 float gone = saturate(drowned * 6);
-                ground.albedo *= lerp(1, .46 + .16 * ground.albedo, soak);
+                ground.albedo *= lerp(1, lerp(.46 + .16 * ground.albedo, .74, sward), soak);
                 ground.rough = lerp(ground.rough, .30 + .25 * ground.rough, soak * (1 - gone));
                 pool *= 1 - .8 * sward;
                 ground.rough = lerp(ground.rough, .05, pool * (1 - gone));
