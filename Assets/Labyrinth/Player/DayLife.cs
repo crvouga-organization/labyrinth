@@ -11,7 +11,7 @@ namespace Labyrinth.Player
     internal static class DayLife
     {
         // Resident poses in ActorPose, checked against Life.Job.
-        internal const byte Sleeping = 0, Mending = 6, Sweeping = 7, Sitting = 8, Drinking = 9, Angling = 10;
+        internal const byte Sleeping = 0, Greeting = 4, Startled = 5, Mending = 6, Sweeping = 7, Sitting = 8, Drinking = 9, Angling = 10;
         internal const int Most = 2;
 
         internal readonly struct Held
@@ -23,7 +23,10 @@ namespace Labyrinth.Player
 
         public static void Observe(IIsland island, in ActorPose actor, ref BodyInput input)
         {
-            if (actor.Kind != ActorKind.Resident || actor.Velocity.Squared > 0 || actor.LoadKg > 0) return;
+            if (actor.Kind != ActorKind.Resident) return;
+            input.Cheer = actor.Pose switch { Greeting => 1, Drinking => .6f, Sitting => .3f, _ => 0 };
+            input.Alarm = actor.Pose == Startled ? 1 : 0;
+            if (actor.Velocity.Squared > 0 || actor.LoadKg > 0) return;
             input.Stint = actor.Pose switch
             {
                 Mending => Stint.Mend, Sweeping => Stint.Sweep, Sitting => Stint.Sit,

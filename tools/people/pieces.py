@@ -274,7 +274,7 @@ class Tailor(Shop):
         self.softer = self.umbrella(self.quads, len(self.p), .6)
         # Cloth bridges the armpit, so its hold on the arm fades in more slowly than skin's.
         pit = (bump((self.y - .70) / .13) * (np.where(self.isarm, self.along, 0) < .45))[:, None]
-        for _ in range(8): self.w = self.w + pit * .8 * (self.softer @ self.w - self.w)
+        for _ in range(20): self.w = self.w + pit * .8 * (self.softer @ self.w - self.w)
         self.w /= self.w.sum(1, keepdims=True)
         self.tree = cKDTree(self.p)
 
@@ -314,7 +314,8 @@ class Tailor(Shop):
         """Cloth where the field is positive, `away` from the body, with a turned edge."""
         n = len(self.p)
         t, cut = clip(self.tris, field)
-        t, edge = turned(t, cut.shape[0])
+        face, outer = t, cut.shape[0]
+        t, edge = turned(t, outer)
         away = np.broadcast_to(away, n)
 
         def make(p):
@@ -333,11 +334,19 @@ class Tailor(Shop):
         pick = lambda v: np.asarray(np.broadcast_to(v, n))[np.asarray(cut.argmax(1)).ravel()]
         lock = np.zeros(cut.shape[0] + len(edge), np.uint8); lock[edge] = 1; lock[cut.shape[0]:] = 1
         shade = cut @ shade
-        return Piece(name, make, t, cat(cut @ self.w), cat(pick(slot)), cat(pick(kind)), cat(cut @ flat), budget,
-                     np.concatenate([shade, shade[edge] * .4]), locks=lock)
+        piece = Piece(name, make, t, cat(cut @ self.w), cat(pick(slot)), cat(pick(kind)), cat(cut @ flat), budget,
+                      np.concatenate([shade, shade[edge] * .4]), locks=lock)
 
-    def sheet(self, name, make, slot, kind, budget, closed=True, tone=None, uv=None, w=None, flip=False, both=False, lock=None):
-        """A grid of points from make(p), rows by columns."""
+        # The edge turned under is not what the light falls on.
+        def fine(p):
+            v = make(p)
+            m = normals(v, t); m[:outer] = normals(v[:outer], face)
+            return m
+        piece.fine, piece.outer = fine, outer
+        return piece
+
+    def sheet(self, name, make, slot, kind, budget, closed=True, tone=None, uv=None, w=None, flip=False, both=False, lock=None, lift=1):
+        """A grid of points from make(p), rows by columns. `lift` keeps its weave clear of what is cut from the body."""
         g = make(self.builds.mean)
         r, c = g.shape[:2]
         t = grid(r, c, closed, flip=flip)
@@ -352,7 +361,7 @@ class Tailor(Shop):
                 whole = run[:, -1] + np.linalg.norm(g[:, 0] - g[:, -1], axis=1)
                 mid = np.argsort(whole)[r // 2]
                 run = np.broadcast_to(np.minimum(run[mid], whole[mid] - run[mid]), (r, c))
-            uv = np.stack([run, g[..., 1]], 2)
+            uv = np.stack([run, g[..., 1] + lift * (kind in (KIND['cloth'], KIND['wool']))], 2)
         tone = np.ones((r, c)) if tone is None else np.broadcast_to(tone, (r, c))
         per = lambda v: flat(np.broadcast_to(np.asarray(v).reshape(-1, 1) if np.ndim(v) else v, (r, c))[..., None])[:, 0]
         return Piece(name, lambda p: flat(make(p)), t, flat(np.asarray(w)), per(slot), per(kind), flat(uv), budget, flat(tone[..., None])[:, 0],

@@ -13,7 +13,8 @@ namespace Labyrinth.Rendering
         public readonly Vector3 At;
         public readonly float Yaw;
         public readonly bool Ground;
-        public Perch(Vector3 at, float yaw, bool ground = false) { At = at; Yaw = yaw; Ground = ground; }
+        public readonly float Lift;     // how far over the straight way to its circles a bird must climb to clear the land
+        public Perch(Vector3 at, float yaw, bool ground = false, float lift = 0) { At = at; Yaw = yaw; Ground = ground; Lift = lift; }
         public Point Level => new Point(At.X, At.Z);
     }
 
@@ -31,6 +32,7 @@ namespace Labyrinth.Rendering
         public readonly List<Point> Shore = new List<Point>();  // dry sand by the water
         public readonly List<(Point Sand, Point Water)> Burrows = new List<(Point, Point)>();
         public readonly List<Point[]> Yards = new List<Point[]>();  // for each hen, the few places she goes between
+        public readonly List<Point> Nests = new List<Point>();      // and where she goes in for the night, by the door
         public readonly List<Point> Beat = new List<Point>();       // the dog's way through the town
         public readonly List<(Point At, float Radius)> Shoals = new List<(Point, float)>();
         public readonly List<int> Stops = new List<int>();          // where on it there is something to see to
@@ -255,10 +257,17 @@ namespace Labyrinth.Rendering
                 for (int k = -1; k <= 1; k += 2)
                 {
                     float t = far * k * (.25f + .7f * Rules.Unit(seed, (ulong)(4000 + walls[n].Wall * 2 + (k + 1) / 2)));
-                    var p = b.Center + (along ? new Point(t, 0) : new Point(0, t));
+                    // At the edge, where whoever walks below sees it and it sees them.
+                    float edge = Min(b.Half.X, b.Half.Z) - .14f, side = Rules.Unit(seed, (ulong)(5000 + n)) > .5f ? 1 : -1;
+                    for (int turn = 0; turn < 2; turn++, side = -side)
+                    {
+                        var below = b.Center + (along ? new Point(t, side * (edge + 1.2f)) : new Point(side * (edge + 1.2f), t));
+                        if (!Buried(all, below, b.Top - 1)) break;
+                    }
+                    var p = b.Center + (along ? new Point(t, side * edge) : new Point(side * edge, t));
                     var at = new Vector3(p.X, b.Top, p.Z);
                     if (Buried(all, p, b.Top) || !Apart(Crows, at, 1.4f)) continue;
-                    Crows.Add(new Perch(at, (along ? 0 : PI / 2) + (Rules.Unit(seed, (ulong)(5000 + n)) > .5f ? PI : 0)));
+                    Crows.Add(new Perch(at, along ? side > 0 ? 0 : PI : side * PI / 2));
                 }
             }
         }
@@ -300,7 +309,19 @@ namespace Labyrinth.Rendering
                 {
                     var middle = door + way * (3.2f + 1.9f * (side / 2)) + way.Right * ((side & 1) == 0 ? 2.1f : -2.1f);
                     var spots = Patch(middle, 1.5f, 5, .16f, (ulong)(order * 8 + side));
-                    if (spots != null) Yards.Add(spots);
+                    if (spots == null) continue;
+                    // The nearest place along the wall that she can walk to and nobody has.
+                    var nest = spots[0];
+                    foreach (var q in spots) if (q.Distance(door) < nest.Distance(door)) nest = q;
+                    for (int k = 0; k < 12; k++)
+                    {
+                        var p = door + way * .5f + way.Right * ((.95f + .3f * (k / 2)) * ((k & 1) == 0 ? 1 : -1));
+                        bool free = true;
+                        foreach (var q in Nests) free &= q.Distance(p) > .25f;
+                        foreach (var q in spots) free = free && Clear(q, p, .12f);
+                        if (free) { nest = p; break; }
+                    }
+                    Yards.Add(spots); Nests.Add(nest);
                 }
                 if (Yards.Count > before) flocks++;
             }

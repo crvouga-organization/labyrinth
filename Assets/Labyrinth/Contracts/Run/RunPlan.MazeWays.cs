@@ -184,32 +184,26 @@ namespace Labyrinth.Contracts
                     int hand = dice.Below(2) * 2 - 1;
                     bool some = dice.Below(100) < 58 || turn++ == 0;
                     float phase = dice.Below(100) / 100f;
-                    if (area.Kind is AreaKind.Crypt or AreaKind.Alleys)
+                    // A chimney, the arm of an axe and a pot on an upper sill
+                    // are higher than a roof the survey left.
+                    if (area.Kind is AreaKind.Ruins or AreaKind.Alleys or AreaKind.Halls or AreaKind.Clock && new Pitches.Court(land, c).Ceiling < float.MaxValue) continue;
+                    if (area.Kind == AreaKind.Alleys)
                     {
-                        // These belong to a tomb or a house that is really there.
+                        // These belong to a house that is really there.
                         int mine = 0;
                         for (int i = 0; i < Built.All.Count && mine < 2; i++)
                         {
                             var b = Built.All[i];
-                            if (b.Bay != bay || b.Kind != (area.Kind == AreaKind.Crypt ? BuiltKind.Tomb : BuiltKind.House)) continue;
+                            if (b.Bay != bay || b.Kind != BuiltKind.House) continue;
                             Point off = c - b.At;
                             float dx = MathF.Abs(off.X) - b.Half.X, dz = MathF.Abs(off.Z) - b.Half.Z;
                             // The face that borders the lane.
                             bool alongX = dx > dz;
                             Point face = alongX ? new Point(MathF.Sign(off.X), 0) : new Point(0, MathF.Sign(off.Z));
-                            float half = alongX ? b.Half.X : b.Half.Z;
                             if (dice.Below(100) < 55) continue;
-                            if (area.Kind == AreaKind.Crypt)
-                            {
-                                if (MathF.Max(dx, dz) > 2.6f || !Quiet(b.At, 1.6f)) continue;
-                                Lay(HazardKind.Tomb, bay, b.At, face, 2.15f, 0);
-                            }
-                            else
-                            {
-                                Point at = b.At + face * (half + .95f);
-                                if (!Quiet(at, 1.1f)) continue;
-                                Lay(HazardKind.Window, bay, at, face, 1.05f, phase + mine * .43f);
-                            }
+                            Point at = b.At + face * ((alongX ? b.Half.X : b.Half.Z) + .95f);
+                            if (!Quiet(at, 1.1f)) continue;
+                            Lay(HazardKind.Window, bay, at, face, 1.05f, phase + mine * .43f);
                             mine++;
                         }
                         continue;

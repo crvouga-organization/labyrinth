@@ -30,7 +30,7 @@ namespace Labyrinth.Checks
             foreach (string line in sum.Body.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             {
                 if (line.StartsWith("return ", StringComparison.Ordinal)) return new Reader(this, known, line.Substring(7)).Whole();
-                var set = Regex.Match(line, @"^float (\w+) = (.*)$", RegexOptions.Singleline);
+                var set = Regex.Match(line, @"^(?:float )?(\w+) = (.*)$", RegexOptions.Singleline);
                 if (!set.Success) throw new InvalidOperationException($"Cannot read \"{line}\" in {name}");
                 known[set.Groups[1].Value] = new Reader(this, known, set.Groups[2].Value).Whole();
             }
@@ -89,6 +89,7 @@ namespace Labyrinth.Checks
                 switch (word)
                 {
                     case "saturate": return Unit(A(0));
+                    case "sin": return MathF.Sin(A(0));
                     case "min": return MathF.Min(A(0), A(1));
                     case "max": return MathF.Max(A(0), A(1));
                     case "lerp": return A(0) + (A(1) - A(0)) * A(2);

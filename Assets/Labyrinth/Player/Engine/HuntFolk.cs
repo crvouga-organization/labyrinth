@@ -94,7 +94,8 @@ namespace Labyrinth.Player
                 var input = new BodyInput(at, spot.Y, spot.Facing.Yaw + turn, default, support, support)
                 {
                     Life = Condition.Awake, Gaze = gaze,
-                    Speaking = speaking ? .12f + .38f * MathF.Abs(MathF.Sin(t * 7.1f) * MathF.Sin(t * 2.3f + i)) : 0
+                    Speaking = speaking ? .12f + .38f * MathF.Abs(MathF.Sin(t * 7.1f) * MathF.Sin(t * 2.3f + i)) : 0,
+                    Cheer = speaking ? .7f : close < 25 ? .35f : 0
                 };
                 Show(Get(i, cast.People[(int)who], null), input, frame, dt, shade);
             }

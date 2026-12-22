@@ -11,7 +11,7 @@ namespace Labyrinth.Rendering
     internal enum PlantKind : byte
     {
         Fern, Buckler, Bracken, Broadleaf, Laurel, Willow, Berry, Nettle, Dock,
-        Dandelion, Celandine, Daisy, Thrift, Periwinkle, Sorrel, Reed, Rush, Wrack, Count
+        Dandelion, Celandine, Daisy, Thrift, Periwinkle, Sorrel, Reed, Rush, Wrack, Marguerite, Count
     }
 
     // One corner, 24 bytes. Place in quarters of a metre by four, and how far
@@ -50,6 +50,8 @@ namespace Labyrinth.Rendering
         {
             Cell("nettle"), Cell("dock"), Cell("dandelion"), Cell("celandine"), Cell("daisy"), Cell("thrift"), Cell("periwinkle"), Cell("sorrel")
         };
+        // The tall daisy is the short one on a longer stem.
+        static ref readonly LeafCell Herb(PlantKind kind) => ref Herbs[(kind == PlantKind.Marguerite ? PlantKind.Daisy : kind) - PlantKind.Nettle];
         static LeafCell Cell(string name) => Leaves.At(Leaves.Find(name));
 
         // Measured from the meshes themselves, once the pages are known.
@@ -67,7 +69,7 @@ namespace Labyrinth.Rendering
                     wide = Max(wide, new Point(c.X, c.Z).Length / 32767f * PlantCorner.Metres);
                 }
                 // Low herbs drop no shadow worth the draw.
-                all[k] = new Card(high, wide, high > .5f && (PlantKind)k != PlantKind.Dock);
+                all[k] = new Card(high, wide, high > .5f && (PlantKind)k is not (PlantKind.Dock or PlantKind.Marguerite));
             }
             return all;
         }
@@ -77,7 +79,7 @@ namespace Labyrinth.Rendering
         // by its head. The art check looks for petals in the same place.
         internal static (int X, int Y) Petals(PlantKind kind) => kind switch
         {
-            PlantKind.Dandelion => (112, 326), PlantKind.Celandine => (169, 333), PlantKind.Daisy => (109, 346),
+            PlantKind.Dandelion => (112, 326), PlantKind.Celandine => (169, 333), PlantKind.Daisy or PlantKind.Marguerite => (109, 346),
             PlantKind.Thrift => (168, 314), PlantKind.Periwinkle => (163, 302), PlantKind.Sorrel => (139, 416), _ => (-1, -1)
         };
 
@@ -89,14 +91,22 @@ namespace Labyrinth.Rendering
             var all = new V[Count];
             for (int k = 0; k < Count; k++)
             {
-                var (x, y) = Petals((PlantKind)k);
-                if (x < 0) continue;
+                if (Petals((PlantKind)k).X < 0) continue;
                 Build((PlantKind)k, 0, out var c, out _);
-                var leaf = Herbs[k - (int)PlantKind.Nettle];
-                V low = V.Lerp(Place(c[0]), Place(c[1]), x / (float)leaf.Wide), high = V.Lerp(Place(c[2]), Place(c[3]), x / (float)leaf.Wide);
-                all[k] = V.Lerp(low, high, y / (float)leaf.High);
+                Bears((PlantKind)k, c, out int ring, out float across, out float up);
+                all[k] = V.Lerp(V.Lerp(Place(c[ring]), Place(c[ring + 1]), across), V.Lerp(Place(c[ring + 2]), Place(c[ring + 3]), across), up);
             }
             return all;
+        }
+        // Which piece of the first stem carries the head, and where on it.
+        internal static void Bears(PlantKind kind, PlantCorner[] c, out int ring, out float across, out float up)
+        {
+            var (x, y) = Petals(kind);
+            ref readonly var leaf = ref Herb(kind);
+            float v = (leaf.V0 + (leaf.V1 - leaf.V0) * y / leaf.High) * 65535;
+            ring = 0; across = x / (float)leaf.Wide;
+            while (c[ring + 2].V < v) ring += 2;
+            up = (v - c[ring].V) / (c[ring + 2].V - c[ring].V);
         }
         internal static V Place(in PlantCorner c) => new V(c.X, c.Y, c.Z) * (PlantCorner.Metres / 32767);
 
@@ -107,7 +117,11 @@ namespace Labyrinth.Rendering
             public readonly List<PlantCorner> Corners = new List<PlantCorner>();
             public readonly List<ushort> Faces = new List<ushort>();
             public int Drawn;
-            public bool Weed;
+            // Below this share of the picture is only stem, drawn so many times
+            // as long. Such a card has two pieces.
+            public const float Stem = .38f;
+            public float Stretch = 1;
+            public bool Weed;       // Its cards are ribbons, which the shader cuts out. U is which, and how far across.
             readonly ulong seed;
             public Sheaf(ulong seed) => this.seed = seed;
             public float Draw(int leaf, int n) => Rules.Unit(seed, (ulong)(16 * leaf + n));
@@ -116,9 +130,10 @@ namespace Labyrinth.Rendering
             static sbyte Thin(float x) => (sbyte)Round(Rules.Clamp(x, -1, 1) * 127);
             static ushort Share(float x) => (ushort)(Rules.Clamp(x, 0, 1) * 65535 + .5f);
 
-            void Add(V p, float sway, V n, float sky, V along, float u, float v, int page, float phase, float old)
+            void Add(V p, float s, float sway, V n, float sky, V along, float u, float v, int page, float phase, float old)
             {
                 const float k = 1 / PlantCorner.Metres;
+                if (Weed) { u = (Drawn % 8 + (Corners.Count & 1)) / 8f; v = s; }
                 Corners.Add(new PlantCorner
                 {
                     X = Wide(p.X * k), Y = Wide(p.Y * k), Z = Wide(p.Z * k), Sway = Wide(sway),
@@ -136,21 +151,27 @@ namespace Labyrinth.Rendering
             {
                 V ahead = new V(Sin(turn), 0, Cos(turn)), side = new V(ahead.Z, 0, -ahead.X), p = root;
                 int first = Corners.Count;
+                float long_ = 1 + Stem * (Stretch - 1), knee = Stem * Stretch / long_;
+                bool tall = Stretch > 1;
+                if (tall) { parts = 2; length *= long_; }
                 float step = length / parts;
                 for (int i = 0; i <= parts; i++)
                 {
-                    float s = i / (float)parts, angle = lift - droop * s * s;
+                    float s = i / (float)parts, up = s;
+                    if (tall && i == 1) { s = knee; up = Stem; }
+                    float angle = lift - droop * s * s;
                     V along = ahead * Cos(angle) + V.UnitY * Sin(angle);
                     V across = side * Cos(twist) + V.Cross(along, side) * Sin(twist);
                     V flat = V.Normalize(V.Cross(along, across));
                     if (flat.Y < 0) flat = -flat;
                     V out_ = p - heart, n = V.Normalize(flat * (1 - round) + (out_.LengthSquared() > 1e-5f ? V.Normalize(out_) : V.UnitY) * round + V.UnitY * .18f);
                     float sky = low + (1 - low) * Sqrt(s), sway = Min(1, (p.Y + .1f) * (p.Y + .1f) * .9f), half = .5f * wide;
-                    Add(p - across * half, sway, n, sky, across, leaf.U0, leaf.V0 + (leaf.V1 - leaf.V0) * s, leaf.Slice, phase, Draw(Drawn, 15));
-                    Add(p + across * half, sway, n, sky, across, leaf.U1, leaf.V0 + (leaf.V1 - leaf.V0) * s, leaf.Slice, phase, Draw(Drawn, 15));
+                    Add(p - across * half, s, sway, n, sky, across, leaf.U0, leaf.V0 + (leaf.V1 - leaf.V0) * up, leaf.Slice, phase, Draw(Drawn, 15));
+                    Add(p + across * half, s, sway, n, sky, across, leaf.U1, leaf.V0 + (leaf.V1 - leaf.V0) * up, leaf.Slice, phase, Draw(Drawn, 15));
                     if (i < parts)
                     {
-                        float next = lift - droop * (s + .5f / parts) * (s + .5f / parts);
+                        if (tall) step = length * (i == 0 ? knee : 1 - knee);
+                        float half_ = s + .5f * step / length, next = lift - droop * half_ * half_;
                         p += (ahead * Cos(next) + V.UnitY * Sin(next)) * step;
                         int a = first + 2 * i;
                         foreach (int f in new[] { a, a + 2, a + 3, a, a + 3, a + 1 }) Faces.Add((ushort)f);
@@ -175,9 +196,10 @@ namespace Labyrinth.Rendering
                 case PlantKind.Berry: Dome(g, Berry, near ? 26 : 11, near, .38f, .54f, .94f); break;
                 case PlantKind.Reed: Stand(g, near ? Reed0 : Reed0, Reed1, near ? 6 : 3, near ? 3 : 2, .22f, .92f); break;
                 case PlantKind.Rush: Stand(g, Rush0, Rush0, near ? 5 : 3, near ? 2 : 1, .10f, .95f); break;
-                case PlantKind.Wrack: g.Weed = true; Tangle(g, near ? 44 : 14, 1, near ? 1 : 2.2f); break;
+                case PlantKind.Wrack: g.Weed = true; Tangle(g, near ? 40 : 13, near ? 2 : 1, near ? 1 : 1.9f); break;
                 default:
-                    var herb = Herbs[kind - PlantKind.Nettle];
+                    ref readonly var herb = ref Herb(kind);
+                    if (kind == PlantKind.Marguerite) g.Stretch = 2.9f;
                     bool tall = kind <= PlantKind.Dock;
                     Stand(g, herb, herb, near ? tall ? 6 : 4 : 2, near && tall ? 2 : 1, tall ? .14f : .05f, 1);
                     break;
@@ -222,11 +244,11 @@ namespace Labyrinth.Rendering
             {
                 // A wave drops it in a long heap, thickest in the middle, with
                 // the ribbons lying along it.
-                float x = .55f * (g.Draw(i, 1) + g.Draw(i, 2) - 1), z = .20f * (g.Draw(i, 3) + g.Draw(i, 10) - 1), length = .13f + .22f * g.Draw(i, 2);
+                float x = .55f * (g.Draw(i, 1) + g.Draw(i, 2) - 1), z = .20f * (g.Draw(i, 3) + g.Draw(i, 10) - 1), length = .20f + .34f * g.Draw(i, 2);
                 float lift = .10f * g.Draw(i, 5) * (1 - Abs(x)), turn = PI / 2 + 1.9f * (g.Draw(i, 4) - .5f) + (i % 2 == 0 ? PI : 0);
-                var root = new V(x, .010f + .045f * (1 - Abs(x) / .55f) * g.Draw(i, 6), z);
-                g.Bow(i % 3 == 0 ? Rush0 : Reed1, root, turn, lift, 1.8f * lift + .06f, length,
-                      (.028f + .035f * g.Draw(i, 7)) * wide, parts, .3f * (g.Draw(i, 8) - .5f), new V(x, -.5f, 0), .2f, .55f, g.Draw(i, 9));
+                var root = new V(x, .014f + .075f * (1 - Abs(x) / .55f) * (1 - Abs(z) / .20f) * g.Draw(i, 6), z);
+                g.Bow(Broad, root, turn, lift, 1.8f * lift + .06f, length,
+                      (.085f + .070f * g.Draw(i, 7)) * wide, parts, .3f * (g.Draw(i, 8) - .5f), new V(x, -.5f, 0), .2f, .55f, g.Draw(i, 9));
             }
         }
 

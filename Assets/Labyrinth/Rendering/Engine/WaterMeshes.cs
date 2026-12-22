@@ -53,7 +53,7 @@ namespace Labyrinth.Rendering
                 // Broken water heaves a little over its bed.
                 box.SetMinMax(new Vector3(piece.Low.X, piece.Low.Y - .1f, piece.Low.Z), new Vector3(piece.High.X, piece.High.Y + .1f, piece.High.Z));
                 if (piece.Faces.Length != 0) Place("Brook " + i, piece.Corners, piece.Faces, Water, box, node, stream, owned);
-                if (piece.CobbleFaces.Length != 0) Place("Stones " + i, piece.Cobbles, piece.CobbleFaces, Stone, box, node, cobble, owned);
+                if (piece.CobbleFaces.Length != 0) Place("Stones " + i, piece.Cobbles, piece.CobbleFaces, Stone, box, node, cobble, owned, ShadowCastingMode.On);
             }
         }
 
@@ -81,7 +81,7 @@ namespace Labyrinth.Rendering
         }
 
         static void Place<T>(string name, T[] corners, ushort[] faces, VertexAttributeDescriptor[] layout, Bounds box,
-                             Transform parent, Material material, List<Object> owned) where T : struct
+                             Transform parent, Material material, List<Object> owned, ShadowCastingMode casts = ShadowCastingMode.Off) where T : struct
         {
             var mesh = Upload(name, corners, faces, layout, box);
             owned.Add(mesh);
@@ -90,7 +90,7 @@ namespace Labyrinth.Rendering
             node.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = node.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.shadowCastingMode = casts;
             renderer.lightProbeUsage = LightProbeUsage.Off;
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
         }

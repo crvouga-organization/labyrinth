@@ -28,6 +28,8 @@ namespace Labyrinth.Rendering
         // For each kind and level: the row, the coat's colour, and where its pattern starts.
         public readonly Vector3[][] Copies = new Vector3[Kinds * Levels][];
         public readonly int[] Count = new int[Kinds * Levels];
+        // The space they take up between them. A draw gets the lamps that reach into it.
+        public readonly Vector3[] Low = new Vector3[Kinds * Levels], High = new Vector3[Kinds * Levels];
         public int Used { get; private set; }
         public int Triangles { get; private set; }
 
@@ -53,7 +55,7 @@ namespace Labyrinth.Rendering
         void Side(int i, Vector4 p) => sides[i] = p / Max(1e-6f, new Vector3(p.X, p.Y, p.Z).Length());
 
         // How small an animal gets before it is left out, in its own lengths.
-        static float Far(AnimalKind kind) => kind is AnimalKind.Gull or AnimalKind.Crow or AnimalKind.Heron ? 300 : kind is AnimalKind.Martin or AnimalKind.Bat ? 260 : 125;
+        static float Far(AnimalKind kind) => kind is AnimalKind.Gull or AnimalKind.Crow or AnimalKind.Heron ? 300 : kind is AnimalKind.Martin or AnimalKind.Bat ? 260 : kind is AnimalKind.Butterfly or AnimalKind.Moth ? 210 : 125;
 
         public static float Metres(AnimalKind kind) => AnimalBody.For(kind).Reach * Far(kind);
 
@@ -67,7 +69,7 @@ namespace Labyrinth.Rendering
             sights[seen] = a; near[seen] = away; order[seen] = seen; seen++;
         }
 
-        public static int Level(float away) => away < 9 ? 0 : away < 30 ? 1 : 2;
+        public static int Level(float away) => away < 13 ? 0 : away < 34 ? 1 : 2;
 
         // Takes one level from the smallest of those that have it, and so on
         // up, until the rest fits. A second look at a large animal is worth
@@ -102,6 +104,9 @@ namespace Labyrinth.Rendering
                 AnimalMotion.Pose(a.Kind, body.Joints, a.Mood, bones);
                 body.Write(bones, a.At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, a.Yaw), a.Size, Texels, Used * Wide * 4);
                 int list = (int)a.Kind * Levels + level;
+                var room = new Vector3(body.Reach * a.Size + .1f);
+                Low[list] = Count[list] == 0 ? a.At - room : Vector3.Min(Low[list], a.At - room);
+                High[list] = Count[list] == 0 ? a.At + room : Vector3.Max(High[list], a.At + room);
                 Copies[list][Count[list]++] = new Vector3(Used, a.Tint & 0xffffff, a.Own * 3);
                 Triangles += body.Cuts[level].Triangles;
                 Used++;

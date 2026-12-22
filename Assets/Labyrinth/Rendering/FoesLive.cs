@@ -81,7 +81,7 @@ namespace Labyrinth.Rendering
         Bone[] from = Array.Empty<Bone>();
         int began, health;
         float mixed, walked, pace, jolt;
-        Vector3 last;
+        Vector3 last, way;
         bool known;
 
         // How long each pose takes to give way to the next, in seconds.
@@ -105,7 +105,7 @@ namespace Labyrinth.Rendering
                 Flesh = FoesForms.Grown(foe.Kind);
                 if (Flesh == null) return false;
                 kind = foe.Kind; state = foe.State; began = foe.Timer; health = foe.Health;
-                known = true; last = at; walked = index * 1.7f; pace = jolt = 0; mixed = 1;
+                known = true; last = at; way = Vector3.UnitZ; walked = index * 1.7f; pace = jolt = 0; mixed = 1;
                 Bones = new Bone[Flesh.Joints.Length]; from = new Bone[Bones.Length];
             }
             else if (foe.State != state)
@@ -123,8 +123,16 @@ namespace Labyrinth.Rendering
             float moved = step.Length();
             if (moved < 2 && dt > 0)
             {
-                walked = (walked + moved) % 1000;
+                // A longer stride at a run must not throw the feet into another
+                // part of the step, so what lies behind it stretches as well.
+                float was = Stretch();
                 pace += (moved / dt - pace) * (1 - Exp(-12 * dt));
+                walked = (walked * Stretch() / was + moved) % 1000;
+                if (moved > .002f)
+                {
+                    var ahead = Vector3.Transform(step / moved, Quaternion.CreateFromYawPitchRoll(-foe.Yaw, 0, 0));
+                    way = Vector3.Lerp(way, ahead, 1 - Exp(-14 * dt));
+                }
             }
 
             // The card knows a common foe's timing, even for somebody who has just joined.
@@ -143,7 +151,7 @@ namespace Labyrinth.Rendering
             {
                 Kind = kind, State = state, Ticks = ticks, Walked = walked, Pace = pace, Seconds = time,
                 Progress = !foe.Alive ? (foe.Timer + alpha) / FoeMotion.Remains : count ? Rules.Clamp(1 + ticks / 26, 0, 1) : Rules.Clamp(1 - ticks / Math.Max(1, span), 0, 1),
-                Phase = mind.Phase, Own = index * .618034f % 1, Lift = at.Y - ground < .3f ? 0 : at.Y - ground
+                Drift = Atan2(way.X, way.Z), Phase = mind.Phase, Own = index * .618034f % 1, Lift = at.Y - ground < .3f ? 0 : at.Y - ground
             };
             if (prey is Vector3 p && foe.Alive)
             {
@@ -174,6 +182,13 @@ namespace Labyrinth.Rendering
             At = at - new Vector3(Sin(yaw), 0, Cos(yaw)) * (.07f * back);
             return true;
         }
+
+        float Stretch() => kind switch
+        {
+            FoeKind.Hound or FoeKind.Hunter or FoeKind.Rat => Rig.Stretch(pace, true),
+            FoeKind.Pilferer or FoeKind.Listener or FoeKind.Tethered or FoeKind.Crier or FoeKind.Doorward or FoeKind.Sentinel or FoeKind.Warden or FoeKind.BlindKing => Rig.Stretch(pace, false),
+            _ => 1
+        };
 
         // Where one of its joints is now, in the world.
         public Vector3 Joint(int joint) => At + Vector3.Transform(Bones[joint].At, Turn);

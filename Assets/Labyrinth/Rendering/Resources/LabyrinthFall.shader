@@ -36,7 +36,7 @@ Shader "Labyrinth/Fall"
                 float3 seed = float3(position.xy, frac(position.z));
                 float rank = Hash12(seed.xy * 511.7), odd = Hash12(seed.zy * 733.1), other = Hash12(seed.xz * 377.3);
                 // Rain over a frozen island comes down as thicker snow.
-                float flakes = _LabLand.x * (.40 + .60 * _LabWet.x), cinders = .34 * _LabLand.y;
+                float flakes = _LabLand.x * _LabLand.z * (.40 + .60 * _LabWet.x), cinders = .34 * _LabLand.y * _LabLand.z;
                 float drops = _LabWet.x * (1 - _LabLand.x);
                 bool flake = rank < flakes, cinder = !flake && rank < flakes + cinders;
                 bool streak = !flake && !cinder;

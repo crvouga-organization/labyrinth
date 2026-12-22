@@ -123,7 +123,8 @@ Shader "Labyrinth/Mantle"
                 bool side = abs(look.x) > abs(look.y);
                 float2 q = side ? uv : uv.yx, a = side ? look.xy : look.yx, qx = side ? du : du.yx, qy = side ? dv : dv.yx;
                 float main = max(.05, abs(a.x)), slope = look.z / main, way = a.x > 0 ? -1 : 1;
-                float s = q.x / gap + 1.3 * Patch(float2(q.y * 4.7, 3.7));
+                // No two of them are plumb, or they would line up as a grain.
+                float s = q.x / gap + 2.6 * Patch(float2(q.y * 3.3, q.x * 1.4 + 3.7)) + .7 * Patch(float2(q.y * 11, q.x * 3));
                 float k = way > 0 ? ceil(s) : floor(s), run = abs(k - s) * gap, depth = run * slope;
                 float2 at = float2(depth + k * .377, q.y - run * a.y / main + k * .731), bent = float2(slope, 1);
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, at, page, qx * bent, qy * bent);
@@ -163,7 +164,9 @@ Shader "Labyrinth/Mantle"
                 half4 lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.wears, du, dv);
                 cover = Edge(leaf.a, du, dv);
                 // Leaves that are gone, and small sprigs that thin with distance.
-                cover *= saturate((1.08 - i.facts.w - lie.a * i.facts.w) * 8) * saturate((i.facts.z * 1.3 - i.facts.y * .3) * 3);
+                // What is left of a leaf has an edge, or it would look like a ghost.
+                half eaten = 1.08 - i.facts.w - lie.a * i.facts.w;
+                cover *= saturate(eaten / max(.02, fwidth(eaten)) + .5) * saturate((i.facts.z * 1.3 - i.facts.y * .3) * 3);
                 clip(cover - .02);
                 m.albedo = leaf.rgb * i.dye;
                 float2 tilt = lie.xy * 2 - 1;
@@ -175,6 +178,8 @@ Shader "Labyrinth/Mantle"
                 m.shelter = i.facts.x * lie.a;
                 m.through = lie.b * .95;
                 lit = lerp(.4, 1, smoothstep(.3, .95, lie.a));
+                // Snow stays on the outer leaves and falls through between them.
+                _Swept = lerp(.95, .30, smoothstep(.55, 1, lie.a));
             #else
                 [branch] if (i.wears < 63.5)
                 {
