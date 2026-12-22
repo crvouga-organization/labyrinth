@@ -138,6 +138,7 @@ internal static partial class Shot {
     var fate = Enum.TryParse<Theme>(Environment.GetEnvironmentVariable("THEME"), out var other) ? other : Run.Theme; facts.Settle(Themes.Card(fate)); Console.WriteLine($"  {fate}");
     Fixtures(rows, points, ids);
     Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
+    foreach (var pool in Pools) { var sheet = pool.Shape(); Corners("pool " + pool.Key, sheet.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + new V(pool.At.X, pool.Y, pool.At.Z), v.Normal, v.Color, v.Material), rows)).ToArray(), sheet.Indices.ToArray(), "Stream.Stream", "water", null, writes: false); }
     var sprays = new List<DistrictCorner>(); var order = new List<int>();
     foreach (var bed in Beds) { int first = sprays.Count; foreach (var v in bed.Leaves.Vertices) sprays.Add(new DistrictCorner(new Fittings.Vertex(v.Position + new V(bed.At.X, bed.Y, bed.At.Z), v.Normal, v.Color, v.Material, v.Detail), rows)); foreach (int i in bed.Leaves.Indices) order.Add(first + i); }
     if (order.Count > 0) Corners("hedge", sprays.ToArray(), order.ToArray(), "District.District_FOLIAGE", "cutout", null, true);
