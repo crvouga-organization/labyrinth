@@ -16,10 +16,11 @@ Mottle MottleAt(float2 p)
     return m;
 }
 
-// Where the beach gives way to soil, by height above the sea.
+// Where the beach gives way to soil, by height above the sea. No turf
+// lives where the waves still run, whatever the soil behind it.
 float ShoreEdge(float sand, float above, Mottle m)
 {
-    return sand * smoothstep(3.2, 1.5, above + 1.5 * (m.all - .5) + .8 * (m.fine - .5));
+    return max(sand * smoothstep(3.2, 1.5, above + 1.5 * (m.all - .5) + .8 * (m.fine - .5)), smoothstep(.95, .50, above + .5 * (m.mid - .5)));
 }
 
 // Wear across a cart road. Weeds come up on the hump between the wheels
