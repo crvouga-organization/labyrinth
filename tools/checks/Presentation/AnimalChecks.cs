@@ -107,6 +107,7 @@ namespace Labyrinth.Checks
                     int planted = 0;
                     float near = MathF.Min(.004f, .012f * body.Reach);  // of the ground, to pass for touching it
                     var worst = (Slid: 0f, Phase: 0f, Now: 0f, Before: 0f);
+                    var sunk = (Deep: 0f, Phase: 0f, Joint: 0u);
                     for (int k = 0; k <= 120; k++)
                     {
                         float way = k * step / 60;
@@ -115,7 +116,7 @@ namespace Labyrinth.Checks
                         for (int i = 0; i < last.Length; i++)
                         {
                             var p = Placed(body.Cuts[1].Corners[i], sheet, 0);
-                            Require(p.Y > -.012f * body.Reach - .002f, $"{kind} walks {-p.Y:F3} m into the ground at haste {haste}, {k % 60 / 60f:F2} of a step");
+                            if (-p.Y > sunk.Deep) sunk = (-p.Y, k % 60 / 60f, body.Cuts[1].Corners[i].Joints & 255);
                             // The soles: whatever is within a hair of the ground now and was a moment ago.
                             deep = MathF.Max(deep, -p.Y / body.Reach);
                             if (k > 0 && p.Y < near && last[i].Y < near) { planted++; float slid = MathF.Abs(p.Z - last[i].Z) / step; if (slid > worst.Slid) worst = (slid, k % 60 / 60f, p.Y, last[i].Y); }
@@ -124,10 +125,19 @@ namespace Labyrinth.Checks
                     }
                     Require(planted > 100, kind + " never sets a foot down");
                     if (worst.Slid >= .012f) slides += $"\n  {kind} at haste {haste}: {worst.Slid:P1} of a step at {worst.Phase:F2} of it, {worst.Before * 1000:F1} and {worst.Now * 1000:F1} mm up";
+                    if (sunk.Deep >= .012f * body.Reach + .002f) slides += $"\n  {kind} at haste {haste}: joint {sunk.Joint} is {sunk.Deep * 1000:F1} mm under the ground at {sunk.Phase:F2} of a step";
                     slip = MathF.Max(slip, worst.Slid);
                 }
             }
-            Require(slides == "", "planted feet slide between two pictures:" + slides);
+            Require(slides == "", "feet slide or sink:" + slides);
+            // Large animals close by never cost a small one its toes.
+            var crowd = new AnimalSheet();
+            crowd.Open(default, Matrix4x4.CreateLookAtLeftHanded(default, new Vector3(0, 0, 1), Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, 1.6f, .08f, 6000));
+            for (int i = 0; i < 5; i++) crowd.Put(new AnimalSight { Kind = AnimalKind.Sheep, At = new Vector3(i - 2, -1, 2.5f + .3f * i), Size = 1 });
+            crowd.Put(new AnimalSight { Kind = AnimalKind.Hen, At = new Vector3(0, -1, 3.6f), Size = 1 });
+            crowd.Close();
+            Require(crowd.Used == 6 && crowd.Triangles <= AnimalSheet.Budget && crowd.Count[(int)AnimalKind.Sheep * AnimalSheet.Levels] > 0 && crowd.Count[(int)AnimalKind.Hen * AnimalSheet.Levels + 2] == 0,
+                    $"a flock of {crowd.Triangles} triangles leaves the hen beside it with the least");
             Console.WriteLine($"{(int)AnimalKind.Count} bodies, {bytes / 1024} KB of meshes, feet hold to {slip:P2} of a step and sink {deep:P2} of a body");
         }
 
@@ -173,6 +183,21 @@ namespace Labyrinth.Checks
             foreach (var range in routes.Ranges)
                 if (range.HomeStatus == TrailEnd.Resource && AnimalWild.Knows(range.Species, out var kind) && kind == AnimalKind.Goat)
                     Require(range.Food[0].Support == WildSupport.Ground, "a goat grazes on something other than the ground");
+
+            // Wherever flowers can stand there is a butterfly or two along the road.
+            if (places.Fate.Snow < .5f)
+            {
+                int butterflies = 0;
+                for (int k = 1; k < 10; k++)
+                {
+                    var on = island.Road[island.Road.Count * k / 10];
+                    field.News.Eye = new Vector3(on.X, island.Sample(on).Y + 1.6f, on.Z); field.Settle();
+                    int here = field.Swarms.Butterflies;
+                    Require(here <= 40, $"{here} butterflies at {on}");
+                    butterflies += here;
+                }
+                Require(butterflies >= 9 * places.Plenty, $"{butterflies} butterflies along the whole road");
+            }
 
             // Undisturbed. A late guest finds them where the first one left them.
             var news = field.News;
