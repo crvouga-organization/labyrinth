@@ -280,7 +280,7 @@ a bank or to leave the court.
 ./lab check hunt --seed 12 --count 12 --crew 2   # the same with company
 ./lab check hunt --seed 0 --count 60 --ways      # only that every court and every find can be walked to
 ./lab check maze --seed 0 --count 8              # every loft, ladder, person, deal and clock hand is tried
-./lab check maze --seed 7 --only hunter          # hunter, foes, stairs, tombs, floors, deeds or loads alone
+./lab check maze --seed 7 --only hunter          # hunter, foes, stairs, tombs, floors, deeds, loads or stakes alone
 ./lab check maze --seed 0 --count 36 --ways      # reach alone, much faster than hunt --ways
 ./lab check maze --seed 0 --count 12 --pace      # an estimate of a person's time, apart from any bot
 ./lab check maze --seed 7 --at 33.5,-81.5        # everything near a point that could stop somebody
