@@ -56,13 +56,13 @@ namespace Labyrinth.Rendering
         public float StrideBetween(float alpha) => StrideWas + (Stride - StrideWas) * alpha;
     }
 
-    // Hens about a door, the town's dog, crabs on the wet sand and frogs by
+    // Hens about a door, behind which they sleep, the town's dog, crabs on the wet sand and frogs by
     // what a flood has left. Where each
     // means to be follows from the clock, so that after any alarm every guest
     // sees them come back to the same spot.
     internal sealed class Yard
     {
-        struct Hen { public Wayfarer Walk; public float Own, Feed, Heed, Haste; public uint Tint; public int Flees; public ulong Until; }
+        struct Hen { public Wayfarer Walk; public float Own, Feed, Heed, Haste, Rest; public uint Tint; public bool In; public int Flees; public ulong Until; }
         struct Crab { public Wayfarer Walk; public float Own, Heed, Feed; public ulong Until; public bool Down; }
 
         readonly AnimalPlaces places;
@@ -83,6 +83,8 @@ namespace Labyrinth.Rendering
         public Vector3 Muzzle => new Vector3(dog.At.X, island.Sample(dog.At).Y + .6f, dog.At.Z);
         // What the dog will not have in its town, and from how far it knows.
         public const float Watch = 46;
+        // How near somebody has to be to see a hen vanish.
+        const float Shy = 14;
 
         public Yard(AnimalPlaces places, ulong seed)
         {
@@ -117,7 +119,14 @@ namespace Labyrinth.Rendering
             double block = 5.5 + 4 * h.Own;
             long turn = (long)Math.Floor(news.Seconds / block + h.Own);
             var home = spots[(int)(Draw(i, turn, 1) * spots.Length)];
-            if (!h.Walk.Set) h.Walk.Put(home, h.Own * 2 * PI);
+            bool late = news.Night > .3f + .3f * h.Own;
+            if (late) home = places.Nests[i];
+            // She goes in from beside the door and comes out there again, but
+            // not under somebody's eyes: no door opens for a hen.
+            bool watched = Vector3.DistanceSquared(news.Eye, new Vector3(home.X, news.Eye.Y, home.Z)) < Shy * Shy;
+            if (h.In && (late || Vector3.DistanceSquared(news.Eye, new Vector3(h.Walk.At.X, news.Eye.Y, h.Walk.At.Z)) < Shy * Shy)) { h.Walk.Stay(); return; }
+            h.In = false;
+            if (!h.Walk.Set) { h.Walk.Put(home, h.Own * 2 * PI); h.Rest = late ? 1 : 0; }
             float ground = island.Sample(h.Walk.At).Y, alarm = news.Alarm(new Vector3(h.Walk.At.X, ground + .3f, h.Walk.At.Z), 2.1f, 9, out int whom);
             if (alarm > 1 && whom >= 0)
             {
@@ -136,7 +145,9 @@ namespace Labyrinth.Rendering
             h.Haste += ((flees ? 1 : 0) - h.Haste) * .3f;
             float gap = h.Walk.Go(flees ? spots[h.Flees] : home, flees ? 2.2f : .34f, flees ? 9 : 1.4f, flees ? 11 : 4, AnimalMotion.Stride(AnimalKind.Hen, h.Haste));
             h.Heed += ((alarm > .7f ? 1 : 0) - h.Heed) * .2f;
-            bool busy = gap < .05f && !flees && alarm < .7f && news.Night < .5f && Sin((float)(news.Seconds % 1000) * (2.2f + h.Own) + 9 * h.Own) > -.25f;
+            h.Rest += ((late && gap < .05f && !flees ? 1 : 0) - h.Rest) * .06f;
+            h.In = late && gap < .05f && !flees && !watched;
+            bool busy = gap < .05f && !flees && alarm < .7f && !late && Sin((float)(news.Seconds % 1000) * (2.2f + h.Own) + 9 * h.Own) > -.25f;
             h.Feed += ((busy ? 1 : 0) - h.Feed) * .45f;
         }
 
@@ -220,11 +231,12 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < hens.Length; i++)
             {
                 ref readonly var h = ref hens[i];
+                if (h.In) continue;
                 var p = h.Walk.Between(a);
                 sheet.Put(new AnimalSight
                 {
                     Kind = AnimalKind.Hen, At = new Vector3(p.X, island.Sample(p).Y, p.Z), Yaw = h.Walk.YawBetween(a), Size = .92f + .16f * h.Own, Tint = h.Tint, Own = h.Own,
-                    Mood = new Mood { Seconds = s, Own = h.Own, Stride = h.Walk.StrideBetween(a), Go = Rules.Clamp(h.Walk.Pace * 6, 0, 1), Haste = h.Haste, Feed = h.Feed, Heed = h.Heed, Look = .8f * AnimalMotion.Glance(s, h.Own, .9f), Rest = news.Night * (1 - h.Haste) }
+                    Mood = new Mood { Seconds = s, Own = h.Own, Stride = h.Walk.StrideBetween(a), Go = Rules.Clamp(h.Walk.Pace * 6, 0, 1), Haste = h.Haste, Feed = h.Feed, Heed = h.Heed, Look = .8f * AnimalMotion.Glance(s, h.Own, .9f), Rest = h.Rest }
                 });
             }
             for (int i = 0; i < crabs.Length; i++)
@@ -265,6 +277,7 @@ namespace Labyrinth.Rendering
         internal int Crabs => places.Burrows.Count;
         internal int Frogs => places.Banks.Count;
         internal Point HenAt(int i) => hens[i].Walk.At;
+        internal bool HenIn(int i) => hens[i].In;
         internal (Point At, bool Down) CrabAt(int i) => (crabs[i].Walk.At, crabs[i].Down);
         internal (Point At, bool Down) FrogAt(int i) => CrabAt(places.Burrows.Count + i);
         internal Point DogAt => dog.At;

@@ -13,6 +13,19 @@ Shader "Labyrinth/Ground"
         TEXTURE2D(_LabSward);       // room, tall, strand, lane: see CoverMap
         SAMPLER(sampler_LabSward);
 
+        // The land is drawn true to a hand's breadth. Under a paved court it
+        // lies a little lower, so that it never comes up through the stones.
+        // They lie on the survey itself, and so do feet. See HuntMazeFloors.cs.
+        TEXTURE2D(_LabWorks);
+        SAMPLER(sampler_LabWorks);
+        float Paved(float3 p)
+        {
+            float2 court = floor(p.xz / 12 + .5), off = abs(p.xz - 12 * court);
+            float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (court + 32.5) / 64, 0);
+            uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
+            return area >= 4u && area <= 10u && max(off.x, off.y) < 5.9 ? (area == 5u || area == 10u ? .05 : .03) + .003 * distance(p, _WorldSpaceCameraPos) : 0;
+        }
+
         struct GroundVertex
         {
             float4 position : POSITION;
@@ -34,6 +47,7 @@ Shader "Labyrinth/Ground"
         {
             GroundVaryings o;
             o.world = TransformObjectToWorld(v.position.xyz);
+            o.world.y -= Paved(o.world);
             o.normal = TransformObjectToWorldNormal(v.normal);
             o.facts = v.facts;
             o.more = v.more;
@@ -257,11 +271,12 @@ Shader "Labyrinth/Ground"
                 ground.push *= 1 - .5 * packed;
                 float3 bumped = ground.push;
 
-                // Water darkens a surface by filling it, and makes it shine.
+                // Water darkens a surface by filling it, and makes it shine. It
+                // runs off leaves: turf darkens as little as the blades on it.
                 float soak = saturate(max(wash, max(smoothstep(-.32, .04, under), _LabWet.y * saturate(.4 + n.y))));
                 float pool = saturate(film + _LabWet.y * smoothstep(.62, .3, ground.height + .3 * (mid - .5)) * smoothstep(.93, .985, n.y) * .9);
                 float gone = saturate(drowned * 6);
-                ground.albedo *= lerp(1, .46 + .16 * ground.albedo, soak);
+                ground.albedo *= lerp(1, lerp(.46 + .16 * ground.albedo, .74, sward), soak);
                 ground.rough = lerp(ground.rough, .30 + .25 * ground.rough, soak * (1 - gone));
                 pool *= 1 - .8 * sward;
                 ground.rough = lerp(ground.rough, .05, pool * (1 - gone));

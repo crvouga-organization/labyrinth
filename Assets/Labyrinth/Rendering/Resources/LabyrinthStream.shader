@@ -57,12 +57,13 @@ Shader "Labyrinth/Stream"
             }
 
             // Waves that run up against the current. Those as fast as the
-            // current stand still, the short ones are swept away.
-            float3 Riffle(float phase, float across, float2 rate, float metric, float beat, float texel)
+            // current stand still, the short ones are swept away. Slope, how
+            // much of it is too small to see, and where the water draws together.
+            float4 Riffle(float phase, float across, float2 rate, float metric, float beat, float texel)
             {
                 float lod = max(0, log2(texel * 128 * max(rate.x / metric, rate.y)));
                 float4 t = SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(-phase * rate.x, across * rate.y, beat), lod);
-                return float3(-t.x, t.y, saturate((lod - .5) * .24));
+                return float4(-t.x, t.y, saturate((lod - .5) * .24), t.w * 6.667);
             }
 
             // Ice as Waters.At lets a walker stand on it. Clear and dark where it
@@ -136,8 +137,8 @@ Shader "Labyrinth/Stream"
                 float stand = .035 + .19 * smoothstep(.22, 1.0, froude) + .10 * white;
                 float fine = .030 + .085 * saturate(speed * .6) + .12 * white;
                 float calm = saturate(.15 + deep * 7);
-                float3 a = Riffle(phase, across, float2(.46875, .375), metric, _LabWind.w * .1484375, texel);
-                float3 b = Riffle(phase + .37, across + 1.7, float2(1.71875, 1.265625), metric, _LabWind.w * .296875, texel);
+                float4 a = Riffle(phase, across, float2(.46875, .375), metric, _LabWind.w * .1484375, texel);
+                float4 b = Riffle(phase + .37, across + 1.7, float2(1.71875, 1.265625), metric, _LabWind.w * .296875, texel);
                 float2 slope = (a.xy * stand + b.xy * fine) * (6.667 * calm);
                 // The breath of the wind on a pool.
                 slope *= lerp(saturate(_LabWind.z * .10), 1, running);
@@ -147,8 +148,9 @@ Shader "Labyrinth/Stream"
                 [branch] if (drops > .02 && away < 22)
                     lean += RainRings(p, _LabWind.w) * (.5 * smoothstep(22, 7, away) * (1 - white));
                 float3 n = normalize(float3(-lean.x, 1, -lean.y));
-                float nv = dot(n, eye);
-                if (nv < .03) { n = normalize(n + eye * (.05 - nv)); nv = max(.03, dot(n, eye)); }
+                // No wave turns further from the eye than the sheet that carries it.
+                float nv = dot(n, eye), least = max(.05, .7 * abs(dot(normalize(cross(ddx(i.world), ddy(i.world))), eye)));
+                if (nv < least) { n = normalize(n + eye * (least - nv)); nv = max(.04, dot(n, eye)); }
                 float spread = .0009 + a.z * stand * stand + b.z * fine * fine + .006 * drops;
                 float sigma = sqrt(spread);
 
@@ -175,9 +177,14 @@ Shader "Labyrinth/Stream"
                 seen += body * fall * (veil * (1 - fresnel));
                 float cover = 1 - (1 - fresnel) * (1 - veil * .86);
 
-                // White water under every step, drawn out into lines that
-                // drift down the pool below it and gather along the slack.
-                float foam = 0;
+                // The waves gather sunlight into nets on the stones below.
+                float net = smoothstep(.5, 2.6, a.w * .8 + b.w * .7) * smoothstep(.02, .14, deep) * saturate(1.2 - texel * 9) * (1 - .8 * white);
+                seen += _LabKey.rgb * half3(.20, .185, .13) * (shade * net * (1 - veil) * (1 - fresnel));
+
+                // White water under every step: a cloud of bubbles that the
+                // current drags down, and froth where it boils to the top.
+                // Lines of it drift on over the pool and gather along the slack.
+                float foam = 0, milk = 0;
                 half puff = 1;
                 float2 bulge = 0;
                 float slack = smoothstep(.0, .5, 1 - i.more.y) * saturate(1.6 - speed);
@@ -189,23 +196,29 @@ Shader "Labyrinth/Stream"
                     float2 ux = float2(dot(dx, way) / metric, dot(dx, side)), uy = float2(dot(dy, way) / metric, dot(dy, side));
                     float4 s = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, u, ux * float2(.2656, .2344), uy * float2(.2656, .2344));
                     float4 t = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, v, ux * float2(.9063, .7188), uy * float2(.9063, .7188));
-                    float close = saturate(1.3 - print * 3);
-                    // Threads where it falls, a raft of bubbles where it rests.
-                    float falls = smoothstep(.22, .95, pitch);
-                    float thick = lerp(saturate(s.b * .42 + t.b * .30 + t.g * .34), saturate(s.r * .55 + t.r * .55 - .05), .18 + .82 * falls);
-                    float soft = lerp(.36, lerp(.30, .13, falls), close);
-                    float churn = saturate(white * 1.35 - .50);
-                    foam = Froth(saturate(white * (.35 + .75 * s.b)), thick, soft) * lerp(.35, .93, saturate(white * 1.2));
-                    foam = max(foam, smoothstep(.10, .85, churn * 1.35 - .6 * (1 - t.r)));
-                    foam = max(foam, Froth(lines * (.4 + 1.1 * s.b), thick, soft) * .5);
-                    foam = max(foam, hem * .30 * smoothstep(.45, .80, t.r));
-                    float heap = s.b * .35 + t.r * .45 + t.g * .20;
-                    float2 dh = float2(ddx(heap), ddy(heap));
+                    float close = saturate(1.3 - print * 3), falls = smoothstep(.22, .95, pitch);
+                    float boil = (a.w * .05 + b.w * .07) * close, heap = s.b * .38 + t.b * .62;
+                    // A fall draws it out into strands.
+                    [branch] if (falls > .02)
+                        heap = lerp(heap, SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, float2(phase * .40625, across * 1.96875), ux * float2(.4063, 1.9688), uy * float2(.4063, 1.9688)).b * .7 + t.b * .3, falls * .85);
+                    float much = saturate(white * 1.25), froth = heap + boil + .16 * (t.g - .5) * close;
+                    foam = smoothstep(1.02 - much, 1.30 - .75 * much, froth) * smoothstep(.02, .20, white);
+                    milk = saturate(white * (.45 + .9 * heap));
+                    // Rafts that have come to rest thin out into a web.
+                    float raft = saturate(s.b * .42 + t.b * .30 + t.g * .34);
+                    foam = max(foam, Froth(lines * (.4 + 1.1 * s.b), raft, lerp(.36, .28, close)) * .5);
+                    foam = max(foam, hem * .30 * smoothstep(.45, .80, t.b + boil));
+                    float2 dh = float2(ddx(froth), ddy(froth));
                     float det = dx.x * dy.y - dx.y * dy.x;
                     bulge = float2(dh.x * dy.y - dh.y * dx.y, dh.y * dx.x - dh.x * dy.x) / (abs(det) < 1e-9 ? 1e-9 : det);
-                    bulge = clamp(bulge * (.05 + .09 * churn), -.7, .7) * close;
-                    puff = lerp(.9, .56 + .56 * heap, saturate(.3 + churn) * lerp(.5, 1, close));
+                    bulge = clamp(bulge * (.06 + .10 * much), -.8, .8) * close;
+                    puff = lerp(.92, .62 + .52 * froth, close * much);
                 }
+                // Light goes far into bubbles and comes back green.
+                half3 deepwhite = fall * half3(.150, .215, .190);
+                milk *= .62 * (1 - fresnel) * saturate(deep * 9);
+                seen = lerp(seen, deepwhite, milk);
+                cover = lerp(cover, 1, milk);
                 float3 fn = normalize(float3(n.x - bulge.x, max(n.y, 0) + .45, n.z - bulge.y));
                 half3 lit = half3(.84, .88, .87) * (_LabKey.rgb * shade * (.24 + .76 * saturate(dot(fn, _LabSun.xyz))) + AmbientLight(fn, .88)) * puff;
                 seen = lerp(seen, lit, foam) * (1 - .6 * lead);

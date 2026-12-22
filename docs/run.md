@@ -209,6 +209,11 @@ roots, hold your breath for the bells, get off the floor when it roars. What is
 built there stands on and between the surveyed walls, which never move. Every
 court keeps a lane as wide as the treasure and its bearer.
 
+Here and there the survey left a whole roof on two walls, a little over three
+metres up (`Pitches.Court.Ceiling`). What stands under one ends at it: a front
+runs up into it, a pillar bears it. Nothing hangs or falls from above there, and
+no upper floor fits. Shut bars keep room to walk past in front of them.
+
 A solid is a `Built` box. The same box stops a body, a thrown pot, a beast and
 a line of sight, and `Fittings` draws what is in it. Boxes that come and go ask
 `RunState.Stands`. Everything that swings, falls or breathes depends only on
@@ -219,9 +224,26 @@ coffer, and a ladder down that stays down. Ladders over walls let down from
 their far side only. One court holds a painted door that opens to whoever goes
 round the pillar the right way.
 
+The Empty Houses have lower floors too, over a room with a doorway of its own.
+A board shows what it is worth. A sound one is whole and bowed. A rotten one
+has gaps and sheds dust. Both creak under the first foot. The rotten one gives
+way after `RunState.BoardGives`, whoever stands there. The sound one bears one
+person with nothing heavy, and breaks under two, under mail and under the
+treasure. Whoever goes through lands in the room, a little hurt at most, and
+leaves by the door.
+
+Some tombs of the Crypt can be opened. The sign on the lid tells how likely its
+owner is to get up (`Grave.Odds`). One pair of hands needs five seconds, two
+need half of that, and more hands are heard from further off, by the Hunter as
+well. Work that is done stays done, so a lid that starts to stir can be left.
+What lies inside helps on the way out or is a weight to carry. It is never
+coins.
+
 What stops a person stops a beast as well. When the books rise or the water
 comes, whatever hunts there stands as still as the crew has to. Without that
-the two would ask for opposite things and there would be no right answer.
+the two would ask for opposite things and there would be no right answer. Foes
+and the Hunter ask `Expedition.Lead` for the way round what stands in a court,
+so that none of them hangs behind a crate.
 
 The people belong to kinds of places, so the areas of a run decide who is
 there. One of two sisters lies about everything, starting with where she is
@@ -258,6 +280,7 @@ a bank or to leave the court.
 ./lab check hunt --seed 12 --count 12 --crew 2   # the same with company
 ./lab check hunt --seed 0 --count 60 --ways      # only that every court and every find can be walked to
 ./lab check maze --seed 0 --count 8              # every loft, ladder, person, deal and clock hand is tried
+./lab check maze --seed 7 --only hunter          # hunter, foes, stairs, tombs, floors, deeds or loads alone
 ./lab check maze --seed 0 --count 36 --ways      # reach alone, much faster than hunt --ways
 ./lab check maze --seed 0 --count 12 --pace      # an estimate of a person's time, apart from any bot
 ./lab check maze --seed 7 --at 33.5,-81.5        # everything near a point that could stop somebody

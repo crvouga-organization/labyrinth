@@ -121,7 +121,9 @@ Shader "Labyrinth/Plant"
                 // A card seen along its edge is a jagged line. Its neighbours
                 // stand for it. Far off a plant needs all it has.
                 float keen = .4 + .6 * saturate(2 - away * .4);
-                cover *= max(weed ? 1 : 0, smoothstep(.09 * keen, .24 * keen, abs(dot(normalize(cross(ddx(p), ddy(p)) + 1e-9), eye))));
+                float3 face = normalize(cross(ddx(p), ddy(p)) + 1e-9);
+                float open = dot(face, eye);
+                cover *= max(weed ? 1 : 0, smoothstep(.09 * keen, .24 * keen, abs(open)));
                 clip(cover - .02);
                 half4 vein = SAMPLE_TEXTURE2D_ARRAY(_LabVein, sampler_LabVein, i.uv.xy, i.uv.z);
                 float3 n = normalize(i.normal.xyz), u = normalize(i.along - n * dot(i.along, n)), v = cross(u, n);
@@ -139,6 +141,10 @@ Shader "Labyrinth/Plant"
                 half wet = max(_LabWet.y, i.tint.a * .8);
                 m.albedo *= 1 - .22 * wet;
                 m.rough = lerp(m.rough, .32, wet * .8);
+                // Snow lies in patches, mostly on the side of a leaf that looks up,
+                // and leaves the backs green. Salt weed thaws it.
+                [branch] if (_LabLand.x + _LabLand.y > 0)
+                    _Swept = weed ? .78 : .5 - .5 * saturate(.42 + 1.1 * face.y * (open < 0 ? -1 : 1) + 1.3 * (Patch(p.xz * 11 + p.y * 7) - .5));
                 // Leaves in front keep the sun off those behind.
                 half shade = KeyShade(p, n) * lerp(.35, 1, i.normal.w * vein.a);
                 half3 color = Shine(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);

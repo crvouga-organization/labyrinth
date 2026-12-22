@@ -27,6 +27,7 @@ namespace Labyrinth.Contracts
             readonly List<Cavern> caves = new List<Cavern>();
             readonly List<Block> screens = new List<Block>();   // surveyed walls that stand inside a court
             internal readonly Point At;
+            internal readonly float Ceiling = float.MaxValue;   // under a roof the survey left whole
 
             internal Court(Pitches land, Point at)
             {
@@ -35,7 +36,9 @@ namespace Labyrinth.Contracts
                 foreach (var (p, r) in land.kept) if (p.Distance(at) < reach + r) kept.Add((p, r));
                 foreach (var rock in land.relief.Rocks) if (rock.Center.Distance(at) < reach + rock.Radius * 1.25f) discs.Add((rock.Center, rock.Radius * 1.25f));
                 foreach (var home in Guardians.For(land.island)) if (home.At.Distance(at) < reach) discs.Add((home.At, home.Radius));
-                foreach (var slab in land.relief.Masonry) if (slab.Center.Distance(at) < reach + slab.Bounds.Length) slabs.Add(slab);
+                foreach (var slab in land.relief.Masonry)
+                    if (slab.Kind == Feature.Roof) { if (slab.Contains(at)) Ceiling = MathF.Min(Ceiling, slab.Bottom); }
+                    else if (slab.Center.Distance(at) < reach + slab.Bounds.Length) slabs.Add(slab);
                 foreach (var log in land.relief.Timber) if (log.Center.Distance(at) < reach + log.Bounds.Length) logs.Add(log);
                 foreach (var cave in land.relief.Caves) if (cave.Contains(at, reach)) caves.Add(cave);
                 if (land.walls.TryGetValue(Key(at), out var courses))
@@ -49,9 +52,11 @@ namespace Labyrinth.Contracts
             }
 
             // Whether a box would stand on dry land, clear of what the survey
-            // placed and of the room each thing keeps to itself.
-            internal bool Room(Point at, Point half, float pad)
+            // placed and of the room each thing keeps to itself. What needs
+            // more height than there is under a roof stays out in the open.
+            internal bool Room(Point at, Point half, float pad, float head = float.MaxValue)
             {
+                if (head > Ceiling) return false;
                 foreach (var (p, r) in kept) if (Gap(p, at, half) < r + pad) return false;
                 foreach (var (p, r) in discs) if (Gap(p, at, half) < r + .05f) return false;
                 for (float x = -half.X; x <= half.X + .01f; x += MathF.Max(.45f, half.X / 3))
