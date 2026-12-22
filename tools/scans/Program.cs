@@ -74,10 +74,11 @@ namespace Labyrinth.Scanning
                 {
                     var pack = new Packed(File.ReadAllBytes(args[1]));
                     const int cw = 400, ch = 300;
-                    for (int first = 0; first < pack.Pack.Count; first += 8)
+                    var wanted = Enumerable.Range(0, pack.Pack.Count).Where(i => args.Length < 4 || args.Skip(3).Contains(Labyrinth.Contracts.Scans.At(i).Name)).ToArray();
+                    for (int first = 0; first < wanted.Length; first += 8)
                     {
                         var cells = new List<byte[]>();
-                        for (int i = first; i < Math.Min(first + 8, pack.Pack.Count); i++)
+                        foreach (int i in wanted.Skip(first).Take(8))
                         {
                             var scan = Labyrinth.Contracts.Scans.At(i);
                             Vector3 lo = new(scan.MinX, 0, scan.MinZ), hi = new(scan.MaxX, scan.MaxY, scan.MaxZ);
@@ -120,7 +121,7 @@ namespace Labyrinth.Scanning
                     return 0;
                 }
             }
-            Console.Error.WriteLine("scans pin ASSET... | prune | look DIR ASSET... | try DIR [PART...] | bake DIR | preview PACK DIR");
+            Console.Error.WriteLine("scans pin ASSET... | prune | look DIR ASSET... | try DIR [PART...] | bake DIR | preview PACK DIR [PART...]");
             return 2;
         }
     }

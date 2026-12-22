@@ -42,7 +42,7 @@ internal static partial class Shot {
     Phase = 0;
     var timer = System.Diagnostics.Stopwatch.StartNew();
     var lib = Library();
-    var chunks = District.Build(S, lib, groupByStreet: true, wildlife: new WildlifeRoutes(S)).ToArray();
+    var chunks = District.Build(S, lib, groupByStreet: true, wildlife: new WildlifeRoutes(S), undergrowth: Environment.GetEnvironmentVariable("BARE") != null).ToArray();
     Console.WriteLine($"district {timer.ElapsedMilliseconds} ms, {chunks.Length} chunks, {chunks.Sum(c => (long)c.Vertices.Length)} vertices, {chunks.Sum(c => (long)c.Indices.Length / 3)} triangles");
     Look(Path.Combine(a[0], "scene"), chunks, lib, cams);
   }

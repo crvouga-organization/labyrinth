@@ -140,6 +140,64 @@ namespace Labyrinth.Baking
             lock (Seen) Seen.Add(digest);
         }
 
+        // Every kind is there, coarser levels are coarser, faces agree with
+        // their normals, and every page decodes to its last level.
+        static void Scanned(ScanPack pack)
+        {
+            int kinds = 0;
+            for (int k = 0; k < (int)ScanKind.Count; k++)
+            {
+                int count = Scans.Of((ScanKind)k).Count;
+                Check(count > 0);
+                kinds += count;
+            }
+            Check(kinds == Scans.Count && pack.Count == Scans.Count);
+            static Vector3 Direction(sbyte x, sbyte z)
+            {
+                float a = x / 127f, b = z / 127f, y = 1 - MathF.Abs(a) - MathF.Abs(b), fold = MathF.Max(-y, 0);
+                return Vector3.Normalize(new Vector3(a + (a >= 0 ? -fold : fold), y, b + (b >= 0 ? -fold : fold)));
+            }
+            for (int i = 0; i < pack.Count; i++)
+            {
+                var scan = Scans.At(i);
+                Vector3 low = new Vector3(scan.MinX, scan.MinY, scan.MinZ), span = new Vector3(scan.MaxX, scan.MaxY, scan.MaxZ) - low;
+                Check(Scans.Find(scan.Name) == i && scan.Height > .005f && scan.Radius > .005f && scan.Radius < 40);
+                Check(span.X > .005f && span.Y > .005f && span.Z > .005f);
+                float error = -1;
+                int triangles = int.MaxValue;
+                foreach (var level in pack.Part(i).Levels)
+                {
+                    Check(level.Error >= error && level.Indices.Length / 3 < triangles && level.Indices.Length <= 3 * 8000);
+                    error = level.Error; triangles = level.Indices.Length / 3;
+                    double agree = 0, area = 0;
+                    Vector3 At(int corner)
+                    {
+                        var c = level.Corners[corner];
+                        return low + span * new Vector3(c.X, c.Y, c.Z) / 65535f;
+                    }
+                    for (int f = 0; f < level.Indices.Length; f += 3)
+                    {
+                        int a = level.Indices[f], b = level.Indices[f + 1], c = level.Indices[f + 2];
+                        Check(a != b && b != c && c != a);
+                        var face = Vector3.Cross(At(b) - At(a), At(c) - At(a));
+                        var normal = Direction(level.Corners[a].NormalX, level.Corners[a].NormalY);
+                        area += face.Length();
+                        agree += Vector3.Dot(face, normal);
+                    }
+                    Check(area > 0 && (scan.Cutout || agree > .6 * area));
+                }
+            }
+            System.Threading.Tasks.Parallel.For(0, 2 * pack.Pages.Count,
+                new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+            {
+                var page = pack.Pages[i / 2];
+                var stream = new SurfaceStream(i % 2 == 0 ? page.Colour : page.Relief, 0);
+                Check(stream.Size == ScanPack.PageSize);
+                foreach (bool _ in stream.Decode()) { }
+                Check(stream.Level == 0);
+            });
+        }
+
         internal static void CheckFamily(Recipe recipe, IngredientFamily family)
         {
             int count = recipe.Inputs.TryGetValue("variants", out var n) ? int.Parse(n) : 0;
@@ -417,6 +475,10 @@ namespace Labyrinth.Baking
                             }
                         }
                     }
+                    break;
+                case "scans":
+                    Check(products == 0);
+                    Scanned(new ScanPack(family.Scans));
                     break;
                 default: throw new ArgumentException("Unknown recipe.");
             }

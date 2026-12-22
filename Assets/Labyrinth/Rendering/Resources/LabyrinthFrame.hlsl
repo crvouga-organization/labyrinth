@@ -76,8 +76,9 @@ half3 Develop(float3 c)
     return pow(saturate(c), 2.2);
 }
 
-// Air between the eye and a point, thinner with height.
-half3 Through(half3 color, float3 p)
+// Air between the eye and a point, thinner with height: the light it adds,
+// and the share of what lies behind that comes through.
+half4 Air(float3 p)
 {
     float3 d = p - _WorldSpaceCameraPos;
     float range = length(d);
@@ -87,13 +88,14 @@ half3 Through(half3 color, float3 p)
     float run = abs(climb) > 1e-5 ? (1 - exp(-climb * range)) / climb : range;
     float thick = _LabHaze.x * exp(-low * fall) * max(0, run);
     // Within a few metres clear air changes nothing the eye can see.
-    [branch] if (thick < .0015) return color;
+    [branch] if (thick < .0015) return half4(0, 0, 0, 1);
     half clear = exp(-thick);
     half3 veil = Dome(normalize(float3(ray.x, .03 + max(0, ray.y), ray.z)), 5);
     half sunward = saturate(dot(ray, _LabSun.xyz));
     veil += _LabKey.rgb * (_LabHaze.z * .22 * pow(sunward, 10));
-    return color * clear + veil * (1 - clear);
+    return half4(veil * (1 - clear), clear);
 }
+half3 Through(half3 color, float3 p) { half4 air = Air(p); return color * air.w + air.rgb; }
 
 struct Matter
 {

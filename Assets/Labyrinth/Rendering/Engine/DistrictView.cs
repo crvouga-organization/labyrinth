@@ -27,6 +27,7 @@ namespace Labyrinth.Rendering
         readonly CameraClearFlags savedClear;
         readonly Material savedSky;
         readonly SeaAndSky nature;
+        readonly CoverView cover;
         readonly ScanTextures scans;
         readonly Light savedSun, key;
         readonly DistrictTextures textures;
@@ -93,6 +94,7 @@ namespace Labyrinth.Rendering
                 {
                     Ground = nature.Ground, Stream = nature.Stream, Models = models
                 };
+                cover = new CoverView(island, plan, ingredients);
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
                 key.type = LightType.Directional;
                 key.shadows = LightShadows.Soft;
@@ -386,7 +388,11 @@ namespace Labyrinth.Rendering
         public void ShowChest(int lidTicks) => lid.localRotation = cofferYaw *
             Quaternion.AngleAxis(Chest.LidAngle(lidTicks) * Mathf.Rad2Deg, Vector3.right);
 
-        public void ShowContacts() => textures.ShowContacts(SurfaceMaterial, meshes.Plain, Contacts);
+        public void ShowContacts()
+        {
+            textures.ShowContacts(SurfaceMaterial, meshes.Plain, Contacts);
+            cover.Show(camera, Contacts);
+        }
 
         public void ShowBallast(Point at, float bottom, float yaw)
         {
@@ -456,6 +462,7 @@ namespace Labyrinth.Rendering
             depth?.Dispose();
             meshes?.Dispose();
             nature?.Dispose();
+            cover?.Dispose();
             if (SurfaceMaterial) Object.Destroy(SurfaceMaterial);
             textures?.Dispose();
         }
