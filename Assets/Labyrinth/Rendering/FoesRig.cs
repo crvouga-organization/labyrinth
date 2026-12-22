@@ -109,10 +109,12 @@ namespace Labyrinth.Rendering
         public Vector3 FootL, FootR;        // from where they rest
         public float ToeL, ToeR;
         public float Swell;                 // of the chest, a share
+        public float Palm;                  // what hangs below a wrist, and stays off the floor
 
         public static Gesture Rest(Flesh f)
         {
             var g = new Gesture { GripL = Quaternion.Identity, GripR = Quaternion.Identity, PoleL = Rig.V(-.5f, -.1f, -1), PoleR = Rig.V(.5f, -.1f, -1) };
+            g.Palm = .11f * f.Joints[Man.Pelvis].Y + .03f;
             g.HandL = f.Joints[Man.HandL] - f.Joints[Man.ArmL];
             g.HandR = f.Joints[Man.HandR] - f.Joints[Man.ArmR];
             return g;
@@ -173,15 +175,16 @@ namespace Labyrinth.Rendering
             Bone chest = b[Man.Chest];
             b[Man.Head] = new Bone(chest.Out(j[Man.Head] - j[Man.Chest]), chest.Turn * Rig.Q(Nod, Look, Cock));
             b[Man.Jaw] = new Bone(b[Man.Head].Out(j[Man.Jaw] - j[Man.Head]), b[Man.Head].Turn * Rig.Q(Jaw));
-            Arm(b, j, chest, Man.ArmL, HandL, PoleL, GripL);
-            Arm(b, j, chest, Man.ArmR, HandR, PoleR, GripR);
+            Arm(b, j, chest, Man.ArmL, HandL, PoleL, GripL, Palm - s.Sink);
+            Arm(b, j, chest, Man.ArmR, HandR, PoleR, GripR, Palm - s.Sink);
             Leg(b, j, Man.ThighL, FootL, ToeL, s.Sink);
             Leg(b, j, Man.ThighR, FootR, ToeR, s.Sink);
         }
 
-        static void Arm(Bone[] b, Vector3[] j, in Bone chest, int arm, Vector3 hand, Vector3 pole, Quaternion grip)
+        static void Arm(Bone[] b, Vector3[] j, in Bone chest, int arm, Vector3 hand, Vector3 pole, Quaternion grip, float floor)
         {
             Vector3 from = chest.Out(j[arm] - j[Man.Chest]), to = from + Vector3.Transform(hand, chest.Turn);
+            to.Y = Max(to.Y, floor);
             Vector3 end = Rig.Reach(b, j, arm, arm + 1, arm + 2, from, to, Vector3.Transform(pole, chest.Turn), -Rig.Z);
             b[arm + 2] = new Bone(end, b[arm + 1].Turn * grip);
         }

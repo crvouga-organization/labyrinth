@@ -172,12 +172,16 @@ Shader "Labyrinth/Sea"
                 float often = saturate((SwellSize() * coast.z * 1.12 / max(.05, coast.y) - .82) * 2.2);
                 float roll = w.broken * smoothstep(-2.6 / keen, -.7 / keen, w.part) * exp(-11 * age);
                 float lip = w.pitch * saturate((crest - .72) * 4);
-                float trail = lerp(w.broken, often, smoothstep(.15, .5, w.part)) * exp(-2.3 * age) * smoothstep(-1.2 / keen, 0, w.part);
-                trail = max(trail, often * exp(-2.3 * (w.part + 1)));
+                // Nothing holds it together there: the older it is, the more it
+                // lies in patches a few metres wide with clear water between.
+                float drift = .5 + .5 * sin(p.x * .61 + 1.7 * sin(p.y * .47 + seconds * .09)) * sin(p.y * .71 + 1.9 * sin(p.x * .39 - seconds * .07));
+                float trail = lerp(w.broken, often, smoothstep(.15, .5, w.part)) * exp(-3.0 * age) * smoothstep(-1.2 / keen, 0, w.part);
+                trail = max(trail, often * exp(-3.0 * (w.part + 1)));
+                trail *= lerp(1, .15 + 1.25 * drift, saturate(.25 + 2.2 * (w.part < 0 ? 1 : age)));
                 // The last run up the sand carries a white edge.
                 float up = smoothstep(-.17, -.05, w.part) * (1 - smoothstep(.10, .40, w.part));
                 float edge = w.wash * smoothstep(.038, .004, deep) * (.22 + .78 * up);
-                float sheet = saturate(w.wash * 1.4) * lerp(.16, .74, up) * smoothstep(-.6, .1, w.tall - .2);
+                float sheet = saturate(w.wash * 1.4) * lerp(.12, .52, up) * (.45 + .9 * drift) * smoothstep(-.6, .1, w.tall - .2);
                 float caps = saturate((_LabWind.z - 5) * .13) * smoothstep(.10, .26, a.w + .75 * b.w * gust) * saturate(coast.y * .4);
                 float amount = saturate(max(max(trail * .92, sheet), caps * .85));
                 float white = 0, thick = .5, bubbles = .5, puff = .8;
@@ -197,7 +201,9 @@ Shader "Labyrinth/Sea"
                     thick = saturate(s.r * .66 + t.r * .44 - .05);
                     bubbles = t.g;
                     float soft = lerp(.30, .10, close);
-                    white = Froth(amount * (.62 + .55 * s.b), thick, soft) * lerp(.55, .92, saturate(amount * 1.6));
+                    // Thick in the middle of a patch, a film along its rim.
+                    float heaped = amount * (.55 + .75 * s.b);
+                    white = Froth(heaped, thick, soft) * lerp(.34, .94, saturate((thick - 1 + heaped) * 1.6 + .5 * amount));
                     float churn = saturate(roll * 1.5 + lip * 1.2);
                     // Tumbling foam: whole lumps where it is thick, torn into
                     // bubbles and holes where it thins.
