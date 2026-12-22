@@ -27,6 +27,8 @@ internal static partial class Shot {
       cams.Add($"{{\"name\":\"{name}\",\"frames\":[{string.Join(",", frames.Select(f => $"{{\"view\":{Put(f.View)},\"frame\":{Put(f.Frame)}}}"))}]}}");
     public void Finish() { w.Dispose(); File.WriteAllText(Path.Combine(dir, "scene.json"), $"{{\"textures\":[{string.Join(",\n", textures)}],\n\"meshes\":[{string.Join(",\n", meshes)}],\n\"cams\":[{string.Join(",\n", cams)}],\"extra\":{Extra},\"layouts\":{{{string.Join(",", layouts)}}}}}"); }
   }
+  // The game reads its scans with the same anisotropy. 8 costs 2 ms more on the Mac and moves the picture by a quarter of a step.
+  const int Scan = 4;
   // The scanned surfaces, as tools/ingredients writes them.
   static readonly string[] SkinNames = "sand ripples shingle stones leaves cliff oak turf gravel mud moss soil path hay strata mossrock granite masonry cobbles plaster planks paint thatch shakes pine beech cloth iron".Split(' ');
   static void Skins(Pack pack, FrameFacts facts, string file) {
@@ -44,13 +46,13 @@ internal static partial class Shot {
       var order = layer.OrderBy(k => k.Value.At).Select(k => k.Key).ToArray();
       foreach (var (name, side, format) in new[] { ("_LabSkin", "a", "srgb8"), ("_LabGrain", "b", "rgba8") }) {
         var all = new byte[slices * size * size * 4]; for (int i = 0; i < slices; i++) File.ReadAllBytes($"{plain}/{order[i]}_{side}.rgba").CopyTo(all, i * size * size * 4);
-        pack.Texture(name, "array", format, size, size, slices, all, aniso: 8);
+        pack.Texture(name, "array", format, size, size, slices, all, aniso: Scan);
       }
       return;
     }
     int bytes = 0; for (int m = 0; m < levels; m++) { int b = Math.Max(1, (size >> m) / 4); bytes += b * b * 16 * slices; }
-    pack.Texture("_LabSkin", "array", "bc7srgb", size, size, slices, r.ReadBytes(bytes), mips: levels, generate: false, aniso: 8);
-    pack.Texture("_LabGrain", "array", "bc7", size, size, slices, r.ReadBytes(bytes), mips: levels, generate: false, aniso: 8);
+    pack.Texture("_LabSkin", "array", "bc7srgb", size, size, slices, r.ReadBytes(bytes), mips: levels, generate: false, aniso: Scan);
+    pack.Texture("_LabGrain", "array", "bc7", size, size, slices, r.ReadBytes(bytes), mips: levels, generate: false, aniso: Scan);
   }
   // What each part of the overhaul adds to the picture, in files of its own.
   static partial void AddForest(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
