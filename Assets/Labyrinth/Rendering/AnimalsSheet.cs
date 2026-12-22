@@ -53,7 +53,7 @@ namespace Labyrinth.Rendering
         void Side(int i, Vector4 p) => sides[i] = p / Max(1e-6f, new Vector3(p.X, p.Y, p.Z).Length());
 
         // How small an animal gets before it is left out, in its own lengths.
-        static float Far(AnimalKind kind) => kind is AnimalKind.Gull or AnimalKind.Crow or AnimalKind.Heron ? 300 : kind is AnimalKind.Martin or AnimalKind.Bat ? 260 : 125;
+        static float Far(AnimalKind kind) => kind is AnimalKind.Gull or AnimalKind.Crow or AnimalKind.Heron ? 300 : kind is AnimalKind.Martin or AnimalKind.Bat ? 260 : kind is AnimalKind.Butterfly or AnimalKind.Moth ? 210 : 125;
 
         public static float Metres(AnimalKind kind) => AnimalBody.For(kind).Reach * Far(kind);
 
@@ -67,7 +67,7 @@ namespace Labyrinth.Rendering
             sights[seen] = a; near[seen] = away; order[seen] = seen; seen++;
         }
 
-        public static int Level(float away) => away < 9 ? 0 : away < 30 ? 1 : 2;
+        public static int Level(float away) => away < 13 ? 0 : away < 34 ? 1 : 2;
 
         // Takes one level from the smallest of those that have it, and so on
         // up, until the rest fits. A second look at a large animal is worth

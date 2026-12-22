@@ -10,6 +10,8 @@ namespace Labyrinth.Rendering
     // them. Where each would be if nobody troubled it follows from the clock
     // alone, so a late guest finds it in the same place. Somebody too close
     // puts it up early. Once that is over it comes down to where it would be.
+    // By night all but the herons sleep on one perch, so a bird in the air then
+    // has been put up by something.
     internal sealed class Flock
     {
         // What it takes to alarm them, metres.
@@ -25,7 +27,8 @@ namespace Labyrinth.Rendering
             public float Block, Own;        // seconds from one outing to the next
             public Vector3 Wheel;           // middle and height of its circles
             public float Radius, Pace, Phase;
-            public bool Up;                 // put up out of its time
+            public bool Up, Itself;         // up out of its time, and that of its own accord
+            public bool Abed;               // asleep on the first of its perches
             public double Since;            // when that was
             public Vector3 From;            // and where
             public double Down;             // when it began to come down again, or 0
@@ -39,6 +42,7 @@ namespace Labyrinth.Rendering
         readonly Nerve nerve;
         readonly ulong seed;
         ulong tick = ulong.MaxValue;
+        double last = double.NaN;
 
         // Who has just been startled, for the ear.
         public readonly Vector3[] Calls;
@@ -98,6 +102,7 @@ namespace Labyrinth.Rendering
         // while, down to the next, and there until the block is over.
         Vector3 Proper(in Bird b, double t, Point wind, out Leg leg, out Perch seat, out float air)
         {
+            if (b.Abed) { seat = perches[b.First]; leg = Leg.Seated; air = 0; return seat.At; }
             int turn = (int)Math.Floor(t / b.Block + b.Own);
             float into = (float)((t / b.Block + b.Own - turn) * b.Block);
             seat = Seat(b, turn); leg = Leg.Seated; air = 0;
@@ -142,13 +147,19 @@ namespace Labyrinth.Rendering
             tick = news.Tick;
             Called = Raised = 0;
             double now = news.Seconds;
+            // Just come, or the clock was put on: they are where they would be.
+            bool fresh = !(now >= last && now - last < 3);
+            last = now;
             for (int i = 0; i < birds.Length; i++)
             {
                 ref var b = ref birds[i];
+                bool sleeps = kind != AnimalKind.Heron && news.Night > .35f + .3f * b.Own;
+                if (fresh) { b.Abed = sleeps; b.Up = false; b.Down = 0; }
+                else if (b.Abed != sleeps) Turn(ref b, news);
                 var at = Proper(b, now, news.Wind, out var leg, out var seat, out _);
                 if (b.Up)
                 {
-                    if (!Settled(ref b, i, seat, leg, news)) Raised++;
+                    if (!Settled(ref b, i, seat, leg, news) && !b.Itself) Raised++;
                     continue;
                 }
                 float alarm = leg == Leg.Aloft ? 0 : news.Alarm(seat.At, nerve.People, nerve.Foe, out _);
@@ -166,12 +177,12 @@ namespace Labyrinth.Rendering
                 if (b.Up) continue;
                 bool found = false;
                 for (int k = 0; k < birds.Length && !found; k++)
-                    found = birds[k].Up && now - birds[k].Since > .25 + .9 * b.Own && now - birds[k].Since < 1.6 && Vector3.DistanceSquared(birds[k].From, b.Wheel) < 80 * 80;
+                    found = birds[k].Up && !birds[k].Itself && now - birds[k].Since > .25 + .9 * b.Own && now - birds[k].Since < 1.6 && Vector3.DistanceSquared(birds[k].From, b.Wheel) < 80 * 80;
                 if (!found) continue;
                 var at = Proper(b, now, news.Wind, out var leg, out _, out _);
                 if (leg != Leg.Seated) continue;
                 for (int k = 0; k < birds.Length; k++)
-                    if (birds[k].Up && now - birds[k].Since > .25 + .9 * b.Own && now - birds[k].Since < 1.6 && Vector3.DistanceSquared(birds[k].From, at) < 20) { Rouse(ref b, at, now); break; }
+                    if (birds[k].Up && !birds[k].Itself && now - birds[k].Since > .25 + .9 * b.Own && now - birds[k].Since < 1.6 && Vector3.DistanceSquared(birds[k].From, at) < 20) { Rouse(ref b, at, now); break; }
             }
         }
 
@@ -198,8 +209,24 @@ namespace Labyrinth.Rendering
             return false;
         }
 
+        // To bed at dusk and out at dawn, each as soon as it can without
+        // breaking off whatever it is at.
+        void Turn(ref Bird b, AnimalNews news)
+        {
+            if (b.Up) { if (b.Down == 0) b.Abed = !b.Abed; return; }
+            var day = b; day.Abed = false;
+            var at = Proper(day, news.Seconds, news.Wind, out var leg, out var seat, out _);
+            var bed = perches[b.First].At;
+            if (leg == Leg.Seated && seat.At == bed) { b.Abed = !b.Abed; return; }
+            if (b.Abed ? leg != Leg.Aloft : leg is Leg.Rising or Leg.Coming) return;
+            b.Up = b.Itself = true; b.Down = 0; b.From = b.Abed ? bed : at;
+            b.Since = !b.Abed && leg == Leg.Aloft ? news.Seconds - 5 : news.Seconds;
+            b.Abed = !b.Abed;
+        }
+
         void Rouse(ref Bird b, Vector3 at, double now)
         {
+            b.Itself = false;
             b.Up = true; b.Since = now; b.From = at; b.Down = 0; b.Heed = 0;
             Raised++;
             Calls[Called++] = at;

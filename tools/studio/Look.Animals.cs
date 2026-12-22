@@ -71,7 +71,7 @@ internal static partial class Shot {
     var file = Environment.GetEnvironmentVariable("HERD"); var clock = System.Diagnostics.Stopwatch.StartNew();
     pack.Layout("beast", AnimalCorner.Size, "\"position\":[3,\"FLOAT\",false,0],\"normal\":[4,\"BYTE\",true,12],\"colour\":[4,\"UNSIGNED_BYTE\",true,16],\"joints\":[4,\"UNSIGNED_BYTE\",true,20],\"cloth\":[2,\"FLOAT\",false,24]");
     var herd = file == null ? Array.Empty<Func<float, AnimalSight>>() : Herd(file); float start = float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"); var fauna = new Fauna_(chunks, file);
-    Console.WriteLine($"  animals settled in {clock.ElapsedMilliseconds} ms: " + Settled(fauna.Field));
+    Console.WriteLine($"  animals settled in {clock.ElapsedMilliseconds} ms: " + Settled(fauna.Field)); Console.WriteLine("  lamps " + string.Join("  ", AnimalField.Lamps(chunks).Select(l => $"{l.X:F1},{l.Z:F1} ={l.Y:F1}")));
     for (int cam = 0; cam < cams.Length; cam++) {
       if (!Wanted(cam)) continue;
       float day = cams[cam].Length > 5 ? float.Parse(cams[cam][5]) : .25f, rain = cams[cam].Length > 6 ? float.Parse(cams[cam][6]) : 0;
@@ -141,8 +141,20 @@ internal static partial class Shot {
     }
   }
 
+  // Who is within thirty metres of a place, second by second, before any picture is drawn: WHO="place;day[;seconds] ..."
+  static void Who_(string[] ask) {
+    Run ??= ThisRun(); var fauna = new Fauna_(Array.Empty<Chunk>(), Environment.GetEnvironmentVariable("HERD")); var at = Anchor(ask[0]); float day = float.Parse(ask[1]); var eye = new V(at.X, S.Sample(at).Y + 1.6f, at.Z);
+    var above = System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye + new V(0, 100, 0), eye, V.UnitZ) * System.Numerics.Matrix4x4.CreateOrthographicLeftHanded(60, 60, 1, 300);
+    fauna.Settle(eye, day, 0, 43.1f, 12);
+    for (int k = 0; k <= (ask.Length > 2 ? int.Parse(ask[2]) : 0); k++) {
+      var sheet = new AnimalSheet(); sheet.Open(eye, above); fauna.Show(eye, day, 0, 43.1f, k, 1, sheet); sheet.Close();
+      Console.WriteLine($"{at.X:F0},{at.Z:F0} at {day} after {k} s: " + string.Join("  ", Enumerable.Range(0, sheet.Count.Length).SelectMany(l => Enumerable.Range(0, sheet.Count[l]).Select(i => (Kind: (AnimalKind)(l / AnimalSheet.Levels), At: Trunk(sheet, (int)sheet.Copies[l][i].X)))).OrderBy(x => V.Distance(x.At, eye)).Take(40).Select(x => $"{x.Kind} {x.At.X:F1},{x.At.Z:F1} ={x.At.Y:F1}")));
+    }
+  }
+
   static void Places_() {
     if (Environment.GetEnvironmentVariable("WALKS") != null) { Walks_(); return; }
+    if (Environment.GetEnvironmentVariable("WHO") is string who) { foreach (var one in who.Split(' ')) Who_(one.Split(';')); return; }
     var clock = System.Diagnostics.Stopwatch.StartNew(); Run ??= ThisRun(); double plan = clock.Elapsed.TotalMilliseconds; clock.Restart();
     foreach (var _ in AnimalSheet.Prepare()) { } double grown = clock.Elapsed.TotalMilliseconds; clock.Restart();
     var routes = WildlifeRoutes.For(S, default); double walked = clock.Elapsed.TotalMilliseconds; clock.Restart();

@@ -43,6 +43,8 @@ sees. Nothing below keeps a second copy of those facts.
 | An island's fate, its weather, and what lies on the ground | [Themes](../Assets/Labyrinth/Contracts/Run/Themes.cs) | [LabyrinthFrame](../Assets/Labyrinth/Rendering/Resources/LabyrinthFrame.hlsl) and `LabyrinthFall` |
 | Sun, sky, haze, exposure and tone | [Atmosphere](../Assets/Labyrinth/Rendering/Atmosphere.cs) | Every shader, through `LabyrinthFrame.hlsl`. No shader lights itself |
 | Which material something is made of | [Finishes](../Assets/Labyrinth/Rendering/Finishes.cs) | [LabyrinthBuilt](../Assets/Labyrinth/Rendering/Resources/LabyrinthBuilt.hlsl) for what people built, `LabyrinthGround` for land |
+| Where the village's sheep and martins are and what they do | [Life](../Assets/Labyrinth/Life/README.md) | [AnimalsHerd](../Assets/Labyrinth/Rendering/AnimalsHerd.cs) |
+| Every other small animal: gulls, crows, hens, the dog, crabs, fish, moths | Nobody. [AnimalsPlaces](../Assets/Labyrinth/Rendering/AnimalsPlaces.cs) finds their places in the chart, the clock moves them, and they mind what [AnimalsNews](../Assets/Labyrinth/Rendering/AnimalsNews.cs) reads from the state every client has | [AnimalsField](../Assets/Labyrinth/Rendering/AnimalsField.cs) and `LabyrinthAnimal` |
 | How detailed something is drawn at a distance | [SceneQuality](../Assets/Labyrinth/Rendering/SceneQuality.cs) and the levels made while loading | The views in [Rendering/Engine](../Assets/Labyrinth/Rendering/Engine/) |
 
 Scanned models and materials come from [tools/scans](../tools/scans/README.md)
