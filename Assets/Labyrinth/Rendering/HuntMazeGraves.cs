@@ -63,7 +63,7 @@ namespace Labyrinth.Rendering
             var f = new Fittings();
             float along = Max(b.Half.X, b.Half.Z), deep = Min(b.Half.X, b.Half.Z);
             var slab = new Fittings();
-            slab.Masonry(default, along * 2, .16f, deep * 2, 0x86848c, .03f, .06f);
+            slab.Masonry(default, along * 2, .16f, deep * 2, 0x86848c, .03f, .012f);
             f.Add(slab, default, 0);
             const float top = .08f;
             switch (grave.Sign)
@@ -76,14 +76,22 @@ namespace Labyrinth.Rendering
                     f.Lump(new Vector3(0, top, 0), new Vector3(along * .86f, .006f, deep * .8f), 0xa8a49a, Matte, 14, 3);
                     break;
                 case GraveSign.Flowers:
+                    // Dry, but still in their colours, with the petals open to the sky.
                     for (int i = 0; i < 9; i++)
                     {
-                        float a = -.5f + i * .125f, r = Rules.Unit((ulong)grave.Box, (ulong)i);
-                        Vector3 root = new Vector3(-.18f, top + .02f, .05f), tip = root + new Vector3(.42f + .1f * r, .03f + .05f * r, a * .7f);
-                        f.Rod(root, tip, .006f, .004f, 0x6c6a42, Weave, 4, false, false);
-                        f.Lump(tip, new Vector3(.035f, .028f, .035f), i % 3 == 0 ? 0x8a5a52u : i % 3 == 1 ? 0x9c8a5au : 0x7a6a78u, Weave, 7, 4);
+                        float a = -.5f + i * .125f, r = Rules.Unit((ulong)grave.Box, (ulong)i), wide = .030f + .008f * r;
+                        Vector3 root = new Vector3(-.18f, top + .02f, .05f), tip = root + new Vector3(.38f + .16f * r, .03f + .05f * r, a * .8f);
+                        f.Rod(root, tip, .006f, .004f, 0x8c9a58, Weave, 4, false, false);
+                        f.Lump(Vector3.Lerp(root, tip, .55f + .2f * r), new Vector3(.034f, .006f, .013f), 0x7f9452, Weave, 5, 3);
+                        uint petal = i % 3 == 0 ? 0xe89a94u : i % 3 == 1 ? 0xf6ead0u : 0xc4aae0u;
+                        for (int k = 0; k < 6; k++)
+                        {
+                            float turn = 2 * PI * k / 6 + r * 5;
+                            f.Lump(tip + new Vector3(Cos(turn) * wide, .006f - .012f * Cos(turn), Sin(turn) * wide), new Vector3(wide * .72f, .007f, wide * .72f), petal, Weave, 5, 3);
+                        }
+                        f.Lump(tip + Y * .008f, new Vector3(.013f, .010f, .013f), 0xe0b040, Weave, 5, 3);
                     }
-                    f.Rod(new Vector3(-.1f, top + .02f, -.05f), new Vector3(-.1f, top + .02f, .12f), .02f, .02f, 0x7a6a50, Weave, 6);
+                    f.Rod(new Vector3(-.1f, top + .02f, -.05f), new Vector3(-.1f, top + .02f, .12f), .02f, .02f, 0xb09468, Weave, 6);
                     break;
                 case GraveSign.Name:
                     // Cut letters, the middle ones worn away.

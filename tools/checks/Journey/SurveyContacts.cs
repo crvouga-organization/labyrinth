@@ -164,13 +164,16 @@ namespace Labyrinth.Checks.Journey
                 if (part.Blocks(a, sightFrom ?? low, b, sightTo ?? low, pad,
                                 sightFrom.HasValue ? 2 * pad : high - low)) return true;
             var extra = new Point(pad, pad);
+            // The body of the engine is round below and rolls over the last of
+            // an edge. This one is square and would never get off it again.
+            float lip = yielding && !sightFrom.HasValue ? .03f : 0;
             for (int z = Tile(MathF.Min(a.Z, b.Z) - pad); z <= Tile(MathF.Max(a.Z, b.Z) + pad); z++)
             for (int x = Tile(MathF.Min(a.X, b.X) - pad); x <= Tile(MathF.Max(a.X, b.X) + pad); x++)
             {
                 if (!solids.TryGetValue((x, z), out var list)) continue;
                 foreach (var s in list)
                 {
-                    if (s.Top <= low || (cargo && s.Center.Equals(works.Chest))) continue;
+                    if (s.Top <= low + lip || (cargo && s.Center.Equals(works.Chest))) continue;
                     Point start = a, end = b;
                     // For an inclined sight line, intersect only the part of
                     // the ray below the top. A rim is lower than the handle.

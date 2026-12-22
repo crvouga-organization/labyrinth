@@ -399,13 +399,13 @@ namespace Labyrinth.Rendering
         {
             const uint deep = 0x2c2b27;
             var face = new Fittings();
-            face.Visage(Dye(stone, deep, .16f), deep, default);
-            Add(face, new Matrix4x4(-1.16f, 0, 0, 0, 0, 0, 1.16f, 0, 0, 1.16f, 0, 0, 0, 1.690f, .166f, 1));
-            // The edge of the hood stands out round it.
+            face.Visage(Dye(stone, deep, .05f), deep, default);
+            Add(face, new Matrix4x4(-1.18f, 0, 0, 0, 0, 0, 1.30f, 0, 0, 1.16f, 0, 0, 0, 1.685f, .196f, 1));
+            // The edge of the hood lies back at the chin and comes forward over the brow.
             Skin(18, 5, (u, v) =>
             {
                 float a = 2 * PI * u, b = 2 * PI * v, r = .020f * Cos(b);
-                return new Vector3((.100f + r) * Cos(a), 1.700f + (.134f + r) * Sin(a), .172f + .030f * Sin(b) - .016f * Sin(a));
+                return new Vector3((.100f + r) * Cos(a), 1.700f + (.134f + r) * Sin(a), .180f + .026f * Sin(b) + .030f * Sin(a));
             }, (_, v) => Dye(stone, deep, .30f * Max(0, -Cos(2 * PI * v))), Matte, false);
         }
     }
