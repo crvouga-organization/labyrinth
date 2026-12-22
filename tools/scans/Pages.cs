@@ -13,10 +13,10 @@ namespace Labyrinth.Scanning
 {
     // Lays every painting on shared pages and writes the pack. A part keeps to
     // one page, so one draw needs one layer. Places are multiples of 32 texels:
-    // the first six mips never mix two parts.
+    // the first six levels never mix two parts.
     static class Pages
     {
-        internal const int Size = 1024, Mips = 7, Unit = 32;
+        internal const int Size = ScanPack.PageSize, Unit = 32;
         sealed class Page { internal readonly bool[,] Used = new bool[Size / Unit, Size / Unit]; internal readonly List<(Canvas Canvas, int X, int Y)> Items = new(); }
 
         static bool Seat(Page page, int w, int h, out int px, out int py)
@@ -72,22 +72,25 @@ namespace Labyrinth.Scanning
             using var write = new BinaryWriter(file);
             var starts = new List<int>();
             write.Write(Encoding.ASCII.GetBytes(ScanPack.Tag));
-            write.Write(pages.Count); write.Write(Size); write.Write(Mips); write.Write(parts.Count); write.Write(0);
+            write.Write(pages.Count); write.Write(parts.Count); write.Write(0);
             for (int i = 0; i < parts.Count + 2 * pages.Count; i++) write.Write(0);
             for (int i = 0; i < parts.Count; i++)
             {
                 starts.Add((int)file.Position);
                 write.Write(home[i]); write.Write(parts[i].Levels.Count);
+                foreach (var l in parts[i].Levels) { write.Write(l.P.Length); write.Write((int)MathF.Round(l.Error * 1e6f)); }
+                var coder = new Coder();
                 for (int l = 0; l < parts[i].Levels.Count; l++)
-                    Shape(write, parts[i], parts[i].Levels[l], at[parts[i].Canvases[parts[i].Paint[l]]]);
+                    Shape(coder, parts[i], parts[i].Levels[l], at[parts[i].Canvases[parts[i].Paint[l]]]);
+                write.Write(coder.Close());
             }
             int start = (int)file.Position;
             foreach (var page in pictures) foreach (var picture in page) { starts.Add((int)file.Position); write.Write(picture); }
             write.Flush();
             var bytes = file.ToArray();
             void Put(int where, int value) => BitConverter.TryWriteBytes(bytes.AsSpan(where), value);
-            Put(24, bytes.Length);
-            for (int i = 0; i < starts.Count; i++) Put(28 + 4 * i, starts[i]);
+            Put(16, bytes.Length);
+            for (int i = 0; i < starts.Count; i++) Put(20 + 4 * i, starts[i]);
             Console.WriteLine("pages " + string.Join(", ", pictures.Select(p => $"{p[0].Length / 1024}+{p[1].Length / 1024} kB")));
             double used = pages.Sum(p => p.Used.Cast<bool>().Count(u => u)) / (double)(pages.Count * Size / Unit * Size / Unit);
             report = $"{parts.Count} parts, {pages.Count} pages ({used:P0} taken), {start} bytes of shapes, {bytes.Length - start} bytes of texture, {bytes.Length} in all";
@@ -103,42 +106,25 @@ namespace Labyrinth.Scanning
             return (Signed(n.X), Signed(n.Z));
         }
 
-        static void Shape(BinaryWriter write, Part part, Level l, (int X, int Y) at)
+        static void Shape(Coder coder, Part part, Level l, (int X, int Y) at)
         {
             var (index, order) = Order(l.I, l.P.Length);
-            int n = order.Length;
+            if (order.Length != l.P.Length) throw new InvalidOperationException(part.Recipe.Name + ": corners without a triangle.");
             var size = part.Max - part.Min;
-            static ushort Share(float v) => (ushort)Math.Clamp((int)MathF.Round(v * 65535), 0, 65535);
-            static byte Byte(float v) => (byte)Math.Clamp((int)(v * 255 + .5f), 0, 255);
-            var fields = new byte[18][];
-            for (int f = 0; f < fields.Length; f++) fields[f] = new byte[n];
-            var last = new int[13];
-            for (int i = 0; i < n; i++)
+            static int Steps(float v, int most) => Math.Clamp((int)MathF.Round(v * most), 0, most);
+            static int Quarter(sbyte v) => Math.Clamp((int)MathF.Round(v / 4f), -31, 31);
+            var last = new int[ScanPack.Kept.Length];
+            foreach (int v in order)
             {
-                int v = order[i];
                 var p = (l.P[v] - part.Min) / size;
                 var (nx, ny) = Octahedral(l.N[v]); var (tx, ty) = Octahedral(l.G[v]);
-                var wide = new int[] { Share(p.X), Share(p.Y), Share(p.Z), Share((at.X + l.T[v].X) / Size), Share(1 - (at.Y + l.T[v].Y) / Size) };
-                var narrow = new int[] { (byte)nx, (byte)ny, (byte)tx, (byte)ty, Byte(l.C[v].X), Byte(l.C[v].Y), Byte(l.C[v].Z), Byte(l.C[v].W) };
-                for (int k = 0; k < 5; k++)
-                {
-                    short step = (short)(wide[k] - last[k]); last[k] = wide[k];
-                    ushort coded = (ushort)(step << 1 ^ step >> 15);
-                    fields[2 * k][i] = (byte)coded; fields[2 * k + 1][i] = (byte)(coded >> 8);
-                }
-                for (int k = 0; k < 8; k++) { fields[10 + k][i] = (byte)(narrow[k] - last[5 + k]); last[5 + k] = narrow[k]; }
+                var now = new[] { Steps(p.X, 8191), Steps(p.Y, 8191), Steps(p.Z, 8191),
+                    Steps((at.X + l.T[v].X) / Size, 8191), Steps(1 - (at.Y + l.T[v].Y) / Size, 8191), nx, ny, Quarter(tx), Quarter(ty),
+                    Steps(l.C[v].X, 31), Steps(l.C[v].Y, 63), Steps(l.C[v].Z, 31), Steps(l.C[v].W, 31) };
+                for (int f = 0; f < now.Length; f++) { coder.Signed(f, now[f] - last[f], ScanPack.Kept[f]); last[f] = now[f]; }
             }
-            write.Write(n); write.Write(index.Length); write.Write((int)MathF.Round(l.Error * 1e6f));
-            foreach (var f in fields) write.Write(f);
-            var low = new byte[index.Length]; var high = new byte[index.Length];
-            int from = 0;
-            for (int i = 0; i < index.Length; i++)
-            {
-                short step = (short)(index[i] - from); from = index[i];
-                ushort coded = (ushort)(step << 1 ^ step >> 15);
-                low[i] = (byte)coded; high[i] = (byte)(coded >> 8);
-            }
-            write.Write(low); write.Write(high);
+            int next = 0;
+            foreach (int i in index) { coder.Number(ScanPack.Kept.Length, next - i); if (i == next) next++; }
         }
 
         // Triangles follow each other through a small cache of corners, and
@@ -199,10 +185,12 @@ namespace Labyrinth.Scanning
 
         // How finely each channel is kept: light finely, tint coarsely, and
         // cutouts without grain, which would leave specks around the leaves.
+        // Slopes are kept at half the side. The finest level only gets grain of
+        // the right strength: a close look is the tiling material's business.
         static readonly Labyrinth.Materials.SurfaceGrade[] ColourGrades =
-            { new(2.4f, 1.6f), new(3f, 1.5f, true), new(3f, 1.5f, true), new(12f, 2f, false, 0) };
+            { new(4, 2.4f), new(6, 1.5f, true), new(6, 1.5f, true), new(16, 2, false, 0) };
         static readonly Labyrinth.Materials.SurfaceGrade[] SlopeGrades =
-            { new(4.4f, 2.4f), new(4.4f, 2.4f), new(8f, 3f), new(9f, 3f) };
+            { new(12, 2, true), new(12, 2, true), new(16, 2, true), new(16, 2, true) };
 
         static byte[][] Encode(Page page)
         {

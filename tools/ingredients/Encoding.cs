@@ -76,6 +76,8 @@ namespace Labyrinth.Baking
                 output.Write(slice.Colour);
                 output.Write(slice.Relief);
             }
+            output.Write(family.Scans.Length);
+            output.Write(family.Scans);
             return buffer.ToArray();
         }
 

@@ -268,7 +268,7 @@ namespace Labyrinth.Tests.Journey
             foreach (var trunk in plan.Woods.Trunks)
                 if (!trunk.Surveyed)
                     map.Cover(trunk.At, new Point(trunk.Radius, trunk.Radius), Stone, (p, y) => p.Distance(trunk.At) < trunk.Radius + pad);
-            foreach (var stone in Stones.For(site, plan).All)
+            foreach (var stone in Stones.For(site, plan).Bodies)
                 map.Cover(stone.At, new Point(stone.Radius, stone.Radius), Stone, (p, y) => p.Distance(stone.At) < stone.Radius + pad);
             void Wall(Fall fall) => map.Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +
                 new Point(MathF.Abs(fall.Normal.Z), MathF.Abs(fall.Normal.X)) * Fall.Half, Stone);

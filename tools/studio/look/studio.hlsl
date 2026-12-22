@@ -7,6 +7,10 @@
 #define TEXTURE3D(n) Texture3D n
 #define TEXTURE2D_ARRAY(n) Texture2DArray n
 #define SAMPLER(n) SamplerState n
+#define LOAD_TEXTURE2D(t,p) t.Load(int3(p,0))
+// A clip holds a sheet of bones for every picture, one under the other: rows a sheet, first second, pictures a second.
+#define PEOPLE_ROW(row) ((row) + (int)(clamp((_LabWind.w - peopleReel.y) * peopleReel.z + .5, 0, peopleReel.w)) * (int)peopleReel.x)
+#define PEOPLE_SHEET cbuffer People { float4 peopleReel; }; Texture2D<float4> _Bones;
 #define SAMPLE_TEXTURE2D(t,s,u) t.Sample(s,u)
 #define SAMPLE_TEXTURE2D_LOD(t,s,u,l) t.SampleLevel(s,u,l)
 #define SAMPLE_TEXTURE2D_GRAD(t,s,u,x,y) t.SampleGrad(s,u,x,y)

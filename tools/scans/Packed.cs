@@ -17,27 +17,23 @@ namespace Labyrinth.Scanning
         internal Packed(byte[] bytes)
         {
             Pack = new ScanPack(bytes);
-            var all = new byte[2][][]; all[0] = new byte[Pack.Pages][]; all[1] = new byte[Pack.Pages][];
-            Parallel.For(0, 2 * Pack.Pages, Paint.Threads, i => all[i % 2][i / 2] = Decode(i % 2, i / 2));
+            var all = new byte[2][][]; all[0] = new byte[Pack.Pages.Count][]; all[1] = new byte[Pack.Pages.Count][];
+            Parallel.For(0, 2 * Pack.Pages.Count, Paint.Threads, i => all[i % 2][i / 2] = Decode(i % 2, i / 2));
             texels = all;
         }
 
         // Opened, packed for the graphics card and read back.
         byte[] Decode(int map, int page)
         {
-            var stream = Pack.Open(map, page);
-            foreach (bool _ in stream.Decode()) { }
-            int side = Pack.PageSize; var rgba = new byte[side * side * 4];
-            var packer = map == 0 ? new SurfaceBlocks(.6f, 1, .4f, .6f) : new SurfaceBlocks(1, 1, .7f, .45f);
-            var rows = new int[4]; var block = new byte[16]; var open = new byte[64];
-            for (int y = 0; y < side; y += 4)
-                for (int x = 0; x < side; x += 4)
-                {
-                    for (int k = 0; k < 4; k++) rows[k] = 4 * ((y + k) * side + x);
-                    packer.Pack(stream.Texels, rows, block, 0);
-                    Block.Read(block, 0, open);
-                    for (int k = 0; k < 4; k++) Buffer.BlockCopy(open, 16 * k, rgba, rows[k], 16);
-                }
+            var mips = new SurfaceMips(blocks: true);
+            foreach (bool _ in mips.Run(Pack.Pages[page], map == 1)) { }
+            const int side = ScanPack.PageSize;
+            var rgba = new byte[side * side * 4]; var open = new byte[64];
+            for (int i = 0; i < side * side / 16; i++)
+            {
+                Block.Read(mips.Bytes, 16 * i, open);
+                for (int k = 0; k < 4; k++) Buffer.BlockCopy(open, 16 * k, rgba, 4 * ((i / (side / 4) * 4 + k) * side + i % (side / 4) * 4), 16);
+            }
             return rgba;
         }
 
@@ -63,7 +59,7 @@ namespace Labyrinth.Scanning
                 n = l.Corners.Select(c => Direction(c.NormalX, c.NormalY)).ToArray();
                 g = l.Corners.Select(c => Direction(c.TangentX, c.TangentY)).ToArray();
                 t = l.Corners.Select(c => new Vector2(c.U, c.V) / 65535f).ToArray();
-                index = l.Indices; Leaves = scan.Cutout; side = from.Pack.PageSize;
+                index = l.Indices; Leaves = scan.Cutout; side = ScanPack.PageSize;
                 a = from.texels[0][item.Page]; b = from.texels[1][item.Page];
                 Tree = new Tree(p, index.Select(i => (int)i).ToArray());
             }

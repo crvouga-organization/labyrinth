@@ -11,7 +11,7 @@ namespace Labyrinth.Checks.Run
     internal sealed partial class HuntBot
     {
         internal int Shelters, Waits, Lofts, Laddered, Turns;
-        bool Held => Run.Snare[0] > 45 || Me.Climb > 0;
+        bool Held => Run.Snared(0) || Me.Climb > 0;
         AreaKind AreaHere => plan.AreaAt(Here);
 
         // Whether the next second of this walk meets something that swings,
@@ -22,7 +22,7 @@ namespace Labyrinth.Checks.Run
             if (AreaHere == AreaKind.Library && (Run.Flying(out bool rustle) || rustle)) { Waits++; return true; }
             foreach (var h in plan.Hazards)
             {
-                if (h.At.Distance(Here) > 8 || h.Kind is HazardKind.Roots or HazardKind.Tomb or HazardKind.Chimney) continue;
+                if (h.At.Distance(Here) > 8 || Run.Still(h.Kind) || h.Kind is HazardKind.Roots or HazardKind.Tomb or HazardKind.Chimney) continue;
                 bool ahead = false, here = false;
                 for (int k = 1; k <= 26; k++)
                 {
@@ -34,6 +34,53 @@ namespace Labyrinth.Checks.Run
             return false;
         }
 
+        // While the books are up nothing in there moves, and neither does this.
+        bool Statue()
+        {
+            if (AreaHere != AreaKind.Library || !(Run.Flying(out bool rustle) || rustle)) return false;
+            Point look = default;
+            float near = Wares.Card(Me.Weapon).Reach + .4f;
+            for (int i = 0; i < Run.FoeCount; i++)
+            {
+                Foe f = Run.Foes[i];
+                if (!f.Alive || f.Kind == FoeKind.Porter || Foes.Hidden(f) || f.At.Distance(Here) >= near) continue;
+                near = f.At.Distance(Here);
+                look = f.At - Here;
+            }
+            Tick(look: look, verb: look.Squared > 0 && !Loaded && Me.Ready == 0 ? Verb.Attack : Verb.None);
+            Waits++;
+            return true;
+        }
+
+        // What the people of the maze have that is worth a detour.
+        void Barter(Ring ring)
+        {
+            bool Near(Person who) { int i = Find(SpotKind.Person, (int)who); return i >= 0 && plan.Spots[i].Ring == ring && Run.Present(i); }
+            void With(Person who, int coins, Func<Choice, bool> wanted, string what)
+            {
+                if (Run.Coins < coins || !Near(who)) return;
+                try { if (Meet(who) && Reply(wanted)) Say(what); Leave(); }
+                catch (Blocked e) { Say($"no way to {who}: {e.Message}"); }
+            }
+            if (Me.Find(Ware.Bread) >= 0 && !Run.Knows(Mark.HalvardFed)) With(Person.Halvard, 0, c => c.Take == Ware.Bread, "fed the surveyor");
+            if (Me.Health <= Me.Most - 4) With(Person.Una, 4, c => c.Deed == Deed.Meal, "ate with the gardener");
+            if (!Run.Knows(Mark.DaskPaid)) With(Person.Dask, 10, c => c.Set == Mark.DaskPaid, "paid the rival off");
+            if (!Run.Knows(Mark.WorksHeld)) With(Person.Esker, 12, c => c.Set == Mark.WorksHeld, "had the works stopped");
+            if (Me.Health <= Me.Most - 4) With(Person.Ibb, 8, c => c.Deed == Deed.Heal, "was bound up in the library");
+        }
+
+        // Sit by a fire until it stops helping, if it is worth the walk.
+        void Breathe(Ring ring)
+        {
+            int fire = Find(SpotKind.Hearth, ring: ring);
+            if (fire < 0 || !Run.Burning(fire) || Me.Health >= Me.Most * 3 / 4) return;
+            byte was = Me.Health;
+            try { Go(plan.Spots[fire].At + plan.Spots[fire].Facing * 1.9f, .4f); }
+            catch (Blocked) { return; }
+            for (int i = 0; i < 120 * Rules.Hz && Me.Health < Me.Most * 3 / 4; i++) if (!Defend()) Tick();
+            Say($"rested by the fire from {was} to {Me.Health}");
+        }
+
         // Where running costs more than it saves.
         bool Softly()
         {
@@ -41,6 +88,19 @@ namespace Labyrinth.Checks.Run
             foreach (var h in plan.Hazards)
                 if (h.Kind == HazardKind.Roots && h.At.Distance(Here) < h.Reach + 1.2f) return true;
             return false;
+        }
+
+        // Awake, the roots feel a walker too. They lie to one side of the
+        // lane, and there is room to pass on the other.
+        void Rooted(List<(Point, float)> seen)
+        {
+            foreach (var h in plan.Hazards)
+            {
+                float gap = h.At.Distance(Here);
+                if (h.Kind == HazardKind.Hand && gap < 30 && !Run.Still(h.Kind)) seen.Add((h.At, MathF.Min(Hazard.HandLength + .35f, gap - .4f)));
+                if (h.Kind == HazardKind.Roots && Run.Awake && gap < 30) seen.Add((h.At, MathF.Min(h.Reach + .12f, gap - .4f)));
+            }
+            seen.RemoveAll(x => x.Item2 <= .1f);
         }
 
         bool sheltering;

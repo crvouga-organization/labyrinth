@@ -101,7 +101,10 @@ namespace Labyrinth.Scanning
                         colour += seen.Colour;
                         normal += new Vector3(Vector3.Dot(seen.Normal, t), Vector3.Dot(seen.Normal, up), MathF.Max(.02f, Vector3.Dot(seen.Normal, n)));
                         rough += seen.Roughness; dark += seen.Shade;
-                        if (hits++ == 0) { first = source.Point(hit); facing = source.Flat(hit.Triangle); }
+                        if (hits++ > 0) continue;
+                        // Some sources turn a few faces inside out. The painted side is out.
+                        first = source.Point(hit); facing = source.Flat(hit.Triangle);
+                        if (Vector3.Dot(facing, n) < 0) facing = -facing;
                     }
                     if (hits == 0) continue;
                     canvas.Colour[at] = colour / hits;

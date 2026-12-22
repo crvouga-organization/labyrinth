@@ -36,8 +36,8 @@ class BrowserPlayer(unittest.TestCase):
         chart.write_bytes(b"islands")
         parts = assets / "Ingredients"
         parts.mkdir()
-        index = bytearray(b"LABART01\x0d")
-        for i in range(13):
+        index = bytearray(b"LABART01\x0e")
+        for i in range(14):
             content = f"ingredient {i}".encode()
             digest = sha256(content).digest()
             self.family = parts / (digest.hex() + ".ingredient")

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
 using static System.MathF;
@@ -611,40 +612,98 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // A sheet of standing water that settles into the ground it lies on.
+        // A filled bag lying on its side: flat where it rests, slumped where
+        // it does not, and gathered at one end.
+        void Bag(Vector3 at, Vector3 size, float yaw, uint color, ulong seed)
+        {
+            const int sides = 12, rings = 6;
+            Vector3 On(float around, float down)
+            {
+                float a = 2 * PI * around / sides, b = PI * down / rings;
+                float Blunt(float v) => Sign(v) * Pow(Abs(v), .62f);
+                float sag = 1 + .05f * Sin(3 * a + seed) * Sin(b) + .03f * Sin(7 * a + 2 * seed);
+                var p = new Vector3(Blunt(Sin(b)) * Blunt(Sin(a)) * size.X * sag, Cos(b) * size.Y, Blunt(Sin(b)) * Blunt(Cos(a)) * size.Z * sag);
+                float edge = Max(Abs(p.X) / size.X, Abs(p.Z) / size.Z);
+                p.Y = Max(p.Y * (1 - .35f * edge * edge), -.8f * size.Y) + .8f * size.Y;
+                return at + new Vector3(p.X * Cos(yaw) + p.Z * Sin(yaw), p.Y, p.Z * Cos(yaw) - p.X * Sin(yaw));
+            }
+            int first = Vertices.Count;
+            for (int j = 0; j <= rings; j++) for (int i = 0; i <= sides; i++)
+            {
+                float down = Rules.Clamp(j, .05f, rings - .05f);
+                var n = Vector3.Cross(On(i, Min(rings, down + .3f)) - On(i, Max(0, down - .3f)), On(i + .3f, down) - On(i - .3f, down));
+                Vertices.Add(new Vertex(On(i, j), n.LengthSquared() < 1e-12f ? Y : Vector3.Normalize(n), color, Weave));
+                if (j == 0 || i == 0) continue;
+                int here = Vertices.Count - 1, above = here - sides - 1;
+                Indices.AddRange(new[] { above - 1, here - 1, above, here - 1, here, above });
+            }
+            var end = new Vector3(Cos(yaw), 0, -Sin(yaw)); var neck = at + end * size.X * .97f + Y * size.Y * .75f;
+            Rod(neck, neck + end * .05f - Y * .01f, .028f, .05f, color, Weave, 7);
+            Rod(neck + end * .012f, neck + end * .024f, .036f, .036f, Rope, Weave, 7, false, false);
+        }
+
+        // The bed of a pool and the trodden mud round it, or the ice over it.
+        // It settles into the ground it lies on.
         public static Fittings Puddle(in Mire pool, IIsland island, bool frozen)
         {
             var f = new Fittings();
-            const int sides = 32, rings = 8;
             ulong seed = Rules.Stream(island.Seed, (ulong)(pool.At.X * 8));
-            Point centre = pool.At; float level = pool.Y, wide = pool.Radius;
-            Vector3 On(int ring, int i)
-            {
-                float a = 2 * PI * (i % sides) / sides, r = wide * ring / rings;
-                float t = ring / (float)rings;
-                r *= 1 + t * t * (.04f + .13f * Sin(3 * a + seed % 6) + .06f * Sin(7 * a + seed % 5));
-                var at = new Point(Sin(a) * r, Cos(a) * r);
-                float ground = island.Sample(centre + at).Y;
-                return new Vector3(at.X, Max(ground + (ring == rings ? -.05f : .045f), level) - level, at.Z);
-            }
             // Dark where it is deep, brown where the bed shows through, and a
-            // rim of trodden mud that is wet but not water.
-            uint deep = frozen ? 0xb4ccd4u : 0x2a3a36u, thin = frozen ? 0xdde8eau : 0x5a553fu, mud = frozen ? 0xe8eef0u : 0x4b3f2fu;
-            for (int ring = 0; ring < rings; ring++) for (int i = 0; i < sides; i++)
+            // rim of mud that is wet but not water.
+            uint deep = frozen ? 0xb4ccd4u : 0x2f2a20u, thin = frozen ? 0xdde8eau : 0x4d4130u, mud = frozen ? 0xe8eef0u : 0x4b3f2fu;
+            for (int ring = 0; ring < PoolRings; ring++) for (int i = 0; i < PoolSides; i++)
             {
-                var a = On(ring, i); var b = On(ring + 1, i); var c = On(ring + 1, i + 1); var d = On(ring, i + 1);
-                float shoal = ring / (rings - 2f);
-                uint tone = ring == rings - 1 ? mud : Dye(deep, thin, Min(1, shoal * shoal));
-                byte skin = ring == rings - 1 ? Matte : Metal;
+                float lift = frozen ? .045f : .02f;
+                var a = Shore(pool, island, ring, i, lift); var b = Shore(pool, island, ring + 1, i, lift);
+                var c = Shore(pool, island, ring + 1, i + 1, lift); var d = Shore(pool, island, ring, i + 1, lift);
+                float shoal = ring / (PoolRings - 2f);
+                uint tone = ring == PoolRings - 1 ? mud : Dye(deep, thin, Min(1, shoal * shoal));
+                byte skin = ring == PoolRings - 1 || !frozen ? Matte : Metal;
                 if (ring == 0) f.Face(a, b, c, tone, skin); else f.Face(a, b, c, tone, skin, d);
             }
             for (int i = 0; i < 16; i++)
             {
-                float a = i * 2.4f, tall = .35f + .35f * Rules.Unit(seed, (ulong)i + 90); var foot = On(rings, i * 3 % sides) * .96f;
+                float a = i * 2.4f, tall = .35f + .35f * Rules.Unit(seed, (ulong)i + 90); var foot = Shore(pool, island, PoolRings, i * 3 % PoolSides, .02f) * .96f;
                 f.Rod(foot, foot + new Vector3(.06f * Sin(a), tall, .06f * Cos(a)), .012f, .003f, 0x6d7a45, Weave, 4, false, false);
                 if (i % 4 == 0) f.Rod(foot + new Vector3(.05f * Sin(a), tall * .86f, .05f * Cos(a)), foot + new Vector3(.06f * Sin(a), tall * 1.05f, .06f * Cos(a)), .022f, .02f, 0x5a4431, Weave, 6);
             }
             return f;
+        }
+
+        // The water itself, drawn as the brooks are. Nobody dug the survey
+        // out for a flood, so the depth is judged from the distance to the
+        // edge.
+        internal static WaterBrook.Piece Standing(in Mire pool, IIsland island)
+        {
+            var corners = new List<BrookCorner>();
+            var faces = new List<ushort>();
+            for (int ring = 0; ring < PoolRings; ring++) for (int i = 0; i <= PoolSides; i++)
+            {
+                float t = ring / (PoolRings - 1f);
+                var p = Shore(pool, island, ring, i, .05f) + new Vector3(pool.At.X, pool.Y, pool.At.Z);
+                corners.Add(new BrookCorner
+                {
+                    Position = p, Travel = p.X, Across = p.Z, Deep = .7f * (1 - t * t), WayX = 255, WayZ = 128, Share = 255, Bank = 255, Middle = 64
+                });
+                if (ring == 0 || i == 0) continue;
+                int here = corners.Count - 1, inner = here - PoolSides - 1;
+                foreach (int k in new[] { inner - 1, here - 1, here, inner - 1, here, inner }) faces.Add((ushort)k);
+            }
+            return WaterBrook.Finish(corners, faces);
+        }
+
+        const int PoolSides = 32, PoolRings = 8;
+
+        // One corner of a pool, from the middle outwards. The outermost ring
+        // goes a little way into the ground.
+        static Vector3 Shore(in Mire pool, IIsland island, int ring, int i, float lift)
+        {
+            ulong seed = Rules.Stream(island.Seed, (ulong)(pool.At.X * 8));
+            float a = 2 * PI * (i % PoolSides) / PoolSides, t = ring / (float)PoolRings;
+            float r = pool.Radius * t * (1 + t * t * (.04f + .13f * Sin(3 * a + seed % 6) + .06f * Sin(7 * a + seed % 5)));
+            var at = new Point(Sin(a) * r, Cos(a) * r);
+            float ground = island.Sample(pool.At + at).Y;
+            return new Vector3(at.X, Max(ground + (ring == PoolRings ? -.05f : lift), pool.Y + lift - .045f) - pool.Y, at.Z);
         }
 
         // Boards from one side to the other, along the road.
@@ -735,7 +794,9 @@ namespace Labyrinth.Rendering
                     f.Rod(new Vector3(x + .05f, .5f, .35f), new Vector3(x + .05f, .68f, .35f), .04f, .05f, 0x3f5a48, Metal, 8);
                     break;
                 case Theme.Flooded:
-                    for (int i = 0; i < 5; i++) f.Lump(new Vector3(x + (i < 3 ? -.32f + .32f * i : -.16f + .32f * (i - 3)), i < 3 ? .1f : .27f, .5f), new Vector3(.18f, .1f, .13f), i % 2 == 0 ? Canvas : 0xa58d5eu, Weave, 9, 5, .1f, (ulong)i);
+                    for (int i = 0; i < 6; i++)
+                        f.Bag(new Vector3(x + (i < 3 ? -.38f + .38f * i : i < 5 ? -.2f + .39f * (i - 3) : .02f), i < 3 ? 0 : i < 5 ? .15f : .3f, .5f + .03f * (i % 2)),
+                              new Vector3(.215f, .085f, .145f), .16f * (i * 7 % 5 - 2), i % 3 == 0 ? 0x86714eu : i % 3 == 1 ? 0x75634au : 0x7f6b45u, (ulong)(i + which * 7));
                     for (int i = 0; i < 4; i++) f.Add(Plank(1.5f), new Vector3(-.45f + i * .3f, .05f, 1.35f), .02f * i);
                     foreach (int s in Sides) f.Block(new Vector3(0, .02f, 1.35f + s * .5f), 1.3f, .05f, .09f, Heart, Wood);
                     f.Rod(new Vector3(x, 0, -.3f), new Vector3(x, .34f, -.3f), .17f, .21f, Ash, Wood, 11, true, false); f.Rod(new Vector3(x, .29f, -.3f), new Vector3(x, .32f, -.3f), .19f, .195f, 0x2f5f68, Metal, 11);
@@ -786,7 +847,7 @@ namespace Labyrinth.Rendering
                 float beside = Max(Ease(Abs(v.Position.X), 1.1f, 1.3f), Ease(Abs(v.Position.Z), 1.05f, 1.2f));
                 if (beside == 0) continue;
                 float drop = Max(-.9f, Min(.9f, fall(v.Position.X, v.Position.Z))) * beside;
-                Vertices[i] = new Vertex(v.Position + Y * drop, v.Normal, v.Color, v.Material, v.Detail);
+                Vertices[i] = new Vertex(v.Position + Y * drop, v.Normal, v.Color, v.Material, v.Detail, v.Lean);
             }
         }
 
@@ -798,7 +859,7 @@ namespace Labyrinth.Rendering
                 var v = Vertices[i];
                 if (v.Position.Y > .07f) continue;
                 float ground = fall(v.Position.X, v.Position.Z) - .05f;
-                if (ground < v.Position.Y) Vertices[i] = new Vertex(new Vector3(v.Position.X, Max(-1.4f, ground), v.Position.Z), v.Normal, v.Color, v.Material, v.Detail);
+                if (ground < v.Position.Y) Vertices[i] = new Vertex(new Vector3(v.Position.X, Max(-1.4f, ground), v.Position.Z), v.Normal, v.Color, v.Material, v.Detail, v.Lean);
             }
             return this;
         }
