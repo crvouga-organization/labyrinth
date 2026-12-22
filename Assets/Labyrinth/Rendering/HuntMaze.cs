@@ -800,7 +800,7 @@ namespace Labyrinth.Rendering
                     Point at = b.At + back * (run + .35f) + side * x;
                     return Min(m.Plan.Crest(at + side * .3f, back), m.Plan.Crest(at - side * .3f, back)) > head;
                 }
-                int n = Max(2, (int)Round(length / .62f));
+                int n = Math.Max(2, (int)Round(length / .62f));
                 var stand = new bool[n];
                 float first = 0, last = 0;
                 int whole = 0;
