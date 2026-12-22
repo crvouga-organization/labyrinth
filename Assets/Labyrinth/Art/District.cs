@@ -154,7 +154,8 @@ namespace Labyrinth.Art
             {
                 var stone = art.Take();
                 art.PlantWalls(stone);
-                stone.Quarry = Workshop.OneQuarry(stone);
+                // The walls of an issued chart are modelled stone by stone.
+                if (island is ILayeredIsland { Atlas: { } }) stone.Quarry = Workshop.OneQuarry(stone);
                 var ivy = art.Ivy();
                 if (ivy != null) yield return ivy;
                 yield return stone;
