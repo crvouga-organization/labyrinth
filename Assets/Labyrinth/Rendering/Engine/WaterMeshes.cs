@@ -55,7 +55,6 @@ namespace Labyrinth.Rendering
                 if (piece.Faces.Length != 0) Place("Brook " + i, piece.Corners, piece.Faces, Water, box, node, stream, owned);
                 if (piece.CobbleFaces.Length != 0) Place("Stones " + i, piece.Cobbles, piece.CobbleFaces, Stone, box, node, cobble, owned);
             }
-            drawing.Release();
         }
 
         static void Place<T>(string name, T[] corners, ushort[] faces, VertexAttributeDescriptor[] layout, Bounds box,

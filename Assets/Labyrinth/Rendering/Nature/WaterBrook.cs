@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static System.MathF;
 using V = System.Numerics.Vector3;
@@ -62,9 +61,17 @@ namespace Labyrinth.Rendering
         // through it, the ground is as wet as that brook makes it. 128 is dry.
         public static byte Sounding(ILayeredIsland chart, Point p, float y, byte survey)
         {
-            if (survey <= 100 || y < Harbor.Sea - .1f || chart?.Atlas?.Land == null) return survey;
-            if (!LandSurface.Sample(chart.Atlas.Land, chart.Frame.ToGeographic(p), out var s) || s.Area(Landform.Channel) < .02f ||
-                s.Area(Landform.Lake | Landform.Pond | Landform.Marsh) > .2f) return survey;
+            var land = chart?.Atlas?.Land;
+            if (survey <= 100 || y < Harbor.Sea - .1f || land == null) return survey;
+            // Any of the cells around may be the channel.
+            Point geo = chart.Frame.ToGeographic(p);
+            Landform near = 0;
+            for (int k = 0; k < 4; k++)
+            {
+                int cell = SurveyGrid.Index(geo + new Point((k & 1) - .5f, (k >> 1) - .5f) * SurveyGrid.Step);
+                if ((uint)cell < SurveyGrid.Count) near |= land[cell].Form;
+            }
+            if ((near & Landform.Channel) == 0 || (near & (Landform.Lake | Landform.Pond | Landform.Marsh)) != 0) return survey;
             float over = Brook.For((IIsland)chart).Over(p, y);
             return (byte)Math.Min(survey, Math.Max(0, 128 + (int)MathF.Round(Rules.Clamp(over, -2, 1.9f) * 64)));
         }

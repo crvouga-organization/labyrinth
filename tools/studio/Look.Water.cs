@@ -22,6 +22,8 @@ internal static partial class Shot {
     Console.WriteLine($"  marks {still} triangles");
     AddWake(Marks);
   }
+  // How the launch lies on the swell in the second a still shows.
+  static Ride Afloat(Point at) => Waters.For(S).Aboard(at, Harbor.BoatHalfLength, Harbor.BoatHalfWidth, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), 0);
   // The last seconds of the launch, a wader and a fall into the water, as the game would write them.
   static void AddWake(Action<string, MarkCorner[], int[]> put) {
     var waters = Waters.For(S); double now = float.Parse(Environment.GetEnvironmentVariable("WAKE") ?? "0"); if (now <= 0) return;

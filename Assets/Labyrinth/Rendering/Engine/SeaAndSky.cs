@@ -31,6 +31,7 @@ namespace Labyrinth.Rendering
         readonly RenderTexture[] skies = new RenderTexture[2];
         readonly List<Object> owned = new List<Object>();
         readonly Swell swell;
+        readonly Waters waters;
         readonly Climate climate;
         CloudDrift clouds;
         Point painted, painting;
@@ -79,6 +80,7 @@ namespace Labyrinth.Rendering
                 dome.SetTexture(Noise, noise);
 
                 swell = Swell.For(island);
+                waters = Waters.For(island);
                 var field = new ushort[Swell.Side * Swell.Side * 4];
                 if (swell.Charted)
                     for (int i = 0; i < Swell.Side * Swell.Side; i++)
@@ -122,7 +124,7 @@ namespace Labyrinth.Rendering
                 }
                 for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Skin)i), Surfaces.Relief((Skin)i), i);
                 Open(Own(DistrictView.MakeMaterial("LabyrinthSea")));
-                WaterMeshes.Open((water ?? new WaterDrawing(island)).Finish(), root, stream, cobble, owned);
+                WaterMeshes.Open(water, root, stream, cobble, owned);
             }
             catch
             {
@@ -159,6 +161,14 @@ namespace Labyrinth.Rendering
             mesh.UploadMeshData(true);
         }
 
+        // What moves in the water leaves marks on it.
+        public WaterTrails Trails { get; private set; }
+        public void Follow(IIsland island, WaterDrawing water, Transform root, Transform boat)
+        {
+            Trails = new WaterTrails(island, water, root, boat, owned);
+            water.Release();
+        }
+
         static readonly Bounds Everywhere = new Bounds(new Vector3(0, Harbor.Sea, 0), new Vector3(20000, 60, 20000));
 
         // Only the water before the camera, for this frame.
@@ -193,7 +203,9 @@ namespace Labyrinth.Rendering
             Point drift = clouds.Advance(seconds, wind);
             Facts.Weather(wind, (float)seconds, light.Rain, Mathf.Min(1, soaked * 1.3f), drift, FrameFacts.Cover(climate, light.Rain));
             Facts.Light(light.Sun, light.Rain, climate.Humidity, FrameFacts.Cover(climate, light.Rain));
-            Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain), 0);
+            Vector3 eye = camera.transform.position;
+            Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain),
+                FrameFacts.Under(waters, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));
             // Between two drawings of the sky its clouds are slid along.
             Point moved = FrameFacts.Travel(painted, drift);
             Facts.Values[FrameFacts.Slide] = new System.Numerics.Vector4(moved.X, moved.Z, 0, 0);

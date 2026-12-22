@@ -232,6 +232,14 @@ namespace Labyrinth.Contracts
             Say(Talk.Done0, card.Done, thanks.ToArray());
         }
 
+        // What each puzzle looks like to somebody who has no idea what it is.
+        static readonly string[] Carved =
+        {
+            "four bowls of fire", "a king on a pair of scales", "a basin with a notch in it", "a floor with a safe way over it", "a shadow on a wall",
+            "three kings", "a maze small enough to step over", "a ring of drums", "mirrors", "water in channels", "a row of pipes", "stars", "a clock",
+            "stone heads", "somebody shouting", "statues that stare"
+        };
+
         // Things said in the tavern. Whoever swears to it has not seen it.
         void Hearsay(Dice dice)
         {
@@ -253,6 +261,17 @@ namespace Labyrinth.Contracts
             }
             if (ambushes.Count > 0)
                 said.Add("A carter saw boot prints by the road, coming and not going. Broken twigs, and pipe smoke. Somebody means to wait there.");
+            // The slabs by the road are the only clue to the maze in plain sight.
+            var slabs = new List<Puzzle>();
+            foreach (var p in puzzles) if (p.Told >= 0) slabs.Add(p);
+            if (slabs.Count > 0)
+            {
+                var p = slabs[dice.Below(slabs.Count)];
+                string about = Carved[(int)p.Kind];
+                said.Add($"A boy sells rubbings of a carved slab by the harbour road. {char.ToUpperInvariant(about[0]) + about.Substring(1)}, he says, and the same thing standing in the maze, waiting to be asked.");
+            }
+            // Three at a table. The one who swears is always one of them.
+            if (said.Count > 3) said.RemoveAt(new[] { 0, 2, 3 }[dice.Below(3)]);
             dice.Shuffle(said);
             for (int i = 0; i < 3; i++)
             {

@@ -128,6 +128,11 @@ namespace Labyrinth.Rendering
             }
         }
 
+        public static void Card(List<int> faces, int c)
+        {
+            faces.Add(c); faces.Add(c + 1); faces.Add(c + 2); faces.Add(c + 2); faces.Add(c + 1); faces.Add(c + 3);
+        }
+
         // Foam that clings to whatever stands in the sea: a strip round it,
         // on the wave as the picture draws it. x of the shape runs from the
         // solid out, y counts metres around.
@@ -211,6 +216,7 @@ namespace Labyrinth.Rendering
             foreach (var sill in brook.Sills)
             {
                 if (sill.Drop < .30f) continue;
+                if (corners.Count > 60000) return;
                 var line = brook.Reaches[sill.Reach];
                 int i = 0;
                 while (i + 1 < line.Length && line[i].Along < sill.Along + .35f) i++;
@@ -230,7 +236,7 @@ namespace Labyrinth.Rendering
                             Shape = new V4((c & 1) * 2 - 1, (c & 2) - 1, .16f + .22f * sill.Drop, .30f + .75f * sill.Drop),
                             Kind = Mist, Strength = (byte)(255 * Min(1, .25f + sill.Drop * 1.1f)), Seed = (byte)(id >> 20), Marine = 0
                         });
-                    faces.Add(first); faces.Add(first + 1); faces.Add(first + 2); faces.Add(first + 2); faces.Add(first + 1); faces.Add(first + 3);
+                    Card(faces, first);
                 }
             }
         }

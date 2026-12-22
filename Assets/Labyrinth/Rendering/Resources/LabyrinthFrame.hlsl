@@ -19,7 +19,7 @@ float4 _LabDown;    // light off the ground, height of the sun in radians
 float4 _LabHaze;    // loss per metre at sea level, fall per metre up, glow, sea level
 float4 _LabWind;    // m/s along x and z, speed, seconds
 float4 _LabWet;     // rain, soaked ground, exposure, night
-float4 _LabSwell;   // the way the open swell travels, its height m, unused
+float4 _LabSwell;   // the way the open swell travels, its height m, metres of sea over the eye
 float4 _LabField;   // world to coast field: rotation and offset
 float4 _LabFieldTo; // offset, metres the air has blown along x and z
 float4 _LabBed;     // world to height map: scale then offset
@@ -64,23 +64,35 @@ half3 Develop(float3 c)
     float3 s = c * c, q = s * s;
     c = 15.5 * q * s - 40.14 * q * c + 31.96 * q - 6.868 * s * c + .4298 * s + .1191 * c - .00232;
     // A little more contrast and colour than the neutral curve.
-    // x^1.3 to a quarter of a step in 255.
+    // x^1.2 to a third of a step in 255.
     c = max(0, c);
-    c *= .21815 + .98125 * sqrt(c) - .20017 * c;
+    c *= .40549 + .81057 * sqrt(c) - .21701 * c;
     float grey = dot(c, float3(.2126, .7152, .0722));
-    c = grey + (c - grey) * 1.30;
+    c = grey + (c - grey) * 1.14;
     c = float3(dot(c, float3(1.196879, -.0980209, -.0990297)),
                dot(c, float3(-.0528969, 1.151903, -.0989612)),
                dot(c, float3(-.0529716, -.0980435, 1.151074)));
     return pow(saturate(c), 2.2);
 }
 
-// Air between the eye and a point, thinner with height.
+// Light that water sends back along a ray, darker further down.
+half3 Depths(float3 ray)
+{
+    half3 fall = _LabUp.rgb + _LabKey.rgb * (.8 * saturate(_LabSun.y)) * (1 + .9 * pow(saturate(dot(ray, _LabSun.xyz)), 6));
+    return half3(.022, .118, .122) * fall * (.62 + .38 * ray.y) * exp(-.16 * _LabSwell.w);
+}
+
+// Air between the eye and a point, thinner with height, or the sea.
 half3 Through(half3 color, float3 p)
 {
     float3 d = p - _WorldSpaceCameraPos;
     float range = length(d);
     float3 ray = d / max(1e-3, range);
+    [branch] if (_LabSwell.w > 0)
+    {
+        half3 left = exp(-range * float3(.46, .150, .135));
+        return color * left + Depths(ray) * (1 - left);
+    }
     float fall = _LabHaze.y, low = max(0, _WorldSpaceCameraPos.y - _LabHaze.w);
     float climb = ray.y * fall;
     float run = abs(climb) > 1e-5 ? (1 - exp(-climb * range)) / climb : range;
@@ -108,7 +120,7 @@ half3 AmbientLight(float3 n, half shelter)
 {
     half3 sky = n.y > 0 ? lerp(_LabSide.rgb, _LabUp.rgb, n.y) : lerp(_LabSide.rgb, _LabDown.rgb, -n.y);
     // Light that has already met the neighbours comes back a little warmer.
-    return sky * lerp(half3(.055, .05, .042) + .945 * shelter, 1, shelter);
+    return sky * lerp(half3(.14, .135, .105) + .86 * shelter, 1, shelter);
 }
 
 half3 Shine(Matter m, float3 eye, half shade)

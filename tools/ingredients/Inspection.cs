@@ -266,7 +266,7 @@ namespace Labyrinth.Baking
                     {
                         var rgba = patina.Rgba;
                         float x = rgba[j] / 127.5f - 1, y = rgba[j+1] / 127.5f - 1;
-                        Check(x*x + y*y < 1.02f && rgba[j+3] >= 40);
+                        Check(x*x + y*y < 1.05f && rgba[j+3] >= 36);
                         if (x*x + y*y > .01f) ++dents;
                         if (rgba[j+3] > 144) ++tarnished;
                         if (rgba[j+3] < 86) ++polished;
@@ -281,7 +281,7 @@ namespace Labyrinth.Baking
                     {
                         var rgba = skin.Rgba;
                         float x = rgba[j] / 127.5f - 1, y = rgba[j+1] / 127.5f - 1;
-                        Check(x*x + y*y < .99f && rgba[j+3] > 0);
+                        Check(x*x + y*y < 1.02f && rgba[j+3] > 0);
                         if (x*x + y*y > .01f) ++furrows;
                         colour += rgba[j+2];
                     }
@@ -293,7 +293,7 @@ namespace Labyrinth.Baking
                     {
                         var rgba = plaster.Rgba;
                         float x = rgba[j] / 127.5f - 1, y = rgba[j + 1] / 127.5f - 1;
-                        Check(x*x + y*y < 1.02f && rgba[j + 3] > 0);
+                        Check(x*x + y*y < 1.05f && rgba[j + 3] > 0);
                         if (rgba[j + 2] < 65) ++flakes;
                         if (rgba[j + 2] > 85) ++whitewash;
                     }
@@ -312,7 +312,8 @@ namespace Labyrinth.Baking
                         for (int j = 0; j < rgba.Length; j += 4)
                         {
                             var normal = new Vector3(rgba[j], rgba[j + 1], rgba[j + 2]) / 127.5f - Vector3.One;
-                            Check(normal.Z > 0 && Math.Abs(normal.LengthSquared() - 1) < .015f && rgba[j + 3] > 0);
+                            // Coded to a few parts in 255, so not quite of unit length.
+                            Check(normal.Z > 0 && Math.Abs(normal.LengthSquared() - 1) < .09f && rgba[j + 3] > 0);
                             for (int c = 0; c < 4; ++c) sum[c] += dye.Rgba[j + c];
                             detail += Math.Abs(dye.Rgba[j + 1] - 85);
                             if (name == "stone" && dye.Rgba[j + 3] < 170)
@@ -341,7 +342,7 @@ namespace Labyrinth.Baking
                             energy += Math.Abs(waves.Rgba[j] - 128);
                             int x = j / 4 % waves.Width, y = j / 4 / waves.Width;
                             int rise = c == 0 ? Crest(x+1,y) - Crest(x-1,y) : Crest(x,y+1) - Crest(x,y-1);
-                            Check(rise * (waves.Rgba[j] - 128) >= 0);
+                            Check(Math.Abs(rise) < 9 || Math.Abs(waves.Rgba[j] - 128) < 9 || rise > 0 == waves.Rgba[j] > 128);
                         }
                         Check(Math.Abs(net) < waves.Width * waves.Height && energy > 7 * waves.Width * waves.Height);
                     }

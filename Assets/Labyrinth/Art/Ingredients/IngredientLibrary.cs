@@ -26,7 +26,7 @@ namespace Labyrinth.Art
     {
         public const string IndexPath = "Ingredients/ingredients.index";
         public const int IndexLimit = 8192, FamilyLimit = 16 << 20;
-        internal const string IndexTag = "LABART01", FamilyTag = "LABKIT02";
+        internal const string IndexTag = "LABART01", FamilyTag = "LABKIT03";
         readonly Func<string, byte[]> read;
         readonly Dictionary<string, IngredientFamily> loaded = new Dictionary<string, IngredientFamily>();
         public readonly IReadOnlyList<IngredientInfo> Entries;
@@ -108,7 +108,7 @@ namespace Labyrinth.Art
         {
             Check(bytes != null && bytes.Length == entry.Bytes && bytes.Length <= FamilyLimit &&
                   Digest(bytes) == entry.Sha256);
-            using var reader = new BinaryReader(new MemoryStream(bytes, false));
+            using var reader = new BinaryReader(new MemoryStream(bytes, 0, bytes.Length, false, true));
             Check(Encoding.ASCII.GetString(Exact(reader, 8)) == FamilyTag &&
                   Name(reader) == entry.Family && Hex(Exact(reader, 32)) == entry.Recipe);
             var result = IngredientReader.Read(reader);

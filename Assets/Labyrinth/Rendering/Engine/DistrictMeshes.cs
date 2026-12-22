@@ -30,6 +30,32 @@ namespace Labyrinth.Rendering
         readonly HashSet<Mesh> detail = new HashSet<Mesh>();
         readonly List<(MeshRenderer Renderer, Vector3 Center, Vector3 Half, bool Visible)> meadow =
             new List<(MeshRenderer, Vector3, Vector3, bool)>();
+        // The levels that were made while the island loaded, if any were.
+        public DistrictModels Models;
+        readonly List<Standing> standing = new List<Standing>();
+
+        internal sealed class Piece
+        {
+            public readonly Mesh[] Levels;
+            public readonly System.Numerics.Vector3 Low, High;
+            public readonly Material Skin;
+            public Piece(Mesh[] levels, Model model, Material skin) { Levels = levels; Low = model.Low; High = model.High; Skin = skin; }
+        }
+
+        sealed class Standing
+        {
+            public readonly MeshRenderer Renderer;
+            public readonly MeshFilter Filter;
+            public readonly Piece Piece;
+            public readonly System.Numerics.Vector3 Low, High;
+            public int Level;
+            public Standing(MeshRenderer renderer, Piece piece, System.Numerics.Vector3 shift)
+            {
+                Renderer = renderer; Filter = renderer.GetComponent<MeshFilter>(); Piece = piece;
+                Low = piece.Low + shift; High = piece.High + shift;
+            }
+        }
+
         public Material Foliage { get; }
         public Material Plain { get; }
         // Land has a shader of its own.
@@ -67,53 +93,65 @@ namespace Labyrinth.Rendering
 
         public Mesh Upload(Chunk chunk, Transform parent, Vector3 origin)
         {
-            byte[] flex = chunk.LeafFlex;
-            if (flex.Length != 0 && flex.Length != chunk.Vertices.Length)
-                throw new ArgumentException("Incomplete leaf attachments", nameof(chunk));
-            var mesh = Begin("District " + Count, chunk.Vertices.Length, chunk.Indices.Length);
-            var corners = chunk.LeafCorners;
-            var panels = DistrictPanels.Fit(chunk);
-            var cuts = Finishes.Cuts(chunk, panels);
-            if (corners.Length != 0) cutouts.Add(mesh);
+            var source = new ChunkCorners(chunk, pigments, pennants, water);
+            var mesh = Begin("District " + Count, source.Length, chunk.Indices.Length);
+            if (chunk.LeafCorners.Length != 0) cutouts.Add(mesh);
             if (chunk.PlantDetail) detail.Add(mesh);
             if (chunk.Vertices[0].Material == 7) ground.Add(mesh);
             var extent = new DistrictExtent();
             bool simple = true;
-            Lantern lamp = default;
-            for (int start = 0; start < chunk.Vertices.Length; start += page.Length)
+            for (int start = 0; start < source.Length; start += page.Length)
             {
-                int count = Math.Min(page.Length, chunk.Vertices.Length - start);
+                int count = Math.Min(page.Length, source.Length - start);
                 for (int i = 0; i < count; ++i)
                 {
-                    int index = start + i;
-                    byte bend = flex.Length == 0 ? (byte)0 : flex[index];
-                    byte tip = corners.Length == 0 ? (byte)0 : corners[index];
-                    ref readonly var source = ref chunk.Vertices[index];
-                    byte hem = source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0;
-                    page[i] = new DistrictCorner(source, pigments, bend, chunk.Group == 3, tip,
-                        chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index], hem, water,
-                        cuts.Length == 0 ? (byte)0 : cuts[index]);
-                    ref readonly var v = ref page[i];
-                    extent.Include(v.Position);
-                    simple &= v.Plain;
-                    if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position)))
-                    {
-                        PlaceLight(lamp, parent, origin);
-                        lamp = default;
-                    }
-                    if (v.Material == 5) lamp.Extend(v.Position);
+                    page[i] = source[start + i];
+                    extent.Include(page[i].Position);
+                    simple &= page[i].Plain;
                 }
                 mesh.SetVertexBufferData(page, 0, start, count);
             }
-            if (lamp.Lit) PlaceLight(lamp, parent, origin);
+            PlaceLights(chunk, parent, origin);
             if (simple) plain.Add(mesh);
             mesh.SetIndices(chunk.Indices, MeshTopology.Triangles, 0, false);
             return Complete(mesh, extent);
         }
 
+        // The same surface in pieces, each with its far levels. Two levels
+        // that are one shape are one mesh, and a level without faces is none.
+        public Piece[] Upload(string name, Model[] models)
+        {
+            var pieces = new Piece[models.Length];
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                var levels = models[i].Levels;
+                var made = new Mesh[levels.Length];
+                for (int k = 0; k < made.Length; k++)
+                    made[k] = k > 0 && levels[k] == levels[k - 1] ? made[k - 1] : levels[k].Faces.Length == 0 ? null : Upload(name, levels[k]);
+                var skin = levels[0].Corners[0].Material == 7 && Ground ? Ground :
+                    models[i].Plain ? Plain : material;
+                pieces[i] = new Piece(made, models[i], skin);
+            }
+            return pieces;
+        }
+
+        Mesh Upload(string name, Shape shape)
+        {
+            var mesh = Begin(name, shape.Corners.Length, shape.Faces.Length);
+            var extent = new DistrictExtent();
+            foreach (var corner in shape.Corners) extent.Include(corner.Position);
+            mesh.SetVertexBufferData(shape.Corners, 0, 0, shape.Corners.Length);
+            mesh.SetIndices(shape.Faces, MeshTopology.Triangles, 0, false);
+            return Complete(mesh, extent);
+        }
+
+        public void PlaceLights(Chunk chunk, Transform parent, Vector3 origin)
+        {
+            foreach (var lamp in Lantern.In(chunk.Vertices)) PlaceLight(lamp, parent, origin);
+        }
+
         void PlaceLight(Lantern glass, Transform parent, Vector3 origin)
         {
-            if (glass.Radius < 0.04f) return;
             var lamp = new GameObject("Lantern").AddComponent<Light>();
             lamp.transform.SetParent(parent, false);
             var center = glass.Center;
@@ -204,17 +242,9 @@ namespace Labyrinth.Rendering
 
         public Transform Place(Mesh mesh, Transform parent, Vector3 local, bool shadows = true)
         {
-            var node = new GameObject(mesh.name);
-            node.transform.SetParent(parent, false);
-            node.transform.localPosition = local;
-            node.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var renderer = node.AddComponent<MeshRenderer>();
             bool leaves = cutouts.Contains(mesh);
-            renderer.sharedMaterial = Ground && ground.Contains(mesh) ? Ground : leaves ? Foliage : plain.Contains(mesh) ? Plain : material;
-            renderer.shadowCastingMode = !shadows ? ShadowCastingMode.Off : ShadowCastingMode.On;
-            renderer.receiveShadows = true;
-            renderer.lightProbeUsage = LightProbeUsage.Off;
-            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            var renderer = Node(mesh, parent, local, Ground && ground.Contains(mesh) ? Ground :
+                leaves ? Foliage : plain.Contains(mesh) ? Plain : material, shadows);
             // During assembly the district root is still inactive. The
             // meadow never moves after it is placed.
             if (detail.Contains(mesh))
@@ -222,7 +252,55 @@ namespace Labyrinth.Rendering
                 var box = mesh.bounds;
                 meadow.Add((renderer, box.center + local, box.extents, true));
             }
-            return node.transform;
+            return renderer.transform;
+        }
+
+        static MeshRenderer Node(Mesh mesh, Transform parent, Vector3 local, Material skin, bool shadows)
+        {
+            var node = new GameObject(mesh.name);
+            node.transform.SetParent(parent, false);
+            node.transform.localPosition = local;
+            node.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = node.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = skin;
+            renderer.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            renderer.receiveShadows = true;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            return renderer;
+        }
+
+        // parent: the district itself, which never moves.
+        public void Place(Piece[] pieces, Transform parent, Vector3 local, bool shadows = true)
+        {
+            var shift = new System.Numerics.Vector3(local.x, local.y, local.z);
+            foreach (var piece in pieces)
+                standing.Add(new Standing(Node(piece.Levels[0], parent, local, piece.Skin, shadows), piece, shift));
+        }
+
+        // A part that stands still, with levels if the loading made them.
+        public void Place(string name, Fittings part, Transform parent, Vector3 local)
+        {
+            var models = Models?.Take(part);
+            if (models == null) Place(Upload(name, part), parent, local);
+            else Place(Upload(name, models), parent, local);
+        }
+
+        // Colour and shadows share a level, so nothing shades itself.
+        public void ShowLevels(Vector3 eye, float focus)
+        {
+            var from = new System.Numerics.Vector3(eye.x, eye.y, eye.z);
+            foreach (var one in standing)
+            {
+                int level = Levels.At(Levels.Metres(from, one.Low, one.High), focus, one.Level);
+                if (level == one.Level) continue;
+                var old = one.Piece.Levels[one.Level];
+                var next = one.Piece.Levels[level];
+                one.Level = level;
+                if (next == old) continue;
+                if (next) one.Filter.sharedMesh = next;
+                one.Renderer.enabled = next;
+            }
         }
 
         // Test each immutable box in managed memory. Only a crossing
@@ -249,6 +327,7 @@ namespace Labyrinth.Rendering
             ground.Clear();
             page = null;
             pigments = null;
+            Models = null;
         }
 
         public void Dispose()
@@ -257,6 +336,7 @@ namespace Labyrinth.Rendering
             if (Foliage) Object.Destroy(Foliage);
             if (Plain) Object.Destroy(Plain);
             meadow.Clear();
+            standing.Clear();
             foreach (var mesh in owned) if (mesh) Object.Destroy(mesh);
             owned.Clear();
             lanterns.Clear();

@@ -25,11 +25,12 @@ namespace Labyrinth.Player
         public readonly RunPlan Plan;       // null outside a hunt
         public readonly HuntCast Cast;
         public readonly MazeDrawing Maze;  // null outside a hunt
+        public readonly DistrictModels Models;
         public readonly WaterDrawing Water;
 
         public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token,
                            WildlifeRoutes routes = null, WildSupports supports = null, MazeDrawing maze = null,
-                           WaterDrawing water = null)
+                           DistrictModels models = null, WaterDrawing water = null)
         {
             token.ThrowIfCancellationRequested();
             Island = snapshot.Island;
@@ -38,7 +39,7 @@ namespace Labyrinth.Player
             Plan = snapshot.HuntPlan;
             if (Plan != null) Cast = new HuntCast(Plan);
             if (Plan != null) Maze = (maze ?? new MazeDrawing(Plan, Island)).Finish();
-            Water = (water ?? new WaterDrawing(Island)).Finish();
+            Water = (water ?? new WaterDrawing(Island, Plan)).Finish();
             var residents = new Dictionary<int, Outfit>();
             foreach (var actor in snapshot.Actors)
             {
@@ -57,6 +58,7 @@ namespace Labyrinth.Player
                 chunks.Add(chunk);
             }
             if (chunks.Count == 0) throw new InvalidDataException("Missing island geometry.");
+            Models = (models ?? new DistrictModels(Island, game.Library)).Finish(chunks, Maze);
             routes ??= WildlifeRoutes.For(Island, token);
             // Picking must use the exact journeys already being drawn. A
             // first click should never rebuild the island's wildlife routes.

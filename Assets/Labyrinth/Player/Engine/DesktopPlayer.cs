@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Labyrinth.Art;
@@ -299,10 +300,10 @@ namespace Labyrinth.Player
                     until = Time.realtimeSinceStartupAsDouble + .01;
                 }
             }
-            if (snapshot.HuntPlan != null) await Shape((maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps());
-            var water = new WaterDrawing(snapshot.Island);
+            if (snapshot.HuntPlan != null) await Shape((maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps().Concat(shaped.Models.Steps(maze)));
+            var water = new WaterDrawing(snapshot.Island, snapshot.HuntPlan);
             await Shape(water.Steps());
-            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, water);
+            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, water);
         }
 
         // How long the land may be worked in one frame, in seconds. Nothing

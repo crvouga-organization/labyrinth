@@ -81,7 +81,7 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | ashlar | `block-N` has a flat 0.295 m course, a centred bed and chipped arrises. Fit between surveyed joints. |
 | bower | `near-N` and `far-N` share the same three primary shoots, basal pivot and top. The nearer tier adds three spreading shoots. Fit height and spread separately inside the stem's clearance. |
 | flagship | `schooner` group 0 moves to the surveyed berth. `launch` group 1 stays in boat space. Both retain the authority's absolute deck height. |
-| foliage | Twelve coded 1024² pages of leaves, fronds, tufts and flowers. `Contracts/Leaves.cs` lists the cells and their size in life. See [Materials](Materials/README.md). |
+| foliage | Thirteen coded 1024² pages of leaves, fronds, tufts and flowers. `Contracts/Leaves.cs` lists the cells and their size in life. See [Materials](Materials/README.md). |
 | glazes | `stone`, `timber`, `linen`, `grass`, `soil`, `bark` and `moss` pair tangent normals and roughness with a `-dye` tile for colour and sky visibility. `ripples` carries a wind-aligned slope spectrum. `plaster` packs normal XY, shaded luminance and roughness in one layer. All tiles are 256² linear RGBA. |
 | houses | `casement`, `shutter` and `loft` pivot at window centres. `awning`, `fishmonger` and `inn` hang from wall brackets. Local +Z faces out. `russets`, `pears` and `greens` rest on the base of a 626 × 479 mm crate in an occupied market. |
 | leafage | `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. `cutouts` packs original twig, seed grass, flower and fern silhouette coverage into the four linear channels of a 512 × 512 tile. |
@@ -94,7 +94,11 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 
 Coordinates are metres in X, Y up and Z. Vertex colour is sRGB. Textures
 contain bottom-row-first RGBA bytes. PCM is signed 16-bit. Numeric fields
-are little endian. The reader bounds allocations, rejects invalid indices,
+are little endian. Files are small because they are fetched by a browser that
+does not unpack them. [PackedRun](../../Assets/Labyrinth/Art/Ingredients/PackedRun.cs)
+stores the columns of a mesh, its triangles, the samples of a sound and flat
+pictures exactly. Pictures with fine grain are coded by the
+[surface codec](../../Assets/Labyrinth/Art/Ingredients/SurfaceStream.cs) to a few parts in 255. The reader bounds allocations, rejects invalid indices,
 bad normals, silent or clipped clips and unexpected trailing bytes. The bake
 also checks both deck spans, mesh and colour-space budgets, posed garment
 seams, crown tiers and every coded slice. These tests cover the reusable parts.

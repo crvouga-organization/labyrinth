@@ -12,10 +12,14 @@ namespace Labyrinth.Rendering
         internal static bool Kept { get; set; }
         internal readonly List<WaterBrook.Piece> Pieces = new List<WaterBrook.Piece>();
         internal ushort[] Waves { get; private set; }
+        // Foam round what stands in the sea, and spray over the falls.
+        internal readonly List<MarkCorner> Hems = new List<MarkCorner>();
+        internal readonly List<int> HemFaces = new List<int>();
         readonly IIsland island;
+        readonly RunPlan plan;
         bool done;
 
-        public WaterDrawing(IIsland island) { this.island = island; }
+        public WaterDrawing(IIsland island, RunPlan plan = null) { this.island = island; this.plan = plan; }
 
         public IEnumerable<object> Steps()
         {
@@ -28,6 +32,10 @@ namespace Labyrinth.Rendering
                 if (piece.Faces.Length != 0 || piece.CobbleFaces.Length != 0) Pieces.Add(piece);
                 yield return null;
             }
+            WaterMarks.Fixed(island, plan, Hems, HemFaces);
+            yield return null;
+            WaterMarks.Falls(Brook.For(island), Hems, HemFaces);
+            yield return null;
             if (!Kept)
             {
                 const int page = WaterTiles.Side * WaterTiles.Side * 4;
@@ -45,6 +53,6 @@ namespace Labyrinth.Rendering
         public WaterDrawing Finish() { foreach (var _ in Steps()) { } return this; }
 
         // Let go of what the graphics card holds now.
-        internal void Release() { Pieces.Clear(); Waves = null; }
+        internal void Release() { Pieces.Clear(); Waves = null; Hems.Clear(); HemFaces.Clear(); }
     }
 }
