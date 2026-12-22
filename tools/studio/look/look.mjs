@@ -77,7 +77,9 @@ try {
         console.log(name.padEnd(10), `60 a second for ${r.took.toFixed(0)} s: gpu ${r.thirds.map(a => f(a)).join('  |')}  ${r.late}/${r.frames} missed`)
         continue
       }
-      const { spans: _, ...plain } = await page.evaluate(([c, n]) => look.time(c, n), [cam, o.time])
+      const { spans, ...plain } = await page.evaluate(([c, n]) => look.time(c, n), [cam, o.time])
+      // A long run also tells how the frame changes as the machine warms: the middle one of each sixth.
+      if (o.time >= 1000) console.log(name.padEnd(10), `over ${(spans.reduce((a, b) => a + b, 0) / 1000).toFixed(0)} s: ${f([0, 1, 2, 3, 4, 5].map(k => spans.slice(k * spans.length / 6, (k + 1) * spans.length / 6).sort((a, b) => a - b)[Math.floor(spans.length / 12)]))}`)
       timed.push({ view: name, ...plain })
       console.log(name.padEnd(10), `frame ${f(plain.frame)}  gpu ${f(plain.gpu)}  cpu ${f(plain.cpu)}  quick ${f([plain.quick])}  ${(plain.triangles / 1e6).toFixed(2)} M tris (${(plain.cast / 1e6).toFixed(2)} shadow) ${plain.calls} draws  ${plain.over}/${plain.frames} late${plain.disjoint ? ' disjoint ' + plain.disjoint : ''}`)
       // Each other way of drawing it, turn and turn about with the view as it
