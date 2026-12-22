@@ -34,8 +34,7 @@ cbuffer View
     float4x4 shadowProjection[3];
     float4 viewEye;
     float4 cascadeReach;   // metres from the eye covered by each cascade, texel of the atlas
-    float4 lampAt[32];     // position, one over range squared
-    float4 lampColor[32];
+    float4 lamps[64];     // position, one over range squared
 };
 #define _WorldSpaceCameraPos viewEye.xyz
 float3 Placed(float3 p) { p *= studioPlace.w; return float3(p.x * studioTurn.y + p.z * studioTurn.x, p.y, p.z * studioTurn.y - p.x * studioTurn.x); }
@@ -69,16 +68,17 @@ float3 ShadowPlace(float3 p, out half cascade)
 half ShadowTap(float2 at, float z) { return _DepthMap.SampleCmpLevelZero(sampler_DepthMap, at, z); }
 float GetMainLightShadowFade(float3 p) { return smoothstep(cascadeReach.z * .82, cascadeReach.z * .98, length(p - viewEye.xyz)); }
 float2 GetNormalizedScreenSpaceUV(float4 screen) { return screen.xy; }
-uint GetAdditionalLightsCount() { return (uint)lampColor[0].w; }   // those that are lit
+uint GetAdditionalLightsCount() { return (uint)lamps[1].w; }   // those that are lit
 Light GetAdditionalLight(uint i, float3 p)
 {
     Light l;
-    float3 d = lampAt[i].xyz - p;
-    float squared = max(.01, dot(d, d)), fall = saturate(1 - (squared * lampAt[i].w) * (squared * lampAt[i].w));
+    float4 at = lamps[2 * i];
+    float3 d = at.xyz - p;
+    float squared = max(.01, dot(d, d)), fall = saturate(1 - (squared * at.w) * (squared * at.w));
     l.direction = d * rsqrt(squared);
     l.distanceAttenuation = fall * fall / squared;
     l.shadowAttenuation = 1;
-    l.color = lampColor[i].rgb;
+    l.color = lamps[2 * i + 1].rgb;
     return l;
 }
 #define LIGHT_LOOP_BEGIN(count) for (uint lightIndex = 0; lightIndex < count; ++lightIndex) {

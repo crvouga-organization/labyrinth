@@ -67,11 +67,12 @@ internal static partial class Shot {
     Console.WriteLine($"puzzles {how}: {plan.Puzzles.Count} courts of {still / Math.Max(1, plan.Puzzles.Count)} corners, {pieces} moving pieces of {corners} corners: " + string.Join(", ", plan.Puzzles.Select(p => $"{p.Kind}/{p.Gift}")));
   }
 
-  // @puzzleKind/x/z in the court's own metres, @barsN/side/ahead, @tale/Kind/ahead.
+  // @puzzleKind/x/z in the court's own metres, @barsN/side/ahead, @tale/Kind/ahead, @hazardAxe/0/side/ahead.
   static Point? PuzzleAnchor(string s) {
     Run ??= RunPlan.For(S, 0);
     float N(string t) => float.Parse(t, CultureInfo.InvariantCulture);
     if (s.StartsWith("puzzle")) { var f = s.Substring(6).Split('/'); return Run.Puzzles.First(p => p.Kind.ToString() == f[0]).Place(N(f[1]), N(f[2])); }
+    if (s.StartsWith("hazard")) { var f = s.Substring(6).Split('/'); var h = Run.Hazards.Where(x => x.Kind.ToString() == f[0]).ElementAt(int.Parse(f[1])); return h.At + h.Along * N(f[2]) + h.Along.Right * N(f[3]); }
     if (s.StartsWith("bars")) { var f = s.Substring(4).Split('/'); var w = Run.Bars[int.Parse(f[0])].Wall; return w.At + w.Normal.Right * N(f[1]) + w.Normal * N(f[2]); }
     if (s.StartsWith("tale")) { var f = s.Substring(5).Split('/'); int i = Enumerable.Range(0, Run.Puzzles.Count).First(k => Run.Puzzles[k].Kind.ToString() == f[0]); var q = Run.Spots.First(x => x.Kind == SpotKind.Riddle && x.Arg == 1 && x.Link == i); return q.At + q.Facing * N(f[1]); }
     return null;

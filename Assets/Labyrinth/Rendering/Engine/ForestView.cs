@@ -77,15 +77,21 @@ namespace Labyrinth.Rendering
 
         static V Read(Vector3 v) => new V(v.x, v.y, v.z);
 
+        // The four sides of what a camera sees, pointing inwards.
+        public static void Sides(Camera camera, Span<System.Numerics.Vector4> planes)
+        {
+            var m = camera.projectionMatrix * camera.worldToCameraMatrix;
+            ForestPicker.Planes(new System.Numerics.Matrix4x4(m.m00, m.m10, m.m20, m.m30, m.m01, m.m11, m.m21, m.m31,
+                m.m02, m.m12, m.m22, m.m32, m.m03, m.m13, m.m23, m.m33), planes);
+        }
+
         // After the camera has moved. Toward points at the light that casts the
         // shadows, reach and splits are those of the shadow maps.
         public void Show(Camera camera, Vector3 toward, float reach, float first, float second)
         {
             V eye = Read(camera.transform.position), ahead = Read(camera.transform.forward), light = Read(toward);
-            var m = camera.projectionMatrix * camera.worldToCameraMatrix;
             picker.Begin();
-            ForestPicker.Planes(new System.Numerics.Matrix4x4(m.m00, m.m10, m.m20, m.m30, m.m01, m.m11, m.m21, m.m31,
-                m.m02, m.m12, m.m22, m.m32, m.m03, m.m13, m.m23, m.m33), planes);
+            Sides(camera, planes);
             picker.See(eye, planes);
             float up = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f), slope = up * Mathf.Sqrt(1 + camera.aspect * camera.aspect);
             float a = ForestPicker.Ball(eye, ahead, slope, camera.nearClipPlane, reach * first, out V near);

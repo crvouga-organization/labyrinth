@@ -1,0 +1,8 @@
+# The six bosses one after another, each in the middle of a blow, and the Hunter coming at a walk.
+warden @bay6/.03/0 @bay6/-.3/0 Warden:Slam:.1
+rootmother @bay6/.03/0 @bay6/-.3/0 Rootmother:Cast:.1
+weaver @bay6/.03/0 @bay6/-.3/0 Weaver:Windup:.1:0:0:12
+mother @bay6/.03/0 @bay6/-.3/0 PaleMother:Sweep:.1
+carillon @bay6/.03/0 @bay6/-.3/0 Carillon:Cast:.1
+king @bay6/.03/0 @bay6/-.3/0 BlindKing:Sweep:.1
+foe @bay6/.32/0 @bay6/-.3/0 Hunter:Chase:.5:0:0:0:1:2.2

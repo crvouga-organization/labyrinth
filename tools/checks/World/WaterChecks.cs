@@ -16,7 +16,9 @@ namespace Labyrinth.Checks
         // waves with a copy of the authority's words, so the words must agree.
         static void WaterChecks(string[] args)
         {
-            Require(args.Length == 1, "Use check water");
+            Require(args.Length == 1 || args.Length == 2 && args[1] == "ice", "Use check water [ice]");
+            CheckIce();
+            if (args.Length == 2) return;
             CheckTwin();
             foreach (ulong seed in new ulong[] { 7, 12, 40 })
             {
@@ -167,6 +169,16 @@ namespace Labyrinth.Checks
             var falls = waters.Heard(by, 40, 0);
             Require(beach.Surf > .15f && beach.Surf > maze.Surf + .1f && falls.Brook > .3f && falls.Brook > maze.Brook, $"seed {island.Seed}: surf {beach.Surf:F2} on the beach and {maze.Surf:F2} at the maze, brook {falls.Brook:F2} at a fall");
             Console.WriteLine($"seed {island.Seed}: surf {beach.Surf:F2} on the beach, {maze.Surf:F2} at the maze. Brook {falls.Brook:F2} at a fall, {maze.Brook:F2} at the maze");
+        }
+
+        // The first island from the seventh on whose first run is a cold one.
+        static void CheckIce()
+        {
+            ulong seed = 7;
+            while (!Themes.Card((Theme)new RunPlan.Dice(seed, 0x52554e).Below((int)Theme.Count)).Cold) seed++;
+            using var trials = new HuntTrials(Surveyor.Create(seed, null, CancellationToken.None));
+            float under = trials.Ice(out float off, out int places);
+            Console.WriteLine($"seed {seed}: somebody stood {MathF.Abs(off) * 100:F0} cm off the ice over {under * 100:F0} cm of water, one of {places} such places");
         }
 
         // Things put down in the water come ashore or run down with the brook.

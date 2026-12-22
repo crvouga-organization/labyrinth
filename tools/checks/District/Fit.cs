@@ -101,6 +101,7 @@ namespace Labyrinth.Checks
             var forest = new Forest(woods,stock,ground);
             var feet = new System.Collections.Generic.Dictionary<int,float>();
             float worst = float.MinValue;
+            string where = "";
             int step = Math.Max(1,woods.Count/most), count = 0;
             for (int i = 0; i < woods.Count; i += step)
             {
@@ -112,11 +113,12 @@ namespace Labyrinth.Checks
                     var build = stock[kind];
                     feet.Add(kind,foot = build.Levels.Max(level => level.Corners.Min(c => c.Position.Y))/build.Habit.Height);
                 }
-                worst = MathF.Max(worst,forest.Heights[i]+foot*tree.Height-BedHeight(terrain,new V(tree.At.X,0,tree.At.Z)));
+                float bed = BedHeight(terrain,new V(tree.At.X,0,tree.At.Z)), over = forest.Heights[i]+foot*tree.Height-bed;
+                if (over > worst) (worst,where) = (over,$"{tree.Kind} at {tree.At}, ground {ground(tree.At):F2} m, drawn {bed:F2} m");
                 count++;
             }
             Console.WriteLine($"Set {count} of {woods.Count} trees, the shallowest root {-worst:F3} m into the drawn bank.");
-            Require(count >= Math.Min(island.Trees.Count,most) && worst < -.05f,"trunk base misses the rendered bank");
+            Require(count >= Math.Min(island.Trees.Count,most) && worst < -.05f,"a trunk misses the rendered bank by " + worst.ToString("F2") + " m: " + where);
         }
 
         static bool Rooted(Yard yard, Chunk terrain, Chunk growth, IngredientModel part)

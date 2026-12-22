@@ -79,8 +79,8 @@ Shader "Labyrinth/Plant"
             moist = lerp(moist, .5, smoothstep(40, 46, distance(foot.xz, _WorldSpaceCameraPos.xz)));
             float dry = saturate(.75 - 1.1 * moist + .5 * (own - .5) + .9 * step(.88, v.trait.w));
             half3 tint = lerp(half3(.86, .98, .80), half3(1.32, 1.12, .84), saturate(dry * .8)) * (.82 + .36 * Hash12(foot.zx * 2.9 + v.trait.w));
-            // Weed lies brown and slick, darker the fresher it came in.
-            tint = lerp(tint, half3(.62, .36, .42) * (.55 + .75 * v.trait.w), v.trait.z);
+            // Weed comes in dark brown and slick. What lies on top dries to olive.
+            tint = lerp(tint, lerp(half3(.66, .42, .34), half3(1.25, 1.02, .52), v.trait.w * v.trait.w), v.trait.z);
             o.tint = half4(tint, v.trait.z);
             o.clip = TransformWorldToHClip(o.world);
             return o;

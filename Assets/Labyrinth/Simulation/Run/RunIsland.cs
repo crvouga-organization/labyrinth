@@ -73,9 +73,6 @@ namespace Labyrinth.Simulation
             return false;
         }
 
-        // Shallow water bears a person where it is cold enough. Wolves know better.
-        bool OnIce(in Surface here) => run != null && plan.Edition > 1 && Theme.Cold && here.Depth <= IslandRules.IceDepth;
-
         // -------------------------------------------------------- the ground
 
         bool Wading(int seat)

@@ -79,6 +79,14 @@ float SwellLevel(Wave w, float part, float depth, float open, float size)
     float climb = .46f * w.tall * SwellRush(part) - .05f;
     return lerp(level, climb, w.wash);
 }
+
+// Where a brook freezes: the share of the way from its middle to the
+// bank that stays open. Still water closes over, quick water keeps a
+// dark lead between two shelves of ice.
+float BrookOpen(float speed)
+{
+    return .64f * smoothstep(.40f, 1.5f, speed);
+}
 // </twin>
 
 float2 SwellHeading() { return _LabSwell.xy; }
@@ -128,6 +136,27 @@ float4 WindTile(float2 p, float tile, float seconds, float lod)
     return SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(p / tile, beat), lod);
 }
 
+// Drops that reach the ground. In the cold they come down as snow.
+float Drops() { return _LabWet.x * (1 - _LabLand.x); }
+
+// Rings where drops fall. Slope only.
+float2 RainRings(float2 p, float seconds)
+{
+    float2 sum = 0;
+    // Heavier rain strikes more of the cells, not harder.
+    float often = .25 + .75 * Drops();
+    for (int k = 0; k < 2; k++)
+    {
+        float2 q = p * (3.1 + 1.3 * k) + k * 7.7, c = floor(q);
+        float a = Hash12(c + k * 31), beat = seconds * 1.6 + a * 9, n = floor(beat), age = beat - n;
+        float2 at = c + .25 + .5 * float2(Hash12(c + n * .37), Hash12(c.yx + n * .73 + 5)), d = q - at;
+        float r = length(d), front = age * .62;
+        float wave = sin((r - front) * 34) * exp(-140 * (r - front) * (r - front)) * (1 - age);
+        sum += d / max(.02, r) * wave * step(frac(a * 57.3 + n * .618), often);
+    }
+    return sum * smoothstep(0, .12, Drops());
+}
+
 float2 Downwind() { return normalize(_LabWind.xy + 1e-3); }
 
 #define TILE_A 47.0
@@ -162,6 +191,10 @@ half3 WaterClear(float metres, float murk)
 {
     return exp(-metres * lerp(float3(.42, .085, .062), float3(.95, .52, .62), murk));
 }
+
+// Metres of water that somebody looks through. The look bends down at the
+// surface, so even a low one goes through half as much again and no more.
+float WaterLook(float depth, float up) { return depth / sqrt(1 - .5625 * saturate(1 - up * up)); }
 
 // Foam that thins into a web and then into threads. Amount 0 to 1, thick
 // from the texture.

@@ -27,6 +27,30 @@ namespace Labyrinth.Rendering
             return laid;
         }
 
+        // The lamps that light a call are chosen by its box, eight at most. Near
+        // the eye every yard is a call of its own, lit by the lamp at its door.
+        // Farther off one call takes all that look the same.
+        const float Close = 35, Yard = 9;
+
+        // The yard of each thing, counted from one.
+        internal static int[] Yards(List<Strewn> laid)
+        {
+            var yards = new int[laid.Count];
+            var firsts = new List<V>();
+            for (int i = 0; i < laid.Count; i++)
+            {
+                int y = 0;
+                while (y < firsts.Count && (firsts[y] - laid[i].At).Length() > Yard) y++;
+                if (y == firsts.Count) firsts.Add(laid[i].At);
+                yards[i] = y + 1;
+            }
+            return yards;
+        }
+
+        // Things with the same number share a call. Its part and level are Call % (3 * Scans.Count).
+        internal static int Call(in Strewn t, int yard, float away) =>
+            3 * Scans.Count * (away < Close ? yard : 0) + 3 * t.Part + t.Level(away);
+
         static void Put(List<Strewn> laid, string name, V at, float yaw, float size)
         {
             laid.Add(new Strewn(at, yaw, size, Scans.Find(name)));

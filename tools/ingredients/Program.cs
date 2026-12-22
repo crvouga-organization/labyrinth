@@ -10,10 +10,10 @@ namespace Labyrinth.Baking
     internal static class Program
     {
         const string Usage = "Expected stage ROOT [--cache DIR], bake ROOT [--cache DIR] [--seed ID] " +
-                             "[--variants COUNT] [--grain CYCLES], batch NEW_DIR ID,ID [--cache DIR] " +
-                             "[--variants COUNT] [--grain CYCLES], verify ROOT SHA256 or test.";
+                             "[--variants COUNT], batch NEW_DIR ID,ID [--cache DIR] " +
+                             "[--variants COUNT], verify ROOT SHA256 or test.";
 
-        internal static object Batch(string target, string ids, string cache, int variants, int grain)
+        internal static object Batch(string target, string ids, string cache, int variants)
         {
             target = Package.Absolute(target);
             if (Path.Exists(target)) throw new IOException("Choose a new gallery directory.");
@@ -32,7 +32,7 @@ namespace Labyrinth.Baking
                 {
                     string id = seed.ToString();
                     string root = Path.Combine(pending, id);
-                    var baked = Package.Stage(root, cache, Recipe.All(seed, variants, grain));
+                    var baked = Package.Stage(root, cache, Recipe.All(seed, variants));
                     string gallery = Path.Combine(root, "gallery.html");
                     Gallery.Write(gallery, baked.Library, seed);
                     File.WriteAllText(Path.Combine(root, "receipt.json"), JsonSerializer.Serialize(baked.Receipt));
@@ -60,7 +60,7 @@ namespace Labyrinth.Baking
                 throw new ArgumentException(Usage);
             string cache = Path.GetFullPath(Path.Combine(".local", "ingredients"));
             ulong seed = 0;
-            int variants = 4, grain = 12;
+            int variants = 4;
             var seen = new HashSet<string>(StringComparer.Ordinal);
             for (int i = start; i < args.Length; i += 2)
             {
@@ -71,12 +71,11 @@ namespace Labyrinth.Baking
                     case "--cache": cache = Package.Absolute(value); break;
                     case "--seed" when args[0] == "bake": seed = ulong.Parse(value, NumberStyles.None); break;
                     case "--variants" when args[0] == "bake" || batch: variants = int.Parse(value, NumberStyles.None); break;
-                    case "--grain" when args[0] == "bake" || batch: grain = int.Parse(value, NumberStyles.None); break;
                     default: throw new ArgumentException(Usage);
                 }
             }
-            return batch ? Batch(args[1], args[2], cache, variants, grain) :
-                           Package.Stage(args[1], cache, Recipe.All(seed, variants, grain)).Receipt;
+            return batch ? Batch(args[1], args[2], cache, variants) :
+                           Package.Stage(args[1], cache, Recipe.All(seed, variants)).Receipt;
         }
 
         public static int Main(string[] args)
