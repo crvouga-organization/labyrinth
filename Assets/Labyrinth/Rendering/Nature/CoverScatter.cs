@@ -308,14 +308,17 @@ namespace Labyrinth.Rendering
         {
             int part = Scans.Pick(kind, (uint)(Rules.Stream(key, 7) >> 32));
             ref readonly var scan = ref Scans.At(part);
-            float size = Min(1.5f, knee * (.65f + .35f * Rules.Unit(key, 8)) / scan.Height), half = .5f * (scan.MaxX - scan.MinX) * size;
+            // A lane is measured up to three metres off, so nothing longer than that can be kept clear of it.
+            bool lengthwise = scan.MaxZ - scan.MinZ > scan.MaxX - scan.MinX;
+            float span = lengthwise ? scan.MaxZ - scan.MinZ : scan.MaxX - scan.MinX;
+            float size = Min(Min(1.5f, 2.9f / span), knee * (.65f + .35f * Rules.Unit(key, 8)) / scan.Height), half = .5f * span * size;
             if (!Open(p, half, out _)) return;
             float east = survey.Level(p + new Point(1, 0)) - survey.Level(p - new Point(1, 0)), north = survey.Level(p + new Point(0, 1)) - survey.Level(p - new Point(0, 1));
             Point down = new Point(east, north), along = down.Squared > .003f ? down.Unit.Right : Point.Forward(2 * PI * Rules.Unit(key, 9));
             float a = survey.Level(p + along * (half * .8f)), b = survey.Level(p - along * (half * .8f)), mid = survey.Level(p);
             if (Abs(a - b) > .22f || mid > Max(a, b) + .15f || mid < Min(a, b) - .25f) return;
-            // The part lies along its own X.
-            float yaw = -Atan2(along.Z, along.X);
+            // Its long side lies along the slope.
+            float yaw = (lengthwise ? PI / 2 : 0) - Atan2(along.Z, along.X);
             Put(bed, new V(p.X, Min(mid, .5f * (a + b)) - .02f, p.Z), yaw, size, part);
         }
 
