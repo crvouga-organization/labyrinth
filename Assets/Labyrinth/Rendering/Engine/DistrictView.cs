@@ -98,6 +98,7 @@ namespace Labyrinth.Rendering
                 scans.Need();
                 water = (water ?? new WaterDrawing(island, plan)).Finish();
                 nature = new SeaAndSky(island, prepared, root.transform, ingredients, water);
+                if (plan != null) nature.Facts.Settle(Themes.Card(plan.Theme));
                 meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
                 {
                     Ground = nature.Ground, Models = models

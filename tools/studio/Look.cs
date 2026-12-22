@@ -134,6 +134,8 @@ internal static partial class Shot {
     }
     var points = new List<DistrictCorner>(); var ids = new List<int>();
     Beds = Fittings.Hedges(Run = Labyrinth.Contracts.RunPlan.For(S, 0), S);
+    // THEME=Frozen shows this island under another fate.
+    var fate = Enum.TryParse<Theme>(Environment.GetEnvironmentVariable("THEME"), out var other) ? other : Run.Theme; facts.Settle(Themes.Card(fate)); Console.WriteLine($"  {fate}");
     Fixtures(rows, points, ids);
     Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
     var sprays = new List<DistrictCorner>(); var order = new List<int>();
@@ -169,7 +171,7 @@ internal static partial class Shot {
   static readonly List<List<(V Eye, M View, M[] Casts)>> Seen = new List<List<(V, M, M[])>>();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
-    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = FrameFacts.Cover(S.Climate, rain);
+    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = facts.Cover(S.Climate, rain);
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
     facts.Light(s.Sun, rain, S.Climate.Humidity, cover);
     facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));

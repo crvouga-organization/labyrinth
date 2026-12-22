@@ -60,6 +60,7 @@ namespace Labyrinth.Editor
             MaterialAsset("LabyrinthStream", "Labyrinth/Stream", false);
             MaterialAsset("LabyrinthCobble", "Labyrinth/Cobble", false);
             MaterialAsset("LabyrinthSpray", "Labyrinth/Spray", false);
+            MaterialAsset("LabyrinthFall", "Labyrinth/Fall", false);
             if (!AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
                     "Assets/Labyrinth/Player/Resources/Labyrinth/Tideglass.tss"))
                 throw new BuildFailedException("Missing desktop theme.");

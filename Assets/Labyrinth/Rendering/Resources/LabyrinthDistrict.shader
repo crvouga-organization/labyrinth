@@ -515,6 +515,8 @@ Shader "Labyrinth/Tide and Timber"
                 // Sunlit ground lights the wall that stands on it. An upright
                 // face sees as much of the yard as of the sky.
                 if (body == 0u) sheen += m.albedo * _LabDown.rgb * (.5 * (1 - abs(n.y)) * m.shelter * (1 - .8 * m.shine));
+                // Whoever moves shakes it off.
+                if (body != 0u) _Swept = 1;
                 half3 lit = Shine(m, eye, direct) + sheen + m.albedo * lamps;
                 #if !defined(_PLAIN)
                 if (family == 5u)

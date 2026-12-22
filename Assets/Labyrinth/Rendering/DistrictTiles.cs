@@ -116,6 +116,8 @@ namespace Labyrinth.Rendering
     internal static class DistrictPanels
     {
         public const byte Clay = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40, Drum = 44, Stone = 48, Flame = 52;
+        // A window with nobody home. The shader reads the high bits as well.
+        public const byte DarkPane = Pane | 64;
 
         static bool TaperedWall(in Vertex a, in Vertex b, in Vertex c, in Vertex d)
         {
@@ -265,7 +267,8 @@ namespace Labyrinth.Rendering
             B = (byte)v.Color;
             Material = Finishes.Family(v.Material);
             Pigment = Material == 4 ? dyes.Row(R, G, B) : Finishes.Of(v.Material, v.Detail, false, R, G, B);
-            LeafFlex = Wheel = 0;
+            LeafFlex = v.Lean;
+            Wheel = 0;
             Detail = v.Detail;
         }
     }
