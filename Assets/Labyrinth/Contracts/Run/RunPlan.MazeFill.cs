@@ -28,6 +28,9 @@ namespace Labyrinth.Contracts
             readonly List<(Point At, float Radius)> foes = new List<(Point, float)>();
             internal Point At => Place.At;
             internal bool Open(int d) => (Place.Links & 1 << (d & 3)) != 0;
+            // The way in from outside is no link between two courts.
+            readonly int door = -1;
+            internal bool Through(int d) => Open(d) || d == door;
 
             internal Nook(RunPlan plan, Pitches land, int bay)
             {
@@ -38,6 +41,7 @@ namespace Labyrinth.Contracts
                 {
                     Out[d] = Open(d) ? Maze.Pitch * .5f : Inner;
                     Point edge = Place.At + Maze.Ways[d] * (Maze.Pitch * .5f);
+                    if (plan.island.Works.Entrance.Center.Distance(edge) < 1) door = d;
                     foreach (var s in plan.spikes) if (s.At.Distance(edge) < 5) Out[d] = 4.7f;
                     foreach (var f in plan.falls) if (f.At.Distance(edge) < 1) Out[d] = 5.2f;
                     foreach (var r in plan.risers) if (r.At.Distance(edge) < 1) Out[d] = 5.2f;
@@ -91,7 +95,7 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < bays.Count; i++)
             {
                 var kind = AreaOf(i);
-                if (kind == AreaKind.None || kind == AreaKind.Heart || lofty.Contains(i) || Puzzling(i)) continue;
+                if (kind == AreaKind.None || kind == AreaKind.Heart || lofty.Contains(i) || dials.Contains(i) || Puzzling(i)) continue;
                 var n = new Nook(this, land, i);
                 beside.Clear();
                 foreach (var s in spots) if (s.At.Distance(n.At) < 8) beside.Add(s);
@@ -289,7 +293,7 @@ namespace Labyrinth.Contracts
                         Point p = Cell(i), d = p - n.At;
                         // The surveyed walls along the blind sides.
                         bool solid = MathF.Abs(d.X) > 5.35f - pad && MathF.Abs(d.Z) > 5.35f - pad;
-                        for (int k = 0; k < 4 && !solid; k++) solid = !n.Open(k) && d.Dot(Maze.Ways[k]) > 5.35f - pad;
+                        for (int k = 0; k < 4 && !solid; k++) solid = !n.Through(k) && d.Dot(Maze.Ways[k]) > 5.35f - pad;
                         for (int k = 0; k < beside.Count && !solid; k++) solid = beside[k].Solid > 0 && beside[k].At.Distance(p) < beside[k].Solid + pad;
                         stone[i] = solid || n.Court.Taken(p, pad);
                     }
@@ -312,17 +316,16 @@ namespace Labyrinth.Contracts
                     }
                 }
                 Spread(shut, reach);
-                if (pass == 0)
+                // Where the survey left no room for the treasure, there is still
+                // somebody with empty hands to let through.
+                for (int d = 0; d < 4; d++)
                 {
-                    for (int d = 0; d < 4; d++)
-                    {
-                        if (!n.Open(d)) continue;
-                        Point edge = n.At + Maze.Ways[d] * 6;
-                        int i = Nearest(edge);
-                        if (before[i] && !reach[i]) { where = edge; return true; }
-                    }
-                    continue;
+                    if (!n.Through(d)) continue;
+                    Point edge = n.At + Maze.Ways[d] * 6;
+                    int i = Nearest(edge);
+                    if (before[i] && !reach[i]) { where = edge; return true; }
                 }
+                if (pass == 0) continue;
                 foreach (var s in beside)
                 {
                     bool was = false, still = false;

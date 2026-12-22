@@ -95,10 +95,9 @@ namespace Labyrinth.Checks.Journey
                 Add(room.Bedding, boards);
             }
             foreach (var wall in site.FittedWalls()) if (!plots.Contains(wall)) Add(wall);
-            foreach (var tree in site.Trees)
+            foreach (var tree in Bole.Of(site, start.Woods))
             {
-                float r = Rules.Clamp(tree.Height * 0.028f, 0.08f, 0.55f);
-                Add(new Block(tree.At, new Point(r, r), site.Sample(tree.At).Y + tree.Height));
+                Add(new Block(tree.At, new Point(tree.Radius, tree.Radius), site.Sample(tree.At).Y + tree.Height));
             }
             quay.Clear();
             QuayContacts.Bind(site, start, deferred, quay.Add, flatEnds: true);

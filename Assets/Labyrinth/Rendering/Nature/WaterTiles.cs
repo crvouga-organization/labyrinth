@@ -103,7 +103,7 @@ namespace Labyrinth.Rendering
         // rounded to a whole number of turns in the loop. The loop is four
         // periods of the longest wave, so one tile serves every size.
         public const int Side = 128, Frames = 64, Waves = 44;
-        const float Spread = .15f;  // of the byte range for one standard deviation
+        const float Spread = .15f;  // what one standard deviation is written as
         // Metres of height, per metre of tile and unit of slope.
         public const float Rise = .0393f;
 
@@ -135,8 +135,9 @@ namespace Labyrinth.Rendering
         static float[] turn;
 
         // One moment of the loop. Slope along and across the wind, height, and
-        // how far the surface is drawn together, where a crest would spill.
-        public static void Slice(int frame, Span<byte> rgba)
+        // how far the surface is drawn together, where a crest would spill. Half
+        // floats: near the eye one step of a byte shows as a ring in the sky.
+        public static void Slice(int frame, Span<ushort> rgba)
         {
             if (trains == null)
             {
@@ -168,17 +169,24 @@ namespace Labyrinth.Rendering
                     // Crests are sharper than troughs.
                     float fold = sums[4 * x + 3], keen = 1 / MathF.Max(.45f, 1 - .30f * fold);
                     int at = 4 * (z * Side + x);
-                    rgba[at] = NatureTiles.Channel(.5f + Spread * sums[4 * x] * keen);
-                    rgba[at + 1] = NatureTiles.Channel(.5f + Spread * sums[4 * x + 1] * keen);
-                    rgba[at + 2] = NatureTiles.Channel(.5f + Spread / Rise * (sums[4 * x + 2] + .012f * (fold * fold - 1)));
-                    rgba[at + 3] = NatureTiles.Channel(.5f + Spread * fold);
+                    rgba[at] = Half(Spread * sums[4 * x] * keen);
+                    rgba[at + 1] = Half(Spread * sums[4 * x + 1] * keen);
+                    rgba[at + 2] = Half(Spread / Rise * (sums[4 * x + 2] + .012f * (fold * fold - 1)));
+                    rgba[at + 3] = Half(Spread * fold);
                 }
             }
         }
 
-        public static byte[] Loop()
+        // Small numbers only, rounded to the nearest.
+        static ushort Half(float v)
         {
-            var rgba = new byte[Side * Side * Frames * 4];
+            int bits = BitConverter.SingleToInt32Bits(v), sign = bits >> 16 & 0x8000, rest = (bits & 0x7fffffff) + 0x1000;
+            return (ushort)(sign | (rest < 0x38800000 ? 0 : Math.Min(0x7bff, (rest >> 13) - 0x1c000)));
+        }
+
+        public static ushort[] Loop()
+        {
+            var rgba = new ushort[Side * Side * Frames * 4];
             for (int f = 0; f < Frames; f++) Slice(f, rgba.AsSpan(f * Side * Side * 4, Side * Side * 4));
             return rgba;
         }

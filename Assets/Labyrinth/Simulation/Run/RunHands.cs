@@ -198,7 +198,7 @@ namespace Labyrinth.Simulation
                 case RunHint.SwingOver: Mount(seat, s.Link); break;
                 case RunHint.Warm:
                     run.Spots[i] |= RunState.Warmed;
-                    Mend(seat, 2);
+                    Mend(seat, s.Ring == Ring.Heart ? RunRules.Embers : 2);
                     v.Fever = 0;
                     break;
                 case RunHint.Offer:
@@ -294,6 +294,7 @@ namespace Labyrinth.Simulation
                 case Deed.Sharpen: v.Edge = 1; break;
                 case Deed.Hire: HirePorter(plan.Spots[v.Speaker], seat); break;
                 case Deed.Ambush: Betray(plan.Spots[v.Speaker]); break;
+                default: MazeDeed(c.Deed, seat, v.Speaker); break;
             }
             v.Page = c.Next;
             if (c.Next == Talk.None) v.Speaker = -1;

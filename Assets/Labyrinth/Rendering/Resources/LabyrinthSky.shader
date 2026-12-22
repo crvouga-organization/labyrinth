@@ -46,6 +46,7 @@ Shader "Labyrinth/High Water Sky"
                     float spark = 1 - smoothstep(.02, .2, length(frac(q) - .5));
                     color += spark * smoothstep(.985, 1, size) * _LabWet.w * open * saturate(ray.y * 5) * .55;
                 }
+                [branch] if (_LabSwell.w > 0) color = Depths(normalize(i.ray));
                 return half4(Develop(color), 1);
             }
             ENDHLSL

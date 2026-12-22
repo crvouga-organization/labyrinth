@@ -31,7 +31,7 @@ PLAIN = {'Contracts', 'Art'}
 IMPORTERS = {
     '.cs': 'MonoImporter', '.asmdef': 'AssemblyDefinitionImporter', '.jslib': 'PluginImporter',
     '.shader': 'ShaderImporter', '.hlsl': 'ShaderIncludeImporter',
-    '.md': 'TextScriptImporter', '.tss': 'ScriptedImporter',
+    '.md': 'TextScriptImporter', '.bytes': 'TextScriptImporter', '.tss': 'ScriptedImporter',
     '.asset': 'NativeFormatImporter', '.mat': 'NativeFormatImporter',
     '.prefab': 'PrefabImporter', '.unity': 'DefaultImporter',
 }

@@ -38,13 +38,12 @@ namespace Labyrinth.Art
             int i = (int)Rules.Clamp(Floor(x),0,SurveyGrid.Side-2), j = (int)Rules.Clamp(Floor(z),0,SurveyGrid.Side-2);
             float u = Rules.Clamp(x-i,0,1), v = Rules.Clamp(z-j,0,1);
             int a = j*SurveyGrid.Side+i;
-            float Under(int cell)
-            {
-                var p = plants[cell];
-                return Max(p.Litter,.85f*p.Canopy);
-            }
-            Litter = Fraction(((Under(a)*(1-u)+Under(a+1)*u)*(1-v)+
-                (Under(a+SurveyGrid.Side)*(1-u)+Under(a+SurveyGrid.Side+1)*u)*v)/255);
+            float fallen = ((plants[a].Litter*(1-u)+plants[a+1].Litter*u)*(1-v)+
+                (plants[a+SurveyGrid.Side].Litter*(1-u)+plants[a+SurveyGrid.Side+1].Litter*u)*v)/255;
+            // Leaves lie where the crowns that dropped them stand. A lone
+            // tree lets enough light in from the side to keep its grass.
+            float crowns = chart is IIsland island ? Woods.For(island).Canopy(world) : plants[a].Canopy/255f;
+            Litter = Fraction(Max(fallen,.94f*Rules.Ease(crowns*1.45f-.45f)));
         }
     }
 }

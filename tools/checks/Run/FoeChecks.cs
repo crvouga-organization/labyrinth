@@ -25,8 +25,9 @@ namespace Labyrinth.Checks
                     case "--charts": charts = args[++i]; break;
                     case "--trials": trials = true; break;
                     case "--bosses": reigns = true; break;
+                    case "--bodies": CheckBodies(); return;
                     case "--watch": watch = args[++i]; break;
-                    default: throw new ArgumentException("Use foes [--seed ID] [--count N] [--charts DIRECTORY] [--trials] [--bosses] [--watch KIND]");
+                    default: throw new ArgumentException("Use foes [--seed ID] [--count N] [--charts DIRECTORY] [--trials] [--bosses] [--bodies] [--watch KIND]");
                 }
             Chart Load(ulong seed)
             {

@@ -122,11 +122,32 @@ namespace Labyrinth.Rendering
     {
         public const int Cells = 160, Levels = 9;
         public const float Fine = .36f;
+        // The faces lie in the order of the compass, so that a view draws only
+        // the water before it. The first part is the patch around the feet.
+        public const int Sectors = 16, Parts = Sectors + 1;
+        const float Core = 24;
 
-        public static void Build(out System.Numerics.Vector3[] points, out int[] faces)
+        // Whether a view looks at any water in this part. Angles from +z
+        // towards +x, looking up is a positive pitch.
+        public static bool Seen(int part, float yaw, float pitch, float tanWide, float tanHigh)
         {
+            if (part == 0) return true;
+            // The widest azimuth among the corners of the picture.
+            float ahead = MathF.Cos(pitch) - MathF.Abs(MathF.Sin(pitch)) * tanHigh;
+            if (ahead < .15f) return true;
+            const float step = 2 * MathF.PI / Sectors;
+            float wide = MathF.Atan2(tanWide, ahead) + .12f, off = (part - .5f) * step - yaw;
+            return MathF.Abs(MathF.Atan2(MathF.Sin(off), MathF.Cos(off))) <= wide + step / 2;
+        }
+
+        public static void Build(out System.Numerics.Vector3[] points, out int[] faces) => Build(out points, out faces, out _);
+
+        // starts has one entry more than there are parts.
+        public static void Build(out System.Numerics.Vector3[] points, out int[] faces, out int[] starts)
+        {
+            var parts = new System.Collections.Generic.List<int>[Parts];
+            for (int i = 0; i < Parts; i++) parts[i] = new System.Collections.Generic.List<int>();
             var p = new System.Collections.Generic.List<System.Numerics.Vector3>();
-            var f = new System.Collections.Generic.List<int>();
             const int half = Cells / 2, inner = Cells / 4;
             for (int level = 0; level < Levels; level++)
             {
@@ -149,17 +170,22 @@ namespace Labyrinth.Rendering
                     p.Add(new System.Numerics.Vector3(x * cell, rim && level + 1 < Levels ? cell * 2 : cell, z * cell));
                     return slot;
                 }
-                void Face(int a, int b, int c) { if (a != b && b != c && c != a) { f.Add(a); f.Add(b); f.Add(c); } }
+                void Face(System.Collections.Generic.List<int> f, int a, int b, int c) { if (a != b && b != c && c != a) { f.Add(a); f.Add(b); f.Add(c); } }
                 for (int z = -half; z < half; z++) for (int x = -half; x < half; x++)
                 {
                     if (level > 0 && x >= -inner && x < inner && z >= -inner && z < inner) continue;
+                    float u = x + .5f, v = z + .5f, turn = MathF.Atan2(u, v) / (2 * MathF.PI);
+                    var f = level == 0 && u * u + v * v < Core * Core ? parts[0] : parts[1 + Math.Min(Sectors - 1, (int)((turn < 0 ? turn + 1 : turn) * Sectors))];
                     int a = Corner(x, z), b = Corner(x, z + 1), c = Corner(x + 1, z + 1), d = Corner(x + 1, z);
-                    if (((x ^ z) & 1) == 0) { Face(a, b, c); Face(a, c, d); }
-                    else { Face(a, b, d); Face(b, c, d); }
+                    if (((x ^ z) & 1) == 0) { Face(f, a, b, c); Face(f, a, c, d); }
+                    else { Face(f, a, b, d); Face(f, b, c, d); }
                 }
             }
             points = p.ToArray();
-            faces = f.ToArray();
+            starts = new int[Parts + 1];
+            for (int i = 0; i < Parts; i++) starts[i + 1] = starts[i] + parts[i].Count;
+            faces = new int[starts[Parts]];
+            for (int i = 0; i < Parts; i++) parts[i].CopyTo(faces, starts[i]);
         }
     }
 }

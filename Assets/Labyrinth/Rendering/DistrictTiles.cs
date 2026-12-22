@@ -212,11 +212,12 @@ namespace Labyrinth.Rendering
         // and the window finish. Tailored bodies have their own upload.
         // Pigment names the scan of a built surface, one above its slice.
         // LeafFlex holds the cut and lean of its grain where nothing sways.
+        // On a leaf card Wheel names the scanned leaf.
         public bool Plain => Material != 5 && Material != 6 && Material != 7 && Wheel == 0 && ((Detail >> 2) & 15) != 9;
 
         public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel, byte leafCorner = 0,
                               bool bark = false, bool meadow = false, byte panel = 0, byte hem = 0,
-                              ILayeredIsland water = null, byte cut = 0)
+                              ILayeredIsland water = null, byte cut = 0, byte quarry = 0, byte leaf = 0)
         {
             Position = new Vector3(v.X, v.Y, v.Z);
             Normal = new Vector3(v.NX, v.NY, v.NZ);
@@ -236,15 +237,15 @@ namespace Labyrinth.Rendering
             if (Material == 7)
             {
                 var facts = new GroundFacts(water,new Point(v.X,v.Z),v.Y,v.NY);
-                LeafFlex = panel;
+                LeafFlex = WaterBrook.Sounding(water,new Point(v.X,v.Z),v.Y,panel);
                 Pigment = facts.Sand;
                 Wheel = facts.Litter;
                 Detail = facts.Moisture;
                 return;
             }
             LeafFlex = Material == 4 ? flex : Material == 3 ? hem : cut;
-            Pigment = Material == 4 ? dyes.Row(R, G, B) : Finishes.Of((int)v.Material, panel, bark, R, G, B);
-            Wheel = wheel ? byte.MaxValue : (byte)0;
+            Pigment = Material == 4 ? dyes.Row(R, G, B) : quarry != 0 && v.Material == 0 ? quarry : Finishes.Of((int)v.Material, panel, bark, R, G, B);
+            Wheel = wheel ? byte.MaxValue : Material == 4 ? leaf : (byte)0;
             // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks
             // non-shadowing ground cover, including broadleaves and ferns.
             Detail = Material == 5 ? DistrictPanels.Lamp : bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
@@ -267,8 +268,10 @@ namespace Labyrinth.Rendering
             B = (byte)v.Color;
             Material = Finishes.Family(v.Material);
             Pigment = Material == 4 ? dyes.Row(R, G, B) : Finishes.Of(v.Material, v.Detail, false, R, G, B);
-            LeafFlex = v.Lean;
-            Wheel = 0;
+            // A card names its leaf and moves at the tips. Its foot is rooted.
+            bool card = Material == 4 && v.Detail > 0 && v.Detail <= 4;
+            LeafFlex = card ? v.Detail > 2 ? (byte)80 : (byte)0 : v.Lean;
+            Wheel = card ? v.Lean : (byte)0;
             Detail = v.Detail;
         }
     }

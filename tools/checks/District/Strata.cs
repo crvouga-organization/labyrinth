@@ -186,7 +186,7 @@ namespace Labyrinth.Checks
                     var root = (At(c.Vertices[i])+At(c.Vertices[i+1]))*.5f;
                     var p = new Point(root.X,root.Z);
                     if (p.Distance(bank.Trees[1].At) > 6 || root.Y > bank.Sample(p).Y+.27f) continue;
-                    Require(MathF.Abs(root.Y+.022f-BedHeight(chunks[3],root)) < .001f,
+                    Require(MathF.Abs(root.Y+.022f-BedHeight(hard[3],root)) < .001f,
                             "floating understorey");
                     var key = new Point(MathF.Round(p.X*100),MathF.Round(p.Z*100));
                     plants.TryGetValue(key,out float height);
@@ -194,8 +194,17 @@ namespace Labyrinth.Checks
                 }
                 return plants;
             }
-            var sheltered = Grove(hard);
-            var exposed = Grove(wind);
+            // The district leaves its woods to the forest. Ask the recipe for
+            // the thicket itself, on the same bank as above.
+            var parts = new DistrictParts(library);
+            Chunk[] Thicket(Bank site)
+            {
+                var shop = new Workshop(site,parts);
+                _ = shop.Landscape().ToArray();
+                return shop.Woodland().ToArray();
+            }
+            var sheltered = Grove(Thicket(bank));
+            var exposed = Grove(Thicket(new Bank(1,1)));
             var shared = sheltered.Keys.Intersect(exposed.Keys).ToArray();
             CheckGrowth(library);
             Require(shared.Length > 0 && shared.All(p => sheltered[p] > exposed[p]+.01f),

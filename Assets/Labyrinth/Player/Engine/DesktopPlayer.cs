@@ -209,12 +209,14 @@ namespace Labyrinth.Player
                 var pin = Resources.Load<TextAsset>("Labyrinth/Ingredients");
                 string digest = pin ? pin.text : null;
                 string folder = Application.streamingAssetsPath;
+                var body = Resources.Load<TextAsset>("LabyrinthFigure");
+                byte[] figure = body ? body.bytes : null;
                 try
                 {
 #if UNITY_WEBGL && !UNITY_EDITOR
-                    assets = await BrowserAssets(folder, digest, token);
+                    assets = await BrowserAssets(folder, digest, figure, token);
 #else
-                    assets = await Task.Run(() => PlayerAssets.Load(folder, digest, token), token);
+                    assets = await Task.Run(() => PlayerAssets.Load(folder, digest, figure, token), token);
 #endif
                 }
                 catch (OperationCanceledException) { throw; }
@@ -241,7 +243,7 @@ namespace Labyrinth.Player
 #if UNITY_WEBGL && !UNITY_EDITOR
         // Web StreamingAssets are served over HTTPS. Read only the entries in
         // the pinned index. IngredientLibrary also verifies each payload digest.
-        static async Task<PlayerAssets> BrowserAssets(string root, string digest, CancellationToken token)
+        static async Task<PlayerAssets> BrowserAssets(string root, string digest, byte[] figure, CancellationToken token)
         {
             var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             async Task Fetch(string relative, int bound)
@@ -266,7 +268,7 @@ namespace Labyrinth.Player
             var loads = new List<Task>();
             foreach (var entry in library.Entries) loads.Add(Fetch(entry.Path, entry.Bytes));
             await Task.WhenAll(loads);
-            var playerAssets = PlayerAssets.Preload(library, token);
+            var playerAssets = PlayerAssets.Preload(library, figure, token);
             files.Clear();
             return playerAssets;
         }
@@ -287,13 +289,20 @@ namespace Labyrinth.Player
             crowd = CrowdStudy.Prepare();
             if (crowd != null) snapshot = crowd.Fill(snapshot);
 #endif
+            var dressed = new Dressing(snapshot, content);
+            for (double until = Time.realtimeSinceStartupAsDouble + Share(); dressed.Step();)
+            {
+                if (Time.realtimeSinceStartupAsDouble < until) continue;
+                await Task.Yield();
+                token.ThrowIfCancellationRequested();
+                until = Time.realtimeSinceStartupAsDouble + Share();
+            }
             // The maze is the crew's own, so it is shaped after the land is.
             MazeDrawing maze = null;
-            if (snapshot.HuntPlan != null)
+            async Task Shape(IEnumerable<object> steps)
             {
-                maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island);
                 double until = Time.realtimeSinceStartupAsDouble + .01;
-                foreach (var _ in maze.Steps().Concat(shaped.Models.Steps(maze)))
+                foreach (var _ in steps)
                 {
                     if (Time.realtimeSinceStartupAsDouble < until) continue;
                     await Task.Yield();
@@ -301,7 +310,10 @@ namespace Labyrinth.Player
                     until = Time.realtimeSinceStartupAsDouble + .01;
                 }
             }
-            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models);
+            if (snapshot.HuntPlan != null) await Shape((maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps().Concat(shaped.Models.Steps(maze)));
+            var water = new WaterDrawing(snapshot.Island, snapshot.HuntPlan);
+            await Shape(water.Steps());
+            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, dressed, water);
         }
 
         // How long the land may be worked in one frame, in seconds. Nothing
@@ -457,7 +469,11 @@ namespace Labyrinth.Player
                 // The full textures take their time behind the loading page. A
                 // mounted view goes on with what is left.
                 if (assets != null && district == null)
-                    ScanMeshes.For(assets.Library).Share(ScanTextures.For(assets.Library), Math.Min(300, Math.Max(40, Time.unscaledDeltaTime * 300)));
+                {
+                    double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
+                    ScanMeshes.For(assets.Library).Share(ScanTextures.For(assets.Library), share * 1.5);
+                    TreeShelf.For(assets.Library).Step(share * .5);
+                }
                 if (photos != null)
                     while (photos.Result(out bool saved)) ui.Notice(saved ? "Photograph saved" : "Couldn't save photograph");
                 if (focus && options?.Offscreen != true && Keyboard.current?.escapeKey.wasPressedThisFrame == true)

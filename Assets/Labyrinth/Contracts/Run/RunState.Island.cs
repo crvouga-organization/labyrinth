@@ -106,7 +106,7 @@ namespace Labyrinth.Contracts
                 case Person.Perrin:
                     foreach (var m in Party) if (m.Kind == MateKind.Perrin) return false;
                     return true;
-                default: return true;
+                default: return !Has(spot, Left);
             }
         }
 

@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace Labyrinth.Rendering
+{
+    // Uploads a WaterDrawing: one mesh for each stretch of brook, one for the
+    // stones in it, and the wind sea as a volume of slopes over time.
+    internal static class WaterMeshes
+    {
+        static readonly int Waves = Shader.PropertyToID("_LabWaves");
+        static readonly VertexAttributeDescriptor[] Water =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.UNorm8, 4)
+        };
+        static readonly VertexAttributeDescriptor[] Stone =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm8, 4)
+        };
+        static Texture3D waves;
+
+        public static void Open(WaterDrawing drawing, Transform root, Material stream, Material cobble, List<Object> owned)
+        {
+            if (drawing.Waves != null)
+            {
+                if (waves) Object.Destroy(waves);
+                // Kept for the next island, which has the same wind.
+                waves = new Texture3D(WaterTiles.Side, WaterTiles.Side, WaterTiles.Frames, GraphicsFormat.R16G16B16A16_SFloat, TextureCreationFlags.MipChain)
+                {
+                    name = "Wind sea", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear
+                };
+                waves.SetPixelData(drawing.Waves, 0);
+                waves.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+                WaterDrawing.Kept = true;
+            }
+            if (!waves) throw new InvalidOperationException("Missing wind sea.");
+            Shader.SetGlobalTexture(Waves, waves);
+            var node = new GameObject("Brooks").transform;
+            node.SetParent(root, false);
+            for (int i = 0; i < drawing.Pieces.Count; i++)
+            {
+                var piece = drawing.Pieces[i];
+                var box = new Bounds();
+                // Broken water heaves a little over its bed.
+                box.SetMinMax(new Vector3(piece.Low.X, piece.Low.Y - .1f, piece.Low.Z), new Vector3(piece.High.X, piece.High.Y + .1f, piece.High.Z));
+                if (piece.Faces.Length != 0) Place("Brook " + i, piece.Corners, piece.Faces, Water, box, node, stream, owned);
+                if (piece.CobbleFaces.Length != 0) Place("Stones " + i, piece.Cobbles, piece.CobbleFaces, Stone, box, node, cobble, owned);
+            }
+        }
+
+        static void Place<T>(string name, T[] corners, ushort[] faces, VertexAttributeDescriptor[] layout, Bounds box,
+                             Transform parent, Material material, List<Object> owned) where T : struct
+        {
+            const MeshUpdateFlags trusted = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+            var mesh = new Mesh { name = name };
+            owned.Add(mesh);
+            mesh.SetVertexBufferParams(corners.Length, layout);
+            mesh.SetVertexBufferData(corners, 0, 0, corners.Length, 0, trusted);
+            mesh.SetIndexBufferParams(faces.Length, IndexFormat.UInt16);
+            mesh.SetIndexBufferData(faces, 0, 0, faces.Length, trusted);
+            mesh.subMeshCount = 1;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, faces.Length) { bounds = box, vertexCount = corners.Length }, trusted);
+            mesh.bounds = box;
+            mesh.UploadMeshData(true);
+            var node = new GameObject(name);
+            node.transform.SetParent(parent, false);
+            node.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = node.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+    }
+}

@@ -30,7 +30,7 @@ async function program(name, from) {
   const used = []
   const u = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS)
   for (let i = 0; i < u; i++) {
-    const info = gl.getActiveUniform(p, i), m = /^SPIRV_Cross_Combined(\w+?)sampler_/.exec(info.name)
+    const info = gl.getActiveUniform(p, i), m = /^SPIRV_Cross_Combined(\w+?)(sampler_|SPIRV_Cross_Dummy)/.exec(info.name) ?? /^(_Bones)$/.exec(info.name)
     if (!m) continue
     gl.uniform1i(gl.getUniformLocation(p, info.name), used.length)
     used.push(m[1])
@@ -46,7 +46,7 @@ function texture(t) {
   const target = targets[t.kind], id = gl.createTexture()
   gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, id)
   const F = { rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1],
-    rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], rgba16h: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
+    rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], rgba16h: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8], rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT, 16], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
   const flat = t.kind === '2d', block = t.format.startsWith('bc7'), mips = Math.max(1, t.mips || 0)
   const all = t.mips > 0 ? t.mips : 1 + Math.floor(Math.log2(Math.max(t.w, t.h)))
   if (flat) gl.texStorage2D(target, t.generate === false ? mips : all, F[0], t.w, t.h)
@@ -66,6 +66,8 @@ function texture(t) {
   gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(target, gl.TEXTURE_WRAP_T, wrap); gl.texParameteri(target, gl.TEXTURE_WRAP_R, wrap)
   gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, t.generate === false && mips === 1 ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR)
+  // Whole texels only, as core WebGL 2 reads 32-bit floats.
+  if (t.format === 'rgba32f') { gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.NEAREST) }
   if (ext.aniso && t.aniso) gl.texParameterf(target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, t.aniso)
   textures[t.cam === undefined ? t.name : t.name + '@' + t.cam] = { target, id, aniso: t.aniso || 0 }
 }
@@ -204,7 +206,9 @@ function draw(m, name) {
 }
 // Which level of each surface this frame shows, as the exporter worked it out.
 let levels, parts = null
-const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] : Math.min(tune.level, 3))
+// How far the levels go: {"level":9} asks for the last.
+let most = 0
+const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] : Math.min(tune.level, most))
 function shown(m, cam) { return (m.cam === undefined || m.cam === cam) && level(m) && (!parts || parts.test(m.name)) }
 // Leave out a pass, a shader, a mesh or everything whose name starts so.
 const skip = new Set()
@@ -338,7 +342,7 @@ window.look = {
     programs = sets['']
     const blank = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, blank); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
     textures.blank = { target: gl.TEXTURE_2D, id: blank }
-    scene.textures.forEach(texture); scene.meshes.forEach(mesh); setup()
+    scene.textures.forEach(texture); scene.meshes.forEach(mesh); most = Math.max(0, ...scene.meshes.map(m => m.at?.[1] ?? 0)); setup()
     const info = gl.getExtension('WEBGL_debug_renderer_info')
     return { cams: scene.cams.map(c => [c.name, c.frames.length]), gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?', bytes: bin.byteLength, bptc: !!ext.bptc, samples: gl.getParameter(gl.MAX_SAMPLES) }
   },
@@ -414,6 +418,26 @@ window.look = {
     return { late, drawn, frames: seconds * rate, took: (performance.now() - from) / 1000, thirds: [0, 1, 2].map(k => {
       const a = all.filter(x => x[0] >= k * seconds / 3 && x[0] < (k + 1) * seconds / 3).map(x => x[1]).sort((x, y) => x - y), at = q => a[Math.min(a.length - 1, Math.floor(q * a.length))]
       return [at(.5), at(.95), at(.99)] }) }
+  },
+  // What a new shadow map costs the frame it comes in, the way a low sun asks
+  // for one: the size changes every so many frames, each time in a new texture.
+  async swap(cam, sides, times = 12, every = 24) {
+    const channel = new MessageChannel(), rest = () => new Promise(r => { channel.port1.onmessage = r; channel.port2.postMessage(0) }), waiting = [], spans = []
+    let last
+    const finish = async () => { const f = waiting.shift(); while (gl.getSyncParameter(f.sync, gl.SYNC_STATUS) !== gl.SIGNALED) await rest(); const at = performance.now(); gl.deleteSync(f.sync); spans.push({ i: f.i, cpu: f.cpu, span: at - last }); last = at }
+    for (let i = 0; i < (times + 1) * every; i++) {
+      tune.atlas = sides[Math.floor(i / every) % sides.length]
+      const t = performance.now(); render(cam, 0, 100 + i / 60)
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); waiting.push({ i, sync, cpu: performance.now() - t })
+      if (waiting.length >= 2) await finish()
+    }
+    while (waiting.length) await finish()
+    check(); tune.atlas = 0
+    const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1], kept = spans.filter(s => s.i >= every)
+    return sides.map((side, n) => {
+      const mine = kept.filter(s => Math.floor(s.i / every) % sides.length === n), of = (k, what) => mine.filter(s => k(s.i % every)).map(s => s[what])
+      return { side, steady: mid(of(k => k > 4, 'span')), steadyCpu: mid(of(k => k > 4, 'cpu')), first: of(k => k === 0, 'span'), next: of(k => k === 1, 'span'), cpu: of(k => k === 0, 'cpu') }
+    })
   },
   async run(cam, frames, warm, flight) {
     const channel = new MessageChannel(), rest = () => new Promise(r => { channel.port1.onmessage = r; channel.port2.postMessage(0) })
