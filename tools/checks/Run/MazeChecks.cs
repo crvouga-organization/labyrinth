@@ -545,12 +545,14 @@ namespace Labyrinth.Checks.Run
                     for (int t = 0; t < 40; t++) Tick();
                     at = game[BodyId.Tideglass].Position;
                     int sides = 0;
+                    string why = "";
                     for (int k = 0; k < 24; k++)
                     {
                         Point stand = at + Point.Forward(k * MathF.PI / 12) * .85f;
                         float y = Under(stand, game[BodyId.Tideglass].Y);
                         if (!game.Stands(0, stand, y, at)) continue;
                         if (game.Hint(0).Action == UseAction.Lift) sides++;
+                        else if (why == "") why = $"offers {game.Hint(0).Action} to {Self.Life}, {game.Slip(0)}";
                     }
                     game.Place(0, middle, site.Sample(middle).Y);
                     game.Lay(at);
@@ -560,7 +562,7 @@ namespace Labyrinth.Checks.Run
                     string note = "";
                     try { for (; tries < 60 && !Loaded && Run.Ticks - from < 45 * Rules.Hz; tries++) Regrip(); }
                     catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
-                    yield return ("treasure offered", sides > 0, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}");
+                    yield return ("treasure offered", sides > 0, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}: {why}");
                     yield return ("treasure lifted", Loaded, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}, {sides} sides offer it, {tries} tries, {(Run.Ticks - from) / Rules.Hz} s, now {Here} y {Self.Y:F2}: {note}");
                     if (Loaded) { Tick(verb: Verb.Drop); for (int t = 0; t < 20; t++) Tick(); }
                 }
