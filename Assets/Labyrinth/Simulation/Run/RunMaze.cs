@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Simulation
@@ -70,6 +71,148 @@ namespace Labyrinth.Simulation
         bool Boxed(Point from, Point to) => plan.Edition > 1 && plan.Built.All.Count > 0 &&
             plan.Built.Crosses(from, Floor(from) + .5f, to, Floor(to) + .5f, run, run.Ticks, .28f) &&
             !plan.Built.Inside(from, Floor(from), Floor(from) + 1, .2f, run, run.Ticks);
+
+        // The way round whatever stands between a foe and where it is going,
+        // as far as the opening of this court. Feeling along a wall leads out
+        // of no nook that opens the other way.
+        const int Paces = 49;       // quarter metres across a court
+        const float Berth = .36f;   // from the middle of a body to a face
+        readonly bool[] solid = new bool[Paces * Paces];
+        readonly short[] trail = new short[Paces * Paces];
+        readonly int[] queue = new int[Paces * Paces];
+
+        Point Lead(Point from, Point goal)
+        {
+            int bay = plan.Edition < 2 ? -1 : plan.Maze.Find(from);
+            if (bay < 0) return goal;
+            Point c = plan.Maze.Bays[bay].At, to = goal - c;
+            if (MathF.Abs(to.X) > 6 || MathF.Abs(to.Z) > 6)
+            {
+                int d = MathF.Abs(to.X) > MathF.Abs(to.Z) ? to.X > 0 ? 0 : 2 : to.Z > 0 ? 1 : 3;
+                if (!plan.Maze.Open(bay, d)) return goal;
+                to = Maze.Ways[d] * 5.8f;
+            }
+            float floor = Floor(from);
+            if (Plain(from, floor, c + to, bay)) return goal;
+            // Up on a bank or a deck there is only the edge, and the stair.
+            if (floor > Island.Sample(from).Y + .4f) return goal;
+            // Half metres find nearly every way. A tight one takes a finer look.
+            Point at = Lead(from, floor, to, bay, 25, .5f);
+            if (at.Equals(from)) at = Lead(from, floor, to, bay, Paces, .25f);
+            return at.Distance(from) < .2f ? goal : at;
+        }
+
+        Point Lead(Point from, float floor, Point to, int bay, int side, float cell)
+        {
+            Point c = plan.Maze.Bays[bay].At, corner = c - new Point(6, 6);
+            int cells = side * side;
+            Point Cell(int i) => corner + new Point(i % side, i / side) * cell;
+            for (int i = 0; i < cells; i++)
+            {
+                // The surveyed walls, and the corners where they meet.
+                Point p = Cell(i) - c;
+                solid[i] = MathF.Abs(p.X) > 5.35f - Berth && MathF.Abs(p.Z) > 5.35f - Berth;
+                for (int k = 0; k < 4 && !solid[i]; k++) solid[i] = p.Dot(Maze.Ways[k]) > 5.35f - Berth && !plan.Maze.Open(bay, k);
+                trail[i] = -1;
+            }
+            // Everything lower than this is stepped over, as it is by Boxed.
+            float shin = floor + .22f, brow = floor + .78f, berth = cell < .5f ? .3f : Berth;
+            void Fill(Point at, Point half, in Built box, bool round)
+            {
+                at -= corner;
+                int x1 = Math.Min(side - 1, (int)MathF.Floor((at.X + half.X) / cell)), z1 = Math.Min(side - 1, (int)MathF.Floor((at.Z + half.Z) / cell));
+                for (int z = Math.Max(0, (int)MathF.Ceiling((at.Z - half.Z) / cell)); z <= z1; z++)
+                for (int x = Math.Max(0, (int)MathF.Ceiling((at.X - half.X) / cell)); x <= x1; x++)
+                {
+                    Point p = new Point(x, z) * cell - at;
+                    if (round ? p.Squared < half.X * half.X : box.Top == 0 || box.TopAt(p) > shin) solid[z * side + x] = true;
+                }
+            }
+            Point pad = new Point(berth, berth);
+            var all = plan.Built.All;
+            for (int n = 0; n < all.Count; n++)
+                if (MathF.Abs(all[n].At.X - c.X) < 7 + all[n].Half.X && MathF.Abs(all[n].At.Z - c.Z) < 7 + all[n].Half.Z && all[n].Bottom < brow && run.Stands(all[n])) Fill(all[n].At + all[n].Shift(run.Ticks), all[n].Half + pad, all[n], false);
+            foreach (var stone in Stones.For(Island, plan).Bodies)
+                if (stone.At.Distance(c) < 9 + stone.Radius && stone.Top > shin) Fill(stone.At, new Point(stone.Radius + berth, stone.Radius + berth), default, true);
+            foreach (var wall in Piers()) if (wall.At.Distance(c) < 6) Fill(wall.At, wall.Half + pad, default, false);
+            if (AtChest(c, 9)) Fill(Island.Works.Chest, Chest.WorldHalf(Island.Works) + pad, default, false);
+            // Out from where it wants to be, until every free place knows how
+            // far that is.
+            int head = 0, tail = 0;
+            for (int i = 0; i < cells; i++)
+                if (!solid[i] && (Cell(i) - c).Distance(to) < .8f) { trail[i] = 0; queue[tail++] = i; }
+            while (head < tail)
+            {
+                int i = queue[head++], x = i % side, z = i / side;
+                void Go(int n) { if (!solid[n] && trail[n] < 0) { trail[n] = (short)(trail[i] + 1); queue[tail++] = n; } }
+                if (x > 0) Go(i - 1);
+                if (x < side - 1) Go(i + 1);
+                if (z > 0) Go(i - side);
+                if (z < side - 1) Go(i + side);
+            }
+            int best = -1;
+            for (int i = 0; i < cells; i++)
+                if (trail[i] >= 0 && Cell(i).Distance(from) < 1.1f && (best < 0 || trail[i] < trail[best]) && Plain(from, floor, Cell(i), bay)) best = i;
+            if (best < 0) return from;
+            // As far along it as there is a straight line to.
+            for (int i = best, steps = 0; steps < 10 && trail[i] > 0; steps++)
+            {
+                int x = i % side, z = i / side, less = trail[i] - 1;
+                i = x > 0 && trail[i - 1] == less ? i - 1 : x < side - 1 && trail[i + 1] == less ? i + 1 : z > 0 && trail[i - side] == less ? i - side : i + side;
+                if (Plain(from, floor, Cell(i), bay)) best = i;
+            }
+            return Cell(best);
+        }
+
+        // The few surveyed walls that stand in the middle of a court.
+        List<(Point At, Point Half)> piers;
+        RunPlan piersOf;
+        List<(Point At, Point Half)> Piers()
+        {
+            if (piersOf == plan) return piers;
+            piers = new List<(Point, Point)>();
+            foreach (var wall in Island.Walls)
+            {
+                int bay = plan.Maze.Find(wall.Center);
+                Point d = bay < 0 ? new Point(9, 9) : wall.Center - plan.Maze.Bays[bay].At;
+                if (MathF.Abs(d.X) + wall.Half.X < 5.3f && MathF.Abs(d.Z) + wall.Half.Z < 5.3f) piers.Add((wall.Center, wall.Half));
+            }
+            piersOf = plan;
+            return piers;
+        }
+
+        bool AtChest(Point p, float pad)
+        {
+            Point d = p - Island.Works.Chest, half = Chest.WorldHalf(Island.Works);
+            return MathF.Abs(d.X) < half.X + pad && MathF.Abs(d.Z) < half.Z + pad;
+        }
+
+        // Nothing but floor between two places.
+        bool Plain(Point from, float floor, Point to, int bay)
+        {
+            if (Boxed(from, to)) return false;
+            Point d = to - from;
+            foreach (var (at, half) in Piers())
+            {
+                // Where the line comes nearest to it is near enough for a few steps.
+                if (at.Distance(from) > 9) continue;
+                Point near = from + d * Rules.Clamp((at - from).Dot(d) / MathF.Max(.01f, d.Squared), 0, 1);
+                int cuts = (int)MathF.Ceiling(d.Length * 4);
+                for (int i = 1; i <= cuts && near.Distance(at) < half.X + half.Z + 1; i++)
+                {
+                    Point p = from + d * (i / (float)cuts) - at;
+                    if (MathF.Abs(p.X) < half.X + .28f && MathF.Abs(p.Z) < half.Z + .28f) return false;
+                }
+            }
+            bool heart = plan.Maze.Bays[bay].Ring == Ring.Heart;
+            int steps = (int)MathF.Ceiling(d.Length * 2);
+            for (int i = 1; i <= steps; i++)
+            {
+                Point p = from + d * (i / (float)steps);
+                if (Boulder(from, p, floor, .3f) || heart && AtChest(p, .3f)) return false;
+            }
+            return true;
+        }
 
         // How far a moving platform takes whoever stands on it this tick.
         Point Ride(in Body b)
