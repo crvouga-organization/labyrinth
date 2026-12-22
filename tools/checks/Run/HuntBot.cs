@@ -58,6 +58,7 @@ namespace Labyrinth.Checks.Run
         readonly List<Point> trail = new List<Point>();
         internal Action<Expedition, VillageLife> Watch; // sees the authority after every tick
         internal Expedition Game => game;
+        internal ReadOnlySpan<Command> Input => input; // what everybody just pressed
         readonly byte[] digest;
         internal string Keep; // where to leave a checkpoint of every stage and every ending
         readonly HashSet<string> kept = new HashSet<string>();

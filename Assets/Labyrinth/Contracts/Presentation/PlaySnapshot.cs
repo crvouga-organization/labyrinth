@@ -40,7 +40,8 @@ namespace Labyrinth.Contracts
     public enum ContactKind : byte
     {
         Foot, Grip, Release, Impact, Splash, Voice, Bell, Mechanism, Chest, Secure, Trade, Rescue, Thrust,
-        // Runs. Source is a seat, a foe or a bell, or -1.
+        // Runs. Source is a seat, a foe or a bell, or -1. A Thrust is a sailor's
+        // spear from a seat, or anything else that sweeps the air from -1.
         Hit, Struck, Felled, Growl, Tell, Burst, Chime, Gain, Break, Spikes, Click, Wake
     }
 

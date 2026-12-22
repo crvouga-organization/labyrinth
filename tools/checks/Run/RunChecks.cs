@@ -184,8 +184,10 @@ namespace Labyrinth.Checks
             {
                 using var bot = new HuntBot(chart, false, habit, mates);
                 var kept = new Dictionary<string, byte[]>();
+                using var room = new RoomMirror(chart, mates);
                 bot.Watch = (game, life) =>
                 {
+                    room.Follow(bot.Input);
                     if (game.Tick % 211 == 0) See(game, life, (int)(game.Tick / 211) % (mates + 1));
                     string at = game.Hunt.Crew[0].Speaker >= 0 ? "talking" : game.Hunt.Awake && game.HeldBy(0) ? "carrying" :
                                 Enumerable.Range(0, game.Hunt.FoeCount).Any(i => game.Hunt.Foes[i].State == FoeState.Strike) ? "fighting" : null;
@@ -196,6 +198,7 @@ namespace Labyrinth.Checks
                 var game = bot.Game;
                 Require(game.Won || game.Wipe, "a run ended without an ending");
                 byte[] ending = game.Checkpoint();
+                room.Finish(ending);
                 kept.Add("over", ending);
                 foreach (var moment in kept) CheckRoom(chart, moment.Value, mates + 1, moment.Key);
                 Console.WriteLine($"A new room process continued the run while {string.Join(", ", kept.Keys)}");
@@ -229,6 +232,41 @@ namespace Labyrinth.Checks
 
         // The host stops a room nobody is in. Whoever returns has to find the
         // same run through the same door, whatever was going on in it.
+        // A room plays the same run beside the bot. Each of its frames has to
+        // open in a browser: one that does not ends the voyage.
+        sealed class RoomMirror : IDisposable
+        {
+            readonly RoomCharts charts;
+            readonly VoyageGame room;
+            readonly PlayOffer[][] offers = new PlayOffer[Rules.Crew][];
+            readonly HashSet<ContactKind> heard = new HashSet<ContactKind>();
+            int frames;
+
+            internal RoomMirror(Chart chart, int mates)
+            {
+                charts = RoomCharts.Read(chart.First.Seed, chart.Encode());
+                room = new VoyageGame(charts, new RoomChart(chart.First.Seed, chart.Encode()).Digest.ToArray(), null,
+                    _ => new Journey.SurveyContacts(yielding: true), shared: true, hunt: true);
+                for (int i = 0; i <= mates; i++) room.Join(i);
+            }
+
+            internal void Follow(ReadOnlySpan<Command> input)
+            {
+                room.Step(input);
+                var view = SnapshotCodec.Read(new RoomFrame(room.Tick, room.Player(0).Ack, room.Run, room.Snapshot()), charts, offers);
+                foreach (var contact in view.Contacts) heard.Add(contact.Kind);
+                frames++;
+            }
+
+            internal void Finish(byte[] ending)
+            {
+                Require(ending.AsSpan().SequenceEqual(room.Checkpoint()), "a room played the same run differently");
+                Console.WriteLine($"A browser could open all {frames} frames, which carried {heard.Count} kinds of sound");
+            }
+
+            public void Dispose() => room.Dispose();
+        }
+
         static void CheckRoom(Chart chart, byte[] payload, int crew, string moment)
         {
             ulong seed = chart.First.Seed;

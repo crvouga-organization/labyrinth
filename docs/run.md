@@ -49,6 +49,7 @@ before the room counts it as gone, the same as when it first joined.
 ./lab check hunt --seed 12 --count 12 --crew 2   # the same with company
 ./lab check hunt --seed 0 --count 60 --ways      # only that every court and every find can be walked to
 ./lab check hunt --seed 7 --keep DIRECTORY       # leaves a checkpoint of every new moment
+./lab check hunt --seed 12 --count 6 --room      # a room plays along, and every frame has to open in a browser
 ```
 
 The players use legal input and see what a screen would show, except that they

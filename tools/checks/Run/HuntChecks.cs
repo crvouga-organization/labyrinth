@@ -58,7 +58,7 @@ namespace Labyrinth.Checks
             ulong first = 7;
             int count = 1;
             string habit = null, charts = null, keep = null;
-            bool log = false, ways = false;
+            bool log = false, ways = false, rooms = false;
             int mates = 0;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
@@ -71,8 +71,9 @@ namespace Labyrinth.Checks
                     case "--keep": keep = args[++i]; break;
                     case "--log": log = true; break;
                     case "--ways": ways = true; break;
+                    case "--room": rooms = true; break;
                     case "--trace": log = HuntBot.trace = true; break;
-                    default: throw new ArgumentException("Use hunt [--seed ID] [--count N] [--player NAME] [--crew N] [--charts DIRECTORY] [--keep DIRECTORY] [--log] [--trace] [--ways]");
+                    default: throw new ArgumentException("Use hunt [--seed ID] [--count N] [--player NAME] [--crew N] [--charts DIRECTORY] [--keep DIRECTORY] [--log] [--trace] [--ways] [--room]");
                 }
             var players = habit == null ? Players : Players.Where(p => p.Name == habit).ToArray();
             Require(players.Length > 0 && count > 0, "no such player");
@@ -96,7 +97,10 @@ namespace Labyrinth.Checks
                 {
                     using var bot = new HuntBot(chart, false, players[i], mates);
                     if (keep != null) bot.Keep = Path.Combine(keep, $"{seed}-{players[i].Name}");
+                    using var room = rooms ? new RoomMirror(chart, mates) : null;
+                    if (rooms) bot.Watch = (game, life) => room.Follow(bot.Input);
                     results[i] = bot.Play();
+                    if (rooms && !results[i].Stuck) room.Finish(bot.Game.Checkpoint());
                 });
                 foreach (var r in results)
                 {
