@@ -109,6 +109,8 @@ Shader "Labyrinth/Stream"
                 eye /= max(1e-3, away);
                 float2 p = i.world.xz, dx = ddx(p), dy = ddy(p);
                 float edge = smoothstep(-.012, .030, i.flow.z) * smoothstep(.02, .5, i.facts.w), lead = 0;
+                // Where its bed goes under the sea, the sea has taken it in.
+                if (i.flow.w > .01) edge *= smoothstep(-.22, .02, i.world.y - i.flow.z - _LabHaze.w);
                 [branch] if (_LabLand.w > .5)
                 {
                     float4 s = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, p * .23, dx * .23, dy * .23);
