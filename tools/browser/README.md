@@ -293,6 +293,8 @@ In any build F3 opens a frame meter.
 
 Add `--minutes 10` to the `deck` route to walk about for ten minutes and note
 the game, script and buffer memory once a minute, after a collection.
+Ahead of a flight the walk is not timed. A game day lasts 16 minutes, so
+`flight06 --minutes 12` flies at night with the lamps lit.
 
 Count the meshes, triangles and lamps mounted for a seed without a build.
 

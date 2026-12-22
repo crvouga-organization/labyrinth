@@ -187,6 +187,19 @@ try {
   }
   await delay(5000);
   const recording = movie ? await record(page, cdp, dir, 2) : null;
+  // Walk the deck and look all round, noting memory once a minute.
+  const walk = async () => {
+    for (let i = 0; i <= +minutes; ++i) {
+      await cdp.send("HeapProfiler.collectGarbage");
+      const heapBytes = await page.evaluate(() => window.gameHeap?.buffer.byteLength ?? null);
+      soak.push({ minute: i, ms: await clock(), gameHeapBytes: heapBytes, ...await memory() });
+      console.log("Memory", soak.at(-1));
+      for (const until = Date.now() + 60_000; i < +minutes && Date.now() < until;)
+        for (const key of ["w", "ArrowRight", "s", "ArrowRight"]) await page.keyboard.press(key, { delay: 900 });
+    }
+  };
+  // Ahead of a flight the walk only passes the time, so night can be timed.
+  if (survey && +minutes) await walk();
   const startMs = await clock();
   const shots = {};
   const mark = async name => {
@@ -224,17 +237,8 @@ try {
     if (market) await visitMarket(page, peer, mark, scenario === "watch");
     if (inland) await visitRuins(page, peer, mark);
     if (voyage) checkReturn = await bringHome(page, peer, mark);
-  } else if (scenario === "deck" && +minutes) {
-    // Walk the deck and look all round, noting memory once a minute.
-    for (let i = 0; i <= +minutes; ++i) {
-      await cdp.send("HeapProfiler.collectGarbage");
-      const heapBytes = await page.evaluate(() => window.gameHeap?.buffer.byteLength ?? null);
-      soak.push({ minute: i, ms: await clock(), gameHeapBytes: heapBytes, ...await memory() });
-      console.log("Memory", soak.at(-1));
-      for (const until = Date.now() + 60_000; i < +minutes && Date.now() < until;)
-        for (const key of ["w", "ArrowRight", "s", "ArrowRight"]) await page.keyboard.press(key, { delay: 900 });
-    }
-  } else if (scenario === "deck") await delay(24_000);
+  } else if (scenario === "deck" && +minutes) await walk();
+  else if (scenario === "deck") await delay(24_000);
   if (!survey || voyage) await delay(6000);
   checkReturn?.();
   if (survey) {
