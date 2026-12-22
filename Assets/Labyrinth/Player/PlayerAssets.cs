@@ -15,19 +15,24 @@ namespace Labyrinth.Player
         static readonly string[] Families =
         {
             "ashlar", "bower", "flagship", "foliage", "glazes", "houses",
-            "leafage", "people", "pigments", "scans", "skerries", "surfaces", "timbres", "weather"
+            "leafage", "pigments", "scans", "skerries", "surfaces", "timbres", "weather"
         };
 
         public readonly IngredientLibrary Library;
-        public readonly Outfit[] Crew = new Outfit[Rules.Crew];
+        public readonly Figure Figure;
+        readonly Outfit[] crew = new Outfit[Rules.Crew * Sets];
+        const int Sets = 3;     // in their own clothes, in a jerkin and in mail
         public readonly ContactTimbres Timbres;
 
-        PlayerAssets(IngredientLibrary library)
+        public Outfit Crew(int seat, Ware armour = Ware.None) =>
+            crew[seat * Sets + (armour == Ware.Mail ? 2 : armour == Ware.Jerkin ? 1 : 0)];
+
+        PlayerAssets(IngredientLibrary library, Figure figure)
         {
             Library = library;
-            var people = library.Load("people");
-            for (int seat = 0; seat < Crew.Length; ++seat)
-                Crew[seat] = new Outfit(seat, people.Model("crew-" + seat));
+            Figure = figure;
+            for (int i = 0; i < crew.Length; ++i)
+                crew[i] = Outfit.Crew(figure, i / Sets, (i % Sets) switch { 1 => Ware.Jerkin, 2 => Ware.Mail, _ => Ware.None });
             var timbres = library.Load("timbres");
             Timbres = new ContactTimbres(name =>
             {
@@ -36,17 +41,17 @@ namespace Labyrinth.Player
             });
         }
 
-        public static PlayerAssets Load(string root, string expected, CancellationToken token)
+        public static PlayerAssets Load(string root, string expected, byte[] figure, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             if (string.IsNullOrEmpty(expected) || expected.Length != 64 ||
                 !Path.IsPathRooted(root) || Linked(Path.Combine(root, "Ingredients")))
                 throw new InvalidDataException("Missing game content.");
             var library = IngredientLibrary.Open(relative => Read(root, relative), expected);
-            return Preload(library, token);
+            return Preload(library, figure, token);
         }
 
-        public static PlayerAssets Preload(IngredientLibrary library, CancellationToken token)
+        public static PlayerAssets Preload(IngredientLibrary library, byte[] figure, CancellationToken token)
         {
             if (library.Entries.Count != Families.Length)
                 throw new InvalidDataException("Incomplete game content.");
@@ -58,7 +63,7 @@ namespace Labyrinth.Player
                 library.Load(Families[i]);
             }
             token.ThrowIfCancellationRequested();
-            return new PlayerAssets(library);
+            return new PlayerAssets(library, Figure.Read(figure ?? throw new InvalidDataException("Missing people.")));
         }
 
         static bool Linked(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;

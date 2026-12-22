@@ -4,7 +4,6 @@ using System.Linq;
 using System.Numerics;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
-using Labyrinth.Motion;
 using Labyrinth.Rendering;
 using static Labyrinth.Art.IngredientLibrary;
 
@@ -249,7 +248,7 @@ namespace Labyrinth.Baking
             {
                 var span = model.Max - model.Min;
                 Check(span.X > .005f && span.Y > .005f && span.Z > .005f);
-                if (recipe.Family != "people") Check(model.JointCount == 0);
+                Check(model.JointCount == 0);
                 if (recipe.Family != "flagship") Check(model.Geometry.Group == 0);
             }
             int products = models.Count + tiles.Count + sounds.Count + family.Surfaces.Count;
@@ -334,25 +333,6 @@ namespace Labyrinth.Baking
                     {
                         var rock = family.Model("outcrop-" + i);
                         Check(rock.Min.Y < 0 && rock.Max.Y > .5f);
-                    }
-                    break;
-                case "people":
-                    Check(products == 4);
-                    for (int i = 0; i < 4; i++)
-                    {
-                        var body = family.Model("crew-" + i);
-                        Check(body.Identity == (ulong)i && body.Height == BodyShape.For((ulong)i).Height);
-                        Check(body.JointCount == (int)Bone.Count && body.Joints.Length == body.Geometry.Vertices.Length);
-                        Check(body.Min.Length() < 1 && body.Max.Length() < 1);
-                        var pose = Gallery.Stand(body);
-                        var mesh = body.Geometry;
-                        var shape = BodyShape.For(body.Identity);
-                        Vector3 At(int j) => Gallery.Vertex(shape, body, pose, mesh.Indices[j], out _);
-                        for (int j = 0; j < mesh.Indices.Length; j += 3)
-                        {
-                            var a = At(j);
-                            Check(Vector3.Cross(At(j + 1) - a, At(j + 2) - a).LengthSquared() > 1e-20f);
-                        }
                     }
                     break;
                 case "glazes":
