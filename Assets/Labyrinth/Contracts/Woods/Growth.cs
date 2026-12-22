@@ -1,0 +1,360 @@
+using System;
+using System.Collections.Generic;
+
+namespace Labyrinth.Contracts
+{
+    public sealed partial class Woods
+    {
+        // What a page of the field guide looks like as a standing tree:
+        // full height in cm, crown radius in percent of it and bole radius
+        // in thousandths of it.
+        readonly struct Habit
+        {
+            public readonly Timber Kind;
+            public readonly int Least, Most, Crown, Bole;
+            public Habit(Timber kind, int least, int most, int crown, int bole)
+            {
+                Kind = kind; Least = least; Most = most; Crown = crown; Bole = bole;
+            }
+        }
+
+        static readonly Habit[] Habits =
+        {
+            default,
+            new Habit(Timber.Alder, 1250, 1750, 25, 14),   // Silverbank alder
+            new Habit(Timber.Oak, 1450, 1950, 34, 22),     // Cask oak
+            new Habit(Timber.Oak, 800, 1100, 40, 20),      // Red pear
+            new Habit(Timber.Holm, 860, 1280, 41, 24),     // Flint olive
+            new Habit(Timber.Beech, 1350, 1850, 29, 18),   // Black laurel
+            new Habit(Timber.Oak, 1350, 1850, 38, 24),     // Button fig
+            new Habit(Timber.Beech, 1900, 2500, 26, 20),   // Copper buttress
+            new Habit(Timber.Alder, 1000, 1350, 29, 15),   // Rain plum
+            new Habit(Timber.Pine, 1300, 1900, 26, 17),    // Pitch pine
+            new Habit(Timber.Fir, 1450, 2200, 18, 16),     // Fog fir
+            new Habit(Timber.Holm, 340, 520, 46, 26),      // Knee pine
+            new Habit(Timber.Fir, 560, 880, 25, 18),       // Blue juniper
+            new Habit(Timber.Palm, 850, 1250, 26, 15),     // Raft nut palm
+            new Habit(Timber.Palm, 700, 1000, 27, 17),     // Wine fan palm
+            new Habit(Timber.Palm, 380, 560, 42, 22),      // Pleated rain palm
+            new Habit(Timber.Alder, 650, 900, 34, 17),     // Stilt mangrove
+            new Habit(Timber.Alder, 450, 620, 40, 18),     // Honey mangrove
+        };
+        // Mangroves root in the tide. Only the survey places those.
+        const int Inland = 15;
+
+        // Where each species is at home, in the units of the chart.
+        readonly struct Niche
+        {
+            readonly int soil0, fert0, fert1, wet0, wet1, grade1, high0, high1, warm0, warm1;
+            public Niche(in PlantSpecies s)
+            {
+                soil0 = Whole(s.Soil.Min, 100);
+                fert0 = Whole(s.Fertility.Min, 255); fert1 = Whole(s.Fertility.Max, 255);
+                wet0 = Whole(s.Moisture.Min, 255); wet1 = Whole(s.Moisture.Max, 255);
+                grade1 = Whole(s.Slope.Max, 1000);
+                high0 = Whole(s.Elevation.Min, 100); high1 = Whole(s.Elevation.Max, 100);
+                warm0 = Whole(s.Temperature.Min, 10); warm1 = Whole(s.Temperature.Max, 10);
+            }
+            static int Whole(float v, int unit) => (int)Math.Round((double)v * unit);
+            static int Outside(int v, int low, int high) => v < low ? low - v : v > high ? v - high : 0;
+            // How badly this ground suits it. Zero is home.
+            public int Hardship(in LandCell c, int above) =>
+                Math.Max(0, soil0 - c.SoilCm) * 2 + Outside(c.Fertility, fert0, fert1) / 2 +
+                Outside(c.Moisture, wet0, wet1) + Math.Max(0, c.Grade - grade1) / 4 +
+                Outside(above, high0, high1) / 24 + Outside(c.Temperature10, warm0, warm1) * 2;
+        }
+
+        static readonly Niche[] Niches = Homes();
+        static Niche[] Homes()
+        {
+            var all = new Niche[Habits.Length];
+            for (int i = 1; i < all.Length; i++) all[i] = new Niche(FieldGuide.Plant(i));
+            return all;
+        }
+
+        // Smooth noise over the survey, 0 to 255, from corners cell cm apart.
+        static int Lie(ulong key, int x, int z, int cell)
+        {
+            int cx = x / cell, cz = z / cell;
+            int fx = (int)((long)(x - cx * cell) * 256 / cell), fz = (int)((long)(z - cz * cell) * 256 / cell);
+            fx = fx * fx * (768 - 2 * fx) >> 16; fz = fz * fz * (768 - 2 * fz) >> 16;
+            int At(int i, int j) => (int)(Rules.Stream(key, (ulong)(uint)i << 32 | (uint)j) >> 56);
+            int a = At(cx, cz) * (256 - fx) + At(cx + 1, cz) * fx, b = At(cx, cz + 1) * (256 - fx) + At(cx + 1, cz + 1) * fx;
+            return (int)(((long)a * (256 - fz) + (long)b * fz) >> 16);
+        }
+
+        // Ground that has to stay open, by the square metre.
+        sealed class Open
+        {
+            const int Metres = 2 * Span;
+            readonly System.Collections.BitArray shut = new System.Collections.BitArray(Metres * Metres);
+            readonly double ox, oz, nx, nz;
+            public Open(Geography frame)
+            {
+                ox = frame.Origin.X; oz = frame.Origin.Z; nx = frame.North.X; nz = frame.North.Z;
+            }
+            // Centimetres from the south-west corner of the survey.
+            public (int X, int Z) Cm(Point world) =>
+                ((int)Math.Round((ox + world.X * nz - world.Z * nx + Span) * 100),
+                 (int)Math.Round((oz + world.X * nx + world.Z * nz + Span) * 100));
+            public Point World(int x, int z)
+            {
+                double dx = x * .01 - Span - ox, dz = z * .01 - Span - oz;
+                return new Point((float)(nz * dx + nx * dz), (float)(-nx * dx + nz * dz));
+            }
+            public bool Shut(int x, int z) => shut[z / 100 * Metres + x / 100];
+            public void Keep(Point at, float radius) => Keep(at, at, radius);
+            public void Keep(Point from, Point to, float radius)
+            {
+                var (ax, az) = Cm(from);
+                var (bx, bz) = Cm(to);
+                int r = (int)Math.Round((double)radius * 100) + 50;
+                int x0 = Math.Max(0, (Math.Min(ax, bx) - r) / 100), x1 = Math.Min(Metres - 1, (Math.Max(ax, bx) + r) / 100);
+                int z0 = Math.Max(0, (Math.Min(az, bz) - r) / 100), z1 = Math.Min(Metres - 1, (Math.Max(az, bz) + r) / 100);
+                long dx = bx - ax, dz = bz - az, run = dx * dx + dz * dz;
+                for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    long px = x * 100 + 50 - ax, pz = z * 100 + 50 - az, dot = px * dx + pz * dz, gap;
+                    if (dot <= 0 || run == 0) gap = px * px + pz * pz;
+                    else if (dot >= run) gap = (px - dx) * (px - dx) + (pz - dz) * (pz - dz);
+                    else
+                    {
+                        // Squared distance to the line, without a root or a fraction.
+                        long cross = (px * dz - pz * dx) / 16;
+                        gap = cross * cross / Math.Max(1, run / 256);
+                    }
+                    if (gap < (long)r * r) shut[z * Metres + x] = true;
+                }
+            }
+            public void Keep(Block b, float pad)
+            {
+                // Long walls run along an axis of the game, so a thick line covers one.
+                bool along = b.Half.X > b.Half.Z;
+                float half = Math.Max(b.Half.X, b.Half.Z), thin = Math.Min(b.Half.X, b.Half.Z);
+                Point reach = along ? new Point(half - thin, 0) : new Point(0, half - thin);
+                Keep(b.Center - reach, b.Center + reach, thin * 1.42f + pad);
+            }
+        }
+
+        static Open Clearings(IIsland island, IslandAtlas atlas)
+        {
+            var open = new Open(island.Frame);
+            var road = island.Road;
+            for (int i = 1; i < road.Count; i++) open.Keep(road[i - 1], road[i], 2.7f);
+            foreach (var plot in island.Plots)
+            {
+                open.Keep(plot.Walls, 5.5f);
+                // Whoever opens the door sees out.
+                open.Keep(plot.Door, plot.Door + (plot.Door - plot.Walls.Center).Unit * 9, 4);
+            }
+            foreach (var wall in island.FittedWalls()) open.Keep(wall, 3.4f);
+            var port = island.Port;
+            var harbor = new Harbor(port.Landing);
+            open.Keep(port.Landing, port.Center, 13);
+            open.Keep(port.Landing, 24); open.Keep(port.Beacon, 9); open.Keep(port.Wheel, 10); open.Keep(port.Well, 7);
+            open.Keep(port.Market, 9); open.Keep(port.Exit, 7); open.Keep(port.Counter, 7); open.Keep(port.Seller, 5);
+            open.Keep(port.Bridge, 5);
+            // The light has to reach the ship and the berth.
+            open.Keep(port.Beacon, harbor.Ship, 6); open.Keep(port.Beacon, harbor.Berth, 6);
+            var farm = island.Farm;
+            open.Keep(farm.Near, farm.Far, 12); open.Keep(farm.Gate, farm.Crop, 7); open.Keep(farm.Pasture, 16);
+            open.Keep(farm.Pasture, farm.Shelter, 7); open.Keep(farm.Pasture, farm.Drink, 5); open.Keep(farm.Water, 5);
+            var works = island.Works;
+            open.Keep(works.Entrance.Center, works.Entrance.Along(22), 6); open.Keep(works.Shortcut.Center, works.Shortcut.Along(16), 5);
+            open.Keep(works.Pen, 5); open.Keep(works.Den, 5);
+            if (island is ISettlement town)
+            {
+                foreach (var home in town.Homes)
+                {
+                    open.Keep(home.Door, home.Approach, 2.6f);
+                    open.Keep(home.Approach, home.Workplace, 1.8f);
+                }
+                for (int i = 1; i < town.ToCounter.Count; i++) open.Keep(town.ToCounter[i - 1], town.ToCounter[i], 2.5f);
+                for (int i = 0; i < town.Grazing.Count; i++) open.Keep(town.Grazing[i], farm.Pasture, 6);
+                open.Keep(town.FarmTrailhead, farm.Gate, 2.5f);
+            }
+            var relief = IslandRelief.For(island);
+            foreach (var rock in relief.Rocks) open.Keep(rock.Center, rock.Radius * 1.25f + .3f);
+            foreach (var slab in relief.Masonry) open.Keep(slab.Center, slab.Bounds.Length + 1.5f);
+            foreach (var cave in relief.Caves) open.Keep(cave.Mouth - cave.Inward * 6, cave.Rear, cave.Radius + 2);
+            foreach (var log in relief.Timber) open.Keep(log.Root, log.Tip, 1.9f);
+            foreach (var home in Guardians.For(island)) open.Keep(home.At, 5);
+            // Animals keep their own runs open.
+            var trails = atlas.Wildlife?.Map.Sites;
+            if (trails != null)
+                for (int i = 1; i < trails.Count; i++)
+                {
+                    var a = trails[i - 1];
+                    var b = trails[i];
+                    if (b.Kind != Feature.Trail || a.Kind != Feature.Trail || a.Parent != b.Parent) continue;
+                    open.Keep(island.Frame.ToWorld(a.At), island.Frame.ToWorld(b.At), .5f + b.Radius);
+                }
+            return open;
+        }
+
+        static Trunk[] Grow(IIsland island)
+        {
+            var grown = new List<Trunk>(8192);
+            var atlas = (island as ILayeredIsland)?.Atlas;
+            if (atlas?.Regrowth == null || atlas.Land == null)
+            {
+                foreach (var stem in island.Trees) grown.Add(Standing(stem, default));
+                return grown.ToArray();
+            }
+            var land = atlas.Land;
+            var open = Clearings(island, atlas);
+            ulong key = Rules.Stream(island.Seed, 0x574f4f4453UL);
+
+            // Roots and crowns by eight metre square, as chains.
+            const int bins = 2 * Span / Bin;
+            var head = new int[bins * bins];
+            var next = new List<int>(8192);
+            var at = new List<(int X, int Z, int Crown)>(8192);
+            void Stand(Trunk t, int x, int z)
+            {
+                grown.Add(t);
+                at.Add((x, z, (int)Math.Round((double)t.Crown * 100)));
+                int bin = z / (Bin * 100) * bins + x / (Bin * 100);
+                next.Add(head[bin]);
+                head[bin] = grown.Count;
+            }
+            // Room between this crown and those that already stand, as a
+            // percentage of touching, and never closer than the least gap.
+            bool Room(int x, int z, int crown, int share, int least)
+            {
+                int bx = x / (Bin * 100), bz = z / (Bin * 100);
+                for (int j = Math.Max(0, bz - 2); j <= Math.Min(bins - 1, bz + 2); j++)
+                for (int i = Math.Max(0, bx - 2); i <= Math.Min(bins - 1, bx + 2); i++)
+                    for (int k = head[j * bins + i]; k > 0; k = next[k - 1])
+                    {
+                        var o = at[k - 1];
+                        long dx = o.X - x, dz = o.Z - z, gap = Math.Max(least, (o.Crown + crown) * share / 100);
+                        if (dx * dx + dz * dz < gap * gap) return false;
+                    }
+                return true;
+            }
+
+            foreach (var stem in island.Trees)
+            {
+                var (x, z) = open.Cm(stem.At);
+                if ((uint)x >= Span * 200 || (uint)z >= Span * 200) continue;
+                Stand(Standing(stem, land[Cell(x, z)]), x, z);
+            }
+
+            // What would grow in each square, and how gladly.
+            var species = new byte[SurveyGrid.Count];
+            var hard = new byte[SurveyGrid.Count];
+            var order = new List<(ulong Key, int X, int Z)>(65536);
+            int sea = (int)Math.Round((double)Harbor.Sea * 100);
+            for (int i = 0; i < SurveyGrid.Count; i++)
+            {
+                var c = land[i];
+                int above = c.BedCm - sea;
+                hard[i] = 255;
+                if (above < 130 || c.WaterCm > c.BedCm || atlas.Ruins[i].FloodCm > 0 || c.SoilCm < 8 ||
+                    (c.Form & (Landform.Sea | Landform.Channel | Landform.Lake | Landform.Pond | Landform.Beach | Landform.Cliff)) != 0 ||
+                    c.Grade > 900) continue;
+                var town = atlas.Town[i];
+                if (town.Clearing > 24 || town.Cultivation > 0) continue;
+                if (atlas.Ancients[i].Zone is Precinct.Court or Precinct.Gallery or Precinct.Gate or Precinct.Cistern or
+                    Precinct.Sanctuary or Precinct.Terrace) continue;
+                int px = i % Side * SurveyGrid.Step * 100, pz = i / Side * SurveyGrid.Step * 100;
+                var plant = atlas.Regrowth[i];
+                int donor = plant.Source >= 0 && plant.Source < SurveyGrid.Count ? atlas.Regrowth[plant.Source].Tree : 0;
+                int best = int.MaxValue;
+                for (int s = 1; s <= Inland; s++)
+                {
+                    int cost = Niches[s].Hardship(c, above);
+                    if (cost > 90) continue;
+                    // Kinds gather in stands, around the seed trees of the survey.
+                    int lean = cost + Lie(key + (ulong)s, px, pz, 6100) / 3 - (donor == s ? 34 : 0);
+                    if (lean >= best) continue;
+                    best = lean; species[i] = (byte)s; hard[i] = (byte)cost;
+                }
+                if (species[i] == 0) continue;
+                for (ulong k = 0; k < 4; k++)
+                {
+                    ulong dart = Rules.Stream(key, (ulong)i * 4 + k);
+                    int x = px - 200 + (int)(dart % 400), z = pz - 200 + (int)((dart >> 16) % 400);
+                    if ((uint)x >= Span * 200 || (uint)z >= Span * 200 || open.Shut(x, z)) continue;
+                    order.Add((dart & ~0x3ffffUL | (uint)i, x, z));
+                }
+            }
+            order.Sort((a, b) => a.Key.CompareTo(b.Key));
+
+            for (int pass = 0; pass < 2; pass++)
+            foreach (var (dart, x, z) in order)
+            {
+                int i = (int)(dart & 0x3ffff);
+                var c = land[i];
+                var habit = Habits[species[i]];
+                int glade = (2 * Lie(key ^ 0x61, x, z, 5300) + Lie(key ^ 0x62, x, z, 2100)) / 3;
+                // Woods close where the survey already found crowns, and
+                // open out on thin soil and in the wind.
+                int edge = 168 + atlas.Regrowth[i].Canopy / 5 - hard[i] / 2 - Math.Max(0, c.Wind - 190) / 3 - glade;
+                ulong draw = Rules.Stream(dart, 11);
+                int a = (int)(draw & 255), b = (int)(draw >> 8 & 255), d = (int)(draw >> 16 & 255);
+                // Where the wind is strong nothing grows tall.
+                int lee = 1000 - Math.Max(0, c.Wind - 140) * 2 - hard[i] * 2;
+                if (pass == 0)
+                {
+                    if (edge < 0) continue;
+                    int height = (habit.Least + (habit.Most - habit.Least) * (a + b) / 510) * lee / 1000;
+                    if (edge < 14) height = height * 3 / 4;
+                    int crown = height * habit.Crown / 100;
+                    if (!Room(x, z, crown, habit.Kind == Timber.Fir ? 88 : 76, 340 + height / 20)) continue;
+                    bool dead = d < 7;
+                    Stand(new Trunk(open.World(x, z), height * .01f, height * habit.Bole * 1e-5f, crown * .01f,
+                        dead ? Timber.Snag : habit.Kind, species[i], (byte)(draw >> 24), (byte)(draw >> 32), 0, false, false), x, z);
+                }
+                else
+                {
+                    // The next generation waits in gaps and along the edges.
+                    int chance = edge < -34 ? 3 : edge < 22 ? 58 : 26;
+                    if (d >= chance || habit.Kind == Timber.Palm) continue;
+                    int height = (230 + (a + b) * 3 / 4) * lee / 1000;
+                    if (height < 150) continue;
+                    int crown = height * (habit.Crown + 4) / 100;
+                    if (!Room(x, z, crown, 34, 290)) continue;
+                    Stand(new Trunk(open.World(x, z), height * .01f, Math.Max(3, height * 13 / 1000) * .01f, crown * .01f,
+                        habit.Kind, species[i], (byte)(draw >> 24), (byte)(draw >> 32), 0, true, false), x, z);
+                }
+            }
+
+            // How closely the neighbours stand, for shade inside the crown.
+            var all = grown.ToArray();
+            for (int n = 0; n < all.Length; n++)
+            {
+                var (x, z, _) = at[n];
+                int bx = x / (Bin * 100), bz = z / (Bin * 100), cover = 0;
+                for (int j = Math.Max(0, bz - 2); j <= Math.Min(bins - 1, bz + 2); j++)
+                for (int i = Math.Max(0, bx - 2); i <= Math.Min(bins - 1, bx + 2); i++)
+                    for (int k = head[j * bins + i]; k > 0; k = next[k - 1])
+                    {
+                        if (k - 1 == n) continue;
+                        var o = at[k - 1];
+                        long dx = (o.X - x) / 10, dz = (o.Z - z) / 10, r = 1300, gap = dx * dx + dz * dz;
+                        if (gap < r * r) cover += (int)((long)o.Crown * o.Crown / 1000 * (r * r - gap) / (r * r));
+                    }
+                all[n] = all[n].Among((byte)Math.Min(255, cover * 255 / 700));
+            }
+            return all;
+        }
+
+        static int Cell(int x, int z) => (z + 200) / 400 * Side + (x + 200) / 400;
+
+        // A surveyed stem keeps its root and its species and becomes a full tree.
+        static Trunk Standing(Stem stem, LandCell c)
+        {
+            byte id = (byte)(stem.Identity & 255);
+            if (id == 0 || id >= Habits.Length) id = 2;
+            var habit = Habits[id];
+            int lee = 1000 - Math.Max(0, c.Wind - 140) * 2;
+            int height = Math.Max((int)Math.Round((double)stem.Height * 128), (habit.Least + (habit.Most - habit.Least) * (int)(stem.Identity >> 8 & 63) / 64) * lee / 1000);
+            ulong draw = Rules.Stream(stem.Identity, 0x5354414eUL);
+            return new Trunk(stem.At, height * .01f, height * habit.Bole * 1e-5f, height * habit.Crown * 1e-4f, habit.Kind, id,
+                (byte)(draw >> 24), (byte)(draw >> 32), 0, false, true);
+        }
+    }
+}
