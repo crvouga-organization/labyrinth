@@ -144,14 +144,14 @@ namespace Labyrinth.Rendering
             float wind = s.Wind, hit = s.Hit, reach = s.State is FoeState.Chase or FoeState.Recover ? 1 : s.Is(FoeState.Prowl) ? .4f : 0;
             var pose = s;
             pose.Pace = reach > 0 ? Max(s.Pace, .8f) : 0; // caught in the middle of a step
-            g.Hip = V(0, -.05f * reach - .08f * wind - .14f * hit, .12f * hit - .08f * wind);
+            g.Hip = V(0, -.02f * reach - .03f * wind - .06f * hit, .12f * hit - .08f * wind);
             g.Lean = .05f * reach; g.Bend = .12f * reach - .3f * wind + .55f * hit; g.Nod = (1 - reach) * .22f - .15f * reach - .2f * hit; g.Cock = .16f * reach;
             // Arms folded over its breast, until it wants something.
             Vector3 foldL = V(.3f, -.2f, .22f), foldR = V(-.3f, -.27f, .27f);
             float arm = Max(reach, Max(wind, hit));
             g.HandL = To(foldL, V(.02f, -.16f, .56f), arm); g.HandR = To(foldR, V(.06f, -.3f, .5f), arm);
             g.PoleL = To(V(-1, -.6f, 0), V(-.6f, -.4f, -1), arm); g.PoleR = To(V(1, -.6f, 0), V(.6f, -.4f, -1), arm);
-            g.Walk(f, pose, .5f, 1, .08f);
+            g.Walk(f, pose, .5f, .5f, .08f);
             g.HandL = To(To(g.HandL, V(-.12f, .5f, .02f), wind), V(.1f, -.3f, .55f), hit);
             g.HandR = To(To(g.HandR, V(.12f, .56f, -.04f), wind), V(-.1f, -.36f, .52f), hit);
             g.GripL = Q(-.9f * arm); g.GripR = Q(-.8f * arm);
@@ -208,7 +208,7 @@ namespace Labyrinth.Rendering
         static void Rat(Flesh f, in Stance s, Bone[] b)
         {
             float wind = s.Wind, hit = s.Hit, t = s.Seconds + s.Own * 9, sniff = Sin(t * 19) * (s.Pace < .3f ? 1 : 0);
-            var g = new Gait { Stride = 1.5f, Bound = 1, Neck = -.05f, Nod = .1f + .05f * sniff, Tail = .1f, Jaw = .05f };
+            var g = new Gait { Stride = 1.5f, Bound = 1, Neck = -.05f, Nod = .1f + .05f * sniff, Tail = .22f, Jaw = .05f };
             // Up on its haunches, teeth showing, then all of it lands on you.
             g.Dive = .13f * wind + .05f * hit; g.Shift = V(0, .1f * hit, -.05f * wind + .12f * hit); g.Arch = .2f * wind - .3f * hit;
             g.Neck += .5f * wind - .3f * hit; g.Nod += .1f * wind; g.Jaw += .5f * wind + .5f * hit;
