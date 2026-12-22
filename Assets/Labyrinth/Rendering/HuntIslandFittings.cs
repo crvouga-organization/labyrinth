@@ -836,15 +836,15 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // Lets down whatever stands outside a stall's own feet to the ground
-        // it is really over. What hangs from the stall stays where it is.
+        // Lets down whatever lies low, or stands outside a stall's own feet,
+        // to the ground it is really over. What hangs from the stall stays.
         void Settle(Func<float, float, float> fall)
         {
             static float Ease(float v, float from, float to) { float t = Max(0, Min(1, (v - from) / (to - from))); return t * t * (3 - 2 * t); }
             for (int i = 0; i < Vertices.Count; i++)
             {
                 var v = Vertices[i];
-                float beside = Max(Ease(Abs(v.Position.X), 1.1f, 1.3f), Ease(Abs(v.Position.Z), 1.05f, 1.2f));
+                float beside = Max(1 - Ease(v.Position.Y, .4f, .8f), Max(Ease(Abs(v.Position.X), 1.1f, 1.3f), Ease(Abs(v.Position.Z), 1.05f, 1.2f)));
                 if (beside == 0) continue;
                 float drop = Max(-.9f, Min(.9f, fall(v.Position.X, v.Position.Z))) * beside;
                 Vertices[i] = new Vertex(v.Position + Y * drop, v.Normal, v.Color, v.Material, v.Detail, v.Lean);

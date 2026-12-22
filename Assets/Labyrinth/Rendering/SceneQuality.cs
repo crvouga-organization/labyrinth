@@ -13,6 +13,10 @@ namespace Labyrinth.Rendering
         // Metres from the camera the sun's shadows reach, and the map's side.
         public readonly float ShadowMetres;
         public readonly int ShadowMap;
+        // Points of a pixel that an edge is tested at.
+        public readonly int Samples;
+        // Memory: texels along a scanned material, and round the drawn sky.
+        public readonly int Scan, Sky;
 
         // The map's side under a light this high, as the sine of its height.
         // A low sun looks through the whole wood, so every texel is painted
@@ -26,17 +30,20 @@ namespace Labyrinth.Rendering
             return height < (now == low ? .165f : .15f) ? low : ShadowMap;
         }
 
-        SceneQuality(int pixels, float shadowMetres, int shadowMap)
+        SceneQuality(int pixels, float shadowMetres, int shadowMap, int samples = 4, int scan = 1024, int sky = 2048)
         {
             Pixels = pixels;
             ShadowMetres = shadowMetres;
             ShadowMap = shadowMap;
+            Samples = samples;
+            Scan = scan;
+            Sky = sky;
         }
 
         public static SceneQuality At(int level) => level switch
         {
-            0 => new SceneQuality(1600 * 900, 90, 2048),
-            1 => new SceneQuality(2240 * 1260, 120, 2048),
+            0 => new SceneQuality(1600 * 900, 90, 2048, 2, 512, 1024),
+            1 => new SceneQuality(2240 * 1260, 120, 2048, 2, 512, 1024),
             3 => new SceneQuality(3840 * 2160, 220, 4096),
             _ => new SceneQuality(SceneResolution.PixelBudget, 170, 4096)
         };
