@@ -16,6 +16,7 @@ namespace Labyrinth.Rendering
         readonly ILayeredIsland water;
         readonly byte[] panels, cuts;
         readonly byte quarry;
+        readonly Vector3[] round;
         public int Length => chunk.Vertices.Length;
 
         public ChunkCorners(Chunk chunk, PigmentRows pigments, in Pennants pennants, ILayeredIsland water)
@@ -26,6 +27,30 @@ namespace Labyrinth.Rendering
             panels = DistrictPanels.Fit(chunk);
             cuts = Finishes.Cuts(chunk, panels);
             quarry = Finishes.Quarry(chunk.Quarry);
+            round = Round(chunk);
+        }
+
+        // A cord is laid with five flat sides. Its corners face away from its
+        // middle, so that it looks round, and so that the shader can widen it
+        // where it is thinner than a dot without opening a seam.
+        static Vector3[] Round(Chunk chunk)
+        {
+            const float ahead = .809017f, aside = .587785f; // a tenth of a turn
+            var v = chunk.Vertices;
+            var f = chunk.Indices;
+            Vector3[] round = null;
+            for (int i = 0; i + 5 < f.Length; i += 3)
+            {
+                int a = f[i], b = f[i + 1], c = f[i + 2], d = f[i + 5];
+                if (v[a].Material != Finishes.RopeClad || f[i + 3] != a || f[i + 4] != c) continue;
+                round ??= new Vector3[v.Length];
+                var n = new Vector3(v[a].NX, v[a].NY, v[a].NZ);
+                var w = aside * Vector3.Normalize(new Vector3(v[b].X - v[a].X, v[b].Y - v[a].Y, v[b].Z - v[a].Z));
+                round[a] = round[d] = ahead * n - w;
+                round[b] = round[c] = ahead * n + w;
+                i += 3;
+            }
+            return round;
         }
 
         public DistrictCorner this[int i]
@@ -33,11 +58,12 @@ namespace Labyrinth.Rendering
             get
             {
                 ref readonly var source = ref chunk.Vertices[i];
-                return new DistrictCorner(source, pigments, chunk.LeafFlex.Length == 0 ? (byte)0 : chunk.LeafFlex[i], chunk.Group == 3,
+                var corner = new DistrictCorner(source, pigments, chunk.LeafFlex.Length == 0 ? (byte)0 : chunk.LeafFlex[i], chunk.Group == 3,
                     chunk.LeafCorners.Length == 0 ? (byte)0 : chunk.LeafCorners[i], chunk.Bark, !chunk.CastsShadow,
                     panels.Length == 0 ? (byte)0 : panels[i], source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0,
                     water, cuts.Length == 0 ? (byte)0 : cuts[i], quarry,
                     chunk.LeafCorners.Length == 0 ? (byte)0 : LeafCards.Of(chunk.LeafCorners[i], !chunk.CastsShadow, i >> 2));
+                return round == null || round[i] == default ? corner : new DistrictCorner(round[i], corner);
             }
         }
     }
