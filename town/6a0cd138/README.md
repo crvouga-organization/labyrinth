@@ -9,7 +9,7 @@
 | `close-wall-court-day-12`, `difference-court-day-12` | The wall in grazing sun is about 8% darker and flatter. The difference, five times enlarged, runs in stripes |
 | `close-rib-library1-7` | The near rib ends in the air at (1235, 445) |
 | `close-hands-7-12` | A loose egg at the belt instead of a hand, and an egg in the sleeve |
-| `close-broken-halls1-40`, `close-broken-halls2-40` | Jagged collars, one hollow and one with a piece of neck that touches nothing |
+| `close-broken-halls1-40`, `close-broken-halls2-40` | Jagged collars, one hollow and one with a pale strip above it that reads as a rag |
 | `close-arch-halls2-40` | Small notches of sky at both ends of the joints; a dark square under the arch at (827, 54) |
 
 Cameras: `x,z eye target target-height hour`.

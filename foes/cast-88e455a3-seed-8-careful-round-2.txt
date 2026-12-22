@@ -1,0 +1,195 @@
+    0.0 day 1 hp 10/10 coins  12 Crossing: at 494,-437 with ship's knife, oil 210s
+    0.3 day 1 hp 10/10 coins  12 Forage: at 495,-380 with ship's knife, oil 210s
+    2.9 day 1 hp 12/12 coins  34 Forage: felled cellar rat
+    2.9 day 1 hp 12/12 coins  34 Forage: felled cellar rat
+    2.9 day 1 hp 12/12 coins  34 Forage: felled cellar rat
+    3.2 day 1 hp 12/12 coins  43 Town: at 27,98 with spear, leather jerkin, 4 bread, 1 moonwort, 3 bandage, 2 rope and hook, oil 210s
+    4.2 day 1 hp 12/12 coins  39 Town: learned the weakness
+    5.1 day 1 hp 12/12 coins  39 Errands: at 504,-353 with spear, leather jerkin, 4 bread, 1 moonwort, 3 bandage, 2 rope and hook, oil 210s
+    7.1 day 1 hp 12/12 coins  39 Errands: finished The whispering well
+    8.3 day 1 hp 12/12 coins  39 Errands: did Whispers
+    9.2 day 1 hp 12/12 coins  30 Errands: hired Issa, who is honest
+    9.2 day 1 hp 12/12 coins  30 March: at 507,-343 with spear, leather jerkin, 4 bread, 1 clockwork bird, 3 bandage, 1 rope and hook, oil 210s
+   11.1 day 1 hp 12/12 coins  30 Hedge: at -3,72 with spear, leather jerkin, 4 bread, 1 clockwork bird, 3 bandage, 1 rope and hook, oil 184s
+   11.2 day 1 hp 11/12 coins  30 Hedge: hurt 1 by roots, at (26.89, 49.45) y 16.7
+   11.3 day 1 hp 11/12 coins  31 Hedge: felled briar
+   11.3 day 1 hp 11/12 coins  31 Hedge: felled fever sac
+   11.4 day 1 hp 10/12 coins  31 Hedge: hurt 1 by roots, at (23.23, 47.87) y 16.6
+   11.6 day 1 hp 12/12 coins  31 Hedge: solved Scales for Gate in 30 s
+   11.7 day 1 hp 12/12 coins  31 Hedge: felled gloam moth
+   11.7 day 1 hp 12/12 coins  31 Hedge: felled cellar rat
+   11.7 day 1 hp 12/12 coins  32 Hedge: felled cellar rat
+   11.7 day 1 hp 12/12 coins  32 Hedge: felled cellar rat
+   11.7 day 1 hp 12/12 coins  32 Hedge: felled pilferer
+   11.8 day 1 hp 12/12 coins  36 Hedge: robbed the loft in the Hedges over the Whole
+   12.0 day 1 hp 12/12 coins  37 Hedge: felled briar
+   12.1 day 1 hp 12/12 coins  37 Hedge: felled fever sac
+   12.2 day 1 hp 12/12 coins  37 Hedge: held up at (80.88, -3.34) y 25.58 before (82.00, -34.00), item (14.00, -38.00) loaded False, beside rise -0.04 -0.05 -0.02 0.02 0.04 0.05 0.02 -0.02, creature (55.90, 0.00), 56.57 from the glass, creature (84.00, -28.10), 70.70 from the glass, depth 0.00 floor 25.58 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   12.2 day 1 hp 12/12 coins  37 Hedge: held up at (81.18, -3.34) y 25.56 before (82.00, -34.00), item (14.00, -38.00) loaded False, beside rise -0.04 -0.03 0.00 0.03 0.04 0.03 -0.00 -0.03, creature (55.90, 0.00), 56.57 from the glass, creature (84.00, -28.10), 70.70 from the glass, depth 0.00 floor 25.56 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   12.3 day 1 hp 12/12 coins  37 Hedge: felled gloam moth
+   12.4 day 1 hp 12/12 coins  43 Hedge: felled false coffer
+   12.7 day 1 hp 12/12 coins  51 Hedge: robbed the loft in the Garden over the Whole
+   13.3 day 1 hp 12/12 coins  55 Hedge: robbed the loft in the Garden over the Whole
+   14.1 day 1 hp 12/12 coins  61 Hedge: robbed the loft in the Alleys over the Boards
+   14.5 day 1 hp 12/12 coins  67 Hedge: robbed the loft in the Ruins over the Boards
+   14.8 day 1 hp 12/12 coins  70 Hedge: robbed the loft in the Ruins over the Boards
+   15.0 day 1 hp 12/12 coins  75 Hedge: robbed the loft in the Ruins over the Boards
+   15.2 day 1 hp 12/12 coins  80 Hedge: robbed the loft in the Ruins over the Boards
+   15.3 day 1 hp 12/12 coins  80 Hedge: felled cellar rat
+   15.3 day 1 hp 12/12 coins  81 Hedge: felled pilferer
+   15.3 day 1 hp 12/12 coins  81 Hedge: felled cellar rat
+   15.3 day 1 hp 12/12 coins  81 Hedge: felled cellar rat
+   15.3 day 1 hp 12/12 coins  81 Hedge: felled cellar rat
+   15.3 day 1 hp 12/12 coins  81 Hedge: felled cellar rat
+   15.3 day 1 hp 12/12 coins  81 Hedge: felled cellar rat
+   15.3 day 1 hp 12/12 coins  81 Hedge: felled cellar rat
+   15.4 day 1 hp 12/12 coins  85 Hedge: robbed the loft in the Ruins over the Boards
+   15.5 day 1 hp 12/12 coins  85 Hedge: felled cellar rat
+   15.6 day 1 hp 12/12 coins  85 Hedge: felled cellar rat
+   15.6 day 2 hp 12/12 coins  81 Hedge: dawn
+   15.7 day 2 hp 12/12 coins  82 Hedge: felled briar
+   15.8 day 2 hp 12/12 coins  87 Hedge: robbed the loft in the Ruins over the Boards
+   15.9 day 2 hp 12/12 coins  87 Hedge: felled cellar rat
+   16.0 day 2 hp 12/12 coins  90 Hedge: robbed the loft in the Ruins over the Boards
+   16.2 day 2 hp 12/12 coins  90 Hedge: felled cellar rat
+   16.2 day 2 hp 12/12 coins  90 Hedge: felled cellar rat
+   16.2 day 2 hp 12/12 coins  90 Hedge: felled cellar rat
+   16.3 day 2 hp 12/12 coins  93 Hedge: robbed the loft in the Ruins over the Boards
+   16.4 day 2 hp 12/12 coins  93 Hedge: still fighting Crier Notice 13 hp 3 at (-46.80, -10.54) gap 8.5, from (-49.50, -2.48), ready 0 bay 102 its 87
+   16.4 day 2 hp 12/12 coins  95 Hedge: felled crier
+   16.5 day 2 hp 11/12 coins  95 Hedge: hurt 1 by briar, at (-45.91, -8.48) y 16.8 from (-46.46, -9.55) y 16.8 Strike
+   16.5 day 2 hp 11/12 coins  96 Hedge: felled pilferer
+   16.5 day 2 hp 11/12 coins  97 Hedge: felled briar
+   16.9 day 2 hp 11/12 coins 101 Hedge: felled cellar rat
+   16.9 day 2 hp 11/12 coins 101 Hedge: felled pilferer
+   17.0 day 2 hp 11/12 coins 101 Hedge: felled cellar rat
+   17.0 day 2 hp 11/12 coins 101 Hedge: felled cellar rat
+   17.5 day 2 hp 11/12 coins 101 Hedge: felled cellar rat
+   17.5 day 2 hp 10/12 coins 101 Hedge: hurt 1 by cellar rat, at (-57.51, -14.71) y 15.4 from (-57.90, -15.53) y 15.3 Strike
+   17.6 day 2 hp  9/12 coins 101 Hedge: hurt 1 by cellar rat, at (-57.51, -14.71) y 15.4 from (-57.61, -15.11) y 15.4 Recover
+   17.6 day 2 hp  8/12 coins 101 Hedge: hurt 1 by cellar rat, at (-57.51, -14.71) y 15.4 from (-57.61, -15.11) y 15.4 Recover
+   17.6 day 2 hp  7/12 coins 101 Hedge: hurt 1 by cellar rat, at (-57.51, -14.71) y 15.4 from (-57.61, -15.11) y 15.4 Recover
+   17.6 day 2 hp  6/12 coins 101 Hedge: hurt 1 by cellar rat, at (-57.51, -14.71) y 15.4 from (-57.61, -15.11) y 15.4 Recover
+   17.6 day 2 hp  6/12 coins 101 Hedge: felled cellar rat
+   17.6 day 2 hp  6/12 coins 101 Hedge: felled cellar rat
+   17.8 day 2 hp 12/12 coins 102 Hedge: felled pilferer
+   17.8 day 2 hp 12/12 coins 102 Hedge: felled cellar rat
+   18.0 day 2 hp 12/12 coins 105 Hedge: felled briar
+   18.4 day 2 hp 12/12 coins 109 Hedge: solved Path for Coffer in 17 s
+   19.3 day 2 hp 12/12 coins 112 Hedge: still fighting Briar Recover 24 hp 2 at (60.57, 6.86) gap 2.2, from (62.33, 8.20), ready 32 bay 125 its 125
+   19.3 day 2 hp 12/12 coins 113 Hedge: felled briar
+   19.4 day 2 hp 12/12 coins 115 Hedge: felled crier
+   19.4 day 2 hp 12/12 coins 115 Hedge: felled fever sac
+   19.6 day 2 hp 12/12 coins 121 Hedge: felled false coffer
+   19.7 day 2 hp 12/12 coins 122 Sledge: at 88,-39 with axe, ringmail, 2 bandage, 1 clockwork bird, 3 bandage, 1 rope and hook, oil 0s
+   19.8 day 2 hp 12/12 coins 122 Sledge: opened the weight lock
+   19.9 day 2 hp 12/12 coins 122 Stone: at 72,-27 with axe, ringmail, 2 bandage, 1 clockwork bird, 3 bandage, 1 rope and hook, oil 0s
+   20.0 day 2 hp 12/12 coins 125 Stone: felled listener
+   20.1 day 2 hp 12/12 coins 126 Stone: felled acolyte
+   20.3 day 2 hp 12/12 coins 128 Stone: felled sentinel
+   20.3 day 2 hp 12/12 coins 129 Stone: felled briar
+   20.5 day 2 hp 12/12 coins 129 Stone: still fighting Doorward Recover 2 hp 2 at (22.82, -8.95) gap 2.2, from (24.46, -7.42), ready 0 bay 93 its 93
+   20.5 day 2 hp 12/12 coins 133 Stone: felled doorward
+   20.6 day 2 hp 12/12 coins 135 Stone: felled tethered
+   21.7 day 2 hp 12/12 coins 135 Stone: solved Echo for Gate in 109 s
+   21.9 day 2 hp 12/12 coins 142 Stone: robbed the loft in the Crypt over the Rope
+   22.4 day 2 hp 12/12 coins 142 Stone: something broke
+   22.5 day 2 hp 12/12 coins 142 Stone: still fighting Doorward Recover 23 hp 9 at (58.23, -39.73) gap 1.8, from (57.70, -37.99), ready 2 bay 66 its 66
+   22.7 day 2 hp 12/12 coins 146 Stone: felled doorward
+   22.8 day 2 hp 12/12 coins 150 Stone: robbed the loft in the Halls over the Rope
+   23.1 day 2 hp 12/12 coins 152 Stone: felled tethered
+   23.3 day 2 hp 12/12 coins 154 Stone: felled sentinel
+   23.5 day 2 hp 12/12 coins 160 Stone: robbed the loft in the Flood over the Raft
+   23.9 day 2 hp 12/12 coins 160 Stone: the painted door opened
+   24.1 day 2 hp 11/12 coins 169 Stone: hurt 1 by blade, at (24.38, -39.25) y 24.4
+   24.1 day 2 hp 10/12 coins 169 Stone: hurt 1 by blade, at (24.45, -38.89) y 24.4
+   24.2 day 2 hp  9/12 coins 169 Stone: hurt 1 by blade, at (26.11, -39.95) y 24.4
+   24.2 day 2 hp  9/12 coins 169 Stone: still fighting Hunter Recover 33 hp 5 at (26.73, -40.82) gap 1.8, from (27.95, -42.17), ready 38 bay 48 its 63
+   24.3 day 2 hp  8/12 coins 169 Stone: hurt 1 by spikes, at (17.71, -12.03) y 24.3
+   24.5 day 2 hp 12/12 coins 169 Stone: let a ladder down
+   24.7 day 2 hp 12/12 coins 172 Stone: felled listener
+   24.7 day 2 hp 12/12 coins 172 Stone: held up at (-22.48, 17.63) y 17.80 before (-21.30, 17.25), item (14.00, -38.00) loaded False, beside Grave (-19.90, 17.25), Hunter Flee, wall (-19.67, 18.00) (2.33, 0.65) top 32.3, rise 0.00 0.00 0.00 -0.00 -0.00 -0.00 -0.00 0.00, depth 0.00 floor 17.80 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   24.7 day 2 hp 12/12 coins 172 Stone: held up at (-22.45, 17.64) y 17.80 before (-21.30, 17.25), item (14.00, -38.00) loaded False, beside Grave (-19.90, 17.25), Hunter Flee, wall (-19.67, 18.00) (2.33, 0.65) top 32.3, rise 0.00 0.00 0.00 -0.00 -0.00 -0.00 -0.00 0.00, depth 0.00 floor 17.80 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   24.8 day 2 hp 12/12 coins 172 Stone: held up at (-22.34, 17.81) y 17.80 before (-21.30, 17.25), item (14.00, -38.00) loaded False, beside Grave (-19.90, 17.25), Hunter Flee, wall (-19.67, 18.00) (2.33, 0.65) top 32.3, rise 0.00 0.00 0.00 -0.00 -0.00 -0.00 -0.00 0.00, depth 0.00 floor 17.80 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   24.8 day 2 hp 12/12 coins 172 Stone: held up at (-22.39, 17.64) y 17.80 before (-21.30, 17.25), item (14.00, -38.00) loaded False, beside Grave (-19.90, 17.25), Hunter Flee, wall (-19.67, 18.00) (2.33, 0.65) top 32.3, rise 0.00 0.00 0.00 -0.00 -0.00 -0.00 -0.00 0.00, depth 0.00 floor 17.80 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   24.9 day 2 hp 12/12 coins 172 Stone: held up at (-22.44, 17.78) y 17.80 before (-21.30, 17.25), item (14.00, -38.00) loaded False, beside Grave (-19.90, 17.25), Hunter Flee, wall (-19.67, 18.00) (2.33, 0.65) top 32.3, rise 0.00 0.00 0.00 -0.00 -0.00 -0.00 -0.00 0.00, depth 0.00 floor 17.80 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   24.9 day 2 hp 12/12 coins 172 Stone: held up at (-22.42, 17.64) y 17.80 before (-21.30, 17.25), item (14.00, -38.00) loaded False, beside Grave (-19.90, 17.25), Hunter Flee, wall (-19.67, 18.00) (2.33, 0.65) top 32.3, rise 0.00 0.00 0.00 -0.00 -0.00 -0.00 -0.00 0.00, depth 0.00 floor 17.80 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   25.0 day 2 hp 12/12 coins 172 Stone: held up at (-22.45, 17.80) y 17.80 before (-21.30, 17.25), item (14.00, -38.00) loaded False, beside Grave (-19.90, 17.25), Hunter Flee, wall (-19.67, 18.00) (2.33, 0.65) top 32.3, rise 0.00 0.00 0.00 -0.00 -0.00 -0.00 -0.00 0.00, depth 0.00 floor 17.80 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   25.0 day 2 hp 12/12 coins 172 Stone: held up at (-22.45, 17.63) y 17.80 before (-21.30, 17.25), item (14.00, -38.00) loaded False, beside Grave (-19.90, 17.25), Hunter Flee, wall (-19.67, 18.00) (2.33, 0.65) top 32.3, rise 0.00 0.00 0.00 -0.00 -0.00 -0.00 -0.00 0.00, depth 0.00 floor 17.80 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   25.1 day 2 hp 12/12 coins 172 Stone: held up at (-22.34, 17.81) y 17.80 before (-21.30, 17.25), item (14.00, -38.00) loaded False, beside Grave (-19.90, 17.25), Hunter Flee, wall (-19.67, 18.00) (2.33, 0.65) top 32.3, rise 0.00 0.00 0.00 -0.00 -0.00 -0.00 -0.00 0.00, depth 0.00 floor 17.80 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   25.3 day 2 hp 12/12 coins 172 Stone: held up at (-22.43, 17.63) y 17.80 before (-21.30, 17.25), item (14.00, -38.00) loaded False, beside Grave (-19.90, 17.25), wall (-19.67, 18.00) (2.33, 0.65) top 32.3, rise 0.00 0.00 0.00 -0.00 -0.00 -0.00 -0.00 0.00, depth 0.00 floor 17.80 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   25.4 day 2 hp 12/12 coins 172 Stone: held up at (-21.62, 17.02) y 17.80 before (-21.30, 17.25), item (14.00, -38.00) loaded False, beside Grave (-19.90, 17.25), wall (-19.67, 18.00) (2.33, 0.65) top 32.3, rise 0.00 0.00 0.00 0.00 0.00 -0.00 -0.00 0.00, depth 0.00 floor 17.80 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   25.5 day 2 hp 12/12 coins 172 Stone: opened a tomb (Flies) and the Acolyte in it got up
+   25.5 day 2 hp 12/12 coins 173 Stone: felled acolyte
+   25.7 day 2 hp 12/12 coins 173 Stone: opened a tomb (Flies) and the Acolyte in it got up
+   25.7 day 2 hp 12/12 coins 174 Stone: felled acolyte
+   26.0 day 2 hp 12/12 coins 176 Stone: opened a tomb (Name)
+   26.3 day 2 hp 12/12 coins 176 Stone: opened a tomb (Name) and the Acolyte in it got up
+   26.3 day 2 hp 12/12 coins 177 Stone: felled acolyte
+   26.4 day 2 hp 12/12 coins 177 Stone: something broke
+   26.6 day 2 hp 12/12 coins 177 Stone: solved Watchers for Coffer in 16 s
+   26.7 day 2 hp 12/12 coins 177 Stone: held up at (-15.95, -14.94) y 20.84 before (-15.95, -14.50), item (14.00, -38.00) loaded False, beside Part (-15.95, -14.30), Prize (-15.95, -15.95), wall (-18.00, -12.00) (0.65, 6.65) top 37.1, rise 0.00 0.01 0.02 0.02 0.00 -0.01 -0.02 -0.01, depth 0.00 floor 20.84 bridge (492.83, -354.10) half (4.00, 1.90) landing (494.66, -379.79) support Ground life Awake online True wading False climb 0 speaker -1 page None push (0.00, 0.00) dodge 0 mates False (0.00, 0.00) False (0.00, 0.00) False (0.00, 0.00)
+   26.9 day 2 hp 12/12 coins 182 Stone: opened a tomb (Sealed)
+   27.4 day 2 hp 12/12 coins 182 Stone: solved the pillars
+   28.7 day 2 hp 12/12 coins 189 Stone: solved Clock for Coffer in 54 s
+   28.9 day 2 hp 12/12 coins 194 Stone: solved the bells
+   29.5 day 2 hp 12/12 coins 201 Stone: still fighting PaleMother Chase 34 hp 41 at (-21.77, -60.68) gap 3.9, from (-18.16, -59.32), ready 22 bay 29 its 29
+   29.9 day 2 hp 12/12 coins 221 Stone: felled the Pale Mother
+   30.0 day 2 hp 11/12 coins 221 Stone: hurt 1 by flood, at (-23.99, -59.60) y 17.2
+   30.1 day 2 hp 10/12 coins 221 Stone: hurt 1 by flood, at (-23.99, -59.52) y 17.2
+   30.3 day 2 hp 10/12 coins 210 Stone: paid the rival off
+   30.6 day 2 hp 10/12 coins 197 Stone: had the works stopped
+   31.1 day 2 hp 10/12 coins 177 Stone: spent 20 with Quint and now has maul, ringmail, 3 bandage, 1 clockwork bird, 3 bandage, 2 rope and hook, oil 0s
+   31.1 day 2 hp 10/12 coins 177 Sluice: at -44,-37 with maul, ringmail, 3 bandage, 1 clockwork bird, 3 bandage, 2 rope and hook, oil 0s
+   31.2 day 3 hp 10/12 coins 173 Sluice: dawn
+   31.3 day 3 hp 10/12 coins 173 Sluice: opened the sluice
+   31.3 day 3 hp 10/12 coins 173 Warden: at 1,-13 with maul, ringmail, 3 bandage, 1 clockwork bird, 3 bandage, 2 rope and hook, oil 0s
+   31.5 day 3 hp 10/12 coins 173 Warden: still fighting BlindKing Recover 19 hp 138 at (-1.05, -20.35) gap 2.5, from (0.90, -21.92), ready 34 bay 76 its 76
+   32.0 day 3 hp 10/12 coins 173 Warden: still fighting BlindKing Exposed 19 hp 72 at (-3.89, -23.19) gap 2.5, from (-2.29, -21.26), ready 44 bay 76 its 76
+   32.2 day 3 hp  9/12 coins 173 Warden: hurt 1 by the Blind King, at (9.27, -25.27) y 22.7 from (5.99, -25.69) y 22.2 Recover
+   32.5 day 3 hp  9/12 coins 173 Warden: still fighting BlindKing Exposed 11 hp 3 at (8.12, -19.09) gap 2.5, from (7.83, -21.59), ready 35 bay 77 its 77
+   32.5 day 3 hp  9/12 coins 193 Warden: felled the Blind King
+   32.5 day 3 hp  9/12 coins 193 Warden: beat the Blind King in 68 s
+   32.5 day 3 hp  9/12 coins 193 Chest: at 8,-22 with maul, ringmail, 3 bandage, 1 clockwork bird, 3 bandage, 2 rope and hook, oil 0s
+   32.5 day 3 hp 12/12 coins 193 Chest: warmed up
+   32.7 day 3 hp 12/12 coins 193 Escape: at 14,-35 with maul, ringmail, 3 bandage, 1 clockwork bird, 3 bandage, 2 rope and hook, oil 0s
+   32.7 day 3 hp 12/12 coins 193 Escape: CAST: treasure at (21.09, -88.98) y 22.97, somebody at (21.01, -91.02), awake True
+   33.6 day 3 hp 11/12 coins 193 Escape: hurt 1 by roots, at (-11.12, 60.25) y 12.6
+   33.8 day 3 hp 10/12 coins 193 Escape: hurt 1 by roots, at (-13.12, 49.39) y 14.8
+   33.9 day 3 hp  9/12 coins 193 Escape: hurt 1 by roots, at (11.10, 48.22) y 16.2
+   34.0 day 3 hp  8/12 coins 193 Escape: hurt 1 by roots, at (34.88, 47.06) y 17.2
+   35.1 day 3 hp 12/12 coins 197 Escape: felled sentinel
+   35.1 day 3 hp 12/12 coins 197 Escape: felled sentinel
+   35.8 day 3 hp 12/12 coins 199 Escape: felled sentinel
+   37.0 day 3 hp 12/12 coins 201 Escape: felled sentinel
+   44.8 day 3 hp 12/12 coins 201 Escape: CAST: HAS IT NOT after 726 s at (29.27, -72.70)
+   46.8 day 4 hp 12/12 coins 201 Escape: dawn
+   62.5 day 5 hp 12/12 coins 201 Escape: dawn
+   78.1 day 6 hp 12/12 coins 201 Escape: dawn
+   93.7 day 7 hp 12/12 coins 201 Escape: dawn
+  109.3 day 8 hp 12/12 coins 201 Escape: dawn
+  124.9 day 9 hp 12/12 coins 201 Escape: dawn
+  140.5 day 10 hp 12/12 coins 201 Escape: dawn
+STUCK seed 8 careful: STUCK ran out of patience in Escape, 150.0 min, day 10, 65 kills, 167 blows, 76 dodges, 19 hurts, 6 heals, 0 drops, 0 falls, 0 rescues, 1.2 min to dusk
+      minutes Crossing 0.3, Forage 3.0, Town 1.9, Errands 4.0, March 1.9, Hedge 8.6, Sledge 0.2, Stone 11.2, Sluice 0.3, Warden 1.1, Chest 0.2, Escape 117.3; harm roots 6, cellar rat 5, blade 3, flood 2, briar 1, spikes 1, the Blind King 1; lost Hedge 8, Stone 6, Warden 1, Escape 4; met the Blind King with 10/12 health, 173 coins, maul, ringmail, 3 bandage, 1 clockwork bird, 3 bandage, 2 rope and hook, oil 0s
+      areas Hedges 3.2 min in 26 courts, 10% still, 15 blows, 6 lost, 4 finds, 0 talks, 1 climbs, Garden 2.5 min in 18 courts, 14% still, 18 blows, 0 lost, 9 finds, 0 talks, 2 climbs, Ruins 3.2 min in 18 courts, 12% still, 23 blows, 6 lost, 14 finds, 0 talks, 8 climbs, Alleys 1.4 min in 13 courts, 13% still, 4 blows, 0 lost, 7 finds, 0 talks, 1 climbs, Halls 4.5 min in 20 courts, 23% still, 43 blows, 3 lost, 12 finds, 1 talks, 2 climbs, Flood 116.6 min in 13 courts, 31% still, 19 blows, 2 lost, 8 finds, 0 talks, 1 climbs, Crypt 5.4 min in 21 courts, 31% still, 29 blows, 1 lost, 12 finds, 2 talks, 2 climbs, Heart 1.3 min in 4 courts, 33% still, 13 blows, 1 lost, 1 finds, 0 talks, 0 climbs
+careful: won 0 of 1, 150.0 min on average
+    Crossing  reached  1, ended  0, 0.3 min, 0.0 health lost
+    Forage    reached  1, ended  0, 3.0 min, 0.0 health lost
+    Town      reached  1, ended  0, 1.9 min, 0.0 health lost
+    Errands   reached  1, ended  0, 4.0 min, 0.0 health lost
+    March     reached  1, ended  0, 1.9 min, 0.0 health lost
+    Hedge     reached  1, ended  0, 8.6 min, 8.0 health lost
+    Sledge    reached  1, ended  0, 0.2 min, 0.0 health lost
+    Stone     reached  1, ended  0, 11.2 min, 6.0 health lost
+    Sluice    reached  1, ended  0, 0.3 min, 0.0 health lost
+    Warden    reached  1, ended  0, 1.1 min, 1.0 health lost
+    Chest     reached  1, ended  0, 0.2 min, 0.0 health lost
+    Escape    reached  1, ended  1, 117.3 min, 4.0 health lost
+the Blind King: met 1, beaten 1, careful 1 of 1, 68 s and 1.0 health on average
+the Hunter: stalked 4 times, ran in 4 times and was driven off 5 times in 1 runs, never went further than 0.43 m in a tick
+Played 1 runs, won 0, lost 0, stuck 1
+System.IO.InvalidDataException: a run could not be finished
+   at Labyrinth.Checks.Program.Require(Boolean ok, String what) in tools/checks/Program.cs:line 14
+   at Labyrinth.Checks.Program.HuntChecks(String[] args) in tools/checks/Run/HuntChecks.cs:line 211
+   at Labyrinth.Checks.Program.Main(String[] args) in tools/checks/Program.cs:line 161
