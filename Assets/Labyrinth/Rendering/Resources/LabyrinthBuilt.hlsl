@@ -322,18 +322,27 @@ Clothed Dress(Clad c, half3 turn)
     float3 rate = _LabSkinRate[(int)c.skin].xyz;
     float2 st = uv * (rate.x * grow);
     float2 sx = ux * (rate.x * grow), sy = uy * (rate.x * grow);
-    half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, st, rate.z, sx, sy);
-    half4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, st, rate.z, sx, sy);
+    // The same bare patch of limewash must not come round every other metre.
+    // Part of the wall shows the scan turned on its side, and only the seams
+    // between the two need both.
+    half aslant = 0;
+    float2 over = 0, ox = 0, oy = 0;
     [branch] if (lime)
     {
-        // The same bare patch must not come round every other metre. Half
-        // the wall shows the scan turned on its side.
-        float2 over = float2(-st.y, st.x) * .87 + float2(.37, .71), ox = float2(-sx.y, sx.x) * .87, oy = float2(-sy.y, sy.x) * .87;
+        aslant = smoothstep(.40, .60, .8 * Patch(uv * .73 + 5.3) + .2 * mid);
+        over = float2(-st.y, st.x) * .87 + float2(.37, .71); ox = float2(-sx.y, sx.x) * .87; oy = float2(-sy.y, sy.x) * .87;
+    }
+    bool aside = aslant >= 1;
+    if (aside) { st = over; sx = ox; sy = oy; }
+    half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, st, rate.z, sx, sy);
+    half4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, st, rate.z, sx, sy);
+    if (aside) b = half4(b.y, 1 - b.x, b.zw);
+    [branch] if (aslant > 0 && aslant < 1)
+    {
         half4 a2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, over, rate.z, ox, oy);
         half4 b2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, over, rate.z, ox, oy);
-        half turned = smoothstep(.40, .60, .8 * Patch(uv * .73 + 5.3) + .2 * mid);
-        a = lerp(a, a2, turned);
-        b = lerp(b, half4(b2.y, 1 - b2.x, b2.zw), turned);
+        a = lerp(a, a2, aslant);
+        b = lerp(b, half4(b2.y, 1 - b2.x, b2.zw), aslant);
     }
     float2 slope = (b.xy * 2 - 1) * rate.y * flip;
     half height = a.a;
