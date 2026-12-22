@@ -814,10 +814,11 @@ namespace Labyrinth.Rendering
         static void Plank(Mason m, in Side s, float x0, float y0, float x1, float y1, float z, float wide, float thick, uint color)
         {
             Vector3 a = s.At(x0, y0, z), b = s.At(x1, y1, z), way = Vector3.Normalize(b - a), up = Vector3.Cross(s.Out, way) * (wide / 2), o = s.Out * thick;
-            byte panel = (byte)(DistrictPanels.Timber | ((int)Abs(x0 * 71 + y0 * 83) & 3) << 6);
+            uint log = Log(a);
+            byte saw = (byte)(log >> 2 & 7), panel = (byte)(DistrictPanels.Timber | (log & 3) << 6);
             void Quad(Vector3 p, Vector3 q, Vector3 r, Vector3 t, Vector3 toward)
             {
-                if (Vector3.Dot(Vector3.Cross(q - p, r - p), toward) >= 0) m.F.Face(p, q, r, color, Wood, t, panel); else m.F.Face(q, p, t, color, Wood, r, panel);
+                if (Vector3.Dot(Vector3.Cross(q - p, r - p), toward) >= 0) m.F.Face(p, q, r, color, Wood, t, panel, saw); else m.F.Face(q, p, t, color, Wood, r, panel, saw);
             }
             Quad(a - up + o, b - up + o, b + up + o, a + up + o, s.Out);
             Quad(a + up, b + up, b + up + o, a + up + o, up);
