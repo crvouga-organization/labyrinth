@@ -8,7 +8,7 @@ namespace Labyrinth.Contracts
 
         // The trees of this run. Whatever the run set down has room around it.
         // The first edition knew only the surveyed stems and keeps to them.
-        public Woods Woods => woods ??= Edition < 2 ? Woods.For(island).Without(t => !t.Surveyed) : Woods.For(island).Without(Crowds);
+        public Woods Woods => woods ??= Edition < 2 ? Woods.Old(island) : Woods.For(island).Without(Crowds);
 
         bool Crowds(Trunk t)
         {

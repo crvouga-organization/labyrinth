@@ -49,7 +49,7 @@ float3 TreeTurned(float3 p)
 }
 
 // Metres where the near, middle and far build give way. Forest.cs says the same.
-static const float3 TreeReach = float3(18, 46, 128);
+static const float3 TreeReach = float3(18, 46, 104);
 static const float TreeBlend = .14;
 
 // How much of a level shows at this distance. Negative means it is an
@@ -122,14 +122,27 @@ half3 Glow(Matter m, float3 eye, half shade)
 {
     half ahead = saturate(-dot(eye, _LabSun.xyz));
     half behind = saturate(.45 - .75 * dot(m.normal, _LabSun.xyz));
-    half3 sun = _LabKey.rgb * (shade * behind * (.30 + 1.5 * ahead * ahead * ahead));
-    // Seen from below, a leaf shines with the sky on its other side.
-    half3 sky = _LabUp.rgb * ((.10 + .55 * m.shelter) * saturate(.55 - .45 * m.normal.y + .35 * saturate(-eye.y)));
-    return m.albedo * half3(1.15, 1.35, .30) * m.through * (sun + sky);
+    return m.albedo * half3(1.15, 1.35, .30) * _LabKey.rgb * (m.through * shade * behind * (.12 + .9 * ahead * ahead * ahead));
 }
 
 // What each kind of tree makes of the painted pages. TreeSpecies.cs has the same.
 static const half3 TreeTint[7] = { half3(1.40, 1.67, 1.20), half3(1.50, 1.85, 1.20), half3(1.25, 1.75, 1.25), half3(1.05, 1.62, 1.40), half3(1.20, 1.65, 1.70), half3(1.45, 1.42, 1.25), half3(1.37, 1.38, 1.25) };
+
+// One comparison is enough for leaves. Nobody can follow the edge of a shadow
+// from one spray to the next.
+half LeafShade(float3 p, float3 n)
+{
+    [branch] if (!MainLightShadowsAvailable()) return 1;
+    half fade = GetMainLightShadowFade(p), cascade;
+    [branch] if (fade >= 1) return 1;
+    float3 at = ShadowPlace(p + n * .04 + _LabSun.xyz * .05, cascade);
+    [branch] if (at.z <= 0 || at.z >= 1) return 1;
+    return lerp(1 - _MainLightShadowParams.x * (1 - ShadowTap(at.xy, at.z)), 1, fade);
+}
+
+// Half the metres that the shadow map being drawn is wide. The two near ones
+// have the trees around the eye as builds, and plates only beyond.
+float TreeMapReach() { return 1 / length(UNITY_MATRIX_VP[0].xyz); }
 
 half3 LeafTone(half draw, half sky)
 {

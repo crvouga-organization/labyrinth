@@ -68,6 +68,15 @@ Shader "Labyrinth/Tree"
             // Leaves smaller than a dot are a veil, not a shape.
             return lerp(sharp, saturate(cover * 1.25 - .12), saturate(level * .30 - .6) * .6);
         }
+
+        // The same sum for the depth and for the colour that follows it.
+        half LeafCover(TreeVaryings i, half cover, float2 du, float2 dv)
+        {
+            // No two sprays are alike: each has lost other leaves.
+            [branch] if (i.leaf < TREE_BOUGH && i.leaf != 5)
+                cover -= .75 * smoothstep(.56, .74, Patch(i.uv * 26 + i.facts.w * 57 + i.facts.z * 23));
+            return Shed(Edge(cover, du, dv), i.normal.w, i.facts.w);
+        }
         ENDHLSL
 
         Pass
@@ -114,10 +123,7 @@ Shader "Labyrinth/Tree"
                         leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabLeaf, sampler_LabLeaf, i.uv, i.leaf, du, dv);
                         lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.leaf, du, dv);
                     }
-                    // No two sprays are alike: each has lost other leaves.
-                    leaf.a -= .75 * smoothstep(.56, .74, Patch(i.uv * (bough ? 90 : 26) + i.facts.w * 57 + i.facts.z * 23)) * (i.leaf == 5 ? 0 : 1);
-                    cover = Edge(leaf.a, du, dv);
-                    cover = Shed(cover, i.normal.w, i.facts.w);
+                    cover = LeafCover(i, leaf.a, du, dv);
                     clip(cover - .02);
                     // Trees differ, and so do the boughs of one tree.
                     half warm = i.facts.z * .7 + i.facts.w * .3;
@@ -159,9 +165,36 @@ Shader "Labyrinth/Tree"
                 m.albedo *= 1 - .34 * wet * (i.leaf >= 0 ? .5 : 1);
                 m.rough = lerp(m.rough, .28, wet * .8);
                 // Leaves in front keep the sun off those behind.
-                half shade = KeyShade(p, n) * lit;
+                half shade = i.leaf >= 0 ? LeafShade(p, n) * lit : KeyShade(p, n);
                 half3 color = Shine(m, eye, shade) + Glow(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
                 return half4(Develop(Through(color, p)), cover);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            // SceneDepth draws this ahead of the colour. A crown is many
+            // sprays deep, and only the front of it is worth lighting.
+            Name "Solid"
+            Tags { "LightMode"="LabyrinthSolid" }
+            AlphaToMask On
+            ColorMask 0
+            Offset 1, 1
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Grown
+            #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
+            #pragma fragment SolidFragment
+            half4 SolidFragment(TreeVaryings i) : SV_Target
+            {
+                float2 du = ddx(i.uv), dv = ddy(i.uv);
+                half cover;
+                [branch] if (i.leaf >= TREE_BOUGH) cover = LeafCover(i, SAMPLE_TEXTURE2D_GRAD(_LabBough, sampler_LabBough, i.uv, du, dv).a, du, dv);
+                else [branch] if (i.leaf >= 0) cover = LeafCover(i, SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabLeaf, sampler_LabLeaf, i.uv, i.leaf, du, dv).a, du, dv);
+                else cover = Barked(i.normal.w);
+                clip(cover - .02);
+                return half4(0, 0, 0, cover);
             }
             ENDHLSL
         }

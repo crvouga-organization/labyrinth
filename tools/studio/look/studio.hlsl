@@ -40,6 +40,7 @@ float3 TransformObjectToWorldNormal(float3 n) { return normalize(Placed(n)); }
 float3 TransformObjectToWorldDir(float3 p, bool b) { return p; }
 float3 TransformWorldToObjectDir(float3 p, bool b) { return p; }
 float4 TransformWorldToHClip(float3 p) { return mul(viewProjection, float4(p, 1)); }
+#define UNITY_MATRIX_VP viewProjection
 float4 TransformObjectToHClip(float3 p) { return mul(viewProjection, float4(p + viewEye.xyz * viewEye.w, 1)); }
 float3 SRGBToLinear(float3 c) { return pow((c + .055) / 1.055, 2.4); }
 float3 SafeNormalize(float3 p) { return p * rsqrt(max(1e-20, dot(p, p))); }

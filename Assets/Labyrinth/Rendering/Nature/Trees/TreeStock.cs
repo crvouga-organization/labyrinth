@@ -17,18 +17,30 @@ namespace Labyrinth.Rendering
             public TreeHabit Habit;
             public TreeShape[] Levels;     // near, middle, far. Let go once a graphics card has them
             public int[] Triangles;
+            public float[] Cards;          // square metres of leaf card
             public float Wide, Tall, Low;  // half width and height range of the plate
         }
 
         public readonly LeafSheet Boughs = new LeafSheet(TreeLeaf.Sheet), Plate = new LeafSheet(Sheet);
-        readonly Func<int, LeafSheet> painted;
+        readonly Func<int, (byte[] Light, byte[] Lie)> painted;
+        readonly Dictionary<(int, int), (float, float, float[], float[])> outlines = new Dictionary<(int, int), (float, float, float[], float[])>();
         readonly LeafSheet[] pages = new LeafSheet[Leaves.Pages.Length];
         readonly Build[] builds = new Build[TreeSpecies.Count];
         public bool Leafed { get; private set; }
 
-        // Painted gives a leaf page by its place in Leaves.Pages, 256 texels wide.
-        public TreeStock(Func<int, LeafSheet> painted) => this.painted = painted;
-        LeafSheet Of(int slice) => slice >= TreeLeaf.Bough ? Boughs : pages[slice] ??= painted(slice);
+        // Painted gives the coded pictures of a leaf page by its place in
+        // Leaves.Pages.
+        public TreeStock(Func<int, (byte[], byte[])> painted) => this.painted = painted;
+        LeafSheet Of(int slice) => slice >= TreeLeaf.Bough ? Boughs : pages[slice];
+
+        (float, float, float[], float[]) Trim(int cell, int cuts)
+        {
+            if (outlines.TryGetValue((cell, cuts), out var known)) return known;
+            var (slice, u0, v0, u1, v1) = TreeCarver.Patch(cell);
+            known = Of(slice - 1).Outline(u0, v0, u1, v1, cuts);
+            outlines.Add((cell, cuts), known);
+            return known;
+        }
         public Build this[int index] => builds[index];
 
         // Each step is short enough for a loading page. Gives the index of a
@@ -39,44 +51,48 @@ namespace Labyrinth.Rendering
             {
                 for (int s = 0; s < TreeLeaf.Count; s++)
                 {
-                    Of(TreeLeaf.Page(s));
-                    yield return -1;
-                    Bough(s);
+                    int page = TreeLeaf.Page(s);
+                    if (pages[page] == null)
+                    {
+                        var (light, lie) = painted(page);
+                        var sheet = new LeafSheet(256);
+                        foreach (bool _ in LeafSheet.Read(light, lie, sheet)) yield return -1;
+                        pages[page] = sheet;
+                    }
+                    foreach (bool _ in Bough(s)) yield return -1;
+                    for (int k = 0; k < TreeLeaf.Many(s); k++) Trim(TreeLeaf.Pick(s, (k + .5f) / TreeLeaf.Many(s)), 2);
+                    Trim(~s, 1);
                     yield return -1;
                 }
-                Boughs.Bleed();
                 Array.Clear(pages, 0, pages.Length);
                 Leafed = true;
-                yield return -1;
             }
             foreach (int i in wanted)
             {
                 if (builds[i] != null) continue;
-                var build = Grow(i);
+                var b = new Build { Index = i, Habit = TreeSpecies.Habit(i), Levels = new[] { new TreeShape(), new TreeShape(), new TreeShape() } };
+                ulong seed = Rules.Stream(0x54524545, (ulong)i);
+                var wood = new TreeWood(b.Habit);
+                foreach (bool _ in wood.Grow(seed)) yield return -1;
+                var carver = new TreeCarver(wood, seed, Trim);
+                foreach (bool _ in carver.Settle()) yield return -1;
+                foreach (bool _ in carver.Near(b.Levels[0], seed)) yield return -1;
+                foreach (bool _ in carver.Middle(b.Levels[1])) yield return -1;
+                foreach (bool _ in carver.Far(b.Levels[2])) yield return -1;
+                float wide = 0, tall = 0;
+                foreach (var c in b.Levels[1].Corners) { V p = c.Position; wide = MathF.Max(wide, MathF.Sqrt(p.X * p.X + p.Z * p.Z)); tall = MathF.Max(tall, p.Y); }
+                b.Wide = wide * 1.02f; b.Tall = tall * 1.01f; b.Low = -.3f;
+                b.Triangles = new[] { b.Levels[0].Triangles, b.Levels[1].Triangles, b.Levels[2].Triangles };
+                b.Cards = new[] { b.Levels[0].Cards(), b.Levels[1].Cards(), b.Levels[2].Cards() };
                 yield return -1;
-                Plates(build);
-                builds[i] = build;
+                foreach (bool _ in Plates(b)) yield return -1;
+                builds[i] = b;
                 yield return i;
             }
-            Array.Clear(pages, 0, pages.Length);
-        }
-
-        public static Build Grow(int index)
-        {
-            var habit = TreeSpecies.Habit(index);
-            ulong seed = Rules.Stream(0x54524545, (ulong)index);
-            var wood = TreeWood.Grow(habit, seed);
-            var carver = new TreeCarver(wood, seed);
-            var b = new Build { Index = index, Habit = habit, Levels = new[] { carver.Near(seed), carver.Middle(), carver.Far() } };
-            b.Triangles = new[] { b.Levels[0].Triangles, b.Levels[1].Triangles, b.Levels[2].Triangles };
-            float wide = 0, tall = 0;
-            foreach (var c in b.Levels[1].Corners) { V p = c.Position; wide = MathF.Max(wide, MathF.Sqrt(p.X * p.X + p.Z * p.Z)); tall = MathF.Max(tall, p.Y); }
-            b.Wide = wide * 1.02f; b.Tall = tall * 1.01f; b.Low = -.3f;
-            return b;
         }
 
         // A bough of a species, seen from above, made of its own sprays.
-        void Bough(int leaf)
+        IEnumerable<bool> Bough(int leaf)
         {
             var shape = new TreeShape();
             var dice = new TreeDice(Rules.Stream(0x424f5547, (ulong)leaf));
@@ -104,7 +120,7 @@ namespace Labyrinth.Rendering
             }
             if (leaf == TreeLeaf.Palm)
             {
-                ref readonly var c = ref Leaves.At(TreeLeaf.Pick(leaf, 0));
+                var c = Leaves.At(TreeLeaf.Pick(leaf, 0));
                 Quad(new V(-1, 0, 0), new V(1, 0, 0), new V(-1, 2, 0), new V(1, 2, 0), -V.UnitZ, c.Slice + 1, 1, c.U0, c.V0, c.U1, c.V1);
             }
             else
@@ -140,11 +156,13 @@ namespace Labyrinth.Rendering
             foreach (var c in shape.Corners) { left = MathF.Max(left, MathF.Abs(c.Position.X)); top = MathF.Max(top, c.Position.Y); }
             float trim = leaf == TreeLeaf.Palm ? 1 : .94f;
             var plate = new TreePlate(Of, TreeLeaf.Cell * 2, TreeLeaf.Cell * 2);
-            plate.Draw(shape, V.UnitX, V.UnitY, V.UnitZ, new V(0, top * .5f * trim, 0), left * trim, top * .5f * trim, false);
+            foreach (bool _ in plate.Draw(shape, V.UnitX, V.UnitY, V.UnitZ, new V(0, top * .5f * trim, 0), left * trim, top * .5f * trim, false)) yield return false;
             plate.Into(Boughs, (leaf & 3) * TreeLeaf.Cell, (leaf >> 2) * TreeLeaf.Cell, TreeLeaf.Cell, TreeLeaf.Cell, V.UnitX, V.UnitY, .35f);
+            yield return false;
+            Boughs.Bleed((leaf & 3) * TreeLeaf.Cell, (leaf >> 2) * TreeLeaf.Cell, TreeLeaf.Cell);
         }
 
-        void Plates(Build b)
+        IEnumerable<bool> Plates(Build b)
         {
             var plate = new TreePlate(Of, Cell * 2, Cell * 2);
             for (int view = 0; view < Views; view++)
@@ -152,9 +170,11 @@ namespace Labyrinth.Rendering
                 float a = view * (6.2831853f / Views);
                 V ahead = new V(-MathF.Sin(a), 0, -MathF.Cos(a)), right = new V(ahead.Z, 0, -ahead.X);
                 float half = (b.Tall - b.Low) * .5f;
-                plate.Draw(b.Levels[1], right, V.UnitY, ahead, new V(0, b.Low + half, 0), b.Wide, half, true);
+                foreach (bool _ in plate.Draw(b.Levels[2], right, V.UnitY, ahead, new V(0, b.Low + half, 0), b.Wide, half, true)) yield return false;
                 int cell = b.Index * Views + view, across = Sheet / Cell;
                 plate.Into(Plate, cell % across * Cell, cell / across * Cell, Cell, Cell, right, V.UnitY, 0);
+                Plate.Bleed(cell % across * Cell, cell / across * Cell, Cell);
+                yield return false;
             }
         }
     }

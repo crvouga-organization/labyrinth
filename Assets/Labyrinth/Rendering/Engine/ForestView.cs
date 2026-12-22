@@ -22,11 +22,11 @@ namespace Labyrinth.Rendering
         readonly Mesh far;
         readonly int farTriangles;
         readonly MaterialPropertyBlock[] blocks = new MaterialPropertyBlock[ForestPicker.Lists];
-        readonly MaterialPropertyBlock farCast = new MaterialPropertyBlock();
         readonly V4[] planes = new V4[4];
         Matrix4x4[] placed = new Matrix4x4[1024];
 
-        // Handed to the card in the last frame, each shadow map once.
+        // Drawn in the last frame, with three shadow maps and without the depth
+        // that goes ahead.
         public int Triangles { get; private set; }
         public int Calls { get; private set; }
 
@@ -73,10 +73,8 @@ namespace Labyrinth.Rendering
             float a = ForestPicker.Ball(eye, ahead, slope, camera.nearClipPlane, reach * first, out V near);
             float b = ForestPicker.Ball(eye, ahead, slope, reach * first, reach * second, out V middle);
             float c = ForestPicker.Ball(eye, ahead, slope, reach * second, reach, out _);
-            ForestPicker.Shaft(near, a * 1.08f, light, planes);
-            picker.Cast(0, planes);
-            ForestPicker.Shaft(middle, b * 1.08f, light, planes);
-            picker.Cast(1, planes);
+            picker.Cast(0, near, a * 1.08f, light, eye);
+            picker.Cast(1, middle, b * 1.08f, light, eye);
             int many = picker.End();
             if (placed.Length < many) placed = new Matrix4x4[Math.Max(many, placed.Length * 2)];
             for (int i = 0; i < many; i++) placed[i] = Place(picker.Placed, 8 * i);
@@ -85,9 +83,8 @@ namespace Labyrinth.Rendering
             // scale, one over its half width, and takes its own list only.
             float inner = 1 / Mathf.Sqrt(a * b), outer = 1 / Mathf.Sqrt(b * c);
             for (int l = 0; l < 3; l++) blocks[l].SetVector(Draw, new Vector4(l, 0, 1e9f, 0));
-            blocks[3].SetVector(Draw, new Vector4(-1, inner, 1e9f, 0));
-            blocks[4].SetVector(Draw, new Vector4(-1, outer, inner, 0));
-            farCast.SetVector(Draw, new Vector4(-1, 0, outer, 0));
+            for (int l = 3; l < blocks.Length; l++)
+                blocks[l].SetVector(Draw, ForestPicker.Map(l) == 0 ? new Vector4(-1, inner, 1e9f, 0) : new Vector4(-1, outer, inner, 0));
 
             Triangles = Calls = 0;
             var look = new RenderParams(trees)
@@ -114,11 +111,10 @@ namespace Labyrinth.Rendering
             look.shadowCastingMode = ShadowCastingMode.Off;
             look.worldBounds = new Bounds(at + on * 160, Vector3.one * 4000);
             Graphics.RenderMesh(look, far, 0, Matrix4x4.identity);
-            look.matProps = farCast;
             look.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
             Graphics.RenderMesh(look, far, 0, Matrix4x4.identity);
-            Triangles += 2 * farTriangles;
-            Calls += 2;
+            Triangles += 4 * farTriangles;
+            Calls += 4;
         }
 
         // Turned about its stem and scaled, with the free draw of the tree in a

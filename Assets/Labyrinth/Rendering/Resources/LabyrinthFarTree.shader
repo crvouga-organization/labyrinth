@@ -118,7 +118,7 @@ Shader "Labyrinth/FarTree"
             #pragma fragment PlateCastFragment
             PlateVaryings PlateCast(PlateVertex v)
             {
-                [branch] if (TreeElsewhere()) { PlateVaryings none = (PlateVaryings)0; none.clip = float4(0, 0, -2, 1); return none; }
+                [branch] if (TreeMapReach() < 90 && distance(v.position.xyz, _WorldSpaceCameraPos) < TreeReach.y) { PlateVaryings none = (PlateVaryings)0; none.clip = float4(0, 0, -2, 1); return none; }
                 float3 sun = _LabSun.xyz;
                 PlateVaryings o = Plated(v.position, v.facts, v.more, float3(sun.x, 0, sun.z), 1, sun.y / max(.2, length(sun.xz)));
                 #if UNITY_REVERSED_Z

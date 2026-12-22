@@ -10,8 +10,9 @@ namespace Labyrinth.Rendering
     // browser otherwise shades walls hidden behind nearer walls. URP switches
     // its own version off on the Web, where it needs the two depths to match
     // exactly. This one stands a little behind and keeps the usual comparison,
-    // so rounding can never open a hole. Leaves stay out of it. Testing their
-    // outlines twice would cost more than it saves.
+    // so rounding can never open a hole. Trees take part with a pass of their
+    // own, since a crown is ten sprays deep and only its front is worth
+    // lighting. Leaves of the built world stay out: too few of them overlap.
     internal sealed class SceneDepth : ScriptableRenderPass, IDisposable
     {
         internal const string Tag = "LabyrinthSolid";

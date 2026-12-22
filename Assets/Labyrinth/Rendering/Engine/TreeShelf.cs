@@ -54,14 +54,13 @@ namespace Labyrinth.Rendering
             return shared = new TreeShelf(library);
         }
 
-        LeafSheet Page(int slice)
+        (byte[], byte[]) Page(int slice)
         {
             foliage ??= library.Load("foliage").Surfaces;
-            return LeafSheet.Read(foliage[slice].Colour, foliage[slice].Relief, 256);
+            return (foliage[slice].Colour, foliage[slice].Relief);
         }
 
-        // Work for about this long. One step may take a quarter of a second,
-        // so this belongs behind a page and not in play.
+        // Work for about this long. The steps are a few milliseconds each.
         public void Step(double milliseconds)
         {
             if (Complete) return;
@@ -96,8 +95,6 @@ namespace Labyrinth.Rendering
             int have = 0;
             for (int i = 0; i < TreeSpecies.Count; i++) if (Stock[i] != null) have++;
             if (have == painted) yield break;
-            Stock.Plate.Bleed();
-            yield return false;
             foreach (var made in Pack(Stock.Plate, TreeStock.Levels, TreeStock.Cell, "Far trees"))
             {
                 if (made.Item1)
@@ -141,40 +138,36 @@ namespace Labyrinth.Rendering
         static IEnumerable<(Texture2D, Texture2D)> Pack(LeafSheet sheet, int levels, int cell, string name)
         {
             bool blocks = SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
-            var (light, lie) = sheet.Levelled(levels, cell);
-            yield return default;
+            var maps = new[] { new byte[levels][], new byte[levels][] };
+            foreach (bool _ in sheet.Shrink(levels, cell, maps[0], maps[1])) yield return default;
             // Without blocks the sheet stays open, at half the side.
             int skip = blocks ? 0 : 1;
             var made = new Texture2D[2];
             var rows = new int[4];
             for (int map = 0; map < 2; map++)
             {
-                byte[] texels = map == 0 ? light : lie;
                 var into = made[map] = new Texture2D(sheet.Size >> skip, sheet.Size >> skip, blocks ? TextureFormat.BC7 : TextureFormat.RGBA32, levels - skip, map == 1)
                 {
                     name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 1
                 };
                 var packer = map == 0 ? new SurfaceBlocks(.6f, 1, .4f, .6f) : new SurfaceBlocks(1, 1, .7f, .45f);
-                for (int m = 0, from = 0; m < levels; m++)
+                for (int m = skip; m < levels; m++)
                 {
-                    int wide = sheet.Size >> m, bytes = wide * wide * 4;
-                    if (m >= skip)
-                    {
-                        var data = new byte[blocks ? wide * wide : bytes];
-                        if (!blocks) Array.Copy(texels, from, data, 0, bytes);
-                        else
-                            for (int y = 0; y < wide; y += 4)
+                    int wide = sheet.Size >> m, done = 0;
+                    byte[] texels = maps[map][m], data = blocks ? new byte[wide * wide] : texels;
+                    if (blocks)
+                        for (int y = 0; y < wide; y += 4)
+                        {
+                            for (int x = 0; x < wide; x += 4)
                             {
-                                for (int x = 0; x < wide; x += 4)
-                                {
-                                    for (int k = 0; k < 4; k++) rows[k] = from + 4 * ((y + k) * wide + x);
-                                    packer.Pack(texels, rows, data, y * wide + 4 * x);
-                                }
-                                if ((y & 60) == 60) yield return default;
+                                for (int k = 0; k < 4; k++) rows[k] = 4 * ((y + k) * wide + x);
+                                packer.Pack(texels, rows, data, y * wide + 4 * x);
                             }
-                        into.SetPixelData(data, m - skip);
-                    }
-                    from += bytes;
+                            if ((done += wide) < 4096) continue;
+                            done = 0;
+                            yield return default;
+                        }
+                    into.SetPixelData(data, m - skip);
                 }
                 into.Apply(updateMipmaps: false, makeNoLongerReadable: true);
                 if (map == 0) yield return default;

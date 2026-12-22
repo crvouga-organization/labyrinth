@@ -26,6 +26,7 @@ namespace Labyrinth.Rendering
             var (first, count) = Leaves.Of(Kinds[leaf]);
             return first + Math.Min(count - 1, (int)(draw * count));
         }
+        public static int Many(int leaf) => leaf == Holm ? 1 : Leaves.Of(Kinds[leaf]).Count;
         public static int Page(int leaf) => Leaves.At(Pick(leaf, 0)).Slice;
     }
 

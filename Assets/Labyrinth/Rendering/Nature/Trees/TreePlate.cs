@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 using V = System.Numerics.Vector3;
 
@@ -22,8 +23,9 @@ namespace Labyrinth.Rendering
         }
 
         // Look along ahead at a box of the given half width and height range.
-        public void Draw(TreeShape shape, V right, V up, V ahead, V centre, float halfWide, float halfTall, bool tinted)
+        public IEnumerable<bool> Draw(TreeShape shape, V right, V up, V ahead, V centre, float halfWide, float halfTall, bool tinted)
         {
+            int work = 0;
             Array.Fill(deep, float.MaxValue);
             var at = new V[shape.Corners.Count];
             for (int i = 0; i < at.Length; i++)
@@ -48,6 +50,8 @@ namespace Labyrinth.Rendering
                 V bark = slice < 0 ? Barks[ca.Skin == 24 ? 1 : ca.Skin == 25 ? 2 : 0] : default;
                 int x0 = Math.Max(0, (int)MathF.Min(a.X, MathF.Min(b.X, c.X))), x1 = Math.Min(wide - 1, (int)MathF.Max(a.X, MathF.Max(b.X, c.X)) + 1);
                 int y0 = Math.Max(0, (int)MathF.Min(a.Y, MathF.Min(b.Y, c.Y))), y1 = Math.Min(tall - 1, (int)MathF.Max(a.Y, MathF.Max(b.Y, c.Y)) + 1);
+                work += 40 + (x1 - x0 + 1) * (y1 - y0 + 1);
+                if (work > 300000) { work = 0; yield return false; }
                 float over = 1 / area;
                 float r1 = (c.Y - a.Y) * over, r2 = -(b.Y - a.Y) * over;
                 for (int y = y0; y <= y1; y++)
