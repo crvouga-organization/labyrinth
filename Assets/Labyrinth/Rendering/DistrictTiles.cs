@@ -115,7 +115,8 @@ namespace Labyrinth.Rendering
     // Shared or split faces keep their ordinary projection.
     internal static class DistrictPanels
     {
-        public const byte Clay = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40, Drum = 44, Stone = 48, Flame = 52;
+        public const byte Clay = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40, Drum = 44, Stone = 48, Flame = 52,
+            Glow = 56, Rill = 60; // a steady light in its own colour, and running water
 
         static bool TaperedWall(in Vertex a, in Vertex b, in Vertex c, in Vertex d)
         {
