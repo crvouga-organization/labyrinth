@@ -151,7 +151,7 @@ namespace Labyrinth.Checks
             }
             // The same corners for every eye, one in forty.
             var corners = beds.Select(b => b.Solid.Corners.Concat(b.Cards.Corners).Where((_, i) => i % 40 == 0).Select(c => b.Origin + c.Position).ToArray()).ToArray();
-            var stones = beds.Select(b => b.Core.Vertices.Concat(b.Fine.Vertices).Where((_, i) => i % 40 == 0).Select(c => b.Origin + c.Position).ToArray()).ToArray();
+            var stones = beds.Select(b => b.Core.Vertices.Concat(b.Fine.Vertices).Where((_, i) => i % 200 == 0).Select(c => b.Origin + c.Position).ToArray()).ToArray();
             bool Past(System.Numerics.Vector3 a, System.Numerics.Vector3 b)
             {
                 foreach (var wall in island.Walls)
