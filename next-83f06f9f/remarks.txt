@@ -51,3 +51,20 @@ next-83f06f9f: 84695fb8 on the left, 83f06f9f on the right. Same camera, hour an
     against the wall, without a stone under it. The edges under the corbel stones have an ochre line.
   - The floor is a hill of boards; planks overlap with dark steps where it bends. Both versions.
 
+7 VILLAGERS (seed 7): BETTER
+  - Face by day: the crown of the hair is round and smooth, the torn hole on top is gone. Lips and eyes as before.
+    Still wrong: hard dark locks at the temples, eyebrows like stuck-on strips, the ear is one flat piece.
+  - Straw hat: MUCH BETTER. Plaited and straw yellow instead of a white felt hat. On the shaded side of its crown stand short black dashes, like a scribble.
+  - Lamplight: BETTER. Chin, cheeks and collar are no longer black; one can read the face.
+    Still wrong: a black bar across the root of the nose and both eye sockets, and black corners of the mouth, so the dark woman looks grim.
+  - Square with a crowd: same people at the same places, no new fault.
+
+8 RESTING ANIMALS (seed 7): dog slightly BETTER, sheep SAME
+  - Dog lying across the ridge of a bank (08-dog-resting, 08-dog-near): it lies closer and more level, and the haunch is on the ground.
+    Still wrong: chest and forelegs stand out over the falling ground and hang in the air with their shadow well below them.
+    On the flank there is a pale dent with sharp corners, now larger than before; it looks like a tear.
+  - Dogs sitting up and down the slope: BETTER, the hindquarters rest on the ground, the tail no longer points into the soil.
+    From the side the haunch is flat, with two folded faces.
+  - Sheep on the shore's slope (08-sheep-near): no difference to be seen. It leans with the ground, and the front of the belly is a hand's breadth clear of the gravel.
+    The fleece looks like scales or shells, not wool.
+
