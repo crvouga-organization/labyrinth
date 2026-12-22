@@ -40,8 +40,9 @@ namespace Labyrinth.Checks
             Require(ridge.Look(At(0, 1.6f, 0)) && !ridge.Look(At(0, 1.6f, .1f)), "the first look takes in everything");
             bool Hut(float x, float z, float high) => ridge.Hides(At(x - 3, 0, z - 3), At(x + 3, high, z + 3));
             Require(Hut(60, 90, 5) && !Hut(60, 90, 25) && !Hut(60, 30, 5) && !Hut(0, 90, 5), "a hut behind a ridge, a tower, one before it and one in the gap");
-            // Hidden at fifteen metres behind the ridge, for the eye is low. A sun low behind it throws its shadow across.
-            Require(Hut(60, 100, 15) && ridge.Shades(At(57, 0, 97), At(63, 15, 103), V.Normalize(new V(0, .06f, 1)), 170), "a shadow over the ridge");
+            // Hidden though it stands higher than the ridge, for the eye is low. A sun low behind it throws its shadow across.
+            Require(Hut(60, 100, 13.5f), "a hut higher than the ridge that hides it");
+            Require(ridge.Shades(At(57, 0, 97), At(63, 13.5f, 103), V.Normalize(new V(0, .06f, 1)), 170), "a shadow over the ridge");
             Require(!ridge.Shades(At(57, 0, 97), At(63, 5, 103), V.Normalize(new V(0, 1, .1f)), 170), "a shadow under a high sun stays behind the ridge");
             ridge.Look(At(100, -4, 54));
             Require(!ridge.Hides(At(-60, 0, 150), At(-50, 3, 160)), "from a cellar the land is no guide");

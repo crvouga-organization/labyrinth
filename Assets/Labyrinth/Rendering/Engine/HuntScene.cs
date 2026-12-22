@@ -57,7 +57,7 @@ namespace Labyrinth.Rendering
                 root.SetParent(parent, false);
                 root.SetPositionAndRotation(At(spot.At, spot.Y), Turn(spot.Facing.Yaw));
                 roots[i] = root;
-                Transform Put(Mesh mesh, Vector3 at = default) => meshes.Place(mesh, root, at);
+                Transform Put(Mesh mesh, Vector3 at = default) => meshes.Still(meshes.Place(mesh, root, at), true);
                 int kind = 1000 + (int)spot.Kind * 40;
                 switch (spot.Kind)
                 {
@@ -121,7 +121,7 @@ namespace Labyrinth.Rendering
             {
                 var lane = plan.Spikes[i];
                 var turn = Turn(lane.Across.Yaw - Mathf.PI / 2);
-                meshes.Place(Shape(1, Fittings.SpikePlate), parent, At(lane.At, lane.Y)).localRotation = turn;
+                meshes.Still(meshes.Place(Shape(1, Fittings.SpikePlate), parent, At(lane.At, lane.Y))).localRotation = turn;
                 teeth[i] = meshes.Place(Shape(2, Fittings.SpikeTeeth), parent, At(lane.At, lane.Y));
                 teeth[i].localRotation = turn;
             }
@@ -136,7 +136,7 @@ namespace Labyrinth.Rendering
             }
             for (int i = 0; i < plan.Trails.Count; i++) Trail(plan.Trails[i], island, meshes, parent);
             var spire = plan.Maze.Spire;
-            if (spire != null) meshes.Place(meshes.Upload("Spire", Fittings.Spire(spire, island.Seed)), parent, At(spire.At, spire.Floor));
+            if (spire != null) meshes.Still(meshes.Place(meshes.Upload("Spire", Fittings.Spire(spire, island.Seed)), parent, At(spire.At, spire.Floor)));
             if (this.maze == null) this.maze = new MazeDrawing(plan, island);
             this.maze.Finish();
             foreach (var bed in this.maze.Beds) meshes.Place(bed, parent, At(bed.At, bed.Y));
@@ -205,7 +205,7 @@ namespace Labyrinth.Rendering
                 }
                 left -= length;
             }
-            meshes.Place(meshes.Upload("Trail", f), parent, At(start, ground), shadows: false);
+            meshes.Still(meshes.Place(meshes.Upload("Trail", f), parent, At(start, ground), shadows: false));
         }
 
         public Mesh Weapon(Ware ware) => weapons[(int)ware];
