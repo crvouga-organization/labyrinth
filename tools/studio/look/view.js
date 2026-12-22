@@ -1,5 +1,5 @@
 // Draws an exported scene the way the game's web renderer does: cascaded
-// shadows, opaque with 4x MSAA, sky, then water. Nothing here decides how a
+// shadows, opaque with MSAA (2x, as on High), sky, then water. Nothing here decides how a
 // surface looks. window.look is driven by look.mjs.
 const canvas = document.getElementById('c')
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: true })
@@ -241,8 +241,11 @@ let levels, parts = null
 // How far the levels go: {"level":9} asks for the last.
 let most = 0
 const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] : Math.min(tune.level, most))
+// The game hides a block of sprigs this many metres off: DistrictMeshes.SprigReach.
+const SPRIGS = 39
+const gone = m => m.name.startsWith('mantle sprigs') && [0, 1, 2].reduce((d, k) => d + Math.max(m.box[k] - view[64 + k], 0, view[64 + k] - m.box[k + 3]) ** 2, 0) >= SPRIGS * SPRIGS
 // Some things have a mesh of their own for every picture of a clip.
-function shown(m, cam) { return (m.cam === undefined || m.cam === cam) && (m.frame === undefined || m.frame === now.frame) && level(m) && (!parts || parts.test(m.name)) }
+function shown(m, cam) { return (m.cam === undefined || m.cam === cam) && (m.frame === undefined || m.frame === now.frame) && level(m) && !gone(m) && (!parts || parts.test(m.name)) }
 // Leave out a pass, a shader, a mesh or everything whose name starts so.
 const skip = new Set()
 // What a quality step may change. "far" and "sky" count frames between redraws.
@@ -263,6 +266,8 @@ function paint(m) {
   gl.disable(gl.BLEND); gl.colorMask(true, true, true, true)
 }
 // "shadows:tree" leaves only the shadows of such things out.
+// "solid:tree" leaves out the depth that such things lay down ahead of their colour.
+const bare = m => [...skip].some(k => k.startsWith('solid:') && m.program.toLowerCase().startsWith(k.slice(6) + '.'))
 const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (m.name.startsWith(k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
@@ -277,6 +282,7 @@ function render(cam, index, seconds) {
   levels = F.levels === undefined ? null : new Uint8Array(bin, F.levels)
   if (seconds !== undefined) frame[27] = seconds
   frame[54] = Math.log2(2048 / DW)   // a smaller sky starts with sharper mips
+  frame[55] = 2 / (Math.hypot(view[1], view[5], view[9]) * H)   // metres a dot covers at one metre
   const side = tune.atlas || Math.round(1 / view[71])
   if (side !== ATLAS) { ATLAS = side; cascades() }
   view[71] = 1 / ATLAS; tune.tick++
@@ -309,7 +315,7 @@ function render(cam, index, seconds) {
     const held = tune.far > 1 && tune.tick % tune.far !== 0
     if (held) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ATLAS, ATLAS / 2) }
     gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST)
-    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.1, 1.5)
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2.5, 1)
     const own = textures._DepthMap; textures._DepthMap = textures.blank
     for (let k = 0; k < (held ? 2 : 3); k++) {
       const M = view.slice(16 * (k + 1), 16 * (k + 2)), half = ATLAS / 2
@@ -333,7 +339,7 @@ function render(cam, index, seconds) {
     // Solid things, then leaves with a depth of their own.
     for (const pass of ['opaque', 'cutout']) for (const m of meshes) {
       const solid = m.program.replace(/\..*/, '.Solid')
-      if (m.pass !== pass || skip.has(pass) || !programs[solid] || pass === 'cutout' && m.program.startsWith('District') || !shown(m, cam) || left(m) || !visible(m.box, V, .5)) continue
+      if (m.pass !== pass || skip.has(pass) || !programs[solid] || bare(m) || pass === 'cutout' && m.program.startsWith('District') || !shown(m, cam) || left(m) || !visible(m.box, V, .5)) continue
       if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE); draw(m, solid)
     }
@@ -410,10 +416,10 @@ window.look = {
     return c.convertToBlob({ type, quality }).then(b => b.arrayBuffer()).then(b => { let s2 = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 32768) s2 += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return { png: btoa(s2), stats: s } })
   },
   // A whole clip as an H.264 stream, by the encoder the browser brings along.
-  async film(cam, rate, bitrate = 14e6) {
+  async film(cam, rate, bitrate = Math.min(1e8, 14e6 * Math.max(1, W * H * rate / 27648000))) {
     const out = [], n = scene.cams[cam].frames.length; let bad = null
     const encoder = new VideoEncoder({ output: c => { const b = new Uint8Array(c.byteLength); c.copyTo(b); out.push(b) }, error: e => { bad = e } })
-    const wish = { codec: 'avc1.640028', width: W, height: H, bitrate, framerate: rate, latencyMode: 'quality', avc: { format: 'annexb' } }
+    const wish = { codec: W * H * rate > 62668800 ? 'avc1.640034' : 'avc1.640028', width: W, height: H, bitrate, framerate: rate, latencyMode: 'quality', avc: { format: 'annexb' } }
     if (!(await VideoEncoder.isConfigSupported(wish)).supported) fail('No H.264 encoder here')
     encoder.configure(wish)
     // BT.709 in the narrow range, a colour for four pixels: what every player takes.
@@ -565,7 +571,7 @@ window.look = {
     for (let k = 0; k < 200 && late.length; k++) { await rest(); if (gl.getQueryParameter(late[0].query, gl.QUERY_RESULT_AVAILABLE)) read() }
     const at = (a, q) => a.length ? a[Math.min(a.length - 1, Math.floor(q * a.length))] : null
     const three = a => { a = [...a].sort((x, y) => x - y); return [at(a, .5), at(a, .95), at(a, .99)] }
-    return { frame: three(spans), cpu: three(cpu), gpu: three(gpu), over: spans.filter(x => x > 16.67).length, frames: spans.length, disjoint,
+    return { frame: three(spans), cpu: three(cpu), gpu: three(gpu), spans, quick: at([...spans].sort((x, y) => x - y), .2), over: spans.filter(x => x > 16.67).length, frames: spans.length, disjoint,
       triangles: Math.round(triangles / frames), cast: Math.round(cast / frames), calls: Math.round(calls / frames) }
   }
 }

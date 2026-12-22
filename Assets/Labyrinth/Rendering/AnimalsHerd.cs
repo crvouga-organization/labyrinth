@@ -15,7 +15,7 @@ namespace Labyrinth.Rendering
             public int Id;
             public ActorKind Kind;
             public bool Seen, Counted;
-            public float Feed, Rest, Heed, Call, Go, Fly, Power, Bank, Yaw, Stride, Own, Last, Look;
+            public float Feed, Rest, Heed, Call, Go, Fly, Power, Bank, Yaw, Stride, Own, Last, Look, Open;
             public Point At;
             public uint Tint;
         }
@@ -23,7 +23,18 @@ namespace Labyrinth.Rendering
         Life[] lives = new Life[64];
         int count;
         readonly ulong seed;
-        public AnimalHerd(ulong seed) { this.seed = seed; }
+        readonly Func<Point, float> ground;
+        public AnimalHerd(ulong seed, Func<Point, float> ground) { this.seed = seed; this.ground = ground; }
+
+        // The land under the front and the hind feet of a sheep. It stands on
+        // that wherever it goes or stops, unless a floor carries it.
+        internal static bool Land(Func<Point, float> ground, Point at, float y, float yaw, float size, out float level, out float slope)
+        {
+            Point half = Point.Forward(yaw) * (.29f * size);
+            float front = ground(at + half), hind = ground(at - half);
+            level = (front + hind) * .5f; slope = (front - hind) / (.58f * size);
+            return Abs(ground(at) - y) < .1f && Abs(slope) < .8f;
+        }
 
         // Fleeces from white to a warm grey, now and then a brown one.
         static uint Wool(float a, float b)
@@ -70,12 +81,12 @@ namespace Labyrinth.Rendering
                         phase = from.Phase + (step - Round(step)) * alpha;
                     }
                 }
-                if (actor.Body.Visible) sheet.Put(Follow(ref life, actor, at, y, yaw, phase, seconds));
+                if (actor.Body.Visible) sheet.Put(Follow(ref life, actor, at, y, yaw, phase, seconds, ground));
             }
             for (int i = 0; i < count; i++) if (!lives[i].Seen) lives[i--] = lives[--count];
         }
 
-        static AnimalSight Follow(ref Life life, in ActorPose actor, Point at, float y, float yaw, float phase, float seconds)
+        static AnimalSight Follow(ref Life life, in ActorPose actor, Point at, float y, float yaw, float phase, float seconds, Func<Point, float> ground)
         {
             float dt = seconds - life.Last;
             bool fresh = !(dt >= 0 && dt < .25f);
@@ -83,6 +94,13 @@ namespace Labyrinth.Rendering
             void Toward(ref float value, bool on, float rate) => value = fresh ? on ? 1 : 0 : value + ((on ? 1 : 0) - value) * (1 - Exp(-rate * dt));
             float size = actor.Size > 0 ? actor.Size : 1, speed = actor.Velocity.Length, moved = at.Distance(life.At);
             bool sheep = actor.Kind == ActorKind.Sheep;
+            float slope = 0;
+            if (sheep)
+            {
+                Toward(ref life.Open, Land(ground, at, y, yaw, size, out float level, out float own), 5);
+                slope = actor.Slope + (own - actor.Slope) * life.Open;
+                y += (level - y) * life.Open;
+            }
             if (sheep)
             {
                 // Stand, walk, graze, drink, rest, alert, bleat.
@@ -124,7 +142,7 @@ namespace Labyrinth.Rendering
                 Kind = sheep ? AnimalKind.Sheep : AnimalKind.Martin, At = new Vector3(at.X, y, at.Z), Yaw = yaw, Size = size, Tint = life.Tint, Own = life.Own,
                 Mood = new Mood
                 {
-                    Seconds = seconds, Own = life.Own, Stride = life.Stride, Go = life.Go, Haste = sheep ? Rules.Clamp(speed / size - 1, 0, 1) : 0, Slope = sheep ? actor.Slope : 0,
+                    Seconds = seconds, Own = life.Own, Stride = life.Stride, Go = life.Go, Haste = sheep ? Rules.Clamp(speed / size - 1, 0, 1) : 0, Slope = slope,
                     Feed = life.Feed, Rest = life.Rest, Heed = life.Heed, Call = life.Call, Look = life.Look, Fly = life.Fly, Beat = actor.Airborne ? phase : 0,
                     Power = life.Power, Bank = life.Bank, Climb = sheep ? 0 : Rules.Clamp(Atan2(actor.Climb, Max(speed, .9f)), -.9f, .9f)
                 }
