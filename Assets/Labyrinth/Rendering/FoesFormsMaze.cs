@@ -270,7 +270,7 @@ namespace Labyrinth.Rendering
             // A plume of what is left of a banner.
             s.Hide = Hide.Cloth;
             s.Sheet((u, v) => head + V((u - .5f) * (.03f + .02f * v), .3f - .4f * v * v + .03f * Sin(u * 9), -.02f - .3f * v + .1f * v * v), (u, v) => (Man.Head, Man.Chest, .4f * v), 2, 6, (u, v) => Shade(cloth, 1.1f - .4f * v), .02f);
-            Gown(s, Man.Pelvis, V(0, 1.17f, .01f), .19f, .27f, .5f, cloth, 6, .1f, .32f, .04f, 20, 5, flat: .84f);
+            Gown(s, Man.Pelvis, V(0, 1.17f, .01f), .215f, .4f, .5f, cloth, 7, .09f, .32f, .04f, 24, 5, flat: .92f);
             s.Hide = Hide.Leather;
             s.Ring(Man.Pelvis, V(0, 1.17f, .0f), .2f, .024f, Quaternion.Identity, 0x3a2a1e, 18, 5);
             // The door: planks, straps, a lock, and the hinges it was torn from.

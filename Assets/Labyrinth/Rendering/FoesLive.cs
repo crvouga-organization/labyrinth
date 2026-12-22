@@ -37,6 +37,7 @@ namespace Labyrinth.Rendering
             }
             See(FoeKind.Rat); See(FoeKind.Hound);
             See(plan.Edition < 2 ? FoeKind.Warden : FoeKind.Hunter);
+            See(plan.Boss);
             foreach (var den in plan.Lairs) See(den.Kind);
             if (plan.Edition > 1)
             {

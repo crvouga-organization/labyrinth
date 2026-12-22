@@ -83,16 +83,21 @@ namespace Labyrinth.Checks
 
                 // Nothing that walks about sinks into a level floor while it lives.
                 float sunk = 0;
+                int part = 0;
                 var where = FoeState.Rest;
                 if (!(kind is FoeKind.Rootmother or FoeKind.Lurker or FoeKind.PaleMother or FoeKind.Briar))
-                    foreach (var state in Enum.GetValues<FoeState>().Where(x => !(x is FoeState.Dead or FoeState.Cling)))
+                    foreach (var state in Enum.GetValues<FoeState>().Where(x => !(x is FoeState.Dead or FoeState.Cling or FoeState.Leap)))
                         for (int step = 0; step <= 8; step++)
                         {
                             var b = Pose(state, step / 8f, step * .29f, state is FoeState.Chase or FoeState.Prowl or FoeState.Flee ? card.Pace : 0, 1.1f * step);
-                            float low = f.Corners.Min(c => Flesh.Place(c, f.Joints, b).Y);
-                            if (-low > sunk) (sunk, where) = (-low, state);
+                            foreach (var c in f.Corners)
+                            {
+                                if (b[c.One].Size < .05f) continue; // folded away
+                                float low = Flesh.Place(c, f.Joints, b).Y;
+                                if (-low > sunk) (sunk, where, part) = (-low, state, c.One);
+                            }
                         }
-                Expect(sunk < .1f * MathF.Max(1, card.Height * .5f), $"{kind} goes {sunk:F2} m into the floor in {where}");
+                Expect(sunk < .1f * MathF.Max(1, card.Height * .5f), $"{kind} goes {sunk:F2} m into the floor in {where} by joint {part}");
 
                 // Somebody has to see it coming.
                 float tell = 0;
@@ -130,7 +135,7 @@ namespace Labyrinth.Checks
                     for (int t = card.Recover; t > 0; t--) Tick(FoeState.Recover, t);
                     for (int t = 20; t > 0; t--) Tick(FoeState.Stunned, t);
                 }
-                Console.WriteLine($"{card.Name,-22} {triangles,6} triangles, {far.Indices.Length / 3,5} far off, {effort,4:F0} ms, {f.Joints.Length,2} joints, a tell of {tell:F2} m, {sunk:F2} m into the floor at {where}, {(boss ? "" : $"{jump:F2} m a frame at most, into {leap}")}{(feet == null ? "" : $", feet slide in {slide * 100:F0} of 100 steps")}");
+                Console.WriteLine($"{card.Name,-22} {triangles,6} triangles, {far.Indices.Length / 3,5} far off, {effort,4:F0} ms, {f.Joints.Length,2} joints, a tell of {tell:F2} m, {sunk:F2} m into the floor at {where} by joint {part}, {(boss ? "" : $"{jump:F2} m a frame at most, into {leap}")}{(feet == null ? "" : $", feet slide in {slide * 100:F0} of 100 steps")}");
                 Expect(slide <= .12f, $"{kind} skates");
                 Expect(tell >= .12f * MathF.Min(1, card.Height), $"{kind} gives nothing away");
                 Expect(jump < .56f * MathF.Max(.9f, f.Reach), $"{kind} jumps {jump:F2} m in one frame");

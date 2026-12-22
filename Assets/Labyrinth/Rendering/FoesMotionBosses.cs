@@ -56,7 +56,7 @@ namespace Labyrinth.Rendering
             g.HandL = To(g.HandL, V(-.7f, -.1f, .5f), Max(sweep * .8f, run * .6f)); g.HandL = To(g.HandL, V(-.75f, -.45f, -.2f), swept);
             g.HandL = To(g.HandL, V(-.72f, .52f, .16f), call); g.HandR = To(g.HandR, V(.74f, .4f, .1f), call); g.HandR = To(g.HandR, V(.5f, -.72f, -.45f), run);
             g.HandR = To(g.HandR, V(.0f, -.72f, .62f), kneel); g.HandL = To(g.HandL, V(-.2f, -1.02f, .4f), broken); g.HandR = To(g.HandR, V(.3f, -.95f, .3f), broken);
-            g.FootL += V(-.04f, 0, .2f * Max(slam, sweep) + .42f * slammed + .3f * swept + .55f * down); g.FootR += V(.06f, 0, -.22f * Max(slam, sweep) - .3f * slammed - .2f * swept - .5f * down);
+            g.FootL += V(-.04f, 0, .2f * Max(slam, sweep) + .42f * slammed + .3f * swept + .55f * down); g.FootR += V(.06f, .26f * down, -.22f * Max(slam, sweep) - .3f * slammed - .2f * swept - .5f * down);
             g.ToeR += .8f * down;
             g.Pose(f, b, s);
             // Where the anchor points, and which way its flukes stand.

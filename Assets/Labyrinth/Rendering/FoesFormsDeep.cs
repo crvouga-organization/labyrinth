@@ -50,15 +50,17 @@ namespace Labyrinth.Rendering
                 }
             }
             s.Grow(.034f, .024f, .3f);
-            // The mane.
-            for (int i = 0; i < 34; i++)
+            // The mane: locks that lie one over another, thick at the root and
+            // drawn out to nothing.
+            for (int i = 0; i < 68; i++)
             {
-                float t = (i / 3) / 11f, across = (i % 3 - 1) + .3f * Sin(i * 2.1f), long1 = .5f - .16f * t + .09f * Sin(i * 1.3f);
-                Vector3 back = t < .45f ? Vector3.Lerp(s[Cat.Head] + V(0, .06f, -.06f), s[Cat.Neck] + V(0, .06f, -.03f), t / .45f) : Vector3.Lerp(s[Cat.Neck] + V(0, .06f, -.03f), V(0, 1.13f, .12f), (t - .45f) / .55f);
-                Vector3 root = back + V(across * .075f, -.05f * Abs(across), 0), fall = Vector3.Normalize(V(across * .75f, -.25f - .55f * Abs(across), -.8f));
-                int by = t < .2f ? Cat.Head : t < .5f ? Cat.Neck : Cat.Chest, next = by == Cat.Chest ? Cat.Neck : by == Cat.Head ? Cat.Neck : Cat.Chest;
-                Vector3 side = Vector3.Normalize(Vector3.Cross(fall, Y));
-                s.Sheet((u, v) => root + fall * (long1 * v) + Y * (.16f * Sin(v * 2.4f) - .15f * v * v) + side * ((u - .5f) * .1f * (1.08f - v)), (u, v) => (by, next, .3f * v), 1, 4, (u, v) => Blend(0x1f1b1a, 0x5b4c3e, v * v), .004f);
+                float t = i / 4 / 16f, across = (i % 4 - 1.5f) * .66f + .24f * Sin(i * 2.1f), length = .43f - .13f * t + .08f * Sin(i * 1.3f), rise = .1f + .035f * Sin(i * 3.7f), thick = .031f + .006f * Sin(i * 5.3f);
+                Vector3 back = t < .45f ? Vector3.Lerp(s[Cat.Head] + V(0, .05f, -.06f), s[Cat.Neck] + V(0, .05f, -.03f), t / .45f) : Vector3.Lerp(s[Cat.Neck] + V(0, .05f, -.03f), V(0, 1.12f, .1f), (t - .45f) / .55f);
+                Vector3 root = back + V(across * .075f, -.055f * Abs(across), 0), fall = Vector3.Normalize(V(across * .7f, -.25f - .55f * Abs(across), -.8f)), side = Vector3.Normalize(Vector3.Cross(fall, Y));
+                int by = t < .2f ? Cat.Head : t < .5f ? Cat.Neck : Cat.Chest, next = by == Cat.Neck ? Cat.Chest : Cat.Neck;
+                float shade = .86f + .2f * Sin(i * 4.1f);
+                s.Tube(v => root + fall * (length * v) + Y * (rise * Sin(v * 2.6f) - .1f * v * v) + side * (.03f * Sin(v * 3 + i)), v => (by, next, .3f * v), v => .001f + thick * (1 - v * v), 4, 4,
+                       (v, a) => Shade(Blend(0x1f1b1a, 0x5b4c3e, v * v), shade), .42f, side);
             }
             // The mask. It does not quite fit.
             Vector3 head = s[Cat.Head];
