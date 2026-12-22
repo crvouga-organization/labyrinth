@@ -45,12 +45,15 @@ namespace Labyrinth.Rendering
                 int x0 = Math.Max(0, (int)MathF.Min(a.X, MathF.Min(b.X, c.X))), x1 = Math.Min(wide - 1, (int)MathF.Max(a.X, MathF.Max(b.X, c.X)) + 1);
                 int y0 = Math.Max(0, (int)MathF.Min(a.Y, MathF.Min(b.Y, c.Y))), y1 = Math.Min(tall - 1, (int)MathF.Max(a.Y, MathF.Max(b.Y, c.Y)) + 1);
                 float over = 1 / area;
+                float r1 = (c.Y - a.Y) * over, r2 = -(b.Y - a.Y) * over;
                 for (int y = y0; y <= y1; y++)
+                {
+                    float px = x0 - .5f - a.X, py = y + .5f - a.Y;
+                    float w1 = px * r1 - py * (c.X - a.X) * over, w2 = py * (b.X - a.X) * over + px * r2;
                     for (int x = x0; x <= x1; x++)
                     {
-                        float px = x + .5f, py = y + .5f;
-                        float w1 = ((px - a.X) * (c.Y - a.Y) - (py - a.Y) * (c.X - a.X)) * over;
-                        float w2 = ((b.X - a.X) * (py - a.Y) - (b.Y - a.Y) * (px - a.X)) * over, w0 = 1 - w1 - w2;
+                        w1 += r1; w2 += r2;
+                        float w0 = 1 - w1 - w2;
                         if (w0 < 0 || w1 < 0 || w2 < 0) continue;
                         float z = a.Z * w0 + b.Z * w1 + c.Z * w2;
                         int i = y * wide + x;
@@ -67,6 +70,7 @@ namespace Labyrinth.Rendering
                         sky[i] = open * lie[q + 3] / 255;
                         thin[i] = lie[q + 2] / 255f;
                     }
+                }
             }
         }
 

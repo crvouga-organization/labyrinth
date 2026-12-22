@@ -21,30 +21,52 @@ namespace Labyrinth.Rendering
             public readonly V2[] Tilt = new V2[M * M];
             public Canvas() => Array.Fill(Sky, 1f);
 
+            // Half widths of a blade by share of its length, looked up.
+            Func<float, float> traced;
+            readonly float[] width = new float[65];
+            float widest;
+
             // A blade from a point along a way. Its half width is a share of its length.
             public void Leaf(V2 foot, V2 way, float length, Func<float, float> half, V color, V vein, float ribs, float curl, V2 lean, float thin, ref TreeDice dice)
             {
+                if (traced != half)
+                {
+                    traced = half; widest = 0;
+                    for (int k = 0; k <= 64; k++) widest = MathF.Max(widest, width[k] = half(MathF.Min(.9999f, k / 64f)));
+                }
                 V2 side = new V2(-way.Y, way.X), tip = foot + way * length;
-                float wide = length * .62f;
-                int x0 = Math.Max(0, (int)((MathF.Min(foot.X, tip.X) - wide) * M)), x1 = Math.Min(M - 1, (int)((MathF.Max(foot.X, tip.X) + wide) * M) + 1);
-                int y0 = Math.Max(0, (int)((MathF.Min(foot.Y, tip.Y) - wide) * M)), y1 = Math.Min(M - 1, (int)((MathF.Max(foot.Y, tip.Y) + wide) * M) + 1);
                 float bow = curl * dice.Even() * .35f, tone = .84f + .32f * dice.Next();
+                float wide = length * (widest + MathF.Abs(bow) + (ribs > 0 ? .08f : .01f)), rows = way.Y * way.Y, across = way.X * way.X;
+                float ex = wide * MathF.Sqrt(rows), ey = wide * MathF.Sqrt(across);
+                int x0 = Math.Max(0, (int)((MathF.Min(foot.X, tip.X) - ex) * M)), x1 = Math.Min(M - 1, (int)((MathF.Max(foot.X, tip.X) + ex) * M) + 1);
+                int y0 = Math.Max(0, (int)((MathF.Min(foot.Y, tip.Y) - ey) * M)), y1 = Math.Min(M - 1, (int)((MathF.Max(foot.Y, tip.Y) + ey) * M) + 1);
+                float over = 1 / length, step = over / M;
                 for (int y = y0; y <= y1; y++)
+                {
+                    V2 d = new V2((x0 + .5f) / M, (y + .5f) / M) - foot;
+                    float t = V2.Dot(d, way) * over - way.X * step, q = V2.Dot(d, side) * over - side.X * step;
                     for (int x = x0; x <= x1; x++)
                     {
-                        V2 d = new V2((x + .5f) / M, (y + .5f) / M) - foot;
-                        float t = V2.Dot(d, way) / length;
-                        if (t < 0 || t > 1) continue;
-                        float s = V2.Dot(d, side) / length - bow * t * t, w = half(t), a = MathF.Abs(s);
+                        t += way.X * step; q += side.X * step;
+                        if (t < 0 || t >= 1) continue;
+                        float s = q - bow * t * t, a = MathF.Abs(s);
+                        if (a > widest + .10f) continue;
+                        float k = t * 64; int j = (int)k;
+                        float w = width[j] + (width[j + 1] - width[j]) * (k - j);
                         int i = y * M + x;
                         if (a > w)
                         {
                             // What lies under a leaf sees less of the sky.
-                            if (a < w + .10f && Cover[i] > 0) Sky[i] *= .80f + .2f * (a - w) / .10f;
+                            if (ribs > 0 && a < w + .10f && Cover[i] > 0) Sky[i] *= .80f + 2 * (a - w);
                             continue;
                         }
-                        float rib = ribs <= 0 ? 0 : MathF.Pow(.5f + .5f * MathF.Cos((t * ribs - a * ribs * .75f) * 6.2832f), 14) * (1 - a / MathF.Max(.01f, w)) * .7f;
-                        float mid = MathF.Exp(-a * a / .00016f) * (1 - .6f * t);
+                        float rib = 0;
+                        if (ribs > 0)
+                        {
+                            float r = (t - a * .75f) * ribs; r -= MathF.Floor(r);
+                            rib = MathF.Max(0, 1 - 9 * MathF.Min(r, 1 - r)) * (1 - a / MathF.Max(.01f, w)) * .7f;
+                        }
+                        float mid = MathF.Max(0, 1 - a * a / .0004f) * (1 - .6f * t);
                         float edge = a / MathF.Max(1e-3f, w);
                         Color[i] = V.Lerp(color * (tone * (1.05f - .16f * edge)), vein, MathF.Min(1, mid * .55f + rib * .28f));
                         Cover[i] = 1;
@@ -53,6 +75,7 @@ namespace Labyrinth.Rendering
                         // Each half of the blade lies like a roof, bent along the rib.
                         Tilt[i] = lean + side * (MathF.Sign(s) * curl * (.35f + .5f * edge)) + way * (curl * (t - .45f) * 1.1f);
                     }
+                }
             }
 
             public void Twig(V2 a, V2 b, float ra, float rb, V color)
@@ -153,22 +176,20 @@ namespace Labyrinth.Rendering
             if (!cover) return to;
             // Castano, "Computing Alpha Mipmaps", by cell for a sheet of many.
             if (cell == 0) cell = m;
+            var most = new int[256];
             for (int cy = 0; cy < m; cy += cell)
                 for (int cx = 0; cx < m; cx += cell)
                 {
-                    int total = Math.Min(cell, m) * Math.Min(cell, m);
-                    float want = 0;
+                    int want = 0;
                     for (int y = 0; y < 2 * cell; y++) for (int x = 0; x < 2 * cell; x++) if (from[((2 * cy + y) * n + 2 * cx + x) * 4 + 3] >= 128) want++;
-                    want *= .25f;
-                    float low = .4f, high = 5;
-                    for (int step = 0; step < 9; step++)
-                    {
-                        float mid = (low + high) * .5f; int have = 0;
-                        for (int y = 0; y < cell; y++) for (int x = 0; x < cell; x++) if (to[((cy + y) * m + cx + x) * 4 + 3] * mid >= 128) have++;
-                        if (have < want) low = mid; else high = mid;
-                    }
-                    if (want <= 0 || total == 0) continue;
-                    float scale = 1 + (MathF.Min(high, 3) - 1) * keep;
+                    want = (want + 2) / 4;
+                    if (want == 0) continue;
+                    Array.Clear(most, 0, 256);
+                    for (int y = 0; y < cell; y++) for (int x = 0; x < cell; x++) most[to[((cy + y) * m + cx + x) * 4 + 3]]++;
+                    // The cover that as many texels reach as did before.
+                    int level = 255, have = 0;
+                    for (; level > 43 && (have += most[level]) < want; level--) { }
+                    float scale = 1 + (128f / level - 1) * keep;
                     for (int y = 0; y < cell; y++) for (int x = 0; x < cell; x++) { int i = ((cy + y) * m + cx + x) * 4 + 3; to[i] = (byte)MathF.Min(255, to[i] * scale); }
                 }
             return to;
@@ -183,7 +204,7 @@ namespace Labyrinth.Rendering
                 case Leaves.Oak: Broad(c, ref dice, new V(.270f, .355f, .135f), new V(.47f, .50f, .24f), .150f, OakLeaf, 5, .30f, 4, 9, false); break;
                 case Leaves.Beech: Broad(c, ref dice, new V(.260f, .365f, .140f), new V(.42f, .48f, .22f), .112f, Oval, 8, .20f, 5, 13, true); break;
                 case Leaves.Alder: Broad(c, ref dice, new V(.235f, .345f, .150f), new V(.40f, .47f, .24f), .125f, Round, 6, .26f, 4, 9, false); break;
-                case Leaves.Holm: Broad(c, ref dice, new V(.225f, .285f, .150f), new V(.33f, .37f, .22f), .092f, Lance, 0, .26f, 6, 12, false); break;
+                case Leaves.Holm: Broad(c, ref dice, new V(.255f, .305f, .155f), new V(.36f, .39f, .23f), .092f, Lance, 0, .26f, 6, 12, false); break;
                 case Leaves.Pine: Needles(c, ref dice); break;
                 case Leaves.Fir: Comb(c, ref dice); break;
                 case Leaves.Palm: Frond(c, ref dice); break;
@@ -196,6 +217,8 @@ namespace Labyrinth.Rendering
         static float Oval(float t) => t < .06f ? .010f : .27f * MathF.Pow(MathF.Sin(MathF.Pow((t - .06f) / .94f, .92f) * 3.1416f), .85f);
         static float Round(float t) => t < .12f ? .012f : .40f * MathF.Pow(MathF.Sin(MathF.Pow((t - .12f) / .88f, 1.05f) * 3.1416f), .62f) * (1 + .03f * MathF.Cos(t * 60));
         static float Lance(float t) => t < .05f ? .010f : .20f * MathF.Pow(MathF.Sin((t - .05f) / .95f * 3.1416f), .8f);
+        static float Scale(float t) => .075f * (1 - .5f * t);
+        static float Straw(float t) => .030f * MathF.Pow(1 - t, .55f);
         static float Needle(float t) => .012f * (1 - .5f * t);
         static readonly V Wood = new V(.36f, .29f, .21f);
 
@@ -290,7 +313,7 @@ namespace Labyrinth.Rendering
                             a = b;
                             V tone = V.Lerp(green, young, MathF.Pow(j / (float)n, 5) * .8f) * shade;
                             for (int s = -1; s <= 1; s += 2)
-                                c.Leaf(a, Turned(w, s * dice.Span(.75f, 1.15f)), dice.Span(.026f, .040f), t => .075f * (1 - .5f * t), tone * dice.Span(.75f, 1.25f), tone * 1.3f, 0, 0, new V2(dice.Even(), dice.Even()) * .5f, .24f, ref dice);
+                                c.Leaf(a, Turned(w, s * dice.Span(.75f, 1.15f)), dice.Span(.026f, .040f), Scale, tone * dice.Span(.75f, 1.25f), tone * 1.3f, 0, 0, new V2(dice.Even(), dice.Even()) * .5f, .24f, ref dice);
                         }
                     }
                     at = next;
@@ -307,7 +330,7 @@ namespace Labyrinth.Rendering
                 V2 at = new V2(.5f, t);
                 for (int hand = -1; hand <= 1; hand += 2)
                     c.Leaf(at, Turned(new V2(0, 1), -hand * (1.05f - .62f * t + .10f * dice.Even())), .52f * MathF.Pow(MathF.Sin(MathF.Min(1, t * .86f + .13f) * 3.1f), .55f) * dice.Span(.82f, 1.05f),
-                        q => .030f * MathF.Pow(1 - q, .55f), green * dice.Span(.78f, 1.2f), green * 1.5f, 0, .5f, new V2(hand * .3f * dice.Next(), .3f * dice.Even()), .55f, ref dice);
+                        Straw, green * dice.Span(.78f, 1.2f), green * 1.5f, 0, .5f, new V2(hand * .3f * dice.Next(), .3f * dice.Even()), .55f, ref dice);
             }
             c.Twig(new V2(.5f, 0), new V2(.5f, .55f), .012f, .007f, new V(.42f, .43f, .22f));
             c.Twig(new V2(.5f, .55f), new V2(.5f, 1), .007f, .002f, new V(.38f, .42f, .20f));
