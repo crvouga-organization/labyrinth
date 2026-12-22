@@ -72,6 +72,34 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // Washing on a line. It is gathered at the pegs, falls in folds and
+        // swings out at the hem. Both faces are drawn.
+        void Sheet(Vector3 peg, Vector3 wide, float drop, Vector3 blow, uint color, float fall)
+        {
+            const int across = 5, down = 2;
+            var side = Vector3.Normalize(Vector3.Cross(wide, Y));
+            Vector3 At(float u, float v) => peg + wide * (u + .035f * Sin(fall + 5 * u) * v) + blow * (v * v) + side * ((.03f + .035f * v) * Sin(fall + 11 * u)) -
+                Y * (drop * v * (.95f + .05f * Sin(fall * 2 + 3 * u)) + .10f * u * (1 - u) * (1 - v));
+            foreach (int face in Sides)
+            {
+                int first = Vertices.Count;
+                for (int j = 0; j <= down; j++)
+                for (int i = 0; i <= across; i++)
+                {
+                    float u = (float)i / across, v = (float)j / down;
+                    var n = Vector3.Normalize(Vector3.Cross(At(u + .02f, v) - At(u - .02f, v), At(u, v - .02f) - At(u, v + .02f)));
+                    Vertices.Add(new Vertex(At(u, v), n * face, Dye(color, 0x3a332a, .30f * v), Weave));
+                }
+                for (int j = 0; j < down; j++)
+                for (int i = 0; i < across; i++)
+                {
+                    int a = first + j * (across + 1) + i, b = a + 1, c = a + across + 2, d = a + across + 1;
+                    if (face > 0) { Indices.Add(a); Indices.Add(d); Indices.Add(c); Indices.Add(a); Indices.Add(c); Indices.Add(b); }
+                    else { Indices.Add(a); Indices.Add(c); Indices.Add(d); Indices.Add(a); Indices.Add(b); Indices.Add(c); }
+                }
+            }
+        }
+
         static void Over(Mason m, Point at, Point along, float ground, int d)
         {
             Vector3 On(float x, float y) => m.Put(at + along * x, ground + y);
@@ -116,9 +144,8 @@ namespace Labyrinth.Rendering
                         var p = Vector3.Lerp(a, b, t) - Y * (.5f * 4 * t * (1 - t));
                         var x = new Vector3(along.X, 0, along.Z) * w;
                         var o = new Vector3(-along.Z, 0, along.X) * blow;
-                        uint cloth = new[] { 0xb8ae98u, 0x8a4a3cu, 0x5f7080u, 0x9c8f6cu }[(int)(m.Roll() * 3.99f)];
-                        m.F.Face(p, p + x, p + x - Y * drop + o, cloth, Weave, p - Y * (drop * .92f) + o);
-                        m.F.Face(p + x, p, p - Y * (drop * .92f) + o, Dye(cloth, 0x2a2620, .2f), Weave, p + x - Y * drop + o);
+                        uint cloth = new[] { 0xb8ae98u, 0x7d5a4eu, 0x66717au, 0x9c8f6cu }[(int)(m.Roll() * 3.99f)];
+                        m.F.Sheet(p, x, drop, o, cloth, i * 1.7f + drop * 9);
                     }
                     break;
                 }
@@ -198,7 +225,7 @@ namespace Labyrinth.Rendering
                             for (int i = -1; i <= 1; i++) f.Board(s, x + i * .74f, (3.3f + top) / 2 - .2f, .06f, .09f, top - 3.6f, .1f, 0x5b3f2b);
                             for (int i = 0; i < 4; i++) f.Board(s, x, 3.3f + i * (top - 3.8f) / 3, .05f, 1.5f, .07f, .08f, 0x5b3f2b);
                             foreach (int o in Sides)
-                                for (int i = 0; i < 3; i++) f.Rod(s.At(x + o * (.85f + i * .13f), 3.0f, .14f), s.At(x + o * (.85f + i * .13f), top - .3f, .12f), .09f, .07f, Dye(0x5a2430, 0x20101a, .3f * i), Weave, 6, false, false);
+                                for (int i = 0; i < 3; i++) f.Rod(s.At(x + o * (.85f + i * .13f), 3.0f, .14f), s.At(x + o * (.85f + i * .13f), top - .3f, .12f), .09f, .07f, Dye(0x4e2b25, 0x1d1412, .3f * i), Weave, 6, false, false);
                             f.Rod(s.At(x - 1.3f, top - .25f, .14f), s.At(x + 1.3f, top - .25f, .14f), .035f, .035f, Bronze, Metal, 6);
                         }
                     }
@@ -308,8 +335,8 @@ namespace Labyrinth.Rendering
                 f.Board(s, 0, y, .1f, 10.1f, .04f, .2f, 0x6a4a30);
                 for (float x = -5; x < 4.9f;)
                 {
-                    float w = .08f + .15f * m.Roll(), tall = .3f + .14f * m.Roll();
-                    if (m.Roll() > .14f) f.Panel(s, x, y + .02f, x + w - .02f, y + tall, .13f + .05f * m.Roll(), Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .25f + .4f * m.Roll()), Weave);
+                    float w = .16f + .4f * m.Roll(), tall = .3f + .14f * m.Roll();
+                    if (m.Roll() > .14f) f.Panel(s, x, y + .02f, x + w - .02f, y + tall, .13f + .05f * m.Roll(), Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .35f * m.Roll()), Weave, DistrictPanels.Books);
                     x += w;
                 }
             }

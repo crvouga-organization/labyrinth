@@ -46,7 +46,7 @@ namespace Labyrinth.Checks
                 ref readonly var v = ref vertices[i];
                 Require(MathF.Abs(Normal(v).LengthSquared()-1) < .0001f && Rules.Finite(At(v).LengthSquared()) &&
                         v.R >= 0 && v.R <= 1 && v.G >= 0 && v.G <= 1 && v.B >= 0 && v.B <= 1 &&
-                        v.Material >= 0 && v.Material <= Rendering.Finishes.RopeClad && v.Material == (int)v.Material,"invalid corner");
+                        v.Material >= 0 && v.Material <= Rendering.Finishes.FiredClad && v.Material == (int)v.Material,"invalid corner");
                 Require(chunk.LeafFlex.Length == 0 || chunk.LeafFlex[i] == 0 || v.Material == 4,"moving stone");
             }
             for (int i = 0; i < faces.Length; i += 3)
