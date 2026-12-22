@@ -285,6 +285,7 @@ const bare = m => [...skip].some(k => k.startsWith('solid:') && m.program.toLowe
 // "colour:tree" lays such things' depth down and leaves their dots black.
 const dark = m => [...skip].some(k => k.startsWith('colour:') && m.program.toLowerCase().startsWith(k.slice(7) + '.'))
 const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (m.name.startsWith(k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
+// "cascade:0" draws nothing into that shadow map.
 // "level:0" leaves out the near trees that stand in that build.
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.layout === 'tree' && k === 'level:' + m.name.slice(-1) || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
@@ -339,7 +340,7 @@ function render(cam, index, seconds) {
       gl.viewport(k === 1 ? half : 0, k === 2 ? half : 0, half, half)
       view.set(M, 0); put(0, viewBuffer, view); now.pass = k + 1
       for (const m of meshes) {
-        if (!m.shadow || m.cascades && !(m.cascades >> k & 1) || !shown(m, cam) || left(m) || shadeless(m) || m.box && !visible(m.box, M, 1)) continue
+        if (skip.has('cascade:' + k) || !m.shadow || m.cascades && !(m.cascades >> k & 1) || !shown(m, cam) || left(m) || shadeless(m) || m.box && !visible(m.box, M, 1)) continue
         m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
         for (let n = 0; n < tune.casts; n++) draw(m, m.shadow)
       }
@@ -386,7 +387,7 @@ function render(cam, index, seconds) {
   now.lit = false
   gl.disable(gl.CULL_FACE); gl.depthMask(false)
   view[67] = 1; view[14] -= 0; put(0, viewBuffer, view)
-  if (!counting) { gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Sky.Sky'); gl.depthRange(0, 1) }
+  if (!counting && !skip.has('sky')) { gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Sky.Sky'); gl.depthRange(0, 1) }
   view[67] = 0; put(0, viewBuffer, view); now.lit = true; lamps.bound = null
   gl.depthMask(true)
   if (!skip.has('water') && !counting) {
@@ -400,7 +401,8 @@ function render(cam, index, seconds) {
   }
   now.lit = false
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, main.out)
-  gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+  // "last" leaves the samples unresolved and the picture where it was.
+  if (!skip.has('last')) gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST)
   gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT])
   if (main.wide !== W) {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, main.screen)
