@@ -1170,7 +1170,9 @@ namespace Labyrinth.Checks.Run
             Face(w.Chest, -.64f);
             Press(UseAction.Lift);
             for (int i = 0; i < Rules.Hz; i++) Tick(look: -front, pitch: -.64f);
-            if (!Loaded) throw new Blocked("the lift");
+            // Whoever is struck while lifting lets go, and has to try again.
+            if (!Loaded) Say($"let go of it at the chest with {Me.Health} health, {game.Grip}, offered {game.Hint(0).Action}");
+            for (int since = Run.Ticks; !Loaded; Regrip()) if (Run.Ticks - since > 60 * Rules.Hz) throw new Blocked("the lift");
             for (int i = 0; i < 90 && Here.Distance(w.Chest) < 2.6f && Loaded; i++) Tick(front, -front);
         }
 
