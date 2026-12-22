@@ -87,9 +87,10 @@ namespace Labyrinth.Rendering
 
         // The stone at a place on a laid face, as LabyrinthBuilt.hlsl finds it.
         // X runs along cross(up, out) and Y up, both from the fitting's origin.
-        internal static (float Left, float Right, float Low, float High) StoneAt(float x, float y)
+        // How the courses of an area are set comes from MazeStone.Set.
+        internal static (float Left, float Right, float Low, float High) StoneAt(float x, float y, Vector4 set)
         {
-            const float deep = .92f;
+            float deep = set.X;
             static float Part(float v) => v - Floor(v);
             static float Hash(float a, float b)
             {
@@ -99,8 +100,8 @@ namespace Labyrinth.Rendering
             }
             float pair = Floor(y / deep), split = .40f + .20f * Hash(pair, 3.7f);
             bool over = y / deep - pair > split;
-            float row = 2 * pair + (over ? 1 : 0), laying = Hash(row, 11.3f), wide = .62f + .52f * laying, shift = 9.1f * Part(laying * 57.31f), run = x / wide + shift;
-            float Post(float s) => s + .44f * (Hash(s, row) - .5f);
+            float row = 2 * pair + (over ? 1 : 0), laying = Hash(row, 11.3f), wide = set.Y + set.Z * laying, shift = 9.1f * Part(laying * 57.31f), run = x / wide + shift;
+            float Post(float s) => s + set.W * (Hash(s, row) - .5f);
             float stone = Floor(run);
             if (run < Post(stone)) stone--; else if (run >= Post(stone + 1)) stone++;
             return ((Post(stone) - shift) * wide, (Post(stone + 1) - shift) * wide, (pair + (over ? split : 0)) * deep, (pair + (over ? 1 : split)) * deep);

@@ -132,7 +132,11 @@ namespace Labyrinth.Rendering
                 Lightly(m, () => Pave(m));
                 Dress(m, i);
                 if (i == plan.Maze.Find(island.Works.Latch)) Haul(m);
-                if (byBay.TryGetValue(i, out var built)) foreach (var b in built) if (!Moves(b.Kind)) Raise(m, b);
+                if (byBay.TryGetValue(i, out var built))
+                {
+                    foreach (var b in built) if (!Moves(b.Kind)) Raise(m, b);
+                    if (kind == AreaKind.Ruins) Roofs(m, built);
+                }
                 yield return i;
             }
             foreach (var h in plan.Hazards)
@@ -765,6 +769,63 @@ namespace Labyrinth.Rendering
         // some of its facing has dropped out and shows the rubble inside. It
         // never stands lower than the box that stops a sword, and the foot
         // spreads less than a hand's breadth beyond it.
+        // What is left of the roofs. Every house leant on the wall of the maze,
+        // so its rafters ran from the front up to that. Only a front that still
+        // stands above a man's head carries any.
+        static void Roofs(Mason m, List<Built> built)
+        {
+            const float pitch = .52f, wall = 5.55f, stands = 1.85f;
+            var roofed = new int[4];
+            for (int i = 0; i < built.Count; i++)
+            {
+                var b = built[i];
+                if (b.Kind != BuiltKind.Ruin || b.Top - m.Ground(b.At) < stands) continue;
+                int along = b.Half.X > b.Half.Z ? 1 : 2;
+                Point off = b.At - m.Bay.At;
+                float away = along == 1 ? off.Z : off.X, run = wall - Abs(away), length = Max(b.Half.X, b.Half.Z) * 2;
+                int corner = (off.X > 0 ? 1 : 0) | (off.Z > 0 ? 2 : 0);
+                if (run < 1.3f || run > 4.6f || roofed[corner] != 0 && roofed[corner] != along) continue;
+                roofed[corner] = along;
+                Point back = along == 1 ? new Point(0, Sign(away)) : new Point(Sign(away), 0);
+
+                // Drawn level, with Z up the slope, and tilted as one.
+                var roof = new Fittings();
+                float slope = run / Cos(pitch);
+                int n = Max1((int)Round(length / .62f)), whole = 0;
+                for (int k = 0; k < n; k++)
+                {
+                    float x = n == 1 ? 0 : (k / (n - 1f) - .5f) * (length - .2f), luck = m.Roll(), left = luck < .55f ? 1 : .22f + .5f * m.Roll();
+                    if (luck > .88f) continue;
+                    if (left == 1) whole++;
+                    float from = -.34f - .12f * m.Roll(), to = slope * left;
+                    roof.Block(new Vector3(x + .05f * (m.Roll() - .5f), .08f, (from + to) / 2), .10f, .15f, to - from, Dye(0x4e4238, 0x6b6052, m.Roll()), Wood, .012f);
+                }
+                if (whole > 1)
+                    for (int k = 0; k < 2; k++)
+                        roof.Block(new Vector3(.3f * (m.Roll() - .5f), .185f, slope * (.36f + .36f * k)), length + .3f, .06f, .09f, 0x57493c, Wood, .008f);
+                // Boards next to the wall, where the rain got at them last.
+                for (float x = -length / 2 + .1f; whole > 0 && x < length / 2 - .1f;)
+                {
+                    float w = .18f + .10f * m.Roll(), reach = slope * (.10f + .40f * m.Roll());
+                    if (m.Roll() < .72f) roof.Block(new Vector3(x + w / 2, .232f + .012f * m.Roll(), slope - reach / 2), w - .012f, .026f, reach, Dye(0x4a4036, 0x7a6f60, m.Roll()), Wood, .006f);
+                    x += w;
+                }
+                m.F.Add(roof, Matrix4x4.CreateRotationX(-pitch) * Matrix4x4.CreateRotationY(back.Yaw) * Matrix4x4.CreateTranslation(m.Put(b.At, b.Top + .02f)));
+
+                // The other half of the same front carries one end of the lintel.
+                for (int k = i + 1; k < built.Count; k++)
+                {
+                    var c = built[k];
+                    Point gap = c.At - b.At;
+                    float over = along == 1 ? Abs(gap.X) : Abs(gap.Z), aside = along == 1 ? Abs(gap.Z) : Abs(gap.X), other = Max(c.Half.X, c.Half.Z) * 2, open = over - (length + other) / 2;
+                    if (c.Kind != BuiltKind.Ruin || c.Half.X > c.Half.Z != b.Half.X > b.Half.Z || aside > .05f || open < .5f || open > 1.8f || c.Top - m.Ground(c.At) < stands) continue;
+                    float reach = open + .5f, high = Min(b.Top, c.Top) - .02f;
+                    Point mid = b.At + gap * ((length / 2 + open / 2) / over);
+                    m.F.Block(m.Put(mid, high), along == 1 ? reach : .26f, .20f, along == 1 ? .26f : reach, 0x4b3f34, Wood, .015f);
+                }
+            }
+        }
+
         static void Ruin(Mason m, in Built b, Sides4 of)
         {
             const float batter = .09f, lean = .018f, sill = 1, lintel = 1.75f, half = .3f, core = .17f;
@@ -774,6 +835,7 @@ namespace Labyrinth.Rendering
             stone = Dye(stone, b.Face % 2 == 0 ? 0x6a5a48u : 0x9a9a86u, .4f * m.Roll());
             bool window = b.Area == AreaKind.Ruins && length >= 1.4f && b.Top - m.Ground(b.At) >= 1.9f;
             uint rubble = Dye(stone, 0x4a443a, .5f);
+            var set = MazeStone.Set(b.Area);
             float worst = 0, hurt = 0;
             int torn = -1;
             // The batter counts from the floors of the courts round about, so
@@ -807,7 +869,7 @@ namespace Labyrinth.Rendering
                 {
                     float x = (m.Roll() - .5f) * (w - .6f), y = .35f + m.Roll() * (h - .6f), chance = m.Roll();
                     if (w < 1.2f || chance > .62f) continue;
-                    var (left, right, low, high) = StoneAt(from + way * x, s.At(0, y).Y);
+                    var (left, right, low, high) = StoneAt(from + way * x, s.At(0, y).Y, set);
                     float y0 = low - s.At(0, 0).Y, y1 = high - s.At(0, 0).Y, x0 = (left - from) * way, x1 = (right - from) * way;
                     if (x0 > x1) (x0, x1) = (x1, x0);
                     if (x0 < -w / 2 + .12f || x1 > w / 2 - .12f || y0 < .05f || y1 > h - .08f || x1 - x0 < .2f) continue;
