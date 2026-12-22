@@ -53,6 +53,25 @@ namespace Labyrinth.Checks
                 }
             }
 
+            // A card with fewer corners still holds all of its leaf.
+            float cut0 = 0, cut1 = 0, kept = 0;
+            for (int cell = 0; cell < Leaves.Count; cell++)
+            {
+                var measured = Leaves.Outline(cell); var few = Mantle.Tight(cell); int n = few.Length / 2;
+                kept += n;
+                for (int k = 0; k < n; k++)
+                {
+                    float ax = few[2 * k], ay = few[2 * k + 1], bx = few[2 * ((k + 1) % n)], by = few[2 * ((k + 1) % n) + 1];
+                    cut1 += (ax * by - ay * bx) / 2;
+                    Require(ax >= 0 && ay >= 0 && ax <= 255 && ay <= 255, $"{Leaves.At(cell).Name} reaches into the next cell");
+                    for (int i = 0; i < measured.Length; i += 2)
+                        Require((bx - ax) * (measured[i + 1] - ay) - (by - ay) * (measured[i] - ax) > -2 * MathF.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)) * .01f, $"{Leaves.At(cell).Name} is cut off");
+                }
+                for (int i = 0, m = measured.Length; i < m; i += 2) cut0 += (measured[i] * measured[(i + 3) % m] - measured[i + 1] * measured[(i + 2) % m]) / 2f;
+            }
+            Require(kept < Leaves.Count * 5.7f, $"leaf cards keep {kept / Leaves.Count:0.0} corners");
+            Require(cut1 < cut0 * 1.15f, $"cards with fewer corners cover {cut1 / cut0:0.00} times as much");
+
             // A window stays open. The middle of a leaf spray may touch its frame, no more.
             static int Inside(Mantle part, float x0, float y0, float x1, float y1)
             {
@@ -139,13 +158,15 @@ namespace Labyrinth.Checks
                 {
                     if (k < left.Corners.Count && left.Corners[k].Position == c.Position) { k++; continue; }
                     hidden++;
+                    // The ground hides the rest.
+                    if (c.Position.Y < bare.GroundAt(c.Position.X)) continue;
                     foreach (var way in new[] { new Vector3(0, 0, 1), new Vector3(.7f, 0, .7f), new Vector3(-.7f, 0, .7f), new Vector3(0, .5f, .8f), new Vector3(0, -.3f, .9f) })
                         Require(Behind(c.Position, way), $"a leaf at {c.Position} was left out in plain sight");
                 }
                 Require(k == left.Corners.Count, "a hedge changed the leaves outside it");
             }
-            Require(hidden > 200 && cut.Solid.Faces.Count < whole.Solid.Faces.Count, $"only {hidden} corners were left out behind a hedge");
-            Console.WriteLine($"Growth: {first.Cards.Faces.Count / 3} and {first.Fine.Faces.Count / 3} triangles of leaves on {first.Solid.Faces.Count / 3} of wood over one wall, {wet / dry:0.00} times the leaves where it is damp, a hedge of {hedge.Faces.Count / 3} closes and hides {hidden} corners behind it.");
+            Require(hidden > 40 && cut.Solid.Faces.Count < whole.Solid.Faces.Count, $"only {hidden} corners were left out behind a hedge");
+            Console.WriteLine($"Growth: {first.Cards.Faces.Count / 3} and {first.Fine.Faces.Count / 3} triangles of leaves on {first.Solid.Faces.Count / 3} of wood over one wall, {wet / dry:0.00} times the leaves where it is damp, a hedge of {hedge.Faces.Count / 3} closes and hides {hidden} corners behind it, cards of {kept / Leaves.Count:0.0} corners cover {cut1 / cut0:0.00} times as much.");
         }
     }
 }

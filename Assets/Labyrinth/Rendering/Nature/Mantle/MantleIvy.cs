@@ -196,7 +196,7 @@ namespace Labyrinth.Rendering
                 if (young) leaf.Reach = roll.Between(20, 36);
                 if (dead) { leaf.Lost = 0; leaf.Dye = new Vector3(1.05f, 1, .95f) * roll.Between(.8f, 1.2f); }
                 int corners = to.Corners.Count, faces = to.Faces.Count;
-                to.Card(dead ? Leaves.Pick(LeafKind.Twig, (uint)(leaf.Draw * 4096)) : first + roll.Pick(count), root, along, across, facing, dead ? size * .9f : size, young ? 0 : .07f * size, leaf);
+                to.Card(dead ? Leaves.Pick(LeafKind.Twig, (uint)(leaf.Draw * 4096)) : first + roll.Pick(count), root, along, across, facing, dead ? size * .9f : size, young || dead ? 0 : .07f * size, leaf, height > 3);
                 to.Unseen(corners, faces, face);
             }
             if (bare) Put(cards, s.Falls ? luck.Between(.6f, .95f) * Min(1, .5f + .3f * s.Left) : luck.Between(1f, 1.4f), s.Falls ? .10f : .07f, s.Falls ? .05f : Joint, luck.Bell() * .5f, false, ref luck, s, look);
@@ -219,7 +219,7 @@ namespace Labyrinth.Rendering
                 var leaf = Leafy(look, root, 5, ref luck, k == 0);
                 leaf.Sway = .3f;
                 cards.Card(luck.Roll() < look.Bare ? Leaves.Pick(LeafKind.Twig, (uint)k) : first + luck.Pick(count), root, along, across,
-                    Vector3.Normalize(Up + face.Out * .4f), luck.Between(.8f, 1.15f), .1f, leaf);
+                    Vector3.Normalize(Up + face.Out * .4f), luck.Between(.8f, 1.15f), .1f, leaf, face.Top > 4);
             }
         }
 
@@ -239,7 +239,7 @@ namespace Labyrinth.Rendering
                 var leaf = Leafy(look, root, 5, ref luck, true);
                 leaf.Sway = .5f;
                 cards.Card(luck.Roll() < look.Bare ? Leaves.Pick(LeafKind.Twig, (uint)k) : first + luck.Pick(count), root, along, across,
-                    Vector3.Normalize(Up + face.Out * .6f), luck.Between(.75f, 1.2f), .06f, leaf);
+                    Vector3.Normalize(Up + face.Out * .6f), luck.Between(.75f, 1.2f), .06f, leaf, face.Top > 4);
             }
             shoots.Push(new Shoot { X = x + luck.Bell() * .5f, Y = face.Top + .02f, Way = PI, Left = luck.Between(.6f, 2.2f), Girth = .006f, Order = 3, Falls = true });
         }

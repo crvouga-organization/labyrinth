@@ -86,9 +86,11 @@ namespace Labyrinth.Rendering
                 Span<float> low = stackalloc float[] { b.Low.X, b.Low.Y, b.Low.Z }, top = stackalloc float[] { b.High.X, b.High.Y, b.High.Z };
                 int s = axis == 0 ? 2 : 0, t = axis == 1 ? 2 : 1;
                 bool Seen(int a, bool h) => a == 0 ? h ? b.Right : b.Left : a == 1 ? h && b.Top : h ? b.Front : b.Back;
-                Ticks(gridA, low[s], top[s], Seen(s, false), Seen(s, true), b.Round, .58f);
+                // What the shears have been over is flat.
+                float step = b.Wild < .5f ? .9f : .6f;
+                Ticks(gridA, low[s], top[s], Seen(s, false), Seen(s, true), b.Round, step);
                 float from = axis == 2 && !high && b.Buried > low[t] ? b.Buried : low[t];
-                Ticks(gridB, from, top[t], Seen(t, false), Seen(t, true), b.Round, .58f);
+                Ticks(gridB, from, top[t], Seen(t, false), Seen(t, true), b.Round, step);
                 int first = Corners.Count, wide = gridA.Count;
                 Span<float> q = stackalloc float[3];
                 q[axis] = high ? top[axis] : low[axis];
