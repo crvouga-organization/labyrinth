@@ -17,7 +17,7 @@ namespace Labyrinth.Rendering
         readonly struct FloorFlag
         {
             public readonly float A0, A1, B0, B1, Level, Rise;  // along the climb, across it, how high at A0 and its fall
-            public readonly bool Tilted;                        // lies on the ground as that is
+            public readonly bool Tilted;                        // lies on the ground as that is, and Level over it
             public FloorFlag(float a0, float a1, float b0, float b1, float level, float rise, bool tilted) { A0 = a0; A1 = a1; B0 = b0; B1 = b1; Level = level; Rise = rise; Tilted = tilted; }
             public float Top(float a) => Level + Rise * (a - A0);
         }
@@ -48,6 +48,22 @@ namespace Labyrinth.Rendering
                     low = Min(low, y); high = Max(high, y);
                 }
                 return (low, high);
+            }
+
+            // A flag is flat and the ground under it swells. How high its four
+            // corners have to lie for it to clear the swelling.
+            float Bedded(float a0, float a1, float b0, float b1)
+            {
+                float g00 = Ground(a0, b0), g10 = Ground(a1, b0), g01 = Ground(a0, b1), g11 = Ground(a1, b1), most = 0;
+                for (int i = 0; i <= 4; i++)
+                for (int j = 0; j <= 4; j++)
+                {
+                    float u = i / 4f, v = j / 4f;
+                    // The quad is drawn as two triangles along its first diagonal.
+                    float flat = u > v ? g00 + u * (g10 - g00) + v * (g11 - g10) : g00 + v * (g01 - g00) + u * (g11 - g01);
+                    most = Max(most, Ground(a0 + (a1 - a0) * u, b0 + (b1 - b0) * v) - flat);
+                }
+                return Min(.08f, most + .02f);
             }
 
             public Terrace(Mason mason, int columns, float[] treads)
@@ -89,7 +105,8 @@ namespace Labyrinth.Rendering
                     {
                         var (low, high) = Span(a, end, Joint(k), Joint(k + 1), rise);
                         // Two flags at nearly one height were bedded as one floor.
-                        flags[k] = new FloorFlag(a, end, Joint(k), Joint(k + 1), Ceiling(high / .03f) * .03f + .004f, rise, high - low > 1.7f * Off);
+                        bool tilted = high - low > 1.7f * Off;
+                        flags[k] = new FloorFlag(a, end, Joint(k), Joint(k + 1), tilted ? Bedded(a, end, Joint(k), Joint(k + 1)) : Ceiling(high / .03f) * .03f + .004f, rise, tilted);
                     }
                     Rows.Add(flags);
                     a = end;
@@ -103,7 +120,7 @@ namespace Labyrinth.Rendering
                 foreach (var row in Rows)
                 {
                     if (a < row[0].A0 || a >= row[0].A1) continue;
-                    foreach (var g in row) if (b >= g.B0 && b < g.B1) return g.Tilted ? y + .03f : Max(y, g.Top(a));
+                    foreach (var g in row) if (b >= g.B0 && b < g.B1) return g.Tilted ? y + g.Level : Max(y, g.Top(a));
                 }
                 return y;
             }
@@ -117,10 +134,12 @@ namespace Labyrinth.Rendering
             AreaKind.Halls => new Terrace(m, 6, Longs), AreaKind.Heart => new Terrace(m, 5, Slabbed), _ => null
         };
 
-        static bool Terraced(Mason m, uint stone, uint other)
+        static bool Terraced(Mason m)
         {
             var floor = Levelled(m);
             if (floor == null) return false;
+            // Boots keep the halls pale. The court lies wet and nobody comes.
+            uint stone = m.Area == AreaKind.Halls ? Dye(MazeStone.Fresh(m.Rock), 0x8a8478, .30f) : Dye(MazeStone.Fresh(m.Rock), 0x3c443d, .60f), other = Dye(stone, 0x55564e, .35f);
             var rows = floor.Rows;
             int columns = floor.Columns;
             Point Out(float a, float b) => floor.Out(a, b);
@@ -135,7 +154,7 @@ namespace Labyrinth.Rendering
                 uint tone = Dye(Dye(stone, other, Rules.Unit(id, 3)), 0xa89f8c, .26f * trodden);
                 byte panel = Courses((int)(id & 3));
                 Vector3 On(float a, float b, float y) => m.Put(Out(a, b), y);
-                float Top(float a, float b) => g.Tilted ? m.Ground(Out(a, b)) + .03f : g.Top(a);
+                float Top(float a, float b) => g.Tilted ? m.Ground(Out(a, b)) + g.Level : g.Top(a);
                 float a0 = g.A0 + gap, a1 = g.A1 - gap, b0 = g.B0 + gap, b1 = g.B1 - gap;
                 m.F.Flat(On(a0, b0, Top(a0, b0)), On(a1, b0, Top(a1, b0)), On(a1, b1, Top(a1, b1)), On(a0, b1, Top(a0, b1)), tone, Matte, panel);
                 if (g.Tilted) continue;

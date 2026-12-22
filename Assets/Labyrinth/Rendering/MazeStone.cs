@@ -12,12 +12,51 @@ namespace Labyrinth.Rendering
         public const int Side = 64;
         const float Low = -16;      // the lowest floor a map can hold, in metres
 
-        // Area, floor in metres over Low in two parts, water over the lowest
-        // flag in centimetres. Zero wherever nobody built a court.
+        // Freshly cut, as a dye. LabyrinthBuilt.hlsl keeps the same rocks as BED.
+        public static uint Fresh(Lithology rock) => rock switch
+        {
+            Lithology.Sandstone => 0xad9576, Lithology.Limestone => 0xb5ad99, Lithology.Shale => 0x656a6e, Lithology.Granite => 0x958e8a,
+            Lithology.Basalt => 0x525456, Lithology.Tuff => 0xa28e73, _ => 0x9a8d78
+        };
+
+        // The rock each area was built of. The oldest work was quarried where it
+        // stands. For the long halls they wanted stone a saw goes through, and
+        // took the kind that lies under most of the works.
+        public static Lithology[] Beds(RunPlan plan, IIsland island)
+        {
+            const int kinds = 11, rocks = 8;
+            var under = new int[kinds, rocks];
+            var all = new int[rocks];
+            if (island is ILayeredIsland layered)
+                for (int i = 0; i < plan.Maze.Bays.Count; i++)
+                {
+                    int rock = (int)layered.Atlas.Land[SurveyGrid.Index(island.Frame.ToGeographic(plan.Maze.Bays[i].At))].Rock;
+                    under[(int)plan.AreaOf(i), rock]++;
+                    all[rock]++;
+                }
+            // Gravel and river mud are not stone.
+            Lithology Most(Func<int, int> count, Lithology otherwise, params Lithology[] among)
+            {
+                int best = 0;
+                foreach (var rock in among) if (count((int)rock) > best) { best = count((int)rock); otherwise = rock; }
+                return otherwise;
+            }
+            var solid = new[] { Lithology.Limestone, Lithology.Sandstone, Lithology.Granite, Lithology.Shale, Lithology.Basalt, Lithology.Tuff };
+            var most = Most(r => all[r], Lithology.Limestone, solid);
+            var beds = new Lithology[kinds];
+            for (int a = 0; a < kinds; a++)
+                beds[a] = (AreaKind)a == AreaKind.Halls ? Most(r => all[r], Lithology.Limestone, Lithology.Limestone, Lithology.Sandstone, Lithology.Tuff)
+                    : Most(r => under[a, r], most, solid);
+            return beds;
+        }
+
+        // Area, floor in metres over Low in two parts, and 128 more than the
+        // rock it was built of. Zero wherever nobody built a court.
         public static byte[] Map(RunPlan plan, IIsland island)
         {
             var map = new byte[Side * Side * 4];
             if (plan == null || plan.Edition < 2) return map;
+            var beds = Beds(plan, island);
             for (int i = 0; i < plan.Maze.Bays.Count; i++)
             {
                 var bay = plan.Maze.Bays[i];
@@ -27,7 +66,7 @@ namespace Labyrinth.Rendering
                 map[at] = (byte)plan.AreaOf(i);
                 map[at + 1] = (byte)(high >> 8);
                 map[at + 2] = (byte)high;
-                map[at + 3] = 255;
+                map[at + 3] = (byte)(128 + (int)beds[map[at]]);
             }
             return map;
         }

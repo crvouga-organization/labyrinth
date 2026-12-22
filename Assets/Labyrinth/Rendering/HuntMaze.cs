@@ -76,6 +76,7 @@ namespace Labyrinth.Rendering
             public Vector3 Origin;
             public MazeBay Bay;
             public AreaKind Area;
+            public Lithology Rock;      // what its walls were built of
             public ulong Seed;
             ulong n;
             public List<MazeGlow> Glows;
@@ -106,6 +107,7 @@ namespace Labyrinth.Rendering
         // One step for each court, so that a browser can breathe in between.
         internal static IEnumerable<int> Courts(RunPlan plan, IIsland island, List<Bed> order, List<MazeGlow> glows, List<FaceOpening> openings)
         {
+            var rocks = MazeStone.Beds(plan, island);
             var beds = new Dictionary<(int, int), Bed>();
             var byBay = new Dictionary<int, List<Built>>();
             foreach (var b in plan.Built.All)
@@ -123,7 +125,7 @@ namespace Labyrinth.Rendering
                 var m = new Mason
                 {
                     F = bed.Core, Fine = bed.Fine, Bed = bed, Index = i, Openings = openings, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
-                    Bay = bay, Area = kind, Seed = Seeded(plan, i)
+                    Bay = bay, Area = kind, Rock = rocks[(int)kind], Seed = Seeded(plan, i)
                 };
                 Lightly(m, () => Pave(m));
                 Dress(m, i);
@@ -276,7 +278,7 @@ namespace Labyrinth.Rendering
         static void Pave(Mason m)
         {
             var slabs = new Slabs(m.Area, m.Seed, m.Bay.Links);
-            if (Terraced(m, slabs.Stone, slabs.Other)) return;
+            if (Terraced(m)) return;
             byte kind = slabs.Kind;
             Point c = m.Bay.At;
             int n = slabs.N, wide = 2 * n;
@@ -562,7 +564,7 @@ namespace Labyrinth.Rendering
             float r = b.Half.X, h = b.Top - low;
             if (r < .2f) { f.Block(m.Put(b.At, (low + b.Top) / 2), r * 2, h, r * 2, Oak, Wood, .02f); return; }
             bool iron = b.Area == AreaKind.Clock;
-            uint stone = iron ? 0x4a4f52u : b.Area == AreaKind.Halls ? 0xb0a48cu : 0x8d897du;
+            uint stone = iron ? 0x4a4f52u : b.Area == AreaKind.Halls ? MazeStone.Fresh(m.Rock) : 0x8d897du;
             byte kind = iron ? Metal : Matte;
             f.Masonry(m.Put(b.At, low + .22f), r * 2, .5f, r * 2, iron ? 0x5b574fu : 0x7b786du, .05f);
             f.Rod(m.Put(b.At, low + .46f), m.Put(b.At, low + .62f), r * .96f, r * .82f, stone, kind, 14, false);
@@ -586,7 +588,7 @@ namespace Labyrinth.Rendering
             f.Masonry(m.Put(b.At, low + foot + .04f), r * 1.8f, .12f, r * 1.8f, 0x8f8c7f, .03f);
             float s = (h - foot) / 2.05f, base_ = foot + .1f;
             var one = new Fittings();
-            uint stone = b.Area == AreaKind.Hedges || b.Area == AreaKind.Garden ? 0x868b74u : b.Area == AreaKind.Halls ? 0xb0a48cu : 0x8b887eu;
+            uint stone = b.Area == AreaKind.Hedges || b.Area == AreaKind.Garden ? 0x868b74u : b.Area == AreaKind.Halls ? MazeStone.Fresh(m.Rock) : 0x8b887eu;
             // A long robe with folds in it, bent shoulders and a hood.
             for (int i = 0; i < 12; i++)
             {

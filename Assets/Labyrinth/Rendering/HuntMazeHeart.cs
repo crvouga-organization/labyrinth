@@ -13,8 +13,11 @@ namespace Labyrinth.Rendering
     // climbs or fights here must find the wall where it is.
     internal sealed partial class Fittings
     {
-        const uint Oldest = 0x656b62, Cut = 0x83867a, Verdigris = 0x4f7f6e, Drowned = 0x6e4f2c;
+        const uint Verdigris = 0x4f7f6e, Drowned = 0x6e4f2c;
         const float Shallow = 3, Deep = 6.2f;       // metres over the floor
+
+        // Under the dark crust of the wall the rock is still its own colour.
+        static uint Bare(Mason m) => Dye(MazeStone.Fresh(m.Rock), 0x83867a, .45f);
 
         // A carved face takes its courses along the wall it was cut from.
         const byte CutAlongX = Coursed | 16, CutAlongZ = Coursed | 8;
@@ -84,7 +87,7 @@ namespace Labyrinth.Rendering
             var cheeks = relief < 1 ? Slight : Cheeks;
             int n = 2 * cheeks.Length - 1, first = f.Vertices.Count;
             byte lean = s.Way % 2 == 0 ? CutAlongZ : CutAlongX;
-            uint tone = Dye(Cut, 0x8f8b79, .5f * Rules.Unit(key, 1));
+            uint tone = Dye(Bare(m), 0x8f8b79, .5f * Rules.Unit(key, 1));
             // One side of him has gone since, along a crack.
             float lost = Rules.Unit(key, 2) < .55f ? (Rules.Unit(key, 3) < .5f ? -1 : 1) * (.9f + .7f * Rules.Unit(key, 4)) : 9;
             float Out(float x, float y)
@@ -175,7 +178,7 @@ namespace Labyrinth.Rendering
             {
                 f.Rod(s.At(e * 4.45f, y, -.05f), s.At(e * 4.45f, y, away + .2f), .21f, .19f, Dye(Drowned, Verdigris, .35f), Metal, 8, false);
                 float x = e * 2.95f * scale + e * .35f;
-                uint skin = Dye(Cut, 0x8f8b79, .3f);
+                uint skin = Dye(Bare(m), 0x8f8b79, .3f);
                 f.Lump(s.At(x, y + .40f, .16f), new Vector3(Abs(s.Along.X) > .5f ? .78f : .36f, .30f, Abs(s.Along.X) > .5f ? .36f : .78f), skin, Matte, 10, 6);
                 for (int i = 0; i < 4; i++)
                 {
@@ -197,21 +200,26 @@ namespace Labyrinth.Rendering
             foreach (float y in new[] { 2.86f, 4.42f })
                 if (floor + y + .1f < top) f.Board(s, 0, floor + y, .02f, 10.4f, .13f, .07f, Dye(Drowned, Verdigris, .45f + .3f * Rules.Unit(key, (ulong)y)), Metal);
             if (Foremost(m) != d) return;
-            float room = top - floor - Deep - .2f;
+            // Heights to climb and fight in count from the highest ground there.
+            float stand = floor;
+            Point way = Maze.Ways[d], foot = m.Bay.At + way * 5.34f;
+            for (float x = -4.8f; x <= 4.8f; x += 1.2f)
+                for (float z = 0; z <= 2.4f; z += .8f) stand = Max(stand, m.Ground(foot - way * z + way.Right * x) - (m.Bay.Y - floor));
+            float room = top - stand - Deep - .2f;
             if (room > 4.2f)
             {
                 // 1.3 of beard, 5 of face and brim and 1.1 of points.
-                float scale = Min(1.15f, (room - .2f) / 6.4f), chin = floor + Deep + .25f + 1.3f * scale;
+                float scale = Min(1.15f, (room - .2f) / 6.4f), chin = stand + Deep + .25f + 1.3f * scale;
                 Head(m, s, chin, scale, 1, key);
-                Grip(m, s, floor + Deep + .55f, scale, key);
-                m.Keep(s, d, 0, floor + Deep + 3.4f * scale, 9.6f, 7.4f * scale);
+                Grip(m, s, stand + Deep + .55f, scale, key);
+                m.Keep(s, d, 0, stand + Deep + 3.4f * scale, 9.6f, 7.4f * scale);
                 return;
             }
-            room = top - floor - Shallow;
+            room = top - stand - Shallow;
             if (room < 2.2f) return;
             float small = Min(.62f, room / 6.4f);
-            Head(m, s, floor + Shallow + 1.3f * small, small, .10f / (small * 1.5f), key);
-            m.Keep(s, d, 0, floor + Shallow + 3.2f * small, 4.4f * small, 6.6f * small);
+            Head(m, s, stand + Shallow + 1.3f * small, small, .10f / (small * 1.8f), key);
+            m.Keep(s, d, 0, stand + Shallow + 3.2f * small, 4.4f * small, 6.6f * small);
         }
 
         // Opposite a way in if a wall stands there, and the highest of those.
