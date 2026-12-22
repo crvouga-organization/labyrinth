@@ -28,8 +28,8 @@ half3 CladNature(uint skin)
     if (skin == SKIN_PAINT) return half3(.35, .12, .7);
     if (skin == SKIN_PLANKS) return half3(.8, .22, .7);
     if (skin == SKIN_PLASTER) return half3(.6, .30, 1);
-    if (skin == SKIN_SHAKES) return half3(.8, .50, .3);
-    if (skin == SKIN_THATCH) return half3(.7, .42, .3);
+    if (skin == SKIN_SHAKES) return half3(.8, .38, .3);
+    if (skin == SKIN_THATCH) return half3(.7, .30, .3);
     return half3(.75, 1, .7);
 }
 
@@ -230,24 +230,39 @@ Clothed Dress(Clad c, half3 turn)
 }
 
 // Old window glass. It bends what it reflects, and somebody may be home.
+// From inside a room it is the day that comes through.
 half3 Pane(float3 p, float3 n, float3 eye, float2 panel, uint cut, half shelter)
 {
-    float2 wave = float2(sin(p.y * 13 + float(cut) * 2.1 + sin(p.x * 7 + p.z * 9)), sin((p.x + p.z) * 11 + float(cut) + 1.3 * sin(p.y * 6)));
+    // Crown glass lies a little hollow. Each light was set by hand, so
+    // neighbours never mirror quite the same piece of sky.
+    float2 bow = panel - .5;
+    float2 set = frac(float(cut) * float2(.37, .61)) - .5;
+    float ripple = sin(p.y * 5.1 + float(cut) + 1.1 * sin((p.x + p.z) * 3.7));
     float3 across = float3(n.z, 0, -n.x);
-    float3 bent = normalize(n + across * (.022 * wave.x + .02 * (frac(float(cut) * .37) - .5)) + float3(0, .022 * wave.y, 0));
-    float3 ray = reflect(-eye, bent);
+    float3 bent = normalize(n + across * (.030 * bow.x + .05 * set.x + .004 * ripple) + float3(0, .030 * bow.y + .035 * set.y, 0));
     float edge = 1 - saturate(dot(bent, eye));
     float fresnel = .05 + .95 * edge * edge * edge * edge * edge;
-    half3 world = ray.y > 0 ? Dome(ray, 1.5) : lerp(Dome(float3(ray.x, .02, ray.z), 3), _LabDown.rgb, saturate(-ray.y * 4));
+    float dusk = saturate(_LabWet.w * 1.3 + .35 * _LabWet.x);
+    // Dust and salt on the outside.
+    half dust = smoothstep(.45, .95, Patch(p.xz * 19 + p.y * 23)) * .10 + .03;
+    float2 open = (p.xz + n.xz * .7) * _LabShelterMap.xy + _LabShelterMap.zw;
+    half within = smoothstep(.62, .72, SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, open, 0).r);
+    [branch] if (within > .5)
+    {
+        float3 look = -eye + across * (.05 * set.x + .03 * bow.x);
+        half3 day = lerp(_LabDown.rgb * .8, Dome(normalize(float3(look.x, max(.02, look.y), look.z)), 2.5), smoothstep(-.06, .05, look.y));
+        half rim = smoothstep(0, .16, min(min(panel.x, 1 - panel.x), min(panel.y, 1 - panel.y)) + .05);
+        return (day * (1 - 3 * dust) + _LabUp.rgb * dust * 2) * half3(.80, .88, .82) * (.55 + .45 * rim) * (1 - .5 * fresnel);
+    }
+    float3 ray = reflect(-eye, bent);
+    // What stands across the street is darker than the sky over it.
+    half3 world = lerp(_LabDown.rgb * .55, Dome(normalize(float3(ray.x, max(.01, ray.y), ray.z)), 2), smoothstep(-.10, .16, ray.y));
     // A dim room, a little lighter low down where the floor catches the day.
     half3 room = _LabUp.rgb * half3(.030, .026, .021) * (1.35 - panel.y);
     bool home = (cut * 5u + 3u) % 8u < 5u;
-    half dusk = saturate(_LabWet.w * 1.3 + .35 * _LabWet.x);
     float flicker = 1 + .06 * sin(_LabWind.w * 7.3 + cut * 2.0) + .04 * sin(_LabWind.w * 12.9 + cut);
     half hearth = smoothstep(1.25, .1, length((panel - float2(.5, .42)) * float2(.8, 1)));
     if (home) room += half3(1, .47, .13) * (dusk * flicker * (.32 + 1.5 * hearth));
-    // Dust and salt on the outside.
-    half dust = smoothstep(.45, .95, Patch(p.xz * 19 + p.y * 23)) * .10 + .03;
     return lerp(room, world, fresnel) * (1 - dust) + dust * AmbientLight(n, shelter) * .5;
 }
 

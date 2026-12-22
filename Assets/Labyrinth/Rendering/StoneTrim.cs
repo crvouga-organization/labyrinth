@@ -87,22 +87,24 @@ namespace Labyrinth.Rendering
         }
 
         // A root that found the joint and followed it down. Bark, tapering, and
-        // pressed against the face. `into` points at the stone.
+        // pressed against the face. `into` points at the stone. Side roots are
+        // plainer: at most 208 triangles for the lot.
         internal void Root(Vector3 from, Vector3 to, Vector3 into, float radius, ulong key, int forks = 2)
         {
-            const int steps = 6, sides = 6;
+            int steps = 2 + 2 * forks, sides = 4 + System.Math.Min(forks, 2);
             Vector3 way = to - from, across = Vector3.Normalize(Vector3.Cross(way, into));
+            float length = way.Length();
             Vector3 On(float t)
             {
-                float wander = way.Length() * .09f * Sin(t * 7 + 6 * Rules.Unit(key, 1)) * t + .05f * way.Length() * (Rules.Unit(key, 2) - .5f) * Sin(t * 13);
+                float wander = length * .09f * Sin(t * 7 + 6 * Rules.Unit(key, 1)) * t + .05f * length * (Rules.Unit(key, 2) - .5f) * Sin(t * 13);
                 return from + way * t + across * wander - into * (radius * (1 - t) * .4f);
             }
             for (int i = 0; i < steps; i++)
             {
                 float t = (float)i / steps, next = (i + 1f) / steps;
                 Rod(On(t), On(next), radius * (1 - .82f * t), radius * (1 - .82f * next), Dye(0x6a5a45, 0x8a7a60, t), Wood, sides, false, i + 1 == steps);
-                if (forks > 0 && i > 0 && Rules.Unit(key, (ulong)(20 + i)) > .45f)
-                    Root(On(t), On(t) + way * (.42f * (1 - t)) + across * ((Rules.Unit(key, (ulong)(30 + i)) - .5f) * way.Length() * .6f),
+                if (forks > 0 && i % 2 == 1 && i + 1 < steps && Rules.Unit(key, (ulong)(20 + i)) > .25f)
+                    Root(On(t), On(t) + way * (.42f * (1 - t)) + across * ((Rules.Unit(key, (ulong)(30 + i)) - .5f) * length * .6f),
                         into, radius * (.62f - .4f * t), Rules.Stream(key, (ulong)(40 + i)), forks - 1);
             }
         }
