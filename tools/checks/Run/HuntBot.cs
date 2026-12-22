@@ -1210,10 +1210,15 @@ namespace Labyrinth.Checks.Run
             Until(() => game.Lid == Harbor.Open, 2 * Harbor.Open, "lid");
             float half = front.Dot(w.Sluice.Outward) < -.5f ? Chest.Half.Z : Chest.Half.X;
             Point stance = w.Chest + front * (half + Mechanics.SailorRadius + .04f);
-            for (int i = 0; i < 60 && Here.Distance(stance) > .05f; i++) { Point d = stance - Here; Tick(d.Unit * MathF.Min(1, d.Length * 6), -front, pitch: -.64f); }
-            Face(w.Chest, -.64f);
-            Press(UseAction.Lift);
-            for (int i = 0; i < Rules.Hz; i++) Tick(look: -front, pitch: -.64f);
+            // Somebody who is struck while bending over it steps up to it again.
+            for (int attempt = 0; attempt < 6 && !Loaded; attempt++)
+            {
+                if (attempt > 0) { for (int i = 0; i < 40 * Rules.Hz && Defend(); i++) { } Go(w.Chest + front * 1.25f, .1f); }
+                for (int i = 0; i < 60 && Here.Distance(stance) > .05f; i++) { Point d = stance - Here; Tick(d.Unit * MathF.Min(1, d.Length * 6), -front, pitch: -.64f); }
+                Face(w.Chest, -.64f);
+                Press(UseAction.Lift);
+                for (int i = 0; i < Rules.Hz; i++) Tick(look: -front, pitch: -.64f);
+            }
             if (!Loaded) throw new Blocked("the lift");
             for (int i = 0; i < 90 && Here.Distance(w.Chest) < 2.6f && Loaded; i++) Tick(front, -front);
         }
@@ -1263,6 +1268,7 @@ namespace Labyrinth.Checks.Run
         {
             if (Defend()) return false;
             Body item = game[BodyId.Tideglass];
+            if (Fetch(item)) return true;
             Point d = Here - item.Position;
             // From where they stand, as anybody would try first, and then from
             // a side with room to stand on.

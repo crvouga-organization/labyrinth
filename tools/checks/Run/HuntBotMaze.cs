@@ -217,6 +217,31 @@ namespace Labyrinth.Checks.Run
             return false;
         }
 
+        // The treasure let go on a bank while the water went by. Only the steps
+        // lead up to it, and down again with it.
+        bool Fetch(Body item)
+        {
+            if (item.Y < Self.Y + .5f) return false;
+            foreach (var bank in plan.Built.All)
+            {
+                if (bank.Kind != BuiltKind.Plinth || bank.Gap(item.Position) > .1f || MathF.Abs(bank.Top - item.Y) > .4f) continue;
+                foreach (var stair in plan.Built.All)
+                {
+                    if (stair.Kind != BuiltKind.Stairs || stair.Bay != bank.Bay || bank.Gap(stair.At) > stair.Half.Length + .1f || MathF.Abs(bank.Top - stair.Top - stair.Rise.Length) > .3f) continue;
+                    Point top = stair.At + stair.Rise.Unit * ((stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z) * .8f);
+                    Go(Foot(stair), .2f);
+                    if (!Walk(top, 90)) continue;
+                    Walk(item.Position + (Here - item.Position).Unit * .85f, 90);
+                    Face(item.Position, -.7f);
+                    if (game.Hint(seat).Action != UseAction.Lift || !Lift()) continue;
+                    Say($"went up on a bank for it at {item.Position}");
+                    if (Walk(top, 120)) Walk(Foot(stair), 150);
+                    return Loaded;
+                }
+            }
+            return false;
+        }
+
         static Point Foot(in Built stair) => stair.At - stair.Rise.Unit * ((stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z) + .45f);
 
         // Straight there, for as long as it takes and no longer.
