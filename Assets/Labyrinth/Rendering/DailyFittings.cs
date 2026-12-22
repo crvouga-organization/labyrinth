@@ -28,7 +28,7 @@ namespace Labyrinth.Rendering
                         }
                     for (int i = 0; i < around; i++) f.Rod(On(i, 3), On(i + 1, 3), .014f, .014f, withy, Weave, 5, false, false);
                     f.Lump(-Y * .045f, new Vector3(.17f, .055f, .135f), linen, Weave, 9, 5, .3f, 7);
-                    f.Lump(new Vector3(.05f, -.005f, .02f), new Vector3(.07f, .04f, .06f), clay, Matte, 7, 5, .2f, 9);
+                    f.Lump(new Vector3(.05f, -.005f, .02f), new Vector3(.07f, .04f, .06f), clay, Matte, 7, 5, .2f, 9, soft: true);
                     f.Lump(new Vector3(-.06f, 0, -.02f), new Vector3(.06f, .04f, .06f), straw, Weave, 7, 5, .2f, 11);
                     break;
                 }

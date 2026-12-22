@@ -11,7 +11,6 @@ namespace Labyrinth.Contracts
             new Scan("boulder-d", ScanKind.Boulder, -0.979f, -0.169f, -0.764f, 0.977f, 1.153f, 0.779f, 1.093f, false, 3000, 800, 200),
             new Scan("boulder-e", ScanKind.Boulder, -0.956f, -0.084f, -0.524f, 0.97f, 0.676f, 0.53f, 0.965f, false, 2000, 600, 160),
             new Scan("coast-rocks-a", ScanKind.CoastRock, -1.606f, -0.187f, -1.799f, 1.849f, 0.816f, 1.703f, 2.018f, false, 3000, 800, 200),
-            new Scan("coast-rocks-b", ScanKind.CoastRock, -2.189f, -0.152f, -4.898f, 1.991f, 0.958f, 5.208f, 5.207f, false, 3000, 800, 200),
             new Scan("coast-rocks-c", ScanKind.CoastRock, -4.49f, -0.206f, -2.789f, 4.527f, 1.089f, 2.815f, 4.824f, false, 2999, 800, 199),
             new Scan("stone-a", ScanKind.Stone, -0.168f, -0.028f, -0.136f, 0.167f, 0.155f, 0.133f, 0.171f, false, 400, 100),
             new Scan("stone-b", ScanKind.Stone, -0.132f, -0.016f, -0.092f, 0.133f, 0.091f, 0.092f, 0.133f, false, 400, 100),
@@ -46,6 +45,7 @@ namespace Labyrinth.Contracts
             new Scan("rope-a", ScanKind.Fitting, -0.216f, 0.001f, -0.219f, 0.218f, 0.051f, 0.22f, 0.265f, false, 880, 160),
             new Scan("oar-a", ScanKind.Fitting, -1.26f, -0.001f, -0.077f, 1.264f, 0.063f, 0.08f, 1.263f, false, 360, 89),
             new Scan("grapnel-a", ScanKind.Fitting, -0.268f, -0.014f, -0.118f, 0.271f, 0.284f, 0.118f, 0.27f, false, 799, 199),
+            new Scan("bread-a", ScanKind.Fitting, -0.131f, -0.001f, -0.144f, 0.133f, 0.159f, 0.143f, 0.15f, false, 600, 150),
         };
     }
 }
