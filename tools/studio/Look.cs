@@ -137,6 +137,7 @@ internal static partial class Shot {
       reduction.Stop();
     }
     int n = 0; var pennants = new Pennants(H);
+    bool Walled(DistrictCorner[] of) { var mid = of.Aggregate(default(V), (sum, c) => sum + c.Position) / Math.Max(1, of.Length); return (Run ??= ThisRun()).Maze is { } maze && maze.Contains(new Point(mid.X, mid.Z)); }
     Names = cams.Select(c => c[0]).ToArray(); Plans = cams; Views = cams.Select(c => (Spot(c[1], c[2]), Spot(c[3], c[4]))).ToArray();
     foreach (var chunk in Environment.GetEnvironmentVariable("SPECIMENS") == null ? chunks.SelectMany(District.VisibleSections) : Array.Empty<Chunk>()) {
       var source = new ChunkCorners(chunk, rows, pennants, S as ILayeredIsland); var corners = new DistrictCorner[source.Length]; bool cards = chunk.LeafCorners.Length > 0;
@@ -146,7 +147,8 @@ internal static partial class Shot {
       if (ground) Corners("ground", corners, chunk.Indices, "Ground.Ground", "opaque", "Ground.Shadows");
       else if (chunk.Group == 2) continue; // WaterBrook and SeaGrid draw all water
       else if (chunk.Group == 3) Turning(pack, corners, chunk.Indices, chunk.CastsShadow ? "District.Shadows" : null);
-      else Corners((chunk.Bark ? "trunk " : chunk.PlantDetail ? "plant " : cards ? "canopy " : "part ") + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
+      // The walls of the maze have a name of their own, so that their price can be told from the town's.
+      else Corners((chunk.Bark ? "trunk " : chunk.PlantDetail ? "plant " : cards ? "canopy " : Walled(corners) ? "part wall " : "part ") + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
     }
     var points = new List<DistrictCorner>(); var ids = new List<int>();
     Run = ThisRun();

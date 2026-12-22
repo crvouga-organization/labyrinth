@@ -78,7 +78,7 @@ class Raw:
             over = y - .9445
             brow = np.exp(-((x * side - .0205) / .0178) ** 4 - (over / np.where(over > 0, .0135, .0065)) ** 2)
             # Both lips go with a corner alike, or every smile would part them.
-            lip = .9 * np.exp(-((x * side - .0205) / .0125) ** 2 - ((y - .8895) / .0145) ** 4)
+            lip = .9 * np.exp(-((x * side - .0205) / .0130) ** 2 - ((y - .8895) / .0145) ** 4)
             for name, w in (('brow.', brow), ('lip.', lip)):
                 w = np.where(w * front > .03, w * front, 0)[:, None]
                 self.weights[BODY] *= 1 - w

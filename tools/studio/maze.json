@@ -1,0 +1,22 @@
+{"worst": 3, "keep": "spire", "rounds": 8, "tries": [
+  {"name": "itself"},
+  {"name": "no shadows", "without": ["shadows"]},
+  {"name": "no shadows of walls", "without": ["shadows:part wall"]},
+  {"name": "no shadows of courts", "without": ["shadows:court"]},
+  {"name": "no shadows of props", "without": ["shadows:fixtures", "shadows:*prop", "shadows:works"]},
+  {"name": "no shadows of trees", "without": ["shadows:tree", "shadows:fartree", "shadows:far trees"]},
+  {"name": "no shadows of ground", "without": ["shadows:ground"]},
+  {"name": "no colour on walls", "without": ["colour:part wall"]},
+  {"name": "no colour in courts", "without": ["colour:court"]},
+  {"name": "no props", "without": ["fixtures", "*prop", "works"]},
+  {"name": "no growth", "without": ["mantle"]},
+  {"name": "no leaves of growth", "without": ["mantle leaves", "mantle sprigs"]},
+  {"name": "no ground", "without": ["ground", "cobble"]},
+  {"name": "no trees", "without": ["tree", "fartree"]},
+  {"name": "no grass and plants", "without": ["cover", "plant"]},
+  {"name": "no people", "without": ["people", "actor"]},
+  {"name": "no water", "without": ["water"]},
+  {"name": "no depth first", "solid": 0},
+  {"name": "no lamps", "lamps": 0},
+  {"name": "0.85 of the pixels a side", "scale": 0.85}
+]}
