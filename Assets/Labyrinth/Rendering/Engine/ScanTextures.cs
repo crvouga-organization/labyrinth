@@ -11,9 +11,11 @@ namespace Labyrinth.Rendering
     {
         static readonly int Skin = Shader.PropertyToID("_LabSkin"), Grain = Shader.PropertyToID("_LabGrain");
         static readonly int Leaf = Shader.PropertyToID("_LabLeaf"), Vein = Shader.PropertyToID("_LabVein");
+        static readonly int Macro = Shader.PropertyToID("_LabMacro"), Marks = Shader.PropertyToID("_LabMarks");
         static ScanTextures shared;
         readonly IngredientLibrary library;
         readonly SurfaceArrays skins, leaves;
+        Texture2D macro, marks;
 
         ScanTextures(IngredientLibrary library)
         {
@@ -47,11 +49,30 @@ namespace Labyrinth.Rendering
         {
             while (!skins.Colour) skins.Step(1000);
             while (!leaves.Colour) leaves.Step(1000);
+            if (!macro)
+            {
+                var broad = library.Load("weather").Surfaces[1];
+                macro = Wide(broad, false);
+                marks = Wide(broad, true);
+            }
             Bind();
+        }
+
+        // One tile of slow change, 512 texels, with the mips it came with.
+        static Texture2D Wide(IngredientSurface from, bool second)
+        {
+            var texture = new Texture2D(512, 512, TextureFormat.RGBA32, true, true)
+                { name = "Broad variation", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
+            var mips = new SurfaceMips(false);
+            foreach (bool ready in mips.Run(from, second))
+                if (ready) texture.SetPixelData(mips.Bytes, mips.Level);
+            texture.Apply(false, true);
+            return texture;
         }
 
         void Bind()
         {
+            if (macro) { Shader.SetGlobalTexture(Macro, macro); Shader.SetGlobalTexture(Marks, marks); }
             if (skins.Colour) { Shader.SetGlobalTexture(Skin, skins.Colour); Shader.SetGlobalTexture(Grain, skins.Relief); }
             if (leaves.Colour) { Shader.SetGlobalTexture(Leaf, leaves.Colour); Shader.SetGlobalTexture(Vein, leaves.Relief); }
         }
@@ -60,6 +81,8 @@ namespace Labyrinth.Rendering
         {
             skins.Dispose();
             leaves.Dispose();
+            if (macro) UnityEngine.Object.Destroy(macro);
+            if (marks) UnityEngine.Object.Destroy(marks);
             if (shared == this) shared = null;
         }
     }
