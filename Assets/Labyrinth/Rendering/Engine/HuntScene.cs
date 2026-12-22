@@ -211,7 +211,7 @@ namespace Labyrinth.Rendering
         public Mesh Weapon(Ware ware) => weapons[(int)ware];
         public Mesh Ember => thrown[1];
 
-        public void Show(RunState before, RunState run, float alpha, double seconds, Vector3 eye)
+        public void Show(RunState before, RunState run, float alpha, double seconds, Vector3 eye, ContactShade contacts)
         {
             float dt = Time.deltaTime, time = (float)(seconds % 4096);
             for (int i = 0; i < roots.Length; i++)
@@ -290,7 +290,7 @@ namespace Labyrinth.Rendering
                 if (from.Kind == m.Kind && from.At.Distance(m.At) < 2) at = Vector3.Lerp(At(from.At, from.Y), at, alpha);
                 Draw(thrown[m.Kind], Matrix4x4.TRS(at, Turn(m.Velocity.Yaw) * Quaternion.AngleAxis(m.Kind == 1 ? 0 : time * 500, Vector3.right), Vector3.one));
             }
-            ShowFoes(before, run, alpha, time, eye, dt);
+            ShowFoes(before, run, alpha, time, eye, dt, contacts);
 
             for (int i = flashes.Count - 1; i >= 0; i--)
             {

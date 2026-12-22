@@ -28,6 +28,9 @@ float4 _LabSlide;   // km the clouds have moved since the dome was drawn, halvin
 float4 _LabShelterMap;   // world to shelter map: scale then offset
 float4 _LabLand;         // snow and ash lying on it, how much of that falls now, ice on still water
 float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
+float4 _LabGlow;         // light a wall gains by facing a low sun's side of the sky, and loses by facing away
+float4 _LabGather;       // the circle in which all of these stand: middle, reach
+float4 _LabStand[8];     // who stands near the eye: place and reach
 FRAME_END
 
 TEXTURE2D(_LabDome);
@@ -129,9 +132,26 @@ struct Matter
 half3 AmbientLight(float3 n, half shelter)
 {
     half3 sky = n.y > 0 ? lerp(_LabSide.rgb, _LabUp.rgb, n.y) : lerp(_LabSide.rgb, _LabDown.rgb, -n.y);
+    sky = max(sky * .35, sky + _LabGlow.rgb * dot(n.xz, _LabSun.xz));
     // Light that has already met the neighbours comes back a little warmer.
     // What hides the sky stands in the same day, and sends some of it on.
     return sky * lerp(half3(.14, .135, .105) + .86 * shelter, 1, shelter) + _LabDown.rgb * (1.6 * shelter * (1 - shelter));
+}
+
+// The share of the sky that whoever stands beside this place leaves it: least
+// between their feet, and a soft trail on the side away from a low sun.
+half Beside(float3 p)
+{
+    half open = 1;
+    [branch] if (distance(p, _LabGather.xyz) < _LabGather.w)
+        for (int k = 0; k < 8; k++)
+        {
+            float3 d = p - _LabStand[k].xyz;
+            float r = _LabStand[k].w, trail = saturate(-dot(d.xz, _LabSun.xz) / (2.6 * r));
+            float2 off = d.xz + _LabSun.xz * (trail * 1.7 * r);
+            open *= 1 - (.62 - .30 * trail) * exp(-2.4 * dot(off, off) / (r * r)) * saturate(1.3 - 2.2 * abs(d.y));
+        }
+    return open;
 }
 
 // Where feet, water or a body keep the ground clear. A surface sets it

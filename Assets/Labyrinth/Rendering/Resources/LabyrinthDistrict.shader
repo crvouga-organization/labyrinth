@@ -510,7 +510,11 @@ Shader "Labyrinth/Tide and Timber"
                     m.rough = .42 + .14 * fleck - .2 * soak;
                     m.through = .5;
                 }
-                if (body == 0u && family <= 2u) ContactShadow(p, i.normal.y, m.shelter, direct);
+                if (body == 0u && family <= 2u)
+                {
+                    ContactShadow(p, i.normal.y, m.shelter, direct);
+                    if (i.normal.y > .4) m.shelter *= Beside(p);
+                }
                 // Only cloth, leaves and skin still show light from behind them.
                 direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);
                 // Light that only just grazes a wall is stopped by its roughness
