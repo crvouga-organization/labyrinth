@@ -43,7 +43,7 @@ namespace Labyrinth.Player
             harbor = new Harbor(Island.Port.Landing);
             try
             {
-                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze);
+                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze, start.Water);
                 people = new People(start, district.SurfaceMaterial, camera, district.SpearMesh, district.Hunt);
                 if (start.Plan != null)
                     folk = new HuntFolk(start.Cast, start.Plan, Island, district.SurfaceMaterial,
@@ -212,7 +212,9 @@ namespace Labyrinth.Player
             FoeKind Who(int i) => view.Hunt != null && (uint)i < (uint)view.Hunt.FoeCount ? view.Hunt.Foes[i].Kind : FoeKind.Rat;
             static byte Chest(FoeKind kind) => kind switch
             {
-                FoeKind.Warden => 3, FoeKind.Hunter => 2, FoeKind.Hound or FoeKind.Briar or FoeKind.Rival or FoeKind.Sentinel => 1, _ => 0
+                FoeKind.Hunter or FoeKind.Listener or FoeKind.Doorward => 2,
+                FoeKind.Hound or FoeKind.Briar or FoeKind.Rival or FoeKind.Sentinel or FoeKind.Tethered or FoeKind.Lurker or FoeKind.FalseCoffer => 1,
+                _ => (byte)(Foes.Boss(kind) ? 3 : 0)
             };
             switch (e.Kind)
             {
@@ -221,7 +223,9 @@ namespace Labyrinth.Player
                 case ContactKind.Felled: Say(Cue.Hit, 1.1f); Say(Cue.Break, .35f); break;
                 case ContactKind.Growl: Say(Cue.Growl, .55f + .7f * e.Loudness, Chest(Who(e.Source))); break;
                 case ContactKind.Tell:
-                    if (Who(e.Source) is FoeKind.Sentinel) Say(Cue.Mechanism, .9f);
+                    if (Who(e.Source) is FoeKind.Sentinel or FoeKind.Tethered or FoeKind.Doorward) Say(Cue.Mechanism, .9f);
+                    else if (Who(e.Source) is FoeKind.Lurker or FoeKind.PaleMother) Say(Cue.Growl, .8f, 1);
+                    else if (Who(e.Source) is FoeKind.FeverSac) Say(Cue.Growl, .5f);
                     else if (Who(e.Source) is FoeKind.Acolyte) Say(Cue.Burst, .3f);
                     else Say(Cue.Growl, .4f + .5f * e.Loudness, Chest(Who(e.Source)));
                     break;

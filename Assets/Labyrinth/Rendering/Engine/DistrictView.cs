@@ -27,6 +27,7 @@ namespace Labyrinth.Rendering
         readonly CameraClearFlags savedClear;
         readonly Material savedSky;
         readonly SeaAndSky nature;
+        readonly ScanTextures scans;
         readonly Light savedSun, key;
         readonly DistrictTextures textures;
         readonly DistrictMeshes meshes;
@@ -61,7 +62,8 @@ namespace Labyrinth.Rendering
         public long Triangles => meshes.Triangles;
 
         public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared,
-                            RunPlan plan = null, Func<Chunk, IEnumerable<Vector3>> repeat = null, MazeDrawing maze = null)
+                            RunPlan plan = null, Func<Chunk, IEnumerable<Vector3>> repeat = null, MazeDrawing maze = null,
+                            WaterDrawing water = null)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             if (!camera) throw new ArgumentNullException(nameof(camera));
@@ -83,11 +85,12 @@ namespace Labyrinth.Rendering
             {
                 SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
                 textures = new DistrictTextures(tiles, SurfaceMaterial);
-                ScanTextures.For(ingredients).Need();
-                nature = new SeaAndSky(island, prepared, root.transform, ingredients);
+                scans = ScanTextures.For(ingredients);
+                scans.Need();
+                nature = new SeaAndSky(island, prepared, root.transform, ingredients, water);
                 meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
                 {
-                    Ground = nature.Ground, Stream = nature.Stream
+                    Ground = nature.Ground
                 };
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
                 key.type = LightType.Directional;
@@ -125,6 +128,7 @@ namespace Labyrinth.Rendering
                 for (int i = 0; i < prepared.Count; ++i)
                 {
                     var chunk = prepared[i] ?? throw new ArgumentException("Missing district mesh", nameof(prepared));
+                    if (chunk.Group == 2) continue; // SeaAndSky draws all water.
                     if (chunk.Group > 3) throw new ArgumentException("Unknown district motion group");
                     Transform parent = chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
                     // The launch vertices have global Y. The wheel arrives in
@@ -132,12 +136,12 @@ namespace Labyrinth.Rendering
                     Vector3 offset = chunk.Group == 3 ? -axle : Vector3.zero;
                     int lamps = meshes.Lamps;
                     var mesh = meshes.Upload(chunk, parent, offset);
-                    meshes.Place(mesh, parent, offset, chunk.Group == 2, chunk.CastsShadow);
+                    meshes.Place(mesh, parent, offset, chunk.CastsShadow);
                     if (repeat == null) continue;
                     int lit = meshes.Lamps;
                     foreach (var shift in repeat(chunk))
                     {
-                        meshes.Place(mesh, parent, offset + shift, chunk.Group == 2, chunk.CastsShadow);
+                        meshes.Place(mesh, parent, offset + shift, chunk.CastsShadow);
                         meshes.RepeatLamps(lamps, lit, parent, shift);
                     }
                 }
@@ -320,7 +324,8 @@ namespace Labyrinth.Rendering
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
             if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
-            nature.Show(light, wind, seconds);
+            scans.Step(3);
+            nature.Show(light, wind, seconds, camera);
             // The launch keeps its heights in the world, so it turns about its deck.
             var tilt = Quaternion.Euler(-ride.Pitch * Mathf.Rad2Deg, 0, -ride.Roll * Mathf.Rad2Deg);
             var pivot = new Vector3(0, Harbor.Deck, 0);

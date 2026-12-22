@@ -1,0 +1,67 @@
+using System;
+using System.Linq;
+using System.Numerics;
+using Labyrinth.Contracts;
+using Labyrinth.Rendering;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // Old stone for the maze: solid pieces, the same for the same key, and
+        // clad in the scan their dye asks for.
+        static void CheckTrim()
+        {
+            static Fittings Cut(ulong key, Action<Fittings, ulong> make) { var f = new Fittings(); make(f, key); return f; }
+            void Whole(string name, int most, float reach, Action<Fittings, ulong> make)
+            {
+                var one = Cut(41, make);
+                for (int i = 0; i < one.Vertices.Count; i++)
+                {
+                    var v = one.Vertices[i];
+                    Require(MathF.Abs(v.Normal.Length() - 1) < .001f && v.Position.Length() < reach, $"{name} has a bad corner {i}: {v.Position}, {v.Normal}");
+                }
+                Require(one.Vertices.SequenceEqual(Cut(41, make).Vertices) && one.Indices.SequenceEqual(Cut(41, make).Indices),
+                        name + " changed between two cuts from one key");
+                Require(!one.Vertices.SequenceEqual(Cut(42, make).Vertices), name + " ignores its key");
+                Require(one.Indices.Count > 0 && one.Indices.Count <= 3 * most, $"{name} has {one.Indices.Count / 3} triangles");
+                for (int i = 0; i < one.Indices.Count; i += 3)
+                {
+                    Vector3 a = one.Vertices[one.Indices[i]].Position, b = one.Vertices[one.Indices[i + 1]].Position, c = one.Vertices[one.Indices[i + 2]].Position;
+                    var n = Vector3.Cross(b - a, c - a);
+                    Require(n.LengthSquared() < 1e-12f || Vector3.Dot(n, one.Vertices[one.Indices[i]].Normal) > 0, name + " turns a face inside out");
+                }
+            }
+            Whole("old block", 44, 2, (f, key) => f.OldBlock(default, 1.4f, .8f, .9f, Fittings.Limestone, key));
+            Whole("broken top", 44 * 16, 9, (f, key) => f.BrokenTop(default, new Vector3(6, 0, 2), .9f, 1.1f, Fittings.Basalt, key));
+            Whole("fallen stones", 44 * 9, 4, (f, key) => f.FallenStones(default, 2, 9, Fittings.Sandstone, key));
+            Whole("root", 208, 4, (f, key) => f.Root(new Vector3(0, 2, 0), default, -Vector3.UnitZ, .06f, key));
+
+            // Every face of a block looks away from its middle.
+            var block = Cut(7, (f, key) => f.OldBlock(default, 1, 1, 1, Fittings.Limestone, key));
+            var middle = new Vector3(0, .5f, 0);
+            Require(block.Vertices.All(v => Vector3.Dot(v.Position - middle, v.Normal) > 0), "a block faces its own middle");
+
+            static byte Of(int material, uint rgb, byte panel = 0) =>
+                Finishes.Of(material, panel, false, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+            Require(Of(0, Fittings.Limestone) == Finishes.Strata + 1 && Of(0, Fittings.Basalt) == Finishes.Cliff + 1 &&
+                    Of(1, 0x7b5b40) == Finishes.Planks + 1 && Of(1, 0x5f7f70) == Finishes.Paint + 1 && Of(2, 0x3b3e41) == Finishes.Iron + 1 &&
+                    Of(Finishes.ShakeClad, 0x7b5b40) == Finishes.Shakes + 1 && Of(Finishes.ReedClad, 0xa9916b) == Finishes.Thatch + 1 &&
+                    Of(Finishes.RopeClad, 0xa9916b) == Finishes.Cloth + 1 && Finishes.Family(Finishes.RopeClad) == 3 &&
+                    Finishes.Family(Finishes.SlateClad) == 0 && Finishes.Family(Finishes.ShakeClad) == 1, "a surface took another scan");
+            // A leaning brace keeps its grain along itself.
+            for (int i = 1; i < 16; i++)
+            {
+                float lean = i * MathF.PI / 16;
+                Vector3 along = new Vector3(MathF.Sin(lean), MathF.Cos(lean), 0), across = new Vector3(along.Y, -along.X, 0) * .1f;
+                byte kind = MathF.Abs(along.Y) > MathF.Abs(along.X) ? DistrictPanels.CrossGrain : DistrictPanels.Timber;
+                byte cut = Finishes.Cut(Vector3.UnitZ, across, along * 2, kind);
+                int turn = cut >> 3;
+                float angle = (turn > 15 ? turn - 32 : turn) * MathF.PI / 32 + (kind == DistrictPanels.Timber ? MathF.PI / 2 : 0);
+                Finishes.Frame(Vector3.UnitZ, out var side, out var rise);
+                var grain = rise * MathF.Cos(angle) + side * MathF.Sin(angle);
+                Require(MathF.Abs(Vector3.Dot(grain, along)) > .995f, $"grain leaves a brace at {i}/16 of a turn");
+            }
+        }
+    }
+}

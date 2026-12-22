@@ -28,15 +28,16 @@ Shader "Labyrinth/Sea"
             return float2(level, fling);
         }
 
-        // The three sizes of wind sea and the slope each of them has.
+        // The four sizes of wind sea and the slope each of them has.
         #define TILE_A 47.0
         #define TILE_B 10.3
         #define TILE_C 2.45
+        #define TILE_D .59
         #define RISE .0393
-        float3 WindSlopes()
+        float4 WindSlopes()
         {
             float u = _LabWind.z;
-            return float3(.018 + .0072 * u, .030 + .0078 * u, .045 + .0075 * u);
+            return float4(.018 + .0072 * u, .030 + .0078 * u, .045 + .0075 * u, .028 + .0105 * u);
         }
 
         SeaVaryings SeaVertex(float4 position : POSITION)
@@ -135,15 +136,15 @@ Shader "Labyrinth/Sea"
                 float crest = SwellCrest(w.part, w.sharp, w.lean);
                 float2 tip = -way * rise;
 
-                // The wind sea, three sizes of it. What a pixel cannot show
+                // The wind sea, four sizes of it. What a pixel cannot show
                 // becomes roughness.
                 float calm = saturate(.25 + coast.z) * saturate(.10 + max(0, deep) * .8);
-                float3 gain = WindSlopes() * float3(coast.z * saturate(coast.y * .45), calm, saturate(.35 + calm));
+                float4 gain = WindSlopes() * float4(coast.z * saturate(coast.y * .45), calm, saturate(.35 + calm), saturate(.35 + calm));
                 // Gusts darken the water in patches.
                 float gust = .80 + .28 * sin(p.x * .017 + 1.9 * sin(p.y * .011 - seconds * .05)) * sin(p.y * .023 - seconds * .09 + 1.3 * sin(p.x * .013));
-                gain.yz *= gust;
+                gain.yzw *= float3(gust, gust, gust * gust);
                 float2 d = Downwind(), q = float2(dot(lie, d), d.x * lie.y - d.y * lie.x);
-                float3 lod = max(0, log2(texel * 128 / float3(TILE_A, TILE_B, TILE_C)));
+                float4 lod = max(0, log2(texel * 128 / float4(TILE_A, TILE_B, TILE_C, TILE_D)));
                 float4 a = WindTile(q, TILE_A, seconds, lod.x);
                 float2 qb = float2(.87 * q.x - .49 * q.y, .87 * q.y + .49 * q.x);
                 float4 b = WindTile(qb + 3.1, TILE_B, seconds, lod.y);
@@ -154,11 +155,17 @@ Shader "Labyrinth/Sea"
                     float4 c = WindTile(qc, TILE_C, seconds, lod.z);
                     slope += float2(.92 * c.x - .39 * c.y, .92 * c.y + .39 * c.x) * gain.z;
                 }
+                [branch] if (lod.w < 4)
+                {
+                    float2 qd = float2(.97 * q.x - .24 * q.y, .97 * q.y + .24 * q.x);
+                    float4 e = WindTile(qd + 1.7, TILE_D, seconds, lod.w);
+                    slope += float2(.97 * e.x + .24 * e.y, .97 * e.y - .24 * e.x) * gain.w;
+                }
                 slope *= 6.667;
                 slope = d * slope.x + float2(-d.y, d.x) * slope.y;
                 [branch] if (_LabWet.x > .02 && away < 26)
                     slope += RainRings(lie, seconds) * (.55 * _LabWet.x * smoothstep(26, 8, away));
-                float3 lost = saturate((lod - .5) * .24);
+                float4 lost = saturate((lod - .5) * .24);
                 float spread = dot(lost, gain * gain) + .0012 + .0005 * _LabWind.z + .010 * _LabWet.x;
 
                 float3 n = float3(tip.x - slope.x, draw, tip.y - slope.y);
@@ -180,7 +187,7 @@ Shader "Labyrinth/Sea"
                 float up = smoothstep(-.17, -.05, w.part) * (1 - smoothstep(.10, .40, w.part));
                 float edge = w.wash * smoothstep(.038, .004, deep) * (.22 + .78 * up);
                 float sheet = saturate(w.wash * 1.4) * lerp(.16, .74, up) * smoothstep(-.6, .1, w.tall - .2);
-                float caps = saturate((_LabWind.z - 5) * .13) * smoothstep(.10, .26, a.w - .5 + .75 * (b.w - .5) * gust) * saturate(coast.y * .4);
+                float caps = saturate((_LabWind.z - 5) * .13) * smoothstep(.10, .26, a.w + .75 * b.w * gust) * saturate(coast.y * .4);
                 float amount = saturate(max(max(trail * .92, sheet), caps * .85));
                 float white = 0, thick = .5, bubbles = .5, puff = .8;
                 float2 bulge = 0;

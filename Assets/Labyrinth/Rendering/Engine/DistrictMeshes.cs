@@ -32,8 +32,8 @@ namespace Labyrinth.Rendering
             new List<(MeshRenderer, Vector3, Vector3, bool)>();
         public Material Foliage { get; }
         public Material Plain { get; }
-        // Land and running water have shaders of their own.
-        public Material Ground, Stream;
+        // Land has a shader of its own.
+        public Material Ground;
         readonly HashSet<Mesh> ground = new HashSet<Mesh>();
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
@@ -73,6 +73,7 @@ namespace Labyrinth.Rendering
             var mesh = Begin("District " + Count, chunk.Vertices.Length, chunk.Indices.Length);
             var corners = chunk.LeafCorners;
             var panels = DistrictPanels.Fit(chunk);
+            var cuts = Finishes.Cuts(chunk, panels);
             if (corners.Length != 0) cutouts.Add(mesh);
             if (chunk.PlantDetail) detail.Add(mesh);
             if (chunk.Vertices[0].Material == 7) ground.Add(mesh);
@@ -90,7 +91,8 @@ namespace Labyrinth.Rendering
                     ref readonly var source = ref chunk.Vertices[index];
                     byte hem = source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0;
                     page[i] = new DistrictCorner(source, pigments, bend, chunk.Group == 3, tip,
-                        chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index], hem, water);
+                        chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index], hem, water,
+                        cuts.Length == 0 ? (byte)0 : cuts[index]);
                     ref readonly var v = ref page[i];
                     extent.Include(v.Position);
                     simple &= v.Plain;
@@ -200,7 +202,7 @@ namespace Labyrinth.Rendering
             return mesh;
         }
 
-        public Transform Place(Mesh mesh, Transform parent, Vector3 local, bool water = false, bool shadows = true)
+        public Transform Place(Mesh mesh, Transform parent, Vector3 local, bool shadows = true)
         {
             var node = new GameObject(mesh.name);
             node.transform.SetParent(parent, false);
@@ -208,8 +210,8 @@ namespace Labyrinth.Rendering
             node.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = node.AddComponent<MeshRenderer>();
             bool leaves = cutouts.Contains(mesh);
-            renderer.sharedMaterial = water && Stream ? Stream : Ground && ground.Contains(mesh) ? Ground : leaves ? Foliage : plain.Contains(mesh) ? Plain : material;
-            renderer.shadowCastingMode = water || !shadows ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            renderer.sharedMaterial = Ground && ground.Contains(mesh) ? Ground : leaves ? Foliage : plain.Contains(mesh) ? Plain : material;
+            renderer.shadowCastingMode = !shadows ? ShadowCastingMode.Off : ShadowCastingMode.On;
             renderer.receiveShadows = true;
             renderer.lightProbeUsage = LightProbeUsage.Off;
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;

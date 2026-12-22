@@ -88,8 +88,9 @@ namespace Labyrinth.Contracts
         public float Sea(Point p, float seconds, float rain) => Harbor.Sea + Swell.Height(p, seconds, Size(rain));
 
         // A hull spans the waves shorter than itself and rides the long ones.
-        // Where the keel touches the bed it lies still.
-        public Ride Aboard(Point middle, float halfLength, float halfWidth, float seconds, float rain)
+        // Where the keel touches the bed it lies still, and lines and fenders
+        // hold it at a berth.
+        public Ride Aboard(Point middle, float halfLength, float halfWidth, float seconds, float rain, float held = 0)
         {
             float size = Size(rain), sum = 0, bow = 0, side = 0;
             const int along = 5;
@@ -107,7 +108,7 @@ namespace Labyrinth.Contracts
             const int n = 2 * along;
             float spread = 0;
             for (int i = 0; i < along; i++) { float z = (i / (along - 1f) * 2 - 1) * .8f; spread += 2 * z * z; }
-            float deep = Swell.At(middle).Depth, free = Rules.Clamp((deep - .35f) / .7f, .12f, 1);
+            float deep = Swell.At(middle).Depth, free = Rules.Clamp((deep - .35f) / .7f, .12f, 1) * (1 - .6f * held);
             // The wind makes a small roll of its own.
             float rock = .012f + .02f * rain;
             float roll = -side / (n * halfWidth) + rock * MathF.Sin(seconds * 1.7f + middle.X * .1f) * .6f + rock * .5f * MathF.Sin(seconds * 2.63f);

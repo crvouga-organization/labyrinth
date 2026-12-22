@@ -25,9 +25,11 @@ namespace Labyrinth.Player
         public readonly RunPlan Plan;       // null outside a hunt
         public readonly HuntCast Cast;
         public readonly MazeDrawing Maze;  // null outside a hunt
+        public readonly WaterDrawing Water;
 
         public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token,
-                           WildlifeRoutes routes = null, WildSupports supports = null, MazeDrawing maze = null)
+                           WildlifeRoutes routes = null, WildSupports supports = null, MazeDrawing maze = null,
+                           WaterDrawing water = null)
         {
             token.ThrowIfCancellationRequested();
             Island = snapshot.Island;
@@ -36,6 +38,7 @@ namespace Labyrinth.Player
             Plan = snapshot.HuntPlan;
             if (Plan != null) Cast = new HuntCast(Plan);
             if (Plan != null) Maze = (maze ?? new MazeDrawing(Plan, Island)).Finish();
+            Water = (water ?? new WaterDrawing(Island)).Finish();
             var residents = new Dictionary<int, Outfit>();
             foreach (var actor in snapshot.Actors)
             {

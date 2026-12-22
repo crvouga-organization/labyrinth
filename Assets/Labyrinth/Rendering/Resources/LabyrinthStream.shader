@@ -28,8 +28,8 @@ Shader "Labyrinth/Stream"
             {
                 float4 position : POSITION;
                 float4 flow : TEXCOORD0;    // seconds of travel, metres across, depth, m/s
-                float4 facts : COLOR;       // way along x and z, white water, how much is left
-                float4 more : TEXCOORD1;    // fall per metre / 2, share to the bank, m/s in the middle / 4, fall of the valley / 2
+                float4 facts : TEXCOORD1;   // way along x and z, white water, how much is left
+                float4 more : TEXCOORD2;    // fall per metre / 2, share to the bank, m/s in the middle / 4, fall of the valley / 2
             };
 
             struct StreamVaryings
@@ -61,7 +61,7 @@ Shader "Labyrinth/Stream"
             float3 Riffle(float phase, float across, float2 rate, float metric, float beat, float texel)
             {
                 float lod = max(0, log2(texel * 128 * max(rate.x / metric, rate.y)));
-                float4 t = SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(-phase * rate.x, across * rate.y, beat), lod) - .5;
+                float4 t = SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(-phase * rate.x, across * rate.y, beat), lod);
                 return float3(-t.x, t.y, saturate((lod - .5) * .24));
             }
 
@@ -139,7 +139,7 @@ Shader "Labyrinth/Stream"
                 half puff = 1;
                 float2 bulge = 0;
                 float slack = smoothstep(.0, .5, 1 - i.more.y) * saturate(1.6 - speed);
-                float lines = .30 * running * saturate(i.more.w * 9) * (.45 + .55 * slack);
+                float lines = .15 * running * saturate(i.more.w * 9) * slack;
                 float hem = smoothstep(.055, .012, deep) * running * saturate(speed);
                 [branch] if (white + lines + hem > .02)
                 {
@@ -148,12 +148,15 @@ Shader "Labyrinth/Stream"
                     float4 s = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, u, ux * float2(.2656, .2344), uy * float2(.2656, .2344));
                     float4 t = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, v, ux * float2(.9063, .7188), uy * float2(.9063, .7188));
                     float close = saturate(1.3 - print * 3);
-                    float thick = saturate(s.r * .55 + t.r * .55 - .05), soft = lerp(.32, .12, close);
+                    // Threads where it falls, a raft of bubbles where it rests.
+                    float falls = smoothstep(.22, .95, pitch);
+                    float thick = lerp(saturate(s.b * .42 + t.b * .30 + t.g * .34), saturate(s.r * .55 + t.r * .55 - .05), .18 + .82 * falls);
+                    float soft = lerp(.36, lerp(.30, .13, falls), close);
                     float churn = saturate(white * 1.35 - .50);
-                    foam = Froth(saturate(white * (.45 + .75 * s.b)), thick, soft) * lerp(.45, .93, white);
+                    foam = Froth(saturate(white * (.35 + .75 * s.b)), thick, soft) * lerp(.35, .93, saturate(white * 1.2));
                     foam = max(foam, smoothstep(.10, .85, churn * 1.35 - .6 * (1 - t.r)));
-                    foam = max(foam, Froth(lines * (.4 + 1.1 * s.b), thick, soft) * .62);
-                    foam = max(foam, hem * .55 * smoothstep(.45, .75, t.r));
+                    foam = max(foam, Froth(lines * (.4 + 1.1 * s.b), thick, soft) * .5);
+                    foam = max(foam, hem * .30 * smoothstep(.45, .80, t.r));
                     float heap = s.b * .35 + t.r * .45 + t.g * .20;
                     float2 dh = float2(ddx(heap), ddy(heap));
                     float det = dx.x * dy.y - dx.y * dy.x;

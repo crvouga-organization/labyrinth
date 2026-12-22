@@ -46,7 +46,7 @@ namespace Labyrinth.Art
 
         // A fine cord is a narrow ribbon when supported on a surface,
         // a three-sided strand when light can come through both ways.
-        void Strand(V a, V b, float r, int c = Hemp) => Spar(a,b,r,r,c,Cloth,3,false);
+        void Strand(V a, V b, float r, int c = Hemp) => Spar(a,b,r,r,c,Rope,3,false);
 
         void Mend(V p, V u, V n)
         {

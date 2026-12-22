@@ -26,6 +26,8 @@ namespace Labyrinth.Rendering
         readonly Vector4[] rates = new Vector4[FrameFacts.Scans];
         readonly CommandBuffer paint = new CommandBuffer { name = "Sky" };
         readonly Material dome;
+        Material sea;
+        Mesh open;
         readonly RenderTexture[] skies = new RenderTexture[2];
         readonly List<Object> owned = new List<Object>();
         readonly Swell swell;
@@ -39,10 +41,9 @@ namespace Labyrinth.Rendering
         public readonly FrameFacts Facts = new FrameFacts();
         public Material Sky { get; }
         public Material Ground { get; }
-        public Material Stream { get; }
         public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
 
-        public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art)
+        public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water)
         {
             climate = island.Climate;
             for (int i = 0; i < names.Length; i++) names[i] = Shader.PropertyToID(FrameFacts.Names[i]);
@@ -51,9 +52,9 @@ namespace Labyrinth.Rendering
                 dome = Own(DistrictView.MakeMaterial("LabyrinthDome"));
                 Sky = Own(DistrictView.MakeMaterial("LabyrinthSky"));
                 Ground = Own(DistrictView.MakeMaterial("LabyrinthGround"));
-                Stream = Own(DistrictView.MakeMaterial("LabyrinthStream"));
-                var sea = Own(DistrictView.MakeMaterial("LabyrinthSea"));
-
+                var stream = Own(DistrictView.MakeMaterial("LabyrinthStream"));
+                var cobble = Own(DistrictView.MakeMaterial("LabyrinthCobble"));
+                
                 const GraphicsFormat bytes = GraphicsFormat.R8G8B8A8_UNorm;
                 var ripple = Own(new Texture2D(NatureTiles.Ripple, NatureTiles.Ripple, bytes, TextureCreationFlags.MipChain));
                 ripple.name = "Ripples";
@@ -120,7 +121,8 @@ namespace Labyrinth.Rendering
                     if (!map.Create()) throw new InvalidOperationException("The browser cannot draw to half float textures.");
                 }
                 for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Skin)i), Surfaces.Relief((Skin)i), i);
-                Open(root, sea);
+                Open(Own(DistrictView.MakeMaterial("LabyrinthSea")));
+                WaterMeshes.Open((water ?? new WaterDrawing(island)).Finish(), root, stream, cobble, owned);
             }
             catch
             {
@@ -143,23 +145,35 @@ namespace Labyrinth.Rendering
         }
 
         // One grid for all open water. The shader keeps it under the eye.
-        void Open(Transform root, Material sea)
+        void Open(Material material)
         {
-            SeaGrid.Build(out var points, out var faces);
-            var mesh = Own(new Mesh { name = "Open sea", indexFormat = IndexFormat.UInt32 });
+            sea = material;
+            SeaGrid.Build(out var points, out var faces, out var starts);
+            var mesh = open = Own(new Mesh { name = "Open sea", indexFormat = IndexFormat.UInt32 });
             mesh.SetVertexBufferParams(points.Length, new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3));
             mesh.SetVertexBufferData(points, 0, 0, points.Length);
-            mesh.SetIndices(faces, MeshTopology.Triangles, 0, false);
-            mesh.bounds = new Bounds(new Vector3(0, Harbor.Sea, 0), new Vector3(20000, 60, 20000));
+            mesh.subMeshCount = SeaGrid.Parts;
+            for (int i = 0; i < SeaGrid.Parts; i++)
+                mesh.SetIndices(faces, starts[i], starts[i + 1] - starts[i], MeshTopology.Triangles, i, false);
+            mesh.bounds = Everywhere;
             mesh.UploadMeshData(true);
-            var node = new GameObject("Open sea");
-            node.transform.SetParent(root, false);
-            node.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var renderer = node.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = sea;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.lightProbeUsage = LightProbeUsage.Off;
-            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+
+        static readonly Bounds Everywhere = new Bounds(new Vector3(0, Harbor.Sea, 0), new Vector3(20000, 60, 20000));
+
+        // Only the water before the camera, for this frame.
+        void Float(Camera camera)
+        {
+            var eye = camera.transform.eulerAngles;
+            float high = Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad), wide = high * camera.aspect;
+            var way = new RenderParams(sea)
+            {
+                camera = camera, worldBounds = Everywhere, receiveShadows = true, shadowCastingMode = ShadowCastingMode.Off,
+                lightProbeUsage = LightProbeUsage.Off, reflectionProbeUsage = ReflectionProbeUsage.Off
+            };
+            for (int i = 0; i < SeaGrid.Parts; i++)
+                if (SeaGrid.Seen(i, eye.y * Mathf.Deg2Rad, -eye.x * Mathf.Deg2Rad, wide, high))
+                    Graphics.RenderMesh(way, open, i, Matrix4x4.identity);
         }
 
         static Vector4 Read(System.Numerics.Vector4 v) => new Vector4(v.X, v.Y, v.Z, v.W);
@@ -168,8 +182,9 @@ namespace Labyrinth.Rendering
         public void Scan(int skin, float metres, float relief, int layer) =>
             Facts.Values[FrameFacts.Rates + skin] = new System.Numerics.Vector4(1 / metres, relief, layer, 0);
 
-        public void Show(in Daylight light, Point wind, double seconds)
+        public void Show(in Daylight light, Point wind, double seconds, Camera camera)
         {
+            Float(camera);
             // Ground drinks a shower in about a minute and dries in several.
             float past = Mathf.Clamp((float)(seconds - last), 0, 10);
             soaked = soaked < 0 || seconds < last ? light.Rain :

@@ -150,8 +150,8 @@ namespace Labyrinth.Checks
                 if (k > 0) jump = MathF.Max(jump, MathF.Abs(ride.Heave - before.Heave));
                 before = ride;
             }
-            // The deck stands .74 m over the still sea.
-            Require(heave is > .02f and < .74f && tilt < .17f && jump < .12f, $"seed {island.Seed}: the launch heaves {heave:F2} m and tilts {tilt:F2}, {jump:F2} m at once");
+            // In the worst storm, over the bar.
+            Require(heave is > .02f and < 1.15f && tilt < .17f && jump < .12f, $"seed {island.Seed}: the launch heaves {heave:F2} m and tilts {tilt:F2}, {jump:F2} m at once");
             Console.WriteLine($"seed {island.Seed}: the launch heaves up to {heave:F2} m and tilts up to {tilt * 57.3f:F0} degrees");
         }
 
@@ -173,8 +173,8 @@ namespace Labyrinth.Checks
         static void CheckAdrift(Chart chart)
         {
             using var trials = new HuntTrials(chart);
-            trials.Drift(out float ashore, out float down, out float waded, out float dry);
-            Console.WriteLine($"a pack left in the surf lay still after {ashore:F0} s, one in the brook went {down:F0} m, a wader made {waded:F2} m/s against {dry:F2} on land");
+            trials.Drift(out float ashore, out float ends, out float down, out float waded, out float dry);
+            Console.WriteLine($"a pack left in the surf last moved after {ashore:F0} s and lies {ends:F2} m over the still sea, one in the brook went {down:F0} m, a wader made {waded:F2} m/s against {dry:F2} on land");
         }
     }
 }

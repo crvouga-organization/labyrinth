@@ -174,6 +174,36 @@ namespace Labyrinth.Materials
         }
 
         // One page after another, or the named ones.
+        // Coded files to the uncompressed studio pack, with the packer the player uses.
+        static object Blocks(string folder, string output, string[] names)
+        {
+            var a = new byte[names.Length][][]; var b = new byte[names.Length][][];
+            var heads = new (float metres, Vector3 mean)[names.Length];
+            Parallel.For(0, names.Length, Hands, i =>
+            {
+                var (metres, mean, colour, relief) = Coded.Load(Path.Combine(folder, names[i] + ".surface"));
+                heads[i] = (metres, mean);
+                var slice = new IngredientSurface(names[i], metres, mean, colour, relief);
+                a[i] = new byte[11][]; b[i] = new byte[11][];
+                var mips = new SurfaceMips(true);
+                foreach (bool ready in mips.Run(slice, false)) if (ready) a[i][mips.Level] = mips.Bytes.AsSpan(0, mips.Length).ToArray();
+                foreach (bool ready in mips.Run(slice, true)) if (ready) b[i][mips.Level] = mips.Bytes.AsSpan(0, mips.Length).ToArray();
+            });
+            using var file = new BinaryWriter(File.Create(output));
+            file.Write(Encoding.ASCII.GetBytes("LABSURF1"));
+            file.Write(names.Length); file.Write(Size); file.Write(11); file.Write(0);
+            for (int i = 0; i < names.Length; i++)
+            {
+                var name = new byte[16];
+                Encoding.ASCII.GetBytes(names[i]).CopyTo(name, 0);
+                file.Write(name); file.Write(heads[i].metres);
+                file.Write(heads[i].mean.X); file.Write(heads[i].mean.Y); file.Write(heads[i].mean.Z);
+            }
+            foreach (var array in new[] { a, b })
+                for (int level = 0; level < 11; level++) foreach (var slice in array) file.Write(slice[level]);
+            return new { output, bytes = file.BaseStream.Length };
+        }
+
         // Paint the leaf pages, code them and show what comes back out.
         static object Pages(string table, string sources, string output, string[] names)
         {
@@ -281,8 +311,11 @@ namespace Labyrinth.Materials
                     args.Length == 6 && args[0] == "trial" ? Trial(args[1], args[2], args[3], args[4].Split(','), float.Parse(args[5])) :
                     args.Length == 5 && args[0] == "where" ? Where(args[1], args[2], args[3], float.Parse(args[4])) :
                     args.Length >= 4 && args[0] == "import" ? Import(args[1], args[2], args[3], args.Skip(4).ToArray()) :
+                    args.Length == 3 && args[0] == "outline" ? Outline.Write(args[1], args[2]) :
+                    args.Length == 4 && args[0] == "sheet" ? Sheet.Draw(args[1], args[2], args[3], Hands) :
                     args.Length == 3 && args[0] == "show" ? Show(args[1], args[2]) :
                     args.Length >= 4 && args[0] == "pages" ? Pages(args[1], args[2], args[3], args.Skip(4).ToArray()) :
+                    args.Length >= 3 && args[0] == "blocks" ? Blocks(args[1], args[2], args.Length > 3 ? args.Skip(3).ToArray() : Labyrinth.Contracts.Leaves.Pages) :
                     args.Length == 3 && args[0] == "pieces" ? Pieces(args[1], args[2]) :
                     args.Length == 4 && args[0] == "clock" ? Clock(args[1], args[2], args[3]) :
                     throw new ArgumentException("Expected raw TABLE SOURCES OUTPUT NAME,NAME.");

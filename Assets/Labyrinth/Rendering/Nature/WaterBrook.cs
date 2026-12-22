@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static System.MathF;
 using V = System.Numerics.Vector3;
@@ -56,6 +57,17 @@ namespace Labyrinth.Rendering
         static byte Part(float v) => (byte)(Rules.Clamp(v, 0, 1) * 255 + .5f);
 
         static float Ground(IIsland island, Point p) => island is IIslandLevels levels ? levels.Elevation(p, out _) : island.Sample(p).Y;
+
+        // The survey floods the whole width of a channel. Where a brook runs
+        // through it, the ground is as wet as that brook makes it. 128 is dry.
+        public static byte Sounding(ILayeredIsland chart, Point p, float y, byte survey)
+        {
+            if (survey <= 100 || y < Harbor.Sea - .1f || chart?.Atlas?.Land == null) return survey;
+            if (!LandSurface.Sample(chart.Atlas.Land, chart.Frame.ToGeographic(p), out var s) || s.Area(Landform.Channel) < .02f ||
+                s.Area(Landform.Lake | Landform.Pond | Landform.Marsh) > .2f) return survey;
+            float over = Brook.For((IIsland)chart).Over(p, y);
+            return (byte)Math.Min(survey, Math.Max(0, 128 + (int)MathF.Round(Rules.Clamp(over, -2, 1.9f) * 64)));
+        }
 
         // One piece at a time, so a host can spread them over frames.
         public static IEnumerable<Piece> Build(IIsland island)

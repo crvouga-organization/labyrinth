@@ -33,7 +33,7 @@ namespace Labyrinth.Player
             Point start = harbor.Boat(previous.Phase);
             Boat = start + (harbor.Boat(current.Phase) - start) * alpha;
             Ride = settings.DeckMotion <= 0 ? default : Ride.Between(default, Waters.For(current.Island)
-                .Aboard(Boat, Harbor.BoatHalfLength, Harbor.BoatHalfWidth, (float)Seconds, Rain), settings.DeckMotion * .01f);
+                .Aboard(Boat, Harbor.BoatHalfLength, Harbor.BoatHalfWidth, (float)Seconds, Rain, Berth(harbor, Boat)), settings.DeckMotion * .01f);
 
             EyeSeat = Watching(current);
             var to = current.Crew[EyeSeat];
@@ -147,6 +147,9 @@ namespace Labyrinth.Player
             to.Pitch = Blend(from.Pitch, to.Pitch);
             return to;
         }
+
+        static float Berth(Harbor harbor, Point boat) =>
+            1 - Rules.Ease(MathF.Min(boat.Distance(harbor.Boat(0)), boat.Distance(harbor.Boat(Harbor.Journey))) / 7);
 
         static bool OnLaunch(Harbor harbor, Sailor sailor, int phase) =>
             MathF.Abs(sailor.Y - Harbor.Deck) <= 0.32f && harbor.OnBoat(sailor.Position, phase);

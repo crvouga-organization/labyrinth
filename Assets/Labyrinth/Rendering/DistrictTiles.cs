@@ -149,7 +149,7 @@ namespace Labyrinth.Rendering
                 if (marks[a] != 2 || marks[b] != 1 || marks[c] != 2 || marks[d] != 1) continue;
                 ref readonly var foot = ref v[a];
                 ref readonly var head = ref v[c];
-                if (foot.Material > 1 || head.Material != foot.Material) continue;
+                if (foot.Material > 1 && foot.Material != Finishes.SlateClad || head.Material != foot.Material) continue;
                 bool flat = foot.NX == head.NX && foot.NY == head.NY && foot.NZ == head.NZ;
                 if (!flat && (foot.Material != 0 || foot.NY < .01f || foot.NY > .05f ||
                     head.Y-foot.Y < 1.8f || !TaperedWall(foot,v[b],head,v[d]))) continue;
@@ -208,18 +208,20 @@ namespace Labyrinth.Rendering
 
         // Outside the _PLAIN shader variant: water, glass, a wet mill wheel
         // and the window finish. Tailored bodies have their own upload.
+        // Pigment names the scan of a built surface, one above its slice.
+        // LeafFlex holds the cut and lean of its grain where nothing sways.
         public bool Plain => Material != 5 && Material != 6 && Material != 7 && Wheel == 0 && ((Detail >> 2) & 15) != 9;
 
         public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel, byte leafCorner = 0,
                               bool bark = false, bool meadow = false, byte panel = 0, byte hem = 0,
-                              ILayeredIsland water = null)
+                              ILayeredIsland water = null, byte cut = 0)
         {
             Position = new Vector3(v.X, v.Y, v.Z);
             Normal = new Vector3(v.NX, v.NY, v.NZ);
             R = MeshPolicy.Channel(v.R);
             G = MeshPolicy.Channel(v.G);
             B = MeshPolicy.Channel(v.B);
-            Material = (byte)v.Material;
+            Material = Finishes.Family((int)v.Material);
             if (Material == 6)
             {
                 var field = new WaterFlow(water,new Point(v.X,v.Z),v.Y);
@@ -232,19 +234,26 @@ namespace Labyrinth.Rendering
             if (Material == 7)
             {
                 var facts = new GroundFacts(water,new Point(v.X,v.Z),v.Y,v.NY);
-                LeafFlex = panel;
+                LeafFlex = WaterBrook.Sounding(water,new Point(v.X,v.Z),v.Y,panel);
                 Pigment = facts.Sand;
                 Wheel = facts.Litter;
                 Detail = facts.Moisture;
                 return;
             }
-            LeafFlex = Material == 4 ? flex : Material == 3 ? hem : (byte)0;
-            Pigment = dyes.Row(R, G, B);
+            LeafFlex = Material == 4 ? flex : Material == 3 ? hem : cut;
+            Pigment = Material == 4 ? dyes.Row(R, G, B) : Finishes.Of((int)v.Material, panel, bark, R, G, B);
             Wheel = wheel ? byte.MaxValue : (byte)0;
             // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks
             // non-shadowing ground cover, including broadleaves and ferns.
             Detail = Material == 5 ? DistrictPanels.Lamp : bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
-                ? (byte)(leafCorner | (meadow ? 32 : 0)) : panel;
+                ? (byte)(leafCorner | (meadow ? 32 : 0)) : (int)v.Material == Finishes.RopeClad ? Finishes.Lay : panel;
+        }
+
+        // The same paint somewhere else.
+        public DistrictCorner(in DistrictCorner from, Vector3 at)
+        {
+            this = from;
+            Position = at;
         }
 
         public DistrictCorner(in Fittings.Vertex v, PigmentRows dyes)
@@ -254,8 +263,8 @@ namespace Labyrinth.Rendering
             R = (byte)(v.Color >> 16);
             G = (byte)(v.Color >> 8);
             B = (byte)v.Color;
-            Material = v.Material;
-            Pigment = dyes.Row(R, G, B);
+            Material = Finishes.Family(v.Material);
+            Pigment = Material == 4 ? dyes.Row(R, G, B) : Finishes.Of(v.Material, v.Detail, false, R, G, B);
             LeafFlex = Wheel = 0;
             Detail = v.Detail;
         }

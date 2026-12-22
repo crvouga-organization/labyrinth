@@ -194,7 +194,8 @@ namespace Labyrinth.Player
         };
 
         // The first moments of a run. Everything a newcomer has to know.
-        public static string Start(PlaySnapshot view) => Opening(view.HuntPlan) +
+        public static string Start(PlaySnapshot view) => Start(view.HuntPlan);
+        public static string Start(RunPlan plan) => Opening(plan) +
             "\n\nThe Tideglass lies under the horned tower, at the heart of the maze.\nBring it back to this ship. If you die, the run is over.\nThe maze gate shuts at nightfall.";
 
         public static string Stolen(RunPlan plan)
@@ -242,7 +243,7 @@ namespace Labyrinth.Player
             if (v.Page == Talk.None && view.HuntPlan.Edition > 1)
             {
                 if (spot.Kind == SpotKind.Lore) return Lore.Read(spot.Arg);
-                if (spot.Kind == SpotKind.Board) return Board(view);
+                if (spot.Kind == SpotKind.Board) return Board(view.HuntPlan, view.Hunt);
             }
             return RunStory.Fill(v.Page == Talk.None ? RunStory.Stone(spot.Arg).Text : view.HuntPlan.Read(v.Page).Line, view.HuntPlan);
         }
@@ -270,8 +271,8 @@ namespace Labyrinth.Player
             var text = new StringBuilder(256);
             void Note(bool known, string line) { if (known) text.Append(text.Length > 0 ? "\n" : "").Append(RunStory.Fill(line, plan)); }
             Note(run.Knows(Mark.Runes) && !run.Knows(Mark.RunesOpen), "The three pillars: {runes}.");
-            Note(run.Knows(Mark.Weakness), "The Warden cannot bear {weak}.");
-            Note(run.Knows(Mark.Rumour) && !run.Knows(Mark.Weakness), "Tavern talk about the Warden. {tales}");
+            Note(run.Knows(Mark.Weakness), "{boss-known}");
+            Note(run.Knows(Mark.Rumour) && !run.Knows(Mark.Weakness), "Tavern talk about what waits at the heart. {tales}");
             Note(run.Knows(Mark.RedThread), "A red thread at the wrist means they serve the maze.");
             Note(run.Knows(Mark.MoonwortJob) && !run.Knows(Mark.MoonwortDone), "Odile wants moonwort from the shrine in the trees.");
             Note(run.Knows(Mark.MaulJob) && !run.Knows(Mark.MaulReturned), "Marrow's apprentice went to the hollow tree.");

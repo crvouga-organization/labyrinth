@@ -60,11 +60,26 @@ namespace Labyrinth.Contracts
         static readonly ConditionalWeakTable<IIsland, Brook>.CreateValueCallback mount = island => new Brook(island);
         public static Brook For(IIsland island) => charts.GetValue(island, mount);
 
-        Brook(IIsland island)
+        Brook(IIsland island) { foreach (object _ in Shape(island)) { } }
+
+        Brook() { }
+
+        // The same for a host with one thread, a reach at a time. For answers
+        // at once afterwards.
+        public static IEnumerable<object> Steps(IIsland island)
         {
-            if (!(island is ILayeredIsland layered) || layered.Atlas?.Land == null) return;
+            if (charts.TryGetValue(island, out _)) yield break;
+            var made = new Brook();
+            foreach (object _ in made.Shape(island)) yield return null;
+            charts.GetValue(island, _ => made);
+        }
+
+        IEnumerable<object> Shape(IIsland island)
+        {
+            if (!(island is ILayeredIsland layered) || layered.Atlas?.Land == null) yield break;
             foreach (var chain in Chains(layered.Atlas.Land))
             {
+                yield return null;
                 var line = Line(island, layered, chain);
                 if (line == null) continue;
                 reaches.Add(line);
@@ -202,7 +217,7 @@ namespace Labyrinth.Contracts
             for (int i = n - 1; i >= 0; i--)
             {
                 float steep = (level[Math.Max(0, i - 8)] - level[Math.Min(n - 1, i + 8)]) / (Pace * 16) / .11f;
-                float most = MathF.Max(bed[i] + .25f + .40f / (1 + steep * steep), Harbor.Sea);
+                float most = MathF.Max(bed[i] + .30f + .40f / (1 + steep * steep), Harbor.Sea);
                 // What lies further down holds it up.
                 if (i + 1 < n) most = MathF.Max(most, level[i + 1]);
                 level[i] = MathF.Min(level[i], most);
@@ -289,12 +304,12 @@ namespace Labyrinth.Contracts
                 y = MathF.Max(Harbor.Sea + .004f, y);
                 quick = MathF.Max(.15f, quick);
                 float slope = Slope(i);
-                made = MathF.Max(made, .30f * Rules.Ease((slope - .18f) / .3f));
-                white = MathF.Max(made, white * MathF.Exp(-gone / (.22f + .75f * white)));
+                made = MathF.Max(made, .16f * Rules.Ease((slope - .22f) / .3f));
+                white = MathF.Max(made, white * MathF.Exp(-gone / (.20f + .55f * white)));
                 float share = Rules.Ease(s / 2.5f), end = length - s, left, right;
                 if (line.Count % 2 == 1 && gone < .5f) { left = line[line.Count - 1].Left; right = line[line.Count - 1].Right; }
                 else { // A film a hand deep over the grass is no brook.
-                    float brim = MathF.Min(y, mean) - .07f, holds = 3.2f / (.6f + Read(paces, s)); left = Bank(island, p, way.Right * -1, brim, holds); right = Bank(island, p, way.Right, brim, holds); }
+                    float brim = MathF.Min(y, mean) - .07f, holds = 4.2f / (.6f + Read(paces, s)); left = Bank(island, p, way.Right * -1, brim, holds); right = Bank(island, p, way.Right, brim, holds); }
                 if (sea)
                 {
                     float spread = Rules.Clamp(1 - end / (Reach + 2), 0, 1);
@@ -367,7 +382,9 @@ namespace Labyrinth.Contracts
             float before = level - Ground(island, p, out _), edge = .3f;
             for (float d = step; d <= Widest; d += step)
             {
-                float deep = level - Ground(island, p + side * d, out _);
+                float y = Ground(island, p + side * d, out float water), deep = level - y;
+                // Nor does it spread where the survey found none.
+                if (water < y - .06f && edge > .55f) break;
                 holds -= step * MathF.Max(0, deep + .07f);
                 if (holds < 0) break;
                 if (deep > 0) edge = d;
@@ -385,7 +402,10 @@ namespace Labyrinth.Contracts
             var wheel = island.Port.Wheel;
             void Lay(Point p, float level, float along, float radius, float proud, ulong id)
             {
-                float ground = Ground(island, p, out _), rise = level - ground + proud;
+                float ground = Ground(island, p, out _);
+                // It rests on the low side, not on its middle.
+                for (int k = 0; k < 4; k++) ground = MathF.Min(ground, Ground(island, p + Point.Forward(k * MathF.PI / 2) * (radius * .8f), out _) + .05f);
+                float rise = level - ground + proud;
                 radius = MathF.Max(radius, rise * .58f);
                 if (rise < radius * .35f || radius > .56f || p.Distance(wheel) < 4 || island.Port.Bridge.Contains(p, .6f)) return;
                 stones.Add(new Stone(p, ground, radius, rise, Rules.Unit(id, 6) * 2 * MathF.PI, level, along, reach, id));
@@ -456,6 +476,16 @@ namespace Labyrinth.Contracts
             float side = (p - station.At).Dot(station.Way.Right);
             across = side > 0 ? side / MathF.Max(.1f, station.Right) : side / MathF.Max(.1f, station.Left);
             return MathF.Abs(across) <= 1.05f && MathF.Abs((p - station.At).Dot(station.Way)) < 2;
+        }
+
+        // Metres of running water over a place, less than none beside it. The
+        // survey's own stage floods the gravel next to a brook.
+        public float Over(Point p, float ground)
+        {
+            Abreast(p, out var s, out float across);
+            if (s.Share <= 0) return -.5f;
+            float level = Surface(s, Rules.Clamp(across, -1, 1), s.Level, ground), beyond = MathF.Abs(across) - 1;
+            return beyond <= 0 ? level - ground : MathF.Min(level - ground, .02f - beyond * (across < 0 ? s.Left : s.Right) * .5f);
         }
 
         // Loudness of running water, and the bank it comes from. Falls carry

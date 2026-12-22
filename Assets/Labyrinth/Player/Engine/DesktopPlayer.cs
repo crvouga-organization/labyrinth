@@ -288,11 +288,10 @@ namespace Labyrinth.Player
 #endif
             // The maze is the crew's own, so it is shaped after the land is.
             MazeDrawing maze = null;
-            if (snapshot.HuntPlan != null)
+            async Task Shape(IEnumerable<object> steps)
             {
-                maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island);
                 double until = Time.realtimeSinceStartupAsDouble + .01;
-                foreach (var _ in maze.Steps())
+                foreach (var _ in steps)
                 {
                     if (Time.realtimeSinceStartupAsDouble < until) continue;
                     await Task.Yield();
@@ -300,7 +299,10 @@ namespace Labyrinth.Player
                     until = Time.realtimeSinceStartupAsDouble + .01;
                 }
             }
-            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze);
+            if (snapshot.HuntPlan != null) await Shape((maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps());
+            var water = new WaterDrawing(snapshot.Island);
+            await Shape(water.Steps());
+            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, water);
         }
 
         // How long the land may be worked in one frame, in seconds. Nothing
@@ -453,9 +455,10 @@ namespace Labyrinth.Player
             {
                 Updates?.Poll(Time.realtimeSinceStartupAsDouble);
                 ui.Refresh();
-                // The full textures take their time behind the title and the
-                // loading page, and a little of each frame if any are left.
-                if (assets != null) ScanTextures.For(assets.Library).Step(district == null ? 40 : 2.5);
+                // The full textures take their time behind the loading page. A
+                // mounted view goes on with what is left.
+                if (assets != null && district == null)
+                    ScanTextures.For(assets.Library).Step(Math.Min(300, Math.Max(40, Time.unscaledDeltaTime * 300)));
                 if (photos != null)
                     while (photos.Result(out bool saved)) ui.Notice(saved ? "Photograph saved" : "Couldn't save photograph");
                 if (focus && options?.Offscreen != true && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
