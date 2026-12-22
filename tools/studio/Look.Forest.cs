@@ -29,13 +29,8 @@ internal static partial class Shot {
     Console.WriteLine($"  under crowns {100f * shaded / dry:F0}% of dry land");
   }
   static Forest Trees; static ForestPicker Picker;
-  // The leaf pages as the game's ingredients hold them.
-  static (byte[], byte[]) Painted(int page) {
-    using var file = new BinaryReader(File.OpenRead($"tools/ingredients/Materials/Foliage/{Leaves.Pages[page]}.surface"));
-    file.ReadBytes(16); int a = file.ReadInt32(), b = file.ReadInt32(); return (file.ReadBytes(a), file.ReadBytes(b));
-  }
   static partial void AddForest(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
-    var woods = RunPlan.For(S, 0).Woods; var stock = new TreeStock(Painted); var spans = new List<double>(); var wanted = Forest.Wanted(woods);
+    var woods = RunPlan.For(S, 0).Woods; var baked = Library().Load("trees"); var stock = new TreeStock(run => baked.Runs[run]); var spans = new List<double>(); var wanted = Forest.Wanted(woods);
     // Seconds of this one thread, which a busy machine cannot stretch.
     TimeSpan Own() { using var me = System.Diagnostics.Process.GetCurrentProcess(); return me.TotalProcessorTime; }
     var clock = System.Diagnostics.Stopwatch.StartNew(); var start = Own(); double last = 0;
@@ -46,12 +41,14 @@ internal static partial class Shot {
     foreach (int i in wanted) { var b = stock[i]; Console.WriteLine($"    {b.Habit.Kind,-6} {i % TreeSpecies.Forms} {b.Habit.Height,5:F1} m wide {b.Wide:F1}  {string.Join(" / ", b.Triangles)} triangles, {string.Join(" / ", b.Cards.Select(c => c.ToString("F0")))} m2 of card, {b.Levels.Sum(l => l.Corners.Count * TreeCorner.Bytes + l.Faces.Count * 2) / 1024} KB"); }
     pack.Layout("tree", TreeCorner.Bytes, "\"position\":[4,\"SHORT\",true,0],\"normal\":[4,\"BYTE\",true,8],\"facts\":[4,\"UNSIGNED_BYTE\",true,12],\"uv\":[2,\"UNSIGNED_SHORT\",true,16]");
     pack.Layout("plate", PlateCorner.Bytes, "\"position\":[4,\"FLOAT\",false,0],\"facts\":[4,\"UNSIGNED_BYTE\",true,16],\"more\":[2,\"UNSIGNED_SHORT\",true,20]");
-    void Sheet(string name, LeafSheet sheet, int levels, int cell) {
-      byte[][] light = new byte[levels][], lie = new byte[levels][]; foreach (bool _ in sheet.Shrink(levels, cell, light, lie)) { }
-      pack.Texture(name, "2d", "srgb8", sheet.Size, sheet.Size, 1, light.SelectMany(x => x).ToArray(), "clamp", levels, false); pack.Texture(name + "Lie", "2d", "rgba8", sheet.Size, sheet.Size, 1, lie.SelectMany(x => x).ToArray(), "clamp", levels, false);
+    // Boughs and far trees with the copies the game gets, down to four texels a cell.
+    void Sheet(string name, byte[] coded, string format, int least) {
+      var stream = new SurfaceStream(coded, 0); var copies = new List<byte[]>();
+      foreach (bool ready in stream.Decode()) if (ready && stream.Size >> stream.Level >= least) copies.Insert(0, stream.Texels.AsSpan(0, 4 * (stream.Size >> stream.Level) * (stream.Size >> stream.Level)).ToArray());
+      pack.Texture(name, "2d", format, stream.Size, stream.Size, 1, copies.SelectMany(x => x).ToArray(), "clamp", copies.Count, false);
+      if (Environment.GetEnvironmentVariable("SHEETS") is string sheets) File.WriteAllBytes($"{sheets}/{name}.rgba", copies[0]);
     }
-    Sheet("_LabBough", stock.Boughs, TreeLeaf.Levels, TreeLeaf.Cell); Sheet("_LabPlate", stock.Plate, TreeStock.Levels, TreeStock.Cell);
-    if (Environment.GetEnvironmentVariable("SHEETS") is string sheets) { File.WriteAllBytes(sheets + "/boughs.rgba", stock.Boughs.Light); File.WriteAllBytes(sheets + "/plates.rgba", stock.Plate.Light); }
+    for (int k = 0; k < 2; k++) { string name = k == 0 ? "_LabBough" : "_LabPlate"; Sheet(name, baked.Surfaces[k].Colour, "srgb8", k == 0 ? 16 : 64); Sheet(name + "Lie", baked.Surfaces[k].Relief, "rgba8", k == 0 ? 16 : 64); }
   }
   // Every camera has its own list of trees, as the game works out each frame.
   static partial void SeeForest(Pack pack) {

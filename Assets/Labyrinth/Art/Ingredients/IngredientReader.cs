@@ -86,10 +86,13 @@ namespace Labyrinth.Art
             }
             int scans = input.ReadInt32();
             Check(scans == 0 ? parts > 0 : parts == 0 && scans > 0 && scans <= ScanPack.Limit);
-            return new IngredientFamily(models, tiles, sounds, surfaces, Exact(input, scans));
+            var pack = Exact(input, scans);
+            int runs = input.ReadInt32();
+            Check(runs == 0 || runs > 0 && scans == 0 && runs <= RunLimit);
+            return new IngredientFamily(models, tiles, sounds, surfaces, pack, Exact(input, runs));
         }
 
-        const int SurfaceLimit = 2 << 20;
+        const int SurfaceLimit = 2 << 20, RunLimit = 2 << 20;
 
         // Every run ends where the next part begins.
         static int[] Run(BinaryReader input, int count)
