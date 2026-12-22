@@ -217,7 +217,7 @@ namespace Labyrinth.Rendering
             {
                 bool corner = to.Y - from.Y > .1f;
                 float run = (to - from).Length();
-                if (corner) gap = Min(gap, .42f);
+                if (corner) gap = Min(gap, .34f);
                 for (float at = gap * roll.Roll(); at < run; at += gap * roll.Between(.5f, 1.5f))
                 {
                     var p = OnHedge(b, from + (to - from) * (at / run), out var n);
@@ -225,7 +225,12 @@ namespace Labyrinth.Rendering
                     var along = Vector3.Normalize(corner
                         ? facing * roll.Between(.5f, 1) + Up * roll.Between(.1f, .8f) + (b.Along + b.Out) * (roll.Bell() * .4f)
                         : Up * roll.Between(.35f, 1) + b.Turned(lean) * roll.Between(.05f, .8f) + b.Along * (roll.Bell() * .7f));
-                    var across = Vector3.Cross(along, facing + b.Out * .3f + b.Along * (roll.Bell() * .6f));
+                    // People walk by at the height of the hedge, so those on a corner
+                    // stand on edge and are seen broadside from both lanes.
+                    var beside = Vector3.Cross(Up, along);
+                    float turn = roll.Bell() * .7f;
+                    var across = corner ? Vector3.Cross(along, beside) * Cos(turn) + beside * Sin(turn)
+                        : Vector3.Cross(along, facing + b.Out * .3f + b.Along * (roll.Bell() * .6f));
                     if (across.LengthSquared() < 1e-4f) continue;
                     float rise = Rules.Clamp((p.Y - b.Low.Y) / tall, 0, 1), size = roll.Between(.75f, 1.3f) * (.75f + .3f * b.Wild);
                     var root = b.World(p) - along * (.22f * size);

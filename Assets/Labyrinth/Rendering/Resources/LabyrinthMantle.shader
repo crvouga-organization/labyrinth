@@ -185,11 +185,11 @@ Shader "Labyrinth/Mantle"
                 {
                     // The eye looks past the outer leaves into the hedge. A tier
                     // further in slides against the first as somebody walks by.
-                    // Where it bends over an edge the smooth normal turns away
-                    // sooner than the leaves do, and they would smear.
+                    // Where it bends over an edge the smooth normal and the leaves
+                    // lie at different angles, and only theirs keeps their shape.
                     float3 face = cross(dy, dx);
                     face *= rsqrt(max(1e-12, dot(face, face)));
-                    float open = max(dot(eye, n), .8 * abs(dot(eye, face)));
+                    float open = lerp(dot(eye, n), abs(dot(eye, face)), smoothstep(.012, .05, 1 - abs(dot(n, face))));
                     float2 sight = float2(dot(eye, along), dot(eye, up)) / max(.3, open);
                     float2 beam = float2(dot(_LabSun.xyz, along), dot(_LabSun.xyz, up)) / max(.35, dot(_LabSun.xyz, n));
                     half lost = i.facts.w, near = 1 - smoothstep(14, 26, away), slant = near * smoothstep(.62, .30, open);
