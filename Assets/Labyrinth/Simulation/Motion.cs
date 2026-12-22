@@ -77,7 +77,7 @@ namespace Labyrinth.Simulation
             frame.Bodies[(int)BodyId.Tideglass] = CargoDrive(advance);
         }
 
-        Point Drift(Body b) => b.On(Support.Boat) ? frame.BoatTo - frame.Boat : default;
+        Point Drift(Body b) => b.On(Support.Boat) ? frame.BoatTo - frame.Boat : Ride(b);
 
         static Point Towards(Point d, float response, float max) =>
             d.Unit * MathF.Min(d.Length * response, max);
@@ -110,6 +110,12 @@ namespace Labyrinth.Simulation
             Surface here = Island.Sample(body.Position);
             float draft = cargo ? Mechanics.CargoDraft : Mechanics.SwimDraft;
             if (here.Depth <= draft || here.Water - body.Y <= (cargo ? 0.14f : 0.55f)) return false;
+            if (!cargo && OnIce(here))
+            {
+                // Held up at the surface, and none too sure of each step.
+                vertical = Rules.Clamp((here.Water - body.Y) * 5, -1.7f, 3) + .2f;
+                return true;
+            }
             vertical = Rules.Clamp((here.Water - draft - body.Y) * 5, cargo ? -1 : -1.7f, 3) + 0.2f;
             velocity = here.Flow + (velocity - here.Flow) * (cargo ? 0.92f : 0.56f);
             return true;
@@ -122,7 +128,7 @@ namespace Labyrinth.Simulation
                 var id = (BodyId)i;
                 BodyDrive drive = frame[id];
                 Body result = CheckGuardians(id, drive, report.Read(id, drive));
-                result = CheckWalkers(id, drive, result);
+                result = CheckBuilt(id, drive, CheckWalkers(id, drive, result));
                 if (result.Active && !drive.Fixed)
                 {
                     if (drive.Start.Vertical < -1.2f && report.Impact(id) > 0)

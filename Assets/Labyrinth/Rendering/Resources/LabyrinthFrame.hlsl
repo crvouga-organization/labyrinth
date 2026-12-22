@@ -21,7 +21,7 @@ float4 _LabWind;    // m/s along x and z, speed, seconds
 float4 _LabWet;     // rain, soaked ground, exposure, night
 float4 _LabSwell;   // the way the open swell travels, its height m, unused
 float4 _LabField;   // world to coast field: rotation and offset
-float4 _LabFieldTo; // offset, texels, unused
+float4 _LabFieldTo; // offset, metres the air has blown along x and z
 float4 _LabBed;     // world to height map: scale then offset
 float4 _LabDeck;    // cloud drift in tiles of 10 km, cover
 float4 _LabSlide;   // km the clouds have moved since the dome was drawn
@@ -142,6 +142,8 @@ half3 Shine(Matter m, float3 eye, half shade)
     float2 ab = float2(-1.04, 1.04) * a004 + r.zw;
     float3 back = reflect(-eye, n);
     half3 seen = Dome(back, 2 + 6 * m.rough) * saturate(1 + 2.2 * back.y) + _LabDown.rgb * saturate(-2 * back.y);
+    // Loose foliage has no edge for the sky to glance off.
+    ab.y *= saturate(m.shine * 40);
     color += seen * ((m.shine * ab.x + ab.y) * m.shelter * lerp(1, .35, m.rough));
     return color;
 }

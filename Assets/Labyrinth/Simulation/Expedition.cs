@@ -179,7 +179,7 @@ namespace Labyrinth.Simulation
         {
             bool restoring = saved != null;
             hunting = restoring ? Hunted(saved) : hunt;
-            this.contacts = contacts ?? throw new ArgumentNullException(nameof(contacts));
+            this.contacts = contacts == null ? throw new ArgumentNullException(nameof(contacts)) : hunting ? new MazeContacts(contacts, this) : contacts;
             this.life = life ?? throw new ArgumentNullException(nameof(life));
             try
             {
@@ -264,7 +264,7 @@ namespace Labyrinth.Simulation
             var weather = life is IVoyageWeather climate ? climate.At(Run, Tick, TownClock)
                                                         : new Air(Island.Climate.DaylightHours);
             if (!(weather.DaylightHours > 0)) throw new InvalidOperationException("Invalid daylight");
-            return weather;
+            return Skies(weather);
         }
 
         public void Join(int seat)

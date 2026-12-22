@@ -60,6 +60,9 @@ namespace Labyrinth.Rendering
                 case FoeKind.Sentinel: return Statue();
                 case FoeKind.Hound: return Dog();
                 case FoeKind.Warden: return Drowned();
+                // Stand-ins until each has a body of its own.
+                case FoeKind.Pilferer: case FoeKind.Lurker: case FoeKind.Crawler: case FoeKind.FeverSac: case FoeKind.FalseCoffer: return Beast(FoeKind.Rat);
+                case FoeKind.Tethered: case FoeKind.Listener: case FoeKind.Crier: case FoeKind.Doorward: return Beast(FoeKind.Sentinel);
                 default: return Array.Empty<Fittings>();
             }
         }
@@ -237,7 +240,9 @@ namespace Labyrinth.Rendering
         public const int MostParts = 7;
         public static int Parts(FoeKind kind) => kind switch
         {
-            FoeKind.Briar or FoeKind.Moth or FoeKind.Rat => 3, FoeKind.Sentinel => 4, FoeKind.Hound => 7, FoeKind.Warden => 6, _ => 0
+            FoeKind.Briar or FoeKind.Moth or FoeKind.Rat => 3, FoeKind.Sentinel => 4,
+            FoeKind.Pilferer or FoeKind.Lurker or FoeKind.Crawler or FoeKind.FeverSac or FoeKind.FalseCoffer => 3,
+            FoeKind.Tethered or FoeKind.Listener or FoeKind.Crier or FoeKind.Doorward => 4, FoeKind.Hound => 7, FoeKind.Warden => 6, _ => 0
         };
 
         // How long a fallen foe is still worth drawing, in ticks.
@@ -249,6 +254,7 @@ namespace Labyrinth.Rendering
         // Phase is metres walked. Progress runs 0 to 1 through the state.
         public static void Pose(FoeKind kind, FoeState state, float progress, float phase, float pace, float seconds, Matrix4x4[] parts)
         {
+            if (kind >= FoeKind.Pilferer) kind = Parts(kind) == 3 ? FoeKind.Rat : FoeKind.Sentinel;
             float p = Rules.Clamp(progress, 0, 1), wind = state == FoeState.Windup ? Rules.Ease(p) : 0;
             float hit = state == FoeState.Strike ? 1 : state == FoeState.Recover ? 1 - Rules.Ease(p * 1.6f) : 0;
             float dizzy = state == FoeState.Stunned ? 1 : 0, dead = state == FoeState.Dead ? Rules.Ease(p * 4) : 0;

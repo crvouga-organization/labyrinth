@@ -2,9 +2,9 @@ using System;
 
 namespace Labyrinth.Contracts
 {
-    public enum Theme : byte { Plague, Haunted, Overgrown, Count }
-    public enum Curse : byte { Leaden, Singing, Burning, Thirsting, Count }
-    public enum Person : byte { Smith, Healer, Builder, Keeper, Sedge, Peddler, Tobin, Ansel, Quint, Count }
+    public enum Theme : byte { Plague, Haunted, Overgrown, Pirates, Flooded, Frozen, Ashen, Masked, Count }
+    public enum Curse : byte { Leaden, Singing, Burning, Thirsting, Drowning, Jealous, Gathering, Greedy, Count }
+    public enum Person : byte { Smith, Healer, Builder, Keeper, Sedge, Peddler, Tobin, Ansel, Quint, Captain, Issa, Corin, Wren, Perrin, Count }
 
     // What this run remembers. One bit each, for the whole crew.
     public enum Mark : byte
@@ -12,11 +12,17 @@ namespace Labyrinth.Contracts
         None, Weakness, Runes, RedThread, Rumour, FalseRumour,
         MoonwortJob, MoonwortDone, MaulJob, MaulReturned, MaulKept, TobinJob, TobinFound, TobinDone,
         Blessed, RunesOpen, BellsOpen, Hired, Fed, AnselTrusted, AnselExposed, WardenDown,
-        SedgeMet, Poem, Tablet1, Tablet2, Tablet3, WroteHome, Count
+        SedgeMet, Poem, Tablet1, Tablet2, Tablet3, WroteHome,
+        // The island of the second edition. Five errands, each asked for,
+        // done and paid. The rest is what the crew has been told or has settled.
+        Asked0, Asked1, Asked2, Asked3, Asked4, Ready0, Ready1, Ready2, Ready3, Ready4, Paid0, Paid1, Paid2, Paid3, Paid4,
+        Heard0, Heard1, Heard2, TollPaid, TollRun, Unmasked, Offended, IssaHired, CorinHired, WrenHired, Liar, Truce, Parting,
+        Count
     }
 
     // Something a choice does besides trading goods and remembering.
-    public enum Deed : byte { None, Heal, Repair, Sharpen, Hire, Ambush, Meal, Bless }
+    public enum Deed : byte { None, Heal, Repair, Sharpen, Hire, Ambush, Meal, Bless,
+        Keen, Balance, Silver, Enlist, Wager, Wrong, Farewell }
 
     public enum Talk : byte
     {
@@ -30,6 +36,15 @@ namespace Labyrinth.Contracts
         Tobin, TobinThanks, TobinHint,
         Ansel, AnselWay, AnselAsk, AnselCaught,
         Quint, QuintSteel, QuintSmall, QuintTell,
+        // The second edition. The plan writes these, and some of the above
+        // again, for each run.
+        SmithTemper, SmithNeed, HealerShelf, HealerNeed, BuilderShelf, BuilderNeed, KeeperNeed, SedgeNeed,
+        Heard0, Heard1, Heard2,
+        Captain, CaptainThreat, CaptainPaid,
+        Issa, IssaWant, IssaSelf, IssaWhy, Corin, CorinWant, CorinSelf, CorinWhy, Wren, WrenWant, WrenSelf, WrenWhy, Perrin,
+        Ask0, Ask1, Ask2, Ask3, Ask4, Wait0, Wait1, Wait2, Wait3, Wait4, Done0, Done1, Done2, Done3, Done4,
+        Fail0, Fail1, Fail2, Fail3, Fail4,
+        MaskRight, MaskWrong, ShutOut, Friend,
         Count
     }
 
@@ -41,6 +56,7 @@ namespace Labyrinth.Contracts
         public Ware Take;
         public Ware Give;
         public byte Count;
+        public byte Coins;         // paid to the crew
         public Mark Need, Bar, Set;
         public Deed Deed;
     }
@@ -55,22 +71,23 @@ namespace Labyrinth.Contracts
 
     // People and their words. To add a person, a job or a twist, add pages.
     // Braces are filled in from this run's plan. At most four choices show.
-    public static class RunStory
+    public static partial class RunStory
     {
         public static readonly string[] Names =
         {
             "Marrow Tain, smith", "Odile Fenn, healer", "Pim Corrow, builder", "Hesper Lowe, the Slack Tide",
-            "Mother Sedge", "Quill, peddler", "Tobin Lowe", "Brother Ansel", "Quint, also a peddler"
+            "Mother Sedge", "Quill, peddler", "Tobin Lowe", "Brother Ansel", "Quint, also a peddler",
+            "Captain Nance Rudd", "Issa Vane, sellsword", "Corin Hale, guide", "Wren Ashby, lamplighter", "Perrin, aged seven"
         };
 
-        static Choice Bye(string text = "That's all.") => new Choice { Text = text };
-        static Choice Go(string text, Talk next, Mark need = Mark.None, Mark bar = Mark.None, Mark set = Mark.None) =>
+        internal static Choice Bye(string text = "That's all.") => new Choice { Text = text };
+        internal static Choice Go(string text, Talk next, Mark need = Mark.None, Mark bar = Mark.None, Mark set = Mark.None) =>
             new Choice { Text = text, Next = next, Need = need, Bar = bar, Set = set };
-        static Choice Buy(Ware good, byte cost, Talk back, byte count = 1) =>
+        internal static Choice Buy(Ware good, byte cost, Talk back, byte count = 1) =>
             new Choice { Text = "Buy " + Wares.Card(good).Name, Cost = cost, Give = good, Count = count, Next = back };
 
         static readonly Page[] pages = Write();
-        public static Page Read(Talk talk) => pages[(int)talk];
+        internal static Page Read(Talk talk) => pages[(int)talk];
 
         static Page[] Write()
         {
@@ -218,7 +235,7 @@ namespace Labyrinth.Contracts
             p[(int)Talk.QuintTell] = new Page(Person.Quint,
                 "Him. Big fellow. I sold a man {weak} once and he came back out, so there's that. No refunds on the others.",
                 Go("Back", Talk.Quint));
-            for (int i = 1; i < p.Length; i++)
+            for (int i = 1; i < (int)Talk.SmithTemper; i++)
                 if (p[i].Line == null) throw new InvalidOperationException("Unwritten page " + (Talk)i);
             return p;
         }
@@ -248,6 +265,10 @@ namespace Labyrinth.Contracts
             ("The Singing Tideglass", "It hums. Everything in the maze can hear it."),
             ("The Burning Tideglass", "It shines. It lights your way, and shows you to all of them."),
             ("The Thirsting Tideglass", "It drinks from whoever holds it. Pass it on, or put it down."),
+            ("The Drowning Tideglass", "Flames drown near it. No lantern, no fire pot, no warm hearth."),
+            ("The Jealous Tideglass", "It screams when you let go of it. Everything comes to look."),
+            ("The Gathering Tideglass", "It grows heavier while you hold it. Set it down a moment and it forgets."),
+            ("The Greedy Tideglass", "It eats what is in your pockets, one thing at a time. Then it starts on you."),
         };
 
         public static readonly string[] Symbols = { "wave", "crown", "eye", "flame" };
