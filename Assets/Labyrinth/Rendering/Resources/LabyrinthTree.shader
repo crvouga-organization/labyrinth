@@ -69,14 +69,18 @@ Shader "Labyrinth/Tree"
         }
 
         // The same sum for the depth and for the colour, where that cuts too.
-        half LeafCover(TreeVaryings i, half cover, float level)
+        half LeafLeft(TreeVaryings i, half cover, float level)
         {
             // No two sprays are alike: each has lost other leaves. The small
             // patches of the walls serve here, at about the fineness of a leaf.
             bool bough = i.leaf >= TREE_BOUGH;
             float2 at = i.uv * (bough ? 1.3 : .58) + i.facts.w * float2(5.7, 3.1) + i.facts.z * float2(2.3, 4.9);
             half lost = SAMPLE_TEXTURE2D_LOD(_LabMarks, sampler_LabMarks, at, level - (bough ? 1.1 : 2.3)).a;
-            cover -= i.leaf == 5 ? 0 : .75 * saturate((lost - .57) * 5);
+            return cover - (i.leaf == 5 ? 0 : .75 * saturate((lost - .57) * 5));
+        }
+        // It takes a slope, so it stays outside of every branch.
+        half LeafCover(TreeVaryings i, half cover, float level)
+        {
             // Sharp edges at any distance, for coverage by sample. Leaves
             // smaller than a dot close up: there are always more behind.
             half small = saturate(level * .3 - .3);
@@ -135,11 +139,11 @@ Shader "Labyrinth/Tree"
                 float turn = du.x * dv.y - du.y * dv.x;
                 float3 along = (dx * dv.y - dy * du.y) * sign(turn), up = (dy * du.x - dx * dv.x) * sign(turn);
                 along *= rsqrt(max(1e-12, dot(along, along))); up *= rsqrt(max(1e-12, dot(up, up)));
+                half4 leaf = 0, lie = 0;
+                bool bough = i.leaf >= TREE_BOUGH;
+                float level = LeafLevel(du, dv);
                 [branch] if (i.leaf >= 0)
                 {
-                    half4 leaf, lie;
-                    bool bough = i.leaf >= TREE_BOUGH;
-                    float level = LeafLevel(du, dv);
                     [branch] if (bough)
                     {
                         leaf = SAMPLE_TEXTURE2D_LOD(_LabBough, sampler_LabBough, i.uv, level);
@@ -151,9 +155,16 @@ Shader "Labyrinth/Tree"
                         lie = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabVein, sampler_LabVein, i.uv, i.leaf, level);
                     }
                     #ifndef _LAID
-                        cover = LeafCover(i, leaf.a, level);
-                        clip(cover - .02);
+                        cover = LeafLeft(i, leaf.a, level);
                     #endif
+                }
+                #ifndef _LAID
+                    cover = LeafCover(i, cover, level);
+                    if (i.leaf < 0) cover = Barked(i.normal.w);
+                    clip(cover - .02);
+                #endif
+                [branch] if (i.leaf >= 0)
+                {
                     // Trees differ, and so do the boughs of one tree.
                     half warm = i.facts.z * .7 + i.facts.w * .3;
                     m.albedo = leaf.rgb * i.tint * LeafTone(warm, i.facts.x);
@@ -193,10 +204,6 @@ Shader "Labyrinth/Tree"
                     m.shelter = i.facts.x * b.w;
                     m.shine = .03;
                     m.through = 0;
-                    #ifndef _LAID
-                        cover = Barked(i.normal.w);
-                        clip(cover - .02);
-                    #endif
                 }
                 // Rain sits on the leaves and soaks the bark.
                 half wet = _LabWet.y * (.4 + .6 * m.shelter);
@@ -243,14 +250,16 @@ Shader "Labyrinth/Tree"
             half4 SolidFragment(TreeVaryings i) : SV_Target
             {
                 float2 du = ddx(i.uv), dv = ddy(i.uv);
-                half cover = Barked(i.normal.w);
+                half cover = 1;
+                float level = LeafLevel(du, dv);
                 [branch] if (i.leaf >= 0)
                 {
-                    float level = LeafLevel(du, dv);
                     [branch] if (i.leaf >= TREE_BOUGH) cover = SAMPLE_TEXTURE2D_LOD(_LabBough, sampler_LabBough, i.uv, level).a;
                     else cover = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabPage, sampler_LabPage, i.uv, i.leaf, level).a;
-                    cover = LeafCover(i, cover, level);
+                    cover = LeafLeft(i, cover, level);
                 }
+                cover = LeafCover(i, cover, level);
+                if (i.leaf < 0) cover = Barked(i.normal.w);
                 clip(cover - .02);
                 return half4(0, 0, 0, cover);
             }
@@ -292,10 +301,11 @@ Shader "Labyrinth/Tree"
             half4 CastFragment(TreeVaryings i) : SV_Target
             {
                 #ifndef _SOLID
+                float2 du = ddx(i.uv), dv = ddy(i.uv);
                 [branch] if (i.leaf >= 0)
                 {
-                    half cover = i.leaf >= TREE_BOUGH ? SAMPLE_TEXTURE2D(_LabBough, sampler_LabBough, i.uv).a
-                                                      : SAMPLE_TEXTURE2D_ARRAY(_LabPage, sampler_LabPage, i.uv, i.leaf).a;
+                    half cover = i.leaf >= TREE_BOUGH ? SAMPLE_TEXTURE2D_GRAD(_LabBough, sampler_LabBough, i.uv, du, dv).a
+                                                      : SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.leaf, du, dv).a;
                     clip(cover - .36);
                 }
                 #endif
