@@ -326,7 +326,7 @@ namespace Labyrinth.Rendering
             if (light.enabled != lit) light.enabled = lit;
             if (!lit) return;
             var hand = At(at + Point.Forward(yaw) * .32f + Point.Forward(yaw).Right * -.3f, y + 1.12f);
-            light.transform.position = hand + Vector3.up * .25f;
+            light.transform.position = hand + Turn(yaw) * new Vector3(0, -.15f, .25f); // at the glass: any nearer the chin and it burns a face white
             light.range = 15;
             light.intensity = 4.6f * (1 + .04f * Mathf.Sin((float)(seconds % 512) * 9));
             if (!own) Draw(lamp, Matrix4x4.TRS(hand, Turn(yaw), Vector3.one));

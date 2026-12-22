@@ -33,7 +33,7 @@ namespace Labyrinth.Rendering
         readonly int wide, deep;
         readonly float left, near;
 
-        public MantleSight(RunPlan plan, IIsland island, IReadOnlyList<Fittings.Bed> beds)
+        public MantleSight(RunPlan plan, IIsland island, int beds)
         {
             var bays = plan.Maze.Bays;
             Point low = bays[0].At, high = low;
@@ -69,15 +69,22 @@ namespace Labyrinth.Rendering
                     kept = kept == float.MinValue ? top : MathF.Min(kept, top);
                 }
             }
-            blocks = new Block[beds.Count];
-            courts = new Block[beds.Count];
-            tall = new bool[beds.Count];
+            blocks = new Block[beds];
+            courts = new Block[beds];
+            tall = new bool[beds];
+        }
+
+        // What there is to see, one block at a time, so that a browser can
+        // breathe in between.
+        public IEnumerable<int> Learn(IReadOnlyList<Fittings.Bed> beds)
+        {
             for (int i = 0; i < blocks.Length; i++)
             {
                 var bed = beds[i];
                 blocks[i] = Measure(bed.Origin, Corners(bed.Solid, bed.Cards));
                 courts[i] = Measure(bed.Origin, Corners(bed.Core, bed.Fine));
                 foreach (var v in bed.Core.Vertices) if (Over(bed.Origin + v.Position)) { tall[i] = true; break; }
+                yield return i;
             }
         }
 
@@ -112,18 +119,24 @@ namespace Labyrinth.Rendering
 
         static Block Measure(Vector3 origin, IEnumerable<Vector3> corners)
         {
+            // Squares round the origin of the block. What lies further out counts for the last one.
+            const int half = 4 * Fittings.Bed.Side, side = 2 * half;
             var one = new Block { Low = new Vector3(float.MaxValue), High = new Vector3(float.MinValue) };
-            var squares = new Dictionary<(int, int), (Vector3 Low, Vector3 High)>();
+            var low = new Vector3[side * side]; var high = new Vector3[side * side];
+            Array.Fill(low, one.Low); Array.Fill(high, one.High);
             foreach (var p in corners)
             {
                 one.Low = Vector3.Min(one.Low, p); one.High = Vector3.Max(one.High, p);
-                var key = ((int)MathF.Floor(p.X / Square), (int)MathF.Floor(p.Z / Square));
-                if (!squares.TryGetValue(key, out var span)) span = (p, p);
-                squares[key] = (p.Y < span.Low.Y ? p : span.Low, p.Y > span.High.Y ? p : span.High);
+                int x = (int)MathF.Floor(p.X / Square) + half, z = (int)MathF.Floor(p.Z / Square) + half;
+                int at = Math.Min(side - 1, Math.Max(0, x)) + side * Math.Min(side - 1, Math.Max(0, z));
+                if (p.Y < low[at].Y) low[at] = p;
+                if (p.Y > high[at].Y) high[at] = p;
             }
-            one.Looks = new Vector3[2 * squares.Count];
-            int n = 0;
-            foreach (var span in squares.Values) { one.Looks[n++] = origin + span.High; one.Looks[n++] = origin + span.Low; }
+            var looks = new List<Vector3>();
+            for (int i = 0; i < low.Length; i++)
+                if (high[i].Y >= low[i].Y) { looks.Add(origin + high[i]); looks.Add(origin + low[i]); }
+            one.Looks = looks.ToArray();
+            if (looks.Count == 0) return one;
             one.Low += origin; one.High += origin;
             return one;
         }

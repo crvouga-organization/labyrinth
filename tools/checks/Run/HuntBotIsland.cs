@@ -196,7 +196,7 @@ namespace Labyrinth.Checks.Run
         bool warming;
         void Thaw(int least = 80 * Rules.Hz)
         {
-            if (warming || !plan.Card.Cold || Loaded || Run.Warmth[0] > least || plan.Edition < 2) return;
+            if (warming || !plan.Card.Cold || Loaded || Run.Warmth[seat] > least || plan.Edition < 2) return;
             warming = true;
             try
             {
@@ -204,9 +204,9 @@ namespace Labyrinth.Checks.Run
                 {
                     Spot s = plan.Spots[i];
                     bool forge = s.Kind == SpotKind.Person;
-                    try { Go(s.At + (Here - s.At).Unit * (s.Solid + (forge ? 1.6f : 2)), forge ? 1 : 2.4f, () => Run.Warmth[0] > IslandRules.MostWarmth - 300); }
+                    try { Go(s.At + (Here - s.At).Unit * (s.Solid + (forge ? 1.6f : 2)), forge ? 1 : 2.4f, () => Run.Warmth[seat] > IslandRules.MostWarmth - 300); }
                     catch (Blocked) { continue; }
-                    for (int t = 0; t < 40 * Rules.Hz && Run.Warmth[0] < IslandRules.MostWarmth - 300; t++) if (!Defend()) Tick();
+                    for (int t = 0; t < 40 * Rules.Hz && Run.Warmth[seat] < IslandRules.MostWarmth - 300; t++) if (!Defend()) Tick();
                     Say("warmed through");
                     break;
                 }

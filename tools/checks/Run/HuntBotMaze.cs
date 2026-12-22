@@ -40,7 +40,7 @@ namespace Labyrinth.Checks.Run
         }
 
         internal int Shelters, Waits, Lofts, Laddered, Turns;
-        bool Held => Run.Snared(0) || Me.Climb > 0;
+        bool Held => Run.Snared(seat) || Me.Climb > 0;
         AreaKind AreaHere => plan.AreaAt(Here);
 
         // Whether the next second of this walk meets something that swings,
@@ -61,9 +61,28 @@ namespace Labyrinth.Checks.Run
                              h.Strikes(Here + walk * (speed * .8f * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake);
                     here |= h.Strikes(Here, Self.Y, .4f, Run.Ticks + k, Run.Awake);
                 }
-                if (ahead && !here) { Waits++; return true; }
+                if (ahead && !here) return Dither();
             }
             return false;
+        }
+
+        // Where the gaps never line up with somebody's pace there is no
+        // right moment. After a while anybody takes a blow and runs.
+        int dithered, dared;
+        Point dithering;
+        bool Dither()
+        {
+            if (Run.Ticks < dared) return false;
+            if (dithering.Distance(Here) > .4f) { dithering = Here; dithered = 0; }
+            if (++dithered > 15 * Rules.Hz)
+            {
+                Say($"waited long enough at {Here} in the {AreaHere} and goes");
+                dared = Run.Ticks + 2 * Rules.Hz;
+                dithered = 0;
+                return false;
+            }
+            Waits++;
+            return true;
         }
 
         // While the books are up nothing in there moves, and neither does this.
@@ -105,11 +124,11 @@ namespace Labyrinth.Checks.Run
         void Breathe(Ring ring)
         {
             int fire = Find(SpotKind.Hearth, ring: ring);
-            if (fire < 0 || !Run.Burning(fire) || Me.Health >= Me.Most * 3 / 4) return;
+            if (fire < 0 || !Run.Burning(fire) || !Worn()) return;
             byte was = Me.Health;
             try { Go(plan.Spots[fire].At + plan.Spots[fire].Facing * 1.9f, .4f); }
             catch (Blocked) { return; }
-            for (int i = 0; i < 120 * Rules.Hz && Me.Health < Me.Most * 3 / 4; i++) if (!Defend()) Tick();
+            for (int i = 0; i < 120 * Rules.Hz && Worn(); i++) if (!Defend()) Tick();
             Say($"rested by the fire from {was} to {Me.Health}");
         }
 
@@ -198,6 +217,31 @@ namespace Labyrinth.Checks.Run
             return false;
         }
 
+        // The treasure let go on a bank while the water went by. Only the steps
+        // lead up to it, and down again with it.
+        bool Fetch(Body item)
+        {
+            if (item.Y < Self.Y + .5f) return false;
+            foreach (var bank in plan.Built.All)
+            {
+                if (bank.Kind != BuiltKind.Plinth || bank.Gap(item.Position) > .1f || MathF.Abs(bank.Top - item.Y) > .4f) continue;
+                foreach (var stair in plan.Built.All)
+                {
+                    if (stair.Kind != BuiltKind.Stairs || stair.Bay != bank.Bay || bank.Gap(stair.At) > stair.Half.Length + .1f || MathF.Abs(bank.Top - stair.Top - stair.Rise.Length) > .3f) continue;
+                    Point top = stair.At + stair.Rise.Unit * ((stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z) * .8f);
+                    Go(Foot(stair), .2f);
+                    if (!Walk(top, 90)) continue;
+                    Walk(item.Position + (Here - item.Position).Unit * .85f, 90);
+                    Face(item.Position, -.7f);
+                    if (game.Hint(seat).Action != UseAction.Lift || !Lift()) continue;
+                    Say($"went up on a bank for it at {item.Position}");
+                    if (Walk(top, 120)) Walk(Foot(stair), 150);
+                    return Loaded;
+                }
+            }
+            return false;
+        }
+
         static Point Foot(in Built stair) => stair.At - stair.Rise.Unit * ((stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z) + .45f);
 
         // Straight there, for as long as it takes and no longer.
@@ -214,7 +258,15 @@ namespace Labyrinth.Checks.Run
         }
 
         // Up the stairs, over whatever is missing, and down by the ladder.
+        // One goes and the others wait below, and nobody walks in those steps.
         internal bool Ascend(in Loft loft)
+        {
+            aloft = loft;
+            try { return Rob(loft); }
+            finally { aloft = null; Forget(); }
+        }
+
+        bool Rob(in Loft loft)
         {
             Built raft = default;
             foreach (var b in plan.Built.All) if (b.Kind == BuiltKind.Raft && b.Bay == loft.Bay) raft = b;

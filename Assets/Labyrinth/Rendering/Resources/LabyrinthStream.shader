@@ -155,7 +155,7 @@ Shader "Labyrinth/Stream"
 
                 half shade = 1;
                 [branch] if (away < 120) shade = KeyShade(i.world, float3(0, 1, 0));
-                float fresnel = .02 + .98 * pow(1 - nv, 5 * exp(-2.69 * sigma)) / (1 + 22.7 * sigma * sqrt(sigma));
+                float fresnel = .02 + .98 * pow(saturate(1 - nv), 5 * exp(-2.69 * sigma)) / (1 + 22.7 * sigma * sqrt(sigma));
                 float3 mirror = reflect(-eye, n);
                 mirror.y = abs(mirror.y) + .02 + .6 * sigma;
                 mirror = normalize(mirror);
@@ -185,7 +185,7 @@ Shader "Labyrinth/Stream"
                 // Lines of it drift on over the pool and gather along the slack.
                 float foam = 0, milk = 0;
                 half puff = 1;
-                float2 bulge = 0;
+                float froth = 0, lifts = 0, nigh = 0;
                 float slack = smoothstep(.0, .5, 1 - i.more.y) * saturate(1.6 - speed);
                 float lines = .15 * running * saturate(i.more.w * 9) * slack;
                 float hem = smoothstep(.055, .012, deep) * running * saturate(speed);
@@ -200,19 +200,23 @@ Shader "Labyrinth/Stream"
                     // A fall draws it out into strands.
                     [branch] if (falls > .02)
                         heap = lerp(heap, SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, float2(phase * .40625, across * 1.96875), ux * float2(.4063, 1.9688), uy * float2(.4063, 1.9688)).b * .7 + t.b * .3, falls * .85);
-                    float much = saturate(white * 1.25), froth = heap + boil + .16 * (t.g - .5) * close;
+                    float much = saturate(white * 1.25);
+                    froth = heap + boil + .16 * (t.g - .5) * close;
                     foam = smoothstep(1.02 - much, 1.30 - .75 * much, froth) * smoothstep(.02, .20, white);
                     milk = saturate(white * (.45 + .9 * heap));
                     // Rafts that have come to rest thin out into a web.
                     float raft = saturate(s.b * .42 + t.b * .30 + t.g * .34);
                     foam = max(foam, Froth(lines * (.4 + 1.1 * s.b), raft, lerp(.36, .28, close)) * .5);
                     foam = max(foam, hem * .30 * smoothstep(.45, .80, t.b + boil));
-                    float2 dh = float2(ddx(froth), ddy(froth));
-                    float det = dx.x * dy.y - dx.y * dy.x;
-                    bulge = float2(dh.x * dy.y - dh.y * dx.y, dh.y * dx.x - dh.x * dy.x) / (abs(det) < 1e-9 ? 1e-9 : det);
-                    bulge = clamp(bulge * (.06 + .10 * much), -.8, .8) * close;
+                    lifts = .06 + .10 * much;
+                    nigh = close;
                     puff = lerp(.92, .62 + .52 * froth, close * much);
                 }
+                // The slope of the froth is taken outside of the branch.
+                float2 dh = float2(ddx(froth), ddy(froth));
+                float det = dx.x * dy.y - dx.y * dy.x;
+                float2 bulge = float2(dh.x * dy.y - dh.y * dx.y, dh.y * dx.x - dh.x * dy.x) / (abs(det) < 1e-9 ? 1e-9 : det);
+                bulge = clamp(bulge * lifts, -.8, .8) * nigh;
                 // Light goes far into bubbles and comes back green.
                 half3 deepwhite = fall * half3(.150, .215, .190);
                 milk *= .62 * (1 - fresnel) * saturate(deep * 9);
