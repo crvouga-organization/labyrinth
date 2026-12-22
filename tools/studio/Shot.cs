@@ -35,6 +35,7 @@ internal static partial class Shot {
     if (a[3] == "near") { AreaNear(float.Parse(a[4]), float.Parse(a[5])); return; }
     if (a[3] == "rivers") { Rivers(); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
+    if (a[3] == "drops") { Drops(); return; }
     if (a[3] == "map") { MapCommand(a[0], seed); return; }
     var cams = File.ReadAllLines(a[3]).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
     Phase = 0;
@@ -68,12 +69,17 @@ internal static partial class Shot {
     if (s.StartsWith("bay")) { // nth court on the way in / court ahead (0..1) / metres to the side
       var f = s.Substring(3).Split('/'); Run ??= RunPlan.For(S, 0); var way = Run.Way; int k = int.Parse(f[0]); var q = Run.Maze.Bays[way[k]].At; var n = Run.Maze.Bays[way[k + 1]].At;
       var step = n - q; return q + step * float.Parse(f[1]) + step.Unit.Right * float.Parse(f[2]); }
+    if (s.StartsWith("piece")) { // pieceKey/nth/ahead/side, for whatever the island plan has set down
+      var f = s.Substring(5).Split('/'); Run ??= RunPlan.For(S, 0);
+      var q = IslandPieces.For(Run, S).Where(x => x.Key.Replace(" ", "") == f[0]).ElementAt(int.Parse(f[1])); var ahead = Point.Forward(q.Yaw);
+      return q.At + ahead * float.Parse(f[2]) + ahead.Right * float.Parse(f[3]); }
     if (s.StartsWith("spot")) { // spotKind/nth/ahead/side, or by name with spotPerson=Smith or spotPlace=Well
       var f = s.Substring(4).Split('/'); Run ??= RunPlan.For(S, 0);
       var who = f[0].Split('=');
       string Name(Labyrinth.Contracts.Spot x) => x.Kind == SpotKind.Person ? ((Person)x.Arg).ToString() : x.Kind == SpotKind.Place ? ((PlaceKind)x.Arg).ToString() : x.Kind == SpotKind.Errand ? Run.Jobs[x.Arg].Quest.ToString() : x.Arg.ToString();
       var q = Run.Spots.Where((x, i) => x.Kind.ToString() == who[0] && (who.Length < 2 || Name(x) == who[1] || who[1] == "Shut" && Run.Shut(i))).ElementAt(int.Parse(f[1]));
       return q.At + q.Facing * float.Parse(f[2]) + q.Facing.Right * (f.Length > 3 ? float.Parse(f[3]) : 0); }
+    if (PuzzleAnchor(s) is Point found) return found + off;
     Point b = s switch { "landing" => S.Port.Landing, "center" => S.Port.Center, "counter" => S.Port.Counter, "exit" => S.Port.Exit,
       "entrance" => w.Entrance.Center, "lock" => w.Lock.Center, "shortcut" => w.Shortcut.Center, "sluice" => w.Sluice.Center, "chest" => w.Chest, "pen" => w.Pen, "den" => w.Den,
       "ship" => H.Ship, "boat" => H.Boat(Phase), _ => throw new Exception(s) };
@@ -128,7 +134,8 @@ internal static partial class Shot {
     void Prop(Spot q) {
       switch (q.Kind) {
         case SpotKind.Person: Part(Fittings.Stall((Person)q.Arg), q.At, q.Y, q.Facing.Yaw); break;
-        case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Barrel: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
+        case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: break; // with their puzzle
+        case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Prize: case SpotKind.Barrel: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
           Part(Fittings.Casket(q.Kind, false), q.At, q.Y, q.Facing.Yaw);
           Part(Fittings.Casket(q.Kind, true), q.At + q.Facing * Fittings.CasketBack, q.Y + Fittings.CasketRim, q.Facing.Yaw); break;
         case SpotKind.Rune: Part(Fittings.PillarFoot(), q.At, q.Y, q.Facing.Yaw); Part(Fittings.Pillar(), q.At, q.Y, q.Facing.Yaw); break;
@@ -141,6 +148,11 @@ internal static partial class Shot {
       }
     }
     foreach (var q in plan.Spots) Prop(q);
+    PuzzleFixtures(plan, (shape, m) => {
+      int first = points.Count;
+      foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
+      foreach (int i in shape.Indices) ids.Add(i + first);
+    });
     // The island as it is on the first morning, or as DAY and DONE=1 leave it.
     var run = new RunState(plan);
     if (Environment.GetEnvironmentVariable("DAY") is string day) run.Day = byte.Parse(day);

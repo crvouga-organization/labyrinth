@@ -37,8 +37,8 @@ namespace Labyrinth.Art
                         float salt = .5f+.5f*V.Dot(radial,sea);
                         float wear = Rules.Unit(island.Seed,(ulong)(k*sides+j));
                         float rinse = (.14f+.37f*island.Climate.Humidity)*salt*(.67f+.33f*wear);
-                        int face = k%2 == 0 ? 0xded8c7 : 0xa83f2e;
-                        int chalk = Mix(face,k%2 == 0 ? 0xb7aa94 : 0xd69d7a,rinse);
+                        int face = k%2 == 0 ? 0xded8c7 : 0x984b37;
+                        int chalk = Mix(face,k%2 == 0 ? 0xb7aa94 : 0xbd9078,rinse);
                         int top = Tint(chalk,.965f+.064f*wear);
                         int baseColor = k == 0 ? Mix(top,0x645d46,.18f+.54f*damp) : Tint(top,.979f);
                         float h = band[high ? k+1 : k];
@@ -81,7 +81,7 @@ namespace Labyrinth.Art
             foreach (float h in new[] { 15.57f,16.595f,17.005f,18.03f })
                 Spar(p+Y*(h-.024f),p+Y*(h+.024f),1.218f,1.218f,Brass,Metal,12,false);
             Turn(p,Metal,24,(18.017f,1.031f,Tar),(18.025f,1.48f,Iron),(18.19f,1.79f,Pine),(18.29f,1.81f,Brass),
-                 (18.54f,1.49f,Jade),(19.25f,.69f,0x378981),(19.61f,.24f,Pine),(19.84f,.134f,Brass));
+                 (18.54f,1.49f,Jade),(19.25f,.69f,0x567065),(19.61f,.24f,Pine),(19.84f,.134f,Brass));
             Spar(p+Y*19.8f,p+Y*QuayFitting.Pinnacle,.061f,.035f,Gold,Metal);
             for (int i = 0; i < 12; i++)
             {

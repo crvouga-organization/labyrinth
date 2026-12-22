@@ -96,13 +96,13 @@ Shader "Labyrinth/FarTree"
                 m.normal = normalize(i.ray * tilt.x + float3(0, tilt.y, 0) + normalize(out_) * sqrt(saturate(1 - dot(tilt, tilt))) + float3(0, 1e-3, 0));
                 m.rough = .7;
                 m.shelter = lie.a;
-                m.shine = .012;
+                m.shine = .003;
                 m.through = lie.b * 1.1;
                 half wet = _LabWet.y * .3;
                 m.albedo *= 1 - .34 * wet;
                 // Past the last cascade the crown shades itself by its own sky.
                 half shade = KeyShade(p, m.normal) * lerp(.35, 1, smoothstep(.12, .62, lie.a));
-                half3 color = Shine(m, eye, shade);
+                half3 color = Shine(m, eye, shade) + Glow(m, eye, shade);
                 return half4(Develop(Through(color, p)), cover);
             }
             ENDHLSL

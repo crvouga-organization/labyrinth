@@ -17,7 +17,9 @@ namespace Labyrinth.Checks
             int beaches = 0, sandy = 0, hills = 0, dunes = 0, woods = 0, bare = 0;
             for (int cell = 0; cell < SurveyGrid.Count; cell++)
             {
-                var geographic = SurveyGrid.At(cell);
+                // Inside the cell, so that a rounded corner cannot fall in the sea.
+                if (cell % SurveyGrid.Side == SurveyGrid.Side - 1 || cell / SurveyGrid.Side == SurveyGrid.Side - 1) continue;
+                var geographic = SurveyGrid.At(cell) + new Point(1.3f, .9f);
                 if (!LandSurface.Sample(atlas.Land, geographic, out var bed)) continue;
                 var at = island.Frame.ToWorld(geographic);
                 float beach = bed.Area(Landform.Beach);
@@ -29,9 +31,14 @@ namespace Labyrinth.Checks
                 var low = new GroundFacts(island, at, Harbor.Sea, 1);
                 Require(low.Sand >= facts.Sand && low.Moisture == facts.Moisture && low.Litter == facts.Litter,
                     "the tide changed more than the sand");
-                int cover = Math.Max((int)plants[cell].Litter, (int)(.85f * plants[cell].Canopy));
-                Require(Math.Abs(facts.Litter - cover) <= 1, "the ground forgot the trees above it");
-                if (cover > 120) woods++; else if (cover == 0) bare++;
+                int least = 255, most = 0;
+                foreach (int corner in new[] { cell, cell + 1, cell + SurveyGrid.Side, cell + SurveyGrid.Side + 1 })
+                {
+                    int cover = Math.Max((int)plants[corner].Litter, (int)(.85f * plants[corner].Canopy));
+                    least = Math.Min(least, cover); most = Math.Max(most, cover);
+                }
+                Require(facts.Litter >= least - 1 && facts.Litter <= most + 1, "the ground forgot the trees above it");
+                if (least > 120) woods++; else if (most == 0) bare++;
             }
             Require(beaches > 0 && sandy == beaches && dunes == 0, $"sand on {sandy} of {beaches} beaches and {dunes} of {hills} hills");
             Console.WriteLine($"Ground facts: {beaches} cells of beach, {woods} under trees and {bare} without litter agree with the survey");

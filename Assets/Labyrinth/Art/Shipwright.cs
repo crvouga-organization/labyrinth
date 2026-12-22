@@ -9,7 +9,7 @@ namespace Labyrinth.Art
         // Only cut locations live here. The common boarding and beam rules own every width.
         static readonly float[] Cuts = { -Harbor.ShipHalfLength, -9.6f,-8.4f,-6.95f,-5.1f,-2.35f,1.5f,
             4.5f,6,7,7.8f,8.4f,8.9f,9.3f,9.65f,10,Harbor.ShipHalfLength };
-        static readonly int[] Strakes = { 0x552e26, Copper, Pine, Linen, 0x275066, Gold, Pine };
+        static readonly int[] Strakes = { 0x3d352c, 0x4a4136, 0x38332c, 0x3f382f, 0x332f2a, 0xa98d58, 0x4b4437 };
         static readonly float[] Levels = { -1.94f,-1.43f,-.83f,-.47f,-.396f,-.11f,-.052f,0 };
         static readonly float[] Spans = { .07f,.72f,.947f,.986f,.993f,1,1,1 };
 
@@ -98,7 +98,7 @@ namespace Labyrinth.Art
                     V foot = left-Y*Sheer(a), end = right-Y*Sheer(b);
                     Panel(foot-X*(s*.07f),end-X*(s*.07f),right-X*(s*.07f),left-X*(s*.07f),-X*s,
                           Tar,Wood,boat ? Jade : Pine);
-                    Gunwale(left,right,s,boat ? 0x794531 : 0x893a2b,i == 0,i+1 == n);
+                    Gunwale(left,right,s,boat ? 0x6d4c38 : 0x6e4c37,i == 0,i+1 == n);
                     float height = boat ? .69f : .894f;
                     if (!boat)
                     {
@@ -305,7 +305,7 @@ namespace Labyrinth.Art
             }
             for (int j = 0; j < 36; j++)
             {
-                int c = j < 2 || j > 33 ? Red : j%6 == 0 ? Hemp : 0xffe7af;
+                int c = j < 2 || j > 33 ? Red : j%6 == 0 ? Hemp : 0xddcda6;
                 for (int k = 0; k < 10; k++)
                     Panel(Fold(j,k),Fold(j,k+1),Fold(j+1,k+1),Fold(j+1,k),
                           Fold(j,k)-yard-X*(-.49f+j*.088f)-Y*.155f,c,Cloth,Tint(c,.92f));
