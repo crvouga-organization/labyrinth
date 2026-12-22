@@ -54,7 +54,7 @@ namespace Labyrinth.Life
             ground = new Ground(island, Farmer >= 0);
             search = new PedestrianSearch(ground, island);
             households = count;
-            var kin = families && settlement != null && count > 0 ? Kin(island, settlement, Census - count) : null;
+            var kin = families && settlement != null && count > 0 ? Kin(settlement, Census - count) : null;
             count += kin?.Count ?? 0;
             relief = MathF.Abs(ground.Height(island.Port.Exit) - ground.Height(island.Port.Landing));
             Weather = new Conditions(island.Seed, island.Climate, relief, 0);

@@ -12,17 +12,17 @@ namespace Labyrinth.Checks
     internal static partial class Program
     {
         // life --families SEED [SEED...], or with a saved pair as PATH:SEED.
-        // --moments adds who is doing what and where, 48 times a day.
+        // --moments adds who is doing what and where, 48 times a day, --second leaves out the first landfall.
         static void FamilyDays(string[] args)
         {
-            bool moments = Array.IndexOf(args, "--moments") >= 0;
+            bool moments = Array.IndexOf(args, "--moments") >= 0, second = Array.IndexOf(args, "--second") >= 0;
             foreach (string arg in args)
             {
-                if (arg == "--moments") continue;
+                if (arg is "--moments" or "--second") continue;
                 int cut = arg.LastIndexOf(':');
                 ulong seed = Rules.ParseSeed(arg.Substring(cut + 1));
                 var pair = cut < 0 ? Surveyor.Create(seed, null, CancellationToken.None) : Surveyor.Read(File.ReadAllBytes(arg.Substring(0, cut)), seed);
-                WatchFamilies(pair.First, moments);
+                if (!second) WatchFamilies(pair.First, moments);
                 WatchFamilies(pair.Second, moments);
             }
         }

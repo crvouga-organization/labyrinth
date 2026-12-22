@@ -12,11 +12,11 @@ namespace Studio {
 //          swing, hit, dodge, fall, down, basket, mend, sweep, sit, drink, angle
 internal static partial class Shot {
   sealed class Being {
-    public string Who = "", Doing = ""; public Outfit Wears; public BodyMotion Motion; public FigureRig Rig; public BodyPose Pose; public Point At;
+    public string Who = "", Doing = ""; public Outfit Wears, Day; public BodyMotion Motion; public FigureRig Rig; public BodyPose Pose; public Point At;
     public Point Start, Facing; public float Speed, Phase; public ActorPose Before; public BodyInput Last; public Fittings Holds;
   }
   static Figure bodies; static Figure Bodies => bodies ??= Figure.Read(File.ReadAllBytes("Assets/Labyrinth/Motion/Resources/LabyrinthFigure.bytes"));
-  static Being Dress(Outfit wears, string who = "") => new Being { Who = who, Wears = wears, Motion = new BodyMotion(wears), Rig = new FigureRig(wears.Figure, wears.Body) };
+  static Being Dress(Outfit wears, string who = "") => new Being { Who = who, Wears = wears, Day = wears, Motion = new BodyMotion(wears), Rig = new FigureRig(wears.Figure, wears.Body) };
 
   static List<Being> Extras(string file) {
     var cast = new List<Being>();
@@ -68,6 +68,7 @@ internal static partial class Shot {
     Footing(b.At = body.At, body.Bottom, body.Yaw, out var left, out var right);
     var input = new BodyInput(body.At, body.Bottom, body.Yaw, now.Velocity, left, right) { Gaze = now.Attention - body.At, LoadKg = now.LoadKg };
     WorkObservation.Bedroom(S, now, ref input); DayLife.Observe(S, now, ref input);
+    var worn = input.Bed.Active ? b.Day.Night : b.Day; if (worn != b.Wears) { b.Wears = worn; b.Rig = new FigureRig(worn.Figure, worn.Body); }
     if (now.Velocity.Squared > 0) input.WalkCycle = before.Velocity.Squared > 0 ? Walking.Blend(before.Phase, now.Phase, alpha) : now.Phase % 1;
     else input.Work = WorkObservation.Observe(S, now, before, alpha);
     b.Pose = b.Motion.Step(input, dt); b.Last = input; if (alpha >= 1) b.Before = now;
@@ -87,7 +88,7 @@ internal static partial class Shot {
     Village village = null; Being[] residents = Array.Empty<Being>(); var stalls = new List<(Being Who, Spot At)>(); ulong tick = 1; var crew = new Sailor[Rules.Crew];
     if (Environment.GetEnvironmentVariable("NOLIFE") != "1") {
       village = new Village(S, families: Environment.GetEnvironmentVariable("FAMILIES") != "0");
-      residents = village.Residents.ToArray().Select(r => Dress(new Outfit(Bodies, BodyShape.Resident(r.Identity.Face, r.Identity.Height), Wardrobe.For(r.Identity.Face, r.Identity.People, r.Identity.Age, r.Identity.Complexion, r.Occupation)), r.Occupation.ToString())).ToArray();
+      residents = village.Residents.ToArray().Select(r => Dress(Outfit.Resident(Bodies, BodyShape.Resident(r.Identity.Face, r.Identity.Height), Wardrobe.For(r.Identity.Face, r.Identity.People, r.Identity.Age, r.Identity.Complexion, r.Occupation)), r.Occupation.ToString())).ToArray();
       var plan = Run ??= RunPlan.For(S, 0); var cast = new HuntCast(plan, Bodies); while (cast.Step()) { }
       foreach (var spot in plan.Spots) if (spot.Kind == SpotKind.Person && cast.People[spot.Arg] != null) stalls.Add((Dress(cast.People[spot.Arg], ((Person)spot.Arg).ToString()), spot));
     }
@@ -120,7 +121,7 @@ internal static partial class Shot {
             extra: new[] { seen.Count, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), rate, pictures - 1 });
         }
         foreach (var b in seen) {
-          b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, 0, 0 });
+          b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, b.Wears.Hide, 0 });
           for (int bone = 0; bone < Figure.Bones; bone++) { sheets[at + bone * 12 + 3] += b.Rig.Origin.X; sheets[at + bone * 12 + 7] += b.Rig.Origin.Y; sheets[at + bone * 12 + 11] += b.Rig.Origin.Z; }
         }
       }

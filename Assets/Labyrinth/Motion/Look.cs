@@ -16,6 +16,7 @@ namespace Labyrinth.Motion
         readonly Figure figure;
         readonly ulong identity;
         float grime, stubble, fast = 1;
+        bool forBed;
 
         static readonly string[] Axes =
         {
@@ -48,9 +49,10 @@ namespace Labyrinth.Motion
         void Wear(params string[] pieces) { foreach (var p in pieces) if (p != null) Wears.Add(p); }
 
         // A resident, a guest of the run, or anybody else with a wardrobe.
-        public static Look Of(Figure figure, BodyShape shape, in Wardrobe worn)
+        // For bed they hang up the hat. A coif stays on.
+        public static Look Of(Figure figure, BodyShape shape, in Wardrobe worn, bool forBed = false)
         {
-            var look = new Look(figure, shape.Identity);
+            var look = new Look(figure, shape.Identity) { forBed = forBed };
             bool beard = look.Body(shape, worn);
             look.Dyes(worn);
             look.Dress(worn, beard);
@@ -174,7 +176,7 @@ namespace Labyrinth.Motion
                 Trade.Inn => hat < .35f ? "hat.coif" : hat < .5f ? "hat.band" : null,
                 _ => hat < .3f ? "hat.felt" : hat < .45f ? "hat.knit" : hat < .55f ? "hat.band" : null
             };
-            if (worn.Cut == Garment.Mantle && cover == "hat.straw") cover = null;
+            if (worn.Cut == Garment.Mantle && cover == "hat.straw" || forBed && cover != "hat.coif") cover = null;
             Head(cover, beard, worn.Age);
             bool gown = !Man && Unit(71) < .62f && worn.Cut != Garment.Jacket && worn.Cut != Garment.Smock;
             bool boots = work == Trade.Fish || work == Trade.Garden ? Unit(72) < .7f : Unit(72) < .35f;
@@ -304,16 +306,30 @@ namespace Labyrinth.Motion
         }
 
         // sRGB. Ambient light goes in the fourth byte.
+        // The painter's skins are brighter than any skin out of doors.
+        static Vector3 Muted(Vector3 c) => Vector3.Lerp(new Vector3(c.X * .3f + c.Y * .59f + c.Z * .11f), c, .80f) * new Vector3(.97f, .97f, 1);
+
+        // The bare skin of a person as one number, for the places where hair lets it through.
+        internal float Hide
+        {
+            get
+            {
+                var c = Muted(Rgb(this[Dye.Skin])) * 255;
+                return MathF.Floor(c.X) + MathF.Floor(c.Y) * 256 + MathF.Floor(c.Z) * 65536;
+            }
+        }
+
         internal uint Tint(Dye slot, Vector3 at, Vector3 normal, float shade, float blood, float beard)
         {
             var c = Rgb(this[slot]);
             float light = (c.X + c.Y + c.Z) / 3;
             if (slot == Dye.Skin)
             {
+                c = Muted(c);
                 // Blood shows more through pale skin, and darker on dark.
                 var flushed = new Vector3(c.X * (.98f + .02f * light), c.Y * (.62f + .10f * (1 - light)), c.Z * (.60f + .14f * (1 - light)));
-                c = Vector3.Lerp(c, flushed, .62f * blood);
-                if (stubble > 0) c = Vector3.Lerp(c, Vector3.Lerp(c, Rgb(this[Dye.Hair]), .55f) * .9f, beard * stubble);
+                c = Vector3.Lerp(c, flushed, .70f * blood);
+                if (stubble > 0) c = Vector3.Lerp(c, Vector3.Lerp(c, Rgb(this[Dye.Hair]), .62f) * .88f, beard * stubble);
                 shade = .45f + .55f * shade;
             }
             else if (slot != Dye.Eye && slot != Dye.Mouth && slot != Dye.Metal)

@@ -14,6 +14,9 @@ namespace Labyrinth.Motion
         internal readonly Dressed Body;
         internal readonly SleepFit Bedding;
         internal readonly bool IsCrew;
+        internal readonly float Hide;       // skin, red + 256 green + 65536 blue
+        // The same person in bed. Somebody without a hat goes as they are.
+        public Outfit Night { get; private set; }
 
         // Corners a level of detail uses, renumbered so that a distant
         // person costs only what they show.
@@ -44,6 +47,14 @@ namespace Labyrinth.Motion
 
         public Outfit(Figure figure, BodyShape shape, in Wardrobe wardrobe) : this(figure, shape, Look.Of(figure, shape, wardrobe), false) { }
 
+        public static Outfit Resident(Figure figure, BodyShape shape, in Wardrobe wardrobe)
+        {
+            Look day = Look.Of(figure, shape, wardrobe), night = Look.Of(figure, shape, wardrobe, forBed: true);
+            var outfit = new Outfit(figure, shape, day, false);
+            if (!day.Wears.TrueForAll(night.Wears.Contains)) outfit.Night = new Outfit(figure, shape, night, false);
+            return outfit;
+        }
+
         public static Outfit Crew(Figure figure, int seat, Ware armour = Ware.None)
         {
             if ((uint)seat >= Rules.Crew) throw new ArgumentOutOfRangeException(nameof(seat));
@@ -56,6 +67,8 @@ namespace Labyrinth.Motion
             Figure = figure;
             Shape = shape;
             IsCrew = crew;
+            Hide = look.Hide;
+            Night = this;
             Body = new Dressed(figure, shape, look);
             for (int l = 0; l < Levels.Length; l++) Levels[l] = new Cut(Body.Corners, Body.Faces[l]);
             // Nobody sees fingers or eyes move from there. Their bones rest.

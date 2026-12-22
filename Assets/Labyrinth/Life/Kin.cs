@@ -51,7 +51,7 @@ namespace Labyrinth.Life
                 ? 6 + (int)(Rules.Stream(born, 3) % 10) : Math.Clamp(head + 24 + (int)(Rules.Stream(born, 4) % 9), 62, 81);
         }
 
-        static List<Relative> Kin(IIsland island, ISettlement town, int most)
+        List<Relative> Kin(ISettlement town, int most)
         {
             var kin = new List<Relative>();
             for (int i = 0; i < town.Homes.Count; i++)
@@ -59,7 +59,15 @@ namespace Labyrinth.Life
                 var lease = town.Homes[i];
                 if (Interior.Issued(lease)) continue;
                 var home = new Home(lease, island);
-                foreach (var (bed, headward) in Beds(lease, home, new Interior(lease, home.Walls)))
+                // What stands outside against a wall can still shut a corner of the
+                // room, so ask the ground the same thing a walker will ask it.
+                // Out and in, for it lets anybody out of a tight spot but not into one.
+                bool Open(Point at)
+                {
+                    var own = new Home(home, at);
+                    return ground.Clear(at, home.Turn, Shoulder, home.Plot, own) && ground.Clear(home.Turn, at, Shoulder, home.Plot, own);
+                }
+                foreach (var (bed, headward) in Beds(lease, home, new Interior(lease, home.Walls), Open))
                     if (kin.Count < most)
                         kin.Add(new Relative(i, AgeOf(island.Seed, i, 1 + Place(kin, i)), new Home(home, bed), headward));
             }
@@ -75,7 +83,8 @@ namespace Labyrinth.Life
 
         // Unroll a mat clear of the walls, the furniture and the other mats,
         // with nobody asleep in the way from the door to another bed.
-        internal static List<(Point Bed, Point Headward)> Beds(in Residence lease, in Home home, in Interior room)
+        internal static List<(Point Bed, Point Headward)> Beds(in Residence lease, in Home home, in Interior room,
+                                                                    Func<Point, bool> open)
         {
             var found = new List<(Point, Point)>();
             Point n = home.Outward, u = n.Right, door = home.Door;
@@ -112,7 +121,7 @@ namespace Labyrinth.Life
                         clear &= Beside(home.Turn, at, home.Bed) >= pass;
                         // Far from the draught of the door, along a wall.
                         float score = z + .5f * MathF.Abs(x - middle) - .01f * turn;
-                        if (!clear || score <= best) continue;
+                        if (!clear || score <= best || !open(at)) continue;
                         best = score; bed = at; headward = axis;
                     }
                 }
@@ -423,7 +432,11 @@ namespace Labyrinth.Life
             }
             if (r.Errand == Errand.Leave)
             {
-                if (Walk(ref r, m, r.Home.Approach, .046f, true)) Wander(ref r, m);
+                if (Walk(ref r, m, r.Home.Approach, .046f, true)) { Wander(ref r, m); return; }
+                // Whoever cannot get out of bed must not keep the others in.
+                if (m.Path.Stalled < 20 * Hz || r.Position.Distance(r.Home.Bed) > .2f) return;
+                Assign(ref r, m, Errand.Bed, r.Home.Bed);
+                m.Work = 60 * Hz;
                 return;
             }
             // Somebody sitting looks up. They only get to their feet for work of their own.

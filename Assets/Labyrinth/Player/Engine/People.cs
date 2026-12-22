@@ -20,6 +20,7 @@ namespace Labyrinth.Player
             public HuntBody Body;
             public Drench Drench;
             public bool Seen;
+            public float Owed;          // seconds nobody has watched
 
             public Person(Outfit outfit, Crowd crowd, Material tools, Mesh spear = null)
             {
@@ -138,6 +139,16 @@ namespace Labyrinth.Player
                     person = new Person(residentOutfits[actor.Id], crowd, surface);
                     residents.Add(actor.Id, person);
                 }
+                bool carrying = current.Grip == Grip.Resident && current.Holder == actor.Id;
+                // Whoever is behind the player or a hill catches up every fourth frame.
+                if (person.View.Unseen && !carrying && (Time.frameCount + actor.Id) % 4 != 0)
+                {
+                    person.Owed += dt;
+                    person.Seen = true;
+                    continue;
+                }
+                float passed = MathF.Min(.1f, dt + person.Owed);
+                person.Owed = 0;
                 Supports(frame, pose.At, pose.Bottom, pose.Yaw, out var left, out var right);
                 var input = new BodyInput(pose.At, pose.Bottom, pose.Yaw, actor.Velocity, left, right)
                 {
@@ -146,6 +157,8 @@ namespace Labyrinth.Player
                 };
                 WorkObservation.Bedroom(current.Island, actor, ref input);
                 DayLife.Observe(current.Island, actor, ref input);
+                var worn = residentOutfits[actor.Id];
+                person.View.Wear(input.Bed.Active ? worn.Night : worn);
                 if (actor.Velocity.Squared > 0)
                     input.WalkCycle = prior < before.Count && before[prior].Id == actor.Id &&
                                       before[prior].Velocity.Squared > 0
@@ -153,8 +166,7 @@ namespace Labyrinth.Player
                 else
                     input.Work = WorkObservation.Observe(current.Island, actor,
                         prior < before.Count ? before[prior] : default, frame.Alpha);
-                bool carrying = current.Grip == Grip.Resident && current.Holder == actor.Id;
-                var shown = person.Show(input, null, carrying, frame, dt, shade);
+                var shown = person.Show(input, null, carrying, frame, passed, shade);
                 if (carrying || pose.At.Distance(frame.Eye) > Told) continue;
                 int things = DayLife.Have(shown, input, person.Motion.Height, held);
                 for (int k = 0; k < things; k++)
