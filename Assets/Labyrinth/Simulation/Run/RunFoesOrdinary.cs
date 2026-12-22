@@ -21,7 +21,7 @@ namespace Labyrinth.Simulation
                 var will = crew.Intent(seat);
                 float loud = p.Moving ? will.Walk.Length > 1.05f ? 15 : HeldBy(seat) ? 5.5f : 3.2f : 0;
                 if (p.Moving && v.Armour == Ware.Mail) loud += 2.5f;
-                if (v.Dodge == RunRules.DodgeTicks) loud = MathF.Max(loud, 7);
+                if (v.Dodge >= RunRules.DodgeTicks - 1) loud = MathF.Max(loud, 7);
                 if (v.Swing == 1) loud = MathF.Max(loud, 10);
                 loud = MathF.Max(loud, will.Action == Verb.Call ? 22 : will.Loud * .16f);
                 if (HeldBy(seat) && plan.Curse == Curse.Singing) loud = MathF.Max(loud, 26);
