@@ -180,6 +180,12 @@ namespace Labyrinth.Simulation
             return false;
         }
 
+        // The parapet round them is level and the ground is not, so from the low
+        // side it hides whoever lies behind it. Raised arms still reach over.
+        const float Raised = 2.15f;
+        bool OverEdge(Sailor p, Sailor hurt) => run != null && Staked(hurt.Position, hurt.Y) && WithinReach(p, hurt.Position, hurt.Y) &&
+            contacts.Clear(p.Position, p.Y + Raised, hurt.Position, p.Y + Raised);
+
         // Nobody can get up on stakes. Whoever is helped off them is pulled
         // over the edge, to the side of whoever does it: the first free place
         // on the same floor, looking away from the stakes first, and in the
