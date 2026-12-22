@@ -145,6 +145,16 @@ namespace Labyrinth.Rendering
                         Wedge(m, Put(a), Put(c + way * lean), Put(c + r * (tall * lower) - way * lean), Put(a + p * tall), k == 0 ? side * near : side * (split - .02f), k == 0 ? side * -(split + .02f) : side * far, shade, Matte, true, true, Courses(i + k));
                     }
                 }
+                // The lime the stones are set in, a little in from every face.
+                // Without it the sky would shine through the joints.
+                float over = broken ? Joint(stands - 1) : .5f, was = 0;
+                for (int i = 2; was < over; i += 2)
+                {
+                    float next = i < (broken ? stands - 1 : n) ? Joint(i) : over;
+                    Vector2 a = On(was), b = On(next), p = Out(was), q = Out(next);
+                    Wedge(m, Put(a + p * .08f), Put(b + q * .08f), Put(b + q * (thick - .08f)), Put(a + p * (thick - .08f)), side * .8f, side * .8f, Dye(color, 0x3f3b33, .6f), Matte, false, false);
+                    was = next;
+                }
                 // The wall made up behind the lowest stones, in level beds.
                 float reach = Min(top - .12f, On(Joint(stands < n ? stands : n)).Y + .1f), y = from;
                 for (int row = 0; row < 7 && y + .3f < reach; row++)
@@ -305,7 +315,12 @@ namespace Labyrinth.Rendering
                 }
                 case AreaKind.Ruins:
                     if (m.Roll() < .75f) Arch(m, at, along, ground, ground + 4.2f, ground + 6.4f, 2, .5f, 1.05f, 0x857866, true);
-                    else m.F.Rod(On(-5.4f, 5.6f), On(2.6f, 4.1f), .15f, .1f, 0x2e2823, Wood, 6);
+                    else
+                    {
+                        // One tie beam is still up, wherever both walls carry it.
+                        float y = Min(ground + 5.2f, Min(m.Plan.Crest(at - along * 5.8f, along), m.Plan.Crest(at + along * 5.8f, along)) - .4f);
+                        if (y > ground + 3) m.F.Block(m.Put(at, y), Abs(along.X) > .5f ? 11 : .24f, .28f, Abs(along.X) > .5f ? .24f : 11, 0x4b3f34, Wood, .02f);
+                    }
                     break;
                 case AreaKind.Garden:
                     for (int e = -1; e <= 1; e += 2) m.F.Block(On(0, 4.2f) + new Vector3(-along.Z, 0, along.X) * (e * .5f), Abs(along.X) > .5f ? 10.8f : .12f, .16f, Abs(along.X) > .5f ? .12f : 10.8f, 0x7d6a4c, Wood);
@@ -472,7 +487,8 @@ namespace Labyrinth.Rendering
                             foreach (float k in new[] { -.36f, .32f }) Plank(m, s, hinge + e * .02f - lean * k, y + k, hinge + e * .5f - lean * k, y + k - .5f * Abs(lean), .16f, .11f, .03f, 0x5f5140);
                         }
                     }
-                    foreach (int e in Sides) f.Rod(s.At(e * 3.4f, 5.2f, 0), s.At(e * 3.4f + .3f, 5.0f, 1.3f + m.Roll()), .12f, .1f, 0x2a2521, Wood, 5);
+                    // The ends of two joists, sawn or rotted off near the wall.
+                    foreach (int e in Sides) { float far = .35f + .45f * m.Roll(); f.Board(s, e * 3.4f, 5.1f, far / 2, .17f, .21f, far, 0x4b3f34, Wood, .015f); }
                     break;
                 case AreaKind.Garden:
                     for (int i = 0; i <= 12; i++) f.Board(s, (i / 12f - .5f) * 9.6f, 2.2f, .05f, .05f, 3.9f, .05f, 0x7d6a4c);
