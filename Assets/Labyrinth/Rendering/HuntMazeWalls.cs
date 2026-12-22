@@ -308,8 +308,8 @@ namespace Labyrinth.Rendering
                 f.Board(s, 0, y, .1f, 10.1f, .04f, .2f, 0x6a4a30);
                 for (float x = -5; x < 4.9f;)
                 {
-                    float w = .16f + .4f * m.Roll(), tall = .3f + .14f * m.Roll();
-                    if (m.Roll() > .14f) f.Panel(s, x, y + .02f, x + w - .02f, y + tall, .13f + .05f * m.Roll(), Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .35f * m.Roll()), Weave);
+                    float w = .08f + .15f * m.Roll(), tall = .3f + .14f * m.Roll();
+                    if (m.Roll() > .14f) f.Panel(s, x, y + .02f, x + w - .02f, y + tall, .13f + .05f * m.Roll(), Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .25f + .4f * m.Roll()), Weave);
                     x += w;
                 }
             }

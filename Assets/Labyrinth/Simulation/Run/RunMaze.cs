@@ -98,9 +98,13 @@ namespace Labyrinth.Simulation
             Body start = drive.Start;
             if (plan.Maze.Find(result.Position) < 0) return result;
             if (cargo && Grip != Grip.Free) return result;
-            // Never end a step inside something solid.
+            // Never end a step inside something solid. Who already leaned over
+            // it and only came down beside it, off a stair say, is let through:
+            // the next stride leads them out. Held back, they would stand there
+            // for good.
+            float sunk = MathF.Min(start.Y, result.Y);
             if (plan.Built.Inside(result.Position, result.Y, result.Y + drive.Height, drive.Radius - .06f, run, run.Ticks) &&
-                !plan.Built.Inside(start.Position, start.Y, start.Y + drive.Height, drive.Radius - .06f, run, run.Ticks))
+                !plan.Built.Inside(start.Position, sunk, sunk + drive.Height, drive.Radius - .06f, run, run.Ticks))
                 result = new Body(start.Position, result.Y, result.Yaw, default, result.Vertical, result.Support);
             float top = plan.Built.Footing(result.Position, start.Y, run, run.Ticks, out int i);
             bool held = start.On(Support.Other) && start.Vertical > -.6f;

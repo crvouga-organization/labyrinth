@@ -122,7 +122,7 @@ namespace Labyrinth.Checks
             int count = 1, threads = 4;
             string charts = null;
             bool log = false, ways = false, pace = false;
-            Point? look = null;
+            Point? look = null, stand = null;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
                 {
@@ -134,7 +134,8 @@ namespace Labyrinth.Checks
                     case "--ways": ways = true; break;
                     case "--pace": pace = true; break;
                     case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
-                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--at X,Z]");
+                    case "--stand": var on = args[++i].Split(','); stand = new Point(float.Parse(on[0]), float.Parse(on[1])); break;
+                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--at X,Z] [--stand X,Z]");
                 }
             var totals = new SortedDictionary<string, (int Good, int All)>();
             var faults = new List<string>();
@@ -149,6 +150,12 @@ namespace Labyrinth.Checks
                     return;
                 }
                 if (look is Point spot) { lock (totals) Around(chart.First, spot); return; }
+                if (stand is Point here)
+                {
+                    using var one = new HuntBot(chart, false, Players[0]);
+                    lock (totals) Console.WriteLine($"{here}: {one.Leave(here)}");
+                    return;
+                }
                 if (ways)
                 {
                     // Only whether every court and spot can be walked to.
@@ -188,6 +195,18 @@ namespace Labyrinth.Checks.Run
         // The honest one gives the rule of the place, word for word.
         bool Told(Person who, bool honest) => RunStory.Fill(plan.Read(Me.Page).Line, plan).Contains(MazeAreas.Card(plan.Home(who)).Rule) == honest;
 
+        // Whether somebody left standing here can walk to the middle of the court.
+        internal string Leave(Point at)
+        {
+            float y = MathF.Max(site.Sample(at).Y, plan.Built.Footing(at, float.MaxValue, Run, 0, out int on));
+            game.Place(0, at, y);
+            for (int i = 0; i < 5; i++) Tick();
+            string stood = $"stood at {Here} y {Self.Y:F2} on {(on < 0 ? "the ground" : plan.Built.All[on].Kind.ToString())}";
+            try { Go(plan.Maze.Bays[plan.Maze.Find(at)].At, .6f); return stood + $", walked to {Here}"; }
+            catch (System.IO.InvalidDataException e) { return stood + $", {e.Message} at {Here} y {Self.Y:F2}"; }
+            catch (Blocked e) { return stood + $", blocked at {Here} y {Self.Y:F2}: {e.Message}"; }
+        }
+
         internal IEnumerable<(string What, bool Good, string Note)> TryMaze()
         {
             var bays = plan.Maze.Bays;
@@ -200,6 +219,29 @@ namespace Labyrinth.Checks.Run
                 catch (System.IO.InvalidDataException e) { return (false, "contact, " + e.Message + " after " + Last()); }
                 catch (Blocked e) { return (false, "blocked, " + e.Message + " after " + Last()); }
                 catch (RunOver e) { return (false, "over, " + e.Message + " after " + Last()); }
+            }
+            // Whoever stops on a stair, wherever on it, can go on up or back
+            // down by walking straight at it.
+            foreach (var b in plan.Built.All.Where(b => b.Kind == BuiltKind.Stairs).ToList())
+            {
+                Point up = b.Rise.Unit, side = up.Right;
+                float half = b.Rise.X != 0 ? b.Half.X : b.Half.Z, wide = b.Rise.X != 0 ? b.Half.Z : b.Half.X;
+                foreach (float along in new[] { -.7f, 0, .55f, .9f })
+                foreach (float across in new[] { -.95f, 0, .95f })
+                foreach (bool down in new[] { true, false })
+                {
+                    Point at = b.At + up * (along * half) + side * (across * wide), to = down ? Foot(b) : b.At + up * (half * .97f);
+                    game.Place(0, at, plan.Built.Footing(at, float.MaxValue, Run, Run.Ticks, out _));
+                    for (int i = 0; i < 4; i++) Tick();
+                    float from = Self.Y;
+                    bool there = false;
+                    for (int i = 0; i < 75 && !there; i++)
+                    {
+                        Tick((to - Here).Unit, to - Here);
+                        there = (to - Here).Dot(down ? up * -1f : up) < .25f && Here.Distance(to) < .8f;
+                    }
+                    yield return ("stair", there, $"{(down ? "down" : "up")} from {at} y {from:F2} got to {Here} y {Self.Y:F2} instead of {to} in {plan.AreaOf(b.Bay)}");
+                }
             }
             foreach (var loft in plan.Lofts)
             {
