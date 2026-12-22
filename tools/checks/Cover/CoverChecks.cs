@@ -35,6 +35,8 @@ namespace Labyrinth.Checks
                 var chart = saved != null && File.Exists(saved) ? Surveyor.Read(File.ReadAllBytes(saved), seed) : Surveyor.Create(seed, null, CancellationToken.None);
                 CheckCover(chart.First, 0);
                 CheckCover(chart.Second, 1);
+                DistrictChecks.CheckPollination(chart.First);
+                DistrictChecks.CheckPollination(chart.Second);
             }
         }
 
