@@ -15,7 +15,7 @@ namespace Labyrinth.Rendering
         const float Reach = 30, Stride = .5f;
         // The most an eye opens, and the share of a stop it opens for each stop lost.
         public const float Most = 1.8f;
-        const float Follow = .38f, Least = .12f;
+        const float Follow = .2f, Least = .04f;
         // Seconds to come two thirds of the way: slowly into shade, quickly into the light.
         const float Opening = 1.5f, Closing = .5f;
 
@@ -92,9 +92,14 @@ namespace Labyrinth.Rendering
             if (flat < .01f) return;
             var way = new Point(toward.X / flat, toward.Z / flat);
             float steep = toward.Y / flat;
-            int lit = 0;
-            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
-                if (Rise(at + new Point(i, j) * 2.5f, way, eye.Y - 1.2f) < steep) lit++;
+            // The ground underfoot and in eight places round about, on this side of the walls.
+            int lit = Rise(at, way, eye.Y - 1.2f) < steep ? 1 : 0;
+            for (int i = 0; i < 8; i++)
+            {
+                float turn = i * MathF.PI / 4;
+                var aside = new Point(MathF.Cos(turn), MathF.Sin(turn));
+                if (Rise(at + aside * MathF.Min(2.5f, .8f * Clear(at, aside)), way, eye.Y - 1.2f) < steep) lit++;
+            }
             Lit = lit / 9f;
         }
 
@@ -108,6 +113,19 @@ namespace Labyrinth.Rendering
                 Point to = wall.Center - from;
                 if (!Cut(to.X, wall.Half.X, way.X, ref a, ref b) || !Cut(to.Z, wall.Half.Z, way.Z, ref a, ref b)) continue;
                 best = MathF.Max(best, (wall.Top - y) / MathF.Max(.1f, a));
+            }
+            return best;
+        }
+
+        // Metres to the first wall in one direction.
+        float Clear(Point from, Point way)
+        {
+            float best = Reach;
+            foreach (var wall in near)
+            {
+                float a = 0, b = Reach;
+                Point to = wall.Center - from;
+                if (Cut(to.X, wall.Half.X, way.X, ref a, ref b) && Cut(to.Z, wall.Half.Z, way.Z, ref a, ref b)) best = MathF.Min(best, a);
             }
             return best;
         }
