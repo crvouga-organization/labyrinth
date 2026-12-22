@@ -245,6 +245,7 @@ namespace Labyrinth.Simulation
                 var bed = Island.Sample(at);
                 // Deep water stops them. A bridge over it does not.
                 if (MathF.Abs(y - f.Y) > .45f || bed.Depth > .7f && y < bed.Y + .4f || Walled(f.At, probe) || Barring(f.At, probe) || Boxed(f.At, probe) || Boulder(f.At, at, f.Y, card.Radius) ||
+                    f.Kind == FoeKind.Hound && Freezing && y == Ice(at) && f.Y != Ice(f.At) || // wolves know better
                     f.Kind != FoeKind.Porter && Sheltered(at) && !Sheltered(f.At) ||
                     !contacts.Clear(f.At, knee, probe, Floor(probe) + knee - f.Y, MathF.Min(card.Radius * .6f, .3f))) continue;
                 f.At = at;
