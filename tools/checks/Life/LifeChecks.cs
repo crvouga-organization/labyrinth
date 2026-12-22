@@ -48,6 +48,7 @@ namespace Labyrinth.Checks
             if (Array.IndexOf(args, "--profile") >= 0) { LifeProfile(site); return; }
             CheckPasture(site, new Village(site), true);
             CheckMartinGrounds(site);
+            WalkRoundTrees(site);
             var deserted = new FieldIsland(reference, Supplier.TradingBoat, true);
             CheckPasture(deserted, new Village(deserted));
             bool trace = Array.IndexOf(args, "--trace") >= 0;
@@ -67,6 +68,30 @@ namespace Labyrinth.Checks
             LifeCauses(reference, site, ordinary.fork);
         }
 
+        // As the expedition does for every run that has woods.
+        static Village Planted(IIsland map, Village v)
+        {
+            v.Plant(Woods.For(map));
+            return v;
+        }
+
+        // No step may touch a bole, wherever the day happens to lead: the days
+        // of two hosts part by the last bit of a sine.
+        static void WalkRoundTrees(IIsland map)
+        {
+            const float shoulder = .265f;
+            var woods = Woods.For(map);
+            var ground = new Ground(map, true);
+            ground.Plant(woods);
+            foreach (var tree in woods.Trunks)
+                for (int i = 0; i < 4; i++)
+                {
+                    Point way = Point.Forward(i * MathF.PI / 2), beside = tree.At + way.Right * (tree.Radius + shoulder - .01f);
+                    Require(!ground.Clear(beside - way * .1f, beside + way * .1f, shoulder),
+                            $"{map.Seed}: a walker may step into the tree {tree.Radius:F2} m wide at {tree.At}, surveyed {tree.Surveyed}");
+                }
+        }
+
         static Sailor LifeWitness(IIsland map, Point at, float yaw = 0) =>
             new Sailor { Occupied = true, Online = true, Position = at, Yaw = yaw, Y = map.Sample(at).Y, Purse = 5 };
 
@@ -75,7 +100,7 @@ namespace Labyrinth.Checks
         {
             string name = obstructed ? "blocked" : "ordinary";
             var expected = fixture.GetProperty(name);
-            var v = new Village(site);
+            var v = Planted(site, new Village(site));
             Village replay = null;
             byte[] forkBytes = null;
             Farm farm = site.Farm;
@@ -100,7 +125,7 @@ namespace Labyrinth.Checks
                 if (tick == fork)
                 {
                     forkBytes = v.Save();
-                    v = Reload(site, v);
+                    v = Planted(site, Reload(site, v));
                 }
                 if (replay != null)
                 {
@@ -117,7 +142,7 @@ namespace Labyrinth.Checks
                 {
                     load = tick;
                     Require(person.LoadKg == 1 && person.Position.Distance(farm.Pasture) < 0.40f, "cut away from pasture");
-                    replay = Reload(site, v);
+                    replay = Planted(site, Reload(site, v));
                     replayTick = tick + expected.GetProperty("replay_verified_tick").GetInt32()
                                     - expected.GetProperty("load_tick").GetInt32();
                 }
@@ -132,7 +157,7 @@ namespace Labyrinth.Checks
                     cut = tick;
                     Require(person.Position.Distance(farm.Crop) < 0.50f && person.Job == Job.Tend, "remote harvest");
                 }
-                if (tick == cut + 100 && cut > 0) v = Reload(site, v);
+                if (tick == cut + 100 && cut > 0) v = Planted(site, Reload(site, v));
                 if (v.Clock >= Rules.Dusk && person.InBed && home == 0) home = tick;
                 if (tick >= fork && load == 0) nearest = MathF.Min(nearest, q.Distance(person.Position));
                 foreach (var e in v.Events)

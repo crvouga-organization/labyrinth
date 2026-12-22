@@ -121,7 +121,8 @@ Shader "Labyrinth/Mantle"
                 float3 along = (dx * dv.y - dy * du.y) * sign(turn), up = (dy * du.x - dx * dv.x) * sign(turn);
                 along *= rsqrt(max(1e-12, dot(along, along))); up *= rsqrt(max(1e-12, dot(up, up)));
                 half cover = 1, lit = 1;
-                Matter m;
+                // Unity refuses a tier that is handed a matter with gaps in it.
+                Matter m = (Matter)0;
                 m.shine = .004;
             #ifdef _CUT
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.wears, du, dv);
