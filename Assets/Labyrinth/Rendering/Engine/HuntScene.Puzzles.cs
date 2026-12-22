@@ -134,7 +134,7 @@ namespace Labyrinth.Rendering
                 if (source.enabled != lit) source.enabled = lit;
                 if (!lit || (at - eye).sqrMagnitude > PropRange * PropRange) continue;
                 source.intensity = 3.2f * flicker;
-                Stir(AirKind.Fire, Matrix4x4.Translate(at), 1, time + breath * 2.3f, 1, breath++);
+                Stir(AirKind.Fire, Matrix4x4.Translate(at), 1, time + puzzle * 2.3f, 1, breath++);
             }
             for (int i = 0; i < courts.Length; i++)
             {
