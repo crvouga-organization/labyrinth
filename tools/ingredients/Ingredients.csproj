@@ -20,6 +20,8 @@
     <Runtime Include="$(Game)/Rendering/Nature/NatureTiles.cs" Area="Rendering" />
     <Runtime Include="$(Game)/Rendering/Nature/WaterTiles.cs" Area="Rendering" />
     <Compile Include="@(Recipes);@(Runtime)" />
+    <!-- Sound and soil name these, but no baked piece depends on them. -->
+    <Compile Include="$(Game)/Contracts/*/**/*.cs" />
     <!-- Hash the code that this offline executable was actually built from. -->
     <EmbeddedResource Include="@(Recipes)">
       <LogicalName>Recipes/%(Filename)%(Extension)</LogicalName>
