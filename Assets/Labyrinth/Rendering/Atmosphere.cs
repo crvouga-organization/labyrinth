@@ -1,0 +1,197 @@
+using System;
+using System.Numerics;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Rendering
+{
+    // Clear air over the sea, in kilometres. LabyrinthDome.shader draws the
+    // same integral, so the light on the ground matches the sky above it.
+    // Coefficients: Hillaire 2020, "A Scalable and Production Ready Sky".
+    internal static class Atmosphere
+    {
+        const float Ground = 6360, Top = 6440;
+        static readonly Vector3 Rayleigh = new Vector3(5.802e-3f, 13.558e-3f, 33.1e-3f);
+        static readonly Vector3 Ozone = new Vector3(.650e-3f, 1.881e-3f, .085e-3f);
+        const float Mie = 3.996e-3f, MieLoss = 8.4e-3f;
+
+        static float Reach(float height, float rise)
+        {
+            float b = height * rise, c = height * height - Top * Top;
+            return -b + MathF.Sqrt(MathF.Max(0, b * b - c));
+        }
+
+        static Vector3 Loss(float altitude, float mist, out float air, out float dust)
+        {
+            air = MathF.Exp(-altitude / 8);
+            dust = MathF.Exp(-altitude / 1.2f) * mist;
+            return Rayleigh * air + new Vector3(MieLoss * dust) + Ozone * MathF.Max(0, 1 - MathF.Abs(altitude - 25) / 15);
+        }
+
+        static Vector3 Exp(Vector3 v) => new Vector3(MathF.Exp(-v.X), MathF.Exp(-v.Y), MathF.Exp(-v.Z));
+
+        // The share of sunlight that survives the way down to a height.
+        public static Vector3 Sunlight(float altitude, float rise, float mist)
+        {
+            float height = Ground + altitude;
+            // A low sun is cut by the horizon, softly.
+            float dip = Rules.Clamp((rise + .02f) / .045f, 0, 1);
+            if (dip <= 0) return default;
+            const int steps = 12;
+            float reach = Reach(height, rise), step = reach / steps;
+            Vector3 thick = default;
+            for (int i = 0; i < steps; i++)
+            {
+                float t = (i + .5f) * step;
+                float h = MathF.Sqrt(height * height + t * t + 2 * height * t * rise) - Ground;
+                thick += Loss(MathF.Max(0, h), mist, out _, out _) * step;
+            }
+            return Exp(thick) * (dip * dip * (3 - 2 * dip));
+        }
+
+        // Radiance of clear sky for a sun of unit irradiance.
+        public static Vector3 Sky(Vector3 ray, Vector3 sun, float mist)
+        {
+            const int steps = 10;
+            float rise = MathF.Max(.004f, ray.Y), height = Ground + .02f;
+            float reach = MathF.Min(Reach(height, rise), 260), facing = Vector3.Dot(ray, sun);
+            float round = .0596831f * (1 + facing * facing);
+            const float g = .78f;
+            float beam = .0795775f * (1 - g * g) / MathF.Pow(1 + g * g - 2 * g * facing, 1.5f);
+            Vector3 light = default, thick = default;
+            float last = 0;
+            for (int i = 1; i <= steps; i++)
+            {
+                float t = reach * (i / (float)steps) * (i / (float)steps), span = t - last, mid = (t + last) * .5f;
+                last = t;
+                float h = MathF.Sqrt(height * height + mid * mid + 2 * height * mid * rise) - Ground;
+                Vector3 loss = Loss(h, mist, out float air, out float dust);
+                Vector3 through = Exp(thick + loss * (span * .5f));
+                thick += loss * span;
+                Vector3 down = Sunlight(h, (sun.Y * (Ground + h) + mid * facing) / (Ground + h), mist);
+                float again = .075f * Rules.Ease((sun.Y + .12f) / .4f);
+                Vector3 source = Rayleigh * air * round + new Vector3(Mie * dust * beam);
+                Vector3 spread = (Rayleigh * air + new Vector3(Mie * dust)) * again;
+                light += through * (source * down + spread) * span;
+            }
+            return light;
+        }
+    }
+
+    // Everything a surface needs to know about the light, the air, the
+    // weather and the sea this frame. One owner, one order, for the game and
+    // for offline pictures. LabyrinthFrame.hlsl declares the same names.
+    internal sealed class FrameFacts
+    {
+        public static readonly string[] Names =
+        {
+            "_LabSun", "_LabKey", "_LabUp", "_LabSide", "_LabDown", "_LabHaze", "_LabWind", "_LabWet",
+            "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabSlide", "_LabShelterMap", "_LabSkinRate"
+        };
+        public const int Sun = 0, Key = 1, Up = 2, Side = 3, Down = 4, Haze = 5, Wind = 6, Wet = 7,
+            Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Slide = 13, Shelter = 14, Rates = 15, Scans = 32;
+        public readonly Vector4[] Values = new Vector4[47];
+
+        // The sun is drawn a little larger and dimmer than it is.
+        const float SunPower = 20, MoonPower = .052f;
+        static readonly Vector3 Weigh = new Vector3(.2126f, .7152f, .0722f);
+        Vector3 litFrom;
+        float litMist = -1, litRain, blownAt = float.MinValue;
+        Point blown;
+
+        // Share of the sky under cloud.
+        public static float Cover(Climate climate, float rain) => .27f + .12f * climate.Humidity + .25f * rain;
+
+        // Height of the open swell in metres.
+        public static float Sea(float rain) => .85f + .7f * rain;
+
+        // Clouds wander over a pattern that repeats every ten kilometres.
+        // The shorter way round from one place on it to another, in km.
+        public static Point Travel(Point from, Point to)
+        {
+            Point d = to - from;
+            return new Point(d.X - MathF.Round(d.X), d.Z - MathF.Round(d.Z)) * 10;
+        }
+
+        public void Light(Vector3 sun, float rain, float humidity, float cover)
+        {
+            float mist = 1 + 1.4f * humidity + 5 * rain;
+            if (litMist < 0 || Vector3.DistanceSquared(sun, litFrom) > 4e-6f || MathF.Abs(rain - litRain) > .004f ||
+                MathF.Abs(mist - litMist) > .01f) Survey(sun, rain, mist, cover);
+            Values[Haze] = new Vector4(.00016f + .00022f * humidity + .0021f * rain, .012f, .35f, Harbor.Sea);
+        }
+
+        void Survey(Vector3 sun, float rain, float mist, float cover)
+        {
+            litFrom = sun; litMist = mist; litRain = rain;
+            Vector3 up = default, side = default;
+            // A few rays over the dome, weighted by solid angle.
+            const int rings = 4, spokes = 7;
+            for (int r = 0; r < rings; r++)
+            {
+                float rise = (r + .5f) / rings, flat = MathF.Sqrt(1 - rise * rise);
+                for (int s = 0; s < spokes; s++)
+                {
+                    float turn = (s + .5f * (r & 1)) * 2 * MathF.PI / spokes;
+                    Vector3 sky = Atmosphere.Sky(new Vector3(MathF.Cos(turn) * flat, rise, MathF.Sin(turn) * flat), sun, mist);
+                    up += sky * rise;
+                    side += sky * flat;
+                }
+            }
+            up *= SunPower * 2 / (rings * spokes);
+            side *= SunPower * 1.27f / (rings * spokes);
+            Vector3 direct = Atmosphere.Sunlight(.02f, sun.Y, mist) * (SunPower / MathF.PI);
+            float dark = 1 - Rules.Ease((sun.Y + .16f) / .16f);
+            Vector3 moon = new Vector3(.55f, .74f, 1) * (MoonPower * Rules.Ease(-sun.Y / .2f));
+            // Starlight, so that a clear night is dark but never empty.
+            Vector3 stars = new Vector3(.0034f, .0052f, .0088f) * dark;
+            up += stars + moon * .05f;
+            side += stars * .8f + moon * .035f;
+
+            // Cloud takes the key and gives some of it back as even white light.
+            float grey = Vector3.Dot(direct, Weigh) * MathF.Max(0, sun.Y);
+            // Broken cloud lights the shaded side of everything.
+            Vector3 bright = direct * (.17f * cover * MathF.Max(0, sun.Y) * (1 - rain));
+            up += bright;
+            side += bright * .8f;
+            float veil = Rules.Clamp(.04f * cover + .97f * rain, 0, .985f);
+            Vector3 even = new Vector3(.94f, .98f, 1.04f) * ((grey + Vector3.Dot(up, Weigh)) * .34f);
+            up = Vector3.Lerp(up, even, veil);
+            side = Vector3.Lerp(side, even * .62f, veil);
+            bool day = sun.Y >= -.012f;
+            Vector3 key = (day ? direct : moon) * (1 - veil);
+            Vector3 toward = day ? sun : -sun;
+            Vector3 fall = up + key * MathF.Max(0, toward.Y);
+            Vector3 down = fall * new Vector3(.19f, .165f, .125f);
+
+            // Expose for a grey card lying on the ground. The eye follows
+            // the light most of the way down, so dusk is dim and night is dark.
+            float card = Vector3.Dot(fall, Weigh);
+            const float noon = 6.2f;
+            float expose = MathF.Min(6.2f, 1.5f / MathF.Pow(MathF.Max(1e-4f, card), .72f) / MathF.Pow(noon, .28f));
+            // A storm should feel dark, not like a grey noon.
+            expose *= 1 - .30f * rain;
+            Values[Sun] = new Vector4(toward, day ? 1 : 0);
+            Values[Key] = new Vector4(key * expose, Rules.Clamp(.35f * cover + .2f, 0, 1) * (1 - rain));
+            Values[Up] = new Vector4(up * expose, SunPower * expose);
+            Values[Side] = new Vector4(side * expose, mist);
+            Values[Down] = new Vector4(down * expose, MathF.Asin(Rules.Clamp(sun.Y, -1, 1)));
+            Values[Wet].Z = expose;
+            Values[Wet].W = dark;
+        }
+
+        public void Weather(Point wind, float seconds, float rain, float soaked, Point drift, float cover)
+        {
+            Values[Wind] = new Vector4(wind.X, wind.Z, wind.Length, seconds);
+            Values[Wet].X = rain;
+            Values[Wet].Y = soaked;
+            Values[Deck] = new Vector4(drift.X, drift.Z, cover, 0);
+            // Gusts ride on the air, so add up how far it has blown.
+            float passed = seconds - blownAt;
+            blown = passed >= 0 && passed < 1 ? blown + wind * passed : wind * seconds;
+            blownAt = seconds;
+            blown = new Point(blown.X % 65536, blown.Z % 65536);
+            Values[FieldTo].Z = blown.X;
+            Values[FieldTo].W = blown.Z;
+        }
+    }
+}

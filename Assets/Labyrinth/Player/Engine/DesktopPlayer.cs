@@ -453,6 +453,9 @@ namespace Labyrinth.Player
             {
                 Updates?.Poll(Time.realtimeSinceStartupAsDouble);
                 ui.Refresh();
+                // The full textures take their time behind the title and the
+                // loading page, and a little of each frame if any are left.
+                if (assets != null) ScanTextures.For(assets.Library).Step(district == null ? 40 : 2.5);
                 if (photos != null)
                     while (photos.Result(out bool saved)) ui.Notice(saved ? "Photograph saved" : "Couldn't save photograph");
                 if (focus && options?.Offscreen != true && Keyboard.current?.escapeKey.wasPressedThisFrame == true)

@@ -11,11 +11,12 @@ namespace Labyrinth.Player
         readonly MazeSigns signs = new MazeSigns();
 
         readonly VisualElement group, body, boss, bossBar, talk, card, ending, flash;
-        readonly Label peril, day, gear, coins, status, prompt, bossName, speaker, how, speech, cardText, cardKeys, endTitle, endText, endKey;
+        readonly Label peril, day, gear, coins, company, status, prompt, bossName, speaker, how, speech, cardText, cardKeys, endTitle, endText, endKey;
         readonly Label[] pockets = new Label[RunRules.Pockets], answers = new Label[4];
         readonly VisualElement bar, vitals;
         PlaySnapshot view, shown;
-        int health, most, oil, threat, bossHealth;
+        int health, most, oil, warmth, threat, bossHealth;
+        byte dawn;
         bool lit;
         byte slot = byte.MaxValue;
         uint run = uint.MaxValue;
@@ -39,6 +40,7 @@ namespace Labyrinth.Player
             day = DeckUI.Text(top, "", "small");
             gear = DeckUI.Text(top, "", "small");
             coins = DeckUI.Text(top, "", "small");
+            company = DeckUI.Text(top, "", "small");
 
             boss = DeckUI.Add(group, new VisualElement(), "boss");
             bossName = DeckUI.Text(boss, Capital(Foes.Card(FoeKind.Warden).Name), "boss-name");
@@ -71,7 +73,7 @@ namespace Labyrinth.Player
             endTitle = DeckUI.Text(ending, "", "heading");
             endText = DeckUI.Text(ending, "", "speech");
             endKey = DeckUI.Text(ending, "", "speaker");
-            everything = new[] { peril, day, gear, coins, status, prompt, speaker, how, speech, cardText, cardKeys, endText, endKey, bossName };
+            everything = new[] { peril, day, gear, coins, company, status, prompt, speaker, how, speech, cardText, cardKeys, endText, endKey, bossName };
             foreach (var label in group.Query<Label>().ToList()) label.pickingMode = PickingMode.Ignore;
             Hide();
         }
@@ -119,6 +121,7 @@ namespace Labyrinth.Player
             {
                 run = next.Run;
                 awake = state.Awake;
+                dawn = state.Day;
                 health = v.Health;
                 bool fresh = state.Ticks < 60 * Rules.Hz && !over;
                 cardUntil = fresh ? now + 16 : 0;
@@ -135,6 +138,18 @@ namespace Labyrinth.Player
                 Set(cardKeys, "Q   Put it down to fight     E   Lift it again");
             }
             awake = state.Awake;
+            if (state.Day != dawn)
+            {
+                // What the night did, and what another one would do.
+                dawn = state.Day;
+                string news = HuntWords.DawnCard(next);
+                if (news.Length > 0 && !over)
+                {
+                    cardUntil = now + 14;
+                    Set(cardText, news);
+                    Set(cardKeys, "");
+                }
+            }
             if (v.Health < health) struck = now;
             float red = Mathf.Clamp01(1 - (float)(now - struck) / .45f);
             // Two points left is one bad bite. Say so without a sound.
@@ -147,9 +162,10 @@ namespace Labyrinth.Player
             On(boss, fought);
             if (fought && bossHealth != warden.Health) { bossHealth = warden.Health; bossBar.MarkDirtyRepaint(); }
             int fill = Mathf.CeilToInt(v.Oil / (float)RunRules.MostOil * 60);
-            if (health != v.Health || most != v.Most || oil != fill || lit != v.Lit || threat != state.Threat)
+            int warm = next.HuntPlan.Edition > 1 && next.HuntPlan.Card.Cold ? Mathf.CeilToInt(state.Warmth[next.Seat] / (float)IslandRules.MostWarmth * 60) : -1;
+            if (health != v.Health || most != v.Most || oil != fill || warmth != warm || lit != v.Lit || threat != state.Threat)
             {
-                health = v.Health; most = v.Most; oil = fill; lit = v.Lit; threat = state.Threat;
+                health = v.Health; most = v.Most; oil = fill; warmth = warm; lit = v.Lit; threat = state.Threat;
                 body.MarkDirtyRepaint();
             }
 
@@ -176,6 +192,7 @@ namespace Labyrinth.Player
             Set(day, "Day " + state.Day + "   /   " + HuntWords.Hour(next.Clock, state.Awake));
             Set(gear, HuntWords.Gear(v));
             Set(coins, state.Coins + (state.Coins == 1 ? " coin" : " coins"));
+            Set(company, HuntWords.Company(state));
             On(talk, v.Speaker >= 0);
             if (v.Speaker >= 0)
             {
@@ -210,7 +227,7 @@ namespace Labyrinth.Player
             string line = HuntWords.Use(view);
             for (int i = 0; i < view.Offers.Count; i++)
             {
-                string offer = HuntWords.Offer(view.Offers[i]);
+                string offer = HuntWords.Offer(view, view.Offers[i]);
                 if (offer.Length == 0) continue;
                 if (line.Length == 0) line = offer;
                 else if (offer[0] != 'E') line += "     " + offer;
@@ -220,7 +237,7 @@ namespace Labyrinth.Player
         }
 
         static readonly Color blood = new Color32(214, 74, 66, 255), hollow = new Color32(10, 35, 46, 210),
-            pale = new Color32(255, 227, 162, 255), amber = new Color32(244, 172, 80, 255);
+            pale = new Color32(255, 227, 162, 255), amber = new Color32(244, 172, 80, 255), frost = new Color32(150, 205, 224, 255);
 
         static void Heart(Painter2D p, float x, float y, float s, Color ink, float share)
         {
@@ -266,6 +283,7 @@ namespace Labyrinth.Player
             p.ClosePath();
             p.Fill();
             Bar(p, 24, y - 2, 140, 8, oil / 60f, amber);
+            if (warmth >= 0) Bar(p, 24, y + 9, 140, 5, warmth / 60f, warmth < 15 ? pale : frost);
             // How bad the island has become.
             for (int i = 0; i < RunRules.MostThreat; i++)
             {

@@ -24,42 +24,6 @@ namespace Labyrinth.Art
             return (1 - b) * p + b * q;
         }
 
-        internal static IngredientFamily Clouds(ulong seed)
-        {
-            const int n = 512;
-            var rgba = new byte[n * n * 4];
-            // A moist front breaks into banks, rolled edges and smaller wisps.
-            // Bake all the turbulence. The sky, sun and water share one moving field.
-            for (int y = 0; y < n; y++)
-            for (int x = 0; x < n; x++)
-            {
-                float u = (x + .5f) / n, v = (y + .5f) / n;
-                float bank = Field(seed, 5 * u, 5 * v, 5);
-                float p = u + .037f * bank + .014f * Field(seed ^ 0x83ae, 25 * u, 25 * v, 25);
-                float q = v + .034f * Field(seed ^ 0x1978, 8 * u, 8 * v, 8);
-                float mass = Field(seed ^ 0xf027, 12 * p, 12 * q, 12);
-                float fold = Field(seed ^ 0x8cc7, 20 * p + 15 * q, 20 * q - 15 * p, 5);
-                float billow = Field(seed ^ 0x96bf, 57 * p, 57 * q, 57);
-                float wisp = .65f * Field(seed ^ 0xa2d3, 109 * u, 109 * v, 109) +
-                             .35f * Field(seed ^ 0x9347, 239 * u, 239 * v, 239);
-                int at = (x + y * n) * 4;
-                rgba[at] = UNorm(.21f * bank + .42f * mass + .19f * fold + .12f * billow + .06f * wisp);
-                rgba[at + 1] = UNorm(.35f * bank + .65f * mass);
-            }
-            // Shade each moving bank from the live sun angle. Store its
-            // central differences on the same periodic field. Six texels
-            // are about 23 m at the usual cloud deck scale.
-            int Mass(int x, int y) => rgba[4 * ((x & (n - 1)) + n * (y & (n - 1)))];
-            for (int y = 0; y < n; y++)
-            for (int x = 0; x < n; x++)
-            {
-                int at = (x + y * n) * 4;
-                rgba[at + 2] = (byte)((256 + Mass(x - 6, y) - Mass(x + 6, y)) / 2);
-                rgba[at + 3] = (byte)((256 + Mass(x, y - 6) - Mass(x, y + 6)) / 2);
-            }
-            return new IngredientFamily(tiles: new[] { new IngredientTile("clouds", n, n, true, rgba) });
-        }
-
         const int SwatchSize = 256, Pixels = SwatchSize * SwatchSize;
 
         static int Pixel(int x, int y) => (x & (SwatchSize - 1)) + SwatchSize * (y & (SwatchSize - 1));

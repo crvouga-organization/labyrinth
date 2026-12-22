@@ -147,11 +147,12 @@ namespace Labyrinth.Simulation
             Tell(VoyageEventKind.Dropped, plan.Spots[s.Link].At, plan.Spots[s.Link].Y, seat);
         }
 
-        void Mount(int seat, int to)
+        void Mount(int seat, int to, bool ladder = false)
         {
             Vital v = Of(seat);
             int ticks = plan.Haul(to);
             if (HeldBy(seat)) ticks = Math.Min(250, ticks * 3 / 2);
+            if (ladder) ticks /= 2;
             v.Climb = (byte)ticks;
             v.ClimbTo = (short)to;
             run.Haul[seat] = (short)ticks;
@@ -328,7 +329,7 @@ namespace Labyrinth.Simulation
                         run.Snare[seat] = SnareRest + RunRules.SnareTicks;
                         v.Dodge = 0;
                         Tell(VoyageEventKind.Moving, h.At, h.Y, value: 55);
-                        Hurt(seat, 1, (byte)Harm.Thorns, default);
+                        Hurt(seat, 1, (byte)Harm.Roots, default);
                         break;
                     case HazardKind.Chimney:
                     case HazardKind.Tomb:

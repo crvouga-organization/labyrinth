@@ -93,6 +93,7 @@ namespace Labyrinth.Checks.Run
                 Kind = kind, State = FoeState.Chase, Timer = 180, Home = -1, Target = 0, At = at, Anchor = at,
                 Y = chart.First.Sample(at).Y, Yaw = (best * -1f).Yaw, Health = Foes.Card(kind).Health, Woken = true
             };
+            Pose(ref run.Foes[index], here, best, MathF.Min(6, most - .5f));
             return g;
         }
 
@@ -119,7 +120,7 @@ namespace Labyrinth.Checks.Run
                 for (int t = 0; t < span; t++)
                 {
                     v.Health = v.Most;
-                    if (moth && !v.Lit) Tick(g, verb: Verb.Lamp); else Tick(g, look: kind == FoeKind.Sentinel ? g[0].Position - g.Hunt.Foes[index].At : g.Hunt.Foes[index].At - g[0].Position);
+                    if (moth && !v.Lit) Tick(g, verb: Verb.Lamp); else Tick(g, look: kind == FoeKind.Sentinel ? g[0].Position - g.Hunt.Foes[index].At : g.Hunt.Foes[index].At - g[0].Position, verb: Noisy(kind, t));
                     foreach (var e in g.Events)
                         if (e.Kind == VoyageEventKind.Struck && e.Seat == 0) { still++; blows.Add(t); if (first < 0) first = t; }
                 }
@@ -139,7 +140,7 @@ namespace Labyrinth.Checks.Run
                     v.Health = v.Most;
                     Point d = g.Hunt.Foes[index].At - g[0].Position;
                     if (kind == FoeKind.Sentinel) d *= -1f;
-                    if (t == first - before) Tick(g, d.Unit.Right, d, Verb.Dodge); else Tick(g, look: d);
+                    if (t == first - before) Tick(g, d.Unit.Right, d, Verb.Dodge); else Tick(g, look: d, verb: Noisy(kind, t));
                     foreach (var e in g.Events) hurt |= e.Kind == VoyageEventKind.Struck && e.Seat == 0;
                 }
                 if (hurt) continue;

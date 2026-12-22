@@ -27,7 +27,7 @@ namespace Labyrinth.Player
 
         static string MazeCause(byte killer) => (Harm)killer switch
         {
-            Harm.Fall => "Fell", Harm.Stakes => "Fell among the stakes", Harm.Thorns => "Held down by the roots",
+            Harm.Fall => "Fell", Harm.Stakes => "Fell among the stakes", Harm.Roots => "Held down by the roots",
             Harm.Flood => "Drowned under the maze", Harm.Blade => "Cut down by a swinging axe", Harm.Crash => "Struck by something from above",
             Harm.Pages => "Cut to ribbons in the library", Harm.Grave => "Taken by the dead", _ => "Lost on the island"
         };
@@ -35,7 +35,7 @@ namespace Labyrinth.Player
         static string MazeLesson(byte killer) => (Harm)killer switch
         {
             Harm.Fall => "Three metres is a jolt. More than that costs you.", Harm.Stakes => "There is a rope, and there is a ladder.",
-            Harm.Thorns => "Roots feel running feet. Walk.", Harm.Flood => "It roars before it comes. Climb onto something.",
+            Harm.Roots => "Roots feel running feet. Walk.", Harm.Flood => "It roars before it comes. Climb onto something.",
             Harm.Blade => "Count the beat, then go.", Harm.Crash => "Watch for a shadow on the stones.",
             Harm.Pages => "The books cannot see you if you stand still.", Harm.Grave => "Never stop beside a tomb.", _ => ""
         };

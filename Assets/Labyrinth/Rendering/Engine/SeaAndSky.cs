@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace Labyrinth.Rendering
+{
+    // The light, the air, the weather and the open water of one mounted
+    // island. Every surface reads them as global facts, so this is the only
+    // place that sets them. FrameFacts decides the values.
+    internal sealed class SeaAndSky : IDisposable
+    {
+        const int DomeWidth = 2048, DomeHeight = 768, Strips = 32;
+        static readonly int Skins = Shader.PropertyToID("_LabSkinRate");
+        static readonly int DomeMap = Shader.PropertyToID("_LabDome");
+        static readonly int Coast = Shader.PropertyToID("_LabCoast");
+        static readonly int Ripple = Shader.PropertyToID("_LabRipple");
+        static readonly int Bed = Shader.PropertyToID("_LabGround");
+        static readonly int Noise = Shader.PropertyToID("_LabNoise");
+        static readonly int Shade = Shader.PropertyToID("_LabShelter");
+        readonly int[] names = new int[FrameFacts.Rates];
+        readonly Vector4[] rates = new Vector4[FrameFacts.Scans];
+        readonly CommandBuffer paint = new CommandBuffer { name = "Sky" };
+        readonly Material dome;
+        readonly RenderTexture[] skies = new RenderTexture[2];
+        readonly List<Object> owned = new List<Object>();
+        readonly Swell swell;
+        readonly Climate climate;
+        CloudDrift clouds;
+        Point painted, painting;
+        int strip = -1, shown;
+        float soaked = -1;
+        double last;
+
+        public readonly FrameFacts Facts = new FrameFacts();
+        public Material Sky { get; }
+        public Material Ground { get; }
+        public Material Stream { get; }
+        public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
+
+        public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art)
+        {
+            climate = island.Climate;
+            for (int i = 0; i < names.Length; i++) names[i] = Shader.PropertyToID(FrameFacts.Names[i]);
+            try
+            {
+                dome = Own(DistrictView.MakeMaterial("LabyrinthDome"));
+                Sky = Own(DistrictView.MakeMaterial("LabyrinthSky"));
+                Ground = Own(DistrictView.MakeMaterial("LabyrinthGround"));
+                Stream = Own(DistrictView.MakeMaterial("LabyrinthStream"));
+                var sea = Own(DistrictView.MakeMaterial("LabyrinthSea"));
+
+                const GraphicsFormat bytes = GraphicsFormat.R8G8B8A8_UNorm;
+                var ripple = Own(new Texture2D(NatureTiles.Ripple, NatureTiles.Ripple, bytes, TextureCreationFlags.MipChain));
+                ripple.name = "Ripples";
+                ripple.wrapMode = TextureWrapMode.Repeat;
+                ripple.filterMode = FilterMode.Trilinear;
+                ripple.anisoLevel = 8;
+                var weather = art.Load("weather").Surfaces[0];
+                var mips = new SurfaceMips(false);
+                foreach (bool ready in mips.Run(weather, false))
+                    if (ready) ripple.SetPixelData(mips.Bytes, mips.Level);
+                ripple.Apply(false, true);
+                Shader.SetGlobalTexture(Ripple, ripple);
+
+                const int n = NatureTiles.Billow;
+                var noise = Own(new Texture3D(n, n, n, bytes, TextureCreationFlags.MipChain));
+                noise.name = "Billows";
+                noise.wrapMode = TextureWrapMode.Repeat;
+                noise.filterMode = FilterMode.Trilinear;
+                foreach (bool _ in mips.Run(weather, true)) { }
+                noise.SetPixelData(NatureTiles.Stack(mips.Bytes), 0);
+                noise.Apply(true, true);
+                dome.SetTexture(Noise, noise);
+
+                swell = Swell.For(island);
+                var field = new ushort[Swell.Side * Swell.Side * 4];
+                if (swell.Charted)
+                    for (int i = 0; i < Swell.Side * Swell.Side; i++)
+                    {
+                        swell.Copy(i, out float lag, out float deep, out float share, out float beach);
+                        field[4 * i] = Mathf.FloatToHalf(lag);
+                        field[4 * i + 1] = Mathf.FloatToHalf(deep);
+                        field[4 * i + 2] = Mathf.FloatToHalf(share);
+                        field[4 * i + 3] = Mathf.FloatToHalf(beach);
+                    }
+                Shader.SetGlobalTexture(Coast, Map("Coast", Swell.Side, GraphicsFormat.R16G16B16A16_SFloat, field));
+                if (island is ILayeredIsland charted)
+                {
+                    float texel = 1f / (SurveyGrid.Step * Swell.Side);
+                    var origin = charted.Frame.ToGeographic(default);
+                    Point north = charted.Frame.North, east = north.Right;
+                    Facts.Values[FrameFacts.Field] = new System.Numerics.Vector4(east.X, east.Z, north.X, north.Z) * texel;
+                    Facts.Values[FrameFacts.FieldTo] = new System.Numerics.Vector4(origin.X * texel + .5f, origin.Z * texel + .5f, 0, 0);
+                }
+
+                var heights = GroundHeights.Fit(prepared);
+                var halves = new ushort[heights.Metres.Length];
+                for (int i = 0; i < halves.Length; i++) halves[i] = Mathf.FloatToHalf(heights.Metres[i]);
+                Shader.SetGlobalTexture(Bed, Map("Land and sea bed", GroundHeights.Size, GraphicsFormat.R16_SFloat, halves));
+                Facts.Values[FrameFacts.Bed] = new System.Numerics.Vector4(heights.Scale.X, heights.Scale.Z, heights.Offset.X, heights.Offset.Z);
+
+                var cover = DistrictShade.Fit(island, prepared);
+                Shader.SetGlobalTexture(Shade, Map("Ground shelter", DistrictShade.Size, GraphicsFormat.R8_UNorm, cover.Cover));
+                Facts.Values[FrameFacts.Shelter] = new System.Numerics.Vector4(cover.Scale.X, cover.Scale.Z, cover.Offset.X, cover.Offset.Z);
+
+                for (int i = 0; i < skies.Length; i++)
+                {
+                    var map = skies[i] = Own(new RenderTexture(DomeWidth, DomeHeight, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear));
+                    map.name = "Sky " + i;
+                    map.useMipMap = true;
+                    map.autoGenerateMips = false;
+                    map.wrapModeU = TextureWrapMode.Repeat;
+                    map.wrapModeV = TextureWrapMode.Clamp;
+                    map.filterMode = FilterMode.Trilinear;
+                    if (!map.Create()) throw new InvalidOperationException("The browser cannot draw to half float textures.");
+                }
+                for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Skin)i), Surfaces.Relief((Skin)i), i);
+                Open(root, sea);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        T Own<T>(T made) where T : Object { owned.Add(made); return made; }
+
+        Texture2D Map<T>(string name, int side, GraphicsFormat format, T[] data) where T : struct
+        {
+            var map = Own(new Texture2D(side, side, format, TextureCreationFlags.None));
+            map.name = name;
+            map.wrapMode = TextureWrapMode.Clamp;
+            map.filterMode = FilterMode.Bilinear;
+            map.SetPixelData(data, 0);
+            map.Apply(false, true);
+            return map;
+        }
+
+        // One grid for all open water. The shader keeps it under the eye.
+        void Open(Transform root, Material sea)
+        {
+            SeaGrid.Build(out var points, out var faces);
+            var mesh = Own(new Mesh { name = "Open sea", indexFormat = IndexFormat.UInt32 });
+            mesh.SetVertexBufferParams(points.Length, new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3));
+            mesh.SetVertexBufferData(points, 0, 0, points.Length);
+            mesh.SetIndices(faces, MeshTopology.Triangles, 0, false);
+            mesh.bounds = new Bounds(new Vector3(0, Harbor.Sea, 0), new Vector3(20000, 60, 20000));
+            mesh.UploadMeshData(true);
+            var node = new GameObject("Open sea");
+            node.transform.SetParent(root, false);
+            node.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = node.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = sea;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+
+        static Vector4 Read(System.Numerics.Vector4 v) => new Vector4(v.X, v.Y, v.Z, v.W);
+
+        // How a scanned surface is laid: tiles a metre, relief, its layer.
+        public void Scan(int skin, float metres, float relief, int layer) =>
+            Facts.Values[FrameFacts.Rates + skin] = new System.Numerics.Vector4(1 / metres, relief, layer, 0);
+
+        public void Show(in Daylight light, Point wind, double seconds)
+        {
+            // Ground drinks a shower in about a minute and dries in several.
+            float past = Mathf.Clamp((float)(seconds - last), 0, 10);
+            soaked = soaked < 0 || seconds < last ? light.Rain :
+                Mathf.MoveTowards(soaked, light.Rain, past / (light.Rain > soaked ? 45 : 260));
+            last = seconds;
+            Point drift = clouds.Advance(seconds, wind);
+            Facts.Weather(wind, (float)seconds, light.Rain, Mathf.Min(1, soaked * 1.3f), drift, FrameFacts.Cover(climate, light.Rain));
+            Facts.Light(light.Sun, light.Rain, climate.Humidity, FrameFacts.Cover(climate, light.Rain));
+            Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain), 0);
+            // Between two drawings of the sky its clouds are slid along.
+            Point moved = FrameFacts.Travel(painted, drift);
+            Facts.Values[FrameFacts.Slide] = new System.Numerics.Vector4(moved.X, moved.Z, 0, 0);
+            for (int i = 0; i < names.Length; i++) Shader.SetGlobalVector(names[i], Read(Facts.Values[i]));
+            for (int i = 0; i < rates.Length; i++) rates[i] = Read(Facts.Values[FrameFacts.Rates + i]);
+            Shader.SetGlobalVectorArray(Skins, rates);
+            Paint(drift);
+        }
+
+        // The sky costs too much for one frame. Draw it a strip at a time
+        // behind the one on show, then change over.
+        void Paint(Point drift)
+        {
+            bool first = strip < 0;
+            if (first) strip = 0;
+            if (strip == 0) painting = drift;
+            var target = skies[1 - shown];
+            paint.Clear();
+            paint.SetRenderTarget(target);
+            if (!first)
+            {
+                paint.EnableScissorRect(new Rect(strip * (DomeWidth / Strips), 0, DomeWidth / Strips, DomeHeight));
+                // Every strip belongs to the same moment of the clouds.
+                var facts = Facts.Values[FrameFacts.Deck];
+                paint.SetGlobalVector(names[FrameFacts.Deck], new Vector4(painting.X, painting.Z, facts.Z, facts.W));
+            }
+            paint.DrawProcedural(Matrix4x4.identity, dome, 0, MeshTopology.Triangles, 3);
+            if (!first)
+            {
+                paint.DisableScissorRect();
+                paint.SetGlobalVector(names[FrameFacts.Deck], Read(Facts.Values[FrameFacts.Deck]));
+            }
+            Graphics.ExecuteCommandBuffer(paint);
+            strip = first ? 0 : strip + 1;
+            if (!first && strip < Strips) return;
+            strip = 0;
+            target.GenerateMips();
+            shown = 1 - shown;
+            painted = painting;
+            Shader.SetGlobalTexture(DomeMap, target);
+        }
+
+        public void Dispose()
+        {
+            paint.Release();
+            foreach (var item in owned)
+            {
+                if (!item) continue;
+                if (item is RenderTexture map) map.Release();
+                Object.Destroy(item);
+            }
+            owned.Clear();
+        }
+    }
+}

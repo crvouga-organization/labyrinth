@@ -191,7 +191,7 @@ namespace Labyrinth.Player
                     float near = 9;
                     foreach (var m in before.Missiles)
                         if (m.Kind != 0 && (m.At - e.At).Squared < near) { near = (m.At - e.At).Squared; kind = m.Kind; }
-                    district.Hunt.Burst(kind, e.At, e.Y, f.Seconds, kind == 1 ? .5f : 2.4f);
+                    district.Hunt.Burst(kind, e.At, e.Y, f.Seconds, kind == 1 ? .5f : kind == 4 ? 3.2f : 2.4f);
                 }
                 else if (e.Kind == ContactKind.Hit) district.Hunt.Burst(3, e.At, e.Y, f.Seconds, .4f);
             }

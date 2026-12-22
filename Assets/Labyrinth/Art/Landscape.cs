@@ -116,45 +116,20 @@ namespace Labyrinth.Art
         int GroundCorner(Surface s, Point p, V normal, float lane)
         {
             float edge = Colony(p,.243f), district = Colony(p,.044f);
-            float patch = .43f*edge+.57f*district;
-            float meadow = Vigour(s,patch);
-            int c = Mix(0xcba260,0x798643,Rules.Ease(meadow*2.1f));
-            c = Mix(c,0x1b432f,Rules.Ease((meadow-.32f)*1.78f));
-            V finish = normal;
-            if (geology != null && LandSurface.Sample(geology,island.Frame.ToGeographic(p),out var bed))
-            {
-                RootPigment(s,p,normal,ref c);
-                c = BankColor(bed,s,normal,c,edge,district);
-            }
-            else
-            {
-                float bare = Exposure(s,normal,edge);
-                if (bare > 0) c = Mix(c,ExposedBed(p,s,normal,district,edge,out finish),bare);
-                c = Mix(c,0x615f48,s.Flood*.81f);
-                if (s.Y < Harbor.Sea+2.4f) c = Beach(c,s,normal,edge,district);
-            }
-            FarmSoil(p,s,ref c);
-            // A dry lane picks up crushed brick and shell. Flood-prone tracks
-            // compact to darker silt, even where the same number of feet pass.
+            float bare = geology != null && LandSurface.Sample(geology,island.Frame.ToGeographic(p),out var bed)
+                ? GroundFacts.Bare(bed,normal,district) : Exposure(s,normal,edge);
             float compacted = Rules.Ease(Max(s.Wear,WheelRuts(lane))*1.07f);
-            int clay = Mix(0xb08a60,0x644d3c,s.Flood*.74f+s.Moisture*.52f);
             if (lane < 2)
             {
-                // Worn strips stay legible across changes of ground pitch.
-                // Fine deposits and the edge of each wheel rut break up
-                // with the same patches of turf that carry the vegetation.
+                // The edge of a rut breaks up with the turf beside it, and
+                // a little grass survives between the wheels.
                 float dust = Colony(p,.85f);
-                float track = Abs(lane-.67f-.29f*(edge-.5f));
-                float rut = Rules.Ease((.51f-track)*2.38f);
                 float seam = Rules.Ease((.43f-lane)*2.53f)*Rules.Ease((dust-.22f)*1.47f);
-                clay = Tint(clay,.88f+.22f*dust+rut*(.1f-.32f*s.Flood));
-                clay = Mix(clay,c,seam*.65f);
-                compacted *= Rules.Clamp(1+(dust-.53f)*Rules.Ease((lane-1)*1.8f),0,1);
+                compacted *= Rules.Clamp(1+(dust-.53f)*Rules.Ease((lane-1)*1.8f),0,1)*(1-.65f*seam);
             }
-            c = Mix(c,clay,compacted);
-            c = Mix(c,0x40615b,Rules.Ease((Max(Harbor.Sea,s.Water)-s.Y+.19f)*1.24f));
-            c = WeatheredGround(p,s,normal,c);
-            int index = Add(At(p,s.Y),finish,Tint(c,.73f+.29f*edge+.24f*district),Earth);
+            float tilled = Farmstead.Cultivated(island.Farm,p,.48f) ? 1 : Farmstead.Browsed(island,p,0) ? .35f*(1-s.Wear) : 0;
+            int facts = Byte(255*compacted)<<16 | Byte(255*bare)<<8 | Byte(255*tilled);
+            int index = Add(At(p,s.Y),normal,facts,Earth);
             if (stages != null)
             {
                 // Fitting the bank may have inserted additional vertices

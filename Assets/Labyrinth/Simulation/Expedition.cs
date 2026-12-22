@@ -264,7 +264,7 @@ namespace Labyrinth.Simulation
             var weather = life is IVoyageWeather climate ? climate.At(Run, Tick, TownClock)
                                                         : new Air(Island.Climate.DaylightHours);
             if (!(weather.DaylightHours > 0)) throw new InvalidOperationException("Invalid daylight");
-            return weather;
+            return Skies(weather);
         }
 
         public void Join(int seat)

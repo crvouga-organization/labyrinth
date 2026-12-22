@@ -71,6 +71,13 @@ namespace Labyrinth.Contracts
             return false;
         }
 
+        // Clear of everything standing and kept, whatever the ground is like.
+        internal bool Free(Point p, float radius)
+        {
+            foreach (var (keep, room) in kept) if (keep.Distance(p) < room + radius) return false;
+            return !Solid(p, radius, .55f);
+        }
+
         // Level, dry and empty over a disc.
         internal bool Clear(Point p, float radius, bool road = true)
         {
