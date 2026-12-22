@@ -38,6 +38,7 @@ half3 CladNature(uint skin)
 TEXTURE2D(_LabWorks);
 SAMPLER(sampler_LabWorks);
 #define WORKS_HALLS 5u
+#define WORKS_LIBRARY 7u
 #define WORKS_CRYPT 8u
 #define WORKS_HEART 10u
 
@@ -549,6 +550,12 @@ Clothed Dress(Clad c, half3 turn)
     {
         // Sun turns what faces it to silver.
         half pale = saturate(c.normal.y * 1.5 - .2) * outside * (.35 + .3 * mid);
+        // Among high shelves there is little sun, and readers' shoes have
+        // rubbed their wax into the floor.
+        [branch] if (planks && c.normal.y > .7)
+        {
+            if (MasonOf(c.world, c.normal).area == WORKS_LIBRARY) { pale *= .15; albedo *= half3(1.30, 1.04, .80); rough *= .82; }
+        }
         half tone = dot(albedo, half3(.3, .5, .2));
         albedo = lerp(albedo, tone * half3(1.22, 1.17, 1.08), pale);
     }

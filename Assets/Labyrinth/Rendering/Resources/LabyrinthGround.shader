@@ -27,7 +27,7 @@ Shader "Labyrinth/Ground"
                 float2 court = floor((p.xz + float2((i & 1) * 3 - 1.5, (i >> 1) * 3 - 1.5)) / 12 + .5);
                 float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (court + 32.5) / 64, 0);
                 uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
-                deep = max(deep, area == 5u || area == 10u ? .12 : area >= 4u && area <= 10u ? .06 : 0);
+                deep = max(deep, area == 5u || area == 7u || area == 10u ? .12 : area >= 4u && area <= 10u ? .06 : 0);
             }
             return deep;
         }
