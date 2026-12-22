@@ -629,7 +629,7 @@ namespace Labyrinth.Rendering
             {
                 var cross = new Fittings();
                 cross.Cross(0xd8d4cc, b.Face == 3);
-                f.Add(cross, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
+                f.Add(cross, m.Put(b.At, b.Top - .04f), longX ? PI / 2 : 0);
             }
             else if (m.Roll() < .7f)
                 for (int i = 0; i < 4; i++)
