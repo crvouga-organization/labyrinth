@@ -115,7 +115,7 @@ namespace Labyrinth.Rendering
                 case PlaceKind.Barrow:
                     // Turf over stone. The door faces whoever comes up to it.
                     f.Lump(new Vector3(0, .05f, -.35f), new Vector3(1.5f, 1.25f, 1.25f), Turf, Matte, 18, 9, .08f, 5);
-                    f.Lump(new Vector3(.35f, .95f, -.5f), new Vector3(.7f, .32f, .6f), 0x63683a, Matte, 10, 5, .2f, 6);
+                    f.Lump(new Vector3(.35f, .95f, -.5f), new Vector3(.7f, .32f, .6f), 0x63683a, Matte, 10, 5, .2f, 6, soft: true);
                     foreach (int s in Sides) f.Masonry(new Vector3(s * .5f, .52f, .82f), .3f, 1.04f, .42f, s < 0 ? Pale : Shade, .07f, .06f);
                     f.Masonry(new Vector3(0, 1.17f, .82f), 1.5f, .28f, .5f, Pale, .08f);
                     f.Face(new Vector3(-.36f, 0, .74f), new Vector3(.36f, 0, .74f), new Vector3(.36f, 1.05f, .74f), 0x14110f, Matte, new Vector3(-.36f, 1.05f, .74f));
@@ -168,7 +168,7 @@ namespace Labyrinth.Rendering
                     break;
                 case PlaceKind.Kiln:
                     f.Lump(new Vector3(0, .06f, -.15f), new Vector3(1.3f, 1.35f, 1.15f), Peat, Matte, 16, 8, .1f, 8);
-                    f.Lump(new Vector3(-.3f, .5f, -.3f), new Vector3(1, .85f, .85f), Turf, Matte, 12, 6, .2f, 9);
+                    f.Lump(new Vector3(-.3f, .5f, -.3f), new Vector3(1, .85f, .85f), Turf, Matte, 12, 6, .2f, 9, soft: true);
                     f.Rod(new Vector3(0, 1.28f, -.15f), new Vector3(0, 1.52f, -.15f), .24f, .19f, Shade, Matte, 10);
                     f.Lump(new Vector3(0, 1.52f, -.15f), new Vector3(.15f, .03f, .15f), Ember, Glass, 9, 4, .2f);
                     foreach (int s in Sides) f.Masonry(new Vector3(s * .32f, .28f, .98f), .2f, .56f, .26f, Shade, .05f);
@@ -227,7 +227,7 @@ namespace Labyrinth.Rendering
                         var stone = new Fittings();
                         stone.Masonry(Y * (tall / 2 - .06f), .4f, tall, .24f, i % 3 == 0 ? Pale : i % 3 == 1 ? Shade : 0x7d8474u, .08f, .25f);
                         f.Add(stone, f.Out(a, 1.02f), a, .07f * Sin(i * 2.1f), .06f * Cos(i * 1.7f));
-                        f.Lump(f.Out(a, 1.12f, .04f), new Vector3(.2f, .09f, .14f), Moss, Matte, 7, 4, .3f, (ulong)i);
+                        f.Lump(f.Out(a, 1.12f, .04f), new Vector3(.2f, .09f, .14f), Moss, Matte, 7, 4, .3f, (ulong)i, soft: true);
                     }
                     f.Symbol(0, new Vector3(0, 2.4f, .13f), X, .2f, 0x55594e); f.Symbol(2, new Vector3(0, 1.8f, .15f), X, .2f, 0x55594e);
                     break;
@@ -322,7 +322,7 @@ namespace Labyrinth.Rendering
                     f.Face(new Vector3(-.34f, 0, 1.03f), new Vector3(.34f, 0, 1.03f), new Vector3(.3f, 1.09f, .99f), 0x100e0c, Matte, new Vector3(-.3f, 1.09f, .99f));
                     f.Block(new Vector3(.75f, .2f, .92f), .5f, .06f, .3f, Ash, Wood); foreach (int s in Sides) f.Lump(new Vector3(.75f + s * .17f, .09f, .92f), new Vector3(.09f, .1f, .12f), Shade, Matte, 7, 5, .2f);
                     f.Candle(new Vector3(.66f, .23f, .92f), .12f); f.Jar(new Vector3(.86f, .23f, .92f), .15f, 0x8a4b3a, Oak);
-                    for (int i = 0; i < 4; i++) f.Lump(f.Out(1.6f + i * 1.1f, .95f, .62f + .2f * i), new Vector3(.2f, .07f, .12f), Moss, Matte, 7, 4, .3f, (ulong)i);
+                    for (int i = 0; i < 4; i++) f.Lump(f.Out(1.6f + i * 1.1f, .95f, .62f + .2f * i), new Vector3(.2f, .07f, .12f), Moss, Matte, 7, 4, .3f, (ulong)i, soft: true);
                     break;
                 case PlaceKind.Cart:
                 {
@@ -345,13 +345,13 @@ namespace Labyrinth.Rendering
                 }
                 case PlaceKind.Bank:
                     f.Lump(new Vector3(0, -.05f, 0), new Vector3(1.15f, .3f, .85f), 0xcdb98a, Matte, 16, 6, .12f, 4);
-                    f.Lump(new Vector3(.4f, -.02f, -.3f), new Vector3(.7f, .34f, .5f), 0xd8c698, Matte, 12, 6, .15f, 5);
+                    f.Lump(new Vector3(.4f, -.02f, -.3f), new Vector3(.7f, .34f, .5f), 0xd8c698, Matte, 12, 6, .15f, 5, soft: true);
                     f.Rod(new Vector3(-.85f, .16f, -.25f), new Vector3(.35f, .36f, -.55f), .085f, .05f, 0xa99c86, Wood, 7);
                     f.Rod(new Vector3(-.2f, .28f, -.42f), new Vector3(-.05f, .72f, -.52f), .04f, .015f, 0xa99c86, Wood, 6);
                     for (int i = 0; i < 9; i++)
                     {
                         float a = i * 2.4f;
-                        f.Lump(f.Out(a, .35f + .06f * i, .2f - .012f * i), new Vector3(.055f, .022f, .045f), i % 3 == 0 ? 0xe9ddc6u : i % 3 == 1 ? 0xc98f76u : 0x9fb0acu, Matte, 7, 4, .2f, (ulong)i);
+                        f.Lump(f.Out(a, .35f + .06f * i, .2f - .012f * i), new Vector3(.055f, .022f, .045f), i % 3 == 0 ? 0xe9ddc6u : i % 3 == 1 ? 0xc98f76u : 0x9fb0acu, Matte, 7, 4, .2f, (ulong)i, soft: true);
                     }
                     break;
             }
@@ -464,7 +464,7 @@ namespace Labyrinth.Rendering
                     f.Rod(new Vector3(.22f, -.1f, -.1f), new Vector3(.3f, 1.05f, -.16f), .022f, .02f, Ash, Wood, 6); f.Block(new Vector3(.21f, .06f, -.09f), .16f, .24f, .02f, Iron, Metal, .005f);
                     if (done)
                     {
-                        f.Lump(new Vector3(-.05f, .01f, .08f), new Vector3(.3f, .04f, .26f), 0x5e4f35, Matte, 10, 4, .2f);
+                        f.Lump(new Vector3(-.05f, .01f, .08f), new Vector3(.3f, .04f, .26f), 0x5e4f35, Matte, 10, 4, .2f, soft: true);
                         f.Block(new Vector3(-.05f, .1f, .08f), .36f, .2f, .26f, Heart, Wood, .02f); f.Block(new Vector3(-.05f, .2f, .08f), .38f, .03f, .06f, Rust, Metal, .004f);
                     }
                     else foreach (int s in Sides) f.Rod(new Vector3(-.05f - s * .24f, .03f, .08f - .24f), new Vector3(-.05f + s * .24f, .03f, .08f + .24f), .035f, .035f, 0x8a6f4a, Wood, 5);
@@ -756,9 +756,9 @@ namespace Labyrinth.Rendering
         public static Fittings Billow(uint tone)
         {
             var f = new Fittings();
-            f.Lump(default, new Vector3(1, .72f, 1), tone, Matte, 12, 8, .28f, 3);
-            f.Lump(new Vector3(.45f, .3f, .2f), new Vector3(.62f, .5f, .6f), Dye(tone, 0xffffffu, .1f), Matte, 10, 6, .3f, 4);
-            f.Lump(new Vector3(-.5f, .15f, -.25f), new Vector3(.6f, .5f, .58f), Dye(tone, 0x222222u, .1f), Matte, 10, 6, .3f, 5);
+            f.Lump(default, new Vector3(1, .72f, 1), tone, Matte, 12, 8, .28f, 3, soft: true);
+            f.Lump(new Vector3(.45f, .3f, .2f), new Vector3(.62f, .5f, .6f), Dye(tone, 0xffffffu, .1f), Matte, 10, 6, .3f, 4, soft: true);
+            f.Lump(new Vector3(-.5f, .15f, -.25f), new Vector3(.6f, .5f, .58f), Dye(tone, 0x222222u, .1f), Matte, 10, 6, .3f, 5, soft: true);
             return f;
         }
 
@@ -832,7 +832,7 @@ namespace Labyrinth.Rendering
                     f.Heap(new Vector3(x, 0, .1f), new Vector3(.7f, .38f, .6f), 0x77736e, (ulong)which + 2);
                     f.Rod(new Vector3(x + .1f, .15f, .25f), new Vector3(x + .22f, 1.3f, -.25f), .018f, .016f, Ash, Wood, 6);
                     for (int i = 0; i < 7; i++) f.Rod(new Vector3(x + .1f, .22f, .22f), new Vector3(x + .02f + .025f * i, .02f, .3f), .012f, .006f, Straw, Weave, 4);
-                    f.Lump(new Vector3(-x * .55f, 1.98f, .3f), new Vector3(.5f, .05f, .5f), 0x77736e, Matte, 10, 4, .2f, 6);
+                    f.Lump(new Vector3(-x * .55f, 1.98f, .3f), new Vector3(.5f, .05f, .5f), 0x77736e, Matte, 10, 4, .2f, 6, soft: true);
                     break;
                 case Theme.Masked:
                     f.Rod(new Vector3(x, 0, .4f), new Vector3(x, 2.7f, .4f), .035f, .03f, Oak, Wood, 7);

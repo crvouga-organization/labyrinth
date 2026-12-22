@@ -66,9 +66,9 @@ since an open sheet such as a cliff can see more sky from its back. For a part
 made here, `behind` decides. The ingredient tool inspects the finished pack again
 and refuses a closed piece whose volume is negative.
 
-The committed pack holds 41 parts on 7 pages: 3,394,843 bytes, of which 782,718
-are shapes. Unpacked it takes about 20 MB of textures. `Catalogue.Idle` names the
-33 parts that nothing draws. They stay in the recipes, not in the pack. Drop a
+The committed pack holds 41 parts on 6 pages: 3,092,457 bytes, of which 741,260
+are shapes. Unpacked it takes about 17 MB of textures. `Catalogue.Idle` names the
+34 parts that nothing draws. They stay in the recipes, not in the pack. Drop a
 name from that list and bake again to ship it.
 
 The far levels are approximations. Each level's error in the pack is the

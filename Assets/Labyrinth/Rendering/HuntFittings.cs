@@ -47,10 +47,10 @@ namespace Labyrinth.Rendering
 
         // A lumpy closed form for flesh, fruit and boulders. It is round, so
         // each corner faces the way the sides that meet in it do on average.
-        // Rough stone, coal and clods broke along their sides and keep most of
-        // each edge, worn a little.
+        // Rough stone and coal broke along their sides and keep most of each
+        // edge, worn a little. Moss, turf and smoke are rough and soft.
         void Lump(Vector3 at, Vector3 size, uint color, byte kind = Matte, int sides = 9, int rings = 6, float rough = 0, ulong seed = 1,
-                  float taper = 0)
+                  float taper = 0, bool soft = false)
         {
             Vector3 On(int i, int j)
             {
@@ -77,7 +77,7 @@ namespace Labyrinth.Rendering
             int Id(int i, int j) => j == 0 ? 0 : j == rings ? 1 : 2 + (j - 1) * sides + i % sides;
             for (int j = 0; j <= rings; j++) for (int i = 0; i < (j == 0 || j == rings ? 1 : sides); i++) spots[Id(i, j)] = On(i, j);
             int first = Vertices.Count;
-            bool broken = kind == Matte && rough > .14f;
+            bool broken = kind == Matte && rough > .14f && !soft;
             void Facet(int a, int b, int c)
             {
                 var n = Vector3.Cross(spots[b] - spots[a], spots[c] - spots[a]);
