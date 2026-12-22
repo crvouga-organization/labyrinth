@@ -129,7 +129,9 @@ Shader "Labyrinth/Mantle"
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, at, page, qx * bent, qy * bent);
                 half4 lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, at, page, qx * bent, qy * bent);
                 half light = lerp(1, .3, saturate(depth / deep));
-                half cover = saturate((leaf.a - .5) * 5 + .5) * saturate((deep - depth) * 25) * saturate((depth - .06 * (1 - lie.a)) * 90 + .5);
+                // Their outer ends are ragged, but no more than the eye can look in.
+                half ragged = min(.06, .45 * gap * slope) * (1 - lie.a);
+                half cover = saturate((leaf.a - .5) * 5 + .5) * saturate((deep - depth) * 25) * saturate((depth - ragged) * 90 + .5);
                 cover *= saturate((1.08 - lost - lie.a * lie.a * lost) * 8) * slant;
                 float2 lean = float2(-way * .6 + .4 * (lie.x * 2 - 1), .7 * (lie.y * 2 - 1));
                 m.albedo = lerp(m.albedo, leaf.rgb * light, cover);

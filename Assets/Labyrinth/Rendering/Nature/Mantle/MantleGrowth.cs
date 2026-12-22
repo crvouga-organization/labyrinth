@@ -194,9 +194,9 @@ namespace Labyrinth.Rendering
                     // Its top follows the coping and its foot the ground.
                     float mid = (low + high) * .5f;
                     box.Low.Y = low - .35f; box.High.Y = face.Top + .28f;
-                    box.Lift = x => .5f * Mantle.Field(new Vector3(x * .5f, seed % 97, 0), 5) - .1f;
+                    box.Lift = x => .4f * Mantle.Field(new Vector3(x * .5f, seed % 97, 0), 5) + .24f * Mantle.Field(new Vector3(x * 1.3f, seed % 97, 0), 6) - .1f;
                 }
-                else if (!neat) box.Lift = x => .55f * (Mantle.Field(new Vector3(x * .6f, seed % 97, 0), 5) - .5f);
+                else if (!neat) box.Lift = x => .55f * (Mantle.Field(new Vector3(x * .6f, seed % 97, 0), 5) - .5f) + .28f * (Mantle.Field(new Vector3(x * 1.3f, seed % 97, 0), 6) - .5f);
                 bed.Solid.Hedge(box, look);
                 bed.Distant.Hedge(box, look, true);
                 face.Hedges.Add(box);
