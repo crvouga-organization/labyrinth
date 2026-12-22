@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using Labyrinth.Rendering;
 using UnityEngine;
 
 namespace Labyrinth.Player
@@ -20,6 +21,7 @@ namespace Labyrinth.Player
         public readonly List<Chunk> Chunks = new List<Chunk>();
         public readonly WildSupports Supports = new WildSupports();
         public WildlifeRoutes Routes { get; private set; }
+        public DistrictModels Models { get; private set; }
         public Task Done { get; }
 
         public BrowserLand(IIsland island, IngredientLibrary library, Func<double> share)
@@ -44,13 +46,14 @@ namespace Labyrinth.Player
             }
             token.ThrowIfCancellationRequested();
             Routes = WildlifeRoutes.For(Island, token);
+            Models = new DistrictModels(Island, library);
             foreach (var batch in District.Steps(Island, library, groupByStreet: true, wildlife: Routes, supports: Supports, undergrowth: false))
             {
                 if (batch != null)
                     foreach (var chunk in District.VisibleSections(batch))
                     {
                         Chunks.Add(chunk);
-                        if (Spent()) await Rest();
+                        foreach (var _ in Models.Steps(chunk)) if (Spent()) await Rest();
                     }
                 if (Spent()) await Rest();
             }

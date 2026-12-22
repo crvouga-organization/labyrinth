@@ -14,6 +14,18 @@ namespace Labyrinth.Rendering
         public readonly float ShadowMetres;
         public readonly int ShadowMap;
 
+        // The map's side under a light this high, as the sine of its height.
+        // A low sun looks through the whole wood, so every texel is painted
+        // many times over, while its long shadows are too soft to need them.
+        // Measured on the reference Mac at a height of .14: 4 to 6 ms less and
+        // one pixel in 400 more than 8 steps of 255 away. At .2 it shows.
+        public int ShadowSide(float height, int now)
+        {
+            const int low = 2048;
+            if (ShadowMap <= low) return ShadowMap;
+            return height < (now == low ? .165f : .15f) ? low : ShadowMap;
+        }
+
         SceneQuality(int pixels, float shadowMetres, int shadowMap)
         {
             Pixels = pixels;

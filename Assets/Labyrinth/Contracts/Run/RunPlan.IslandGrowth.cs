@@ -193,10 +193,13 @@ namespace Labyrinth.Contracts
         // Water on the road, and whoever has put a rope across it.
         void Troubles(Pitches land, Country2 country, RoadAt from, float length)
         {
+            // Where the road lies level first. On a steep island the water
+            // stands in smaller hollows, and more of them.
+            for (int pass = 0; pass < 3; pass++)
             for (float t = .08f; t < .92f && pools.Count < Card.Pools; t += 7 / length)
             {
                 Point p = from(t, out _);
-                const float radius = 3.1f;
+                float radius = 3.1f - .5f * pass, fall = .55f + .1f * pass;
                 var middle = island.Sample(p);
                 if (middle.Depth > 0 || p.Distance(island.Port.Center) < 18 || p.Distance(island.Works.Entrance.Center) < 14 ||
                     island.Port.Bridge.Contains(p, radius + 2)) continue;
@@ -206,9 +209,9 @@ namespace Labyrinth.Contracts
                 {
                     var edge = island.Sample(p + Point.Forward(i * MathF.PI / 4) * radius);
                     low = MathF.Min(low, edge.Y); high = MathF.Max(high, edge.Y);
-                    level = edge.Depth <= 0 && high - low < .55f;
+                    level = edge.Depth <= 0 && high - low < fall;
                 }
-                foreach (var other in pools) level &= other.At.Distance(p) > 26;
+                foreach (var other in pools) level &= other.At.Distance(p) > 26 - 5 * pass;
                 foreach (var s in spots) level &= s.At.Distance(p) > radius + s.Solid + .6f;
                 if (!level) continue;
                 pools.Add(new Mire(p, low + .16f, radius));

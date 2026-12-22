@@ -13,7 +13,8 @@ namespace Labyrinth.Rendering
         Skin = 0 | 1 << 3,    // pores, and red light at the terminator
         Wet = 0 | 2 << 3,     // slime, tongues, eyes
         Fur = 0 | 3 << 3,     // strands along V
-        Leather = 1 | 4 << 3, // worn grain: hide, chitin, horn, bark
+        Leather = 1 | 4 << 3, // worn grain: hide, chitin, horn
+        Bark = Leather,
         Rock = 0 | 5 << 3,    // the same grain without the stain
         Cloth = 3 | 4 << 3,
         Metal = 2 | 4 << 3,
@@ -100,6 +101,8 @@ namespace Labyrinth.Rendering
         public int Joint(int parent, float x, float y, float z) { joints.Add(new Vector3(x, y, z)); parents.Add(parent); return joints.Count - 1; }
         public int Joint(int parent, Vector3 at) => Joint(parent, at.X, at.Y, at.Z);
         public Vector3 this[int joint] => joints[joint];
+        public int Joints => joints.Count;
+        public void Shift(int joint, Vector3 by) => joints[joint] += by;
 
         static uint Mix(uint a, uint b, float t) => Rgb(Vector3.Lerp(Rgb(a), Rgb(b), t));
         static Vector3 Rgb(uint c) => new Vector3(c >> 16 & 255, c >> 8 & 255, c & 255);

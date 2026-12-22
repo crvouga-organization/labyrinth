@@ -130,10 +130,10 @@ namespace Labyrinth.Materials
         void Leaf(Sprite[] from, Vector2 at, float angle, float metres, float depth, float flat = .25f)
         {
             // A leaf seen partly from the side is narrower and leans.
-            float turn = Roll(-1, 1);
+            float turn = Roll(-1, 1), slim = cell.Kind == LeafKind.Holm ? .8f : 1;
             canvas.Put(Pick(from), new Lay(at, angle, metres * scale)
             {
-                Mirror = draw.Next(2) == 0, Bend = Roll(-.5f, .5f), Narrow = 1 - .45f * turn * turn,
+                Mirror = draw.Next(2) == 0, Bend = Roll(-.5f, .5f), Narrow = slim * (1 - .45f * turn * turn),
                 Tilt = new Vector2(turn * .5f, Roll(-.3f, .3f)) + Way(angle) * flat,
                 Tint = Tint(.16f) * (.72f + .28f * depth), Open = .45f + .55f * depth, Through = 1
             });
@@ -317,6 +317,33 @@ namespace Labyrinth.Materials
             foreach (var (at, angle, depth) in spots.OrderBy(s => s.depth)) Leaf(leaves, at, angle, leaf * Roll(.55f, 1.05f), depth, .1f);
         }
 
+        // A dead branch end. Each twig parts into thinner ones, and lichen
+        // whitens the older wood.
+        void Bare()
+        {
+            var grey = new Vector3(.135f, .118f, .098f);
+            void Part(Vector2 from, float angle, float length, float thick, int order, float depth)
+            {
+                var run = Fit(from, angle, length, Roll(-.35f, .35f), .02f);
+                canvas.Limb(run, thick * scale, MathF.Max(.0011f, thick * .28f) * scale, grey * Vector3.Lerp(Vector3.One, new Vector3(1.1f, 1.25f, .95f), Roll(0, 1)) * (.55f + .45f * depth), .55f + .45f * depth, draw);
+                if (order == 3) return;
+                float hand = draw.Next(2) * 2 - 1;
+                int many = order == 0 ? 11 : order == 1 ? 6 : 3;
+                for (int k = 0; k < many; k++)
+                {
+                    float t = order == 0 ? .1f + .85f * (k + Roll(.1f, .9f)) / many : .2f + .75f * (k + Roll(.1f, .9f)) / many;
+                    int at = Math.Min(9, (int)(t * 10)); hand = -hand;
+                    Part(Vector2.Lerp(run[at], run[at + 1], t * 10 - at), Heading(run, at) + hand * Roll(.45f, .95f), length * Roll(.3f, .55f) * (1.15f - .5f * t),
+                        MathF.Max(.0012f, thick * (.62f - .3f * t)), order + 1, Math.Clamp(depth + Roll(-.3f, .3f), 0, 1));
+                }
+                // It ends in a fork.
+                if (order < 2)
+                    foreach (int side in new[] { -1, 1 })
+                        Part(run[10], Heading(run, 9) + side * Roll(.25f, .5f), length * Roll(.12f, .2f), MathF.Max(.0012f, thick * .3f), 3, depth);
+            }
+            Part(root, Roll(-.08f, .08f), cell.Height * .86f, .0055f, 0, .8f);
+        }
+
         // One page with every cell on it. The same name always grows the same page.
         public Surface Page(int slice)
         {
@@ -378,6 +405,10 @@ namespace Labyrinth.Materials
                 case LeafKind.Reed: Reeds(); break;
                 case LeafKind.Shrub: Shrub(); break;
                 case LeafKind.Flower: Flower(); break;
+                case LeafKind.Holm:
+                    Spray(Take("LeafSet022", Up, .052f, .62f, new Vector3(.96f, 1, 1.02f), 1, 2, 4, 5), .062f, 13, 1.05f, .02f, Bark * 1.1f, 6);
+                    break;
+                case LeafKind.Twig: Bare(); break;
                 default: Fallen(); break;
             }
         }

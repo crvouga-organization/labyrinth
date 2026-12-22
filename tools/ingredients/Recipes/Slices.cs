@@ -38,6 +38,15 @@ namespace Labyrinth.Baking
                     SurfaceWriter.Write(Mips(marks, 512), 512, false, broad, 1)) });
         }
 
+        // A tile of slopes, dyes or outlines, to about one part in 255.
+        internal static byte[] Tile(IngredientTile tile)
+        {
+            var fine = new SurfaceGrade(TileStep, 1.25f);
+            return SurfaceWriter.Write(Mips(tile.Rgba, tile.Width), tile.Width, false, new[] { fine, fine, fine, fine }, 1);
+        }
+
+        internal const float TileStep = 2;
+
         internal static byte[] Flat(byte[] billows)
         {
             const int n = NatureTiles.Billow, across = 512 / n;
