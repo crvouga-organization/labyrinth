@@ -11,22 +11,10 @@ namespace Labyrinth.Life
         public readonly Point WindVelocity;
         readonly float time;
 
-        static float Pressure(ulong seed, ulong tick, int seconds, ulong tag)
-        {
-            ulong span = (ulong)seconds * Rules.Hz;
-            ulong index = tick / span;
-            float a = Rules.Unit(seed, tag ^ index);
-            float b = Rules.Unit(seed, tag ^ (index + 1));
-            return 2 * (a + (b - a) * Rules.Ease((float)(tick % span) / span)) - 1;
-        }
-
         internal Conditions(ulong seed, Climate season, float relief, ulong tick)
         {
-            ulong air = seed ^ Rules.Stream(0, 0x57454154);
-            float front = Pressure(air, tick, 127, 0x706573);
-            float gust = Pressure(air, tick, 19, 0x67757374);
+            float low = Fronts.Low(seed, tick, out float front, out float gust);
             float lift = Rules.Clamp(relief / 80, 0, 1);
-            float low = 0.84f * front + 0.16f * gust;
             Wind = Rules.Clamp(0.27f + 0.44f * MathF.Abs(front) + 0.20f * gust + 0.10f * lift, 0, 1);
             Humidity = Rules.Clamp(season.Humidity + low * 0.12f + Wind * lift * 0.06f, 0, 1);
             // Estimate seasonal cloud cover from monthly rain and humidity.

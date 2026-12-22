@@ -200,7 +200,7 @@ namespace Labyrinth.Checks.Run
             warming = true;
             try
             {
-                foreach (int i in Nearest(s => s.Kind == SpotKind.Hearth || s.Kind == SpotKind.Person && s.Arg == (byte)Person.Smith).Take(2).ToList())
+                foreach (int i in Nearest(s => s.Kind == SpotKind.Hearth || s.Kind == SpotKind.Person && s.Arg == (byte)Person.Smith).Where(i => plan.Spots[i].Kind == SpotKind.Person || Run.Burning(i)).Take(2).ToList())
                 {
                     Spot s = plan.Spots[i];
                     bool forge = s.Kind == SpotKind.Person;

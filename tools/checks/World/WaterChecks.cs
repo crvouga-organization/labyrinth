@@ -16,21 +16,28 @@ namespace Labyrinth.Checks
         // waves with a copy of the authority's words, so the words must agree.
         static void WaterChecks(string[] args)
         {
+            // The parts do not need each other: water twin, water ice, water
+            // marks, water adrift, water 7, water 12 and water 40 side by side
+            // check what water alone does.
             string only = args.Length == 2 ? args[1] : null;
-            Require(args.Length < 3 && (only == null || only == "ice" || only == "marks"), "Use check water [ice|marks]");
-            if (only != "marks") CheckIce();
-            if (only != "ice") CheckMarks();
-            if (only != null) return;
-            CheckTwin();
-            foreach (ulong seed in new ulong[] { 7, 12, 40 })
+            var islands = new[] { "7", "12", "40" };
+            Require(args.Length < 3 && (only == null || only == "ice" || only == "marks" || only == "twin" || only == "adrift" || islands.Contains(only)),
+                    "Use check water [twin|ice|marks|adrift|7|12|40]");
+            bool Asked(string part) => only == null || only == part;
+            if (Asked("twin")) CheckTwin();
+            if (Asked("marks")) CheckMarks();
+            if (Asked("ice")) CheckIce();
+            foreach (string name in islands)
             {
+                if (!Asked(name)) continue;
+                ulong seed = ulong.Parse(name);
                 var chart = Surveyor.Create(seed, null, CancellationToken.None);
                 CheckSea(chart.First);
                 CheckBrook(chart.First, Surveyor.Create(seed, null, CancellationToken.None).First);
                 CheckLaunch(chart.First);
                 CheckVoices(chart.First);
-                if (seed == 7) CheckAdrift(chart);
             }
+            if (Asked("adrift")) CheckAdrift(Surveyor.Create(7, null, CancellationToken.None));
         }
 
         static string FromRepository(string path)
@@ -54,7 +61,7 @@ namespace Labyrinth.Checks
             for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
                 Require(i < a.Length && i < b.Length && a[i] == b[i], $"the picture's waves differ from the authority's in line {i + 1}:\n  {(i < a.Length ? a[i] : "")}\n  {(i < b.Length ? b[i] : "")}");
             float Defined(string name) => float.Parse(Regex.Match(shader, $@"#define {name} ([\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-            Require(Defined("SWELL_PERIOD") == Swell.Period && MathF.Abs(Defined("SWELL_SPEED") - Swell.Offshore) < .001f, "the picture's swell runs at another pace");
+            Require(Defined("SWELL_PERIOD") == Swell.Period && Defined("SWELL_SHEET") == Swell.Sheet && MathF.Abs(Defined("SWELL_SPEED") - Swell.Offshore) < .001f, "the picture's swell runs at another pace");
             for (int i = 0; i <= 4; i++) Require(FrameFacts.Sea(i * .25f) == Waters.Size(i * .25f), "the picture's swell has another size");
             Console.WriteLine($"{a.Length} lines of waves agree");
         }
