@@ -191,7 +191,7 @@ namespace Labyrinth.Checks
                     case "--pace": pace = true; break;
                     case "--tally": tally = true; break;
                     case "--views": views = true; break;
-                    case "--only": only = args[++i]; HuntBot.Bare = only == "lifts"; break;
+                    case "--only": only = args[++i]; break;
                     case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
                     case "--stand": var on = args[++i].Split(','); stand = new Point(float.Parse(on[0]), float.Parse(on[1])); if (on.Length > 3) toward = new Point(float.Parse(on[2]), float.Parse(on[3])); break;
                     default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--views] [--only stairs|foes|hunter|tombs|floors|deeds|loads] [--at X,Z] [--stand X,Z[,X,Z]]");
@@ -234,7 +234,7 @@ namespace Labyrinth.Checks
                 foreach (bool second in new[] { false, true })
                 {
                     using var bot = new HuntBot(chart, second, Players[0]);
-                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : only == "lifts" ? bot.TryLifts() : only == "foes" ? bot.TryFoes() : only == "hunter" ? bot.TryHunter() : only == "tombs" ? Tombs(chart, second, bot) : only == "floors" ? Floors(chart, second, bot) : bot.TryStairs().Concat(bot.TryFoes()).Concat(bot.TryHunter()).Concat(Tombs(chart, second, bot)).Concat(Floors(chart, second, bot)).Concat(bot.TryMaze()).Concat(bot.TryLoads())))
+                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : only == "foes" ? bot.TryFoes() : only == "hunter" ? bot.TryHunter() : only == "tombs" ? Tombs(chart, second, bot) : only == "floors" ? Floors(chart, second, bot) : bot.TryStairs().Concat(bot.TryFoes()).Concat(bot.TryHunter()).Concat(Tombs(chart, second, bot)).Concat(Floors(chart, second, bot)).Concat(bot.TryMaze()).Concat(bot.TryLoads())))
                         lock (totals)
                         {
                             var t = totals.TryGetValue(what, out var had) ? had : default;
@@ -519,7 +519,6 @@ namespace Labyrinth.Checks.Run
             }
         }
 
-        internal static bool Bare;
         Action watch; // for a trial that waits for something to go wrong
 
         // What there is to stand on here, no more than a step above this height.
@@ -527,10 +526,10 @@ namespace Labyrinth.Checks.Run
 
         // The treasure let go on a stair, a bank or beside a wall is taken up
         // again: some side of it offers that, and the bot finds it.
-        internal IEnumerable<(string What, bool Good, string Note)> TryLifts()
+        IEnumerable<(string What, bool Good, string Note)> TryLifts()
         {
             // About lifting it, not about living through the night beside it.
-            if (!Bare) watch = () => game.Mend(0);
+            watch = () => game.Mend(0);
             var all = plan.Built.All;
             for (int i = 0; i < all.Count; i++)
             {
@@ -556,9 +555,10 @@ namespace Labyrinth.Checks.Run
                     game.Place(0, middle, site.Sample(middle).Y);
                     game.Lay(at);
                     slips = 0;
+                    report.Ticks = 0; // a bot has patience for one voyage, and this is a hundred small ones
                     int from = Run.Ticks, tries = 0;
                     string note = "";
-                    try { for (; tries < 60 && !Loaded && Run.Ticks - from < 90 * Rules.Hz; tries++) Regrip(); }
+                    try { for (; tries < 60 && !Loaded && Run.Ticks - from < 45 * Rules.Hz; tries++) Regrip(); }
                     catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
                     yield return ("treasure offered", sides > 0, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}");
                     yield return ("treasure lifted", Loaded, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}, {sides} sides offer it, {tries} tries, {(Run.Ticks - from) / Rules.Hz} s, now {Here} y {Self.Y:F2}: {note}");
