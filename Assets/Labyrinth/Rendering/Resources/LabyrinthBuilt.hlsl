@@ -255,6 +255,14 @@ Clothed Dress(Clad c, half3 turn)
     _Swept = inside;
 
     half outside = 1 - inside;
+    [branch] if (cloth && c.kind == 0u)
+    {
+        // Whatever hangs outside gives its dye to the sun. The rain leaves
+        // it grey in patches, a hand's breadth or a whole width across.
+        half worn = dot(albedo, weigh);
+        albedo = lerp(albedo, worn * half3(1.08, 1, .84), .40 * outside);
+        albedo *= lerp(half3(1, 1, 1), lerp(half3(.44, .40, .33), half3(.84, .80, .73), smoothstep(.32, .70, .55 * wide + .45 * mid)), outside);
+    }
     // Splashed earth and rising damp at the foot of a wall.
     half foot = upright * smoothstep(.85, .02, c.above + .55 * (mid - .5) + .25 * (fine - .5)) * step(-1.5, c.above);
     albedo *= lerp(half3(1, 1, 1), half3(.56, .47, .36), foot * nature.z * (.35 + .5 * outside));
@@ -379,6 +387,64 @@ half3 Rill(half3 bed, float3 p, float3 n, float3 eye)
     float3 ray = reflect(-eye, bent);
     half3 sky = lerp(_LabDown.rgb * .5, Dome(normalize(float3(ray.x, max(.02, ray.y), ray.z)), 3), .55 * smoothstep(0, .5, ray.y));
     return lerp(bed * (1 + .8 * (a + b)), sky, fresnel);
+}
+
+// A way into a thick wall with no glass left in it, all on one flat panel.
+// The eye runs past the jambs, the sill and the lintel into a dim room, or up
+// against the back of a niche. The sun reaches in as far as it would.
+half3 Opening(Clad c, float3 eye, half key, half3 lamps)
+{
+    float2 px = ddx(c.panel), py = ddy(c.panel);
+    float turned = px.x * py.y - py.x * px.y, gain = (turned < 0 ? -1 : 1) / max(1e-9, abs(turned));
+    float3 wide = (c.dx * py.y - c.dy * px.y) * gain, tall = (c.dy * px.x - c.dx * py.x) * gain;
+    // Openings are cut to five centimetres, which holds a distant one still.
+    float2 size = max(.10, round(20 * float2(length(wide), length(tall))) * .05);
+    float3 side = normalize(cross(float3(0, 1, 0), c.normal));
+    if (dot(side, TransformObjectToWorldDir(wide, false)) < 0) side = -side;
+    bool niche = (c.cut & 8u) != 0u;
+    float deep = niche ? .46 : .34;
+    // Metres across, up and into the wall.
+    float3 at = float3(c.panel * size, 0), way = float3(-dot(eye, side), -eye.y, max(1e-3, dot(eye, c.normal)));
+    way.xy += step(abs(way.xy), 1e-4) * 2e-4;
+    float3 far = (float3(step(0, way.xy) * size, deep) - at) / way;
+    float run = min(far.x, min(far.y, far.z));
+    bool room = !niche && far.z <= run;
+    if (room)
+    {
+        // The room is wider than its window, and the floor lies below it.
+        far = (lerp(float3(-1.3, -1.1, deep), float3(size + float2(1.2, .7), deep + 2.7), step(0, way)) - at) / way;
+        run = min(far.x, min(far.y, far.z));
+    }
+    float3 face = far.z <= run ? float3(0, 0, -1) : far.x <= run ? float3(-sign(way.x), 0, 0) : float3(0, -sign(way.y), 0);
+    float3 hit = at + way * run;
+    float3 sun = float3(dot(_LabSun.xyz, side), _LabSun.y, -dot(_LabSun.xyz, c.normal));
+    half lit = 0;
+    if (sun.z < -.02)
+    {
+        // Back along the light to the outer face, and to the inner one.
+        float2 q = hit.xy - sun.xy * (hit.z / sun.z), r = hit.xy - sun.xy * ((hit.z - deep) / sun.z);
+        float2 e = min(q, size - q);
+        if (room) e = min(e, min(r, size - r));
+        lit = smoothstep(-.01, .04, min(e.x, e.y)) * saturate(dot(face, sun)) * key;
+    }
+    // What the sky sends in falls away from the opening.
+    float3 from = hit - float3(size * .5, room ? deep : 0);
+    float reach = dot(from, from) + .30;
+    half open = room ? .02 + .34 * size.x * size.y * from.z / (reach * sqrt(reach)) : lerp(1, niche ? .16 : .34, smoothstep(0, deep, hit.z));
+    float2 uv = abs(face.z) > .5 ? hit.xy : abs(face.x) > .5 ? hit.zy : hit.xz;
+    uv += c.cut * float2(.317, .719);
+    float3 rate = _LabSkinRate[(int)c.skin].xyz;
+    float pixel = length(c.dx) * rate.x * 1.3;
+    half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, uv * rate.x, rate.z, float2(pixel, 0), float2(0, pixel));
+    const half3 weigh = half3(.2126, .7152, .0722);
+    half3 stone = a.rgb * clamp(dot(c.dye, weigh) / dot(CLAD_MEAN[c.skin].rgb, weigh), .3, 2);
+    if (face.y > .5)
+        stone = room ? stone * half3(.62, .52, .40) : lerp(stone, half3(.060, .064, .022), .7 * smoothstep(.38, .60, Patch(hit.xz * 6 + c.world.y)));
+    float3 toward = side * face.x + float3(0, face.y, 0) - c.normal * face.z;
+    half3 light = lerp(AmbientLight(toward, 1), _LabSide.rgb, room ? .7 : 0) * open + _LabKey.rgb * lit;
+    // Sun on the sill or the floor lights the rest a little.
+    light += _LabKey.rgb * (key * saturate(-sun.z) * (room ? .035 : .07) * size.x);
+    return stone * (light + lamps * saturate(1 - hit.z * 1.6));
 }
 
 // A flame seen from the side: white at the wick, yellow, then red and torn.

@@ -185,40 +185,75 @@ namespace Labyrinth.Rendering
 
         // ------------------------------------------------------------ floors
 
-        // Paving laid on the measured ground, worn through where feet and
-        // roots have had their way with it.
+        // Paving laid on the measured ground. Feet keep it whole along the way
+        // from one gap to the next. Off that way slabs have gone in patches,
+        // and whatever lies beside a hole has sunk into the soil at that corner.
         static void Pave(Mason m)
         {
             (uint stone, uint other, float kept, float size, byte kind) = m.Area switch
             {
-                AreaKind.Hedges => (0x7f7c66u, 0x6c7058u, .22f, 1f, Matte), AreaKind.Garden => (0xa2937au, 0x8e8468u, .5f, 1f, Matte),
-                AreaKind.Ruins => (0x847a6au, 0x6e675cu, .42f, 1f, Matte), AreaKind.Alleys => (0x6d6a66u, 0x57565au, .97f, .5f, Matte),
-                AreaKind.Halls => (0x8f8b80u, 0x74736fu, .94f, 1f, Matte), AreaKind.Flood => (0x4d5a58u, 0x3f4c4cu, .95f, .5f, Matte),
-                AreaKind.Library => (0x6a4a32u, 0x573b29u, .96f, 1f, Wood), AreaKind.Crypt => (0x6c6a6eu, 0x57565cu, .92f, 1f, Matte),
-                AreaKind.Clock => (0x6c6256u, 0x4f4b46u, .95f, 1f, Matte), _ => (0x77786cu, 0x66695fu, .5f, 1f, Matte)
+                AreaKind.Hedges => (0x7f7c66u, 0x6c7058u, .22f, .61f, Matte), AreaKind.Garden => (0xa2937au, 0x8e8468u, .5f, .61f, Matte),
+                AreaKind.Ruins => (0x847a6au, 0x6e675cu, .42f, .61f, Matte), AreaKind.Alleys => (0x6d6a66u, 0x57565au, .97f, .5f, Matte),
+                AreaKind.Halls => (0x8f8b80u, 0x74736fu, .94f, .69f, Matte), AreaKind.Flood => (0x4d5a58u, 0x3f4c4cu, .95f, .5f, Matte),
+                AreaKind.Library => (0x6a4a32u, 0x573b29u, .98f, 1f, Wood), AreaKind.Crypt => (0x6c6a6eu, 0x57565cu, .92f, .69f, Matte),
+                AreaKind.Clock => (0x6c6256u, 0x4f4b46u, .95f, .69f, Matte), _ => (0x77786cu, 0x66695fu, .5f, .61f, Matte)
             };
             Point c = m.Bay.At;
-            int n = (int)Round(5.5f / size);
+            int n = (int)Round(5.5f / size), wide = 2 * n;
+            size = 5.5f / n;
             // Rows run across the lane. No two slabs in a row are as wide,
             // and no joint carries on into the next row. The rim stays put,
             // where the next court begins.
             float Row(int j) => Abs(j) == n ? j * size : (j + .30f * (Rules.Unit(m.Seed, (ulong)(j + 900)) - .5f)) * size;
             float Joint(int i, int j) => Abs(i) == n ? i * size : (i + .62f * (Rules.Unit(m.Seed, (ulong)((i + 40) * 128 + j + 9000)) - .5f)) * size;
-            for (int i = -n; i < n; i++)
-            for (int j = -n; j < n; j++)
+            ulong Id(int i, int j) => Rules.Stream(m.Seed, (ulong)((i + 40) * 128 + j + 40));
+            Point Middle(int i, int j) => c + new Point((Joint(i, j) + Joint(i + 1, j)) * .5f, (Row(j) + Row(j + 1)) * .5f);
+            float phase = 6.28f * Rules.Unit(m.Seed, 0x776179), other2 = 6.28f * Rules.Unit(m.Seed, 0x776180);
+            // 0 to 1, how much of the traffic passes over a place.
+            float Trodden(Point off)
             {
-                Point near = c + new Point(Joint(i, j), Row(j)), far = c + new Point(Joint(i + 1, j), Row(j + 1)), p = (near + far) * .5f;
-                Point off = p - c;
-                bool path = Min(Abs(off.X), Abs(off.Z)) < 1.6f;
-                ulong id = Rules.Stream(m.Seed, (ulong)((i + 40) * 128 + j + 40));
-                float keep = path ? kept + .18f : kept - .12f, r = Rules.Unit(id, 1);
-                if (r > keep) continue;
-                if (m.Island.Sample(p).Depth > .02f) continue;
-                Point half = (far - near) * .5f - new Point(.012f, .012f);
-                float lift = .035f + .018f * Rules.Unit(id, 2);
-                Vector3 On(int x, int z) => m.Put(p + new Point(x * half.X, z * half.Z), m.Ground(p + new Point(x * half.X, z * half.Z)) + lift);
-                m.F.Flat(On(-1, -1), On(1, -1), On(1, 1), On(-1, 1), Dye(stone, other, Rules.Unit(id, 3)), kind,
-                    kind == Wood ? (byte)(((i + j) & 3) << 6 | DistrictPanels.Timber) : Courses(i + j));
+                float near = off.Length;
+                for (int d = 0; d < 4; d++)
+                {
+                    if ((m.Bay.Links & 1 << d) == 0) continue;
+                    float along = Rules.Clamp(off.Dot(Maze.Ways[d]), 0, 6);
+                    near = Min(near, (off - Maze.Ways[d] * along).Length);
+                }
+                float t = Rules.Clamp((2.5f + .5f * Sin(off.X * 1.3f + phase) - near) / 1.7f, 0, 1);
+                return t * t * (3 - 2 * t);
+            }
+            var there = new bool[wide, wide];
+            for (int i = 0; i < wide; i++)
+            for (int j = 0; j < wide; j++)
+            {
+                Point p = Middle(i - n, j - n), off = p - c;
+                float patch = .5f + .5f * Sin(off.X * 1.5f + phase) * Sin(off.Z * 1.3f + other2);
+                float keep = kept - .16f + (1.1f - kept) * Trodden(off) + (kept > .9f ? .16f : 0);
+                there[i, j] = .55f * patch + .45f * Rules.Unit(Id(i - n, j - n), 1) <= keep && m.Island.Sample(p).Depth <= .02f;
+            }
+            bool Whole(int i, int j) => i < 0 || j < 0 || i >= wide || j >= wide || there[i, j];
+            for (int i = 0; i < wide; i++)
+            for (int j = 0; j < wide; j++)
+            {
+                if (!there[i, j]) continue;
+                int u = i - n, v = j - n;
+                ulong id = Id(u, v);
+                Point near = c + new Point(Joint(u, v), Row(v)), far = c + new Point(Joint(u + 1, v), Row(v + 1)), p = (near + far) * .5f;
+                float gap = kind == Wood ? .004f : .013f, trodden = Trodden(p - c);
+                Point half = (far - near) * .5f - new Point(gap, gap);
+                int sunk = 0;
+                Vector3 On(int x, int z)
+                {
+                    Point q = p + new Point(x * half.X, z * half.Z);
+                    float lift = .026f + (kind == Wood ? 0 : .008f * Rules.Unit(id, (ulong)(5 + x + 3 * z)));
+                    if (kind != Wood && !(Whole(i + x, j) && Whole(i, j + z) && Whole(i + x, j + z))) { sunk++; lift = -.012f - .034f * Rules.Unit(id, (ulong)(15 + x + 3 * z)); }
+                    return m.Put(q, m.Ground(q) + lift);
+                }
+                Vector3 a = On(-1, -1), b = On(1, -1), e = On(1, 1), f = On(-1, 1);
+                uint tone = Dye(stone, other, Rules.Unit(id, 3));
+                // Boots keep a slab pale. Moss takes the ones they miss.
+                if (kind != Wood) tone = Dye(Dye(tone, 0xa89f8c, .30f * trodden), 0x5d6446, .11f * sunk * (1 - .7f * trodden));
+                m.F.Flat(a, b, e, f, tone, kind, kind == Wood ? (byte)(((u + v) & 3) << 6 | DistrictPanels.Timber) : Courses((int)(id & 3)));
             }
         }
 
@@ -393,7 +428,7 @@ namespace Labyrinth.Rendering
                     // Shelves for the dead, one above another.
                     float x = s.Width * ((i + .5f) / n - .5f), y = .75f + j * .82f, w = Min(.86f, s.Width / n - .14f);
                     if (y + .5f > s.Height - .2f) break;
-                    m.F.Panel(s, x - w / 2, y - .26f, x + w / 2, y + .26f, .012f, 0x121114, Matte);
+                    m.F.Panel(s, x - w / 2, y - .25f, x + w / 2, y + .25f, .012f, 0x7a766e, Matte, DistrictPanels.Niche);
                     m.F.Board(s, x, y - .29f, .05f, w + .1f, .07f, .12f, 0x8a888e, Matte);
                     m.F.Board(s, x, y + .29f, .03f, w + .1f, .06f, .07f, 0x8a888e, Matte);
                     float r = m.Roll();
@@ -655,33 +690,130 @@ namespace Labyrinth.Rendering
             if (b.Face < 2) m.F.Lump(c + Y * (h + .78f), new Vector3(.1f, .16f, .1f), Bronze, Metal, 8, 6);
         }
 
+        // What is left of a house front. It was built thicker at the foot, and
+        // some of its facing has dropped out and shows the rubble inside. It
+        // never stands lower than the box that stops a sword, and the foot
+        // spreads less than a hand's breadth beyond it.
         static void Ruin(Mason m, in Built b, Sides4 of)
         {
+            const float batter = .09f, sill = 1, lintel = 1.75f, half = .3f, core = .17f;
             bool alongX = b.Half.X > b.Half.Z;
-            float length = Max(b.Half.X, b.Half.Z) * 2, thick = Min(b.Half.X, b.Half.Z) * 2, tall = b.Top;
+            float length = Max(b.Half.X, b.Half.Z) * 2, thick = Min(b.Half.X, b.Half.Z) * 2, tall = b.Top - .02f;
             uint stone = b.Area == AreaKind.Ruins ? 0x8a7d6cu : 0x85827au;
-            // One wall, laid in courses, and the stones its top has kept. It
-            // never stands lower than the box that stops a sword.
             stone = Dye(stone, b.Face % 2 == 0 ? 0x6a5a48u : 0x9a9a86u, .4f * m.Roll());
-            Shell(m, b, of, tall - .02f, stone, Matte, DistrictPanels.Stone);
-            var run = new Point(alongX ? length / 2 : 0, alongX ? 0 : length / 2);
-            m.F.BrokenTop(m.Put(b.At - run, tall - .02f), m.Put(b.At + run, tall - .02f), thick, b.Face == 3 ? .4f : .62f, stone, Rules.Stream(m.Seed, (ulong)(long)Round(b.At.X * 8 + b.At.Z * 4096)));
+            bool window = b.Area == AreaKind.Ruins && length >= 1.4f && b.Top - m.Ground(b.At) >= 1.9f;
+            uint rubble = Dye(stone, 0x4a443a, .5f);
+            float worst = 0, hurt = 0;
+            int torn = -1;
+            for (int d = 0; d < 4; d++)
+            {
+                Side s = of(d, tall), other = of((d + 2) & 3, tall);
+                float w = s.Width, h = s.Height;
+                Vector3 On(in Side t, float x, float y, float z = 0) { float o = batter * (1 - y / h); return t.At(x * (1 + 2 * o / t.Width), y, o + z); }
+                var holes = new List<(float X0, float X1, float Y0, float Y1, bool Through)>(3);
+                if (window && w > 1.2f) holes.Add((-half, half, sill, lintel, true));
+                // Whole stones come away, never half of one.
+                var run = Vector3.Cross(Y, s.Out);
+                float way = Vector3.Dot(run, s.Along), from = Vector3.Dot(run, s.At(0, 0));
+                for (int i = 0; i < (int)(w / 1.3f); i++)
+                {
+                    float x = (m.Roll() - .5f) * (w - .6f), y = .35f + m.Roll() * (h - .6f), luck = m.Roll();
+                    if (w < 1.2f || luck > .62f) continue;
+                    var (left, right, low, high) = StoneAt(from + way * x, s.At(0, y).Y);
+                    float y0 = low - s.At(0, 0).Y, y1 = high - s.At(0, 0).Y, x0 = (left - from) * way, x1 = (right - from) * way;
+                    if (x0 > x1) (x0, x1) = (x1, x0);
+                    if (x0 < -w / 2 + .12f || x1 > w / 2 - .12f || y0 < .05f || y1 > h - .08f || x1 - x0 < .2f) continue;
+                    bool clear = true;
+                    foreach (var o in holes) clear &= x1 < o.X0 - .14f || x0 > o.X1 + .14f;
+                    if (!clear) continue;
+                    holes.Add((x0, x1, y0, y1, false));
+                    if (s.Seen && y0 > hurt) { hurt = y0; worst = (x0 + x1) / 2; torn = d; }
+                }
+                holes.Sort((p, q) => p.X0.CompareTo(q.X0));
+                void Wall(in Side t, float x0, float x1, float y0, float y1) => m.F.Laid(On(t, x0, y0), On(t, x1, y0), On(t, x1, y1), On(t, x0, y1), t.Out, stone);
+                float at = -w / 2;
+                foreach (var o in holes)
+                {
+                    Wall(s, at, o.X0, 0, h); Wall(s, o.X0, o.X1, 0, o.Y0); Wall(s, o.X0, o.X1, o.Y1, h);
+                    at = o.X1;
+                    if (o.Through && d >= 2) continue;
+                    // The sides of the hole: right through the wall, or in to the rubble.
+                    Vector3 In(float x, float y) => o.Through ? On(other, -x, y) : On(s, x, y, -core - batter);
+                    Vector3 mid = (On(s, o.X0, o.Y0) + On(s, o.X1, o.Y1)) / 2;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        (float x, float y) p = k is 0 or 3 ? (o.X0, k == 0 ? o.Y0 : o.Y1) : (o.X1, k == 1 ? o.Y0 : o.Y1);
+                        int e = (k + 1) & 3;
+                        (float x, float y) q = e is 0 or 3 ? (o.X0, e == 0 ? o.Y0 : o.Y1) : (o.X1, e == 1 ? o.Y0 : o.Y1);
+                        Vector3 g = On(s, p.x, p.y), r = On(s, q.x, q.y);
+                        m.F.Laid(g, r, In(q.x, q.y), In(p.x, p.y), mid - (g + r) / 2, Dye(stone, 0x5a5348, .4f), o.Through ? Matte : RubbleClad);
+                    }
+                    if (!o.Through) m.F.Laid(In(o.X0, o.Y0), In(o.X1, o.Y0), In(o.X1, o.Y1), In(o.X0, o.Y1), s.Out, rubble, RubbleClad);
+                }
+                Wall(s, at, w / 2, 0, h);
+                if (!window || w <= 1.2f) continue;
+                // The lintel is still up, and the sill. Somebody nailed a few of them shut.
+                m.F.Board(s, 0, lintel + .07f, .02f, .92f, .14f, .1f, Heart);
+                m.F.Board(s, 0, sill - .05f, .05f, .84f, .1f, .14f, 0x9c927e, Matte);
+                if (d < 2 && m.Roll() < .3f) Boarded(m, s, 0, (sill + lintel) / 2, half * 2, lintel - sill, .10f);
+            }
+            var h0 = b.Half;
+            // Facing on both sides of a core of field stone and old lime.
+            m.F.Flat(m.Put(b.At + new Point(-h0.X, -h0.Z), tall), m.Put(b.At + new Point(h0.X, -h0.Z), tall), m.Put(b.At + h0, tall), m.Put(b.At + new Point(-h0.X, h0.Z), tall), rubble, RubbleClad);
+            var end = new Point(alongX ? length / 2 : 0, alongX ? 0 : length / 2);
+            ulong key = Rules.Stream(m.Seed, (ulong)(long)Round(b.At.X * 8 + b.At.Z * 4096));
+            m.F.BrokenTop(m.Put(b.At - end, tall), m.Put(b.At + end, tall), thick, b.Face == 3 ? .4f : .62f, stone, key);
             for (float t = .3f; t < length; t += .62f)
                 if (m.Roll() < .3f)
                 {
                     float a = m.Roll() * 6.28f;
-                    m.Leaves.Spray(m.Put(b.At + run * (2 * t / length - 1), tall - .5f), new Vector3(Sin(a), 0, Cos(a)) * .8f, Y * .75f, Vector3.Normalize(Y + new Vector3(Cos(a), 0, Sin(a))), Dye(0x3f5f2e, 0x86a04c, m.Roll()), LeafCards.Shrub);
+                    m.Leaves.Spray(m.Put(b.At + end * (2 * t / length - 1), tall - .5f), new Vector3(Sin(a), 0, Cos(a)) * .8f, Y * .75f, Vector3.Normalize(Y + new Vector3(Cos(a), 0, Sin(a))), Dye(0x3f5f2e, 0x86a04c, m.Roll()), LeafCards.Shrub);
                 }
-            if (b.Area != AreaKind.Ruins || length < 1.4f || tall - m.Ground(b.At) < 1.9f) return;
-            for (int d = 0; d < 4; d++)
+            // What fell lies under the gap it left, close in against the wall.
+            if (torn >= 0 && hurt > .6f) Heap(m, of(torn, tall), worst, 4 + (int)(m.Roll() * 4), stone, Rules.Stream(key, 77));
+        }
+
+        // Fallen stones, the big ones nearest the wall. Low enough to step over.
+        static void Heap(Mason m, in Side s, float x, int count, uint stone, ulong key)
+        {
+            for (int i = 0; i < count; i++)
             {
-                var s = of(d, tall);
-                if (s.Width < 1.2f) continue;
-                // A window with nothing behind it, and the lintel still up.
-                m.F.Panel(s, -.3f, 1f, .3f, 1.75f, .013f, 0x1a1a1c, Matte);
-                m.F.Board(s, 0, 1.83f, .02f, .84f, .14f, .1f, Heart);
-                m.F.Board(s, 0, .95f, .04f, .78f, .09f, .14f, 0x9c927e, Matte);
+                ulong id = Rules.Stream(key, (ulong)i);
+                float away = .16f + .42f * Rules.Unit(id, 1), size = (.34f - .3f * (away - .16f)) * (.65f + .5f * Rules.Unit(id, 2));
+                var at = s.At(x + 1.5f * (Rules.Unit(id, 3) - .5f), 0, away);
+                at.Y = m.Ground(new Point(at.X + m.Origin.X, at.Z + m.Origin.Z)) - m.Origin.Y - size * .18f;
+                var block = new Fittings();
+                block.OldBlock(default, size * 1.25f, size * .75f, size, stone, id);
+                m.F.Add(block, at, 2 * PI * Rules.Unit(id, 4), .4f * (Rules.Unit(id, 5) - .5f), .5f * (Rules.Unit(id, 6) - .5f));
             }
+        }
+
+        // Boards across an opening, nailed up in a hurry.
+        static void Boarded(Mason m, in Side s, float x, float y, float w, float h, float z)
+        {
+            int n = Max1((int)Round(h / .26f));
+            for (int i = 0; i < n; i++)
+            {
+                if (n > 2 && m.Roll() < .22f) continue;
+                float at = y + h * ((i + .5f) / n - .5f), lean = .16f * (m.Roll() - .5f), over = w / 2 + .08f + .10f * m.Roll();
+                Plank(m, s, x - over, at - lean, x + over, at + lean, z + .012f * (i & 1), .17f + .05f * m.Roll(), .028f, Dye(0x7a6a54, 0x4a3f33, m.Roll()));
+            }
+        }
+
+        // One board flat against a side, at any angle. Nobody sees its back.
+        static void Plank(Mason m, in Side s, float x0, float y0, float x1, float y1, float z, float wide, float thick, uint color)
+        {
+            Vector3 a = s.At(x0, y0, z), b = s.At(x1, y1, z), way = Vector3.Normalize(b - a), up = Vector3.Cross(s.Out, way) * (wide / 2), o = s.Out * thick;
+            byte panel = (byte)(DistrictPanels.Timber | ((int)Abs(x0 * 71 + y0 * 83) & 3) << 6);
+            void Quad(Vector3 p, Vector3 q, Vector3 r, Vector3 t, Vector3 toward)
+            {
+                if (Vector3.Dot(Vector3.Cross(q - p, r - p), toward) >= 0) m.F.Face(p, q, r, color, Wood, t, panel); else m.F.Face(q, p, t, color, Wood, r, panel);
+            }
+            Quad(a - up + o, b - up + o, b + up + o, a + up + o, s.Out);
+            Quad(a + up, b + up, b + up + o, a + up + o, up);
+            Quad(a - up, b - up, b - up + o, a - up + o, -up);
+            Quad(a - up, a + up, a + up + o, a - up + o, -way);
+            Quad(b - up, b + up, b + up + o, b - up + o, way);
         }
 
         static void Parapet(Mason m, in Built b, Sides4 of)

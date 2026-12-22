@@ -71,6 +71,41 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // Part of a face laid in courses, whatever its own size. The courses and
+        // joints run on from one piece to the next and round a corner.
+        internal void Laid(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 toward, uint color, byte kind = Matte)
+        {
+            var n = Vector3.Normalize(Vector3.Cross(b - a, d - a));
+            if (Vector3.Dot(n, toward) < 0) { (b, d) = (d, b); n = -n; }
+            int first = Vertices.Count;
+            Vertex At(Vector3 p, int i) => new Vertex(p, n, color, kind, (byte)(DistrictPanels.Stone | i), Coursed);
+            Vertices.Add(At(a, 0)); Vertices.Add(At(b, 1)); Vertices.Add(At(c, 2)); Vertices.Add(At(d, 3));
+            Indices.Add(first); Indices.Add(first + 1); Indices.Add(first + 2);
+            Indices.Add(first); Indices.Add(first + 2); Indices.Add(first + 3);
+        }
+        const byte Coursed = 64;
+
+        // The stone at a place on a laid face, as LabyrinthBuilt.hlsl finds it.
+        // X runs along cross(up, out) and Y up, both from the fitting's origin.
+        internal static (float Left, float Right, float Low, float High) StoneAt(float x, float y)
+        {
+            const float deep = .92f;
+            static float Part(float v) => v - Floor(v);
+            static float Hash(float a, float b)
+            {
+                float p = Part(a * .1031f), q = Part(b * .1031f), r = p;
+                float add = p * (q + 33.33f) + q * (r + 33.33f) + r * (p + 33.33f);
+                return Part((p + add + q + add) * (r + add));
+            }
+            float pair = Floor(y / deep), split = .40f + .20f * Hash(pair, 3.7f);
+            bool over = y / deep - pair > split;
+            float row = 2 * pair + (over ? 1 : 0), wide = .62f + .52f * Hash(row, 11.3f), shift = 9.1f * Hash(row, 5.9f), run = x / wide + shift;
+            float Post(float s) => s + .44f * (Hash(s, row) - .5f);
+            float stone = Floor(run);
+            if (run < Post(stone)) stone--; else if (run >= Post(stone + 1)) stone++;
+            return ((Post(stone) - shift) * wide, (Post(stone + 1) - shift) * wide, (pair + (over ? split : 0)) * deep, (pair + (over ? 1 : split)) * deep);
+        }
+
         // Stones at the foot of the wall they came from.
         internal void FallenStones(Vector3 foot, float reach, int count, uint dye, ulong key, Func<Point, float> ground = null)
         {

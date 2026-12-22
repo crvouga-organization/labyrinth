@@ -119,6 +119,9 @@ namespace Labyrinth.Rendering
             Glow = 56, Rill = 60; // a steady light in its own colour, and running water
         // A shelf's worth of books on one panel of cloth.
         public const byte Books = 8;
+        // A way into a thick wall, on one panel of stone. The shader draws the
+        // jambs, the sill and a dim room, or the back of a niche.
+        public const byte Opening = 12, Niche = Opening | 64;
         // A window with nobody home. The shader reads the high bits as well.
         public const byte DarkPane = Pane | 64;
 

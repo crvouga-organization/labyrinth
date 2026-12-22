@@ -302,11 +302,31 @@ namespace Labyrinth.Rendering
                 case AreaKind.Ruins:
                     for (int i = 0; i < 3; i++)
                     {
-                        float x = (i - 1) * 3.1f + m.Roll(), y = 3.3f + 1.6f * m.Roll();
+                        float x = (i - 1) * 3.1f + m.Roll(), y = 3.3f + 1.6f * m.Roll(), luck = m.Roll();
                         if (y + 1.2f > h) continue;
-                        f.Panel(s, x - .5f, y - .75f, x + .5f, y + .75f, .015f, 0x15161a, Matte);
-                        f.Board(s, x, y + .86f, .06f, 1.4f, .2f, .16f, 0x9c927e, Matte, .04f);
-                        f.Board(s, x, y - .82f, .07f, 1.3f, .14f, .18f, 0x9c927e, Matte, .04f);
+                        const uint Dressed = 0x948a76;
+                        f.Panel(s, x - .5f, y - .75f, x + .5f, y + .75f, .03f, 0x8a7d6c, Matte, DistrictPanels.Opening);
+                        f.Board(s, x, y + .87f, .07f, 1.5f, .24f, .18f, Dressed, Matte, .04f);
+                        f.Board(s, x, y - .83f, .09f, 1.4f, .16f, .22f, Dressed, Matte, .04f);
+                        // Long and short stones up the sides.
+                        foreach (int e in Sides)
+                        for (int k = 0; k < 3; k++)
+                        {
+                            float wide = (k & 1) == 0 ? .34f : .2f;
+                            f.Board(s, x + e * (.5f + wide / 2), y - .5f + k * .5f, .05f, wide, .48f, .14f, Dye(Dressed, 0x6d675a, .6f * m.Roll()), Matte, .025f);
+                        }
+                        if (luck < .28f) Boarded(m, s, x, y - .1f, 1, 1.25f, .13f);
+                        else if (luck < .52f)
+                        {
+                            // One shutter left, on one hinge.
+                            float e = luck < .40f ? -1 : 1, lean = e * (.10f + .14f * m.Roll()), hinge = x + e * .5f;
+                            for (int k = 0; k < 3; k++)
+                            {
+                                float near = hinge + e * (.09f + k * .165f), low = -.62f - .1f * m.Roll(), high = .60f - .22f * m.Roll();
+                                Plank(m, s, near - lean * low, y + low - .1f * k * Abs(lean), near - lean * high, y + high - .1f * k * Abs(lean), .13f, .155f, .03f, Dye(0x6f7468, 0x574a3a, m.Roll()));
+                            }
+                            foreach (float k in new[] { -.36f, .32f }) Plank(m, s, hinge + e * .02f - lean * k, y + k, hinge + e * .5f - lean * k, y + k - .5f * Abs(lean), .16f, .11f, .03f, 0x5f5140);
+                        }
                     }
                     for (int i = 0; i < 70; i++)
                     {

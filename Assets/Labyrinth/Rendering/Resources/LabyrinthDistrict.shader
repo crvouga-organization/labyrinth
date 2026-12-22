@@ -507,6 +507,8 @@ Shader "Labyrinth/Tide and Timber"
                     c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond;
                     c.world = p; c.normal = n;
                     c.dye = baseColor;
+                    [branch] if (kind == 3u && family == 0u)
+                        return half4(Develop(Through(Opening(c, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
                     Clothed o = Dress(c, half3(wheel, 0, 0));
                     m.albedo = o.albedo * (1 - .8 * o.metal);
                     m.rough = o.rough;
