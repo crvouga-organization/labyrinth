@@ -315,7 +315,7 @@ function render(cam, index, seconds) {
     const held = tune.far > 1 && tune.tick % tune.far !== 0
     if (held) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ATLAS, ATLAS / 2) }
     gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST)
-    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.1, 1.5)
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2.5, 1)
     const own = textures._DepthMap; textures._DepthMap = textures.blank
     for (let k = 0; k < (held ? 2 : 3); k++) {
       const M = view.slice(16 * (k + 1), 16 * (k + 2)), half = ATLAS / 2

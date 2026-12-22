@@ -47,6 +47,8 @@ try {
   const timed = []
   // {"skip":"shadows,cutout"} leaves passes out, {"parts":"ground|sea"} draws only such meshes: quick studies of one surface.
   await page.evaluate(([skip, parts]) => { for (const s of skip) look.skip.add(s); look.parts(parts) }, [(o.skip ?? '').split(',').filter(Boolean), o.parts ?? ''])
+  // {"with":{"atlas":2048}} draws pictures and clips the way a try would.
+  if (o.with && !o.time) await page.evaluate(w => look.tune(w), o.with)
   // {"every":4,"from":1} draws frames 1, 5, 9 of a clip, so that several browsers can share one.
   const every = o.every ?? 1, from = o.from ?? 0
   for (let cam = 0; cam < info.cams.length; cam++) {
