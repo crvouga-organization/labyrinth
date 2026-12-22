@@ -9,13 +9,15 @@ namespace Labyrinth.Contracts
         // open, up to 255, and below zero how much a hollow helps the trees.
         // The flocks walked the way inland and lay on its high windy shoulders,
         // away from the flies. From there they grazed as far as slope and wind
-        // let them, on every side. What is bitten off in the wind does not come
-        // back. In the lee the seedlings outgrew them, and woods closed again.
+        // let them, on every side. They kept out of the dips, where wet ground
+        // rots a hoof. What is bitten off in the wind does not come back. In
+        // the lee the seedlings outgrew them, and the wood closed over the way.
         // Per cent of the way that was grazed, how far from it in decimetres of
         // level walking, and over how many of those the wood thins out.
-        const int Grazed = 36, Reach = 1000, Edge = 60, Dale = 80;
-        // Wind, in the units of the survey, that keeps grazed ground open.
-        const int Windy = 200;
+        const int Grazed = 36, Reach = 1300, Edge = 60, Dale = 100;
+        // Wind that keeps grazed ground open and water that makes it a bog, in
+        // the units of the survey.
+        const int Windy = 200, Boggy = 180;
         static short[] Pasture(IslandAtlas atlas, IReadOnlyList<int> way, int sea)
         {
             var land = atlas.Land;
@@ -44,7 +46,7 @@ namespace Labyrinth.Contracts
             {
                 effort[i] = int.MaxValue;
                 if (!trodden[i]) continue;
-                int late = Math.Max(0, (least - Airy(i)) * 10);
+                int late = Math.Max(0, (least - Airy(i)) * 20);
                 if (late >= Limit * 10) continue;
                 effort[i] = late;
                 open[late / 10].Add(i);
@@ -60,9 +62,11 @@ namespace Labyrinth.Contracts
                     if ((uint)u >= Side || (uint)v >= Side) continue;
                     int j = v * Side + u;
                     if (land[j].WaterCm > land[j].BedCm) continue;
-                    // A slope of one in three costs twice the steps, and so
-                    // does the scrub that thrives half out of the wind.
-                    int rough = 100 + land[j].Grade / 3 + Math.Max(0, Windy - land[j].Wind);
+                    // A slope of one in three costs twice the steps. So does
+                    // a dip a metre below the way, and the scrub that thrives
+                    // where a third of the wind is gone.
+                    int rough = 100 + land[j].Grade / 3 + Math.Max(0, Windy - land[j].Wind) * 3 / 2
+                        + Math.Max(0, -crest[j]) + Math.Max(0, land[j].Moisture - Boggy);
                     int step = effort[i] + (u == x || v == z ? 40 : 57) * rough / 100;
                     if (step >= effort[j] || step / 10 >= open.Length) continue;
                     effort[j] = step;
