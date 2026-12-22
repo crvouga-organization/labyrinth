@@ -69,6 +69,10 @@ internal static partial class Shot {
     if (s.StartsWith("road") && s.Contains('/')) { // part of the way / metres to the right / metres on
       var f = s.Substring(4).Split('/'); int k = (int)(float.Parse(f[0]) * (S.Road.Count - 1)), n = k; while (n < S.Road.Count - 1 && S.Road[n].Distance(S.Road[k]) < 12) n++;
       var way = (S.Road[n] - S.Road[k]).Unit; return S.Road[k] + way.Right * float.Parse(f[1]) + way * float.Parse(f[2]) + off; }
+    if (s.StartsWith("bend")) { // metres on from the first real bend of the road
+      int k = 0; for (int i = 1; k == 0 && i < S.Road.Count - 1; i++) { int from = i, to = i; while (from > 0 && S.Road[from].Distance(S.Road[i]) < 8) from--; while (to < S.Road.Count - 1 && S.Road[to].Distance(S.Road[i]) < 8) to++;
+        if ((S.Road[i] - S.Road[from]).Unit.Dot((S.Road[to] - S.Road[i]).Unit) < .9f) k = i; }
+      float on = float.Parse(s.Substring(4)); int at = k; while (at > 0 && at < S.Road.Count - 1 && S.Road[at].Distance(S.Road[k]) < MathF.Abs(on)) at += on < 0 ? -1 : 1; return S.Road[at] + off; }
     if (s.StartsWith("road")) return S.Road[(int)(float.Parse(s.Substring(4)) * (S.Road.Count - 1))] + off;
     if (s.StartsWith("door")) { // home/ahead/side, from the middle of its doorstep
       var f = s.Substring(4).Split('/'); var home = ((ISettlement)S).Homes[int.Parse(f[0])]; return home.Door + home.Outward * float.Parse(f[1]) + home.Outward.Right * float.Parse(f[2]); }
@@ -97,7 +101,7 @@ internal static partial class Shot {
       return q.At + q.Facing * float.Parse(f[2]) + q.Facing.Right * (f.Length > 3 ? float.Parse(f[3]) : 0); }
     if (PuzzleAnchor(s) is Point found) return found + off;
     Point b = s switch { "landing" => S.Port.Landing, "center" => S.Port.Center, "counter" => S.Port.Counter, "exit" => S.Port.Exit, "beacon" => S.Port.Beacon, "bridge" => S.Port.Bridge.Center, "wheel" => S.Port.Wheel,
-      "entrance" => w.Entrance.Center, "lock" => w.Lock.Center, "shortcut" => w.Shortcut.Center, "sluice" => w.Sluice.Center, "chest" => w.Chest, "pen" => w.Pen, "den" => w.Den, "pasture" => S.Farm.Pasture,
+      "entrance" => w.Entrance.Center, "lock" => w.Lock.Center, "shortcut" => w.Shortcut.Center, "sluice" => w.Sluice.Center, "chest" => w.Chest, "pen" => w.Pen, "den" => w.Den, "pasture" => S.Farm.Pasture, "crop" => S.Farm.Crop, "farmgate" => S.Farm.Gate,
       "ship" => H.Ship, "boat" => H.Boat(Phase), _ => throw new Exception(s) };
     return b + off;
   }
