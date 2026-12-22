@@ -607,7 +607,8 @@ namespace Labyrinth.Checks.Run
             var card = Foes.Card(f.Kind);
             var arm = Wares.Card(Me.Weapon);
             Point d = f.At - Here;
-            bool facing = d.Unit.Dot(Point.Forward(Self.Yaw)) > MathF.Max(.86f, arm.Arc);
+            // What came down on this very spot lies in no direction, and any blow finds it.
+            bool facing = gap < .1f || d.Unit.Dot(Point.Forward(Self.Yaw)) > MathF.Max(.86f, arm.Arc);
             float strike = arm.Reach + card.Radius - .15f;
             // Nothing has landed for a while, so there is a corner in the way.
             // Go right up to it, and if that does not help either, leave it be.
