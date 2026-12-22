@@ -1,0 +1,384 @@
+
+=== crowd: all things 608 draws, 2124k triangles; shadow dots to a metre 43 13 4
+    built things: 31 pieces, draws 13 colour + 13 depth + 54 shadow, triangles 129k colour, 477k shadow
+    pieces of 0 to 160 triangles: 4, draws 7, triangles 460
+    pieces of 160 to 600 triangles: 6, draws 9, triangles 1675
+    pieces of 600 to 2600 triangles: 7, draws 18, triangles 8554
+    pieces of 2600 to ... triangles: 14, draws 46, triangles 206k
+  place                 pieces colour depth shadow   triangles   in shadow   under 2 dots
+  fixtures                  20      7     7     31         25k         89k           11k
+  part 5                     2      2     2      5         15k         44k          2343
+  part 2                     3      0     0      5           0         26k             0
+  part 3                     1      1     1      3         30k         91k           534
+  part 4                     1      1     1      3         34k        103k          2562
+  held                       1      1     1      3         21k         64k          2616
+  wheel                      1      1     1      2        2720        5440           912
+  part 0                     1      0     0      1           0         40k             0
+  part 1                     1      0     0      1           0         14k             0
+  stuff                            triangles  in view  under 2 dots  fitting under 2  under 5   in shadow  fitting under 2 shadow dots
+  town wood planks                       29k      23k          1070                0      872        104k        9659
+  town cloth cloth                      9177     6597           373                0      565         67k        9764
+  town metal iron                        13k      10k          1932              128     1564         59k         22k
+  held metal iron                        16k      11k          2232                0      432         48k         12k
+  fixtures cloth cloth                  7132     5882          4654              102     1256         29k         15k
+  town stone strata                     7452     6032             8                0        0         24k        2060
+  town stone cliff                      7418     6047           140                0        0         22k         280
+  fixtures metal iron                   6448     4536          2576              786     1566         21k         10k
+  held lamp plain                       4608     3072           384                0        0         14k           0
+  fixtures wood planks                  3442     2166          1122               16      556         14k        3136
+  town stone plaster                    3389     2754             0                0        0         11k         321
+  fixtures stone strata                 4198     4198          1197              160      858        9026        1690
+  fixtures stone plaster                2394     1008           990                0        0        8984        4610
+  fixtures lamp plain                   1668     1108            63               48       48        6696        3160
+  town leaf turf                        1908     1908           432              191      368        5724        2660
+  town wood paint                       1295      692             0                0        0        4163         392
+  town leaf leaves                      1284     1284           286                0       72        3852        1446
+  wheel metal iron                      1632     1632           912                0      791        3264        2304
+  town leaf path                         976      976           606                0       18        2928        1086
+  town leaf cliff                        966      966           116                0        0        2898        1022
+  wheel wood planks                     1088     1088             0                0        0        2176           0
+  town lamp plain                        456      368             0                0        0        2392         136
+  town wood thatch                       496      496             0                0        0        1488           0
+  town leaf shingle                      466      372            41                0       26        1398         575
+  town leaf hay                          418      316             7                0       90        1254         736
+  town leaf gravel                       410      196           196                0       70        1230         606
+  the pieces that cost most    level  away  span  east  north  triangles fittings  colour depth shadow  under 2 dots  fitting under 5  out of view
+  part 4                          0    24    26     2     37       34k     3089       1     1      3          2562             2128            0
+  part 3                          0     4    23   -11     14       30k     3089       1     1      3           534              250          16k
+  held                            0     0     0     0    192       21k      161       1     1      3          2616              432         6992
+  part 5                          0    12    26    14     24       14k     1048       1     1      3          2097             1381         1085
+  fixtures                        0    23    13   -19     22      8543      192       1     1      3           452              148         6455
+  part 0                          0    59    21   -12    -69       40k     1365       0     0      1             0                0            0
+  fixtures                        0    61    11   -29     57      8064      134       1     1      2          4011             1376            0
+  fixtures                        0    66     7   -39     55      5814       81       1     1      2          5219             2354            0
+  fixtures                        0    18     5   -21      4       10k      389       0     0      2             0                0            0
+  part 1                          0    50     9   -12    -54       14k      449       0     0      1             0                0            0
+  part 2 cut 1                    0    13    15   -12    -15      6430      376       0     0      2             0                0            0
+  wheel                           0    29     5    13     29      2720      157       1     1      2           912              791            0
+  part 2 cut 2                    0    12    15   -11    -15      3568      273       0     0      2             0                0            0
+  fixtures                        0    25     3   -12     23      1684       41       1     1      2            88                0            0
+  part 2                          0    70     6   -73     -8      5948      205       0     0      1             0                0            0
+  fixtures                        0    23     3   -24      7      1682       46       0     0      2             0                0            0
+  part 5 cut 1                    0    48     2     8     48       792       27       1     1      2           246               84            0
+  fixtures                        0    32     9   -27     23      1365       35       0     0      2             0                0            0
+  fixtures                        1   199     2  -129    146       878       27       1     1      1           757              338            0
+  fixtures                        0    45     3   -46     -3      1490       51       0     0      1             0                0            0
+  fixtures                        0    52     1   -46     25       663       27       0     0      2             0                0            0
+  fixtures                        1    96     2   -56     76       286       27       1     1      1            17               12            0
+  fixtures                        0    19     2   -18     -7       236       27       0     0      2             0                0            0
+  fixtures                        1    96     0   -57     75       112        3       1     1      1            78               56            0
+  fixtures                        1   111     2   -82     74       331      111       0     0      1             0                0            0
+  fixtures                        1    78     3   -73     29       322       15       0     0      1             0                0            0
+  fixtures                        1   103     4   -89     54       298       37       0     0      1             0                0            0
+  fixtures                        1    76     1   -58     49       103       10       0     0      2             0                0            0
+  fixtures                        1   236     3  -190    137       202       20       0     0      1             0                0            0
+  fixtures                        1   240     1  -193    137       138       24       0     0      1             0                0            0
+  fixtures                        1   107     2  -103     30       107       10       0     0      1             0                0            0
+
+=== crowd2: all things 860 draws, 2215k triangles; shadow dots to a metre 43 13 4
+    built things: 85 pieces, draws 80 colour + 80 depth + 58 shadow, triangles 202k colour, 436k shadow
+    pieces of 0 to 160 triangles: 16, draws 38, triangles 1121
+    pieces of 160 to 600 triangles: 14, draws 36, triangles 4887
+    pieces of 600 to 2600 triangles: 40, draws 90, triangles 53k
+    pieces of 2600 to ... triangles: 15, draws 54, triangles 176k
+  place                 pieces colour depth shadow   triangles   in shadow   under 2 dots
+  fixtures                  34     33    33     35         46k         93k           18k
+  maze                      40     40    40      0         47k           0          6262
+  part 2                     3      3     3      5         14k         24k           381
+  part 5                     2      1     1      5         14k         44k          1039
+  part 3                     1      1     1      3         30k         91k          1236
+  part 4                     1      1     1      3         34k        103k           154
+  held                       1      1     1      3         16k         48k          1740
+  wheel                      1      0     0      2           0        5440             0
+  part 0                     1      0     0      1           0         14k             0
+  part 1                     1      0     0      1           0         14k             0
+  stuff                            triangles  in view  under 2 dots  fitting under 2  under 5   in shadow  fitting under 2 shadow dots
+  town wood planks                       32k      14k           432                0      472        100k        8209
+  town metal iron                        17k     7692           828               32      688         49k         17k
+  town cloth cloth                       13k     5861            14                0        0         52k        8486
+  fixtures cloth cloth                   14k      12k          6923              458     4208         30k         15k
+  held metal iron                        11k     5360          1356                0        0         32k        7936
+  town stone strata                     8509     4575           127                0        0         23k        2060
+  fixtures metal iron                   9204     7846          3766             1328     2400         21k         10k
+  town stone cliff                      7418     2030            56                0        0         22k         280
+  maze stone strata                      27k      27k           255               20     1941           0           0
+  fixtures wood planks                  7519     6667          2642               26     1138         16k        3136
+  fixtures stone strata                 7374     4881           951              205      918        9342        1836
+  town stone plaster                    3752     2948            48                0        0         11k         321
+  fixtures stone plaster                4032     4032          3086              114      782        9226        4612
+  held lamp plain                       3072     1536           384                0        0        9216           0
+  fixtures lamp plain                   2964     2964           765              252      320        7292        3160
+  maze stone cliff                      9058     9058           216              182     8104           0           0
+  town leaf turf                        1908     1722           158              100      134        5724        2660
+  held cloth cloth                      1710      344             0                0        0        5130        1322
+  maze wood planks                      5553     5553          1091                8      690           0           0
+  town wood paint                       1391     1307             0                0        0        4133         392
+  town leaf leaves                      1284     1236           127                0        0        3852        1446
+  maze cloth cloth                      4858     4858          4410                0     2080           0           0
+  town leaf path                         976      830           537                0        0        2928        1086
+  town leaf cliff                        966      966            38                0        0        2898        1022
+  town lamp plain                       1176      820             0                0        0        2242          82
+  wheel metal iron                         0        0             0                0        0        3264        2304
+  the pieces that cost most    level  away  span  east  north  triangles fittings  colour depth shadow  under 2 dots  fitting under 5  out of view
+  part 4                          0    11    26   -11     24       34k     3089       1     1      3           154               44          31k
+  part 3                          0    16    23   -24      1       30k     3089       1     1      3          1236              836            0
+  held                            0     0     0     0    179       16k      200       1     1      3          1740                0         8554
+  part 5                          0     0    26     1     11       14k     1048       1     1      3          1039              432         6994
+  fixtures                        0    26    13   -32      9      8543      192       1     1      3          4125             1463            0
+  fixtures                        0    32     5   -34     -9       10k      389       1     1      2          4826             3466            0
+  fixtures                        0    57    11   -42     44      8064      134       1     1      2          1034              258         6537
+  part 2 cut 1                    0    31    15   -25    -28      6430      376       1     1      2            90               90         5272
+  fixtures                        0    64     7   -52     42      5814       81       1     1      2          5214             2354            0
+  part 1                          0    66     9   -25    -67       14k      449       0     0      1             0                0            0
+  part 2 cut 2                    0    31    15   -24    -28      3568      273       1     1      2            26               40         3276
+  part 0                          1    74    21   -25    -82       14k      640       0     0      1             0                0            0
+  part 2                          1    85     6   -86    -21      4020      182       1     1      1           265               76            0
+  fixtures                        0    25     3   -25     10      1684       41       1     1      3            88                0            0
+  fixtures                        2   442    32  -426    174      4024      381       1     1      0            42               24            0
+  fixtures                        0    36     3   -37     -6      1682       46       1     1      2           436              270            0
+  fixtures                        0    59     3   -59    -16      1490       51       1     1      2           361              120            0
+  fixtures                        0    40     9   -40     10      1365       35       1     1      2           877              593            0
+  wheel                           0    14     5     0     16      2720      157       0     0      2             0                0            0
+  part wall 13 cut 1              2   360    40  -350    158      2292      108       1     1      0            92               66            0
+  part wall 9                     2   437    40  -446    110      2050       98       1     1      0           138               58            0
+  part wall 12 cut 2              2   468    32  -450    186      2012       55       1     1      0           218               30            0
+  part wall 9 cut 1               2   413    37  -420    110      1859      126       1     1      0            81              124            0
+  part wall 12 cut 1              2   427    37  -420    157      1761       95       1     1      0            63               52            0
+  part wall 12                    2   456    35  -449    158      1760       89       1     1      0           165               43            0
+  part wall 13 cut 3              2   372    41  -351    185      1702      103       1     1      0            77               72            0
+  part wall 9 cut 2               2   443    38  -445    131      1692       41       1     1      0            69               36            0
+  part wall 13 cut 2              2   405    35  -383    184      1661      103       1     1      0           129               62            0
+  part wall 10                    2   380    34  -385    109      1565      117       1     1      0            69               68            0
+  part wall 12 cut 3              2   438    32  -418    185      1535      120       1     1      0            88               80            0
+  part wall 10 cut 2              2   387    36  -383    134      1483       59       1     1      0            36               54            0
+  court 85                        2   356    12  -336    134      1405      649       1     1      0            27             1195            0
+  court 58                        2   352    12  -336    122      1368      626       1     1      0            21             1146            0
+  court 12                        2   368    12  -360     98      1364      633       1     1      0            40             1150            0
+  court 34                        2   349    12  -336    111      1347      622       1     1      0            27             1111            0
+  court 14                        2   357    12  -348     99      1332      613       1     1      0            32             1129            0
+  fixtures                        0    60     1   -59     12       663       27       1     1      2           366              253            0
+  part wall 10 cut 1              2   349    37  -353    110      1321       84       1     1      0             0               24            0
+  court 32                        2   360    12  -348    110      1305      607       1     1      0            34             1149            0
+  court 56                        2   364    12  -348    123      1293      601       1     1      0            34             1134            0
+
+=== crowd3: all things 498 draws, 2021k triangles; shadow dots to a metre 43 13 4
+    built things: 28 pieces, draws 10 colour + 10 depth + 51 shadow, triangles 138k colour, 432k shadow
+    pieces of 0 to 160 triangles: 2, draws 2, triangles 219
+    pieces of 160 to 600 triangles: 6, draws 9, triangles 1775
+    pieces of 600 to 2600 triangles: 7, draws 17, triangles 10k
+    pieces of 2600 to ... triangles: 13, draws 43, triangles 165k
+  place                 pieces colour depth shadow   triangles   in shadow   under 2 dots
+  fixtures                  17      2     2     27         10k         77k          3354
+  part 2                     3      2     2      5        9998         24k          2332
+  part 5                     2      1     1      5         14k         44k          1459
+  part 3                     1      1     1      3         30k         91k           425
+  part 4                     1      1     1      3         34k        103k             0
+  held                       1      1     1      3         23k         69k          5096
+  part 1                     1      1     1      2        2349        4698            75
+  part 0                     1      1     1      1         14k         14k          1466
+  wheel                      1      0     0      2           0        5440             0
+  stuff                            triangles  in view  under 2 dots  fitting under 2  under 5   in shadow  fitting under 2 shadow dots
+  town wood planks                       38k      15k          1053                4      424        101k        7801
+  town metal iron                        18k     7866          2888              244     2001         48k         16k
+  held metal iron                        16k      11k          4272                0      864         48k         12k
+  town cloth cloth                       20k      15k           542                0      655         42k        6176
+  town stone strata                     7348     1240             0                0        0         23k        2060
+  fixtures cloth cloth                  5460     3986          2380               64     2800         25k         14k
+  town stone cliff                      7418     1468             0                0        0         22k         280
+  fixtures metal iron                   1898      453           292              270      270         18k        9192
+  held lamp plain                       4608     3072           768                0        0         14k           0
+  fixtures wood planks                  1126     1067           461                0        0         14k        2910
+  town stone plaster                    3389      349             0                0        0         11k         321
+  fixtures stone plaster                 780      780           216                0        0        8170        4564
+  fixtures lamp plain                   1024       44             5                0        0        7244        3112
+  town leaf turf                        1908     1525           112                0       25        5724        2660
+  held cloth cloth                      1710     1710             0                0      222        5130        1322
+  town wood paint                       1447      851             8                0        0        4137         392
+  town leaf leaves                      1284     1182           197                0        0        3852        1446
+  fixtures stone strata                    8        8             0                0        0        4714        1324
+  town leaf path                         976      676           602                0        0        2928        1086
+  town leaf cliff                        966      966           124                0        0        2898        1022
+  wheel metal iron                         0        0             0                0        0        3264        2304
+  town lamp plain                        610      230             0                0        0        2242          82
+  wheel wood planks                        0        0             0                0        0        2176           0
+  town wood thatch                       496        0             0                0        0        1488           0
+  town leaf shingle                      466      170            14                0        0        1398         575
+  town leaf hay                          418       28             6                0        0        1254         736
+  the pieces that cost most    level  away  span  east  north  triangles fittings  colour depth shadow  under 2 dots  fitting under 5  out of view
+  part 4                          0     0    26     2     11       34k     3089       1     1      3             0                0          34k
+  part 3                          0     3    23   -11    -12       30k     3089       1     1      3           425              417          16k
+  held                            0     0     0     0    171       23k      247       1     1      3          5096             1086         6992
+  part 5                          0     0    26    14     -2       14k     1048       1     1      3          1459              496         6915
+  part 0                          1    84    21   -12    -95       14k      640       1     1      1          1466             1242            0
+  fixtures                        0    27     5   -21    -22       10k      389       1     1      2          3294             3070         3958
+  part 2 cut 1                    0    35    15   -12    -41      6430      376       1     1      2          1864              574            0
+  fixtures                        0    12    13   -19     -4      8543      192       0     0      3             0                0            0
+  part 2 cut 2                    0    35    15   -11    -41      3568      273       1     1      2           468              422            0
+  part 1                          1    76     9   -12    -80      2349      151       1     1      2            75              178            0
+  fixtures                        0    38    11   -29     31      8064      134       0     0      1             0                0            0
+  fixtures                        0    45     7   -39     29      5814       81       0     0      1             0                0            0
+  wheel                           0    11     5    13      3      2720      157       0     0      2             0                0            0
+  fixtures                        0    11     3   -12     -3      1684       41       0     0      3             0                0            0
+  part 2                          1    77     6   -73    -34      4020      182       0     0      1             0                0            0
+  fixtures                        0    28     3   -24    -19      1682       46       0     0      2             0                0            0
+  fixtures                        0    52     3   -46    -29      1490       51       0     0      2             0                0            0
+  fixtures                        0    26     9   -27     -3      1365       35       0     0      2             0                0            0
+  part 5 cut 1                    0    22     2     8     22       792       27       0     0      2             0                0            0
+  fixtures                        0    46     1   -46     -1       663       27       0     0      2             0                0            0
+  fixtures                        0    37     2   -18    -33       236       27       1     1      2            60               22            0
+  fixtures                        1    95     2   -82     48       331      111       0     0      1             0                0            0
+  fixtures                        1    72     3   -73      3       322       15       0     0      1             0                0            0
+  fixtures                        0    62     1   -58     23       302       12       0     0      1             0                0            0
+  fixtures                        1    92     4   -89     28       298       37       0     0      1             0                0            0
+  fixtures                        1    76     2   -56     50       286       27       0     0      1             0                0            0
+  fixtures                        1    76     0   -57     49       112        3       0     0      1             0                0            0
+  fixtures                        1   102     2  -103      4       107       10       0     0      1             0                0            0
+
+=== crowd4: all things 569 draws, 2122k triangles; shadow dots to a metre 43 13 4
+    built things: 27 pieces, draws 5 colour + 5 depth + 49 shadow, triangles 103k colour, 447k shadow
+    pieces of 0 to 160 triangles: 1, draws 1, triangles 112
+    pieces of 160 to 600 triangles: 5, draws 6, triangles 1453
+    pieces of 600 to 2600 triangles: 7, draws 13, triangles 8888
+    pieces of 2600 to ... triangles: 14, draws 39, triangles 179k
+  place                 pieces colour depth shadow   triangles   in shadow   under 2 dots
+  fixtures                  16      0     0     26           0         85k             0
+  part 5                     2      1     1      5         14k         44k          2509
+  part 2                     3      0     0      5           0         26k             0
+  part 3                     1      1     1      3         30k         91k            32
+  part 4                     1      1     1      3         34k        103k           366
+  held                       1      1     1      3         21k         64k          6700
+  wheel                      1      1     1      2        2720        5440           763
+  part 0                     1      0     0      1           0         14k             0
+  part 1                     1      0     0      1           0         14k             0
+  stuff                            triangles  in view  under 2 dots  fitting under 2  under 5   in shadow  fitting under 2 shadow dots
+  town wood planks                       28k     8568           528                0      664        101k        8407
+  held metal iron                        16k      16k          5412                0     1296         48k         12k
+  town metal iron                        13k     3662           746               48      556         50k         18k
+  town cloth cloth                      9093     3715           235                0      473         52k        8486
+  town stone strata                     7340     1895             0                0        0         24k        2060
+  town stone cliff                      7418     1876            14                0        0         22k         280
+  fixtures cloth cloth                     0        0             0                0        0         28k         15k
+  fixtures metal iron                      0        0             0                0        0         20k        9638
+  held lamp plain                       4608     4608          1288                0        0         14k           0
+  fixtures wood planks                     0        0             0                0        0         14k        3033
+  town stone plaster                    3389      325             0                0        0         11k         321
+  fixtures stone plaster                   0        0             0                0        0        8248        4431
+  town leaf turf                        1908     1525           308                0       45        5724        2660
+  fixtures stone strata                    0        0             0                0        0        7364        1252
+  fixtures lamp plain                      0        0             0                0        0        7196        3064
+  town wood paint                       1295      243             0                0        0        4133         392
+  town leaf leaves                      1284     1182           282                0        0        3852        1446
+  wheel metal iron                      1632     1632           763                0      609        3264        2304
+  town leaf path                         976      676           608                0        0        2928        1086
+  town leaf cliff                        966      966           176                0        0        2898        1022
+  wheel wood planks                     1088     1088             0                0        0        2176           0
+  town lamp plain                        456       76             0                0        0        2290          82
+  town wood thatch                       496      496             0                0        0        1488           0
+  town leaf shingle                      466       76             0                0        0        1398         575
+  town leaf hay                          418      376             8                0      222        1254         736
+  town leaf gravel                       410       42             0                0        0        1230         606
+  the pieces that cost most    level  away  span  east  north  triangles fittings  colour depth shadow  under 2 dots  fitting under 5  out of view
+  part 4                          0    12    26    15     24       34k     3089       1     1      3           366              332          25k
+  part 3                          0     0    23     2      1       30k     3089       1     1      3            32               45          27k
+  held                            0     0     0     0    183       21k      157       1     1      3          6700             1296            0
+  part 5                          0    13    26    27     11       14k     1048       1     1      3          2509             1583            0
+  fixtures                        0     6    13    -6      9      8543      192       0     0      3             0                0            0
+  fixtures                        0     8     5    -8     -9       10k      389       0     0      2             0                0            0
+  fixtures                        0    44    11   -16     44      8064      134       0     0      2             0                0            0
+  part 1                          0    62     9     1    -67       14k      449       0     0      1             0                0            0
+  part 0                          1    71    21     1    -82       14k      640       0     0      1             0                0            0
+  part 2 cut 1                    0    20    15     1    -28      6430      376       0     0      2             0                0            0
+  wheel                           0    27     5    26     16      2720      157       1     1      2           763              609            0
+  part 2 cut 2                    0    21    15     2    -28      3568      273       0     0      2             0                0            0
+  part 2                          0    60     6   -60    -21      5948      205       0     0      1             0                0            0
+  fixtures                        0    47     7   -26     42      5814       81       0     0      1             0                0            0
+  fixtures                        0     9     3     1     10      1684       41       0     0      3             0                0            0
+  fixtures                        0    14     9   -14     10      1365       35       0     0      3             0                0            0
+  fixtures                        0    10     3   -11     -6      1682       46       0     0      2             0                0            0
+  part 5 cut 1                    0    40     2    21     35       792       27       0     0      2             0                0            0
+  fixtures                        0    35     3   -33    -16      1490       51       0     0      1             0                0            0
+  fixtures                        0    61     3   -60     16      1212       16       0     0      1             0                0            0
+  fixtures                        0    35     1   -33     12       663       27       0     0      1             0                0            0
+  fixtures                        0    21     2    -5    -20       236       27       0     0      2             0                0            0
+  fixtures                        1    93     2   -69     61       331      111       0     0      1             0                0            0
+  fixtures                        0    57     1   -45     36       302       12       0     0      1             0                0            0
+  fixtures                        1    85     4   -76     41       298       37       0     0      1             0                0            0
+  fixtures                        1    77     2   -43     63       286       27       0     0      1             0                0            0
+  fixtures                        1    77     0   -44     62       112        3       0     0      1             0                0            0
+
+=== arrival: all things 527 draws, 1520k triangles; shadow dots to a metre 43 13 4
+    built things: 32 pieces, draws 29 colour + 29 depth + 48 shadow, triangles 172k colour, 421k shadow
+    pieces of 0 to 160 triangles: 9, draws 21, triangles 978
+    pieces of 160 to 600 triangles: 7, draws 22, triangles 2540
+    pieces of 600 to 2600 triangles: 4, draws 16, triangles 4814
+    pieces of 2600 to ... triangles: 12, draws 47, triangles 168k
+  place                 pieces colour depth shadow   triangles   in shadow   under 2 dots
+  fixtures                  21     19    19     25         21k         36k           12k
+  part 2                     3      2     2      6        9998         28k          2168
+  part 5                     2      2     2      3        9667         19k          4809
+  part 0                     1      1     1      3         40k        121k             0
+  part 1                     1      1     1      3         14k         43k             0
+  held                       1      1     1      3         23k         69k           19k
+  part 3                     1      1     1      2         30k         61k          5909
+  part 4                     1      1     1      2         21k         41k          2030
+  wheel                      1      1     1      1        2720        2720          1344
+  stuff                            triangles  in view  under 2 dots  fitting under 2  under 5   in shadow  fitting under 2 shadow dots
+  town cloth cloth                       42k      20k          1061               22      884        116k        7683
+  town wood planks                       37k      30k          1803              228     1333         84k        9357
+  town metal iron                        22k      13k          4314             1019     4022         58k         16k
+  held metal iron                        16k      16k           14k             2592     4320         48k         12k
+  town stone strata                     7010     7002            75                0      310         16k        2027
+  fixtures cloth cloth                  7983     7983          5341             2558     4395         15k        8680
+  held lamp plain                       4608     4608          4608                0        0         14k           0
+  town stone cliff                      4448     4448           140                0       12        8896         124
+  fixtures wood planks                  4307     4307          1305               75      836        7525        1032
+  town stone plaster                    3188     3188            96                0       82        7102         321
+  fixtures metal iron                   3259     3259          2402              728     1711        5746        2987
+  held cloth cloth                      1710     1710           254                0      608        5130        1322
+  town leaf turf                        1815     1815          1815              347     1815        3630        2250
+  fixtures stone strata                 2472     2472           427                0      278        2546         376
+  town wood paint                       1477     1407            82                0       10        3040         392
+  fixtures lamp plain                   1306     1306          1005                6     1182        2612        1390
+  town leaf leaves                      1284     1284          1284              108     1284        2568        1446
+  fixtures stone plaster                1232     1232          1091               46      212        2259        1192
+  wheel metal iron                      1632     1632          1280             1152     1152        1632        1152
+  town lamp plain                        550      422            64                0       57        2412         133
+  town leaf path                         976      976           912               44      856        1952        1086
+  town leaf cliff                        966      966           966                0      966        1932        1022
+  wheel wood planks                     1088     1088            64                0        0        1088           0
+  town leaf shingle                      466      466           365               61      260         932         575
+  town leaf hay                          418      418           328              229      394         836         736
+  town leaf gravel                       410      410           328              126      196         820         606
+  the pieces that cost most    level  away  span  east  north  triangles fittings  colour depth shadow  under 2 dots  fitting under 5  out of view
+  part 0                          0     0    21    -2     -7       40k     1365       1     1      3             0                0          38k
+  part 3                          0    64    23    -1     75       30k     3089       1     1      2          5909             4807            0
+  held                            0     0     0     0    253       23k      251       1     1      3           19k             5384            0
+  part 4                          1    85    26    12     98       21k     2685       1     1      2          2030             2725            0
+  part 1                          0     3     9    -2      8       14k      449       1     1      3             0              132          365
+  fixtures                        0    64     5   -10     66       10k      389       1     1      2          8082             6156            0
+  part 5                          1    74    26    24     86      9197      454       1     1      2          4747             4839            0
+  part 2 cut 1                    0    40    15    -2     47      6430      376       1     1      2          1700              584            0
+  part 2 cut 2                    0    40    15    -1     47      3568      273       1     1      2           468              464            0
+  fixtures                        1   118    11   -19    118      2868      115       1     1      1           937              424            0
+  wheel                           0    91     5    23     90      2720      157       1     1      1          1344             1152            0
+  part 2                          1    79     6   -62     54      4020      182       0     0      2             0                0            0
+  fixtures                        0    69     3   -13     69      1682       46       1     1      2           906              270            0
+  fixtures                        0    67     3   -36     59      1490       51       1     1      2           413              120            0
+  fixtures                        1    80    13    -8     84      1029       86       1     1      2           212              332            0
+  fixtures                        1    83     3    -2     85       613       31       1     1      2            43              167            0
+  fixtures                        1   119     7   -29    117       597       41       1     1      1           400              375            0
+  part 5 cut 1                    1   110     2    18    110       470       16       1     1      1            62                0            0
+  fixtures                        1   154     2   -72    136       331      111       1     1      1            76              331            0
+  fixtures                        1   109     3   -63     91       322       15       1     1      1           127               38            0
+  fixtures                        0    54     2    -8     54       236       27       1     1      2            68               32            0
+  fixtures                        1   138     4   -79    116       298       37       1     1      1            46                0            0
+  fixtures                        1   146     2   -46    138       286       27       1     1      1            43               79            0
+  fixtures                        2   242     2  -119    208       158       26       1     1      1            32              148            0
+  fixtures                        1   145     0   -47    136       112        3       1     1      1            78               84            0
+  fixtures                        1    93     1   -36     87       104        8       1     1      1            19               34            0
+  fixtures                        1   121     1   -47    111       103       10       1     1      1            12                4            0
+  fixtures                        1    82     9   -17     85        96       12       1     1      1            14               14            0
+  fixtures                        2   272     1  -183    199       138       24       1     1      0            62               42            0
+  fixtures                        2   270     3  -180    199        56        7       1     1      0             1                0            0
+  fixtures                        1   129     2   -93     92       107       10       0     0      1             0                0            0
+  fixtures                        1   196     1  -146    130       104        8       0     0      1             0                0            0
