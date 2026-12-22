@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Numerics;
 using System.Text.RegularExpressions;
 using Labyrinth.Rendering;
 
@@ -30,7 +31,26 @@ namespace Labyrinth.Checks
                     Require(!pass.Groups[2].Value.Contains("ColorMask 0") || !pass.Groups[2].Value.Contains("AlphaToMask"), $"{name} \"{pass.Groups[1].Value}\" cuts by coverage without writing a colour");
             string shared = FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthTrees.hlsl");
             Require(shared.Contains(FormattableString.Invariant($"TreeReach = float3({Forest.Close}, {Forest.Mid}, {Forest.Far});")), "the shader hands trees over at other distances than the picker");
+            CheckSides();
             Console.WriteLine($"Trees: depth and colour share {a.Length} lines that make their corners");
+        }
+
+        // Whether the crown hides a bough is asked at each of its corners. With
+        // two answers a card would be drawn as a splinter.
+        static void CheckSides()
+        {
+            var cut = new TreeOutline { From = 0, To = 1, Left = new[] { -1f, -1f, -1f }, Right = new[] { 1f, 1f, 1f } };
+            for (int i = 0; i < 64; i++)
+            {
+                float turn = i * MathF.PI / 32, up = i % 5 * .3f, phase = i / 64f;
+                var way = Vector3.Normalize(new Vector3(MathF.Cos(turn), up, MathF.Sin(turn)));
+                var shape = new TreeShape();
+                shape.Card(new TreeHabit { Spread = 3 }, new TreeSpray { Root = way * 3, Along = way, Face = Vector3.Normalize(Vector3.Cross(way, Vector3.UnitY)), Out = way, Size = 2, Phase = phase, Cell = -1 }, 2, 2, 0, 1, cut);
+                int code = shape.Corners[0].Phase, aside = code & 7, bearing = code >> 3 & 31;
+                Require(shape.Corners.Count == 6 && shape.Corners.All(c => c.Phase == code && c.Slice > 64), "the corners of a bough hang on two sides of the crown");
+                var read = new Vector3(MathF.Cos(bearing * MathF.PI / 16), 0, MathF.Sin(bearing * MathF.PI / 16)) * (aside / 7f);
+                Require(Vector3.Distance(read, new Vector3(way.X, 0, way.Z)) < .18f && MathF.Abs((code >> 8) / 127f - phase) < .005f, $"a bough at {way} is read as at {read}");
+            }
         }
     }
 }

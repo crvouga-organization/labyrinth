@@ -10,7 +10,7 @@ namespace Labyrinth.Rendering
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     internal struct TreeCorner
     {
-        public short X, Y, Z, Phase;           // share of Reach metres, sway phase of the limb
+        public short X, Y, Z, Phase;           // share of Reach metres, sway phase of the limb, for a bough see Side
         public sbyte NX, NY, NZ, Slice;        // 0 for bark, else the leaf slice plus one
         public byte Sky, Sway, Flutter, Skin;  // open sky, bending of the limb, shaking of the leaf, scan of the bark
         public ushort U, W;                    // sixteenths of the scan for bark, share of the slice for leaves
@@ -27,6 +27,17 @@ namespace Labyrinth.Rendering
             NX = Small(n.X); NY = Small(n.Y); NZ = Small(n.Z); Slice = (sbyte)slice;
             Sky = Byte(sky); Sway = Byte(sway); Flutter = Byte(flutter); Skin = (byte)skin;
             U = (ushort)(Rules.Clamp(u, 0, 1) * 65535 + .5f); W = (ushort)(Rules.Clamp(v, 0, 1) * 65535 + .5f);
+        }
+        // A bough also says which side of the crown it hangs on, so that all its
+        // corners agree on whether the crown hides it: seven bits of phase, five
+        // of bearing, three of how far to the side it looks and not up. The lowest
+        // boughs count less: from below they show under the ones in front.
+        public static float Side(float phase, V way)
+        {
+            int limb = (int)(Rules.Clamp(phase, 0, 1) * 127 + .5f), bearing = (int)MathF.Round(MathF.Atan2(way.Z, way.X) * (16 / MathF.PI)) & 31;
+            float low = MathF.Max(0, 1 + 2 * MathF.Min(0, way.Y));
+            int aside = (int)(MathF.Min(1, MathF.Sqrt(way.X * way.X + way.Z * way.Z) * low) * 7 + .5f);
+            return (limb * 256 + bearing * 8 + aside) / 32767f;
         }
         public V Position => new V(X, Y, Z) * (Reach / 32767);
         public V Normal => new V(NX, NY, NZ) / 127;
@@ -55,7 +66,7 @@ namespace Labyrinth.Rendering
         {
             V side = V.Cross(s.Along, s.Face) * (width * .5f), middle = s.Root + s.Along * (length * .5f);
             V lean = s.Out + s.Face * (V.Dot(s.Face, s.Out) < 0 ? -.42f : .42f);
-            float bend = 1.1f / habit.Spread;
+            float bend = 1.1f / habit.Spread, phase = s.Cell < 0 ? TreeCorner.Side(s.Phase, s.Out) : s.Phase;
             int first = Corners.Count, cuts = cut.Left.Length - 1;
             var (slice, u0, v0, u1, v1) = TreeLeaf.Patch(s.Cell);
             for (int i = 0; i <= cuts; i++)
@@ -66,7 +77,7 @@ namespace Labyrinth.Rendering
                 {
                     float x = k == 0 ? cut.Left[i] : cut.Right[i];
                     V q = p + side * x;
-                    Corners.Add(new TreeCorner(q, V.Normalize(lean + (q - middle) * bend), s.Phase, slice, sky * (.86f + .14f * t), Sway(q, habit), .25f + .75f * t, habit.Leaf, u0 + (u1 - u0) * (.5f + .5f * x), v0 + (v1 - v0) * t));
+                    Corners.Add(new TreeCorner(q, V.Normalize(lean + (q - middle) * bend), phase, slice, sky * (.86f + .14f * t), Sway(q, habit), .25f + .75f * t, habit.Leaf, u0 + (u1 - u0) * (.5f + .5f * x), v0 + (v1 - v0) * t));
                 }
                 if (i == 0) continue;
                 int a = first + 2 * i - 2;

@@ -23,7 +23,7 @@ Shader "Labyrinth/Tree"
 
         struct TreeVertex
         {
-            float4 position : POSITION;   // share of 32 m, phase of the limb
+            float4 position : POSITION;   // share of 32 m, phase of the limb, for a bough see InFront
             float4 normal : NORMAL;       // facing, slice of the leaf plus one
             float4 facts : COLOR;         // sky, bend, flutter, scan of the bark
             float2 uv : TEXCOORD0;
@@ -50,16 +50,17 @@ Shader "Labyrinth/Tree"
             float slice = round(v.normal.w * 127) - 1;
             float3 p = TreeTurned(v.position.xyz * 32) * treePlace.w;
             float3 n = TreeTurned(v.normal.xyz);
-            float tall = p.y;
-            p += Blown(p, n, treePlace.xyz, v.position.w, v.facts.y, v.facts.z);
+            float tall = p.y, limb = v.position.w, share = Handover(treePlace.xyz, treeTurn.z);
+            [branch] if (slice >= TREE_BOUGH) share = InFront(share, limb);
+            p += Blown(p, n, treePlace.xyz, limb, v.facts.y, v.facts.z);
             o.world = p + treePlace.xyz;
             // Roots follow the lie of the land.
             [branch] if (slice < 0 && tall < 1.6)
                 o.world.y += (GroundAt(o.world.xz) - GroundAt(treePlace.xz)) * saturate(1.45 - max(0, tall)) * step(-.4, tall);
             // Under a closed roof of leaves the low boughs stand in dusk.
             half roof = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, o.world.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
-            o.normal = float4(n, Handover(treePlace.xyz, treeTurn.z));
-            o.facts = half4((slice < 0 ? v.facts.x : LeafDepth(v.facts.x)) * lerp(1 - .72 * roof, 1, saturate(tall * .052 - .15)), saturate(tall / 16), treeTurn.w, v.position.w);
+            o.normal = float4(n, share);
+            o.facts = half4((slice < 0 ? v.facts.x : LeafDepth(v.facts.x)) * lerp(1 - .72 * roof, 1, saturate(tall * .052 - .15)), saturate(tall / 16), treeTurn.w, limb);
             o.uv = slice < 0 ? v.uv * 16 : v.uv;
             o.leaf = slice < 0 ? -1 - round(v.facts.w * 255) : slice;
             o.tint = TreeTint[slice < 0 ? 0 : (int)(v.facts.w * 255 + .5)];

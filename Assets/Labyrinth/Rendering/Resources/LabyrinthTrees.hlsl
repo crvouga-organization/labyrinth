@@ -73,6 +73,21 @@ float Handover(float3 root, float level)
     return leave;
 }
 
+// A crown hides the boughs on its far side, and they cost as much as the ones
+// in front. Those that hang well behind the stem are left out, and thin away or
+// fill in as somebody walks around the tree. Shadows are cast by all of them.
+// TreeShape.cs packs the side into the phase of the limb, which this unpacks.
+static const float2 TreeBack = float2(-.55, -.3);
+float InFront(float share, inout float limb)
+{
+    float code = round(limb * 32767), side = fmod(code, 256), aside = fmod(side, 8), bearing = floor(side / 8) * (3.14159265 / 16);
+    limb = floor(code / 256) / 127;
+    if (treeTurn.z < 0) return share;
+    float2 eye = normalize(_WorldSpaceCameraPos.xz - treePlace.xz + 1e-4);
+    float seen = smoothstep(TreeBack.x, TreeBack.y, dot(TreeTurned(float3(cos(bearing), 0, sin(bearing))).xz, eye) * aside / 7);
+    return seen <= 0 ? 0 : share > 1 ? 1.001 + (share - 1) * seen : share * seen;
+}
+
 // Leaves go one spray after another, so that no pattern shows. A spray on
 // its way out thins over a short while. Bark changes over at half way.
 half Shed(half cover, float share, float draw)
