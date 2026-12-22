@@ -15,6 +15,7 @@ internal static partial class Shot {
     pack.Layout("cobble", CobbleCorner.Size, "\"position\":[3,\"FLOAT\",false,0],\"facts\":[4,\"UNSIGNED_BYTE\",true,12],\"more\":[4,\"UNSIGNED_BYTE\",true,16]");
     int pieces = 0, triangles = 0, cobbles = 0;
     foreach (var piece in WaterBrook.Build(S).Concat(WaterBrook.Floods(Run ??= ThisRun(), S))) { pieces++; triangles += piece.Faces.Length / 3; pack.Mesh("brook " + pieces, "brook", piece.Corners, piece.Faces.Select(x => (int)x).ToArray(), piece.Low, piece.High, "Stream.Stream", "water", twosided: true); cobbles += piece.CobbleFaces.Length / 3; pack.Mesh("cobbles " + pieces, "cobble", piece.Cobbles, piece.CobbleFaces.Select(x => (int)x).ToArray(), piece.Low, piece.High, "Cobble.Cobble", "opaque", twosided: true); }
+    foreach (var (piece, at) in Surges) { var moved = piece.Corners.ToArray(); for (int i = 0; i < moved.Length; i++) moved[i].Position += at; pack.Mesh("surge " + ++pieces, "brook", moved, piece.Faces.Select(x => (int)x).ToArray(), piece.Low + at, piece.High + at, "Stream.Stream", "water", twosided: true); }
     Console.WriteLine($"  brook {clock.ElapsedMilliseconds} ms, {pieces} pieces, {triangles} triangles, {cobbles} of stones");
     // Foam round what stands in the sea, spray at the falls, and a wake with SAIL=ticks into the crossing.
     pack.Layout("mark", MarkCorner.Size, "\"position\":[3,\"FLOAT\",false,0],\"flow\":[4,\"FLOAT\",false,12],\"more\":[4,\"FLOAT\",false,28],\"facts\":[4,\"UNSIGNED_BYTE\",true,44]");

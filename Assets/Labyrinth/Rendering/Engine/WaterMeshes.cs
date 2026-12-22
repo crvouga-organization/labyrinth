@@ -57,12 +57,18 @@ namespace Labyrinth.Rendering
             }
         }
 
-        static void Place<T>(string name, T[] corners, ushort[] faces, VertexAttributeDescriptor[] layout, Bounds box,
-                             Transform parent, Material material, List<Object> owned) where T : struct
+        // One stretch of water by itself, for whoever moves it.
+        public static Mesh Upload(string name, WaterBrook.Piece piece)
+        {
+            var box = new Bounds();
+            box.SetMinMax(new Vector3(piece.Low.X, piece.Low.Y - .1f, piece.Low.Z), new Vector3(piece.High.X, piece.High.Y + .1f, piece.High.Z));
+            return Upload(name, piece.Corners, piece.Faces, Water, box);
+        }
+
+        static Mesh Upload<T>(string name, T[] corners, ushort[] faces, VertexAttributeDescriptor[] layout, Bounds box) where T : struct
         {
             const MeshUpdateFlags trusted = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
             var mesh = new Mesh { name = name };
-            owned.Add(mesh);
             mesh.SetVertexBufferParams(corners.Length, layout);
             mesh.SetVertexBufferData(corners, 0, 0, corners.Length, 0, trusted);
             mesh.SetIndexBufferParams(faces.Length, IndexFormat.UInt16);
@@ -71,6 +77,14 @@ namespace Labyrinth.Rendering
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, faces.Length) { bounds = box, vertexCount = corners.Length }, trusted);
             mesh.bounds = box;
             mesh.UploadMeshData(true);
+            return mesh;
+        }
+
+        static void Place<T>(string name, T[] corners, ushort[] faces, VertexAttributeDescriptor[] layout, Bounds box,
+                             Transform parent, Material material, List<Object> owned) where T : struct
+        {
+            var mesh = Upload(name, corners, faces, layout, box);
+            owned.Add(mesh);
             var node = new GameObject(name);
             node.transform.SetParent(parent, false);
             node.AddComponent<MeshFilter>().sharedMesh = mesh;

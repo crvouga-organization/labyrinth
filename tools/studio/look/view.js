@@ -11,10 +11,10 @@ const fail = m => { throw new Error(m) }
 let scene, bin, programs = {}, sets = {}, chosen = '', textures = {}, meshes = [], W, H, SAMPLES = 4
 const text = async u => { const r = await fetch(u); return r.ok ? r.text() : fail(u + ' ' + r.status) }
 
-async function program(name, from) {
+async function program(name, from, edit = x => x) {
   const make = async (type, file) => {
     const s = gl.createShader(type)
-    gl.shaderSource(s, await text(`${from}/${file}`))
+    gl.shaderSource(s, edit(await text(`${from}/${file}`), type))
     gl.compileShader(s)
     return s
   }
@@ -119,7 +119,7 @@ let DW = 2048, DH = 768
 function setup() {
   for (const slot of [0, 1, 2]) {
     const b = gl.createBuffer()
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, b); gl.bufferData(gl.UNIFORM_BUFFER, slot ? 1024 : view.byteLength, gl.DYNAMIC_DRAW)
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, b); gl.bufferData(gl.UNIFORM_BUFFER, slot ? 1024 : ROOM, gl.DYNAMIC_DRAW)
     if (slot === 0) viewBuffer = b; else if (slot === 1) frameBuffer = b; else extraBuffer = b
   }
   if (scene.extra) { gl.bindBuffer(gl.UNIFORM_BUFFER, extraBuffer); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(scene.extra), gl.STATIC_DRAW) }
@@ -184,10 +184,11 @@ function visible(b, M, pad = 0) {
   }
   return true
 }
-const view = new Float32Array(16 * 4 + 8 + 8 * 32), frame = new Float32Array(188)
+// 72 numbers, then eight for a lamp. The shaders read 32 lamps, a second set of them may read 256.
+const view = new Float32Array(72 + 8 * 32), ROOM = 4 * (72 + 8 * 256), frame = new Float32Array(188)
 // The lamps that reach the picture, and the lists that draws have asked for. As in
 // the game a draw gets up to eight lamps whose light touches it, the strongest there
-// first. {"lamps":32} gives every draw every lamp, to show what the lists leave out.
+// first. {"lamps":256} gives every draw every lamp, to show what the lists leave out.
 const lamps = { all: [], stamp: '', lists: new Map(), bound: null }
 function extent(m, list) {
   if (m.box || !m.inst) return m.box
@@ -201,16 +202,16 @@ function light(m, list) {
     const b = lamps.all.length ? extent(m, list) : null, near = []
     lamps.all.forEach((x, i) => {
       let d = 0; if (b) for (let k = 0; k < 3; k++) d += (x[k] - Math.min(b[k + 3], Math.max(b[k], x[k]))) ** 2
-      if (d * x[3] < 1 || tune.lamps > 8) near.push([x[4] / (1 + d), i])
+      if (tune.lamps > 8 || d * x[3] < 1 && x[7] > 0) near.push([x[4] * x[7] / (1 + d), i])
     })
     m.lamps = { stamp: lamps.stamp, key: near.sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, tune.lamps).map(x => x[1]).join() }
   }
   let own = lamps.lists.get(m.lamps.key)
-  if (!own) { own = { id: gl.createBuffer() }; lamps.lists.set(m.lamps.key, own); gl.bindBuffer(gl.UNIFORM_BUFFER, own.id); gl.bufferData(gl.UNIFORM_BUFFER, view.byteLength, gl.DYNAMIC_DRAW) }
+  if (!own) { own = { id: gl.createBuffer() }; lamps.lists.set(m.lamps.key, own); gl.bindBuffer(gl.UNIFORM_BUFFER, own.id); gl.bufferData(gl.UNIFORM_BUFFER, ROOM, gl.DYNAMIC_DRAW) }
   if (own.stamp !== lamps.stamp) {
     own.stamp = lamps.stamp
-    const v = view.slice(), some = m.lamps.key === '' ? [] : m.lamps.key.split(',').map(i => lamps.all[i])
-    v.fill(0, 72); some.forEach((x, i) => { v.set(x.slice(0, 4), 72 + 4 * i); v.set(x.slice(4, 7), 200 + 4 * i) }); v[203] = some.length
+    const some = m.lamps.key === '' ? [] : m.lamps.key.split(',').map(i => lamps.all[i])
+    const v = new Float32Array(72 + 8 * Math.max(1, some.length)); v.set(view.subarray(0, 72)); some.forEach((x, i) => { v.set(x, 72 + 8 * i); if (tune.lamps <= 8) for (let k = 4; k < 7; k++) v[72 + 8 * i + k] *= x[7] }); v[79] = some.length
     gl.bindBuffer(gl.UNIFORM_BUFFER, own.id); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, v)
   }
   if (lamps.bound !== own.id) { gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, own.id); lamps.bound = own.id }
@@ -240,7 +241,8 @@ let levels, parts = null
 // How far the levels go: {"level":9} asks for the last.
 let most = 0
 const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] : Math.min(tune.level, most))
-function shown(m, cam) { return (m.cam === undefined || m.cam === cam) && level(m) && (!parts || parts.test(m.name)) }
+// Some things have a mesh of their own for every picture of a clip.
+function shown(m, cam) { return (m.cam === undefined || m.cam === cam) && (m.frame === undefined || m.frame === now.frame) && level(m) && (!parts || parts.test(m.name)) }
 // Leave out a pass, a shader, a mesh or everything whose name starts so.
 const skip = new Set()
 // What a quality step may change. "far" and "sky" count frames between redraws.
@@ -250,6 +252,16 @@ const skip = new Set()
 // "atlas" overrides the side of the shadow map that the frame itself asks for.
 const tune = { atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0, lamps: 8 }
 const SLICES = 32
+// While counting, what it names adds a sixteenth of white for every dot it lights.
+let counting = null
+function paint(m) {
+  if (!counting) return draw(m, m.program)
+  const counted = counting.test(m.name) && programs[m.program + '#']
+  gl.colorMask(!!counted, !!counted, !!counted, false)
+  if (counted) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE) }
+  draw(m, counted ? m.program + '#' : m.program)
+  gl.disable(gl.BLEND); gl.colorMask(true, true, true, true)
+}
 // "shadows:tree" leaves only the shadows of such things out.
 const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (m.name.startsWith(k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
@@ -335,7 +347,7 @@ function render(cam, index, seconds) {
     for (const m of meshes) {
       if (m.pass !== pass || !shown(m, cam) || left(m) || m.box && !visible(m.box, V, .5)) continue
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
-      draw(m, m.program)
+      paint(m)
     }
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
   }
@@ -343,10 +355,10 @@ function render(cam, index, seconds) {
   now.lit = false
   gl.disable(gl.CULL_FACE); gl.depthMask(false)
   view[67] = 1; view[14] -= 0; put(0, viewBuffer, view)
-  gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Sky.Sky'); gl.depthRange(0, 1)
+  if (!counting) { gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Sky.Sky'); gl.depthRange(0, 1) }
   view[67] = 0; put(0, viewBuffer, view); now.lit = true; lamps.bound = null
   gl.depthMask(true)
-  if (!skip.has('water')) {
+  if (!skip.has('water') && !counting) {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     for (const m of meshes) {
       if (m.pass !== 'water' || !shown(m, cam) || left(m) || (m.box && !visible(m.box, V, 1))) continue
@@ -396,6 +408,44 @@ window.look = {
     for (let i = 3; i < flat.length; i += 4) flat[i] = 255
     const c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(flat, W, H), 0, 0)
     return c.convertToBlob({ type, quality }).then(b => b.arrayBuffer()).then(b => { let s2 = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 32768) s2 += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return { png: btoa(s2), stats: s } })
+  },
+  // A whole clip as an H.264 stream, by the encoder the browser brings along.
+  async film(cam, rate, bitrate = 14e6) {
+    const out = [], n = scene.cams[cam].frames.length; let bad = null
+    const encoder = new VideoEncoder({ output: c => { const b = new Uint8Array(c.byteLength); c.copyTo(b); out.push(b) }, error: e => { bad = e } })
+    const wish = { codec: 'avc1.640028', width: W, height: H, bitrate, framerate: rate, latencyMode: 'quality', avc: { format: 'annexb' } }
+    if (!(await VideoEncoder.isConfigSupported(wish)).supported) fail('No H.264 encoder here')
+    encoder.configure(wish)
+    // BT.709 in the narrow range, a colour for four pixels: what every player takes.
+    const data = new Uint8Array(W * H * 4), flat = new Uint8Array(W * H * 3 / 2), w2 = W / 2
+    for (let i = 0; i < n && !bad; i++) {
+      render(cam, i); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, data); check()
+      for (let y = 0, o = 0; y < H; y++) for (let x = 0, p = (H - 1 - y) * W * 4; x < W; x++, p += 4) flat[o++] = 16.5 + .18259 * data[p] + .61423 * data[p + 1] + .06201 * data[p + 2]
+      for (let y = 0, u = W * H, v = u * 5 / 4; y < H; y += 2) for (let x = 0, p = (H - 1 - y) * W * 4, q = p - W * 4; x < w2; x++, p += 8, q += 8) {
+        const r = data[p] + data[p + 4] + data[q] + data[q + 4], g = data[p + 1] + data[p + 5] + data[q + 1] + data[q + 5], b = data[p + 2] + data[p + 6] + data[q + 2] + data[q + 6]
+        flat[u++] = 128.5 - .02516 * r - .08464 * g + .1098 * b; flat[v++] = 128.5 + .1098 * r - .09973 * g - .01007 * b
+      }
+      const f = new VideoFrame(flat, { format: 'I420', codedWidth: W, codedHeight: H, colorSpace: { matrix: 'bt709', primaries: 'bt709', transfer: 'bt709', fullRange: false }, timestamp: Math.round(i * 1e6 / rate), duration: Math.round(1e6 / rate) })
+      encoder.encode(f, { keyFrame: i % rate === 0 }); f.close()
+      while (encoder.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 1))
+    }
+    await encoder.flush(); encoder.close(); if (bad) fail(String(bad))
+    let s = ''; for (const b of out) for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768))
+    return btoa(s)
+  },
+  // How many times over the dots of what a pattern names are lit, behind what is
+  // drawn ahead of them: the mean over the picture, the share of it that has
+  // any, and the picture with a sixteenth of white for each.
+  async count(cam, pattern) {
+    const from = 'shaders', wanted = new Set(scene.meshes.filter(m => new RegExp(pattern).test(m.name) && programs[m.program]).map(m => m.program))
+    for (const n of wanted) programs[n + '#'] ??= await program(n, from, (t, type) => type === gl.FRAGMENT_SHADER ? t.replace(/}\s*$/, '_entryPointOutput.rgb = vec3(.0625); }') : t)
+    counting = new RegExp(pattern)
+    try {
+      const got = await this.shot(cam, 0), d = new Uint8Array(W * H * 4); let sum = 0, any = 0; const deep = new Uint32Array(17)
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d)
+      for (let i = 0; i < d.length; i += 4) { const v = d[i] / 255, n = 16 * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); sum += n; if (n > .05) any++; deep[Math.round(n)]++ }
+      return { png: got.png, mean: sum / (W * H), share: any / (W * H), deep: [...deep].map(x => x / (W * H)) }
+    } finally { counting = null }
   },
   // How far apart two ways of drawing a view are, in steps of 255, and both of
   // them side by side where they differ most.

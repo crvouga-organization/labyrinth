@@ -6,7 +6,7 @@ namespace Labyrinth.Contracts
     public enum LeafKind : byte
     {
         Oak, Beech, Alder, Fir, Pine, Fern, Bracken, Palm, Ivy, Hedge, Grass, Reed, Shrub, Flower, Litter,
-        Holm, Twig, Count
+        Holm, Twig, Clipped, Count
     }
 
     // One cutout on the foliage pages and how large it is in life. A card of
@@ -42,7 +42,7 @@ namespace Labyrinth.Contracts
         public static readonly string[] Pages =
         {
             "oak", "beech", "alder", "conifer", "fern", "palm", "climber", "grass", "reed", "shrub", "flower", "litter",
-            "holm"
+            "holm", "clipped"
         };
 
         static readonly LeafCell[] Table =
@@ -98,7 +98,8 @@ namespace Labyrinth.Contracts
             new LeafCell("holm-0", LeafKind.Holm, 12, 0, 0, 512, 512, .5f),
             new LeafCell("holm-1", LeafKind.Holm, 12, 512, 0, 512, 512, .5f),
             new LeafCell("twig-0", LeafKind.Twig, 12, 0, 512, 512, 512, .8f),
-            new LeafCell("twig-1", LeafKind.Twig, 12, 512, 512, 512, 512, .8f)
+            new LeafCell("twig-1", LeafKind.Twig, 12, 512, 512, 512, 512, .8f),
+            new LeafCell("clipped", LeafKind.Clipped, 13, 0, 0, 1024, 1024, 1f)
         };
 
         // Corners of a tight outline of each cell, x then y in 255ths of the
@@ -159,10 +160,14 @@ namespace Labyrinth.Contracts
             new byte[] { 71, 0, 130, 0, 209, 45, 245, 101, 228, 216, 154, 236, 59, 242, 17, 105 }, // holm-1
             new byte[] { 53, 90, 125, 0, 130, 0, 203, 40, 224, 200, 199, 245, 87, 249, 23, 154 }, // twig-0
             new byte[] { 70, 156, 81, 67, 125, 0, 130, 0, 247, 91, 245, 141, 195, 248, 64, 247 }, // twig-1
+            new byte[] { 0, 0, 255, 0, 255, 255, 0, 255 }, // clipped
             // </outlines>
         };
 
         public static IReadOnlyList<LeafCell> All => Table;
+        // The face of a clipped hedge meets itself on all sides, so one card
+        // may carry it many times over.
+        public static bool Tiles(int page) => page == 13;
         // Five to eight corners. The first one is not special, a fan from it
         // covers the outline.
         public static ReadOnlySpan<byte> Outline(int index) => Outlines[index];

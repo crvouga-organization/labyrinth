@@ -319,6 +319,12 @@ class Tailor(Shop):
         if w is None: w = self.near(g.reshape(-1, 3)).reshape(r, c, -1)
         if uv is None:
             run = np.cumsum(np.linalg.norm(np.diff(g, axis=1, prepend=g[:, :1]), axis=2), 1)
+            if closed:
+                # One width of cloth for every row, measured both ways round from
+                # the first column, so that nothing shears and no seam shows.
+                whole = run[:, -1] + np.linalg.norm(g[:, 0] - g[:, -1], axis=1)
+                mid = np.argsort(whole)[r // 2]
+                run = np.broadcast_to(np.minimum(run[mid], whole[mid] - run[mid]), (r, c))
             uv = np.stack([run, g[..., 1]], 2)
         tone = np.ones((r, c)) if tone is None else np.broadcast_to(tone, (r, c))
         per = lambda v: flat(np.broadcast_to(np.asarray(v).reshape(-1, 1) if np.ndim(v) else v, (r, c))[..., None])[:, 0]

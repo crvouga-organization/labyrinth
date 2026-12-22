@@ -56,10 +56,10 @@ namespace Labyrinth.Checks
             map.Animal(ActorKind.Bird, animal, 0);
             map.Load(pin + new Point(8, 0), p.Y, 0, .6f, .6f, true);
             Require(!map.Occupied, "distant or flying creature painted a shadow");
-            map.Animal(ActorKind.Sheep, animal, .1f);
-            float sheep = Read(p);
+            map.Animal(p, 0, .1f, .15f, .52f);
+            float grazer = Read(p);
             map.Load(pin, p.Y, 0, .5f, .5f, true);
-            Require(sheep > .33f && Read(p) > sheep && Read(p + f * .5f) > .8f,
+            Require(grazer > .33f && Read(p) > grazer && Read(p + f * .5f) > .8f,
                     "weights or grazer did not occlude their bearing");
             map.Begin(eye);
             map.Foot(heel + f * 3.4f, f, up, 1);

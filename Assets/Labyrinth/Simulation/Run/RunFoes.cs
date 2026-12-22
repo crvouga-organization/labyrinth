@@ -252,24 +252,34 @@ namespace Labyrinth.Simulation
             Point d = goal - f.At;
             if (d.Squared < .01f) return true;
             var card = Foes.Card(f.Kind);
-            float heading = d.Yaw, step = MathF.Min(speed * Ford(f.At, card.Height) * Rules.Seconds, d.Length), knee = f.Y + MathF.Min(.7f, card.Height * .6f);
+            float heading = d.Yaw, step = MathF.Min(speed * Ford(f.At, card.Height) * Rules.Seconds, d.Length);
             foreach (float turn in lunging ? Straight : Turns)
-            {
-                Point way = Point.Forward(heading + turn);
-                Point probe = f.At + way * (step + card.Radius + .15f), at = f.At + way * step;
-                float y = Floor(at);
-                var bed = Island.Sample(at);
-                // Deep water stops them. A bridge over it does not.
-                if (MathF.Abs(y - f.Y) > .45f || bed.Depth > .7f && y < bed.Y + .4f || Walled(f.At, probe) || Barring(f.At, probe) || Boxed(f.At, probe) || Boulder(f.At, at, f.Y, card.Radius) ||
-                    f.Kind == FoeKind.Hound && Freezing && y == Ice(at) && f.Y != Ice(f.At) || // wolves know better
-                    f.Kind != FoeKind.Porter && Sheltered(at) && !Sheltered(f.At) ||
-                    !contacts.Clear(f.At, knee, probe, Floor(probe) + knee - f.Y, MathF.Min(card.Radius * .6f, .3f))) continue;
-                f.At = at;
-                f.Y = y;
-                if (!lunging) Face(ref f, f.At + way, 9);
-                return true;
-            }
+                if (Tread(ref f, card, Point.Forward(heading + turn), step, card.Radius + .15f, lunging)) return true;
+            // A leap can end where its shoulders have no room to turn. It
+            // backs out towards the middle of the court, narrow as a body.
+            int bay = lunging || plan.Edition < 2 ? -1 : plan.Maze.Find(f.At);
+            Point middle = bay < 0 ? default : plan.Maze.Bays[bay].At - f.At;
+            if (bay < 0 || middle.Squared < 1) return false;
+            foreach (float turn in Turns)
+                if (Tread(ref f, card, Point.Forward(middle.Yaw + turn), step, .35f, false)) return true;
             return false;
+        }
+
+        bool Tread(ref Foe f, in FoeCard card, Point way, float step, float shoulders, bool lunging)
+        {
+            float knee = f.Y + MathF.Min(.7f, card.Height * .6f);
+            Point probe = f.At + way * (step + shoulders), at = f.At + way * step;
+            float y = Floor(at);
+            var bed = Island.Sample(at);
+            // Deep water stops them. A bridge over it does not.
+            if (MathF.Abs(y - f.Y) > .45f || bed.Depth > .7f && y < bed.Y + .4f || Walled(f.At, probe) || Barring(f.At, probe) || Boxed(f.At, probe) || Boulder(f.At, at, f.Y, card.Radius) ||
+                f.Kind == FoeKind.Hound && Freezing && y == Ice(at) && f.Y != Ice(f.At) || // wolves know better
+                f.Kind != FoeKind.Porter && Sheltered(at) && !Sheltered(f.At) ||
+                !contacts.Clear(f.At, knee, probe, Floor(probe) + knee - f.Y, MathF.Min(card.Radius * .6f, .3f))) return false;
+            f.At = at;
+            f.Y = y;
+            if (!lunging) Face(ref f, f.At + way, 9);
+            return true;
         }
         static readonly float[] Straight = { 0 };
 

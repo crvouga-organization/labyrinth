@@ -68,6 +68,7 @@ namespace Labyrinth.Editor
             MaterialAsset("LabyrinthCobble", "Labyrinth/Cobble", false);
             MaterialAsset("LabyrinthSpray", "Labyrinth/Spray", false);
             MaterialAsset("LabyrinthFall", "Labyrinth/Fall", false);
+            MaterialAsset("LabyrinthMantle", "Labyrinth/Mantle", false);
             if (!AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
                     "Assets/Labyrinth/Player/Resources/Labyrinth/Tideglass.tss"))
                 throw new BuildFailedException("Missing desktop theme.");
@@ -88,9 +89,7 @@ namespace Labyrinth.Editor
                 throw new BuildFailedException($"Missing or invalid shader {name}.");
             var material = new Material(shader) { enableInstancing = instancing };
             AssetDatabase.CreateAsset(material, $"{Generated}/Resources/Labyrinth/{resource}.mat");
-            if (resource == "LabyrinthDistrict" && (!material.HasProperty("_Glazes") || !material.HasProperty("_GlazeRoughness") ||
-                               !material.HasProperty("_Pigments") || !material.HasProperty("_Cutouts") ||
-                               !material.HasProperty("_Cull") || !material.HasProperty("_Coverage")))
+            if (resource == "LabyrinthDistrict" && (!material.HasProperty("_Contacts") || !material.HasProperty("_Cull") || !material.HasProperty("_Coverage")))
                 throw new BuildFailedException($"Incomplete material bindings on {name}.");
         }
     }

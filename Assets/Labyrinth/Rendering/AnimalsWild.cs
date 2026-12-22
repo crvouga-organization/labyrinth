@@ -83,6 +83,15 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // A frog goes in hops, and sits between them. Returns how high it is.
+        internal static float Hop(ref Mood mood, float steps, float go, float s)
+        {
+            float part = steps - Floor(steps), leap = go * Rules.Ease(Rules.Clamp((part - .35f) * 2.4f, 0, 1)) * Rules.Ease(Rules.Clamp((1 - part) * 5, 0, 1));
+            mood.Fly = leap; mood.Climb = .5f * leap * (part < .7f ? 1 : -1);
+            mood.Call = go > 0 ? 0 : Max(0, Sin(s * 1.9f + mood.Own * 40) * 3 - 2.2f);
+            return .055f * leap;
+        }
+
         static AnimalSight See(AnimalKind kind, in WildPose p, float size, uint tint, float own, float s)
         {
             size *= .9f + .2f * own;
@@ -105,10 +114,7 @@ namespace Labyrinth.Rendering
                     if (go < .5f) { yaw += .5f * Sin(s * .31f + own * 20); at.Y += .02f * Sin(s * .7f + own * 9); }
                     break;
                 case AnimalKind.Frog:
-                    // It goes in hops, and sits between them.
-                    float hop = p.Travel / step, part = hop - Floor(hop), leap = go * Rules.Ease(Rules.Clamp((part - .35f) * 2.4f, 0, 1)) * Rules.Ease(Rules.Clamp((1 - part) * 5, 0, 1));
-                    mood.Fly = leap; at.Y += .055f * size * leap; mood.Climb = .5f * leap * (part < .7f ? 1 : -1);
-                    mood.Call = go > 0 ? 0 : Max(0, Sin(s * 1.9f + own * 40) * 3 - 2.2f);
+                    at.Y += Hop(ref mood, p.Travel / step, go, s) * size;
                     break;
                 case AnimalKind.Crab:
                     // Sideways, whichever side is nearer to where it is going.

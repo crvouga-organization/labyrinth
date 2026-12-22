@@ -34,9 +34,6 @@
       <LogicalName>Game/%(Area)/%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="Ingredients.csproj" LogicalName="Recipes/Ingredients.csproj" />
-    <EmbeddedResource Include="Swatches/*.swatch">
-      <LogicalName>Swatches/%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
     <EmbeddedResource Include="Materials/Coded/*.surface">
       <LogicalName>Materials/%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>

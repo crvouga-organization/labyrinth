@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Labyrinth.Contracts;
+using Labyrinth.Rendering;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // What grows on one measured wall: rooted in the ground, clear of what
+        // people use, and thicker for one changed cause.
+        static void CheckMantle()
+        {
+            static WallFace Wall(ulong seed = 9, bool window = false, bool passage = false)
+            {
+                var face = new WallFace { Along = Vector3.UnitX, Out = Vector3.UnitZ, Half = 5.35f, Top = 7, Seed = seed, PassLeft = passage };
+                for (int i = 0; i < face.Ground.Length; i++) face.Ground[i] = .08f * i;
+                if (window) face.Keep.Add((-1, 1, 1, 4));
+                return face;
+            }
+            static (Mantle Solid, Mantle Cards, Mantle Fine) Grown(WallFace face, IvyLook look)
+            {
+                var made = (new Mantle(), new Mantle(), new Mantle());
+                Mantle.Climb(made.Item1, made.Item2, made.Item3, face, look);
+                return made;
+            }
+            var plain = new IvyLook { Old = Vector3.One, Young = Vector3.One, Plants = 3, Vigour = 12, Curtains = .3f };
+            var first = Grown(Wall(), plain);
+            Require(!first.Solid.Empty && !first.Cards.Empty && !first.Fine.Empty, "nothing climbs a good wall");
+            var again = Grown(Wall(), plain);
+            Require(first.Cards.Corners.SequenceEqual(again.Cards.Corners) && first.Fine.Corners.SequenceEqual(again.Fine.Corners) &&
+                    first.Solid.Faces.SequenceEqual(again.Solid.Faces), "one wall grew two ways");
+            Require(!first.Cards.Corners.SequenceEqual(Grown(Wall(10), plain).Cards.Corners), "two walls grew alike");
+            foreach (var part in new[] { first.Solid, first.Cards, first.Fine })
+                foreach (var c in part.Corners)
+                    Require(MathF.Abs(c.Facing.Length() - 1) < .02f && c.Position.Z > -1.2f && c.Position.Z < 1 && c.Position.Y > -.8f && c.Position.Y < 8.6f &&
+                            (c.Wears < Leaves.Pages.Length || c.Wears >= Mantle.Scan && c.Wears < Mantle.Scan + (int)Skin.Count), "growth left its wall");
+
+            // A window stays open. The middle of a leaf spray may touch its frame, no more.
+            static int Inside(Mantle part, float x0, float y0, float x1, float y1)
+            {
+                int n = 0;
+                for (int i = 0; i < part.Faces.Count; i += 3)
+                {
+                    var mid = (part.Corners[part.Faces[i]].Position + part.Corners[part.Faces[i + 1]].Position + part.Corners[part.Faces[i + 2]].Position) / 3;
+                    if (mid.X > x0 && mid.X < x1 && mid.Y > y0 && mid.Y < y1) n++;
+                }
+                return n;
+            }
+            int open = 0, shut = 0, brushed = 0, still = 0;
+            for (ulong seed = 0; seed < 12; seed++)
+            {
+                open += Inside(Grown(Wall(seed, window: true), plain).Cards, -.45f, 1.5f, .45f, 3.5f);
+                shut += Inside(Grown(Wall(seed), plain).Cards, -.45f, 1.5f, .45f, 3.5f);
+                brushed += Inside(Grown(Wall(seed, passage: true), plain).Cards, -5.3f, .9f, -4.7f, 1.7f);
+                still += Inside(Grown(Wall(seed), plain).Cards, -5.3f, .9f, -4.7f, 1.7f);
+            }
+            Require(shut > 60 && open < shut / 12, $"leaves cover a window: {open} against {shut}");
+            Require(brushed < still / 3 + 4, $"leaves grow where people brush past: {brushed} against {still}");
+
+            // One cause at a time: a damper wall, then a fire.
+            // One wall is a roll of the dice, so a dozen are compared.
+            var damp = plain; damp.Vigour *= 1.6f;
+            float dry = 0, wet = 0;
+            for (ulong seed = 0; seed < 12; seed++)
+            {
+                dry += Grown(Wall(seed), plain).Cards.Faces.Count;
+                wet += Grown(Wall(seed), damp).Cards.Faces.Count;
+            }
+            Require(wet > dry * 1.15f, $"damp walls grew {wet / dry:0.00} times what dry ones did");
+            var burnt = plain; burnt.Bare = 1;
+            int twigs = Leaves.At(Leaves.Of(LeafKind.Twig).First).Slice;
+            Require(Grown(Wall(), burnt).Cards.Corners.All(c => c.Wears == twigs) && first.Cards.Corners.All(c => c.Wears != twigs), "fire left green leaves");
+
+            // The faces of a hedge close: every edge between two of them is shared.
+            var box = new Mantle.HedgeBox
+            {
+                Along = Vector3.UnitX, Out = Vector3.UnitZ, Seed = 5, Wild = 1, Low = new Vector3(-1.6f, 0, -.6f), High = new Vector3(1.6f, 1.9f, .6f),
+                Left = true, Right = true, Top = true, Front = true, Back = true, Ground = _ => 0, Lift = _ => 0
+            };
+            var hedge = new Mantle();
+            hedge.Hedge(box, HedgeLook.Of(Theme.Overgrown));
+            static (int, int, int) At(Vector3 p) => ((int)MathF.Round(p.X * 500), (int)MathF.Round(p.Y * 500), (int)MathF.Round(p.Z * 500));
+            var edges = new Dictionary<((int, int, int), (int, int, int)), int>();
+            for (int i = 0; i < hedge.Faces.Count; i += 3)
+                for (int k = 0; k < 3; k++)
+                {
+                    var a = At(hedge.Corners[hedge.Faces[i + k]].Position); var b = At(hedge.Corners[hedge.Faces[i + (k + 1) % 3]].Position);
+                    if (a == b) continue;
+                    edges[(a, b)] = edges.GetValueOrDefault((a, b)) + 1;
+                }
+            // Only its foot, which stands in the ground, is open.
+            int loose = edges.Count(e => !edges.ContainsKey((e.Key.Item2, e.Key.Item1)) && (e.Key.Item1.Item2 > 60 || e.Key.Item2.Item2 > 60));
+            Require(loose == 0, $"a hedge gapes at {loose} edges");
+            Console.WriteLine($"Growth: {first.Cards.Faces.Count / 3} and {first.Fine.Faces.Count / 3} triangles of leaves on {first.Solid.Faces.Count / 3} of wood over one wall, {wet / dry:0.00} times the leaves where it is damp, a hedge of {hedge.Faces.Count / 3} closes.");
+        }
+    }
+}

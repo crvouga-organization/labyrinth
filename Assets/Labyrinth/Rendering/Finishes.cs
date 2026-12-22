@@ -157,9 +157,11 @@ namespace Labyrinth.Rendering
             return cuts;
         }
 
-        // The old works are laid in the same courses right through. A margin
-        // or a sloping bed is cut in the stones of the wall it belongs to.
-        // Fallen blocks are shorter than this and stay whole.
+        // The old works are laid in the same courses right through. A margin,
+        // a pier's narrow return or a sloping bed is cut in the stones of the
+        // wall it belongs to, so every upright face that is square with the
+        // works joins in, however small. Fallen blocks lie askew. They are
+        // shorter than this and stay whole.
         static void Lift(Chunk chunk, byte[] cuts)
         {
             const float block = 1.35f * 1.35f;
@@ -172,7 +174,9 @@ namespace Labyrinth.Rendering
                 ref readonly var c = ref v[f[i + 2]];
                 if (a.Material != 0 || MathF.Abs(a.NY) > .5f) continue;
                 static float Span(in Vertex p, in Vertex q) => (p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z);
-                if (MathF.Max(Span(a, b), MathF.Max(Span(b, c), Span(c, a))) < block) continue;
+                float flat = MathF.Sqrt(a.NX * a.NX + a.NZ * a.NZ);
+                bool square = MathF.Max(MathF.Abs(a.NX), MathF.Abs(a.NZ)) > .9998f * flat;
+                if (!square && MathF.Max(Span(a, b), MathF.Max(Span(b, c), Span(c, a))) < block) continue;
                 for (int k = 0; k < 3; k++) cuts[f[i + k]] = (byte)(cuts[f[i + k]] & 63 | 64);
             }
         }

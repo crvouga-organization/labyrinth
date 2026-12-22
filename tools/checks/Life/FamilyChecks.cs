@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -12,7 +13,7 @@ namespace Labyrinth.Checks
     internal static partial class Program
     {
         // life --families SEED [SEED...], or with a saved pair as PATH:SEED.
-        // --moments adds who is doing what and where, 48 times a day, --second leaves out the first landfall.
+        // --moments adds who is doing what and where, 48 times a day, and the busiest corners to point a camera at, --second leaves out the first landfall.
         static void FamilyDays(string[] args)
         {
             bool moments = Array.IndexOf(args, "--moments") >= 0, second = Array.IndexOf(args, "--second") >= 0;
@@ -65,6 +66,7 @@ namespace Labyrinth.Checks
             int stalled = 0, worst = 0, together = 0, atDusk = 0;
             float closest = 9;
             double ordinary = 0, whole = 0;
+            var busy = new List<(int Score, float Day, Point At, string Who)>();
             var before = village.Residents.ToArray();
             void Tick(Village v, ulong tick, int at) => v.Step(tick, at, crew);
             for (int t = 1; t <= Rules.Day - 1; t++)
@@ -95,9 +97,24 @@ namespace Labyrinth.Checks
                 if (moments && t % (Rules.Day / 48) == 0)
                     Console.WriteLine(FormattableString.Invariant($"{t / (float)Rules.Day:F3} ") + string.Join("  ", now.ToArray().Where(r => r.Job is not (Job.Sleep or Job.Walk) && !r.Home.Inside(r.Position))
                         .Select(r => FormattableString.Invariant($"{r.Id}/{r.Identity.Age} {r.Job} {r.Position.X:F0},{r.Position.Z:F0}"))));
+                if (moments && t % (4 * Rules.Hz) == 0)
+                    foreach (var middle in now)
+                    {
+                        if (middle.Home.Inside(middle.Position)) continue;
+                        var near = now.ToArray().Where(r => !r.Home.Inside(r.Position) && r.Position.Distance(middle.Position) < 9)
+                            .Select(r => (Who: r, Does: r.Identity.Age < 14 && r.Position.Distance(before[r.Id].Position) * Rules.Hz > 1.3f ? "Run" : r.Job.ToString())).ToArray();
+                        int score = near.Where(n => n.Does is not ("Rest" or "Walk")).Select(n => n.Does).Distinct().Count() * 4 + near.Length;
+                        float day = t / (float)Rules.Day;
+                        int same = busy.FindIndex(b => MathF.Abs(b.Day - day) < .03f && b.At.Distance(middle.Position) < 15);
+                        if (same >= 0 && busy[same].Score >= score) continue;
+                        if (same >= 0) busy.RemoveAt(same);
+                        busy.Add((score, day, middle.Position, string.Join("  ", near.Select(n => FormattableString.Invariant($"{n.Who.Id}/{n.Who.Identity.Age} {n.Does} {n.Who.Position.X:F0},{n.Who.Position.Z:F0}")))));
+                    }
                 now.CopyTo(before);
                 if (t == Rules.Dusk / 2) replay = Village.Restore(map, village.Save());
             }
+            foreach (var b in busy.OrderByDescending(b => b.Score).Take(10))
+                Console.WriteLine(FormattableString.Invariant($"busy {b.Day:F4} at {b.At.X:F0},{b.At.Z:F0}, {b.Score}: {b.Who}"));
             Require(replay.Save().AsSpan().SequenceEqual(village.Save()), "a household forgets its afternoon on reload");
             Require(closest > .5f, $"two people stand in each other, {closest:F2} m");
             int early = Enumerable.Range(heads, count - heads).Count(i => !out_[i]);

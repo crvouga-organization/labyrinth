@@ -62,7 +62,7 @@ def skin(k):
         pick = np.asarray(cut.argmax(1)).ravel()
         piece = Piece(name, lambda q_, cut=cut: cut @ q_[ids], f, cut @ w, slot[pick], KIND['skin'], np.zeros((cut.shape[0], 2)), budget, locks=lock, heavy=cut @ heavy)
         piece.flush, piece.shave = cut @ flush, cut @ shave
-        piece.tone = piece.tone * (1 - cut @ hollow)
+        piece.tone = piece.tone * (1 - cut @ hollow) * np.where(slot[pick] == SLOT['mouth'], .12, 1)
         piece.fine = lambda q_, cut=cut: cut @ normals(q_[ids], t)
         return piece
     limb = lambda on, a, b=9.: np.where(on, np.minimum(along - a, b - along), -.05)

@@ -106,7 +106,7 @@ def main(argv):
   import-build DIRECTORY --archive-sha256 HASH --receipt-sha256 HASH
   review --seed N --crew 1..4 [--actions FILE] [--clip START:DURATION] [--offscreen]
   world --seed N [--stage coast|water|reserve|chart] [--study]
-  ingredients batch DIRECTORY SEEDS [--variants N] [--grain N]
+  ingredients batch DIRECTORY SEEDS [--variants N]
   content DIRECTORY [--version NAME] [--rebuild]
   check contracts|world|water|foundations|life|voyage|run|journey|room|bridge|controls|presentation|ingredients [options]
   verify [--contracts|--portable] [--sweep]

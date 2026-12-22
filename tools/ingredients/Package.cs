@@ -127,7 +127,10 @@ namespace Labyrinth.Baking
                     }
                     catch (Exception error)
                     {
-                        throw new InvalidDataException("Cannot bake " + recipe.Family + ". " + error.Message, error);
+                        // Name the rule that refused it, not only that one did.
+                        var cause = error.GetBaseException();
+                        string where = (cause.StackTrace ?? "").Split('\n').FirstOrDefault(l => l.Contains("Labyrinth.") && !l.Contains(".Check("))?.Trim();
+                        throw new InvalidDataException("Cannot bake " + recipe.Family + ". " + cause.Message + " " + where, error);
                     }
                 }
                 byte[] index = Encode.Index(records);
@@ -175,7 +178,6 @@ namespace Labyrinth.Baking
             foreach (var file in Directory.EnumerateFileSystemEntries(path)) Check(files.Remove(Path.GetFileName(file)));
             Check(files.Count == 0);
             using var process = Process.GetCurrentProcess();
-            var grain = recipes.Single(r => r.Family == "glazes").Inputs["grain"];
             var trees = recipes.Single(r => r.Family == "bower").Inputs;
             var receipt = new {
                 format = 1, index = IndexPath, sha256 = digest, entries, tool = Recipe.Version,
@@ -185,7 +187,7 @@ namespace Labyrinth.Baking
                 budgets = new { indexBytes = IndexLimit, familyBytes = FamilyLimit, totalBytes = 96 << 20,
                     trianglesPerFamily = Inspection.TriangleBudget, tileSide = 512, secondsPerClip = 8 },
                 reproduce = "dotnet run --project tools/ingredients -c Release -- bake \"$(mktemp -d)\"" +
-                            " --seed " + trees["seed"] + " --variants " + trees["variants"] + " --grain " + grain
+                            " --seed " + trees["seed"] + " --variants " + trees["variants"]
             };
             return new Result(digest, library, receipt, hits);
         }

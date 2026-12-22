@@ -56,6 +56,8 @@ namespace Labyrinth.Rendering
         void Room(ref Lamp lamp, ulong own)
         {
             lamp.Reach = 4.5f + 3 * Rules.Unit(own, 2);
+            var about = new List<Stem>();
+            foreach (var tree in island.Trees) if ((tree.At - new Point(lamp.At.X, lamp.At.Z)).Squared < 100) about.Add(tree);
             for (lamp.High = 1.4f; lamp.High < 9; lamp.High += .8f)
             {
                 bool clear = true;
@@ -65,7 +67,7 @@ namespace Labyrinth.Rendering
                     var level = new Point(p.X, p.Z);
                     clear = p.Y > island.Sample(level).Y + 1.8f;
                     foreach (var plot in island.Plots) clear &= !plot.Walls.Contains(level, 1.0f) || p.Y > plot.Walls.Top + 3.4f;
-                    foreach (var tree in island.Trees) clear &= (tree.At - level).Squared > 2.2f || p.Y > island.Sample(tree.At).Y + tree.Height;
+                    foreach (var tree in about) clear &= (tree.At - level).Squared > 2.2f || p.Y > island.Sample(tree.At).Y + tree.Height;
                 }
                 if (clear) { lamp.Bat = true; return; }
             }

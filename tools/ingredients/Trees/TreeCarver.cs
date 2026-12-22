@@ -187,9 +187,12 @@ namespace Labyrinth.Baking
             for (int i = 0; i < n; i++)
             {
                 int parent = wood.Parent[i];
-                if (parent >= 0 && wood.Heir[parent] == i || wood.Radius[i] < finest) continue;
-                path.Clear();
                 bool foot = parent < 0;
+                // A sapling's stem is thinner than the finest limb of a far
+                // level. Without this its crown would hang in the air.
+                float least = foot ? MathF.Min(finest, wood.Radius[i] * .5f) : finest;
+                if (parent >= 0 && wood.Heir[parent] == i || wood.Radius[i] < least) continue;
+                path.Clear();
                 if (foot)
                 {
                     V down = V.Normalize(wood.At[0] - wood.At[1]);
@@ -202,7 +205,7 @@ namespace Labyrinth.Baking
                 for (int j = i; j >= 0; j = wood.Heir[j])
                 {
                     int next = wood.Heir[j];
-                    bool end = next < 0 || wood.Radius[j] < finest;
+                    bool end = next < 0 || wood.Radius[j] < least;
                     if ((wood.At[j] - from).LengthSquared() < 1e-4f) { if (end) break; continue; }
                     if (!end)
                     {

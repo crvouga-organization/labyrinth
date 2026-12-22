@@ -1160,8 +1160,8 @@ namespace Labyrinth.Rendering
             }
             else
             {
-                f.Rod(Y * .62f, Y * 1.5f, .62f, .5f, 0x7f8f97, Weave, 16, false, false);
-                f.Lump(Y * 1.52f, new Vector3(.51f, .4f, .51f), 0x7f8f97, Weave, 16, 8);
+                f.Rod(Y * .57f, Y * 1.5f, .6f, .5f, 0x857a67, Matte, 16, false, false); // a hood, of the same stone
+                f.Lump(Y * 1.52f, new Vector3(.51f, .4f, .51f), 0x857a67, Matte, 16, 8);
                 f.Lump(new Vector3(0, 1.32f, .3f), new Vector3(.28f, .34f, .3f), 0x2d3337, Matte, 12, 8);
                 foreach (int s in Sides) f.Lump(new Vector3(s * .12f, 1.38f, .57f), new Vector3(.045f, .028f, .03f), Dressed, Matte, 8, 5);
             }
