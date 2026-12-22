@@ -32,7 +32,7 @@ float3 TreeTurned(float3 p)
 }
 
 // Metres where the near, middle and far build give way. Forest.cs says the same.
-static const float3 TreeReach = float3(15, 46, 128);
+static const float3 TreeReach = float3(18, 46, 128);
 static const float TreeBlend = .14;
 
 // How much of a level shows at this distance. Negative means it is an
@@ -99,9 +99,18 @@ float3 Blown(float3 p, float3 n, float3 root, float phase, float limb, float lea
     return move;
 }
 
+// Sun that has gone through a leaf comes out yellow-green, most of it
+// straight on. The rest of the crown passes some of it along.
+half3 Glow(Matter m, float3 eye, half shade)
+{
+    half ahead = saturate(-dot(eye, _LabSun.xyz));
+    half behind = saturate(.45 - .75 * dot(m.normal, _LabSun.xyz));
+    return m.albedo * half3(1.15, 1.35, .30) * _LabKey.rgb * (m.through * shade * behind * (.30 + 1.5 * ahead * ahead * ahead));
+}
+
 half3 LeafTone(half draw, half sky)
 {
-    half3 tone = lerp(half3(.80, .92, .86), half3(1.28, 1.10, .82), draw);
+    half3 tone = lerp(half3(1.00, 1.10, .86), half3(1.42, 1.24, .84), draw);
     // Leaves that grow in shade are deeper green.
     return tone * lerp(half3(.78, .88, .90), 1, sky);
 }

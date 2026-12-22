@@ -130,6 +130,7 @@ namespace Labyrinth.Checks
         static void CheckFittings()
         {
             CheckContactShade();
+            CheckTrim();
             int total = 0;
             void Mesh(Fittings part)
             {
@@ -454,7 +455,7 @@ namespace Labyrinth.Checks
                         (w != 5120 || scale == .625f), "dense scene resolution");
             }
             var usual = SceneQuality.At(SceneQuality.Default);
-            Require(usual.Pixels == SceneResolution.PixelBudget && usual.ShadowMetres == 70 && usual.ShadowMap == 1024,
+            Require(usual.Pixels == SceneResolution.PixelBudget && usual.ShadowMetres == 170 && usual.ShadowMap == 4096,
                     "the default quality changed the picture");
             for (int i = 1; i < SceneQuality.Names.Length; ++i)
                 Require(SceneQuality.At(i).Pixels > SceneQuality.At(i - 1).Pixels &&

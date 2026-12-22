@@ -26,12 +26,12 @@ namespace Labyrinth.Simulation
             {
                 Kind = kind, At = at, Anchor = at, Y = Floor(at), Home = (short)home, Target = -1, Woken = woken,
                 Yaw = float.IsNaN(yaw) ? Rules.Unit(Island.Seed, (ulong)(home + 77) + (ulong)kind) * 6.28f : yaw,
-                Health = (short)MathF.Ceiling(Foes.Card(kind).Health * (kind is FoeKind.Hunter ? 1 : strength))
+                Health = (short)MathF.Ceiling(Foes.Card(kind).Health * (kind is FoeKind.Hunter ? 1 : Foes.Boss(kind) && home != plan.Maze.Heart ? strength * FoeRules.Lesser : strength))
             };
             if (run.FoeCount == 0)
             {
                 run.Foes[HunterIndex] = Fresh(FoeKind.Hunter, Island.Works.Den, plan.Maze.Find(Island.Works.Den), false);
-                run.Foes[WardenIndex] = Fresh(FoeKind.Warden, plan.Arena, plan.Maze.Heart, false);
+                run.Foes[WardenIndex] = Fresh(plan.Boss, plan.Arena, plan.Maze.Heart, false);
                 run.FoeCount = 2;
                 foreach (var lair in plan.Lairs)
                 {
@@ -49,7 +49,7 @@ namespace Labyrinth.Simulation
                 if (lair.Woken) continue;
                 if (n >= run.FoeCount) break;
                 ref Foe f = ref run.Foes[n++];
-                if (f.Alive || lair.Threat > run.Threat || Watched(lair.At, 24)) continue;
+                if (f.Alive || lair.Threat > run.Threat || Foes.Boss(lair.Kind) || Watched(lair.At, 24)) continue;
                 f = Fresh(lair.Kind, lair.At, lair.Bay, false, lair.Yaw);
                 run.Minds[n - 1] = default;
                 Nest(n - 1);
@@ -77,7 +77,7 @@ namespace Labyrinth.Simulation
             }
             if (plan.Edition > 1) WakeFolk();
             ref Foe cat = ref run.Foes[HunterIndex];
-            cat.Health = Foes.Card(FoeKind.Hunter).Health;
+            cat.Health = (short)(Foes.Card(FoeKind.Hunter).Health + 3 * Scars);
             Enter(ref cat, FoeState.Notice, 90);
         }
 
@@ -149,11 +149,16 @@ namespace Labyrinth.Simulation
                 if (!f.Woken && !Watched(f.At, RunRules.NearFoes))
                 {
                     if (f.State != Home(f.Kind)) { f.At = f.Anchor; f.Target = -1; Nest(i); }
+                    // A boss mends however far away they went to rest.
+                    if (plan.Edition > 1 && Foes.Boss(f.Kind) && run.Ticks % 45 == 0 && f.Health < Whole(f, i)) f.Health++;
                     continue;
                 }
                 switch (f.Kind)
                 {
                     case FoeKind.Warden: Guard(ref f); break;
+                    case FoeKind.Rootmother: case FoeKind.Weaver: case FoeKind.PaleMother: case FoeKind.Carillon: case FoeKind.BlindKing:
+                        Rule(ref f, i);
+                        break;
                     case FoeKind.Moth: Flutter(ref f, i); break;
                     case FoeKind.Pilferer: Pilfer(ref f, i); break;
                     case FoeKind.Tethered: Haul(ref f, i); break;
@@ -169,7 +174,7 @@ namespace Labyrinth.Simulation
             }
             StepMissiles();
             StepSpikes();
-            StepHazards();
+            StepPerils();
         }
 
         bool Sees(in Foe f, int seat, float range)

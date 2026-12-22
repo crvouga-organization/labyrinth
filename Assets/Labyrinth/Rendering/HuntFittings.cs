@@ -587,7 +587,7 @@ namespace Labyrinth.Rendering
                 Vector3 e = At(i, 1.86f, wall - .22f), g = At(i + 1, 1.86f, wall - .22f), top = new Vector3(.12f, 3.35f, -.1f);
                 Vector3 m = Vector3.Lerp(e, top, .55f) - Y * .1f, n = Vector3.Lerp(g, top, .55f) - Y * .1f;
                 uint thatch = i % 2 == 0 ? 0x8a7a48u : 0x7a6b3eu;
-                Face(e, g, n, thatch, Weave, m); Face(m, n, top, thatch, Weave);
+                Face(e, g, n, thatch, ReedClad, m); Face(m, n, top, thatch, ReedClad);
                 Face(g, e, At(i, r * .9f, wall), 0x4c4128, Weave, At(i + 1, r * .9f, wall));
                 if (i == 1 || i == 9)
                 {

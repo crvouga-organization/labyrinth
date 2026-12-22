@@ -18,7 +18,7 @@ namespace Labyrinth.Art
 
         const float Cheek = MillShaft.SleeveRadius+.015f;
         void DriveWall(MillShaft shaft, V face, float width, float height, int paint, float wet,
-                       ulong key, float corner)
+                       ulong key, float corner, int facing = Matte)
         {
             V n = At(-shaft.Axis,0), u = V.Cross(Y,n);
             V foot = At(shaft.Wall,face.Y);
@@ -30,7 +30,7 @@ namespace Labyrinth.Art
                 V edge = foot+u*(s*Cheek);
                 V mid = edge+u*(s*run*.5f);
                 if (run > corner)
-                    Limewall(mid-u*(s*corner*.5f),n,run-corner,height,paint,wet);
+                    Limewall(mid-u*(s*corner*.5f),n,run-corner,height,paint,wet,true,facing);
                 if (run > .159f)
                     Lining(mid-u*(s*.0795f)-n*.16f,-n,(run-.159f)*.5f,height);
                 if (run > .01f) Footing(mid,n,run*.5f,key,wet);

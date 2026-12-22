@@ -34,6 +34,7 @@ internal static partial class Shot {
     if (a[3] == "near") { AreaNear(float.Parse(a[4]), float.Parse(a[5])); return; }
     if (a[3] == "rivers") { Rivers(); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
+    if (a[3] == "drops") { Drops(); return; }
     if (a[3] == "map") { MapCommand(a[0], seed); return; }
     var cams = File.ReadAllLines(a[3]).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
     Phase = 0;
@@ -67,6 +68,10 @@ internal static partial class Shot {
     if (s.StartsWith("bay")) { // nth court on the way in / court ahead (0..1) / metres to the side
       var f = s.Substring(3).Split('/'); Run ??= ThisRun(); var way = Run.Way; int k = int.Parse(f[0]); var q = Run.Maze.Bays[way[k]].At; var n = Run.Maze.Bays[way[k + 1]].At;
       var step = n - q; return q + step * float.Parse(f[1]) + step.Unit.Right * float.Parse(f[2]); }
+    if (s.StartsWith("piece")) { // pieceKey/nth/ahead/side, for whatever the island plan has set down
+      var f = s.Substring(5).Split('/'); Run ??= RunPlan.For(S, 0);
+      var q = IslandPieces.For(Run, S).Where(x => x.Key.Replace(" ", "") == f[0]).ElementAt(int.Parse(f[1])); var ahead = Point.Forward(q.Yaw);
+      return q.At + ahead * float.Parse(f[2]) + ahead.Right * float.Parse(f[3]); }
     if (s.StartsWith("spot")) { // spotKind/nth/ahead/side, or by name with spotPerson=Smith or spotPlace=Well
       var f = s.Substring(4).Split('/'); Run ??= ThisRun();
       var who = f[0].Split('=');
