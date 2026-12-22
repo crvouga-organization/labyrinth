@@ -196,11 +196,11 @@ namespace Labyrinth.Contracts
         {
             // Where the road lies level first. On a steep island the water
             // stands in smaller hollows, and more of them.
-            for (int pass = 0; pass < 3; pass++)
-            for (float t = .08f; t < .92f && pools.Count < Card.Pools; t += 7 / length)
+            for (int pass = 0; pass < 5; pass++)
+            for (float t = .08f + pass % 3 * 2.3f / length; t < .92f && pools.Count < Card.Pools; t += 7 / length)
             {
                 Point p = from(t, out _);
-                float radius = 3.1f - .5f * pass, fall = .55f + .1f * pass;
+                float radius = MathF.Max(1.7f, 3.1f - .5f * pass), fall = .55f + .1f * pass;
                 var middle = island.Sample(p);
                 if (middle.Depth > 0 || p.Distance(island.Port.Center) < 18 || p.Distance(island.Works.Entrance.Center) < 14 ||
                     island.Port.Bridge.Contains(p, radius + 2)) continue;
@@ -212,7 +212,7 @@ namespace Labyrinth.Contracts
                     low = MathF.Min(low, edge.Y); high = MathF.Max(high, edge.Y);
                     level = edge.Depth <= 0 && high - low < fall;
                 }
-                foreach (var other in pools) level &= other.At.Distance(p) > 26 - 5 * pass;
+                foreach (var other in pools) level &= other.At.Distance(p) > Math.Max(11, 26 - 5 * pass);
                 foreach (var s in spots) level &= s.At.Distance(p) > radius + s.Solid + .6f;
                 if (!level) continue;
                 pools.Add(new Mire(p, low + .16f, radius));

@@ -71,6 +71,7 @@ namespace Labyrinth.Checks.Run
         internal static bool trace;
         ulong rolls;
         int answered = -1, engaged = -1, since, quarryHealth, fighting;
+        int lastTally, quiet;
         bool answer;
         byte health;
         string stage = "Deck";
@@ -572,6 +573,16 @@ namespace Labyrinth.Checks.Run
             Foe f = Run.Foes[i];
             if (engaged != i || quarryHealth != f.Health) { engaged = i; since = Run.Ticks; quarryHealth = f.Health; }
             else if (Run.Ticks - since > 10 * Rules.Hz && !Foes.Boss(f.Kind)) { ignored[i] = Run.Ticks + 20 * Rules.Hz; engaged = -1; }
+            // A pack that cannot get here takes turns being the nearest. When
+            // nobody has hurt anybody for a while, leave the lot of them.
+            int tally = Me.Health;
+            for (int k = 0; k < Run.FoeCount; k++) tally = tally * 31 + Run.Foes[k].Health;
+            if (tally != lastTally) { lastTally = tally; quiet = Run.Ticks; }
+            else if (Run.Ticks - quiet > 25 * Rules.Hz && !Foes.Boss(f.Kind))
+            {
+                for (int k = 0; k < Run.FoeCount; k++) if (!Foes.Boss(Run.Foes[k].Kind)) ignored[k] = Run.Ticks + 40 * Rules.Hz;
+                quiet = Run.Ticks; engaged = -1;
+            }
             if (++fighting % 900 == 0) Say($"still fighting {f.Kind} {f.State} {f.Timer} hp {f.Health} at {f.At} gap {gap:F1}, from {Here}, ready {Me.Ready} bay {plan.Maze.Find(Here)} its {plan.Maze.Find(f.At)}");
             var card = Foes.Card(f.Kind);
             var arm = Wares.Card(Me.Weapon);
