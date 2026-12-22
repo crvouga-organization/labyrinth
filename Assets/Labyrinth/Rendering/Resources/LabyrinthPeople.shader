@@ -119,14 +119,37 @@ Shader "Labyrinth/People"
                         lerp(CellSeed(c + float2(0, 1)), CellSeed(c + 1), f.x), f.y);
         }
 
+        // Where cloth has been slept in and sat on. Broad creases that wander
+        // down a sleeve or across a back, about four centimetres apart.
+        float Creased(float2 uv)
+        {
+            float2 q = uv * float2(17, 7.5);
+            q += 1.5 * float2(Mottle(uv * 6.1 + 3), Mottle(uv * 4.7 + 11));
+            float a = 1 - abs(2 * Mottle(q) - 1);
+            float b = 1 - abs(2 * Mottle(q * float2(1.7, 2.6) + 5) - 1);
+            return a * a * .68 + b * b * .32;
+        }
+
         // Threads, stitches, creases and rings. Heights as slopes along the
         // cloth, a tint and a gap. Each fades before it can shimmer.
         void Woven(uint kind, float2 uv, float width, out float2 slope, out half tint, out half gap)
         {
+            float2 bend = 0;
+            half hollow = 1;
             slope = 0;
             tint = 1;
             gap = 1;
             const float TURN = 6.2831853;
+            float soft = kind == CLOTH ? 1 : kind == WOOL ? .55 : kind == LEATHER ? .7 : 0;
+            soft *= 1 - smoothstep(.006, .022, width);
+            if (soft > .01)
+            {
+                const float STEP = .005;
+                float h = Creased(uv);
+                bend = float2(Creased(uv + float2(STEP, 0)) - h, Creased(uv + float2(0, STEP)) - h) * (.0062 / STEP) * soft;
+                bend = clamp(bend, -.55, .55);
+                hollow = 1 - .30 * soft * (1 - smoothstep(.05, .55, h));
+            }
             if (kind == CLOTH)
             {
                 float near = 1 - smoothstep(.0009, .0021, width);
@@ -176,6 +199,8 @@ Shader "Labyrinth/People"
                 tint = 1 + (strand - .5) * (.34 + .50 * near);
                 slope = float2(strand - .5, 0) * .85 * near;
             }
+            slope += bend;
+            tint *= hollow;
         }
 
         // White, iris and pupil from the direction on the ball. The pupil
@@ -183,7 +208,7 @@ Shader "Labyrinth/People"
         half3 Eyeball(float2 at, half3 iris, float day, out half gloss)
         {
             float r = length(at);
-            half3 white = lerp(half3(.70, .67, .62), half3(.52, .33, .28), smoothstep(.52, .95, abs(at.x)));
+            half3 white = lerp(half3(.54, .51, .47), half3(.42, .27, .23), smoothstep(.52, .95, abs(at.x)));
             white *= .62 + .38 * smoothstep(.62, .16, at.y);
             float spoke = .5 + .5 * sin(atan2(at.y, at.x) * 23 + 3 * sin(r * 21));
             half3 inner = iris * (.75 + .75 * smoothstep(.40, .16, r) + .35 * spoke);

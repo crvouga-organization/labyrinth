@@ -15,7 +15,7 @@ namespace Labyrinth.Motion
         readonly uint[] dye = new uint[(int)Dye.Count];
         readonly Figure figure;
         readonly ulong identity;
-        float grime, stubble;
+        float grime, stubble, fast = 1;
 
         static readonly string[] Axes =
         {
@@ -121,6 +121,7 @@ namespace Labyrinth.Motion
             this[Dye.Sole] = 0x1d1713;
             this[Dye.Wool] = Wardrobe.Mix(worn.Sash, 0x6b6458, .35f + .3f * Unit(63));
             this[Dye.Metal] = 0x8d949a;
+            fast = .56f + .22f * Unit(65);
             this[Dye.Mouth] = 0x4a1c1c;
             // Pale eyes go with pale people more often than not.
             float light = ((worn.Skin >> 8) & 255) / 255f;
@@ -239,6 +240,7 @@ namespace Labyrinth.Motion
                 else Wear("jerkin", "jerkinskirt", "undershirt", "belt.wide");
             }
             grime = .45f;
+            fast = .97f;
             switch (seat)
             {
                 case 0: // The bosun: a broad blue jumper, a red cap and a full beard.
@@ -258,7 +260,7 @@ namespace Labyrinth.Motion
                     break;
                 case 2: // The purser: white sleeves, a black vest, a wide hat and a satchel.
                     Shape("male", .85f); Shape("thin", .45f); Shape("african", .85f); Shape("head-rectangular", .4f); Shape("chin-prominent", .4f); Shape("smile", .25f);
-                    Colours(0x5a3525, 0x120e0d, 0x26262b, 0xf0e8d6, 0x7c6a4c, 0x5b3a22, 0xe0b13f, 0x8a8172, 0x3b2414);
+                    Colours(0x5a3525, 0x120e0d, 0x2c2d35, 0xf0e8d6, 0x7c6a4c, 0x5b3a22, 0xe0b13f, 0x8a8172, 0x3b2414);
                     Hair("crop", "hat.felt");
                     Wear("hat.felt", "brow.full", "beard.lip");
                     if (plated) Over(); else Wear("undershirt", "vest", "sash");
@@ -286,13 +288,15 @@ namespace Labyrinth.Motion
             {
                 // Blood shows more through pale skin, and darker on dark.
                 var flushed = new Vector3(c.X * (.98f + .02f * light), c.Y * (.62f + .10f * (1 - light)), c.Z * (.60f + .14f * (1 - light)));
-                c = Vector3.Lerp(c, flushed, blood);
+                c = Vector3.Lerp(c, flushed, .62f * blood);
                 if (stubble > 0) c = Vector3.Lerp(c, Vector3.Lerp(c, Rgb(this[Dye.Hair]), .55f) * .9f, beard * stubble);
                 shade = .45f + .55f * shade;
             }
             else if (slot != Dye.Eye && slot != Dye.Mouth && slot != Dye.Metal)
             {
-                // Uneven dye, sun on the shoulders, and the road on the hem.
+                // Plant dyes, washed often. Uneven, bleached on the shoulders,
+                // and with the road on the hem.
+                if (slot != Dye.Hair && slot != Dye.Lash) c = Vector3.Lerp(new Vector3(c.X * .3f + c.Y * .59f + c.Z * .11f) * new Vector3(1.03f, 1, .93f), c, fast) * .94f;
                 float patch = MathF.Sin(at.X * 31 + 2 * MathF.Sin(at.Y * 17 + Phase)) + MathF.Sin(at.Z * 37 + at.Y * 23 + Phase * 2);
                 c *= 1 + .035f * patch;
                 if (slot != Dye.Hair && slot != Dye.Lash)

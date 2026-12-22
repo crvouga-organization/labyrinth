@@ -389,6 +389,13 @@ namespace Labyrinth.Motion
                         angle += ((f == 0 ? -.10f : .05f) - angle) * open;
                         var pivot = rest[side.Fingers + i];
                         var q = About(f == 0 ? thumb : side.Curl, angle);
+                        // Loose fingers lie together. Those of the model are spread.
+                        if (f > 0 && k == 0)
+                        {
+                            var finger = rest[side.Fingers + i + 1] - pivot;
+                            float apart = Atan2(Vector3.Dot(finger, Vector3.Cross(side.Palm, side.Out)), Vector3.Dot(finger, side.Out));
+                            q = Then(About(side.Palm, -.8f * apart * (1 - .6f * open)), q);
+                        }
                         Vector3 x = Vector3.Transform(Vector3.UnitX, q), y = Vector3.Transform(Vector3.UnitY, q), z = Vector3.Transform(Vector3.UnitZ, q);
                         var move = pivot - (x * pivot.X + y * pivot.Y + z * pivot.Z);
                         bone[0] = x.X; bone[1] = y.X; bone[2] = z.X; bone[3] = move.X;

@@ -683,7 +683,7 @@ namespace Labyrinth.Motion
             if (settling > 0) reachSwing *= 1 - Ease(settling * 4);
             // Open the elbow on the backswing. A fixed lift proportional to
             // travel would fold it out to the side twice on every stride.
-            float distance = 0.381f - 0.032f * Ease(reachSwing / 0.18f);
+            float distance = 0.340f - 0.030f * Ease(reachSwing / 0.18f);
             float arc = 0.028f + reachSwing;
             float drop = MathF.Sqrt(MathF.Max(0, distance * distance - arc * arc - 0.029f * 0.029f));
             var hand = shoulder + (across * 0.029f + forward * arc - up * drop) * h;
@@ -694,12 +694,12 @@ namespace Labyrinth.Motion
                 // across the middle. Never take a hand off a real handle.
                 Vector3 rest = near ? habit switch
                 {
-                    0 => across * 0.127f + forward * 0.063f - up * 0.274f,
-                    1 => across * 0.061f + forward * 0.097f - up * 0.216f,
-                    2 => -across * 0.066f + forward * 0.128f - up * 0.132f,
-                    _ => across * 0.144f + forward * 0.069f - up * 0.352f
-                } : habit == 2 ? across * 0.02f + forward * 0.121f - up * 0.184f
-                              : across * 0.139f + forward * 0.052f - up * 0.372f;
+                    0 => across * 0.114f + forward * 0.063f - up * 0.246f,
+                    1 => across * 0.061f + forward * 0.097f - up * 0.198f,
+                    2 => -across * 0.060f + forward * 0.122f - up * 0.126f,
+                    _ => across * 0.128f + forward * 0.060f - up * 0.316f
+                } : habit == 2 ? across * 0.02f + forward * 0.116f - up * 0.172f
+                              : across * 0.125f + forward * 0.040f - up * 0.330f;
                 rest += forward * (0.013f * restShift) + up * (0.005f * breathing);
                 hand = Vector3.Lerp(hand, pose.Chest + rest * h, ease);
             }
@@ -731,8 +731,8 @@ namespace Labyrinth.Motion
             var origin = shoulder - advance;
             if (handles.Active || handles.OnRail) reach = target - origin;
             hand = Vector3.Lerp(hand - advance, origin + reach, grip);
-            var pole = -forward * 0.57f + across * (0.34f - 0.092f * ease) - up;
-            pole = Vector3.Lerp(pole, -forward * 0.86f + across * 0.18f - up * 0.34f,
+            var pole = -forward * 0.66f + across * (0.24f - 0.07f * ease) - up;
+            pole = Vector3.Lerp(pole, -forward * 0.86f + across * 0.13f - up * 0.34f,
                                 walking * (1 - grip) * (1 - speaking));
             // Draw the elbow down and back under the serving hand.
             // Tuck long forearms slightly further in at the sides.

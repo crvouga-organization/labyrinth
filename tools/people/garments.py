@@ -156,7 +156,7 @@ def garments(k: Tailor):
         lock = np.zeros((r, c), np.uint8); lock[0] = 1
         return k.sheet(name, make, slot, kind, budget, closed=gap == 0, tone=tone, w=w, lock=lock)
     out.append(flared('smockskirt', .435, 0, .016, .0042, coat, cloth, (430, 120, 34)))
-    out.append(flared('coatskirt', .330, .16, .030, .0050, coat, cloth, (520, 140, 36), away=.0170, spread=.012))
+    out.append(flared('coatskirt', .330, .035, .030, .0050, coat, cloth, (520, 140, 36), away=.0170, spread=.004))
     out.append(flared('longskirt', .070, 0, .046, .0085, legs, cloth, (820, 220, 48), away=.009))
     out.append(flared('mailskirt', .455, 0, .010, .0026, SLOT['metal'], KIND['mail'], (340, 96, 30), away=.0135))
     out.append(flared('jerkinskirt', .470, .10, .012, .0020, SLOT['leather'], KIND['leather'], (360, 100, 30), away=.0150))
