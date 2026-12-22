@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Rendering
@@ -17,6 +18,15 @@ namespace Labyrinth.Rendering
         {
             Lithology.Sandstone => 0xad9576, Lithology.Limestone => 0xb5ad99, Lithology.Shale => 0x656a6e, Lithology.Granite => 0x958e8a,
             Lithology.Basalt => 0x525456, Lithology.Tuff => 0xa28e73, _ => 0x9a8d78
+        };
+
+        // Metres of two courses, of the shortest stone and what the longest has
+        // more, and how far a joint strays. MasonOf in LabyrinthBuilt.hlsl
+        // keeps the same. The Heart has no broken wall that asks.
+        public static Vector4 Set(AreaKind area) => area switch
+        {
+            AreaKind.Ruins => new Vector4(.64f, .40f, .42f, .40f), AreaKind.Halls => new Vector4(.90f, 1.02f, 0, .04f),
+            AreaKind.Crypt => new Vector4(.50f, .46f, .22f, .30f), _ => new Vector4(.92f, .62f, .52f, .44f)
         };
 
         // The rock each area was built of. The oldest work was quarried where it

@@ -137,13 +137,16 @@ struct Matter
 // around. A surface sets it before it asks for its light.
 static half _Beside = 1;
 
+// What of the light off the ground is there. Whoever stands between it and the sun sets it first.
+static half3 _Below = 1;
+
 half3 AmbientLight(float3 n, half shelter)
 {
-    half3 sky = n.y > 0 ? lerp(_LabSide.rgb, _LabUp.rgb, n.y) : lerp(_LabSide.rgb, _LabDown.rgb, -n.y);
+    half3 down = _LabDown.rgb * _Below, sky = n.y > 0 ? lerp(_LabSide.rgb, _LabUp.rgb, n.y) : lerp(_LabSide.rgb, down, -n.y);
     sky = max(sky * .35, sky + _LabGlow.rgb * dot(n.xz, _LabSun.xz));
     // Light that has already met the neighbours comes back a little warmer.
     // What hides the sky stands in the same day, and sends some of it on.
-    return (sky * lerp(half3(.14, .135, .105) + .86 * shelter, 1, shelter) + _LabDown.rgb * (1.6 * shelter * (1 - shelter))) * _Beside;
+    return (sky * lerp(half3(.14, .135, .105) + .86 * shelter, 1, shelter) + down * (1.6 * shelter * (1 - shelter))) * _Beside;
 }
 
 // Least between their feet, less the higher they leap, and a soft trail on

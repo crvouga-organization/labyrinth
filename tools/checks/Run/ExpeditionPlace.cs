@@ -57,6 +57,8 @@ namespace Labyrinth.Simulation
                    $"in reach {Reach(who, item, Harbor.Reach + .16f)}, to grip {CanGrip(seat, who, item)}, {Grip} by {Carrier}, health {run.Crew[seat].Health}";
         }
 
+        internal bool Within(int seat) => Reach(bodies[seat], this[BodyId.Tideglass], 1.5f) && bodies[seat].Position.Distance(this[BodyId.Tideglass].Position) < Grasp;
+
         // Whether a body as narrow as a leap has room there.
         internal bool Room(Point at)
         {
@@ -164,15 +166,6 @@ namespace Labyrinth.Simulation
         }
 
         // Puts the treasure into somebody's hands, or back into its chest.
-        // The treasure lying where somebody let go of it.
-        internal void Lay(Point at)
-        {
-            Lid = Harbor.Open;
-            Found = true;
-            Grip = Grip.Free;
-            Carrier = -1;
-            bodies[(int)BodyId.Tideglass] = new Body(at, Floor(at) + .02f);
-        }
         // Somebody set down on both feet, looking that way, if there is room.
         internal bool Stands(int seat, Point at, float y, Point look)
         {
