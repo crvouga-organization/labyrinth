@@ -214,6 +214,9 @@ limit above the run. Otherwise it uses the disk, with the same checks. The run
 prints which one it chose. Products are copied to disk before they are verified.
 A failed project comes back without its import cache and products. A project left
 by a killed runner goes at the start of the next target built on that host.
+A measured Server and Web pair wrote 0.78 GB this way, against 10.96 GB on disk.
+Its staged project reached at least 6.3 GiB and the run's memory peaked at 10.3 GiB.
+Swap is not in those bytes. Under memory pressure the host moved up to 0.5 GiB there.
 
 Unity's `Library` is never carried from one run or target to another. Doing so
 would save the package extraction and part of the compilation, but a passing
