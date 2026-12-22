@@ -7,7 +7,7 @@ namespace Labyrinth.Simulation
     // trim the wish to walk before the contacts are solved.
     public sealed partial class Expedition
     {
-        readonly Stone[] beside = new Stone[12];
+        readonly StoneBody[] beside = new StoneBody[12];
 
         Point AroundStones(Body body, Point velocity, float girth, bool walking)
         {

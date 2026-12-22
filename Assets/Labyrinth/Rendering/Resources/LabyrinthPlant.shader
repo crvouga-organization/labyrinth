@@ -1,0 +1,167 @@
+Shader "Labyrinth/Plant"
+{
+    // Ferns, bushes, herbs and reeds from the painted leaf pages. CoverPlants
+    // builds them, CoverScatter says where they stand.
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
+        Cull Off
+        HLSLINCLUDE
+        #include "LabyrinthFrame.hlsl"
+        #include "LabyrinthSkins.hlsl"
+        #include "LabyrinthLand.hlsl"
+        #include "LabyrinthWind.hlsl"
+
+        // The studio keeps the pages beside the sheet the trees are drawn from.
+        #if defined(LABYRINTH_STUDIO)
+            #define _LabLeaf _LabPage
+            #define sampler_LabLeaf sampler_LabPage
+            TEXTURE2D_ARRAY(_LabPage);
+            SAMPLER(sampler_LabPage);
+        #else
+            TEXTURE2D_ARRAY(_LabLeaf);
+            SAMPLER(sampler_LabLeaf);
+        #endif
+        TEXTURE2D_ARRAY(_LabVein);
+        SAMPLER(sampler_LabVein);
+        TEXTURE2D(_LabFacts);       // w: moisture, see CoverMap
+        SAMPLER(sampler_LabFacts);
+        float4 _CoverGather;        // the circle all of them stand in: middle, reach
+        float4 _CoverPress[8];      // who pushes through: place and reach
+
+        struct PlantVertex
+        {
+            float4 position : POSITION; // quarters of a metre by four, how far wind moves it
+            float4 normal : NORMAL;     // facing, open sky
+            float4 along : TANGENT;     // which way the picture runs
+            float2 uv : TEXCOORD0;
+            float4 trait : COLOR;       // page, phase, spare, a draw of the leaf
+            UNITY_VERTEX_INPUT_INSTANCE_ID
+        };
+
+        struct PlantVaryings
+        {
+            float4 clip : SV_POSITION;
+            float3 world : TEXCOORD0;
+            half4 normal : TEXCOORD1;   // facing, open sky
+            half3 along : TEXCOORD2;
+            float3 uv : TEXCOORD3;      // place on the page and the page
+            half4 tint : TEXCOORD4;     // colour, how dry
+        };
+
+        float3 PlantBent(float3 p, float3 foot, float sway, float phase)
+        {
+            float gust = GustAt(foot.xz), beat = _LabWind.w * 2.1 + phase * 6.28 + dot(foot.xz, float2(.7, .9));
+            float2 push = Downwind() * (gust * (.20 + .06 * sin(beat * .8))) + float2(sin(beat * 2.3), cos(beat * 1.9)) * (.030 * gust);
+            [branch] if (distance(foot, _CoverGather.xyz) < _CoverGather.w + 1)
+            for (int k = 0; k < 8; k++)
+            {
+                float2 d = p.xz - _CoverPress[k].xz;
+                float near = length(d), pressed = saturate(1.2 - near / max(.01, _CoverPress[k].w)) * step(abs(foot.y - _CoverPress[k].y), 1.2);
+                push += d / max(.05, near) * pressed * .42;
+            }
+            p.xz += push * sway;
+            p.y -= dot(push, push) * sway * 1.1;
+            return p;
+        }
+
+        PlantVaryings PlantVertexMain(PlantVertex v)
+        {
+            UNITY_SETUP_INSTANCE_ID(v);
+            PlantVaryings o;
+            float3 foot = TransformObjectToWorld(float3(0, 0, 0));
+            o.world = PlantBent(TransformObjectToWorld(v.position.xyz * 4), foot, v.position.w, v.trait.y);
+            o.normal = half4(TransformObjectToWorldNormal(v.normal.xyz), v.normal.w);
+            o.along = TransformObjectToWorldNormal(v.along.xyz);
+            o.uv = float3(v.uv, round(v.trait.x * 255));
+            // Plants of one kind differ a little, and dry ground bleaches them.
+            float own = Hash12(foot.xz * 3.7), moist = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, foot.xz / COVER_METRES, 0).w;
+            moist = lerp(moist, .5, smoothstep(40, 46, distance(foot.xz, _WorldSpaceCameraPos.xz)));
+            float dry = saturate(.75 - 1.1 * moist + .5 * (own - .5) + .9 * step(.88, v.trait.w));
+            half3 tint = lerp(half3(.86, .98, .80), half3(1.32, 1.12, .84), saturate(dry * .8)) * (.82 + .36 * Hash12(foot.zx * 2.9 + v.trait.w));
+            o.tint = half4(tint, dry);
+            o.clip = TransformWorldToHClip(o.world);
+            return o;
+        }
+        ENDHLSL
+
+        Pass
+        {
+            Name "Plant"
+            Tags { "LightMode"="UniversalForwardOnly" }
+            AlphaToMask On
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma multi_compile_instancing
+            #pragma vertex PlantVertexMain
+            #pragma fragment PlantFragment
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+
+            half4 PlantFragment(PlantVaryings i) : SV_Target
+            {
+                half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv.xy, i.uv.z);
+                half cover = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5);
+                clip(cover - .02);
+                half4 vein = SAMPLE_TEXTURE2D_ARRAY(_LabVein, sampler_LabVein, i.uv.xy, i.uv.z);
+                float3 p = i.world, eye = _WorldSpaceCameraPos - p;
+                float away = length(eye);
+                eye /= max(1e-3, away);
+                float3 n = normalize(i.normal.xyz), u = normalize(i.along - n * dot(i.along, n)), v = cross(u, n);
+                float2 tilt = (vein.xy * 2 - 1) * smoothstep(26, 8, away);
+                Matter m;
+                m.normal = normalize(n + u * tilt.x + v * tilt.y);
+                m.albedo = leaf.rgb * i.tint.rgb;
+                m.shelter = i.normal.w * lerp(1, vein.a, .7);
+                m.rough = .58;
+                m.shine = .022 * smoothstep(22, 5, away);
+                m.through = vein.b * .85;
+                half wet = _LabWet.y;
+                m.albedo *= 1 - .22 * wet;
+                m.rough = lerp(m.rough, .32, wet * .8);
+                // Leaves in front keep the sun off those behind.
+                half shade = KeyShade(p, n) * lerp(.35, 1, i.normal.w * vein.a);
+                half3 color = Shine(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
+                return half4(Develop(Through(color, p)), cover);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Shadows"
+            Tags { "LightMode"="ShadowCaster" }
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma multi_compile_instancing
+            #pragma vertex PlantCast
+            #pragma fragment PlantCastFragment
+            float3 _LightDirection;
+            struct PlantDepth { float4 clip : SV_POSITION; float3 uv : TEXCOORD0; };
+            PlantDepth PlantCast(PlantVertex v)
+            {
+                UNITY_SETUP_INSTANCE_ID(v);
+                PlantDepth o;
+                float3 foot = TransformObjectToWorld(float3(0, 0, 0));
+                float3 p = PlantBent(TransformObjectToWorld(v.position.xyz * 4), foot, v.position.w, v.trait.y);
+                o.uv = float3(v.uv, round(v.trait.x * 255));
+                o.clip = TransformWorldToHClip(ApplyShadowBias(p, TransformObjectToWorldNormal(v.normal.xyz), _LightDirection));
+                #if UNITY_REVERSED_Z
+                    o.clip.z = min(o.clip.z, o.clip.w * UNITY_NEAR_CLIP_VALUE);
+                #else
+                    o.clip.z = max(o.clip.z, o.clip.w * UNITY_NEAR_CLIP_VALUE);
+                #endif
+                return o;
+            }
+            half4 PlantCastFragment(PlantDepth i) : SV_Target
+            {
+                clip(SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv.xy, i.uv.z).a - .5);
+                return 0;
+            }
+            ENDHLSL
+        }
+    }
+    FallBack Off
+}

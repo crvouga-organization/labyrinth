@@ -17,6 +17,6 @@
     <Compile Include="*.cs" />
     <!-- The game's own index, reader and texture packer, and the workshop's coder. -->
     <Compile Include="$(Game)/Contracts/Scans*.cs;$(Game)/Art/Scans/*.cs" />
-    <Compile Include="$(Game)/Art/Ingredients/SurfaceBlocks.cs;$(Game)/Art/Ingredients/SurfaceStream.cs;../ingredients/Materials/SurfaceWriter.cs" />
+    <Compile Include="$(Game)/Art/Ingredients/Surface*.cs;$(Game)/Art/Ingredients/IngredientSurface.cs;../ingredients/Materials/SurfaceWriter.cs" />
   </ItemGroup>
 </Project>

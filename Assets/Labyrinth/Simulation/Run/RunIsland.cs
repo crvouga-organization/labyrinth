@@ -114,7 +114,7 @@ namespace Labyrinth.Simulation
         // when there is smoke between them, or a bargain.
         float Veil(in Foe f, int seat, float range)
         {
-            if (Peaceful(f)) return 0;
+            if (Peaceful(f) || Kin(f)) return 0;
             Sailor p = crew[seat];
             bool running = p.Moving && crew.Intent(seat).Walk.Length > 1, fog = run.Since(Dawn.Fog);
             range *= Theme.Sight;

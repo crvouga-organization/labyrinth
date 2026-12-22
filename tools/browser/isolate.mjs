@@ -20,7 +20,7 @@ export function isolate(omit) {
   gl2.useProgram = function (program) {
     if (program) {
       if (!kinds.has(program)) kinds.set(program, {
-        foliage: this.getUniformLocation(program, "_Cutouts") !== null,
+        foliage: this.getUniformLocation(program, "_LabPage") !== null,
         scene: this.getUniformLocation(program, "_Glazes") !== null,
       });
       ({ foliage, scene } = kinds.get(program));
@@ -66,7 +66,7 @@ export function compareShaders({ patches, block }) {
 
   gl2.shaderSource = function (shader, text) {
     texts.set(shader, text);
-    if (text.includes("_Glazes") || text.includes("_Cutouts")) seen.push(text);
+    if (text.includes("_Glazes") || text.includes("_LabPage")) seen.push(text);
     return real.shaderSource.call(this, shader, text);
   };
   const attributes = new WeakMap();
@@ -168,7 +168,7 @@ export function compareShaders({ patches, block }) {
   for (const key of ["drawArrays", "drawElements", "drawRangeElements", "drawArraysInstanced", "drawElementsInstanced"]) {
     const draw = real[key] = gl2[key];
     gl2[key] = function (...args) {
-      if (!kinds.has(program)) kinds.set(program, this.getUniformLocation(program, "_Cutouts") !== null);
+      if (!kinds.has(program)) kinds.set(program, this.getUniformLocation(program, "_LabPage") !== null);
       const kind = { pass: square ? "sun" : "eye", foliage: kinds.get(program), depth: !colour,
         count: key === "drawArrays" || key === "drawArraysInstanced" ? args[2] : key === "drawRangeElements" ? args[3] : args[1] };
       if (!arm) draws.push(kind);

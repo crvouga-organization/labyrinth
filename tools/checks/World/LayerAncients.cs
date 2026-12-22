@@ -84,7 +84,7 @@ namespace Labyrinth.Checks
             // Check the actual occupied and weathered collision map separately.
             var walk = Proof.Verify(island, CancellationToken.None);
             int gained = Walks.District(island);
-            var view = new Approach(island).Walk();
+            var view = new Approach(island, Woods.For(island)).Walk();
             int spans = intact.Sites.Count(s => s.Kind == Feature.Bridge);
             int quarried = intact.Sites.Count(s => s.Kind == Feature.Quarry);
             Console.WriteLine($"Ancients {island.Seed} sites={intact.Sites.Count} zones={zones.Count} " +

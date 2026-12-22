@@ -112,8 +112,8 @@ namespace Labyrinth.Contracts
                 AreaKind.Alleys => new Lot(Ware.Jerkin), AreaKind.Halls => new Lot(Ware.Mail), AreaKind.Flood => new Lot(Ware.Rope),
                 AreaKind.Library => new Lot(Ware.Flask, 2), AreaKind.Crypt => new Lot(Ware.Salt, 3), _ => new Lot(Ware.Maul)
             };
-            var more = new[] { new Lot(Ware.Bandage), new Lot(Ware.Flask), new Lot(Ware.Bread, 2), new Lot(Ware.Firepot) };
-            int chest = PutAt(SpotKind.Chest, place.Ring, f.P(4.55f, -4.6f), deck, f.Ahead, .55f, 0, -1, 4 + dice.Below(5), good, more[dice.Below(4)]);
+            var more = new[] { new Lot(Ware.Tonic), new Lot(Ware.Flask), new Lot(Ware.Bread, 2), new Lot(Ware.Firepot) };
+            int chest = PutAt(SpotKind.Chest, place.Ring, f.P(4.55f, -4.6f), deck, f.Ahead, .55f, 0, -1, 4 + dice.Below(5), good, more[dice.Below(4)], new Lot(Ware.Bandage));
             int ladder = spots.Count;
             PutAt(SpotKind.Ladder, place.Ring, f.P(3.5f, -3.1f), deck, f.Ahead, 0, 1, ladder + 1);
             PutAt(SpotKind.Ladder, place.Ring, f.P(3.5f, -1.75f), island.Sample(f.P(3.5f, -1.75f)).Y, f.Ahead * -1f, 0, 2, ladder);
@@ -176,7 +176,7 @@ namespace Labyrinth.Contracts
                 int turn = 0;
                 foreach (int bay in area.Bays)
                 {
-                    if (bays[bay].Depth < 2 || lofty.Contains(bay) || Puzzling(bay)) continue;
+                    if (bays[bay].Depth < 2 || lofty.Contains(bay) || dials.Contains(bay) || Puzzling(bay)) continue;
                     Point c = bays[bay].At;
                     int way = dice.Below(4);
                     for (int i = 0; i < 4 && !Maze.Open(bay, way); i++) way = (way + 1) & 3;

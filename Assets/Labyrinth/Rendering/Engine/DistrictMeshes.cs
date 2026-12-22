@@ -30,8 +30,10 @@ namespace Labyrinth.Rendering
         readonly HashSet<Mesh> detail = new HashSet<Mesh>();
         readonly List<(MeshRenderer Renderer, Vector3 Center, Vector3 Half, bool Visible)> meadow =
             new List<(MeshRenderer, Vector3, Vector3, bool)>();
-        // The levels that were made while the island loaded, if any were.
+        // What the loading cut into pieces, if it did.
         public DistrictModels Models;
+        readonly List<Piece> waiting = new List<Piece>();
+        IEnumerator<int> work;
         readonly List<Standing> standing = new List<Standing>();
 
         internal sealed class Piece
@@ -39,7 +41,12 @@ namespace Labyrinth.Rendering
             public readonly Mesh[] Levels;
             public readonly System.Numerics.Vector3 Low, High;
             public readonly Material Skin;
-            public Piece(Mesh[] levels, Model model, Material skin) { Levels = levels; Low = model.Low; High = model.High; Skin = skin; }
+            public Model Model;     // until the far levels are made
+            public Piece(Mesh whole, Model model, Material skin)
+            {
+                Levels = new Mesh[model.Levels.Length];
+                Levels[0] = whole; Low = model.Low; High = model.High; Skin = skin; Model = model;
+            }
         }
 
         sealed class Standing
@@ -58,8 +65,8 @@ namespace Labyrinth.Rendering
 
         public Material Foliage { get; }
         public Material Plain { get; }
-        // Land and running water have shaders of their own.
-        public Material Ground, Stream;
+        // Land has a shader of its own.
+        public Material Ground;
         readonly HashSet<Mesh> ground = new HashSet<Mesh>();
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
@@ -117,22 +124,49 @@ namespace Labyrinth.Rendering
             return Complete(mesh, extent);
         }
 
-        // The same surface in pieces, each with its far levels. Two levels
-        // that are one shape are one mesh, and a level without faces is none.
+        // The same surface in pieces, each whole until its far levels are made.
         public Piece[] Upload(string name, Model[] models)
         {
             var pieces = new Piece[models.Length];
             for (int i = 0; i < pieces.Length; i++)
             {
-                var levels = models[i].Levels;
-                var made = new Mesh[levels.Length];
-                for (int k = 0; k < made.Length; k++)
-                    made[k] = k > 0 && levels[k] == levels[k - 1] ? made[k - 1] : levels[k].Faces.Length == 0 ? null : Upload(name, levels[k]);
-                var skin = levels[0].Corners[0].Material == 7 && Ground ? Ground : levels[0].Corners[0].Material == 6 && Stream ? Stream :
+                var whole = models[i].Levels[0];
+                var skin = whole.Corners[0].Material == 7 && Ground ? Ground :
                     models[i].Plain ? Plain : material;
-                pieces[i] = new Piece(made, models[i], skin);
+                waiting.Add(pieces[i] = new Piece(Upload(name, whole), models[i], skin));
             }
             return pieces;
+        }
+
+        // The far levels, a little in every frame while the island is on
+        // screen, so that nobody waits for them at the door.
+        public void MakeLevels(double seconds)
+        {
+            if (waiting.Count == 0) return;
+            work ??= Making().GetEnumerator();
+            double until = Time.realtimeSinceStartupAsDouble + seconds;
+            do if (!work.MoveNext()) { waiting.Clear(); work = null; return; }
+            while (Time.realtimeSinceStartupAsDouble < until);
+        }
+
+        // Two levels that are one shape are one mesh, and a level without
+        // faces is none.
+        IEnumerable<int> Making()
+        {
+            waiting.Sort((a, b) => Model.Larger(a.Model, b.Model));
+            var reducer = new Reducer();
+            foreach (var piece in waiting)
+            {
+                foreach (int step in piece.Model.Steps(reducer)) yield return step;
+                var levels = piece.Model.Levels;
+                for (int k = 1; k < levels.Length; k++)
+                {
+                    piece.Levels[k] = levels[k] == levels[k - 1] ? piece.Levels[k - 1] :
+                        levels[k].Faces.Length == 0 ? null : Upload(piece.Levels[0].name, levels[k]);
+                    yield return 0;
+                }
+                piece.Model = null;
+            }
         }
 
         Mesh Upload(string name, Shape shape)
@@ -208,6 +242,9 @@ namespace Labyrinth.Rendering
             return Complete(mesh, extent);
         }
 
+        // One that somebody else has filled.
+        public void Own(Mesh mesh) { owned.Add(mesh); Triangles += mesh.GetIndexCount(0) / 3; }
+
         Mesh Begin(string name, int vertices, int indices)
         {
             if (indices == 0 || indices % 3 != 0 || vertices < 3)
@@ -240,11 +277,11 @@ namespace Labyrinth.Rendering
             return mesh;
         }
 
-        public Transform Place(Mesh mesh, Transform parent, Vector3 local, bool water = false, bool shadows = true)
+        public Transform Place(Mesh mesh, Transform parent, Vector3 local, bool shadows = true)
         {
             bool leaves = cutouts.Contains(mesh);
-            var renderer = Node(mesh, parent, local, water && Stream ? Stream : Ground && ground.Contains(mesh) ? Ground :
-                leaves ? Foliage : plain.Contains(mesh) ? Plain : material, !water && shadows);
+            var renderer = Node(mesh, parent, local, Ground && ground.Contains(mesh) ? Ground :
+                leaves ? Foliage : plain.Contains(mesh) ? Plain : material, shadows);
             // During assembly the district root is still inactive. The
             // meadow never moves after it is placed.
             if (detail.Contains(mesh))
@@ -271,14 +308,14 @@ namespace Labyrinth.Rendering
         }
 
         // parent: the district itself, which never moves.
-        public void Place(Piece[] pieces, Transform parent, Vector3 local, bool water = false, bool shadows = true)
+        public void Place(Piece[] pieces, Transform parent, Vector3 local, bool shadows = true)
         {
             var shift = new System.Numerics.Vector3(local.x, local.y, local.z);
             foreach (var piece in pieces)
-                standing.Add(new Standing(Node(piece.Levels[0], parent, local, piece.Skin, !water && shadows), piece, shift));
+                standing.Add(new Standing(Node(piece.Levels[0], parent, local, piece.Skin, shadows), piece, shift));
         }
 
-        // A part that stands still, with levels if the loading made them.
+        // A part that stands still, in pieces if the loading cut it.
         public void Place(string name, Fittings part, Transform parent, Vector3 local)
         {
             var models = Models?.Take(part);
@@ -292,6 +329,7 @@ namespace Labyrinth.Rendering
             var from = new System.Numerics.Vector3(eye.x, eye.y, eye.z);
             foreach (var one in standing)
             {
+                if (one.Piece.Model != null) continue;
                 int level = Levels.At(Levels.Metres(from, one.Low, one.High), focus, one.Level);
                 if (level == one.Level) continue;
                 var old = one.Piece.Levels[one.Level];
@@ -337,6 +375,8 @@ namespace Labyrinth.Rendering
             if (Plain) Object.Destroy(Plain);
             meadow.Clear();
             standing.Clear();
+            waiting.Clear();
+            work = null;
             foreach (var mesh in owned) if (mesh) Object.Destroy(mesh);
             owned.Clear();
             lanterns.Clear();

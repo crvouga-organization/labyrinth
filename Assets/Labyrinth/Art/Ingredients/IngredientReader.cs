@@ -12,7 +12,7 @@ namespace Labyrinth.Art
         {
             int meshes = input.ReadByte(), images = input.ReadByte(), clips = input.ReadByte(), slices = input.ReadByte();
             int parts = meshes + images + clips + slices;
-            Check(parts > 0 && parts <= 64);
+            Check(parts <= 64);
             var models = new IngredientModel[meshes];
             var tiles = new IngredientTile[images];
             var sounds = new IngredientSound[clips];
@@ -84,7 +84,9 @@ namespace Labyrinth.Art
                 Check(colour >= 64 && colour <= SurfaceLimit && relief >= 64 && relief <= SurfaceLimit);
                 surfaces[i] = new IngredientSurface(name, metres, mean, Exact(input, colour), Exact(input, relief));
             }
-            return new IngredientFamily(models, tiles, sounds, surfaces);
+            int scans = input.ReadInt32();
+            Check(scans == 0 ? parts > 0 : parts == 0 && scans > 0 && scans <= ScanPack.Limit);
+            return new IngredientFamily(models, tiles, sounds, surfaces, Exact(input, scans));
         }
 
         const int SurfaceLimit = 2 << 20;

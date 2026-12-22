@@ -10,3 +10,4 @@ gate @entranceout14 1.6 @entranceout-6 5 .30
 stone @bay3/.1/0 1.6 @bay3/1.4/0 1.6 .33
 dusk @mouth-16/-1 1.6 @mouth8/14 1 .655
 rain @mouth-16/-1 1.6 @mouth8/14 1 .32 .9
+road64 @road0.55 1.6 @road0.60 1.4 .64
