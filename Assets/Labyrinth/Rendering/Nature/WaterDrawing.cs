@@ -59,6 +59,13 @@ namespace Labyrinth.Rendering
 
         public WaterDrawing Finish() { foreach (var _ in Steps()) { } return this; }
 
+        // Water of this run that the survey does not know, for whoever wades.
+        internal void Lay(WaterMarks marks)
+        {
+            if (plan == null || Cold) return;
+            foreach (var pool in plan.Pools) marks.Lay(pool.At, pool.Radius, pool.Y + .005f, .7f);
+        }
+
         // Let go of what the graphics card holds now.
         internal void Release() { Pieces.Clear(); Waves = null; Hems.Clear(); HemFaces.Clear(); }
     }
