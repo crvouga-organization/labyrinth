@@ -631,6 +631,10 @@ Shader "Labyrinth/Tide and Timber"
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
             ColorMask 0
+            // The bias shifts each face along its own normal, so two that meet
+            // at an angle part, and the sun came through walls in rows of
+            // sparks. The far side of the same wall closes them.
+            Cull Off
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Cast
@@ -653,14 +657,7 @@ Shader "Labyrinth/Tide and Timber"
                 #else
                     float3 light = _LightDirection;
                 #endif
-                #if !defined(_FOLIAGE)
-                    // The bias shifts each face along its own normal, and two that
-                    // meet at an angle part. The sun came through walls in rows of
-                    // sparks. Along the light the same clearance opens nothing.
-                    p += light * (dot(ApplyShadowBias(p, n, light) - p, n) / max(dot(light, n), .15));
-                #else
-                    p = ApplyShadowBias(p, n, light);
-                #endif
+                p = ApplyShadowBias(p, n, light);
                 float4 projected = TransformWorldToHClip(p);
                 #if UNITY_REVERSED_Z
                     projected.z = min(projected.z, projected.w * UNITY_NEAR_CLIP_VALUE);
