@@ -237,7 +237,7 @@ namespace Labyrinth.Rendering
             if (Material == 7)
             {
                 var facts = new GroundFacts(water,new Point(v.X,v.Z),v.Y,v.NY);
-                LeafFlex = panel;
+                LeafFlex = WaterBrook.Sounding(water,new Point(v.X,v.Z),v.Y,panel);
                 Pigment = facts.Sand;
                 Wheel = facts.Litter;
                 Detail = facts.Moisture;

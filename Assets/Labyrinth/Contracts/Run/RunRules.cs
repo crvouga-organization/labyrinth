@@ -49,11 +49,17 @@ namespace Labyrinth.Contracts
         public const int Risers = 4, RiserPace = 7, LongestDetour = 26; // walls that come up, seconds a court, courts
         public const float SafeDrop = 2.75f, HeartDrop = .9f; // metres fallen for nothing, and for each half heart after
         public const byte SnareTicks = 40;        // held by a root or a cold hand
-        public const byte SnareRest = 45;         // before the same roots can take hold again
+        public const byte SnareRest = 45, SnareRestAwake = 110; // before the same roots can take hold again
         public const int Doze = 3 * Hz, DozeAwake = 2 * Hz; // standing where one should not
         public const int SurgePeriod = 58 * Hz, SurgePeriodAwake = 38 * Hz, SurgeRoar = 5 * Hz, SurgeLength = 9 * Hz;
         public const int HushMost = 900, HushRun = 7, HushEase = 2, FlyTicks = 7 * Hz, FlyWarn = 40, FlyAwake = 12 * Hz;
+        public const int SurgeBeat = 75, PageBeat = 40; // from one hurt to the next, in the water and among the books
         public const float SurgeDeep = .85f;
+        public const int FireBeat = 11 * Hz;      // sitting still beside a fire for half a heart, up to three quarters
+        public const float FireReach = 3.4f;
+        public const byte Embers = 6;             // mended by the fire that burns where the Warden stood
+        public const byte LeastHealth = 6;        // however much of it was promised away
+        public const int WaveFirst = 50 * Hz, WaveEvery = 60 * Hz, Waves = 4, WaveCrowd = 3; // what gets up on the way out, and how many near by are enough
         public const int InnerFires = 75, OuterFires = 210; // seconds after the treasure moves
     }
 }

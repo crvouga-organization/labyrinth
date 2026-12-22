@@ -126,6 +126,7 @@ namespace Labyrinth.Checks
         {
             ["contracts"] = _ => { CheckContracts(); AdmissionChecks(); },
             ["world"] = WorldChecks,
+            ["water"] = WaterChecks,
             ["life"] = LifeChecks,
             ["presentation"] = PresentationChecks,
             ["controls"] = ControlChecks,
@@ -135,6 +136,7 @@ namespace Labyrinth.Checks
             ["foundations"] = FoundationChecks,
             ["voyage"] = VoyageChecks,
             ["journey"] = JourneyChecks,
+            ["cover"] = CoverChecks,
             ["hunt"] = HuntChecks,
             ["island"] = IslandChecks,
             ["run"] = RunChecks,

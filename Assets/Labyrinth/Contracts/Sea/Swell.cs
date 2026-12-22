@@ -224,8 +224,36 @@ namespace Labyrinth.Contracts
             return SwellLevel(w, w.part, at.Depth, at.Open, size);
         }
 
+        // The way a crest travels here. It turns to face the shore.
+        public Point Way(Point p)
+        {
+            if (!Charted) return Heading;
+            const float reach = 3;
+            float here = At(p).Arrival;
+            return new Point(At(p + new Point(reach, 0)).Arrival - here, At(p + new Point(0, reach)).Arrival - here).Unit;
+        }
+
+        // Metres above still water, how fast the water itself goes the way of
+        // the crest in m/s, and the share of it that is broken.
+        public static float Rush(in Place at, Point p, float seconds, float size, out float push, out float white)
+        {
+            Wave w = SwellWave(p.X, p.Z, seconds, at.Arrival, at.Depth, at.Open, size);
+            float level = SwellLevel(w, w.part, at.Depth, at.Open, size), over = max(0, level);
+            float d = max(.25f, at.Depth), speed = sqrt(Gravity * min(d + over, 14.7f));
+            // Under a crest water goes with the wave, under a trough against
+            // it. A roller carries what it catches.
+            float roll = w.broken * smoothstep(-.10f, -.01f, w.part) * MathF.Exp(-7 * max(0, w.part));
+            float orbit = speed * level / (d + over) + .35f * speed * roll;
+            // On the sand it runs up and slides back.
+            float climb = .46f * w.tall * (SwellRush(w.part + .02f) - SwellRush(w.part - .02f)) / (.04f * Period);
+            push = lerp(clamp(orbit, -2.2f, 3.6f), clamp(climb * 9, -1.7f, 2.6f), w.wash);
+            white = max(roll, w.wash * (1 - smoothstep(.1f, .4f, abs(w.part))));
+            return level;
+        }
+
         // The words of LabyrinthSurf.hlsl, so that one text serves both.
         static float sin(float x) => MathF.Sin(x);
+        static float abs(float x) => MathF.Abs(x);
         static float floor(float x) => MathF.Floor(x);
         static float sqrt(float x) => MathF.Sqrt(x);
         static float pow(float x, float y) => MathF.Pow(x, y);

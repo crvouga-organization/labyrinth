@@ -42,27 +42,33 @@ namespace Labyrinth.Rendering
         }
     }
 
-    // One still surface at every distance, ready to upload.
+    // One still surface, ready to upload, and its far levels once made.
     internal sealed class Model
     {
-        public readonly Shape[] Levels;
+        public readonly Shape[] Levels = new Shape[1 + Rendering.Levels.Errors.Length];
         public readonly Vector3 Low, High;
         public readonly bool Plain = true;
-        public Model(Shape[] levels)
+        public Model(Shape whole)
         {
-            Levels = levels;
+            Levels[0] = whole;
             Low = new Vector3(float.MaxValue); High = new Vector3(float.MinValue);
-            foreach (var c in levels[0].Corners)
+            foreach (var c in whole.Corners)
             {
                 Low = Vector3.Min(Low, c.Position); High = Vector3.Max(High, c.Position);
                 Plain &= c.Plain;
             }
         }
+
+        // A piece without them shows its whole self, so this can wait until
+        // the island is on screen. Each step is a fraction of a millisecond.
+        public IEnumerable<int> Steps(Reducer reducer) => Rendering.Levels.Steps(Levels[0], reducer, Levels);
+
+        // What saves most comes first, and hands its memory back first.
+        public static int Larger(Model a, Model b) => b.Levels[0].Faces.Length.CompareTo(a.Levels[0].Faces.Length);
     }
 
-    // Cuts everything still and built into pieces, and gives each piece its
-    // far levels, while an island loads. A worker does it in one go. A
-    // browser rests between the steps.
+    // Cuts everything still and built into pieces while an island loads. A
+    // worker does it in one go. A browser rests between the steps.
     public sealed class DistrictModels
     {
         readonly Dictionary<object, Model[]> made = new Dictionary<object, Model[]>();
@@ -80,7 +86,7 @@ namespace Labyrinth.Rendering
 
         // Boats and wheels move, plants have a rule of their own, and the
         // trunks of the old trees go with them.
-        static bool Still(Chunk chunk) => (chunk.Group == 0 || chunk.Group == 2) && chunk.LeafCorners.Length == 0 &&
+        static bool Still(Chunk chunk) => chunk.Group == 0 && chunk.LeafCorners.Length == 0 &&
             !chunk.Bark && !chunk.PlantDetail;
 
         public IEnumerable<object> Steps(Chunk chunk)
@@ -115,10 +121,8 @@ namespace Labyrinth.Rendering
             var pieces = new List<Model>();
             foreach (var piece in Levels.Cut(whole, reducer))
             {
+                pieces.Add(new Model(piece));
                 yield return null;
-                var levels = new Shape[1 + Levels.Errors.Length];
-                foreach (int _ in Levels.Steps(piece, reducer, levels)) yield return null;
-                pieces.Add(new Model(levels));
             }
             made.Add(source, pieces.ToArray());
         }

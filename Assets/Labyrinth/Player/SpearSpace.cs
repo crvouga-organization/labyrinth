@@ -138,11 +138,11 @@ namespace Labyrinth.Player
                 Wall(room.Bedding);
             }
             foreach (var wall in island.FittedWalls()) if (!plots.Contains(wall)) Wall(wall);
-            foreach (var tree in island.Trees)
+            foreach (var tree in Bole.Of(island, Woods.For(island)))
             {
                 token.ThrowIfCancellationRequested();
                 float y = island.Sample(tree.At).Y;
-                Install(Post(tree.At, y, y + tree.Height, Rules.Clamp(tree.Height * .028f, .08f, .55f)));
+                Install(Post(tree.At, y, y + tree.Height, tree.Radius));
             }
             foreach (var g in Guardians.For(island)) Install(Post(g.At, g.Y, g.Y + g.Height, g.Radius));
             relief = IslandRelief.For(island);

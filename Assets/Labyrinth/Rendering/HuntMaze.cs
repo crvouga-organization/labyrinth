@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
@@ -66,7 +67,7 @@ namespace Labyrinth.Rendering
         // The masses of one court, on the origin of the bed they belong to.
         sealed class Mason
         {
-            public Fittings F, Leaves;
+            public Fittings F, Leaves, Fine;
             public RunPlan Plan;
             public IIsland Island;
             public Vector3 Origin;
@@ -112,11 +113,11 @@ namespace Labyrinth.Rendering
                 if (!beds.TryGetValue(key, out var bed)) { beds.Add(key, bed = new Bed { At = bay.At, Y = bay.Y }); order.Add(bed); }
                 var m = new Mason
                 {
-                    F = bed.Core, Leaves = bed.Leaves, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
+                    F = bed.Core, Leaves = bed.Leaves, Fine = bed.Fine, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
                     Bay = bay, Area = kind, Seed = Rules.Stream(plan.Seed, 0x4d6153 + (ulong)i)
                 };
-                int t0 = m.F.Indices.Count; Pave(m); int t1 = m.F.Indices.Count; Dress(m, i);
-                Tally[(int)BuiltKind.Count] += (t1 - t0) / 3; Tally[(int)BuiltKind.Count + 1] += (m.F.Indices.Count - t1) / 3;
+                Lightly(m, () => Pave(m));
+                Dress(m, i);
                 if (byBay.TryGetValue(i, out var built)) foreach (var b in built) if (!Moves(b.Kind)) Raise(m, b);
                 yield return i;
             }
@@ -124,7 +125,7 @@ namespace Labyrinth.Rendering
             {
                 var bay = plan.Maze.Bays[h.Bay];
                 var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
-                Warn(new Mason { F = bed.Core, Leaves = bed.Leaves, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
+                Warn(new Mason { F = bed.Fine, Leaves = bed.Leaves, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
                     Bay = bay, Area = h.Area, Seed = Rules.Stream(plan.Seed, 0x486178 + (ulong)(h.Bay * 7 + (int)h.Kind)) }, h);
             }
             foreach (var (at, half, y) in plan.Stakes)
@@ -148,7 +149,7 @@ namespace Labyrinth.Rendering
                 var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
                 Gallows(bed, loft, bay.At);
             }
-            order.RemoveAll(b => b.Core.Indices.Count == 0);
+            order.RemoveAll(b => b.Core.Indices.Count + b.Fine.Indices.Count == 0);
         }
 
         static void Gallows(Bed bed, Loft loft, Point court)
@@ -169,6 +170,15 @@ namespace Labyrinth.Rendering
                 foreach (int z in Sides) Beam(On(s * 2.6f, z * 1.2f, -.1f), On(s * 2.6f, z * .2f, RaftHang + .55f), .08f);
                 bed.Core.Rod(On(-2.9f, s * .2f, RaftHang + .16f), On(2.9f, s * .2f, RaftHang + .16f), .045f, .045f, 0x5f5a54, Metal, 6);
             }
+        }
+
+        // Drawn, but not into the shadows.
+        static void Lightly(Mason m, Action draw)
+        {
+            var solid = m.F;
+            m.F = m.Fine;
+            draw();
+            m.F = solid;
         }
 
         static bool Moves(BuiltKind kind) => kind is BuiltKind.Trap or BuiltKind.Raft or BuiltKind.Riser or BuiltKind.Door;
@@ -208,14 +218,7 @@ namespace Labyrinth.Rendering
 
         // ------------------------------------------------------------ masses
 
-        internal static readonly int[] Tally = new int[(int)BuiltKind.Count + 3];
         static void Raise(Mason m, Built b)
-        {
-            int before = m.F.Indices.Count;
-            Raised(m, b);
-            Tally[(int)b.Kind] += (m.F.Indices.Count - before) / 3;
-        }
-        static void Raised(Mason m, Built b)
         {
             float low = float.MaxValue;
             for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) low = Min(low, m.Ground(b.At + new Point(x * b.Half.X, z * b.Half.Z)));
@@ -250,6 +253,7 @@ namespace Labyrinth.Rendering
                     m.F.Sack(m.Put(b.At + new Point(.1f, 0), b.Top), .2f, Canvas);
                     break;
                 case BuiltKind.Table: Table(m, b, low); break;
+                case BuiltKind.Dial: Dial(m, b, low); break;
             }
         }
 
@@ -267,7 +271,8 @@ namespace Labyrinth.Rendering
                 for (int i = 0; i < nx; i++)
                 for (int j = 0; j < ny; j++)
                     m.F.Panel(s, s.Width * ((float)i / nx - .5f), s.Height * j / ny, s.Width * ((i + 1f) / nx - .5f), s.Height * (j + 1) / ny, 0,
-                        Dye(color, 0x2c2c2a, .16f * m.Roll()), kind, laid ? (byte)(panel | (d & 3) << 2) : kind == Wood && panel != 0 ? (byte)(panel | ((i + j + d) & 3) << 6) : panel);
+                        Dye(color, 0x2c2c2a, .16f * m.Roll()), kind, laid ? (byte)(panel | (d & 3) << 2) :
+                        panel != 0 && (kind == Wood || panel == DistrictPanels.Plaster) ? (byte)(panel | ((i + j + d) & 3) << 6) : panel);
             }
             var h = b.Half;
             m.F.Flat(m.Put(b.At + new Point(-h.X, -h.Z), top), m.Put(b.At + new Point(h.X, -h.Z), top), m.Put(b.At + h, top), m.Put(b.At + new Point(-h.X, h.Z), top), Dye(color, 0x20201e, .2f), kind);
@@ -279,6 +284,8 @@ namespace Labyrinth.Rendering
             uint plaster = Plasters[(int)(m.Roll() * 5.99f)], paint = Paints[(int)(m.Roll() * 4.99f)], slate = Slates[b.Face];
             float eave = b.Top - 1.1f;
             Shell(m, b, of, eave, plaster, Matte, DistrictPanels.Plaster);
+            var solid = m.F;
+            m.F = m.Fine;
             int back = -1;
             bool door = false;
             for (int d = 0; d < 4; d++)
@@ -314,6 +321,7 @@ namespace Labyrinth.Rendering
                 int row = w > 3.4f ? 2 : 1;
                 for (int i = 0; i < row; i++) Window(m, s, row == 1 ? 0 : (i - .5f) * w * .5f, floor + (h - floor) * .5f, .6f, Min(.8f, (h - floor) * .5f), paint, m.Roll() < .3f);
             }
+            m.F = solid;
             if (back < 0) back = 0;
             // One slope of old slates, rising to the wall behind.
             var front = of((back + 2) & 3, eave);
@@ -429,6 +437,8 @@ namespace Labyrinth.Rendering
         {
             float top = b.Top;
             Shell(m, b, of, top, 0x4a3323, Wood, DistrictPanels.CrossGrain, 2.2f);
+            var solid = m.F;
+            m.F = m.Fine;
             for (int d = 0; d < 4; d++)
             {
                 var s = of(d, top);

@@ -75,6 +75,7 @@ namespace Labyrinth.Simulation
                 };
                 Chain(slot);
             }
+            if (plan.Edition > 1) WakeFolk();
             ref Foe cat = ref run.Foes[HunterIndex];
             cat.Health = (short)(Foes.Card(FoeKind.Hunter).Health + 3 * Scars);
             Enter(ref cat, FoeState.Notice, 90);
@@ -235,7 +236,7 @@ namespace Labyrinth.Simulation
             Point d = goal - f.At;
             if (d.Squared < .01f) return true;
             var card = Foes.Card(f.Kind);
-            float heading = d.Yaw, step = MathF.Min(speed * Rules.Seconds, d.Length), knee = f.Y + MathF.Min(.7f, card.Height * .6f);
+            float heading = d.Yaw, step = MathF.Min(speed * Ford(f.At, card.Height) * Rules.Seconds, d.Length), knee = f.Y + MathF.Min(.7f, card.Height * .6f);
             foreach (float turn in lunging ? Straight : Turns)
             {
                 Point way = Point.Forward(heading + turn);

@@ -155,7 +155,7 @@ namespace Labyrinth.Rendering
 
         static void Briar(Flesh f, in Stance s, Bone[] b)
         {
-            float wind = s.Wind, hit = s.Hit, dead = s.Dead, t = s.Seconds + s.Own * 9, go = Rules.Clamp(s.Pace / 1, 0, 1), stir = s.Still ? .25f : 1;
+            float wind = s.Wind, hit = s.Is(FoeState.Strike) ? Rules.Ease(Rules.Clamp(s.Progress * 1.6f, 0, 1)) : s.Hit, dead = s.Dead, t = s.Seconds + s.Own * 9, go = Rules.Clamp(s.Pace / 1, 0, 1), stir = s.Still ? .25f : 1;
             float shiver = (s.Is(FoeState.Notice) || wind > 0 ? 1 : 0) * Sin(s.Seconds * 51), limp = Max(dead, s.Is(FoeState.Recover) ? .8f * Sin(PI * Min(1, s.Progress * 1.1f)) : s.Dizzy * .8f);
             Vector3 at = f.Joints[0] + V(.012f * shiver, -.05f * wind + .1f * hit - .3f * dead - s.Sink * .4f + .02f * Sin(t * 1.4f) * stir, -.12f * wind + .3f * hit);
             b[0] = new Bone(at, Q(-.25f * wind + .45f * hit, .1f * Sin(t * .7f) * stir, .06f * Sin(t * .9f) * stir + .03f * shiver));

@@ -21,7 +21,8 @@ namespace Labyrinth.Rendering
         {
             public Point At;
             public float Y;
-            public readonly Fittings Core = new Fittings(), Leaves = new Fittings();
+            // Fine work lies on something bigger that already throws the shadow.
+            public readonly Fittings Core = new Fittings(), Leaves = new Fittings(), Fine = new Fittings();
         }
 
         // One bed for each block of courts, on its own origin.
@@ -62,9 +63,9 @@ namespace Labyrinth.Rendering
         {
             (uint shade, uint leaf, uint tip) = plan.Theme switch
             {
-                Theme.Plague => (0x2c3018u, 0x6f7134u, 0xa39352u),
+                Theme.Plague => (0x2a2f1au, 0x5f6a36u, 0x878a4eu),
                 Theme.Haunted => (0x1b2b28u, 0x4a6f60u, 0x88a48fu),
-                _ => (0x1d3018u, 0x4f7a34u, 0x94ad4eu)
+                _ => (0x1e2f1au, 0x47692fu, 0x7f9648u)
             };
             const float half = Maze.Pitch / 2 - Stonework.Thickness / 2;
             Point along = outward.Right;

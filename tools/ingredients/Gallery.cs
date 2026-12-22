@@ -5,7 +5,6 @@ using System.Numerics;
 using System.Text;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
-using Labyrinth.Motion;
 using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Baking
@@ -14,80 +13,15 @@ namespace Labyrinth.Baking
     // views have no scene lighting, motion blur, world placement or game mix.
     internal static class Gallery
     {
-        internal static Matrix4x4[] Stand(IngredientModel model)
-        {
-            var ground = new FootSupport(default, 0);
-            var input = new BodyInput(default, 0, 0, default, ground, ground) { Life = Condition.Awake };
-            var pose = new BodyMotion(BodyShape.For(model.Identity)).Step(input, 1 / 30f);
-            var joints = new Matrix4x4[model.JointCount];
-            void Place(Bone joint, V at, V up, V forward)
-            {
-                var y = V.Normalize(up);
-                var x = V.Normalize(V.Cross(y, forward));
-                var z = V.Cross(x, y);
-                joints[(int)joint] = new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0,
-                                                   z.X, z.Y, z.Z, 0, at.X, at.Y, at.Z, 1);
-            }
-            static V Forward(float angle) => new V(MathF.Sin(angle), 0, MathF.Cos(angle));
-            var hip = Forward(pose.HipYaw);
-            var chest = Forward(pose.ChestYaw);
-            var upright = pose.Chest - pose.Pelvis;
-            Place(Bone.Pelvis, pose.Pelvis, upright, hip);
-            Place(Bone.Chest, pose.Chest, upright, chest);
-            Place(Bone.Neck, pose.Neck, upright, chest);
-            var head = Matrix4x4.CreateFromYawPitchRoll(pose.HeadYaw, -pose.HeadPitch, 0);
-            head.Translation = pose.Head;
-            joints[(int)Bone.Head] = head;
-            var rig = new FaceRig(model.Identity);
-            void Feature(Bone bone, V at) =>
-                joints[(int)bone] = Matrix4x4.CreateTranslation(at * (0.001f * model.Height)) * head;
-            Feature(Bone.Mouth, FaceRig.Mouth);
-            void Side(Bone eye, Bone arm, Bone thigh, int side, ArmPose hand, FootPose foot)
-            {
-                Feature(eye, rig.Eye(side));
-                Feature(eye + 1, rig.Eye(side));
-                var wrist = new Forearm(pose, side > 0);
-                Place(arm, hand.Shoulder, hand.Shoulder - hand.Elbow, wrist.UpperForward);
-                Place(arm + 1, hand.Elbow, wrist.Up, wrist.SleeveForward);
-                Place(arm + 2, hand.Hand, wrist.PalmUp, wrist.PalmForward);
-                Place(thigh, foot.Hip, foot.Hip - foot.Knee, hip);
-                Place(thigh + 1, foot.Knee, foot.Knee - foot.Ankle, hip);
-                Place(thigh + 2, foot.Ankle, foot.Normal, foot.Forward);
-            }
-            Side(Bone.EyeL, Bone.ArmL, Bone.ThighL, -1, pose.LeftArm, pose.LeftFoot);
-            Side(Bone.EyeR, Bone.ArmR, Bone.ThighR, 1, pose.RightArm, pose.RightFoot);
-            foreach (var joint in joints)
-                IngredientLibrary.Check(MathF.Abs(joint.GetDeterminant() - 1) < .001f);
-            return joints;
-        }
-
-        internal static V Vertex(in BodyShape shape, IngredientModel model, Matrix4x4[] pose,
-                                 int index, out V normal)
-        {
-            var v = model.Geometry.Vertices[index];
-            V p = new V(v.X, v.Y, v.Z), n = new V(v.NX, v.NY, v.NZ);
-            var joint = (Bone)model.Joints[index];
-            var transform = pose[(int)joint];
-            var point = V.Transform(p, transform);
-            normal = V.TransformNormal(n, transform);
-            float share = SkinBinding.Share(shape, joint, p, false, out var other);
-            if (share == 0) return point;
-            transform = pose[(int)other];
-            p += SkinBinding.Origin(shape, joint) - SkinBinding.Origin(shape, other);
-            normal = V.Normalize(V.Lerp(normal, V.TransformNormal(n, transform), share));
-            return V.Lerp(point, V.Transform(p, transform), share);
-        }
-
         const int Width = 252, Height = 200;
+
         static byte[] Render(IngredientModel model)
         {
             var mesh = model.Geometry;
             var sun = V.Normalize(new V(-.34f, .85f, .51f));
-            var facing = V.Normalize(model.JointCount == 0 ? new V(.88f, .52f, .69f) : new V(.16f, .07f, 1));
+            var facing = V.Normalize(new V(.88f, .52f, .69f));
             var right = V.Normalize(V.Cross(V.UnitY, facing));
             var up = V.Cross(facing, right);
-            var transforms = model.JointCount == 0 ? null : Stand(model);
-            var shape = transforms == null ? default : BodyShape.For(model.Identity);
             var pos = new V[mesh.Vertices.Length];
             var color = new V[pos.Length];
             V lo = new V(float.MaxValue), hi = new V(float.MinValue);
@@ -95,7 +29,6 @@ namespace Labyrinth.Baking
             {
                 var v = mesh.Vertices[i];
                 V point = new V(v.X, v.Y, v.Z), normal = new V(v.NX, v.NY, v.NZ);
-                if (transforms != null) point = Vertex(shape, model, transforms, i, out normal);
                 pos[i] = new V(V.Dot(right, point), V.Dot(up, point), V.Dot(facing, point));
                 color[i] = new V(v.R, v.G, v.B) * (153 + 116 * MathF.Max(0, V.Dot(sun, normal)));
                 lo = V.Min(lo, pos[i]); hi = V.Max(hi, pos[i]);

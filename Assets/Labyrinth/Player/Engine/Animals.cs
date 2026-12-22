@@ -109,6 +109,7 @@ namespace Labyrinth.Player
             {
                 var actor = after[i];
                 if (actor.Kind == ActorKind.Resident) continue;
+                if (actor.Kind == ActorKind.Hunter && frame.Current.HuntPlan?.Edition > 1) continue; // HuntScene.Foes.cs
                 var key = (actor.Kind, actor.Id);
                 bool distant = actor.Kind != ActorKind.Hunter &&
                     (actor.Body.At - frame.Eye).Squared > 8100f;

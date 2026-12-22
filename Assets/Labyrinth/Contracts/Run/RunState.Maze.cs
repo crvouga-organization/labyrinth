@@ -9,6 +9,7 @@ namespace Labyrinth.Contracts
         public const int MostBoards = 24;
         public const byte BoardGives = 20, BoardGone = 30;    // ticks after the first step on it
         public const byte DoorOpen = 60;
+        public const byte Left = 64;                          // of a person: gone from where they sat
         public readonly byte[] Boards = new byte[MostBoards];  // 0 whole, then counting, then gone
         public readonly byte[] BoardRest = new byte[MostBoards]; // half seconds before it is back
         public readonly byte[] Rises = new byte[RunRules.Risers];
@@ -32,6 +33,21 @@ namespace Labyrinth.Contracts
             Pipe.Check(Hush >= 0 && Hush <= RunRules.HushMost && Fly >= 0 && Fly <= RunRules.FlyTicks && Math.Abs((int)Round) <= 16 && Door <= DoorOpen);
         }
 
+        // Held by a root or a hand, and not yet let go.
+        public int Loose => Awake ? RunRules.SnareRestAwake : RunRules.SnareRest;
+        public bool Snared(int seat) => Snare[seat] > Loose;
+
+        // Whether somebody has a reason to go, once nobody is looking.
+        public bool Leaving(int spot)
+        {
+            var s = plan.Spots[spot];
+            if (s.Kind != SpotKind.Person || s.Arg < (byte)Person.Una || s.Arg > (byte)Person.Esker) return false;
+            return Awake || s.Arg == (byte)Person.Halvard && Knows(Mark.HalvardFed) || s.Arg == (byte)Person.Maren && Knows(Mark.MarenDoubts);
+        }
+
+        // A spanner in the works.
+        public bool Still(HazardKind kind) => kind is HazardKind.Axe or HazardKind.Hand && Knows(Mark.WorksHeld);
+
         // Whether a thing that can come and go is there now.
         public bool Stands(in Built b) => b.Kind switch
         {
@@ -53,8 +69,19 @@ namespace Labyrinth.Contracts
         }
 
         // Once the treasure has moved the fires go out, the inner ones first.
-        public bool Burning(int spot) => !Awake || plan.Edition < 2 ||
+        // The one in the heart is lit by the end of the Warden, and stays.
+        public bool Burning(int spot) => plan.Edition < 2 || plan.Spots[spot].Ring == Ring.Heart ? plan.Edition < 2 || Knows(Mark.WardenDown) : !Awake ||
             AwakeTicks < Rules.Hz * (plan.Spots[spot].Ring == Ring.Stone ? RunRules.InnerFires : plan.Spots[spot].Ring == Ring.Hedge ? RunRules.OuterFires : int.MaxValue / 64);
+
+        // Whether somebody here is getting their breath back.
+        public bool Mending(int seat, Point at, bool moving)
+        {
+            var v = Crew[seat];
+            if (moving || plan.Edition < 2 || v.Health == 0 || v.Health >= v.Most * 3 / 4) return false;
+            for (int i = 0; i < plan.Spots.Count; i++)
+                if (plan.Spots[i].Kind == SpotKind.Hearth && plan.Spots[i].Ring != Ring.None && plan.Spots[i].At.Distance(at) < RunRules.FireReach && Burning(i)) return true;
+            return false;
+        }
 
         // The flood under the undercroft keeps its own time. Below zero there
         // is only the roar of it coming.
