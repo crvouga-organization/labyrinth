@@ -189,9 +189,9 @@ namespace Labyrinth.Rendering
                 one.Turned(default, 12, Oak, Wood, (0, 0), (.049f, 0), (.0515f, .004f), (.0485f, .06f), (.0475f, .126f), (.0465f, .13f), (.042f, .13f), (.041f, .104f));
                 one.Strap(Y * .018f, .0535f, .013f, .004f, Wrought, 12); one.Strap(Y * .095f, .0510f, .012f, .004f, Wrought, 12);
             }
-            else one.Turned(default, 12, 0x9a7f58, Fired, (0, 0), (.048f, 0), (.0515f, .005f), (.051f, .012f), (.0445f, .022f), (.044f, .085f), (.049f, .118f), (.052f, .13f), (.0485f, .13f), (.042f, .104f));
+            else one.Turned(default, 12, 0x5f432a, Fired, (0, 0), (.048f, 0), (.0515f, .005f), (.051f, .012f), (.0445f, .022f), (.044f, .085f), (.049f, .118f), (.052f, .13f), (.0485f, .13f), (.042f, .104f));
             one.Turned(default, 12, drink, Matte, (.042f, .104f), (0, .1045f));
-            uint grip = wood ? Oak : 0x8a6f4a;
+            uint grip = wood ? Oak : 0x543a24;
             one.Bent(grip, wood ? Wood : Fired, 5, .0075f, .0062f, new Vector3(.043f, .108f, 0), new Vector3(.064f, .112f, 0), new Vector3(.081f, .094f, 0),
                 new Vector3(.083f, .064f, 0), new Vector3(.068f, .036f, 0), new Vector3(.045f, .030f, 0));
             Add(one, at, yaw);
@@ -366,17 +366,18 @@ namespace Labyrinth.Rendering
             Masonry(new Vector3(0, .025f, -.80f), .54f, .09f, .14f, stone, .012f, .06f);
             Masonry(new Vector3(0, .028f, -.68f), .35f, .10f, .12f, stone, .012f, .06f);
             Masonry(new Vector3(0, .030f, .10f), .12f, .10f, 1.46f, stone, .012f, .05f);
-            Masonry(new Vector3(0, .034f, .855f), .20f, .10f, .07f, stone, .012f, .06f);
+            Masonry(new Vector3(0, .034f, .81f), .20f, .10f, .08f, stone, .012f, .06f);     // the bevel has shortened the shaft
             foreach (int s in Sides)
             {
-                Masonry(new Vector3(s * .19f, .027f, at), .28f, .10f, .12f, stone, .012f, .05f);
-                Masonry(new Vector3(s * .355f, .034f, at), .07f, .10f, .20f, stone, .012f, .06f);
+                Masonry(new Vector3(s * .20f, .027f, at), .32f, .10f, .12f, stone, .012f, .05f);
+                Masonry(new Vector3(s * .385f, .034f, at), .08f, .10f, .20f, stone, .012f, .06f);
             }
+            // Thin and wide, so that whoever stands beside it sees through.
             for (int i = 0; ringed && i < 12; i++)
             {
-                float a = PI / 4 + PI / 2 * (i / 3) + .37f * (i % 3 - 1);
-                var part = new Fittings(); part.Masonry(default, .092f, .09f, .055f, stone, .006f, .06f);
-                Add(part, new Vector3(.225f * Sin(a), .025f, at + .225f * Cos(a)), a);
+                float a = PI / 4 + PI / 2 * (i / 3) + .385f * (i % 3 - 1);
+                var part = new Fittings(); part.Masonry(default, .120f, .09f, .042f, stone, .006f, .06f);
+                Add(part, new Vector3(.288f * Sin(a), .020f, at + .288f * Cos(a)), a);
             }
         }
 

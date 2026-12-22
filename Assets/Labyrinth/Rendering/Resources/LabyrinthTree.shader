@@ -71,12 +71,16 @@ Shader "Labyrinth/Tree"
         // The same sum for the depth and for the colour, where that cuts too.
         half LeafLeft(TreeVaryings i, half cover, float level)
         {
-            // No two sprays are alike: each has lost other leaves. The small
-            // patches of the walls serve here, at about the fineness of a leaf.
+            // No two sprays are alike: each has lost other leaves. The boughs
+            // are painted so, see TreeNursery.cs. The pages serve small plants
+            // too and stay whole. The small patches of the walls tear them.
             bool bough = i.leaf >= TREE_BOUGH;
-            float2 at = i.uv * (bough ? 1.3 : .58) + i.facts.w * float2(5.7, 3.1) + i.facts.z * float2(2.3, 4.9);
-            half lost = SAMPLE_TEXTURE2D_LOD(_LabMarks, sampler_LabMarks, at, level - (bough ? 1.1 : 2.3)).a;
-            return cover - (i.leaf == 5 ? 0 : .75 * saturate((lost - .57) * 5));
+            [branch] if (!bough && i.leaf != 5)
+            {
+                float2 at = i.uv * .58 + i.facts.w * float2(5.7, 3.1) + i.facts.z * float2(2.3, 4.9);
+                cover -= .75 * saturate((SAMPLE_TEXTURE2D_LOD(_LabMarks, sampler_LabMarks, at, level - 2.3).a - .57) * 5);
+            }
+            return cover;
         }
         // It takes a slope, so it stays outside of every branch.
         half LeafCover(TreeVaryings i, half cover, float level)

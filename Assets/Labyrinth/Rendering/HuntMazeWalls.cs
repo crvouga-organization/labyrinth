@@ -53,9 +53,10 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // The ends of a span lie in the walls. Where a wall has come down below
-        // it, a post on what is left of the wall carries that end. Without a
-        // wall on both sides there is nothing to span.
+        // The ends of a span lie in the walls. Two stones step out of a wall
+        // under a timber. Where a wall has come down below it, a post on what is
+        // left of the wall carries that end. Without a wall on both sides there
+        // is nothing to span.
         static bool Carried(Mason m, Point at, Point along, float y, float wide, uint color, byte kind)
         {
             Point Foot(int e) => at + along * (e * 5.6f);
@@ -66,12 +67,8 @@ namespace Labyrinth.Rendering
                 float low = Top(e) - .1f, high = y + wide;
                 if (Top(e) < y) m.F.Block(m.Put(Foot(e), (low + high) / 2), wide, high - low, wide, color, kind, .02f);
                 else if (kind == Wood)
-                {
-                    // Its foot is let into a stone, and two more step out under that.
-                    Across(m, at + along * (e * 5.65f), y + .21f, along, .62f, .50f, wide + .30f, 0x8f8a7d);
-                    Across(m, at + along * (e * 5.55f), y - .17f, along, .82f, .24f, wide + .22f, 0xa79d88);
-                    Across(m, at + along * (e * 5.65f), y - .41f, along, .62f, .22f, wide + .12f, 0x8f8a7d);
-                }
+                    for (int k = 0; k < 2; k++)
+                        Across(m, at + along * (e * (5.33f + .05f * k)), y + .03f - .23f * k, along, .34f - .1f * k, .22f, .6f - .08f * k, k == 0 ? 0x8a867bu : 0x757167u);
             }
             return true;
         }
@@ -317,7 +314,7 @@ namespace Labyrinth.Rendering
                 case AreaKind.Clock:
                     if (!Carried(m, at, along, ground + 5.86f, .3f, 0x4c4a46, Metal)) break;
                     for (int e = -1; e <= 1; e += 2)
-                        m.F.Block(On(0, 6.2f + e * .32f), Abs(along.X) > .5f ? 10.8f : .3f, .09f, Abs(along.X) > .5f ? .3f : 10.8f, 0x4c4a46, Metal, .01f);
+                        m.F.Block(On(0, 6.2f + e * .32f), Abs(along.X) > .5f ? 11.4f : .3f, .09f, Abs(along.X) > .5f ? .3f : 11.4f, 0x4c4a46, Metal, .01f);
                     for (int i = -7; i < 7; i++) m.F.Rod(On(i * .75f, i % 2 == 0 ? 5.92f : 6.48f), On((i + 1) * .75f, i % 2 == 0 ? 6.48f : 5.92f), .035f, .035f, 0x5d5348, Metal, 4, false, false);
                     Line(m, On(1.2f, 5.9f), On(1.2f, 4.1f), 0, .02f, Iron, Metal, 1);
                     m.F.Rod(On(1.2f, 4.1f), On(1.2f, 3.92f), .06f, .34f, 0x3f4a48, Metal, 10);

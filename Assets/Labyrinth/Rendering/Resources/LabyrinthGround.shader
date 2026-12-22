@@ -199,6 +199,10 @@ Shader "Labyrinth/Ground"
                     wear = WornAt(wear, lane, spots);
                     sown = smoothstep(.55, .8, sward.z) * step(.05, sward.x);
                     stand = sward.x * saturate(.35 + 1.6 * sward.y) * smoothstep(46, 30, away);
+                    // Nothing grows under the boards of a library. Trodden earth
+                    // lies there, as far as its own court goes and no farther.
+                    float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(flat / 12 + .5) + 32.5) / 64, 0);
+                    if (works.a >= .4 && (uint)(works.r * 255 + .5) == 7u) { wear = 1; tilled = litter = moist = sown = stand = 0; }
                 }
 
                 // Shares, from the top of the pile down. The grain breaks every
@@ -405,7 +409,7 @@ Shader "Labyrinth/Ground"
                     // The sea licks the beach bare, and carts keep a road half open.
                     _Swept = saturate(max(1.4 * wash, max(.55 * path + .30 * rut, .35 * smoothstep(1.2, .6, lane))));
                     // Ash is lighter than snow, and wheels and wind carry it off.
-                    _Swept = max(_Swept, .85 * max(path, smoothstep(1.6, .9, lane)) * saturate(2 * _LabLand.y));
+                    _Swept = max(_Swept, .80 * path * saturate(2 * _LabLand.y));
                     // Snow drifts against the ice of a brook and rounds its bank.
                     if (_LabLand.w > .5 && !marine) m.normal = normalize(m.normal + float3(0, 2.2 * smoothstep(-.55, -.25, under) * (1 - path), 0));
                     color = Shine(m, eye, shade) + LampLight(p, i.clip, facing, m.albedo);

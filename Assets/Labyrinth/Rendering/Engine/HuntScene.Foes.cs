@@ -51,7 +51,7 @@ namespace Labyrinth.Rendering
         IIsland land;
         Transform foeParent;
 
-        void BuildFoes(IIsland island, DistrictMeshes meshes, Transform parent)
+        IEnumerable<object> BuildFoes(IIsland island, DistrictMeshes meshes, Transform parent)
         {
             land = island;
             foeParent = parent;
@@ -61,6 +61,7 @@ namespace Labyrinth.Rendering
             {
                 foeMeshes[(int)kind] = Take(kind.ToString(), FoesForms.Grown(kind));
                 foeFar[(int)kind] = Take(kind + " far off", FoesForms.Distant(kind));
+                yield return null;
             }
             for (int i = 0; i < actors.Length; i++) actors[i] = new FoeActor();
             if (Has(FoeKind.Moth) || Has(FoeKind.FeverSac) || Has(FoeKind.PaleMother)) for (int i = 0; i < 3; i++) spores[i] = Take("Spores", FoesForms.Spores(i));
@@ -69,7 +70,8 @@ namespace Labyrinth.Rendering
             if (Has(FoeKind.PaleMother)) { shadow = Take("Falling shadow", FoesForms.Shadow()); gob = Take("Gob", FoesForms.Gob()); splash = Take("Splash", FoesForms.Splash()); slime = Take("Slime", FoesForms.Slime()); }
             if (Has(FoeKind.Weaver)) web = Take("Web", FoesForms.Web());
             if (Has(FoeKind.Tethered)) chain = Take("Chain", FoesForms.Chain());
-            if (!Has(FoeKind.Lurker)) return;
+            yield return null;
+            if (!Has(FoeKind.Lurker)) yield break;
             foreach (var den in plan.Lairs)
             {
                 if (den.Kind != FoeKind.Lurker) continue;
@@ -77,6 +79,7 @@ namespace Labyrinth.Rendering
                 float y = island.Sample(at).Y;
                 var pool = Take("Eel water", FoesForms.Sump((x, z) => island.Sample(at + new Point(x, z)).Y - y, plan.Seed + (ulong)Mathf.RoundToInt(at.X * 8)));
                 meshes.Place(pool, parent, At(at, y), shadows: false);
+                yield return null;
             }
         }
 
