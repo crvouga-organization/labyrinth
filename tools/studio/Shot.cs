@@ -86,7 +86,7 @@ internal static partial class Shot {
       return q.At + q.Facing * float.Parse(f[2]) + q.Facing.Right * (f.Length > 3 ? float.Parse(f[3]) : 0); }
     if (PuzzleAnchor(s) is Point found) return found + off;
     Point b = s switch { "landing" => S.Port.Landing, "center" => S.Port.Center, "counter" => S.Port.Counter, "exit" => S.Port.Exit, "beacon" => S.Port.Beacon, "bridge" => S.Port.Bridge.Center, "wheel" => S.Port.Wheel,
-      "entrance" => w.Entrance.Center, "lock" => w.Lock.Center, "shortcut" => w.Shortcut.Center, "sluice" => w.Sluice.Center, "chest" => w.Chest, "pen" => w.Pen, "den" => w.Den,
+      "entrance" => w.Entrance.Center, "lock" => w.Lock.Center, "shortcut" => w.Shortcut.Center, "sluice" => w.Sluice.Center, "chest" => w.Chest, "pen" => w.Pen, "den" => w.Den, "pasture" => S.Farm.Pasture,
       "ship" => H.Ship, "boat" => H.Boat(Phase), _ => throw new Exception(s) };
     return b + off;
   }

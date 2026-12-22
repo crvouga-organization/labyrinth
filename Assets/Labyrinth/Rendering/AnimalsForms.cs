@@ -36,7 +36,7 @@ namespace Labyrinth.Rendering
                 case AnimalKind.Gull: Bird(s, Gull, level); break;
                 case AnimalKind.Crow: Bird(s, Crow, level); break;
                 case AnimalKind.Hen: Hen(s, level); break;
-                case AnimalKind.Heron: Bird(s, Heron, level); break;
+                case AnimalKind.Heron: Wader(s, level); break;
                 case AnimalKind.Dog: Dog(s, level); break;
                 case AnimalKind.Goat: Goat(s, level); break;
                 case AnimalKind.Crab: Crab(s, level); break;
