@@ -211,15 +211,20 @@ namespace Labyrinth.Rendering
             if (box.Top) Some(wide * Max(.4f, deep) * 1.7f, 1, true, ref luck, box, look);
 
             // The outline is what anybody sees of a hedge from afar. Shoots of
-            // this year stand along the rims and break it.
+            // this year stand along the rims and break it. On an upright corner
+            // they grow outward, for one that grew up would only follow it.
             void Rim(Vector3 from, Vector3 to, Vector3 lean, float gap, ref Luck roll, in HedgeBox b, in HedgeLook k)
             {
+                bool corner = to.Y - from.Y > .1f;
                 float run = (to - from).Length();
+                if (corner) gap *= .55f;
                 for (float at = gap * roll.Roll(); at < run; at += gap * roll.Between(.5f, 1.5f))
                 {
                     var p = OnHedge(b, from + (to - from) * (at / run), out var n);
                     var facing = b.Turned(n);
-                    var along = Vector3.Normalize(Up * roll.Between(.35f, 1) + b.Turned(lean) * roll.Between(.05f, .8f) + b.Along * (roll.Bell() * .7f));
+                    var along = Vector3.Normalize(corner
+                        ? facing * roll.Between(.5f, 1) + Up * roll.Between(.1f, .8f) + (b.Along + b.Out) * (roll.Bell() * .4f)
+                        : Up * roll.Between(.35f, 1) + b.Turned(lean) * roll.Between(.05f, .8f) + b.Along * (roll.Bell() * .7f));
                     var across = Vector3.Cross(along, facing + b.Out * .3f + b.Along * (roll.Bell() * .6f));
                     if (across.LengthSquared() < 1e-4f) continue;
                     float rise = Rules.Clamp((p.Y - b.Low.Y) / tall, 0, 1), size = roll.Between(.75f, 1.3f) * (.75f + .3f * b.Wild);
@@ -236,8 +241,12 @@ namespace Labyrinth.Rendering
             if (box.Top && box.Front) Rim(new Vector3(lo.X, hi.Y, hi.Z), hi, Vector3.UnitZ, every, ref luck, box, look);
             if (box.Top && box.Back && !box.Twin) Rim(new Vector3(lo.X, hi.Y, lo.Z), new Vector3(hi.X, hi.Y, lo.Z), -Vector3.UnitZ, every, ref luck, box, look);
             float foot = lo.Y + .5f;
-            if (box.Left) Rim(new Vector3(lo.X, foot, hi.Z), new Vector3(lo.X, hi.Y, hi.Z), -Vector3.UnitX, every, ref luck, box, look);
-            if (box.Right) Rim(new Vector3(hi.X, foot, hi.Z), hi, Vector3.UnitX, every, ref luck, box, look);
+            for (int k = 0; k < (box.Back && !box.Twin && box.Buried <= 0 ? 2 : 1); k++)
+            {
+                float z = k == 0 ? hi.Z : lo.Z;
+                if (box.Left) Rim(new Vector3(lo.X, foot, z), new Vector3(lo.X, hi.Y, z), -Vector3.UnitX, every, ref luck, box, look);
+                if (box.Right) Rim(new Vector3(hi.X, foot, z), new Vector3(hi.X, hi.Y, z), Vector3.UnitX, every, ref luck, box, look);
+            }
         }
 
         // What a hedge has shed lies along its foot, black and rotten under the

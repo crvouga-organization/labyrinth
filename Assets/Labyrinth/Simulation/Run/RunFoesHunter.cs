@@ -52,7 +52,8 @@ namespace Labyrinth.Simulation
                 case FoeState.Strike:
                     Maul(ref f, card.Radius + Mechanics.SailorRadius + .4f, card.Harm);
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, card.Recover);
-                    Point leap = Point.Forward(cat.Yaw) * (card.Lunge * Rules.Hz / card.Strike);
+                    Point leap = Point.Forward(cat.Yaw);
+                    leap *= MathF.Min(card.Lunge / card.Strike, Room(cat.Position, cat.Y, leap, Touch(card))) * Rules.Hz;
                     return new Body(cat.Position, cat.Y, cat.Yaw, leap, cat.Vertical, cat.Support);
                 case FoeState.Recover:
                 case FoeState.Stunned:

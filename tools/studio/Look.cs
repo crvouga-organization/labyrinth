@@ -82,7 +82,7 @@ internal static partial class Shot {
   static void Look(string dir, Chunk[] chunks, IngredientLibrary dist, string[][] cams) {
     var clock = System.Diagnostics.Stopwatch.StartNew(); void Lap(string s) { Console.WriteLine($"  {s} {clock.ElapsedMilliseconds} ms"); clock.Restart(); }
     var pack = new Pack(dir); var tiles = new DistrictTiles(dist); var rows = new PigmentRows(tiles);
-    var facts = new FrameFacts { Fair = Environment.GetEnvironmentVariable("FAIR") == "1" };
+    var facts = new FrameFacts { Fair = Environment.GetEnvironmentVariable("FAIR") == "1", Spells = Environment.GetEnvironmentVariable("SPELLS") == "1" };
     // Older surfaces.
     // Scans.
     Skins(pack, facts, Environment.GetEnvironmentVariable("SKINS") ?? ".local/studio/surfaces/surfaces.raw");
@@ -147,18 +147,18 @@ internal static partial class Shot {
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
-    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack); AddAnimals(pack, chunks, facts, cams); AddWorks(pack, rows);
+    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack); AddAirs(pack); AddAnimals(pack, chunks, facts, cams); AddWorks(pack, rows);
     Lap("meshes"); Console.WriteLine($"  {surfaces.Count} surfaces, triangles by level {string.Join(" ", saved)}, {extra / 1e6:F1} MB more, cut and reduced in {reduction.ElapsedMilliseconds} ms");
     float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
     pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
     foreach (var c in cams) {
       V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 && float.TryParse(c[6], out float wet) ? wet : 0;
       // "clip=6@30" films six seconds; "to=ANCHOR;h;ANCHOR;h" moves the camera meanwhile, four more for every further stop.
-      string clip = c.Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); string to = c.Skip(5).FirstOrDefault(x => x.StartsWith("to="));
+      string clip = c.Skip(5).FirstOrDefault(x => x.StartsWith("clip="));
       float seconds = clip == null ? 0 : float.Parse(clip.Substring(5).Split('@')[0]), rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
-      int count = Math.Max(1, (int)(seconds * rate)); var stops = new List<(V Eye, V Look)> { (eye, look) }; if (to != null) { var f = to.Substring(3).Split(';'); for (int i = 0; i + 3 < f.Length; i += 4) stops.Add((Spot(f[i], f[i + 1]), Spot(f[i + 2], f[i + 3]))); }
+      int count = Math.Max(1, (int)(seconds * rate)); var stops = Stops(c, eye, look);
       // Through every stop without a corner.
-      V Along(float at, Func<(V Eye, V Look), V> of) { float u = at * (stops.Count - 1); int i = Math.Min((int)u, Math.Max(0, stops.Count - 2)); V S0(int j) => of(stops[Math.Clamp(j, 0, stops.Count - 1)]); return stops.Count == 1 ? of(stops[0]) : stops.Count == 2 ? V.Lerp(S0(0), S0(1), at) : CatmullRom(S0(i - 1), S0(i), S0(i + 1), S0(i + 2), u - i); }
+      V Along(float at, Func<(V Eye, V Look), V> of) => Shot.Along(stops, at, of);
       Array.Clear(shown);
       Seen.Add(new List<(V, M, V, V)>());
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
@@ -170,6 +170,15 @@ internal static partial class Shot {
     SeeForest(pack); pack.Finish(); Lap("written");
   }
 
+  // Where the camera of a clip goes, and where it is on the way, the first stop at 0 and the last at 1.
+  static List<(V Eye, V Look)> Stops(string[] c, V eye, V look) {
+    var stops = new List<(V Eye, V Look)> { (eye, look) }; if (c.Skip(5).FirstOrDefault(x => x.StartsWith("to=")) is not string to) return stops;
+    var f = to.Substring(3).Split(';'); for (int i = 0; i + 3 < f.Length; i += 4) stops.Add((Spot(f[i], f[i + 1]), Spot(f[i + 2], f[i + 3]))); return stops;
+  }
+  static V Along(List<(V Eye, V Look)> stops, float at, Func<(V Eye, V Look), V> of) {
+    float u = at * (stops.Count - 1); int i = Math.Min((int)u, Math.Max(0, stops.Count - 2)); V S0(int j) => of(stops[Math.Clamp(j, 0, stops.Count - 1)]);
+    return stops.Count == 1 ? of(stops[0]) : stops.Count == 2 ? V.Lerp(S0(0), S0(1), at) : CatmullRom(S0(i - 1), S0(i), S0(i + 1), S0(i + 2), u - i);
+  }
   static V CatmullRom(V a, V b, V c, V d, float t) => .5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
   // What every camera saw: its eye, its view and the three shadow maps.
   static readonly List<List<(V Eye, M View, V Ahead, V Key)>> Seen = new List<List<(V, M, V, V)>>();
@@ -191,7 +200,8 @@ internal static partial class Shot {
   static readonly LampPick Pick = new LampPick();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
-    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain, float.Parse(Environment.GetEnvironmentVariable("FRONT") ?? "0"));
+    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float low = float.Parse(Environment.GetEnvironmentVariable("FRONT") ?? "0"); facts.Pass(rain, low);
+    float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain, low);
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
     facts.Light(s.Sun, rain, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
     facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
@@ -216,7 +226,9 @@ internal static partial class Shot {
     if (amount <= .005f) touching.Clear();
     if (Seen[^1].Count == 1) Console.WriteLine($"  view {Seen.Count}: {touching.Count} of {lamps.Count} lamps reach the picture, {touching.Count(i => share[i] > 0)} are lit");
     // The viewer chooses from them for each draw.
-    data.AddRange(new[] { (float)touching.Count, 0, 0, 0 });
+    var own = Burning(Seen.Count - 1); int now = Math.Min(Seen[^1].Count, own.Length) - 1; data.AddRange(new[] { (float)touching.Count + Warm.Count + (now < 0 ? 0 : 1), 0, 0, 0 });
+    foreach (var (at, power) in Warm) data.AddRange(new[] { at.X, at.Y, at.Z, 1 / 81f, power, power * .448f, power * .119f, 1 });
+    if (now >= 0) data.AddRange(new[] { own[now].X, own[now].Y + .25f, own[now].Z, 1 / (15f * 15), 4.6f, 4.6f * .477f, 4.6f * .119f, 1 }); // HuntScene.Lantern
     foreach (int i in touching) { var x = lamps[i]; float p = x.Strength * amount; data.AddRange(new[] { x.Center.X, x.Center.Y, x.Center.Z, 1 / (x.Range * x.Range), p, p * .434f, p * .084f, share[i] }); }
     return (data.ToArray(), Floats(facts.Values));
   }

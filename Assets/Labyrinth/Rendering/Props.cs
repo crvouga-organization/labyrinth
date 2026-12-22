@@ -113,7 +113,9 @@ namespace Labyrinth.Rendering
         static readonly Thing[] Inn =
         {
             new Thing("barrel-b", -.70f, 0, -.05f, .5f, .74f), new Thing("basket-b", .70f, 0, .02f, .3f),
-            new Thing("lantern-a", -.72f, Counter, .56f, .5f, .8f), new Thing("crate-b", 1.32f, 0, .24f, 1.5f)
+            new Thing("lantern-a", -.72f, Counter, .56f, .5f, .8f), new Thing("crate-b", 1.32f, 0, .24f, 1.5f),
+            // On the board that Fittings lays there.
+            new Thing("bread-a", .60f, Counter + .019f, .56f, .4f, .82f), new Thing("bread-a", .41f, Counter + .019f, .62f, 2.3f, .44f)
         };
         static readonly Thing[] Smithy =
         {

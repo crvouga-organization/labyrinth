@@ -225,9 +225,12 @@ namespace Labyrinth.Rendering
             {
                 float way = at.Way + stray, slip = at.Falls ? .05f : .12f;
                 var along = Vector3.Normalize(face.Along * Sin(way) + Up * Cos(way) + face.Out * lean);
-                var root = face.At(at.X + roll.Bell() * slip, at.Y + roll.Bell() * slip, off) - along * (.35f * size * .7f);
-                var across = Vector3.Normalize(Vector3.Cross(along, face.Out + face.Along * (.35f * roll.Bell())));
-                var facing = Vector3.Normalize(face.Out + Up * .28f + face.Along * (.35f * roll.Bell()) + along * .12f);
+                // Each spray turns its own way to the light. One edge comes off
+                // the stone, which is all there is to see along a wall.
+                float turned = roll.Bell() * (height < 3.2f ? .85f : .35f);
+                var root = face.At(at.X + roll.Bell() * slip, at.Y + roll.Bell() * slip, off + Abs(turned) * .11f * size) - along * (.35f * size * .7f);
+                var across = Vector3.Normalize(Vector3.Cross(along, face.Out + face.Along * turned));
+                var facing = Vector3.Normalize(face.Out + Up * .28f + face.Along * (.8f * turned) + along * .12f);
                 var leaf = Leafy(k, root, height, ref roll, young);
                 leaf.Sway = at.Falls ? .7f : young ? .35f : .12f;
                 bool dead = roll.Roll() < k.Bare;
@@ -237,11 +240,13 @@ namespace Labyrinth.Rendering
                 to.Card(dead ? Leaves.Pick(LeafKind.Twig, (uint)(leaf.Draw * 4096)) : first + roll.Pick(count), root, along, across, facing, dead ? size * .9f : size, young || dead ? 0 : .07f * size, leaf, height > 2.4f);
                 to.Unseen(corners, faces, face);
             }
-            if (bare) Put(cards, s.Falls ? luck.Between(.6f, .95f) * Min(1, .5f + .3f * s.Left) : luck.Between(1f, 1.4f), s.Falls ? .10f : .07f, s.Falls ? .05f : Joint, luck.Bell() * .5f, false, ref luck, s, look);
+            // Leaves are broad on old wood, and small towards the tip of a shoot.
+            float tip = Min(1, .55f + .4f * s.Left), broad = luck.Roll();
+            if (bare) Put(cards, s.Falls ? luck.Between(.6f, .95f) * Min(1, .5f + .3f * s.Left) : (.82f + 1.0f * broad * broad) * tip, s.Falls ? .10f : .07f, s.Falls ? .05f : Joint, luck.Bell() * .5f, false, ref luck, s, look);
             // Nobody gets within arm's length of what grows higher up.
             if (height > 5) return;
             if (luck.Roll() < .8f)
-                Put(fine, luck.Between(.55f, .85f), luck.Between(.14f, .42f), luck.Between(-.01f, .05f), luck.Bell() * 1.1f, true, ref luck, s, look);
+                Put(fine, luck.Between(.38f, .92f) * tip, luck.Between(.14f, .42f), luck.Between(-.01f, .05f), luck.Bell() * 1.1f, true, ref luck, s, look);
         }
 
         // A cushion lies over the coping where a curtain hangs from it. The edge

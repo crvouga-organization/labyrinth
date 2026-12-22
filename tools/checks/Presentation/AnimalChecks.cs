@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -196,6 +197,39 @@ namespace Labyrinth.Checks
                         Require(one.Used == 1 && MathF.Abs(off) < .05f, $"a sheep that stands {(floor > 0 ? "on a floor" : "on a hillside")} and looks {yaw} has a foot {off:F2} m off it");
                     }
                 }
+            // One that lies down kneels: the knee in front on the ground, the hoof behind it under the breast.
+            foreach (var kind in new[] { AnimalKind.Sheep, AnimalKind.Goat })
+            {
+                var body = AnimalBody.For(kind);
+                AnimalMotion.Pose(kind, body.Joints, new Mood { Rest = 1 }, bones);
+                foreach (int leg in new[] { Beast.FrontL, Beast.FrontR })
+                {
+                    Vector3 knee = bones[leg + 1].Out(default), hoof = bones[leg + 2].Out(default);
+                    Require(knee.Y is > .02f and < .12f && hoof.Z < knee.Z - .1f && knee.Z < body.Joints[Beast.Chest].Z + .32f, $"a resting {kind} has a knee {knee.Y:F2} m up and {knee.Z - body.Joints[Beast.Chest].Z:F2} m before its shoulder, the hoof at {hoof.Z - body.Joints[Beast.Chest].Z:F2}");
+                }
+                // Behind, the hock is down beside the rump and the hoof ahead of it.
+                foreach (int leg in new[] { Beast.HindL, Beast.HindR })
+                {
+                    Vector3 hip = bones[leg].Out(default), hock = bones[leg + 1].Out(default), hoof = bones[leg + 2].Out(default);
+                    Require(hock.Y is > .025f and < .1f && hoof.Y is > .025f and < .08f && hoof.Z > hock.Z + .18f && hip.Z - hock.Z < .24f, $"a resting {kind} has a hock {hock.Y:F3} m up and {hip.Z - hock.Z:F2} m behind its hip, the hoof {hoof.Y:F3} m up and {hoof.Z - hock.Z:F2} m ahead of it");
+                }
+            }
+            // Whoever lies down does so in one go: no joint jumps on the way.
+            foreach (var kind in new[] { AnimalKind.Sheep, AnimalKind.Goat, AnimalKind.Dog })
+            {
+                var body = AnimalBody.For(kind);
+                var was = new Vector3[body.Joints.Length];
+                for (int k = 0; k <= 200; k++)
+                {
+                    AnimalMotion.Pose(kind, body.Joints, new Mood { Rest = k / 200f }, bones);
+                    for (int i = 0; i < was.Length; i++)
+                    {
+                        var at = bones[i].Out(default);
+                        Require(k == 0 || Vector3.Distance(at, was[i]) < .03f, $"joint {i} of a {kind} jumps {Vector3.Distance(at, was[i]):F2} m as it lies down");
+                        was[i] = at;
+                    }
+                }
+            }
             // Told to turn about at once, as the village does, it leads with the head and comes round no quicker than
             // so heavy an animal can. It gets there in good time and never swings past.
             foreach (float pace in new[] { 0f, .7f, 2.4f })
@@ -236,6 +270,48 @@ namespace Labyrinth.Checks
             foreach (var (who, at, y, pace, abroad) in about) news.Add(who, at, y, pace, abroad);
         }
 
+        // Fair or foul, a fish stays in the water: under every crest and trough, and off the bed.
+        static void CheckShoals(AnimalField field, IIsland island)
+        {
+            var waters = Waters.For(island);
+            var sheet = new AnimalSheet();
+            float over = -9, bed = 9;
+            foreach (var (at, _) in field.Places.Shoals)
+            {
+                var eye = new Vector3(at.X + 4, Harbor.Sea + 1.6f, at.Z);
+                var view = Matrix4x4.CreateLookAt(eye, new Vector3(at.X, Harbor.Sea, at.Z), Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(2, 1.6f, .1f, 400);
+                for (int k = 0; k < 90; k++)
+                {
+                    float rain = k % 2;
+                    Tell(field.News, 40000 + (ulong)(k * 11), .4f * Rules.Day, eye);
+                    field.News.Rain = rain; field.News.Wind = new Point(5, -3) * (1 + rain);
+                    sheet.Open(eye, view); field.Show(null, null, default, sheet); sheet.Close();
+                    for (int level = 0; level < AnimalSheet.Levels; level++)
+                    {
+                        int list = (int)AnimalKind.Fish * AnimalSheet.Levels + level;
+                        var corners = AnimalBody.For(AnimalKind.Fish).Cuts[level].Corners;
+                        for (int i = 0; i < sheet.Count[list]; i++)
+                        {
+                            // Its highest, lowest, foremost and hindmost corners speak for the rest.
+                            var body = corners.Select(c => Placed(c, sheet.Texels, (int)sheet.Copies[list][i].X)).ToArray();
+                            foreach (var p in new[] { body.MaxBy(q => q.Y), body.MinBy(q => q.Y), body.MaxBy(q => q.X), body.MinBy(q => q.X), body.MaxBy(q => q.Z), body.MinBy(q => q.Z) })
+                            {
+                                var point = new Point(p.X, p.Z);
+                                float moment = (float)field.News.Seconds;
+                                over = MathF.Max(over, p.Y - waters.Sea(point, moment, rain) - WaterTiles.Chop(point, waters.Swell.At(point), field.News.Wind, moment));
+                                bed = MathF.Min(bed, p.Y - island.Sample(point).Y);
+                            }
+                        }
+                    }
+                }
+            }
+            if (field.Places.Shoals.Count == 0) return;
+            Require(over > -9, $"seed {island.Seed}: no shoal shows from beside it");
+            Require(over < 0, $"seed {island.Seed}: a fish stands {over:F2} m out of the water");
+            Require(bed > -.05f, $"seed {island.Seed}: a fish swims {-bed:F2} m deep in the sand");
+            Console.WriteLine($"seed {island.Seed}: fish keep {-over * 100:F0} cm under the waves and {bed * 100:F0} cm off the bed");
+        }
+
         static void CheckAnimalLives(IIsland island, IIsland again, int minutes)
         {
             var plan = RunPlan.For(island);
@@ -266,6 +342,7 @@ namespace Labyrinth.Checks
                 Require(Dry(sand) && !Walled(sand, .1f) && island.Sample(water).Y < Harbor.Sea - .3f && sand.Distance(water) < 12, $"a crab lives at {sand} with no way down to the sea");
             foreach (var (at, radius) in places.Shoals)
                 for (int k = 0; k < 24; k++) Require(island.Sample(at + Point.Forward(k * MathF.PI / 12) * radius).Y < Harbor.Sea - .38f, $"a shoal at {at} runs aground");
+            CheckShoals(field, island);
             foreach (var range in routes.Ranges)
                 if (range.HomeStatus == TrailEnd.Resource && AnimalWild.Knows(range.Species, out var kind) && kind == AnimalKind.Goat)
                     Require(range.Food[0].Support == WildSupport.Ground, "a goat grazes on something other than the ground");
@@ -309,9 +386,8 @@ namespace Labyrinth.Checks
                         for (int i = 0; i < flock.Count; i++)
                         {
                             var at = flock.At(i, f.News, out float air);
-                            var p = new Point(at.X, at.Z);
                             if (air > .5f) flying++;
-                            Require(at.Y > MathF.Max(Harbor.Sea, island.Sample(p).Y) - .06f, $"{flock.Kind} flew into the ground at {at}");
+                            Above(island, flock.Kind, at);
                         }
                     sheet.Open(eye, view); f.Show(null, null, default, sheet); sheet.Close();
                     most = Math.Max(most, sheet.Triangles);
@@ -323,6 +399,7 @@ namespace Labyrinth.Checks
             for (int i = 0; i < field.Crows.Count; i++) Require(field.Crows.At(i, news, out _) == other.Crows.At(i, other.News, out _), "a late guest sees other crows");
 
             CheckAnimalAlarm(field, island, until, eye);
+            float quickest = CheckAnimalNight(island, field, new AnimalField(island, plan, routes, null, null), other, until + 30000, eye);
 
             // Nothing is set aside while the game runs.
             for (int k = 0; k < 400; k++) Watch(k);
@@ -336,7 +413,7 @@ namespace Labyrinth.Checks
             }
             Require(spent == 0, $"{spent / 600f:F0} bytes a frame go to waste");
             Console.WriteLine($"seed {island.Seed} {plan.Theme}: {field.Gulls.Count} gulls, {field.Crows.Count} crows, {field.Yard.Hens} hens, {(field.Yard.Dog ? "a dog" : "no dog")}, {field.Yard.Crabs} crabs, {places.Shoals.Count} shoals, {field.Wild} ranges; {CheckAnimalFlood(island, eye)}; " +
-                              $"{minutes} minutes in peace over {looks} looks, at most {most} triangles from the town, nothing allocated");
+                              $"{minutes} minutes in peace over {looks} looks, at most {most} triangles from the town, nothing allocated; to bed and out again at no more than {quickest:F1} m/s");
         }
 
         // A flood on the road draws herons and frogs, on whichever run has one.
@@ -364,6 +441,62 @@ namespace Labyrinth.Checks
             return "no flood in forty runs";
         }
 
+        static void Above(IIsland island, AnimalKind kind, Vector3 at)
+        {
+            float ground = MathF.Max(Harbor.Sea, island.Sample(new Point(at.X, at.Z)).Y);
+            Require(at.Y > ground - .06f, $"{kind} flew {ground - at.Y:F1} m into the ground at {at}");
+        }
+
+        // At dusk each goes to its own place and stays there, so a crow in the air by night means something.
+        // Whoever joins then finds them asleep, and by day all are back where the clock has them.
+        static float CheckAnimalNight(IIsland island, AnimalField field, AnimalField guest, AnimalField early, ulong tick, Vector3 eye)
+        {
+            ulong now = tick;
+            float quickest = 0;
+            string who = "";
+            var last = new Dictionary<(AnimalKind, int), Vector3>();
+            void Pass(int seconds, float day, AnimalField also, Action look)
+            {
+                for (int k = 0; k < seconds * Rules.Hz; k++, now++)
+                {
+                    Tell(field.News, now, day * Rules.Day, eye); field.Step();
+                    if (also != null) { Tell(also.News, now, day * Rules.Day, eye); also.Step(); }
+                    foreach (var flock in new[] { field.Gulls, field.Crows })
+                    {
+                        Require(flock.Raised == 0 && flock.Called == 0, $"a {flock.Kind} took fright at the dark");
+                        for (int i = 0; i < flock.Count; i++)
+                        {
+                            var at = flock.At(i, field.News, out _);
+                            Above(island, flock.Kind, at);
+                            if (last.TryGetValue((flock.Kind, i), out var was) && Vector3.Distance(at, was) * Rules.Hz is float pace && pace > quickest) { quickest = pace; who = $"{flock.Kind} {i} at {at}, day {day}, after {(now - tick) / (float)Rules.Hz:F1} s"; }
+                            last[(flock.Kind, i)] = at;
+                        }
+                    }
+                    look?.Invoke();
+                }
+            }
+            Pass(70, .3f, null, null);
+            Pass(130, .9f, null, null);
+            for (int i = 0; i < field.Yard.Hens; i++)
+            {
+                var door = field.Places.Nests[i];
+                bool seen = door.Distance(new Point(eye.X, eye.Z)) < 14;
+                Require(field.Yard.HenAt(i).Distance(door) < .06f && field.Yard.HenIn(i) != seen, $"hen {i} is {(field.Yard.HenIn(i) ? "in" : "out")} at night at {field.Yard.HenAt(i)}, {field.Yard.HenAt(i).Distance(door):F2} m from her door, with somebody {(seen ? "" : "not ")}there to see it");
+            }
+            Pass(200, .9f, guest, () =>
+            {
+                foreach (var (here, there) in new[] { (field.Gulls, guest.Gulls), (field.Crows, guest.Crows) })
+                    for (int i = 0; i < here.Count; i++) Require(here.At(i, field.News, out float air) == there.At(i, guest.News, out _) && air == 0, $"a {here.Kind} is up at night with nobody about, or a late guest sees it elsewhere");
+            });
+            Require(field.Places.Nests.Distinct().Count() == field.Places.Nests.Count, "two hens share a nest");
+            Pass(420, .3f, early, null);
+            foreach (var (here, there) in new[] { (field.Gulls, early.Gulls), (field.Crows, early.Crows) })
+                for (int i = 0; i < here.Count; i++) Require(here.At(i, field.News, out _) == there.At(i, early.News, out _), $"a {here.Kind} is not back at its day's work after seven minutes");
+            for (int i = 0; i < field.Yard.Hens; i++) Require(!field.Yard.HenIn(i), $"hen {i} stays in all day");
+            Require(quickest < 24, $"a bird is moved at {quickest:F0} m/s: {who}");
+            return quickest;
+        }
+
         // They mind what is there, and only that.
         static void CheckAnimalAlarm(AnimalField field, IIsland island, ulong tick, Vector3 eye)
         {
@@ -372,7 +505,11 @@ namespace Labyrinth.Checks
             int Raised(Flock flock, int seconds, params (Presence, Point, float, float, bool)[] about)
             {
                 int most = 0;
-                for (int k = 0; k < seconds * Rules.Hz; k++) { Tell(news, now++, .3f * Rules.Day, eye, about); field.Step(); most = Math.Max(most, flock.Raised); }
+                for (int k = 0; k < seconds * Rules.Hz; k++)
+                {
+                    Tell(news, now++, .3f * Rules.Day, eye, about); field.Step(); most = Math.Max(most, flock.Raised);
+                    for (int i = 0; i < flock.Count; i++) Above(island, flock.Kind, flock.At(i, news, out _));
+                }
                 return most;
             }
             if (field.Crows.Count > 0)

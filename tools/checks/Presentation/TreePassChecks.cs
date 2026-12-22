@@ -1,0 +1,31 @@
+using System;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Labyrinth.Rendering;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // Near trees are lit only where their depth is equal to the last bit.
+        // Nothing in the browser promises that for two vertex programs, so both
+        // passes have to be built from the same lines.
+        static void CheckTreePasses()
+        {
+            string shader = FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthTree.shader");
+            string Pass(string name) => Regex.Match(shader, "Name \"" + name + "\"(.*?)ENDHLSL", RegexOptions.Singleline).Groups[1].Value;
+            // All that has a say in the vertex program. What names the fragment alone may differ.
+            string[] Corners(string pass) => Regex.Matches(pass, @"^\s*#pragma (.*?)\s*$", RegexOptions.Multiline).Select(m => m.Groups[1].Value)
+                .Where(l => !l.StartsWith("fragment ") && !Regex.IsMatch(l, @"^\w+_fragment ")).ToArray();
+            string lit = Pass("Tree"), solid = Pass("Solid");
+            string[] a = Corners(lit), b = Corners(solid);
+            Require(a.Any(l => l.StartsWith("vertex ")) && a.SequenceEqual(b), $"the depth of a tree and its colour have two vertex programs: {string.Join(" | ", a.Except(b).Concat(b.Except(a)))}");
+            Require(!Regex.IsMatch(solid, @"^\s*Offset ", RegexOptions.Multiline), "the depth of a tree lies behind its colour, which is lit only where they are equal");
+            foreach (string state in new[] { "ZTest [_TreeTest]", "ZWrite [_TreeWrite]", "AlphaToMask [_TreeMask]", "_LAID" })
+                Require(lit.Contains(state), $"the colour of a tree has lost {state}");
+            string shared = FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthTrees.hlsl");
+            Require(shared.Contains(FormattableString.Invariant($"TreeReach = float3({Forest.Close}, {Forest.Mid}, {Forest.Far});")), "the shader hands trees over at other distances than the picker");
+            Console.WriteLine($"Trees: depth and colour share {a.Length} lines that make their corners");
+        }
+    }
+}

@@ -15,7 +15,7 @@ for cam in json.load(open(sys.argv[1]))["cams"]:
         print(name, rates[name])
 P
 while read -r name rate; do
-  ffmpeg -v error -y -framerate "$rate" -i "$F/$name-%04d.jpg" -c:v libx264 -preset slow -crf 21 -pix_fmt yuv420p -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2" -movflags +faststart -an "$O/$name.mp4"
-  ffmpeg -v error -y -framerate "$rate" -i "$F/$name-%04d.jpg" -vf "fps=15,scale=${SMALL:-640}:-2:flags=lanczos" -c:v libwebp_anim -quality 62 -compression_level 5 -loop 0 -an "$O/$name.webp"
+  ffmpeg -nostdin -v error -y -framerate "$rate" -i "$F/$name-%04d.jpg" -c:v libx264 -preset slow -crf 21 -pix_fmt yuv420p -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2" -movflags +faststart -an "$O/$name.mp4"
+  ffmpeg -nostdin -v error -y -framerate "$rate" -i "$F/$name-%04d.jpg" -vf "fps=15,scale=${SMALL:-640}:-2:flags=lanczos" -c:v libwebp_anim -quality 62 -compression_level 5 -loop 0 -an "$O/$name.webp"
   ls -la "$O/$name.mp4" "$O/$name.webp" | awk '{ printf "%s %.1f MB\n", $NF, $5 / 1e6 }'
 done < "$F/list"

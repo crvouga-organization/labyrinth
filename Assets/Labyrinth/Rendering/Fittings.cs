@@ -37,7 +37,7 @@ namespace Labyrinth.Rendering
             {
                 var normal = Vector3.Normalize(Vector3.TransformNormal(Normal, m));
                 byte lean = Material != Wood ? Lean :
-                    Finishes.Lean(normal, Vector3.TransformNormal(Finishes.Grain(Normal, Lean, Detail), m), Detail);
+                    (byte)(Finishes.Lean(normal, Vector3.TransformNormal(Finishes.Grain(Normal, Lean, Detail), m), Detail) | Lean & 7);
                 return new Vertex(Vector3.Transform(Position, m), normal, Color, Material, Detail, lean);
             }
         }
@@ -51,9 +51,13 @@ namespace Labyrinth.Rendering
         public readonly List<int> Indices = new List<int>();
 
         void Face(Vector3 a, Vector3 b, Vector3 c, uint color, byte kind, Vector3? d = null,
-                  byte panel = 0)
+                  byte panel = 0, byte saw = 0)
         {
-            var normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+            var facing = Vector3.Cross(b - a, c - a);
+            if (d.HasValue && facing.LengthSquared() < 1e-18f) facing = Vector3.Cross(c - a, d.Value - a);
+            // Nobody sees a side without area, and it faces nowhere.
+            if (!(facing.LengthSquared() > 1e-18f)) return;
+            var normal = Vector3.Normalize(facing);
             int start = Vertices.Count;
             if (kind == Glass && panel == 0) panel = DistrictPanels.Flame;
             // Grain follows the long edge, underfoot as well as in a wall.
@@ -61,7 +65,7 @@ namespace Labyrinth.Rendering
             if (kind == Wood && d.HasValue)
             {
                 Vector3 run = b - a, rise = d.Value - a;
-                lean = Finishes.Lean(normal, run.LengthSquared() > rise.LengthSquared() ? run : rise, panel);
+                lean = (byte)(Finishes.Lean(normal, run.LengthSquared() > rise.LengthSquared() ? run : rise, panel) | saw);
             }
             else if (kind == Matte && d.HasValue && (panel & 60) >= DistrictPanels.Stone)
                 lean = Finishes.Laid(normal, b - a, d.Value - a);
@@ -94,23 +98,36 @@ namespace Labyrinth.Rendering
             Vector3 high = at + Y * h, low = at - Y * h;
             // Grain follows the long bearing of the whole board.
             int cut = (int)(at.X * 71 + at.Y * 83 + at.Z * 47) & 3;
+            // No two boards side by side came off the same place of a log.
+            byte saw = 0;
+            if (kind == Wood) { uint log = Log(at); cut = (int)(log & 3); saw = (byte)(log >> 2 & 7); }
             byte panel = kind == Matte && Min(w, Min(h, d)) > .07f ? (byte)(DistrictPanels.Stone | cut << 2) :
                 kind != Wood ? (byte)0 : (byte)((cut << 6) |
                 (h > Max(w,d) ? DistrictPanels.CrossGrain : DistrictPanels.Timber));
             for (int i = 0; i < 8; ++i)
             {
                 var a = ring[i]; var b = ring[(i + 1) % 8];
-                Face(low + a, low + b, high + b, color, kind, high + a, panel);
+                Face(low + a, low + b, high + b, color, kind, high + a, panel, saw);
             }
             // The ends are one board each, and a sliver beside it left and right.
-            Face(high + ring[0], high + ring[1], high + ring[4], color, kind, high + ring[5], panel);
-            Face(low + ring[1], low + ring[0], low + ring[5], color, kind, low + ring[4], panel);
+            Face(high + ring[0], high + ring[1], high + ring[4], color, kind, high + ring[5], panel, saw);
+            Face(low + ring[1], low + ring[0], low + ring[5], color, kind, low + ring[4], panel, saw);
             Face(high + ring[1], high + ring[2], high + ring[3], color, kind, high + ring[4]);
             Face(high + ring[5], high + ring[6], high + ring[7], color, kind, high + ring[0]);
             Face(low + ring[4], low + ring[3], low + ring[2], color, kind, low + ring[1]);
             Face(low + ring[0], low + ring[7], low + ring[6], color, kind, low + ring[5]);
         }
 
+        static uint Log(Vector3 at)
+        {
+            uint h = unchecked((uint)(int)Round(at.X * 64) * 73856093u ^ (uint)(int)Round(at.Y * 64) * 19349663u ^ (uint)(int)Round(at.Z * 64) * 83492791u);
+            h = unchecked((h ^ h >> 13) * 0x5bd1e995u);
+            return h ^ h >> 15;
+        }
+
+        // Four sides are a squared post and stay flat. Anything with more is
+        // round, and its corners say which way a round thing faces there.
+        // Panes of glass stay panes.
         void Rod(Vector3 bottom, Vector3 top, float start, float end, uint color, byte kind = Metal, int sides = 10,
                  bool bottomCap = true, bool topCap = true)
         {
@@ -118,10 +135,26 @@ namespace Labyrinth.Rendering
             var across = Vector3.Normalize(Vector3.Cross(up, Abs(up.Z) > 0.95f ? -Y : Z));
             var towards = Vector3.Cross(across, up);
             Vector3 Direction(int i) => towards * Cos(2 * PI * i / sides) + across * Sin(2 * PI * i / sides);
+            bool round = sides > 4 && kind != Glass;
+            int first = Vertices.Count;
+            float run = (top - bottom).Length();
+            for (int i = 0; round && i < sides; ++i)
+            {
+                var a = Direction(i); var normal = Vector3.Normalize(a * run + up * (start - end));
+                byte lean = kind == Wood ? Finishes.Lean(normal, up, 0) : (byte)0;
+                Vertices.Add(new Vertex(bottom + a * start, normal, color, kind, 0, lean));
+                Vertices.Add(new Vertex(top + a * end, normal, color, kind, 0, lean));
+            }
             for (int i = 0; i < sides; ++i)
             {
                 var a = Direction(i); var b = Direction((i + 1) % sides);
-                Face(bottom + a * start, bottom + b * start, top + b * end, color, kind, top + a * end);
+                if (round)
+                {
+                    int p = first + 2 * i, q = first + 2 * ((i + 1) % sides);
+                    Indices.Add(p); Indices.Add(q); Indices.Add(q + 1);
+                    Indices.Add(p); Indices.Add(q + 1); Indices.Add(p + 1);
+                }
+                else Face(bottom + a * start, bottom + b * start, top + b * end, color, kind, top + a * end);
                 if (topCap) Face(top, top + a * end, top + b * end, color, kind);
                 if (bottomCap) Face(bottom, bottom + b * start, bottom + a * start, color, kind);
             }
