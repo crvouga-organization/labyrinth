@@ -82,7 +82,7 @@ internal static partial class Shot {
   static void Look(string dir, Chunk[] chunks, IngredientLibrary dist, string[][] cams) {
     var clock = System.Diagnostics.Stopwatch.StartNew(); void Lap(string s) { Console.WriteLine($"  {s} {clock.ElapsedMilliseconds} ms"); clock.Restart(); }
     var pack = new Pack(dir); var tiles = new DistrictTiles(dist); var rows = new PigmentRows(tiles);
-    var facts = new FrameFacts();
+    var facts = new FrameFacts { Fair = Environment.GetEnvironmentVariable("FAIR") == "1" };
     // Older surfaces.
     // Scans.
     Skins(pack, facts, Environment.GetEnvironmentVariable("SKINS") ?? ".local/studio/surfaces/surfaces.raw");
@@ -191,7 +191,7 @@ internal static partial class Shot {
   static readonly LampPick Pick = new LampPick();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
-    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain);
+    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain, float.Parse(Environment.GetEnvironmentVariable("FRONT") ?? "0"));
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
     facts.Light(s.Sun, rain, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
     facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
