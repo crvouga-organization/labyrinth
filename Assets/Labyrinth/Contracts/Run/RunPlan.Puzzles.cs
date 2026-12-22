@@ -249,6 +249,15 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < bays.Count; i++)
                 if (bays[i].Ring == ring && !taken.Contains(i) && (near == null || near[i])) open.Add(i);
             dice.Shuffle(open);
+            // What has to be solved stands where nothing sleeps, if it can.
+            if (gift is PuzzleGift.Gate or PuzzleGift.Fire)
+            {
+                var lived = new HashSet<int>();
+                foreach (var den in lairs) if (!den.Woken) lived.Add(den.Bay);
+                var calm = open.FindAll(b => !lived.Contains(b));
+                calm.AddRange(open.FindAll(lived.Contains));
+                open = calm;
+            }
             // Blind courts first. They are where a crew goes looking.
             for (int pass = 0; pass < 2; pass++)
                 foreach (int bay in open)

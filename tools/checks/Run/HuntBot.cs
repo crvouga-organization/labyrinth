@@ -820,9 +820,11 @@ namespace Labyrinth.Checks.Run
                     s.Kind == SpotKind.BellCoffer && !Bells(ring) || s.Kind == SpotKind.Prize && !Solve(s.Link)) continue;
                 if (s.Kind == SpotKind.Mural) Read(i); else Search(i);
             }
-            int fire = Find(SpotKind.Hearth, ring: ring);
-            if (fire >= 0 && habit.Explore && Me.Health < Me.Most && !Run.Has(fire, RunState.Warmed) && Approach(fire) && Me.Hint == RunHint.Warm)
+            foreach (var kind in new[] { SpotKind.Hearth, SpotKind.Brazier })
             {
+                int fire = Find(kind, ring: ring);
+                if (fire < 0 || !habit.Explore || Me.Health >= Me.Most || Run.Has(fire, RunState.Warmed) || kind == SpotKind.Brazier && !Solve(plan.Spots[fire].Link)) continue;
+                if (!Approach(fire) || Me.Hint != RunHint.Warm) continue;
                 Tick(verb: Verb.Use);
                 Say("warmed up");
             }
