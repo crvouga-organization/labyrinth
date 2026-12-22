@@ -41,6 +41,13 @@ next-83f06f9f: 84695fb8 on the left, 83f06f9f on the right. Same camera, hour an
     in the middle of the grey strip between the two floors, and the strip itself is still bare, smooth mud. Half better.
   - Paving near by (seed 12): SAME to slightly better. The black spots at the corners are gone, the joints are filled with brown grit.
     A few slabs still stand up at one edge with a dark step.
-  - Obvious, both versions (05-statue-a): two grey six-sided lumps of stone hang in the air beside the statue, one of them half a metre wide.
-    See "spores" at the end.
+  - Obvious, both versions (05-statue-a): six-sided lumps of masonry hang in the air beside the statue, and an orange one lies in front of it.
+    They are the grains of the trumpet flowers' pollen cloud (MazePieces, Spores): 60 lumps with five sides, about 10 to 18 cm wide once
+    the cloud is spread to the flower's reach, and the matte ones wear the stone of the walls. Everybody who trips the flowers sees them.
+
+6 LIBRARY (seed 7): floor BETTER, arch SAME
+  - The three pale tufts of grass that grew through the boards under the table are gone. No green pixel on the floor in either version.
+  - The arch and the stones it stands on look the same on both sides. The foot of the far, smaller rib still ends as a sawn beam
+    against the wall, without a stone under it. The edges under the corbel stones have an ochre line.
+  - The floor is a hill of boards; planks overlap with dark steps where it bends. Both versions.
 
