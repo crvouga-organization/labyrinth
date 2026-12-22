@@ -273,9 +273,9 @@ namespace Labyrinth.Contracts
                     best = lean; species[i] = (byte)s; hard[i] = (byte)cost;
                 }
                 if (species[i] == 0) continue;
-                for (ulong k = 0; k < 4; k++)
+                for (ulong k = 0; k < 6; k++)
                 {
-                    ulong dart = Rules.Stream(key, (ulong)i * 4 + k);
+                    ulong dart = Rules.Stream(key, (ulong)i * 8 + k);
                     int x = px - 200 + (int)(dart % 400), z = pz - 200 + (int)((dart >> 16) % 400);
                     if ((uint)x >= Span * 200 || (uint)z >= Span * 200 || open.Shut(x, z)) continue;
                     order.Add((dart & ~0x3ffffUL | (uint)i, x, z));
@@ -292,7 +292,7 @@ namespace Labyrinth.Contracts
                 int glade = (2 * Lie(key ^ 0x61, x, z, 5300) + Lie(key ^ 0x62, x, z, 2100)) / 3;
                 // Woods close where the survey already found crowns, and
                 // open out on thin soil and in the wind.
-                int edge = 168 + atlas.Regrowth[i].Canopy / 5 - hard[i] / 2 - Math.Max(0, c.Wind - 190) / 3 - glade;
+                int edge = 200 + atlas.Regrowth[i].Canopy / 5 - hard[i] / 2 - Math.Max(0, c.Wind - 190) / 3 - glade;
                 ulong draw = Rules.Stream(dart, 11);
                 int a = (int)(draw & 255), b = (int)(draw >> 8 & 255), d = (int)(draw >> 16 & 255);
                 // Where the wind is strong nothing grows tall.
@@ -303,7 +303,7 @@ namespace Labyrinth.Contracts
                     int height = (habit.Least + (habit.Most - habit.Least) * (a + b) / 510) * lee / 1000;
                     if (edge < 14) height = height * 3 / 4;
                     int crown = height * habit.Crown / 100;
-                    if (!Room(x, z, crown, habit.Kind == Timber.Fir ? 88 : 76, 340 + height / 20)) continue;
+                    if (!Room(x, z, crown, habit.Kind == Timber.Fir ? 84 : 66, 330 + height / 20)) continue;
                     bool dead = d < 7;
                     Stand(new Trunk(open.World(x, z), height * .01f, height * habit.Bole * 1e-5f, crown * .01f,
                         dead ? Timber.Snag : habit.Kind, species[i], (byte)(draw >> 24), (byte)(draw >> 32), 0, false, false), x, z);
