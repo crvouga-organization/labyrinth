@@ -70,11 +70,48 @@ namespace Labyrinth.Rendering
             Fresh = true;
         }
 
+        // Standing water that no survey knows. Half is metres from its middle
+        // to a side. A pool on the road has a depth in its middle and thins out
+        // round it. Without one it is a square with a level face, as deep as
+        // the floor lies below it.
+        public void Lay(Point at, float half, float level, float deep = 0) => sheets.Add(new Sheet(at, half, level, deep));
+
+        readonly struct Sheet
+        {
+            public readonly Point At; public readonly float Half, Level, Deep;
+            public Sheet(Point at, float half, float level, float deep) { At = at; Half = half; Level = level; Deep = deep; }
+        }
+        readonly List<Sheet> sheets = new List<Sheet>();
+
+        // The water round something whose lowest point is at y. Under is how
+        // far that point is below the surface.
+        readonly struct Met
+        {
+            public readonly float Level, Depth, Under; public readonly Point Current; public readonly bool Marine;
+            public Met(float level, float depth, float under, Point current, bool marine) { Level = level; Depth = depth; Under = under; Current = current; Marine = marine; }
+        }
+
+        Met Meet(Point at, float y, double now, float rain)
+        {
+            var water = waters.At(at, (float)now, rain, cold);
+            if (water.Frozen) return default;
+            if (!cold)
+                foreach (var s in sheets)
+                {
+                    Point off = at - s.At;
+                    if (Abs(y - s.Level) > 1.5f) continue;
+                    float t = off.Length / s.Half, deep = s.Deep * (1 - t * t);
+                    if (deep > 0) return new Met(Max(s.Level, water.Bed + .05f), deep, deep - Max(0, y - water.Bed), default, false);
+                    if (s.Deep <= 0 && y < s.Level && Max(Abs(off.X), Abs(off.Z)) < s.Half) return new Met(s.Level, s.Level - y, s.Level - y, default, false);
+                }
+            return new Met(water.Level, water.Depth, water.Dry ? 0 : water.Level - y, water.Current, water.Marine);
+        }
+
         // A foot, a hand or a fall into the water. Force from 0 to 1.
         public void Strike(Point at, float y, float force, double now, float rain)
         {
-            var water = waters.At(at, (float)now, rain, cold);
-            if (water.Frozen || water.Depth < .025f || y > water.Level + .25f) return;
+            var water = Meet(at, y, now, rain);
+            if (water.Depth < .025f || y > water.Level + .25f) return;
             Point drift = water.Current * .8f;
             float deep = Min(1, water.Depth * 3);
             Add(Ring, at, water.Level, drift, now, 1.3f, .06f, .34f + .55f * force, .35f + .6f * force * deep, water.Marine);
@@ -87,8 +124,8 @@ namespace Labyrinth.Rendering
         public void Body(int id, Point at, float bottom, float height, float wide, double now, float rain)
         {
             bodies.TryGetValue(id, out var last);
-            var water = waters.At(at, (float)now, rain, cold);
-            float under = water.Dry || water.Frozen ? 0 : water.Level - bottom;
+            var water = Meet(at, bottom, now, rain);
+            float under = water.Under;
             float past = (float)(now - last.When);
             if (last.When <= 0 || past > .5f || past <= 0) { bodies[id] = new Seen(at, under, now, now); return; }
             double due = last.Next;
@@ -97,7 +134,7 @@ namespace Labyrinth.Rendering
                 Point against = (at - last.At) * (1 / past) - water.Current;
                 float pace = Min(4, against.Length);
                 if (under - last.Under > .25f && past < .2f)
-                    Strike(at, water.Level, Min(1, .45f + wide), now, rain);
+                    Strike(at, bottom, Min(1, .45f + wide), now, rain);
                 if (now >= due)
                 {
                     float stir = Min(1, .25f + .45f * pace);

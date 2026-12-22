@@ -76,7 +76,7 @@ namespace Labyrinth.Art
                 for (int i = 0; i < 3; i++)
                 {
                     V a = Pin(i), b = V.Lerp(a,collar,.055f);
-                    Spar(a,collar,.028f,.018f,Tar,Cloth,6,false);
+                    Spar(a,collar,.028f,.018f,Tar,Rope,5,false);
                     V axis = V.Normalize(b-a);
                     Spar(b-axis*.185f,b+axis*.054f,.076f,.091f,Teak);
                     Spar(b-axis*.099f,b-axis*.031f,.088f,.095f,Brass,Metal);
@@ -139,7 +139,7 @@ namespace Labyrinth.Art
                     V dv = Sail(u,v+.001f)-Sail(u,v-.001f);
                     V normal = V.Normalize(V.Cross(du,dv))*side;
                     int cloth = ((j-2)/3)%2 == 0 ? 0xe5d1a9 : 0xd9c09a;
-                    if (j < 2 || j > cols-2 || k < 2 || k > rows-2 || k == 6 || k == 7) cloth = dye;
+                    if (j < 2 || j > cols-2 || k < 2 || k > rows-2 || k == 6 || k == 7) cloth = Mix(dye,0x9a8d76,.40f);
                     else if (k == 8 || k == 9) cloth = Mix(cloth,Gold,.72f);
                     int color = Tint(cloth,((j-2)%3 == 0 ? .924f : 1)*(.88f+.12f*v));
                     int a = Add(Sail(u,v),normal,color,Cloth);
@@ -169,8 +169,11 @@ namespace Labyrinth.Art
             for (int j = 0; j < 2; j++)
             foreach (int s in Sides)
             {
+                // The fly has flogged itself to rags.
+                if (i == 13 && j == 1) continue;
                 float v = j*.5f;
-                int c = i == 2 || i == 3 ? Gold : color;
+                int c = Mix(i == 2 || i == 3 ? Gold : color,0xa39a86,.34f+.02f*i);
+                if (i > 9) c = Tint(c,1-.045f*(i-9));
                 Panel(Hem(i,v),Hem(i+1,v),Hem(i+1,v+.5f),Hem(i,v+.5f),Z*s,c,Cloth,Tint(c,.84f));
             }
         }
@@ -359,58 +362,188 @@ namespace Labyrinth.Art
             Spar(bung,bung+Y*.024f,.048f,.043f,Hemp);
         }
 
-        void Bell(V p, V outboard)
+        // A cast bell on a bracketed post. Size scales the casting, and the lip
+        // hangs `mouth` metres above the deck.
+        void Bell(V p, V outboard, float size = 1, float mouth = 1.315f)
         {
             V post = p+outboard*.081f;
-            Box(post+Y*.97f,.138f,1.94f,.145f,Pine);
+            float top = mouth+.625f*size;
+            Box(post+Y*(top*.5f),.138f,top,.145f,Pine);
             Box(post+Y*.142f,.219f,.284f,.207f,Teak);
-            Box(post+Y*1.945f,.183f,.072f,.201f,Brass,Metal);
-            foreach (float y in new[] { .279f,1.43f,1.756f })
+            Box(post+Y*(top+.005f),.183f,.072f,.201f,Brass,Metal);
+            foreach (float y in new[] { .279f,top-.51f*size,top-.184f*size })
             {
                 Box(post+Y*y,.166f,.044f,.173f,Brass,Metal);
                 V pin = post+Y*y-Z*.092f;
                 Spar(pin,pin-Z*.014f,.023f,.018f,Gold,Metal,6);
             }
+            float strip = top-.51f*size-.35f;
             foreach (int s in Sides)
-                Box(post+Y*.873f-Z*.072f+X*(s*.046f),.013f,1.074f,.012f,Jade);
-            Beam(post+Y*1.88f,post+Y*1.88f+Z*.52f,.105f,Teak);
-            Beam(post+Y*1.58f,post+Y*1.879f+Z*.28f,.062f,Brass,Metal);
-            V rim = post+Z*.359f+Y*1.315f;
+                Box(post+Y*(.335f+strip*.5f)-Z*.072f+X*(s*.046f),.013f,strip,.012f,Jade);
+            Beam(post+Y*(top-.06f),post+Y*(top-.06f)+Z*(.359f*size+.13f),.105f,Teak);
+            Beam(post+Y*(top-.36f*size),post+Y*(top-.061f)+Z*(.28f*size),.062f,Brass,Metal);
+            V rim = post+Z*(.359f*size)+Y*mouth;
             const int bronze = 0xb47e44;
-            Turn(rim,Metal,24,(0,.242f,bronze),(.014f,.248f,0xe5b475),(.035f,.24f,0xcc8c45),
-                 (.072f,.193f,bronze),(.115f,.169f,0x987448),(.18f,.151f,0xa37e4c),
-                 (.281f,.136f,0xb5874e),(.329f,.124f,0xc49a62),(.356f,.103f,0x817352),
-                 (.38f,.063f,0x576457),(.397f,.051f,bronze),(.503f,.037f,Iron));
+            (float,float,int) Cast(float h, float r, int color) => (h*size,r*size,color);
+            Turn(rim,Metal,24,Cast(0,.242f,bronze),Cast(.014f,.248f,0xe5b475),Cast(.035f,.24f,0xcc8c45),
+                 Cast(.072f,.193f,bronze),Cast(.115f,.169f,0x987448),Cast(.18f,.151f,0xa37e4c),
+                 Cast(.281f,.136f,0xb5874e),Cast(.329f,.124f,0xc49a62),Cast(.356f,.103f,0x817352),
+                 Cast(.38f,.063f,0x576457),Cast(.397f,.051f,bronze),Cast(.503f,.037f,Iron));
             // The voice of the bell comes from a hollow casting. The dark
             // interior, struck lip and suspended clapper are visible from below.
             for (int i = 0; i < 24; i++)
             {
-                V a = Rad(i*Tau/24), b = Rad((i+1)*Tau/24);
+                V a = Rad(i*Tau/24)*size, b = Rad((i+1)*Tau/24)*size, roof = Y*(.293f*size);
                 Panel(rim+a*.242f,rim+b*.242f,rim+b*.213f,rim+a*.213f,-Y,
                       0xd7ab6a,Metal,0x86633f);
-                Panel(rim+a*.213f,rim+b*.213f,rim+b*.098f+Y*.293f,rim+a*.098f+Y*.293f,
+                Panel(rim+a*.213f,rim+b*.213f,rim+b*.098f+roof,rim+a*.098f+roof,
                       -a-b,0x705236,Metal,0x302724);
-                Tri(rim+a*.098f+Y*.293f,rim+b*.098f+Y*.293f,rim+Y*.293f,-Y,0x302724,Metal);
+                Tri(rim+a*.098f+roof,rim+b*.098f+roof,rim+roof,-Y,0x302724,Metal);
             }
-            Spar(rim,rim+Y*.299f,.019f,.013f,0x503824,Metal,8,false);
-            Hoop(rim+Y*.117f,X,Z,.172f,.013f,Copper,Metal,20);
-            Hoop(rim+Y*.129f,X,Z,.168f,.008f,Gold,Metal,20);
-            Hoop(rim+Y*.278f,X,Z,.139f,.011f,Gold,Metal,20);
+            Spar(rim,rim+Y*(.299f*size),.019f*size,.013f*size,0x503824,Metal,8,false);
+            Hoop(rim+Y*(.117f*size),X,Z,.172f*size,.013f*size,Copper,Metal,20);
+            Hoop(rim+Y*(.129f*size),X,Z,.168f*size,.008f*size,Gold,Metal,20);
+            Hoop(rim+Y*(.278f*size),X,Z,.139f*size,.011f*size,Gold,Metal,20);
             for (int j = 0; j < 12; j++)
             {
-                V n = Rad(j*Tau/12), v = V.Cross(Y,n);
-                V leaf = rim+Y*.203f+n*.159f;
-                V stalk = Y*.051f-n*.011f;
+                V n = Rad(j*Tau/12), v = V.Cross(Y,n)*size;
+                V leaf = rim+Y*(.203f*size)+n*(.159f*size);
+                V stalk = (Y*.051f-n*.011f)*size;
                 Panel(leaf-stalk,leaf-v*.023f,leaf+stalk,leaf+v*.023f,n,Copper,Metal,Gold);
             }
-            Turn(rim,Metal,12,(-.078f,.036f,Tar),(-.056f,.055f,0x66452d),(-.012f,.058f,0x927351),
-                 (.023f,.041f,0x7e603a),(.045f,.017f,0x543922));
-            Cord(rim-Y*.057f,rim-Y*.356f+Z*.038f,.021f,.022f,Hemp,3);
-            Hoop(rim-Y*.424f+Z*.038f,Y,Z,.069f,.019f,Hemp,Cloth,10);
+            Turn(rim,Metal,12,Cast(-.078f,.036f,Tar),Cast(-.056f,.055f,0x66452d),Cast(-.012f,.058f,0x927351),
+                 Cast(.023f,.041f,0x7e603a),Cast(.045f,.017f,0x543922));
+            V clapper = rim-Y*(.057f*size);
+            Cord(clapper,clapper-Y*.299f+Z*.038f,.021f,.022f*size,Hemp,3);
+            Hoop(clapper-Y*.367f+Z*.038f,Y,Z,.069f,.019f*size,Hemp,Cloth,10);
             for (int j = 0; j < 3; j++)
             {
-                V a = rim+Z*.037f-Y*(.332f-j*.023f);
-                Spar(a,a+Y*.021f,.036f,.033f,j == 1 ? Red : Teak,Cloth,8,false);
+                V a = clapper+Z*.037f-Y*(.275f-j*.023f);
+                Spar(a,a+Y*.021f,.036f*size,.033f*size,j == 1 ? Red : Teak,Cloth,8,false);
+            }
+        }
+
+        // A sail rolled up along its yard. Each lashing draws the roll tight,
+        // and between two of them it swells and hangs a little. The free edge of
+        // the cloth runs along the outside in a dyed hem, and shallow folds
+        // follow it. The roll opens again past the last lashing, where the end of
+        // the cloth was tucked in. `up` is the side of the yard it lies on.
+        void Furl(V from, V to, V up, float yard, float roll, int bays, int dye, int around = 30, int steps = 8)
+        {
+            V axis = V.Normalize(to-from), side = V.Cross(up,axis);
+            float length = (to-from).Length();
+            // Metres along the yard, how fat the roll is there, and how slack.
+            var rows = new System.Collections.Generic.List<(float at, float fat, float slack)>();
+            foreach (var (away, fat) in new[] { (.092f,.20f),(.128f,.80f),(.108f,.97f),(.052f,.86f) })
+                rows.Add((-away,fat,0));
+            for (int i = 0; i <= bays*steps; i++)
+            {
+                float s = Sin(PI*i/steps), slack = Pow(s*s,.7f);
+                rows.Add((length*i/(bays*steps),.70f+.30f*slack,slack));
+            }
+            foreach (var (away, fat) in new[] { (.052f,.86f),(.108f,.97f),(.128f,.80f),(.092f,.20f) })
+                rows.Add((length+away,fat,0));
+            V Core(float at, float slack) => from+axis*at+up*(yard*.6f+roll*.60f-.030f*slack)+
+                side*(.016f*Sin(4.1f*at+1)+.018f*slack);
+            float Hem(float at) => .95f+.30f*Sin(1.9f*at+.6f)+.12f*Sin(6.3f*at);
+            // Once round, from the free edge to where it goes under again. The
+            // hem ends in a seam, so two columns share that place.
+            float Turned(int j) => j <= 1 ? j*.055f : .055f+.945f*(j-2)/(around-2);
+            float Fold(int i, int j)
+            {
+                var (at, fat, slack) = rows[i];
+                float a = Hem(at)+Turned(j)*Tau;
+                return .060f*Sin(3*a+3.1f*at)+.050f*Sin(5*a-4.7f*at+1)+(.018f+.050f*(1-slack))*Sin(8*a+2+1.7f*at)*Min(1,fat);
+            }
+            V On(int i, int j)
+            {
+                var (at, fat, slack) = rows[i];
+                float u = Turned(j), a = Hem(at)+u*Tau;
+                float r = roll*(fat*(1+Fold(i,j))+.13f*(1-u));
+                return Core(at,slack)+(up*Cos(a)+side*Sin(a))*r;
+            }
+            int first = vertices.Count, wide = around+1;
+            for (int i = 0; i < rows.Count; i++)
+            for (int j = 0; j <= around; j++)
+            {
+                V run = On(System.Math.Min(rows.Count-1,i+1),j)-On(System.Math.Max(0,i-1),j),
+                  turn = On(i,System.Math.Min(around,j < 2 ? 3 : j+1))-On(i,j < 3 ? 0 : j-1);
+                V n = V.Normalize(V.Cross(run,turn));
+                float worn = Rules.Unit((ulong)(i/5*131+j/4),0x7361696c), fold = Fold(i,j);
+                // Salt has bleached the ridges, and mildew stays in the folds.
+                int cloth = Mix(0xe6e0d2,0xb9b1a0,.6f*worn+.3f*(1-rows[i].slack));
+                if (j <= 1) cloth = Mix(dye,0xb0a797,.38f+.2f*worn);
+                cloth = Tint(cloth,Rules.Clamp(.92f+3.4f*fold,.62f,1));
+                if (j == around || rows[i].fat < .5f) cloth = Tint(cloth,.5f);
+                Add(On(i,j),n,cloth,Cloth);
+            }
+            for (int i = 1; i < rows.Count; i++)
+            {
+                for (int j = 1; j <= around; j++)
+                {
+                    if (j == 2) continue;
+                    int a = first+(i-1)*wide+j-1, b = a+wide, c = b+1, d = a+1;
+                    Face(a,b,c); Face(a,c,d);
+                }
+                // The thickness of the free edge.
+                Panel(On(i-1,around),On(i,around),On(i,0),On(i-1,0),On(i-1,0)-On(i-1,1),
+                      Tint(Mix(dye,0x9a8d76,.5f),.7f),Cloth);
+            }
+            foreach (int e in Sides)
+            {
+                int i = e < 0 ? 0 : rows.Count-1;
+                V mid = Core(rows[i].at,0);
+                for (int j = 0; j < around; j++) if (j != 1) Tri(On(i,j),On(i,j+1),mid,axis*e,0x4a4336,Cloth);
+            }
+            // Two turns of line round the roll and the yard, drawn hard, with the
+            // ends left hanging from the hitch.
+            for (int k = 0; k <= bays; k++)
+            {
+                float at = length*k/bays;
+                V heart = Core(at,0), wood = from+axis*at;
+                float r = roll*.80f, gauge = .0125f;
+                for (int turn = 0; turn < 2; turn++)
+                {
+                    V Round(int i)
+                    {
+                        float a = i*Tau/12;
+                        V d = up*Cos(a)+side*Sin(a);
+                        V p = V.Dot(heart,d)+r > V.Dot(wood,d)+yard ? heart+d*(r+gauge*.6f) : wood+d*(yard+gauge*.6f);
+                        return p+axis*((turn-.5f)*.034f+.012f*Cos(a+turn*2));
+                    }
+                    for (int i = 0; i < 12; i++) Spar(Round(i),Round(i+1),gauge,gauge,Hemp,Rope,5,false);
+                }
+                V hitch = heart+side*(r+.012f);
+                Spar(hitch-axis*.026f,hitch+axis*.026f,.024f,.022f,Hemp,Rope,6);
+                foreach (int s in Sides)
+                {
+                    float hang = .13f+.10f*Rules.Unit((ulong)(k*2+s+1),0x656e6473);
+                    Cord(hitch+axis*(s*.014f),hitch+axis*(s*.030f)+side*.020f-Y*hang,.012f,.008f,Hemp,3);
+                }
+            }
+        }
+
+        // One width of cloth, the same from both sides, with its folds in the
+        // light. The dye may change along it.
+        void Drape(System.Func<float,float,V> at, int across, int down, System.Func<float,float,int> dye)
+        {
+            foreach (int face in Sides)
+            {
+                int first = vertices.Count, wide = across+1;
+                for (int j = 0; j <= down; j++)
+                for (int i = 0; i <= across; i++)
+                {
+                    float u = i/(float)across, v = j/(float)down;
+                    V run = at(Min(1,u+.02f),v)-at(Max(0,u-.02f),v), fall = at(u,Min(1,v+.02f))-at(u,Max(0,v-.02f));
+                    V n = V.Normalize(V.Cross(run,fall))*face;
+                    Add(at(u,v),n,n.Y < -.2f ? Tint(dye(u,v),.86f) : dye(u,v),Cloth);
+                }
+                for (int j = 1; j <= down; j++)
+                for (int i = 1; i <= across; i++)
+                {
+                    int a = first+(j-1)*wide+i-1, b = a+1, c = b+wide, d = a+wide;
+                    if (face > 0) { Face(a,b,c); Face(a,c,d); } else { Face(a,c,b); Face(a,d,c); }
+                }
             }
         }
 
