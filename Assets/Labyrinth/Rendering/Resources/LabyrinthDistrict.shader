@@ -60,7 +60,7 @@ Shader "Labyrinth/Tide and Timber"
             // Water: current X, Z, wind fetch and energy at the drop.
             // District: leaf flex or the cut of a piece, the scan and one,
             // wheel, card corner or panel. Finishes.cs chooses the first two.
-            // Tailored actors: bind-space metres and negative surface ID.
+            // Animals and foes: bind-space metres and negative surface ID.
             float4 surface : TEXCOORD0;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
@@ -277,7 +277,7 @@ Shader "Labyrinth/Tide and Timber"
             return 0;
         }
 
-        // The older swatches, now only for tailored bodies. Slice 0–6 carries
+        // The older swatches, now only for animals, guardians and foes. Slice 0–6 carries
         // normal/roughness, 8–14 linear colour ratios with sky visibility.
         struct Finish
         {
