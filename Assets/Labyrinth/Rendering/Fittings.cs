@@ -53,7 +53,11 @@ namespace Labyrinth.Rendering
         void Face(Vector3 a, Vector3 b, Vector3 c, uint color, byte kind, Vector3? d = null,
                   byte panel = 0, byte saw = 0)
         {
-            var normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+            var facing = Vector3.Cross(b - a, c - a);
+            if (d.HasValue && facing.LengthSquared() < 1e-18f) facing = Vector3.Cross(c - a, d.Value - a);
+            // Nobody sees a side without area, and it faces nowhere.
+            if (!(facing.LengthSquared() > 1e-18f)) return;
+            var normal = Vector3.Normalize(facing);
             int start = Vertices.Count;
             if (kind == Glass && panel == 0) panel = DistrictPanels.Flame;
             // Grain follows the long edge, underfoot as well as in a wall.
