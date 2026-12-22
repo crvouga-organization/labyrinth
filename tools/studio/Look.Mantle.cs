@@ -4,7 +4,7 @@ internal static partial class Shot {
   // Hedges, climbers and roots, laid out as the game lays them. Each camera sees the parts that the game would show it.
   static void AddMantle(Pack pack) {
     pack.Layout("mantle", MantleCorner.Bytes, "\"position\":[3,\"FLOAT\",false,0],\"normal\":[4,\"BYTE\",true,12],\"facts\":[4,\"UNSIGNED_BYTE\",true,16],\"uv\":[2,\"UNSIGNED_SHORT\",true,20],\"dye\":[4,\"UNSIGNED_BYTE\",true,24]");
-    long corners = 0; int n = 0; var seen = Enumerable.Range(0, Views.Length).Select(c => Enumerable.Range(0, Beds.Count).Select(b => Sight == null ? MantleSight.Part.Near : Sight.At(b, Views[c].Eye, MantleSight.Part.Near)).ToArray()).ToArray(); var drawn = new long[Views.Length];
+    long corners = 0; int n = 0; var seen = Enumerable.Range(0, Views.Length).Select(c => Enumerable.Range(0, Beds.Count).Select(b => InMaze == null ? MantleSight.Part.Near : InMaze.At(b, Views[c].Eye, MantleSight.Part.Near)).ToArray()).ToArray(); var drawn = new long[Views.Length];
     foreach (var bed in Beds) {
       void Put(string name, Mantle part, string program, string pass, string shadow, bool twosided, Func<int, bool> on) {
         var cams = Enumerable.Range(0, Views.Length).Where(c => Wanted(c) && on(c)).ToArray(); if (part.Empty || cams.Length == 0) return; foreach (int c in cams) drawn[c] += part.Faces.Count / 3;
@@ -21,6 +21,6 @@ internal static partial class Shot {
     Console.WriteLine($"  mantle: {n} beds, triangles {All(b => b.Solid)} solid, {All(b => b.Cards)} leaves, {All(b => b.Close)} close by, {All(b => b.Distant)} far, {corners * MantleCorner.Bytes / 1e6:F1} MB of corners, most in one mesh {Beds.Max(b => Math.Max(b.Solid.Corners.Count, Math.Max(b.Cards.Corners.Count, b.Close.Corners.Count)))}");
     for (int c = 0; c < Views.Length; c++) if (Wanted(c)) Console.WriteLine($"  mantle for {Names[c]}: {seen[c].Count(p => p == MantleSight.Part.Near)} near, {seen[c].Count(p => p == MantleSight.Part.Far)} far, {seen[c].Count(p => p == MantleSight.Part.Nothing)} hidden, {drawn[c]} triangles before the frustum");
   }
-  static MantleSight Sight;
+  static MantleSight InMaze;
   static bool Near39(Fittings.Bed bed, V eye) { V low = new V(1e9f), high = new V(-1e9f); foreach (var c in bed.Close.Corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); } return V.Distance(eye - bed.Origin, V.Clamp(eye - bed.Origin, low, high)) < 39; }
 }}
