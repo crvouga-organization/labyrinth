@@ -29,6 +29,7 @@ namespace Labyrinth.Rendering
         readonly Material savedSky;
         readonly SeaAndSky nature;
         readonly CoverView cover;
+        readonly PropView props;
         readonly ScanTextures scans;
         readonly ForestView forest;
         readonly ScanMeshes parts;
@@ -109,6 +110,7 @@ namespace Labyrinth.Rendering
                     Ground = nature.Ground, Models = models
                 };
                 cover = new CoverView(island, plan, ingredients);
+                props = new PropView(island, plan);
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
                 key.type = LightType.Directional;
                 key.shadows = LightShadows.Soft;
@@ -415,6 +417,7 @@ namespace Labyrinth.Rendering
         {
             textures.ShowContacts(SurfaceMaterial, meshes.Plain, Contacts);
             cover.Show(camera, Contacts);
+            props.Show(camera, parts);
         }
 
         public void ShowBallast(Point at, float bottom, float yaw)
@@ -487,6 +490,7 @@ namespace Labyrinth.Rendering
             forest?.Dispose();
             nature?.Dispose();
             cover?.Dispose();
+            props?.Dispose();
             if (SurfaceMaterial) Object.Destroy(SurfaceMaterial);
             textures?.Dispose();
         }

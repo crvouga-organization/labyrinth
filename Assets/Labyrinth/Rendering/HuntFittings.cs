@@ -170,7 +170,6 @@ namespace Labyrinth.Rendering
                     f.Counter(Cedar);
                     f.Block(new Vector3(0, .93f, .6f), 1.5f, .05f, .16f, Ash, Wood);
                     f.Block(new Vector3(.1f, .98f, .66f), 1.3f, .05f, .14f, Oak, Wood);
-                    f.Coil(new Vector3(-.62f, .88f, .56f), .15f, 4);
                     f.Coil(new Vector3(.86f, 1.5f, -.5f), .17f, 3);
                     for (int i = 0; i < 4; i++)
                         f.Block(new Vector3(-.8f + i * .1f, .95f, -.66f), .08f, 1.9f, .05f, i % 2 == 0 ? Ash : Cedar, Wood);
@@ -178,7 +177,6 @@ namespace Labyrinth.Rendering
                 case Person.Keeper:
                     f.Awning(Wine, .85f);
                     f.Counter(Oak);
-                    f.Rod(new Vector3(-.98f, .28f, .1f), new Vector3(-.98f, .95f, .1f), .24f, .24f, Cedar, Wood, 12);
                     for (int i = 0; i < 4; i++)
                     {
                         var at = new Vector3(-.55f + i * .26f, .875f, .7f - .1f * (i % 2));
