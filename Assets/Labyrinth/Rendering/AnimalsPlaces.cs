@@ -33,21 +33,62 @@ namespace Labyrinth.Rendering
         public readonly List<Point[]> Yards = new List<Point[]>();  // for each hen, the few places she goes between
         public readonly List<Point> Beat = new List<Point>();       // the dog's way through the town
         public readonly List<(Point At, float Radius)> Shoals = new List<(Point, float)>();
-        public readonly Point Mat;      // where the dog lies
+        public readonly List<int> Stops = new List<int>();          // where on it there is something to see to
 
         readonly Stones stones;
         readonly ulong seed;
+
+        // Whatever stands on the ground, by squares of eight metres.
+        readonly struct Solid
+        {
+            public readonly Block Box;
+            public readonly Point At;
+            public readonly float Pad;  // of a round one, its radius; of a box, how much wider it counts
+            public readonly bool Round;
+            public Solid(Block box, float pad) { Box = box; At = box.Center; Pad = pad; Round = false; }
+            public Solid(Point at, float radius) { Box = default; At = at; Pad = radius; Round = true; }
+            public bool Meets(Point p, float pad) => Round ? (p - At).Squared < (Pad + pad) * (Pad + pad) : Box.Contains(p, Pad + pad);
+        }
+        const float Square = 8;
+        readonly Dictionary<long, List<Solid>> solids = new Dictionary<long, List<Solid>>();
+        static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
 
         public AnimalPlaces(IIsland island, RunPlan plan, CancellationToken token = default)
         {
             Island = island; Plan = plan; Maze = Maze.For(island); stones = Stones.For(island, plan); seed = Rules.Stream(island.Seed, 0xa91a15);
             Fate = Themes.Card(plan?.Theme ?? default);
             Plenty = Rules.Clamp(1 - .75f * Fate.Snow - .7f * Fate.Ash, .2f, 1);
+            foreach (var plot in island.Plots) Stand(new Solid(plot.Walls, .35f), plot.Walls.Half);
+            foreach (var wall in island.FittedWalls()) Stand(new Solid(wall, 0), wall.Half);
+            foreach (var tree in island.Trees) Stand(new Solid(tree.At, .7f), default);
+            if (plan != null) foreach (var spot in plan.Spots) Stand(new Solid(spot.At, spot.Solid + .3f), default);
+            var port = island.Port;
+            Stand(new Solid(port.Bridge, .3f), port.Bridge.Half);
+            foreach (var at in new[] { port.Well, port.Counter, port.Seller, port.Wheel, port.Beacon }) Stand(new Solid(at, 1.5f), default);
             Coast(token);
+            token.ThrowIfCancellationRequested();
             Posts();
             Walls();
             Town();
-            Mat = Beat.Count > 0 ? Beat[0] : island.Port.Center;
+        }
+
+        void Stand(in Solid solid, Point half)
+        {
+            float reach = solid.Pad + 1;    // nobody asks for more room than that
+            Point a = solid.At - half, b = solid.At + half;
+            for (int x = (int)Floor((a.X - reach) / Square); x <= (int)Floor((b.X + reach) / Square); x++)
+            for (int z = (int)Floor((a.Z - reach) / Square); z <= (int)Floor((b.Z + reach) / Square); z++)
+            {
+                if (!solids.TryGetValue(Key(x, z), out var list)) solids.Add(Key(x, z), list = new List<Solid>());
+                list.Add(solid);
+            }
+        }
+
+        bool Bare(Point p, float pad)
+        {
+            if (solids.TryGetValue(Key((int)Floor(p.X / Square), (int)Floor(p.Z / Square)), out var list))
+                foreach (var solid in list) if (solid.Meets(p, pad)) return false;
+            return true;
         }
 
         float Level(Point p, out float water) { var s = Island.Sample(p); water = s.Water; return s.Y; }
@@ -62,17 +103,9 @@ namespace Labyrinth.Rendering
         // Dry, level enough, and nothing built or grown on it.
         public bool Open(Point p, float pad, float steepest = .3f)
         {
+            if (!Bare(p, pad)) return false;
             float y = Level(p, out float water);
-            if (water > y || y < Harbor.Sea + .03f || Grade(p) > steepest) return false;
-            foreach (var plot in Island.Plots) if (plot.Walls.Contains(p, pad + .35f)) return false;
-            foreach (var wall in Island.FittedWalls()) if (wall.Contains(p, pad)) return false;
-            var port = Island.Port;
-            if (port.Bridge.Contains(p, pad + .3f) || new Harbor(port.Landing).OnPier(p)) return false;
-            foreach (var at in new[] { port.Well, port.Counter, port.Seller, port.Wheel, port.Beacon }) if ((p - at).Squared < (pad + 1.5f) * (pad + 1.5f)) return false;
-            foreach (var tree in Island.Trees) if ((p - tree.At).Squared < (pad + .7f) * (pad + .7f)) return false;
-            if (stones.Blocked(p, y, pad)) return false;
-            if (Plan != null) foreach (var spot in Plan.Spots) if ((p - spot.At).Squared < (pad + spot.Solid + .3f) * (pad + spot.Solid + .3f)) return false;
-            return true;
+            return water <= y && y >= Harbor.Sea + .03f && Grade(p) <= steepest && !new Harbor(Island.Port.Landing).OnPier(p) && !stones.Blocked(p, y, pad);
         }
 
         public bool Clear(Point a, Point b, float pad, float steepest = .3f)
@@ -207,7 +240,8 @@ namespace Labyrinth.Rendering
                 if (Min(b.Half.X, b.Half.Z) < .3f || Max(b.Half.X, b.Half.Z) < 1.5f) continue;
                 float rise = b.Top - Island.Sample(b.Center).Y;
                 if (rise < 1.6f || Maze != null && !Beside(b)) continue;
-                walls.Add((b.Center.Distance(gate.Center), i));
+                // The low ones first: a crow fifteen metres up is a speck.
+                walls.Add((b.Center.Distance(gate.Center) + 9 * Max(0, rise - 4), i));
             }
             walls.Sort((a, b) => a.Gap != b.Gap ? a.Gap.CompareTo(b.Gap) : a.Wall.CompareTo(b.Wall));
             for (int n = 0; n < walls.Count && Crows.Count < 220; n++)
@@ -242,18 +276,8 @@ namespace Labyrinth.Rendering
         void Town()
         {
             var port = Island.Port;
-            // Along the road as far as the houses go. A road is kept clear.
-            foreach (var p in Island.Road) if (p.Distance(port.Center) < 34 && Open(p, .4f, .45f) && (Beat.Count == 0 || Beat[Beat.Count - 1].Distance(p) > .8f)) Beat.Add(p);
-            // The longest stretch without a break in it.
-            int from = 0, best = 0, length = 0;
-            for (int i = 1; i <= Beat.Count; i++)
-                if (i == Beat.Count || Beat[i].Distance(Beat[i - 1]) > 4 || !Clear(Beat[i - 1], Beat[i], .3f, .5f))
-                {
-                    if (i - from > length) { length = i - from; best = from; }
-                    from = i;
-                }
-            if (length < Beat.Count) { var kept = Beat.GetRange(best, length); Beat.Clear(); Beat.AddRange(kept); }
-            if (port.Abandoned) { Beat.Clear(); return; }
+            if (port.Abandoned) return;
+            Rounds();
 
             // Hens go where somebody throws them something: the farm, the mill, the garden, the inn.
             var doors = new List<(int Order, Point At, Point Out)>();
@@ -277,6 +301,75 @@ namespace Labyrinth.Rendering
                 }
                 if (Yards.Count > before) flocks++;
             }
+        }
+
+        // The dog's round: from the counter past the doors and the well to where
+        // the road leaves for the maze, each time the short way over open ground.
+        void Rounds()
+        {
+            const int side = 57;
+            var port = Island.Port;
+            Point low = port.Center - new Point(side / 2, side / 2);
+            Point At(int k) => low + new Point(k % side, k / side);
+            // 0 not looked at, 1 open, 2 not.
+            var known = new byte[side * side];
+            bool Free(int k) { if (known[k] == 0) known[k] = (byte)(Open(At(k), .42f, .42f) ? 1 : 2); return known[k] == 1; }
+            int Near(Point p)
+            {
+                int best = -1; float least = 5.5f;
+                for (int k = 0; k < known.Length; k++) { float gap = At(k).Distance(p); if (gap < least && Free(k)) { least = gap; best = k; } }
+                return best;
+            }
+            var stops = new List<Point> { port.Counter };
+            for (int i = 0; i < Island.Plots.Count && stops.Count < 5; i++)
+            {
+                var plot = Island.Plots[i];
+                if (plot.Door.Distance(port.Center) < side * .45f) stops.Add(plot.Door + (plot.Door - plot.Walls.Center).Unit * 2.4f);
+            }
+            stops.Add(port.Well);
+            Point way = port.Center;
+            foreach (var p in Island.Road) if (p.Distance(port.Center) < side * .42f && p.Distance(Island.Works.Entrance.Center) < way.Distance(Island.Works.Entrance.Center)) way = p;
+            stops.Add(way);
+            int from = -1;
+            var back = new int[side * side];
+            var line = new Queue<int>();
+            foreach (var stop in stops)
+            {
+                int to = Near(stop);
+                if (to < 0 || to == from) continue;
+                if (from < 0) { Beat.Add(At(to)); Stops.Add(0); from = to; continue; }
+                Array.Fill(back, -1);
+                back[from] = from; line.Clear(); line.Enqueue(from);
+                while (line.Count > 0 && back[to] < 0)
+                {
+                    int k = line.Dequeue(), x = k % side, z = k / side;
+                    for (int d = 0; d < 8; d++)
+                    {
+                        // Straight on before slantwise, and never between two corners.
+                        int dx = d < 4 ? (d == 0 ? 1 : d == 1 ? -1 : 0) : (d & 1) * 2 - 1, dz = d < 4 ? (d == 2 ? 1 : d == 3 ? -1 : 0) : (d >> 1 & 1) * 2 - 1;
+                        if (x + dx < 0 || x + dx >= side || z + dz < 0 || z + dz >= side) continue;
+                        int n = k + dx + dz * side;
+                        if (back[n] >= 0 || !Free(n) || d > 3 && (!Free(k + dx) || !Free(k + dz * side))) continue;
+                        back[n] = k; line.Enqueue(n);
+                    }
+                }
+                if (back[to] < 0) continue;
+                var path = new List<Point>();
+                for (int k = to; k != from; k = back[k]) path.Add(At(k));
+                path.Reverse();
+                // Cut off what corners can be cut.
+                Point here = Beat[Beat.Count - 1];
+                for (int i = 0; i < path.Count; )
+                {
+                    int far = i;
+                    while (far + 1 < path.Count && far - i < 9 && Clear(here, path[far + 1], .38f, .46f)) far++;
+                    Beat.Add(here = path[far]);
+                    i = far + 1;
+                }
+                Stops.Add(Beat.Count - 1);
+                from = to;
+            }
+            if (Stops.Count < 2) { Beat.Clear(); Stops.Clear(); }
         }
 
         // A few places near one another with nothing between any two of them.

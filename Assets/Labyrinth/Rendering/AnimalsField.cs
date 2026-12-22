@@ -37,6 +37,7 @@ namespace Labyrinth.Rendering
         public AnimalCry Cry(int i) => cries[i];
         // 1 where nothing dares to sing, because a foe is by.
         public float Hush { get; private set; }
+        public float Song => (1 - Hush) * (Places.Fate.Snow > .5f ? 0 : Places.Plenty);
 
         public AnimalField(IIsland island, RunPlan plan, WildlifeRoutes routes, WildSupports supports, IReadOnlyList<Vector3> lamps, CancellationToken token = default)
         {
@@ -49,6 +50,14 @@ namespace Labyrinth.Rendering
             crows = new Flock(AnimalKind.Crow, Places.Crows, Most(16), 5, 9, 5, new Flock.Nerve(3.2f, 8.5f), Rules.Stream(seed, 2), Ground);
             yard = new Yard(Places, Rules.Stream(seed, 3));
             swarms = new Swarms(Places, lamps, Rules.Stream(seed, 4));
+        }
+
+        // Where the lamps of an island hang.
+        public static List<Vector3> Lamps(IEnumerable<Chunk> chunks)
+        {
+            var found = new List<Vector3>();
+            foreach (var chunk in chunks) if (chunk.Group == 0) foreach (var lamp in Lantern.In(chunk.Vertices)) found.Add(lamp.Center);
+            return found;
         }
 
         int Most(int usual) => System.Math.Max(3, (int)(usual * (.35f + .65f * Places.Plenty)));

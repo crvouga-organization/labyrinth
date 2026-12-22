@@ -30,6 +30,9 @@ namespace Labyrinth.Rendering
         readonly float[] foePace = new float[RunState.MostFoes];
         ulong foeTick = ulong.MaxValue;
 
+        // From the height of the sun: the same dusk the lamps are lit by.
+        public static float Dark(float sun) => Rules.Ease(Rules.Clamp((.08f - sun) * 6, 0, 1));
+
         public void Clear() => Count = 0;
 
         public void Add(Presence who, Point at, float y, float pace, bool abroad = false)

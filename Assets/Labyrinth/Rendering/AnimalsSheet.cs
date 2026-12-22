@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
 using static System.MathF;
@@ -88,6 +89,27 @@ namespace Labyrinth.Rendering
                 Used++;
             }
         }
+
+        // Whoever is heavy enough darkens the ground and lays the grass.
+        public void Press(ContactShade shade)
+        {
+            for (int i = 0; i < seen; i++)
+            {
+                ref readonly var a = ref sights[order[i]];
+                if (near[i] * AnimalBody.For(a.Kind).Reach > 30) return;
+                var (wide, length) = a.Kind switch { AnimalKind.Sheep => (.20f, .39f), AnimalKind.Goat => (.16f, .36f), AnimalKind.Dog => (.11f, .29f), _ => (0f, 0f) };
+                if (wide > 0) shade.Animal(a.At, a.Yaw, a.Mood.Slope, wide * a.Size, length * a.Size);
+            }
+        }
+
+        // Grows every body, one at a time, so that a loading page can breathe.
+        public static IEnumerable<object> Prepare()
+        {
+            for (int kind = 0; kind < Kinds; kind++) foreach (var step in AnimalBody.Steps((AnimalKind)kind)) yield return step;
+        }
+
+        // For whoever measures how long they take.
+        internal static void Forget() => AnimalBody.Forget();
 
         // Too small, or too far under water, to leave a shadow anybody would see.
         public static bool Shaded(AnimalKind kind) => kind is not (AnimalKind.Fish or AnimalKind.Butterfly or AnimalKind.Moth or AnimalKind.Bat);

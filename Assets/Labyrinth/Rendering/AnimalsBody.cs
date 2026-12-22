@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Labyrinth.Contracts;
@@ -44,21 +45,37 @@ namespace Labyrinth.Rendering
         public readonly Cut[] Cuts = new Cut[Levels];
         public readonly float Reach;    // metres about the middle, wings spread
 
-        AnimalBody(AnimalKind kind)
+        AnimalBody(AnimalKind kind, Flesh first)
         {
-            Kind = kind;
-            for (int level = 0; level < Levels; level++)
-            {
-                var flesh = AnimalForms.Grow(kind, level);
-                if (level == 0) { Joints = flesh.Joints; Reach = flesh.Reach; }
-                else if (flesh.Joints.Length != Joints.Length) throw new InvalidOperationException("The joints of a " + kind + " changed with distance");
-                Cuts[level] = Pack(flesh);
-            }
+            Kind = kind; Joints = first.Joints; Reach = first.Reach;
             if (Joints.Length > MostJoints) throw new InvalidOperationException("Too many joints in a " + kind);
+            Cuts[0] = Pack(first);
         }
 
         static readonly AnimalBody[] grown = new AnimalBody[(int)AnimalKind.Count];
-        public static AnimalBody For(AnimalKind kind) => grown[(int)kind] ??= new AnimalBody(kind);
+        public static AnimalBody For(AnimalKind kind)
+        {
+            if (grown[(int)kind] == null) foreach (var _ in Steps(kind)) { }
+            return grown[(int)kind];
+        }
+
+        internal static void Forget() => Array.Clear(grown, 0, grown.Length);
+
+        // One cut at a time. Nobody finds a body before all of it is there.
+        public static IEnumerable<object> Steps(AnimalKind kind)
+        {
+            if (grown[(int)kind] != null) yield break;
+            var body = new AnimalBody(kind, AnimalForms.Grow(kind, 0));
+            for (int level = 1; level < Levels; level++)
+            {
+                yield return null;
+                var flesh = AnimalForms.Grow(kind, level);
+                if (flesh.Joints.Length != body.Joints.Length) throw new InvalidOperationException("The joints of a " + kind + " changed with distance");
+                body.Cuts[level] = Pack(flesh);
+            }
+            grown[(int)kind] = body;
+            yield return null;
+        }
 
         static uint Byte(float share) => (uint)(Rules.Clamp(share, 0, 1) * 255 + .5f);
         static uint Signed(float share) => (uint)(byte)(sbyte)Round(Rules.Clamp(share, -1, 1) * 127);

@@ -313,6 +313,7 @@ namespace Labyrinth.Player
             if (snapshot.HuntPlan != null) await Shape((maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps().Concat(shaped.Models.Steps(maze)));
             var water = new WaterDrawing(snapshot.Island, snapshot.HuntPlan);
             await Shape(water.Steps());
+            await Shape(AnimalSheet.Prepare());
             return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, dressed, water);
         }
 

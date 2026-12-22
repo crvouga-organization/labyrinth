@@ -217,5 +217,10 @@ namespace Labyrinth.Rendering
         // For the checks: whether it is on a perch, and where it is.
         internal Vector3 At(int i, AnimalNews news, out float air) => Place(birds[i], news.Seconds, news.Wind, out _, out air);
         internal bool Upset(int i) => birds[i].Up;
+        internal bool Sits(int i, AnimalNews news, float seconds)
+        {
+            for (float t = 0; t <= seconds; t += .5f) { Proper(birds[i], news.Seconds + t, news.Wind, out var leg, out _, out _); if (leg != Leg.Seated) return false; }
+            return true;
+        }
     }
 }

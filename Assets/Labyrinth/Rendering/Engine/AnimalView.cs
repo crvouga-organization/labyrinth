@@ -63,9 +63,10 @@ namespace Labyrinth.Rendering
                 m.m00, m.m10, m.m20, m.m30, m.m01, m.m11, m.m21, m.m31, m.m02, m.m12, m.m22, m.m32, m.m03, m.m13, m.m23, m.m33));
         }
 
-        public void Draw()
+        public void Draw(ContactShade shade = null)
         {
             Sheet.Close();
+            if (shade != null) Sheet.Press(shade);
             if (Sheet.Used == 0) return;
             joints.SetPixelData(Sheet.Texels, 0);
             joints.Apply(false, false);

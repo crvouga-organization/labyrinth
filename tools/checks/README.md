@@ -35,6 +35,7 @@ from longer surveys. Some options select a different check.
 | `bridge` | Independent profiles, cancellation and damage, local authority, public snapshots, four loopback seats, restart and guest cache repair |
 | `controls` | Launch, document and invitation handling, activation, photos, delayed replies, camera, deck motion and interaction feedback. `--print FILE` writes an SVG. |
 | `cover` | Rocks keep clear of roads, paths, trunks and the places a run needs. Painted plants are the size they claim and grow coarser with distance. Nothing the renderer strews by itself stands above a knee. Use `--seed ID`, `--count N` and `--charts DIRECTORY` for saved charts. |
+| `animals` | Small animals keep their shape, their feet and their budget. The same island gives each kind the same places, dry, clear of walls and in its own habitat. They take fright only at somebody who is there. Use `--seed ID`, `--count N`, `--minutes N` and `--charts DIRECTORY`, and `--bodies` or `--places` for one half. |
 | `presentation` | Body and hand motion, fitted clothing, mechanisms, contact cues, acoustics and stereo mix. `--wav FILE` writes a new WAV. |
 | `ingredients ROOT SHA256` | Mounted art families, digest failures, cache reuse, fitted rigs, contact timbres and the weathering checks for tiles, pigment, vertices, foliage and wind |
 

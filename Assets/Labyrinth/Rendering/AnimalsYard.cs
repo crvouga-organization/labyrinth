@@ -74,7 +74,7 @@ namespace Labyrinth.Rendering
         ulong tick = ulong.MaxValue;
         int along;
 
-        public bool Dog => places.Beat.Count > 3;
+        public bool Dog => places.Stops.Count > 1;
         public bool Barks { get; private set; }     // this very moment
         public int BarksAt { get; private set; } = -1;
         public bool Clucks { get; private set; }
@@ -164,9 +164,8 @@ namespace Labyrinth.Rendering
             const double block = 34;
             long turn = (long)Math.Floor(news.Seconds / block);
             bool night = news.Night > .5f;
-            var gate = island.Works.Entrance.Center;
-            int guard = beat[0].Distance(gate) < beat[beat.Count - 1].Distance(gate) ? 0 : beat.Count - 1;
-            int goal = night ? guard : (int)(Draw(3000, turn, 1) * (beat.Count - .01f));
+            // The last of its stops is where the road goes up to the maze.
+            int goal = places.Stops[night ? places.Stops.Count - 1 : (int)(Draw(3000, turn, 1) * (places.Stops.Count - .01f))];
             if (!dog.Set) { along = goal; dog.Put(beat[goal], (beat[Math.Min(goal + 1, beat.Count - 1)] - beat[Math.Max(0, goal - 1)]).Yaw); }
 
             // Only what has come out of the maze and is alive and near enough.
