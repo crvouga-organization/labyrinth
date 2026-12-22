@@ -157,7 +157,9 @@ namespace Labyrinth.Scanning
             }
             laps += Lap("levels");
             foreach (var l in part.Levels) Occlude(source, l, size);
-            part.Log += ", turned " + string.Join('/', part.Levels.Select(l => (100 * Astray(source, l, size)).ToString("0.0"))) + "%, normals " + string.Join('/', part.Levels.Select(l => Agree(l).ToString("0.00")));
+            float behind = Behind(first, size);
+            if (behind > .04f) throw new InvalidOperationException($"{r.Name} is inside out over {100 * behind:0}% of its surface");
+            part.Log += ", turned " + string.Join('/', part.Levels.Select(l => (100 * Astray(source, l, size)).ToString("0.0"))) + $"%, behind {100 * behind:0.0}%, published {100 * Published(whole):0.0}%, normals " + string.Join('/', part.Levels.Select(l => Agree(l).ToString("0.00")));
             part.Log += " (" + laps + Lap("open") + " ms)";
         }
 
@@ -172,9 +174,57 @@ namespace Labyrinth.Scanning
                 float area = n.Length();
                 if (area < 1e-14f) continue;
                 n /= area; all += area;
-                if (!source.Tree.Nearest((a + b + c) / 3, MathF.Max(.02f * size, 2 * l.Error), t => Vector3.Dot(source.Facing[t], n) > 0, out _)) lost += area;
+                if (!source.Tree.Nearest((a + b + c) / 3, .03f * size, t => Vector3.Dot(source.Facing[t], n) > 0, out _)) lost += area;
             }
             return lost / MathF.Max(all, 1e-20f);
+        }
+
+        // Share of a level in pieces that see more sky from behind than from in
+        // front. Drawn from one side only, such a piece shows its inside. A
+        // piece turns as a whole: a crevice in an open scan is no evidence.
+        static float Behind(Level l, float size)
+        {
+            var tree = new Tree(l.P, l.I);
+            var weld = Model.Weld(l.P, out int count);
+            var root = Enumerable.Range(0, count).ToArray();
+            int Find(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
+            for (int c = 0; c < l.I.Length; c++)
+            {
+                int a = Find(weld[l.I[c]]), b = Find(weld[l.I[c / 3 * 3]]);
+                if (a != b) root[Math.Max(a, b)] = Math.Min(a, b);
+            }
+            var wrong = new float[count]; var all = new float[count];
+            for (int f = 0; f < l.Triangles; f++)
+            {
+                Vector3 a = l.P[l.I[3 * f]], b = l.P[l.I[3 * f + 1]], c = l.P[l.I[3 * f + 2]], n = Vector3.Cross(b - a, c - a), mid = (a + b + c) / 3;
+                float area = n.Length();
+                if (area < 1e-14f) continue;
+                int piece = Find(weld[l.I[3 * f]]), balance = 0;
+                n /= area; all[piece] += area;
+                for (int i = 0; i < 24; i++)
+                {
+                    var d = Studio.Dome(n, (i + .5f) / 24, i * .618033989f % 1);
+                    if (!tree.Cast(mid + n * size * 1e-4f, d, size, out _, null, true)) balance++;
+                    if (!tree.Cast(mid - n * size * 1e-4f, -d, size, out _, null, true)) balance--;
+                }
+                if (balance < 0) wrong[piece] += area;
+            }
+            return Enumerable.Range(0, count).Where(i => wrong[i] > .5f * all[i]).Sum(i => all[i]) / MathF.Max(all.Sum(), 1e-20f);
+        }
+
+        // Share of the published faces that turn away from their published
+        // normals. The one witness here that owes nothing to this tool.
+        static float Published(Model m)
+        {
+            float wrong = 0, all = 0;
+            for (int f = 0; f < m.I.Length; f += 3)
+            {
+                int a = m.I[f], b = m.I[f + 1], c = m.I[f + 2];
+                var n = Vector3.Cross(m.P[b] - m.P[a], m.P[c] - m.P[a]);
+                all += n.Length();
+                if (Vector3.Dot(n, m.N[a] + m.N[b] + m.N[c]) < 0) wrong += n.Length();
+            }
+            return wrong / MathF.Max(all, 1e-20f);
         }
 
         // Mean cosine between faces and their first normals, the way the

@@ -25,17 +25,31 @@ namespace Labyrinth.Rendering
         };
         static readonly int Low = Shader.PropertyToID("_ScanLow"), Span = Shader.PropertyToID("_ScanSpan");
         static readonly int Paint = Shader.PropertyToID("_ScanColour"), Slope = Shader.PropertyToID("_ScanSlope");
+        static ScanMeshes shared;
+        static IngredientLibrary source;
         readonly Mesh[][] meshes = new Mesh[Scans.Count][];
         readonly int[] pages = new int[Scans.Count];
         readonly ScanPack pack;
         readonly SurfaceArrays arrays;
         readonly Stopwatch clock = new Stopwatch();
         int made;
+        bool turn;
 
         public ScanMeshes(ScanPack pack)
         {
             this.pack = pack;
             arrays = new SurfaceArrays(pack.Pages);
+        }
+
+        // The parts belong to the game content and not to an island, so they
+        // outlive a run and the player may start on them behind the title.
+        public static ScanMeshes For(IngredientLibrary library)
+        {
+            if (shared != null && source == library) return shared;
+            shared?.Dispose();
+            shared = new ScanMeshes(new ScanPack(library.Load("scans").Scans));
+            source = library;
+            return shared;
         }
 
         // Ready once every part can be drawn, with small pages at first.
@@ -49,6 +63,7 @@ namespace Labyrinth.Rendering
         // for the little a frame can spare.
         public void Step(double milliseconds)
         {
+            if (Complete) return;
             clock.Restart();
             while (made < pack.Count)
             {
@@ -58,6 +73,15 @@ namespace Labyrinth.Rendering
             if (!arrays.Step(milliseconds - clock.Elapsed.TotalMilliseconds)) return;
             Shader.SetGlobalTexture(Paint, arrays.Colour);
             Shader.SetGlobalTexture(Slope, arrays.Relief);
+        }
+
+        // Materials and parts take turns, so that rocks need not wait until
+        // every floor is sharp.
+        public void Share(ScanTextures materials, double milliseconds)
+        {
+            turn = !turn;
+            if (materials.Complete || turn && !Complete) Step(milliseconds);
+            else materials.Step(milliseconds);
         }
 
         void Make(int i)

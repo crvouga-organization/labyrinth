@@ -103,7 +103,7 @@ namespace Labyrinth.Scanning
             for (int f = 0; f < near.Triangles; f++) { common += Tint(f) * Area(f); whole += Area(f); }
             common /= whole;
             var leaves = Enumerable.Range(0, near.Triangles).GroupBy(f => Find(weld[near.I[3 * f]])).Select(g => (Faces: g.ToArray(), Area: g.Sum(Area)))
-                .OrderByDescending(g => g.Area * (1 + 12 * (g.Faces.Aggregate(Vector3.Zero, (sum, f) => sum + Tint(f)) / g.Faces.Length - common).Length())).ThenBy(g => g.Faces[0]).ToList();
+                .OrderByDescending(g => g.Area * (1 + 30 * (g.Faces.Aggregate(Vector3.Zero, (sum, f) => sum + Tint(f)) / g.Faces.Length - common).Length())).ThenBy(g => g.Faces[0]).ToList();
             var kept = leaves.Take(Math.Max(3, budget / 5)).ToList();
             Hold(near, leaves, kept);
             float grow = Math.Clamp(MathF.Sqrt(leaves.Sum(l => l.Area) / kept.Sum(l => l.Area)), 1, 1.15f);
@@ -120,34 +120,51 @@ namespace Labyrinth.Scanning
             return Reduce.To(few, budget);
         }
 
-        // Nothing kept may hang in the air. What carries a leaf stays with it,
-        // down to the ground, and a leaf nothing carries goes.
+        // Nothing kept may hang in the air. Whatever joins a leaf to the ground
+        // stays with it, by the fewest steps, and a leaf nothing joins goes. A
+        // leaf may hang from its top, so where it is lowest says nothing.
         static void Hold(Level l, List<(int[] Faces, float Area)> leaves, List<(int[] Faces, float Area)> kept)
         {
-            float tall = l.P.Max(p => p.Y), near = .05f * tall;
-            Vector3 Foot((int[] Faces, float Area) leaf) => leaf.Faces.SelectMany(f => new[] { l.P[l.I[3 * f]], l.P[l.I[3 * f + 1]], l.P[l.I[3 * f + 2]] }).OrderBy(p => p.Y).First();
-            float Away((int[] Faces, float Area) leaf, Vector3 p)
+            float tall = l.P.Max(p => p.Y), near = .04f * tall;
+            int n = leaves.Count;
+            var points = leaves.Select(o => o.Faces.SelectMany(f => new[] { l.P[l.I[3 * f]], l.P[l.I[3 * f + 1]], l.P[l.I[3 * f + 2]] }).Distinct().ToArray()).ToArray();
+            var low = points.Select(p => p.Aggregate(Vector3.Min)).ToArray(); var high = points.Select(p => p.Aggregate(Vector3.Max)).ToArray();
+            float Away(int from, int to)
             {
                 float best = float.MaxValue;
-                foreach (int f in leaf.Faces)
+                foreach (int f in leaves[to].Faces)
                     for (int k = 0; k < 3; k++)
                     {
                         Vector3 a = l.P[l.I[3 * f + k]], b = l.P[l.I[3 * f + (k + 1) % 3]] - a;
-                        float along = Math.Clamp(Vector3.Dot(p - a, b) / MathF.Max(1e-12f, b.LengthSquared()), 0, 1);
-                        best = MathF.Min(best, (a + b * along - p).Length());
+                        foreach (var p in points[from])
+                        {
+                            float along = Math.Clamp(Vector3.Dot(p - a, b) / MathF.Max(1e-12f, b.LengthSquared()), 0, 1);
+                            best = MathF.Min(best, (a + b * along - p).LengthSquared());
+                        }
                     }
-                return best;
+                return MathF.Sqrt(best);
             }
-            var held = new HashSet<int>(kept.Select(k => k.Faces[0]));
-            for (int i = 0; i < kept.Count; i++)
+            bool Joined(int a, int b)
             {
-                var foot = Foot(kept[i]);
-                if (foot.Y < 2 * near) continue;
-                var under = leaves.Where(o => o.Faces[0] != kept[i].Faces[0] && Foot(o).Y < foot.Y).Select(o => (Leaf: o, Away: Away(o, foot))).Where(o => o.Away < near)
-                    .OrderBy(o => held.Contains(o.Leaf.Faces[0]) ? 0 : 1).ThenBy(o => o.Away).ThenBy(o => o.Leaf.Faces[0]).Take(1).ToArray();
-                if (under.Length == 0) { held.Remove(kept[i].Faces[0]); kept.RemoveAt(i--); }
-                else if (held.Add(under[0].Leaf.Faces[0])) kept.Add(under[0].Leaf);
+                Vector3 gap = Vector3.Max(low[a] - high[b], low[b] - high[a]);
+                return MathF.Max(gap.X, MathF.Max(gap.Y, gap.Z)) < near && MathF.Min(Away(a, b), Away(b, a)) < near;
             }
+            // Outward from what stands on the ground.
+            var carrier = new int[n]; Array.Fill(carrier, -2);
+            var front = new Queue<int>();
+            for (int i = 0; i < n; i++) if (low[i].Y < 2 * near) { carrier[i] = -1; front.Enqueue(i); }
+            while (front.TryDequeue(out int at))
+                for (int i = 0; i < n; i++)
+                    if (carrier[i] == -2 && Joined(i, at)) { carrier[i] = at; front.Enqueue(i); }
+            var held = new HashSet<int>();
+            foreach (var leaf in kept)
+            {
+                int i = leaves.FindIndex(o => o.Faces[0] == leaf.Faces[0]);
+                if (carrier[i] == -2) continue;
+                for (; i >= 0 && held.Add(i); i = carrier[i]) { }
+            }
+            kept.Clear();
+            foreach (int i in held.OrderBy(i => i)) kept.Add(leaves[i]);
         }
 
         // An orthographic photograph with coverage in alpha.

@@ -140,6 +140,40 @@ namespace Labyrinth.Baking
             lock (Seen) Seen.Add(digest);
         }
 
+        // Share of a level whose closed pieces hold a negative volume. Faces
+        // and normals of such a piece agree, but it shows only its inside.
+        static float Inward(ScanLevel level, Func<int, Vector3> at)
+        {
+            var weld = new Dictionary<Vector3, int>();
+            var point = new int[level.Corners.Length];
+            for (int i = 0; i < point.Length; i++)
+                if (!weld.TryGetValue(at(i), out point[i])) weld.Add(at(i), point[i] = weld.Count);
+            var root = Enumerable.Range(0, weld.Count).ToArray();
+            int Find(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
+            var edges = new Dictionary<(int, int), int>();
+            var faces = level.Indices;
+            for (int f = 0; f < faces.Length; f++)
+            {
+                int a = point[faces[f]], b = point[faces[f % 3 == 2 ? f - 2 : f + 1]], x = Find(a), y = Find(b);
+                if (x != y) root[Math.Max(x, y)] = Math.Min(x, y);
+                edges[(a, b)] = edges.GetValueOrDefault((a, b)) + 1;
+                edges[(b, a)] = edges.GetValueOrDefault((b, a)) - 1;
+            }
+            var open = new HashSet<int>(edges.Where(e => e.Value != 0).Select(e => Find(e.Key.Item1)));
+            var volume = new Dictionary<int, double>();
+            double all = 0, wrong = 0;
+            Vector3 middle = at(0);
+            for (int pass = 0; pass < 2; pass++)
+                for (int f = 0; f < faces.Length; f += 3)
+                {
+                    int piece = Find(point[faces[f]]);
+                    Vector3 a = at(faces[f]) - middle, b = at(faces[f + 1]) - middle, c = at(faces[f + 2]) - middle, n = Vector3.Cross(b - a, c - a);
+                    if (pass == 0) { volume[piece] = volume.GetValueOrDefault(piece) + Vector3.Dot(a, n); all += n.Length(); }
+                    else if (volume[piece] < 0 && !open.Contains(piece)) wrong += n.Length();
+                }
+            return (float)(wrong / all);
+        }
+
         // Every kind is there, coarser levels are coarser, faces agree with
         // their normals, and every page decodes to its last level.
         static void Scanned(ScanPack pack)
@@ -190,6 +224,7 @@ namespace Labyrinth.Baking
                         agree += Vector3.Dot(face, normal);
                     }
                     Hold(area > 0 && (scan.Cutout || agree > .6 * area), $"normals agree with faces by {agree / area:0.00}");
+                    if (!scan.Cutout) Hold(Inward(level, At) < .02f, "a closed piece is inside out");
                 }
             }
             System.Threading.Tasks.Parallel.For(0, 2 * pack.Pages.Count,

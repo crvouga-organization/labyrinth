@@ -456,7 +456,7 @@ namespace Labyrinth.Player
                 // The full textures take their time behind the loading page. A
                 // mounted view goes on with what is left.
                 if (assets != null && district == null)
-                    ScanTextures.For(assets.Library).Step(Math.Min(300, Math.Max(40, Time.unscaledDeltaTime * 300)));
+                    ScanMeshes.For(assets.Library).Share(ScanTextures.For(assets.Library), Math.Min(300, Math.Max(40, Time.unscaledDeltaTime * 300)));
                 if (photos != null)
                     while (photos.Result(out bool saved)) ui.Notice(saved ? "Photograph saved" : "Couldn't save photograph");
                 if (focus && options?.Offscreen != true && Keyboard.current?.escapeKey.wasPressedThisFrame == true)

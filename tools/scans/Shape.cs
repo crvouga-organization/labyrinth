@@ -104,7 +104,6 @@ namespace Labyrinth.Scanning
 
             int faces = index.Length / 3, live = faces;
             var q = new Quadric[p.Length];
-            var way = new Vector3[p.Length];    // which way the surface merged into a vertex faced
             var head = new int[p.Length]; var tail = new int[p.Length]; var next = new int[index.Length];
             Array.Fill(head, -1); Array.Fill(tail, -1); Array.Fill(next, -1);
             for (int c = 0; c < index.Length; c++)
@@ -124,7 +123,7 @@ namespace Labyrinth.Scanning
                 {
                     n /= area;
                     var plane = Quadric.Plane(n, -Vector3.Dot(n, a), area / 2);
-                    for (int k = 0; k < 3; k++) { q[index[3 * f + k]].Add(plane); way[index[3 * f + k]] += n * area; }
+                    for (int k = 0; k < 3; k++) q[index[3 * f + k]].Add(plane);
                 }
                 for (int k = 0; k < 3; k++)
                 {
@@ -190,8 +189,6 @@ namespace Labyrinth.Scanning
                     Vector3 before = Vector3.Cross(p[i] - p[v], p[j] - p[v]), after = Vector3.Cross(p[i] - to, p[j] - to);
                     float s = before.Length(), t = after.Length();
                     if (Vector3.Dot(before, after) < .25f * s * t) return true;
-                    // Small turns add up. The scan itself never turned over.
-                    if (Vector3.Dot(after, way[v] + way[other] + way[i] + way[j]) < 0 && Vector3.Dot(after, before) < s * t * .999f) return true;
                     // Refuse new needles.
                     float longest = MathF.Max((p[i] - p[j]).LengthSquared(), MathF.Max((p[i] - to).LengthSquared(), (p[j] - to).LengthSquared()));
                     if (t < .02f * longest && t < s) return true;
@@ -225,7 +222,7 @@ namespace Labyrinth.Scanning
                 var to = Place(a, b, out _);
                 if (!Linked(a, b) || Flips(a, b, to) || Flips(b, a, to)) continue;
                 worst = Math.Max(worst, priority.Item1 / Math.Max(1e-12, q[a].W + q[b].W));
-                p[a] = to; q[a].Add(q[b]); way[a] += way[b];
+                p[a] = to; q[a].Add(q[b]);
                 border[a] |= border[b];
                 for (int c = head[b]; c >= 0; c = next[c])
                 {

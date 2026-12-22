@@ -60,7 +60,7 @@ namespace Labyrinth.Scanning
             Leaf("grass-b", "Grass", "grass_medium_02", "02_d", Lush, 256) with { Wind = 1 },
             Leaf("grass-c", "Grass", "grass_medium_01", "tall_c_LOD0", Plant, 512) with { Wind = 1 },
             Leaf("grass-d", "Grass", "grass_medium_01", "mid_b_LOD0", Lush, 512) with { Wind = 1 },
-            Leaf("celandine-a", "Flower", "celandine_01", "01_c_LOD0", new[] { 700, 140 }, 256),
+            Leaf("celandine-a", "Flower", "celandine_01", "01_c_LOD0", new[] { 700, 200 }, 256),
             Leaf("celandine-b", "Flower", "celandine_01", "01_a_LOD0", Plant, 256),
             Leaf("dandelion-a", "Flower", "dandelion_01", "01_d_LOD0", Lush, 256),
             Crown("tree-a", "Tree", "tree_small_02", Whole, 512) with { Sink = .02f, Wind = .5f, Scale = 1.5f, Saturation = .85f },

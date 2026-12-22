@@ -61,8 +61,13 @@ namespace Labyrinth.Scanning
                     Sources.Fetch(root, Sources.Pins(pins).Values);
                     var parts = new Part[recipes.Length];
                     System.Threading.Tasks.Parallel.For(0, recipes.Length, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 },
-                        i => parts[i] = Build.Make(root, recipes[i]));
-                    foreach (var part in parts) Console.WriteLine(part.Log);
+                        i =>
+                        {
+                            try { parts[i] = Build.Make(root, recipes[i]); }
+                            catch (InvalidOperationException e) { Console.Error.WriteLine(recipes[i].Name + ": " + e.Message); }
+                        });
+                    foreach (var part in parts) if (part != null) Console.WriteLine(part.Log);
+                    if (parts.Contains(null)) return 1;
                     var pack = Pages.Write(parts, out string report);
                     Console.WriteLine(report + ", SHA-256 " + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pack)));
                     Directory.CreateDirectory(args[1]);
