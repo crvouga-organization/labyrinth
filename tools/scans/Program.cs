@@ -22,6 +22,13 @@ namespace Labyrinth.Scanning
                     Sources.Save(pins, all.Values);
                     return 0;
                 }
+                case "prune":
+                {
+                    // Keep only what the catalogue reads.
+                    var used = Catalogue.All.Select(r => r.Asset).ToHashSet();
+                    Sources.Save(pins, Sources.Pins(pins).Values.Where(p => used.Contains(p.Path.Split('/')[0])));
+                    return 0;
+                }
                 case "look":
                 {
                     foreach (string asset in args.Skip(2))
@@ -113,7 +120,7 @@ namespace Labyrinth.Scanning
                     return 0;
                 }
             }
-            Console.Error.WriteLine("scans pin|look");
+            Console.Error.WriteLine("scans pin ASSET... | prune | look DIR ASSET... | try DIR [PART...] | bake DIR | preview PACK DIR");
             return 2;
         }
     }

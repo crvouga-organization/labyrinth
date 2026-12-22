@@ -13,6 +13,10 @@ namespace Labyrinth.Scanning
         internal string Node;                // part of a set; null takes everything
         internal float Turn, Tilt, Roll;     // degrees, about Y, then X, then Z
         internal float Scale = 1;
+        internal int Wrap;                   // cells of a skin for the far levels of a thing in many pieces
+        internal int Skin;                   // the same skin for the near level too
+        internal int Turned;                 // sides of a body of revolution, for vessels made of staves
+        internal string Loose;               // nodes kept apart from that body, such as a handle
         internal bool Rest;                  // roll to where its middle lies lowest
         internal float Sink = .12f;          // share of the height that lies under the ground
         internal float Trim = 1;             // keep this share of the sunk part; 1 keeps all
@@ -63,6 +67,14 @@ namespace Labyrinth.Scanning
             if (low != null) low.P = low.P.Select(p => Vector3.Transform(p, turn * shift)).ToArray();
             var part = new Part { Recipe = r };
             var source = new Source(whole);
+            if (r.Turned > 0)
+            {
+                bool Apart(string node) => r.Loose != null && r.Loose.Split('+').Any(k => node.EndsWith(k, StringComparison.Ordinal));
+                Model Some(bool apart) => model.Take(model.Nodes.Where(n => (r.Node == null || n.Name.EndsWith(r.Node, StringComparison.Ordinal)) && Apart(n.Name) == apart).SelectMany(n => Enumerable.Range(n.First, n.Count)), turn * shift);
+                var body = Some(false);
+                low = Turned.Body(body, new Source(body), r.Turned);
+                if (r.Loose != null) low = Turned.Add(low, Simplify.To(Shape.Of(Some(true)), Math.Max(24, r.Triangles[0] - low.Triangles), out _));
+            }
             (lo, hi) = whole.Box();
             float size = (hi - lo).Length();
             if (r.Way == Way.Solid) Solid(part, whole, source, size, low);
@@ -111,6 +123,7 @@ namespace Labyrinth.Scanning
             var clock = System.Diagnostics.Stopwatch.StartNew();
             string Lap(string what) { string t = $" {what} {clock.ElapsedMilliseconds}"; clock.Restart(); return t; }
             float error = 0;
+            if (r.Skin > 0) low = Simplify.To(Wrap.Of(whole, source, r.Skin), r.Triangles[0], out error);
             var full = low ?? Simplify.To(bare, r.Triangles[0], out error);
             string laps = Lap("simplify");
             var first = Unwrap.Fit(full, r.Width, r.Height, 2, r.Spread, out float density, out int pieces);
@@ -124,17 +137,19 @@ namespace Labyrinth.Scanning
             Paints(first, r.Width, r.Height);
             laps += Lap("paint");
             part.Levels.Add(first); part.Paint.Add(0);
+            Shape skin = null;
             for (int i = 1; i < r.Triangles.Length; i++)
             {
-                if (i == 1 && r.Triangles.Length > 2)
+                bool two = r.Triangles.Length == 2;
+                if (i == 1 && !two && r.Wrap == 0)
                 {
                     part.Levels.Add(Reduce.To(first, r.Triangles[1])); part.Paint.Add(0);
                     continue;
                 }
                 // The coarsest level gets a small painting of its own, so it
                 // is not held back by seams and never reads a neighbour's texel.
-                var coarse = Simplify.To(full, r.Triangles[i], out float more);
-                int w = r.Width / 4, h = r.Height / 4;
+                var coarse = Simplify.To(r.Wrap > 0 ? skin ??= Wrap.Of(whole, source, r.Wrap) : full, r.Triangles[i], out float more);
+                int share = two || i == 1 ? 2 : 4, w = Math.Max(32, r.Width / share), h = Math.Max(32, r.Height / share);
                 var last = Unwrap.Fit(coarse, w, h, 1, MathF.Min(r.Spread, .4f), out _, out _);
                 last.Error = error + more;
                 Paints(last, w, h);

@@ -76,7 +76,9 @@ namespace Labyrinth.Scanning
 
             internal Model Done()
             {
-                var m = new Model { P = P.ToArray(), N = N.ToArray(), T = T.ToArray(), I = I.ToArray(), Face = Face.ToArray() };
+                // A pole where every meridian ends must be one point, not many near ones.
+                static Vector3 Even(Vector3 v) => new Vector3(MathF.Round(v.X * 1e6f), MathF.Round(v.Y * 1e6f), MathF.Round(v.Z * 1e6f)) / 1e6f;
+                var m = new Model { P = P.Select(Even).ToArray(), N = N.ToArray(), T = T.ToArray(), I = I.ToArray(), Face = Face.ToArray() };
                 m.Finishes.AddRange(Finishes); m.Nodes.Add(("made", 0, Face.Count));
                 return m;
             }

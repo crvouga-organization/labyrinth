@@ -29,7 +29,8 @@ namespace Labyrinth.Scanning
             part.Canvases.Add(canvas);
             var near = Reduce.To(l, r.Triangles[0]);
             part.Levels.Add(near); part.Paint.Add(0);
-            if (r.Triangles.Length < 2) return;
+            // A sprig of a few cards is its own far level.
+            if (r.Triangles.Length < 2 || near.Triangles < r.Triangles[1] * 3 / 2) return;
             part.Levels.Add(Far(near, r.Triangles[1])); part.Paint.Add(0);
         }
 
@@ -92,7 +93,7 @@ namespace Labyrinth.Scanning
             float Area(int f) => Vector3.Cross(near.P[near.I[3 * f + 1]] - near.P[near.I[3 * f]], near.P[near.I[3 * f + 2]] - near.P[near.I[3 * f]]).Length() / 2;
             var leaves = Enumerable.Range(0, near.Triangles).GroupBy(f => Find(weld[near.I[3 * f]])).Select(g => (Faces: g.ToArray(), Area: g.Sum(Area))).OrderByDescending(g => g.Area).ThenBy(g => g.Faces[0]).ToList();
             var kept = leaves.Take(Math.Max(3, budget / 5)).ToList();
-            float grow = Math.Clamp(MathF.Sqrt(leaves.Sum(l => l.Area) / kept.Sum(l => l.Area)), 1, 1.3f);
+            float grow = Math.Clamp(MathF.Sqrt(leaves.Sum(l => l.Area) / kept.Sum(l => l.Area)), 1, 1.15f);
             var few = Reduce.Pick(near, kept.SelectMany(l => l.Faces).SelectMany(f => new[] { near.I[3 * f], near.I[3 * f + 1], near.I[3 * f + 2] }).ToArray(), near.Error);
             weld = Model.Weld(few.P, out _);
             var foot = new Dictionary<int, Vector3>(); int first = 0;
