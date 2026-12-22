@@ -69,6 +69,22 @@ namespace Labyrinth.Checks
                 }
             }
             Require(hidden > asked / 4, $"the hills hide {hidden} of {asked}");
+            // Land throws a shadow where it falls away faster than the light, and is asked for nothing else.
+            var noon = V.Normalize(new V(.3f, 1, .5f)); var late = V.Normalize(new V(.2f, .3f, 1));
+            Require(ridge.Drops(At(40, 0, 40), At(72, 10, 72), noon, .1f) && !ridge.Drops(At(40, 0, 100), At(72, 0, 132), late, .1f), "a wall of land throws a shadow and flat land none");
+            Require(ridge.Drops(At(-400, 0, -400), At(400, 10, 400), noon, .1f), "a sheet as wide as the sea is not asked");
+            float Rolling(float x, float z) => 9 * MathF.Sin(x * .043f + 1) * MathF.Cos(z * .037f) + 4 * MathF.Sin(x * .11f) * MathF.Sin(z * .13f + 2) + 14;
+            int dark = 0, lit = 0;
+            foreach (var sun in new[] { noon, late, V.Normalize(new V(-.9f, .55f, .2f)) })
+            for (int tile = 0; tile < 100; tile++)
+            {
+                float x0 = -320 + tile % 10 * 64, z0 = -320 + tile / 10 * 64, flat = MathF.Sqrt(sun.X * sun.X + sun.Z * sun.Z);
+                if (hills.Drops(At(x0, 0, z0), At(x0 + 32, 30, z0 + 32), sun, .1f)) { dark++; continue; }
+                lit++;
+                for (float z = z0; z < z0 + 32; z += 1.7f) for (float x = x0; x < x0 + 32; x += 1.7f) for (float r = .5f; r < 60; r += .5f)
+                    Require(Rolling(x, z) - r * sun.Y / flat - Rolling(x - r * sun.X / flat, z - r * sun.Z / flat) < .4f, $"land that shades is taken for bright, {x}, {z}, {r} metres on");
+            }
+            Require(dark > 20 && lit > 100, $"{dark} pieces of rolling land throw a shadow and {lit} none");
         }
 
         // Levels are made in frames that have time for them, and nearly never in a fight.

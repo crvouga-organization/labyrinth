@@ -240,9 +240,10 @@ function draw(m, name) {
 let levels, parts = null
 // How far the levels go: {"level":9} asks for the last.
 let most = 0
-const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] & 63 : Math.min(tune.level, most))
+const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] & 31 : Math.min(tune.level, most))
 // What the hills hide, 64 if its shadow still shows. {"hills":0} draws it all.
-const behind = m => m.of !== undefined && tune.hills && levels[m.of] > (now.pass ? 127 : 63)
+// Land that lies in the light itself has 32 and throws no shadow.
+const behind = m => m.of !== undefined && tune.hills && (now.pass ? levels[m.of] & 160 : levels[m.of] > 63)
 // The game hides a block of sprigs this many metres off: DistrictMeshes.SprigReach.
 const SPRIGS = 39
 const gone = m => m.name.startsWith('mantle sprigs') && [0, 1, 2].reduce((d, k) => d + Math.max(m.box[k] - view[64 + k], 0, view[64 + k] - m.box[k + 3]) ** 2, 0) >= SPRIGS * SPRIGS
