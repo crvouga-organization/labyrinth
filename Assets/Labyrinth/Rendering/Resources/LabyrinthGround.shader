@@ -156,7 +156,8 @@ Shader "Labyrinth/Ground"
                 float square = dx.x * dy.z - dx.z * dy.x;
                 rise = float2(rise.x * dy.z - rise.y * dx.z, rise.y * dx.x - rise.x * dy.x) / (abs(square) < 1e-9 ? 1e-9 : square);
                 rise *= .05 * close / max(1, length(rise) * .05);
-                float roots = smoothstep(.02, .35, sod) * smoothstep(.90, .45, sod) * smoothstep(60, 20, away);
+                float roots = smoothstep(.28, .50, sod) * smoothstep(.92, .58, sod) * smoothstep(60, 20, away) * smoothstep(.10, .30, turf) * saturate(1 - 4 * litter);
+                rise *= saturate(1 - 3 * litter);
                 float cliff = smoothstep(.24, .42, slope + .20 * (bare - .4) + .12 * (mid - .5));
                 float brook = smoothstep(-.18, .10, under + .16 * (mid - .5)) * (marine ? 0 : 1);
                 float shore = max(edge, marine ? smoothstep(.2, -.4, above) : 0);
@@ -235,6 +236,15 @@ Shader "Labyrinth/Ground"
                 ground.albedo *= lerp(1, half3(.50, .43, .36), roots * .8);
                 ground.shelter *= 1 - .35 * roots;
                 ground.push -= float3(rise.x, 0, rise.y);
+                // The line of the last high water: weed ground small, bark and
+                // shells, a dark thread between the heaps and a mat round them.
+                [branch] if (marine && abs(above - .70) < .35)
+                {
+                    float line_ = abs(TideMark(flat, above, sqrt(max(0, 1 - n.y * n.y)) / max(.2, n.y)) + .5 * crumb), heap = HeapAt(flat);
+                    float strewn = smoothstep(.10 + .42 * heap, 0, line_) * smoothstep(.16, .62, heap + .9 * crumb + .5 * (fine - .5)) * (1 - sod);
+                    ground.albedo = lerp(ground.albedo, half3(.052, .040, .022) * (.6 + 1.5 * ground.height), .82 * strewn);
+                    ground.rough = lerp(ground.rough, .55, strewn);
+                }
                 // Trodden ruts are smooth and a little darker.
                 float packed = rut * path;
                 ground.albedo *= 1 - .30 * packed;

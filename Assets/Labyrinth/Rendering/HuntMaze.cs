@@ -254,14 +254,15 @@ namespace Labyrinth.Rendering
                 return .55f * patch + .45f * Rules.Unit(Id(i, j), 1) <= keep;
             }
 
-            internal bool Under(Point off)
+            internal bool Under(Point off) => Find(off, out int i, out int j) && Lies(i, j);
+            internal bool Find(Point off, out int i, out int j)
             {
-                int i = (int)Floor(off.X / size), j = (int)Floor(off.Z / size);
+                i = (int)Floor(off.X / size); j = (int)Floor(off.Z / size);
                 for (int v = Math.Max(-N, j - 1); v <= Math.Min(N - 1, j + 1); v++)
                 for (int u = Math.Max(-N, i - 1); u <= Math.Min(N - 1, i + 1); u++)
                 {
                     Point near = Near(u, v), far = Far(u, v);
-                    if (off.X >= near.X && off.X < far.X && off.Z >= near.Z && off.Z < far.Z) return Lies(u, v);
+                    if (off.X >= near.X && off.X < far.X && off.Z >= near.Z && off.Z < far.Z) { i = u; j = v; return true; }
                 }
                 return false;
             }
@@ -270,6 +271,19 @@ namespace Labyrinth.Rendering
         // Whether a slab lies at a place in a court, for whatever would grow there.
         internal static bool Laid(RunPlan plan, int bay, Point p) =>
             new Slabs(plan.AreaOf(bay), Seeded(plan, bay), plan.Maze.Bays[bay].Links).Under(p - plan.Maze.Bays[bay].At);
+
+        // How high the paving lies at a place in a court. Not a number where
+        // there is none. Corners that have sunk count as if they had not.
+        internal static float PavedAt(RunPlan plan, IIsland island, int bay, Point p)
+        {
+            var slabs = new Slabs(plan.AreaOf(bay), Seeded(plan, bay), plan.Maze.Bays[bay].Links);
+            Point c = plan.Maze.Bays[bay].At, off = p - c;
+            if (!slabs.Find(off, out int i, out int j) || !slabs.Lies(i, j)) return float.NaN;
+            Point near = slabs.Near(i, j), far = slabs.Far(i, j);
+            float u = (off.X - near.X) / (far.X - near.X), v = (off.Z - near.Z) / (far.Z - near.Z);
+            float a = island.Sample(c + near).Y, b = island.Sample(c + new Point(far.X, near.Z)).Y, e = island.Sample(c + far).Y, f = island.Sample(c + new Point(near.X, far.Z)).Y;
+            return .026f + (u > v ? a + u * (b - a) + v * (e - b) : a + v * (f - a) + u * (e - f));
+        }
 
         // Paving laid on the measured ground. Whatever lies beside a hole has
         // sunk into the soil at that corner.

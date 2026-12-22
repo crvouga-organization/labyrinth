@@ -16,10 +16,23 @@ Mottle MottleAt(float2 p)
     return m;
 }
 
-// Where the beach gives way to soil, by height above the sea.
+// Where the beach gives way to soil, by height above the sea. No sod lives
+// below the highest tide, however steep the bank and thin its sand.
 float ShoreEdge(float sand, float above, Mottle m)
 {
-    return sand * smoothstep(3.2, 1.5, above + 1.5 * (m.all - .5) + .8 * (m.fine - .5));
+    float salt = saturate(sand * 10) * smoothstep(1.15, .70, above + .5 * (m.mid - .5) + .4 * (m.fine - .5));
+    return max(salt, sand * smoothstep(3.2, 1.5, above + 1.5 * (m.all - .5) + .8 * (m.fine - .5)));
+}
+
+// How far uphill the last high water turned back, in metres, and how much it
+// left there: weed comes ashore in heaps. CoverScatter lays it by these too.
+float TideMark(float2 p, float above, float grade)
+{
+    return (above - .70 - .07 * sin(p.x * .53 + 1.7 * sin(p.y * .37))) / max(.03, grade);
+}
+float HeapAt(float2 p)
+{
+    return .5 + .25 * (sin(p.x * 1.9 + 2.1 * sin(p.y * 1.3)) + sin(p.y * 2.3 + 1.3 * sin(p.x * 1.1)));
 }
 
 // Wear across a cart road. Weeds come up on the hump between the wheels
@@ -47,7 +60,7 @@ float TurfShare(float wear, float tilled, float litter, float edge, float slope,
 float KnotAt(float2 p) { return Patch(p * 2.6 + 5.7) - .5; }
 float Torn(float turf, float knots)
 {
-    float x = turf - .5 + knots * saturate(turf * 5) * saturate((1 - turf) * 5);
+    float x = turf - .5 + knots * saturate(turf * 6 - .6) * saturate((1 - turf) * 5);
     return saturate(.5 + 2 * x);
 }
 

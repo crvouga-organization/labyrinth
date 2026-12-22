@@ -284,7 +284,7 @@ namespace Labyrinth.Checks
             var survey = new CoverSurvey(island,plan);
             var scatter = new CoverScatter(island,survey,Stones.For(island,plan));
             var sorted = Enumerable.Range(0,3*Strewn.Kinds).Select(_ => new List<Strewn>()).ToArray();
-            int bare = 0, climbing = 0;
+            int bare = 0;
             float widest = 0, stray = 0, least = float.MaxValue, most = 0;
             foreach (var (rest,blossom) in contacts)
             {
@@ -303,12 +303,11 @@ namespace Labyrinth.Checks
                 if (near == float.MaxValue) { bare++; continue; }
                 var foot = new Point(flower.At.X,flower.At.Z);
                 float moved = foot.Distance(island.Frame.ToWorld(blossom.At));
-                // Its foot is in the ground, or in a bush that is.
-                bool climbs = bed.Any(t => t.Part == Strewn.Of(PlantKind.Berry) && t.Visited && t.At.Y < survey.Level(new Point(t.At.X,t.At.Z)) &&
-                                           foot.Distance(new Point(t.At.X,t.At.Z)) < .1f && flower.At.Y < t.At.Y+t.Size*CoverPlants.At(PlantKind.Berry).Height-.15f);
-                if (climbs) climbing++;
-                Require((climbs || flower.At.Y < survey.Level(foot)+.005f) && moved < .12f && flower.Size < 3,
-                        $"a visited flower hangs {flower.At.Y-survey.Level(foot):F3} m over the ground, {moved:F2} m from its root, {flower.Size:F1} times its size");
+                Require(flower.At.Y < survey.Level(foot)+.005f && moved < .12f && flower.Size < 3,
+                        $"a visited flower hangs {flower.At.Y-survey.Level(foot):F3} m over the ground, {moved:F2} m from its root, {flower.Size:F1} times its size, at {foot.X:F1},{foot.Z:F1}");
+                foreach (var t in bed)
+                    Require(!t.Planted || t.Visited || !scatter.Hides(new Point(t.At.X,t.At.Z),(PlantKind)(t.Part-Scans.Count),t.Size),
+                            $"a {(PlantKind)(t.Part-Scans.Count)} grows through a visited flower");
                 widest = MathF.Max(widest,near); stray = MathF.Max(stray,moved);
                 least = MathF.Min(least,flower.Size); most = MathF.Max(most,flower.Size);
 
@@ -325,7 +324,7 @@ namespace Labyrinth.Checks
             }
             Require(bare == 0,$"{bare}/{contacts.Count} exposed pollination contacts have no flower");
             Console.WriteLine($"Surveyed {contacts.Count} distinct pollination contacts on open flowers, the farthest head {1000*widest:F1} mm off, "+
-                              $"feet up to {100*stray:F0} cm from the root, {least:F2} to {most:F2} of their size, {climbing} up through a bush.");
+                              $"feet up to {100*stray:F0} cm from the root, {least:F2} to {most:F2} of their size.");
         }
 
         // How far off the largest visitor is still drawn, by either renderer.

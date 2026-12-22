@@ -224,7 +224,7 @@ namespace Labyrinth.Rendering
                 // the ribbons lying along it.
                 float x = .55f * (g.Draw(i, 1) + g.Draw(i, 2) - 1), z = .20f * (g.Draw(i, 3) + g.Draw(i, 10) - 1), length = .13f + .22f * g.Draw(i, 2);
                 float lift = .10f * g.Draw(i, 5) * (1 - Abs(x)), turn = PI / 2 + 1.9f * (g.Draw(i, 4) - .5f) + (i % 2 == 0 ? PI : 0);
-                var root = new V(x, .010f + .045f * (1 - Abs(x) / .55f) * g.Draw(i, 6), z);
+                var root = new V(x, .014f + .075f * (1 - Abs(x) / .55f) * (1 - Abs(z) / .20f) * g.Draw(i, 6), z);
                 g.Bow(i % 3 == 0 ? Rush0 : Reed1, root, turn, lift, 1.8f * lift + .06f, length,
                       (.028f + .035f * g.Draw(i, 7)) * wide, parts, .3f * (g.Draw(i, 8) - .5f), new V(x, -.5f, 0), .2f, .55f, g.Draw(i, 9));
             }

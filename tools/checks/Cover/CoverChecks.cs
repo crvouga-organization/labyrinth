@@ -28,6 +28,7 @@ namespace Labyrinth.Checks
                 }
             CheckPlantMeshes();
             CheckSharedSums();
+            CheckMeshesEnd();
             for (int n = 0; n < count; n++)
             {
                 ulong seed = unchecked(first + (ulong)n);
@@ -37,6 +38,24 @@ namespace Labyrinth.Checks
                 CheckCover(chart.Second, 1);
                 DistrictChecks.CheckPollination(chart.First);
                 DistrictChecks.CheckPollination(chart.Second);
+            }
+        }
+
+        // A mesh may only leave out blades that the shader has laid down by the
+        // time its tiles begin, or grass blinks out as somebody walks.
+        static void CheckMeshesEnd()
+        {
+            var shader = new ShaderSums(FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthCover.shader"));
+            float corner = CoverBlades.Tile * MathF.Sqrt(.5f) + .25f;
+            for (int level = 1; level <= CoverBlades.Levels; level++)
+            {
+                float nearest = CoverBlades.Reach[level - 1] - corner;
+                int blades = level < CoverBlades.Levels ? CoverBlades.Blades[level] : 0, tufts = level < CoverBlades.TuftLevels ? CoverBlades.Tufts[level] : 0;
+                for (float away = nearest; away < nearest + 30; away += .25f)
+                {
+                    Require(shader.Of("StandingAt", away) * CoverBlades.Blades[0] < blades + 8, $"blades end at {nearest:F1} m, before they are laid down");
+                    Require(shader.Of("RanksAt", away) * CoverBlades.Tufts[0] < tufts + 2, $"tufts end at {nearest:F1} m, before they are laid down");
+                }
             }
         }
 
@@ -61,6 +80,11 @@ namespace Labyrinth.Checks
                 float edge = shader.Of("ShoreEdge", spot.Sand, above, m);
                 Same(edge, mottle.Edge(spot), "the edge of the beach");
                 Same(shader.Of("TurfShare", spot.Wear, 0f, spot.Litter, edge, slope, m), mottle.Turf(spot, slope), "turf off the road");
+                // The ground darkens where the scatter lays the weed.
+                var beach = new Point(300 * Draw(12) - 150, 300 * Draw(13) - 150);
+                var p = new Dictionary<string, float> { ["x"] = beach.X, ["y"] = beach.Z };
+                Same(shader.Of("HeapAt", p), LandMottle.Heap(beach), "how much weed came ashore");
+                Same(shader.Of("TideMark", p, above, 1f), spot.Height - LandMottle.Tide(beach), "the last high water");
                 Same(shader.Of("Lushness", spot.Moisture, m), mottle.Lush(spot.Moisture), "how lush the grass is");
 
                 // On a cart road the map holds more, and the shader takes it

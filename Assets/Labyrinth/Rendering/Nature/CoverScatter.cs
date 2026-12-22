@@ -80,6 +80,7 @@ namespace Labyrinth.Rendering
         readonly Dictionary<int, List<Stone>> rocks = new Dictionary<int, List<Stone>>();
         readonly Dictionary<int, List<SiteRecord>> visited = new Dictionary<int, List<SiteRecord>>();
         readonly HashSet<int> feeding = new HashSet<int>();
+        readonly List<Point> heads = new List<Point>();
         readonly List<PlantObservation> patch = new List<PlantObservation>();
         readonly List<int> old = new List<int>();
         readonly Maze maze;
@@ -107,6 +108,8 @@ namespace Labyrinth.Rendering
                 int tile = SurveyGrid.Owner(flower.At);
                 if (!visited.TryGetValue(tile, out var list)) visited.Add(tile, list = new List<SiteRecord>());
                 list.Add(flower);
+                PlantSupport.Bloom(flower, out var tip, out _);
+                heads.Add(island.Frame.ToWorld(tip));
             }
         }
 
@@ -234,9 +237,18 @@ namespace Labyrinth.Rendering
             float size = Rules.Clamp(high / card.Height, .45f, 2.2f);
             // Nothing tall grows in the courts. It would hide what hunts there.
             if (maze != null && maze.Contains(p)) size = Min(size, .55f / card.Height);
-            if (!Open(p, card.Radius * size * .6f, out _) || !Seat(p, .25f, steep, out var at)) return false;
+            if (!Open(p, card.Radius * size * .6f, out _) || Hides(p, kind, size) || !Seat(p, .25f, steep, out var at)) return false;
             Put(bed, at - new V(0, .02f, 0), 2 * PI * Rules.Unit(key, 61), size, Strewn.Of(kind));
             return true;
+        }
+
+        // Whatever visits a flower has to get to it, and be seen there.
+        internal bool Hides(Point p, PlantKind kind, float size)
+        {
+            if (kind is >= PlantKind.Dandelion and <= PlantKind.Sorrel) return false;
+            float reach = .30f + CoverPlants.At(kind).Radius * size;
+            foreach (var head in heads) if ((head - p).Squared < reach * reach) return true;
+            return false;
         }
 
         // A stand of one kind: the frond differs from place to place.
@@ -292,21 +304,16 @@ namespace Labyrinth.Rendering
             var kind = Wears(site.Subtype);
             PlantSupport.Bloom(site, out var open, out float high);
             Point top = island.Frame.ToWorld(open), root = island.Frame.ToWorld(site.At), foot = root, ahead = (top - root).Unit;
-            // Where a yard was cut out of the slope, only a tall one reaches,
-            // or one that has come up through a bush.
-            float rise = high - survey.Level(root);
-            if (rise > Tallest * CoverPlants.Head(kind).Y) kind = PlantKind.Daisy;
+            // Where a yard was cut out of the slope, only a tall one reaches.
+            if (high - survey.Level(root) > Tallest * CoverPlants.Head(kind).Y) kind = PlantKind.Daisy;
             V head = CoverPlants.Head(kind);
-            bool climbs = rise > Tallest * head.Y;
             float reach = new Point(head.X, head.Z).Length, size = 0;
             for (int k = 0; k < 3; k++)
             {
                 // On a raised bank it is set deeper instead.
-                size = climbs ? 1.4f : Max(.35f, (high - survey.Level(foot) + .02f) / head.Y);
+                size = Max(.35f, (high - survey.Level(foot) + .02f) / head.Y);
                 foot = top - ahead * (reach * size);
             }
-            if (climbs)
-                Put(bed, new V(foot.X, survey.Level(foot) - .02f, foot.Z), 2.4f * rise, (rise - .5f * size * head.Y) / CoverPlants.At(PlantKind.Berry).Height, Strewn.Of(PlantKind.Berry), true);
             float yaw = Atan2(ahead.X, ahead.Z) - Atan2(head.X, head.Z);
             Put(bed, new V(top.X, high, top.Z) - Strewn.Turned(head, yaw) * size, yaw, size, Strewn.Of(kind), true);
         }
@@ -322,8 +329,9 @@ namespace Labyrinth.Rendering
                 ulong id = Rules.Stream(key, (ulong)k + 11);
                 Point p = root + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (k * .45f);
                 var spot = survey.At(p);
-                if (spot.Wear > .3f || spot.Lane < 2 || !Seat(p, .2f, 1, out var at)) continue;
-                Put(bed, at, 2 * PI * Rules.Unit(id, 2), Rules.Clamp(high * (.7f + .45f * Rules.Unit(id, 3)) / CoverPlants.At(kind).Height, .4f, 1.4f), Strewn.Of(kind));
+                float size = Rules.Clamp(high * (.7f + .45f * Rules.Unit(id, 3)) / CoverPlants.At(kind).Height, .4f, 1.4f);
+                if (spot.Wear > .3f || spot.Lane < 2 || Hides(p, kind, size) || !Seat(p, .2f, 1, out var at)) continue;
+                Put(bed, at, 2 * PI * Rules.Unit(id, 2), size, Strewn.Of(kind));
             }
         }
 
@@ -418,6 +426,7 @@ namespace Labyrinth.Rendering
                 return;
             }
             if (above < .2f) return;
+            if (spot.Sand > .02f && above < 1.2f && spot.Wear < .35f && HighWater(p, out var line, out var shore)) { Drift(bed, line, shore, key); return; }
             if (Undergrown(bed, p, key, spot)) return;
             // Kicked aside on the road, weathered out of thin soil, or turned
             // up by nothing in particular in the meadow.
@@ -436,7 +445,7 @@ namespace Labyrinth.Rendering
                 Point up = new Point(survey.Level(mark + new Point(.7f, 0)) - survey.Level(mark - new Point(.7f, 0)),
                                      survey.Level(mark + new Point(0, .7f)) - survey.Level(mark - new Point(0, .7f))) * (1 / 1.4f);
                 if (up.Squared < 4e-4f) return false;
-                float reach = Harbor.Sea + .70f + .07f * Sin(mark.X * .53f + 1.7f * Sin(mark.Z * .37f)) - survey.Level(mark);
+                float reach = LandMottle.Tide(mark) - survey.Level(mark);
                 mark += up * (reach / up.Squared);
                 along = up.Unit.Right;
                 if (mark.Distance(p) > 1.3f) return false;
@@ -448,16 +457,17 @@ namespace Labyrinth.Rendering
         // and shells caught in it, all sunk a little into the sand.
         void Drift(Bed bed, Point mark, Point along, ulong key)
         {
-            float heap = .5f + .25f * (Sin(mark.X * .71f + 2.1f * Sin(mark.Z * .43f)) + Sin(mark.Z * .97f + 1.3f * Sin(mark.X * .39f)));
+            float heap = LandMottle.Heap(mark);
             float yaw = -Atan2(along.Z, along.X);
             var at = default(V);
-            int count = heap < .30f ? 0 : 1 + (int)(5 * (heap - .30f) + Rules.Unit(key, 11));
+            int count = 1 + (int)(4.6f * heap + Rules.Unit(key, 11));
             for (int k = 0; k < count; k++)
             {
                 ulong id = Rules.Stream(key, (ulong)k + 51);
-                Point q = mark + along * (.62f * (k - .5f * (count - 1)) + .4f * (Rules.Unit(id, 1) - .5f)) + along.Right * (.42f * (Rules.Unit(id, 4) - .5f));
-                float size = .5f + .75f * heap * Rules.Unit(id, 3);
-                if (Seat(q, .3f, .5f, out at)) Put(bed, at - new V(0, .022f * size, 0), yaw + .8f * (Rules.Unit(id, 2) - .5f), size, Strewn.Of(PlantKind.Wrack));
+                Point q = mark + along * (.50f * (k - .5f * (count - 1)) + .4f * (Rules.Unit(id, 1) - .5f)) + along.Right * (.36f * (Rules.Unit(id, 4) - .5f));
+                float size = (.45f + .95f * Rules.Unit(id, 3)) * Rules.Ease(3.2f * LandMottle.Heap(q) - .75f);
+                if (size < .30f) continue;
+                if (Seat(q, .3f, .5f, out at)) Put(bed, at - new V(0, .006f * size, 0), yaw + .8f * (Rules.Unit(id, 2) - .5f), size, Strewn.Of(PlantKind.Wrack));
             }
             for (int k = 0; k < 3; k++)
             {
