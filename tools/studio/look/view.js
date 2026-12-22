@@ -67,7 +67,7 @@ function texture(t) {
   gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, t.generate === false && mips === 1 ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR)
   if (ext.aniso && t.aniso) gl.texParameterf(target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, t.aniso)
-  textures[t.name] = { target, id }
+  textures[t.name] = { target, id, aniso: t.aniso || 0 }
 }
 
 function mesh(m) {
@@ -333,6 +333,10 @@ window.look = {
     if (wide !== DW) { DW = wide; DH = wide * 3 / 8; sky() }
     chosen = to.set ?? ''; programs = sets[chosen] ?? fail('No shaders ' + chosen); current = null
     tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.tick = 0
+    if (ext.aniso) for (const t of Object.values(textures)) if (t.aniso) {
+      const want = Math.min(t.aniso, to.aniso ?? 16)
+      if (t.now !== want) { t.now = want; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(t.target, t.id); gl.texParameterf(t.target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, want) }
+    }
     skip.clear(); for (const k of to.without ?? []) skip.add(k)
   },
   // Two frames in flight, the way a game loop runs. Each frame gives the time
