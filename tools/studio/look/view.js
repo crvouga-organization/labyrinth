@@ -265,6 +265,8 @@ const skip = new Set()
 // "nowrite" leaves the depth of all trees as the depth pass laid it down, 2 that of all cut out things.
 // "coarse" draws near trees one level down, "cards" without coverage by sample.
 // "atlas" overrides the side of the shadow map that the frame itself asks for.
+// Shaders that bring Tree_LAID colour near trees by it, on the depth that Solid laid without an offset.
+const laid = m => !counting && m.program === 'Tree.Tree' && !!programs['Tree.Tree_LAID']
 const tune = { atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0, lamps: 8, coarse: 0, cards: 0, equal: 0, nowrite: 0 }
 const SLICES = 32
 // While counting, what it names adds a sixteenth of white for every dot it lights.
@@ -356,7 +358,7 @@ function render(cam, index, seconds) {
       const solid = m.program.replace(/\..*/, '.Solid')
       if (m.pass !== pass || skip.has(pass) || !programs[solid] || bare(m) || pass === 'cutout' && m.program.startsWith('District') || !shown(m, cam) || left(m) || !visible(m.box, V, .5)) continue
       if (pass === 'cutout' && !(tune.cards && m.layout === 'tree')) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
-      const same = tune.equal && m.layout === 'tree'; if (same) gl.polygonOffset(0, 0)
+      const same = tune.equal && m.layout === 'tree' || laid(m); if (same) gl.polygonOffset(0, 0)
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE); draw(m, solid)
       if (same) gl.polygonOffset(1, 1)
     }
@@ -371,10 +373,10 @@ function render(cam, index, seconds) {
       if (m.pass !== pass || !shown(m, cam) || left(m) || dark(m) || m.box && !visible(m.box, V, .5)) continue
       if (tune.cards && pass === 'cutout') m.layout === 'tree' ? gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE) : gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
-      const same = tune.equal && m.layout === 'tree'
+      const same = tune.equal && m.layout === 'tree' || laid(m)
       if (same) { gl.depthFunc(gl.EQUAL); gl.depthMask(false); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE) }
       if (tune.nowrite && (m.layout === 'tree' || m.layout === 'plate' || tune.nowrite > 1 && pass === 'cutout' && programs[m.program.replace(/\..*/, '.Solid')] && !m.program.startsWith('District'))) gl.depthMask(false)
-      paint(m)
+      laid(m) ? draw(m, 'Tree.Tree_LAID') : paint(m)
       gl.depthMask(true)
       if (same) { gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE) }
     }
@@ -413,7 +415,7 @@ window.look = {
   async load(more = []) {
     scene = JSON.parse(await text('scene/scene.json'))
     bin = await (await fetch('scene/scene.bin')).arrayBuffer()
-    const wanted = new Set(['Dome.Dome', 'Sky.Sky', ...scene.meshes.flatMap(m => [m.program, m.shadow, m.program.replace(/\..*/, '.Solid')])].filter(Boolean))
+    const wanted = new Set(['Dome.Dome', 'Sky.Sky', 'Tree.Tree_LAID', ...scene.meshes.flatMap(m => [m.program, m.shadow, m.program.replace(/\..*/, '.Solid')])].filter(Boolean))
     // A second translation of the shaders can be drawn beside the first.
     for (const set of ['', ...more]) {
       const from = 'shaders' + (set && '-' + set), all = sets[set] = {}
