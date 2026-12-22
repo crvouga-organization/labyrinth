@@ -62,6 +62,18 @@ half3 Dome(float3 ray, float mip)
     return SAMPLE_TEXTURE2D_LOD(_LabDome, sampler_LabDome, DomeUV(ray), mip - _LabSlide.z).rgb;
 }
 
+// The picture is exposed for the ground, and an eye that looks up
+// opens again for the sky. Clear blue is lifted by that much: most
+// near the skyline, under a high sun. A low sun has already lit
+// that part, and smoke, fog or rain keep it shut. Only what is
+// seen is lifted. The light on the land is Atmosphere.cs.
+float3 Opened(float rise, float sun, float mist)
+{
+    float open = smoothstep(.10, .55, sun) * (1 - smoothstep(2.4, 4, mist));
+    float low = 1 - smoothstep(.12, 1, rise);
+    return (1 + open * (.35 + .85 * low)) * (1 + open * float3(-.05, 0, .05));
+}
+
 // Scene light to screen light. AgX, after Troy Sobotka, in Benjamin
 // Wrensch's compact fit. Bright colours run to white the way film does.
 half3 Develop(float3 c)
