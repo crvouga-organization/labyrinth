@@ -31,7 +31,7 @@ const browser = await chromium.launch({ headless: true, executablePath: o.chrome
 try {
   const page = await browser.newPage()
   page.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && console.error(m.text())); page.on('pageerror', e => { console.error(String(e)); process.exitCode = 1 })
-  await page.goto(`http://127.0.0.1:${server.address().port}/view.html`)
+  await page.goto(`http://127.0.0.1:${server.address().port}/view.html?${o.check ? 'check' : ''}${o.sun ? 'sun=' + o.sun : ''}`)
   await page.waitForFunction('window.ready')
   const info = await page.evaluate(sets => look.load(sets), Object.keys(o.sets ?? {}))
   console.log(info.gpu, (info.bytes / 1e6).toFixed(0) + ' MB', 'bc7', info.bptc)

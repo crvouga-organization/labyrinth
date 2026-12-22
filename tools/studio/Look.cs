@@ -22,6 +22,12 @@ internal static partial class Shot {
         (cam < 0 ? "" : $",\"cam\":{cam}") + (extra == null ? "" : $",\"extra\":{Put(extra)},\"extras\":{extra.Length}") +
         (everywhere ? "" : $",\"box\":[{F(low.X)},{F(low.Y)},{F(low.Z)},{F(high.X)},{F(high.Y)},{F(high.Z)}]") + "}");
     }
+    // One set of copies drawn many ways: for each camera, frame and pass (the picture, then three shadow maps) a start and a count.
+    public void Listed<T>(string name, string layout, T[] vertices, int[] faces, float[] placed, string lists, string program, string pass, string shadow, int cascades = 7) where T : struct {
+      long vo = Put(vertices), io = Put(faces), no = Put(placed);
+      meshes.Add($"{{\"name\":\"{name}\",\"layout\":\"{layout}\",\"vo\":{vo},\"vb\":{vertices.Length * Marshal.SizeOf<T>()},\"io\":{io},\"count\":{faces.Length},\"program\":\"{program}\",\"pass\":\"{pass}\",\"twosided\":true,\"cascades\":{cascades}" +
+        (shadow != null ? $",\"shadow\":\"{shadow}\"" : "") + (lists == null ? "" : $",\"placed\":{placed.Length / 8},\"no\":{no},\"lists\":{lists}") + "}");
+    }
     // attributes: as WebGL names them: components, type, normalized, offset. "\"position\":[4,\"UNSIGNED_SHORT\",true,0]"
     public void Layout(string name, int stride, string attributes) => layouts.Add($"\"{name}\":{{\"stride\":{stride},{attributes}}}");
     public void Camera(string name, IEnumerable<(float[] View, float[] Frame)> frames) =>
@@ -60,6 +66,7 @@ internal static partial class Shot {
   static bool Wanted(int cam) { var only = Environment.GetEnvironmentVariable("ONLY"); return only == null || only.Split(',').Contains(Names[cam]); }
   // What each part of the overhaul adds to the picture, in files of its own.
   static partial void AddForest(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
+  static partial void SeeForest(Pack pack);
   static partial void AddGround(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddWater(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddSky(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
@@ -105,7 +112,7 @@ internal static partial class Shot {
       pack.Mesh(name, "corner", corners, faces, low, high, program, pass, shadow, twosided, writes: writes);
     }
     int n = 0;
-    foreach (var chunk in chunks) {
+    foreach (var chunk in Environment.GetEnvironmentVariable("SPECIMENS") == null ? chunks : Array.Empty<Chunk>()) {
       var corners = new DistrictCorner[chunk.Vertices.Length]; var panels = DistrictPanels.Fit(chunk); bool cards = chunk.LeafCorners.Length > 0;
       for (int i = 0; i < corners.Length; i++)
         corners[i] = new DistrictCorner(chunk.Vertices[i], rows, chunk.LeafFlex.Length > 0 ? chunk.LeafFlex[i] : (byte)0, chunk.Group == 3,
@@ -137,14 +144,17 @@ internal static partial class Shot {
       string clip = c.Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); string to = c.Skip(5).FirstOrDefault(x => x.StartsWith("to="));
       float seconds = clip == null ? 0 : float.Parse(clip.Substring(5).Split('@')[0]), rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
       int count = Math.Max(1, (int)(seconds * rate)); V eye2 = eye, look2 = look; if (to != null) { var f = to.Substring(3).Split(';'); eye2 = Spot(f[0], f[1]); look2 = Spot(f[2], f[3]); }
+      Seen.Add(new List<(V, M, M[])>());
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
         float t = count > 1 ? k / (count - 1f) : 0, ease = t * t * (3 - 2 * t);
         return Frame(V.Lerp(eye, eye2, ease), V.Lerp(look, look2, ease), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell);
       }));
     }
-    pack.Finish(); Lap("written");
+    SeeForest(pack); pack.Finish(); Lap("written");
   }
 
+  // What every camera saw: its eye, its view and the three shadow maps.
+  static readonly List<List<(V Eye, M View, M[] Casts)>> Seen = new List<List<(V, M, M[])>>();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
     var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = FrameFacts.Cover(S.Climate, rain);
@@ -163,7 +173,7 @@ internal static partial class Shot {
       casts[k] = M.CreateLookAtLeftHanded(centre + key * 220, centre, up) * M.CreateOrthographicLeftHanded(2 * radius, 2 * radius, 1, 440);
       casts[k] = casts[k] * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1); // -1..1 in depth, as WebGL clips
     }
-    var data = new List<float>(); data.AddRange(Floats(view * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1))); data.AddRange(Floats(casts));
+    Seen[^1].Add((eye, view, casts)); var data = new List<float>(); data.AddRange(Floats(view * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1))); data.AddRange(Floats(casts));
     data.AddRange(new[] { eye.X, eye.Y, eye.Z, 0, reach[0], reach[1], reach[2], 1f / 4096 });
     var near = lamps.OrderBy(x => V.DistanceSquared(x.Center, eye + ahead * 2) / (x.Range * x.Range)).Take(8).ToArray();
     float dusk = Math.Clamp((.16f - s.Sun.Y) * 4, 0, 1), amount = MathF.Max(dusk, .5f * rain);
