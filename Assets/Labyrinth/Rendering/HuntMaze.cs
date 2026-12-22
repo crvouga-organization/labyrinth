@@ -344,7 +344,10 @@ namespace Labyrinth.Rendering
                 Vector3 a = front.At(x0, y0, z0), c = front.At(x1, y1, z1);
                 uint tile = Dye(slate, j % 2 == 0 ? Moss : 0x2e3234, .35f * m.Roll());
                 m.F.Flat(a, front.At(x1, y0, z0), c, front.At(x0, y1, z1), tile, Matte, Courses(i + j));
+                // The butt of each slate. Without it there is daylight between
+                // the courses for whoever looks up along the slope.
                 if (j == 0) m.F.Panel(front, x0, y0 - .1f, x1, y0, z0, 0x33302c, Wood);
+                else m.F.Panel(front, x0, y0 - .07f, x1, y0, z0, Dye(tile, 0x15171a, .55f), Matte);
             }
             // The gable ends, and the soffit seen from below.
             for (int e = -1; e <= 1; e += 2)
@@ -464,10 +467,10 @@ namespace Labyrinth.Rendering
                     m.F.Board(s, 0, y, .07f, s.Width, .035f, .15f, 0x6a4a30);
                     for (float x = -s.Width / 2 + .08f; x < s.Width / 2 - .12f;)
                     {
-                        float w = .09f + .24f * m.Roll(), tall = .2f + .15f * m.Roll(), r = m.Roll();
+                        float w = .045f + .085f * m.Roll(), tall = .2f + .15f * m.Roll(), r = m.Roll();
                         if (r > .1f)
                         {
-                            uint spine = Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .3f * m.Roll());
+                            uint spine = Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .25f + .4f * m.Roll());
                             float z = .1f + .03f * m.Roll();
                             m.F.Panel(s, x, y + .02f, x + w - .012f, y + .02f + tall, z, spine, Weave, DistrictPanels.Books);
                             if (y + tall < 1.7f) m.F.Flat(s.At(x, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, 0), s.At(x, y + .02f + tall, 0), 0xb9ab8a, Weave);

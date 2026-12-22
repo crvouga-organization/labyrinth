@@ -52,9 +52,6 @@ namespace Labyrinth.Art
         {
             V fall = V.Normalize((l + r - a - b) * .5f);
             l += fall * .085f; r += fall * .085f;
-            // A hip ends in a point. Its first course still starts a hand wide,
-            // and the ridge piece covers it.
-            if ((b - a).LengthSquared() < 1e-6f) { V hand = V.Normalize(r - l) * .03f; a -= hand; b += hand; }
             int rows = (int)Rules.Clamp(Ceiling(((l + r - a - b) * .5f).Length() / exposure), 3, 18);
             for (int i = 0; i < rows; i++)
             {

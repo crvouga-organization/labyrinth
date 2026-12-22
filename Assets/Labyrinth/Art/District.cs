@@ -243,7 +243,9 @@ namespace Labyrinth.Art
             Add(b, n, color, mat);
             Add(c, n, end < 0 ? color : end, mat);
             Add(d, n, end < 0 ? color : end, mat);
-            Face(i, i + 1, i + 2); Face(i, i + 2, i + 3);
+            // A piece cut to a point, as under the top of a hip, has one face.
+            if (V.Cross(b - a, c - a).LengthSquared() > 1e-14f) Face(i, i + 1, i + 2);
+            if (V.Cross(c - a, d - a).LengthSquared() > 1e-14f) Face(i, i + 2, i + 3);
         }
 
         // Full edge vectors allow cross-grain joinery, tilted roofs and rotated façades.

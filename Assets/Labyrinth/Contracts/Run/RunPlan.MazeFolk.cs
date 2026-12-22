@@ -30,6 +30,10 @@ namespace Labyrinth.Contracts
                 foreach (int bay in near)
                 {
                     if (!Stand(land, bay, solid, out Point at, out Point facing, true)) continue;
+                    // Nothing sleeps beside a fire, or gets up beside one.
+                    bool quiet = true;
+                    foreach (var den in lairs) quiet &= kind != SpotKind.Hearth || den.At.Distance(at) > 7;
+                    if (!quiet) continue;
                     Put(kind, Ring.Heart, at, facing, solid, 0, -1, 0, a, b, c);
                     return true;
                 }

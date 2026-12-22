@@ -12,7 +12,7 @@ namespace Labyrinth.Art
         PlantCut stand;
         GroundGrid roots;
         readonly List<PlantObservation> patch = new List<PlantObservation>();
-        // Off when the renderer plants its own blades and scans there.
+        // Off when the renderer plants its own trees, blades and scans there.
         internal bool Undergrowth = true;
 
         partial void FitCommunities(GroundGrid grid, ref bool fitted)
@@ -41,8 +41,9 @@ namespace Labyrinth.Art
             stand.Read(tile,patch,FitShoot);
             if (patch.Count == 0 && refuges?[tile] == null) yield break;
             foreach (var site in patch)
-                if (site.Tier == PlantTier.Tree) CanopyStem(site);
-            if (HasMesh) yield return new Chunk(0,vertices.Take(),indices.Take(),bark:true);
+                if (site.Tier == PlantTier.Tree) { if (Undergrowth) CanopyStem(site); else HomeLimb(site); }
+            // A lone limb goes with the nest it carries.
+            if (Undergrowth && HasMesh) yield return new Chunk(0,vertices.Take(),indices.Take(),bark:true);
             foreach (var plant in patch)
                 if (plant.Tier != PlantTier.Tree) GroundPlant(plant);
             RefugeBed(tile);
@@ -144,7 +145,7 @@ namespace Labyrinth.Art
                 return;
             if (plant.Support == Rooting.Tree)
             {
-                Epiphyte(plant);
+                if (Undergrowth) Epiphyte(plant);
                 return;
             }
             // Lily pads stay. Frogs rest on them, and no other part draws them.

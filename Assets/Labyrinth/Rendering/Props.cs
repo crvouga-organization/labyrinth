@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Rendering
+{
+    // Barrels, crates, baskets and gear, set down where somebody works with
+    // them. What stands above the knee only goes where the authority already
+    // holds something solid: the cask on the quay, the barrel of a run and the
+    // pitch of a trader. Anybody can step over the rest. Nothing here is drawn
+    // by lot from the seed: the trades, their doors and the ground decide.
+    internal static class Props
+    {
+        const float Knee = Stones.Knee;
+
+        public static List<Strewn> For(IIsland island, RunPlan plan)
+        {
+            var laid = new List<Strewn>();
+            Quay(laid, island);
+            if (plan != null)
+                foreach (var spot in plan.Spots)
+                    if (spot.Kind == SpotKind.Barrel) Put(laid, "barrel-b", new V(spot.At.X, spot.Y, spot.At.Z), spot.Facing.Yaw, .88f);
+                    else if (spot.Kind == SpotKind.Person) Pitch(laid, island, spot, (Person)spot.Arg);
+            for (int i = 0; i < island.Plots.Count; i++) Doorstep(laid, island, plan, i);
+            return laid;
+        }
+
+        static void Put(List<Strewn> laid, string name, V at, float yaw, float size)
+        {
+            int part = Scans.Find(name);
+            if (part >= 0) laid.Add(new Strewn(at, yaw, size, part));
+        }
+
+        // Sits on the lowest ground under its rim, but never half buried.
+        static float Seat(IIsland island, Point p, float reach)
+        {
+            float here = island.Sample(p).Y, low = here;
+            for (int k = 0; k < 4; k++) low = Min(low, island.Sample(p + Point.Forward(k * PI / 2) * reach).Y);
+            return Max(low, here - .06f);
+        }
+
+        static void Quay(List<Strewn> laid, IIsland island)
+        {
+            Point landing = island.Port.Landing, toe = landing - new Point(0, Harbor.PierLength);
+            var cask = QuayFitting.Cask(landing);
+            Put(laid, "barrel-a", new V(cask.Center.X, cask.Datum, cask.Center.Z), .4f, QuayFitting.CaskHeight / Tall("barrel-a"));
+            Put(laid, "rope-a", new V(toe.X + 1.12f, Harbor.Deck, toe.Z + 4.6f), 1.1f, 1.15f);
+        }
+        static float Tall(string name) => Scans.At(Scans.Find(name)).Height;
+
+        // A thing in a trader's own frame: to the right, up, toward the buyer.
+        readonly struct Thing
+        {
+            public readonly string Name;
+            public readonly float X, Y, Z, Yaw, Size;
+            public Thing(string name, float x, float y, float z, float yaw, float size = 1) { Name = name; X = x; Y = y; Z = z; Yaw = yaw; Size = size; }
+        }
+        const float Counter = .876f;
+        // Beyond the posts, X counts away from the side that carries the mark
+        // of the island's trouble, see Fittings.Dressing.
+        const float Post = 1.1f;
+        static readonly Thing[] Inn =
+        {
+            new Thing("barrel-b", -.70f, 0, -.05f, .5f, .74f), new Thing("basket-b", .70f, 0, .02f, .3f),
+            new Thing("pot-b", .60f, Counter, .56f, .4f, .8f), new Thing("crate-b", 1.32f, 0, .24f, 1.5f)
+        };
+        static readonly Thing[] Smithy =
+        {
+            new Thing("bucket-b", -.88f, 0, .16f, .2f), new Thing("crate-a", 1.38f, 0, -.16f, .1f, .92f),
+            new Thing("grapnel-a", 1.28f, 0, .72f, .8f)
+        };
+        static readonly Thing[] Healer =
+        {
+            new Thing("basket-a", .62f, Counter, .60f, .1f), new Thing("bucket-a", .70f, 0, -.12f, .7f, .8f),
+            new Thing("basket-b", 1.30f, 0, -.20f, 1.1f), new Thing("pot-a", 1.22f, 0, .56f, 0), new Thing("pot-a", 1.32f, 0, .24f, 2.2f, .82f)
+        };
+        static readonly Thing[] Builder =
+        {
+            new Thing("rope-a", -.60f, Counter, .60f, 0, .8f), new Thing("bucket-b", -.80f, 0, -.05f, 1.3f),
+            new Thing("crate-a", 1.38f, 0, -.26f, -.08f, .92f), new Thing("bucket-a", 1.30f, 0, .60f, .4f, .8f)
+        };
+        static readonly Thing[] Peddler = { new Thing("basket-b", -.62f, 0, .22f, .6f), new Thing("pot-c", -.28f, 0, .48f, .2f) };
+
+        static void Pitch(List<Strewn> laid, IIsland island, in Spot spot, Person who)
+        {
+            var things = who switch
+            {
+                Person.Keeper => Inn, Person.Smith => Smithy, Person.Healer => Healer, Person.Builder => Builder,
+                Person.Peddler or Person.Quint => Peddler, _ => Array.Empty<Thing>()
+            };
+            int free = (int)who % 2 == 0 ? -1 : 1;
+            foreach (var t in things)
+            {
+                bool outside = t.X > Post;
+                Point p = spot.At + spot.Facing.Right * (outside ? free * t.X : t.X) + spot.Facing * t.Z;
+                float reach = Scans.At(Scans.Find(t.Name)).Radius * t.Size;
+                // On the counter with the counter, on the ground with the ground.
+                Put(laid, t.Name, new V(p.X, t.Y > 0 ? spot.Y + t.Y : Seat(island, p, reach * .7f), p.Z), spot.Facing.Yaw + (outside ? free * t.Yaw : t.Yaw), t.Size);
+            }
+        }
+
+        // What waits by a door says who lives behind it.
+        static (string Name, float Size)[] Kept(Trade use) => use switch
+        {
+            Trade.Fish => new[] { ("net-a", .8f), ("basket-b", 1) },
+            Trade.Mill => new[] { ("crate-b", 1), ("bucket-b", 1f) },
+            Trade.Inn => new[] { ("crate-a", .92f), ("basket-b", 1) },
+            Trade.Market => new[] { ("crate-b", 1), ("basket-a", 1.15f) },
+            Trade.Garden => new[] { ("pot-a", 1.25f), ("bucket-b", 1f) },
+            _ => new[] { ("basket-b", 1), ("bucket-a", .8f) }
+        };
+
+        static void Doorstep(List<Strewn> laid, IIsland island, RunPlan plan, int index)
+        {
+            var plot = island.Plots[index];
+            Block wall = plot.Walls;
+            Point off = plot.Door - wall.Center;
+            bool side = Abs(off.X) - wall.Half.X > Abs(off.Z) - wall.Half.Z;
+            Point front = side ? new Point(off.X > 0 ? 1 : -1, 0) : new Point(0, off.Z > 0 ? 1 : -1), along = front.Right;
+            float half = side ? wall.Half.Z : wall.Half.X, depth = side ? wall.Half.X : wall.Half.Z, door = off.Dot(along);
+            var kept = Kept(plot.Use);
+            for (int i = 0; i < kept.Length; i++)
+            {
+                int part = Scans.Find(kept[i].Name);
+                if (part < 0) continue;
+                var scan = Scans.At(part);
+                float size = kept[i].Size;
+                if (scan.Height * size > Knee) continue;
+                // Its long side lies against the wall.
+                bool lengthwise = scan.MaxZ - scan.MinZ > scan.MaxX - scan.MinX;
+                float wide = .5f * size * (lengthwise ? scan.MaxZ - scan.MinZ : scan.MaxX - scan.MinX), deep = .5f * size * (lengthwise ? scan.MaxX - scan.MinX : scan.MaxZ - scan.MinZ);
+                int hand = i == 0 ? 1 : -1;
+                float at = hand * (half - wide - .22f);
+                if (Abs(at - door) < wide + .86f) continue;
+                Point p = wall.Center + front * (depth + deep + .16f) + along * at;
+                if (!Free(island, plan, index, p, Max(wide, deep))) continue;
+                float yaw = front.Yaw + (lengthwise ? PI / 2 : 0) + .12f * (hand + index % 3 - 1);
+                laid.Add(new Strewn(new V(p.X, Seat(island, p, deep), p.Z), yaw, size, part));
+            }
+        }
+
+        static float Gap(in Block wall, Point p) =>
+            new Point(Max(0, Abs(p.X - wall.Center.X) - wall.Half.X), Max(0, Abs(p.Z - wall.Center.Z) - wall.Half.Z)).Length;
+
+        static bool Free(IIsland island, RunPlan plan, int own, Point p, float reach)
+        {
+            for (int i = 0; i < island.Plots.Count; i++)
+            {
+                var plot = island.Plots[i];
+                if (plot.Door.Distance(p) < reach + .8f) return false;
+                if (i != own && Gap(plot.Walls, p) < reach + .3f) return false;
+            }
+            for (int i = 1; i < island.Road.Count; i++)
+            {
+                Point a = island.Road[i - 1], b = island.Road[i] - a;
+                float t = b.Squared > 0 ? Rules.Clamp((p - a).Dot(b) / b.Squared, 0, 1) : 0;
+                if ((a + b * t).Distance(p) < reach + 1.1f) return false;
+            }
+            if (plan != null) foreach (var spot in plan.Spots) if (spot.At.Distance(p) < spot.Solid + reach + .4f) return false;
+            return p.Distance(island.Port.Market) > 2 + reach && p.Distance(island.Port.Counter) > 1.4f + reach;
+        }
+    }
+}

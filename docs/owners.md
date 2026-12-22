@@ -29,6 +29,30 @@ assembly and the room authority independent of presentation.
 | [Editor](../Assets/Labyrinth/Editor/) and [headless runner](../tools/headless/README.md) | Scene and build settings, package identity, dedicated Headless Editor builds and test execution | `./lab doctor --policy` |
 | [Tests](../Assets/Labyrinth/Tests/), [PlayTests](../Assets/Labyrinth/PlayTests/) and [portable checks](../tools/checks/README.md) | Legal input driver, recorded observations and independent assertions | `./lab check journey` |
 
+## What the land looks like, and who decides it
+
+A run plans its woods, waters and stones once from the chart. The server bumps
+people into the same trunks and pushes them with the same waves that the player
+sees. Nothing below keeps a second copy of those facts.
+
+| Fact | Decided in | Drawn by |
+|---|---|---|
+| Where each tree stands, how tall it is and what grows under it | [Contracts/Woods](../Assets/Labyrinth/Contracts/Woods/) | `LabyrinthTree`, `LabyrinthFarTree`, `LabyrinthCover` and `LabyrinthPlant`, fed from [Rendering/Nature](../Assets/Labyrinth/Rendering/Nature/) |
+| Sea level, waves, current and depth at any place and tick | [Contracts/Sea](../Assets/Labyrinth/Contracts/Sea/) | `LabyrinthSea`, `LabyrinthStream` and `LabyrinthSpray` |
+| Loose rocks and boulders | [Contracts/Stones](../Assets/Labyrinth/Contracts/Stones/) | `LabyrinthRock` |
+| An island's fate, its weather, and what lies on the ground | [Themes](../Assets/Labyrinth/Contracts/Run/Themes.cs) | [LabyrinthFrame](../Assets/Labyrinth/Rendering/Resources/LabyrinthFrame.hlsl) and `LabyrinthFall` |
+| Sun, sky, haze, exposure and tone | [Atmosphere](../Assets/Labyrinth/Rendering/Atmosphere.cs) | Every shader, through `LabyrinthFrame.hlsl`. No shader lights itself |
+| Which material something is made of | [Finishes](../Assets/Labyrinth/Rendering/Finishes.cs) | [LabyrinthBuilt](../Assets/Labyrinth/Rendering/Resources/LabyrinthBuilt.hlsl) for what people built, `LabyrinthGround` for land |
+| How detailed something is drawn at a distance | [SceneQuality](../Assets/Labyrinth/Rendering/SceneQuality.cs) and the levels made while loading | The views in [Rendering/Engine](../Assets/Labyrinth/Rendering/Engine/) |
+
+Scanned models and materials come from [tools/scans](../tools/scans/README.md)
+and [tools/ingredients](../tools/ingredients/README.md), and bodies from
+[tools/people](../tools/people/README.md). Each keeps the source, licence and
+hash of what it downloads. The game only receives what they bake.
+
+[The studio](../tools/studio/README.md) draws the game's own meshes and shaders
+in a browser without Unity. Label its pictures as offline renders.
+
 [Unity contacts](../Assets/Labyrinth/Simulation/Engine/UnityContacts.cs) resolve
 physical support. The portable journey uses a survey approximation. On the
 authorized runner use `./lab test edit` for the two-landfall physics test and

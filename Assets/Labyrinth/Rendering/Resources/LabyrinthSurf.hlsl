@@ -130,6 +130,24 @@ float4 WindTile(float2 p, float tile, float seconds, float lod)
 
 float2 Downwind() { return normalize(_LabWind.xy + 1e-3); }
 
+#define TILE_A 47.0
+#define TILE_B 10.3
+#define TILE_C 2.45
+#define TILE_D .59
+#define RISE .0393
+float4 WindSlopes()
+{
+    float u = _LabWind.z;
+    return float4(.018 + .0072 * u, .030 + .0078 * u, .045 + .0075 * u, .028 + .0105 * u);
+}
+
+// Metres the wind sea lifts the surface.
+float SeaChop(float2 p, float4 coast, float seconds, float lod)
+{
+    float2 d = Downwind(), q = float2(dot(p, d), d.x * p.y - d.y * p.x);
+    return WindTile(q, TILE_A, seconds, lod).z * (6.667 * RISE * TILE_A) * WindSlopes().x * coast.z * saturate(coast.y * .45);
+}
+
 // Sunlight gathered by the surface onto the bed below.
 half Caustic(float2 p, float seconds, float2 dx, float2 dy)
 {
