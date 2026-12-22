@@ -12,5 +12,5 @@ fi
 dotnet "$S/bin/Studio.dll" "$O" "$seed" "$page" "$cams"
 cp -n "$O/chart-$seed.chart" "$S/charts/$seed.chart" || true
 SHADERS=$S/light FRAMES=$O/frames EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=${THREADS:-8} "$S/tools/show" "$O/scene.bin" 2>&1 | grep -v MESA
-i=0; while read -r n; do ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s "$SIZE" -i "$O/frames/f$i.rgb" "$O/$n.png"; i=$((i+1)); done < "$O/names.txt"
+i=0; while read -r n; do ffmpeg -nostdin -loglevel error -y -f rawvideo -pix_fmt rgb24 -s "$SIZE" -i "$O/frames/f$i.rgb" "$O/$n.png"; i=$((i+1)); done < "$O/names.txt"
 rm -f "$O"/frames/*.rgb "$O/scene.bin"

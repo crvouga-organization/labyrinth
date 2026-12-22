@@ -64,9 +64,12 @@ internal static partial class Shot {
     if (s.StartsWith("bay")) { // nth court on the way in / court ahead (0..1) / metres to the side
       var f = s.Substring(3).Split('/'); Run ??= RunPlan.For(S, 0); var way = Run.Way; int k = int.Parse(f[0]); var q = Run.Maze.Bays[way[k]].At; var n = Run.Maze.Bays[way[k + 1]].At;
       var step = n - q; return q + step * float.Parse(f[1]) + step.Unit.Right * float.Parse(f[2]); }
-    if (s.StartsWith("spot")) { // spotKind/nth/ahead
+    if (s.StartsWith("spot")) { // spotKind/nth/ahead/side, or by name with spotPerson=Smith or spotPlace=Well
       var f = s.Substring(4).Split('/'); Run ??= RunPlan.For(S, 0);
-      var q = Run.Spots.Where(x => x.Kind.ToString() == f[0]).ElementAt(int.Parse(f[1])); return q.At + q.Facing * float.Parse(f[2]); }
+      var who = f[0].Split('=');
+      string Name(Labyrinth.Contracts.Spot x) => x.Kind == SpotKind.Person ? ((Person)x.Arg).ToString() : x.Kind == SpotKind.Place ? ((PlaceKind)x.Arg).ToString() : x.Kind == SpotKind.Errand ? Run.Jobs[x.Arg].Quest.ToString() : x.Arg.ToString();
+      var q = Run.Spots.Where((x, i) => x.Kind.ToString() == who[0] && (who.Length < 2 || Name(x) == who[1] || who[1] == "Shut" && Run.Shut(i))).ElementAt(int.Parse(f[1]));
+      return q.At + q.Facing * float.Parse(f[2]) + q.Facing.Right * (f.Length > 3 ? float.Parse(f[3]) : 0); }
     Point b = s switch { "landing" => S.Port.Landing, "center" => S.Port.Center, "counter" => S.Port.Counter, "exit" => S.Port.Exit,
       "entrance" => w.Entrance.Center, "lock" => w.Lock.Center, "shortcut" => w.Shortcut.Center, "sluice" => w.Sluice.Center, "chest" => w.Chest, "pen" => w.Pen, "den" => w.Den,
       "ship" => H.Ship, "boat" => H.Boat(Phase), _ => throw new Exception(s) };
