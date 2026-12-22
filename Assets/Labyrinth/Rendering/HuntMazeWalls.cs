@@ -369,14 +369,14 @@ namespace Labyrinth.Rendering
                         }
                         f.Panel(s, x - w / 2, y - tall / 2, x + w / 2, y + tall / 2, .012f, 0xa8a290, Matte, DistrictPanels.Niche);
                         f.Board(s, x, y - tall / 2 - .04f, .03f, w + .12f, .08f, .08f, 0xa8a290, Matte);
-                        if (luck < .50f) m.Fine.Skull(s.At(x - w * .36f, y - tall / 2 + .082f, .03f), facing + 1.2f * (m.Roll() - .5f), .105f, Dye(Bone, 0x6a6350, .5f));
+                        if (luck < .50f) m.Fine.Skull(s.At(x - w * .36f, y - tall / 2 + .082f, .03f), facing + 1.2f * (m.Roll() - .5f), .105f, Dye(Bone, 0x4f4838, .62f));
                         if (luck > .88f) { m.Candle(s.At(x + w * .3f, y - tall / 2 + .005f, .05f), .12f); m.Candle(s.At(x + w * .3f - .09f, y - tall / 2 + .005f, .04f), .07f); }
                     }
                     for (int i = 0; i < 4; i++)
                     {
                         // Skulls on a ledge, all looking the same way.
                         float x = (i - 1.5f) * 2.5f;
-                        for (int k = 0; k < 4; k++) if (m.Roll() < .45f) m.Fine.Skull(s.At(x + (k - 1.5f) * .3f, Min(h, 4.9f) + .235f, .11f), facing, .11f, Dye(Bone, 0x6a6350, .3f + .4f * m.Roll()));
+                        for (int k = 0; k < 4; k++) if (m.Roll() < .45f) m.Fine.Skull(s.At(x + (k - 1.5f) * .3f, Min(h, 4.9f) + .235f, .11f), facing, .11f, Dye(Bone, 0x4f4838, .48f + .28f * m.Roll()));
                     }
                     if (h > 6.8f)
                         foreach (int e in Sides) Cross(m.Fine, s, e * 2.6f, 6.5f);

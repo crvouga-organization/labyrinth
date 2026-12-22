@@ -189,10 +189,10 @@ namespace Labyrinth.Rendering
                 one.Turned(default, 12, Oak, Wood, (0, 0), (.049f, 0), (.0515f, .004f), (.0485f, .06f), (.0475f, .126f), (.0465f, .13f), (.042f, .13f), (.041f, .104f));
                 one.Strap(Y * .018f, .0535f, .013f, .004f, Wrought, 12); one.Strap(Y * .095f, .0510f, .012f, .004f, Wrought, 12);
             }
-            else one.Turned(default, 12, 0x8d8f8c, Metal, (0, 0), (.048f, 0), (.0515f, .005f), (.051f, .012f), (.0445f, .022f), (.044f, .085f), (.049f, .118f), (.052f, .13f), (.0485f, .13f), (.042f, .104f));
+            else one.Turned(default, 12, 0x9a7f58, Fired, (0, 0), (.048f, 0), (.0515f, .005f), (.051f, .012f), (.0445f, .022f), (.044f, .085f), (.049f, .118f), (.052f, .13f), (.0485f, .13f), (.042f, .104f));
             one.Turned(default, 12, drink, Matte, (.042f, .104f), (0, .1045f));
-            uint grip = wood ? Oak : 0x7c7e7b;
-            one.Bent(grip, wood ? Wood : Metal, 5, .0075f, .0062f, new Vector3(.043f, .108f, 0), new Vector3(.064f, .112f, 0), new Vector3(.081f, .094f, 0),
+            uint grip = wood ? Oak : 0x8a6f4a;
+            one.Bent(grip, wood ? Wood : Fired, 5, .0075f, .0062f, new Vector3(.043f, .108f, 0), new Vector3(.064f, .112f, 0), new Vector3(.081f, .094f, 0),
                 new Vector3(.083f, .064f, 0), new Vector3(.068f, .036f, 0), new Vector3(.045f, .030f, 0));
             Add(one, at, yaw);
         }
@@ -372,7 +372,12 @@ namespace Labyrinth.Rendering
                 Masonry(new Vector3(s * .19f, .027f, at), .28f, .10f, .12f, stone, .012f, .05f);
                 Masonry(new Vector3(s * .355f, .034f, at), .07f, .10f, .20f, stone, .012f, .06f);
             }
-            if (ringed) Hoop(new Vector3(0, .030f, at), .215f, .034f, stone, Matte, 28, 6);
+            for (int i = 0; ringed && i < 12; i++)
+            {
+                float a = PI / 4 + PI / 2 * (i / 3) + .37f * (i % 3 - 1);
+                var part = new Fittings(); part.Masonry(default, .092f, .09f, .055f, stone, .006f, .06f);
+                Add(part, new Vector3(.225f * Sin(a), .025f, at + .225f * Cos(a)), a);
+            }
         }
 
         // A face lying on its back, its chin toward -Z: a nose, closed eyes and

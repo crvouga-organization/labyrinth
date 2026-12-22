@@ -617,14 +617,15 @@ namespace Labyrinth.Rendering
             int grave = GraveAt(m.Plan, b);
             if (grave >= 0) { Opened(m, b, m.Plan.Graves[grave], low); return; }
             var lid = new Fittings();
-            lid.Masonry(default, w, .16f, d, 0x86848c, .03f, .06f);
+            // Rain has darkened the ground that a cross stands on.
+            lid.Masonry(default, w, .16f, d, b.Face is 1 or 3 ? 0x5a585eu : 0x86848cu, .03f, .06f);
             // Some have been moved.
             float slide = b.Face == 2 ? .13f : 0;
             f.Add(lid, m.Put(b.At, b.Top - .09f) + (longX ? new Vector3(0, 0, slide) : new Vector3(slide, 0, 0)), slide * .6f);
             if (b.Face == 1 || b.Face == 3)
             {
                 var cross = new Fittings();
-                cross.Cross(0x9a98a0, b.Face == 3);
+                cross.Cross(0xd8d4cc, b.Face == 3);
                 f.Add(cross, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
             }
             else if (m.Roll() < .7f)
