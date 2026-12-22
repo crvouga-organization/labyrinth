@@ -92,6 +92,7 @@ function bindMesh(m, name) {
         if (!m.inst) { gl.disableVertexAttribArray(at); continue }
         gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.enableVertexAttribArray(at)
         gl.vertexAttribPointer(at, 4, gl.FLOAT, false, 32, key === 'place' ? 0 : 16); gl.vertexAttribDivisor(at, 1)
+        ;(m.starts ??= {})[name] ??= []; m.starts[name].push([at, key === 'place' ? 0 : 16])
         continue
       }
       const d = L[key] ?? fail(`${name} wants ${attribute}`)
@@ -143,7 +144,8 @@ function size(w, h, samples) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, out); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, flat, 0)
   main = { fb, color, depth, flat, out }
 }
-let current
+const checking = /check/.test(location.search)
+let current, now = { cam: 0, frame: 0, pass: 0 }
 function use(name) {
   const prog = programs[name] ?? fail('No program ' + name)
   if (current === prog) return
@@ -152,6 +154,7 @@ function use(name) {
   prog.used.forEach((n, i) => { const t = textures[n] ?? textures.blank; gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(t.target, t.id) })
 }
 function visible(b, M, pad = 0) {
+  if (!b) return true
   for (let r = 0; r < 3; r++) for (const s of [-1, 1]) {
     let v = M[15] + s * M[12 + r]
     for (let k = 0; k < 3; k++) { const t = M[k * 4 + 3] + s * M[k * 4 + r]; v += t * (t > 0 ? b[k + 3] + pad : b[k] - pad) }
@@ -162,16 +165,27 @@ function visible(b, M, pad = 0) {
 const view = new Float32Array(16 * 4 + 8 + 64), frame = new Float32Array(188)
 function put(slot, buffer, data) { gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, buffer); gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data) }
 function draw(m, name) {
+  // A list says which copies this camera, frame and pass want.
+  const list = m.lists ? m.lists[now.cam]?.[now.frame]?.slice(2 * now.pass, 2 * now.pass + 2) : null
+  if (m.lists && !list?.[1]) return
   use(name); bindMesh(m, name)
-  if (m.placed) { gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0, m.placed); stats.triangles += m.count / 3 * m.placed }
+  if (list) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.inst)
+    for (const [at, offset] of m.starts[name]) gl.vertexAttribPointer(at, 4, gl.FLOAT, false, 32, list[0] * 32 + offset)
+    gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0, list[1]); stats.triangles += m.count / 3 * list[1]
+  }
+  else if (m.placed) { gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0, m.placed); stats.triangles += m.count / 3 * m.placed }
   else { gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); stats.triangles += m.count / 3 }
   stats.calls++
+  if (m.lists || m.cascades) { stats.treeCalls++; stats.trees += m.count / 3 * (list ? list[1] : 1) }
+  if (checking) { const e = gl.getError(); if (e) fail(`${m.name} as ${name}: GL error ${e}`) }
 }
 function shown(m, cam) { return (m.cam === undefined || m.cam === cam) }
 const skip = new Set()
 function render(cam, index, seconds) {
-  current = null; stats = { triangles: 0, calls: 0, cast: 0 }
+  current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
+  now = { cam, frame: Math.min(index, c.frames.length - 1), pass: 0 }
   view.set(new Float32Array(bin, F.view, view.length)); frame.set(new Float32Array(bin, F.frame, frame.length))
   if (seconds !== undefined) frame[27] = seconds
   put(1, frameBuffer, frame)
@@ -187,7 +201,8 @@ function render(cam, index, seconds) {
     gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, dome.id); gl.generateMipmap(gl.TEXTURE_2D)
   }
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL)
-  const V = view.slice(0, 16)
+  // ?sun=1 looks at the world as one of the shadow maps does.
+  const sun = +(/sun=(\d)/.exec(location.search)?.[1] ?? 0), V = view.slice(16 * sun, 16 * sun + 16)
   if (!skip.has('shadows')) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fb); gl.viewport(0, 0, ATLAS, ATLAS); gl.clear(gl.DEPTH_BUFFER_BIT)
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.1, 1.5)
@@ -195,9 +210,9 @@ function render(cam, index, seconds) {
     for (let k = 0; k < 3; k++) {
       const M = view.slice(16 * (k + 1), 16 * (k + 2)), half = ATLAS / 2
       gl.viewport(k === 1 ? half : 0, k === 2 ? half : 0, half, half)
-      view.set(M, 0); put(0, viewBuffer, view)
+      view.set(M, 0); put(0, viewBuffer, view); now.pass = k + 1
       for (const m of meshes) {
-        if (!m.shadow || !shown(m, cam) || !visible(m.box, M, 1)) continue
+        if (!m.shadow || m.cascades && !(m.cascades >> k & 1) || !shown(m, cam) || !visible(m.box, M, 1)) continue
         m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
         draw(m, m.shadow)
       }
@@ -206,7 +221,7 @@ function render(cam, index, seconds) {
     stats.cast = stats.triangles
     gl.disable(gl.POLYGON_OFFSET_FILL)
   } else { gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fb); gl.viewport(0, 0, ATLAS, ATLAS); gl.clear(gl.DEPTH_BUFFER_BIT) }
-  view.set(V, 0); put(0, viewBuffer, view)
+  view.set(V, 0); put(0, viewBuffer, view); now.pass = sun
   gl.bindFramebuffer(gl.FRAMEBUFFER, main.fb); gl.viewport(0, 0, W, H)
   gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
   for (const pass of ['opaque', 'cutout']) {

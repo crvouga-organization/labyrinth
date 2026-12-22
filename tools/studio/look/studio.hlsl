@@ -14,7 +14,7 @@
 #define SAMPLE_TEXTURE2D_ARRAY(t,s,u,l) t.Sample(s,float3(u,l))
 #define SAMPLE_TEXTURE2D_ARRAY_GRAD(t,s,u,l,x,y) t.SampleGrad(s,float3(u,l),x,y)
 #define SAMPLE_TEXTURE2D_ARRAY_LOD(t,s,u,l,m) t.SampleLevel(s,float3(u,l),m)
-#define UNITY_NEAR_CLIP_VALUE (0)
+#define UNITY_NEAR_CLIP_VALUE (-1)
 #define UNITY_REVERSED_Z 0
 #define CBUFFER_START(n) cbuffer n {
 #define CBUFFER_END };
