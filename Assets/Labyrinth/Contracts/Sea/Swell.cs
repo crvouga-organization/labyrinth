@@ -10,6 +10,7 @@ namespace Labyrinth.Contracts
     public sealed class Swell
     {
         public const float Period = 7.6f, Omega = 2 * MathF.PI / Period, Gravity = 9.81f;
+        public const float Sheet = .13f;    // metres of water that run up the sand
         public const float Offshore = Gravity * Period / (2 * MathF.PI); // crest speed over deep water
         // How far up a beach the field reaches, in metres walked from the sea.
         const float Inland = 28;
@@ -236,7 +237,7 @@ namespace Labyrinth.Contracts
         public static float Height(in Place at, Point p, float seconds, float size)
         {
             Wave w = SwellWave(p.X, p.Z, seconds, at.Arrival, at.Depth, at.Open, size);
-            return SwellLevel(w, w.part, at.Depth, at.Open, size);
+            return SwellLevel(w, w.part, at.Depth, at.Open, size, -at.Depth, Sheet);
         }
 
         // The way a crest travels here. It turns to face the shore.
@@ -249,11 +250,12 @@ namespace Labyrinth.Contracts
         }
 
         // Metres above still water, how fast the water itself goes the way of
-        // the crest in m/s, and the share of it that is broken.
-        public static float Rush(in Place at, Point p, float seconds, float size, out float push, out float white)
+        // the crest in m/s, and the share of it that is broken. Land is the
+        // height of the ground there above still water.
+        public static float Rush(in Place at, Point p, float land, float seconds, float size, out float push, out float white)
         {
             Wave w = SwellWave(p.X, p.Z, seconds, at.Arrival, at.Depth, at.Open, size);
-            float level = SwellLevel(w, w.part, at.Depth, at.Open, size), over = max(0, level);
+            float level = SwellLevel(w, w.part, at.Depth, at.Open, size, land, Sheet), over = max(0, level);
             float d = max(.25f, at.Depth), speed = sqrt(Gravity * min(d + over, 14.7f));
             // Under a crest water goes with the wave, under a trough against
             // it. A roller carries what it catches.
@@ -332,15 +334,18 @@ namespace Labyrinth.Contracts
         // What is left of it climbs the sand quickly and slides back slowly.
         public static float SwellRush(float part)
         {
-            float x = pow(saturate((part + .17f) / .67f), .56f);
-            return 4 * x * (1 - x);
+            float s = saturate((part + .17f) / .67f), x = pow(s, .56f);
+            return 4 * x * (1 - x) * smoothstep(0, .12f, s);
         }
 
-        // Metres above still water.
-        public static float SwellLevel(Wave w, float part, float depth, float open, float size)
+        // Metres above still water. Land is the height of the bed there. What runs
+        // up the sand is a sheet about so thick at most. It follows the slope and
+        // thins out to its edge, as in Shen and Meyer 1963.
+        public static float SwellLevel(Wave w, float part, float depth, float open, float size, float land, float thick)
         {
             float level = w.high * SwellCrest(part, w.sharp, w.lean) - min(.20f * size * open, .12f * max(depth, 0));
-            float climb = .46f * w.tall * SwellRush(part) - .05f;
+            float sheet = .46f * w.tall * SwellRush(part) - .05f - land;
+            float climb = land + sheet / (1 + max(0, sheet) / (thick + 1.2f * max(0, -land)));
             return lerp(level, climb, w.wash);
         }
 

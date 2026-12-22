@@ -29,7 +29,7 @@ namespace Labyrinth.Checks.Run
         internal ulong Seed;
         internal string Habit, End = "", Where = "Deck";
         internal bool Won, Stuck;
-        internal int Ticks, Day, Dodges, Blows, Hurts, Healed, Kills, Coins, HunterVisits, Drops, Reloads, Falls, Rescues;
+        internal int Ticks, Day, Clock, Dodges, Blows, Hurts, Healed, Kills, Coins, HunterVisits, Drops, Reloads, Falls, Rescues;
         internal readonly List<string> Log = new List<string>();
         internal readonly Dictionary<string, int> Stage = new Dictionary<string, int>();
         internal readonly Dictionary<string, int> Harm = new Dictionary<string, int>();
@@ -109,14 +109,19 @@ namespace Labyrinth.Checks.Run
             catch (InvalidDataException e) { report.End = "STUCK " + e.Message; report.Stuck = true; }
             report.Won = game.Won;
             report.Day = Run.Day;
+            report.Clock = game.Clock;
             report.Kills = Me.Kills;
             report.Coins = Run.Coins;
             report.Where = stage;
             return report;
         }
 
-        void Say(string line) => report.Log.Add(
-            $"{game.Tick / (float)Rules.Hz / 60,5:F1} day {Run.Day} hp {Me.Health,2}/{Me.Most} coins {Run.Coins,3} {stage}: {line}");
+        // A trace is read while it runs: a bot that never ends has no log to print.
+        void Say(string line)
+        {
+            report.Log.Add($"{game.Tick / (float)Rules.Hz / 60,5:F1} day {Run.Day} hp {Me.Health,2}/{Me.Most} coins {Run.Coins,3} {stage}: {line}");
+            if (trace) Console.Error.WriteLine($"{habit.Name} {report.Log[^1]}");
+        }
 
         void Enter(string name) { stage = name; Say($"at {Here.X:F0},{Here.Z:F0} with {Kit()}"); }
 
@@ -168,10 +173,10 @@ namespace Labyrinth.Checks.Run
             Dwell(Math.Max(0, health - Me.Health));
             health = Me.Health;
             Trail();
-            for (int i = 1; i < input.Length; i++)
+            for (int i = 0; i < input.Length; i++)
             {
-                if (game[i].Life == Condition.Down && !fallen.Contains(i)) { fallen.Add(i); report.Falls++; Say($"mate {i} fell to {Cause(Run.Crew[i].Felled)}"); }
-                if (game[i].Life == Condition.Awake && fallen.Remove(i)) { report.Rescues++; Say($"mate {i} is up"); }
+                if (game[i].Life == Condition.Down && !fallen.Contains(i)) { fallen.Add(i); report.Falls++; Say($"{(i == 0 ? "I" : "mate " + i)} fell to {Cause(Run.Crew[i].Felled)}"); }
+                if (game[i].Life == Condition.Awake && fallen.Remove(i)) { report.Rescues++; Say($"{(i == 0 ? "I am" : "mate " + i + " is")} up"); }
             }
             Watch?.Invoke(game, life);
             if (Keep != null) Moments();
@@ -524,7 +529,8 @@ namespace Labyrinth.Checks.Run
         {
             if (Self.Life != Condition.Awake) return false;
             bool night = game.Clock >= Rules.Dusk;
-            if (Me.Lit != (night && Me.Oil > 0 && !game.Quenched(0))) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
+            // A drowned glass puts the lamp out by itself, and a press beside it only lights it again for a moment.
+            if (!game.Quenched(0) && Me.Lit != (night && Me.Oil > 0)) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
             // Nothing can follow a boat, and nobody should step out of one.
             if (game.Phase % Harbor.Journey != 0 && Harbor.OnBoat(Here, game.Phase)) return false;
             if (Clear() || Shelter() || Statue() || Duck()) return true;
@@ -570,7 +576,7 @@ namespace Labyrinth.Checks.Run
             return true;
         }
 
-        readonly Dictionary<int, int> forsaken = new Dictionary<int, int>();
+        readonly Dictionary<int, int> forsaken = new Dictionary<int, int>(), spent = new Dictionary<int, int>();
         void Fight(int i, float gap)
         {
             Foe f = Run.Foes[i];
@@ -587,6 +593,17 @@ namespace Labyrinth.Checks.Run
                 quiet = Run.Ticks; engaged = -1;
             }
             if (++fighting % 900 == 0) Say($"still fighting {f.Kind} {f.State} {f.Timer} hp {f.Health} at {f.At} gap {gap:F1}, from {Here}, ready {Me.Ready} bay {plan.Maze.Find(Here)} its {plan.Maze.Find(f.At)}");
+            // Two on one chain behind bars pick each other up for as long as
+            // somebody knocks them down. A minute of that is enough.
+            spent[i] = spent.GetValueOrDefault(i) + 1;
+            if (spent[i] > 60 * Rules.Hz && !Foes.Boss(f.Kind))
+            {
+                spent[i] = 0;
+                forsaken[i] = forsaken.GetValueOrDefault(i) + 1;
+                ignored[i] = Run.Ticks + (20 << Math.Min(4, forsaken[i])) * Rules.Hz;
+                engaged = -1;
+                Say($"leaves the {f.Kind} at {f.At} alone");
+            }
             var card = Foes.Card(f.Kind);
             var arm = Wares.Card(Me.Weapon);
             Point d = f.At - Here;
@@ -638,10 +655,14 @@ namespace Labyrinth.Checks.Run
             Tick(goal * (gap > 4 ? Walking.Sprint : 1), d);
         }
 
+        // Finding out that there is no way takes a search of the whole island,
+        // so remember it until one of the two has moved or two seconds are gone.
+        (Point From, Point To, int Until) shut;
         Point Steer(Point to)
         {
+            if (Run.Ticks < shut.Until && shut.From.Distance(Here) < .5f && shut.To.Distance(to) < .5f) return to - Here;
             try { foreach (var p in Way(to)) if (p.Distance(Here) > .4f) return p - Here; }
-            catch (Blocked) { }
+            catch (Blocked) { shut = (Here, to, Run.Ticks + 2 * Rules.Hz); }
             return to - Here;
         }
 

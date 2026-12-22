@@ -220,7 +220,7 @@ namespace Labyrinth.Materials
                 var a = new byte[11][]; var b = new byte[11][];
                 for (int level = 0; level < 11; level++) (a[level], b[level]) = chain[level].Bytes();
                 // A page without a hole in it has twice as much to tell.
-                var (ca, cb, used) = Fit(a, b, Size, Labyrinth.Contracts.Leaves.Tiles(pages[k]) ? 7 * LeafBytes / 4 : LeafBytes, cutout: true);
+                var (ca, cb, used) = Fit(a, b, Size, Labyrinth.Contracts.Leaves.Tiles(pages[k]) ? 9 * LeafBytes / 4 : LeafBytes, cutout: true);
                 // Cutouts repeat nowhere, so their metres are zero.
                 Coded.Save(Path.Combine(output, name + ".surface"), 0, chain[^1].Colour[0], ca, cb);
                 var hidden = new List<string>();

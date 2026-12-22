@@ -8,6 +8,12 @@ the finished pack and its index.
 dotnet run --project tools/scans -c Release -- bake OUT      # fetch, check, reduce, write
 dotnet run --project tools/scans -c Release -- preview OUT/scans.pack OUT
 dotnet run --project tools/scans -c Release -- try OUT PART  # one part, its painting and its levels
+dotnet run --project tools/scans -c Release -- list          # write shipped.tsv from the committed pack
+dotnet run --project tools/scans -c Release -- check         # compare the two, write nothing
+```
+
+```sh
+dotnet run --project tools/checks -c Release -- scans        # every part lies somewhere on four islands
 ```
 
 `bake` reads the 1k glTF downloads listed in [pins.tsv](pins.tsv) from
@@ -20,6 +26,11 @@ never enter Git or a build. Two bakes of one checkout give the same bytes.
 belongs in `Assets/Labyrinth/Contracts`. Always replace both together. Change a
 recipe in [Catalogue.cs](Catalogue.cs), never the table. Parts on its `Idle` list
 are drawn by nobody yet. They keep their recipes and stay out of the pack.
+
+[shipped.tsv](shipped.tsv) says for every part in the pack where it comes from,
+under which licence, and the SHA-256 of its sources and of its own bytes. It is
+read from the pack. A part without a recipe, pin or credit, or a byte that
+belongs to nobody, stops it. Run `list` after a bake and commit it with the pack.
 
 ## From a scan to a part
 
@@ -38,6 +49,9 @@ are drawn by nobody yet. They keep their recipes and stay out of the pack.
    and coded with the coder of the ground materials. A leaf keeps the area it
    covers in every mip.
 
+Things with hoops are painted from outside in (`Rim`), or the dark stave under a
+hoop would show through it in patches.
+
 Colours are graded in the recipe so stone from different deserts and forests
 sits together on one temperate coast. Shape is never changed, only scaled.
 
@@ -52,7 +66,7 @@ since an open sheet such as a cliff can see more sky from its back. For a part
 made here, `behind` decides. The ingredient tool inspects the finished pack again
 and refuses a closed piece whose volume is negative.
 
-The committed pack holds 41 parts on 7 pages: 3,410,072 bytes, of which 782,718
+The committed pack holds 41 parts on 7 pages: 3,394,843 bytes, of which 782,718
 are shapes. Unpacked it takes about 20 MB of textures. `Catalogue.Idle` names the
 33 parts that nothing draws. They stay in the recipes, not in the pack. Drop a
 name from that list and bake again to ship it.
@@ -68,7 +82,7 @@ greatest distance the simplifier accepted, not a measured Hausdorff distance.
 | Reader | `Art/Scans/ScanPack.cs` over `library.Load("scans").Scans`: `Part(i)` gives page and levels, `Pages` the coded paintings |
 | Loader | `Rendering/Engine/ScanMeshes.cs`: take the shared `ScanMeshes.For(library)`. The player and `DistrictView` step it, taking turns with the ground materials. From `Ready` on, draw `At(part, level)` with `Graphics.RenderMeshInstanced` and the block that `Describe(part, block)` fills. The pages are bound for every shader |
 | Shader | `Rendering/Resources/LabyrinthScan.hlsl` |
-| Drawn by | `CoverView` on the land, `PropView` from `Rendering/Props.cs` at the quay, the traders and the doors. `Checks props --seed 7` verifies the latter |
+| Drawn by | `CoverView` on the land, `PropView` from `Rendering/Props.cs` at the quay, the traders and the doors. `props --seed 7` of `tools/checks` verifies the latter |
 
 The order of the index changes with the catalogue, so look parts up by name or
 kind. A part has one to three levels. The origin lies on the ground under the

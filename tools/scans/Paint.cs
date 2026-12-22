@@ -60,7 +60,7 @@ namespace Labyrinth.Scanning
         internal static readonly ParallelOptions Threads = new() { MaxDegreeOfParallelism = 6 };
 
         // Project the source onto a simplified level along its smooth normals.
-        internal static Canvas Project(Source source, Level l, int w, int h, float reach, float shade)
+        internal static Canvas Project(Source source, Level l, int w, int h, float reach, float shade, float rim = 0)
         {
             var canvas = new Canvas(w, h);
             var face = new int[w * h]; Array.Fill(face, -1);
@@ -93,7 +93,7 @@ namespace Labyrinth.Scanning
                         float u = Math.Clamp((d.X * q.Y - d.Y * q.X) / det, -.2f, 1.2f), v = Math.Clamp((s.X * d.Y - s.Y * d.X) / det, -.2f, 1.2f);
                         var p = l.P[a] * (1 - u - v) + l.P[b] * u + l.P[c] * v;
                         var n = Vector3.Normalize(l.N[a] * (1 - u - v) + l.N[b] * u + l.N[c] * v);
-                        if (!Find(source, p, n, reach, out var hit)) continue;
+                        if (!Find(source, p, n, reach, rim, out var hit)) continue;
                         var seen = source.At(hit.Triangle, hit.U, hit.V);
                         var t = l.G[a] * (1 - u - v) + l.G[b] * u + l.G[c] * v;
                         t = Vector3.Normalize(t - n * Vector3.Dot(t, n));
@@ -132,9 +132,11 @@ namespace Labyrinth.Scanning
             return MathF.Sqrt(MathF.Sqrt(MathF.Min(1, a * a + spread)));
         }
 
-        static bool Find(Source s, Vector3 p, Vector3 n, float reach, out Tree.Hit best)
+        static bool Find(Source s, Vector3 p, Vector3 n, float reach, float rim, out Tree.Hit best)
         {
             bool Facing(int t, float u, float v) => Vector3.Dot(s.Facing[t], n) > .05f && (!s.Cutout || s.Solid(t, u, v));
+            // From outside in, so a hoop hides the stave under it.
+            if (rim > 0 && s.Tree.Cast(p + n * rim, -n, rim + reach, out best, Facing)) return true;
             bool a = s.Tree.Cast(p, n, reach, out var above, Facing), b = s.Tree.Cast(p, -n, reach, out var below, Facing);
             if (a || b) { best = !b || a && above.Distance < below.Distance ? above : below; return true; }
             return s.Tree.Nearest(p, reach * 3, t => Vector3.Dot(s.Facing[t], n) > 0, out best) || s.Tree.Nearest(p, 1e9f, null, out best);

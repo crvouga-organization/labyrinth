@@ -42,8 +42,9 @@ namespace Labyrinth.Rendering
                     byKey.Add(Key(bay.At), bed = new Fittings.Bed { At = bay.At, Y = bay.Y });
                     beds.Add(bed);
                 }
+                hedge.From = new Vector3(bed.At.X, bed.Y, bed.At.Z);
                 built.TryGetValue(i, out var masses);
-                bool planted = bay.Ring == Ring.Hedge && kind is not (AreaKind.Alleys or AreaKind.Ruins);
+                bool planted = Planted(bay, kind);
                 for (int way = 0; way < 4; way++)
                 {
                     bool open = ((bay.Links | bay.Gaps | bay.Gates) & 1 << way) != 0;
@@ -58,7 +59,7 @@ namespace Labyrinth.Rendering
                             foreach (var o in list) face.Keep.Add((o.X0, o.Y0 - bed.Y, o.X1, o.Y1 - bed.Y));
                         float shade = Shade(island, face, north);
                         float hedged = float.MinValue;
-                        if (planted) hedged = Hedge(plan, bed, face, kind, hedge, Edge(maze, i, way), links, way);
+                        if (planted) hedged = Hedge(plan, bed, face, kind, hedge, Edge(maze, i, way), Twin(plan, i, way, face.Top + bed.Y));
                         Overgrow(bed, face, plan.Theme, kind, shade, hedged);
                     }
                     // The outer side of the outermost walls looks on the country.
@@ -69,6 +70,20 @@ namespace Labyrinth.Rendering
                 yield return i;
             }
         }
+
+        static bool Planted(in MazeBay bay, AreaKind kind) => bay.Ring == Ring.Hedge && kind is not (AreaKind.Alleys or AreaKind.Ruins);
+
+        // Whether the court behind this wall has a hedge that closes over it too.
+        static bool Twin(RunPlan plan, int bay, int way, float top)
+        {
+            int other = plan.Maze.Beside(bay, way);
+            if (other < 0) return false;
+            var there = plan.Maze.Bays[other];
+            return plan.AreaOf(other) != AreaKind.Garden && Planted(there, plan.AreaOf(other)) && top - there.Y < Swallowed - .4f;
+        }
+
+        // Metres of wall that a hedge can grow over.
+        const float Swallowed = 6.4f;
 
         static (int, int) Key(Point at) => ((int)Floor(at.X / (Maze.Pitch * 3)), (int)Floor(at.Z / (Maze.Pitch * 3)));
 
@@ -139,16 +154,19 @@ namespace Labyrinth.Rendering
 
         // Plants along one wall, broken wherever something stands against it.
         // Returns how high they reach.
-        static float Hedge(RunPlan plan, Fittings.Bed bed, WallFace face, AreaKind kind, in HedgeLook look, ulong edge, int links, int way)
+        static float Hedge(RunPlan plan, Fittings.Bed bed, WallFace face, AreaKind kind, in HedgeLook look, ulong edge, bool twin)
         {
             float low = float.MaxValue, high = float.MinValue;
             foreach (float g in face.Ground) { low = Min(low, g); high = Max(high, g); }
             float wall = face.Top - (low + high) * .5f, draw = Rules.Unit(plan.Seed, 0x48656467 + edge), own = Rules.Unit(face.Seed, 11);
             bool neat = kind == AreaKind.Garden || plan.Theme == Theme.Masked;
             // Some have swallowed their wall and close over the top of it.
-            bool over = !neat && wall < 6.4f && draw < (plan.Theme == Theme.Overgrown ? .85f : .5f);
+            bool over = !neat && wall < Swallowed && draw < (plan.Theme == Theme.Overgrown ? .85f : .5f);
             float tall = over ? wall + .28f : Min(wall - .5f, neat ? 2.15f : 2.9f + 1.3f * own);
             if (tall < 1.1f) return float.MinValue;
+            // By the place in the world, so that the top runs on past a joint.
+            Vector3 begin = new Vector3(face.Foot.X, 0, face.Foot.Z) + new Vector3(look.From.X, 0, look.From.Z), way = face.Along;
+            float Uneven(float x, float scale, uint seed) => Mantle.Field((begin + way * x) * scale, seed);
             const int n = 40;
             float reach = float.MinValue, step = 2 * face.Half / n;
             for (int i = 0; i < n;)
@@ -164,12 +182,11 @@ namespace Labyrinth.Rendering
                 while (i < n && Room(i)) i++;
                 float x0 = -face.Half + from * step, x1 = -face.Half + i * step;
                 if (x1 - x0 < 1.1f) continue;
-                uint seed = (uint)Rules.Stream(face.Seed, (ulong)(100 + from));
                 var box = new Mantle.HedgeBox
                 {
-                    Foot = face.Foot, Along = face.Along, Out = face.Out, Seed = seed, Wild = neat ? .3f : 1,
+                    Foot = face.Foot, Along = face.Along, Out = face.Out, From = look.From, Wild = neat ? .3f : 1,
                     Low = new Vector3(x0, -.35f, over ? -WallRadius - .08f : -.25f), High = new Vector3(x1, tall, .17f),
-                    Left = from > 0 || face.PassLeft, Right = i < n || face.PassRight, Top = true, Front = true, Back = over,
+                    Left = from > 0 || face.PassLeft, Right = i < n || face.PassRight, JoinLeft = true, JoinRight = true, Top = true, Front = true, Back = over, Twin = twin,
                     Ground = over ? (Func<float, float>)(_ => 0) : x => face.GroundAt(x), Lift = _ => 0
                 };
                 // The rim of the coping has broken away up to half a metre down.
@@ -179,12 +196,17 @@ namespace Labyrinth.Rendering
                     // Its top follows the coping and its foot the ground.
                     float mid = (low + high) * .5f;
                     box.Low.Y = low - .35f; box.High.Y = face.Top + .28f;
+                    box.Lift = x => .4f * Uneven(x, .5f, 5) + .24f * Uneven(x, 1.3f, 6) - .1f;
                 }
-                else if (!neat) box.Lift = x => .55f * (Mantle.Field(new Vector3(x * .6f, seed % 97, 0), 5) - .5f);
+                else if (!neat) box.Lift = x => .55f * (Uneven(x, .6f, 5) - .5f) + .28f * (Uneven(x, 1.3f, 6) - .5f);
                 bed.Solid.Hedge(box, look);
+                bed.Distant.Hedge(box, look, true);
                 face.Hedges.Add(box);
                 var luck = new Luck(Rules.Stream(face.Seed, (ulong)(200 + from)));
                 Mantle.Shoots(bed.Cards, bed.Close, box, look, ref luck);
+                // An overgrown one stands on the mean of its ground.
+                var foot = box; foot.Ground = x => face.GroundAt(x);
+                Mantle.Shed(bed.Close, foot, look, ref luck);
                 reach = Max(reach, tall);
             }
             return reach;
@@ -195,12 +217,14 @@ namespace Labyrinth.Rendering
         {
             var box = new Mantle.HedgeBox
             {
-                Foot = foot, Along = Vector3.UnitX, Out = Vector3.UnitZ, Seed = (uint)seed, Wild = plan.Theme == Theme.Masked ? .3f : .8f,
+                Foot = foot, Along = Vector3.UnitX, Out = Vector3.UnitZ, From = new Vector3(bed.At.X, bed.Y, bed.At.Z), Wild = plan.Theme == Theme.Masked ? .3f : .8f,
                 Low = new Vector3(-halfX, -.3f, -halfZ), High = new Vector3(halfX, tall, halfZ),
                 Left = true, Right = true, Top = true, Front = true, Back = true, Ground = _ => 0, Lift = _ => 0
             };
             var look = HedgeLook.Of(plan.Theme);
+            look.From = box.From;
             bed.Solid.Hedge(box, look);
+            bed.Distant.Hedge(box, look, true);
             var luck = new Luck(seed);
             Mantle.Shoots(bed.Cards, bed.Close, box, look, ref luck);
         }
@@ -289,7 +313,7 @@ namespace Labyrinth.Rendering
             if (hedged > tall - .4f) { look.Plants = 0; look.Curtains = 0; look.Roots = 0; look.Ferns = 0; }
             Mantle.Climb(bed.Solid, bed.Cards, bed.Close, face, look);
             Mantle.Crannies(bed.Cards, face, look);
-            if (look.Roots > 0) Mantle.Rooted(bed.Solid, face, look.Roots, theme == Theme.Ashen ? RootDye * .7f : RootDye);
+            if (look.Roots > 0) Mantle.Rooted(bed.Solid, bed.Cards, face, look.Roots, theme == Theme.Ashen ? RootDye * .7f : RootDye, look);
         }
     }
 
