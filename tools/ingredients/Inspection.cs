@@ -181,9 +181,7 @@ namespace Labyrinth.Baking
             int kinds = 0;
             for (int k = 0; k < (int)ScanKind.Count; k++)
             {
-                int count = Scans.Of((ScanKind)k).Count;
-                Check(count > 0);
-                kinds += count;
+                kinds += Scans.Of((ScanKind)k).Count;
             }
             Check(kinds == Scans.Count && pack.Count == Scans.Count);
             static Vector3 Direction(sbyte x, sbyte z)

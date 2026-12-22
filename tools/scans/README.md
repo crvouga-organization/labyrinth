@@ -18,7 +18,8 @@ never enter Git or a build. Two bakes of one checkout give the same bytes.
 `OUT/scans.pack` is the pack and belongs in `tools/ingredients/Scans`, where the
 `scans` ingredient family takes it up. `OUT/ScansTable.cs` is its index and
 belongs in `Assets/Labyrinth/Contracts`. Always replace both together. Change a
-recipe in [Catalogue.cs](Catalogue.cs), never the table.
+recipe in [Catalogue.cs](Catalogue.cs), never the table. Parts on its `Idle` list
+are drawn by nobody yet. They keep their recipes and stay out of the pack.
 
 ## From a scan to a part
 
@@ -60,8 +61,9 @@ greatest distance the simplifier accepted, not a measured Hausdorff distance.
 | --- | --- |
 | Index without an engine | `Contracts/Scans.cs`: `Scans.All`, `Find(name)`, `Of(kind)`, `Pick(kind, draw)`. Box, `Radius`, `Height`, `Levels`, `Triangles(level)` and `Cutout`, in metres |
 | Reader | `Art/Scans/ScanPack.cs` over `library.Load("scans").Scans`: `Part(i)` gives page and levels, `Pages` the coded paintings |
-| Loader | `Rendering/Engine/ScanMeshes.cs`: call `Step(milliseconds)` each frame until `Complete`. From `Ready` on, draw `At(part, level)` with `Graphics.RenderMeshInstanced` and the block that `Describe(part, block)` fills. The pages are bound for every shader |
+| Loader | `Rendering/Engine/ScanMeshes.cs`: take the shared `ScanMeshes.For(library)`. The player and `DistrictView` step it, taking turns with the ground materials. From `Ready` on, draw `At(part, level)` with `Graphics.RenderMeshInstanced` and the block that `Describe(part, block)` fills. The pages are bound for every shader |
 | Shader | `Rendering/Resources/LabyrinthScan.hlsl` |
+| Drawn by | `CoverView` on the land, `PropView` from `Rendering/Props.cs` at the quay, the traders and the doors. `Checks props --seed 7` verifies the latter |
 
 The order of the index changes with the catalogue, so look parts up by name or
 kind. A part has one to three levels. The origin lies on the ground under the
