@@ -223,6 +223,17 @@ namespace Labyrinth.Checks
                     Require(hock.Y is > .025f and < .1f && hoof.Y is > .025f and < .08f && hoof.Z > hock.Z + .18f && hip.Z - hock.Z < .24f, $"a resting {kind} has a hock {hock.Y:F3} m up and {hip.Z - hock.Z:F2} m behind its hip, the hoof {hoof.Y:F3} m up and {hoof.Z - hock.Z:F2} m ahead of it");
                 }
             }
+            // A dog folds its haunches under it, whether it lies or sits.
+            foreach (var mood in new[] { new Mood { Rest = 1 }, new Mood { Sit = 1 } })
+            {
+                var body = AnimalBody.For(AnimalKind.Dog);
+                AnimalMotion.Pose(AnimalKind.Dog, body.Joints, mood, bones);
+                foreach (int leg in new[] { Beast.HindL, Beast.HindR })
+                {
+                    Vector3 hock = bones[leg + 1].Out(default), paw = bones[leg + 2].Out(default);
+                    Require(hock.Y is > .02f and < .09f && MathF.Abs(hock.X) < .14f && hock.Z > -.36f && paw.Z > hock.Z + .1f, $"a dog that {(mood.Sit > 0 ? "sits" : "lies")} has a hock at {hock} and a paw at {paw}");
+                }
+            }
             // Whoever lies down does so in one go: no joint jumps on the way.
             foreach (var kind in new[] { AnimalKind.Sheep, AnimalKind.Goat, AnimalKind.Dog })
             {
