@@ -92,6 +92,30 @@ namespace Labyrinth.Rendering
             Hide = was;
         }
 
+        // Where a line from inside comes out of the flesh laid so far. Ask
+        // before Grow, which clears it away.
+        public Vector3 Out(Vector3 from, Vector3 way)
+        {
+            way = Vector3.Normalize(way);
+            float far = 0;
+            for (int i = 0; i < 90; i++)
+            {
+                float gap = 9;
+                foreach (var s in shapes) if (!s.Cut) gap = Min(gap, Distance(s, from + way * far));
+                if (gap > -.002f) break;
+                far += Max(.004f, -gap * .7f);
+            }
+            return from + way * far;
+        }
+
+        // Whose flesh it is there, so that what sits on it goes with it.
+        public int Whose(Vector3 at)
+        {
+            int joint = 0; float least = float.MaxValue;
+            foreach (var s in shapes) { if (s.Cut) continue; float gap = Distance(s, at); if (gap < least) { least = gap; joint = s.Joint; } }
+            return joint;
+        }
+
         // The very same boards as the real thing.
         public void Graft(int joint, Fittings piece, Vector3 at)
         {
@@ -106,5 +130,13 @@ namespace Labyrinth.Rendering
             foreach (int i in piece.Indices) indices.Add(first + i);
             Hide = was;
         }
+    }
+
+    // Boards and iron for whatever a foe carries.
+    internal sealed partial class Fittings
+    {
+        internal void Plank(Vector3 at, float width, float height, float depth, uint color) => Block(at, width, height, depth, color, Wood);
+        internal void Strip(Vector3 at, float width, float height, float depth, uint color) => Block(at, width, height, depth, color, Metal, .005f);
+        internal void Stud(Vector3 at, float r, uint color) => Rod(at - Z * .012f, at + Z * .014f, r, r * .6f, color, Metal, 7);
     }
 }

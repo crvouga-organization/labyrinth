@@ -164,7 +164,7 @@ namespace Labyrinth.Checks
             foreach (int side in new[] { -1,1 })
             {
                 var gold = sign.Geometry.Vertices.Where(v => v.Material == 1 && side*v.X > 0 &&
-                    v.R > .9f && v.G > .6f).Select(v => side*v.X).ToArray();
+                    v.R > .7f && v.G > .5f && v.B < .4f).Select(v => side*v.X).ToArray();
                 Require(MathF.Abs(gold.Min()-.057f) < .0001f && gold.Max() >= .07f,
                         "gilding missed its seat or failed to stand proud");
             }

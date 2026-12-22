@@ -26,7 +26,12 @@ namespace Labyrinth.Rendering
 
         static Action<Sculptor> Form(FoeKind kind) => kind switch
         {
-            FoeKind.Pilferer => Pilferer, FoeKind.Listener => Listener, FoeKind.Hound => Hound,
+            FoeKind.Pilferer => Pilferer, FoeKind.Listener => Listener, FoeKind.Hound => Hound, FoeKind.Tethered => Tethered,
+            FoeKind.Crier => Crier, FoeKind.Doorward => Doorward, FoeKind.Sentinel => Sentinel, FoeKind.Briar => Briar,
+            FoeKind.Moth => Moth, FoeKind.Rat => Rat, FoeKind.Hunter => Hunter, FoeKind.Lurker => Lurker,
+            FoeKind.Crawler => Crawler, FoeKind.FeverSac => FeverSac, FoeKind.FalseCoffer => FalseCoffer,
+            FoeKind.Warden => Warden, FoeKind.Rootmother => Rootmother, FoeKind.Weaver => Weaver, FoeKind.PaleMother => PaleMother,
+            FoeKind.Carillon => Carillon, FoeKind.BlindKing => BlindKing,
             _ => null
         };
 
@@ -142,7 +147,7 @@ namespace Labyrinth.Rendering
                 s.Lump(thigh + 2, s[thigh + 2] + V(0, -.018f, .05f), V(.036f, .026f, .075f), null, dark);
                 for (int k = -1; k < 2; k++) Nail(s, thigh + 2, s[thigh + 2] + V(k * .022f, -.03f, .11f), s[thigh + 2] + V(k * .026f, -.045f, .155f), .012f, Claw);
             }
-            s.Grow(.0185f, .014f, .42f);
+            s.Grow(.0185f, .014f, .32f);
             // The head by itself, finer than the rest.
             Vector3 head = s[Man.Head];
             s.Mottle = .16f; s.Grain = 40; s.Loose = .02f;
@@ -163,7 +168,7 @@ namespace Labyrinth.Rendering
             s.Lump(Man.Jaw, s[Man.Jaw] + V(0, -.005f, .045f), V(.066f, .024f, .062f));
             s.Lump(Man.Jaw, s[Man.Jaw] + V(0, -.02f, .1f), V(.026f, .02f, .02f), null, pale);
             s.Hollow(Man.Head, head + V(0, .003f, .11f), V(.058f, .012f, .05f), 0x3a1c1a);
-            s.Grow(.0125f, .009f, .42f);
+            s.Grow(.0125f, .009f, .34f);
             foreach (int side in Sides)
             {
                 s.Hide = Hide.Wet;
@@ -180,14 +185,13 @@ namespace Labyrinth.Rendering
             s.Limb(sack, load + V(.02f, .06f, -.1f), load + V(.03f, .12f, -.07f), .05f, .035f);
             s.Lump(sack, load + V(.035f, .15f, -.06f), V(.055f, .03f, .05f), null, 0x5a4a32);
             s.Lump(sack, load + V(.09f, -.02f, -.2f), V(.05f, .05f, .05f), null, 0x74603f);
-            s.Grow(.028f, .02f, .4f);
+            s.Grow(.028f, .02f, .32f);
             s.Rough = 0; s.Dye = 0x4f3b2a; s.Hide = Hide.Leather;
             s.Limb(Man.Chest, V(-.1f, .77f, .06f), V(.03f, .66f, .095f), .013f, .013f); s.Limb(Man.Chest, V(.03f, .66f, .095f), V(.115f, .56f, .05f), .013f, .013f);
             s.Limb(Man.Chest, V(-.1f, .77f, .06f), V(-.07f, .79f, -.06f), .013f, .013f);
             s.Slab(Man.Chest, V(.02f, .665f, .102f), V(.02f, .016f, .006f), .004f, Q(0, 0, .7f), 0xa88b4a);
             s.Grow(.02f, .008f);
             Rags(s, Man.Pelvis, .1f, .5f, .17f, 0x4d4638, 9, .1f);
-            s.Finish();
         }
 
         // Torn cloth hung round a pair of hips, or any other joint.
@@ -259,7 +263,7 @@ namespace Labyrinth.Rendering
                     Nail(s, thigh + 2, toe, toe + V(k * .006f, -.022f, .07f), .014f, Claw);
                 }
             }
-            s.Grow(.027f, .015f, .4f);
+            s.Grow(.027f, .015f, .3f);
             Vector3 head = s[Man.Head];
             s.Loose = .03f; s.Grain = 24; s.Mottle = .13f;
             // A long smooth skull with only the suggestion of a face.

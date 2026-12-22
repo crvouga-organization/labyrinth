@@ -255,6 +255,51 @@ namespace Labyrinth.Baking
                 }
                 Check(!steps.MoveNext());
             }
+            // Packed numbers come back exactly, whatever they are, and the next
+            // run begins where the last one ended. Damage ends in an error.
+            var dice = new Random(7);
+            var runs = new[]
+            {
+                Enumerable.Range(0, 5000).ToArray(), new[] { 5 }, new int[300],
+                Enumerable.Range(0, 4000).Select(i => (int)(9000 * Math.Sin(i * .03))).ToArray(),
+                Enumerable.Range(0, 3000).Select(_ => dice.Next(int.MinValue, int.MaxValue)).ToArray(),
+                new[] { int.MinValue, int.MaxValue, 0, -1, int.MinValue, int.MinValue, 1, int.MaxValue }
+            };
+            using (var memory = new MemoryStream())
+            {
+                using var output = new BinaryWriter(memory);
+                foreach (var run in runs) Packing.Write(output, run);
+                byte[] packed = memory.ToArray();
+                int at = 0;
+                foreach (var run in runs) Check(PackedRun.Read(packed, ref at, run.Length).SequenceEqual(run));
+                Check(at == packed.Length);
+                void InvalidRun(byte[] data, int count) => Reject(() => { int from = 0; PackedRun.Read(data, ref from, count); });
+                InvalidRun(packed, runs[0].Length - 1);
+                InvalidRun(packed, runs[0].Length + 1);
+                InvalidRun(packed.Take(12).ToArray(), runs[0].Length);
+                var spoilt = (byte[])packed.Clone();
+                spoilt[0] = PackedRun.Guesses;
+                InvalidRun(spoilt, runs[0].Length);
+                foreach (float real in new[] { 0f, -0f, 1.5f, -1.5f, float.Epsilon, -float.Epsilon })
+                {
+                    int bits = BitConverter.SingleToInt32Bits(real);
+                    Check(PackedRun.Order(PackedRun.Order(bits)) == bits);
+                }
+                Check(PackedRun.Order(BitConverter.SingleToInt32Bits(-1.5f)) < PackedRun.Order(BitConverter.SingleToInt32Bits(-1f)));
+            }
+            // A bake loses nothing of a model or a sound.
+            foreach (var recipe in recipes)
+            {
+                if (recipe.Family is not ("houses" or "timbres")) continue;
+                var made = recipe.Make();
+                var read = cold.Library.Load(recipe.Family);
+                for (int i = 0; i < made.Models.Count; i++)
+                {
+                    Check(made.Models[i].Geometry.Vertices.SequenceEqual(read.Models[i].Geometry.Vertices));
+                    Check(made.Models[i].Geometry.Indices.SequenceEqual(read.Models[i].Geometry.Indices));
+                }
+                for (int i = 0; i < made.Sounds.Count; i++) Check(made.Sounds[i].Mono.SequenceEqual(read.Sounds[i].Mono));
+            }
             string missing = Path.Combine(At("independent"), first.Path);
             File.Delete(missing);
             Reject(() => Package.Verify(At("independent"), independent.Digest, recipes));
