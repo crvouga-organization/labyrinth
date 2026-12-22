@@ -127,6 +127,15 @@ def heads(k: Head):
         body = raw.quads('body'); bi = np.unique(body)
         from scipy.spatial import cKDTree
         d, near = cKDTree(mean[bi]).query(mean[li]); near = bi[near]
+        # Every hair hangs on the lid's edge where its own root is, not on
+        # whatever skin its tip happens to lie over.
+        e = back[np.concatenate([lash[:, [0, 1]], lash[:, [1, 2]], lash[:, [2, 3]], lash[:, [3, 0]]])]
+        far = np.where(d < .00085, d, 9.); root = np.arange(len(li))
+        for _ in range(8):
+            for one, two in np.vstack([e, e[:, ::-1]]):
+                f = far[one] + np.linalg.norm(mean[li[one]] - mean[li[two]])
+                if f < far[two]: far[two], root[two] = f, root[one]
+        near = near[root]
         t = fan(back[lash]); t = np.vstack([t, t[:, ::-1]])
         long = .24 - .19 * ease((np.abs(mean[li][:, :1]) - .0205) / .005)   # shorter towards the temple, or they look painted on
         out.append(Piece('lash.' + tag, lambda q, li=li, near=near, long=long: q[near] + (q[li] - q[near]) * long, t, raw.weights[li] * 0 + raw.weights[near], SLOT['lash'], KIND['hair'], mean[li][:, :2], (90, 0, 0)))
