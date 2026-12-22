@@ -29,6 +29,36 @@ namespace Labyrinth.Rendering
 
         public static DistrictShade Fit(IIsland island, IReadOnlyList<Chunk> prepared, Woods woods = null)
         {
+            DistrictShade field = null;
+            foreach (var grown in Steps(island, prepared, woods)) field = grown;
+            return field;
+        }
+
+        // The same field as it grows. The last time it is whole.
+        public static IEnumerable<DistrictShade> Steps(IIsland island, IReadOnlyList<Chunk> prepared, Woods woods = null)
+        {
+            woods ??= Woods.For(island);
+            var field = Empty(island, prepared, woods);
+            yield return field;
+            foreach (var plot in island.Plots) field.Shelter(plot.Walls);
+            foreach (var block in island.Walls) field.Shelter(block);
+            yield return field;
+            int trees = 0;
+            foreach (var tree in woods.Trunks)
+            {
+                field.Crown(tree);
+                if (++trees % 64 == 0) yield return field;
+            }
+            foreach (var chunk in prepared)
+            {
+                field.Undergrowth(chunk);
+                field.Ledges(chunk);
+                yield return field;
+            }
+        }
+
+        static DistrictShade Empty(IIsland island, IReadOnlyList<Chunk> prepared, Woods woods)
+        {
             Point low = island.Port.Center, high = low;
             void Include(Point p)
             {
@@ -38,23 +68,12 @@ namespace Labyrinth.Rendering
             void Footprint(Block b) { Include(b.Center - b.Half); Include(b.Center + b.Half); }
             foreach (var plot in island.Plots) Footprint(plot.Walls);
             foreach (var block in island.Walls) Footprint(block);
-            woods ??= Woods.For(island);
             foreach (var tree in woods.Trunks) Include(tree.At);
             foreach (var chunk in prepared)
                 if (!chunk.CastsShadow && chunk.LeafCorners.Length > 0)
                     for (int i = 0; i < chunk.Vertices.Length; i += 4)
                         Include(new Point(chunk.Vertices[i].X, chunk.Vertices[i].Z));
-
-            var field = new DistrictShade(low, high);
-            foreach (var plot in island.Plots) field.Shelter(plot.Walls);
-            foreach (var block in island.Walls) field.Shelter(block);
-            foreach (var tree in woods.Trunks) field.Crown(tree);
-            foreach (var chunk in prepared)
-            {
-                field.Undergrowth(chunk);
-                field.Ledges(chunk);
-            }
-            return field;
+            return new DistrictShade(low, high);
         }
 
         internal void Shelter(Block block) => Paint(block.Center, block.Half, 2.45f, 188);

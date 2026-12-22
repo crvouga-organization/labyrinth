@@ -26,7 +26,7 @@ namespace Labyrinth.Rendering
         RenderParams dust;
         Light won;
 
-        partial void BuildPuzzles(IIsland island, DistrictMeshes meshes, Transform parent)
+        IEnumerable<object> BuildPuzzles(IIsland island, DistrictMeshes meshes, Transform parent)
         {
             courts = new PuzzleStage[plan.Puzzles.Count];
             if (courts.Length > 0) BuildAir(meshes, parent);
@@ -43,6 +43,7 @@ namespace Labyrinth.Rendering
                     var sizes = puzzleShapes[(int)mesh] ??= new Mesh[(int)PuzzleKind.Count];
                     if (sizes[kind] == null) sizes[kind] = meshes.Upload(mesh + " " + kind, Fittings.PuzzlePart(mesh, kind));
                 }
+                yield return null;
             }
             Mesh cold = null;
             for (int i = 0; i < plan.Spots.Count; i++)
@@ -62,6 +63,7 @@ namespace Labyrinth.Rendering
                 light.enabled = false;
                 braziers.Add((spot.Link, At(spot.At, spot.Y + .78f), light));
             }
+            yield return null;
             bars = new Transform[plan.Bars.Count];
             barsUp = new Vector3[bars.Length];
             for (int i = 0; i < bars.Length; i++)
@@ -70,6 +72,7 @@ namespace Labyrinth.Rendering
                 barsUp[i] = At(bar.Wall.At, bar.Wall.Y);
                 meshes.Place(meshes.Upload("Bar jambs", Fittings.BarFrame(bar.Wall, island, plan.Puzzles[bar.Puzzle])), parent, barsUp[i]);
                 bars[i] = meshes.Place(meshes.Upload("Bars", Fittings.Bars(bar.Wall, island)), parent, barsUp[i]);
+                yield return null;
             }
         }
 
@@ -134,7 +137,7 @@ namespace Labyrinth.Rendering
                 if (source.enabled != lit) source.enabled = lit;
                 if (!lit || (at - eye).sqrMagnitude > PropRange * PropRange) continue;
                 source.intensity = 3.2f * flicker;
-                Draw(flames, Matrix4x4.TRS(at, Quaternion.AngleAxis(Mathf.Floor(time * 9) * 41, Vector3.up), new Vector3(1, flicker, 1)));
+                Stir(AirKind.Fire, Matrix4x4.Translate(at), 1, time + puzzle * 2.3f, 1, breath++);
             }
             for (int i = 0; i < courts.Length; i++)
             {
@@ -148,7 +151,7 @@ namespace Labyrinth.Rendering
                 posed.Clear();
                 stage.Pose(plan, live, (run.Ticks - 1) % 1000000 + alpha, time, posed);
                 stirred.Clear();
-                stage.Airs(plan, stirred);
+                if (x * x + z * z <= PuzzleRange * PuzzleRange) stage.Airs(plan, live, time, stirred);
                 foreach (var (kind, at, size, age, strength) in stirred) Stir(kind, Convert(at), size, age, strength, breath++);
                 foreach (var (mesh, kind, at) in posed)
                 {

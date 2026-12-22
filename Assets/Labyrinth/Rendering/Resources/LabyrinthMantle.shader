@@ -184,14 +184,9 @@ Shader "Labyrinth/Mantle"
                 {
                     // The eye looks past the outer leaves into the hedge. A tier
                     // further in slides against the first as somebody walks by.
-                    // Where it bends over an edge the smooth normal turns away
-                    // sooner than the leaves do, and they would smear.
-                    float3 face = cross(dy, dx);
-                    face *= rsqrt(max(1e-12, dot(face, face)));
-                    float open = max(dot(eye, n), .8 * abs(dot(eye, face)));
-                    float2 sight = float2(dot(eye, along), dot(eye, up)) / max(.3, open);
+                    float2 sight = float2(dot(eye, along), dot(eye, up)) / max(.3, dot(eye, n));
                     float2 beam = float2(dot(_LabSun.xyz, along), dot(_LabSun.xyz, up)) / max(.35, dot(_LabSun.xyz, n));
-                    half lost = i.facts.w, near = 1 - smoothstep(14, 26, away), slant = near * smoothstep(.62, .30, open);
+                    half lost = i.facts.w, near = 1 - smoothstep(14, 26, away), slant = near * smoothstep(.62, .30, dot(eye, n));
                     // The page repeats after a metre. Every hand or two it is laid
                     // on anew, larger or smaller and turned, as shoots grow. The
                     // cut runs along the leaves, and by the place in the world, so
@@ -222,7 +217,7 @@ Shader "Labyrinth/Mantle"
                         {
                             // Leaves on edge are not turned with the page.
                             tilt = mul(tilt, set) / large;
-                            half fin = Fins(m, tilt, i.uv, i.wears, du, dv, float3(dot(eye, along), dot(eye, up), max(.04, open)), slant, lost);
+                            half fin = Fins(m, tilt, i.uv, i.wears, du, dv, float3(dot(eye, along), dot(eye, up), max(.04, dot(eye, n))), slant, lost);
                             lit = lerp(lit, lerp(.4, 1, smoothstep(.2, .8, m.shelter)), fin);
                             tilt = mul(set, tilt) / large;
                         }

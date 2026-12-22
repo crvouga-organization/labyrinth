@@ -186,7 +186,9 @@ def heads(k: Head):
     style('parted', cover * (.0062 + .0085 * up + .0035 * sd - .0050 * bump(side / .006) * up * (p[:, 2] > -.02)) + clump(parted[:, 0], 320, .0014) * cover, (640, 170, 44), parted, locks=(parted[:, 0], 320), tone=1 - .55 * bump(side / .005) * up * (p[:, 2] > -.02))
     curls = np.sin(p[:, 0] * 330 + 2 * k.noise(2, 90, p)) * np.sin(p[:, 1] * 330 + 1) * np.sin(p[:, 2] * 330 + 2)
     style('curly', cover * (.0125 + .0125 * up + .0045 * fr * up) + cover * curls * .0042, (760, 200, 50), crownward * 1.7, fade=.0042)
-    round_ = cover * (.0210 + .0150 * up + .006 * bk) + cover * k.noise(4, 210, p) * .0016
+    # It swells all the way to the crown. A wall over the forehead looked like a cap under a cap.
+    swell = edge(skull, .013 + .015 * fr)
+    round_ = swell * (.0190 + .0120 * up * (1 - .35 * fr) + .006 * bk) + cover * k.noise(4, 210, p) * .0012
     # Thick hair stands up from where it begins. It has no thin edge to see through.
     style('round', round_, (560, 160, 44), crownward * 2.2, fade=.0042)
     bald = np.minimum.reduce([skull, .968 - y, (np.abs(az) - .92) * .07])
@@ -290,7 +292,7 @@ def hats(k: Head):
     out, mean = [], k.builds.mean
     cols = 28
 
-    def lathe(name, rows_, slot, kind, budget, base=.961, tilt=.18, floppy=0., tone=None, bone='head', flip=False):
+    def lathe(name, rows_, slot, kind, budget, base=.961, tilt=.18, floppy=0., tone=None, bone='head', flip=False, along=1.):
         """rows: (outwards, up, share of the skull's own outline). Follows the skull at the band."""
         def make(q):
             ring, a = k.crown(q, base, cols, tilt)
@@ -305,13 +307,13 @@ def hats(k: Head):
             return np.array(res)
         m = make(mean)
         out.append(k.sheet(name, make, slot, kind, budget, w=k.rigid(m.shape[:2], bone), flip=flip, tone=None if tone is None else np.array(tone)[:, None],
-                           uv=np.stack([np.broadcast_to(np.minimum((np.arange(cols) + cols // 4) % cols, cols - (np.arange(cols) + cols // 4) % cols) * .018, m.shape[:2]), np.broadcast_to(np.cumsum([0] + [np.hypot(b[0] - a[0], b[1] - a[1]) + .06 * abs(b[2] - a[2]) for a, b in zip(rows_, rows_[1:])])[:, None], m.shape[:2])], 2)))
+                           uv=np.stack([np.broadcast_to(np.minimum((np.arange(cols) + cols // 4) % cols, cols - (np.arange(cols) + cols // 4) % cols) * .018 * along, m.shape[:2]), np.broadcast_to(np.cumsum([0] + [np.hypot(b[0] - a[0], b[1] - a[1]) + .06 * abs(b[2] - a[2]) for a, b in zip(rows_, rows_[1:])])[:, None], m.shape[:2])], 2)))
     t = .012
     trim, wool, coat, linen = SLOT['trim'], SLOT['wool'], SLOT['coat'], SLOT['linen']
     lathe('hat.felt', [(0, .058, .02), (.004, .060, .5), (t - .002, .050, .82), (t, .030, .97), (t + .002, .006, 1), (t + .004, .001, 1), (.036, -.004, 1), (.058, -.002, 1), (.059, -.004, 1), (.034, -.008, 1), (t - .002, -.004, 1)],
-          SLOT['leather'], KIND['wool'], (420, 120, 40), floppy=.16, tone=[1, 1, 1, .95, .45, .6, 1, 1.1, .8, .45, .3])
+          SLOT['leather'], KIND['felt'], (420, 120, 40), floppy=.16, tone=[1, 1, 1, .95, .45, .6, 1, 1.1, .8, .45, .3])
     lathe('hat.straw', [(0, .044, .02), (.002, .046, .55), (t, .040, .92), (t + .001, .014, 1), (t + .003, .002, 1), (.045, -.006, 1), (.083, -.016, 1), (.083, -.018, 1), (.040, -.010, 1), (t - .002, -.004, 1)],
-          linen, KIND['wool'], (420, 120, 40), floppy=.10, tone=[1, 1, 1, .6, .6, 1, 1.1, .8, .45, .3])
+          linen, KIND['felt'], (420, 120, 40), floppy=.10, tone=[1, 1, 1, .6, .6, 1, 1.1, .8, .45, .3], along=.10)     # plaited straw runs round
     lathe('hat.knit', [(0, .066, .02), (.002, .063, .35), (.010, .049, .74), (.0125, .024, .96), (.013, .010, 1), (.0165, .009, 1), (.0175, -.002, 1), (.0165, -.012, 1), (.011, -.013, 1)],
           wool, KIND['wool'], (400, 100, 30), base=.960, tone=[1, 1, 1, 1, .55, .9, 1.05, .9, .5])
     lathe('hat.coif', [(0, .050, .02), (.004, .050, .45), (.0105, .042, .80), (.0125, .018, .99), (.0125, -.004, 1), (.0135, -.008, 1), (.009, -.010, 1)],

@@ -47,6 +47,7 @@ namespace Labyrinth.Rendering
         readonly ScanMeshes scans;
         bool described;
 
+        // Its meshes come with Steps.
         public CoverView(IIsland island, RunPlan plan, IngredientLibrary ingredients)
         {
             var survey = new CoverSurvey(island, plan);
@@ -81,27 +82,6 @@ namespace Labyrinth.Rendering
                 Shader.SetGlobalTexture(Lay, lay);
                 Shader.SetGlobalTexture(Facts, facts);
                 Shader.SetGlobalTexture(Sward, sward);
-                for (int l = 0; l < blades.Length; l++)
-                {
-                    CoverBlades.Build(l, out var corners, out var faces);
-                    blades[l] = Tiled("Blades " + l, corners, faces);
-                    tiles[l] = new List<V>();
-                }
-                for (int l = 0; l < tufts.Length; l++)
-                {
-                    CoverBlades.BuildTufts(l, out var corners, out var faces);
-                    tufts[l] = Tiled("Tufts " + l, corners, faces);
-                }
-                for (int i = 0; i < plants.Length; i++)
-                {
-                    CoverPlants.Build((PlantKind)(i / CoverPlants.Levels), i % CoverPlants.Levels, out var corners, out var faces);
-                    var mesh = plants[i] = new Mesh { name = (PlantKind)(i / CoverPlants.Levels) + " " + i % CoverPlants.Levels };
-                    mesh.SetVertexBufferParams(corners.Length, PlantLayout);
-                    mesh.SetVertexBufferData(corners, 0, 0, corners.Length);
-                    mesh.SetIndices(faces, MeshTopology.Triangles, 0, false);
-                    mesh.bounds = new Bounds(Vector3.up, Vector3.one * 6);
-                    mesh.UploadMeshData(true);
-                }
                 for (int i = 0; i < things.Length; i++) things[i] = new List<Strewn>();
                 scans = ScanMeshes.For(ingredients);
             }
@@ -109,6 +89,34 @@ namespace Labyrinth.Rendering
             {
                 Dispose();
                 throw;
+            }
+        }
+
+        public IEnumerable<object> Steps()
+        {
+            for (int l = 0; l < blades.Length; l++)
+            {
+                CoverBlades.Build(l, out var corners, out var faces);
+                blades[l] = Tiled("Blades " + l, corners, faces);
+                tiles[l] = new List<V>();
+                yield return "grass";
+            }
+            for (int l = 0; l < tufts.Length; l++)
+            {
+                CoverBlades.BuildTufts(l, out var corners, out var faces);
+                tufts[l] = Tiled("Tufts " + l, corners, faces);
+                yield return "grass";
+            }
+            for (int i = 0; i < plants.Length; i++)
+            {
+                CoverPlants.Build((PlantKind)(i / CoverPlants.Levels), i % CoverPlants.Levels, out var corners, out var faces);
+                var mesh = plants[i] = new Mesh { name = (PlantKind)(i / CoverPlants.Levels) + " " + i % CoverPlants.Levels };
+                mesh.SetVertexBufferParams(corners.Length, PlantLayout);
+                mesh.SetVertexBufferData(corners, 0, 0, corners.Length);
+                mesh.SetIndices(faces, MeshTopology.Triangles, 0, false);
+                mesh.bounds = new Bounds(Vector3.up, Vector3.one * 6);
+                mesh.UploadMeshData(true);
+                yield return "plants";
             }
         }
 
