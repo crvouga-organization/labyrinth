@@ -53,6 +53,26 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // The ends of a span lie in the walls. Two stones step out of a wall
+        // under a timber. Where a wall has come down below it, a post on what is
+        // left of the wall carries that end. Without a wall on both sides there
+        // is nothing to span.
+        static bool Carried(Mason m, Point at, Point along, float y, float wide, uint color, byte kind)
+        {
+            Point Foot(int e) => at + along * (e * 5.6f);
+            float Top(int e) => m.Plan.Crest(at + along * (e * 5.8f), along);
+            foreach (int e in Sides) if (Top(e) < m.Ground(Foot(e)) + 1.5f) return false;
+            foreach (int e in Sides)
+            {
+                float low = Top(e) - .1f, high = y + wide;
+                if (Top(e) < y) m.F.Block(m.Put(Foot(e), (low + high) / 2), wide, high - low, wide, color, kind, .02f);
+                else if (kind == Wood)
+                    for (int k = 0; k < 2; k++)
+                        Across(m, at + along * (e * (5.33f + .05f * k)), y + .03f - .23f * k, along, .34f - .1f * k, .22f, .6f - .08f * k, k == 0 ? 0x8a867bu : 0x757167u);
+            }
+            return true;
+        }
+
         // A solid between two faces a hand or a wall apart. The four corners go
         // round it: inner edge, then outer edge. The ends are drawn if they show.
         static void Wedge(Mason m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 near, Vector3 far, uint color, byte kind, bool first, bool last, byte panel = 0)
@@ -89,6 +109,7 @@ namespace Labyrinth.Rendering
             }
             var luck = new Luck(Rules.Stream(m.Seed, 0x41726368UL + (ulong)(long)Round(at.X * 4 + at.Z * 1024)));
             var side = new Vector3(-along.Z, 0, along.X) * (deep * .5f);
+            Vector2 crownstone = default;
             foreach (int e in Sides)
             {
                 float top = e < 0 ? left : right, from = spring;
@@ -124,6 +145,7 @@ namespace Labyrinth.Rendering
                     return .5f * (k - 1 + (want - run[k - 1]) / Max(1e-4f, run[k] - run[k - 1])) / fine;
                 }
                 int stands = broken ? 3 + (int)(luck.Roll() * 3.99f) : e < 0 ? n + 1 : n;
+                var spans = new Vector2[stands + 1];    // from where to where each stone goes, square out of the curve
                 for (int i = 0; i < stands; i++)
                 {
                     // No two stones were cut alike. An open joint parts each from
@@ -133,6 +155,8 @@ namespace Labyrinth.Rendering
                     float set = .05f * (luck.Roll() - .5f);
                     Vector2 p = Out(u0), q = Out(u1), a = On(u0) + p * set, b = On(u1) + q * set, down = new Vector2(0, -slip);
                     float tall = thick + .09f * luck.Roll(), other = end ? tall * (.72f + .3f * luck.Roll()) : tall;
+                    spans[i] = new Vector2(set, set + tall * (end ? .75f : 1));
+                    if (!broken && i == n) crownstone = spans[i];
                     float near = 1 - .11f * luck.Roll(), far = 1 - .11f * luck.Roll();
                     uint shade = Dye(color, luck.Roll() < .5f ? 0xb3a993u : 0x514d45u, .10f + .38f * luck.Roll());
                     if (!end) { Wedge(m, Put(a), Put(b + down), Put(b + q * other + down), Put(a + p * tall), side * near, side * far, shade, Matte, true, true, Courses(i)); continue; }
@@ -145,15 +169,14 @@ namespace Labyrinth.Rendering
                         Wedge(m, Put(a), Put(c + way * lean), Put(c + r * (tall * lower) - way * lean), Put(a + p * tall), k == 0 ? side * near : side * (split - .02f), k == 0 ? side * -(split + .02f) : side * far, shade, Matte, true, true, Courses(i + k));
                     }
                 }
-                // The lime the stones are set in, a little in from every face.
-                // Without it the sky would shine through the joints.
-                float over = broken ? Joint(stands - 1) : .5f, was = 0;
-                for (int i = 2; was < over; i += 2)
+                // The lime in each joint, a finger in from the stones on both sides
+                // of it. Without it the sky would shine through.
+                spans[stands] = crownstone;
+                for (int i = 1; i <= (broken ? stands - 1 : n); i++)
                 {
-                    float next = i < (broken ? stands - 1 : n) ? Joint(i) : over;
-                    Vector2 a = On(was), b = On(next), p = Out(was), q = Out(next);
-                    Wedge(m, Put(a + p * .08f), Put(b + q * .08f), Put(b + q * (thick - .08f)), Put(a + p * (thick - .08f)), side * .8f, side * .8f, Dye(color, 0x3f3b33, .6f), Matte, false, false);
-                    was = next;
+                    float by = .045f / run[fine] * .5f, foot = Max(spans[i - 1].X, spans[i].X) + .010f, head = Min(spans[i - 1].Y, spans[i].Y) - .012f;
+                    Vector2 a = On(Joint(i) - by), b = On(Joint(i) + by), p = Out(Joint(i) - by), q = Out(Joint(i) + by);
+                    Wedge(m, Put(a + p * foot), Put(b + q * foot), Put(b + q * head), Put(a + p * head), side * .84f, side * .84f, Dye(color, 0x3f3b33, .6f), Matte, false, false);
                 }
                 // The wall made up behind the lowest stones, in level beds.
                 float reach = Min(top - .12f, On(Joint(stands < n ? stands : n)).Y + .1f), y = from;
@@ -283,13 +306,15 @@ namespace Labyrinth.Rendering
                     break;
                 case AreaKind.Flood: Arch(m, at, along, ground, ground + 3.2f, ground + 6.2f, 2, .6f, .9f, 0x6e5348u); break;
                 case AreaKind.Library:
+                    if (!Carried(m, at, along, ground + 5.2f, .42f, 0x5b3f2b, Wood)) break;
                     Rib(m, at, along, ground + 5.2f, ground + 7.4f, 1.6f, .4f, .5f, 0x5b3f2b);
                     Line(m, On(0, 7.3f), On(0, 4.3f), 0, .02f, Bronze, Metal, 1);
                     for (int i = 0; i < 8; i++) { float a = i * PI / 4; m.F.Rod(On(0, 4.3f), On(0, 4.2f) + new Vector3(Sin(a), .06f, Cos(a)) * .72f, .018f, .018f, Bronze, Metal, 4); m.Candle(On(0, 4.23f) + new Vector3(Sin(a), .04f, Cos(a)) * .72f, .12f); }
                     break;
                 case AreaKind.Clock:
+                    if (!Carried(m, at, along, ground + 5.86f, .3f, 0x4c4a46, Metal)) break;
                     for (int e = -1; e <= 1; e += 2)
-                        m.F.Block(On(0, 6.2f + e * .32f), Abs(along.X) > .5f ? 10.8f : .3f, .09f, Abs(along.X) > .5f ? .3f : 10.8f, 0x4c4a46, Metal, .01f);
+                        m.F.Block(On(0, 6.2f + e * .32f), Abs(along.X) > .5f ? 11.4f : .3f, .09f, Abs(along.X) > .5f ? .3f : 11.4f, 0x4c4a46, Metal, .01f);
                     for (int i = -7; i < 7; i++) m.F.Rod(On(i * .75f, i % 2 == 0 ? 5.92f : 6.48f), On((i + 1) * .75f, i % 2 == 0 ? 6.48f : 5.92f), .035f, .035f, 0x5d5348, Metal, 4, false, false);
                     Line(m, On(1.2f, 5.9f), On(1.2f, 4.1f), 0, .02f, Iron, Metal, 1);
                     m.F.Rod(On(1.2f, 4.1f), On(1.2f, 3.92f), .06f, .34f, 0x3f4a48, Metal, 10);
@@ -458,10 +483,12 @@ namespace Labyrinth.Rendering
                     break;
                 }
                 case AreaKind.Ruins:
+                    var full = new bool[2];     // where an opening leaves no room for a joist
                     for (int i = 0; i < 3; i++)
                     {
                         float x = (i - 1) * 3.1f + m.Roll(), y = 3.3f + 1.6f * m.Roll(), luck = m.Roll();
                         if (y + 1.2f > h) continue;
+                        foreach (int e in Sides) full[e < 0 ? 0 : 1] |= Abs(x - e * 3.4f) < .95f && y + 1.05f > 5;
                         m.Keep(s, d, x, y, luck < .52f ? 1.9f : 1.6f, 2.1f);
                         const uint Dressed = 0x948a76;
                         f.Panel(s, x - .5f, y - .75f, x + .5f, y + .75f, .03f, 0x8a7d6c, Matte, DistrictPanels.Opening);
@@ -488,7 +515,7 @@ namespace Labyrinth.Rendering
                         }
                     }
                     // The ends of two joists, sawn or rotted off near the wall.
-                    foreach (int e in Sides) { float far = .35f + .45f * m.Roll(); f.Board(s, e * 3.4f, 5.1f, far / 2, .17f, .21f, far, 0x4b3f34, Wood, .015f); }
+                    foreach (int e in Sides) if (!full[e < 0 ? 0 : 1]) { float far = .35f + .45f * m.Roll(); f.Board(s, e * 3.4f, 5.1f, far / 2, .17f, .21f, far, 0x4b3f34, Wood, .015f); }
                     break;
                 case AreaKind.Garden:
                     for (int i = 0; i <= 12; i++) f.Board(s, (i / 12f - .5f) * 9.6f, 2.2f, .05f, .05f, 3.9f, .05f, 0x7d6a4c);

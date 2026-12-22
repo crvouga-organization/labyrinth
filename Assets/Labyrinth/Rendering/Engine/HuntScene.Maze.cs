@@ -18,12 +18,20 @@ namespace Labyrinth.Rendering
         readonly Light[] mazeLights = new Light[MazeLights];
         readonly int[] nearest = new int[MazeLights];
 
-        partial void BuildMaze(IIsland island, DistrictMeshes meshes, Transform parent)
+        IEnumerable<object> BuildMaze(DistrictMeshes meshes, Transform parent)
         {
-            foreach (var bed in maze.Beds) meshes.PlaceCourt(bed, parent, At(bed.At, bed.Y));
+            foreach (var bed in maze.Beds)
+            {
+                meshes.PlaceCourt(bed, parent, At(bed.At, bed.Y));
+                yield return null;
+            }
             var shapes = maze.Live.Shapes;
             mazeShapes = new Mesh[shapes.Count];
-            for (int i = 0; i < mazeShapes.Length; i++) mazeShapes[i] = meshes.Upload("Maze piece " + i, shapes[i]);
+            for (int i = 0; i < mazeShapes.Length; i++)
+            {
+                mazeShapes[i] = meshes.Upload("Maze piece " + i, shapes[i]);
+                yield return null;
+            }
             var waters = maze.Live.Waters;
             mazeWaters = new Mesh[waters.Count];
             if (waters.Count > 0)
@@ -44,6 +52,7 @@ namespace Labyrinth.Rendering
                 light.shadows = LightShadows.None;
                 light.enabled = false;
             }
+            yield return null;
         }
 
         partial void ShowMaze(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt)

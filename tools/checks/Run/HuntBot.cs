@@ -355,10 +355,10 @@ namespace Labyrinth.Checks.Run
                 if (!range.Walking) continue;
                 for (int slot = 0; slot < range.Slots; slot++)
                 {
-                    int delay = 0;
-                    foreach (var w in game.Encounters) if (w.Range == range.Index && w.Slot == slot) delay = w.Delay;
-                    if (range.ObserveSlot(WildEncounter.Clock(game.Clock, delay), slot, out _, out var pose) &&
-                        pose.At.Distance(Here) < (wary > 0 ? 20 : 9) && pose.At.Distance(Here) > .5f)
+                    var state = new WildEncounter(range.Index, slot);
+                    foreach (var w in game.Encounters) if (w.Key == state.Key) state = w;
+                    if (range.ObserveSlot(WildEncounter.Clock(game.Clock, state.Delay), slot, out _, out var pose) &&
+                        (pose = state.Place(pose)).At.Distance(Here) < (wary > 0 ? 20 : 9) && pose.At.Distance(Here) > .5f)
                         seen.Add((pose.At, MathF.Min(.65f * range.Species.Length + wary, pose.At.Distance(Here) - .4f)));
                 }
             }
@@ -413,7 +413,7 @@ namespace Labyrinth.Checks.Run
                 try { way = Way(target); }
                 catch (Blocked) when (attempt < 6)
                 {
-                    if (StepDown() || LetOut()) continue;
+                    if (StepDown() || LetOut() || WadeOut()) continue;
                     // Hemmed in by people at a bridge end, say. Step aside and look again.
                     for (int i = 0; i < 20 + attempt * 10; i++)
                     {
@@ -455,7 +455,10 @@ namespace Labyrinth.Checks.Run
                 {
                     // They wait for whoever stands among them. Back out and go round.
                     Point off = Here - flock * (1f / beasts);
-                    for (int i = 0; i < 70; i++) if (!Defend()) Tick(off.Unit.Squared > .5f ? off.Unit : Point.Forward(Self.Yaw) * -1);
+                    if (off.Unit.Squared < .5f) off = Point.Forward(Self.Yaw) * -1;
+                    Point was = Here;
+                    for (int i = 0; i < 70; i++) if (!Defend()) Tick(Dry(off));
+                    if (Here.Distance(was) < .5f && plan.Maze.Find(Here) < 0) PushOut();
                     wary = .3f * (attempt + 1);
                     continue;
                 }
@@ -465,6 +468,54 @@ namespace Labyrinth.Checks.Run
                     if (!Defend()) Tick((attempt % 2 == 0 ? Point.Forward(Self.Yaw).Right : -Point.Forward(Self.Yaw).Right) * .8f);
             }
             throw new Blocked($"{stage} from {Here} to {target}");
+        }
+
+        // In the thick of a herd nobody can back out. They draw back from a
+        // shout, so shout, and go wherever that leaves the most room.
+        void PushOut()
+        {
+            Say($"hemmed in by animals at {Here}, shouts and pushes out");
+            Point way = default, was = Here;
+            for (int i = 0; i < 8 * Rules.Hz && Here.Distance(was) < 4; i++)
+            {
+                if (Defend()) continue;
+                if (i % 15 == 0)
+                {
+                    var herd = Creatures().Select(c => c.Item1 - Here).Where(d => d.Length < 4).ToList();
+                    float Room(Point to) => herd.Where(d => d.Dot(to) > 0).Select(d => MathF.Abs(d.Dot(to.Right))).DefaultIfEmpty(4).Min();
+                    way = Enumerable.Range(0, 24).Select(k => Point.Forward(k * MathF.PI / 12)).Where(to => !Wet(Here + to)).OrderByDescending(Room).FirstOrDefault();
+                }
+                Tick(way, way, verb: i % 45 == 0 ? Verb.Call : Verb.None);
+            }
+        }
+
+        // No way leads through standing water, so nobody backs into it. Along the
+        // bank instead, as near to where they meant to go as it allows.
+        Point Dry(Point off)
+        {
+            foreach (float turn in new[] { 0, .5f, -.5f, 1, -1, 1.5f, -1.5f })
+            {
+                Point way = Point.Forward(off.Yaw + turn);
+                if (!Wet(Here + way * .5f) && !Wet(Here + way)) return way;
+            }
+            return default;
+        }
+
+        bool Wet(Point at) => site.Sample(at).Depth > .01f && !site.Port.Bridge.Contains(at) && !Harbor.OnPier(at);
+
+        // Straight to the nearest bank, for whoever stands in water all the same.
+        bool WadeOut()
+        {
+            if (!Wet(Here)) return false;
+            for (float far = .5f; far < 16; far += .5f)
+                for (int k = 0; k < 16; k++)
+                {
+                    Point way = Point.Forward(k * MathF.PI / 8), bank = Here + way * (far + .5f);
+                    if (Wet(Here + way * far) || Wet(bank)) continue;
+                    Say($"wades out of the water from {Here} to {bank}");
+                    return Walk(bank, 90 + (int)(far * 60), .3f);
+                }
+            return false;
         }
 
         // Animals that crowd the glass wait for it as it waits for them. They
@@ -1268,6 +1319,11 @@ namespace Labyrinth.Checks.Run
         {
             if (Defend()) return false;
             Body item = game[BodyId.Tideglass];
+            // Two metres off over a wall is not near it. Round by the ways to the
+            // court it lies in, as anybody would.
+            int court = plan.Maze.Find(item.Position);
+            if (court >= 0 && Walled(Here, item.Position))
+                try { Go(plan.Maze.Bays[court].At, .8f); } catch (Blocked) { }
             if (Fetch(item)) return true;
             Point d = Here - item.Position;
             // From where they stand, as anybody would try first, and then from
@@ -1294,7 +1350,8 @@ namespace Labyrinth.Checks.Run
             for (int turn = 0; turn < 6; turn++)
             {
                 if (d.Length < .9f || slips + turn > 0) d = Point.Forward(yaw + (slips + turn) * 1.1f);
-                if (!plan.Built.Inside(item.Position + d.Unit * .85f, item.Y, item.Y + 1.6f, .32f, Run, Run.Ticks)) break;
+                Point stand = item.Position + d.Unit * .85f;
+                if (!Walled(stand, item.Position) && !plan.Built.Inside(stand, item.Y, item.Y + 1.6f, .32f, Run, Run.Ticks)) break;
             }
             try { Go(item.Position + d.Unit * .85f, .2f, () => Loaded); }
             catch (Blocked) when (slips % 6 != 0) { slips++; return false; }
@@ -1304,6 +1361,9 @@ namespace Labyrinth.Checks.Run
             if (game.Hint(seat).Action != UseAction.Lift) { slips++; if (!Defend()) Tick((item.Position - Here).Unit * .4f, item.Position - Here); return false; }
             return Lift();
         }
+
+        // Whether the old masonry stands between two places.
+        bool Walled(Point a, Point b) => Enumerable.Range(0, 21).Any(k => site.Walls.Any(w => w.Contains(a + (b - a) * (k * .05f), 0)));
 
         bool Lift()
         {

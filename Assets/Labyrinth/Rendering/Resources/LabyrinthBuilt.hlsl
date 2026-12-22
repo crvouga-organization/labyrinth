@@ -33,10 +33,7 @@ half3 CladNature(uint skin)
     return half3(.75, 1, .7);
 }
 
-// What each court of the maze was for. MazeStone.cs fills one texel a court:
-// the area, then its floor in metres over -16 in two parts.
-TEXTURE2D(_LabWorks);
-SAMPLER(sampler_LabWorks);
+// What each court of the maze was for: see _LabWorks in LabyrinthFrame.hlsl.
 #define WORKS_RUINS 3u
 #define WORKS_HALLS 5u
 #define WORKS_LIBRARY 7u
@@ -63,7 +60,7 @@ static const half3 BED[8] = { half3(.32, .27, .19), half3(.42, .30, .18), half3(
 uint CourtOf(float3 p)
 {
     float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(p.xz / 12 + .5) + 32.5) / 64, 0);
-    return w.a < .4 ? 0u : (uint)(w.r * 255 + .5);
+    return w.a < .4 ? 0u : (uint)(w.r * 255 + .5) & 15u;
 }
 
 Mason MasonOf(float3 p, float3 n)
@@ -71,7 +68,7 @@ Mason MasonOf(float3 p, float3 n)
     Mason o;
     float2 at = (floor((p.xz + n.xz * .3) / 12 + .5) + 32.5) / 64;
     float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, at, 0);
-    o.area = w.a < .4 ? 0u : (uint)(w.r * 255 + .5);
+    o.area = w.a < .4 ? 0u : (uint)(w.r * 255 + .5) & 15u;
     o.above = p.y + 16 - floor(w.g * 255 + .5) - w.b * (255.0 / 256.0);
     o.set = float4(.92, .62, .52, .44);
     o.joint = .5; o.dressed = 0; o.stone = 0;
@@ -571,7 +568,7 @@ Clothed Dress(Clad c, half3 turn)
         // rubbed their wax into the floor.
         [branch] if (planks && c.normal.y > .7)
         {
-            if (CourtOf(c.world) == WORKS_LIBRARY) { pale *= .15; albedo *= half3(1.30, 1.04, .80); rough *= .82; }
+            if (CourtOf(c.world) == WORKS_LIBRARY) { pale *= .15; albedo *= half3(1.08, .995, .90); rough *= .82; }
         }
         half tone = dot(albedo, half3(.3, .5, .2));
         albedo = lerp(albedo, tone * half3(1.22, 1.17, 1.08), pale);

@@ -131,7 +131,9 @@ namespace Labyrinth.Rendering
             public void Lay(Fittings f, Vector3 origin, uint stone)
             {
                 uint other = boards ? 0x5a3f2b : Dye(stone, 0x55564e, .35f);
-                float gap = boards ? .0015f : .007f, seen = boards ? .008f : .016f;
+                // Boards are pushed together, and the shader draws the joint. The
+                // ground must not show under the least step between two of them.
+                float gap = boards ? 0 : .007f, seen = boards ? .0005f : .016f;
                 byte kind = boards ? Wood : Matte;
                 Vector3 On(float a, float b, float y) { var p = Out(a, b); return new Vector3(p.X, y, p.Z) - origin; }
                 foreach (var g in flags)
@@ -145,10 +147,17 @@ namespace Labyrinth.Rendering
                     // An edge shows only where its neighbour lies lower.
                     void Edge(float a, float b, float a2, float b2, float outA, float outB)
                     {
-                        const float off = .03f;
+                        float off = boards ? .004f : .03f;
                         float from = Over(a + outA * off, b + outB * off), to = Over(a2 + outA * off, b2 + outB * off), top = g.Top(a, b), top2 = g.Top(a2, b2);
-                        if (Max(top - from, top2 - to) < seen) return;
-                        Vector3 p = On(a, b, Min(top, from) - .02f), q = On(a2, b2, Min(top2, to) - .02f), u = On(a2, b2, top2), v = On(a, b, top);
+                        // A long board passes several, and any of them may lie lower.
+                        float drop = 0;
+                        for (int k = 0; boards && k < 8; k++)
+                        {
+                            float t = (k + .5f) / 8;
+                            drop = Max(drop, top + (top2 - top) * t - Over(a + (a2 - a) * t + outA * off, b + (b2 - b) * t + outB * off));
+                        }
+                        if (Max(drop, Max(top - from, top2 - to)) < seen) return;
+                        Vector3 p = On(a, b, Min(top - drop, from) - .02f), q = On(a2, b2, Min(top2 - drop, to) - .02f), u = On(a2, b2, top2), v = On(a, b, top);
                         var toward = Out(outA, outB) - middle;
                         if (Vector3.Dot(Vector3.Cross(q - p, u - p), new Vector3(toward.X, 0, toward.Z)) < 0) { (p, q) = (q, p); (u, v) = (v, u); }
                         f.Face(p, q, u, boards ? Dye(tone, 0x1d140d, .4f) : Dye(tone, 0x8a8478, .18f), kind, v, panel, saw);

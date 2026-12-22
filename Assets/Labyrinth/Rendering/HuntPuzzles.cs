@@ -12,7 +12,7 @@ namespace Labyrinth.Rendering
     {
         Flame, Beam, Pan, King, Stone, Water, Valve, Tile, Embers, Lever, Lantern, Figure, Shadow, Standing,
         Drumskin, Pad, Mirror, Ray, Eye, Straight, Bend, WetStraight, WetBend, Collar, Glow, Bellows, Star, Hand, Moon, Chain,
-        Watcher, Thread, Crystal, Knock, Stele, Leaf, Bell, Lid, Head, Cap, Riser, Jet
+        Watcher, Thread, Crystal, Knock, Stele, Leaf, Bell, Lid, Head, Cap, Riser
     }
 
     // One court. It is built once from the plan, then posed each frame from
@@ -243,14 +243,14 @@ namespace Labyrinth.Rendering
                     list.AddRange(Of(PuzzleMesh.Beam, PuzzleMesh.Pan, PuzzleMesh.King));
                     for (int i = 0; i < Puzzles.ScaleStones; i++) list.Add((PuzzleMesh.Stone, p.Fact(i)));
                     break;
-                case PuzzleKind.Basin: list.AddRange(Of(PuzzleMesh.Water, PuzzleMesh.Valve, PuzzleMesh.Jet)); break;
+                case PuzzleKind.Basin: list.AddRange(Of(PuzzleMesh.Water, PuzzleMesh.Valve)); break;
                 case PuzzleKind.Path: list.AddRange(Of(PuzzleMesh.Tile, PuzzleMesh.Embers, PuzzleMesh.Lever)); break;
                 case PuzzleKind.Shadow: list.AddRange(Of(PuzzleMesh.Lantern, PuzzleMesh.Figure, PuzzleMesh.Glow)); list.AddRange(Each(PuzzleMesh.Shadow, 0, Puzzles.Turns)); break;
                 case PuzzleKind.Kings: list.AddRange(Of(PuzzleMesh.Standing, PuzzleMesh.Glow, PuzzleMesh.Riser)); break;
                 case PuzzleKind.Model: list.AddRange(Of(PuzzleMesh.Tile, PuzzleMesh.Embers)); break;
                 case PuzzleKind.Drum: list.AddRange(Of(PuzzleMesh.Drumskin, PuzzleMesh.Pad, PuzzleMesh.Knock)); break;
                 case PuzzleKind.Mirrors: list.AddRange(Of(PuzzleMesh.Mirror, PuzzleMesh.Ray)); list.AddRange(Each(PuzzleMesh.Eye, 0, 2)); break;
-                case PuzzleKind.Channels: list.AddRange(Of(PuzzleMesh.Straight, PuzzleMesh.Bend, PuzzleMesh.WetStraight, PuzzleMesh.WetBend, PuzzleMesh.Jet)); break;
+                case PuzzleKind.Channels: list.AddRange(Of(PuzzleMesh.Straight, PuzzleMesh.Bend, PuzzleMesh.WetStraight, PuzzleMesh.WetBend)); break;
                 case PuzzleKind.Organ: list.AddRange(Of(PuzzleMesh.Collar, PuzzleMesh.Glow, PuzzleMesh.Bellows)); break;
                 case PuzzleKind.Clock: list.AddRange(Of(PuzzleMesh.Hand, PuzzleMesh.Valve, PuzzleMesh.Lever, PuzzleMesh.Cap)); list.AddRange(Each(PuzzleMesh.Moon, 0, 4)); break;
                 case PuzzleKind.Heads: list.AddRange(Of(PuzzleMesh.Chain, PuzzleMesh.Knock)); list.AddRange(Each(PuzzleMesh.Head, 0, 3)); break;
@@ -282,9 +282,38 @@ namespace Labyrinth.Rendering
         // How brightly a solved court is lit: a surge, then a hearth's worth that stays.
         public float Warmth => since < 0 ? 0 : 1.9f * Go(.3f, 1.2f) + 5 * Surge(.35f, .5f, 3.2f);
 
-        // Dust, sparks and spray of the few seconds after it gives way.
-        public void Airs(RunPlan plan, List<(AirKind Kind, Matrix4x4 At, float Size, float Age, float Strength)> to)
+        // Its fires and its jets of water, and the dust, sparks and spray of
+        // the few seconds after it gives way.
+        public void Airs(RunPlan plan, PuzzleLive live, float time, List<(AirKind Kind, Matrix4x4 At, float Size, float Age, float Strength)> to)
         {
+            void Stay(AirKind kind, Matrix4x4 at, float size, float tall, int nth) =>
+                to.Add((kind, World(Matrix4x4.CreateScale(size, tall, size) * at), size, time + nth * 3.7f, 1));
+            switch (p.Kind)
+            {
+                case PuzzleKind.Lamps:
+                    for (int i = 0; i < 4; i++)
+                    {
+                        if (live.Cells[i] == 0 && !live.Solved) continue;
+                        Point q = Part(plan, i);
+                        float left = live.Solved ? 1 : live.Cells[i] / (float)Puzzles.Burn(p.Fact(i)), roar = Surge(.12f * i, .3f, 2.2f);
+                        Stay(AirKind.Fire, Stand(q.X, q.Z, 0, 1.02f), (.9f - .16f * p.Fact(i)) * (1 + .55f * roar), .4f + .8f * left + .8f * roar, i);
+                    }
+                    break;
+                case PuzzleKind.Basin:
+                    for (int i = 0; i < 3 && since > .2f; i++)
+                    {
+                        float a = i * 2 * PI / 3 + .5f;
+                        Stay(AirKind.Jet, Stand(Sin(a) * .55f, -1.8f + Cos(a) * .55f, 0, Fittings.CisternFloor + shown[0] * Fittings.Hand), 1, .62f * Go(.2f, .5f) + .55f * Surge(.2f, .5f, 1.8f), i);
+                    }
+                    break;
+                case PuzzleKind.Channels:
+                    if (since > .1f) { Point font = Heart; Stay(AirKind.Jet, Stand(font.X, font.Z, 0, .5f), 1.1f, .8f * Go(.1f, .5f) + 1.1f * Surge(.1f, .5f, 2), 0); }
+                    break;
+                case PuzzleKind.Echo:
+                    if (since > .6f) foreach (int s in new[] { -1, 1 })
+                        Stay(AirKind.Fire, Matrix4x4.CreateTranslation(s * .3f, .42f, -.2f) * Stand(0, -2.4f), .32f, (.36f + .5f * Surge(.7f, .4f, 1.5f)) * Go(.6f, .5f), s + 1);
+                    break;
+            }
             if (since < 0 || since > PuzzleAir.Lasts + 2) return;
             void Put(AirKind kind, float x, float z, float lift, float size, float wait, float strength = 1, float tall = 1)
             {
@@ -296,8 +325,8 @@ namespace Labyrinth.Rendering
             Put(AirKind.Fall, slab.X, slab.Z, .1f, .9f, .2f);
             switch (p.Kind)
             {
-                case PuzzleKind.Basin: for (int i = 0; i < 3; i++) { float a = i * 2 * PI / 3 + .5f; Put(AirKind.Plume, Sin(a) * .55f, -1.8f + Cos(a) * .55f, .8f, .9f, .25f + .12f * i, 1.4f); } break;
-                case PuzzleKind.Channels: Put(AirKind.Plume, h.X, h.Z, .5f, 1, .3f); break;
+                case PuzzleKind.Basin: for (int i = 0; i < 3; i++) { float a = i * 2 * PI / 3 + .5f; Put(AirKind.Plume, Sin(a) * .55f, -1.8f + Cos(a) * .55f, .8f, .9f, .25f + .12f * i, .4f); } break;
+                case PuzzleKind.Channels: Put(AirKind.Plume, h.X, h.Z, .5f, 1, .3f, .4f); break;
                 case PuzzleKind.Kings: for (int i = 0; i < 4; i++) { Point q = Part(plan, i); Put(AirKind.Roll, q.X, q.Z, .1f, .6f, .1f + .15f * i, .8f); } break;
                 case PuzzleKind.Organ: for (int i = 0; i < Puzzles.Pipes; i++) { Point q = Part(plan, i); Put(AirKind.Plume, q.X, q.Z, 2.4f - .13f * i, 1.1f, .2f + .35f * i); } break;
                 case PuzzleKind.Clock: Put(AirKind.Fall, 0, -3f, .1f, 1.3f, .2f, 1, 2.2f); Put(AirKind.Roll, 0, -3.2f, .1f, 1, .7f, .8f); break;
@@ -328,11 +357,8 @@ namespace Labyrinth.Rendering
                     {
                         if (live.Cells[i] == 0 && !live.Solved) continue;
                         Point q = Part(plan, i);
-                        float left = live.Solved ? 1 : live.Cells[i] / (float)Puzzles.Burn(p.Fact(i)), wide = .9f - .16f * p.Fact(i);
-                        float roar = Surge(.12f * i, .3f, 2.2f);
-                        wide *= 1 + .55f * roar;
-                        Put(PuzzleMesh.Flame, Size(wide, (.35f + .75f * left + .55f * roar) * (1 + .1f * Sin(time * 11 + i)), wide) * Stand(q.X, q.Z, Floor(time * 9) * .7f, 1.02f));
-                        if (roar > .02f) Put(PuzzleMesh.Flame, Size(wide * .8f, (.3f + .9f * roar) * (1 + .12f * Sin(time * 13 + i)), wide * .8f) * Stand(q.X, q.Z, 1 + Floor(time * 9 + .5f) * 1.1f, 1.02f + .3f * roar));
+                        float wide = .9f - .16f * p.Fact(i);
+                        Put(PuzzleMesh.Flame, Size(wide, .9f, wide) * Stand(q.X, q.Z, i, 1.02f));
                     }
                     break;
                 case PuzzleKind.Scales:
@@ -358,11 +384,6 @@ namespace Labyrinth.Rendering
                 }
                 case PuzzleKind.Basin:
                     if (shown[0] > .02f) Put(PuzzleMesh.Water, Stand(0, -1.8f, 0, Fittings.CisternFloor + shown[0] * Fittings.Hand + .008f * Sin(time * 3)));
-                    for (int i = 0; i < 3 && since > .2f; i++)
-                    {
-                        float a = i * 2 * PI / 3 + .5f, high = .62f * Go(.2f, .5f) + .55f * Surge(.2f, .5f, 1.8f) + .03f * Sin(time * 7 + i);
-                        Put(PuzzleMesh.Jet, Size(1, high, 1) * Stand(Sin(a) * .55f, -1.8f + Cos(a) * .55f, a, Fittings.CisternFloor + shown[0] * Fittings.Hand));
-                    }
                     for (int i = 0; i < Puzzles.Valves; i++) { Point q = Part(plan, i); Put(PuzzleMesh.Valve, Matrix4x4.CreateRotationZ(live.Timer * .2f + i) * Stand(q.X, q.Z, 0, .98f)); }
                     break;
                 case PuzzleKind.Path:
@@ -447,7 +468,6 @@ namespace Labyrinth.Rendering
                         Point q = Puzzles.Slot(p.Fact(i), Puzzles.ChannelPitch, 2.95f);
                         Put(PuzzleMesh.WetStraight, Size(.42f, 1, 1) * Lie(q.X, q.Z, Inward(p.Fact(i)) + PI / 2, .004f * Sin(time * 5)));
                     }
-                    if (since > .1f) { Point font = Heart; Put(PuzzleMesh.Jet, Size(1.1f, .8f * Go(.1f, .5f) + 1.1f * Surge(.1f, .5f, 2) + .03f * Sin(time * 7), 1.1f) * Stand(font.X, font.Z, 0, .5f)); }
                     break;
                 }
                 case PuzzleKind.Organ:
@@ -510,7 +530,7 @@ namespace Labyrinth.Rendering
                     if (open > .02f)
                     {
                         Put(PuzzleMesh.Bell, Matrix4x4.CreateRotationZ(ring) * Matrix4x4.CreateTranslation(0, Fittings.BellAt, -.2f) * shrine);
-                        foreach (int s in new[] { -1, 1 }) Put(PuzzleMesh.Flame, Size(.3f, (.32f + .5f * Surge(.7f, .4f, 1.5f)) * Go(.6f, .5f) * (1 + .12f * Sin(time * 11 + s)) + .001f, .3f) * Matrix4x4.CreateRotationY(Floor(time * 9) * .7f) * Matrix4x4.CreateTranslation(s * .3f, .42f, -.2f) * shrine);
+                        foreach (int s in new[] { -1, 1 }) Put(PuzzleMesh.Flame, Size(.3f, .3f * Go(.6f, .5f) + .001f, .3f) * Matrix4x4.CreateTranslation(s * .3f, .42f, -.2f) * shrine);
                     }
                     for (int i = 0; i < (live.Solved ? 9 : live.Step); i++) Put(PuzzleMesh.Knock, Size(1.9f, 1.9f, 1.4f) * Matrix4x4.CreateTranslation(Fittings.EarLamp(i)) * shrine);
                     break;
@@ -595,7 +615,7 @@ namespace Labyrinth.Rendering
             var f = new Fittings();
             switch (mesh)
             {
-                case PuzzleMesh.Flame: f.Coals(-Y * .06f, .30f, 13, true, 5); f.Fire(default, .74f, 9, .2f); break;
+                case PuzzleMesh.Flame: f.Coals(-Y * .06f, .30f, 13, true, 5); break; // what burns over them is air
                 case PuzzleMesh.Beam:
                     f.Block(default, 2.62f, .11f, .12f, Bronze, Metal, .03f);
                     foreach (int s in Sides) f.Lump(new Vector3(s * 1.25f, 0, 0), new Vector3(.08f, .08f, .08f), Bright, Metal, 8, 6);
@@ -730,21 +750,6 @@ namespace Labyrinth.Rendering
                 case PuzzleMesh.Riser:
                     f.Rod(default, Y * .4f, .31f, .31f, 0x9b8f78, Matte, 16);
                     for (int i = 0; i < 12; i++) { float a = i * PI / 6; f.Rod(new Vector3(Sin(a) * .31f, .05f, Cos(a) * .31f), new Vector3(Sin(a) * .31f, .38f, Cos(a) * .31f), .016f, .016f, Gold, Metal, 5); }
-                    break;
-                case PuzzleMesh.Jet:
-                    // One metre of water going up, and what comes down round it.
-                    // Broken water is white. Threads as thin as these are only seen moving.
-                    const uint foam = 0xc4d4d0;
-                    for (int i = 0; i < 5; i++) { float a = i * 2.4f; f.Rod(new Vector3(Sin(a) * .012f, .19f * i, Cos(a) * .012f), new Vector3(Sin(a + 2.4f) * .012f, .19f * (i + 1), Cos(a + 2.4f) * .012f), .036f - .005f * i, .031f - .005f * i, i == 0 ? Stream : foam, i == 0 ? Glass : Weave, 7, false, false); }
-                    for (int i = 0; i < 11; i++)
-                    {
-                        float a = i * 2.4f, r = .09f + .035f * (i % 4);
-                        Vector3 way = new Vector3(Sin(a), 0, Cos(a)), was = Y * (.9f + .01f * (i % 5));
-                        for (int k = 1; k <= 5; k++) { float u = k / 5f; var here = way * (r * u) + Y * (.9f + .01f * (i % 5) + .16f * u - (.62f + .12f * (i % 3)) * u * u); f.Rod(was, here, .009f - .001f * k, .008f - .001f * k, foam, Weave, 4, false, false); was = here; }
-                        f.Lump(was, new Vector3(.012f, .016f, .012f), foam, Weave, 5, 4);
-                    }
-                    f.Lump(Y * .95f, new Vector3(.04f, .035f, .04f), foam, Weave, 7, 5, .5f, 2);
-                    f.Finish(DistrictPanels.Rill);
                     break;
             }
             if (mesh != PuzzleMesh.Flame) f.Finish(DistrictPanels.Glow);
@@ -926,7 +931,9 @@ namespace Labyrinth.Rendering
             f.Rod(Y * 1, Y * 1.03f, r, r * 1.03f, Bright, Metal, 16, true, false);
             f.Rod(Y * .97f, Y * .985f, r * .86f, r * .86f, 0x2b2118, Metal, 16);
             // Rings on the stem say how much it holds, for whoever looks closely.
-            for (int i = 0; i < 4 - size; i++) f.Rod(Y * (.3f + .09f * i), Y * (.33f + .09f * i), .15f, .15f, Bright, Metal, 12);
+            // They are round: a flat one would take all the light of the fire
+            // above on its top, and none on its edge.
+            for (int i = 0; i < 4 - size; i++) f.Band(.315f + .09f * i, .131f - .006f * i, .019f, Bright, 16);
             return f;
         }
 

@@ -40,6 +40,9 @@ namespace Labyrinth.Rendering
         Renderer falling;
         readonly ulong seed;
         Point painted, painting;
+        // What the drawing of the sky reads, as it was when the drawing began.
+        static readonly int[] Lit = { FrameFacts.Sun, FrameFacts.Key, FrameFacts.Up, FrameFacts.Side, FrameFacts.Down, FrameFacts.Wet, FrameFacts.Deck };
+        readonly Vector4[] held = new Vector4[Lit.Length];
         int strip = -1, shown;
         float soaked = -1;
         double last;
@@ -49,89 +52,109 @@ namespace Labyrinth.Rendering
         readonly WaterSight outlook;
         public Material Sky { get; }
         public Material Ground { get; }
+        // What the hills hide from here.
+        internal Skyline Land { get; private set; }
         public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
 
-        public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null)
+        // Nothing is here before Steps are done. Whoever stops halfway disposes of it.
+        public SeaAndSky(IIsland island)
         {
             climate = island.Climate;
             sight = new EyeLight(island);
             outlook = new WaterSight(island);
             seed = island.Seed;
+            swell = Swell.For(island);
+            waters = Waters.For(island);
             for (int i = 0; i < names.Length; i++) names[i] = Shader.PropertyToID(FrameFacts.Names[i]);
             try
             {
                 dome = Own(DistrictView.MakeMaterial("LabyrinthDome"));
                 Sky = Own(DistrictView.MakeMaterial("LabyrinthSky"));
                 Ground = Own(DistrictView.MakeMaterial("LabyrinthGround"));
-                var stream = Own(DistrictView.MakeMaterial("LabyrinthStream"));
-                var cobble = Own(DistrictView.MakeMaterial("LabyrinthCobble"));
-                
-                const GraphicsFormat bytes = GraphicsFormat.R8G8B8A8_UNorm;
-                var ripple = Own(new Texture2D(NatureTiles.Ripple, NatureTiles.Ripple, bytes, TextureCreationFlags.MipChain));
-                ripple.name = "Ripples";
-                ripple.wrapMode = TextureWrapMode.Repeat;
-                ripple.filterMode = FilterMode.Trilinear;
-                ripple.anisoLevel = 8;
-                var weather = art.Load("weather").Surfaces[0];
-                var mips = new SurfaceMips(false);
-                foreach (bool ready in mips.Run(weather, false))
-                    if (ready) ripple.SetPixelData(mips.Bytes, mips.Level);
-                ripple.Apply(false, true);
-                Shader.SetGlobalTexture(Ripple, ripple);
-
-                const int n = NatureTiles.Billow;
-                var noise = Own(new Texture3D(n, n, n, bytes, TextureCreationFlags.MipChain));
-                noise.name = "Billows";
-                noise.wrapMode = TextureWrapMode.Repeat;
-                noise.filterMode = FilterMode.Trilinear;
-                foreach (bool _ in mips.Run(weather, true)) { }
-                noise.SetPixelData(NatureTiles.Stack(mips.Bytes), 0);
-                noise.Apply(true, true);
-                dome.SetTexture(Noise, noise);
-
-                swell = Swell.For(island);
-                waters = Waters.For(island);
-                var field = new ushort[Swell.Side * Swell.Side * 4];
-                if (swell.Charted)
-                    for (int i = 0; i < Swell.Side * Swell.Side; i++)
-                    {
-                        swell.Copy(i, out float lag, out float deep, out float share, out float beach);
-                        field[4 * i] = Mathf.FloatToHalf(lag);
-                        field[4 * i + 1] = Mathf.FloatToHalf(deep);
-                        field[4 * i + 2] = Mathf.FloatToHalf(share);
-                        field[4 * i + 3] = Mathf.FloatToHalf(beach);
-                    }
-                Shader.SetGlobalTexture(Coast, Map("Coast", Swell.Side, GraphicsFormat.R16G16B16A16_SFloat, field));
-                if (island is ILayeredIsland charted)
-                {
-                    float texel = 1f / (SurveyGrid.Step * Swell.Side);
-                    var origin = charted.Frame.ToGeographic(default);
-                    Point north = charted.Frame.North, east = north.Right;
-                    Facts.Values[FrameFacts.Field] = new System.Numerics.Vector4(east.X, east.Z, north.X, north.Z) * texel;
-                    Facts.Values[FrameFacts.FieldTo] = new System.Numerics.Vector4(origin.X * texel + .5f, origin.Z * texel + .5f, 0, 0);
-                }
-
-                var heights = GroundHeights.Fit(prepared);
-                var halves = new ushort[heights.Metres.Length];
-                for (int i = 0; i < halves.Length; i++) halves[i] = Mathf.FloatToHalf(heights.Metres[i]);
-                Shader.SetGlobalTexture(Bed, Map("Land and sea bed", GroundHeights.Size, GraphicsFormat.R16_SFloat, halves));
-                Facts.Values[FrameFacts.Bed] = new System.Numerics.Vector4(heights.Scale.X, heights.Scale.Z, heights.Offset.X, heights.Offset.Z);
-
-                var cover = DistrictShade.Fit(island, prepared, woods);
-                Shader.SetGlobalTexture(Shade, Map("Ground shelter", DistrictShade.Size, GraphicsFormat.R8_UNorm, cover.Cover));
-                Facts.Values[FrameFacts.Shelter] = new System.Numerics.Vector4(cover.Scale.X, cover.Scale.Z, cover.Offset.X, cover.Offset.Z);
-
-                Wide(SceneQuality.At(SceneQuality.Default).Sky);
-                for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Skin)i), Surfaces.Relief((Skin)i), i);
-                Open(Own(DistrictView.MakeMaterial("LabyrinthSea")));
-                WaterMeshes.Open(water, root, stream, cobble, owned);
-                Fall(root, Own(DistrictView.MakeMaterial("LabyrinthFall")));
             }
             catch
             {
                 Dispose();
                 throw;
             }
+        }
+
+        public IEnumerable<object> Steps(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null)
+        {
+            var stream = Own(DistrictView.MakeMaterial("LabyrinthStream"));
+            var cobble = Own(DistrictView.MakeMaterial("LabyrinthCobble"));
+
+            const GraphicsFormat bytes = GraphicsFormat.R8G8B8A8_UNorm;
+            var ripple = Own(new Texture2D(NatureTiles.Ripple, NatureTiles.Ripple, bytes, TextureCreationFlags.MipChain));
+            ripple.name = "Ripples";
+            ripple.wrapMode = TextureWrapMode.Repeat;
+            ripple.filterMode = FilterMode.Trilinear;
+            ripple.anisoLevel = 8;
+            var weather = art.Load("weather").Surfaces[0];
+            var mips = new SurfaceMips(false);
+            foreach (bool ready in mips.Run(weather, false))
+            {
+                if (ready) ripple.SetPixelData(mips.Bytes, mips.Level);
+                yield return "ripples";
+            }
+            ripple.Apply(false, true);
+            Shader.SetGlobalTexture(Ripple, ripple);
+
+            const int n = NatureTiles.Billow;
+            var noise = Own(new Texture3D(n, n, n, bytes, TextureCreationFlags.MipChain));
+            noise.name = "Billows";
+            noise.wrapMode = TextureWrapMode.Repeat;
+            noise.filterMode = FilterMode.Trilinear;
+            foreach (bool _ in mips.Run(weather, true)) yield return "clouds";
+            noise.SetPixelData(NatureTiles.Stack(mips.Bytes), 0);
+            noise.Apply(true, true);
+            dome.SetTexture(Noise, noise);
+            yield return "clouds";
+
+            var field = new ushort[Swell.Side * Swell.Side * 4];
+            if (swell.Charted)
+                for (int i = 0; i < Swell.Side * Swell.Side; i++)
+                {
+                    swell.Copy(i, out float lag, out float deep, out float share, out float beach);
+                    field[4 * i] = Mathf.FloatToHalf(lag);
+                    field[4 * i + 1] = Mathf.FloatToHalf(deep);
+                    field[4 * i + 2] = Mathf.FloatToHalf(share);
+                    field[4 * i + 3] = Mathf.FloatToHalf(beach);
+                }
+            Shader.SetGlobalTexture(Coast, Map("Coast", Swell.Side, GraphicsFormat.R16G16B16A16_SFloat, field));
+            yield return "coast";
+            if (island is ILayeredIsland charted)
+            {
+                float texel = 1f / (SurveyGrid.Step * Swell.Side);
+                var origin = charted.Frame.ToGeographic(default);
+                Point north = charted.Frame.North, east = north.Right;
+                Facts.Values[FrameFacts.Field] = new System.Numerics.Vector4(east.X, east.Z, north.X, north.Z) * texel;
+                Facts.Values[FrameFacts.FieldTo] = new System.Numerics.Vector4(origin.X * texel + .5f, origin.Z * texel + .5f, 0, 0);
+            }
+
+            GroundHeights heights = null;
+            foreach (var grown in GroundHeights.Steps(prepared)) { heights = grown; yield return "land and sea bed"; }
+            var halves = new ushort[heights.Metres.Length];
+            for (int i = 0; i < halves.Length; i++) halves[i] = Mathf.FloatToHalf(heights.Metres[i]);
+            Shader.SetGlobalTexture(Bed, Map("Land and sea bed", GroundHeights.Size, GraphicsFormat.R16_SFloat, halves));
+            Facts.Values[FrameFacts.Bed] = new System.Numerics.Vector4(heights.Scale.X, heights.Scale.Z, heights.Offset.X, heights.Offset.Z);
+
+            yield return "land and sea bed";
+            Land = new Skyline(heights);
+            yield return "hills";
+            DistrictShade cover = null;
+            foreach (var grown in DistrictShade.Steps(island, prepared, woods)) { cover = grown; yield return "ground shelter"; }
+            Shader.SetGlobalTexture(Shade, Map("Ground shelter", DistrictShade.Size, GraphicsFormat.R8_UNorm, cover.Cover));
+            Facts.Values[FrameFacts.Shelter] = new System.Numerics.Vector4(cover.Scale.X, cover.Scale.Z, cover.Offset.X, cover.Offset.Z);
+
+            yield return "ground shelter";
+            Wide(SceneQuality.At(SceneQuality.Default).Sky);
+            for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Skin)i), Surfaces.Relief((Skin)i), i);
+            Open(Own(DistrictView.MakeMaterial("LabyrinthSea")));
+            yield return "open sea";
+            foreach (object _ in WaterMeshes.Open(water, root, stream, cobble, owned)) yield return "brooks";
+            Fall(root, Own(DistrictView.MakeMaterial("LabyrinthFall")));
+            yield return "weather";
         }
 
         // Room for the sky, this many texels round. The next frame draws all of it.
@@ -281,22 +304,27 @@ namespace Labyrinth.Rendering
         {
             bool first = strip < 0;
             if (first) strip = 0;
-            if (strip == 0) painting = drift;
+            if (strip == 0)
+            {
+                painting = drift;
+                for (int i = 0; i < Lit.Length; i++) held[i] = Read(Facts.Values[Lit[i]]);
+            }
             var target = skies[1 - shown];
             paint.Clear();
             paint.SetRenderTarget(target);
             if (!first)
             {
                 paint.EnableScissorRect(new Rect(strip * (target.width / Strips), 0, target.width / Strips, target.height));
-                // Every strip belongs to the same moment of the clouds.
-                var facts = Facts.Values[FrameFacts.Deck];
-                paint.SetGlobalVector(names[FrameFacts.Deck], new Vector4(painting.X, painting.Z, facts.Z, facts.W));
+                // Every strip belongs to the same moment of the clouds and of the
+                // light. The last one meets the first again, and a change between
+                // the two would stand in the sky as a seam.
+                for (int i = 0; i < Lit.Length; i++) paint.SetGlobalVector(names[Lit[i]], held[i]);
             }
             paint.DrawProcedural(Matrix4x4.identity, dome, 0, MeshTopology.Triangles, 3);
             if (!first)
             {
                 paint.DisableScissorRect();
-                paint.SetGlobalVector(names[FrameFacts.Deck], Read(Facts.Values[FrameFacts.Deck]));
+                foreach (int fact in Lit) paint.SetGlobalVector(names[fact], Read(Facts.Values[fact]));
             }
             Graphics.ExecuteCommandBuffer(paint);
             strip = first ? 0 : strip + 1;

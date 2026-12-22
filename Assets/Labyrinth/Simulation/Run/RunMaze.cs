@@ -45,12 +45,7 @@ namespace Labyrinth.Simulation
                 if (run.Snare[seat] > 0) run.Snare[seat]--;
                 if ((run.Ticks + seat) % RunRules.FireBeat == 0 && crew[seat].Active && run.Mending(seat, crew[seat].Position, crew[seat].Moving)) Mend(seat, 1);
                 if (!InMaze(seat, out int bay)) { run.Doze[seat] = 0; continue; }
-                foreach (var s in plan.Stakes)
-                {
-                    Sailor p = crew[seat];
-                    if (MathF.Abs(p.Position.X - s.At.X) > s.Half.X || MathF.Abs(p.Position.Z - s.At.Z) > s.Half.Z || p.Y > s.Y + 1.7f) continue;
-                    Hurt(seat, byte.MaxValue / 2, (byte)Harm.Stakes, default, pierce: true);
-                }
+                if (Staked(crew[seat].Position, crew[seat].Y)) Hurt(seat, byte.MaxValue / 2, (byte)Harm.Stakes, default, pierce: true);
                 if (Of(seat).Climb == 0) Brave(seat, bay);
             }
             SwingAxes();

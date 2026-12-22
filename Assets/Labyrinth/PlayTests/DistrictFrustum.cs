@@ -45,7 +45,7 @@ namespace Labyrinth.PlayTests
                     ProjectWithoutShaders(camera, library, chunks, frame.Boat, start.Island);
                     return;
                 }
-                using var view = new DistrictView(start.Island, camera, library, chunks);
+                using var view = new DistrictView(start.Island, camera, library, chunks).Finish();
                 view.Show(frame.Boat, frame.Clock, frame.Seconds, frame.Wind, frame.Rain);
                 var shade = (Texture2D)Shader.GetGlobalTexture("_LabShelter");
                 Assert.That(shade, Is.Not.Null);

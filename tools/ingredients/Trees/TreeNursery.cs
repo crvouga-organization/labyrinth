@@ -88,6 +88,26 @@ namespace Labyrinth.Baking
                 }
             }
             Parallel.For(0, TreeSpecies.Count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => Plate(Stock[i]));
+            Tear();
+        }
+
+        // Sprays lose leaves here and there, and the sky comes through. The
+        // small patches of the walls are about as fine as a leaf. Far trees
+        // are painted by now: a plate has no second spray behind the first.
+        void Tear()
+        {
+            const int n = Macro.Size;
+            byte[] marks = Macro.Draw().marks;
+            float Mark(int x, int y) => marks[4 * ((y % n + n) % n * n + (x % n + n) % n) + 3] / 255f;
+            for (int i = 0; i < Boughs.Size * Boughs.Size; i++)
+            {
+                float x = (i % Boughs.Size + .5f) / Boughs.Size * 1.3f * n - .5f, y = (i / Boughs.Size + .5f) / Boughs.Size * 1.3f * n - .5f;
+                int a = (int)MathF.Floor(x), b = (int)MathF.Floor(y);
+                float u = x - a, v = y - b;
+                float mark = (Mark(a, b) * (1 - u) + Mark(a + 1, b) * u) * (1 - v) + (Mark(a, b + 1) * (1 - u) + Mark(a + 1, b + 1) * u) * v;
+                ref byte cover = ref Boughs.Light[4 * i + 3];
+                cover = (byte)MathF.Max(0, cover - 191 * Rules.Clamp((mark - .57f) * 5, 0, 1));
+            }
         }
 
         static byte[] Pack(List<int[]> runs)

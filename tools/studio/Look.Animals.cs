@@ -24,7 +24,7 @@ internal static partial class Shot {
     return (Func<float, AnimalSight>)(t => {
       var p = Point.Forward(yaw) * (pace * t); float y = f.Length > 4 ? at.Y : S.Sample(new Point(at.X, at.Z) + p).Y;
       var m = new Mood { Seconds = t + i * 3, Own = own, Go = pace > 0 ? 1 : 0, Haste = haste, Stride = pace * t / AnimalMotion.Stride(kind, haste) + own, Look = .5f * AnimalMotion.Glance(t, own, 2) };
-      if (f.Length <= 4) { var ahead = Point.Forward(yaw) * .25f; var on = new Point(at.X, at.Z) + p; m.Slope = (S.Sample(on + ahead).Y - S.Sample(on - ahead).Y) * 2; }
+      if (f.Length <= 4) { var ahead = Point.Forward(yaw) * .25f; var on = new Point(at.X, at.Z) + p; m.Slope = (S.Sample(on + ahead).Y - S.Sample(on - ahead).Y) * 2; if (doing is "rest" or "sit") y = AnimalHerd.Settle(q => S.Sample(q).Y, on, yaw, size, 1, y, ref m); }
       switch (doing) { case "graze": m.Feed = 1; break; case "rest": m.Rest = 1; break; case "sit": m.Sit = 1; break; case "heed": m.Heed = 1; m.Look = 0; break; case "call": m.Call = .5f + .5f * MathF.Sin(t * 9 + 1.3f); break;
         case "fly": m.Fly = 1; m.Power = 1; m.Beat = own + t * (kind == AnimalKind.Gull ? 2.8f : kind == AnimalKind.Martin ? 9 : kind == AnimalKind.Heron ? 2.1f : 4.5f); break; case "glide": m.Fly = 1; m.Bank = .35f; break; }
       return new AnimalSight { Kind = kind, At = new V(at.X + p.X, y, at.Z + p.Z), Yaw = yaw, Size = size, Tint = 0x808080, Own = own, Mood = m };

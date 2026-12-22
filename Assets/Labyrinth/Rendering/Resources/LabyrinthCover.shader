@@ -78,6 +78,7 @@ Shader "Labyrinth/Cover"
         half3 LeafLight(Matter m, float3 p, float4 clip, half shade)
         {
             _Swept = 1; // Laid has done it
+            _Roofed = RoofOver(p, float3(0, 1, 0));
             half3 color = Shine(m, normalize(_WorldSpaceCameraPos - p), shade);
             #if _CLUSTER_LIGHT_LOOP
                 clip = float4((clip.xy * float2(1, _ProjectionParams.x) / max(1e-4, clip.w) * .5 + .5) * GetScaledScreenParams().xy, 0, 1);

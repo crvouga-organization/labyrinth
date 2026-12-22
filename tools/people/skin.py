@@ -22,6 +22,7 @@ def skin(k):
         lips = np.maximum(lips, ease((d / d.max() - .38) / .24) * (z > .07))
     # The lower lip is a bow. What the target moves has two legs below it.
     lips *= ease((y - (.8795 + .0095 * (ax / .0135) ** 2)) / .0022)
+    lips *= 1 - .8 * ease((ax - .0085) / .0060)         # and lose their colour towards the corners
     ear = np.linalg.norm(raw.target('ears/l-ear-wing-incr') + raw.target('ears/r-ear-wing-incr'), axis=1)[ids]
     ear = np.clip(ear / ear.max() * 2, 0, 1)
     spot = lambda c, r: bump(np.linalg.norm((p - c) * [1, 1, .6], axis=1) / r)
@@ -51,11 +52,19 @@ def skin(k):
     face_[near] = [z[near][np.hypot(x[near] - x[i], y[near] - y[i]) < .0045].max() for i in near]
     # A cheek falls away fast enough to look like an inside. It is wider than any mouth.
     inside = (face_ - z > .0045 + .5 * np.maximum(0, ax - .010)) & (y > .866) & (ax < .029) & (z < .0915) & ((y < .900) | (z < .068) & (y < .909))
+    # Under the jaw and behind it the neck lies as deep behind the face. The bag is what hangs together.
+    e = t[inside[t].all(1)]
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    _, of = connected_components(coo_matrix((np.ones(3 * len(e)), (e.ravel(), e[:, [1, 2, 0]].ravel())), (len(p), len(p))), False)
+    print('parts taken for mouth', sorted(np.bincount(of[inside]))[::-1][:6])
+    inside &= of == np.bincount(of[inside]).argmax()
     print('mouth', inside.sum(), np.round(p[inside].min(0), 3), np.round(p[inside].max(0), 3))
     assert 60 < inside.sum() < 700 and ax[inside].max() < .029, 'where is the mouth?'
     slot = np.where(inside, SLOT['mouth'], SLOT['skin'])
     # Where the lips roll in and meet they are as red as in front, and dark.
-    meet = bump((y - .8890) / .0075) * ease((.0175 - ax) / .004) * ease((face_ - z - .0004) / .0022) * (z > .068)
+    # Beside them a face only curves away. That is no seam, and dark there it cut out the lower lip.
+    meet = bump((y - .8890) / .0075) * ease((.0165 - ax) / .008) * ease((face_ - z - .0004 - .19 * ax) / .0022) * (z > .068)
     flush = np.maximum(flush, meet)
     face = np.clip(np.maximum.reduce([lips, lidded, spot(nose, .022), .6 * cheek]), 0, 1)
     front = ease((z - .045) / .03) * ease((y - .868) / .01) * ease((.972 - y) / .012)

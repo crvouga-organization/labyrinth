@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 from raw import BONE, BONES, fan, normals
 
 SLOT = {s: i for i, s in enumerate('skin hair coat linen legs leather trim metal eye mouth sole wool lash tooth'.split())}
-KIND = {s: i for i, s in enumerate('skin hair cloth leather metal eye wool mail'.split())}
+KIND = {s: i for i, s in enumerate('skin hair cloth leather metal eye wool mail felt straw'.split())}
 
 
 def ease(x):

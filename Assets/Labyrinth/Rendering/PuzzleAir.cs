@@ -8,12 +8,17 @@ namespace Labyrinth.Rendering
     // What a great stone leaves in the air when it moves. Each kind is one mesh
     // of cards about a metre wide, written once. LabyrinthDust.shader moves
     // them from the seconds since it began, so nothing is made during play.
-    internal enum AirKind { Roll, Fall, Spark, Plume, Count }
+    // A fire and a jet of water never end: their cards go round and round.
+    internal enum AirKind { Roll, Fall, Spark, Plume, Fire, Jet, Count }
 
     internal static class PuzzleAir
     {
         public const float Lasts = 6.2f;                 // seconds until the last card is gone
-        const byte Dust = 0, Falling = 1, Mote = 2, Steam = 3, Shaft = 4;
+        const byte Dust = 0, Falling = 1, Mote = 2, Steam = 3, Shaft = 4, Tongue = 5, Stem = 6, Drop = 7;
+
+        // The light of a fire so many metres wide. It comes from the middle of the flames.
+        public const float Middle = .35f;
+        public static (float Range, float Power) Light(float size) => (3.2f + 4 * size, 2.4f * size);
 
         public static void Write(AirKind kind, List<MarkCorner> corners, List<int> faces)
         {
@@ -63,6 +68,38 @@ namespace Labyrinth.Rendering
                             .022f + .02f * Die(), .02f, 1.3f * Die(), 2 + 2.6f * Die(), 1);
                     }
                     for (int i = 0; i < 3; i++) { float a = i * 2.1f; Card(Shaft, new Vector3(Sin(a) * .16f, 0, Cos(a) * .16f), default, .34f + .16f * i, 2.4f + .5f * i, .2f * i, 4.6f, .6f); }
+                    break;
+                case AirKind.Fire:
+                    // Tongues off a bed of coals, tallest in the middle, leaning together.
+                    for (int i = 0; i < 20; i++)
+                    {
+                        float a = i * 2.4f, r = .25f * Sqrt((i + .5f) / 20), life = .6f + .45f * Die();
+                        Card(Tongue, new Vector3(Sin(a) * r, 0, Cos(a) * r), new Vector3(-Sin(a) * r * .7f, .80f - 1.5f * r + .2f * Die(), -Cos(a) * r * .7f),
+                            .18f + .06f * Die(), .09f, life * Die(), life, 1);
+                    }
+                    break;
+                case AirKind.Jet:
+                    // A metre of water going up, and the drops it breaks into, each on its own arc.
+                    Card(Stem, default, new Vector3(0, .90f, 0), .020f, .04f, 0, 1, .75f);
+                    Card(Stem, default, new Vector3(0, .97f, 0), .010f, .05f, .37f, .8f, .6f);
+                    for (int i = 0; i < 96; i++)
+                    {
+                        float a = i * 2.4f, b = Die(), r = .02f + .17f * b * b + .05f * Die(), big = Die();
+                        Card(Drop, new Vector3(0, .01f, 0), new Vector3(Sin(a) * r, .80f + .22f * Die(), Cos(a) * r),
+                            .0035f + .004f * big, .006f + .010f * big, Die(), .74f + .2f * Die(), .75f - .4f * big);
+                    }
+                    // A little mist round it, and what splashes up where it lands.
+                    for (int i = 0; i < 10; i++)
+                    {
+                        float a = i * 2.4f, r = .05f + .10f * Die();
+                        Card(Drop, new Vector3(0, .02f, 0), new Vector3(Sin(a) * r, .82f + .14f * Die(), Cos(a) * r), .02f, .05f, Die(), .75f + .2f * Die(), .12f);
+                    }
+                    for (int i = 0; i < 26; i++)
+                    {
+                        float a = i * 2.4f, r = .03f + .16f * Die(), far = .03f + .07f * Die();
+                        Card(Drop, new Vector3(Sin(a) * r, 0, Cos(a) * r), new Vector3(Sin(a) * far, .04f + .10f * Die(), Cos(a) * far),
+                            .004f + .004f * Die(), .008f + .006f * Die(), Die(), .28f + .2f * Die(), .55f);
+                    }
                     break;
                 default:
                     // Breath out of a pipe, or spray off a jet.
