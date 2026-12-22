@@ -110,7 +110,7 @@ try {
   const page = game = await context.newPage();
   page.on("requestfailed", r => console.log("Request failed", r.resourceType(), r.failure()?.errorText));
   page.on("crash", () => console.error("Browser renderer crashed"));
-  page.on("pageerror", e => console.error("Page exception", e.name));
+  page.on("pageerror", e => console.error("Page exception", e.message.startsWith("Patch ") ? e.message : e.name));
   const cdp = await context.newCDPSession(page);
   const clock = () => page.evaluate(() => performance.now());
   const frame = () => page.evaluate(() => new Promise(done =>

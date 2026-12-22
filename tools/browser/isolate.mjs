@@ -43,7 +43,8 @@ export function isolate(omit) {
 // separate runs cannot be compared. Install before Unity obtains its context.
 // A version can also be an object that leaves draws out, to find what each
 // kind costs: { pass: "sun" | "eye", foliage: true | false, min, max } with
-// index counts. Every field is optional.
+// index counts. Every field is optional. A name starting with ! stays on
+// throughout, for a still picture.
 export const block = 48, settle = 12;
 
 export function compareShaders({ patches, block }) {
@@ -56,7 +57,8 @@ export function compareShaders({ patches, block }) {
   let square = false, program = null, draws = [];
   const seen = [], turns = [];
   const texts = new WeakMap(), programs = new WeakMap(), places = new WeakMap();
-  let arm = 0, order = [], random = 7, count = 0, last = -1, current = null, bound = null;
+  const pinned = names.findIndex(name => name.startsWith("!"));
+  let arm = Math.max(0, pinned), order = [], random = 7, count = 0, last = -1, current = null, bound = null;
   const real = {};
   for (const key of ["shaderSource", "linkProgram", "useProgram", "bindAttribLocation",
     "getUniformLocation", "uniformBlockBinding"]) real[key] = gl2[key];
@@ -198,7 +200,7 @@ export function compareShaders({ patches, block }) {
           [order[i], order[j]] = [order[j], order[i]];
         }
       }
-      arm = order.pop();
+      arm = pinned < 0 ? order.pop() : pinned;
       turns.push({ ms: performance.now(), arm });
     }
     if (stamp !== last && draws.length) { sample = draws; draws = []; }
