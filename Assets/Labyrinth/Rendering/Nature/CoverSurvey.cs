@@ -49,7 +49,7 @@ namespace Labyrinth.Rendering
             Mark(port.Bridge, .2f);
             Mark(port.Well, Wellhead.Apron); Mark(port.Beacon, 2.2f); Mark(port.Market, 1.6f); Mark(port.Wheel, 1.4f);
             foreach (var rock in relief.Rocks) Mark(rock.Center, rock.Radius * .8f);
-            foreach (var tree in island.Trees) Mark(tree.At, .16f + .012f * tree.Height);
+            foreach (var tree in Woods.For(island).Trunks) Mark(tree.At, tree.Radius * 1.2f);
             for (int i = 1; i < island.Road.Count; i++)
             {
                 Point a = island.Road[i - 1], b = island.Road[i];
