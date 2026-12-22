@@ -180,6 +180,78 @@ namespace Labyrinth.Materials
             return levels.ToArray();
         }
 
+        // The levels of a cutout page, which keeps its coverage in Height and
+        // the light let through in Rough. Bare paper has no colour of its own,
+        // so leaves weigh by what they cover and spread under their edges, and
+        // every level hides as much of the background as the finest does.
+        public Surface[] Cutouts()
+        {
+            var levels = new List<Surface>();
+            var first = new Surface(Size);
+            for (int i = 0; i < Colour.Length; i++)
+            {
+                float w = Height[i];
+                first.Colour[i] = Colour[i] * w; first.Normal[i] = Normal[i] * w; first.Rough[i] = Rough[i] * w;
+                first.Open[i] = Open[i] * w; first.Height[i] = w;
+            }
+            levels.Add(first);
+            for (var last = first; last.Size > 1; last = levels[^1])
+            {
+                var next = new Surface(last.Size / 2);
+                for (int i = 0; i < last.Colour.Length; i++)
+                {
+                    int to = i / last.Size / 2 * next.Size + i % last.Size / 2;
+                    next.Colour[to] += last.Colour[i] / 4; next.Normal[to] += last.Normal[i] / 4; next.Rough[to] += last.Rough[i] / 4;
+                    next.Open[to] += last.Open[i] / 4; next.Height[to] += last.Height[i] / 4;
+                }
+                levels.Add(next);
+            }
+            for (int k = levels.Count - 1; k >= 0; k--)
+            {
+                var level = levels[k];
+                var under = k + 1 < levels.Count ? levels[k + 1] : null;
+                for (int i = 0; i < level.Colour.Length; i++)
+                {
+                    float w = level.Height[i], own = under == null ? 1 : MathF.Min(1, w * 6), share = own / MathF.Max(1e-6f, w);
+                    var c = level.Colour[i] * share; var n = level.Normal[i] * share;
+                    float light = level.Rough[i] * share, sky = level.Open[i] * share;
+                    if (own < 1)
+                        for (int j = 0; j < 4; j++)
+                        {
+                            // The four nearest texels of the level above.
+                            int x = i % level.Size, y = i / level.Size, m = under.Size - 1;
+                            int px = Math.Clamp((x >> 1) + ((j & 1) == 0 ? 0 : (x & 1) * 2 - 1), 0, m);
+                            int py = Math.Clamp((y >> 1) + (j < 2 ? 0 : (y & 1) * 2 - 1), 0, m), from = py * under.Size + px;
+                            float part = (1 - own) * ((j & 1) == 0 ? .75f : .25f) * (j < 2 ? .75f : .25f);
+                            c += under.Colour[from] * part; n += under.Normal[from] * part;
+                            light += under.Rough[from] * part; sky += under.Open[from] * part;
+                        }
+                    level.Colour[i] = c; level.Normal[i] = Vector3.Normalize(n + new Vector3(0, 0, 1e-4f));
+                    level.Rough[i] = light; level.Open[i] = sky;
+                }
+            }
+            float wanted = first.Hidden(1);
+            for (int k = 1; k < levels.Count; k++)
+            {
+                float low = 1, high = 12;
+                for (int step = 0; step < 14; step++)
+                {
+                    float middle = (low + high) / 2;
+                    if (levels[k].Hidden(middle) < wanted) low = middle; else high = middle;
+                }
+                for (int i = 0; i < levels[k].Height.Length; i++) levels[k].Height[i] = MathF.Min(1, levels[k].Height[i] * high);
+            }
+            return levels.ToArray();
+        }
+
+        // Share of the page that passes the cut at one half.
+        float Hidden(float gain)
+        {
+            int count = 0;
+            foreach (float h in Height) if (h * gain >= .5f) count++;
+            return count / (float)Height.Length;
+        }
+
         static byte Byte(float v) => (byte)Math.Clamp((int)(v * 255 + .5f), 0, 255);
 
         // A: sRGB colour and height. B: normal XY, roughness, open sky.

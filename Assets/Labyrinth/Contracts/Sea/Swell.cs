@@ -5,13 +5,12 @@ namespace Labyrinth.Contracts
 {
     // The sea of one island. A long swell comes in from open water, slows over
     // the surveyed bed, turns to face the shore, steepens and breaks. The
-    // authority and every picture read the same waves: LabyrinthSurf.hlsl is
-    // the twin of Height. All in metres and seconds.
+    // authority and every picture read the same waves: LabyrinthSurf.hlsl
+    // holds the same words between the same marks. All in metres and seconds.
     public sealed class Swell
     {
         public const float Period = 7.6f, Omega = 2 * MathF.PI / Period, Gravity = 9.81f;
         public const float Offshore = Gravity * Period / (2 * MathF.PI); // crest speed over deep water
-        public const float Breaking = .78f;                              // height over depth
         // How far up a beach the field reaches, in metres walked from the sea.
         const float Inland = 28;
 
@@ -216,40 +215,92 @@ namespace Labyrinth.Contracts
         }
 
         // Metres above still water. Size is the height of the open swell from
-        // trough to crest. Keep every line in step with LabyrinthSurf.hlsl.
-        public float Height(Point p, float seconds, float size) => Height(At(p), p, seconds, size, out _);
+        // trough to crest.
+        public float Height(Point p, float seconds, float size) => Height(At(p), p, seconds, size);
 
-        public static float Height(in Place at, Point p, float seconds, float size, out float broken)
+        public static float Height(in Place at, Point p, float seconds, float size)
         {
-            float cycles = (seconds - at.Arrival) / Period, wave = MathF.Floor(cycles), part = cycles - wave;
-            float along = Along(p, wave);
-            float set = .62f + .38f * MathF.Sin(wave * 1.9f) * MathF.Sin(wave * .37f + 1);
-            float tall = size * at.Open * set * (.72f + .56f * along);
-            float deep = MathF.Max(at.Depth, .02f);
-            tall *= MathF.Min(1.9f, MathF.Pow(12 / MathF.Max(.5f, deep), .25f));
-            float most = Breaking * deep;
-            broken = Rules.Ease((tall / most - .82f) / .5f);
-            float height = MathF.Min(tall, most * 1.06f);
-            float steep = Rules.Clamp(height / (deep * .7f), 0, 1);
-            // Crests lean and sharpen as they slow. The front comes first.
-            float lean = MathF.Pow(part, 1 - .42f * steep);
-            float hump = MathF.Sin(MathF.PI * lean);
-            float power = 2 + 7 * steep;
-            float crest = MathF.Pow(hump, power), mean = .5f - .27f * steep;
-            float level = height * (crest - mean);
-            // The last of each wave runs up the sand and slides back.
-            float rush = Rules.Clamp(1.55f * part, 0, 1);
-            float climb = tall * .52f * (4 * rush * (1 - rush)) - .02f;
-            return level + (climb - level) * Rules.Ease((.55f - at.Depth) / .55f);
+            Wave w = SwellWave(p.X, p.Z, seconds, at.Arrival, at.Depth, at.Open, size);
+            return SwellLevel(w, w.part, at.Depth, at.Open, size);
         }
 
-        // No two waves are the same height all the way along.
-        static float Along(Point p, float wave)
+        // The words of LabyrinthSurf.hlsl, so that one text serves both.
+        static float sin(float x) => MathF.Sin(x);
+        static float floor(float x) => MathF.Floor(x);
+        static float sqrt(float x) => MathF.Sqrt(x);
+        static float pow(float x, float y) => MathF.Pow(x, y);
+        static float min(float x, float y) => MathF.Min(x, y);
+        static float max(float x, float y) => MathF.Max(x, y);
+        static float clamp(float x, float low, float high) => MathF.Min(high, MathF.Max(low, x));
+        static float saturate(float x) => clamp(x, 0, 1);
+        static float lerp(float a, float b, float t) => a + (b - a) * t;
+        static float smoothstep(float a, float b, float x) { x = saturate((x - a) / (b - a)); return x * x * (3 - 2 * x); }
+
+        // <twin>
+        // The crest of one wave as it passes a place. Lengths in metres, part in
+        // cycles from the crest, negative while it is still on its way.
+        public struct Wave { public float part, order, tall, high, sharp, lean, pitch, broken, wash; };
+
+        // Crests are neither straight nor evenly spaced. In cycles, and slow.
+        public static float SwellWander(float x, float z, float t)
         {
-            float u = p.X * .031f + wave * 17.3f, v = p.Z * .031f + wave * 5.7f;
-            float a = MathF.Sin(u * 1.7f + 1.3f * MathF.Sin(v * 1.1f)), b = MathF.Sin(v * 1.9f + 1.7f * MathF.Sin(u * .9f + 2));
-            return .5f + .25f * (a + b);
+            return .095f * sin(x * .047f + z * .031f + t * .053f + 1.7f * sin(z * .023f - t * .031f)) +
+                   .050f * sin(z * .103f - x * .087f - t * .083f + 1.3f * sin(x * .041f + .9f));
         }
+
+        public static Wave SwellWave(float x, float z, float t, float arrival, float depth, float open, float size)
+        {
+            Wave w;
+            float cycles = (t - arrival) / 7.6f + SwellWander(x, z, t);
+            float n = floor(cycles);
+            w.order = n;
+            w.part = cycles - n - .5f;
+            // Waves come in sets, and none is as tall all the way along.
+            float set = .66f + .34f * sin(n * 1.27f) * sin(n * .37f + 1);
+            float u = x * .058f + n * 2.39f, v = z * .058f + n * 1.71f;
+            float along = .5f + .27f * sin(u * 1.7f + 1.3f * sin(v * 1.1f)) + .23f * sin(v * 1.9f + 1.7f * sin(u * .9f + 2));
+            float d = max(depth, .05f);
+            w.tall = size * open * set * (.46f + .92f * along) * min(1.75f, pow(12 / max(d, .6f), .25f));
+            // It breaks where it is about as tall as the water is deep, and
+            // goes on as a lower roller.
+            float ratio = w.tall / (.78f * d);
+            w.high = min(w.tall, .78f * d * lerp(1, .64f, smoothstep(1, 2.4f, ratio)));
+            w.lean = smoothstep(.45f, 1, ratio);
+            w.pitch = smoothstep(.78f, .98f, ratio) * (1 - smoothstep(1.12f, 1.75f, ratio));
+            w.broken = smoothstep(.93f, 1.3f, ratio);
+            // Over a shoal crests draw together and troughs lie flat, as in a
+            // solitary wave of the same height.
+            float run = 7.6f * sqrt(9.81f * clamp(d, .3f, 14.7f));
+            w.sharp = clamp(.2f * run * sqrt(w.high / (d * d * d)), 1.5f, 8.5f);
+            w.wash = 1 - smoothstep(0, .45f, depth);
+            return w;
+        }
+
+        // 1 at the crest and 0 half a cycle away on either side.
+        public static float SwellCrest(float part, float sharp, float lean)
+        {
+            float a = sharp * (part < 0 ? 1 + 1.7f * lean : 1 - .40f * lean);
+            float s = a * sin(3.14159265f * part), q = 1 + s * s, m = 1 + a * a;
+            q = 1 / (q * q);
+            m = 1 / (m * m);
+            return (q - m) / (1 - m);
+        }
+
+        // What is left of it climbs the sand quickly and slides back slowly.
+        public static float SwellRush(float part)
+        {
+            float x = pow(saturate((part + .17f) / .67f), .56f);
+            return 4 * x * (1 - x);
+        }
+
+        // Metres above still water.
+        public static float SwellLevel(Wave w, float part, float depth, float open, float size)
+        {
+            float level = w.high * SwellCrest(part, w.sharp, w.lean) - min(.20f * size * open, .12f * max(depth, 0));
+            float climb = .46f * w.tall * SwellRush(part) - .05f;
+            return lerp(level, climb, w.wash);
+        }
+        // </twin>
 
         sealed class Heap
         {

@@ -31,6 +31,32 @@ A mesh may carry placements (`placed`, 8 floats each: x, y, z, size, sine and
 cosine of its turn, two free values) and is then drawn instanced. Vertex
 layouts other than the game's 32 bytes go into `layouts` in `scene.json`.
 
+A texture or mesh given a `cam` belongs to that camera only (maps and tiles
+around the eye). `extra` on a mesh fills the constants a shader declares
+outside the frame, in the order it declares them.
+
+## Time it on a Mac
+
+```sh
+MAC=ssh-alias tools/studio/air.sh 7                                         # every standing view, 2560 x 1664
+MAC=ssh-alias NOBUILD=1 NOPACK=1 ONLY=stone FRAMES=20 tools/studio/air.sh 7 tools/studio/standing.cams \
+  '{"rounds":3,"without":"shadows,ground,part","tries":[{"scale":0.8},{"samples":2}]}'   # what each part costs
+```
+
+One silent headless Chrome with Metal draws the packed scene with the game's
+BC7 blocks. `frame` is the time from one finished frame to the next with two
+in flight, `gpu` the GPU's own clock with one, `cpu` the time to hand a frame
+over. A fanless Mac slows as it warms, so every variant takes turns with the
+plain view and its line gives the change and its spread. Never compare two
+runs to judge a small change. `{"hold":20}` draws 60 frames a second for 20 s
+instead and gives the GPU's time in each third, at the clock and heat a game
+would settle at. `TRY=lines.json` times cheaper shader lines beside the plain
+ones: `{"name": [["exact text", "cheaper text"]]}`. `without` takes passes (`shadows`, `cutout`,
+`water`), shaders (`ground`) or the start of a mesh's name (`part`).
+
+What the number is: this viewer with the game's shaders and meshes. It has no
+simulation, Unity, interface, sound or display, so it is a floor for the game.
+
 What it is not: Unity's own passes, the live game or a frame time of it. Label
 its pictures as offline renders. When a shader, a vertex layout or a texture
 changes, change the exporter in the same commit.

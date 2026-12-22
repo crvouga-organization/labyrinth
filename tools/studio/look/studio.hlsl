@@ -14,7 +14,7 @@
 #define SAMPLE_TEXTURE2D_ARRAY(t,s,u,l) t.Sample(s,float3(u,l))
 #define SAMPLE_TEXTURE2D_ARRAY_GRAD(t,s,u,l,x,y) t.SampleGrad(s,float3(u,l),x,y)
 #define SAMPLE_TEXTURE2D_ARRAY_LOD(t,s,u,l,m) t.SampleLevel(s,float3(u,l),m)
-#define UNITY_NEAR_CLIP_VALUE (0)
+#define UNITY_NEAR_CLIP_VALUE (-1)
 #define UNITY_REVERSED_Z 0
 #define CBUFFER_START(n) cbuffer n {
 #define CBUFFER_END };
@@ -48,35 +48,23 @@ float4 TransformWorldToShadowCoord(float3 p) { return float4(p, 1); }
 Texture2D<float> _DepthMap;
 SamplerComparisonState sampler_DepthMap;
 float4 ComputeScreenPos(float4 p) { return p; }
-Light GetMainLight(float4 at)
+#define _MainLightShadowmapSize float4(cascadeReach.ww, 1 / cascadeReach.ww)
+#define _MainLightShadowParams float4(1, 2, 0, 0)
+bool MainLightShadowsAvailable() { return true; }
+// Three cascades in one atlas. A depth of 0 means beyond the map.
+float3 ShadowPlace(float3 p, out half cascade)
 {
-    Light sun = (Light)0;
-    sun.direction = _LabSun.xyz;
-    sun.color = _LabKey.rgb;
-    sun.distanceAttenuation = 1;
-    float reach = length(at.xyz - viewEye.xyz);
+    float reach = length(p - viewEye.xyz);
     int k = reach < cascadeReach.x ? 0 : reach < cascadeReach.y ? 1 : 2;
-    float4 c = mul(shadowProjection[k], float4(at.xyz, 1));
+    cascade = k;
+    float4 c = mul(shadowProjection[k], float4(p, 1));
     float2 uv = c.xy * .5 + .5;
-    if (any(abs(uv - .5) > .496)) { sun.shadowAttenuation = 1; return sun; }
-    float2 corner = float2(k == 1 ? .5 : 0, k == 2 ? .5 : 0);
-    // A 5 x 5 tent from nine hardware comparisons, as Unity's medium filter.
-    float2 texel = cascadeReach.ww * 2, st = uv / texel - .5, base = floor(st), f = st - base;
-    float sum = 0;
-    for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++)
-    {
-        float2 w = float2(x == 0 ? 4 - 3 * f.x : x == 1 ? 7 : 1 + 3 * f.x, y == 0 ? 4 - 3 * f.y : y == 1 ? 7 : 1 + 3 * f.y);
-        float2 o = float2(x == 0 ? (3 - 2 * f.x) / w.x - 2 : x == 1 ? (3 + f.x) / 7 : f.x / w.x + 2,
-                          y == 0 ? (3 - 2 * f.y) / w.y - 2 : y == 1 ? (3 + f.y) / 7 : f.y / w.y + 2);
-        float2 q = (base + .5 + o) * texel;
-        sum += w.x * w.y * _DepthMap.SampleCmpLevelZero(sampler_DepthMap, clamp(q, .001, .999) * .5 + corner, c.z * .5 + .5);
-    }
-    sun.shadowAttenuation = sum / 144;
-    return sun;
+    return float3(uv * .5 + float2(k == 1 ? .5 : 0, k == 2 ? .5 : 0), any(abs(uv - .5) > .496) ? 0 : c.z * .5 + .5);
 }
+half ShadowTap(float2 at, float z) { return _DepthMap.SampleCmpLevelZero(sampler_DepthMap, at, z); }
 float GetMainLightShadowFade(float3 p) { return smoothstep(cascadeReach.z * .82, cascadeReach.z * .98, length(p - viewEye.xyz)); }
 float2 GetNormalizedScreenSpaceUV(float4 screen) { return screen.xy; }
-uint GetAdditionalLightsCount() { return 8u; }
+uint GetAdditionalLightsCount() { return (uint)lampColor[0].w; }   // those that are lit
 Light GetAdditionalLight(uint i, float3 p)
 {
     Light l;

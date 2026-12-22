@@ -16,7 +16,7 @@ namespace Labyrinth.Baking
     {
         internal static IngredientFamily Surfaces() => new IngredientFamily(surfaces: Enumerable
             .Range(0, Contracts.Surfaces.Count)
-            .Select(i => Read("Materials/", Contracts.Surfaces.Name((Ground)i), Contracts.Surfaces.Metres((Ground)i))).ToArray());
+            .Select(i => Read("Materials/", Contracts.Surfaces.Name((Skin)i), Contracts.Surfaces.Metres((Skin)i))).ToArray());
 
         internal static IngredientFamily Foliage() => new IngredientFamily(surfaces: Leaves.Pages
             .Select(name => Read("Foliage/", name, 0)).ToArray());

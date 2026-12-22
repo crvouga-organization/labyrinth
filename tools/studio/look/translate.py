@@ -1,13 +1,27 @@
 """Translate the game's new shaders to GLSL ES 3 for the offline viewer."""
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = ROOT / 'Assets/Labyrinth/Rendering/Resources'
-OUT = ROOT / '.local/studio/look'
+FROM = Path(os.environ.get('LOOK_FROM') or ROOT)   # another checkout's shaders
+SOURCE = FROM / 'Assets/Labyrinth/Rendering/Resources'
+OUT = Path(os.environ.get('LOOK_OUT') or ROOT / '.local/studio/look')
 TOOLS = ROOT / '.local/studio/tools/usr/bin'
-PROXY = (Path(__file__).with_name('studio.hlsl')).read_text()
+PATCH = json.loads(os.environ.get('LOOK_PATCH') or '[]')   # pairs of exact text, to try a cheaper line
+applied = set()
+
+
+def read(path):
+    text = path.read_text()
+    for i, (old, new) in enumerate(PATCH):
+        if old in text:
+            applied.add(i)
+            text = text.replace(old, new)
+    return text
+
+
+PROXY = read(FROM / 'tools/studio/look/studio.hlsl')
 
 
 def expand(code, seen):
@@ -17,7 +31,7 @@ def expand(code, seen):
         if name.startswith('Packages/') or name in seen:
             return ''
         seen.add(name)
-        return expand(path.read_text(), seen)
+        return expand(read(path), seen)
     return re.sub(r'^[ \t]*#include "([^"]+)".*$', take, code, flags=re.M)
 
 
@@ -49,8 +63,8 @@ def translate(job):
     text = text.replace('_entryPointOutput_', '').replace('out_var_', '')
     if stage == 'frag':
         # Match the vertex stage's names, whatever the parameter was called.
-        text = re.sub(r'\bin (highp |mediump )?(\w+) (?:i|input)_(\w+);', lambda m: f'in {m.group(1) or ""}{m.group(2)} {m.group(3)};', text)
-        text = re.sub(r'\b(flat )?(?:i|input)_(clip|world|normal|facts|more|still|flow|uv|ray|local|card|albedo|coating|tint|leaf|depth|extra)\b', r'\1\2', text)
+        names = set(re.findall(r'\bin (?:highp |mediump )?\w+ (?:i|input)_(\w+);', text)) | {'clip'}
+        text = re.sub(r'\b(flat )?(?:i|input)_(' + '|'.join(sorted(names)) + r')\b', r'\1\2', text)
     shader.write_text(text)
     source.unlink(); binary.unlink()
     return None
@@ -60,7 +74,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     jobs, programs = [], {}
     for path in sorted(SOURCE.glob('Labyrinth*.shader')):
-        text = path.read_text()
+        text = read(path)
         if 'LabyrinthFrame.hlsl' not in text:
             continue
         shared = ''.join(re.findall(r'HLSLINCLUDE(.*?)ENDHLSL', text, re.S))
@@ -80,6 +94,7 @@ def main():
     with ThreadPoolExecutor(8) as pool:
         errors = [e for e in pool.map(translate, jobs) if e]
     (OUT / 'programs.json').write_text(json.dumps(sorted(programs)))
+    errors += [f'patch {i} matches nothing' for i in range(len(PATCH)) if i not in applied]
     if errors:
         print('\n'.join(errors[:12]))
         sys.exit(1)

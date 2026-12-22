@@ -7,71 +7,15 @@ namespace Labyrinth.Rendering
     // on every machine. Bake them with the art, never inside a frame.
     internal static class NatureTiles
     {
-        // One repeating patch of rippled sea: slopes along x and z, a web of
-        // foam and the light that ripples gather on the bed.
-        public const int Ripple = 512;
+        // Foam and caustics. See WaterTiles.
+        public const int Ripple = WaterTiles.Foam;
+        public static byte[] Ripples() => WaterTiles.Lace();
 
-        public static byte[] Ripples()
-        {
-            const int n = Ripple;
-            var slopeX = new float[n * n];
-            var slopeZ = new float[n * n];
-            var height = new float[n * n];
-            // Whole waves across the tile, so it repeats without a seam.
-            var table = new float[n];
-            for (int i = 0; i < n; i++) table[i] = MathF.Sin(2 * MathF.PI * i / n);
-            const int waves = 56;
-            for (int w = 0; w < waves; w++)
-            {
-                float size = 2 + 46 * MathF.Pow(Rules.Unit(71, (ulong)w * 3), 1.7f);
-                float turn = 2.4f * (Rules.Unit(71, (ulong)w * 3 + 1) - .5f) + (w % 5 == 0 ? 1.2f : 0);
-                int kx = (int)MathF.Round(size * MathF.Cos(turn)), kz = (int)MathF.Round(size * MathF.Sin(turn));
-                float k = MathF.Sqrt(kx * kx + kz * kz);
-                if (k < 1) continue;
-                float tall = 1 / MathF.Pow(k, 1.35f);
-                int at = (int)(Rules.Unit(71, (ulong)w * 3 + 2) * n);
-                for (int z = 0; z < n; z++)
-                {
-                    int phase = ((kz * z + at) % n + n) % n;
-                    int step = (kx % n + n) % n;
-                    for (int x = 0; x < n; x++)
-                    {
-                        int i = z * n + x;
-                        float s = table[phase], c = table[(phase + n / 4) % n];
-                        height[i] += tall * s;
-                        slopeX[i] += tall * kx * c;
-                        slopeZ[i] += tall * kz * c;
-                        phase += step;
-                        if (phase >= n) phase -= n;
-                    }
-                }
-            }
-            float steep = 0;
-            for (int i = 0; i < n * n; i++) steep += slopeX[i] * slopeX[i] + slopeZ[i] * slopeZ[i];
-            steep = MathF.Sqrt(steep / (2 * n * n));
-            var lace = Cells(n, 26, 911, warp: height);
-            var fine = Cells(n, 61, 377, warp: height);
-            var light = Cells(n, 15, 1207, warp: height);
-            var rgba = new byte[n * n * 4];
-            for (int i = 0; i < n * n; i++)
-            {
-                rgba[4 * i] = Channel(.5f + slopeX[i] / steep * .16f);
-                rgba[4 * i + 1] = Channel(.5f + slopeZ[i] / steep * .16f);
-                // Bubbles gather along the walls between cells.
-                float web = 1 - MathF.Pow(1 - Rules.Clamp(1 - lace[i] * 3.4f, 0, 1), 1.4f) * 1f;
-                float small = 1 - Rules.Clamp(1 - fine[i] * 2.7f, 0, 1);
-                rgba[4 * i + 2] = Channel(Rules.Clamp(1 - web, 0, 1) * .72f + small * .28f);
-                float beam = Rules.Clamp(1 - light[i] * 2.6f, 0, 1);
-                rgba[4 * i + 3] = Channel(beam * beam * beam);
-            }
-            return rgba;
-        }
-
-        static byte Channel(float x) => (byte)(Rules.Clamp(x, 0, 1) * 255 + .5f);
+        internal static byte Channel(float x) => (byte)(Rules.Clamp(x, 0, 1) * 255 + .5f);
 
         // How far each texel lies from the wall between its two nearest seeds,
         // in cells. The seeds repeat with the tile.
-        static float[] Cells(int n, int across, ulong seed, float[] warp)
+        internal static float[] Cells(int n, int across, ulong seed, float[] warp)
         {
             var result = new float[n * n];
             var px = new float[across * across];
@@ -176,7 +120,7 @@ namespace Labyrinth.Rendering
     // z in metres from the eye, y the size of the cell.
     internal static class SeaGrid
     {
-        public const int Cells = 112, Levels = 9;
+        public const int Cells = 160, Levels = 9;
         public const float Fine = .36f;
 
         public static void Build(out System.Numerics.Vector3[] points, out int[] faces)
