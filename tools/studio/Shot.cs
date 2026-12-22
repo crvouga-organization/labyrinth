@@ -31,7 +31,6 @@ internal static partial class Shot {
     if (a[3] == "maze") { MazeText(); return; }
     if (a[3] == "areas") { AreaStats(); return; }
     if (a[3] == "cams") { AreaCams(); return; }
-    if (a[3] == "tally") { MazeLive(new List<DistrictCorner>(), new List<int>(), new PigmentRows(new DistrictTiles(Library())), RunPlan.For(S)); return; }
     if (a[3] == "near") { AreaNear(float.Parse(a[4]), float.Parse(a[5])); return; }
     if (a[3] == "rivers") { Rivers(); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
@@ -68,14 +67,14 @@ internal static partial class Shot {
     if (s.StartsWith("mouth")) { // metres along the shore / metres inland, from where the mill stream meets the sea
       var f = s.Substring(5).Split('/'); var m = Mouth(); return m.At + m.Inland.Right * float.Parse(f[0]) + m.Inland * float.Parse(f[1]); }
     if (s.StartsWith("bay")) { // nth court on the way in / court ahead (0..1) / metres to the side
-      var f = s.Substring(3).Split('/'); Run ??= RunPlan.For(S, 0); var way = Run.Way; int k = int.Parse(f[0]); var q = Run.Maze.Bays[way[k]].At; var n = Run.Maze.Bays[way[k + 1]].At;
+      var f = s.Substring(3).Split('/'); Run ??= ThisRun(); var way = Run.Way; int k = int.Parse(f[0]); var q = Run.Maze.Bays[way[k]].At; var n = Run.Maze.Bays[way[k + 1]].At;
       var step = n - q; return q + step * float.Parse(f[1]) + step.Unit.Right * float.Parse(f[2]); }
     if (s.StartsWith("piece")) { // pieceKey/nth/ahead/side, for whatever the island plan has set down
-      var f = s.Substring(5).Split('/'); Run ??= RunPlan.For(S, 0);
+      var f = s.Substring(5).Split('/'); Run ??= ThisRun();
       var q = IslandPieces.For(Run, S).Where(x => x.Key.Replace(" ", "") == f[0]).ElementAt(int.Parse(f[1])); var ahead = Point.Forward(q.Yaw);
       return q.At + ahead * float.Parse(f[2]) + ahead.Right * float.Parse(f[3]); }
     if (s.StartsWith("spot")) { // spotKind/nth/ahead/side, or by name with spotPerson=Smith or spotPlace=Well
-      var f = s.Substring(4).Split('/'); Run ??= RunPlan.For(S, 0);
+      var f = s.Substring(4).Split('/'); Run ??= ThisRun();
       var who = f[0].Split('=');
       string Name(Labyrinth.Contracts.Spot x) => x.Kind == SpotKind.Person ? ((Person)x.Arg).ToString() : x.Kind == SpotKind.Place ? ((PlaceKind)x.Arg).ToString() : x.Kind == SpotKind.Errand ? Run.Jobs[x.Arg].Quest.ToString() : x.Arg.ToString();
       var q = Run.Spots.Where((x, i) => x.Kind.ToString() == who[0] && (who.Length < 2 || Name(x) == who[1] || who[1] == "Shut" && Run.Shut(i))).ElementAt(int.Parse(f[1]));
@@ -131,7 +130,7 @@ internal static partial class Shot {
     float chest = S.Sample(w.Chest).Y;
     Part(Fittings.Coffer(false), w.Chest, chest, w.Sluice.Outward.Yaw);
     Part(Fittings.Coffer(true), Chest.Hinge(w), chest + Chest.Rim, w.Sluice.Outward.Yaw);
-    var plan = Run = Labyrinth.Contracts.RunPlan.For(S, 0);
+    var plan = Run = ThisRun();
     void Prop(Spot q) {
       switch (q.Kind) {
         case SpotKind.Person: Part(Fittings.Stall((Person)q.Arg).Footed(IslandPieces.Fall(S, q)), q.At, q.Y, q.Facing.Yaw); break;
@@ -165,7 +164,7 @@ internal static partial class Shot {
     foreach (var piece in IslandPieces.For(plan, S))
       if (piece.Water) Pools.Add(piece);
       else if (piece.When == null || piece.When(run)) Part(piece.Shape(), piece.At, piece.Y, piece.Yaw, wide: piece.Wide, tall: piece.Tall);
-    foreach (var bed in Beds) Part(bed.Core, bed.At, bed.Y);
+    Blocks.Clear(); foreach (var bed in Beds) Block(bed, bed.Core, rows, false);
     MazeLive(points, ids, rows, plan);
     var spire = plan.Maze.Spire;
     if (spire != null) { var tower = Fittings.Spire(spire, S.Seed); Console.WriteLine($"spire at {spire.At} height {spire.Height:F1} bearing {spire.Bearing - spire.Floor:F1}, {spire.Feet.Count} feet, {spire.At.Distance(w.Chest):F1} m from the coffer, {tower.Indices.Count / 3} triangles"); Part(tower, spire.At, spire.Floor); }

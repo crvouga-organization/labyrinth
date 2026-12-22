@@ -198,7 +198,7 @@ namespace Labyrinth.Simulation
             return who switch
             {
                 Person.Captain => Talk.Captain, Person.Issa => Talk.Issa, Person.Corin => Talk.Corin, Person.Wren => Talk.Wren,
-                Person.Perrin => Talk.Perrin, _ => Talk.None
+                Person.Perrin => Talk.Perrin, _ => RunStory.MazeFirst(who)
             };
         }
 
