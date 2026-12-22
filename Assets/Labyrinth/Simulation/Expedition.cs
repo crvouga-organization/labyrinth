@@ -249,6 +249,7 @@ namespace Labyrinth.Simulation
             stall = TradeStand.Fit(Island);
             Prepare(Phase, Lid, default, default, false);
             frame.Woods = plan?.Edition >= 2 ? plan.Woods : null;
+            if (frame.Woods != null) (life as IVoyageWoods)?.Plant(frame.Woods);
             contacts.Bind(Island, frame);
         }
 

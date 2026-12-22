@@ -41,6 +41,9 @@ namespace Labyrinth.Checks
             var clock = Stopwatch.StartNew();
             var village = new Village(map, families: true);
             double founding = clock.Elapsed.TotalMilliseconds;
+            WalkRoundTrees(map);
+            var woods = Woods.For(map);
+            Planted(map, village);
             int heads = alone.Residents.Length, count = village.Residents.Length, mouths = map.Port.Abandoned ? 0 : town.Homes.Sum(h => h.Residents);
             Require(count <= Math.Min(64, mouths) && village.Households == heads, "more people than the chart feeds");
             for (int i = 0; i < heads; i++)
@@ -87,6 +90,8 @@ namespace Labyrinth.Checks
                 {
                     ref readonly var r = ref now[i];
                     Require(r.Position.Distance(before[i].Position) < .1f && MathF.Abs(r.Y - before[i].Y) < .3f, $"{i} jumps at {t}");
+                    Require(r.Position.Equals(before[i].Position) || !woods.Meets(before[i].Position, r.Position, .245f, out int tree),
+                            $"{i} walks through a tree at {r.Position}, tick {t}");
                     spent[i, (int)r.Job]++;
                     if (!r.Home.Inside(r.Position)) { out_[i] = true; if (!r.Moving) out1++; }
                     if (r.InBed) { if (abed[i] == 0 && t > Rules.Dusk / 2) abed[i] = t; }
@@ -116,7 +121,7 @@ namespace Labyrinth.Checks
                         busy.Add((score, day, middle.Position, string.Join("  ", near.Select(n => FormattableString.Invariant($"{n.Who.Id}/{n.Who.Identity.Age} {n.Does} {n.Who.Position.X:F0},{n.Who.Position.Z:F0}")))));
                     }
                 now.CopyTo(before);
-                if (t == Rules.Dusk / 2) replay = Village.Restore(map, village.Save());
+                if (t == Rules.Dusk / 2) replay = Planted(map, Village.Restore(map, village.Save()));
             }
             foreach (var b in busy.OrderByDescending(b => b.Score).Take(10))
                 Console.WriteLine(FormattableString.Invariant($"busy {b.Day:F4} at {b.At.X:F0},{b.At.Z:F0}, {b.Score}: {b.Who}"));
