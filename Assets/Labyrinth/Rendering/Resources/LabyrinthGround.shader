@@ -376,7 +376,9 @@ Shader "Labyrinth/Ground"
                 m.albedo = ground.albedo;
                 m.rough = ground.rough;
                 m.normal = facing;
-                float shelter = 1 - SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, flat * _LabShelterMap.xy + _LabShelterMap.zw, 0).r * .62;
+                half cover = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, flat * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
+                float shelter = 1 - cover * .62;
+                _Hidden = .5 * smoothstep(.10, .60, cover);
                 m.shelter = ground.shelter * shelter;
                 _Beside = Beside(p);
                 // Between blades there is mostly shade to reflect.
@@ -402,6 +404,8 @@ Shader "Labyrinth/Ground"
                 {
                     // The sea licks the beach bare, and carts keep a road half open.
                     _Swept = saturate(max(1.4 * wash, max(.55 * path + .30 * rut, .35 * smoothstep(1.2, .6, lane))));
+                    // Ash is lighter than snow, and wheels and wind carry it off.
+                    _Swept = max(_Swept, .80 * path * saturate(2 * _LabLand.y));
                     // Snow drifts against the ice of a brook and rounds its bank.
                     if (_LabLand.w > .5 && !marine) m.normal = normalize(m.normal + float3(0, 2.2 * smoothstep(-.55, -.25, under) * (1 - path), 0));
                     color = Shine(m, eye, shade) + LampLight(p, i.clip, facing, m.albedo);

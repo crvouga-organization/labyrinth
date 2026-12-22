@@ -50,10 +50,10 @@ namespace Labyrinth.Simulation
                     }
                     return Seek(cat, f.Target >= 0 && f.Timer > 6 ? crew[f.Target].Position : cat.Position + Point.Forward(cat.Yaw), 0);
                 case FoeState.Strike:
-                    Maul(ref f, card.Radius + Mechanics.SailorRadius + .4f, card.Harm);
+                    Maul(ref f, card.Radius + Mechanics.SailorRadius + .58f, card.Harm);
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, card.Recover);
                     Point leap = Point.Forward(cat.Yaw);
-                    leap *= MathF.Min(card.Lunge / card.Strike, Room(cat.Position, cat.Y, leap, Touch(card))) * Rules.Hz;
+                    leap *= MathF.Min(card.Lunge / card.Strike, Room(cat.Position, cat.Y, leap, Touch(f.Kind))) * Rules.Hz;
                     return new Body(cat.Position, cat.Y, cat.Yaw, leap, cat.Vertical, cat.Support);
                 case FoeState.Recover:
                 case FoeState.Stunned:

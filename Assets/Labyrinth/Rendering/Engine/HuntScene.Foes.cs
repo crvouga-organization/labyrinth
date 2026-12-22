@@ -170,7 +170,8 @@ namespace Labyrinth.Rendering
                 if (puppet == null) puppet = puppets[i] = Dress(foe.Kind, mesh, actors[i].Bones.Length, actors[i].Flesh.Reach);
                 bool wasFar = puppet.Skin.sharedMesh == foeFar[(int)foe.Kind], far = away > (wasFar ? FoeFar - 2 : FoeFar) * (wasFar ? FoeFar - 2 : FoeFar);
                 if (far != wasFar) puppet.Skin.sharedMesh = far ? foeFar[(int)foe.Kind] : mesh;
-                contacts.Body(actors[i].At, ContactShade.Reach(Foes.Card(foe.Kind).Radius));
+                var card = Foes.Card(foe.Kind);
+                contacts.Body(actors[i].At, N3.Transform(N3.UnitZ, actors[i].Turn), card.Radius, card.Height);
                 puppet.Pose(V(actors[i].At), Q(actors[i].Turn), actors[i].Bones, bend);
                 var cast = Foes.Boss(foe.Kind) || away < FoeShade * FoeShade ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 if (puppet.Skin.shadowCastingMode != cast) puppet.Skin.shadowCastingMode = cast;

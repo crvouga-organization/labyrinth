@@ -240,7 +240,13 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 5; i++)
                         f.Jar(new Vector3(-.66f + i * .24f, .875f, .56f + .06f * (i % 2)), .17f + .05f * (i % 3),
                             i % 3 == 0 ? Jade : i % 3 == 1 ? 0x8a4b3au : 0xb79a58u, Oak);
-                    f.Lump(new Vector3(.62f, .945f, .60f), new Vector3(.095f, .045f, .07f), Bone, Weave, 14, 7, .12f, 3);
+                    // Rolled bandages.
+                    for (int i = 0; i < 7; i++)
+                    {
+                        var roll = new Vector3(i < 4 ? .535f + .056f * i : .563f + .056f * (i - 4), i < 4 ? .918f : .964f, .60f + .008f * (i % 3 - 1));
+                        f.Rod(roll - Z * .062f, roll + Z * .062f, .027f, .027f, Dye(Bone, 0x8f7f5c, .12f * (i % 3)), Weave, 10);
+                        f.Rod(roll + Z * .0625f, roll + Z * .064f, .012f, .010f, 0x7d6f52, Weave, 8);
+                    }
                     f.Rod(new Vector3(-.95f, 1.85f, .1f), new Vector3(.95f, 1.85f, .1f), .015f, .015f, Rope, Wood, 5);
                     // Tied at the stalks and hung to dry: sage, lavender, yarrow,
                     // rosemary, peppers and barley. Each has its leaves and its heads.
@@ -251,7 +257,8 @@ namespace Labyrinth.Rendering
                     };
                     for (int i = 0; i < 6; i++)
                     {
-                        var tie = new Vector3(-.75f + i * .3f, 1.80f, .1f);
+                        // Nobody hangs them before their own face.
+                        var tie = new Vector3(i < 3 ? -.80f + i * .24f : .32f + (i - 3) * .24f, 1.80f, .1f);
                         f.Rod(tie - Y * .012f, tie + Y * .05f, .013f, .009f, Rope, Weave, 6);
                         for (int k = 0; k < 9; k++)
                         {

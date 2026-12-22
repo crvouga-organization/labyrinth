@@ -53,6 +53,10 @@ namespace Labyrinth.Checks
                     Console.WriteLine(cue < 0 ? $"{kind,-12} never strikes" : HuntTrials.Judge(kind, moments, cue, 150));
                     // Nobody who leaps may end up inside the person they leapt at.
                     float near = HuntTrials.Nearest(moments), least = Foes.Card(kind).Radius + .2f;
+                    var (share, when, back) = HuntTrials.Within(kind, moments);
+                    if (cue >= 0) Console.WriteLine($"{"",-12} {share:P1} of its body inside them at worst, in {when}; {back:F1} m further back would do; {moments.Count(m => m.Struck)} blows landed");
+                    if (!Foes.Boss(kind) && Foes.Card(kind).Lunge > 0 && cue >= 0 && !moments.Any(m => m.Struck)) through += $"{kind} never hits somebody who stands still; ";
+                    if (Foes.Card(kind).Lunge > 0 && share > .06f) through += $"{share:P0} of {kind} is inside them in {when}; ";
                     if (Foes.Card(kind).Lunge > 0 && near < least) through += $"{kind} comes within {near:F2} m, and its own half is {least:F2}; ";
                 }
                 if (through != "") throw new System.IO.InvalidDataException(through);

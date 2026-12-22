@@ -106,7 +106,7 @@ namespace Labyrinth.Checks
             var sheet = new float[AnimalSheet.Rows * AnimalSheet.Wide * 4];
             var bones = new Flesh.Bone[AnimalBody.MostJoints];
             int bytes = 0;
-            float slip = 0;
+            float slip = 0, whole = 0;
             string slides = "", blind = "", aloft = "";
             float deep = 0;
             for (var kind = AnimalKind.Sheep; kind < AnimalKind.Count; kind++)
@@ -223,17 +223,43 @@ namespace Labyrinth.Checks
                     Require(hock.Y is > .025f and < .1f && hoof.Y is > .025f and < .08f && hoof.Z > hock.Z + .18f && hip.Z - hock.Z < .24f, $"a resting {kind} has a hock {hock.Y:F3} m up and {hip.Z - hock.Z:F2} m behind its hip, the hoof {hoof.Y:F3} m up and {hoof.Z - hock.Z:F2} m ahead of it");
                 }
             }
-            // A dog folds its haunches under it, whether it lies or sits.
-            foreach (var mood in new[] { new Mood { Rest = 1 }, new Mood { Sit = 1 } })
-            {
-                var body = AnimalBody.For(AnimalKind.Dog);
-                AnimalMotion.Pose(AnimalKind.Dog, body.Joints, mood, bones);
-                foreach (int leg in new[] { Beast.HindL, Beast.HindR })
+            // A dog lies and sits on the ground there is: hocks and paws on it, tail along it, and its skin whole.
+            foreach (float rise in new[] { -.3f, 0, .3f })
+                foreach (var mood in new[] { new Mood { Rest = 1, Slope = rise }, new Mood { Sit = 1, Slope = rise } })
                 {
-                    Vector3 hock = bones[leg + 1].Out(default), paw = bones[leg + 2].Out(default);
-                    Require(hock.Y is > .02f and < .09f && MathF.Abs(hock.X) < .14f && hock.Z > -.36f && paw.Z > hock.Z + .1f, $"a dog that {(mood.Sit > 0 ? "sits" : "lies")} has a hock at {hock} and a paw at {paw}");
+                    var body = AnimalBody.For(AnimalKind.Dog);
+                    string who = $"a dog that {(mood.Sit > 0 ? "sits" : "lies")} on a slope of {rise}";
+                    AnimalMotion.Pose(AnimalKind.Dog, body.Joints, mood, bones);
+                    float Over(Vector3 p) => p.Y - rise * p.Z;
+                    foreach (int leg in mood.Sit > 0 ? new[] { Beast.HindL, Beast.HindR } : new[] { Beast.HindL, Beast.HindR, Beast.FrontL, Beast.FrontR })
+                    {
+                        Vector3 hock = bones[leg + 1].Out(default), paw = bones[leg + 2].Out(default);
+                        Require(Over(hock) is > .02f and < .06f && Over(paw) is > .01f and < .04f && MathF.Abs(hock.X) < .14f && paw.Z > hock.Z + .1f, $"{who} has a hock at {hock} and a paw at {paw}");
+                    }
+                    body.Write(bones, default, Quaternion.Identity, 1, sheet, 0);
+                    var skin = body.Cuts[0].Corners.Select(c => Placed(c, sheet, 0)).ToArray();
+                    float under = skin.Min(Over), torn = 0, all = 0;
+                    Require(under > -.05f, $"{who} is {-under:F2} m deep in the ground");
+                    // Skin that is pulled over itself shows its inside.
+                    var faces = body.Cuts[0].Faces;
+                    for (int f = 0; f < faces.Length; f += 3)
+                    {
+                        Vector3 At(int k) => skin[faces[f + k]];
+                        Vector3 Rest(int k) => body.Cuts[0].Corners[faces[f + k]].At;
+                        Vector3 Way(int k)
+                        {
+                            var c = body.Cuts[0].Corners[faces[f + k]];
+                            var tip = c; tip.At += new Vector3((sbyte)c.Normal, (sbyte)(c.Normal >> 8), (sbyte)(c.Normal >> 16)) * (.002f / 127);
+                            return Placed(tip, sheet, 0) - Placed(c, sheet, 0);
+                        }
+                        Vector3 now = Vector3.Cross(At(1) - At(0), At(2) - At(0)), then = Vector3.Cross(Rest(1) - Rest(0), Rest(2) - Rest(0)), hair = default, flat = Way(0) + Way(1) + Way(2);
+                        for (int k = 0; k < 3; k++) { uint n = body.Cuts[0].Corners[faces[f + k]].Normal; hair += new Vector3((sbyte)n, (sbyte)(n >> 8), (sbyte)(n >> 16)); }
+                        all += now.Length();
+                        if (Vector3.Dot(now, flat) * Vector3.Dot(then, hair) < 0) torn += now.Length();
+                    }
+                    whole = MathF.Max(whole, torn / all);
+                    Require(torn < .012f * all, $"{who} shows the inside of {torn / all:P1} of its skin");
                 }
-            }
             // Whoever lies down does so in one go: no joint jumps on the way.
             foreach (var kind in new[] { AnimalKind.Sheep, AnimalKind.Goat, AnimalKind.Dog })
             {
@@ -278,7 +304,7 @@ namespace Labyrinth.Checks
             crowd.Close();
             Require(crowd.Used == 6 && crowd.Triangles <= AnimalSheet.Budget && crowd.Count[(int)AnimalKind.Sheep * AnimalSheet.Levels] > 0 && crowd.Count[(int)AnimalKind.Hen * AnimalSheet.Levels + 2] == 0,
                     $"a flock of {crowd.Triangles} triangles leaves the hen beside it with the least");
-            Console.WriteLine($"{(int)AnimalKind.Count} bodies, {bytes / 1024} KB of meshes, feet hold to {slip:P2} of a step and sink {deep:P2} of a body");
+            Console.WriteLine($"{(int)AnimalKind.Count} bodies, {bytes / 1024} KB of meshes, feet hold to {slip:P2} of a step and sink {deep:P2} of a body, a dog lies down with {whole:P2} of its skin inside out");
         }
 
         // Tells the animals the hour and who is about. Nobody, unless asked.

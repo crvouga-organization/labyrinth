@@ -224,10 +224,12 @@ Shader "Labyrinth/Tide and Timber"
                 // Shakes and reed run down the slope they lie on.
                 bool laid = skin == SKIN_SHAKES + 1u || skin == SKIN_THATCH + 1u;
                 // Courses run level and square with the works, whatever has
-                // broken away from the face since.
+                // broken away from the face since. A floor that slopes is still
+                // seen from above.
                 uint bond = family == 0u && skin != SKIN_MASONRY + 1u && skin != SKIN_PLASTER + 1u && (kind >= 12u || kind < 5u) ? cut >> 6u : 0u;
-                if (bond != 0u) face = normalize(float3(face.x, 0, face.z) + float3(0, 0, 1e-4));
-                if (family == 5u || kind < 5u && !laid || bond != 0u && max(abs(face.x), abs(face.z)) > .9)
+                bool floored = size.y >= .75;
+                if (bond != 0u && !floored) face = normalize(float3(face.x, 0, face.z) + float3(0, 0, 1e-4));
+                if (family == 5u || kind < 5u && !laid || bond != 0u && (floored || max(abs(face.x), abs(face.z)) > .9))
                     face = size.y >= max(size.x, size.z) ? float3(0, face.y < 0 ? -1 : 1, 0) :
                            size.x > size.z ? float3(face.x < 0 ? -1 : 1, 0, 0) : float3(0, 0, face.z < 0 ? -1 : 1);
                 // Carving keeps the courses of the wall it was cut from.
@@ -463,6 +465,7 @@ Shader "Labyrinth/Tide and Timber"
                 float3 dx = ddx(p), dy = ddy(p);
                 float3 du = ddx(i.local.xyz), dv = ddy(i.local.xyz);
                 half2 panel = half2(i.local.w, i.albedo.a);
+                float2 px = ddx(panel), py = ddy(panel);
                 float direct = 1;
                 half wheel = 0;
                 #if !defined(_PLAIN)
@@ -494,7 +497,7 @@ Shader "Labyrinth/Tide and Timber"
                     c.world = p; c.normal = n;
                     c.dye = baseColor;
                     [branch] if (kind == 3u && family == 0u)
-                        return half4(Develop(Through(Opening(c, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
+                        return half4(Develop(Through(Opening(c, px, py, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
                     Clothed o = Dress(c, half3(wheel, 0, 0));
                     // A coloured metal keeps its colour, where iron only mirrors the sky.
                     half most = max(o.albedo.r, max(o.albedo.g, o.albedo.b)), hue = saturate(1.6 - 1.6 * min(o.albedo.r, min(o.albedo.g, o.albedo.b)) / max(most, 1e-3) - .3);
