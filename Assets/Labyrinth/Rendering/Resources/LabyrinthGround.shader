@@ -137,7 +137,8 @@ Shader "Labyrinth/Ground"
                     coast = CoastAt(flat);
                     float seconds = _LabWind.w;
                     // The sea now, and the wave the sand still holds.
-                    float2 now = Washed(coast, flat, seconds);
+                    float relief = SandRelief(flat);
+                    float2 now = Washed(coast, flat, above, seconds) - relief;
                     if (marine) drowned = max(0, now.x - above);
                     wash = smoothstep(.055, -.02, above - now.y);
                     film = smoothstep(.03, -.01, above - now.x - .012) * (1 - smoothstep(.0, .3, drowned));
