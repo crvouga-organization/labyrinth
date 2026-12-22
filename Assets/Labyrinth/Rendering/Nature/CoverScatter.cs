@@ -375,8 +375,10 @@ namespace Labyrinth.Rendering
             int part = From(Loose, key);
             if (part < 0) return;
             float draw = Rules.Unit(key, 21), high = (.07f + .10f * draw + .20f * draw * draw * draw) * scale;
-            float size = Rules.Clamp(high / Scans.At(part).Height, .25f, 2.2f);
-            if (Scans.At(part).Height * size < Stones.Knee * .9f) Put(bed, at - new V(0, .15f * high, 0), 2 * PI * Rules.Unit(key, 22), size, part);
+            ref readonly var scan = ref Scans.At(part);
+            float size = Rules.Clamp(high / scan.Height, .25f, 2.2f);
+            // Settled to its widest belt: on less, the round underside shows and the stone seems to hover.
+            if (scan.Height * size < Stones.Knee * .9f) Put(bed, at - new V(0, .5f * (scan.MinY + scan.MaxY) * size, 0), 2 * PI * Rules.Unit(key, 22), size, part);
         }
 
         // What water, weather and wheels have left on two metres of ground.
