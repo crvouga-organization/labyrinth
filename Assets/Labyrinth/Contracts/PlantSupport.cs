@@ -221,6 +221,10 @@ namespace Labyrinth.Contracts
         // installed tree and the deck compete for that opening.
         public static bool SeatFlower(IIsland island, in SiteRecord tree, ref SiteRecord flower)
         {
+            // The survey is older than the yards. Where one was cut out of
+            // the slope its flowers stand on the floor of it. Ground laid
+            // over a flower still buries it.
+            flower.Y = Min(flower.Y,island.Sample(island.Frame.ToWorld(flower.At)).Y);
             bool rooted = tree.Kind == Feature.Tree;
             if (rooted) flower = BesideTree(island,tree,flower);
             if (!UnderBeam(island,flower,out var across)) return true;

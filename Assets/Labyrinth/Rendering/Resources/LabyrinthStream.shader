@@ -119,7 +119,7 @@ Shader "Labyrinth/Stream"
                     float reach = 1 - i.more.y, open = max(BrookOpen(i.more.z * 4) * step(.01, i.flow.w), smoothstep(1.24, 1.34, i.flow.z) * 2);
                     float past = reach + (.10 * s.b + .07 * t.b - .085) * step(.02, open) - open;
                     float rim = smoothstep(.09, .0, past) * step(.02, open);
-                    [branch] if (past > 0 || open < .02) return Ice(i, eye, away, s, t, dx, dy, reach * step(.01, i.flow.w), rim, edge);
+                    [branch] if (past > 0 || open < .02) return Ice(i, eye, away, s, t, dx, dy, reach * step(.01, i.flow.w), rim, saturate(edge * 6));
                     // Dark under the shelf it runs out from.
                     lead = smoothstep(-.16, 0, past);
                 }

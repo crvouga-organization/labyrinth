@@ -31,6 +31,8 @@ internal static partial class Shot {
     if (a[3] == "maze") { MazeText(); return; }
     if (a[3] == "areas") { AreaStats(); return; }
     if (a[3] == "cams") { AreaCams(); return; }
+    if (a[3] == "growth") { GrowthInfo(); return; }
+    if (a[3] == "ruins") { RuinCams(); return; }
     if (a[3] == "near") { AreaNear(float.Parse(a[4]), float.Parse(a[5])); return; }
     if (a[3] == "rivers") { Rivers(); return; }
     if (a[3] == "fauna") { Fauna(); return; }
@@ -39,6 +41,7 @@ internal static partial class Shot {
     if (a[3] == "drops") { Drops(); return; }
     if (a[3] == "loading") { Loading(File.ReadAllBytes(file), seed, a[2] == "1"); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
+    if (a[3] == "outlook") { Outlook(); return; }
     if (a[3] == "map") { MapCommand(a[0], seed); return; }
     var cams = File.ReadAllLines(a[3]).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
     Phase = int.Parse(Environment.GetEnvironmentVariable("PHASE") ?? "0");
@@ -63,6 +66,9 @@ internal static partial class Shot {
     if (s[0] != '@') return P(s) + off;
     s = s.Substring(1); var w = S.Works;
     if (s.StartsWith("plot")) { var plot = S.Plots[int.Parse(s.Substring(4))]; return plot.Walls.Center + off; }
+    if (s.StartsWith("road") && s.Contains('/')) { // part of the way / metres to the right / metres on
+      var f = s.Substring(4).Split('/'); int k = (int)(float.Parse(f[0]) * (S.Road.Count - 1)), n = k; while (n < S.Road.Count - 1 && S.Road[n].Distance(S.Road[k]) < 12) n++;
+      var way = (S.Road[n] - S.Road[k]).Unit; return S.Road[k] + way.Right * float.Parse(f[1]) + way * float.Parse(f[2]) + off; }
     if (s.StartsWith("road")) return S.Road[(int)(float.Parse(s.Substring(4)) * (S.Road.Count - 1))] + off;
     if (s.StartsWith("door")) { // home/ahead/side, from the middle of its doorstep
       var f = s.Substring(4).Split('/'); var home = ((ISettlement)S).Homes[int.Parse(f[0])]; return home.Door + home.Outward * float.Parse(f[1]) + home.Outward.Right * float.Parse(f[2]); }
@@ -74,6 +80,11 @@ internal static partial class Shot {
     if (s.StartsWith("bay")) { // nth court on the way in / court ahead (0..1) / metres to the side
       var f = s.Substring(3).Split('/'); Run ??= ThisRun(); var way = Run.Way; int k = int.Parse(f[0]); var q = Run.Maze.Bays[way[k]].At; var n = Run.Maze.Bays[way[k + 1]].At;
       var step = n - q; return q + step * float.Parse(f[1]) + step.Unit.Right * float.Parse(f[2]); }
+    if (s.StartsWith("ruin")) { // nth closed wall of the fallen quarter with a clear view of it / metres in front / metres to the side
+      var f = s.Substring(4).Split('/'); Run ??= ThisRun(); var p = Run; float back = float.Parse(f[1]), aside = float.Parse(f[2]);
+      var (foot, facing) = Enumerable.Range(0, p.Maze.Bays.Count).Where(i => p.AreaOf(i) == AreaKind.Ruins).SelectMany(i => Enumerable.Range(0, 4).Where(d => (p.Maze.Bays[i].Links & 1 << d) == 0).Select(d => (Foot: p.Maze.Bays[i].At + Maze.Ways[d] * 5.34f, Facing: Maze.Ways[d] * -1f)))
+        .Where(w => { var eye = w.Foot + w.Facing * back + w.Facing.Right * aside; return p.Crest(w.Foot - w.Facing * .6f, w.Facing.Right) > S.Sample(w.Foot).Y + 6 && !p.Built.All.Any(b => Enumerable.Range(0, 9).Any(k => b.Gap(eye + (w.Foot - eye) * (k / 9f)) < .5f)); }).ElementAt(int.Parse(f[0]));
+      var at = foot + facing * back + facing.Right * aside; Console.WriteLine($"{s} is {at.X:F2},{at.Z:F2}"); return at; }
     if (s.StartsWith("piece")) { // pieceKey/nth/ahead/side, for whatever the island plan has set down
       var f = s.Substring(5).Split('/'); Run ??= ThisRun();
       var q = IslandPieces.For(Run, S).Where(x => x.Key.Replace(" ", "") == f[0]).ElementAt(int.Parse(f[1])); var ahead = Point.Forward(q.Yaw);

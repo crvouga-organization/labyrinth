@@ -39,6 +39,10 @@ namespace Labyrinth.Art
         {
             if (rgb == Pine || rgb == Red) return paint;
             if (rgb == Tint(Red,.86f)) return Tint(paint,.86f);
+            // Faded and stained cloth carries the dye at any strength.
+            float strength = (rgb >> 16)/(float)(Red >> 16);
+            if (strength < 1 && Math.Abs((rgb >> 8 & 255)-(Red >> 8 & 255)*strength) <= 1 &&
+                Math.Abs((rgb & 255)-(Red & 255)*strength) <= 1) return Tint(paint,strength);
             if (rgb > Pine) return rgb;
             if (rgb == Tint(Pine,.83f)) return Tint(paint,.83f);
             if (rgb == Tint(Pine,.87f)) return Tint(paint,.87f);

@@ -43,6 +43,49 @@ namespace Labyrinth.Checks
             }
         }
 
+        // The moment of a step on such a slope at which the fewest feet are within 8 mm of the ground, if that is too few.
+        static string Aloft(AnimalKind kind, AnimalBody body, float rise, Flesh.Bone[] bones, float[] sheet)
+        {
+            bool four = kind is AnimalKind.Sheep or AnimalKind.Goat or AnimalKind.Dog;
+            if (!four && rise != 0) return "";
+            int[] ends = four ? new[] { Beast.FrontL + 2, Beast.FrontL + 5, Beast.FrontL + 8, Beast.FrontL + 11 } : new[] { Fowl.ToeL, Fowl.ToeR };
+            int need = ends.Length / 2, fewest = 9, times = 0;
+            string when = "";
+            for (int k = 0; k < 60; k++)
+            {
+                AnimalMotion.Pose(kind, body.Joints, new Mood { Seconds = 5, Own = .3f, Go = 1, Slope = rise, Stride = k / 60f }, bones);
+                body.Write(bones, default, Quaternion.Identity, 1, sheet, 0);
+                var above = ends.Select(e => body.Cuts[1].Corners.Where(c => (c.Joints & 255) == e).Select(c => Placed(c, sheet, 0)).Min(p => p.Y - rise * p.Z)).ToArray();
+                int down = above.Count(y => y < .008f);
+                if (down < need) times++;
+                if (down < fewest) { fewest = down; when = $"{k / 60f:F2} of a step with {string.Join(", ", above.Select(y => $"{1000 * y:F0}"))} mm"; }
+            }
+            return fewest >= need ? "" : $"\n  {kind} on a slope of {rise}: {fewest} at {when}, too few in {times} of 60";
+        }
+
+        // How much of its right eye somebody at its side sees past the skin, 1 for a kind without eyes.
+        static float Seen(AnimalBody.Cut cut)
+        {
+            bool Eye(int i) => (cut.Corners[i].Joints >> 16 & 255) == (uint)Coat.Eye;
+            var eye = Enumerable.Range(0, cut.Corners.Length).Where(i => Eye(i) && cut.Corners[i].At.X > 0).Select(i => cut.Corners[i].At).ToArray();
+            if (eye.Length == 0) return 1;
+            float middle = eye.Average(p => p.X);
+            var front = eye.Where(p => p.X >= middle).ToArray();
+            int open = front.Length;
+            foreach (var p in front)
+                for (int f = 0; f < cut.Faces.Length; f += 3)
+                {
+                    if (Eye(cut.Faces[f])) continue;
+                    Vector3 a = cut.Corners[cut.Faces[f]].At, b = cut.Corners[cut.Faces[f + 1]].At, c = cut.Corners[cut.Faces[f + 2]].At;
+                    float Side(Vector3 from, Vector3 to) => (to.Y - from.Y) * (p.Z - from.Z) - (to.Z - from.Z) * (p.Y - from.Y);
+                    float u = Side(b, c), v = Side(c, a), w = Side(a, b), all = u + v + w;
+                    if (all == 0 || u / all < 0 || v / all < 0 || w / all < 0 || (u * a.X + v * b.X + w * c.X) / all <= p.X) continue;
+                    open--;
+                    break;
+                }
+            return open / (float)front.Length;
+        }
+
         static Vector3 Placed(AnimalCorner c, float[] sheet, int row)
         {
             Vector3 By(int joint)
@@ -63,7 +106,7 @@ namespace Labyrinth.Checks
             var bones = new Flesh.Bone[AnimalBody.MostJoints];
             int bytes = 0;
             float slip = 0;
-            string slides = "";
+            string slides = "", blind = "", aloft = "";
             float deep = 0;
             for (var kind = AnimalKind.Sheep; kind < AnimalKind.Count; kind++)
             {
@@ -80,6 +123,7 @@ namespace Labyrinth.Checks
                         Require((c.Joints & 255) < body.Joints.Length && (c.Joints >> 8 & 255) < body.Joints.Length && MathF.Abs(n.Length() - 1) < .02f && c.At.Length() < 3, kind + " has a damaged corner");
                     }
                 }
+                foreach (var cut in body.Cuts.Take(2)) if (Seen(cut) < .5f) blind += $"\n  {kind} of {cut.Triangles} triangles: {Seen(cut):P0}";
                 // Whatever it is told to do, it stays in one piece and out of the ground.
                 for (int k = 0; k < 160; k++)
                 {
@@ -107,6 +151,7 @@ namespace Labyrinth.Checks
                     int planted = 0;
                     float near = MathF.Min(.004f, .012f * body.Reach);  // of the ground, to pass for touching it
                     var worst = (Slid: 0f, Phase: 0f, Now: 0f, Before: 0f);
+                    var sunk = (Deep: 0f, Phase: 0f, Joint: 0u);
                     for (int k = 0; k <= 120; k++)
                     {
                         float way = k * step / 60;
@@ -115,7 +160,7 @@ namespace Labyrinth.Checks
                         for (int i = 0; i < last.Length; i++)
                         {
                             var p = Placed(body.Cuts[1].Corners[i], sheet, 0);
-                            Require(p.Y > -.012f * body.Reach - .002f, $"{kind} walks {-p.Y:F3} m into the ground at haste {haste}, {k % 60 / 60f:F2} of a step");
+                            if (-p.Y > sunk.Deep) sunk = (-p.Y, k % 60 / 60f, body.Cuts[1].Corners[i].Joints & 255);
                             // The soles: whatever is within a hair of the ground now and was a moment ago.
                             deep = MathF.Max(deep, -p.Y / body.Reach);
                             if (k > 0 && p.Y < near && last[i].Y < near) { planted++; float slid = MathF.Abs(p.Z - last[i].Z) / step; if (slid > worst.Slid) worst = (slid, k % 60 / 60f, p.Y, last[i].Y); }
@@ -123,11 +168,62 @@ namespace Labyrinth.Checks
                         }
                     }
                     Require(planted > 100, kind + " never sets a foot down");
+                    // Walking, some of them always carry it: two of four, one of two. So no foot may hover.
+                    if (haste == 0) foreach (float rise in new[] { -.4f, 0f, .4f }) aloft += Aloft(kind, body, rise, bones, sheet);
                     if (worst.Slid >= .012f) slides += $"\n  {kind} at haste {haste}: {worst.Slid:P1} of a step at {worst.Phase:F2} of it, {worst.Before * 1000:F1} and {worst.Now * 1000:F1} mm up";
+                    if (sunk.Deep >= .012f * body.Reach + .002f) slides += $"\n  {kind} at haste {haste}: joint {sunk.Joint} is {sunk.Deep * 1000:F1} mm under the ground at {sunk.Phase:F2} of a step";
                     slip = MathF.Max(slip, worst.Slid);
                 }
             }
-            Require(slides == "", "planted feet slide between two pictures:" + slides);
+            Require(slides == "", "feet slide or sink:" + slides);
+            Require(aloft == "", "a walking animal is on too few feet:" + aloft);
+            Require(blind == "", "of an eye seen from the side too little shows:" + blind);
+            // A sheep that stops on a hillside stands on it, and on a floor above it stands on the floor.
+            Matrix4x4 ahead = Matrix4x4.CreateLookAtLeftHanded(default, new Vector3(0, 0, 1), Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, 1.6f, .08f, 6000);
+            foreach (float floor in new[] { 0f, .5f })
+                foreach (float yaw in new[] { 0f, 1.2f, 3.1f })
+                {
+                    float Hill(Point p) => .3f * (p.Z - 4) - 1;
+                    var still = new[] { new ActorPose(64, ActorKind.Sheep, new PropPose(new Point(0, 4), floor - 1, yaw), default, default, slope: 0) };
+                    var one = new AnimalSheet();
+                    one.Open(default, ahead);
+                    new AnimalHerd(7, Hill).Show(still, still, 1, 5, one);
+                    one.Close();
+                    var sheep = AnimalBody.For(AnimalKind.Sheep);
+                    foreach (int end in new[] { Beast.FrontL + 2, Beast.FrontL + 5, Beast.FrontL + 8, Beast.FrontL + 11 })
+                    {
+                        float off = sheep.Cuts[0].Corners.Where(c => (c.Joints & 255) == end).Select(c => Placed(c, one.Texels, 0)).Min(p => p.Y - (floor > 0 ? floor - 1 : Hill(new Point(p.X, p.Z))));
+                        Require(one.Used == 1 && MathF.Abs(off) < .05f, $"a sheep that stands {(floor > 0 ? "on a floor" : "on a hillside")} and looks {yaw} has a foot {off:F2} m off it");
+                    }
+                }
+            // Told to turn about at once, as the village does, it leads with the head and comes round no quicker than
+            // so heavy an animal can. It gets there in good time and never swings past.
+            foreach (float pace in new[] { 0f, .7f, 2.4f })
+                foreach (float about in new[] { 1f, -2.6f })
+                {
+                    var herd = new AnimalHerd(7, _ => -1);
+                    float was = 0, side = MathF.Sign(about);
+                    for (int frame = 0; frame <= 150; frame++)
+                    {
+                        var pose = new[] { new ActorPose(64, ActorKind.Sheep, new PropPose(new Point(0, 4), -1, frame < 10 ? 0 : about), Point.Forward(about) * pace, default, slope: 0) };
+                        var one = new AnimalSheet();
+                        one.Open(default, ahead);
+                        herd.Show(pose, pose, 1, 5 + frame / 60f, one);
+                        one.Close();
+                        float now = herd.Facing, step = MathF.IEEERemainder(now - was, 2 * MathF.PI) * side;
+                        was = now;
+                        Require(step > -.0001f && step * 60 < AnimalHerd.Turning(pace) + .01f, $"a sheep at {pace} m/s told to turn by {about} swings round at {step * 60:F2} radians a second");
+                        Require(frame < 135 || MathF.Abs(MathF.IEEERemainder(now - about, 2 * MathF.PI)) < .04f, $"a sheep at {pace} m/s told to turn by {about} still looks {now:F2} after two seconds");
+                    }
+                }
+            // Large animals close by never cost a small one its toes.
+            var crowd = new AnimalSheet();
+            crowd.Open(default, ahead);
+            for (int i = 0; i < 5; i++) crowd.Put(new AnimalSight { Kind = AnimalKind.Sheep, At = new Vector3(i - 2, -1, 2.5f + .3f * i), Size = 1 });
+            crowd.Put(new AnimalSight { Kind = AnimalKind.Hen, At = new Vector3(0, -1, 3.6f), Size = 1 });
+            crowd.Close();
+            Require(crowd.Used == 6 && crowd.Triangles <= AnimalSheet.Budget && crowd.Count[(int)AnimalKind.Sheep * AnimalSheet.Levels] > 0 && crowd.Count[(int)AnimalKind.Hen * AnimalSheet.Levels + 2] == 0,
+                    $"a flock of {crowd.Triangles} triangles leaves the hen beside it with the least");
             Console.WriteLine($"{(int)AnimalKind.Count} bodies, {bytes / 1024} KB of meshes, feet hold to {slip:P2} of a step and sink {deep:P2} of a body");
         }
 
@@ -173,6 +269,21 @@ namespace Labyrinth.Checks
             foreach (var range in routes.Ranges)
                 if (range.HomeStatus == TrailEnd.Resource && AnimalWild.Knows(range.Species, out var kind) && kind == AnimalKind.Goat)
                     Require(range.Food[0].Support == WildSupport.Ground, "a goat grazes on something other than the ground");
+
+            // Wherever flowers can stand there is a butterfly or two along the road.
+            if (places.Fate.Snow < .5f)
+            {
+                int butterflies = 0;
+                for (int k = 1; k < 10; k++)
+                {
+                    var on = island.Road[island.Road.Count * k / 10];
+                    field.News.Eye = new Vector3(on.X, island.Sample(on).Y + 1.6f, on.Z); field.Settle();
+                    int here = field.Swarms.Butterflies;
+                    Require(here <= 40, $"{here} butterflies at {on}");
+                    butterflies += here;
+                }
+                Require(butterflies >= 9 * places.Plenty, $"{butterflies} butterflies along the whole road");
+            }
 
             // Undisturbed. A late guest finds them where the first one left them.
             var news = field.News;

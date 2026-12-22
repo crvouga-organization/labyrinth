@@ -440,7 +440,7 @@ namespace Labyrinth.Rendering
             for (int e = -1; e <= 1; e += 2)
             {
                 Vector3 p = front.At(e * front.Width / 2, front.Height, 0), q = front.At(e * front.Width / 2, front.Height, -run), r = front.At(e * front.Width / 2, front.Height + rise - .1f, -run);
-                if (Vector3.Dot(Vector3.Cross(q - p, r - p), front.Along * e) >= 0) m.F.Face(p, q, r, plaster, Matte); else m.F.Face(q, p, r, plaster, Matte);
+                if (Vector3.Dot(Vector3.Cross(q - p, r - p), front.Along * e) >= 0) m.F.Face(p, q, r, plaster, Matte, null, DistrictPanels.Plaster); else m.F.Face(q, p, r, plaster, Matte, null, DistrictPanels.Plaster);
             }
             Vector3 u = front.At(-front.Width / 2 - .1f, front.Height - .08f, 0), v = front.At(front.Width / 2 + .1f, front.Height - .08f, 0), o = front.Out * .34f;
             if (Vector3.Cross(v - u, o).Y < 0) m.F.Face(u, v, v + o, 0x2b2722, Wood, u + o); else m.F.Face(v, u, u + o, 0x2b2722, Wood, v + o);
@@ -780,7 +780,7 @@ namespace Labyrinth.Rendering
             {
                 var s = of(d, tall);
                 if (s.Width < 1.6f || tall - m.Ground(b.At) < 1.2f) continue;
-                MantleGrowth.Over(m.Bed, m.Plan.Theme, s.At(0, 0, batter / 2), s.Along, s.Out, s.Width / 2, s.Height, window, key + (ulong)d);
+                MantleGrowth.Over(m.Bed, m.Plan.Theme, s.At(0, 0), s.Along, s.Out, s.Width / 2, s.Height, window, key + (ulong)d, batter);
             }
             // What fell lies under the gap it left, close in against the wall.
             if (torn >= 0 && hurt > .6f) Heap(m, of(torn, tall), worst, 4 + (int)(m.Roll() * 4), stone, Rules.Stream(key, 77));

@@ -84,18 +84,22 @@ namespace Labyrinth.Rendering
         void Face(int a, int b, int c) { Faces.Add(a); Faces.Add(b); Faces.Add(c); }
 
         // One cutout, rooted at the middle of its lower edge. A swell lifts its
-        // middle towards the eye, so that light runs over it as over a bush.
-        public void Card(int cell, Vector3 root, Vector3 along, Vector3 across, Vector3 facing, float size, float swell, in Sprig s)
+        // middle towards the eye, so that light runs over it as over a bush. Out
+        // of reach, overhead, only the light does.
+        public void Card(int cell, Vector3 root, Vector3 along, Vector3 across, Vector3 facing, float size, float swell, in Sprig s, bool overhead = false)
         {
             ref readonly var c = ref Leaves.At(cell);
             // Ivy fills its cell, so a plain square does. Others are cut close.
-            var edge = c.Kind == LeafKind.Ivy ? Square : Leaves.Outline(cell);
+            var edge = c.Kind == LeafKind.Ivy ? Square : Tight(cell);
             float wide = c.Width * size, high = c.Height * size;
             int n = edge.Length / 2, first = Corners.Count;
             float mx = 0, my = 0;
             for (int i = 0; i < n; i++) { mx += edge[2 * i]; my += edge[2 * i + 1]; }
             mx /= n * 255; my /= n * 255;
-            if (swell > 0)
+            bool raised = swell > 0 && !overhead;
+            // Flat, it lies where the middle of the swell would have been.
+            if (swell > 0 && overhead) root += facing * (swell * .5f);
+            if (raised)
                 Corner(root + across * ((mx - .5f) * wide) + along * (my * high) + facing * swell, facing, c.Slice,
                     c.U0 + (c.U1 - c.U0) * mx, c.V0 + (c.V1 - c.V0) * my, s, s.Sway * my);
             for (int i = 0; i < n; i++)
@@ -105,17 +109,54 @@ namespace Labyrinth.Rendering
                 Corner(root + across * ((x - .5f) * wide) + along * (y * high), swell > 0 ? Vector3.Normalize(facing + off * .9f) : facing, c.Slice,
                     c.U0 + (c.U1 - c.U0) * x, c.V0 + (c.V1 - c.V0) * y, s, s.Sway * y);
             }
-            if (swell > 0) for (int i = 0; i < n; i++) Face(first, first + 1 + i, first + 1 + (i + 1) % n);
+            if (raised) for (int i = 0; i < n; i++) Face(first, first + 1 + i, first + 1 + (i + 1) % n);
             else for (int i = 1; i + 1 < n; i++) Face(first, first + i, first + i + 1);
         }
 
-        static readonly byte[] Square = { 0, 0, 255, 0, 255, 255, 0, 255 };
+        static readonly float[] Square = { 0, 0, 255, 0, 255, 255, 0, 255 };
+        static readonly float[][] tight = new float[Leaves.Count][];
 
-        // A stem or a root through the points, in bark. uv in metres.
-        public void Tube(List<Vector3> path, float from, float to, int sides, Skin bark, in Sprig s)
+        // The measured outline of a cell with five corners at most. An edge
+        // goes when its neighbours meet close behind it, so the leaf always
+        // stays inside, and the card never reaches into the next cell.
+        internal static float[] Tight(int cell)
+        {
+            if (tight[cell] != null) return tight[cell];
+            var measured = Leaves.Outline(cell);
+            var edge = new List<Vector2>();
+            for (int i = 0; i < measured.Length; i += 2) edge.Add(new Vector2(measured[i], measured[i + 1]));
+            static float Turn(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
+            while (edge.Count > 5)
+            {
+                int best = -1, n = edge.Count;
+                float least = float.MaxValue;
+                Vector2 meet = default;
+                for (int i = 0; i < n; i++)
+                {
+                    Vector2 a = edge[i], b = edge[(i + 1) % n], u = a - edge[(i + n - 1) % n], v = b - edge[(i + 2) % n];
+                    float bend = Turn(u, v);
+                    if (bend >= -1e-3f) continue;
+                    var x = a + u * (Turn(b - a, v) / bend);
+                    float more = Abs(Turn(b - a, x - a)) * .5f;
+                    if (x.X < 0 || x.Y < 0 || x.X > 255 || x.Y > 255 || more >= least) continue;
+                    best = i; least = more; meet = x;
+                }
+                if (best < 0) break;
+                edge[best] = meet;
+                edge.RemoveAt((best + 1) % n);
+            }
+            var flat = new float[2 * edge.Count];
+            for (int i = 0; i < edge.Count; i++) { flat[2 * i] = edge[i].X; flat[2 * i + 1] = edge[i].Y; }
+            return tight[cell] = flat;
+        }
+
+        // A stem or a root through the points, in bark. uv in metres. One that
+        // clings to a wall has no back, and none of it is made inside a hedge.
+        public void Tube(List<Vector3> path, float from, float to, int sides, Skin bark, in Sprig s, WallFace wall = null)
         {
             int n = path.Count;
             if (n < 2) return;
+            if (wall != null) { Clinging(path, from, to, bark, s, wall); return; }
             Vector3 way = Vector3.Normalize(path[1] - path[0]);
             var side = Vector3.Normalize(Vector3.Cross(way, Abs(way.Y) < .9f ? Up : Vector3.UnitX));
             float run = 0, turn = Max(.12f, 2 * PI * (from + to) * .5f);
@@ -137,6 +178,63 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < sides; i++) { Face(before + i, before + i + 1, first + i + 1); Face(before + i, first + i + 1, first + i); }
                 before = first;
             }
+        }
+
+        // The seen half of a stem, turned towards whoever looks at the wall. Where
+        // it comes over the coping, that is up. A thin one is a ribbon, round only
+        // in how it takes the light.
+        void Clinging(List<Vector3> path, float from, float to, Skin bark, in Sprig s, WallFace wall)
+        {
+            Straighten(path, .015f + .2f * from);
+            int sides = from > .08f ? 3 : from > .03f ? 2 : 1;
+            float arc = sides == 1 ? 1.1f : 1.75f;
+            int n = path.Count, before = -1;
+            float run = 0, turn = Max(.12f, 2 * PI * (from + to) * .5f) * arc / PI;
+            bool Lost(int k) => k < 0 || k >= n || wall.Hedges.Count > 0 && Hidden(wall, path[k] + wall.Out * (from + (to - from) * k / (n - 1)));
+            bool last = true, here = Lost(0);
+            for (int k = 0; k < n; k++)
+            {
+                if (k > 0) run += (path[k] - path[k - 1]).Length();
+                bool next = Lost(k + 1);
+                if (here && last && next) { before = -1; last = here; here = next; continue; }
+                var way = Vector3.Normalize(path[Math.Min(n - 1, k + 1)] - path[Math.Max(0, k - 1)]);
+                var front = wall.Out - way * Vector3.Dot(wall.Out, way);
+                if (front.LengthSquared() < .12f) front = Up - way * way.Y;
+                front = Vector3.Normalize(front);
+                var side = Vector3.Cross(way, front);
+                float r = from + (to - from) * k / (n - 1);
+                int first = Corners.Count;
+                for (int i = 0; i <= sides; i++)
+                {
+                    float a = arc * (2f * i / sides - 1);
+                    var off = front * Cos(a) + side * Sin(a);
+                    Corner(path[k] + (sides > 1 ? off : front * .35f + side * (2 * i - 1)) * r, off, Scan + (int)bark, turn * i / sides, run % Tiles, s);
+                }
+                if (before >= 0 && !(last && here))
+                    for (int i = 0; i < sides; i++) { Face(before + i, before + i + 1, first + i + 1); Face(before + i, first + i + 1, first + i); }
+                before = first;
+                last = here; here = next;
+            }
+        }
+
+        // Drops the points of a path that lie on the way between their neighbours.
+        static void Straighten(List<Vector3> path, float slack)
+        {
+            int kept = 0;
+            for (int next = 2, from = 0; next < path.Count; next++)
+            {
+                Vector3 a = path[from], way = path[next] - a;
+                float length = way.Length();
+                bool straight = length < 1.6f && length > 1e-3f;
+                for (int k = from + 1; k < next && straight; k++)
+                    straight = Vector3.Cross(path[k] - a, way).Length() < slack * length;
+                if (straight) continue;
+                from = next - 1;
+                path[++kept] = path[from];
+            }
+            if (path.Count < 3) return;
+            path[++kept] = path[path.Count - 1];
+            path.RemoveRange(kept + 1, path.Count - kept - 1);
         }
 
         // Smooth noise in space, 0 to 1. Metres times whatever detail is asked.

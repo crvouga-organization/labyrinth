@@ -75,14 +75,24 @@ namespace Labyrinth.Rendering
 
         // Where a foot is in its cycle. Down, it stays where it was put. It
         // leaves the ground and comes back to it without any way on, so that it
-        // never brushes along it, and turns only once it is clear.
-        static Vector3 Tread(float steps, float length, float duty, float lift, out float turn)
+        // never brushes along it, and turns only once it is clear. The heel
+        // comes up while the toes still bear.
+        static Vector3 Tread(float steps, float length, float duty, float lift, out float turn, out float heel)
         {
             float t = Part(steps), half = length * duty * .5f;
-            if (t < duty) { turn = 0; return V(0, 0, half - t * length); }
+            if (t < duty) { turn = 0; heel = Ease((t / duty - .65f) / .35f); return V(0, 0, half - t * length); }
             float u = (t - duty) / (1 - duty), up = Sin(PI * u);
-            turn = up * up;
-            return V(0, lift * up, length * (u * u * (3 - 2 * u) - (1 - duty) * u) - half);
+            turn = up * up; heel = 1 - Ease(u * 2.2f);
+            return V(0, lift * up, length * (u * u * u * (10 - 15 * u + 6 * u * u) - (1 - duty) * u) - half);
+        }
+
+        // A shoulder blade or a thigh swings along with a long step, so that the
+        // foot gets there although the leg is not as long as that.
+        static Vector3 Swing(Vector3 from, Vector3 foot, float leg, float most)
+        {
+            Vector3 way = foot - from;
+            float far = way.Length(), over = far - leg;
+            return over <= 0 ? from : from + way * (Math.Min(over, most) / far);
         }
 
         // ------------------------------------------------------------ four legs
@@ -91,7 +101,7 @@ namespace Labyrinth.Rendering
         {
             bool sheep = kind == AnimalKind.Sheep, goat = kind == AnimalKind.Goat, dog = kind == AnimalKind.Dog;
             float leg = j[Beast.Chest].Y, go = m.Go, run = m.Haste * go, own = m.Own * 40;
-            float length = Stride(kind, m.Haste), t = m.Stride * Turn, duty = .64f - .2f * run, lift = leg * (dog ? .15f + .1f * run : .12f + .08f * run);
+            float length = Stride(kind, m.Haste), t = m.Stride * Turn, duty = .60f - .16f * run, lift = leg * (dog ? .15f + .1f * run : .12f + .08f * run);
             float breath = Sin(m.Seconds * (dog ? 3.4f : 2.1f) + own) * (1 - .5f * go);
             // The back goes down first at one end and then at the other.
             float knees = Ease(m.Rest * 1.7f), haunch = Ease(m.Rest * 1.7f - .7f), sit = m.Sit;
@@ -100,10 +110,12 @@ namespace Labyrinth.Rendering
             hipsY = Mix(hipsY, .165f, sit);
             float dive = m.Feed * (sheep ? .085f : goat ? .10f : .06f) * (1 - knees);
             float bob = go * leg * (.012f + .03f * run) * Cos(2 * t);
-            chestY += -dive - bob * .7f + .003f * breath;
-            hipsY += bob;
+            // Legs that reach out carry it a little lower than legs that stand.
+            float low = go * leg * (.055f + .10f * Abs(Rules.Clamp(m.Slope, -.7f, .7f)));
+            chestY += -dive - low - bob * .7f + .003f * breath;
+            hipsY += bob - low;
             // Everything on the plane of the ground.
-            float rise = Rules.Clamp(m.Slope, -.7f, .7f);
+            float rise = Rules.Clamp(m.Slope, -.7f, .7f), steep = Sqrt(1 + rise * rise) - 1, toe = dog ? .034f : .038f;
             Vector3 hips = V(go * .012f * Sin(t), hipsY + rise * j[Beast.Hips].Z, j[Beast.Hips].Z + .06f * sit), chest = V(go * .008f * Sin(t + .8f), chestY + rise * j[Beast.Chest].Z, j[Beast.Chest].Z);
             Vector3 rest = j[Beast.Chest] - j[Beast.Hips], back = chest - hips;
             float pitch = Atan2(rest.Y, rest.Z) - Atan2(back.Y, back.Z);
@@ -138,7 +150,7 @@ namespace Labyrinth.Rendering
                 b[Beast.EarL + k] = new Bone(head.Out(j[Beast.EarL + k] - j[Beast.Head]), dog ? head.Turn * Q(-.25f - .7f * run + .35f * m.Heed + .3f * flick, 0, -s * .1f) : head.Turn * Q(0, s * (.25f * m.Heed + .3f * flick), s * raise));
             }
             float wag = dog ? .55f * Sin(m.Seconds * 13) * Mix(.25f, 1, m.Call > .01f ? 0 : 1) * (1 - m.Rest) * (1 - .8f * m.Heed) : .5f * Sin(m.Seconds * 21) * Flick(m.Seconds, m.Own, 3.1f);
-            b[Beast.Tail] = new Bone(b[Beast.Hips].Out(j[Beast.Tail] - j[Beast.Hips]), b[Beast.Hips].Turn * Q(dog ? .35f + .35f * go + .5f * m.Heed - 1.0f * sit - .5f * m.Rest : -.1f * go, wag));
+            b[Beast.Tail] = new Bone(b[Beast.Hips].Out(j[Beast.Tail] - j[Beast.Hips]), b[Beast.Hips].Turn * Q(dog ? -.12f + .55f * go + .7f * m.Heed - 1.0f * sit - .5f * m.Rest : -.1f * go, wag));
 
             for (int i = 0; i < 4; i++)
             {
@@ -148,16 +160,22 @@ namespace Labyrinth.Rendering
                 // Each hind foot leads the front one of its side by a quarter; at a trot the diagonals go together.
                 float share = (side > 0 ? .5f : 0) - (fore ? .25f + .25f * trot : 0);
                 Vector3 from = (fore ? body : b[Beast.Hips]).Out(j[upper] - j[fore ? Beast.Chest : Beast.Hips]), foot = j[end];
-                Vector3 step = Tread(Part(m.Stride) + share + 1, length, duty, lift, out float air) * go;
+                Vector3 step = Tread(Part(m.Stride) + share + 1, length, duty, lift, out float air, out float heel) * go;
                 foot += step;
+                // Downhill it treads less far ahead of itself, uphill less far behind.
+                foot.Z += .26f * rise * go * leg / .62f;
                 if (fore) foot.Z += .05f * m.Feed * side + .03f * m.Feed;
                 Vector3 tucked = fore ? V(side * (dog ? .075f : .09f), j[end].Y * .55f, from.Z + leg * (dog ? .52f : .28f)) : V(side * (dog ? .115f : .17f), j[end].Y * .6f, from.Z + leg * .22f);
                 if (sit > 0 && !fore) tucked = V(side * .095f, j[end].Y, from.Z + .13f);
                 foot = Vector3.Lerp(foot, tucked, down_);
-                foot.Y += rise * foot.Z;
+                // Over the toes, which stay where they are.
+                heel *= .6f * go * (1 - down_);
+                foot += V(0, toe * Sin(heel) - j[end].Y * (1 - Cos(heel)), j[end].Y * Sin(heel) + toe * (1 - Cos(heel)));
+                foot.Y += rise * foot.Z + steep * j[end].Y;
+                from = Swing(from, foot, ((j[lower] - j[upper]).Length() + (j[end] - j[lower]).Length()) * .985f, leg * .19f);
                 Vector3 bend = fore && !dog ? Z : -Z;
                 Vector3 tip = Reach(b, j, upper, lower, end, from, foot, fore && !dog ? Z : down_ > .5f ? -Z + Y * .6f : -Z, bend);
-                b[end] = new Bone(tip, Q(-Atan(rise) + 1.0f * air * go * (fore ? 1 : .8f) + down_ * (fore && !dog ? .9f : 0)));
+                b[end] = new Bone(tip, Q(-Atan(rise) + heel + 1.0f * air * go * (fore ? 1 : .8f) + down_ * (fore && !dog ? .9f : 0)));
             }
         }
 
@@ -197,7 +215,7 @@ namespace Labyrinth.Rendering
             var head = b[Fowl.Head];
             b[Fowl.Bill] = new Bone(head.Out(j[Fowl.Bill] - j[Fowl.Head]), head.Turn * Q(.02f + .45f * m.Call + .1f * peck * (1 + Sin(m.Seconds * 13 + own))));
             float fan = Mix(1, 1.25f, fly) + .25f * fly * Abs(m.Bank);
-            b[Fowl.Tail] = new Bone(body.Out(j[Fowl.Tail] - j[Fowl.Body]), body.Turn * Q(hen ? .25f + .2f * peck : (crow ? .1f : .05f) * stand + .18f * power * Sin(beat + 1) + Flick(m.Seconds, m.Own, 4) * .25f * stand, 0, fly * m.Bank * .5f)) { Size = V(fan, 1, 1) };
+            b[Fowl.Tail] = new Bone(body.Out(j[Fowl.Tail] - j[Fowl.Body]), body.Turn * Q(hen ? .25f + .2f * peck : (crow ? .1f : martin ? .22f : .05f) * stand + .18f * power * Sin(beat + 1) + Flick(m.Seconds, m.Own, 4) * .25f * stand, 0, fly * m.Bank * .5f)) { Size = V(fan, 1, 1) };
 
             // Wings: the whole arm beats, the hand comes after it and folds a little on the way up.
             float spread = Ease(fly * 1.5f - .3f), shut = 1 - Ease(fly * 3 - .4f), lag = Turn * .14f;
@@ -221,11 +239,12 @@ namespace Labyrinth.Rendering
             for (int k = 0; k < 2; k++)
             {
                 float s = k == 0 ? -1 : 1;
-                int hip = Fowl.LegL + 2 * k, ankle = hip + 1;
+                int hip = Fowl.LegL + 2 * k, ankle = hip + 1, toes = Fowl.ToeL + k;
                 Vector3 from = body.Out(j[hip] - j[Fowl.Body]), sole = V(j[ankle].X, 0, j[ankle].Z * .4f + .1f * high * peck);
-                sole += Tread(Part(m.Stride) + k * .5f, length, .62f, lift, out float air) * go;
-                Vector3 thigh = j[ankle] - j[hip], shank = V(0, -j[ankle].Y, j[ankle].Y * .05f);
+                sole += Tread(Part(m.Stride) + k * .5f, length, .62f, lift, out float air, out _) * go;
+                Vector3 thigh = j[ankle] - j[hip], shank = j[toes] - j[ankle];
                 float u = thigh.Length(), l = shank.Length();
+                from = Swing(from, sole, (u + l) * .99f, high * .16f * stand);
                 Vector3 d = sole - from; float gap = Rules.Clamp(d.Length(), Abs(u - l) + .002f, (u + l) * .998f);
                 Vector3 way = Vector3.Normalize(d), pole = -Z - way * Vector3.Dot(-Z, way); pole = Vector3.Normalize(pole);
                 float a = (u * u + gap * gap - l * l) / (2 * gap), h = Sqrt(Math.Max(0, u * u - a * a));
@@ -234,8 +253,10 @@ namespace Labyrinth.Rendering
                 // In the air they lie along the tail, or hang ready to land on something.
                 var trail = body.Turn * Q(heron ? 1.62f : 1.2f); var straight = body.Turn * Q(heron ? 1.6f : 1.75f);
                 b[hip] = new Bone(from, Quaternion.Slerp(one, trail, fly));
-                b[ankle] = new Bone(Vector3.Lerp(knee, b[hip].Out(thigh), fly), Quaternion.Slerp(two, straight, fly) * Q(.9f * air * go));
-                if (fly > .9f && !heron) b[ankle].Size = new Vector3(.6f);
+                b[ankle] = new Bone(Vector3.Lerp(knee, b[hip].Out(thigh), fly), Quaternion.Slerp(two, straight, fly));
+                // Flat on the ground whatever the shank does, and limp above it.
+                b[toes] = new Bone(b[ankle].Out(shank), Quaternion.Slerp(Q((heron ? .9f : .5f) * air * go), straight, fly));
+                if (fly > .9f && !heron) b[ankle].Size = b[toes].Size = new Vector3(.6f);
             }
         }
 

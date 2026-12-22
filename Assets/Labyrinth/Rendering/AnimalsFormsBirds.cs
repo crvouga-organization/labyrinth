@@ -17,6 +17,7 @@ namespace Labyrinth.Rendering
             public Vector3 Neck, Head;                      // joints, from the middle of the breast
             public float Throat, Skull;                     // radii
             public float Bend;                              // how far a long neck swings out of the straight
+            public float Fluff;                             // loose feather at breast, stern and hackle, of a girth
             public float Bill, BillDeep, Hook;
             public float Arm, Hand, Chord, Sweep, Point;    // a wing: shoulder to wrist to tip, width, how far the tip lies back, how sharp it is
             public float Tail, Fan, Fork;                   // length, half width at the end, depth of the notch
@@ -31,7 +32,7 @@ namespace Labyrinth.Rendering
         {
             Height = .185f, Length = .15f, Girth = .072f, Deep = .068f, Neck = new Vector3(0, .035f, .10f), Head = new Vector3(0, .10f, .148f), Throat = .034f, Skull = .034f,
             Bill = .05f, BillDeep = .0095f, Hook = .008f, Arm = .25f, Hand = .37f, Chord = .152f, Sweep = .12f, Point = .8f, Tail = .13f, Fan = .062f, Fork = -.01f,
-            Leg = .085f, Foot = .05f, Vane = 16, Back = 0x8f979e, Breast = 0xe9e8e3, Crown = 0xefeeea, Quill = 0x9aa2a9, Tip = 0x1b1c20, Under = 0xdcdedf, BillDye = 0xd8a637, FootDye = 0xc99a7c, Eye = 0xcfc27a, Hem = .13f, Web = true
+            Leg = .085f, Foot = .05f, Vane = 16, Back = 0x96958f, Breast = 0xeee4d4, Crown = 0xf2e9da, Quill = 0x9aa2a9, Tip = 0x1b1c20, Under = 0xdcdedf, BillDye = 0xd8a637, FootDye = 0xc99a7c, Eye = 0xcfc27a, Hem = .13f, Web = true
         };
         static readonly Plume Crow = new Plume
         {
@@ -49,14 +50,14 @@ namespace Labyrinth.Rendering
         {
             Height = .53f, Length = .2f, Girth = .078f, Deep = .085f, Neck = new Vector3(0, .055f, .125f), Head = new Vector3(0, .39f, .185f), Throat = .026f, Skull = .031f,
             Bend = .034f, Bill = .125f, BillDeep = .0125f, Hook = 0, Arm = .42f, Hand = .43f, Chord = .3f, Sweep = .04f, Point = .3f, Tail = .15f, Fan = .06f, Fork = -.01f,
-            Leg = .3f, Foot = .09f, Vane = 40, Back = 0x7e8790, Breast = 0xd0cfca, Crown = 0xd9d9d6, Quill = 0x848d97, Tip = 0x25262c, Under = 0x9ba1a8, BillDye = 0xc2963e, FootDye = 0x6f624a, Eye = 0xd8b840
+            Leg = .3f, Foot = .09f, Vane = 40, Back = 0x85868a, Breast = 0xd6ccbd, Crown = 0xdfd6c8, Quill = 0x848d97, Tip = 0x25262c, Under = 0x9ba1a8, BillDye = 0xc2963e, FootDye = 0x6f624a, Eye = 0xd8b840
         };
 
         static readonly Plume Layer = new Plume
         {
-            Height = .195f, Length = .145f, Girth = .086f, Deep = .092f, Neck = new Vector3(0, .062f, .085f), Head = new Vector3(0, .182f, .13f), Throat = .034f, Skull = .025f,
+            Height = .195f, Length = .145f, Girth = .086f, Deep = .092f, Neck = new Vector3(0, .062f, .085f), Head = new Vector3(0, .182f, .13f), Throat = .0215f, Skull = .0265f,
             Bill = .022f, BillDeep = .0075f, Hook = .004f, Arm = .12f, Hand = .13f, Chord = .12f, Sweep = .0f, Point = .2f, Tail = .115f, Fan = .03f, Fork = 0,
-            Leg = .08f, Foot = .052f, Vane = 24, Back = 0x96592c, Breast = 0xa76c3a, Crown = 0xa3642f, Quill = 0x7b4522, Tip = 0x33211a, Under = 0x8f6a48, BillDye = 0xb29562, FootDye = 0xb58f3e, Eye = 0xb4591c
+            Leg = .08f, Foot = .052f, Fluff = .94f, Vane = 40, Back = 0x633a20, Breast = 0x7d4f2c, Crown = 0x8a5a2b, Quill = 0x553018, Tip = 0x241a17, Under = 0x735439, BillDye = 0xb29562, FootDye = 0xb58f3e, Eye = 0xb4591c
         };
 
         static int Arm(int side) => side < 0 ? Fowl.ArmL : Fowl.ArmR;
@@ -72,11 +73,19 @@ namespace Labyrinth.Rendering
             foreach (int side in Sides) { s.Joint(Fowl.Body, V(shoulder.X * side, shoulder.Y, shoulder.Z)); s.Joint(Arm(side), V((shoulder.X + p.Arm) * side, shoulder.Y, shoulder.Z)); }
             foreach (int side in Sides) { s.Joint(Fowl.Body, V(p.Girth * .42f * side, hip, -p.Length * .1f)); s.Joint(s.Joints - 1, V(p.Girth * .42f * side, ankle, -p.Length * .22f)); }
             s.Joint(Fowl.Body, V(0, shoulder.Y, shoulder.Z));
+            foreach (int side in Sides) s.Joint(Leg(side) + 1, V(p.Girth * .42f * side, 0, -p.Length * .22f + p.Leg * .12f));
 
             float cell = p.Girth * (level == 0 ? .30f : level == 1 ? .55f : .95f);
-            s.Wear(Coat.Feather, p.Vane); s.Dye = p.Breast; s.Mottle = .06f; s.Grain = .6f / p.Girth; s.Loose = p.Girth * .6f; s.Flow = V(0, -.25f, -1);
+            s.Wear(Coat.Feather, p.Vane); s.Dye = p.Breast; s.Mottle = p.Fluff > 0 ? .2f : .1f; s.Grain = .6f / p.Girth; s.Loose = p.Girth * .6f; s.Flow = V(0, -.25f, -1);
             s.Lump(Fowl.Body, mid + V(0, -p.Deep * .04f, p.Length * .16f), V(p.Girth, p.Deep, p.Length * .62f));
             s.Limb(Fowl.Body, mid + V(0, p.Deep * .08f, 0), mid + V(0, p.Deep * .3f, -p.Length * .95f), p.Girth * .78f, p.Girth * .2f);
+            if (p.Fluff > 0)
+            {
+                float f = p.Fluff;
+                s.Lump(Fowl.Body, mid + V(0, -p.Deep * .10f, p.Length * .38f), V(p.Girth * f, p.Deep * f, p.Length * .46f));
+                s.Lump(Fowl.Body, mid + V(0, -p.Deep * .20f, -p.Length * .42f), V(p.Girth * f * .96f, p.Deep * f * .82f, p.Length * .44f));
+                s.Limb(Fowl.Body, mid + V(0, p.Deep * .35f, p.Length * .30f), mid + Vector3.Lerp(p.Neck, p.Head, .55f), p.Throat * 2.3f, p.Throat * 1.1f, p.Crown);
+            }
             // A thin coat of the darker colour over the back.
             s.Lump(Fowl.Body, mid + V(0, p.Deep * .3f, -p.Length * .1f), V(p.Girth * .8f, p.Deep * .78f, p.Length * .62f), null, p.Back);
             if (p.Bend > 0)
@@ -176,14 +185,16 @@ namespace Labyrinth.Rendering
         static void Folded(Sculptor s, in Plume given, Vector3 mid, Vector3 shoulder, int side, int level)
         {
             var p = given;
-            float far = p.Length * 1.05f + p.Hand * .34f;
+            float far = p.Length * 1.05f + p.Hand * (p.Web ? .46f : .34f);
             s.Wear(Coat.Feather, Math.Max(8, (int)(p.Chord * 210)));
             s.Blade((u, v) =>
             {
                 float z = shoulder.Z + p.Length * .12f - far * u, q = Rules.Clamp((z - mid.Z - p.Length * .1f) / (p.Length * 1.02f), -1, 1);
                 float round = Sqrt(Max(.0f, 1 - q * q)), close = 1 - Step(.35f, 1, u);
                 float a = .22f + 1.45f * v * (1 - .55f * u) * Sin(PI * Min(1, .3f + u * .9f));
-                float w = p.Girth * (.26f + .86f * round * close + .05f), y = p.Deep * (.36f + .76f * round * close);
+                // The front of it is under the feathers of the breast, and the lower edge under those of the flank.
+                float tuck = (1 - .16f * (1 - Step(0, .14f, u))) * (1 - .05f * Step(.72f, 1, v)) * (1 + .10f * p.Fluff);
+                float w = p.Girth * (.26f + .86f * round * close + .05f) * tuck, y = p.Deep * (.36f + .76f * round * close) * tuck;
                 return V(side * (Sin(a) * w + p.Girth * .03f), mid.Y + Cos(a) * y + p.Deep * (.10f + .26f * u * (1 - v)), z);
             }, (u, v) => (Fowl.Closed, Fowl.Closed, 0), level == 0 ? 9 : level == 1 ? 5 : 2, level == 0 ? 4 : 2, (u, v) =>
             {
@@ -196,8 +207,8 @@ namespace Labyrinth.Rendering
         static void Claw(Sculptor s, in Plume given, int side, int level)
         {
             var p = given;
-            int leg = Leg(side), foot = leg + 1;
-            Vector3 knee = s[foot], sole = V(knee.X, 0, knee.Z + p.Leg * .12f);
+            int leg = Leg(side), foot = leg + 1, toes = side < 0 ? Fowl.ToeL : Fowl.ToeR;
+            Vector3 knee = s[foot], sole = s[toes];
             float r = p.Foot * .07f + .0006f;
             s.Wear(Coat.Horn);
             s.Horn(leg, Vector3.Lerp(s[leg], knee, .45f), knee, r * 1.6f, r * 1.15f, p.FootDye, p.FootDye, level == 0 ? 5 : 3);
@@ -206,12 +217,12 @@ namespace Labyrinth.Rendering
             for (int k = -1; k < 3; k++)
             {
                 float a = k == 2 ? PI : k * .5f + side * .08f, far = k == 2 ? p.Foot * .4f : p.Foot;
-                s.Horn(foot, sole + V(0, r, 0), sole + V(Sin(a) * far, r * .5f, Cos(a) * far), r * .95f, r * .3f, p.FootDye, Shade(p.FootDye, .6f), 4);
+                s.Horn(toes, sole + V(0, r, 0), sole + V(Sin(a) * far, r * .5f, Cos(a) * far), r * .95f, r * .3f, p.FootDye, Shade(p.FootDye, .6f), 4);
             }
             if (!p.Web) return;
             s.Wear(Coat.Membrane);
             s.Blade((u, v) => sole + V(Sin((u - .5f) * 1.05f + side * .08f), 0, Cos((u - .5f) * 1.05f)) * (p.Foot * .9f * v * (1 - .16f * Sin(PI * 2 * u) * Sin(PI * 2 * u))) + V(0, r * .7f, 0),
-                (u, v) => (foot, foot, 0), 4, 1, (u, v) => p.FootDye, (u, v) => p.FootDye, null, .001f);
+                (u, v) => (toes, toes, 0), 4, 1, (u, v) => p.FootDye, (u, v) => p.FootDye, null, .001f);
         }
 
         // A hen carries her tail like a tent, and a comb.
