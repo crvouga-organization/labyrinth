@@ -260,7 +260,8 @@ namespace Labyrinth.Rendering
 
         public float Edge(in CoverSpot s)
         {
-            float above = s.Height - Harbor.Sea, salt = Rules.Clamp(s.Sand * 10, 0, 1) * Step(1.15f, .70f, above + .5f * (Mid - .5f) + .4f * (Fine - .5f));
+            float above = s.Height - Harbor.Sea, run = above + .5f * (Mid - .5f);
+            float salt = Max(Step(.95f, .50f, run), Rules.Clamp(s.Sand * 10, 0, 1) * Step(1.15f, .70f, run + .4f * (Fine - .5f)));
             return Max(salt, s.Sand * Step(3.2f, 1.5f, above + 1.5f * (All - .5f) + .8f * (Fine - .5f)));
         }
 

@@ -17,10 +17,12 @@ Mottle MottleAt(float2 p)
 }
 
 // Where the beach gives way to soil, by height above the sea. No sod lives
-// below the highest tide, however steep the bank and thin its sand.
+// where the waves still run, whatever the soil behind it, and none on sand
+// below the highest tide.
 float ShoreEdge(float sand, float above, Mottle m)
 {
-    float salt = saturate(sand * 10) * smoothstep(1.15, .70, above + .5 * (m.mid - .5) + .4 * (m.fine - .5));
+    float run = above + .5 * (m.mid - .5);
+    float salt = max(smoothstep(.95, .50, run), saturate(sand * 10) * smoothstep(1.15, .70, run + .4 * (m.fine - .5)));
     return max(salt, sand * smoothstep(3.2, 1.5, above + 1.5 * (m.all - .5) + .8 * (m.fine - .5)));
 }
 

@@ -8,7 +8,7 @@ from scipy import sparse
 from scipy.spatial import cKDTree
 from raw import BONE, BONES, fan, normals
 
-SLOT = {s: i for i, s in enumerate('skin hair coat linen legs leather trim metal eye mouth sole wool lash'.split())}
+SLOT = {s: i for i, s in enumerate('skin hair coat linen legs leather trim metal eye mouth sole wool lash tooth'.split())}
 KIND = {s: i for i, s in enumerate('skin hair cloth leather metal eye wool mail'.split())}
 
 
@@ -284,7 +284,33 @@ class Tailor(Shop):
         w = (self.w[i] * a[..., None]).sum(1) / a.sum(1)[:, None]
         return w
 
-    def shell(self, name, field, away, slot, kind, budget, smooth=2, hem=.004, tone=1., move=None, uv=None):
+    def falls(self, s):
+        """How far cloth stands off the trunk because it hangs from what sticks out above.
+
+        It comes in slower than the body does, spans the hollow between two
+        breasts or shoulder blades, and is back on the body at the belt.
+        """
+        if not hasattr(self, 'hung'):
+            on = np.flatnonzero((self.bodyness > .05) & (self.y > .585) & (self.y < .81))
+            rows, cols = np.linspace(.795, .600, 20), np.arange(36) * 2 * np.pi / 36
+            y, a = self.y[on], self.turn[on]
+            round_ = np.angle(np.exp(1j * (a[None] - cols[:, None])))
+            k = np.exp(-(round_[None] / .17) ** 2 - ((y[None, None] - rows[:, None, None]) / .009) ** 2).reshape(-1, len(on)) + 1e-12
+            middle = np.interp(self.y, rows[::-1], [np.average(self.p[on, 2], weights=np.exp(-((y - r) / .012) ** 2)) for r in rows[::-1]])
+            self.hung = on, k / k.sum(1, keepdims=True), (k / k.sum(0)).T, middle[on], ease((y - .612) / .040) * ease((.800 - y) / .02) * ease((self.bodyness[on] - .5) / .4) * ease((.35 - self.arms[on]) / .3)
+        on, gather, spread, middle, pinch = self.hung
+        side = np.stack([s[on, 0], s[on, 2] - middle], 1)
+        far = np.linalg.norm(side, axis=1)
+        body = (gather @ far).reshape(20, 36)
+        cloth = body.copy()
+        for i in range(1, 20): cloth[i] = np.maximum(cloth[i], cloth[i - 1] - .42 * .0103)
+        for i in (1, 2): cloth = np.maximum(cloth, (np.roll(cloth, i, 1) + np.roll(cloth, -i, 1)) / 2)
+        lift = spread @ (cloth - body).ravel() * pinch
+        out = np.zeros_like(s)
+        out[on, 0], out[on, 2] = side[:, 0] / far * lift, side[:, 1] / far * lift
+        return out
+
+    def shell(self, name, field, away, slot, kind, budget, smooth=2, hem=.004, tone=1., move=None, uv=None, hang=0.):
         """Cloth where the field is positive, `away` from the body, with a turned edge."""
         n = len(self.p)
         t, cut = clip(self.tris, field)
@@ -296,6 +322,7 @@ class Tailor(Shop):
             for _ in range(smooth): s = self.softer @ s
             m = normals(s, self.tris)
             o = s + m * away[:, None]
+            if hang: o = o + hang * self.falls(s)
             if move is not None: o = move(o, p)
             o, m = cut @ o, cut @ m
             return np.vstack([o, o[edge] - m[edge] * hem])

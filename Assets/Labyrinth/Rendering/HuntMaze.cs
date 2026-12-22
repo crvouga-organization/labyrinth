@@ -492,7 +492,7 @@ namespace Labyrinth.Rendering
             for (int e = -1; e <= 1; e += 2)
             {
                 Vector3 p = front.At(e * front.Width / 2, front.Height, 0), q = front.At(e * front.Width / 2, front.Height, -run), r = front.At(e * front.Width / 2, front.Height + rise - .1f, -run);
-                if (Vector3.Dot(Vector3.Cross(q - p, r - p), front.Along * e) >= 0) m.F.Face(p, q, r, plaster, Matte); else m.F.Face(q, p, r, plaster, Matte);
+                if (Vector3.Dot(Vector3.Cross(q - p, r - p), front.Along * e) >= 0) m.F.Face(p, q, r, plaster, Matte, null, DistrictPanels.Plaster); else m.F.Face(q, p, r, plaster, Matte, null, DistrictPanels.Plaster);
             }
             Vector3 u = front.At(-front.Width / 2 - .1f, front.Height - .08f, 0), v = front.At(front.Width / 2 + .1f, front.Height - .08f, 0), o = front.Out * .34f;
             if (Vector3.Cross(v - u, o).Y < 0) m.F.Face(u, v, v + o, 0x2b2722, Wood, u + o); else m.F.Face(v, u, u + o, 0x2b2722, Wood, v + o);

@@ -81,6 +81,11 @@ internal static partial class Shot {
     if (s.StartsWith("bay")) { // nth court on the way in / court ahead (0..1) / metres to the side
       var f = s.Substring(3).Split('/'); Run ??= ThisRun(); var way = Run.Way; int k = int.Parse(f[0]); var q = Run.Maze.Bays[way[k]].At; var n = Run.Maze.Bays[way[k + 1]].At;
       var step = n - q; return q + step * float.Parse(f[1]) + step.Unit.Right * float.Parse(f[2]); }
+    if (s.StartsWith("ruin")) { // nth closed wall of the fallen quarter with a clear view of it / metres in front / metres to the side
+      var f = s.Substring(4).Split('/'); Run ??= ThisRun(); var p = Run; float back = float.Parse(f[1]), aside = float.Parse(f[2]);
+      var (foot, facing) = Enumerable.Range(0, p.Maze.Bays.Count).Where(i => p.AreaOf(i) == AreaKind.Ruins).SelectMany(i => Enumerable.Range(0, 4).Where(d => (p.Maze.Bays[i].Links & 1 << d) == 0).Select(d => (Foot: p.Maze.Bays[i].At + Maze.Ways[d] * 5.34f, Facing: Maze.Ways[d] * -1f)))
+        .Where(w => { var eye = w.Foot + w.Facing * back + w.Facing.Right * aside; return p.Crest(w.Foot - w.Facing * .6f, w.Facing.Right) > S.Sample(w.Foot).Y + 6 && !p.Built.All.Any(b => Enumerable.Range(0, 9).Any(k => b.Gap(eye + (w.Foot - eye) * (k / 9f)) < .5f)); }).ElementAt(int.Parse(f[0]));
+      var at = foot + facing * back + facing.Right * aside; Console.WriteLine($"{s} is {at.X:F2},{at.Z:F2}"); return at; }
     if (s.StartsWith("piece")) { // pieceKey/nth/ahead/side, for whatever the island plan has set down
       var f = s.Substring(5).Split('/'); Run ??= ThisRun();
       var q = IslandPieces.For(Run, S).Where(x => x.Key.Replace(" ", "") == f[0]).ElementAt(int.Parse(f[1])); var ahead = Point.Forward(q.Yaw);
