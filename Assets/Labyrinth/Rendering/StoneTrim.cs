@@ -99,7 +99,7 @@ namespace Labyrinth.Rendering
             }
             float pair = Floor(y / deep), split = .40f + .20f * Hash(pair, 3.7f);
             bool over = y / deep - pair > split;
-            float row = 2 * pair + (over ? 1 : 0), wide = .62f + .52f * Hash(row, 11.3f), shift = 9.1f * Hash(row, 5.9f), run = x / wide + shift;
+            float row = 2 * pair + (over ? 1 : 0), laying = Hash(row, 11.3f), wide = .62f + .52f * laying, shift = 9.1f * Part(laying * 57.31f), run = x / wide + shift;
             float Post(float s) => s + .44f * (Hash(s, row) - .5f);
             float stone = Floor(run);
             if (run < Post(stone)) stone--; else if (run >= Post(stone + 1)) stone++;

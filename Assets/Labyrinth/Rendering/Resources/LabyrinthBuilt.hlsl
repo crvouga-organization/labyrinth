@@ -75,6 +75,7 @@ Bond Course(float2 p, uint laid)
     const float deep = .92;
     Bond o;
     float row = 0, bed = 1, up = 0;
+    o.key = 0;
     if (laid != 2u)
     {
         float pair = floor(p.y / deep), at = p.y / deep - pair, split = .40 + .20 * Hash12(float2(pair, 3.7));
@@ -84,19 +85,21 @@ Bond Course(float2 p, uint laid)
         bed = min(below, above); up = below < above ? -1 : 1;
     }
     float stone = 0, post = 1, along = 0;
-    if (laid != 3u)
+    if (laid == 3u) o.key = Hash12(float2(.5, row + 31.7));
+    else
     {
-        float wide = .62 + .52 * Hash12(float2(row, 11.3)), run = p.x / wide + 9.1 * Hash12(float2(row, 5.9));
+        float laying = Hash12(float2(row, 11.3)), wide = .62 + .52 * laying, run = p.x / wide + 9.1 * frac(laying * 57.31);
         stone = floor(run);
         // No two joints stand the same way apart.
-        float a = stone + .44 * (Hash12(float2(stone, row)) - .5), b = stone + 1 + .44 * (Hash12(float2(stone + 1, row)) - .5);
-        if (run < a) { b = a; stone -= 1; a = stone + .44 * (Hash12(float2(stone, row)) - .5); }
-        else if (run >= b) { a = b; stone += 1; b = stone + 1 + .44 * (Hash12(float2(stone + 1, row)) - .5); }
+        float left = Hash12(float2(stone, row)), right = Hash12(float2(stone + 1, row));
+        float a = stone + .44 * (left - .5), b = stone + 1 + .44 * (right - .5);
+        if (run < a) { b = a; stone -= 1; left = Hash12(float2(stone, row)); a = stone + .44 * (left - .5); }
+        else if (run >= b) { a = b; left = right; stone += 1; b = stone + 1 + .44 * (Hash12(float2(stone + 1, row)) - .5); }
+        o.key = frac(left * 41.7);
         post = min(run - a, b - run) * wide; along = run - a < b - run ? -1 : 1;
     }
     o.edge = min(bed, post);
     o.away = bed < post ? float2(0, up) : float2(along, 0);
-    o.key = Hash12(float2(stone + .5, row + 31.7));
     return o;
 }
 
