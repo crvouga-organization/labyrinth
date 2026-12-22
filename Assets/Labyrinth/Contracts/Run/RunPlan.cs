@@ -8,7 +8,7 @@ namespace Labyrinth.Contracts
     {
         Person, Board, Tablet, Mural, Chest, Barrel, Fallen, Herb, Shrine, Hearth, Hold,
         Rune, RuneCoffer, KeyCoffer, Bell, Chime, BellCoffer, Camp, Hut, Wreck, HollowTree, Cairn,
-        Place, Errand, Lore, Pool, Blind, Count
+        Ladder, Swing, TurnCoffer, Place, Errand, Lore, Pool, Blind, Count
     }
 
     // One thing worth walking up to. Solid is the footprint that a person
@@ -32,7 +32,7 @@ namespace Labyrinth.Contracts
         public Lot Lot(int i) => i == 0 ? A : i == 1 ? B : C;
         public bool Holds => Kind is SpotKind.Chest or SpotKind.Barrel or SpotKind.Fallen or SpotKind.Herb or
             SpotKind.RuneCoffer or SpotKind.KeyCoffer or SpotKind.BellCoffer or SpotKind.Wreck or
-            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp or SpotKind.Place;
+            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp or SpotKind.TurnCoffer or SpotKind.Place;
     }
 
     public readonly struct FoeDen
@@ -42,9 +42,10 @@ namespace Labyrinth.Contracts
         public readonly short Bay;       // -1 on the island
         public readonly byte Threat;     // asleep until the island is this dangerous
         public readonly bool Woken;      // rises with the treasure
-        public FoeDen(FoeKind kind, Point at, int bay, int threat = 1, bool woken = false)
+        public readonly float Yaw;       // where it looks, or not a number when it does not matter
+        public FoeDen(FoeKind kind, Point at, int bay, int threat = 1, bool woken = false, float yaw = float.NaN)
         {
-            Kind = kind; At = at; Bay = (short)bay; Threat = (byte)threat; Woken = woken;
+            Kind = kind; At = at; Bay = (short)bay; Threat = (byte)threat; Woken = woken; Yaw = yaw;
         }
     }
 
@@ -231,7 +232,7 @@ namespace Labyrinth.Contracts
                 {
                     if (!Maze.Open(i, d)) continue;
                     int n = Maze.Beside(i, d);
-                    if (back[n] >= 0 || !shortcut && Shortcut(i, d) || fallen && Fallen(i, n, without)) continue;
+                    if (back[n] >= 0 || !shortcut && Shortcut(i, d) || fallen && (Fallen(i, n, without) || Rises(i, n))) continue;
                     back[n] = (short)i;
                     queue[tail++] = n;
                 }

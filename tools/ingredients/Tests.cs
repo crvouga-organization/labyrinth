@@ -96,6 +96,13 @@ namespace Labyrinth.Baking
             edits["Swatches/Grass001.swatch"] = new string('1', 64);
             foreach (var recipe in recipes)
                 Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "glazes"));
+            foreach (var (file, family) in new[] { ("Materials/sand.surface", "surfaces"), ("Foliage/oak.surface", "foliage") })
+            {
+                edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
+                edits[file] = new string('3', 64);
+                foreach (var recipe in recipes)
+                    Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == family));
+            }
             edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
             edits["Game/Contracts/Harbor.cs"] = new string('1', 64);
             var flagship = recipes.Single(r => r.Family == "flagship");
@@ -200,6 +207,39 @@ namespace Labyrinth.Baking
             {
                 var clip = new IngredientSound("bell", 48000, new[] { sample });
                 InvalidAsset(Encode.Family(first.Family, first.Recipe, new IngredientFamily(sounds: new[] { clip })));
+            }
+            var sand = cold.Library.Load("surfaces").Surfaces[0];
+            void InvalidSlice(IngredientSurface slice) =>
+                InvalidAsset(Encode.Family(first.Family, first.Recipe, new IngredientFamily(surfaces: new[] { slice })));
+            InvalidSlice(new IngredientSurface("sand", -1, sand.Mean, sand.Colour, sand.Relief));
+            InvalidSlice(new IngredientSurface("sand", sand.Metres, System.Numerics.Vector3.Zero, sand.Colour, sand.Relief));
+            InvalidSlice(new IngredientSurface("sand", sand.Metres, sand.Mean, new byte[8], sand.Relief));
+            // The decoder must stop at damage it can meet, never run past it.
+            void InvalidStream(byte[] coded) => Reject(() =>
+            {
+                foreach (bool _ in new SurfaceStream(coded, 0).Decode()) { }
+            });
+            InvalidStream(sand.Colour.Take(sand.Colour.Length - 1).ToArray());
+            InvalidStream(sand.Colour.Take(40).ToArray());
+            var torn = (byte[])sand.Colour.Clone();
+            torn[torn.Length / 2] ^= 64;
+            InvalidStream(torn);
+            torn = (byte[])sand.Colour.Clone();
+            torn[0] = 40;
+            InvalidStream(torn);
+            // A smaller limit reads the very same coarse levels.
+            var whole = new SurfaceStream(sand.Colour, 0);
+            var half = new SurfaceStream(sand.Colour, 0, 512);
+            using (var steps = half.Decode().GetEnumerator())
+            {
+                foreach (bool ready in whole.Decode())
+                {
+                    if (!ready || whole.Level == 0) continue;
+                    while (steps.MoveNext() && !steps.Current) { }
+                    int count = 4 << (20 - 2 * whole.Level);
+                    Check(half.Level == whole.Level && half.Texels.AsSpan(0, count).SequenceEqual(whole.Texels.AsSpan(0, count)));
+                }
+                Check(!steps.MoveNext());
             }
             string missing = Path.Combine(At("independent"), first.Path);
             File.Delete(missing);

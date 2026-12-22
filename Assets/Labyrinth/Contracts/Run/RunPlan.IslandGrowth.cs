@@ -42,7 +42,7 @@ namespace Labyrinth.Contracts
         readonly List<QuestPlan> jobs = new List<QuestPlan>();
         readonly List<FoeDen> walkers = new List<FoeDen>();
         readonly List<Dawn> dawns = new List<Dawn>();
-        readonly HashSet<int> shut = new HashSet<int>();
+        readonly HashSet<int> bramble = new HashSet<int>();
         readonly Dictionary<int, PlaceKind> places = new Dictionary<int, PlaceKind>();
         readonly Sign[] signs = new Sign[3];
 
@@ -52,7 +52,7 @@ namespace Labyrinth.Contracts
         public IReadOnlyList<FoeDen> Walkers => walkers;  // out after dusk
         public IReadOnlyList<Dawn> Dawns => dawns;        // what each night changes, in order
         public ThemeCard Card { get; private set; }
-        public bool Shut(int spot) => shut.Contains(spot); // behind brambles
+        public bool Shut(int spot) => bramble.Contains(spot); // behind brambles
         public Point Gate { get; private set; }           // where a toll is asked
         public Point GateAhead { get; private set; }      // away from the town
         public bool Tolled { get; private set; }
@@ -495,7 +495,7 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < spots.Count; i++)
                 if (spots[i].Kind is SpotKind.Place or SpotKind.Cairn or SpotKind.Wreck or SpotKind.HollowTree) finds.Add(i);
             dice.Shuffle(finds);
-            for (int i = 0; i < finds.Count * 2 / 3; i++) shut.Add(finds[i]);
+            for (int i = 0; i < finds.Count * 2 / 3; i++) bramble.Add(finds[i]);
         }
 
         // How the island stands on a given morning.

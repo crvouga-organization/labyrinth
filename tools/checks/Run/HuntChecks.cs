@@ -35,7 +35,9 @@ namespace Labyrinth.Checks
                 foreach (bool fallen in new[] { false, true })
                 foreach (float pad in new[] { .42f, .55f })
                 {
-                    var cut = Labyrinth.Tests.Journey.Passages.Country(island, plan, pad, fallen).Beyond(landing, places);
+                    var walk = Labyrinth.Tests.Journey.Passages.Country(island, plan, pad, fallen);
+                    var cut = walk.Beyond(landing, places);
+                    if (cut.Count > 0) Console.WriteLine(walk.Sketch(cut[0], 9));
                     Require(cut.Count == 0, $"seed {island.Seed} visit {visit}, {(fallen ? "awake" : "asleep")}: no walk with {pad} m to {string.Join(" ", cut.Take(4))}");
                 }
             }

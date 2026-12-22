@@ -179,7 +179,7 @@ namespace Labyrinth.Simulation
         {
             bool restoring = saved != null;
             hunting = restoring ? Hunted(saved) : hunt;
-            this.contacts = contacts ?? throw new ArgumentNullException(nameof(contacts));
+            this.contacts = contacts == null ? throw new ArgumentNullException(nameof(contacts)) : hunting ? new MazeContacts(contacts, this) : contacts;
             this.life = life ?? throw new ArgumentNullException(nameof(life));
             try
             {

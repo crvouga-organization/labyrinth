@@ -75,7 +75,7 @@ namespace Labyrinth.Simulation
             frame.Bodies[(int)BodyId.Tideglass] = CargoDrive(advance);
         }
 
-        Point Drift(Body b) => b.On(Support.Boat) ? frame.BoatTo - frame.Boat : default;
+        Point Drift(Body b) => b.On(Support.Boat) ? frame.BoatTo - frame.Boat : Ride(b);
 
         static Point Towards(Point d, float response, float max) =>
             d.Unit * MathF.Min(d.Length * response, max);
@@ -125,7 +125,7 @@ namespace Labyrinth.Simulation
                 var id = (BodyId)i;
                 BodyDrive drive = frame[id];
                 Body result = CheckGuardians(id, drive, report.Read(id, drive));
-                result = CheckWalkers(id, drive, result);
+                result = CheckBuilt(id, drive, CheckWalkers(id, drive, result));
                 if (result.Active && !drive.Fixed)
                 {
                     if (drive.Start.Vertical < -1.2f && report.Impact(id) > 0)

@@ -98,10 +98,12 @@ namespace Labyrinth.Simulation
         {
             Vital v = Of(seat);
             if (v.Climb > 0) return default;
+            if (Snared(seat)) return v.Push;
             if (v.Dodge > 0) return v.Dash * RunRules.DodgeSpeed;
             float pace = 1;
             if (v.Swing > 0) pace *= RunRules.SwingPace;
             if (v.Armour == Ware.Mail) pace *= .95f;
+            pace *= Mired(crew[seat].Position, crew[seat].Y);
             if (HeldBy(seat) && plan.Curse == Curse.Leaden) pace *= RunRules.HeavyPace;
             if (plan.Edition > 1) pace *= Footing(seat);
             return ordinary * pace + v.Push;
@@ -111,7 +113,7 @@ namespace Labyrinth.Simulation
         {
             Vital v = Of(seat);
             Sailor p = crew[seat];
-            if (v.DodgeWait > 0 || v.Climb > 0 || HeldBy(seat) || Holder == seat) return;
+            if (v.DodgeWait > 0 || v.Climb > 0 || Snared(seat) || HeldBy(seat) || Holder == seat) return;
             Point walk = crew.Intent(seat).Walk;
             v.Dash = walk.Squared > .04f ? walk.Unit : Point.Forward(p.Yaw) * -1f;
             v.Dodge = RunRules.DodgeTicks;
@@ -142,7 +144,7 @@ namespace Labyrinth.Simulation
                 v.Mercy = RunRules.Mercy;
                 v.Swing = 0;
                 v.Speaker = -1;
-                v.Climb = 0;
+                if (plan.Edition < 2) v.Climb = 0;
                 if (from.Squared > 0) v.Push = (p.Position - from).Unit * (2 + harm);
                 if (harm >= 3 && (HeldBy(seat) || Holder == seat)) Release(seat);
                 if (plan.Theme == Contracts.Theme.Plague && v.Armour != Ware.Herbmask && cause is (byte)FoeKind.Rat or (byte)FoeKind.Hound)
@@ -252,7 +254,7 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 Spot s = plan.Spots[i];
-                if (s.Kind == SpotKind.Hearth && (s.At - p).Squared < (6.2f + pad) * (6.2f + pad)) return true;
+                if (s.Kind == SpotKind.Hearth && run.Burning(i) && (s.At - p).Squared < (6.2f + pad) * (6.2f + pad)) return true;
             }
             return false;
         }
@@ -277,7 +279,9 @@ namespace Labyrinth.Simulation
         // them, so the wish to walk is trimmed before it is solved.
         Point AroundRun(BodyId id, Body body, Point velocity)
         {
-            if (run == null || id >= BodyId.Barrel || id == BodyId.Tideglass && Grip == Grip.Free) return velocity;
+            if (run == null || id >= BodyId.Barrel) return velocity;
+            if (plan.Edition > 1) velocity = AroundBuilt(id, body, velocity);
+            if (id == BodyId.Tideglass && Grip == Grip.Free) return velocity;
             float girth = id == BodyId.Tideglass ? Harbor.CargoRadius : Mechanics.SailorRadius;
             for (int i = 0; i < plan.Spots.Count; i++)
             {
@@ -286,6 +290,7 @@ namespace Labyrinth.Simulation
                 if (s.Solid <= 0 || offset.Squared > 16 || MathF.Abs(body.Y - s.Y) > 1.6f) continue;
                 velocity = GuardianContacts.Slide(offset, velocity, s.Solid + girth, id < BodyId.Tideglass);
             }
+            velocity = AroundStones(body, velocity, girth, id < BodyId.Tideglass);
             if (run.AwakeTicks < 45) return velocity;
             foreach (var fall in plan.Falls)
             {

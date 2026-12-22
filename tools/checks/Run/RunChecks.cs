@@ -43,6 +43,7 @@ namespace Labyrinth.Checks
                 Require(r.Late <= 2 && r.Early >= 8, $"a roll avoids {kind} only {r.Late} to {r.Early} ticks before it lands");
                 Console.WriteLine($"{Foes.Card(kind).Name}: first blow after {r.First * Rules.Seconds:F1} s, {r.Still} in twenty seconds, a roll {r.Late} to {r.Early} ticks before it lands avoids it, trading blows with a spear costs {r.Trade}");
             }
+            CheckHabits(trials);
         }
 
         // No page may trap a reader or show a gap in the text.
