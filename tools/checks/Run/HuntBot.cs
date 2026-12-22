@@ -1223,6 +1223,13 @@ namespace Labyrinth.Checks.Run
             // From where they stand, as anybody would try first, and then from
             // a side with room to stand on.
             if (d.Length < 1.2f && MathF.Abs(Self.Y - item.Y) < 1) Face(item.Position, -.7f);
+            // It may lie up or down a stair, where only a straight step leads.
+            for (int t = 0; t < 45 && slips == 0 && d.Length < 4 && game.Hint(0).Action != UseAction.Lift; t++)
+            {
+                if (Defend()) return false;
+                Point to = game[BodyId.Tideglass].Position - Here;
+                Tick(to.Unit, to, pitch: -.7f);
+            }
             if (game.Hint(0).Action == UseAction.Lift) return Lift();
             float yaw = d.Yaw;
             for (int turn = 0; turn < 6; turn++)

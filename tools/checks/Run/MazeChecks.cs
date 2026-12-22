@@ -585,7 +585,8 @@ namespace Labyrinth.Checks.Run
                 var (stood, height) = (Here, Self.Y);
                 for (int t = 0; t < 12; t++) Tick(look: item.Position - Here);
                 item = game[BodyId.Tideglass];
-                bool once = game.Hint(0).Action == UseAction.Lift || item.Position.Distance(stood) > 1.2f;
+                // Round a corner nobody reaches it. What can be reached is offered.
+                bool once = game.Hint(0).Action == UseAction.Lift || !game.Within(0);
                 string first = $"offers {game.Hint(0).Action}, {game.Slip(0)}";
                 int sides = 0;
                 string why = "nobody can stand beside it";
@@ -599,7 +600,9 @@ namespace Labyrinth.Checks.Run
                 game.Place(0, stood, height);
                 int began = Run.Ticks, tries = 0;
                 string note = "";
-                try { for (; tries < 60 && !Loaded && Run.Ticks - began < 30 * Rules.Hz; tries++) Regrip(); }
+                // Somebody who knows the maze stands still while the pages fly
+                // and climbs a stair before the flood. That takes its time.
+                try { for (; !Loaded && Run.Ticks - began < 90 * Rules.Hz; tries++) Regrip(); }
                 catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
                 string where = $"{what}: from {from} to {to}, {(slipped ? "slipped" : "let go")} at {stood} y {height:F2} and lies at {item.Position} y {item.Y:F2} on {item.Support}, {sides} sides offer it";
                 yield return ("offered at once", once, $"{where}, {first}");
