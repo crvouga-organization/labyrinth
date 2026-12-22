@@ -53,6 +53,8 @@ namespace Labyrinth.Editor
             QualitySettings.renderPipeline = pipeline;
 
             MaterialAsset("LabyrinthDistrict", "Labyrinth/Tide and Timber", true);
+            MaterialAsset("LabyrinthTree", "Labyrinth/Tree", true);
+            MaterialAsset("LabyrinthFarTree", "Labyrinth/FarTree", false);
             MaterialAsset("LabyrinthSky", "Labyrinth/High Water Sky", false);
             MaterialAsset("LabyrinthDome", "Labyrinth/Dome", false);
             MaterialAsset("LabyrinthGround", "Labyrinth/Ground", false);
@@ -61,6 +63,8 @@ namespace Labyrinth.Editor
             MaterialAsset("LabyrinthRock", "Labyrinth/Rock", true);
             MaterialAsset("LabyrinthPlant", "Labyrinth/Plant", true);
             MaterialAsset("LabyrinthStream", "Labyrinth/Stream", false);
+            MaterialAsset("LabyrinthCobble", "Labyrinth/Cobble", false);
+            MaterialAsset("LabyrinthSpray", "Labyrinth/Spray", false);
             MaterialAsset("LabyrinthFall", "Labyrinth/Fall", false);
             if (!AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
                     "Assets/Labyrinth/Player/Resources/Labyrinth/Tideglass.tss"))

@@ -122,7 +122,7 @@ namespace Labyrinth.Rendering
                 Vector3 at = top + along * (x * width) - Y * fall + outward * (.03f + .07f * Rules.Unit(id, 4));
                 Vector3 up = Vector3.Normalize(-Y + along * (.9f * (Rules.Unit(id, 5) - .5f)) + outward * (.12f + .3f * Rules.Unit(id, 6)));
                 Vector3 side = Vector3.Normalize(Vector3.Cross(up, outward));
-                Spray(at, side * size, up * size, Vector3.Normalize(outward + Y * .3f), Dye(leaf, tip, .5f * fall / drop + .3f * Rules.Unit(id, 7)));
+                Spray(at, side * size, up * size, Vector3.Normalize(outward + Y * .3f), Dye(leaf, tip, .5f * fall / drop + .3f * Rules.Unit(id, 7)), LeafCards.Ivy);
             }
         }
     }

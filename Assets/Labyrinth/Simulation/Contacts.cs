@@ -81,6 +81,8 @@ namespace Labyrinth.Simulation
         internal readonly Guide[] Guides = new Guide[(int)DoorId.Count];
         public BodyDrive this[BodyId id] => Bodies[(int)id];
         public Guide this[DoorId id] => Guides[(int)id];
+        // The trees of this run, or null where only the surveyed stems block.
+        public Woods Woods { get; internal set; }
         public Point Boat { get; internal set; }
         public Point BoatTo { get; internal set; }
         public float Lid { get; internal set; }

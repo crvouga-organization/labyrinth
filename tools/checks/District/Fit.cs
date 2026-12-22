@@ -91,23 +91,34 @@ namespace Labyrinth.Checks
             throw new InvalidOperationException("No ground below plant.");
         }
 
-        // A trunk is set down on the survey, and the bank under it is drawn
-        // from wide triangles. Every root must still end inside the bank.
-        static void Rooted(Yard yard, Chunk terrain)
+        // The bank is drawn from wide triangles that miss the survey between
+        // their corners. Set the forest down on `ground` and measure how far
+        // the shallowest root of each level still reaches into that bank.
+        static void Planted(IIsland island, Chunk terrain, Func<Point,float> ground, int most)
         {
-            var woods = Woods.For(yard);
-            Require(woods.Count >= yard.Trees.Count,"a surveyed stem was never planted");
-            var forest = new Forest(woods);
-            forest.Settle(p => yard.Sample(p).Y);
-            foreach (var stem in yard.Trees)
+            var woods = Woods.For(island);
+            var forest = new Forest(woods,null,ground);
+            var feet = new System.Collections.Generic.Dictionary<int,float>();
+            float worst = float.MinValue;
+            int step = Math.Max(1,woods.Count/most), count = 0;
+            for (int i = 0; i < woods.Count; i += step)
             {
-                int i = Enumerable.Range(0,woods.Count).Single(k => woods[k].At.Equals(stem.At));
                 var tree = woods[i];
-                var habit = Forest.Grow(TreeSpecies.Index(tree));
-                float foot = habit.Levels.Max(level => level.Corners.Min(c => c.Position.Y))*(tree.Height/habit.Habit.Height);
-                Require(forest.Heights[i]+foot < BedHeight(terrain,new V(stem.At.X,0,stem.At.Z))-.05f,
-                        "trunk base misses the rendered bank");
+                int kind = TreeSpecies.Index(tree);
+                if (!feet.TryGetValue(kind,out float foot))
+                {
+                    // Leaf cards stay as wide as their cell, only the wood counts.
+                    var build = new TreeStock.Build { Index = kind, Habit = TreeSpecies.Habit(kind),
+                        Levels = new[] { new TreeShape(),new TreeShape(),new TreeShape() } };
+                    foreach (bool _ in TreeStock.Carve(build,(_,cuts) =>
+                        (0,1,Enumerable.Repeat(-1f,cuts+1).ToArray(),Enumerable.Repeat(1f,cuts+1).ToArray()))) { }
+                    feet.Add(kind,foot = build.Levels.Max(level => level.Corners.Min(c => c.Position.Y))/build.Habit.Height);
+                }
+                worst = MathF.Max(worst,forest.Heights[i]+foot*tree.Height-BedHeight(terrain,new V(tree.At.X,0,tree.At.Z)));
+                count++;
             }
+            Console.WriteLine($"Set {count} of {woods.Count} trees, the shallowest root {-worst:F3} m into the drawn bank.");
+            Require(count >= Math.Min(island.Trees.Count,most) && worst < -.05f,"trunk base misses the rendered bank");
         }
 
         static bool Rooted(Yard yard, Chunk terrain, Chunk growth, IngredientModel part)

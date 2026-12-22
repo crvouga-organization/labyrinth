@@ -400,7 +400,7 @@ namespace Labyrinth.Checks.Run
             var near = new List<string>();
             Point at = Here;
             foreach (var s in plan.Spots) if (s.At.Distance(at) < 3 + s.Solid) near.Add($"{s.Kind} {s.At}");
-            foreach (var t in site.Trees) if (t.At.Distance(at) < 2.2f) near.Add($"tree {t.At}");
+            foreach (var t in plan.Woods.Trunks) if (t.At.Distance(at) < 2.2f) near.Add($"tree {t.At}");
             foreach (var g in Guardians.For(site)) if (g.At.Distance(at) < 4) near.Add($"guardian {g.At}");
             foreach (var r in life.Village.Residents) if (r.Position.Distance(at) < 2.5f) near.Add($"resident {r.Position} {r.Job}");
             foreach (var r in IslandRelief.For(site).Rocks) if (r.Center.Distance(at) < 2 + r.Radius * 1.4f) near.Add($"rock {r.Center} {r.Radius:F1}");
@@ -494,7 +494,7 @@ namespace Labyrinth.Checks.Run
             if (Me.Lit != (night && Me.Oil > 0 && !game.Quenched(0))) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
             // Nothing can follow a boat, and nobody should step out of one.
             if (game.Phase % Harbor.Journey != 0 && Harbor.OnBoat(Here, game.Phase)) return false;
-            if (Clear()) return true;
+            if (Clear() || Shelter() || Statue()) return true;
             int best = -1;
             float range = float.MaxValue;
             for (int i = 0; i < Run.FoeCount; i++)
@@ -874,6 +874,7 @@ namespace Labyrinth.Checks.Run
                 Tick(verb: Verb.Use);
                 Say("warmed up");
             }
+            if (habit.Explore) Breathe(ring);
         }
 
         bool Runes(Ring ring)
@@ -912,6 +913,7 @@ namespace Labyrinth.Checks.Run
             Enter("Hedge");
             Unbar(Ring.Hedge);
             Loot(Ring.Hedge);
+            if (habit.Explore) Barter(Ring.Hedge);
             Enter("Sledge");
             var w = site.Works;
             Point axis = (w.Pan - w.Ballast).Unit;
@@ -957,7 +959,7 @@ namespace Labyrinth.Checks.Run
             Enter("Stone");
             Unbar(Ring.Stone);
             Loot(Ring.Stone);
-            if (habit.Explore) Spend();
+            if (habit.Explore) { Barter(Ring.Stone); Spend(); Breathe(Ring.Stone); }
             Enter("Sluice");
             Barrel();
             Say("opened the sluice");
@@ -1085,7 +1087,13 @@ namespace Labyrinth.Checks.Run
             if (Defend()) return false;
             Body item = game[BodyId.Tideglass];
             Point d = Here - item.Position;
-            if (d.Length < .9f || slips > 0) d = Point.Forward(d.Yaw + slips * 1.1f);
+            // From a side with room to stand on.
+            float yaw = d.Yaw;
+            for (int turn = 0; turn < 6; turn++)
+            {
+                if (d.Length < .9f || slips + turn > 0) d = Point.Forward(yaw + (slips + turn) * 1.1f);
+                if (!plan.Built.Inside(item.Position + d.Unit * .85f, item.Y, item.Y + 1.6f, .32f, Run, Run.Ticks)) break;
+            }
             try { Go(item.Position + d.Unit * .85f, .2f, () => Loaded); }
             catch (Blocked) when (slips % 6 != 0) { slips++; return false; }
             catch (Blocked) { }

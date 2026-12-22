@@ -108,7 +108,7 @@ def main(argv):
   world --seed N [--stage coast|water|reserve|chart] [--study]
   ingredients batch DIRECTORY SEEDS [--variants N] [--grain N]
   content DIRECTORY [--version NAME] [--rebuild]
-  check contracts|world|foundations|life|voyage|run|journey|room|bridge|controls|presentation|ingredients [options]
+  check contracts|world|water|foundations|life|voyage|run|journey|room|bridge|controls|presentation|ingredients [options]
   verify [--contracts|--portable] [--sweep]
   doctor [--policy|--ci]
   build server|linux|web [--plan|--release]

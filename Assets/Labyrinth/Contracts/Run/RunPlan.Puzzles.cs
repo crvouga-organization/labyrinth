@@ -56,6 +56,9 @@ namespace Labyrinth.Contracts
         {
             if (Way.Count < 6) return;
             var taken = Occupied();
+            // Nothing to climb on where the flood comes through.
+            var wet = new List<int>();
+            for (int i = 0; i < Maze.Bays.Count; i++) if (AreaOf(i) == AreaKind.Flood && taken.Add(i)) wet.Add(i);
             var used = new HashSet<PuzzleKind>();
             var gifts = new List<PuzzleGift> { PuzzleGift.Ladder, PuzzleGift.Fire, PuzzleGift.Lights, PuzzleGift.Coffer, PuzzleGift.Coffer, PuzzleGift.Coffer };
             dice.Shuffle(gifts);
@@ -65,7 +68,13 @@ namespace Labyrinth.Contracts
                 for (var kind = PuzzleKind.Lamps; kind < PuzzleKind.Count; kind++)
                     if (ring == Ring.Hedge ? kind < PuzzleKind.Mirrors : kind >= PuzzleKind.Mirrors) pool.Add(kind);
                 dice.Shuffle(pool);
-                BarTheWay(land, dice, ring, pool, taken, used);
+                if (!BarTheWay(land, dice, ring, pool, taken, used))
+                {
+                    // Better a lock where the flood comes by than no lock.
+                    taken.ExceptWith(wet);
+                    BarTheWay(land, dice, ring, pool, taken, used);
+                    taken.UnionWith(wet);
+                }
                 int set = 0;
                 foreach (var kind in pool)
                 {
@@ -115,7 +124,7 @@ namespace Labyrinth.Contracts
         // than four. All that lies near the entrance counts as the way in, or
         // all that lies near the end as the way on, so there is a choice of
         // places to bar.
-        void BarTheWay(Pitches land, Dice dice, Ring ring, List<PuzzleKind> pool, HashSet<int> taken, HashSet<PuzzleKind> used)
+        bool BarTheWay(Pitches land, Dice dice, Ring ring, List<PuzzleKind> pool, HashSet<int> taken, HashSet<PuzzleKind> used)
         {
             var bays = Maze.Bays;
             int count = bays.Count, goal = ring == Ring.Hedge ? Maze.Gate : Maze.Heart;
@@ -142,10 +151,10 @@ namespace Labyrinth.Contracts
                 foreach (var cut in cuts) known |= cut.Edges.Count == edges.Count && cut.Edges[0] == edges[0] && cut.Edges[edges.Count - 1] == edges[edges.Count - 1];
                 if (!known) cuts.Add((Math.Abs(share - 55) + 20 * edges.Count, edges, near));
             }
-            if (cuts.Count == 0) return;
+            if (cuts.Count == 0) return false;
             cuts.Sort((x, y) => x.Off != y.Off ? x.Off.CompareTo(y.Off) : x.Edges[0].CompareTo(y.Edges[0]));
             int start = dice.Below(Math.Min(3, cuts.Count));
-            for (int n = 0; n < Math.Min(12, cuts.Count); n++)
+            for (int n = 0; n < Math.Min(24, cuts.Count); n++)
             {
                 var cut = cuts[(start + n) % cuts.Count];
                 foreach (var kind in pool)
@@ -161,9 +170,10 @@ namespace Labyrinth.Contracts
                         bars.Add(new PuzzleBar(new Fall(at, Maze.Ways[way], island.Sample(at).Y, a, b), puzzles.Count - 1));
                         land.Keep(at, 1.2f);
                     }
-                    return;
+                    return true;
                 }
             }
+            return false;
         }
 
         // Smallest cut by filling the passages until no way is left. Each edge

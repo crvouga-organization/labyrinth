@@ -264,6 +264,10 @@ namespace Labyrinth.Tests.Journey
                 map.Cover(box.At, box.Half + new Point(MathF.Abs(box.Travel.X), MathF.Abs(box.Travel.Z)), Stone, (p, y) =>
                     box.Bottom < y + Mechanics.SailorHeight && box.TopAt(p - box.At) > y + Buildings.Step * .8f);
             }
+            // The surveyed stems are on every map already.
+            foreach (var trunk in plan.Woods.Trunks)
+                if (!trunk.Surveyed)
+                    map.Cover(trunk.At, new Point(trunk.Radius, trunk.Radius), Stone, (p, y) => p.Distance(trunk.At) < trunk.Radius + pad);
             foreach (var stone in Stones.For(site, plan).Bodies)
                 map.Cover(stone.At, new Point(stone.Radius, stone.Radius), Stone, (p, y) => p.Distance(stone.At) < stone.Radius + pad);
             void Wall(Fall fall) => map.Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +

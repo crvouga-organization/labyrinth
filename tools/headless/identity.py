@@ -14,7 +14,7 @@ TREES = ("Assets", "Packages", "ProjectSettings")
 CATALOGUE = "tools/catalogue"
 INGREDIENTS = "tools/ingredients"
 FAMILIES = ("ashlar", "bower", "flagship", "foliage", "glazes", "houses", "leafage",
-            "people", "pigments", "scans", "skerries", "surfaces", "timbres", "weather")
+            "pigments", "scans", "skerries", "surfaces", "timbres", "weather")
 MISSING = "validation-only:missing"
 
 

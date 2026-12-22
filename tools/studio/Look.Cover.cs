@@ -35,13 +35,13 @@ internal static partial class Shot {
   }
   static partial void AddGround(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
     if (Environment.GetEnvironmentVariable("BARE") != null) return;
-    var clock = Stopwatch.StartNew(); var survey = new CoverSurvey(S, RunPlan.For(S));
+    var clock = Stopwatch.StartNew(); var survey = new CoverSurvey(S, Run ??= ThisRun()); PuzzleStage.Clear(survey, Run);
     pack.Layout("blade", BladeCorner.Size, "\"position\":[4,\"UNSIGNED_SHORT\",true,0],\"trait\":[4,\"UNSIGNED_BYTE\",true,8]");
     var blades = new (BladeCorner[] C, int[] F)[CoverBlades.Levels];
     for (int l = 0; l < blades.Length; l++) { CoverBlades.Build(l, out var c, out var f); blades[l] = (c, f.Select(x => (int)x).ToArray()); }
     var tufts = Enumerable.Range(0, CoverBlades.TuftLevels).Select(l => { CoverBlades.BuildTufts(l, out var c, out var f); return (C: c, F: f.Select(x => (int)x).ToArray()); }).ToArray();
     float lines = float.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1]), pixel = 2 * MathF.Tan(1.05f / 2) / lines;
-    clock.Restart(); var stones = Stones.For(S, Run ??= RunPlan.For(S, 0)); Console.WriteLine($"  stones {clock.ElapsedMilliseconds} ms, {stones.All.Count}: " + string.Join(", ", stones.All.GroupBy(s => s.Site).Select(g => $"{g.Key} {g.Count()} up to {g.Max(s => s.Top - s.Y):F1} m")));
+    clock.Restart(); var stones = Stones.For(S, Run ??= ThisRun()); Console.WriteLine($"  stones {clock.ElapsedMilliseconds} ms, {stones.All.Count}: " + string.Join(", ", stones.All.GroupBy(s => s.Site).Select(g => $"{g.Key} {g.Count()} up to {g.Max(s => s.Top - s.Y):F1} m")));
     var parts = Scanned(pack); var scatter = new CoverScatter(S, survey, stones);
     pack.Layout("plant", PlantCorner.Size, "\"position\":[4,\"SHORT\",true,0],\"normal\":[4,\"BYTE\",true,8],\"along\":[4,\"BYTE\",true,12],\"trait\":[4,\"UNSIGNED_BYTE\",true,16],\"uv\":[2,\"UNSIGNED_SHORT\",true,20]");
     for (int cam = 0; cam < Views.Length; cam++) {

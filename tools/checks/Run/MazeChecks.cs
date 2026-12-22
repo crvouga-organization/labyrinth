@@ -16,12 +16,113 @@ namespace Labyrinth.Checks
         // Every loft climbed, every ladder let down, every court that turns
         // walked round, with legal input and the real contact solver, on as
         // many islands as asked for.
+        // How long somebody would take who has never seen a map of it. They
+        // look into every way they pass, turn back at blind ends, stop to
+        // read, talk, search and fight, and forget nothing. An estimate, and
+        // the numbers it stands on are these.
+        const float Stroll = 2.6f, Hurry = 3.1f;            // metres a second, looking about, and on the way out
+        const float Look = 7, Fight = 22, Search = 7, Chat = 35, Riddle = 170, Boss = 110, Lock = 75; // seconds
+        const float Ashore = 11 * 60;                       // the town, its errands, and the road to the gate
+
+        static string Explore(IIsland island)
+        {
+            var plan = RunPlan.For(island, 0);
+            var bays = plan.Maze.Bays;
+            const int walks = 40;
+            var times = new List<float>();
+            float courts = 0, metres = 0, back = 0;
+            for (int walk = 0; walk < walks; walk++)
+            {
+                ulong roll = Rules.Stream(island.Seed, 0x506163 + (ulong)walk);
+                int here = plan.Maze.Entry, turn = 0;
+                float time = Ashore, far = 0;
+                var seen = new HashSet<int>();
+                void Enter(int bay)
+                {
+                    here = bay;
+                    if (!seen.Add(bay)) return;
+                    time += Look;
+                    if (plan.Lairs.Any(l => l.Bay == bay && !l.Woken && l.Threat == 1)) time += Fight;
+                    foreach (var s in plan.Spots)
+                    {
+                        if (plan.Maze.Find(s.At) != bay) continue;
+                        time += s.Kind switch
+                        {
+                            SpotKind.Person => Chat, SpotKind.Tablet or SpotKind.Mural => Search, SpotKind.RuneCoffer or SpotKind.BellCoffer or SpotKind.TurnCoffer => Riddle,
+                            _ when s.Holds => Search, _ => 0
+                        };
+                    }
+                }
+                Enter(here);
+                foreach (Ring ring in new[] { Ring.Hedge, Ring.Stone })
+                {
+                    // On until the way into the next ring turns up. Nobody
+                    // passes a door they have found to finish a corridor.
+                    int goal = Enumerable.Range(0, bays.Count).First(i => bays[i].Ring == ring + 1 && Enumerable.Range(0, 4).Any(d => plan.Maze.Beside(i, d) is var n && n >= 0 && bays[n].Ring == ring && (bays[i].Links & 1 << d) != 0));
+                    while (true)
+                    {
+                        // The nearest court not yet looked into, in the same ring.
+                        var gap = new Dictionary<int, int> { [here] = 0 };
+                        var queue = new Queue<int>(new[] { here });
+                        var near = new List<int>();
+                        int best = int.MaxValue;
+                        while (queue.Count > 0)
+                        {
+                            int i = queue.Dequeue();
+                            if (gap[i] >= best) break;
+                            for (int d = 0; d < 4; d++)
+                            {
+                                if ((bays[i].Links & 1 << d) == 0) continue;
+                                int n = plan.Maze.Beside(i, d);
+                                if (n < 0 || gap.ContainsKey(n) || bays[n].Ring != ring && n != goal || bays[n].Depth < 0) continue;
+                                gap[n] = gap[i] + 1;
+                                if (!seen.Contains(n)) { near.Add(n); best = gap[n]; } else queue.Enqueue(n);
+                            }
+                        }
+                        near.RemoveAll(n => gap[n] > best);
+                        if (near.Count == 0) break;
+                        int to = near.Contains(goal) ? goal : near[(int)(Rules.Unit(roll, (ulong)turn++) * near.Count) % near.Count];
+                        far += gap[to] * Maze.Pitch; time += gap[to] * Maze.Pitch / Stroll;
+                        Enter(to);
+                        if (to == goal) break;
+                    }
+                    time += Lock;
+                }
+                time += Boss;
+                int home = plan.Route(plan.Maze.Heart, plan.Maze.Entry, fallen: true).Length;
+                float out1 = home * Maze.Pitch * 1.25f / Hurry + RunRules.Waves * Fight * .7f + 6 * Fight * .5f + 240;
+                time += out1; back += out1;
+                times.Add(time / 60); courts += seen.Count; metres += far;
+            }
+            times.Sort();
+            return $"seed {island.Seed}: a person {times[walks / 10]:F0} to {times[walks * 9 / 10]:F0} min, middle {times[walks / 2]:F0}, {courts / walks:F0} of {bays.Count} courts seen, {metres / walks:F0} m on the way in, {back / walks / 60:F0} min out";
+        }
+
+        // Everything near one point that could stop somebody, for when a
+        // log says that something did.
+        static void Around(IIsland island, Point at)
+        {
+            var plan = RunPlan.For(island, 0);
+            int bay = plan.Maze.Find(at);
+            Console.WriteLine($"{at} court {bay} at {(bay < 0 ? default : plan.Maze.Bays[bay].At)} in {plan.AreaAt(at)}, ground {island.Sample(at).Y:F2}, depth {island.Sample(at).Depth:F2}");
+            foreach (var b in plan.Built.All.Where(b => b.Gap(at) < 2.5f)) Console.WriteLine($"  built {b.Kind} {b.At} half {b.Half} from {b.Bottom:F2} to {b.Top:F2} rise {b.Rise} gap {b.Gap(at):F2}");
+            foreach (var h in plan.Hazards.Where(h => h.At.Distance(at) < 4)) Console.WriteLine($"  hazard {h.Kind} {h.At} reach {h.Reach:F2}");
+            foreach (var s in plan.Spots.Where(s => s.At.Distance(at) < 3)) Console.WriteLine($"  spot {s.Kind} {s.Arg} {s.At} y {s.Y:F2} solid {s.Solid:F2}");
+            foreach (var w in island.Walls.Where(w => MathF.Abs(w.Center.X - at.X) < w.Half.X + 2 && MathF.Abs(w.Center.Z - at.Z) < w.Half.Z + 2)) Console.WriteLine($"  wall {w.Center} half {w.Half} top {w.Top:F2}");
+            foreach (var r in Stones.For(island, plan).All.Where(r => r.At.Distance(at) < r.Radius + 3)) Console.WriteLine($"  stone {r.At} radius {r.Radius:F2} gap {r.At.Distance(at) - r.Radius:F2}");
+            foreach (var r in IslandRelief.For(island).Rocks.Where(r => r.Center.Distance(at) < r.Radius * 1.25f + 3)) Console.WriteLine($"  rock {r.Center} radius {r.Radius:F2} gap {r.Center.Distance(at) - r.Radius:F2}");
+            foreach (var r in IslandRelief.For(island).Timber.Where(r => r.Center.Distance(at) < 6)) Console.WriteLine($"  log {r.Center} bounds {r.Bounds}");
+            for (int z = 3; z >= -3; z--) Console.WriteLine("  ground " + string.Join(" ", Enumerable.Range(-3, 7).Select(x => (island.Sample(at + new Point(x, z) * .5f).Y).ToString("F2"))));
+            foreach (var m in IslandRelief.For(island).Masonry.Where(m => m.Center.Distance(at) < 5)) Console.WriteLine($"  slab {m.Center} bounds {m.Bounds}");
+        }
+
         static void MazeChecks(string[] args)
         {
             ulong first = 7;
             int count = 1, threads = 4;
             string charts = null;
-            bool log = false, ways = false;
+            bool log = false, ways = false, pace = false;
+            Point? look = null;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
                 {
@@ -31,7 +132,9 @@ namespace Labyrinth.Checks
                     case "--threads": threads = int.Parse(args[++i]); break;
                     case "--log": log = true; break;
                     case "--ways": ways = true; break;
-                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways]");
+                    case "--pace": pace = true; break;
+                    case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
+                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--at X,Z]");
                 }
             var totals = new SortedDictionary<string, (int Good, int All)>();
             var faults = new List<string>();
@@ -40,6 +143,12 @@ namespace Labyrinth.Checks
                 ulong seed = unchecked(first + (ulong)n);
                 string saved = charts == null ? null : Path.Combine(charts, seed + ".chart");
                 Chart chart = saved != null && File.Exists(saved) ? Surveyor.Read(File.ReadAllBytes(saved), seed) : Surveyor.Create(seed, null, CancellationToken.None);
+                if (pace)
+                {
+                    foreach (var island in new IIsland[] { chart.First, chart.Second }) { var line = Explore(island); lock (totals) Console.WriteLine(line); }
+                    return;
+                }
+                if (look is Point spot) { lock (totals) Around(chart.First, spot); return; }
                 if (ways)
                 {
                     // Only whether every court and spot can be walked to.
@@ -73,6 +182,11 @@ namespace Labyrinth.Checks.Run
     internal sealed partial class HuntBot
     {
         internal IEnumerable<string> Lines => report.Log;
+
+        // Whether a ladder still lies along the top of some wall.
+        bool Drawn() => plan.Spots.Any(s => s.Kind == SpotKind.Ladder && s.Arg == 1 && plan.Spots[s.Link].Arg == 0);
+        // The honest one gives the rule of the place, word for word.
+        bool Told(Person who, bool honest) => RunStory.Fill(plan.Read(Me.Page).Line, plan).Contains(MazeAreas.Card(plan.Home(who)).Rule) == honest;
 
         internal IEnumerable<(string What, bool Good, string Note)> TryMaze()
         {
@@ -108,6 +222,42 @@ namespace Labyrinth.Checks.Run
             {
                 var (good, note) = Attempt(bays[plan.Maze.Find(plan.TurningAt)].At + (bays[plan.Maze.Find(plan.TurningAt)].At - plan.TurningAt).Unit * 4.4f, Circle);
                 yield return ("turning court", good, note);
+            }
+            // Everybody who lives here, and what comes of dealing with them.
+            for (int i = 0; i < plan.Spots.Count; i++)
+            {
+                var s = plan.Spots[i];
+                if (s.Kind != SpotKind.Person || s.Arg < (byte)Person.Una || s.Arg > (byte)Person.Esker) continue;
+                var who = (Person)s.Arg;
+                var (good, note) = Attempt(s.At + s.Facing * (s.Solid + 1.2f), () => Meet(who));
+                yield return ("person", good, $"{who}: {note}");
+                if (!good) continue;
+                Run.Coins = 40;
+                Array.Clear(Me.Pocket, 0, Me.Pocket.Length); Array.Clear(Me.Count, 0, Me.Count.Length);
+                Me.Stow(Ware.Bread, 1);
+                bool done = who switch
+                {
+                    Person.Halvard => Reply(c => c.Take == Ware.Bread) && (!Drawn() || Run.Spots.Where((x, k) => plan.Spots[k].Kind == SpotKind.Ladder && plan.Spots[k].Arg == 1 && plan.Spots[plan.Spots[k].Link].Arg == 0 && (x & RunState.Opened) != 0).Any()),
+                    Person.Dask => Reply(c => c.Deed == Deed.Duel) && Enumerable.Range(0, Run.FoeCount).Count(k => Run.Foes[k].Alive && Run.Foes[k].Kind == FoeKind.Rival) == 2 && !Run.Present(i),
+                    Person.Maren => Turnto(Talk.MarenThread) && Reply(c => c.Deed == Deed.Vow) && Run.Knows(Mark.Threaded) && Me.Most == RunRules.Health - 2,
+                    Person.Esker => Reply(c => c.Set == Mark.WorksHeld) && Run.Still(HazardKind.Axe) && Run.Still(HazardKind.Hand),
+                    Person.Ibb => Turnto(Talk.IbbWake), Person.Una => Turnto(Talk.UnaLive),
+                    Person.Merrit => Turnto(Talk.MerritRule) && Told(who, plan.MerritHonest), _ => Turnto(Talk.MerrowRule) && Told(who, !plan.MerritHonest)
+                };
+                yield return ("deal", done, $"{who} on page {Me.Page}, offered {Me.Hint}");
+            }
+            // Stand where the hand sweeps and be struck, stand outside the ring and not.
+            foreach (var h in plan.Hazards.Where(h => h.Kind == HazardKind.Hand).ToList())
+            {
+                Run.Learn(Mark.None);
+                bool Struck(float far)
+                {
+                    game.Place(0, h.At + new Point(far, 0), site.Sample(h.At + new Point(far, 0)).Y);
+                    if (Run.Still(h.Kind)) return far < Hazard.HandLength;
+                    for (int t = 0; t < Hazard.Period(h.Kind, false) + 5; t++) { Tick(); if (Me.Health < Me.Most) return true; }
+                    return false;
+                }
+                yield return ("clock hand", Struck(2.6f) && !Struck(4.6f), $"{h.At}");
             }
         }
     }
