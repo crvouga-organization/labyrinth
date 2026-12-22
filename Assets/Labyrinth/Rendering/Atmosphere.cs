@@ -98,7 +98,7 @@ namespace Labyrinth.Rendering
         float litMist = -1, litRain;
 
         // Share of the sky under cloud.
-        public static float Cover(Climate climate, float rain) => .32f + .12f * climate.Humidity + .2f * rain;
+        public static float Cover(Climate climate, float rain) => .27f + .12f * climate.Humidity + .25f * rain;
 
         // Height of the open swell in metres.
         public static float Sea(float rain) => .85f + .7f * rain;
@@ -116,7 +116,7 @@ namespace Labyrinth.Rendering
             float mist = 1 + 1.4f * humidity + 5 * rain;
             if (litMist < 0 || Vector3.DistanceSquared(sun, litFrom) > 4e-6f || MathF.Abs(rain - litRain) > .004f ||
                 MathF.Abs(mist - litMist) > .01f) Survey(sun, rain, mist, cover);
-            Values[Haze] = new Vector4(.00016f + .00022f * humidity + .0032f * rain, .012f, .35f, Harbor.Sea);
+            Values[Haze] = new Vector4(.00016f + .00022f * humidity + .0021f * rain, .012f, .35f, Harbor.Sea);
         }
 
         void Survey(Vector3 sun, float rain, float mist, float cover)
@@ -166,7 +166,9 @@ namespace Labyrinth.Rendering
             // the light most of the way down, so dusk is dim and night is dark.
             float card = Vector3.Dot(fall, Weigh);
             const float noon = 6.2f;
-            float expose = MathF.Min(6.2f, 1.5f / MathF.Pow(MathF.Max(1e-4f, card), .82f) / MathF.Pow(noon, .18f));
+            float expose = MathF.Min(6.2f, 1.5f / MathF.Pow(MathF.Max(1e-4f, card), .72f) / MathF.Pow(noon, .28f));
+            // A storm should feel dark, not like a grey noon.
+            expose *= 1 - .30f * rain;
             Values[Sun] = new Vector4(toward, day ? 1 : 0);
             Values[Key] = new Vector4(key * expose, Rules.Clamp(.35f * cover + .2f, 0, 1) * (1 - rain));
             Values[Up] = new Vector4(up * expose, SunPower * expose);
