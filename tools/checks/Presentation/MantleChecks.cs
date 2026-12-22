@@ -103,7 +103,8 @@ namespace Labyrinth.Checks
                 brushed += Inside(Grown(Wall(seed, passage: true), plain).Cards, -5.3f, .9f, -4.7f, 1.7f);
                 still += Inside(Grown(Wall(seed), plain).Cards, -5.3f, .9f, -4.7f, 1.7f);
             }
-            Require(shut > 60 && open < shut / 12, $"leaves cover a window: {open} against {shut}");
+            // Large sprays of old leaves close a wall with fewer cards.
+            Require(shut > 40 && open < shut / 12, $"leaves cover a window: {open} against {shut}");
             Require(brushed < still / 3 + 4, $"leaves grow where people brush past: {brushed} against {still}");
 
             // One cause at a time: a damper wall, then a fire.

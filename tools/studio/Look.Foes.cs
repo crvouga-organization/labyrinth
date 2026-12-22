@@ -11,6 +11,9 @@ internal static partial class Shot {
   // face and who they are, so that one packed scene holds many pictures:
   //   warden @bay6/.05/0 @bay6/-.3/0 Person:-2;Warden:Rest:.5:0;Warden:Slam:.7:4:1:20
   // In a clip each lives on from there: its state goes round, and whoever has a pace walks ahead at it.
+  // "Fight:Hound" stands a sailor at the first anchor and lets a hound come from the second, moved and
+  // timed by the game's own authority from two seconds before it draws back:
+  //   hound @bay6/0/-1 @bay6/.55/-.5 Fight:Hound        or Fight:Weaver:Windup:1.3:guard, to wait for her leap, begin 1.3 seconds before it and stand on guard
   // kind : state : how far through : metres to the right, as they are seen : metres ahead : degrees turned : phase
   static partial void AddFoes(Pack pack) {
     if (Environment.GetEnvironmentVariable("FOES") is not string file || file.Length == 0) return;
@@ -18,7 +21,32 @@ internal static partial class Shot {
     foreach (var line in System.IO.File.ReadAllLines(file)) {
       var part = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); if (part.Length < 4 || part[0][0] == '#') continue;
       int cam = Array.IndexOf(Names, part[0]); if (cam < 0 || !Wanted(cam)) continue;
-      var at = Anchor(part[1]); Troupe(pack, cam, at, (Anchor(part[2]) - at).Yaw, part[3]);
+      var at = Anchor(part[1]); if (part[3].StartsWith("Fight:")) { Fight(pack, cam, at, Anchor(part[2]), part[3]); continue; }
+      Troupe(pack, cam, at, (Anchor(part[2]) - at).Yaw, part[3]);
+    }
+  }
+  // A meeting as the authority plays it, and where in it the film begins.
+  static Labyrinth.Checks.Run.HuntTrials trials; static readonly Dictionary<int, (List<Labyrinth.Checks.Run.HuntTrials.Moment> Reel, int Cue)> fights = new();
+  static (List<Labyrinth.Checks.Run.HuntTrials.Moment> Reel, int Cue) Met(int cam, Point sailor, Point from, string what) {
+    if (fights.TryGetValue(cam, out var met)) return met;
+    var say = what.Split(':'); var kind = Enum.Parse<FoeKind>(say[1], true); trials ??= new Labyrinth.Checks.Run.HuntTrials(Both);
+    var reel = trials.Reel(kind, sailor, from, 20 * Rules.Hz); int cue = Labyrinth.Checks.Run.HuntTrials.Cue(reel, (int)((say.Length > 3 && say[3].Length > 0 ? float.Parse(say[3]) : 2) * Rules.Hz), say.Length > 2 && say[2].Length > 0 ? Enum.Parse<FoeState>(say[2], true) : null); if (cue < 0) throw new Exception(kind + " never strikes there");
+    Console.WriteLine("  " + Names[cam] + ": " + Labyrinth.Checks.Run.HuntTrials.Judge(kind, reel, cue, Film(cam).Pictures));
+    return fights[cam] = (reel, cue);
+  }
+  static ActorCorner[] Actor(Flesh flesh, Bone[] bones, M place) {
+    var corners = new ActorCorner[flesh.Corners.Length];
+    for (int i = 0; i < corners.Length; i++) { ref readonly var c = ref flesh.Corners[i]; int body = (int)c.Hide >> 3;
+      corners[i] = new ActorCorner { At = V.Transform(Flesh.Place(c, flesh.Joints, bones), place), Normal = V.Normalize(V.TransformNormal(Flesh.Place(c, flesh.Joints, bones, true), place)), Dye = Dyed(c.Dye, (int)c.Hide & 7), Surface = body == 0 ? c.Hide == Hide.Glow ? new V4(0, 0, 0, 52f / 255) : new V4(0, Finishes.Of((int)c.Hide, 0, false, (byte)(c.Dye >> 16), (byte)(c.Dye >> 8), (byte)c.Dye) / 255f, 0, 0) : new V4(c.Cloth.X, c.Cloth.Y, -body, 0) }; }
+    return corners;
+  }
+  static void Fight(Pack pack, int cam, Point sailor, Point from, string what) {
+    var (reel, cue) = Met(cam, sailor, from, what); var (pictures, _) = Film(cam); var actor = new FoeActor();
+    for (int t = Math.Max(1, cue - 45); t < Math.Min(reel.Count, cue + pictures); t++) {
+      var m = reel[t]; if (!actor.Show(1, reel[t - 1].Foe, m.Foe, m.Mind, m.Ground, 1, t / (float)Rules.Hz, 1f / Rules.Hz, m.Sailor + new V(0, 1.6f, 0)) || t < cue) continue;
+      var corners = Actor(actor.Flesh, actor.Bones, M.CreateFromQuaternion(actor.Turn) * M.CreateTranslation(actor.At));
+      V low = corners.Aggregate(new V(1e9f), (a, c) => V.Min(a, c.At)), high = corners.Aggregate(new V(-1e9f), (a, c) => V.Max(a, c.At));
+      pack.Mesh("actor 0", "actor", corners, actor.Flesh.Indices, low, high, "District.District", "opaque", "District.Shadows", cam: cam, frame: pictures > 1 ? t - cue : -1);
     }
   }
   static void Troupe(Pack pack, int cam, Point middle, float facing, string list) {
@@ -35,9 +63,7 @@ internal static partial class Shot {
         if (progress > 1) progress -= MathF.Floor(progress);
         var stance = new Stance { Kind = kind, State = state, Progress = progress, Ticks = (1 - progress) * 30, Walked = 1.37f + n * .4f + pace * past, Pace = state == FoeState.Chase ? pace : 0, Seconds = 3.3f + n * .7f + past, Own = n * .618f % 1, Phase = (int)F(6, 1), Lift = lift };
         var bones = flesh.Joints.Select(j => new Bone(j, System.Numerics.Quaternion.Identity)).ToArray(); FoesMotion.Pose(flesh, stance, bones);
-        corners = new ActorCorner[flesh.Corners.Length]; faces = flesh.Indices; place *= M.CreateTranslation(0, lift, 0);
-        for (int i = 0; i < corners.Length; i++) { ref readonly var c = ref flesh.Corners[i]; int body = (int)c.Hide >> 3;
-          corners[i] = new ActorCorner { At = V.Transform(Flesh.Place(c, flesh.Joints, bones), place), Normal = V.Normalize(V.TransformNormal(Flesh.Place(c, flesh.Joints, bones, true), place)), Dye = Dyed(c.Dye, (int)c.Hide & 7), Surface = body == 0 ? c.Hide == Hide.Glow ? new V4(0, 0, 0, 52f / 255) : new V4(0, Finishes.Of((int)c.Hide, 0, false, (byte)(c.Dye >> 16), (byte)(c.Dye >> 8), (byte)c.Dye) / 255f, 0, 0) : new V4(c.Cloth.X, c.Cloth.Y, -body, 0) }; }
+        faces = flesh.Indices; corners = Actor(flesh, bones, place * M.CreateTranslation(0, lift, 0));
       V low = corners.Aggregate(new V(1e9f), (a, c) => V.Min(a, c.At)), high = corners.Aggregate(new V(-1e9f), (a, c) => V.Max(a, c.At));
       pack.Mesh("actor " + n, "actor", corners, faces, low, high, "District.District", "opaque", "District.Shadows", cam: cam, frame: pictures > 1 ? k : -1); if (k == 0) all += faces.Length / 3;
       }
@@ -51,6 +77,14 @@ internal static partial class Shot {
     foreach (var line in System.IO.File.ReadAllLines(file)) {
       var part = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); if (part.Length < 4 || part[0] != Names[cam]) continue;
       var middle = Anchor(part[1]); float facing = (Anchor(part[2]) - middle).Yaw; var way = Point.Forward(facing); int seat = 0;
+      if (part[3].StartsWith("Fight:")) {
+        var (reel, cue) = Met(cam, middle, Anchor(part[2]), part[3]); var say = part[3].Split(':'); var struck = Dress(Outfit.Crew(Bodies, 0, Ware.None), "sailor"); struck.At = struck.Start = middle; struck.Doing = say.Length > 4 ? say[4] : "stand"; struck.Facing = way;
+        struck.Act = (b, t) => { // where the authority has them, turned towards what comes, and reeling from the last blow
+          float when = Math.Clamp(cue + (t - 3) * Rules.Hz, 1, reel.Count - 1); int now = (int)when; var was = reel[now - 1].Sailor; var here = V.Lerp(was, reel[now].Sailor, when - now); b.Start = new Point(here.X, here.Z); b.Blow = default;
+          var foe = reel[Math.Max(0, now - 6)].Foe.At - b.Start; if (foe.Length > .5f) b.Facing = (b.Facing + foe.Unit * .12f).Unit;
+          for (int k = 0; k < 15; k++) if (now - k >= 0 && reel[now - k].Struck) { float past = (k + when - now) / Rules.Hz; b.Blow = (b.Start - reel[now - k].Foe.At).Unit * (.8f * Rules.Ease(MathF.Min(1, past / .05f)) * MathF.Exp(-7 * past)); break; } };
+        yield return struck; continue;
+      }
       foreach (var f in part[3].Split(';').Select(one => one.Split(':')).Where(f => f[0] == "Person")) {
         float F(int i) => i < f.Length && f[i].Length > 0 ? float.Parse(f[i]) : 0;
         var b = Dress(Outfit.Crew(Bodies, seat++ % 4, Ware.None), "sailor"); b.At = b.Start = middle + way * F(2) - way.Right * F(1); b.Doing = "stand"; b.Facing = Point.Forward(facing + F(3) * MathF.PI / 180);

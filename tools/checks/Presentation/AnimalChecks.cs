@@ -290,6 +290,48 @@ namespace Labyrinth.Checks
             foreach (var (who, at, y, pace, abroad) in about) news.Add(who, at, y, pace, abroad);
         }
 
+        // Fair or foul, a fish stays in the water: under every crest and trough, and off the bed.
+        static void CheckShoals(AnimalField field, IIsland island)
+        {
+            var waters = Waters.For(island);
+            var sheet = new AnimalSheet();
+            float over = -9, bed = 9;
+            foreach (var (at, _) in field.Places.Shoals)
+            {
+                var eye = new Vector3(at.X + 4, Harbor.Sea + 1.6f, at.Z);
+                var view = Matrix4x4.CreateLookAt(eye, new Vector3(at.X, Harbor.Sea, at.Z), Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(2, 1.6f, .1f, 400);
+                for (int k = 0; k < 90; k++)
+                {
+                    float rain = k % 2;
+                    Tell(field.News, 40000 + (ulong)(k * 11), .4f * Rules.Day, eye);
+                    field.News.Rain = rain; field.News.Wind = new Point(5, -3) * (1 + rain);
+                    sheet.Open(eye, view); field.Show(null, null, default, sheet); sheet.Close();
+                    for (int level = 0; level < AnimalSheet.Levels; level++)
+                    {
+                        int list = (int)AnimalKind.Fish * AnimalSheet.Levels + level;
+                        var corners = AnimalBody.For(AnimalKind.Fish).Cuts[level].Corners;
+                        for (int i = 0; i < sheet.Count[list]; i++)
+                        {
+                            // Its highest, lowest, foremost and hindmost corners speak for the rest.
+                            var body = corners.Select(c => Placed(c, sheet.Texels, (int)sheet.Copies[list][i].X)).ToArray();
+                            foreach (var p in new[] { body.MaxBy(q => q.Y), body.MinBy(q => q.Y), body.MaxBy(q => q.X), body.MinBy(q => q.X), body.MaxBy(q => q.Z), body.MinBy(q => q.Z) })
+                            {
+                                var point = new Point(p.X, p.Z);
+                                float moment = (float)field.News.Seconds;
+                                over = MathF.Max(over, p.Y - waters.Sea(point, moment, rain) - WaterTiles.Chop(point, waters.Swell.At(point), field.News.Wind, moment));
+                                bed = MathF.Min(bed, p.Y - island.Sample(point).Y);
+                            }
+                        }
+                    }
+                }
+            }
+            if (field.Places.Shoals.Count == 0) return;
+            Require(over > -9, $"seed {island.Seed}: no shoal shows from beside it");
+            Require(over < 0, $"seed {island.Seed}: a fish stands {over:F2} m out of the water");
+            Require(bed > -.05f, $"seed {island.Seed}: a fish swims {-bed:F2} m deep in the sand");
+            Console.WriteLine($"seed {island.Seed}: fish keep {-over * 100:F0} cm under the waves and {bed * 100:F0} cm off the bed");
+        }
+
         static void CheckAnimalLives(IIsland island, IIsland again, int minutes)
         {
             var plan = RunPlan.For(island);
@@ -320,6 +362,7 @@ namespace Labyrinth.Checks
                 Require(Dry(sand) && !Walled(sand, .1f) && island.Sample(water).Y < Harbor.Sea - .3f && sand.Distance(water) < 12, $"a crab lives at {sand} with no way down to the sea");
             foreach (var (at, radius) in places.Shoals)
                 for (int k = 0; k < 24; k++) Require(island.Sample(at + Point.Forward(k * MathF.PI / 12) * radius).Y < Harbor.Sea - .38f, $"a shoal at {at} runs aground");
+            CheckShoals(field, island);
             foreach (var range in routes.Ranges)
                 if (range.HomeStatus == TrailEnd.Resource && AnimalWild.Knows(range.Species, out var kind) && kind == AnimalKind.Goat)
                     Require(range.Food[0].Support == WildSupport.Ground, "a goat grazes on something other than the ground");

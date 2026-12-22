@@ -367,13 +367,20 @@ namespace Labyrinth.Simulation
                 {
                     if (!maze.Open(i, d)) continue;
                     int k = maze.Beside(i, d);
-                    if (trailBack[k] >= 0 || (run.AwakeTicks >= 45 && plan.Fallen(i, k) || run.Risen(i, k)) || Shut(i, d)) continue;
+                    if (trailBack[k] >= 0 || Closed(i, d)) continue;
                     trailBack[k] = i;
                     if (k == from) return i;
                     trailQueue[tail++] = k;
                 }
             }
             return -1;
+        }
+
+        // An opening nobody gets through just now, whatever it is that fills it.
+        bool Closed(int bay, int way)
+        {
+            int next = plan.Maze.Beside(bay, way);
+            return run.AwakeTicks >= 45 && plan.Fallen(bay, next) || run.Risen(bay, next) || Shut(bay, way);
         }
 
         bool Shut(int bay, int way)
@@ -452,8 +459,8 @@ namespace Labyrinth.Simulation
                     else Enter(ref f, FoeState.Strike, card.Strike);
                     break;
                 case FoeState.Strike:
-                    if (card.Lunge > 0)
-                        Pace(ref f, f.At + Point.Forward(f.Yaw) * 2, card.Lunge * Rules.Hz / card.Strike, true);
+                    if (card.Lunge > 0 && plan.Edition > 1) Lunge(ref f, card);
+                    else if (card.Lunge > 0) Pace(ref f, f.At + Point.Forward(f.Yaw) * 2, card.Lunge * Rules.Hz / card.Strike, true);
                     Maul(ref f, card.Radius + Mechanics.SailorRadius + (card.Lunge > 0 ? .35f : .9f), card.Harm);
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, card.Recover);
                     break;

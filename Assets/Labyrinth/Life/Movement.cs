@@ -99,6 +99,18 @@ namespace Labyrinth.Life
             m.Phase = path.Gait = Wrap(cycle);
         }
 
+        // Metres over which a walker trusts the way when a single step will not go.
+        const float Sliver = .12f;
+
+        // Good ground within a stride. Looking for it at every length keeps it
+        // in reach from the middle of the sliver as well, so nobody stops there.
+        bool Stride(Point at, Point heading, float most, float radius, int owner, Home home)
+        {
+            for (int i = 1; i <= 6 && i * Sliver / 6 <= most; i++)
+                if (ground.Clear(at, at + heading * (i * Sliver / 6), radius, owner, home)) return true;
+            return false;
+        }
+
         bool Travel(Source source, int id, ref Motion m, Footpath path, Point goal, float reach,
                     float pace, float stride, int kg = 0, Home home = default, bool urgent = false)
         {
@@ -198,7 +210,13 @@ namespace Labyrinth.Life
             if (!ground.Clear(m.Position, next, radius, owner, home) || direction.Dot(heading) < 0.5f)
             {
                 next = m.Position + Neighbour.Room(crowd, m.Position, heading * step);
-                if (direction.Dot(heading) < 0 || !ground.Clear(m.Position, next, radius, owner, home))
+                // From rest a step is a few millimetres, and on a sliver of bad
+                // ground each of them can fail where a stride does not. Look for
+                // another way first. Stride on when there was none for a while, or
+                // from the middle of the sliver.
+                if (direction.Dot(heading) < 0 || !ground.Clear(m.Position, next, radius, owner, home) &&
+                    (path.Stalled <= 2 * Hz && ground.Clear(m.Position, m.Position, radius, owner, home) ||
+                     !Stride(m.Position, heading, distance, radius, owner, home)))
                     next = m.Position;
             }
             if (next.Distance(m.Position) < 0.0002f && turn < 0.65f && remaining > reach)

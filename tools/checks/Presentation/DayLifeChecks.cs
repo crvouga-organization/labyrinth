@@ -11,13 +11,47 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // At rest brows are level and lips closed. A mood comes of what happens
+        // to somebody, and goes again.
+        static void CheckFaces()
+        {
+            float least = 9, most = -9, dull = 9, heavy = -9;
+            for (ulong id = 0; id < 40; id++)
+            {
+                var motion = new BodyMotion(BodyShape.Resident(Rules.Stream(id, 5), 1.7f));
+                var pose = default(BodyPose);
+                void For(float seconds, float cheer, float alarm)
+                {
+                    for (int i = 0; i < seconds * 30; i++)
+                        pose = motion.Step(new BodyInput(default, 0, 0, default, default, default) { Cheer = cheer, Alarm = alarm }, 1f / 30);
+                }
+                For(1, .001f, 0);
+                var calm = pose.Face;
+                Require(MathF.Abs(calm.Brow) < .3f && calm.Knit < .05f && calm.Smile is > -.15f and < .4f && calm.Heavy < .2f && pose.Mouth == 0, $"face {id} is not at rest");
+                least = MathF.Min(least, calm.Smile); most = MathF.Max(most, calm.Smile);
+                For(1, 1, 0);
+                Require(pose.Face.Smile > calm.Smile + .4f, $"face {id} meets a friend and shows nothing");
+                For(2, 0, 0); For(.3f, 0, 1);
+                Require(pose.Face.Brow > calm.Brow + .4f, $"face {id} is not startled");
+                For(4, 0, 0);
+                Require(pose.Face.Knit > .1f && pose.Face.Brow < calm.Brow, $"face {id} forgets a fright at once");
+                For(60, 0, 0);
+                Require(pose.Face.Knit < .05f, $"face {id} never calms down");
+                dull = MathF.Min(dull, pose.Face.Heavy); heavy = MathF.Max(heavy, pose.Face.Heavy);
+            }
+            Require(most - least > .2f && heavy - dull > .25f, "a village shares one face");
+            Console.WriteLine(FormattableString.Invariant($"Faces at rest, corners of the mouth {least:F2} to {most:F2}, lids after a minute's wait {dull:F2} to {heavy:F2}"));
+        }
+
         // Sitting, sweeping and angling at every height from a child of six up:
         // where the hips rest, that the boots stay down and that hands hold on.
         static void CheckDayLife()
         {
+            CheckFaces();
             foreach (var (pose, job, stint) in new[]
                      {
-                         (DayLife.Sleeping, Job.Sleep, Stint.None), (DayLife.Mending, Job.Mend, Stint.Mend), (DayLife.Sweeping, Job.Sweep, Stint.Sweep),
+                         (DayLife.Sleeping, Job.Sleep, Stint.None), (DayLife.Greeting, Job.Greet, Stint.None), (DayLife.Startled, Job.Startled, Stint.None),
+                         (DayLife.Mending, Job.Mend, Stint.Mend), (DayLife.Sweeping, Job.Sweep, Stint.Sweep),
                          (DayLife.Sitting, Job.Sit, Stint.Sit), (DayLife.Drinking, Job.Drink, Stint.Drink), (DayLife.Angling, Job.Angle, Stint.Angle)
                      })
             {

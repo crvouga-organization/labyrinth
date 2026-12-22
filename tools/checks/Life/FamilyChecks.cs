@@ -73,6 +73,8 @@ namespace Labyrinth.Checks
             var abed = new int[count];
             int stalled = 0, worst = 0, together = 0, atDusk = 0;
             float closest = 9;
+            // Two who walk side by side each have legs of their own.
+            var step = new int[count, count]; int abreast = 0, instep = 0, marched = 0; string marchers = "nobody";
             double ordinary = 0, whole = 0;
             var busy = new List<(int Score, float Day, Point At, string Who)>();
             var before = village.Residents.ToArray();
@@ -102,6 +104,17 @@ namespace Labyrinth.Checks
                     for (int j = 0; j < i; j++)
                         if (MathF.Abs(now[j].Y - r.Y) < 1.5f) closest = MathF.Min(closest, now[j].Position.Distance(r.Position));
                 }
+                for (int i = 0; i < count; i++)
+                    for (int j = 0; j < i; j++)
+                    {
+                        ref readonly var a = ref now[i]; ref readonly var b = ref now[j];
+                        bool pair = a.Speed > .5f && b.Speed > .5f && a.Position.Distance(b.Position) < 2.2f && a.Velocity.Unit.Dot(b.Velocity.Unit) > .9f;
+                        bool same = pair && MathF.Abs(MathF.IEEERemainder(a.Phase - b.Phase, 1)) < .08f;
+                        if (pair) abreast++;
+                        if (same) instep++;
+                        step[i, j] = same ? step[i, j] + 1 : 0;
+                        if (step[i, j] > marched) { marched = step[i, j]; marchers = FormattableString.Invariant($"{j} and {i} at {t / (float)Rules.Day:F4}, {a.Position.X:F0},{a.Position.Z:F0}"); }
+                    }
                 together = Math.Max(together, out1);
                 if (t == Rules.Dusk) atDusk = out1;
                 if (moments && t % (Rules.Day / 48) == 0)
@@ -125,6 +138,8 @@ namespace Labyrinth.Checks
             }
             foreach (var b in busy.OrderByDescending(b => b.Score).Take(10))
                 Console.WriteLine(FormattableString.Invariant($"busy {b.Day:F4} at {b.At.X:F0},{b.At.Z:F0}, {b.Score}: {b.Who}"));
+            Console.WriteLine(FormattableString.Invariant($"Side by side {abreast / (float)Rules.Hz:F0} s, in step {100f * instep / Math.Max(1, abreast):F0}% of it, longest {marched / (float)Rules.Hz:F1} s: {marchers}"));
+            Require(instep < abreast * .25f || abreast < 20 * Rules.Hz, "neighbours march in step");
             Require(replay.Save().AsSpan().SequenceEqual(village.Save()), "a household forgets its afternoon on reload");
             Require(closest > .5f, $"two people stand in each other, {closest:F2} m");
             int early = Enumerable.Range(heads, count - heads).Count(i => !out_[i]);

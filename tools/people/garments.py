@@ -25,25 +25,34 @@ def garments(k: Tailor):
         return np.where(leg, hem - t, np.where(arm, -1, (high - y) * 10))
 
     cloth, linen, coat = KIND['cloth'], SLOT['linen'], SLOT['coat']
+    upper = k.armness * bump((t - .50) / .62)
+    tight = -.0040 * bump((y - .609) / .017) * k.bodyness
     loose = .0054 + .0035 * bump((y - .70) / .12) * k.bodyness
-    sleeve = .0012 + .0052 * bump((t - 1.62) / .5) + .003 * bump((t - .6) / .5)
+    sleeve = .0004 + .0052 * bump((t - 1.62) / .5) + .001 * bump((t - .6) / .5)
     # The tail of a shirt goes inside the waistband, not through it.
     tail = np.where(y < .7, ease((y - .592) / .020), 1.) * (1 - k.armness) + k.armness
     out.append(k.shell('shirt', top(.572, open_neck, 1.92), (loose + sleeve * k.armness + k.body_folds() + k.sleeve_folds(1.3)) * tail + .0012 * (1 - tail), linen, cloth, (1240, 330, 80), hang=.6))
     roll = bump((t - 1.12) / .10) * k.armness
     out.append(k.shell('rolled', top(.572, open_neck, 1.19), (loose + k.armness * (.002 + .004 * bump((t - .8) / .5)) + k.body_folds() + k.sleeve_folds(1.1) + roll * (.0060 + .0015 * np.sin(t * 190))) * tail + .0012 * (1 - tail),
                        linen, cloth, (1080, 290, 72), tone=1 - .25 * bump((t - 1.0) / .03) * k.armness))
-    deep = .80 + .045 * (1 - front) - .105 * bump(turn / .62)
+
+    def cutout(low, back, half):
+        """A neckline between two straps that go right over the shoulders."""
+        ahead = ease(.5 + 1.5 * np.cos(turn))
+        return (low + (back - low) * (1 - ahead)) + .20 * ease((np.abs(x) - half * .15 * ahead - half * .55 * (1 - ahead)) / (half * (1.15 - .4 * (1 - ahead))))
+    deep = cutout(.705, .826, .050)
     # Under a vest or a jerkin only the arms and the open neck are ever seen.
-    show = np.maximum(k.arms - .24, (y - (deep - .035)) * 10)
-    out.append(k.shell('undershirt', np.minimum(top(.545, open_neck, 1.92), show), loose * .8 + sleeve * k.armness + k.sleeve_folds(1.3), linen, cloth, (800, 220, 56)))
-    out.append(k.shell('underrolled', np.minimum(top(.545, open_neck, 1.19), show), loose * .8 + k.armness * (.002 + .004 * bump((t - .8) / .5)) + k.sleeve_folds(1.1) + roll * (.0072 + .0015 * np.sin(t * 190)),
+    show = np.maximum(k.arms - .24, (y - (deep - .012)) * 10)
+    # What is covered lies flat, or it comes through.
+    flat = np.where(k.arms < .42, .28 + .72 * ease((y - deep + .004) / .012), 1.)
+    out.append(k.shell('undershirt', np.minimum(top(.545, open_neck, 1.92), show), (loose * .8 + sleeve * k.armness + k.sleeve_folds(1.3)) * flat, linen, cloth, (800, 220, 56)))
+    out.append(k.shell('underrolled', np.minimum(top(.545, open_neck, 1.19), show), (loose * .8 + k.armness * (.002 + .004 * bump((t - .8) / .5)) + k.sleeve_folds(1.1)) * flat + roll * (.0072 + .0015 * np.sin(t * 190)),
                        linen, cloth, (660, 180, 48), tone=1 - .25 * bump((t - 1.0) / .03) * k.armness))
     # A work smock keeps its fullness above the belt.
-    out.append(k.shell('smock', top(.594, open_neck, 1.88), .0092 + .004 * k.armness * bump((t - 1.4) / .7) + k.body_folds(amount=1.5) + k.sleeve_folds(1.6), coat, cloth, (1240, 330, 80), smooth=3, hem=.005, hang=.75))
+    out.append(k.shell('smock', top(.594, open_neck, 1.88), .0074 - .0026 * upper + .005 * k.armness * bump((t - 1.45) / .6) + tight + k.body_folds(amount=1.5) + k.sleeve_folds(1.6), coat, cloth, (1240, 330, 80), smooth=3, hem=.005, hang=.45))
     out.append(k.shell('vest', top(.548, deep, 9, .42), .0130 + .002 * bump((y - .56) / .05) + k.body_folds(amount=.45), coat, cloth, (620, 170, 44), smooth=4, hem=.006,
                        tone=1 - .35 * bump(np.abs(turn) / .035) * (y < .73)))
-    laced = .800 + .040 * (1 - front) - .070 * bump(turn / .9)
+    laced = cutout(.752, .800, .066)
     out.append(k.shell('bodice', top(.609, laced, 9, .40), .0118 + k.body_folds(amount=.3), coat, cloth, (560, 150, 40), smooth=4, hem=.005,
                        tone=1 - .5 * bump(np.sin(y * 260) / .35) * bump(np.abs(np.abs(turn) - .07) / .03) - .3 * bump(turn / .02)))
     tabs = .0022 * np.sin(9 * turn) * bump((y - .52) / .07)
@@ -51,10 +60,10 @@ def garments(k: Tailor):
                        tone=1 - .4 * np.maximum(bump(turn / .035), bump((np.abs(turn) - 1.62) / .05)) * k.bodyness))
     out.append(k.shell('mail', top(.535, high_neck - .004, .78), .0135 + .003 * bump((t - .6) / .4) * k.armness + k.body_folds(amount=.7), SLOT['metal'], KIND['mail'], (900, 230, 56), smooth=4, hem=.004, hang=.8))
     turnback = np.where(t > 1.58, .0045, 0) * k.armness
-    out.append(k.shell('coat', top(.594, high_neck, 1.88), .0162 + .003 * bump((t - 1.72) / .3) * k.armness + turnback + k.body_folds(amount=.7) + k.sleeve_folds(1.5), coat, cloth, (1320, 340, 84), smooth=4, hem=.008, hang=1.,
+    out.append(k.shell('coat', top(.594, high_neck, 1.88), .0140 - .0035 * upper + tight + .003 * bump((t - 1.72) / .3) * k.armness + turnback + k.body_folds(amount=.7) + k.sleeve_folds(1.5), coat, cloth, (1320, 340, 84), smooth=4, hem=.008, hang=.7,
                        tone=1 - .45 * np.maximum(bump((t - 1.585) / .035) * k.armness, bump((turn - .10) / .03) * k.bodyness)))
     wool = KIND['wool']
-    out.append(k.shell('jumper', top(.540, high_neck + .002, 1.90), .0112 + .0035 * bump((y - .555) / .02) * k.bodyness + .003 * bump((t - 1.84) / .06) * k.armness + k.body_folds(amount=.8) + k.sleeve_folds(1.2),
+    out.append(k.shell('jumper', top(.540, high_neck + .002, 1.90), .0090 - .0026 * upper + .0035 * bump((y - .555) / .02) * k.bodyness + .003 * bump((t - 1.84) / .06) * k.armness + k.body_folds(amount=.8) + k.sleeve_folds(1.2),
                        SLOT['wool'], wool, (1180, 310, 76), smooth=4, hem=.006, hang=.5))
 
     legs = SLOT['legs']
@@ -151,7 +160,8 @@ def garments(k: Tailor):
         under = k.near(m.reshape(-1, 3)).reshape(r, c, -1)
         leg = sum(under[..., BONE[b + s]] for b in ('thigh.', 'shin.') for s in 'LR')
         hip += (leg - hip) * (1 - ease((down - .30) / .24))
-        shin = ease(np.clip((.33 - m[..., 1]) / .14, 0, 1)) * .62
+        # In front it hangs from the knee. Behind, a calf that swings back takes it along.
+        shin = ease(np.clip((.33 - m[..., 1]) / .14, 0, 1)) * (.60 + .38 * ease(.5 - m[..., 2] / .06))
         for s, share in (('L', left), ('R', 1 - left)):
             w[..., BONE['thigh.' + s]] = hip * share * (1 - shin)
             w[..., BONE['shin.' + s]] = hip * share * shin
@@ -211,7 +221,7 @@ def garments(k: Tailor):
                 q[:, 1] = height + dy - sag * np.cos(a) + wave * np.sin(5 * a)
                 res.append(q)
             return np.array(res)
-        return k.sheet(name, make, slot, kind, budget, tone=np.array([.5, .9, 1, 1, .9, .5])[:, None])
+        return k.sheet(name, make, slot, kind, budget, tone=np.array([.5, .9, 1, 1, .9, .5])[:, None], lift=2)
     for size, away in (('', .0165), ('.wide', .0230)):
         out.append(band('belt' + size, .612, .0115, away, SLOT['leather'], KIND['leather'], (240, 72, 0)))
         out.append(band('sash' + size, .612, .0200, away, SLOT['trim'], cloth, (300, 80, 18), thick=.006, wave=.0016))

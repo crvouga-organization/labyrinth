@@ -14,6 +14,8 @@ namespace Labyrinth.Art
         // an edge already accepted within it. Beyond a quarter-turn of slope
         // the wall is a sliver a few millimetres wide, facing no light.
         const float HeightTolerance = .046f;
+        // In the old works slabs and boards lie closer to it than that.
+        const float PavedTolerance = .026f;
         const float MaxFold = 4;
 
         readonly struct Edge
@@ -113,6 +115,7 @@ namespace Labyrinth.Art
         IEnumerable<Chunk> FitGround(float[] x, float[] z, float[] depth, int[] cells)
         {
             rivers = null;
+            var courts = Maze.For(island);
             int stride = x.Length;
             bool graded = island is ILayeredIsland { Atlas: { JointedRock: true } };
             var fine = new bool[depth.Length];
@@ -344,7 +347,7 @@ namespace Labyrinth.Art
                 if (u*1024%2 != 0 || t*1024%2 != 0) return -1;
                 Point p = new Point(v.X,v.Z), q = new Point(w.X,w.Z), d = q-p;
                 Point start = frame.ToGeographic(p), end = frame.ToGeographic(q);
-                float ya = v.Y, dy = w.Y-ya, error = HeightTolerance, split = 0;
+                float ya = v.Y, dy = w.Y-ya, error = courts != null && courts.Contains(p+d*.5f) ? PavedTolerance : HeightTolerance, split = 0;
                 // The four-metre samples meet on both axes and one of
                 // the two diagonals. Occupied grades can bend between them.
                 Plane(start.X,end.X);
@@ -352,6 +355,8 @@ namespace Labyrinth.Art
                 Plane(start.X-start.Z,end.X-end.Z);
                 Plane(start.X+start.Z,end.X+end.Z);
                 if (split == 0) Check(.5f);
+                // Beds and banks were cut into the courts between those planes.
+                if (split == 0 && error == PavedTolerance) { Check(.25f); Check(.75f); }
                 if (split == 0) return -1;
                 float fraction = .5f;
                 if (length2 <= 9 && u*1024%4 == 0 && t*1024%4 == 0)

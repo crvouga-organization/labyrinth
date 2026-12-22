@@ -14,6 +14,11 @@ namespace Labyrinth.Simulation
             ref Sailor p = ref crew.Mutable(seat);
             p.Position = at;
             p.Y = y + .02f;
+            Mend(seat);
+        }
+
+        internal void Mend(int seat)
+        {
             for (int i = 0; i < run.FoeCount; i++) run.Foes[i].State = FoeState.Dead;
             run.Crew[seat].Health = run.Crew[seat].Most;
             run.Crew[seat].Fever = 0;
@@ -104,7 +109,11 @@ namespace Labyrinth.Simulation
             run.Foes[HunterIndex] = new Foe { Kind = FoeKind.Hunter, At = at, Anchor = at, Y = y, Home = (short)errand, Target = -1, Health = (byte)Foes.Card(FoeKind.Hunter).Health, State = FoeState.Prowl };
             run.Minds[HunterIndex] = default;
         }
+        // Keeps the Hunter out of a trial that it would come to, and it would:
+        // a lid can be heard all over the ring.
+        internal void Hush() => run.Foes[HunterIndex].State = FoeState.Dead;
         internal Point Prowler => bodies[(int)BodyId.Hunter].Position;
+        internal float Din(int seat) => din[seat];
         internal bool Dazed => run.Foes[HunterIndex].State == FoeState.Stunned;
         internal string Mood => $"{run.Foes[HunterIndex].State} {run.Minds[HunterIndex].Step} after {run.Minds[HunterIndex].Aim}, {bodies[(int)BodyId.Hunter].Support}, for court {run.Foes[HunterIndex].Home}, led to {Lead(Prowler, Waypoint(Prowler, plan.Maze.Bays[Math.Max((short)0, run.Foes[HunterIndex].Home)].At))}";
         // It is stouter than a person. Set down inside a wall it proves nothing.
@@ -156,6 +165,32 @@ namespace Labyrinth.Simulation
         }
 
         // Puts the treasure into somebody's hands, or back into its chest.
+        // The treasure lying where somebody let go of it.
+        internal void Lay(Point at)
+        {
+            Lid = Harbor.Open;
+            Found = true;
+            Grip = Grip.Free;
+            Carrier = -1;
+            bodies[(int)BodyId.Tideglass] = new Body(at, Floor(at) + .02f);
+        }
+        // Somebody set down on both feet, looking that way, if there is room.
+        internal bool Stands(int seat, Point at, float y, Point look)
+        {
+            if (plan.Built.Inside(at, y, y + 1.6f, Mechanics.SailorRadius, run, run.Ticks) || Stones.For(Island, plan).Blocked(at, y, Mechanics.SailorRadius)) return false;
+            bodies[seat] = new Body(at, y, (look - at).Yaw, support: Support.Ground);
+            ref var p = ref crew.Mutable(seat);
+            p.Position = at; p.Y = y; p.Yaw = (look - at).Yaw;
+            return true;
+        }
+        // Whether the next steps that way are over ice. A wolf stays off it.
+        internal bool Thin(Point at, Point goal)
+        {
+            Point way = (goal - at).Unit;
+            for (float far = .05f; far < .6f; far += .05f) if (Freezing && Floor(at) != Ice(at) && Floor(at + way * far) == Ice(at + way * far)) return true;
+            return false;
+        }
+
         internal void Give(int seat)
         {
             bool held = seat >= 0;

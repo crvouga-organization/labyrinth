@@ -15,15 +15,23 @@ namespace Labyrinth.Rendering
 
         public static bool Has(FoeKind kind) => Form(kind) != null;
 
-        public static Flesh Make(FoeKind kind)
+        public static Flesh Make(FoeKind kind, float thrift = 0)
         {
             var form = Form(kind);
             if (form == null) return null;
             // There are a dozen of the common ones about, and one boss.
-            var s = new Sculptor { Thrift = Foes.Boss(kind) ? .88f : .68f };
+            var s = new Sculptor { Thrift = thrift > 0 ? thrift : Share(kind) };
             form(s);
             return s.Finish();
         }
+
+        // Of what sculpting yields. At most 4,000 triangles for a common foe and
+        // 12,000 for a boss, with what is laid on by hand.
+        static float Share(FoeKind kind) => kind switch
+        {
+            FoeKind.Doorward => .365f, FoeKind.Crier => .44f, FoeKind.Tethered or FoeKind.FalseCoffer => .45f, FoeKind.Pilferer => .48f, FoeKind.Sentinel => .51f, FoeKind.Listener => .55f,
+            FoeKind.Warden => .78f, FoeKind.PaleMother => .84f, _ => Foes.Boss(kind) ? .88f : .68f
+        };
 
         static Action<Sculptor> Form(FoeKind kind) => kind switch
         {
@@ -103,7 +111,7 @@ namespace Labyrinth.Rendering
         {
             var was = s.Hide;
             s.Hide = Hide.Leather;
-            s.Horn(joint, a, b, r, .0015f, dye, 0, 4, (b - a).Length() * .12f * Z);
+            s.Horn(joint, new[] { a, Vector3.Lerp(a, b, .5f) + (b - a).Length() * .1f * Z, b }, r, .0015f, dye, dye, 4);
             s.Hide = was;
         }
 

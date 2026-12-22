@@ -3,7 +3,7 @@ using System;
 namespace Labyrinth.Contracts
 {
     // What an area does to whoever breaks its rule.
-    public enum HazardKind : byte { Roots, Bells, Chimney, Window, Axe, Tomb, Hand, Count }
+    public enum HazardKind : byte { Roots, Bells, Chimney, Window, Axe, Hand, Count }
 
     // A place in the maze that hurts, in a way that can be seen coming. The
     // timed ones depend on the clock of the run alone, so nothing is stored.
