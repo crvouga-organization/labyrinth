@@ -19,7 +19,7 @@ namespace Labyrinth.Rendering
     {
         // Metres at which one level hands over to the next, and how long that
         // takes. LabyrinthTrees.hlsl says the same.
-        public const float Close = 18, Mid = 46, Far = 104, Blend = .14f;
+        public const float Close = 18, Mid = 40, Far = 84, Blend = .14f;
 
         public readonly Woods Woods;
         public readonly TreeStock Stock;
