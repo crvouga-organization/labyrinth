@@ -368,7 +368,7 @@ Shader "Labyrinth/Sea"
                     // Sky in the surface. Bruneton 2010 for a rough sea far away.
                     spread += bend;
                     float sigma = sqrt(spread);
-                    float fresnel = .02 + .98 * pow(1 - nv, 5 * exp(-2.69 * sigma)) / (1 + 22.7 * sigma * sqrt(sigma));
+                    float fresnel = .02 + .98 * pow(saturate(1 - nv), 5 * exp(-2.69 * sigma)) / (1 + 22.7 * sigma * sqrt(sigma));
                     float3 mirror = reflect(-eye, n);
                     // What a steep face mirrors is the beach and the water before it.
                     float low = saturate(-mirror.y * 3.5) * saturate(coast.y * 2.2 - .5);
