@@ -9,7 +9,7 @@ namespace Labyrinth.Rendering
     // Birds that live between a few perches of their own and the wind over
     // them. Where each would be if nobody troubled it follows from the clock
     // alone, so a late guest finds it in the same place. Somebody too close
-    // puts it up early, and it comes down again at its next proper time.
+    // puts it up early. Once that is over it comes down to where it would be.
     internal sealed class Flock
     {
         // What it takes to alarm them, metres.
@@ -28,6 +28,7 @@ namespace Labyrinth.Rendering
             public bool Up;                 // put up out of its time
             public double Since;            // when that was
             public Vector3 From;            // and where
+            public double Down;             // when it began to come down again, or 0
             public float Heed;
         }
 
@@ -119,6 +120,14 @@ namespace Labyrinth.Rendering
         {
             var at = Proper(b, t, wind, out _, out seat, out float usual);
             if (!b.Up) { air = usual; return at; }
+            if (b.Down > 0)
+            {
+                float fall = Need(seat.At, Wheel(b, b.Down, wind)), f = Rules.Ease(Rules.Clamp((float)(t - b.Down) / fall, 0, 1));
+                air = Rules.Clamp((float)(b.Down + fall - t) * 3, 0, 1);
+                at = Vector3.Lerp(Wheel(b, t, wind), seat.At, f);
+                at.Y += .5f * Sin(PI * f);
+                return at;
+            }
             float e = Rules.Ease(Rules.Clamp((float)(t - b.Since) / 4.6f, 0, 1));
             air = Rules.Clamp((float)(t - b.Since) * 4 + .2f, 0, 1);
             at = Vector3.Lerp(b.From, Wheel(b, t, wind), e);
@@ -139,15 +148,14 @@ namespace Labyrinth.Rendering
                 var at = Proper(b, now, news.Wind, out var leg, out var seat, out _);
                 if (b.Up)
                 {
-                    // It joins its proper flight where the two are the same.
-                    if (now - b.Since > 4.7 && leg == Leg.Aloft || now < b.Since) b.Up = false; else Raised++;
+                    if (!Settled(ref b, i, seat, leg, news)) Raised++;
                     continue;
                 }
                 float alarm = leg == Leg.Aloft ? 0 : news.Alarm(seat.At, nerve.People, nerve.Foe, out _);
                 b.Heed += ((alarm > 0 && leg == Leg.Seated ? 1 : 0) - b.Heed) * .3f;
                 if (alarm <= 1) continue;
                 // Not down there. It goes round again.
-                if (leg == Leg.Coming && Vector3.DistanceSquared(at, seat.At) > 9) { b.Up = true; b.Since = now; b.From = at; }
+                if (leg == Leg.Coming && Vector3.DistanceSquared(at, seat.At) > 9) { b.Up = true; b.Since = now; b.From = at; b.Down = 0; }
                 // One takes fright a little before the next.
                 else if (leg != Leg.Rising && alarm > 1.1f + .5f * b.Own && b.Heed > .5f) Rouse(ref b, at, now);
             }
@@ -167,9 +175,32 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // Whether a bird that was put up is back to its proper ways.
+        bool Settled(ref Bird b, int i, in Perch seat, Leg leg, AnimalNews news)
+        {
+            double now = news.Seconds;
+            // It joins its proper flight where the two are the same.
+            if (now < b.Since || b.Down == 0 && now - b.Since > 4.7 && leg == Leg.Aloft) { b.Up = false; b.Down = 0; return true; }
+            float alarm = news.Alarm(seat.At, nerve.People, nerve.Foe, out _);
+            if (b.Down == 0)
+            {
+                // After a few rounds it comes down, if nobody is there and it can stay.
+                if (now - b.Since > 14 + 16 * b.Own && leg == Leg.Seated && alarm < .8f && Sits(i, news, Need(seat.At, Wheel(b, now, news.Wind)) + 3)) b.Down = now;
+                return false;
+            }
+            if (now - b.Down >= Need(seat.At, Wheel(b, b.Down, news.Wind))) { b.Up = false; b.Down = 0; return true; }
+            if (alarm > 1)
+            {
+                // Not down there after all.
+                var at = Place(b, now, news.Wind, out _, out _);
+                if (Vector3.DistanceSquared(at, seat.At) > 9) { b.Since = now; b.From = at; b.Down = 0; }
+            }
+            return false;
+        }
+
         void Rouse(ref Bird b, Vector3 at, double now)
         {
-            b.Up = true; b.Since = now; b.From = at; b.Heed = 0;
+            b.Up = true; b.Since = now; b.From = at; b.Down = 0; b.Heed = 0;
             Raised++;
             Calls[Called++] = at;
         }
@@ -214,9 +245,8 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // For the checks: whether it is on a perch, and where it is.
         internal Vector3 At(int i, AnimalNews news, out float air) => Place(birds[i], news.Seconds, news.Wind, out _, out air);
-        internal bool Upset(int i) => birds[i].Up;
+        // Whether its timetable keeps it on a perch for so long.
         internal bool Sits(int i, AnimalNews news, float seconds)
         {
             for (float t = 0; t <= seconds; t += .5f) { Proper(birds[i], news.Seconds + t, news.Wind, out var leg, out _, out _); if (leg != Leg.Seated) return false; }

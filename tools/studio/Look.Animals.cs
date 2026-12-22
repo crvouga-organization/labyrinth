@@ -115,6 +115,8 @@ internal static partial class Shot {
     cold = Mine(() => f = new AnimalField(S, Run, routes, null, null)); for (int k = 0; k < 4; k++) { warm = Math.Min(warm, Mine(() => new AnimalField(S, Run, routes, null, null))); sites = Math.Min(sites, Mine(() => new AnimalPlaces(S, Run))); }
     for (int k = 0; k < 3; k++) { AnimalSheet.Forget(); bodies = Math.Min(bodies, Mine(() => { foreach (var _ in AnimalSheet.Prepare()) { } })); }
     Console.WriteLine($"{Run.Theme}: bodies {grown:F0} ms at first, {bodies:F0} warm; stones {stones:F0} ms; field {cold:F0} ms cold, {warm:F0} warm, of which places {sites:F0}; {Settled(f)}");
+    Console.WriteLine($"herons at {string.Join("  ", f.Places.Waders.Select(p => $"{p.At.X:F1},{p.At.Z:F1}"))}  frogs at {string.Join("  ", f.Places.Banks.Select(b => $"{b.Bank.X:F1},{b.Bank.Z:F1} > {b.Water.X:F1},{b.Water.Z:F1}"))}");
+    Console.WriteLine("flooded runs (RUN=N): " + string.Join("  ", Enumerable.Range(0, 24).Select(n => (n, Plan: RunPlan.For(S, (uint)n))).Where(x => x.Plan.Pools.Count > 0 && !x.Plan.Card.Cold).Select(x => $"{x.n} {x.Plan.Theme}: " + string.Join(" ", x.Plan.Pools.Select(q => $"{q.At.X:F1},{q.At.Z:F1} r {q.Radius:F1}")))));
     var l = S.Port.Landing; string At(V p) => $"{p.X:F1},{p.Z:F1} y {p.Y:F1}"; string On(Point p) => $"{p.X:F1},{p.Z:F1}";
     Console.WriteLine($"landing {On(l)} town {On(S.Port.Center)} gate {On(S.Works.Entrance.Center)}");
     Console.WriteLine("gulls   " + string.Join("  ", f.Places.Gulls.Select(p => (p.Ground ? "sand " : "") + At(p.At)))); Console.WriteLine("crows   " + string.Join("  ", f.Places.Crows.Take(80).Select(p => At(p.At) + $" up {p.At.Y - S.Sample(p.Level).Y:F1}")));

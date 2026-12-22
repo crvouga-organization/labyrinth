@@ -375,30 +375,30 @@ namespace Labyrinth.Rendering
             if (Stops.Count < 2) { Beat.Clear(); Stops.Clear(); }
         }
 
-        // What a flood has left on the road draws herons and frogs.
+        // What a flood has left on the road draws herons and frogs. It is a
+        // hand deep at most, and dry where the ground under it rises.
         void Flood()
         {
             if (Plan == null || Fate.Cold) return;
             for (int i = 0; i < Plan.Pools.Count; i++)
             {
                 var pool = Plan.Pools[i];
-                for (int k = 0; k < 9; k++)
+                int here = Waders.Count, start = (int)(Rules.Unit(seed, (ulong)(0x7000 + i)) * 18);
+                for (int k = 0; k < 18; k++)
                 {
-                    ulong own = Rules.Stream(seed, (ulong)(0x7000 + i * 16 + k));
-                    var way = Point.Forward((k + Rules.Unit(own, 1)) * 2 * PI / 9);
-                    if (k < 3 && Waders.Count < 16)
-                    {
-                        var p = pool.At + way * (pool.Radius * (.35f + .4f * Rules.Unit(own, 2)));
-                        float floor = Level(p, out _), deep = pool.Y - floor;
-                        if (deep > .05f && deep < .4f && Bare(p, .4f) && Apart(Waders, new Vector3(p.X, floor, p.Z), 3)) Waders.Add(new Perch(new Vector3(p.X, floor, p.Z), Rules.Unit(own, 3) * 2 * PI, true));
-                    }
+                    ulong own = Rules.Stream(seed, (ulong)(0x7100 + i * 32 + k));
+                    var way = Point.Forward((start + k * 7 % 18) * PI / 9);
+                    var p = pool.At + way * (pool.Radius * (.3f + .5f * Rules.Unit(own, 2)));
+                    float floor = Level(p, out _), deep = pool.Y - floor;
+                    var foot = new Vector3(p.X, floor, p.Z);
+                    if (Waders.Count - here < 2 && deep > .04f && deep < .4f && Bare(p, .4f) && Apart(Waders, foot, 2.2f)) Waders.Add(new Perch(foot, Rules.Unit(own, 3) * 2 * PI, true));
                     if (Banks.Count >= 14) continue;
                     // From the first dry ground outside it back to where a frog is out of sight.
                     float dry = -1, wet = -1;
-                    for (float r = pool.Radius + 2; r > 0 && wet < 0; r -= .2f)
+                    for (float r = pool.Radius + 2; r > 0 && wet < 0; r -= .15f)
                     {
-                        float deep = pool.Y - Level(pool.At + way * r, out _);
-                        if (deep < -.03f) dry = r; else if (deep > .13f) wet = r;
+                        deep = pool.Y - Level(pool.At + way * r, out _);
+                        if (r > pool.Radius || deep < -.02f) dry = r; else if (deep > .075f) wet = r;
                     }
                     if (dry < 0 || wet < 0 || dry - wet > 2.6f) continue;
                     Point bank = pool.At + way * (dry + .15f), water = pool.At + way * wet;
