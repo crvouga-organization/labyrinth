@@ -6,6 +6,7 @@ namespace Labyrinth.Contracts
     {
         Briar, Moth, Rat, Sentinel, Acolyte, Hound, Rival, Hunter, Warden, Porter,
         Pilferer, Tethered, Listener, Lurker, Crawler, Crier, Doorward, FeverSac, FalseCoffer,
+        Rootmother, Weaver, PaleMother, Carillon, BlindKing,
         Count // a death also names its cause with this, so it stays under Harm.None
     }
 
@@ -17,7 +18,9 @@ namespace Labyrinth.Contracts
         Sweep, Slam, Charge, Summon, Exposed,
         // Out of reach on a wall, in the air, under the water, and lying
         // where a friend may still raise it.
-        Cling, Leap, Sunk, Fallen, Raise, Count
+        Cling, Leap, Sunk, Fallen, Raise,
+        // Bosses: something sent from afar, a wait in the air, and the dive that follows.
+        Cast, Hover, Swoop, Count
     }
 
     public readonly struct FoeCard
@@ -31,6 +34,18 @@ namespace Labyrinth.Contracts
         {
             Name = name; Tell = tell; Health = health; Harm = harm; Pace = pace; Sight = sight; Reach = reach;
             Lunge = lunge; Windup = windup; Strike = strike; Recover = recover; Radius = radius; Height = height; Coins = coins;
+        }
+    }
+
+    // Lands three ticks before the end of the wind-up.
+    public readonly struct BossBlow
+    {
+        public const int Lands = 3;
+        public readonly byte Windup, Harm, Recover;
+        public readonly float Reach, Arc; // metres from the middle of the boss, cosine of the half angle
+        public BossBlow(byte windup, float reach, byte harm, float arc, byte recover)
+        {
+            Windup = windup; Reach = reach; Harm = harm; Arc = arc; Recover = recover;
         }
     }
 
@@ -57,6 +72,11 @@ namespace Labyrinth.Contracts
             new FoeCard("doorward", "Its shield covers its front and it never leaves its door. Get behind it, or go away.", 14, 4, 2.2f, 9, 2.7f, .9f, 27, 7, 50, .6f, 2.3f, 4),
             new FoeCard("fever sac", "It swells before it bursts. Keep away, or burst it from afar.", 3, 2, 2.3f, 13, 1.9f, 0, 34, 4, 60, .45f, 1.1f, 0),
             new FoeCard("false coffer", "A real coffer does not breathe.", 9, 3, 2.5f, 0, 2.0f, 1.9f, 16, 6, 38, .55f, .9f, 6),
+            new FoeCard("the Rootmother", "The ground opens where she points. Step aside, then go in while her arms are still buried.", 124, 3, 1.3f, 40, 4.4f, 0, 34, 6, 46, 1.25f, 3.6f, 20),
+            new FoeCard("the Weaver", "It crouches before it leaps, and lands where you were standing.", 70, 3, 3.6f, 40, 2.8f, 6.5f, 26, 12, 40, .95f, 1.9f, 20),
+            new FoeCard("the Pale Mother", "Where she has been, you will be slow. Fight her on dry stone.", 118, 4, 1.7f, 40, 4.0f, 0, 36, 6, 44, 1.2f, 2.5f, 20),
+            new FoeCard("the Carillon", "Roll through the ring as it reaches you, not away from it.", 118, 4, 2.3f, 40, 3.7f, 0, 36, 6, 44, .95f, 3.4f, 20),
+            new FoeCard("the Blind King", "He dives at what he hears. Let him hear you beside a wall.", 116, 3, 2.4f, 40, 3.3f, 0, 34, 6, 40, .9f, 2.4f, 20),
         };
 
         public static FoeCard Card(FoeKind kind) => cards[(int)kind];
@@ -64,7 +84,36 @@ namespace Labyrinth.Contracts
 
         // Too heavy, or too single-minded, for one hard blow to break off an attack.
         public static bool Stubborn(FoeKind kind) => kind is FoeKind.Warden or FoeKind.Sentinel or FoeKind.Hunter or
-            FoeKind.Doorward or FoeKind.Listener;
+            FoeKind.Doorward or FoeKind.Listener || Boss(kind);
+
+        // The six that a run may keep at its heart.
+        public static bool Boss(FoeKind kind) => kind == FoeKind.Warden || kind >= FoeKind.Rootmother && kind <= FoeKind.BlindKing;
+
+        // What each of them cannot bear. It is the same on every island, so
+        // whoever learns it once knows it.
+        public static Ware Bane(FoeKind boss) => boss switch
+        {
+            FoeKind.Rootmother or FoeKind.Weaver => Ware.Firepot,
+            FoeKind.Carillon or FoeKind.BlindKing => Ware.Handbell, _ => Ware.Salt
+        };
+
+        // When a boss's blow lands, counted in ticks before the state ends, and
+        // how far it goes. The simulation, the pictures and the bots all read this.
+        public static BossBlow Blow(FoeKind boss, FoeState state) => state switch
+        {
+            FoeState.Sweep => boss switch
+            {
+                FoeKind.Rootmother => new BossBlow(30, 4.7f, 4, -.1f, 30), FoeKind.Weaver => new BossBlow(23, 3.1f, 3, .45f, 26),
+                FoeKind.PaleMother => new BossBlow(31, 3.9f, 3, 0, 30), FoeKind.Carillon => new BossBlow(29, 3.9f, 3, 0, 30),
+                FoeKind.BlindKing => new BossBlow(27, 3.6f, 4, 0, 28), _ => new BossBlow(29, 4.4f, 3, .05f, 30)
+            },
+            FoeState.Slam => boss switch
+            {
+                FoeKind.PaleMother => new BossBlow(37, 4.3f, 5, .1f, 46), FoeKind.Carillon => new BossBlow(39, 4.1f, 5, .35f, 48),
+                _ => new BossBlow(40, 5.4f, 5, -2, 44)
+            },
+            _ => new BossBlow(0, 0, 0, 0, 0)
+        };
 
         // Out of a weapon's way whatever its reach.
         public static bool Hidden(in Foe f) => f.State == FoeState.Sunk || f.State == FoeState.Fallen;

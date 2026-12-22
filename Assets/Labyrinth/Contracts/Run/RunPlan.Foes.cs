@@ -8,6 +8,45 @@ namespace Labyrinth.Contracts
     // questions and no run is short of variety.
     public sealed partial class RunPlan
     {
+        // What waits at the heart. The first edition knew only one.
+        public FoeKind Boss { get; private set; } = FoeKind.Warden;
+        // A smaller one that keeps a court of the stone ring, off the way, or Count.
+        public FoeKind Lesser { get; private set; } = FoeKind.Count;
+
+        // Two for each weakness. The weakness was drawn before anything else.
+        static readonly FoeKind[][] Thrones =
+        {
+            new[] { FoeKind.Rootmother, FoeKind.Weaver }, new[] { FoeKind.Warden, FoeKind.PaleMother }, new[] { FoeKind.Carillon, FoeKind.BlindKing }
+        };
+
+        // It needs a level court with walls to put between you, two ways out
+        // and nobody else's business in it.
+        void Enthrone(Pitches land, Dice dice, List<FoeDen> guards)
+        {
+            Boss = Thrones[Weakness][dice.Below(2)];
+            var small = new List<FoeKind> { FoeKind.Rootmother, FoeKind.Weaver, FoeKind.PaleMother, FoeKind.Carillon };
+            small.Remove(Boss);
+            var courts = new List<int>();
+            for (int i = 0; i < Maze.Bays.Count; i++)
+            {
+                var bay = Maze.Bays[i];
+                if (bay.Ring != Ring.Stone || bay.Depth < 0 || bay.Exits < 2 || bay.Gates != 0 || OnWay(i)) continue;
+                if (!land.Clear(bay.At, 1.9f, false)) continue;
+                bool free = true;
+                foreach (var s in spots)
+                    free &= s.At.Distance(bay.At) > (s.Kind == SpotKind.Hearth ? 1.7f : .75f) * Maze.Pitch;
+                foreach (var g in guards) free &= g.Woken || g.At.Distance(bay.At) > .8f * Maze.Pitch;
+                if (free) courts.Add(i);
+            }
+            var kind = small[dice.Below(small.Count)];
+            if (courts.Count == 0) return;
+            // The emptier the better, and one beside the way is met more often.
+            int court = courts[dice.Below(courts.Count)];
+            Lesser = kind;
+            land.Keep(Maze.Bays[court].At, 3);
+            guards.Add(new FoeDen(kind, Maze.Bays[court].At, court));
+        }
+
         sealed class Pack
         {
             internal Point At;
@@ -85,6 +124,7 @@ namespace Labyrinth.Contracts
                 }
                 if (!placed) lairs.Add(new FoeDen(FoeKind.Rat, pack.At, pack.Bay, pack.Threat, pack.Woken));
             }
+            Enthrone(land, dice, lairs);
             lairs.AddRange(abroad);
         }
 
@@ -161,6 +201,12 @@ namespace Labyrinth.Contracts
             }
         }
 
+        bool OnWay(int bay)
+        {
+            for (int k = 0; k < Way.Count; k++) if (Way[k] == bay) return true;
+            return false;
+        }
+
         // The foot of a wall with nothing against it and room to drop.
         bool Ledge(int bay, out Point at, out float yaw)
         {
@@ -216,7 +262,9 @@ namespace Labyrinth.Contracts
         public const float Perch = 2.6f;   // how high a crawler hangs
         public const float Leash = 3.3f;   // how far a doorward follows from its door
         public const float Chain = 4.4f;   // between two on one chain
+        public const float Lesser = .34f;  // health of a keeper away from the heart, as a share of a great one's
         public const float Shield = .35f;  // cosine of the arc a doorward covers
+        public const int Lost = 200, Patience = 14 * Rules.Hz;         // ticks the Hunter keeps to a cold trail, and stalks before it runs in
         public const int Lying = 8 * Rules.Hz, Raising = 3 * Rules.Hz; // before the fallen half of a pair is dead, or up again
     }
 }

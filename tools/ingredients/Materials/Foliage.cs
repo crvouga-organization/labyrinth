@@ -487,7 +487,7 @@ namespace Labyrinth.Materials
         {
             var grass = Take("Foliage006", Up, .09f, .8f, 0, 1, 2, 3, 7, 8);
             Vector3 stalk = Green * 1.5f;
-            Sprite[] Toothed(float mean) => Part("dandelion_01", Up, mean, .85f, 40, 440, 310, 1470)
+            Sprite[] Toothed(float mean) => Part("dandelion_01", Up, mean, .85f, 40, 452, 305, 910)
                 .Concat(Take("dandelion_01", Down, mean, .85f, 4)).Concat(Take("dandelion_01", Right, mean, .85f, 12)).ToArray();
             void Basal(Sprite[] leaves, int count, float metres, float spread, float narrow = 1)
             {
@@ -518,7 +518,7 @@ namespace Labyrinth.Materials
             {
                 case "dandelion":
                     Basal(Toothed(.07f), 11, .16f, .55f);
-                    Bloom(4, .2f, .3f, .3f, .0022f, (at, a) => Disc(Take("dandelion_01", Up, .3f, .85f, 2, 3), at, a, .042f, .8f, Vector3.One));
+                    Bloom(4, .2f, .3f, .3f, .0022f, (at, a) => Disc(Take("dandelion_01", Up, .24f, 1f, 2, 3), at, a, .042f, .8f, Vector3.One));
                     break;
                 case "celandine":
                     var hearts = Part("celandine_01", Up, .055f, .9f, 1540, 270, 420, 400);
@@ -530,7 +530,7 @@ namespace Labyrinth.Materials
                         canvas.Put(hearts[0], new Lay(run[10], way, .042f * Roll(.7f, 1.1f) * scale)
                             { Middle = true, Mirror = draw.Next(2) == 0, Narrow = Roll(.75f, 1), Tint = Tint(.15f) * (.7f + .3f * depth), Open = .55f + .45f * depth });
                     }
-                    Bloom(5, .13f, .22f, .4f, .0013f, (at, a) => Disc(Take("celandine_01", Up, .33f, .85f, 4, 5, 6), at, a, .034f, .85f, Vector3.One));
+                    Bloom(5, .13f, .22f, .4f, .0013f, (at, a) => Disc(Take("celandine_01", Up, .27f, 1f, 4, 5, 6), at, a, .034f, .85f, Vector3.One));
                     break;
                 case "daisy":
                     Basal(Toothed(.07f), 7, .11f, .65f, .8f);
@@ -538,14 +538,14 @@ namespace Labyrinth.Materials
                     Bloom(5, .28f, .44f, .26f, .0018f, (at, a) =>
                     {
                         Petals(Take("flower_heliophila", Up, .62f, .4f, 3), at, 15, .026f, .8f, Vector3.One);
-                        Disc(Take("dandelion_01", Up, .3f, .85f, 2, 3), at, a, .018f, .8f, new Vector3(1, .9f, .7f));
+                        Disc(Take("dandelion_01", Up, .24f, 1f, 2, 3), at, a, .018f, .8f, new Vector3(1, .9f, .7f));
                     });
                     break;
                 case "thrift":
                     Basal(grass, 90, .1f, .95f, .8f);
                     Bloom(9, .15f, .24f, .5f, .0014f, (at, a) =>
                     {
-                        var pink = Take("shrub_sorrel_01", new Vector2(-.3f, 1), .3f, .85f, 5);
+                        var pink = Take("shrub_sorrel_01", new Vector2(-.3f, 1), .2f, .9f, 5);
                         for (int ring = 3; ring >= 1; ring--) Petals(pink, at + new Vector2(0, (3 - ring) * .001f * scale), 4 + 3 * ring, .0052f * ring, .85f, new Vector3(1, 1 - .05f * ring, 1.05f));
                     });
                     break;
@@ -576,7 +576,7 @@ namespace Labyrinth.Materials
                         Petals(Take("shrub_sorrel_01", new Vector2(-.3f, 1), .45f, .7f, 5), at, 5, .013f, .85f, Vector3.One));
                     break;
                 case "nettle":
-                    var stinging = Part("nettle_plant", Left, .06f, .9f, 60, 1535, 245, 290).Concat(Part("nettle_plant", Right, .06f, .9f, 1640, 1570, 350, 345))
+                    var stinging = Part("nettle_plant", Left, .06f, .9f, 60, 1535, 245, 290).Concat(Part("nettle_plant", Right, .06f, .9f, 1640, 1570, 345, 345))
                         .Concat(Part("nettle_plant", Up, .06f, .9f, 760, 1285, 440, 430)).ToArray();
                     for (int s = 0; s < 3; s++)
                     {

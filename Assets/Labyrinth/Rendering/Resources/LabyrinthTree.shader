@@ -18,6 +18,7 @@ Shader "Labyrinth/Tree"
         HLSLINCLUDE
         #include "LabyrinthFrame.hlsl"
         #include "LabyrinthSkins.hlsl"
+        #include "LabyrinthSurf.hlsl"
         #include "LabyrinthTrees.hlsl"
 
         struct TreeVertex
@@ -48,8 +49,13 @@ Shader "Labyrinth/Tree"
             float tall = p.y;
             p += Blown(p, n, treePlace.xyz, v.position.w, v.facts.y, v.facts.z);
             o.world = p + treePlace.xyz;
+            // Roots follow the lie of the land.
+            [branch] if (slice < 0 && tall < 1.6)
+                o.world.y += (GroundAt(o.world.xz) - GroundAt(treePlace.xz)) * saturate(1.45 - max(0, tall)) * step(-.4, tall);
+            // Under a closed roof of leaves the low boughs stand in dusk.
+            half roof = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, o.world.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
             o.normal = float4(n, Handover(treePlace.xyz, treeTurn.z));
-            o.facts = half4(v.facts.x, saturate(tall / 16), treeTurn.w, v.position.w);
+            o.facts = half4(v.facts.x * lerp(1 - .78 * roof, 1, saturate(tall * .085 - .2)), saturate(tall / 16), treeTurn.w, v.position.w);
             o.uv = slice < 0 ? v.uv * 16 : v.uv;
             o.leaf = slice < 0 ? -1 - round(v.facts.w * 255) : slice;
             o.clip = o.normal.w <= 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(o.world);
@@ -63,7 +69,7 @@ Shader "Labyrinth/Tree"
             float level = max(0, .5 * log2(max(dot(ddx(texel), ddx(texel)), dot(ddy(texel), ddy(texel)))));
             half sharp = saturate((cover - .5) / max(fwidth(cover), .08) + .5);
             // Leaves smaller than a dot are a veil, not a shape.
-            return lerp(sharp, saturate(cover * 1.25 - .12), saturate(level * .32 - .35));
+            return lerp(sharp, saturate(cover * 1.25 - .12), saturate(level * .30 - .6) * .6);
         }
         ENDHLSL
 
@@ -112,22 +118,23 @@ Shader "Labyrinth/Tree"
                     m.normal = normalize(n + blade * .35 + (along * tilt.x + up * tilt.y) * lerp(1.1, .45, saturate(away / 40)));
                     m.rough = .5;
                     m.shelter = i.facts.x * lie.a;
-                    m.shine = .009;
+                    m.shine = .004;
                     m.through = lie.b * .95;
-                    lit = lerp(.28, 1, smoothstep(.35, .95, lie.a));
+                    lit = lerp(.45, 1, smoothstep(.35, .95, lie.a));
                 }
                 else
                 {
                     float3 rate = _LabSkinRate[(int)(-1 - i.leaf + .5)].xyz;
-                    half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, i.uv, rate.z, du, dv);
+                    // The scans are grey as in open shade. Wood is warmer than the sky.
+                    half4 a = half4(1.10, 1, .84, 1) * SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, i.uv, rate.z, du, dv);
                     half4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, i.uv, rate.z, du, dv);
                     float2 lean = (b.xy * 2 - 1) * rate.y;
                     float high = i.facts.y * 16;
                     // Moss climbs the shaded side of an old bole, lichen the bright one.
                     float grown = Patch(i.uv * 1.7 + i.facts.z * 31), damp = saturate(.65 - .42 * n.z * _LabField.w - .42 * n.x * _LabField.z);
-                    float moss = smoothstep(.42, .78, grown * .6 + damp * .55 + .5 * saturate(n.y) + .30 * exp(-high * 1.4) - .10 * saturate(high * .2) - .18 * a.a);
+                    float moss = smoothstep(.55, 1.05, grown * .75 + damp * .45 + .5 * saturate(n.y) + .22 * exp(-high * 1.1) - .16 * saturate(high * .2) - .25 * a.a);
                     m.albedo = a.rgb * (.78 + .44 * i.facts.z) * lerp(half3(1, .97, .92), half3(.84, .86, .84), saturate(high * .12));
-                    m.albedo = lerp(m.albedo, half3(.052, .072, .020) * (.6 + 1.1 * a.a), moss * .8);
+                    m.albedo = lerp(m.albedo, half3(.085, .098, .030) * (.55 + 1.2 * a.a), moss * .75);
                     m.normal = normalize(n + (along * lean.x + up * lean.y) * lerp(1, .55, moss));
                     m.rough = lerp(b.z, .95, moss);
                     m.shelter = i.facts.x * b.w;
@@ -142,7 +149,7 @@ Shader "Labyrinth/Tree"
                 m.rough = lerp(m.rough, .28, wet * .8);
                 // Leaves in front keep the sun off those behind.
                 half shade = KeyShade(p, n) * lit;
-                half3 color = Shine(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
+                half3 color = Shine(m, eye, shade) + Glow(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
                 return half4(Develop(Through(color, p)), cover);
             }
             ENDHLSL
