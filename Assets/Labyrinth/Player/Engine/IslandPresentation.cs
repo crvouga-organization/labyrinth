@@ -19,6 +19,7 @@ namespace Labyrinth.Player
         readonly Soundscape sound;
         readonly HuntFolk folk;
         ulong hummed;
+        int[] given; // ticks of each puzzle's giving way that have been heard
         readonly WheelMount wheel;
         readonly Harbor harbor;
         readonly GateSound[] gates = new GateSound[4];
@@ -242,10 +243,35 @@ namespace Labyrinth.Player
             folk.Show(f, dt, district.Contacts);
             bool burning = view.Hunt.Awake && !view.Won && view.HuntPlan.Curse == Curse.Burning;
             district.Hunt.Shine(burning, f.Cargo.At, f.Cargo.Bottom);
+            Solve(view);
             // It hums wherever it is, and everything in the maze can hear it.
             if (sound == null || !view.Hunt.Awake || view.Won || view.HuntPlan.Curse != Curse.Singing || view.Tick < hummed) return;
             hummed = view.Tick + 47;
             Emit(new SoundContact(Cue.Chime, f.Cargo.At, f.Cargo.Bottom + .3f, .34f, view.Tick, tone: (byte)(view.Tick / 47 % 3 + 1)));
+        }
+
+        // Ticks after a puzzle is solved: a crack, stone dragged over stone, three
+        // notes that climb over it, and the weight coming to rest.
+        static readonly (int At, Cue Cue, float Energy, byte Tone)[] giving =
+        {
+            (0, Cue.Break, .7f, 0), (2, Cue.Mechanism, 1.5f, 0), (9, Cue.Mechanism, 1, 0), (12, Cue.Chime, .55f, 1), (16, Cue.Mechanism, 1.1f, 0), (21, Cue.Chime, .65f, 2),
+            (24, Cue.Mechanism, .9f, 0), (31, Cue.Mechanism, 1, 0), (32, Cue.Chime, .85f, 3), (38, Cue.Mechanism, .8f, 0), (46, Cue.Mechanism, .8f, 0), (56, Cue.Mechanism, 1.8f, 0)
+        };
+
+        void Solve(PlaySnapshot view)
+        {
+            var live = view.Hunt.Puzzles;
+            bool first = given == null || given.Length != live.Length;
+            if (first) given = new int[live.Length];
+            for (int i = 0; i < live.Length; i++)
+            {
+                int then = given[i], now = given[i] = live[i].Solved ? live[i].Timer : -1;
+                if (first || now <= then || sound == null) continue;
+                Point at = view.HuntPlan.Puzzles[i].At;
+                float y = Island.Sample(at).Y + 1;
+                foreach (var step in giving)
+                    if (step.At > then && step.At <= now) Emit(new SoundContact(step.Cue, at, y, step.Energy, view.Tick * 16 + (ulong)step.At, tone: step.Tone));
+            }
         }
 
         // Every blow, growl and click at the place it happened.
