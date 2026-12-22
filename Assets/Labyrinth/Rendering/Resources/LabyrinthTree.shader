@@ -73,9 +73,10 @@ Shader "Labyrinth/Tree"
         // The same sum for the depth and for the colour that follows it.
         half LeafCover(TreeVaryings i, half cover, float2 du, float2 dv)
         {
-            // No two sprays are alike: each has lost other leaves.
+            // No two sprays are alike: each has lost other leaves. A gap no wider
+            // than a dot shows nothing, but what is behind it would be lit.
             float2 at = i.leaf < TREE_BOUGH ? i.uv * 26 : i.uv * 58;
-            [branch] if (i.leaf != 5)
+            [branch] if (i.leaf != 5 && max(dot(du, du), dot(dv, dv)) < .0003)
                 cover -= .75 * smoothstep(.56, .74, Patch(at + i.facts.w * 57 + i.facts.z * 23));
             return Shed(Edge(cover, du, dv), i.normal.w, i.facts.w);
         }
