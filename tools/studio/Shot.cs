@@ -4,7 +4,7 @@ using Labyrinth.Art; using Labyrinth.Contracts; using Labyrinth.Rendering; using
 using V = System.Numerics.Vector3; using M = System.Numerics.Matrix4x4;
 namespace Studio {
 internal static partial class Shot {
-  static IIsland S; static Harbor H; static int Phase;
+  static IIsland S; static Harbor H; static int Phase; static Chart Both;
   static float Aspect { get { var size = (Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split((char)120); return float.Parse(size[0]) / float.Parse(size[1]); } }
   internal static IngredientLibrary Library() {
     var home = Path.GetFullPath(Environment.GetEnvironmentVariable("INGREDIENTS") ?? ".local/StreamingAssets");
@@ -22,7 +22,7 @@ internal static partial class Shot {
       File.WriteAllBytes(file, Surveyor.Create(seed, null, default).Encode());
       Console.WriteLine($"created {seed} in {t0.ElapsedMilliseconds} ms");
     }
-    var pair = Surveyor.Read(File.ReadAllBytes(file), seed);
+    var pair = Both = Surveyor.Read(File.ReadAllBytes(file), seed);
     S = a[2] == "1" ? pair.Second : pair.First;
     H = new Harbor(S.Port.Landing);
     if (a.Length > 3 && a[3] == "info") { Info(); return; }

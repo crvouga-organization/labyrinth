@@ -452,8 +452,8 @@ namespace Labyrinth.Simulation
                     else Enter(ref f, FoeState.Strike, card.Strike);
                     break;
                 case FoeState.Strike:
-                    if (card.Lunge > 0)
-                        Pace(ref f, f.At + Point.Forward(f.Yaw) * 2, card.Lunge * Rules.Hz / card.Strike, true);
+                    if (card.Lunge > 0 && plan.Edition > 1) Lunge(ref f, card);
+                    else if (card.Lunge > 0) Pace(ref f, f.At + Point.Forward(f.Yaw) * 2, card.Lunge * Rules.Hz / card.Strike, true);
                     Maul(ref f, card.Radius + Mechanics.SailorRadius + (card.Lunge > 0 ? .35f : .9f), card.Harm);
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, card.Recover);
                     break;

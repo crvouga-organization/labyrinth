@@ -83,6 +83,38 @@ namespace Labyrinth.Simulation
 
         // The shared middle of a blow: wind up, strike along the line, recover.
         // Returns whether it was busy with that.
+        // A leap spends itself on whoever it meets. It goes on past somebody
+        // who rolls under it, and never through one who stands there.
+        // How many metres are left ahead of it, two at the most.
+        float Room(Point at, float y, Point way, float touch)
+        {
+            float room = 2;
+            for (int seat = 0; seat < Rules.Crew; seat++)
+            {
+                if (!crew[seat].Active || Of(seat).Dodge > 0 || MathF.Abs(crew[seat].Y - y) > 1.8f) continue;
+                Point d = crew[seat].Position - at;
+                float along = d.Dot(way), aside = d.Squared - along * along;
+                if (along > 0 && aside < touch * touch) room = MathF.Min(room, MathF.Max(0, along - MathF.Sqrt(touch * touch - aside)));
+            }
+            return room;
+        }
+
+        static float Touch(in FoeCard card) => card.Radius + Mechanics.SailorRadius + .15f;
+
+        void Lunge(ref Foe f, in FoeCard card)
+        {
+            Point way = Point.Forward(f.Yaw);
+            float room = Room(f.At, f.Y, way, Touch(card));
+            if (room > .1f) Pace(ref f, f.At + way * room, card.Lunge * Rules.Hz / card.Strike, true);
+        }
+
+        // Where somebody comes down who jumps at a person: in front of them.
+        static Point Short(Point from, Point to, float by)
+        {
+            Point d = to - from;
+            return from + d.Unit * MathF.Max(0, d.Length - by);
+        }
+
         bool Blow(ref Foe f, int index, FoeState then, float follow = 4)
         {
             var card = Foes.Card(f.Kind);
@@ -93,7 +125,7 @@ namespace Labyrinth.Simulation
                     if (f.Timer == 0) Enter(ref f, FoeState.Strike, card.Strike);
                     return true;
                 case FoeState.Strike:
-                    if (card.Lunge > 0) Pace(ref f, f.At + Point.Forward(f.Yaw) * 2, card.Lunge * Rules.Hz / card.Strike, true);
+                    if (card.Lunge > 0) Lunge(ref f, card);
                     Maul(ref f, card.Radius + Mechanics.SailorRadius + (card.Lunge > 0 ? .4f : .9f), card.Harm);
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, card.Recover);
                     return true;
@@ -119,7 +151,7 @@ namespace Labyrinth.Simulation
             var card = Foes.Card(f.Kind);
             if (f.State == FoeState.Strike)
             {
-                Pace(ref f, f.At + Point.Forward(f.Yaw) * 2, card.Lunge * Rules.Hz / card.Strike, true);
+                Lunge(ref f, card);
                 byte before = f.Hits;
                 Maul(ref f, card.Radius + Mechanics.SailorRadius + .45f, card.Harm);
                 for (int seat = 0; seat < Rules.Crew; seat++)
@@ -334,7 +366,7 @@ namespace Labyrinth.Simulation
                     }
                     return;
                 case FoeState.Strike:
-                    Pace(ref f, f.At + Point.Forward(f.Yaw) * 2, card.Lunge * Rules.Hz / card.Strike, true);
+                    Lunge(ref f, card);
                     Maul(ref f, card.Radius + Mechanics.SailorRadius + .45f, card.Harm);
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, card.Recover);
                     return;
@@ -387,7 +419,7 @@ namespace Labyrinth.Simulation
                     return;
                 case FoeState.Windup when f.Y > Floor(f.At) + 1:
                     if (f.Timer > 0) return;
-                    mind.Aim = f.Target >= 0 ? crew[f.Target].Position : f.At + Point.Forward(f.Yaw) * 2;
+                    mind.Aim = f.Target >= 0 ? Short(f.At, crew[f.Target].Position, Touch(card)) : f.At + Point.Forward(f.Yaw) * 2;
                     Point d = mind.Aim - f.At;
                     if (d.Length > card.Reach + 1) mind.Aim = f.At + d.Unit * (card.Reach + 1);
                     Enter(ref f, FoeState.Leap, 11);

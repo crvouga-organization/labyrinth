@@ -460,6 +460,7 @@ namespace Labyrinth.Rendering
             // Where it cracked, from the lip almost to the shoulder.
             float Crack(float a, float v) => Exp(-Pow((a - 5.72f - .1f * Sin(v * 19) - .05f * Sin(v * 47)) / (.022f + .035f * v), 2)) * Rules.Clamp((v - .3f) * 5, 0, 1);
             s.Hide = Hide.Metal;
+            // Outside, where it is looked at. The inside is rough and dark.
             s.Sheet((u, v) =>
             {
                 float a = u * 2 * PI, bands = .017f * (Exp(-Pow((v - .3f) / .012f, 2)) + Exp(-Pow((v - .42f) / .01f, 2)) + Exp(-Pow((v - .72f) / .014f, 2)) + Exp(-Pow((v - .9f) / .02f, 2)));
@@ -471,7 +472,8 @@ namespace Labyrinth.Rendering
                 uint tone = Blend(bronze, green, Rules.Clamp(.45f + .75f * run, 0, 1));
                 if (Abs(v - .9f) < .03f || Abs(v - .3f) < .02f) tone = Blend(tone, bright, .55f);
                 return Blend(tone, 0x0d0b09, Rules.Clamp(c * 1.2f, 0, 1));
-            }, .055f);
+            }, .055f, 1);
+            s.Sheet((u, v) => { float a = u * 2 * PI, r = Wall(v) - .02f; return V(Sin(a) * r, crown - (crown - mouth) * v, Cos(a) * r); }, (u, v) => (0, 0, 0), 24, 8, (u, v) => Shade(green, .3f + .2f * v), .055f, 0);
             s.Ring(0, V(0, mouth, 0), Wall(1) - .012f, .05f, Quaternion.Identity, bright, 34, 6);
             s.Hide = Hide.Metal; s.Ball(0, V(0, crown + .02f, 0), .3f, bronze, 14, 6, V(1, .35f, 1));
             // Dark inside. Whatever is in there holds on to the clapper.
