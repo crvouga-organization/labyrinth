@@ -236,22 +236,22 @@ namespace Labyrinth.Materials
         // green sheet; the gaps between them are what is left of a fern from afar.
         void Bracken(Sprite[] pinnae)
         {
-            const int pairs = 13;
+            const int pairs = 16;
             const float stem = .17f;
             float tall = cell.Height * .97f;
             var main = Run(root, -.06f, tall * .93f, .12f, 10, .01f);
             for (int k = 0; k < pairs; k++)
                 foreach (int hand in new[] { -1, 1 })
                 {
-                    // Closer and shorter towards the tip.
-                    float up = 1 - MathF.Pow(1 - (k + .5f + hand * .1f) / pairs, 1.4f), place = (stem + (1 - stem) * up) * 10;
+                    // Closer and shorter towards the tip. The first scan has holes.
+                    float up = 1 - MathF.Pow(1 - (k + .5f + hand * .1f) / pairs, 1.3f), place = (stem + (1 - stem) * up) * 10;
                     int at = Math.Min(9, (int)place);
-                    float length = (.31f * MathF.Pow(1 - up, .8f) + .06f) * Roll(.95f, 1.05f);
-                    float angle = Heading(main, at) + hand * (1.25f - .7f * up) + Roll(-.04f, .04f);
-                    canvas.Put(pinnae[draw.Next(pinnae.Length)], new Lay(Vector2.Lerp(main[at], main[at + 1], place - at) - Way(angle) * (.16f * length * scale), angle, length * scale)
+                    float length = (.33f * MathF.Pow(1 - up, .8f) + .06f) * Roll(.95f, 1.05f);
+                    float angle = Heading(main, at) + hand * (1.25f - .65f * up) + Roll(-.04f, .04f);
+                    canvas.Put(pinnae[draw.Next(100) < 20 ? 0 : 1], new Lay(Vector2.Lerp(main[at], main[at + 1], place - at) - Way(angle) * (.16f * length * scale), angle, length * scale)
                     {
-                        Mirror = hand < 0, Bend = -.2f * hand * Roll(.6f, 1.3f), Narrow = .72f - .10f * up, Taper = .35f, Tint = Tint(.16f),
-                        Tilt = new Vector2(hand * .25f, .1f), Open = Roll(.8f, 1), Through = .9f, Shade = .2f
+                        Mirror = hand < 0, Bend = -.2f * hand * Roll(.6f, 1.3f), Narrow = .78f - .10f * up, Taper = .25f, Tint = Tint(.2f),
+                        Tilt = new Vector2(hand * .25f, .1f), Open = Roll(.8f, 1), Through = .9f, Shade = .45f
                     });
                 }
             canvas.Limb(main, .0045f * scale, .0018f * scale, Green * 1.1f, 1, draw);
