@@ -225,7 +225,7 @@ namespace Labyrinth.Rendering
                             for (int i = -1; i <= 1; i++) f.Board(s, x + i * .74f, (3.3f + top) / 2 - .2f, .06f, .09f, top - 3.6f, .1f, 0x5b3f2b);
                             for (int i = 0; i < 4; i++) f.Board(s, x, 3.3f + i * (top - 3.8f) / 3, .05f, 1.5f, .07f, .08f, 0x5b3f2b);
                             foreach (int o in Sides)
-                                for (int i = 0; i < 3; i++) f.Rod(s.At(x + o * (.85f + i * .13f), 3.0f, .14f), s.At(x + o * (.85f + i * .13f), top - .3f, .12f), .09f, .07f, Dye(0x5a2430, 0x20101a, .3f * i), Weave, 6, false, false);
+                                for (int i = 0; i < 3; i++) f.Rod(s.At(x + o * (.85f + i * .13f), 3.0f, .14f), s.At(x + o * (.85f + i * .13f), top - .3f, .12f), .09f, .07f, Dye(0x4e2b25, 0x1d1412, .3f * i), Weave, 6, false, false);
                             f.Rod(s.At(x - 1.3f, top - .25f, .14f), s.At(x + 1.3f, top - .25f, .14f), .035f, .035f, Bronze, Metal, 6);
                         }
                     }
@@ -336,7 +336,7 @@ namespace Labyrinth.Rendering
                 for (float x = -5; x < 4.9f;)
                 {
                     float w = .16f + .4f * m.Roll(), tall = .3f + .14f * m.Roll();
-                    if (m.Roll() > .14f) f.Panel(s, x, y + .02f, x + w - .02f, y + tall, .13f + .05f * m.Roll(), Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .35f * m.Roll()), Weave);
+                    if (m.Roll() > .14f) f.Panel(s, x, y + .02f, x + w - .02f, y + tall, .13f + .05f * m.Roll(), Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .35f * m.Roll()), Weave, DistrictPanels.Books);
                     x += w;
                 }
             }

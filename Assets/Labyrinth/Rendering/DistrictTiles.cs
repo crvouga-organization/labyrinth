@@ -116,6 +116,8 @@ namespace Labyrinth.Rendering
     internal static class DistrictPanels
     {
         public const byte Clay = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40, Drum = 44, Stone = 48, Flame = 52;
+        // A shelf's worth of books on one panel of cloth.
+        public const byte Books = 8;
         // A window with nobody home. The shader reads the high bits as well.
         public const byte DarkPane = Pane | 64;
 

@@ -469,7 +469,7 @@ namespace Labyrinth.Rendering
                         {
                             uint spine = Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .3f * m.Roll());
                             float z = .1f + .03f * m.Roll();
-                            m.F.Panel(s, x, y + .02f, x + w - .012f, y + .02f + tall, z, spine, Weave);
+                            m.F.Panel(s, x, y + .02f, x + w - .012f, y + .02f + tall, z, spine, Weave, DistrictPanels.Books);
                             if (y + tall < 1.7f) m.F.Flat(s.At(x, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, 0), s.At(x, y + .02f + tall, 0), 0xb9ab8a, Weave);
                         }
                         x += w;

@@ -206,6 +206,22 @@ Clothed Dress(Clad c, half3 turn)
         slope += (frac(lay) * 2 - 1) * .55 * seen;
         shelter *= lerp(1, .55 + .45 * strand, seen);
     }
+    [branch] if (cloth && c.kind == 2u && c.away < 40)
+    {
+        // One panel holds several books. Each has its own width, height,
+        // leather and rounded back, and some of them had gilt bands.
+        float run = uv.x * 19 + .25 * sin(uv.x * 37), n = floor(run), t = run - n;
+        half seen = saturate(1.6 - 26 * (length(ux) + length(uy))) * smoothstep(40, 28, c.away);
+        half key = Hash12(float2(n, floor(uv.y * 2.3) + 7.7)), other = frac(key * 13.7);
+        albedo *= lerp(half3(1, 1, 1), (.42 + 1.0 * key) * lerp(half3(1.16, .94, .78), half3(.84, 1.02, 1.04), other), seen);
+        half gilt = smoothstep(.030, .012, abs(abs(c.panel.y - .5) - .29)) * step(.45, other);
+        albedo = lerp(albedo, half3(.34, .22, .08), gilt * seen * .8);
+        slope.x += (t * 2 - 1) * .85 * seen;
+        half back = smoothstep(0, .20, min(t, 1 - t)) * smoothstep(.02, -.02, c.panel.y - 1 + .26 * frac(key * 5.3));
+        shelter *= lerp(1, .30 + .70 * back, seen);
+        albedo *= lerp(1, .16 + .84 * back, seen);
+        rough = lerp(rough, .55, seen);
+    }
     if (painted)
     {
         // Where the scan has lost its paint the board shows through.
