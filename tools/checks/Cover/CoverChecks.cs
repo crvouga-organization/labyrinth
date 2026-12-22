@@ -27,6 +27,7 @@ namespace Labyrinth.Checks
                     default: throw new ArgumentException("Use cover [--seed ID] [--count N] [--charts DIRECTORY]");
                 }
             CheckPlantMeshes();
+            CheckSharedSums();
             for (int n = 0; n < count; n++)
             {
                 ulong seed = unchecked(first + (ulong)n);
@@ -35,6 +36,46 @@ namespace Labyrinth.Checks
                 CheckCover(chart.First, 0);
                 CheckCover(chart.Second, 1);
             }
+        }
+
+        // The ground paints its turf by LabyrinthLand.hlsl, and the map that
+        // the blades take root by is filled in C#. Both have to say the same
+        // of any place, or grass stands on sand and turf lies bare.
+        static void CheckSharedSums()
+        {
+            var shader = new ShaderSums(FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthLand.hlsl"));
+            float widest = 0; int strips = 0;
+            for (int i = 0; i < 8000; i++)
+            {
+                float Draw(int n) => Rules.Unit(0x7475726673756d73, (ulong)(16 * i + n));
+                var mottle = new LandMottle(new Point(400 * Draw(1) - 200, 400 * Draw(2) - 200));
+                var m = new Dictionary<string, float> { ["wide"] = mottle.Wide, ["mid"] = mottle.Mid, ["fine"] = mottle.Fine, ["all"] = mottle.All };
+                var spot = new CoverSpot
+                {
+                    Height = Harbor.Sea + 5 * Draw(3), Wear = Draw(4), Sand = Draw(5) < .5f ? 0 : Draw(6),
+                    Litter = Draw(7) < .5f ? 0 : Draw(8), Moisture = Draw(9), Lane = 9
+                };
+                float slope = .7f * Draw(10) * Draw(10), above = spot.Height - Harbor.Sea;
+                float edge = shader.Of("ShoreEdge", spot.Sand, above, m);
+                Same(edge, mottle.Edge(spot), "the edge of the beach");
+                Same(shader.Of("TurfShare", spot.Wear, 0f, spot.Litter, edge, slope, m), mottle.Turf(spot, slope), "turf off the road");
+                Same(shader.Of("Lushness", spot.Moisture, m), mottle.Lush(spot.Moisture), "how lush the grass is");
+
+                // On a cart road the map holds more, and the shader takes it
+                // off again. What is left has to be what the ground paints.
+                spot.Lane = 1.6f * Draw(11); spot.Sand = 0; spot.Litter *= .4f;
+                spot.Wear = .84f * Rules.Ease((1.94f - spot.Lane) * .79f);
+                float strip = shader.Of("Strip", spot.Lane), hump = shader.Of("HumpAt", spot.Lane, m), full = mottle.Turf(spot, 0);
+                if (full <= 0 || full >= 1) continue;
+                float stands = Math.Clamp(full - strip * (1 - hump), 0, 1);
+                float painted = shader.Of("TurfShare", shader.Of("WornAt", spot.Wear, spot.Lane, m), 0f, spot.Litter, 0f, 0f, m);
+                widest = MathF.Max(widest, MathF.Abs(stands - painted)); strips++;
+            }
+            Require(strips > 2000 && widest < .12f, $"blades and ground disagree by {widest:F2} on the strip between the wheels, in {strips} places");
+            Console.WriteLine($"ground and blades grow the same turf, within {widest:F3} between the wheels");
+
+            static void Same(float shader, float code, string what) =>
+                Require(MathF.Abs(shader - code) < 2e-4f, $"{what} is {shader:F4} in the shader and {code:F4} in the map");
         }
 
         static void CheckPlantMeshes()
