@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -13,23 +14,27 @@ namespace Labyrinth.Checks
     internal static partial class Program
     {
         // life --families SEED [SEED...], or with a saved pair as PATH:SEED.
-        // --moments adds who is doing what and where, 48 times a day, and the busiest corners to point a camera at, --second leaves out the first landfall.
+        // --moments adds who is doing what and where, 48 times a day, and the busiest corners
+        // to point a camera at (--moments=X,Z only looks within 12 m of there), --second leaves out the first landfall.
         static void FamilyDays(string[] args)
         {
-            bool moments = Array.IndexOf(args, "--moments") >= 0, second = Array.IndexOf(args, "--second") >= 0;
+            string ask = Array.Find(args, a => a.StartsWith("--moments"));
+            bool moments = ask != null, second = Array.IndexOf(args, "--second") >= 0;
+            string[] where = ask != null && ask.Contains('=') ? ask.Substring(10).Split(',') : null;
+            Point? there = where == null ? (Point?)null : new Point(float.Parse(where[0], CultureInfo.InvariantCulture), float.Parse(where[1], CultureInfo.InvariantCulture));
             foreach (string arg in args)
             {
-                if (arg is "--moments" or "--second") continue;
+                if (arg.StartsWith("--")) continue;
                 int cut = arg.LastIndexOf(':');
                 ulong seed = Rules.ParseSeed(arg.Substring(cut + 1));
                 var pair = cut < 0 ? Surveyor.Create(seed, null, CancellationToken.None) : Surveyor.Read(File.ReadAllBytes(arg.Substring(0, cut)), seed);
-                if (!second) WatchFamilies(pair.First, moments);
-                WatchFamilies(pair.Second, moments);
+                if (!second) WatchFamilies(pair.First, moments, there);
+                WatchFamilies(pair.Second, moments, there);
             }
         }
 
         // A whole day of a village with everybody the chart counts.
-        static void WatchFamilies(IIsland map, bool moments = false)
+        static void WatchFamilies(IIsland map, bool moments = false, Point? there = null)
         {
             var town = (ISettlement)map;
             var alone = new Village(map);
@@ -105,9 +110,9 @@ namespace Labyrinth.Checks
                 if (moments && t % (4 * Rules.Hz) == 0)
                     foreach (var middle in now)
                     {
-                        if (middle.Home.Inside(middle.Position)) continue;
+                        if (middle.Home.Inside(middle.Position) || there is Point spot && middle.Position.Distance(spot) > 12) continue;
                         var near = now.ToArray().Where(r => !r.Home.Inside(r.Position) && r.Position.Distance(middle.Position) < 9)
-                            .Select(r => (Who: r, Does: r.Identity.Age < 14 && r.Position.Distance(before[r.Id].Position) * Rules.Hz > 1.3f ? "Run" : r.Job.ToString())).ToArray();
+                            .Select(r => (Who: r, Does: r.Identity.Age < 14 && r.Position.Distance(before[r.Id].Position) * Rules.Hz > 1.3f ? "Run" : r.LoadKg > 0 && r.Job == Job.Walk ? "Carry" : r.Job.ToString())).ToArray();
                         int score = near.Where(n => n.Does is not ("Rest" or "Walk")).Select(n => n.Does).Distinct().Count() * 4 + near.Length;
                         float day = t / (float)Rules.Day;
                         int same = busy.FindIndex(b => MathF.Abs(b.Day - day) < .03f && b.At.Distance(middle.Position) < 15);
