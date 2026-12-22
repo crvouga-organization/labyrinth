@@ -297,8 +297,8 @@ namespace Labyrinth.Materials
             var runs = new List<Vector2[]>();
             for (int k = 0; k < stems; k++)
             {
-                var from = k < 2 || draw.Next(3) == 0 ? At(Bell(.05f), 0) : Pick(runs.ToArray())[draw.Next(3, 8)];
-                float lean = Bell(.7f), left = cell.Height * .93f - (from.Y - root.Y) / scale;
+                var from = k < stems / 2 ? At(((k + .5f) / (stems / 2) - .5f) * cell.Width * .7f, 0) : Pick(runs.ToArray())[draw.Next(3, 8)];
+                float lean = Bell(.5f), left = cell.Height * .93f - (from.Y - root.Y) / scale;
                 runs.Add(Run(from, lean, MathF.Min(left / MathF.Max(.5f, MathF.Cos(lean)), cell.Height * Roll(.5f, .95f)), -lean * 1.1f, 10, .16f));
             }
             foreach (var run in runs) canvas.Limb(run, .003f * scale, .001f * scale, bark, .5f, draw);
@@ -360,19 +360,19 @@ namespace Labyrinth.Materials
                         new Lay(root, cell.Name == "fern-0" ? -.1f : .12f, cell.Height * .96f * scale) { Bend = cell.Name == "fern-0" ? .22f : -.26f });
                     break;
                 case LeafKind.Bracken:
-                    var pinnae = Take("jacaranda_tree", Right, .078f, .85f, 0).Concat(Take("jacaranda_tree", Left, .078f, .85f, 2)).ToArray();
+                    var pinnae = Take("jacaranda_tree", Right, .066f, .85f, 0).Concat(Take("jacaranda_tree", Left, .066f, .85f, 2)).ToArray();
                     Frond(pinnae, .2f, 13, t => .31f * MathF.Pow(1 - t, .75f) + .07f, 1.3f, .35f, -.25f, .85f, Green * 1.1f, .12f, .9f, .0045f, .16f);
                     break;
                 case LeafKind.Palm:
-                    Frond(Take("Foliage001", Up, .08f, .85f, new Vector3(1, 1, .9f), 0, 1, 3, 5, 6, 8), .16f, 34,
-                        t => .62f * MathF.Pow(MathF.Sin(MathF.PI * (.12f + .86f * t)), .6f) + .06f, 1.25f, .4f, .55f, .55f,
+                    Frond(Take("Foliage001", Up, .08f, .85f, new Vector3(1, 1, .9f), 0, 1, 3, 5, 6, 8), .16f, 42,
+                        t => .5f * MathF.Pow(MathF.Sin(MathF.PI * (.12f + .86f * t)), .6f) + .06f, 1.25f, .4f, .45f, 1.15f,
                         new Vector3(.12f, .14f, .05f), cell.Name == "palm-0" ? .18f : -.24f, .8f);
                     break;
                 case LeafKind.Ivy:
-                    Climb(Take("LeafSet017", Up, .05f, .95f, 0, 1, 2, 3, 4, 5), .075f, 7, Bark);
+                    Climb(Take("LeafSet017", Up, .05f, .95f, 0, 1, 2, 3, 4, 5), .078f, 12, Bark);
                     break;
                 case LeafKind.Hedge:
-                    Bough(Take("LeafSet002", Up, .062f, .85f, 0, 1, 2, 3, 4, 5), .13f, 9, .8f, Bark, false);
+                    Bough(Take("LeafSet002", Up, .062f, .85f, 0, 1, 2, 3, 4, 5), .18f, 10, .85f, Bark, false);
                     break;
                 case LeafKind.Grass: Grass(); break;
                 case LeafKind.Reed: Reeds(); break;
@@ -383,7 +383,8 @@ namespace Labyrinth.Materials
         }
 
         Sprite[] Blades(float mean) => Take("Foliage001", Up, mean, .85f, new Vector3(1, 1, .95f), 0, 1, 2, 3, 4, 5, 6, 8);
-        Sprite[] Straw(float mean) => Take("grass_medium_02", Up, mean, .8f, 1, 6, 7);
+        Sprite[] Straw(float mean) => Take("grass_medium_02", Up, mean, .8f, 1)
+            .Concat(Take("grass_medium_02", Up, mean, .45f, new Vector3(1.3f, 1.02f, .6f), 2, 4, 5)).ToArray();
 
         void Grass()
         {
@@ -420,8 +421,8 @@ namespace Labyrinth.Materials
             var stalk = rush ? new Vector3(.07f, .1f, .035f) : new Vector3(.16f, .15f, .07f);
             for (int k = 0; k < stems; k++)
             {
-                float depth = (k + .5f) / stems, x = Bell(cell.Width * (rush ? .1f : .2f)), tall = cell.Height * Roll(.66f, rush ? .97f : .86f);
-                float lean = Bell(.12f) + x / cell.Width * (rush ? 1.1f : .25f);
+                float depth = (k + .5f) / stems, x = Bell(cell.Width * (rush ? .08f : .13f)), tall = cell.Height * Roll(.66f, rush ? .97f : .86f);
+                float lean = Bell(.12f) + x / cell.Width * (rush ? .7f : .2f);
                 var run = Run(At(x, 0), lean, tall, lean * Roll(.2f, .9f), 10, .012f);
                 Stem(run, rush ? .0034f : .0052f, stalk * (.6f + .4f * depth) * Tint(.15f));
                 if (rush)
@@ -433,7 +434,7 @@ namespace Labyrinth.Materials
                 for (int j = 1; j < 9; j++)
                 {
                     hand = -hand;
-                    canvas.Put(Pick(Blades(.088f)), new Lay(run[j], Heading(run, j) + hand * Roll(.3f, .75f), Roll(.32f, .52f) * scale)
+                    canvas.Put(Pick(Blades(.088f)), new Lay(run[j], Heading(run, j) + hand * Roll(.3f, .75f), Roll(.3f, .46f) * scale)
                     {
                         Mirror = hand < 0, Bend = hand * Roll(.3f, 1.3f), Narrow = Roll(.8f, 1.4f), Tint = Tint(.14f) * (.65f + .35f * depth),
                         Tilt = new Vector2(hand * .35f, .1f), Open = .5f + .5f * depth, Through = .8f, Shade = .2f
@@ -486,6 +487,8 @@ namespace Labyrinth.Materials
         {
             var grass = Take("Foliage006", Up, .09f, .8f, 0, 1, 2, 3, 7, 8);
             Vector3 stalk = Green * 1.5f;
+            Sprite[] Toothed(float mean) => Part("dandelion_01", Up, mean, .85f, 40, 440, 310, 1470)
+                .Concat(Take("dandelion_01", Down, mean, .85f, 4)).Concat(Take("dandelion_01", Right, mean, .85f, 12)).ToArray();
             void Basal(Sprite[] leaves, int count, float metres, float spread, float narrow = 1)
             {
                 for (int k = 0; k < count; k++)
@@ -504,7 +507,7 @@ namespace Labyrinth.Materials
                 for (int k = 0; k < count; k++)
                 {
                     float way = count == 1 ? Bell(.1f) : (k - (count - 1) * .5f) / count * 2 * lean + Bell(.06f);
-                    var run = Run(At(Bell(.01f), 0), way, Roll(low, high), way * .5f, 10, .03f);
+                    var run = Fit(At(Bell(.01f), 0), way, Roll(low, high), way * .4f, .02f);
                     Stem(run, thick, stalk);
                     end(run[10], Heading(run, 9));
                 }
@@ -514,8 +517,8 @@ namespace Labyrinth.Materials
             switch (cell.Name)
             {
                 case "dandelion":
-                    Basal(Take("dandelion_01", Up, .07f, .85f, 5), 9, .19f, .75f);
-                    Bloom(4, .2f, .3f, .3f, .0022f, (at, a) => Disc(Take("dandelion_01", Up, .4f, .9f, 2, 3), at, a, .042f, .8f, Vector3.One));
+                    Basal(Toothed(.07f), 11, .16f, .55f);
+                    Bloom(4, .2f, .3f, .3f, .0022f, (at, a) => Disc(Take("dandelion_01", Up, .3f, .85f, 2, 3), at, a, .042f, .8f, Vector3.One));
                     break;
                 case "celandine":
                     var hearts = Part("celandine_01", Up, .055f, .9f, 1540, 270, 420, 400);
@@ -527,15 +530,15 @@ namespace Labyrinth.Materials
                         canvas.Put(hearts[0], new Lay(run[10], way, .042f * Roll(.7f, 1.1f) * scale)
                             { Middle = true, Mirror = draw.Next(2) == 0, Narrow = Roll(.75f, 1), Tint = Tint(.15f) * (.7f + .3f * depth), Open = .55f + .45f * depth });
                     }
-                    Bloom(5, .13f, .22f, .4f, .0013f, (at, a) => Disc(Take("celandine_01", Up, .42f, .95f, 4, 5, 6), at, a, .034f, .85f, Vector3.One));
+                    Bloom(5, .13f, .22f, .4f, .0013f, (at, a) => Disc(Take("celandine_01", Up, .33f, .85f, 4, 5, 6), at, a, .034f, .85f, Vector3.One));
                     break;
                 case "daisy":
-                    Basal(Take("dandelion_01", Up, .07f, .8f, 5), 6, .13f, .8f, .8f);
+                    Basal(Toothed(.07f), 7, .11f, .65f, .8f);
                     Basal(grass, 14, .3f, .4f);
                     Bloom(5, .28f, .44f, .26f, .0018f, (at, a) =>
                     {
                         Petals(Take("flower_heliophila", Up, .62f, .4f, 3), at, 15, .026f, .8f, Vector3.One);
-                        Disc(Take("dandelion_01", Up, .4f, .9f, 2, 3), at, a, .018f, .8f, new Vector3(1, .9f, .7f));
+                        Disc(Take("dandelion_01", Up, .3f, .85f, 2, 3), at, a, .018f, .8f, new Vector3(1, .9f, .7f));
                     });
                     break;
                 case "thrift":
@@ -556,7 +559,7 @@ namespace Labyrinth.Materials
                         for (int j = 2; j <= 10; j++)
                             foreach (int hand in new[] { -1, 1 }) Leaf(glossy, run[j], Heading(run, j) + hand * Roll(.8f, 1.2f), Roll(.028f, .042f), Roll(.3f, 1));
                         if (s % 2 == 0) continue;
-                        Disc(Take("periwinkle_plant", Up, .17f, 1, new Vector3(.55f, .72f, 1.15f), 10, 15), run[Pick(new[] { 7, 8, 9 })], way, .036f, .9f, Vector3.One);
+                        Disc(Take("periwinkle_plant", Up, .17f, 1, new Vector3(.42f, .62f, 1.35f), 10, 15), run[Pick(new[] { 7, 8, 9 })], way, .036f, .9f, Vector3.One);
                     }
                     break;
                 case "sorrel":
@@ -573,7 +576,8 @@ namespace Labyrinth.Materials
                         Petals(Take("shrub_sorrel_01", new Vector2(-.3f, 1), .45f, .7f, 5), at, 5, .013f, .85f, Vector3.One));
                     break;
                 case "nettle":
-                    var stinging = Take("nettle_plant", Left, .06f, .9f, 6).Concat(Take("nettle_plant", Right, .06f, .9f, 9)).ToArray();
+                    var stinging = Part("nettle_plant", Left, .06f, .9f, 60, 1535, 245, 290).Concat(Part("nettle_plant", Right, .06f, .9f, 1640, 1570, 350, 345))
+                        .Concat(Part("nettle_plant", Up, .06f, .9f, 760, 1285, 440, 430)).ToArray();
                     for (int s = 0; s < 3; s++)
                     {
                         float way = (s - 1) * .2f;
@@ -581,7 +585,7 @@ namespace Labyrinth.Materials
                         Stem(run, .0028f, stalk * .8f);
                         for (int j = 2; j <= 10; j++)
                             foreach (int hand in new[] { -1, 1 })
-                                Leaf(stinging, run[j], Heading(run, j) + hand * Roll(.9f, 1.5f), (.105f - .0065f * j) * Roll(.85f, 1.05f), Roll(.3f, 1));
+                                Leaf(stinging, run[j], Heading(run, j) + hand * Roll(.9f, 1.5f), (.12f - .0075f * j) * Roll(.85f, 1.05f), Roll(.3f, 1));
                     }
                     break;
                 default:
@@ -602,14 +606,14 @@ namespace Labyrinth.Materials
             var scarlet = Take("LeafSet030", Left, .11f, .8f, 0, 1, 2, 3, 4, 5, 6, 8, 9, 13);
             var beech = Take("LeafSet011", Up, .11f, .85f, 0, 1, 2, 4, 5);
             var gold = Take("LeafSet008", Right, .16f, .7f, 0, 2, 5);
-            var twigs = Take("searsia_lucida", Up, .12f, .7f, 10, 12, 13);
+            var twigs = Take("searsia_lucida", Up, .1f, .7f, 9, 12, 13).Concat(Take("searsia_lucida", Right, .1f, .7f, 10)).ToArray();
             var needles = Take("PineNeedles001", Right, .12f, .8f);
             switch (cell.Name)
             {
-                case "litter-oak": Litter(new[] { oak, oak, scarlet, twigs }, new[] { .1f, .085f, .1f, .16f }, 95); break;
-                case "litter-beech": Litter(new[] { beech, beech, gold, twigs }, new[] { .08f, .07f, .08f, .13f }, 110); break;
-                case "litter-mixed": Litter(new[] { oak, beech, gold, scarlet, twigs }, new[] { .1f, .08f, .08f, .1f, .2f }, 90); break;
-                default: Litter(new[] { needles, needles, needles, twigs }, new[] { .1f, .12f, .09f, .11f }, 330); break;
+                case "litter-oak": Litter(new[] { oak, oak, oak, scarlet, oak, scarlet, twigs }, new[] { .1f, .085f, .11f, .1f, .09f, .09f, .15f }, 170); break;
+                case "litter-beech": Litter(new[] { beech, beech, beech, gold, beech, twigs }, new[] { .08f, .07f, .075f, .08f, .065f, .13f }, 230); break;
+                case "litter-mixed": Litter(new[] { oak, beech, gold, scarlet, beech, twigs }, new[] { .1f, .08f, .08f, .1f, .07f, .18f }, 190); break;
+                default: Litter(new[] { needles, needles, needles, needles, needles, needles, needles, needles, twigs }, new[] { .1f, .12f, .09f, .11f, .1f, .12f, .09f, .1f, .1f }, 420); break;
             }
         }
     }
