@@ -227,7 +227,7 @@ namespace Labyrinth.Contracts
                     if (!wall) continue;
                     at = p - way * .5f;
                     yaw = (way * -1f).Yaw;
-                    foreach (var s in spots) if (s.At.Distance(at) < s.Solid + 1) { wall = false; break; }
+                    foreach (var s in spots) if (s.At.Distance(at) < (s.Kind == SpotKind.Hearth ? 6.1f : s.Solid + 1)) { wall = false; break; }
                     if (wall && MathF.Abs(island.Sample(at).Y - place.Y) < 1) return true;
                     break;
                 }
