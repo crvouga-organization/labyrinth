@@ -313,7 +313,8 @@ namespace Labyrinth.Simulation
             if (HeldBy(seat))
             {
                 Body item = this[BodyId.Tideglass];
-                Point hand = to.At + CarryOffset(Point.Forward(b.Yaw));
+                // Away from the stone, whichever way they look. The hands bring it round.
+                Point hand = to.At + (to.At - plan.Spots[to.Link].At).Unit * .55f;
                 bodies[(int)BodyId.Tideglass] = new Body(hand, p.Y + Harbor.GripHeight, item.Yaw);
             }
             v.ClimbTo = -1;

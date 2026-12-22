@@ -238,7 +238,7 @@ namespace Labyrinth.Rendering
             s.Lump(Man.Chest, V(0, up - .14f, 0), V(.265f, .28f, .195f));
             s.Limb(Man.Chest, V(0, up + .02f, .15f), V(0, up - .32f, .16f), .055f, .035f, edge);
             s.Lump(Man.Chest, V(0, up + .06f, -.01f), V(.21f, .1f, .165f));
-            s.Limb(Man.Chest, V(0, up + .06f, 0), V(0, up + .2f, .02f), .115f, .1f, rust);
+            s.Limb(Man.Chest, V(0, up + .06f, -.01f), V(0, up + .15f, 0), .105f, .085f, 0x2b2826);
             foreach (int side in Sides)
             {
                 int a = L(Man.ArmL, side), t = L(Man.ThighL, side);
@@ -270,12 +270,12 @@ namespace Labyrinth.Rendering
             // A plume of what is left of a banner.
             s.Hide = Hide.Cloth;
             s.Sheet((u, v) => head + V((u - .5f) * (.03f + .02f * v), .3f - .4f * v * v + .03f * Sin(u * 9), -.02f - .3f * v + .1f * v * v), (u, v) => (Man.Head, Man.Chest, .4f * v), 2, 6, (u, v) => Shade(cloth, 1.1f - .4f * v), .02f);
-            Gown(s, Man.Pelvis, V(0, 1.17f, .01f), .19f, .27f, .5f, cloth, 6, .1f, .32f, .04f, 20, 5, flat: .84f);
+            Gown(s, Man.Pelvis, V(0, 1.17f, .01f), .215f, .4f, .5f, cloth, 7, .09f, .32f, .04f, 24, 5, flat: .92f);
             s.Hide = Hide.Leather;
             s.Ring(Man.Pelvis, V(0, 1.17f, .0f), .2f, .024f, Quaternion.Identity, 0x3a2a1e, 18, 5);
             // The door: planks, straps, a lock, and the hinges it was torn from.
             var f = new Fittings();
-            for (int i = 0; i < 5; i++) f.Plank(V((i - 2) * .163f, 0, 0), .158f, 1.42f - .05f * Abs(i - 2), .055f, i % 2 == 0 ? 0x5a4632u : 0x6a533bu);
+            for (int i = 0; i < 5; i++) f.Plank(V((i - 2) * .163f, 0, 0), .158f, 1.42f - .05f * Abs(i - 2), .055f, i % 2 == 0 ? 0x463627u : 0x524130u);
             foreach (float y in new[] { -.46f, .44f })
             {
                 f.Strip(V(0, y, .035f), .84f, .085f, .018f, 0x3f3c38);
@@ -365,7 +365,7 @@ namespace Labyrinth.Rendering
                 float a = i * PI / 3, r = .24f + .04f * (i % 2), lean = .3f + .3f * (i % 3);
                 Quaternion turn = Q(lean, a);
                 Vector3 mid = V(0, .24f + .04f * (i % 3), 0);
-                s.Tube(t => mid + Vector3.Transform(V(Sin(t * 2 * PI) * r, .06f * Sin(t * 4 * PI + i), Cos(t * 2 * PI) * r), turn), t => (core, core, 0), t => .044f + .01f * Sin(t * 13 + i), 16, 6, (t, x) => Blend(bark, green, .3f + .3f * Sin(t * 9 + i)));
+                s.Tube(t => mid + Vector3.Transform(V(Sin(t * 2 * PI) * r, .06f * Sin(t * 4 * PI + i), Cos(t * 2 * PI) * r), turn), t => (core, core, 0), t => .044f + .01f * Sin(t * 13 + i), 13, 5, (t, x) => Blend(bark, green, .3f + .3f * Sin(t * 9 + i)));
             }
             for (int i = 0; i < 6; i++)
             {
@@ -388,10 +388,10 @@ namespace Labyrinth.Rendering
             {
                 int first = 2 + i * BriarBones;
                 var row = arms[i] = new[] { core, first, first + 1, first + 2, first + 3 };
-                s.Vine(row, .058f, .015f, 16, 6, bark, young, .008f);
+                s.Vine(row, .058f, .015f, 13, 6, bark, young, .008f);
                 // A second, thinner stem winds round the first.
                 float turn = i;
-                s.Tube(t => s.Along(row, t * .93f) + V(Sin(t * 17 + turn), Cos(t * 17 + turn), Cos(t * 17 + turn) * .4f) * (.066f - .034f * t), t => Sculptor.Held(row, t * .93f), t => .021f - .012f * t, 18, 4, (t, x) => Blend(green, young, t));
+                s.Tube(t => s.Along(row, t * .93f) + V(Sin(t * 17 + turn), Cos(t * 17 + turn), Cos(t * 17 + turn) * .4f) * (.066f - .034f * t), t => Sculptor.Held(row, t * .93f), t => .021f - .012f * t, 14, 3, (t, x) => Blend(green, young, t));
                 for (int k = 0; k < 15; k++)
                 {
                     float t = .1f + .88f * k / 14, a = k * 2.4f + i;

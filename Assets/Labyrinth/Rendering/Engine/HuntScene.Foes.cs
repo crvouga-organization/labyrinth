@@ -95,8 +95,9 @@ namespace Labyrinth.Rendering
                 at[i] = V(c.At);
                 normals[i] = V(c.Normal);
                 dyes[i] = new Color32((byte)(c.Dye >> 16), (byte)(c.Dye >> 8), (byte)c.Dye, (byte)family);
-                // An open flame, which burns by day, is a cut of its own.
-                cloth[i] = body == 0 ? new Vector4(0, 0, 0, 52f / 255) : new Vector4(c.Cloth.X, c.Cloth.Y, -body, 0);
+                // An open flame, which burns by day, is a cut of its own. Boards
+                // of a real chest carry the scan that clads them.
+                cloth[i] = body == 0 ? c.Hide == Labyrinth.Rendering.Hide.Glow ? new Vector4(0, 0, 0, 52f / 255) : new Vector4(0, Finishes.Of((int)c.Hide, 0, false, (byte)(c.Dye >> 16), (byte)(c.Dye >> 8), (byte)c.Dye) / 255f, 0, 0) : new Vector4(c.Cloth.X, c.Cloth.Y, -body, 0);
                 weights[i] = new BoneWeight { boneIndex0 = c.One, weight0 = 1 - c.Share, boneIndex1 = c.Two, weight1 = c.Share };
             }
             var bind = new Matrix4x4[flesh.Joints.Length];

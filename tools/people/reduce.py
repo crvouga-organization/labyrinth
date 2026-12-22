@@ -109,7 +109,7 @@ def pack(names, base, moved, builds, pieces):
         n = len(p['at'])
         out += text(p['name']) + struct.pack('<4H', n, *(len(l) for l in p['levels']))
         out += s16(p['at'] * flip) + s8(p['detail'] * flip) + s8(p['worn'] * flip) + s16(p['uv'], WOVEN)
-        out += p['slot'].tobytes() + p['kind'].tobytes() + u8(p['tone'] / 1.6) + u8(np.where(p['slot'] == SLOT['skin'], p['flush'], 0)) + u8(p['shave'])
+        out += p['slot'].tobytes() + p['kind'].tobytes() + u8(p['tone'] / 1.6) + u8(np.where(np.isin(p['slot'], (SLOT['skin'], SLOT['hair'])), p['flush'], 0)) + u8(p['shave'])
         out += p['bones'].tobytes() + p['weights'].tobytes()
         for l in p['levels']: out += l[:, [0, 2, 1]].astype('<u2').tobytes()
         out += bytes([len(p['morphs'])])
