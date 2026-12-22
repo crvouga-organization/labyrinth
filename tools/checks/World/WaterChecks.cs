@@ -16,9 +16,11 @@ namespace Labyrinth.Checks
         // waves with a copy of the authority's words, so the words must agree.
         static void WaterChecks(string[] args)
         {
-            Require(args.Length == 1 || args.Length == 2 && args[1] == "ice", "Use check water [ice]");
-            CheckIce();
-            if (args.Length == 2) return;
+            string only = args.Length == 2 ? args[1] : null;
+            Require(args.Length < 3 && (only == null || only == "ice" || only == "marks"), "Use check water [ice|marks]");
+            if (only != "marks") CheckIce();
+            if (only != "ice") CheckMarks();
+            if (only != null) return;
             CheckTwin();
             foreach (ulong seed in new ulong[] { 7, 12, 40 })
             {
@@ -169,6 +171,27 @@ namespace Labyrinth.Checks
             var falls = waters.Heard(by, 40, 0);
             Require(beach.Surf > .15f && beach.Surf > maze.Surf + .1f && falls.Brook > .3f && falls.Brook > maze.Brook, $"seed {island.Seed}: surf {beach.Surf:F2} on the beach and {maze.Surf:F2} at the maze, brook {falls.Brook:F2} at a fall");
             Console.WriteLine($"seed {island.Seed}: surf {beach.Surf:F2} on the beach, {maze.Surf:F2} at the maze. Brook {falls.Brook:F2} at a fall, {maze.Brook:F2} at the maze");
+        }
+
+        // A foot leaves rings where water was laid, at its level, and nowhere else.
+        static void CheckMarks()
+        {
+            var island = Surveyor.Create(7, null, CancellationToken.None).First;
+            Point court = island.Road.First(at => island.Sample(at).Y > Harbor.Sea + 5 && island.Sample(at).Depth <= 0);
+            float floor = island.Sample(court).Y, level = floor + .12f;
+            int Wade(bool cold, float y, Point from)
+            {
+                var marks = new WaterMarks(Waters.For(island), cold);
+                marks.Lay(court, 6, level);
+                for (int i = 0; i < 120; i++) marks.Body(1, from + new Point(i * .02f, 0), y, 1.8f, .2f, 1 + i / 60.0, 0);
+                marks.Strike(from, y, .5f, 3, 0);
+                int rings = 0;
+                foreach (var c in marks.Corners) if (c.Kind == WaterMarks.Ring) { rings++; Require(MathF.Abs(c.Position.Y - level) < .001f, "a ring off the water it lies on"); }
+                return rings / 4;
+            }
+            int wet = Wade(false, floor, court), high = Wade(false, level + .4f, court), past = Wade(false, floor, court + new Point(-9, 0)), ice = Wade(true, floor, court);
+            Require(wet > 3 && high == 0 && past == 0 && ice == 0, $"{wet} rings in the court, {high} over it, {past} beside it, {ice} on ice");
+            Console.WriteLine($"two seconds of wading in 12 cm of laid water leave {wet} rings, and none over it, beside it or on ice");
         }
 
         // The first island from the seventh on whose first run is a cold one.
