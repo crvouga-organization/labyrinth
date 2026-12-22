@@ -8,7 +8,8 @@ namespace Labyrinth.Rendering
     // collapse with quadric error: M. Garland and P. Heckbert, "Surface
     // Simplification Using Quadric Error Metrics", SIGGRAPH 1997. Corners
     // only ever move onto other corners, so walls stay flat and tops stay
-    // level. Seams never move: neighbours at another level still meet there. The same surface always gives the same result.
+    // level. Seams never move: neighbours at another level still meet there.
+    // The same surface always gives the same result.
     // Reuses its pages, so keep one and use it from one thread.
     internal sealed class Reducer
     {
@@ -79,7 +80,12 @@ namespace Labyrinth.Rendering
 
         static void Room<T>(ref T[] page, int count) { if (page.Length < count) page = new T[Math.Max(count, page.Length * 2)]; }
 
-        public Shape Reduce(Shape source, float error)
+        public Shape Result { get; private set; }
+
+        public Shape Reduce(Shape source, float error) { foreach (int _ in Steps(source, error)) { } return Result; }
+
+        // One pass at a time, so that a browser can breathe in between.
+        public IEnumerable<int> Steps(Shape source, float error)
         {
             Begin(source);
             DropSmall(error);
@@ -89,6 +95,7 @@ namespace Labyrinth.Rendering
             Measure(source.Seam, error < .1f);
             for (int pass = 0; pass < 12; pass++)
             {
+                yield return pass;
                 int before = used;
                 Gather(limit);
                 Collapse();
@@ -98,10 +105,9 @@ namespace Labyrinth.Rendering
             Array.Copy(faces, kept, used);
             Room(ref scratch, corners.Count);
             Array.Clear(scratch, 0, corners.Count);
-            if (source.Seam == null) return Levels.Pack(corners.ToArray(), kept, scratch, null);
-            var seam = new bool[corners.Count];
-            for (int i = 0; i < seam.Length; i++) seam[i] = held[spot[i]];
-            return Levels.Pack(corners.ToArray(), kept, scratch, seam);
+            bool[] seam = source.Seam == null ? null : new bool[corners.Count];
+            if (seam != null) for (int i = 0; i < seam.Length; i++) seam[i] = held[spot[i]];
+            Result = Levels.Pack(corners.ToArray(), kept, scratch, seam);
         }
 
         // Corners at one point are one place, whatever their normals say.

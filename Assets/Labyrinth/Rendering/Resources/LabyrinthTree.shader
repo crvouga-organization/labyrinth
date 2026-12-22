@@ -52,7 +52,7 @@ Shader "Labyrinth/Tree"
             // Under a closed roof of leaves the low boughs stand in dusk.
             half roof = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, o.world.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
             o.normal = float4(n, Handover(treePlace.xyz, treeTurn.z));
-            o.facts = half4(v.facts.x * lerp(1 - .78 * roof, 1, saturate(tall * .052 - .15)), saturate(tall / 16), treeTurn.w, v.position.w);
+            o.facts = half4(v.facts.x * lerp(1 - .72 * roof, 1, saturate(tall * .052 - .15)), saturate(tall / 16), treeTurn.w, v.position.w);
             o.uv = slice < 0 ? v.uv * 16 : v.uv;
             o.leaf = slice < 0 ? -1 - round(v.facts.w * 255) : slice;
             o.tint = TreeTint[slice < 0 ? 0 : (int)(v.facts.w * 255 + .5)];
@@ -63,10 +63,9 @@ Shader "Labyrinth/Tree"
         // Sharp edges at any distance, for coverage by sample.
         half Edge(half cover, float2 du, float2 dv)
         {
-            float level = max(0, .5 * log2(max(dot(du, du), dot(dv, dv)) * 1048576));
-            half sharp = saturate((cover - .5) / max(fwidth(cover), .08) + .5);
-            // Leaves smaller than a dot are a veil, not a shape.
-            return lerp(sharp, saturate(cover * 1.25 - .12), saturate(level * .30 - .6) * .6);
+            // Leaves smaller than a dot close up: there are always more behind.
+            float level = saturate(.5 * log2(max(1, max(dot(du, du), dot(dv, dv)) * 1048576)) * .3 - .3);
+            return saturate((cover - lerp(.5, .3, level)) / max(fwidth(cover) * lerp(1, .7, level), .08) + .5);
         }
 
         // The same sum for the depth and for the colour that follows it.
@@ -120,7 +119,7 @@ Shader "Labyrinth/Tree"
                     }
                     else
                     {
-                        leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabLeaf, sampler_LabLeaf, i.uv, i.leaf, du, dv);
+                        leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.leaf, du, dv);
                         lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.leaf, du, dv);
                     }
                     cover = LeafCover(i, leaf.a, du, dv);
@@ -134,10 +133,11 @@ Shader "Labyrinth/Tree"
                     blade *= dot(blade, n) < 0 ? -1 : 1;
                     m.normal = normalize(n + blade * .22 + (along * tilt.x + up * tilt.y) * lerp(1.1, .45, saturate(away / 40)));
                     m.rough = .5;
-                    m.shelter = i.facts.x * lie.a;
-                    m.shine = .004;
+                    m.shelter = LeafSky(i.facts.x * lie.a);
+                    // Wax on the upper side gives some of the sky back.
+                    m.shine = .016;
                     m.through = lie.b * .95;
-                    lit = lerp(.45, 1, smoothstep(.35, .95, lie.a));
+                    lit = lerp(.7, 1, smoothstep(.35, .95, lie.a));
                 }
                 else
                 {
@@ -191,7 +191,7 @@ Shader "Labyrinth/Tree"
                 float2 du = ddx(i.uv), dv = ddy(i.uv);
                 half cover;
                 [branch] if (i.leaf >= TREE_BOUGH) cover = LeafCover(i, SAMPLE_TEXTURE2D_GRAD(_LabBough, sampler_LabBough, i.uv, du, dv).a, du, dv);
-                else [branch] if (i.leaf >= 0) cover = LeafCover(i, SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabLeaf, sampler_LabLeaf, i.uv, i.leaf, du, dv).a, du, dv);
+                else [branch] if (i.leaf >= 0) cover = LeafCover(i, SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.leaf, du, dv).a, du, dv);
                 else cover = Barked(i.normal.w);
                 clip(cover - .02);
                 return half4(0, 0, 0, cover);
@@ -228,8 +228,8 @@ Shader "Labyrinth/Tree"
                 [branch] if (i.leaf >= 0)
                 {
                     half cover = i.leaf >= TREE_BOUGH ? SAMPLE_TEXTURE2D(_LabBough, sampler_LabBough, i.uv).a
-                                                      : SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv, i.leaf).a;
-                    clip(cover - .45);
+                                                      : SAMPLE_TEXTURE2D_ARRAY(_LabPage, sampler_LabPage, i.uv, i.leaf).a;
+                    clip(cover - .36);
                 }
                 return 0;
             }

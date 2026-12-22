@@ -157,7 +157,7 @@ namespace Labyrinth.Rendering
             float trim = leaf == TreeLeaf.Palm ? 1 : .94f;
             var plate = new TreePlate(Of, TreeLeaf.Cell * 2, TreeLeaf.Cell * 2);
             foreach (bool _ in plate.Draw(shape, V.UnitX, V.UnitY, V.UnitZ, new V(0, top * .5f * trim, 0), left * trim, top * .5f * trim, false)) yield return false;
-            plate.Into(Boughs, (leaf & 3) * TreeLeaf.Cell, (leaf >> 2) * TreeLeaf.Cell, TreeLeaf.Cell, TreeLeaf.Cell, V.UnitX, V.UnitY, .35f);
+            plate.Into(Boughs, (leaf & 3) * TreeLeaf.Cell, (leaf >> 2) * TreeLeaf.Cell, TreeLeaf.Cell, TreeLeaf.Cell, V.UnitX, V.UnitY, .35f, leaf == TreeLeaf.Pine || leaf == TreeLeaf.Fir ? 1 : 0);
             yield return false;
             Boughs.Bleed((leaf & 3) * TreeLeaf.Cell, (leaf >> 2) * TreeLeaf.Cell, TreeLeaf.Cell);
         }
@@ -172,7 +172,7 @@ namespace Labyrinth.Rendering
                 float half = (b.Tall - b.Low) * .5f;
                 foreach (bool _ in plate.Draw(b.Levels[2], right, V.UnitY, ahead, new V(0, b.Low + half, 0), b.Wide, half, true)) yield return false;
                 int cell = b.Index * Views + view, across = Sheet / Cell;
-                plate.Into(Plate, cell % across * Cell, cell / across * Cell, Cell, Cell, right, V.UnitY, 0);
+                plate.Into(Plate, cell % across * Cell, cell / across * Cell, Cell, Cell, right, V.UnitY, 0, 1);
                 Plate.Bleed(cell % across * Cell, cell / across * Cell, Cell);
                 yield return false;
             }

@@ -15,7 +15,8 @@ namespace Labyrinth.Contracts
             if (t.Surveyed) return false;
             foreach (var s in spots)
                 if (Near(t, s.At, s.Solid + 1.7f) || Near(t, s.At + s.Facing * (s.Solid + 1.6f), 1.6f)) return true;
-            foreach (var den in lairs) if (Near(t, den.At, 2.6f)) return true;
+            // Whoever rules the heart has long worn its own ground bare.
+            foreach (var den in lairs) if (Near(t, den.At, Foes.Boss(den.Kind) ? 8.5f : 2.6f)) return true;
             foreach (var trail in trails)
                 for (int i = 1; i < trail.Length; i++)
                 {

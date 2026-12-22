@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Labyrinth.Art;
@@ -292,7 +293,7 @@ namespace Labyrinth.Player
             {
                 maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island);
                 double until = Time.realtimeSinceStartupAsDouble + .01;
-                foreach (var _ in maze.Steps())
+                foreach (var _ in maze.Steps().Concat(shaped.Models.Steps(maze)))
                 {
                     if (Time.realtimeSinceStartupAsDouble < until) continue;
                     await Task.Yield();
@@ -300,7 +301,7 @@ namespace Labyrinth.Player
                     until = Time.realtimeSinceStartupAsDouble + .01;
                 }
             }
-            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze);
+            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models);
         }
 
         // How long the land may be worked in one frame, in seconds. Nothing

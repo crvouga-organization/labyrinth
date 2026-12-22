@@ -2,8 +2,8 @@
 #define LABYRINTH_TREES_INCLUDED
 // What near and far trees share: where one stands, how the wind moves it and
 // where one level of care hands over to the next.
-TEXTURE2D_ARRAY(_LabLeaf);
-SAMPLER(sampler_LabLeaf);
+TEXTURE2D_ARRAY(_LabPage);
+SAMPLER(sampler_LabPage);
 TEXTURE2D_ARRAY(_LabVein);
 SAMPLER(sampler_LabVein);
 TEXTURE2D(_LabBough);           // whole boughs made of the same leaves
@@ -78,12 +78,12 @@ half Barked(float share)
     return (share > 1 ? share - 1 : share) >= .5;
 }
 
-// Jimenez, "Next Generation Post Processing in Call of Duty", interleaved noise.
-half Dithered(half cover, float share, float2 pixel)
+// A plate opens from the thick of the crown outward and closes the same way,
+// so that no pattern of dots shows on the way.
+half Opened(half cover, float share)
 {
-    float noise = frac(52.9829189 * frac(dot(floor(pixel), float2(.06711056, .00583715))));
-    if (share > 1) return noise >= 2 - share ? cover : 0;
-    return share >= 1 || noise < share ? cover : 0;
+    float shown = share > 1 ? share - 1 : share;
+    return saturate((cover - lerp(1.05, .38, shown)) * 3 + .5);
 }
 
 float Gust(float2 at)
@@ -122,20 +122,22 @@ half3 Glow(Matter m, float3 eye, half shade)
 {
     half ahead = saturate(-dot(eye, _LabSun.xyz));
     half behind = saturate(.45 - .75 * dot(m.normal, _LabSun.xyz));
-    return m.albedo * half3(1.15, 1.35, .30) * _LabKey.rgb * (m.through * shade * behind * (.12 + .9 * ahead * ahead * ahead));
+    // What the sunlit side lets in wanders on from leaf to leaf.
+    half3 within = half3(.050, .058, .024) * (m.through * m.shelter);
+    return m.albedo * _LabKey.rgb * (half3(1.15, 1.35, .30) * (m.through * shade * behind * (.12 + .9 * ahead * ahead * ahead)) + within);
 }
 
 // What each kind of tree makes of the painted pages. TreeSpecies.cs has the same.
-static const half3 TreeTint[7] = { half3(1.40, 1.67, 1.20), half3(1.50, 1.85, 1.20), half3(1.25, 1.75, 1.25), half3(1.05, 1.62, 1.40), half3(1.20, 1.65, 1.70), half3(1.45, 1.42, 1.25), half3(1.37, 1.38, 1.25) };
+static const half3 TreeTint[7] = { half3(1.30, 1.55, 1.60), half3(1.60, 1.80, 1.65), half3(1.30, 1.65, 1.65), half3(1.15, 1.80, 1.85), half3(1.50, 1.95, 2.40), half3(1.75, 2.05, 1.45), half3(1.30, 1.25, 1.30) };
 
 // One comparison is enough for leaves. Nobody can follow the edge of a shadow
-// from one spray to the next.
+// from one spray to the next. The sun gets through the outermost of them.
 half LeafShade(float3 p, float3 n)
 {
     [branch] if (!MainLightShadowsAvailable()) return 1;
     half fade = GetMainLightShadowFade(p), cascade;
     [branch] if (fade >= 1) return 1;
-    float3 at = ShadowPlace(p + n * .04 + _LabSun.xyz * .05, cascade);
+    float3 at = ShadowPlace(p + n * .06 + _LabSun.xyz * .28, cascade);
     [branch] if (at.z <= 0 || at.z >= 1) return 1;
     return lerp(1 - _MainLightShadowParams.x * (1 - ShadowTap(at.xy, at.z)), 1, fade);
 }
@@ -146,9 +148,13 @@ float TreeMapReach() { return 1 / length(UNITY_MATRIX_VP[0].xyz); }
 
 half3 LeafTone(half draw, half sky)
 {
-    half3 tone = lerp(half3(.86, .97, .92), half3(1.22, 1.10, .88), draw);
+    half3 tone = lerp(half3(.88, .97, 1), half3(1.20, 1.09, .94), draw);
     // Under other leaves the light has gone through some of them, and that
-    // takes the blue of the sky out of it.
-    return tone * lerp(half3(1.1, .92, .42), 1, sky);
+    // takes a little of the blue of the sky out of it.
+    return tone * lerp(half3(1.06, .98, .80), 1, sky);
 }
+
+// A crown is mostly gaps. What the sky gives falls off slower than the share
+// of it that is in plain sight.
+half LeafSky(half open) { return open * (2 - open); }
 #endif

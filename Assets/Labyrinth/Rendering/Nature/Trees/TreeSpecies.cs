@@ -10,23 +10,21 @@ namespace Labyrinth.Rendering
         public const int Oak = 0, Beech = 1, Alder = 2, Pine = 3, Fir = 4, Holm = 5, Palm = 6, Count = 7;
         // Four boughs a row. Slices from here on are boughs.
         public const int Sheet = 1024, Cell = 256, Levels = 7, Bough = 64;
-        static readonly LeafKind[] Kinds = { LeafKind.Oak, LeafKind.Beech, LeafKind.Alder, LeafKind.Pine, LeafKind.Fir, LeafKind.Shrub, LeafKind.Palm };
-        // The pages are leaves in flat light. This is what each kind of tree
-        // makes of it, in linear light. LabyrinthTrees.hlsl has the same.
+        static readonly LeafKind[] Kinds = { LeafKind.Oak, LeafKind.Beech, LeafKind.Alder, LeafKind.Pine, LeafKind.Fir, LeafKind.Holm, LeafKind.Palm };
+        // The pages are leaves in flat light. With this, in linear light, they
+        // send back what leaves do: about .06 red, .10 green and .03 blue. LabyrinthTrees.hlsl has the same.
         public static readonly System.Numerics.Vector3[] Tint =
         {
-            new System.Numerics.Vector3(1.40f, 1.67f, 1.20f), new System.Numerics.Vector3(1.50f, 1.85f, 1.20f), new System.Numerics.Vector3(1.25f, 1.75f, 1.25f),
-            new System.Numerics.Vector3(1.05f, 1.62f, 1.40f), new System.Numerics.Vector3(1.20f, 1.65f, 1.70f), new System.Numerics.Vector3(1.45f, 1.42f, 1.25f),
-            new System.Numerics.Vector3(1.37f, 1.38f, 1.25f)
+            new System.Numerics.Vector3(1.30f, 1.55f, 1.60f), new System.Numerics.Vector3(1.60f, 1.80f, 1.65f), new System.Numerics.Vector3(1.30f, 1.65f, 1.65f),
+            new System.Numerics.Vector3(1.15f, 1.80f, 1.85f), new System.Numerics.Vector3(1.50f, 1.95f, 2.40f), new System.Numerics.Vector3(1.75f, 2.05f, 1.45f),
+            new System.Numerics.Vector3(1.30f, 1.25f, 1.30f)
         };
-        static readonly int Laurel = Leaves.Find("shrub-laurel");
         public static int Pick(int leaf, float draw)
         {
-            if (leaf == Holm) return Laurel;
             var (first, count) = Leaves.Of(Kinds[leaf]);
             return first + Math.Min(count - 1, (int)(draw * count));
         }
-        public static int Many(int leaf) => leaf == Holm ? 1 : Leaves.Of(Kinds[leaf]).Count;
+        public static int Many(int leaf) => Leaves.Of(Kinds[leaf]).Count;
         public static int Page(int leaf) => Leaves.At(Pick(leaf, 0)).Slice;
     }
 

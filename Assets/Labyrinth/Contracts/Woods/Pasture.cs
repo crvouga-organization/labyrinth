@@ -7,18 +7,25 @@ namespace Labyrinth.Contracts
     {
         // How hard old flocks and the wind keep each square of the survey
         // open, up to 255, and below zero how much a hollow helps the trees.
-        // The flocks walked the trodden ways, spread from
+        // The flocks walked the way inland, spread from
         // there as far as the slope let them, and lay on the high dry ground
         // at night. Woods closed again in the hollows they passed through.
-        static short[] Pasture(IslandAtlas atlas, int sea)
+        static short[] Pasture(IslandAtlas atlas, IReadOnlyList<int> way, int sea)
         {
             var land = atlas.Land;
             var close = new Relief(12, i => Math.Max((int)land[i].BedCm, sea), i => true);
             var broad = new Relief(24, i => Math.Max((int)land[i].BedCm, sea), i => true);
-            // The trodden ways, and how high each part of one lies above the
+            // The old way inland, and how high each part of it lies above the
             // rest of it nearby.
-            bool Trodden(int i) => atlas.Town[i].Traffic > 200;
-            var crest = new Relief(24, i => land[i].BedCm, Trodden);
+            var trodden = new bool[SurveyGrid.Count];
+            foreach (int i in way) trodden[i] = true;
+            var crest = new Relief(24, i => land[i].BedCm, i => trodden[i]);
+            int Airy(int i) => crest[i] + broad[i] * GrazeBroad / 100;
+            // There were only so many mouths. They took the airiest parts first.
+            var airs = new List<int>(way.Count);
+            foreach (int i in way) airs.Add(Airy(i));
+            airs.Sort();
+            int least = airs.Count == 0 ? 0 : airs[(airs.Count - 1) * (100 - GrazeShare) / 100];
 
             // Walking effort, a decimetre of level ground to the unit, in
             // buckets by the metre. A flock was in no hurry to leave a rise
@@ -30,8 +37,8 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < effort.Length; i++)
             {
                 effort[i] = int.MaxValue;
-                if (!Trodden(i)) continue;
-                int late = Math.Max(0, (GrazeBase - crest[i]) * GrazeRise / 100);
+                if (!trodden[i]) continue;
+                int late = Math.Max(0, (least - Airy(i)) * GrazeRise / 100);
                 if (late >= Limit * 10) continue;
                 effort[i] = late;
                 open[late / 10].Add(i);
@@ -69,7 +76,7 @@ namespace Labyrinth.Contracts
             }
             return kept;
         }
-        public static int GrazeBase = 150, GrazeRise = 600, GrazeSoft = 60, GrazeReach = 600, DaleMost = 60;
+        public static int GrazeShare = 27, GrazeRise = 1000, GrazeSoft = 60, GrazeReach = 750, DaleMost = 60, GrazeBroad = 60;
 
         // How far a square of the survey stands above those around it, in cm.
         sealed class Relief

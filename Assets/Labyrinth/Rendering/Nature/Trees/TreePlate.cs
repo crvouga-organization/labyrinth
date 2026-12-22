@@ -82,8 +82,9 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // Average down into one cell of a larger sheet.
-        public void Into(LeafSheet sheet, int left, int low, int cellWide, int cellTall, V right, V up, float shade)
+        // Average down into one cell of a larger sheet. Fill closes thin
+        // leaf, for a crown has more layers than a picture of it can hold.
+        public void Into(LeafSheet sheet, int left, int low, int cellWide, int cellTall, V right, V up, float shade, float fill)
         {
             int kx = wide / cellWide, ky = tall / cellTall;
             for (int y = 0; y < cellTall; y++)
@@ -99,7 +100,8 @@ namespace Labyrinth.Rendering
                         }
                     if (hit == 0) { sheet.Store((low + y) * sheet.Size + left + x, default, 0, default, 0, 1); continue; }
                     n = n.LengthSquared() > 1e-6f ? V.Normalize(n) : up;
-                    sheet.Store((low + y) * sheet.Size + left + x, c / hit, hit / (float)(kx * ky), new System.Numerics.Vector2(V.Dot(n, right), V.Dot(n, up)), t / hit, s / hit);
+                    float full = hit / (float)(kx * ky);
+                    sheet.Store((low + y) * sheet.Size + left + x, c / hit, full * (1 + fill * (1 - full)), new System.Numerics.Vector2(V.Dot(n, right), V.Dot(n, up)), t / hit, s / hit);
                 }
         }
     }

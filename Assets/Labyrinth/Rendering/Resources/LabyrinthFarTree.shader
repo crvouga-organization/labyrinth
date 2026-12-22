@@ -85,8 +85,7 @@ Shader "Labyrinth/FarTree"
                 float2 uv = noise < i.extra.x ? i.uv.zw : i.uv.xy, du = ddx(i.uv.xy), dv = ddy(i.uv.xy);
                 half4 leaf = SAMPLE_TEXTURE2D_GRAD(_LabPlate, sampler_LabPlate, uv, du, dv);
                 half4 lie = SAMPLE_TEXTURE2D_GRAD(_LabPlateLie, sampler_LabPlateLie, uv, du, dv);
-                half cover = saturate((leaf.a - .5) * 2.4 + .5);
-                cover = Dithered(cover, i.extra.y, i.clip.xy);
+                half cover = Opened(leaf.a, i.extra.y);
                 clip(cover - .02);
                 float3 p = i.world, eye = normalize(_WorldSpaceCameraPos - p), out_ = float3(eye.x, 0, eye.z);
                 float2 tilt = lie.xy * 2 - 1;
@@ -95,8 +94,8 @@ Shader "Labyrinth/FarTree"
                 m.albedo = leaf.rgb * lerp(1, LeafTone(i.extra.w * .7 + .15, lie.a), leafy);
                 m.normal = normalize(i.ray * tilt.x + float3(0, tilt.y, 0) + normalize(out_) * sqrt(saturate(1 - dot(tilt, tilt))) + float3(0, 1e-3, 0));
                 m.rough = .7;
-                m.shelter = lie.a;
-                m.shine = .003;
+                m.shelter = LeafSky(lie.a);
+                m.shine = .012;
                 m.through = lie.b * 1.1;
                 half wet = _LabWet.y * .3;
                 m.albedo *= 1 - .34 * wet;
@@ -130,7 +129,7 @@ Shader "Labyrinth/FarTree"
             }
             half4 PlateCastFragment(PlateVaryings i) : SV_Target
             {
-                clip(SAMPLE_TEXTURE2D(_LabPlate, sampler_LabPlate, i.uv.xy).a - .45);
+                clip(SAMPLE_TEXTURE2D(_LabPlate, sampler_LabPlate, i.uv.xy).a - .4);
                 return 0;
             }
             ENDHLSL

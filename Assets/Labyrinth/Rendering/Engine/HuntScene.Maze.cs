@@ -22,7 +22,7 @@ namespace Labyrinth.Rendering
             maze.Finish();
             foreach (var bed in maze.Beds)
             {
-                meshes.Place(meshes.Upload("Maze court", bed.Core), parent, At(bed.At, bed.Y));
+                meshes.Place("Maze court", bed.Core, parent, At(bed.At, bed.Y));
                 if (bed.Leaves.Indices.Count > 0)
                     meshes.Place(meshes.Upload("Maze leaves", bed.Leaves, leaves: true), parent, At(bed.At, bed.Y), shadows: false);
             }

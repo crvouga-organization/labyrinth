@@ -13,6 +13,13 @@ namespace Labyrinth.Checks.Run
         static Mark Of(Mark first, int i) => first + (byte)i;
         static Talk Of(Talk first, int i) => first + (byte)i;
 
+        string Wild(QuestPlan job)
+        {
+            string all = "";
+            for (int k = 0; k < job.Foes; k++) { var f = Run.Foes[job.FirstFoe + k]; all += $", {f.Kind} {f.State} {f.Health} at {f.At} home {f.Home}"; }
+            return all;
+        }
+
         // One errand, from the ship to the thanks.
         internal string Oblige(int i, bool log)
         {
@@ -23,7 +30,7 @@ namespace Labyrinth.Checks.Run
                 Aground();
                 Enter("Errand");
                 bool ok = Favour(i);
-                end = Run.Knows(Of(Mark.Paid0, i)) ? $"done in {report.Minutes:F1} min, now with {Kit()}" : "STUCK " + (ok ? "unpaid" : "not finished") + $" at {Here}, page {Me.Page}, hint {Me.Hint}";
+                end = Run.Knows(Of(Mark.Paid0, i)) ? $"done in {report.Minutes:F1} min, now with {Kit()}" : "STUCK " + (ok ? "unpaid" : "not finished") + $" at {Here}, page {Me.Page}, hint {Me.Hint}{Wild(job)}";
             }
             catch (RunOver e) { end = e.Message; }
             catch (Blocked e) { end = "STUCK " + e.Message; }
@@ -81,7 +88,10 @@ namespace Labyrinth.Checks.Run
             var card = job.Card;
             if (!Run.Knows(Of(Mark.Asked0, i)))
             {
-                if (!Meet(card.Giver) || !Turnto(NeedPage(card.Giver)) || !Turnto(Of(Talk.Ask0, i))) { Leave(); return false; }
+                bool met = Meet(card.Giver);
+                // A pack that lies by the road may be dead before anybody has asked.
+                if (met && Run.Knows(Of(Mark.Ready0, i))) { Leave(); return Favour(i); }
+                if (!met || !Turnto(NeedPage(card.Giver)) || !Turnto(Of(Talk.Ask0, i))) { Leave(); return false; }
                 if (card.Kind == QuestKind.Riddle)
                 {
                     bool right = Reply(c => c.Set == Of(Mark.Ready0, i));

@@ -236,7 +236,26 @@ namespace Labyrinth.Contracts
             }
 
             int sea = (int)Math.Round((double)Harbor.Sea * 100);
-            var pasture = Pasture(atlas, sea);
+            // The way inland beyond the last house, by the square of the survey.
+            var way = new List<int>();
+            var verge = new Open(island.Frame);
+            bool inland = false;
+            for (int k = 1; k < island.Road.Count; k++)
+            {
+                Point a = island.Road[k - 1], d = island.Road[k] - a;
+                inland |= a.Equals(island.Port.Exit);
+                if (!inland) continue;
+                verge.Keep(a, a + d, 11);
+                int steps = Math.Max(1, (int)Math.Round((double)d.Length / 2));
+                for (int n = 0; n < steps; n++)
+                {
+                    var (x, z) = open.Cm(a + d * ((float)n / steps));
+                    if ((uint)x >= Span * 200 || (uint)z >= Span * 200) continue;
+                    int cell = Cell(x, z);
+                    if (way.Count == 0 || way[way.Count - 1] != cell) way.Add(cell);
+                }
+            }
+            var pasture = Pasture(atlas, way, sea);
             foreach (var stem in island.Trees)
             {
                 var (x, z) = open.Cm(stem.At);
@@ -257,10 +276,13 @@ namespace Labyrinth.Contracts
                     (c.Form & (Landform.Sea | Landform.Channel | Landform.Lake | Landform.Pond | Landform.Beach | Landform.Cliff)) != 0 ||
                     c.Grade > 900) continue;
                 var town = atlas.Town[i];
-                if (town.Clearing > 24 || town.Cultivation > 0) continue;
+                if (town.Cultivation > 0) continue;
                 if (atlas.Ancients[i].Zone is Precinct.Court or Precinct.Gallery or Precinct.Gate or Precinct.Cistern or
                     Precinct.Sanctuary or Precinct.Terrace) continue;
                 int px = i % Side * SurveyGrid.Step * 100, pz = i / Side * SurveyGrid.Step * 100;
+                // Feet keep the way itself open, and nobody fells what stands
+                // beside it so far from the village.
+                if (town.Clearing > 24 && (town.Traffic * 14 / 10 < town.Clearing || px >= Span * 200 || pz >= Span * 200 || !verge.Shut(px, pz))) continue;
                 var plant = atlas.Regrowth[i];
                 int donor = plant.Source >= 0 && plant.Source < SurveyGrid.Count ? atlas.Regrowth[plant.Source].Tree : 0;
                 int best = int.MaxValue;
@@ -297,7 +319,7 @@ namespace Labyrinth.Contracts
                 ulong draw = Rules.Stream(dart, 11);
                 int a = (int)(draw & 255), b = (int)(draw >> 8 & 255), d = (int)(draw >> 16 & 255);
                 // Where the wind is strong nothing grows tall.
-                int lee = 1000 - Math.Max(0, c.Wind - 140) * 2 - hard[i] * 2 - Math.Max(0, (int)pasture[i]);
+                int lee = Lee(c) - hard[i] * 2 - Math.Max(0, (int)pasture[i]);
                 if (pass == 0)
                 {
                     if (edge < 0) continue;
@@ -344,6 +366,10 @@ namespace Labyrinth.Contracts
             return all;
         }
 
+        public static int Gale = 220, Shear = 40;
+        // The share of its height that the wind lets a tree reach, in thousandths.
+        static int Lee(in LandCell c) => 1000 - Math.Max(0, c.Wind - 140) * 2 - Math.Min(Most, Math.Max(0, c.Wind - Gale) * Shear);
+        public static int Most = 550;
         public static int Low = 330;
         static int Cell(int x, int z) => (z + 200) / 400 * Side + (x + 200) / 400;
 
@@ -354,7 +380,7 @@ namespace Labyrinth.Contracts
             if (id == 0 || id >= Habits.Length) id = 2;
             var habit = Habits[id];
             // In the open it stays a low broad tree, pruned by wind and teeth.
-            int lee = 1000 - Math.Max(0, c.Wind - 140) * 2;
+            int lee = Lee(c);
             int height = Math.Max((int)Math.Round((double)stem.Height * 128), (habit.Least + (habit.Most - habit.Least) * (int)(stem.Identity >> 8 & 63) / 64) * lee / 1000);
             height = Math.Max(Math.Min(height, 320), height * (1000 - Math.Max(0, pasture) * Low / 100) / 1000);
             ulong draw = Rules.Stream(stem.Identity, 0x5354414eUL);
