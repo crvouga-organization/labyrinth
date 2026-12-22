@@ -110,7 +110,7 @@ try {
   if (survey) await context.addInitScript(observeReview);
   // Unity's own heap is a WebAssembly memory, which the page heap figures
   // leave out.
-  if (+minutes) await context.addInitScript(() => {
+  await context.addInitScript(() => {
     for (const key of ["instantiate", "instantiateStreaming"]) {
       const load = WebAssembly[key];
       WebAssembly[key] = async (...args) => {
@@ -131,7 +131,8 @@ try {
     requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   const memory = async () => {
     const { usedSize, backingStorageSize } = await cdp.send("Runtime.getHeapUsage");
-    return { jsHeapBytes: usedSize, backingStorageBytes: backingStorageSize };
+    const gameHeapBytes = await page.evaluate(() => window.gameHeap?.buffer.byteLength ?? null);
+    return { gameHeapBytes, jsHeapBytes: usedSize, backingStorageBytes: backingStorageSize };
   };
   await menu(page);
   console.log("Unity menu ready");
@@ -202,8 +203,7 @@ try {
   const walk = async () => {
     for (let i = 0; i <= +minutes; ++i) {
       await cdp.send("HeapProfiler.collectGarbage");
-      const heapBytes = await page.evaluate(() => window.gameHeap?.buffer.byteLength ?? null);
-      soak.push({ minute: i, ms: await clock(), gameHeapBytes: heapBytes, ...await memory() });
+      soak.push({ minute: i, ms: await clock(), ...await memory() });
       console.log("Memory", soak.at(-1));
       for (const until = Date.now() + 60_000; i < +minutes && Date.now() < until;)
         for (const key of ["w", "ArrowRight", "s", "ArrowRight"]) await page.keyboard.press(key, { delay: 900 });
@@ -232,7 +232,8 @@ try {
       if (["counter", "work", "accepted", "hire", "equipped"].includes(name)) await delay(1200);
       if (["deck", "entrance", "coffer", "tideglass", "cradle"].includes(name)) await delay(850);
     }
-    console.log("Observed", name, tick);
+    const heap = await page.evaluate(() => window.gameHeap?.buffer.byteLength ?? 0);
+    console.log("Observed", name, tick, Math.round(heap / 1e6) + " MB game heap");
   };
   await mark("deck");
   if (scenario !== "deck" && (!survey || voyage)) {

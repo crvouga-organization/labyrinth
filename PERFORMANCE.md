@@ -45,7 +45,7 @@ sun's shadows reach 70 m on High.
 **Lamps.** A lit lantern is made from `Material` 5 vertices. `DistrictMeshes`
 places one shadowless point light for each. Do not add lights elsewhere. Only
 the four most important lamps light any one mesh, so keep chunks near lamps
-small. At night the tenfold town averaged 12.4 ms a frame, p95 16.0 ms, about
+small. At night the tenfold town averaged 12.7 ms a frame, p95 15.8 ms, about
 1.3 ms of it for 170 lamps. That is the tightest case, so spend lamps carefully.
 
 **Colliders** belong to the room, in `Simulation/Engine`, built from the same
