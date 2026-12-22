@@ -146,8 +146,10 @@ Matter Settled(Matter m)
     half snow = lie * _LabLand.x, ash = lie * .8 * _LabLand.y;
     // A film of grey dulls every face the wind can reach.
     m.albedo = lerp(m.albedo, half3(.17, .163, .155), max(ash, .30 * _LabLand.y * m.shelter * (1 - _Swept)));
-    m.albedo = lerp(m.albedo, half3(.76, .80, .86), snow);
-    m.normal = normalize(m.normal + float3(0, .7 * (snow + ash), 0));
+    // Fresh snow is white. The shade gives it its blue, and the hollows of what
+    // it lies on still show through as soft relief.
+    m.albedo = lerp(m.albedo, half3(.80, .82, .84) * (.62 + .38 * saturate(pale * 8)), snow);
+    m.normal = normalize(m.normal + float3(0, .40 * (snow + ash), 0));
     m.rough = lerp(m.rough, .82, max(snow, ash));
     m.shine = lerp(m.shine, .02, max(snow, ash));
     m.through *= 1 - max(snow, ash);

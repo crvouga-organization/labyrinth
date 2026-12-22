@@ -85,7 +85,6 @@ namespace Labyrinth.Checks
             shop.Masonry();
             if (shop.HasMesh) shop.PlantWalls(shop.Take());
 
-            var stems = new List<Chunk>();
             var visited = new Dictionary<(int,PlantTier),int>();
             int blades = 0, flowers = 0, longest = 0, peak = 0, triangles = 0, packets = 0;
             long packed = 0;
@@ -103,7 +102,6 @@ namespace Labyrinth.Checks
                     peak = Math.Max(peak,mesh.Vertices.Length);
                     packed += 32L*mesh.Vertices.Length+2L*mesh.Indices.Length;
                     count += mesh.Indices.Length/3;
-                    if (mesh.PlantDetail && mesh.LeafCorners.Length == 0) stems.Add(mesh);
                     for (int i = 0; i < mesh.LeafCorners.Length; i += 4)
                     {
                         byte layer = mesh.LeafCorners[i];
@@ -132,7 +130,7 @@ namespace Labyrinth.Checks
                         "Exposure challenge changed the original stand");
                 varied = true;
             }
-            CheckPollination(island,stems.ToArray());
+            CheckPollination(island);
             shop.CheckNectar();
             shop.CheckRootPockets(visited);
             var box = shop.WindowBed(0);
