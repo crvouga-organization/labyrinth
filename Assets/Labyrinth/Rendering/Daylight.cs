@@ -30,7 +30,10 @@ namespace Labyrinth.Rendering
             float angle = clock <= sunset
                 ? offset + (MathF.PI - offset) * clock / sunset
                 : MathF.PI + (MathF.PI + offset) * (clock - sunset) / (Rules.Day - sunset);
-            float latitude = climate.Latitude * 0.82f;
+            // The voyages are made late in the year. Even the tropics see
+            // the noon sun well down the sky, so land and walls keep a shape.
+            const float season = 0.44f, lowest = 0.86f;
+            float latitude = MathF.Min(lowest, season + climate.Latitude * 0.82f);
             float high = MathF.Sin(angle);
             Point along = north.Right * MathF.Cos(angle) - north * (MathF.Sin(latitude) * high);
             Sun = new Vector3(along.X, MathF.Cos(latitude) * high, along.Z);

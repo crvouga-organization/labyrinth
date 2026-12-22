@@ -37,8 +37,7 @@ internal static partial class Shot {
     var lib = Library();
     var chunks = District.Build(S, lib, groupByStreet: true, wildlife: new WildlifeRoutes(S)).ToArray();
     Console.WriteLine($"district {timer.ElapsedMilliseconds} ms, {chunks.Length} chunks, {chunks.Sum(c => (long)c.Vertices.Length)} vertices, {chunks.Sum(c => (long)c.Indices.Length / 3)} triangles");
-    Export(a[0], chunks, lib, cams);
-    File.WriteAllLines(Path.Combine(a[0], "names.txt"), cams.Select(c => c[0]));
+    Look(Path.Combine(a[0], "scene"), chunks, lib, cams);
   }
   static void Info() {
     var p = S.Port; var w = S.Works;
@@ -91,68 +90,6 @@ internal static partial class Shot {
     var p = Anchor(at);
     float y = h[0] == '=' ? float.Parse(h.Substring(1)) : h[0] == '~' ? Harbor.Deck + float.Parse(h.Substring(1)) : Math.Max(S.Sample(p).Y, Harbor.Sea) + float.Parse(h);
     return new V(p.X, y, p.Z);
-  }
-  static void Export(string dir, Chunk[] chunks, IngredientLibrary dist, string[][] cams) {
-    using var f = new BinaryWriter(File.Create(Path.Combine(dir, "scene.bin")));
-    var tiles = new DistrictTiles(dist); var rows = new PigmentRows(tiles);
-    foreach (var t in tiles.Glazes) f.Write(t.Rgba);
-    f.Write(tiles.Wetness.Rgba); f.Write(tiles.Clouds.Rgba); f.Write(tiles.Cutouts.Rgba);
-    var wheel = District.Wheel(S);
-    var shelter = DistrictShade.Fit(S, chunks); f.Write(shelter.Cover);
-    var bank = DistrictCoast.Fit(chunks); f.Write(bank.Rgba);
-    var lamps = new List<Lantern>();
-    var points = new List<DistrictCorner>(); var ids = new List<int>();
-    Beds = Fittings.Hedges(Run = Labyrinth.Contracts.RunPlan.For(S, 0), S);
-    Console.WriteLine($"hedges {Beds.Count} beds, core {Beds.Sum(b => b.Core.Indices.Count / 3)} triangles, {Beds.Sum(b => b.Leaves.Vertices.Count / 4)} sprays, bays {Run.Maze.Bays.Count(b => b.Ring == Ring.Hedge)}");
-    Fixtures(rows, points, ids);
-    f.Write(chunks.Length + 2);
-    foreach (var chunk in chunks) {
-      f.Write((chunk.LeafCorners.Length > 0 ? 1 : 0) + (!chunk.CastsShadow || chunk.Group == 2 ? 2 : 0));
-      f.Write(chunk.Vertices.Length); f.Write(chunk.Indices.Length);
-      var corners = new DistrictCorner[chunk.Vertices.Length]; var panels = DistrictPanels.Fit(chunk);
-      for (int i = 0; i < corners.Length; i++)
-        corners[i] = new DistrictCorner(chunk.Vertices[i], rows, chunk.LeafFlex.Length > 0 ? chunk.LeafFlex[i] : (byte)0, chunk.Group == 3,
-          chunk.LeafCorners.Length > 0 ? chunk.LeafCorners[i] : (byte)0, chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[i], water: S as ILayeredIsland);
-      var bytes = MemoryMarshal.AsBytes(corners.AsSpan());
-      if (chunk.Group == 1) { var b = H.Boat(Phase); for (int i = 0; i < corners.Length; i++) MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 12))[0] += new V(b.X, 0, b.Z); }
-      Lantern lamp = default;
-      foreach (var v in corners) {
-        if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position))) { if (lamp.Radius >= .04f) lamps.Add(lamp); lamp = default; }
-        if (v.Material == 5) lamp.Extend(v.Position);
-      }
-      if (lamp.Lit && lamp.Radius >= .04f) lamps.Add(lamp);
-      f.Write(bytes); f.Write(MemoryMarshal.AsBytes(chunk.Indices.AsSpan()));
-    }
-    var sprays = new List<DistrictCorner>(); var order = new List<int>();
-    foreach (var bed in Beds) { int first = sprays.Count; foreach (var v in bed.Leaves.Vertices) sprays.Add(new DistrictCorner(new Fittings.Vertex(v.Position + new V(bed.At.X, bed.Y, bed.At.Z), v.Normal, v.Color, v.Material, v.Detail), rows)); foreach (int i in bed.Leaves.Indices) order.Add(first + i); }
-    f.Write(3); f.Write(sprays.Count); f.Write(order.Count);
-    f.Write(MemoryMarshal.AsBytes(sprays.ToArray().AsSpan())); f.Write(MemoryMarshal.AsBytes(order.ToArray().AsSpan()));
-    f.Write(0); f.Write(points.Count); f.Write(ids.Count);
-    f.Write(MemoryMarshal.AsBytes(points.ToArray().AsSpan())); f.Write(MemoryMarshal.AsBytes(ids.ToArray().AsSpan()));
-    foreach (var c in cams) Cam(Spot(c[1], c[2]), Spot(c[3], c[4]), (c.Length > 5 ? float.Parse(c[5]) : .25f) * Rules.Day, c.Length > 6 ? float.Parse(c[6]) : 0);
-    void Cam(V eye, V look, float clock, float rain) {
-      const float seconds = 3.1f, gust = 6;
-      var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
-      var key = s.Sun.Y < 0 ? new V(.62f, .74f, 1) : V.Lerp(new V(1, .968f, .91f), new V(1, .81f, .61f), s.Amber);
-      key *= key * s.Strength;
-      void Vec(V d, float w) { f.Write(d.X); f.Write(d.Y); f.Write(d.Z); f.Write(w); }
-      void Mat(M m) { var ms = new[] { m }; f.Write(MemoryMarshal.AsBytes(ms.AsSpan())); }
-      Mat(M.CreateLookAtLeftHanded(eye, look, V.UnitY) * M.CreatePerspectiveFieldOfViewLeftHanded(1.17f, Aspect, .032f, 3000));
-      Vec(eye, 1); Vec(s.Key, 1); Vec(key, 1); Vec(V.UnitX, 1);
-      var refpos = eye + V.Normalize(look - eye) * 13;
-      Mat(M.CreateLookAtLeftHanded(refpos + s.Key * 91, refpos, V.UnitY) * M.CreateOrthographicLeftHanded(79, 79, 1, 181));
-      var wind = new Point(.78f, -.38f).Unit * gust; var drift = new CloudDrift().Advance(seconds, wind);
-      Vec(s.Sun, s.Day); Vec(new V(wind.X, wind.Z, s.Rain), seconds); Vec(new V(s.Haze, s.Amber, s.Clouds), Harbor.Sea);
-      Vec(new V(drift.X, drift.Z, CloudDrift.TilesPerMetre), CloudDrift.Height); Vec(new V(wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius), wheel.Axle);
-      Vec(tiles.MeanRoughness, 0);
-      Vec(new V(shelter.Scale.X, shelter.Scale.Z, shelter.Offset.X), shelter.Offset.Z);
-      Vec(new V(bank.Scale.X, bank.Scale.Z, bank.Offset.X), bank.Offset.Z);
-      Vec(new V(1 / .66f, .238f, .27f), .0282f);
-      var near = lamps.OrderBy(x => V.DistanceSquared(x.Center, eye + V.Normalize(look - eye) * .85f) / (x.Range * x.Range)).Take(4).ToArray();
-      float amount = 1 - s.Day * (1 - .28f * s.Rain);
-      for (int i = 0; i < 4; i++) Vec(i < near.Length ? near[i].Center : V.Zero, i < near.Length ? 1 / (near[i].Range * near[i].Range) : 1);
-      for (int i = 0; i < 4; i++) Vec(i < near.Length ? new V(1, .434f, .0835f) * near[i].Strength * amount : V.Zero, 0);
-    }
   }
   static RunPlan Run; static float Along; static List<Fittings.Bed> Beds;
   // The flattest dry 20 m in the open country beside the road.

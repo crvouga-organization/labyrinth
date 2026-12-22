@@ -1,0 +1,287 @@
+// Draws an exported scene the way the game's web renderer does: cascaded
+// shadows, opaque with 4x MSAA, sky, then water. Nothing here decides how a
+// surface looks. window.look is driven by look.mjs.
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: true })
+if (!gl) throw new Error('No WebGL 2')
+const ext = { float: gl.getExtension('EXT_color_buffer_float'), half: gl.getExtension('EXT_color_buffer_half_float'), aniso: gl.getExtension('EXT_texture_filter_anisotropic'),
+  bptc: gl.getExtension('EXT_texture_compression_bptc'), linear: gl.getExtension('OES_texture_float_linear'), timer: gl.getExtension('EXT_disjoint_timer_query_webgl2') }
+const ATLAS = 4096, fail = m => { throw new Error(m) }
+let scene, bin, programs = {}, textures = {}, meshes = [], W, H, SAMPLES = 4
+const text = async u => { const r = await fetch(u); return r.ok ? r.text() : fail(u + ' ' + r.status) }
+
+async function program(name) {
+  const make = async (type, file) => {
+    const s = gl.createShader(type)
+    gl.shaderSource(s, await text(`shaders/${file}`))
+    gl.compileShader(s)
+    return s
+  }
+  const v = await make(gl.VERTEX_SHADER, name + '.vert'), f = await make(gl.FRAGMENT_SHADER, name + '.frag'), p = gl.createProgram()
+  gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p)
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail(name + ': ' + (gl.getShaderInfoLog(v) || '') + (gl.getShaderInfoLog(f) || '') + gl.getProgramInfoLog(p))
+  gl.useProgram(p)
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORM_BLOCKS)
+  for (let i = 0; i < n; i++) {
+    const block = gl.getActiveUniformBlockName(p, i)
+    gl.uniformBlockBinding(p, i, /View/.test(block) ? 0 : /Frame/.test(block) ? 1 : 2)
+  }
+  const used = []
+  const u = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS)
+  for (let i = 0; i < u; i++) {
+    const info = gl.getActiveUniform(p, i), m = /^SPIRV_Cross_Combined(\w+?)sampler_/.exec(info.name)
+    if (!m) continue
+    gl.uniform1i(gl.getUniformLocation(p, info.name), used.length)
+    used.push(m[1])
+  }
+  const attributes = {}
+  const a = gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES)
+  for (let i = 0; i < a; i++) { const info = gl.getActiveAttrib(p, i); attributes[info.name] = gl.getAttribLocation(p, info.name) }
+  return { p, used, attributes }
+}
+
+const targets = { '2d': gl.TEXTURE_2D, array: gl.TEXTURE_2D_ARRAY, '3d': gl.TEXTURE_3D }
+function texture(t) {
+  const target = targets[t.kind], id = gl.createTexture()
+  gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, id)
+  const F = { rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1],
+    rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
+  const flat = t.kind === '2d', block = t.format.startsWith('bc7'), mips = Math.max(1, t.mips || 0)
+  const all = t.mips > 0 ? t.mips : 1 + Math.floor(Math.log2(Math.max(t.w, t.h)))
+  if (flat) gl.texStorage2D(target, t.generate === false ? mips : all, F[0], t.w, t.h)
+  else gl.texStorage3D(target, t.generate === false ? mips : all, F[0], t.w, t.h, t.layers)
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+  let at = t.offset
+  for (let m = 0; m < mips; m++) {
+    const w = Math.max(1, t.w >> m), h = Math.max(1, t.h >> m), d = t.kind === '3d' ? Math.max(1, t.layers >> m) : t.layers || 1
+    const bytes = (block ? Math.ceil(w / 4) * Math.ceil(h / 4) * 16 : w * h * F[3]) * d
+    const data = F[2] === gl.FLOAT ? new Float32Array(bin, at, bytes / 4) : new Uint8Array(bin, at, bytes)
+    if (block) flat ? gl.compressedTexSubImage2D(target, m, 0, 0, w, h, F[0], data) : gl.compressedTexSubImage3D(target, m, 0, 0, 0, w, h, d, F[0], data)
+    else flat ? gl.texSubImage2D(target, m, 0, 0, w, h, F[1], F[2], data) : gl.texSubImage3D(target, m, 0, 0, 0, w, h, d, F[1], F[2], data)
+    at += bytes
+  }
+  if (mips === 1 && t.generate !== false) gl.generateMipmap(target)
+  const wrap = t.wrap === 'clamp' ? gl.CLAMP_TO_EDGE : gl.REPEAT
+  gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(target, gl.TEXTURE_WRAP_T, wrap); gl.texParameteri(target, gl.TEXTURE_WRAP_R, wrap)
+  gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+  gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, t.generate === false && mips === 1 ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR)
+  if (ext.aniso && t.aniso) gl.texParameterf(target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, t.aniso)
+  textures[t.name] = { target, id }
+}
+
+function mesh(m) {
+  const vb = gl.createBuffer(), ib = gl.createBuffer()
+  gl.bindVertexArray(null)
+  gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bin, m.vo, m.vb), gl.STATIC_DRAW)
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(bin, m.io, m.count * 4), gl.STATIC_DRAW)
+  let inst = null
+  if (m.placed) { inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bin, m.no, m.placed * 32), gl.STATIC_DRAW) }
+  meshes.push({ ...m, vb, ib, inst, arrays: {} })
+}
+const layouts = { corner: { stride: 32, position: [3, gl.FLOAT, false, 0], normal: [3, gl.FLOAT, false, 12], tint: [4, gl.UNSIGNED_BYTE, true, 24], facts: [4, gl.UNSIGNED_BYTE, true, 24], surface: [4, gl.UNSIGNED_BYTE, true, 28], more: [4, gl.UNSIGNED_BYTE, true, 28], flow: [4, gl.UNSIGNED_BYTE, true, 28] },
+  point: { stride: 12, position: [3, gl.FLOAT, false, 0] } }
+function bindMesh(m, name) {
+  const prog = programs[name]
+  if (!m.arrays[name]) {
+    const vao = m.arrays[name] = gl.createVertexArray(), L = scene.layouts?.[m.layout] ?? layouts[m.layout]
+    gl.bindVertexArray(vao)
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib)
+    for (const [attribute, at] of Object.entries(prog.attributes)) {
+      const key = attribute.replace(/^(v|input)_/, '').replace(/^in_var_/, '')
+      if (key === 'place' || key === 'turn') {
+        if (!m.inst) { gl.disableVertexAttribArray(at); continue }
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.enableVertexAttribArray(at)
+        gl.vertexAttribPointer(at, 4, gl.FLOAT, false, 32, key === 'place' ? 0 : 16); gl.vertexAttribDivisor(at, 1)
+        continue
+      }
+      const d = L[key] ?? fail(`${name} wants ${attribute}`)
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.enableVertexAttribArray(at)
+      gl.vertexAttribPointer(at, d[0], typeof d[1] === 'string' ? gl[d[1]] : d[1], d[2], L.stride, d[3])
+    }
+    m.loose = m.loose || {}
+    m.loose[name] = m.inst ? null : Object.entries(prog.attributes).filter(([k]) => /place|turn/.test(k))
+  }
+  gl.bindVertexArray(m.arrays[name])
+  if (m.loose[name]) for (const [k, at] of m.loose[name]) /place/.test(k) ? gl.vertexAttrib4f(at, 0, 0, 0, 1) : gl.vertexAttrib4f(at, 0, 1, 0, 0)
+}
+
+let viewBuffer, frameBuffer, extraBuffer, dome, shadow, main, stats
+const DW = 2048, DH = 768
+function setup() {
+  for (const slot of [0, 1, 2]) {
+    const b = gl.createBuffer()
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, b); gl.bufferData(gl.UNIFORM_BUFFER, 1024, gl.DYNAMIC_DRAW)
+    if (slot === 0) viewBuffer = b; else if (slot === 1) frameBuffer = b; else extraBuffer = b
+  }
+  if (scene.extra) { gl.bindBuffer(gl.UNIFORM_BUFFER, extraBuffer); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(scene.extra), gl.STATIC_DRAW) }
+  const id = gl.createTexture(), fb = gl.createFramebuffer()
+  gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, id)
+  gl.texStorage2D(gl.TEXTURE_2D, 8, gl.RGBA16F, DW, DH)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, id, 0)
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) fail('No half float target')
+  dome = { id, fb, key: null }
+  textures._LabDome = { target: gl.TEXTURE_2D, id }
+  const depth = gl.createTexture(), sfb = gl.createFramebuffer()
+  gl.bindTexture(gl.TEXTURE_2D, depth); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, ATLAS, ATLAS)
+  for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+    [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sfb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0)
+  gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE)
+  shadow = { id: depth, fb: sfb }
+  textures._DepthMap = { target: gl.TEXTURE_2D, id: depth }
+}
+function size(w, h, samples) {
+  W = canvas.width = w; H = canvas.height = h; SAMPLES = Math.min(samples, gl.getParameter(gl.MAX_SAMPLES))
+  if (main) { gl.deleteFramebuffer(main.fb); gl.deleteRenderbuffer(main.color); gl.deleteRenderbuffer(main.depth); gl.deleteFramebuffer(main.out); gl.deleteTexture(main.flat) }
+  const buffer = (format, at) => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, SAMPLES, format, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r); return r }
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+  const color = buffer(gl.SRGB8_ALPHA8, gl.COLOR_ATTACHMENT0), depth = buffer(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT)
+  const flat = gl.createTexture(), out = gl.createFramebuffer()
+  gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, flat); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.SRGB8_ALPHA8, w, h)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, out); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, flat, 0)
+  main = { fb, color, depth, flat, out }
+}
+let current
+function use(name) {
+  const prog = programs[name] ?? fail('No program ' + name)
+  if (current === prog) return
+  current = prog
+  gl.useProgram(prog.p)
+  prog.used.forEach((n, i) => { const t = textures[n] ?? textures.blank; gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(t.target, t.id) })
+}
+function visible(b, M, pad = 0) {
+  for (let r = 0; r < 3; r++) for (const s of [-1, 1]) {
+    let v = M[15] + s * M[12 + r]
+    for (let k = 0; k < 3; k++) { const t = M[k * 4 + 3] + s * M[k * 4 + r]; v += t * (t > 0 ? b[k + 3] + pad : b[k] - pad) }
+    if (v < 0) return false
+  }
+  return true
+}
+const view = new Float32Array(16 * 4 + 8 + 64), frame = new Float32Array(188)
+function put(slot, buffer, data) { gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, buffer); gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data) }
+function draw(m, name) {
+  use(name); bindMesh(m, name)
+  if (m.placed) { gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0, m.placed); stats.triangles += m.count / 3 * m.placed }
+  else { gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); stats.triangles += m.count / 3 }
+  stats.calls++
+}
+function shown(m, cam) { return (m.cam === undefined || m.cam === cam) }
+const skip = new Set()
+function render(cam, index, seconds) {
+  current = null; stats = { triangles: 0, calls: 0, cast: 0 }
+  const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
+  view.set(new Float32Array(bin, F.view, view.length)); frame.set(new Float32Array(bin, F.frame, frame.length))
+  if (seconds !== undefined) frame[27] = seconds
+  put(1, frameBuffer, frame)
+  const skyKey = [...frame.slice(0, 24), ...frame.slice(28, 32), ...frame.slice(48, 52)].map(x => x.toFixed(3)).join()
+  gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.frontFace(gl.CW)
+  if (dome.key !== skyKey) {
+    dome.key = skyKey
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dome.fb); gl.viewport(0, 0, DW, DH); gl.disable(gl.DEPTH_TEST)
+    const own = textures._LabDome; textures._LabDome = textures.blank
+    use('Dome.Dome'); gl.bindVertexArray(null)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    textures._LabDome = own; current = null
+    gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, dome.id); gl.generateMipmap(gl.TEXTURE_2D)
+  }
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL)
+  const V = view.slice(0, 16)
+  if (!skip.has('shadows')) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fb); gl.viewport(0, 0, ATLAS, ATLAS); gl.clear(gl.DEPTH_BUFFER_BIT)
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.1, 1.5)
+    const own = textures._DepthMap; textures._DepthMap = textures.blank
+    for (let k = 0; k < 3; k++) {
+      const M = view.slice(16 * (k + 1), 16 * (k + 2)), half = ATLAS / 2
+      gl.viewport(k === 1 ? half : 0, k === 2 ? half : 0, half, half)
+      view.set(M, 0); put(0, viewBuffer, view)
+      for (const m of meshes) {
+        if (!m.shadow || !shown(m, cam) || !visible(m.box, M, 1)) continue
+        m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
+        draw(m, m.shadow)
+      }
+    }
+    textures._DepthMap = own; current = null
+    stats.cast = stats.triangles
+    gl.disable(gl.POLYGON_OFFSET_FILL)
+  } else { gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fb); gl.viewport(0, 0, ATLAS, ATLAS); gl.clear(gl.DEPTH_BUFFER_BIT) }
+  view.set(V, 0); put(0, viewBuffer, view)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, main.fb); gl.viewport(0, 0, W, H)
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+  for (const pass of ['opaque', 'cutout']) {
+    if (skip.has(pass)) continue
+    if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
+    for (const m of meshes) {
+      if (m.pass !== pass || !shown(m, cam) || !visible(m.box, V, .5)) continue
+      m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
+      draw(m, m.program)
+    }
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
+  }
+  // The sky sits on the far plane.
+  gl.disable(gl.CULL_FACE); gl.depthMask(false)
+  view[67] = 1; view[14] -= 0; put(0, viewBuffer, view)
+  gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Dome.Sky'); gl.depthRange(0, 1)
+  view[67] = 0; put(0, viewBuffer, view)
+  gl.depthMask(true)
+  if (!skip.has('water')) {
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    for (const m of meshes) {
+      if (m.pass !== 'water' || !shown(m, cam) || (m.box && !visible(m.box, V, 1))) continue
+      gl.depthMask(m.writes !== false)
+      draw(m, m.program)
+    }
+    gl.depthMask(true); gl.disable(gl.BLEND)
+  }
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, main.out)
+  gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+  gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT])
+  const e = gl.getError(); if (e) fail('GL error ' + e)
+  return stats
+}
+const pixel = new Uint8Array(4)
+function settle() { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel) }
+
+window.look = {
+  async load() {
+    scene = JSON.parse(await text('scene/scene.json'))
+    bin = await (await fetch('scene/scene.bin')).arrayBuffer()
+    const names = JSON.parse(await text('shaders/programs.json'))
+    const wanted = new Set(['Dome.Dome', 'Dome.Sky', ...scene.meshes.flatMap(m => [m.program, m.shadow])].filter(Boolean))
+    for (const n of names) if (wanted.has(n)) programs[n] = await program(n)
+    const blank = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, blank); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
+    textures.blank = { target: gl.TEXTURE_2D, id: blank }
+    scene.textures.forEach(texture); scene.meshes.forEach(mesh); setup()
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    return { cams: scene.cams.map(c => [c.name, c.frames.length]), gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?', bytes: bin.byteLength, bptc: !!ext.bptc, samples: gl.getParameter(gl.MAX_SAMPLES) }
+  },
+  size, skip,
+  shot(cam, index, type = 'image/png', quality) {
+    const s = render(cam, index)
+    // Rows arrive bottom first.
+    const data = new Uint8Array(W * H * 4), flat = new Uint8ClampedArray(W * H * 4)
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, data)
+    for (let y = 0; y < H; y++) flat.set(data.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4)
+    for (let i = 3; i < flat.length; i += 4) flat[i] = 255
+    const c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(flat, W, H), 0, 0)
+    return c.convertToBlob({ type, quality }).then(b => b.arrayBuffer()).then(b => { let s2 = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 32768) s2 += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return { png: btoa(s2), stats: s } })
+  },
+  // Milliseconds a frame, waiting for the GPU after every batch.
+  async time(cam, frames, batch = 4) {
+    render(cam, 0); settle(); render(cam, 0); settle()
+    const all = []
+    let s
+    for (let i = 0; i < frames; i++) {
+      const t = performance.now()
+      for (let k = 0; k < batch; k++) s = render(cam, i, 100 + (i * batch + k) / 60)
+      settle()
+      all.push((performance.now() - t) / batch)
+      if (i % 20 === 19) await new Promise(r => setTimeout(r))
+    }
+    all.sort((a, b) => a - b)
+    const at = q => all[Math.min(all.length - 1, Math.floor(q * all.length))]
+    return { p50: at(.5), p95: at(.95), p99: at(.99), stats: s }
+  }
+}
+window.ready = true
