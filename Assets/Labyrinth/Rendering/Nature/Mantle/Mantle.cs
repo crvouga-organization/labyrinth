@@ -68,6 +68,9 @@ namespace Labyrinth.Rendering
     internal sealed partial class Mantle
     {
         public const float Tiles = 16, Far = 64;
+        // Metres where the last leaf has thinned out and hedges stand in their
+        // coarse cut. LabyrinthMantle.shader says the same.
+        public const float Thin = 60;
         public const int Scan = 64;
         internal static readonly Vector3 Up = Vector3.UnitY;
 

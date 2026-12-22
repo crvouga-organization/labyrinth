@@ -56,7 +56,14 @@ Shader "Labyrinth/Mantle"
             o.world = p;
             o.normal = n;
             float reach = v.facts.w * 64;
-            half shown = v.facts.w > .99 ? 1 : saturate((reach - distance(p, _WorldSpaceCameraPos)) / (reach * .22));
+            // Leaves are gone before the hedges change to their coarse cut.
+            // Those and the wood have no reach of their own.
+        #ifdef _CUT
+            reach = min(reach, 60);
+        #else
+            reach = 1e6;
+        #endif
+            half shown = saturate((reach - distance(p, _WorldSpaceCameraPos)) / (reach * .22));
             o.facts = half4(v.facts.x, v.facts.z, shown, v.dye.w);
             o.dye = v.dye.rgb * v.dye.rgb * 4;
             o.uv = v.uv * 16;
@@ -190,6 +197,9 @@ Shader "Labyrinth/Mantle"
                 // Leaves in front keep the sun off those behind.
                 half shade = KeyShade(p, n) * lit;
                 half3 color = Shine(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
+                // Leaves pass the sun on from one to the next, into the shade too,
+                // as LeafLight has it for the woods.
+                color += m.albedo * _LabKey.rgb * (half3(.058, .064, .020) * (m.shelter * m.through));
                 return half4(Develop(Through(color, p)), cover);
             }
             ENDHLSL

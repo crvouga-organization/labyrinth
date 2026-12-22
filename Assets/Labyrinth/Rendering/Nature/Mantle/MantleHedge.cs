@@ -30,10 +30,11 @@ namespace Labyrinth.Rendering
         }
 
         static readonly List<float> gridA = new List<float>(), gridB = new List<float>();
-        static void Ticks(List<float> to, float a, float b, bool roundA, bool roundB, float round, float step)
+        static void Ticks(List<float> to, float a, float b, bool roundA, bool roundB, float round, float step, bool far)
         {
             to.Clear();
             to.Add(a);
+            if (far) roundA = roundB = false;
             if (roundA) { to.Add(a + round * .4f); to.Add(a + round); }
             float x = to[to.Count - 1], end = roundB ? b - round : b;
             int n = Math.Max(1, (int)Round((end - x) / step));
@@ -55,8 +56,10 @@ namespace Labyrinth.Rendering
             var p = core + normal * round;
             float tall = b.High.Y - b.Low.Y, rise = Rules.Clamp((p.Y - b.Low.Y) / tall, 0, 1);
             var at = b.World(p);
-            float broad = Field(at * .85f, b.Seed) - .5f, fine = Field(at * 2.3f, b.Seed + 1) - .5f;
-            p += normal * ((.30f * broad + .10f * fine) * (.25f + .75f * b.Wild));
+            // Shears of many hands leave a face that sags and bulges over two or
+            // three metres, never back to the stones nor far into the way.
+            float sag = Field(at * .45f, b.Seed + 2) - .5f, broad = Field(at * .85f, b.Seed) - .5f, fine = Field(at * 2.3f, b.Seed + 1) - .5f;
+            p += normal * (Rules.Clamp(.46f * sag + .24f * broad + .08f * fine, -.12f, .20f) * (.25f + .75f * b.Wild));
             p.Y += b.Ground(p.X) + b.Lift(p.X) * rise * rise;
             return p;
         }
@@ -76,7 +79,8 @@ namespace Labyrinth.Rendering
 
         // The closed face of a hedge. The shader opens it into three depths of
         // leaves, so nothing has to be drawn twice.
-        public void Hedge(in HedgeBox box, in HedgeLook look)
+        // From afar only its outline and its swells are left.
+        public void Hedge(in HedgeBox box, in HedgeLook look, bool far = false)
         {
             int page = Leaves.At(Leaves.Find("clipped")).Slice;
             float shift = Rules.Unit(box.Seed, 3);
@@ -87,10 +91,10 @@ namespace Labyrinth.Rendering
                 int s = axis == 0 ? 2 : 0, t = axis == 1 ? 2 : 1;
                 bool Seen(int a, bool h) => a == 0 ? h ? b.Right : b.Left : a == 1 ? h && b.Top : h ? b.Front : b.Back;
                 // What the shears have been over is flat.
-                float step = b.Wild < .5f ? .9f : .6f;
-                Ticks(gridA, low[s], top[s], Seen(s, false), Seen(s, true), b.Round, step);
+                float step = far ? 2.7f : b.Wild < .5f ? .9f : .6f;
+                Ticks(gridA, low[s], top[s], Seen(s, false), Seen(s, true), b.Round, step, far);
                 float from = axis == 2 && !high && b.Buried > low[t] ? b.Buried : low[t];
-                Ticks(gridB, from, top[t], Seen(t, false), Seen(t, true), b.Round, step);
+                Ticks(gridB, from, top[t], Seen(t, false), Seen(t, true), b.Round, step, far);
                 int first = Corners.Count, wide = gridA.Count;
                 Span<float> q = stackalloc float[3];
                 q[axis] = high ? top[axis] : low[axis];
@@ -115,7 +119,7 @@ namespace Labyrinth.Rendering
                         }
                         float rise = Rules.Clamp((at.Y - b.Low.Y) / (b.High.Y - b.Low.Y), 0, 1);
                         var world = b.World(p);
-                        var sprig = k.At(world, rise, n.Y, b.Seed);
+                        var sprig = k.At(world, rise, n.Y);
                         // Unroll the bend, or leaves would stretch over it. The page
                         // drifts as it goes, so that no two square metres line up.
                         float slipU = .55f * (Field(world * .55f, b.Seed + 3) - .5f), slipV = .55f * (Field(world * .55f, b.Seed + 5) - .5f);
@@ -168,9 +172,17 @@ namespace Labyrinth.Rendering
                     var across = Vector3.Cross(along, facing + b.Along * (roll.Bell() * .8f));
                     if (across.LengthSquared() < 1e-4f) continue;
                     across = Vector3.Normalize(across);
-                    float rise = Rules.Clamp((q.Y - b.Low.Y) / tall, 0, 1), size = big ? roll.Between(.75f, 1.15f) : roll.Between(.55f, .95f);
+                    // Every other one stands on edge to the face. Those are what
+                    // somebody sees who looks along it, where the others vanish.
+                    if ((i & 1) != 0)
+                    {
+                        float turn = PI / 2 + roll.Bell() * .6f;
+                        across = across * Cos(turn) + Vector3.Cross(along, across) * Sin(turn);
+                    }
+                    // Shears keep the face short. The top gets the long ones.
+                    float rise = Rules.Clamp((q.Y - b.Low.Y) / tall, 0, 1), size = (big ? roll.Between(.75f, 1.15f) : roll.Between(.55f, .95f)) * (axis == 1 ? 1 : .62f);
                     var root = b.World(p) - facing * .05f - along * (.10f * size);
-                    var s = k.At(root, rise, n.Y, b.Seed);
+                    var s = k.At(root, rise, n.Y);
                     s.Sky = Min(1, s.Sky * 1.1f + .1f); s.Draw = roll.Roll(); s.Sway = .55f; s.Dye *= roll.Between(.95f, 1.3f);
                     s.Reach = big ? Far : roll.Between(24, 38);
                     int cell = roll.Roll() < k.Bare ? Leaves.Pick(LeafKind.Twig, (uint)i) : first + roll.Pick(count);
@@ -197,7 +209,7 @@ namespace Labyrinth.Rendering
                     if (across.LengthSquared() < 1e-4f) continue;
                     float rise = Rules.Clamp((p.Y - b.Low.Y) / tall, 0, 1), size = roll.Between(.6f, 1) * (.75f + .3f * b.Wild);
                     var root = b.World(p) - along * (.22f * size);
-                    var s = k.At(root, rise, 1, b.Seed);
+                    var s = k.At(root, rise, 1);
                     s.Draw = roll.Roll(); s.Sway = .6f; s.Dye *= roll.Between(1, 1.3f); s.Reach = Far;
                     bool bare = roll.Roll() < k.Bare;
                     cards.Card(bare ? Leaves.Pick(LeafKind.Twig, (uint)(at * 97)) : first + roll.Pick(count), root, along, Vector3.Normalize(across),
@@ -212,6 +224,28 @@ namespace Labyrinth.Rendering
             if (box.Left) Rim(new Vector3(lo.X, foot, hi.Z), new Vector3(lo.X, hi.Y, hi.Z), -Vector3.UnitX, every * 1.4f, ref luck, box, look);
             if (box.Right) Rim(new Vector3(hi.X, foot, hi.Z), hi, Vector3.UnitX, every * 1.4f, ref luck, box, look);
         }
+
+        // What a hedge has shed lies along its foot, black and rotten under the
+        // plants, dry where it has blown out from there.
+        internal static void Shed(Mantle fine, in HedgeBox box, in HedgeLook look, ref Luck luck)
+        {
+            var (first, count) = Leaves.Of(LeafKind.Litter);
+            // Needles come from other trees.
+            count--;
+            for (float x = box.Low.X + .2f; x < box.High.X - .1f; x += .62f)
+                for (int k = 0; k < 2; k++)
+                {
+                    bool dry = k == 1;
+                    if (dry && luck.Roll() < .35f) continue;
+                    float at = Rules.Clamp(x + luck.Bell() * .3f, box.Low.X, box.High.X), turn = luck.Roll() * 2 * PI, size = dry ? luck.Between(.7f, 1.05f) : luck.Between(1.1f, 1.4f);
+                    var along = box.Along * Sin(turn) + box.Out * Cos(turn);
+                    var across = box.Along * Cos(turn) - box.Out * Sin(turn);
+                    var middle = box.World(new Vector3(at, box.Ground(at) + (dry ? .035f : .02f), box.High.Z + (dry ? luck.Between(.05f, .35f) : .06f)));
+                    var s = new Sprig(dry ? new Vector3(.95f, .9f, .85f) * luck.Between(.7f, 1.1f) : new Vector3(.34f, .33f, .32f), dry ? .5f : .22f, luck.Roll()) { Reach = luck.Between(24, 38) };
+                    int cell = first + luck.Pick(count);
+                    fine.Card(cell, middle - along * (Leaves.At(cell).Height * size * .5f), along, across, Up, size, 0, s);
+                }
+        }
     }
 
     // How the plants of one hedge are faring.
@@ -220,20 +254,25 @@ namespace Labyrinth.Rendering
         public Vector3 Sound, Sick;    // dyes over the scanned leaf
         public float Share;            // of the sick ones
         public float Growth, Lost, Bare;
+        // Where the bed stands, so that age runs on from one hedge to the next.
+        public Vector3 From;
 
-        public Sprig At(Vector3 p, float rise, float up, uint seed)
+        public Sprig At(Vector3 p, float rise, float up)
         {
-            float broad = Mantle.Field(p * .42f, seed + 7), small = Mantle.Field(p * 1.7f, seed + 9);
-            float sick = Rules.Clamp((broad * .7f + small * .3f - (1 - Share)) * 4 + .5f, 0, 1) * Math.Sign(Share);
-            var dye = Vector3.Lerp(Sound, Sick, sick) * (.86f + .28f * small);
+            p += From;
+            float broad = Mantle.Field(p * .15f, 7), middle = Mantle.Field(p * .5f, 8), small = Mantle.Field(p * 1.7f, 9);
+            // Drought and age come over metres, and never over all of a plant.
+            float sick = Rules.Clamp((broad * .6f + middle * .3f + small * .1f - (1 - Share)) * 1.8f + .5f, 0, 1) * Math.Sign(Share);
+            sick *= sick * (3 - 2 * sick);
+            var dye = Vector3.Lerp(Sound, Sick, sick) * (.98f + .28f * small);
             // Light falls in from above. The foot of a hedge stands in dusk.
-            float sky = Rules.Clamp(.34f + .42f * rise + .30f * Max(0, up), 0, 1);
+            float sky = Rules.Clamp(.44f + .36f * rise + .30f * Max(0, up), 0, 1);
             return new Sprig(dye, sky, small) { Lost = Lost * (.5f + .5f * sick) };
         }
 
         public static HedgeLook Of(Theme theme) => theme switch
         {
-            Theme.Plague => new HedgeLook { Sound = new Vector3(1.10f, 1.06f, .80f), Sick = new Vector3(2.35f, 1.50f, .85f), Share = .48f, Growth = .85f, Lost = .35f, Bare = .10f },
+            Theme.Plague => new HedgeLook { Sound = new Vector3(1.10f, 1.06f, .80f), Sick = new Vector3(2.0f, 1.45f, .82f), Share = .48f, Growth = .85f, Lost = .35f, Bare = .10f },
             Theme.Haunted => new HedgeLook { Sound = new Vector3(.92f, .98f, 1.25f), Sick = new Vector3(1.35f, 1.15f, 1.5f), Share = .3f, Growth = .8f, Lost = .3f, Bare = .18f },
             Theme.Overgrown => new HedgeLook { Sound = new Vector3(.95f, 1.12f, .80f), Sick = new Vector3(1.22f, 1.24f, .82f), Share = .3f, Growth = 1.5f },
             Theme.Frozen => new HedgeLook { Sound = new Vector3(.95f, .85f, .85f), Sick = new Vector3(1.9f, 1.05f, .8f), Share = .3f, Growth = .7f, Lost = .3f, Bare = .15f },

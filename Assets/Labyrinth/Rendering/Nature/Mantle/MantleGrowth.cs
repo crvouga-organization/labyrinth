@@ -42,6 +42,7 @@ namespace Labyrinth.Rendering
                     byKey.Add(Key(bay.At), bed = new Fittings.Bed { At = bay.At, Y = bay.Y });
                     beds.Add(bed);
                 }
+                hedge.From = new Vector3(bed.At.X, 0, bed.At.Z);
                 built.TryGetValue(i, out var masses);
                 bool planted = bay.Ring == Ring.Hedge && kind is not (AreaKind.Alleys or AreaKind.Ruins);
                 for (int way = 0; way < 4; way++)
@@ -179,12 +180,17 @@ namespace Labyrinth.Rendering
                     // Its top follows the coping and its foot the ground.
                     float mid = (low + high) * .5f;
                     box.Low.Y = low - .35f; box.High.Y = face.Top + .28f;
+                    box.Lift = x => .5f * Mantle.Field(new Vector3(x * .5f, seed % 97, 0), 5) - .1f;
                 }
                 else if (!neat) box.Lift = x => .55f * (Mantle.Field(new Vector3(x * .6f, seed % 97, 0), 5) - .5f);
                 bed.Solid.Hedge(box, look);
+                bed.Distant.Hedge(box, look, true);
                 face.Hedges.Add(box);
                 var luck = new Luck(Rules.Stream(face.Seed, (ulong)(200 + from)));
                 Mantle.Shoots(bed.Cards, bed.Close, box, look, ref luck);
+                // An overgrown one stands on the mean of its ground.
+                var foot = box; foot.Ground = x => face.GroundAt(x);
+                Mantle.Shed(bed.Close, foot, look, ref luck);
                 reach = Max(reach, tall);
             }
             return reach;
@@ -200,7 +206,9 @@ namespace Labyrinth.Rendering
                 Left = true, Right = true, Top = true, Front = true, Back = true, Ground = _ => 0, Lift = _ => 0
             };
             var look = HedgeLook.Of(plan.Theme);
+            look.From = new Vector3(bed.At.X, 0, bed.At.Z);
             bed.Solid.Hedge(box, look);
+            bed.Distant.Hedge(box, look, true);
             var luck = new Luck(seed);
             Mantle.Shoots(bed.Cards, bed.Close, box, look, ref luck);
         }
@@ -289,7 +297,7 @@ namespace Labyrinth.Rendering
             if (hedged > tall - .4f) { look.Plants = 0; look.Curtains = 0; look.Roots = 0; look.Ferns = 0; }
             Mantle.Climb(bed.Solid, bed.Cards, bed.Close, face, look);
             Mantle.Crannies(bed.Cards, face, look);
-            if (look.Roots > 0) Mantle.Rooted(bed.Solid, face, look.Roots, theme == Theme.Ashen ? RootDye * .7f : RootDye);
+            if (look.Roots > 0) Mantle.Rooted(bed.Solid, bed.Cards, face, look.Roots, theme == Theme.Ashen ? RootDye * .7f : RootDye, look);
         }
     }
 

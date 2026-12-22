@@ -13,13 +13,13 @@ internal static partial class Shot {
     public long Put<T>(T[] data) where T : struct => Put(MemoryMarshal.AsBytes(data.AsSpan()));
     public void Texture(string name, string kind, string format, int width, int height, int layers, ReadOnlySpan<byte> data, string wrap = "repeat", int mips = 0, bool generate = true, int aniso = 0, int cam = -1) =>
       textures.Add($"{{\"name\":\"{name}\",{(cam < 0 ? "" : $"\"cam\":{cam},")}\"kind\":\"{kind}\",\"format\":\"{format}\",\"w\":{width},\"h\":{height},\"layers\":{layers},\"offset\":{Put(data)},\"wrap\":\"{wrap}\",\"mips\":{mips},\"generate\":{(generate ? "true" : "false")},\"aniso\":{aniso}}}");
-    public void Mesh<T>(string name, string layout, T[] vertices, int[] faces, V low, V high, string program, string pass, string shadow = null, bool twosided = false, float[] placed = null, bool writes = true, bool everywhere = false, string at = null, int cam = -1, float[] extra = null, int frame = -1) where T : struct {
+    public void Mesh<T>(string name, string layout, T[] vertices, int[] faces, V low, V high, string program, string pass, string shadow = null, bool twosided = false, float[] placed = null, bool writes = true, bool everywhere = false, string at = null, int cam = -1, float[] extra = null, int frame = -1, int[] cams = null) where T : struct {
       if (faces.Length == 0 || placed != null && placed.Length == 0) return;
       string F(float x) => x.ToString("R", CultureInfo.InvariantCulture);
       long vo = Put(vertices), io = Put(faces), no = placed == null ? 0 : Put(placed);
       meshes.Add($"{{\"name\":\"{name}\",\"layout\":\"{layout}\",\"vo\":{vo},\"vb\":{vertices.Length * Marshal.SizeOf<T>()},\"io\":{io},\"count\":{faces.Length},\"program\":\"{program}\",\"pass\":\"{pass}\"" +
         (shadow != null ? $",\"shadow\":\"{shadow}\"" : "") + (twosided ? ",\"twosided\":true" : "") + (writes ? "" : ",\"writes\":false") + (at == null ? "" : "," + at) + (placed != null ? $",\"placed\":{placed.Length / 8},\"no\":{no}" : "") +
-        (cam < 0 ? "" : $",\"cam\":{cam}") + (frame < 0 ? "" : $",\"frame\":{frame}") + (extra == null ? "" : $",\"extra\":{Put(extra)},\"extras\":{extra.Length}") +
+        (cam < 0 ? "" : $",\"cam\":{cam}") + (cams == null ? "" : $",\"cam\":[{string.Join(",", cams)}]") + (frame < 0 ? "" : $",\"frame\":{frame}") + (extra == null ? "" : $",\"extra\":{Put(extra)},\"extras\":{extra.Length}") +
         (everywhere ? "" : $",\"box\":[{F(low.X)},{F(low.Y)},{F(low.Z)},{F(high.X)},{F(high.Y)},{F(high.Z)}]") + "}");
     }
     // One set of copies drawn many ways: for each camera, frame and pass (the picture, then three shadow maps) a start and a count.

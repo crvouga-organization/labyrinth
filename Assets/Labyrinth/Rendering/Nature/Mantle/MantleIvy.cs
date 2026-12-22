@@ -246,13 +246,15 @@ namespace Labyrinth.Rendering
 
         // Roots of the wood outside. They come over the coping, feel their way
         // down the joints and part wherever two of them meet.
-        internal static void Rooted(Mantle solid, WallFace face, int count, Vector3 dye)
+        internal static void Rooted(Mantle solid, Mantle cards, WallFace face, int count, Vector3 dye, in IvyLook look)
         {
             var luck = new Luck(face.Seed ^ 0x526f6f74);
             for (int k = 0; k < count; k++)
             {
                 float x = (2 * luck.Roll() - 1) * (face.Half - .6f);
                 Strand(solid, face, x, face.Top, luck.Between(.045f, .105f), luck.Bell() * .3f, 0, dye, ref luck);
+                // Leaves gather where one bends over the coping, or it would end there like a cut pole.
+                for (int j = 0; j < 2; j++) Spill(cards, face, x + luck.Bell() * .3f, look, ref luck);
             }
         }
 

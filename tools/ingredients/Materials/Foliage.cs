@@ -344,8 +344,10 @@ namespace Labyrinth.Materials
             Part(root, Roll(-.08f, .08f), cell.Height * .86f, .0055f, 0, .8f);
         }
 
-        // The clipped face of a hedge, which meets itself on all sides. Old wood
-        // shows in the holes and the young growth of this year lies on top.
+        // The clipped face of a hedge, which meets itself on all sides. Shears
+        // make every shoot part again just below the cut, so the face is tufts of
+        // small leaves that look outward, in swells a hand or two wide. Old wood
+        // shows in the holes.
         void Clipped(Sprite[] sprigs, float metres, Vector3 bark)
         {
             float size = 2 * cell.Wide;
@@ -357,28 +359,50 @@ namespace Labyrinth.Materials
                 d = Vector2.Min(d, new Vector2(size) - d);
                 return d.Length() / scale;
             }
-            for (int k = 0; k < 70; k++)
+            for (int k = 0; k < 90; k++)
             {
-                float thick = Roll(.0012f, .0042f) * scale;
-                canvas.Limb(Run(Any(), Bell(.8f), cell.Height * Roll(.2f, .6f), Roll(-.6f, .6f)), thick, thick * .4f, bark * Roll(.5f, .9f), .16f, draw);
+                float thick = Roll(.0014f, .0052f) * scale;
+                canvas.Limb(Run(Any(), Bell(.8f), cell.Height * Roll(.2f, .6f), Roll(-.6f, .6f)), thick, thick * .4f, bark * Roll(.8f, 1.7f), .22f, draw);
             }
-            var holes = Enumerable.Range(0, 26).Select(_ => (at: Any(), wide: Roll(.012f, .036f))).ToArray();
-            const int count = 900;
-            for (int k = 0; k < count; k++)
+            // Swells that repeat with the page: waves of whole numbers, and how
+            // steep they are there.
+            var waves = Enumerable.Range(0, 9).Select(_ => (x: draw.Next(-5, 6), y: draw.Next(-5, 6), at: Roll(0, 6.2832f))).Where(w => w.x * w.x + w.y * w.y > 3).ToArray();
+            (float high, Vector2 slope) Swell(Vector2 p)
             {
-                float depth = (k + .5f) / count, angle = Bell(1.15f), length = metres * Roll(.62f, 1.05f);
-                var root = Any();
-                var middle = root + Way(angle) * length * .5f * scale;
-                // Clipping cuts the outermost shoots, so few lie over a hole.
-                if (holes.Any(h => Far(h.at, new Vector2((middle.X % size + size) % size, (middle.Y % size + size) % size)) < h.wide + length * .3f)) continue;
-                float light = .34f + .74f * MathF.Pow(depth, 1.2f), turn = Roll(-1, 1);
-                canvas.Put(Pick(sprigs), new Lay(root, angle, length * scale)
+                float high = 0; var slope = Vector2.Zero;
+                foreach (var w in waves)
                 {
-                    Mirror = draw.Next(2) == 0, Bend = Roll(-.4f, .4f), Narrow = 1 - .35f * turn * turn,
-                    Tint = Vector3.Lerp(new Vector3(.86f, .95f, 1), new Vector3(1.22f, 1.1f, .82f), Roll(0, 1) * depth) * (Roll(.84f, 1.12f) * light),
-                    Tilt = new Vector2(turn * .55f, Roll(-.25f, .45f)) + Way(angle) * .15f,
-                    Open = .16f + .84f * depth, Through = .85f, Shade = .16f
-                });
+                    float turn = 6.2832f * (w.x * p.X + w.y * p.Y) / size + w.at;
+                    high += MathF.Sin(turn); slope += new Vector2(w.x, w.y) * MathF.Cos(turn);
+                }
+                return (Math.Clamp(.5f + high / (1.3f * waves.Length), 0, 1), slope / (4f * waves.Length));
+            }
+            var holes = Enumerable.Range(0, 30).Select(_ => (at: Any(), wide: Roll(.010f, .034f))).ToArray();
+            const int count = 620;
+            var tufts = Enumerable.Range(0, count).Select(_ => { var at = Any(); return (at, depth: .55f * Swell(at).high + .45f * Roll(0, 1)); }).OrderBy(t => t.depth).ToArray();
+            foreach (var (at, deep) in tufts)
+            {
+                float room = holes.Min(h => Far(h.at, at) - h.wide);
+                if (room < metres * .45f) continue;
+                var (high, slope) = Swell(at);
+                float depth = Math.Clamp(1.25f * deep, 0, 1), light = .36f + .72f * depth, start = Roll(0, 6.2832f);
+                // Every tuft has its own age.
+                var tint = Vector3.Lerp(new Vector3(.86f, .95f, 1), new Vector3(1.24f, 1.12f, .80f), Roll(0, 1) * depth) * Roll(.86f, 1.12f);
+                int ring = draw.Next(5, 8);
+                for (int k = 0; k < ring + 3; k++)
+                {
+                    // The outer ones lie down, the last ones point at whoever looks.
+                    bool heart = k >= ring;
+                    float angle = heart ? Bell(1.4f) : start + 6.2832f * (k + Roll(-.3f, .3f)) / ring, rise = MathF.Cos(angle);
+                    float length = metres * (heart ? Roll(.42f, .62f) : Roll(.78f, 1.08f) * (1 + .18f * rise)), turn = Roll(-1, 1);
+                    canvas.Put(Pick(sprigs), new Lay(at + Way(angle) * ((heart ? -.12f : .06f) * metres * scale), angle, length * scale)
+                    {
+                        Mirror = draw.Next(2) == 0, Bend = Roll(-.5f, .5f), Narrow = 1 - .3f * turn * turn,
+                        Tint = tint * (light * (heart ? 1.16f : .9f + .1f * rise)),
+                        Tilt = new Vector2(turn * .3f, .12f) + Way(angle) * (heart ? .15f : .55f) - slope,
+                        Open = .18f + .82f * depth * (heart ? 1 : .8f), Through = .85f, Shade = heart ? .10f : .14f
+                    });
+                }
             }
         }
 
@@ -448,7 +472,7 @@ namespace Labyrinth.Materials
                     break;
                 case LeafKind.Twig: Bare(); break;
                 case LeafKind.Clipped:
-                    Clipped(Take("LeafSet002", Up, .062f, .85f, 0, 1, 2, 3, 4, 5), .185f, Bark);
+                    Clipped(Take("LeafSet002", Up, .070f, .85f, 0, 1, 2, 3, 4, 5), .088f, Bark);
                     break;
                 default: Fallen(); break;
             }
