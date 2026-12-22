@@ -30,6 +30,8 @@ internal static partial class Shot {
     if (a[3] == "climb") { ClimbInfo(); return; }
     if (a[3] == "maze") { MazeText(); return; }
     if (a[3] == "areas") { AreaStats(); return; }
+    if (a[3] == "cams") { AreaCams(); return; }
+    if (a[3] == "tally") { MazeLive(new List<DistrictCorner>(), new List<int>(), new PigmentRows(new DistrictTiles(Library())), RunPlan.For(S)); return; }
     if (a[3] == "near") { AreaNear(float.Parse(a[4]), float.Parse(a[5])); return; }
     if (a[3] == "rivers") { Rivers(); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
@@ -126,7 +128,7 @@ internal static partial class Shot {
     void Prop(Spot q) {
       switch (q.Kind) {
         case SpotKind.Person: Part(Fittings.Stall((Person)q.Arg), q.At, q.Y, q.Facing.Yaw); break;
-        case SpotKind.Chest: case SpotKind.Barrel: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
+        case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Barrel: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
           Part(Fittings.Casket(q.Kind, false), q.At, q.Y, q.Facing.Yaw);
           Part(Fittings.Casket(q.Kind, true), q.At + q.Facing * Fittings.CasketBack, q.Y + Fittings.CasketRim, q.Facing.Yaw); break;
         case SpotKind.Rune: Part(Fittings.PillarFoot(), q.At, q.Y, q.Facing.Yaw); Part(Fittings.Pillar(), q.At, q.Y, q.Facing.Yaw); break;
@@ -149,6 +151,7 @@ internal static partial class Shot {
     foreach (var piece in IslandPieces.For(plan, S))
       if (piece.When == null || piece.When(run)) Part(piece.Shape(), piece.At, piece.Y, piece.Yaw, wide: piece.Wide, tall: piece.Tall);
     foreach (var bed in Beds) Part(bed.Core, bed.At, bed.Y);
+    MazeLive(points, ids, rows, plan);
     var spire = plan.Maze.Spire;
     if (spire != null) { var tower = Fittings.Spire(spire, S.Seed); Console.WriteLine($"spire at {spire.At} height {spire.Height:F1} bearing {spire.Bearing - spire.Floor:F1}, {spire.Feet.Count} feet, {spire.At.Distance(w.Chest):F1} m from the coffer, {tower.Indices.Count / 3} triangles"); Part(tower, spire.At, spire.Floor); }
     // A line of every creature and weapon, in the open, facing the viewer.

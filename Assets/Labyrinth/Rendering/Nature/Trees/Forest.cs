@@ -46,7 +46,7 @@ namespace Labyrinth.Rendering
         {
             var used = new bool[TreeSpecies.Count];
             for (int i = 0; i < Woods.Count; i++) used[TreeSpecies.Index(Woods[i])] = true;
-            var leaves = new bool[Labyrinth.Rendering.Leaves.Boughs];
+            var leaves = new bool[TreeLeaf.Boughs];
             for (int i = 0; i < used.Length; i++) if (used[i]) leaves[TreeSpecies.Habit(i).Leaf] = true;
             for (int s = 0; s < leaves.Length; s++)
             {
@@ -105,9 +105,9 @@ namespace Labyrinth.Rendering
                 foreach (V p in new[] { a - side, a + side, b - side, b + side }) shape.Corners.Add(new TreeCorner(p, -V.UnitZ, 0, 0, .6f, 0, 0, 6, 0, 0));
                 foreach (int k in new[] { 0, 1, 3, 0, 3, 2 }) shape.Faces.Add(first + k);
             }
-            bool frond = leaf == Labyrinth.Rendering.Leaves.Palm;
+            bool frond = leaf == TreeLeaf.Palm;
             if (frond) { Leaves.Light[leaf + 8] = Leaves.Light[leaf]; Leaves.Lie[leaf + 8] = Leaves.Lie[leaf]; return; }
-            float card = leaf == Labyrinth.Rendering.Leaves.Fir ? .50f : .37f;
+            float card = leaf == TreeLeaf.Fir ? .50f : .37f;
             for (int k = 0; k < 7; k++)
             {
                 V next = at + way * .115f;

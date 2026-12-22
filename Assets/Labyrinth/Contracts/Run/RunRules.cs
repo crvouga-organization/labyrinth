@@ -49,6 +49,7 @@ namespace Labyrinth.Contracts
         public const int Risers = 4, RiserPace = 7, LongestDetour = 26; // walls that come up, seconds a court, courts
         public const float SafeDrop = 2.75f, HeartDrop = .9f; // metres fallen for nothing, and for each half heart after
         public const byte SnareTicks = 40;        // held by a root or a cold hand
+        public const byte SnareRest = 45;         // before the same roots can take hold again
         public const int Doze = 3 * Hz, DozeAwake = 2 * Hz; // standing where one should not
         public const int SurgePeriod = 58 * Hz, SurgePeriodAwake = 38 * Hz, SurgeRoar = 5 * Hz, SurgeLength = 9 * Hz;
         public const int HushMost = 900, HushRun = 7, HushEase = 2, FlyTicks = 7 * Hz, FlyWarn = 40, FlyAwake = 12 * Hz;

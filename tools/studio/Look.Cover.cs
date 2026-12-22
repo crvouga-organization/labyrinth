@@ -5,7 +5,7 @@ namespace Studio {
 // Grass, undergrowth, rocks and driftwood, chosen for each camera by the
 // game's own rules.
 internal static partial class Shot {
-  static Func<V, V, bool> Seen(V eye, V look) {
+  static Func<V, V, bool> InFront(V eye, V look) {
     var view = M.CreateLookAtLeftHanded(eye, look, V.UnitY) * M.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000);
     return (low, high) => {
       for (int side = 0; side < 5; side++) {
@@ -34,7 +34,7 @@ internal static partial class Shot {
       pack.Texture("_LabFacts", "2d", "rgba8", CoverMap.Side, CoverMap.Side, 1, map.Facts, generate: false, cam: cam);
       pack.Texture("_LabSward", "2d", "rgba8", CoverMap.Side, CoverMap.Side, 1, map.Sward, generate: false, cam: cam);
       var tiles = new List<V>[CoverBlades.Levels]; for (int l = 0; l < tiles.Length; l++) tiles[l] = new List<V>();
-      CoverBlades.Choose(eye, map, Seen(eye, look), tiles);
+      CoverBlades.Choose(eye, map, InFront(eye, look), tiles);
       var extra = new float[36]; extra[0] = pixel; for (int k = 0; k < 8; k++) { extra[4 + 4 * k + 1] = -999; extra[4 + 4 * k + 3] = .5f; }
       long total = 0;
       for (int l = 0; l < tiles.Length; l++) {

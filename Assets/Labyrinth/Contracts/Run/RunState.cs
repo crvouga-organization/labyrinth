@@ -5,7 +5,7 @@ using System.IO;
 namespace Labyrinth.Contracts
 {
     // The foe kinds come first, so a death can name its killer.
-    public enum Harm : byte { None = 32, Spikes, Fever, Thirst, Left, Fall, Stakes, Thorns, Flood, Blade, Crash, Pages, Grave, Cold, Greed }
+    public enum Harm : byte { None = 32, Spikes, Fever, Thirst, Left, Fall, Stakes, Thorns, Flood, Blade, Crash, Pages, Grave, Cold, Greed, Roots }
 
     public enum RunHint : byte
     {

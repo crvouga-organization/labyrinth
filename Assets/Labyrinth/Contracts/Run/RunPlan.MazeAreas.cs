@@ -230,7 +230,7 @@ namespace Labyrinth.Contracts
 
         // The highest stone a climb from one side of an edge to the other
         // has to clear.
-        internal float Crest(Point edge, Point along)
+        public float Crest(Point edge, Point along)
         {
             float top = float.MinValue;
             foreach (var wall in island.Walls)

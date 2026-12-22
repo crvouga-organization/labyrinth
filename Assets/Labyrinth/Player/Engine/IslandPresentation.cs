@@ -43,7 +43,7 @@ namespace Labyrinth.Player
             harbor = new Harbor(Island.Port.Landing);
             try
             {
-                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat);
+                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze);
                 people = new People(start, district.SurfaceMaterial, camera, district.SpearMesh, district.Hunt);
                 if (start.Plan != null)
                     folk = new HuntFolk(start.Cast, start.Plan, Island, district.SurfaceMaterial,
@@ -116,7 +116,8 @@ namespace Labyrinth.Player
                 if (walls.Contains(f.Eye) && f.Height < walls.Top) { shelter = 1; break; }
             }
             scene = AcousticScene.Observe(Island, f.Eye, f.Height, f.Yaw, f.Wind, f.Rain,
-                view.Grip != Grip.Free || view.Won, shelter);
+                view.Grip != Grip.Free || view.Won, shelter,
+                HuntWords.Around(view, f.Eye), HuntWords.Surge(view));
             sound.SetScene(scene);
             var works = Island.Works;
             for (int i = 0; i < contacts.Count; ++i)

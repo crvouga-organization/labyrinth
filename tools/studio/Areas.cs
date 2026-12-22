@@ -1,4 +1,4 @@
-using System; using System.Linq; using Labyrinth.Contracts;
+using System; using System.Collections.Generic; using System.Linq; using Labyrinth.Contracts; using Labyrinth.Rendering; using V = System.Numerics.Vector3; using M = System.Numerics.Matrix4x4;
 namespace Studio { internal static partial class Shot {
   // How much ground, wall and choice the courts of one maze really have.
   // Everything within a court of a point, for finding out why a rule failed.
@@ -33,5 +33,46 @@ namespace Studio { internal static partial class Shot {
     Console.WriteLine("  " + string.Join(", ", p.Areas.Select(a => $"{a.Kind} {a.Bays.Count}")) + $"; plan {old:F0} -> {took:F0} ms");
     Console.WriteLine("  boxes " + string.Join(", ", p.Built.All.GroupBy(b => b.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
     Console.WriteLine("  hazards " + string.Join(", ", p.Hazards.GroupBy(b => b.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")) + "; lofts " + string.Join(", ", p.Lofts.Select(l => $"{l.Area}/{l.Gap}")) + $"; ladders {p.Spots.Count(s => s.Kind == SpotKind.Ladder && s.Arg == 0)}, risers {string.Join("/", p.Risers.Select(r => r.Delay))}, turning {p.Laps}; empty courts {p.Maze.Bays.Where((b, i) => b.Ring != Ring.Heart && !p.Built.All.Any(x => x.Bay == i)).Count()}");
+  }
+  static readonly List<MazeGlow> Glows = new List<MazeGlow>();
+  // The live half of the maze as it stands on one tick: TICK=, AWAKE= seconds.
+  static void MazeLive(List<DistrictCorner> points, List<int> ids, PigmentRows rows, RunPlan plan) {
+    int Read(string name, int other) => int.TryParse(Environment.GetEnvironmentVariable(name), out int n) ? n : other;
+    if (plan.Edition < 2) return;
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    double worst = 0, last = 0; int courts = 0; var maze = new MazeDrawing(plan, S);
+    foreach (var _ in maze.Steps()) { double now = watch.Elapsed.TotalMilliseconds; if (courts++ > 3) worst = Math.Max(worst, now - last); last = now; }
+    double still = watch.Elapsed.TotalMilliseconds; var beds = maze.Beds; var live = maze.Live; Glows.AddRange(maze.Glows);
+    var run = new RunState(plan) { Ticks = Read("TICK", 40) }; int awake = Read("AWAKE", 0);
+    if (awake > 0) { run.Awake = true; run.AwakeTicks = awake * Rules.Hz; for (int i = 0; i < plan.Risers.Count; i++) if (plan.Risers[i].Delay < awake) run.Rises[i] = Riser.Rise; }
+    void Put(Fittings shape, M m) {
+      int first = points.Count;
+      foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.Normalize(V.TransformNormal(v.Normal, m)), v.Color, v.Material, v.Detail), rows));
+      foreach (int i in shape.Indices) ids.Add(i + first);
+    }
+    foreach (var bed in beds) { Put(bed.Core, M.CreateTranslation(bed.At.X, bed.Y, bed.At.Z)); Beds.Add(bed); }
+    int seen = 0;
+    foreach (var piece in live.Pieces) if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { Put(live.Shapes[shape], pose); seen++; }
+    for (int i = Glows.Count - 1; i >= 0; i--) { if (!Glows[i].Burns(run, i)) { Glows.RemoveAt(i); continue; } Put(Fittings.Glow(Glows[i].Kind), M.CreateTranslation(Glows[i].At)); }
+    Console.WriteLine($"courts {beds.Count} beds, {beds.Sum(b => b.Core.Indices.Count / 3)} triangles, worst {beds.Max(b => b.Core.Indices.Count / 3)}, {beds.Sum(b => b.Leaves.Vertices.Count / 4)} sprays in {still:F0} ms, worst court {worst:F1}; {live.Pieces.Count} pieces of {live.Shapes.Count} shapes, {seen} showing; {Glows.Count} flames");
+    Console.WriteLine("tally " + string.Join(", ", Fittings.Tally.Select((n, i) => (n, i)).Where(t => t.n > 0).OrderByDescending(t => t.n).Select(t => $"{(t.i >= (int)BuiltKind.Count ? t.i == (int)BuiltKind.Count ? "paving" : "walls" : ((BuiltKind)t.i).ToString())} {t.n}")));
+  }
+  // Where to stand to see each area for what it is.
+  static void AreaCams() {
+    var p = RunPlan.For(S); var m = p.Maze;
+    string At(Point q) => $"{q.X:F1},{q.Z:F1}";
+    foreach (var area in p.Areas) {
+      var good = area.Bays.Where(b => m.Bays[b].Depth > 0 && m.Bays[b].Exits > 1).OrderByDescending(b => p.Built.All.Count(x => x.Bay == b) + 3 * p.Hazards.Count(h => h.Bay == b)).ToList();
+      if (good.Count == 0) good = area.Bays.ToList();
+      for (int k = 0; k < 2 && k < good.Count; k++) {
+        var b = m.Bays[good[k]]; int d = 0; while (d < 3 && (b.Links & 1 << d) == 0) d++;
+        var h = p.Hazards.FirstOrDefault(x => x.Bay == good[k]); if (h.Reach > 0) for (int i = 0; i < 4; i++) if ((b.Links & 1 << i) != 0 && (h.At - b.At).Dot(Maze.Ways[i]) < (h.At - b.At).Dot(Maze.Ways[d])) d = i;
+        Point way = Maze.Ways[d]; Console.WriteLine($"{area.Kind.ToString().ToLower()}{k + 1} {At(b.At + way * 5.6f + way.Right * .5f)} 1.62 {At(b.At - way * 4)} 1.75 .36");
+      }
+    }
+    foreach (var l in p.Lofts.Take(4)) { var c = m.Bays[l.Bay].At; Point f = (l.Foot - c); Console.WriteLine($"loft-{l.Gap.ToString().ToLower()}-{l.Area.ToString().ToLower()} {At(c + (c - (l.Near + l.Far) * .5f).Unit * 5.5f)} 1.62 {At((l.Near + l.Far) * .5f)} 2.6 .36"); }
+    if (p.Turning >= 0) { var c = p.TurningAt; var o = (p.Spots[p.Turning].At - c).Unit; Console.WriteLine($"door {At(c + o * 4.6f + o.Right * .7f)} 1.62 {At(c + o * 1.9f)} 1.2 .36"); Console.WriteLine($"pillar {At(c - o * 5.4f)} 1.62 {At(c)} 1.8 .36"); }
+    foreach (var s in p.Spots.Where(s => s.Kind == SpotKind.Ladder && s.Arg == 0).Take(1)) Console.WriteLine($"ladder {At(s.At - s.Facing * 5 + s.Facing.Right * 1.5f)} 1.62 {At(s.At)} 2.6 .36");
+    foreach (var r in p.Risers.Take(1)) Console.WriteLine($"riser {At(r.At + r.Normal * 6)} 1.62 {At(r.At)} 1.6 .36");
   }
 }}

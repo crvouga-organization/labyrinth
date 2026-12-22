@@ -21,7 +21,7 @@ namespace Labyrinth.Simulation
                 (game.run == null || !game.plan.Built.Crosses(a, yA, b, yB, game.run, game.run.Ticks, radius));
         }
 
-        const int SnareRest = 45;
+        const int SnareRest = RunRules.SnareRest;
         bool Snared(int seat) => plan.Edition > 1 && run.Snare[seat] > SnareRest;
 
         bool InMaze(int seat, out int bay)
@@ -329,7 +329,7 @@ namespace Labyrinth.Simulation
                         run.Snare[seat] = SnareRest + RunRules.SnareTicks;
                         v.Dodge = 0;
                         Tell(VoyageEventKind.Moving, h.At, h.Y, value: 55);
-                        Hurt(seat, 1, (byte)Harm.Thorns, default);
+                        Hurt(seat, 1, (byte)Harm.Roots, default);
                         break;
                     case HazardKind.Chimney:
                     case HazardKind.Tomb:

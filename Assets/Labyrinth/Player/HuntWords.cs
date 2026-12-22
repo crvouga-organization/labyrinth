@@ -29,7 +29,7 @@ namespace Labyrinth.Player
             SpotKind.Herb => "the herbs", SpotKind.RuneCoffer => "the carved coffer", SpotKind.KeyCoffer => "the iron coffer",
             SpotKind.BellCoffer => "the bronze coffer", SpotKind.Wreck => "the wreck", SpotKind.HollowTree => "the hollow tree",
             SpotKind.Cairn => "the cairn", SpotKind.Camp => "the camp", SpotKind.Board => "the notice board",
-            SpotKind.Tablet => "the tablet", SpotKind.Lore => "the old stone", SpotKind.Mural => "the painted stone", _ => "it"
+            SpotKind.Tablet => "the tablet", SpotKind.Lore => "the old stone", SpotKind.Mural => "the painted stone", SpotKind.TurnCoffer => "the coffer behind the door", _ => "it"
         };
 
         static string Many(Ware ware, int count) => count > 1 ? count + " " + Wares.Card(ware).Name : Wares.Card(ware).Name;
@@ -54,7 +54,7 @@ namespace Labyrinth.Player
                 case RunHint.Listen: return "E   Wind the chime and listen";
                 case RunHint.Warm: return "E   Warm your hands   /   Nothing hunts beside a fire";
                 case RunHint.Offer: return "E   Leave 3 coins   /   One more heart for everybody";
-                case RunHint.Climb: return v.Find(Ware.Ladder) >= 0 ? "E   Put up the ladder and climb" :
+                case RunHint.Climb: return spot.Kind == SpotKind.Ladder ? "E   Climb the ladder" : v.Find(Ware.Ladder) >= 0 ? "E   Put up the ladder and climb" :
                     run.Has(i, RunState.Opened) ? "E   Climb the rope" : "E   Hang your rope and climb";
                 case RunHint.NeedRope: return "Iron staples in the wall   /   A rope and hook would hold here";
                 case RunHint.NeedKey: return "Locked   /   It wants an iron key";
@@ -65,7 +65,7 @@ namespace Labyrinth.Player
                 case RunHint.Broke: return v.Speaker >= 0 ? "Not enough coins   /   You have " + run.Coins : "The bowl asks for 3 coins";
                 case RunHint.Lacking: return "You are not carrying that";
                 case RunHint.Empty: return "1 to 4 to choose";
-                default: return UseIsland(view, spot, i);
+                default: string built = MazeUse(view, spot, i); return built.Length > 0 ? built : UseIsland(view, spot, i);
             }
         }
 
@@ -177,11 +177,7 @@ namespace Labyrinth.Player
             {
                 Harm.Spikes => "Caught by the spikes", Harm.Fever => "Taken by fever",
                 Harm.Thirst => "Drunk dry by the Tideglass", Harm.Cold => "Frozen where they stood",
-                Harm.Thorns => "Bled out in the brambles", Harm.Greed => "Eaten by the Tideglass, a little at a time",
-                Harm.Fall => "Fell from too high", Harm.Stakes => "Fell on the stakes",
-                Harm.Flood => "Carried off by the surge", Harm.Blade => "Cut down by the maze itself",
-                Harm.Crash => "Struck by falling stone", Harm.Pages => "Cut to ribbons by paper",
-                Harm.Grave => "Taken by something in a tomb", _ => "Lost on the island"
+                Harm.Thorns => "Bled out in the brambles", Harm.Greed => "Eaten by the Tideglass, a little at a time", _ => MazeCause(killer)
             };
         }
 
@@ -194,11 +190,7 @@ namespace Labyrinth.Player
         {
             Harm.Spikes => "They click before they rise.", Harm.Fever => "A tonic or a warm fire breaks a fever.",
             Harm.Thirst => "Put it down between sips.", Harm.Cold => "Fires, broth and a wool cloak. Running helps. Wading does not.",
-            Harm.Thorns => "An axe or a firepot opens brambles for nothing.", Harm.Greed => "Keep something in your pockets for it.",
-            Harm.Fall => "A ladder or a rope goes down as well as up.", Harm.Stakes => "Rotten boards sag before they give. Walk round.",
-            Harm.Flood => "It roars before it comes. Get up on something.", Harm.Blade => "It keeps time. Count, then go.",
-            Harm.Crash => "Dust falls first. Do not stand still there.", Harm.Pages => "Be quiet among the shelves. Stand still when they fly.",
-            Harm.Grave => "Rest where nobody else is resting.", _ => ""
+            Harm.Thorns => "An axe or a firepot opens brambles for nothing.", Harm.Greed => "Keep something in your pockets for it.", _ => MazeLesson(killer)
         };
 
         // The first moments of a run. Everything a newcomer has to know.
@@ -227,6 +219,8 @@ namespace Labyrinth.Player
                     if (f.Kind == FoeKind.Sentinel && f.State is FoeState.Chase or FoeState.Windup && f.At.Distance(p.Position) < 4.5f)
                         return "It is stone while you look at it   /   Only a maul breaks stone";
                 }
+            string maze = MazeStatus(view);
+            if (maze.Length > 0) return maze;
             if (view.HuntPlan.Edition > 1 && IslandStatus(view, v) is var island && island.Length > 0) return island;
             if (v.Fever > 0) return "Fever   /   A tonic or a fire will break it";
             if (v.Oil == 0) return "The lantern is dry";
