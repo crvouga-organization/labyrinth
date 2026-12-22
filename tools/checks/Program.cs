@@ -137,6 +137,7 @@ namespace Labyrinth.Checks
             ["voyage"] = VoyageChecks,
             ["journey"] = JourneyChecks,
             ["cover"] = CoverChecks,
+            ["props"] = PropChecks,
             ["hunt"] = HuntChecks,
             ["island"] = IslandChecks,
             ["run"] = RunChecks,
