@@ -80,6 +80,10 @@ namespace Labyrinth.Checks
             Require(plan.Ambushes.Count >= 2, $"{at} has {plan.Ambushes.Count} ambushes");
             Require(plan.Spots.Count(s => s.Kind == SpotKind.Person && s.Arg >= (byte)Person.Issa && s.Arg <= (byte)Person.Wren) == 3, $"{at} has nobody for hire");
             Require(plan.Pools.Count >= Math.Min(3, (int)plan.Card.Pools), $"{at} has {plan.Pools.Count} pools");
+            foreach (var spot in plan.Spots)
+                if (spot.Ring == Ring.None && spot.Kind is SpotKind.Place or SpotKind.Person)
+                    foreach (int i in plan.Woods.Around(spot.At, spot.Solid + 2.3f))
+                        Require(plan.Woods[i].Surveyed || plan.Woods[i].At.Distance(spot.At) > spot.Solid + 2.3f, $"{at} has a tree in the way at {spot.At}");
             Require(!plan.Card.Toll || plan.Tolled, $"{at} has no gate to keep");
             int away = plan.Spots.Count(s => s.Ring == Ring.None && s.Kind != SpotKind.Person);
             Require(plan.Lairs.Count(l => !l.Woken) + 2 <= RunState.MostFoes - 8, $"{at} has {plan.Lairs.Count(l => !l.Woken)} lairs, {plan.Lairs.Count(l => !l.Woken && l.Bay >= 0)} of them in the maze");

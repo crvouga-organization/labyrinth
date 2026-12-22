@@ -102,7 +102,7 @@ internal static partial class Shot {
     Lap("swell");
     var heights = GroundHeights.Fit(chunks); pack.Texture("_LabGround", "2d", "r16f", GroundHeights.Size, GroundHeights.Size, 1, Bytes(heights.Metres), "clamp", generate: false);
     facts.Values[FrameFacts.Bed] = new Vector4(heights.Scale.X, heights.Scale.Z, heights.Offset.X, heights.Offset.Z);
-    var shelter = DistrictShade.Fit(S, chunks); pack.Texture("_LabShelter", "2d", "r8", DistrictShade.Size, DistrictShade.Size, 1, shelter.Cover, "clamp");
+    var shelter = DistrictShade.Fit(S, chunks, (Run ??= ThisRun()).Woods); pack.Texture("_LabShelter", "2d", "r8", DistrictShade.Size, DistrictShade.Size, 1, shelter.Cover, "clamp");
     facts.Values[FrameFacts.Shelter] = new Vector4(shelter.Scale.X, shelter.Scale.Z, shelter.Offset.X, shelter.Offset.Z);
     Lap("maps");
     var reducer = new Reducer(); var surfaces = new List<(V Low, V High)>(); var saved = new long[1 + Levels.Errors.Length]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();

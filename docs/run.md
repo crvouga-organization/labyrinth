@@ -149,10 +149,10 @@ the way in, they stay empty on the way out. When the treasure moves the town
 shuts, packs leave the gate at a steady beat, and whoever the crew has earned
 stands at the quay.
 
-Whatever a run puts in the woods stands in a clearing. `Woods.For(island, plan)`
-fells the trees round it, and everything that draws the woods or bumps into them
-for a run has to ask for that one. Trees the survey names are part of the chart
-and stay. A pool is a mud bed and a sheet of water with the brook's material.
+Whatever a run puts in the woods stands in a clearing. `RunPlan.Woods` owns the
+trees of a run, with those round its places, pools, dens and trails felled, and
+everything that draws the woods, shades the ground, lays stones or bumps into a
+trunk asks it. Trees the survey names are part of the chart and stay. A pool is a mud bed and a sheet of water with the brook's material.
 Nobody dug the survey out for a flood, so its depth is drawn, not measured.
 
 Of the three rumours in the tavern one is about a slab that really stands in

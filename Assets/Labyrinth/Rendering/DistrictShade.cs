@@ -27,7 +27,7 @@ namespace Labyrinth.Rendering
                                .5f - .5f * (low.Z + high.Z) * Scale.Z);
         }
 
-        public static DistrictShade Fit(IIsland island, IReadOnlyList<Chunk> prepared)
+        public static DistrictShade Fit(IIsland island, IReadOnlyList<Chunk> prepared, Woods woods = null)
         {
             Point low = island.Port.Center, high = low;
             void Include(Point p)
@@ -38,7 +38,7 @@ namespace Labyrinth.Rendering
             void Footprint(Block b) { Include(b.Center - b.Half); Include(b.Center + b.Half); }
             foreach (var plot in island.Plots) Footprint(plot.Walls);
             foreach (var block in island.Walls) Footprint(block);
-            var woods = Woods.For(island);
+            woods ??= Woods.For(island);
             foreach (var tree in woods.Trunks) Include(tree.At);
             foreach (var chunk in prepared)
                 if (!chunk.CastsShadow && chunk.LeafCorners.Length > 0)
