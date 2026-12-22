@@ -67,7 +67,7 @@ def garments(k: Tailor):
     turnback = np.where(t > 1.58, .0045, 0) * k.armness
     # A collar lies on the neck, and leaves room in front for a chin that sinks.
     stands = high_neck - .013 * front ** 3
-    lies = .0068 * ease((y - stands + .032) / .026) * k.bodyness
+    lies = .0098 * ease((y - stands + .040) / .032) * k.bodyness
     out.append(k.shell('coat', top(.594, stands, 1.88), .0140 - lies - .0035 * upper + tight + turnback + k.body_folds(amount=.7) + k.sleeve_folds(1.5) * (1 - ease((t - 1.5) / .1)), coat, cloth, (1320, 340, 84), smooth=4, hem=.008, hang=.7,
                        tone=1 - .45 * np.maximum(bump((t - 1.585) / .035) * k.armness, bump((turn - .10) / .03) * k.bodyness)))
     wool = KIND['wool']

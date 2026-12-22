@@ -154,7 +154,7 @@ def heads(k: Head):
     for name, half in (('brow.fine', .0023), ('brow.full', .0034)):
         wide = half * np.interp(ax, [.0050, .009, .018, .030, .0400], [-.4, 1, 1.1, .7, -.4])
         f = np.where(p[:, 2] > .03, wide - np.abs(y - ridge), -.01)
-        out.append(k.cap(name, f, .0008 + .0011 * np.clip(f / half, 0, 1), (130, 44, 0), smooth=0, hem=.0015, uv=np.stack([y * 2, ax], 1), rim=1 - 2 * f / half))
+        out.append(k.cap(name, f, .0008 + .0011 * np.clip(f / half, 0, 1), (130, 44, 0), smooth=0, hem=.0015, uv=np.stack([y * 2, ax], 1), tone=.84, rim=1 - 1.5 * f / half))
 
     line = k.hair_line(az) + .0016 * k.noise(9, 130, p)
     fr, sd, bk = bump(az / 1.0), bump((np.abs(az) - 1.5) / .8), ease((np.abs(az) - 1.4) / 1.2)
@@ -177,7 +177,7 @@ def heads(k: Head):
     def style(name, thick, budget, uv, field=skull, tone=1., ends=None, locks=None):
         # It is darker between two locks than on them.
         if locks is not None: tone = tone * (1.06 - .34 * ease((.35 - comb(*locks)) / 1.5) * edge(field, .010))
-        out.append(k.cap('hair.' + name, field, thick, budget, uv=uv, tone=tone, rim=1 - (field if ends is None else ends) / .012))
+        out.append(k.cap('hair.' + name, field, thick, budget, uv=uv, tone=tone, rim=1 - (field if ends is None else ends) / .0095))
     # Cut short it falls forward in tufts, no two of them equally long.
     fringe = np.minimum(y - line + bump(az / 1.15) * (.0030 + .0030 * comb(az, 21, 3)), (.5 - k.ear) * .016)
     tufts = edge(fringe, .011)
@@ -277,7 +277,7 @@ def heads(k: Head):
     full = np.minimum(jawband, lipgap * .012)
     out.append(k.cap('beard.short', full, edge(full, .013) * .0050 + clump(np.abs(az), 30, .0009) * edge(full), (420, 120, 30), smooth=1, uv=np.stack([az * .06, y], 1), rim=1 - full / .019))
     hang = ease((.889 - y) / .03) * bump(az / 1.15)
-    out.append(k.cap('beard.full', full, edge(full, .014) * (.0076 + .018 * hang) + clump(np.abs(az), 21, .0022) * edge(full), (520, 150, 36), smooth=2, uv=np.stack([az * .06, y], 1), rim=1 - full / .019))
+    out.append(k.cap('beard.full', full, edge(full, .014) * (.0076 + .018 * hang) + clump(np.abs(az), 21, .0013) * edge(full), (520, 150, 36), smooth=2, uv=np.stack([az * .06, y], 1), rim=1 - full / .019))
     over = np.where(p[:, 2] > .05, .0031 * np.interp(ax, [0, .004, .014, .025], [.6, .95, 1, -.3]) - np.abs(y - np.interp(ax, [0, .010, .025], [.8985, .8980, .8860])), -.01)
     out.append(k.cap('beard.lip', over, .0022 + .0040 * np.clip(over / .003, 0, 1), (140, 44, 0), smooth=0, uv=np.stack([ax * 2, y], 1), rim=1 - over / .0026))
     chops = np.minimum(jawband, (np.abs(az) - .62) * .07)

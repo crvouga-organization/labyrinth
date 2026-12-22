@@ -340,8 +340,8 @@ Shader "Labyrinth/People"
 
             half shade = KeyShade(p, n, kind == SKIN ? .14 : 0) * lerp(1, open, .45) * lerp(1, gap, .5);
             // Somebody out of the sun stands on ground that is out of it too. The warm light off
-            // sunlit ground would stain every fold and lid that faces down.
-            _Below = lerp(half3(.50, .62, .84), 1, .6 * shade);
+            // sunlit ground would stain every fold and lid that faces down. As much light, but grey.
+            _Below = lerp(half3(.66, .82, 1.13), 1, .6 * shade);
             float3 toward = _LabSun.xyz;
             float facing = dot(n, toward);
             float edge = 1 - saturate(dot(n, eye));

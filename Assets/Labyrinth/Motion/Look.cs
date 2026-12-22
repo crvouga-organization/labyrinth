@@ -316,7 +316,7 @@ namespace Labyrinth.Motion
             float grey = c.X * .3f + c.Y * .59f + c.Z * .11f;
             float pale = Rules.Ease((grey - .52f) / .28f);
             c = Vector3.Lerp(new Vector3(grey), c, .80f + .16f * pale) * new Vector3(.97f, .97f - .03f * pale, 1 - .10f * pale);
-            c *= 1 + (.28f * Math.Max(0, .45f - grey) - .42f * Math.Max(0, grey - .58f)) / Math.Max(.15f, grey);
+            c *= 1 + (.38f * Math.Max(0, .45f - grey) - .42f * Math.Max(0, grey - .58f)) / Math.Max(.15f, grey);
             return new Vector3(c.X, Math.Max(c.Y, c.X * .67f), Math.Max(c.Z, c.X * .52f));
         }
 
