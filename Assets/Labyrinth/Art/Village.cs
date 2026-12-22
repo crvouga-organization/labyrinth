@@ -491,6 +491,17 @@ namespace Labyrinth.Art
             }
         }
 
+        // Canvas 2.4 m wide between its hems, 1.3 m out from the wall. The
+        // boltrope holds the back tight and the two front corners take the load,
+        // so the middle hangs and creases run in from the corners.
+        static V Canopy(float x, float t)
+        {
+            float middle = Sin(PI*x), belly = Sin(PI*t);
+            return new V((x-.5f)*2.4f,
+                -(.184f*t+(.045f+.095f*middle)*belly+.105f*t*middle+.017f*t*Abs(Sin(12*PI*x)))+
+                .013f*belly*Sin(Tau*(3.5f*Abs(x-.5f)+1.7f*t))*(1-middle*.5f),1.3f*t);
+        }
+
         void Awning(V root, V n, float width, float length, int color, float sill = float.NegativeInfinity)
         {
             V u = V.Cross(Y,n);
@@ -505,34 +516,58 @@ namespace Labyrinth.Art
                     floor = Max(floor,island.Sample(new Point(tip.X,tip.Z)).Y);
                 }
                 float fall = Min(1,(root.Y-floor-2.18f)/-parts.Awning.Min.Y);
-                if (fall > .2f)
-                    Place(parts.Awning,root,u*(width/2.4f),Y*fall,n*(length/1.3f),paint:Mix(color,0xb9a88a,.36f));
-                return;
-            }
-            // The boltrope holds the back tight. Each unsupported width
-            // develops a shallow pocket between its sewn edges.
-            V Edge(float x, float t) => root+u*((x-.5f)*width)+n*(length*t)-
-                Y*(.184f*t+.096f*Sin(PI*t)+.117f*t*Sin(PI*x)+.017f*t*Abs(Sin(12*PI*x)));
-            V Hem(float x) => Edge(x,1)+n*.017f-Y*(.101f+.06f*Abs(Sin(12*PI*x)));
-            V Front(int k) => k%2 == 0 ? Edge(k/48f,1) : (Edge((k-1)/48f,1)+Edge((k+1)/48f,1))*.5f;
-            for (int i = 0; i < 12; i++)
-            {
-                int c = i%2 == 0 ? color : 0xcbbd9c;
-                foreach (int s in Sides)
+                if (fall <= .2f) return;
+                V across = u*(width/2.4f), down = Y*fall, reach = n*(length/1.3f);
+                int faded = Mix(color,0xb9a88a,.45f);
+                Place(parts.Awning,root,across,down,reach,paint:faded);
+                // Sailcloth over the worst of the tears, wherever they came.
+                ulong key = Rules.Stream((ulong)(long)Round(root.X*16),(ulong)(long)Round(root.Z*16));
+                float luck = Rules.Unit(key,1);
+                for (int k = luck < .3f ? 2 : luck < .72f ? 1 : 0; k < 2; k++)
                 {
-                    for (int k = 0; k < 2; ++k)
-                    for (int j = 0; j < 3; j++)
+                    ulong id = Rules.Stream(key,(ulong)k+7);
+                    float x = .12f+.74f*Rules.Unit(id,1), t = .22f+.56f*Rules.Unit(id,2);
+                    float wide = .045f+.040f*Rules.Unit(id,3), tall = .08f+.08f*Rules.Unit(id,4), lean = .5f*(Rules.Unit(id,5)-.5f);
+                    int patch = new[] { 0x8d8468,0x6d7672,0x94785a,faded }[(int)(Rules.Unit(id,6)*3.99f)];
+                    foreach (int side in Sides)
                     {
-                        float a = (2*i+k)/24f, b = (2*i+k+1)/24f;
-                        float v = j/3f, w = (j+1)/3f;
-                        Panel(Edge(a,v),Edge(b,v),Edge(b,w),Edge(a,w),Y*s,c,Cloth,Tint(c,.86f));
-                    }
-                    for (int k = 0; k < 4; ++k)
-                    {
-                        float a = (4*i+k)/48f, b = (4*i+k+1)/48f;
-                        Panel(Front(4*i+k),Front(4*i+k+1),Hem(b),Hem(a),n*s,Tint(c,.86f),Cloth,c);
+                        V At(float a, float b)
+                        {
+                            V p = Canopy(x+wide*(a+lean*b),t+tall*(b-lean*a));
+                            return root+across*p.X+down*(p.Y+side*.006f)+reach*p.Z;
+                        }
+                        for (int i = -1; i < 1; i++)
+                        for (int j = -1; j < 1; j++)
+                            Panel(At(i,j),At(i+1,j),At(i+1,j+1),At(i,j+1),Y*side,Tint(patch,j < 0 ? .9f : 1),Cloth,Tint(patch,j < 0 ? 1 : .86f));
                     }
                 }
+                return;
+            }
+            V Edge(float x, float t)
+            {
+                V p = Canopy(x,t);
+                return root+u*(p.X*width/2.4f)+Y*p.Y+n*(p.Z*length/1.3f);
+            }
+            // Dust lies in the belly, rain has run down from the wall and the
+            // front hem has soaked it up.
+            int Worn(int stripe, float x, float t)
+            {
+                float run = Rules.Unit((ulong)(long)Round(x*48),0x72756e73);
+                float dirt = .07f+.17f*t*t*t+.15f*run*run*(1-t)+.10f*Sin(PI*t)*Sin(PI*x)*Rules.Unit((ulong)(long)Round(x*17+t*5*31),3);
+                return Tint(stripe%2 == 0 ? color : 0xb8aa8a,1-dirt);
+            }
+            for (int i = 0; i < 12; i++)
+            {
+                int stripe = i;
+                Drape((a,t) => Edge((stripe+a)/12,t),2,6,(a,t) => Worn(stripe,(stripe+a)/12,t));
+                // The flap has worn uneven, and one length has half torn off.
+                float tatter = stripe == 8 ? .45f : .80f+.28f*Rules.Unit((ulong)stripe,0x68656d);
+                V Hem(float a, float v)
+                {
+                    float x = (stripe+a)/12;
+                    return Edge(x,1)+n*(.017f*v+.012f*v*Sin(9*x+2))-Y*(v*tatter*(.095f+.055f*Sin(PI*a)));
+                }
+                Drape(Hem,4,1,(a,v) => Tint(Worn(stripe,(stripe+a)/12,1),.94f-.22f*v));
             }
             foreach (int s in Sides)
             {
