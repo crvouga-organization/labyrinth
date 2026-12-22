@@ -15,7 +15,7 @@ function found() {
   for (const d of readdirSync(cache).filter(d => /^chromium-/.test(d)).sort().reverse())
     for (const at of ['chrome-linux64/chrome', 'chrome-linux/chrome']) if (existsSync(join(cache, d, at))) return join(cache, d, at)
 }
-const roots = { scene: pack, shaders }, types = { html: 'text/html', js: 'text/javascript', json: 'application/json' }
+const roots = { scene: pack, shaders, ...Object.fromEntries(Object.entries(o.sets ?? {}).map(([k, v]) => ['shaders-' + k, v])) }, types = { html: 'text/html', js: 'text/javascript', json: 'application/json' }
 const server = http.createServer(async (q, r) => {
   try {
     const path = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).slice(1), [top, ...rest] = path.split('/')
@@ -30,22 +30,52 @@ const soft = ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-unsafe-s
 const browser = await chromium.launch({ headless: true, executablePath: o.chrome ?? found(), args: [...(o.metal ? metal : o.swift ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : soft), '--mute-audio', '--js-flags=--max-old-space-size=4096'] })
 try {
   const page = await browser.newPage()
-  page.on('console', m => m.type() === 'error' && console.error(m.text())); page.on('pageerror', e => { console.error(String(e)); process.exitCode = 1 })
+  page.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && console.error(m.text())); page.on('pageerror', e => { console.error(String(e)); process.exitCode = 1 })
   await page.goto(`http://127.0.0.1:${server.address().port}/view.html`)
   await page.waitForFunction('window.ready')
-  const info = await page.evaluate(() => look.load())
+  const info = await page.evaluate(sets => look.load(sets), Object.keys(o.sets ?? {}))
   console.log(info.gpu, (info.bytes / 1e6).toFixed(0) + ' MB', 'bc7', info.bptc)
   const [w, h] = (o.size ?? '1280x800').split('x').map(Number)
   await page.evaluate(([w, h, s]) => look.size(w, h, s), [w, h, o.samples ?? 4])
   const only = o.only ? new Set(o.only.split(',')) : null
+  const timed = []
   for (let cam = 0; cam < info.cams.length; cam++) {
     const [name, frames] = info.cams[cam]
     if (only && !only.has(name)) continue
     if (o.time) {
-      for (const without of ['', ...(o.without ?? '').split(',').filter(Boolean)]) {
-        await page.evaluate(w => { look.skip.clear(); if (w) look.skip.add(w) }, without)
-        const t = await page.evaluate(([c, n, b]) => look.time(c, n, b), [cam, o.time, o.batch ?? 4])
-        console.log(name.padEnd(12), (without ? 'without ' + without : '').padEnd(18), `p50 ${t.p50.toFixed(2)} p95 ${t.p95.toFixed(2)} p99 ${t.p99.toFixed(2)} ms`, JSON.stringify(t.stats))
+      // The game caps the pixels it draws and stretches them over the window.
+      const set = t => {
+        t = { ...o.with, ...t }
+        const k = t.scale ?? Math.min(1, Math.sqrt((t.pixels ?? 5760000) / (w * h)))
+        return page.evaluate(([t, w, h, n, wide, high]) => { look.tune(t); look.size(w, h, n, wide, high) }, [t, Math.round(w * k), Math.round(h * k), t.samples ?? o.samples ?? 4, w, h])
+      }
+      const f = (a, n = 1) => a.map(x => x === null ? '-' : x.toFixed(n).padStart(5)).join(' ')
+      await set(o.hold ? o.tries?.[0] ?? {} : {})
+      if (o.hold) {
+        const r = await page.evaluate(([c, s]) => look.hold(c, s), [cam, o.hold])
+        timed.push({ view: name, ...r })
+        console.log(name.padEnd(10), `60 a second for ${r.took.toFixed(0)} s: gpu ${r.thirds.map(a => f(a)).join('  |')}  ${r.late}/${r.frames} missed`)
+        continue
+      }
+      const plain = await page.evaluate(([c, n]) => look.time(c, n), [cam, o.time])
+      timed.push({ view: name, ...plain })
+      console.log(name.padEnd(10), `frame ${f(plain.frame)}  gpu ${f(plain.gpu)}  cpu ${f(plain.cpu)}  ${(plain.triangles / 1e6).toFixed(2)} M tris (${(plain.cast / 1e6).toFixed(2)} shadow) ${plain.calls} draws  ${plain.over}/${plain.frames} late${plain.disjoint ? ' disjoint ' + plain.disjoint : ''}`)
+      // Each other way of drawing it, turn and turn about with the view as it
+      // is, because a machine without a fan slows down as it warms.
+      const tries = [...(o.without ?? '').split(',').filter(Boolean).map(w => ({ without: w.split('+') })), ...(o.tries ?? [])]
+      for (const t of tries) {
+        const two = [[], []]
+        let r
+        for (let k = 0; k < (o.rounds ?? 4); k++) for (const side of k % 2 ? [1, 0] : [0, 1]) {
+          await set(side ? t : {})
+          const got = await page.evaluate(([c, n]) => look.run(c, n, 4, 2), [cam, o.short ?? 10])
+          two[side].push(got.frame[0]); if (side) r = got
+        }
+        const mid = a => { a = [...a].sort((x, y) => x - y); return (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 }, gains = two[0].map((x, i) => two[1][i] - x)
+        const off = t.set !== undefined || o.apart ? await page.evaluate(([c, a, b]) => look.apart(c, a, b), [cam, { ...o.with }, { ...o.with, ...t }]) : null
+        const label = t.name ?? (t.without ? 'no ' + t.without.join('+') : Object.entries(t).filter(e => e[0] !== 'name').map(e => e.join(' ')).join(' '))
+        timed.push({ view: name, try: label, change: mid(gains), least: Math.min(...gains), most: Math.max(...gains), frame: mid(two[1]), triangles: r.triangles, calls: r.calls, apart: off })
+        console.log(name.padEnd(10), label.padEnd(26), `${mid(gains) > 0 ? '+' : ''}${mid(gains).toFixed(1)} ms (${f([Math.min(...gains), Math.max(...gains)]).trim()})  ${mid(two[1]).toFixed(1)} against ${mid(two[0]).toFixed(1)}  ${(r.triangles / 1e6).toFixed(2)} M tris ${r.calls} draws${off ? `  apart ${off.mean.toFixed(2)} (${off.shift.toFixed(2)}), p99 ${off.p99}, most ${off.most}, ${(100 * off.over8).toFixed(2)}% over 8` : ''}`)
       }
       continue
     }
@@ -55,4 +85,5 @@ try {
       if (i === 0) console.log(name, `${Date.now() - t} ms`, JSON.stringify(r.stats))
     }
   }
+  if (o.time) await writeFile(join(out, 'timing.json'), JSON.stringify({ gpu: info.gpu, size: [w, h], samples: o.samples ?? 4, timed }, null, 1))
 } finally { await browser.close(); server.close() }
