@@ -19,7 +19,7 @@ The browser game must remain playable throughout. Work on `overhaul`. Keep priva
 | Flora and fauna traits | Contracts/FieldGuide and species data files | guide invariants | species |
 | Fine ecology | Art plant models and placement | presentation | undergrowth |
 | Land and water art | Art surface fitting, rock, water, sky | presentation | coast |
-| Living animals | Motion and Player wildlife forms and movement | presentation | wildlife |
+| Living animals | Rendering/Animals and its companions: forms, movement, places, what they notice | animals | wildlife |
 | Inspect and compare | new debug inspector and map export files | export checks | maps |
 | Cost, order and integrity | independent measurement tools | cold and repeat | budget |
 | Integration | Contracts/Atlas, World/Surveyor, Chronology, Terrain, SurveyedIsland, Coast, chart codec, launch, proof coordination, capture | shared checks | lead |

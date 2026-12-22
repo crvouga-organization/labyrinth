@@ -154,11 +154,11 @@ internal static partial class Shot {
     foreach (var c in cams) {
       V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 && float.TryParse(c[6], out float wet) ? wet : 0;
       // "clip=6@30" films six seconds; "to=ANCHOR;h;ANCHOR;h" moves the camera meanwhile, four more for every further stop.
-      string clip = c.Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); string to = c.Skip(5).FirstOrDefault(x => x.StartsWith("to="));
+      string clip = c.Skip(5).FirstOrDefault(x => x.StartsWith("clip="));
       float seconds = clip == null ? 0 : float.Parse(clip.Substring(5).Split('@')[0]), rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
-      int count = Math.Max(1, (int)(seconds * rate)); var stops = new List<(V Eye, V Look)> { (eye, look) }; if (to != null) { var f = to.Substring(3).Split(';'); for (int i = 0; i + 3 < f.Length; i += 4) stops.Add((Spot(f[i], f[i + 1]), Spot(f[i + 2], f[i + 3]))); }
+      int count = Math.Max(1, (int)(seconds * rate)); var stops = Stops(c, eye, look);
       // Through every stop without a corner.
-      V Along(float at, Func<(V Eye, V Look), V> of) { float u = at * (stops.Count - 1); int i = Math.Min((int)u, Math.Max(0, stops.Count - 2)); V S0(int j) => of(stops[Math.Clamp(j, 0, stops.Count - 1)]); return stops.Count == 1 ? of(stops[0]) : stops.Count == 2 ? V.Lerp(S0(0), S0(1), at) : CatmullRom(S0(i - 1), S0(i), S0(i + 1), S0(i + 2), u - i); }
+      V Along(float at, Func<(V Eye, V Look), V> of) => Shot.Along(stops, at, of);
       Array.Clear(shown);
       Seen.Add(new List<(V, M, V, V)>());
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
@@ -170,6 +170,15 @@ internal static partial class Shot {
     SeeForest(pack); pack.Finish(); Lap("written");
   }
 
+  // Where the camera of a clip goes, and where it is on the way, the first stop at 0 and the last at 1.
+  static List<(V Eye, V Look)> Stops(string[] c, V eye, V look) {
+    var stops = new List<(V Eye, V Look)> { (eye, look) }; if (c.Skip(5).FirstOrDefault(x => x.StartsWith("to=")) is not string to) return stops;
+    var f = to.Substring(3).Split(';'); for (int i = 0; i + 3 < f.Length; i += 4) stops.Add((Spot(f[i], f[i + 1]), Spot(f[i + 2], f[i + 3]))); return stops;
+  }
+  static V Along(List<(V Eye, V Look)> stops, float at, Func<(V Eye, V Look), V> of) {
+    float u = at * (stops.Count - 1); int i = Math.Min((int)u, Math.Max(0, stops.Count - 2)); V S0(int j) => of(stops[Math.Clamp(j, 0, stops.Count - 1)]);
+    return stops.Count == 1 ? of(stops[0]) : stops.Count == 2 ? V.Lerp(S0(0), S0(1), at) : CatmullRom(S0(i - 1), S0(i), S0(i + 1), S0(i + 2), u - i);
+  }
   static V CatmullRom(V a, V b, V c, V d, float t) => .5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
   // What every camera saw: its eye, its view and the three shadow maps.
   static readonly List<List<(V Eye, M View, V Ahead, V Key)>> Seen = new List<List<(V, M, V, V)>>();

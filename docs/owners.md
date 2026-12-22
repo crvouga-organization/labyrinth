@@ -44,6 +44,8 @@ sees. Nothing below keeps a second copy of those facts.
 | The front passing over an island, and where its clouds stand | [Fronts](../Assets/Labyrinth/Contracts/Fronts.cs) and [CloudDrift](../Assets/Labyrinth/Rendering/Daylight.cs), from the seed and the tick alone, so a whole crew sees one sky | `LabyrinthDome`. The village takes its rain and wind from the same front. `./lab check weather` counts what hangs over twenty islands |
 | Sun, sky, haze, exposure and tone | [Atmosphere](../Assets/Labyrinth/Rendering/Atmosphere.cs) | Every shader, through `LabyrinthFrame.hlsl`. No shader lights itself |
 | Which material something is made of | [Finishes](../Assets/Labyrinth/Rendering/Finishes.cs) | [LabyrinthBuilt](../Assets/Labyrinth/Rendering/Resources/LabyrinthBuilt.hlsl) for what people built, `LabyrinthGround` for land |
+| Where the village's sheep and martins are and what they do | [Life](../Assets/Labyrinth/Life/README.md) | [AnimalsHerd](../Assets/Labyrinth/Rendering/AnimalsHerd.cs) |
+| Every other small animal: gulls, crows, hens, the dog, crabs, fish, moths | Nobody. [AnimalsPlaces](../Assets/Labyrinth/Rendering/AnimalsPlaces.cs) finds their places in the chart, the clock moves them, and they mind what [AnimalsNews](../Assets/Labyrinth/Rendering/AnimalsNews.cs) reads from the state every client has | [AnimalsField](../Assets/Labyrinth/Rendering/AnimalsField.cs) and `LabyrinthAnimal` |
 | How detailed something is drawn at a distance | [SceneQuality](../Assets/Labyrinth/Rendering/SceneQuality.cs) and the levels made while loading | The views in [Rendering/Engine](../Assets/Labyrinth/Rendering/Engine/) |
 
 Scanned models and materials come from [tools/scans](../tools/scans/README.md)

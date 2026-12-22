@@ -185,17 +185,19 @@ namespace Labyrinth.Rendering
         static void Folded(Sculptor s, in Plume given, Vector3 mid, Vector3 shoulder, int side, int level)
         {
             var p = given;
-            float far = p.Length * 1.05f + p.Hand * (p.Web ? .46f : .34f);
+            float far = p.Length * 1.05f + p.Hand * (p.Web ? .50f : .34f);
             s.Wear(Coat.Feather, Math.Max(8, (int)(p.Chord * 210)));
             s.Blade((u, v) =>
             {
                 float z = shoulder.Z + p.Length * .12f - far * u, q = Rules.Clamp((z - mid.Z - p.Length * .1f) / (p.Length * 1.02f), -1, 1);
                 float round = Sqrt(Max(.0f, 1 - q * q)), close = 1 - Step(.35f, 1, u);
-                float a = .22f + 1.45f * v * (1 - .55f * u) * Sin(PI * Min(1, .3f + u * .9f));
+                float a = .22f + 1.45f * v * (1 - .55f * u) * (.8f + .2f * Step(0, .25f, u) - .8f * Step(.4f, .8f, u));
+                // Behind the flank the long quills lie on edge, one upon the other, and run to a point.
+                float quills = p.Deep * .42f * Step(.45f, .72f, u) * (1 - .85f * Step(.74f, 1, u));
                 // The front of it is under the feathers of the breast, and the lower edge under those of the flank.
                 float tuck = (1 - .16f * (1 - Step(0, .14f, u))) * (1 - .05f * Step(.72f, 1, v)) * (1 + .10f * p.Fluff);
                 float w = p.Girth * (.26f + .86f * round * close + .05f) * tuck, y = p.Deep * (.36f + .76f * round * close) * tuck;
-                return V(side * (Sin(a) * w + p.Girth * .03f), mid.Y + Cos(a) * y + p.Deep * (.10f + .26f * u * (1 - v)), z);
+                return V(side * (Sin(a) * w + p.Girth * .03f), mid.Y + Cos(a) * y + p.Deep * (.10f + .26f * u * (1 - v)) - quills * v, z);
             }, (u, v) => (Fowl.Closed, Fowl.Closed, 0), level == 0 ? 9 : level == 1 ? 5 : 2, level == 0 ? 4 : 2, (u, v) =>
             {
                 uint c = Blend(p.Back, p.Quill, Step(.3f, .55f, u));
