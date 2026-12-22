@@ -193,7 +193,7 @@ internal static partial class Shot {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
     var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain);
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
-    facts.Light(s.Sun, rain, S.Climate.Humidity, cover);
+    facts.Light(s.Sun, rain, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
     facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
     V ahead = V.Normalize(look - eye), key = new V(facts.Values[0].X, facts.Values[0].Y, facts.Values[0].Z);
     var view = M.CreateLookAtLeftHanded(eye, look, V.UnitY) * M.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000);

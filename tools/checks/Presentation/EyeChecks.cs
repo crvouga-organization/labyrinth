@@ -1,0 +1,64 @@
+using System;
+using System.Numerics;
+using System.Threading;
+using Labyrinth.Contracts;
+using Labyrinth.Rendering;
+using Labyrinth.World;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // The eye opens in the shade of high walls and nowhere else, and never
+        // so fast that anybody sees it happen.
+        static void CheckEye()
+        {
+            var island = Surveyor.Create(7, null, CancellationToken.None).First;
+            const float noon = Rules.Day * .32f, midnight = Rules.Day * .85f;
+            FrameFacts Hour(float clock, float rain = 0)
+            {
+                var facts = new FrameFacts();
+                var day = new Daylight(clock, island.Frame.North, island.Climate, rain);
+                float cover = facts.Cover(island.Climate, rain);
+                facts.Weather(default, 0, rain, rain, default, cover);
+                facts.Light(day.Sun, rain, island.Climate.Humidity, cover);
+                return facts;
+            }
+            static Block[] Court(float half, float top) => new[]
+            {
+                new Block(new Point(half, 0), new Point(.6f, half + .6f), top), new Block(new Point(-half, 0), new Point(.6f, half + .6f), top),
+                new Block(new Point(0, half), new Point(half + .6f, .6f), top), new Block(new Point(0, -half), new Point(half + .6f, .6f), top)
+            };
+            var eye = new Vector3(0, 1.6f, 0);
+            var light = Hour(noon);
+            Require(light.Values[FrameFacts.Deck].W == 1, "an eye nobody has asked about is not the plain one");
+            float Gain(Block[] walls, FrameFacts facts) => new EyeLight(walls).Adapt(eye, facts, 0);
+            Require(Gain(Array.Empty<Block>(), light) == 1 && Gain(Court(5, 1.2f), light) == 1, "open ground opened the eye");
+            float narrow = Gain(Court(2.5f, 9), light), wide = Gain(Court(12, 9), light), low = Gain(Court(2.5f, 4), light);
+            Require(narrow > 1.3f && narrow <= EyeLight.Most && wide >= 1 && wide < narrow && low < narrow,
+                $"a deep court opened the eye {narrow:F2}, a wide one {wide:F2}, a low one {low:F2}");
+            Require(light.Values[FrameFacts.Deck].W == low, "the picture never heard how far the eye had opened");
+            Require(MathF.Abs(Gain(Court(2.5f, 9), Hour(midnight)) - 1) < .02f, "an eye that night had opened opened again");
+
+            // From the open ground before the gate to the inner court, at a run.
+            var gate = island.Works.Entrance;
+            var walk = new EyeLight(island);
+            float stands = Harbor.Deck + 1.7f, most = 1, step = 0, before = 0;
+            Point sea = new Harbor(island.Port.Landing).Ship;
+            Require(new EyeLight(island).Adapt(new Vector3(sea.X, stands, sea.Z), light, 0) == 1, "the deck of the ship lies in the shade of a wall");
+            const float frame = 1 / 60f, pace = 5;
+            for (int i = 0; i < 900; i++)
+            {
+                Point at = gate.Along(16 - MathF.Min(24, i * frame * pace));
+                float gain = walk.Adapt(new Vector3(at.X, gate.Base + 1.6f, at.Z), light, i * frame);
+                if (i > 0) step = MathF.Max(step, MathF.Abs(gain - before) / before);
+                before = gain;
+                most = MathF.Max(most, gain);
+            }
+            Require(step < .03f && most > 1.05f && most <= EyeLight.Most, $"walking in, the eye opened to {most:F2} and jumped {step:P1} in a frame");
+            var chest = island.Works.Chest;
+            float heart = new EyeLight(island).Adapt(new Vector3(chest.X, gate.Base + 1.6f, chest.Z), light, 0);
+            Console.WriteLine($"The eye opens {narrow:F2} in a deep court, {wide:F2} in a wide one, {most:F2} inside the gate and {heart:F2} by the chest. At most {step:P2} a frame.");
+        }
+    }
+}
