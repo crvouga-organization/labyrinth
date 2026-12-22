@@ -92,8 +92,9 @@ namespace Labyrinth.Rendering
 
         public void Forget() => known = false;
 
-        // False if there is nothing left of it to draw.
-        public bool Show(int index, in Foe before, in Foe foe, in Mind mind, float ground, float alpha, float time, float dt, Vector3? prey)
+        // False if there is nothing left of it to draw. Where it is and how far
+        // it has walked are always kept. Its joints only move if they are seen to.
+        public bool Show(int index, in Foe before, in Foe foe, in Mind mind, float ground, float alpha, float time, float dt, Vector3? prey, bool bend = true)
         {
             if (!foe.Alive && foe.Timer >= FoeMotion.Remains) { known = false; return false; }
             bool steady = before.Kind == foe.Kind && before.At.Distance(foe.At) < 2;
@@ -163,10 +164,10 @@ namespace Labyrinth.Rendering
                     stance.Rise = Rules.Clamp(Atan2(d.Y - card.Height * .85f, flat), -.7f, .7f);
                 }
             }
-            FoesMotion.Pose(Flesh, stance, Bones);
-            if (mixed < 1)
+            if (mixed < 1) mixed = Min(1, mixed + dt / Blend(state));
+            if (bend || fresh) FoesMotion.Pose(Flesh, stance, Bones);
+            if (mixed < 1 && (bend || fresh))
             {
-                mixed = Min(1, mixed + dt / Blend(state));
                 float share = Rules.Ease(mixed);
                 for (int i = 0; i < Bones.Length; i++)
                 {
