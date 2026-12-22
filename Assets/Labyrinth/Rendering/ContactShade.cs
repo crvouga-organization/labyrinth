@@ -75,11 +75,15 @@ namespace Labyrinth.Rendering
             Stamp(floor, face, face * slope, halfWidth, halfLength, .35f, .38f);
         }
 
-        // Something with feet of its own shape: only that it stands there.
-        public void Body(Vector3 floor, float reach) => Weigh(floor, reach);
-
-        // How far the shade beside a body goes, from half its width.
-        public static float Reach(float radius) => MathF.Max(.4f, 1.6f * radius);
+        // Something with feet of its own shape: only where it stands.
+        // A low one stands on its fore and its hind feet.
+        public void Body(Vector3 floor, Vector3 ahead, float radius, float height)
+        {
+            if (height > 3.1f * radius) { Weigh(floor, MathF.Max(.4f, 1.4f * radius)); return; }
+            ahead *= 1.1f * radius;
+            Weigh(floor + ahead, MathF.Max(.3f, 1.15f * radius));
+            Weigh(floor - ahead, MathF.Max(.3f, 1.15f * radius));
+        }
 
         public void Root(Point at, float bottom, float radius)
         {

@@ -111,7 +111,7 @@ half4 Air(float3 p)
     half sunward = saturate(dot(ray, _LabSun.xyz));
     // It is gold towards the sun, and a little warmer on every side.
     veil *= lerp(1, half3(1.18, .95, .55), _LabGlow.w * (.35 + .65 * sunward));
-    veil += _LabKey.rgb * (_LabHaze.z * .22 * pow(sunward, 10) + _LabGlow.w * (.05 + .14 * sunward * sunward * sunward));
+    veil += _LabKey.rgb * (_LabHaze.z * .22 * pow(sunward, 10) + _LabGlow.w * (.05 + .10 * sunward * sunward * sunward));
     return half4(veil * (1 - clear), clear);
 }
 
@@ -158,7 +158,7 @@ half Beside(float3 p)
             float r = _LabStand[k].w, trail = saturate(-dot(d.xz, _LabSun.xz) / (2.6 * r));
             float2 off = d.xz + _LabSun.xz * (trail * 1.7 * r);
             float near = dot(off, off) / (r * r);
-            half held = (.50 - .22 * trail) * exp(-1.1 * near) + .34 * exp(-7 * near);
+            half held = (.48 - .20 * trail) * exp(-1.1 * near) + .24 * exp(-7 * near);
             open *= 1 - held * saturate(d.y > 0 ? 1.3 - 2.2 * d.y : 1.1 + .75 * d.y);
         }
     return open;
