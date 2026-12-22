@@ -158,6 +158,7 @@ namespace Labyrinth.Checks
                     Console.WriteLine("      minutes " + string.Join(", ", r.Stage.Select(s => $"{s.Key} {s.Value * Rules.Seconds / 60:F1}")) +
                         "; harm " + string.Join(", ", r.Harm.OrderByDescending(h => h.Value).Select(h => $"{h.Key} {h.Value}")) +
                         "; lost " + string.Join(", ", r.Toll.Select(h => $"{h.Key} {h.Value}")) + (r.Arrival == "" ? "" : $"; met {r.Boss} with " + r.Arrival));
+                    Console.WriteLine("      areas " + string.Join(", ", r.Areas.Select(a => $"{a.Key} {a.Value.Ticks * Rules.Seconds / 60:F1} min in {a.Value.Seen.Count} courts, {a.Value.Still * 100 / a.Value.Ticks}% still, {a.Value.Blows} blows, {a.Value.Lost} lost, {a.Value.Finds} finds, {a.Value.Talks} talks, {a.Value.Climbs} climbs")));
                 }
             }
             foreach (var group in all.GroupBy(r => r.Habit))
