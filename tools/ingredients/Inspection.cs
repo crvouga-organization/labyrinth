@@ -124,13 +124,22 @@ namespace Labyrinth.Baking
             Check(steep < count / 200 && open > count / 3);
             if (slice.Cutout)
             {
+                // The face of a clipped hedge is closed and repeats, so its
+                // sides carry on into each other. Any other leaf page is loose
+                // sprays that must end inside it.
+                bool closed = Leaves.Tiles(Array.IndexOf(Leaves.Pages, slice.Name));
                 float share = covered[0] / (float)count;
-                Check(share > .08f && share < .8f);
+                Check(closed ? share > .5f && share < .98f : share > .08f && share < .8f);
                 for (int level = 1; level < 6; level++)
                     Check(Math.Abs(covered[level] / (float)(count >> (2 * level)) - share) < .04f);
+                int torn = 0;
                 for (int i = 0; i < 1024; i++)
-                    foreach (int at in new[] { i, i * 1024, 1023 * 1024 + i, i * 1024 + 1023 })
-                        Check(colour[4 * at + 3] < 128);
+                {
+                    int low = colour[4 * i + 3], high = colour[4 * (1023 * 1024 + i) + 3], left = colour[4 * i * 1024 + 3], right = colour[4 * (i * 1024 + 1023) + 3];
+                    if (closed) torn += (low >= 128 == high >= 128 ? 0 : 1) + (left >= 128 == right >= 128 ? 0 : 1);
+                    else Check(low < 128 && high < 128 && left < 128 && right < 128);
+                }
+                Check(torn < 2 * 1024 / 8);
             }
             else
             {

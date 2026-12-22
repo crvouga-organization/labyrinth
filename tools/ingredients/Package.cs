@@ -127,7 +127,10 @@ namespace Labyrinth.Baking
                     }
                     catch (Exception error)
                     {
-                        throw new InvalidDataException("Cannot bake " + recipe.Family + ". " + error.Message, error);
+                        // Name the rule that refused it, not only that one did.
+                        var cause = error.GetBaseException();
+                        string where = (cause.StackTrace ?? "").Split('\n').FirstOrDefault(l => l.Contains("Labyrinth.") && !l.Contains(".Check("))?.Trim();
+                        throw new InvalidDataException("Cannot bake " + recipe.Family + ". " + cause.Message + " " + where, error);
                     }
                 }
                 byte[] index = Encode.Index(records);

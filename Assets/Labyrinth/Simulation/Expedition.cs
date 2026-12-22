@@ -258,7 +258,7 @@ namespace Labyrinth.Simulation
         {
             if (Harbor.OnShip(q) || Harbor.OnBoat(q, Phase) || Harbor.OnPier(q)) return Harbor.Deck;
             Block bridge = Island.Port.Bridge;
-            return bridge.Contains(q) ? bridge.Top : Island.Sample(q).Y;
+            return bridge.Contains(q) ? bridge.Top : MathF.Max(Island.Sample(q).Y, Ice(q));
         }
 
         Air Conditions()

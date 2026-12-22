@@ -8,14 +8,16 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Rendering
 {
-    // Draws what Props set down, one call for each part and level in sight.
+    // Draws what Props set down, in the calls that Props.Call puts together.
     // The places never change during a run, so a frame only sorts them.
     internal sealed class PropView : IDisposable
     {
         const float Reach = 130;
         static readonly int Grain = Shader.PropertyToID("_RockGrain");
         readonly List<Strewn> laid;
-        readonly List<Matrix4x4>[] seen;
+        readonly int[] yards;
+        readonly Dictionary<int, List<Matrix4x4>> calls = new Dictionary<int, List<Matrix4x4>>();
+        readonly Matrix4x4[] places;
         readonly MaterialPropertyBlock[] parts = new MaterialPropertyBlock[Scans.Count];
         readonly Plane[] frustum = new Plane[6];
         readonly Material solid;
@@ -23,9 +25,8 @@ namespace Labyrinth.Rendering
         public PropView(IIsland island, RunPlan plan)
         {
             laid = Props.For(island, plan);
-            seen = new List<Matrix4x4>[3 * Scans.Count];
-            foreach (var t in laid)
-                for (int l = 0; l < 3; l++) seen[3 * t.Part + l] ??= new List<Matrix4x4>();
+            yards = Props.Yards(laid);
+            places = new Matrix4x4[laid.Count];
             solid = DistrictView.MakeMaterial("LabyrinthRock");
             solid.enableInstancing = true;
         }
@@ -36,20 +37,25 @@ namespace Labyrinth.Rendering
             var at = camera.transform.position;
             var eye = new V(at.x, at.y, at.z);
             GeometryUtility.CalculateFrustumPlanes(camera, frustum);
-            foreach (var t in laid)
+            for (int i = 0; i < laid.Count; i++)
             {
+                var t = laid[i];
                 float away = (t.At - eye).Length();
                 if (away > Mathf.Min(Reach, 2 * t.Reach)) continue;
                 var middle = new Vector3(t.At.X, t.At.Y, t.At.Z);
                 // The shadow reaches in from a little outside the picture.
                 if (!GeometryUtility.TestPlanesAABB(frustum, new Bounds(middle, Vector3.one * (2 * t.Girth + 1)))) continue;
-                seen[3 * t.Part + t.Level(away)].Add(Matrix4x4.TRS(middle, Quaternion.AngleAxis(t.Yaw * Mathf.Rad2Deg, Vector3.up), Vector3.one * t.Size));
+                int call = Props.Call(t, yards[i], away);
+                if (!calls.TryGetValue(call, out var same)) calls.Add(call, same = new List<Matrix4x4>());
+                same.Add(Matrix4x4.TRS(middle, Quaternion.AngleAxis(t.Yaw * Mathf.Rad2Deg, Vector3.up), Vector3.one * t.Size));
             }
-            for (int i = 0; i < seen.Length; i++)
+            foreach (var call in calls)
             {
-                var places = seen[i];
-                if (places == null || places.Count == 0) continue;
-                int part = i / 3;
+                int n = call.Value.Count, look = call.Key % (3 * Scans.Count), part = look / 3;
+                if (n == 0) continue;
+                call.Value.CopyTo(places);
+                call.Value.Clear();
+                var mesh = scans.At(part, look % 3);
                 if (parts[part] == null)
                 {
                     scans.Describe(part, parts[part] = new MaterialPropertyBlock());
@@ -57,11 +63,10 @@ namespace Labyrinth.Rendering
                 }
                 var draw = new RenderParams(solid)
                 {
-                    worldBounds = new Bounds(at, Vector3.one * (2 * Reach)), receiveShadows = true,
+                    worldBounds = Copies.Box(mesh, places, 0, n), receiveShadows = true,
                     shadowCastingMode = ShadowCastingMode.On, matProps = parts[part]
                 };
-                Graphics.RenderMeshInstanced(draw, scans.At(part, i % 3), 0, places);
-                places.Clear();
+                Graphics.RenderMeshInstanced(draw, mesh, 0, places, n);
             }
         }
 

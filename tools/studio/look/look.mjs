@@ -104,6 +104,23 @@ try {
       }
       continue
     }
+<<<<<<< HEAD
+    // {"film":{"sail":30}} has the browser encode those clips itself, pictures a second.
+    if (o.film?.[name]) {
+      const t = Date.now()
+      await writeFile(join(out, `${name}.h264`), Buffer.from(await page.evaluate(([c, r]) => look.film(c, r), [cam, o.film[name]]), 'base64'))
+      console.log(name, `${frames} frames in ${((Date.now() - t) / 1000).toFixed(1)} s`)
+=======
+    // {"count":"far trees|2$"} counts how often the dots of such meshes are lit. Several patterns: a list.
+    if (o.count) {
+      for (const pattern of [o.count].flat()) {
+        const r = await page.evaluate(([c, p]) => look.count(c, p), [cam, pattern])
+        await writeFile(join(out, `count-${name}-${pattern.replace(/[^a-z0-9]+/gi, '-')}.png`), Buffer.from(r.png, 'base64'))
+        console.log(name.padEnd(10), pattern.padEnd(26), `lit ${r.mean.toFixed(2)} a dot, on ${(100 * r.share).toFixed(0)}% of them, ${(r.mean / Math.max(.001, r.share)).toFixed(2)} deep; share by depth ${r.deep.slice(1, 10).map(x => (100 * x).toFixed(0)).join(' ')}`)
+      }
+>>>>>>> 398fcabc
+      continue
+    }
     let drawn = 0
     for (let i = from; i < frames; i += every) {
       if (o.share && !await mine(name, i)) continue

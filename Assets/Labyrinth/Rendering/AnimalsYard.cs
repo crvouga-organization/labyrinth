@@ -56,7 +56,8 @@ namespace Labyrinth.Rendering
         public float StrideBetween(float alpha) => StrideWas + (Stride - StrideWas) * alpha;
     }
 
-    // Hens about a door, the town's dog, and crabs on the wet sand. Where each
+    // Hens about a door, the town's dog, crabs on the wet sand and frogs by
+    // what a flood has left. Where each
     // means to be follows from the clock, so that after any alarm every guest
     // sees them come back to the same spot.
     internal sealed class Yard
@@ -94,7 +95,7 @@ namespace Labyrinth.Rendering
                 hens[i].Own = Rules.Unit(own, 1);
                 hens[i].Tint = shade < .5f ? 0x808080u : shade < .72f ? 0xf0f8ffu : shade < .88f ? 0x4a4038u : 0xa09070u;
             }
-            crabs = new Crab[places.Burrows.Count];
+            crabs = new Crab[places.Burrows.Count + places.Banks.Count];    // the frogs live the same way
             for (int i = 0; i < crabs.Length; i++) crabs[i].Own = Rules.Unit(Rules.Stream(seed, (ulong)(i + 900)), 1);
         }
 
@@ -141,19 +142,20 @@ namespace Labyrinth.Rendering
 
         void Scuttle(ref Crab c, int i, AnimalNews news)
         {
-            var (sand, water) = places.Burrows[i];
+            bool frog = Frog(i);
+            var (sand, water) = frog ? places.Banks[i - places.Burrows.Count] : places.Burrows[i];
             double block = 11 + 9 * c.Own;
             long turn = (long)Math.Floor(news.Seconds / block + c.Own);
             // About its hole, never far from the straight way down.
-            var home = sand + (water - sand).Unit * (1.1f * Draw(i, turn, 5));
+            var home = sand + (water - sand).Unit * ((frog ? .3f : 1.1f) * Draw(i, turn, 5));
             if (!c.Walk.Set) c.Walk.Put(home, c.Own * 2 * PI);
-            float y = island.Sample(c.Walk.At).Y, alarm = news.Alarm(new Vector3(c.Walk.At.X, y + .3f, c.Walk.At.Z), 4.6f, 9, out _);
+            float y = island.Sample(c.Walk.At).Y, alarm = news.Alarm(new Vector3(c.Walk.At.X, y + .3f, c.Walk.At.Z), frog ? 2.4f : 4.6f, frog ? 6 : 9, out _);
             if (alarm > 1) c.Until = news.Tick + (ulong)(Rules.Hz * (9 + 16 * c.Own));
             bool flees = news.Tick < c.Until;
             c.Heed += ((alarm > .75f && alarm <= 1 ? 1 : 0) - c.Heed) * .25f;
-            float gap = c.Walk.Go(flees ? water : home, flees ? 1.7f : .16f, flees ? 12 : 2, flees ? 14 : 5, AnimalMotion.Stride(AnimalKind.Crab), true);
+            float gap = c.Walk.Go(flees ? water : home, flees ? 1.7f : .16f, flees ? 12 : 2, flees ? 14 : 5, AnimalMotion.Stride(frog ? AnimalKind.Frog : AnimalKind.Crab), !frog);
             c.Feed += ((gap < .03f && !flees ? 1 : 0) - c.Feed) * .1f;
-            c.Down = y < Harbor.Sea - .34f;
+            c.Down = frog ? c.Walk.At.Distance(water) < .12f : y < Harbor.Sea - .34f;
         }
 
         // Along the road between the places it likes, and at night at the end
@@ -230,6 +232,13 @@ namespace Labyrinth.Rendering
                 ref readonly var c = ref crabs[i];
                 if (c.Down) continue;
                 var p = c.Walk.Between(a);
+                if (Frog(i))
+                {
+                    var leap = new Mood { Seconds = s, Own = c.Own };
+                    float up = AnimalWild.Hop(ref leap, c.Walk.StrideBetween(a), Rules.Clamp(c.Walk.Pace * 9, 0, 1), s);
+                    sheet.Put(new AnimalSight { Kind = AnimalKind.Frog, At = new Vector3(p.X, island.Sample(p).Y + up, p.Z), Yaw = c.Walk.YawBetween(a), Size = .9f + .3f * c.Own, Tint = 0x808080, Own = c.Own, Mood = leap });
+                    continue;
+                }
                 sheet.Put(new AnimalSight
                 {
                     Kind = AnimalKind.Crab, At = new Vector3(p.X, island.Sample(p).Y, p.Z), Yaw = c.Walk.YawBetween(a), Size = .8f + .5f * c.Own, Tint = 0x808080, Own = c.Own,
@@ -250,10 +259,14 @@ namespace Labyrinth.Rendering
             }
         }
 
+        bool Frog(int i) => i >= places.Burrows.Count;
+
         internal int Hens => hens.Length;
-        internal int Crabs => crabs.Length;
+        internal int Crabs => places.Burrows.Count;
+        internal int Frogs => places.Banks.Count;
         internal Point HenAt(int i) => hens[i].Walk.At;
         internal (Point At, bool Down) CrabAt(int i) => (crabs[i].Walk.At, crabs[i].Down);
+        internal (Point At, bool Down) FrogAt(int i) => CrabAt(places.Burrows.Count + i);
         internal Point DogAt => dog.At;
     }
 }

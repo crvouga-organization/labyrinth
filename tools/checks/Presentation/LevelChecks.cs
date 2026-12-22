@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
@@ -17,10 +18,41 @@ namespace Labyrinth.Checks
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             CheckBoards();
             CheckLevelRule();
-            CheckSpare();
+            CheckLamps(); CheckSpare();
         }
 
         // Levels are made in frames that have time for them, and nearly never in a fight.
+        // A street of lamps, walked along: near ones burn whole, no more than the
+        // pipeline has room for, none that misses the picture, and none in a jump.
+        static void CheckLamps()
+        {
+            var lamps = new List<(Vector3 At, float Range)>();
+            for (int i = 0; i < 120; i++) lamps.Add((new Vector3((i % 2) * 8 - 4, 2.5f, i * 3), 4 + i % 3));
+            var pick = new LampPick(); float[] before = null;
+            Span<Vector4> sides = stackalloc Vector4[4];
+            for (float z = 0; z < 60; z += .05f)
+            {
+                var eye = new Vector3(0, 1.6f, z);
+                var view = Matrix4x4.CreateLookAtLeftHanded(eye, eye + Vector3.UnitZ, Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, 1.54f, .08f, 6000);
+                ForestPicker.Planes(view, sides);
+                pick.Choose(lamps, eye, sides, .07f); // half a second from dark to whole, at a walk
+                int lit = 0, nearest = -1; float best = 1e9f;
+                for (int i = 0; i < lamps.Count; i++)
+                {
+                    var (at, range) = lamps[i];
+                    if (pick.Share[i] > 0) lit++;
+                    Require(pick.Share[i] == 0 || at.Z > z - range * 2, "a lamp behind the eye burns");
+                    if (at.Z > z + 6 && Vector3.Distance(at, eye) / range < best) { best = Vector3.Distance(at, eye) / range; nearest = i; }
+                    // One that leaves the picture takes its light with it.
+                    Require(before == null || at.Z < z + 6 || Math.Abs(pick.Share[i] - before[i]) < .071f, "a lamp goes on at a step");
+                }
+                Require(lit <= LampPick.Most + LampPick.Over && lit > LampPick.Most / 2 && pick.Share[nearest] == 1, "lamps of a street");
+                before = (float[])pick.Share.Clone();
+            }
+            pick.Choose(lamps.GetRange(0, 5), Vector3.Zero, ReadOnlySpan<Vector4>.Empty);
+            for (int i = 0; i < 5; i++) Require(pick.Share[i] == 1, "few lamps all burn");
+        }
+
         static void CheckSpare()
         {
             int waited = 0;

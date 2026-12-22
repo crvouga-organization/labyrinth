@@ -67,11 +67,16 @@ namespace Labyrinth.Rendering
         public Material Plain { get; }
         // Land has a shader of its own.
         public Material Ground;
+        // Water that a run lets in. Let go of with the rest.
+        public Material Stream;
         readonly HashSet<Mesh> ground = new HashSet<Mesh>();
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
         PigmentRows pigments;
-        readonly List<(Light Source, float Power)> lanterns = new List<(Light, float)>();
+        readonly List<(Light Source, float Power, bool Moves)> lanterns = new List<(Light, float, bool)>();
+        readonly List<(System.Numerics.Vector3 At, float Range)> pools = new List<(System.Numerics.Vector3, float)>();
+        readonly System.Numerics.Vector4[] sides = new System.Numerics.Vector4[4];
+        readonly LampPick pick = new LampPick();
         float brightness = -1;
         public int Count => owned.Count;
         public int Lamps => lanterns.Count;
@@ -194,7 +199,7 @@ namespace Labyrinth.Rendering
             lamp.shadows = LightShadows.None;
             lamp.color = new Color(1, 0.69f, 0.32f);
             lamp.range = glass.Range;
-            lanterns.Add((lamp, glass.Strength));
+            Keep(lamp, glass.Strength, parent);
         }
 
         // Repeat the lamps placed since a mark beside a repeated mesh.
@@ -202,21 +207,45 @@ namespace Labyrinth.Rendering
         {
             for (int i = from; i < to; ++i)
             {
-                var (source, power) = lanterns[i];
+                var (source, power, _) = lanterns[i];
                 var lamp = Object.Instantiate(source, parent, false);
                 lamp.transform.localPosition = source.transform.localPosition + shift;
-                lanterns.Add((lamp, power));
+                Keep(lamp, power, parent);
             }
         }
 
-        public void LightLanterns(float amount)
+        // The launch, a group of its own, carries its lamps along. The land stays.
+        void Keep(Light lamp, float power, Transform parent)
         {
-            if (Mathf.Abs(amount - brightness) < 0.002f) return;
-            brightness = amount;
-            foreach (var lamp in lanterns)
+            lamp.enabled = false;
+            lanterns.Add((lamp, power, parent.parent));
+            pools.Add((Place(lamp), lamp.range));
+        }
+
+        static System.Numerics.Vector3 Place(Light lamp)
+        {
+            var at = lamp.transform.position;
+            return new System.Numerics.Vector3(at.x, at.y, at.z);
+        }
+
+        public void LightLanterns(float amount, Camera camera)
+        {
+            bool lit = amount > 0.005f;
+            if (!lit && brightness == 0) return;
+            brightness = lit ? amount : 0;
+            if (lit)
             {
-                lamp.Source.enabled = amount > 0.005f;
-                lamp.Source.intensity = lamp.Power * amount;
+                for (int i = 0; i < lanterns.Count; i++) if (lanterns[i].Moves) pools[i] = (Place(lanterns[i].Source), pools[i].Range);
+                var eye = camera.transform.position;
+                ForestView.Sides(camera, sides);
+                pick.Choose(pools, new System.Numerics.Vector3(eye.x, eye.y, eye.z), sides, Time.deltaTime * 2);
+            }
+            for (int i = 0; i < lanterns.Count; i++)
+            {
+                var (source, power, _) = lanterns[i];
+                float now = lit ? power * amount * pick.Share[i] : 0;
+                if (source.enabled != now > 0) source.enabled = now > 0;
+                if (now > 0 && Mathf.Abs(source.intensity - now) > .002f * power) source.intensity = now;
             }
         }
 
@@ -373,6 +402,7 @@ namespace Labyrinth.Rendering
             Finish();
             if (Foliage) Object.Destroy(Foliage);
             if (Plain) Object.Destroy(Plain);
+            if (Stream) Object.Destroy(Stream);
             DropGrowth();
             meadow.Clear();
             standing.Clear();
@@ -380,7 +410,7 @@ namespace Labyrinth.Rendering
             work = null;
             foreach (var mesh in owned) if (mesh) Object.Destroy(mesh);
             owned.Clear();
-            lanterns.Clear();
+            lanterns.Clear(); pools.Clear();
         }
     }
 }

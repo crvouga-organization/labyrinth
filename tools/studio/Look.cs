@@ -13,13 +13,13 @@ internal static partial class Shot {
     public long Put<T>(T[] data) where T : struct => Put(MemoryMarshal.AsBytes(data.AsSpan()));
     public void Texture(string name, string kind, string format, int width, int height, int layers, ReadOnlySpan<byte> data, string wrap = "repeat", int mips = 0, bool generate = true, int aniso = 0, int cam = -1) =>
       textures.Add($"{{\"name\":\"{name}\",{(cam < 0 ? "" : $"\"cam\":{cam},")}\"kind\":\"{kind}\",\"format\":\"{format}\",\"w\":{width},\"h\":{height},\"layers\":{layers},\"offset\":{Put(data)},\"wrap\":\"{wrap}\",\"mips\":{mips},\"generate\":{(generate ? "true" : "false")},\"aniso\":{aniso}}}");
-    public void Mesh<T>(string name, string layout, T[] vertices, int[] faces, V low, V high, string program, string pass, string shadow = null, bool twosided = false, float[] placed = null, bool writes = true, bool everywhere = false, string at = null, int cam = -1, float[] extra = null) where T : struct {
+    public void Mesh<T>(string name, string layout, T[] vertices, int[] faces, V low, V high, string program, string pass, string shadow = null, bool twosided = false, float[] placed = null, bool writes = true, bool everywhere = false, string at = null, int cam = -1, float[] extra = null, int frame = -1) where T : struct {
       if (faces.Length == 0 || placed != null && placed.Length == 0) return;
       string F(float x) => x.ToString("R", CultureInfo.InvariantCulture);
       long vo = Put(vertices), io = Put(faces), no = placed == null ? 0 : Put(placed);
       meshes.Add($"{{\"name\":\"{name}\",\"layout\":\"{layout}\",\"vo\":{vo},\"vb\":{vertices.Length * Marshal.SizeOf<T>()},\"io\":{io},\"count\":{faces.Length},\"program\":\"{program}\",\"pass\":\"{pass}\"" +
         (shadow != null ? $",\"shadow\":\"{shadow}\"" : "") + (twosided ? ",\"twosided\":true" : "") + (writes ? "" : ",\"writes\":false") + (at == null ? "" : "," + at) + (placed != null ? $",\"placed\":{placed.Length / 8},\"no\":{no}" : "") +
-        (cam < 0 ? "" : $",\"cam\":{cam}") + (extra == null ? "" : $",\"extra\":{Put(extra)},\"extras\":{extra.Length}") +
+        (cam < 0 ? "" : $",\"cam\":{cam}") + (frame < 0 ? "" : $",\"frame\":{frame}") + (extra == null ? "" : $",\"extra\":{Put(extra)},\"extras\":{extra.Length}") +
         (everywhere ? "" : $",\"box\":[{F(low.X)},{F(low.Y)},{F(low.Z)},{F(high.X)},{F(high.Y)},{F(high.Z)}]") + "}");
     }
     // One set of copies drawn many ways: for each camera, frame and pass (the picture, then three shadow maps) a start and a count.
@@ -123,6 +123,7 @@ internal static partial class Shot {
       reduction.Stop();
     }
     int n = 0; var pennants = new Pennants(H);
+    Names = cams.Select(c => c[0]).ToArray(); Plans = cams; Views = cams.Select(c => (Spot(c[1], c[2]), Spot(c[3], c[4]))).ToArray();
     foreach (var chunk in Environment.GetEnvironmentVariable("SPECIMENS") == null ? chunks.SelectMany(District.VisibleSections) : Array.Empty<Chunk>()) {
       var source = new ChunkCorners(chunk, rows, pennants, S as ILayeredIsland); var corners = new DistrictCorner[source.Length]; bool cards = chunk.LeafCorners.Length > 0;
       for (int i = 0; i < corners.Length; i++) corners[i] = source[i];
@@ -130,6 +131,7 @@ internal static partial class Shot {
       bool ground = chunk.Vertices.Length > 0 && chunk.Vertices[0].Material == 7;
       if (ground) Corners("ground", corners, chunk.Indices, "Ground.Ground", "opaque", "Ground.Shadows");
       else if (chunk.Group == 2) continue; // WaterBrook and SeaGrid draw all water
+      else if (chunk.Group == 3) Turning(pack, corners, chunk.Indices, chunk.CastsShadow ? "District.Shadows" : null);
       else Corners((chunk.Bark ? "trunk " : chunk.PlantDetail ? "plant " : cards ? "canopy " : "part ") + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
     }
     var points = new List<DistrictCorner>(); var ids = new List<int>();
@@ -143,31 +145,49 @@ internal static partial class Shot {
     SeaGrid.Build(out var sea, out var seaFaces); pack.Mesh("sea", "point", sea, seaFaces, default, default, "Sea.Sea", "water", twosided: true, everywhere: true);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
-    Names = cams.Select(c => c[0]).ToArray(); Plans = cams; Views = cams.Select(c => (Spot(c[1], c[2]), Spot(c[3], c[4]))).ToArray();
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
-    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack); AddAnimals(pack, chunks, facts, cams);
+    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack); AddAnimals(pack, chunks, facts, cams); AddWorks(pack, rows);
     Lap("meshes"); Console.WriteLine($"  {surfaces.Count} surfaces, triangles by level {string.Join(" ", saved)}, {extra / 1e6:F1} MB more, cut and reduced in {reduction.ElapsedMilliseconds} ms");
     float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
     pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
     foreach (var c in cams) {
-      V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 ? float.Parse(c[6]) : 0;
-      // "clip=6@30" films six seconds; "to=ANCHOR,h,ANCHOR,h" moves the camera meanwhile.
+      V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 && float.TryParse(c[6], out float wet) ? wet : 0;
+      // "clip=6@30" films six seconds; "to=ANCHOR;h;ANCHOR;h" moves the camera meanwhile, four more for every further stop.
       string clip = c.Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); string to = c.Skip(5).FirstOrDefault(x => x.StartsWith("to="));
       float seconds = clip == null ? 0 : float.Parse(clip.Substring(5).Split('@')[0]), rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
-      int count = Math.Max(1, (int)(seconds * rate)); V eye2 = eye, look2 = look; if (to != null) { var f = to.Substring(3).Split(';'); eye2 = Spot(f[0], f[1]); look2 = Spot(f[2], f[3]); }
+      int count = Math.Max(1, (int)(seconds * rate)); var stops = new List<(V Eye, V Look)> { (eye, look) }; if (to != null) { var f = to.Substring(3).Split(';'); for (int i = 0; i + 3 < f.Length; i += 4) stops.Add((Spot(f[i], f[i + 1]), Spot(f[i + 2], f[i + 3]))); }
+      // Through every stop without a corner.
+      V Along(float at, Func<(V Eye, V Look), V> of) { float u = at * (stops.Count - 1); int i = Math.Min((int)u, Math.Max(0, stops.Count - 2)); V S0(int j) => of(stops[Math.Clamp(j, 0, stops.Count - 1)]); return stops.Count == 1 ? of(stops[0]) : stops.Count == 2 ? V.Lerp(S0(0), S0(1), at) : CatmullRom(S0(i - 1), S0(i), S0(i + 1), S0(i + 2), u - i); }
       Array.Clear(shown);
       Seen.Add(new List<(V, M, V, V)>());
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
         float t = count > 1 ? k / (count - 1f) : 0, ease = t * t * (3 - 2 * t);
-        var at = V.Lerp(eye, eye2, ease); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
-        var (seen, facts1) = Frame(at, V.Lerp(look, look2, ease), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell); return (seen, facts1, shown.Select(x => (byte)x).ToArray());
+        var at = Along(ease, x => x.Eye); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
+        var (seen, facts1) = Frame(at, Along(ease, x => x.Look), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell); return (seen, facts1, shown.Select(x => (byte)x).ToArray());
       }));
     }
     SeeForest(pack); pack.Finish(); Lap("written");
   }
 
+  static V CatmullRom(V a, V b, V c, V d, float t) => .5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
   // What every camera saw: its eye, its view and the three shadow maps.
   static readonly List<List<(V Eye, M View, V Ahead, V Key)>> Seen = new List<List<(V, M, V, V)>>();
+  // How many pictures a camera takes, and how many a second. "clip=6@30" films six seconds.
+  static (int Pictures, float Rate) Film(int cam) {
+    string clip = Plans[cam].Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); if (clip == null) return (1, 30);
+    var f = clip.Substring(5).Split('@'); return (Math.Max(1, (int)(float.Parse(f[0]) * float.Parse(f[1]))), float.Parse(f[1]));
+  }
+  // The mill wheel stands still in a picture and turns in a clip.
+  static void Turning(Pack pack, DistrictCorner[] corners, int[] faces, string shadow) {
+    var wheel = District.Wheel(S); var axle = new V(S.Port.Wheel.X, wheel.Axle, S.Port.Wheel.Z); var axis = new V(wheel.Axis.X, 0, wheel.Axis.Z); float from = float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1");
+    for (int cam = 0; cam < Plans.Length; cam++) { if (!Wanted(cam)) continue;
+      var (pictures, rate) = Film(cam); if (V.Distance(Views[cam].Item1, axle) > 120) pictures = 1;
+      for (int k = 0; k < pictures; k++) {
+        var turn = System.Numerics.Quaternion.CreateFromAxisAngle(axis, pictures == 1 ? 0 : (float)(wheel.Angle(from + k / rate) % (2 * Math.PI))); var now = (DistrictCorner[])corners.Clone(); V low = new V(1e9f), high = new V(-1e9f);
+        var bytes = MemoryMarshal.AsBytes(now.AsSpan()); for (int i = 0; i < now.Length; i++) { var both = MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 24)); both[0] = axle + V.Transform(both[0] - axle, turn); both[1] = V.Transform(both[1], turn); low = V.Min(low, both[0]); high = V.Max(high, both[0]); }
+        pack.Mesh("wheel", "corner", now, faces, low, high, "District.District", "opaque", shadow, cam: cam, frame: pictures > 1 ? k : -1); } }
+  }
+  static readonly LampPick Pick = new LampPick();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
     var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain);
@@ -188,18 +208,15 @@ internal static partial class Shot {
     }
     Seen[^1].Add((eye, view, ahead, key)); var data = new List<float>(); data.AddRange(Floats(view * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1))); data.AddRange(Floats(casts));
     data.AddRange(new[] { eye.X, eye.Y, eye.Z, 0, reach[0], reach[1], reach[2], 1f / map });
-    // The game's pipeline never sees a lamp whose light stays out of the picture.
-    bool Reaches(Lantern x) {
-      foreach (int side in new[] { -1, 1 }) foreach (var (n, d) in new[] { (new V(view.M14 + side * view.M11, view.M24 + side * view.M21, view.M34 + side * view.M31), view.M44 + side * view.M41), (new V(view.M14 + side * view.M12, view.M24 + side * view.M22, view.M34 + side * view.M32), view.M44 + side * view.M42) })
-        if (V.Dot(n, x.Center) + d < -x.Range * n.Length()) return false;
-      return true;
-    }
+    // The lamps the game would light for this picture, and with a share of 0 the others that reach it.
+    Span<Vector4> sides = stackalloc Vector4[4]; ForestPicker.Planes(view, sides); Pick.Choose(lamps.Select(x => (x.Center, x.Range)).ToList(), eye, sides);
+    var share = Pick.Share; var touching = new List<int>(); for (int i = 0; i < lamps.Count; i++) { bool on = true; foreach (var p in sides) on &= p.X * lamps[i].Center.X + p.Y * lamps[i].Center.Y + p.Z * lamps[i].Center.Z + p.W > -lamps[i].Range; if (on) touching.Add(i); }
     float dusk = Math.Clamp((.16f - s.Sun.Y) * 4, 0, 1), amount = MathF.Max(dusk, .5f * rain);
-    var near = amount > .005f ? lamps.Where(Reaches).OrderBy(x => V.DistanceSquared(x.Center, eye + ahead * 2) / (x.Range * x.Range)).ToArray() : Array.Empty<Lantern>();
-    if (Seen[^1].Count == 1) Console.WriteLine($"  view {Seen.Count}: {near.Length} of {lamps.Count} lamps reach the picture");
-    // All of them. The viewer chooses for each draw.
-    data.AddRange(new[] { (float)near.Length, 0, 0, 0 });
-    foreach (var x in near) { float p = x.Strength * amount; data.AddRange(new[] { x.Center.X, x.Center.Y, x.Center.Z, 1 / (x.Range * x.Range), p, p * .434f, p * .084f, 0 }); }
+    if (amount <= .005f) touching.Clear();
+    if (Seen[^1].Count == 1) Console.WriteLine($"  view {Seen.Count}: {touching.Count} of {lamps.Count} lamps reach the picture, {touching.Count(i => share[i] > 0)} are lit");
+    // The viewer chooses from them for each draw.
+    data.AddRange(new[] { (float)touching.Count, 0, 0, 0 });
+    foreach (int i in touching) { var x = lamps[i]; float p = x.Strength * amount; data.AddRange(new[] { x.Center.X, x.Center.Y, x.Center.Z, 1 / (x.Range * x.Range), p, p * .434f, p * .084f, share[i] }); }
     return (data.ToArray(), Floats(facts.Values));
   }
 }}

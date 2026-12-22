@@ -26,15 +26,18 @@ namespace Labyrinth.Rendering
         readonly IIsland island;
         readonly ILayeredIsland layered;
         readonly Maze maze;
+        readonly RunPlan plan;
         readonly Harbor harbor;
         readonly IslandRelief relief;
         readonly Dictionary<long, List<(Point A, Point B)>> lanes = new Dictionary<long, List<(Point, Point)>>();
         readonly Dictionary<long, List<(Block Wall, float Pad)>> walls = new Dictionary<long, List<(Block, float)>>();
+        readonly Dictionary<long, List<(Point A, Point B, float Half)>> paved = new Dictionary<long, List<(Point, Point, float)>>();
         readonly Dictionary<long, List<(Point At, float Radius)>> discs = new Dictionary<long, List<(Point, float)>>();
 
         public CoverSurvey(IIsland island, RunPlan plan = null)
         {
             this.island = island;
+            this.plan = plan;
             layered = island as ILayeredIsland;
             maze = Maze.For(island);
             harbor = new Harbor(island.Port.Landing);
@@ -50,12 +53,71 @@ namespace Labyrinth.Rendering
             Mark(port.Well, Wellhead.Apron); Mark(port.Beacon, 2.2f); Mark(port.Market, 1.6f); Mark(port.Wheel, 1.4f);
             foreach (var rock in relief.Rocks) Mark(rock.Center, rock.Radius * .8f);
             foreach (var tree in Woods.For(island, plan).Trunks) Mark(tree.At, tree.Radius * 1.2f);
+            Pave(island);
+            if (plan != null) SetDown();
             for (int i = 1; i < island.Road.Count; i++)
             {
                 Point a = island.Road[i - 1], b = island.Road[i];
                 Cover(new Point(Min(a.X, b.X) - 3, Min(a.Z, b.Z) - 3), new Point(Max(a.X, b.X) + 3, Max(a.Z, b.Z) + 3),
                     key => Listed(lanes, key).Add((a, b)));
             }
+        }
+
+        // The dressed ways and courts of the old works, as the mason lays them.
+        void Pave(IIsland island)
+        {
+            if (!(island is ILayeredIsland { Atlas: { Ruins: { } ruins } } land)) return;
+            foreach (var s in ruins.Sites)
+            {
+                bool court = s.Kind is Feature.Terrace or Feature.Canal or Feature.Cistern;
+                if (!court && s.Kind is not (Feature.Stair or Feature.Road)) continue;
+                Point at = land.Frame.ToWorld(s.At), way = (land.Frame.North.Right * s.Direction.X + land.Frame.North * s.Direction.Z).Unit;
+                float half = court ? 2.1f : s.Kind == Feature.Road ? 1.45f : 2, run = court ? 0 : s.Radius;
+                Point a = at - way * run, b = at + way * run, reach = new Point(half + 1, half + 1);
+                Cover(new Point(Min(a.X, b.X), Min(a.Z, b.Z)) - reach, new Point(Max(a.X, b.X), Max(a.Z, b.Z)) + reach,
+                    key => Listed(paved, key).Add((a, b, half)));
+            }
+        }
+
+        // What a run builds and lays out. A trap, a chest or a puzzle is
+        // never lost in the grass.
+        void SetDown()
+        {
+            foreach (var b in plan.Built.All)
+                if (b.Kind != BuiltKind.Raft) Mark(new Block(b.At, b.Half, b.Top), .02f);
+            foreach (var s in plan.Spots) Mark(s.At, Max(.35f, s.Solid));
+            foreach (var s in plan.Spikes) Mark(s.At, Spikes.Half + .2f);
+            foreach (var h in plan.Hazards) Mark(h.At, Rules.Clamp(h.Reach, .6f, 2.4f));
+            foreach (var mire in plan.Pools) Mark(mire.At, mire.Radius);
+        }
+
+        // How much of the old works is soil: none on a floor or a slab, a
+        // seam of weeds in the alleys, all of it between the ways.
+        float Soil(Point p)
+        {
+            float soil = 1 - .80f * Paved(p);
+            int bay = plan?.Maze.Find(p) ?? -1;
+            if (bay < 0) return soil;
+            float bare = plan.AreaOf(bay) switch
+            {
+                AreaKind.None or AreaKind.Hedges or AreaKind.Garden or AreaKind.Ruins => 1,
+                AreaKind.Alleys => .25f, _ => 0
+            };
+            if (bare > 0 && plan.AreaOf(bay) != AreaKind.None && Fittings.Laid(plan, bay, p)) bare *= .06f;
+            return soil * bare;
+        }
+
+        // 1 on the dressed stone, 0 half a metre beside it.
+        float Paved(Point p)
+        {
+            float on = 0;
+            if (paved.TryGetValue(Key(p), out var near))
+                foreach (var (a, b, half) in near)
+                {
+                    Point ab = b - a, d = p - a;
+                    on = Max(on, (half + .5f - (d - ab * Rules.Clamp(d.Dot(ab) / Max(1e-5f, ab.Squared), 0, 1)).Length) * 2);
+                }
+            return Min(1, on);
         }
 
         static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
@@ -138,11 +200,12 @@ namespace Labyrinth.Rendering
                              relief.OnTimber(p, out _) || relief.Cut(p, out _))) room = 0;
             if (Farmstead.Browsed(island, p, 0)) room *= .5f;
             bool ruin = maze != null && maze.Contains(p);
-            // Weeds push up between old flags. They hide nothing that bites.
-            if (ruin) room *= .30f;
+            // In the old works weeds push up between the flags and low grass
+            // takes the soil beside them. It hides nothing that bites.
+            if (ruin) room *= Soil(p);
             float fresh = s.Water > Harbor.Sea + .06f ? 1 : 0;
             if (depth > .02f && fresh == 0) room = 0;
-            float mown = ruin ? 1 : Mown(p);
+            float mown = ruin ? .72f : Mown(p);
             float open = 1 - spot.Litter;
             spot.Room = Min(1, room);
             spot.Tall = Rules.Clamp((.22f + .55f * s.Fertility + .45f * open) * (1 - .86f * mown) *
@@ -190,12 +253,14 @@ namespace Labyrinth.Rendering
 
         static float Step(float from, float to, float x) => Rules.Ease((x - from) / (to - from));
 
+        public float Edge(in CoverSpot s) => s.Sand * Step(3.2f, 1.5f, s.Height - Harbor.Sea + 1.5f * (All - .5f) + .8f * (Fine - .5f));
+
+        // With the hump of a cart road spread over its middle: see Strip there.
         public float Turf(in CoverSpot s, float slope)
         {
-            float above = s.Height - Harbor.Sea;
-            float edge = s.Sand * Step(3.2f, 1.5f, above + 1.5f * (All - .5f) + .8f * (Fine - .5f));
-            float wear = s.Wear * (1 - .92f * Step(.36f, .12f, s.Lane + .22f * (Fine - .5f)) * Step(.40f, .62f, Wide * .6f + Mid * .4f));
-            float turf = Rules.Clamp(1.30f - 1.05f * s.Litter - 2.1f * wear - 1.35f * edge + .7f * (All - .5f), 0, 1);
+            float edge = Edge(s);
+            float strip = 1.23f * Rules.Clamp((1.3f - s.Lane) / .6f, 0, 1);
+            float turf = Rules.Clamp(1.30f - 1.05f * s.Litter - 2.1f * s.Wear - 1.35f * edge + .7f * (All - .5f) + strip, 0, 1);
             return turf * Step(.62f, .40f, slope + .2f * (Mid - .5f));
         }
 
@@ -267,7 +332,7 @@ namespace Labyrinth.Rendering
             float strand = s.Dune * Rules.Ease((clump - .28f) * 2.2f) - s.Reed * Rules.Ease((clump - .25f) * 2.2f);
             Lay[k] = Half(whole); Lay[k + 1] = Half(s.Height - whole);
             Lay[k + 2] = Half(east); Lay[k + 3] = Half(north);
-            Facts[k] = Byte(m.Turf(s, slope)); Facts[k + 1] = Byte(m.Lush(s.Moisture)); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
+            Facts[k] = Byte(m.Turf(s, slope)); Facts[k + 1] = Byte(m.Lush(s.Moisture - .35f * m.Edge(s))); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
             Sward[k] = Byte(s.Room); Sward[k + 1] = Byte(tall); Sward[k + 2] = Byte(.5f + .5f * strand); Sward[k + 3] = Byte(s.Lane / 2.55f);
         }
 
