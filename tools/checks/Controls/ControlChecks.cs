@@ -66,11 +66,12 @@ namespace Labyrinth.Checks
 
         static void ActivationChecks(string root)
         {
-            var build = new PlayBuild(101, new string('a', 40), 15, new string('b', 64), 2, 1);
+            const int now = Rules.Protocol;
+            var build = new PlayBuild(101, new string('a', 40), now, new string('b', 64), 2, 1);
             Require(Activation.Matches(build, build) && !Activation.Matches(default, default) &&
-                !Activation.Matches(build, new PlayBuild(101, build.Revision, 15, new string('a', 64), 2, 1)) &&
-                !Activation.Matches(build, new PlayBuild(102, build.Revision, 15, build.Content, 2, 1)) &&
-                !Activation.Matches(build, new PlayBuild(101, build.Revision, 14, build.Content, 2, 1)),
+                !Activation.Matches(build, new PlayBuild(101, build.Revision, now, new string('a', 64), 2, 1)) &&
+                !Activation.Matches(build, new PlayBuild(102, build.Revision, now, build.Content, 2, 1)) &&
+                !Activation.Matches(build, new PlayBuild(101, build.Revision, now - 1, build.Content, 2, 1)),
                 "unobserved or mismatched build");
             using var wire = new PartialMessage();
             const string message = "harbor · 夜";
