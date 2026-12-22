@@ -172,6 +172,8 @@ namespace Labyrinth.Rendering
                     Left = from > 0 || face.PassLeft, Right = i < n || face.PassRight, Top = true, Front = true, Back = over,
                     Ground = over ? (Func<float, float>)(_ => 0) : x => face.GroundAt(x), Lift = _ => 0
                 };
+                // The rim of the coping has broken away up to half a metre down.
+                if (over) box.Buried = face.Top - .55f;
                 if (over)
                 {
                     // Its top follows the coping and its foot the ground.
@@ -180,6 +182,7 @@ namespace Labyrinth.Rendering
                 }
                 else if (!neat) box.Lift = x => .55f * (Mantle.Field(new Vector3(x * .6f, seed % 97, 0), 5) - .5f);
                 bed.Solid.Hedge(box, look);
+                face.Hedges.Add(box);
                 var luck = new Luck(Rules.Stream(face.Seed, (ulong)(200 + from)));
                 Mantle.Shoots(bed.Cards, bed.Close, box, look, ref luck);
                 reach = Max(reach, tall);

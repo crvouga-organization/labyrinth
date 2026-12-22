@@ -5,11 +5,11 @@ namespace Studio { internal static partial class Shot {
   static void GrowthInfo() {
     var plan = ThisRun(); var courts = plan.Maze.Bays.Count;
     long Count(List<Fittings.Bed> beds, int part) => beds.Sum(b => (long)(part == 0 ? b.Solid : part == 1 ? b.Cards : b.Close).Faces.Count / 3);
-    var made = new long[courts, 3]; var took = new double[courts];
+    List<Fittings.Bed> last = null; var made = new long[courts, 3]; var took = new double[courts];
     // The first pass only warms the compiler up. The second is measured.
     for (int pass = 0; pass < 2; pass++) {
       Array.Clear(made); Array.Clear(took);
-      var beds = new List<Fittings.Bed>(); var openings = new List<FaceOpening>(); var was = new long[3];
+      var beds = last = new List<Fittings.Bed>(); var openings = new List<FaceOpening>(); var was = new long[3];
       void Book(int court) { for (int k = 0; k < 3; k++) { long now = Count(beds, k); made[court, k] += now - was[k]; was[k] = now; } }
       if (plan.Edition >= 2) foreach (int court in Fittings.Courts(plan, S, beds, new List<MazeGlow>(), openings)) Book(court);
       var clock = Stopwatch.StartNew();
@@ -20,6 +20,11 @@ namespace Studio { internal static partial class Shot {
     Console.WriteLine($"seed {S.Seed} {plan.Theme}: {courts} courts, solid {all.Sum(c => made[c, 0])}, leaves {all.Sum(c => made[c, 1])}, close {all.Sum(c => made[c, 2])} triangles");
     Console.WriteLine($"  triangles per court: {Spread(all.Select(c => (double)Sum(c)))}");
     Console.WriteLine($"  ms per court on one thread: {Spread(took)}, together {took.Sum():0} (climbers of the low walls are made with the courts and not timed)");
+    // The same sums the run check holds to its limits, and what they are made of.
+    var parts = new SortedDictionary<string, long>();
+    void Tell(string set, Mantle m) { for (int i = 0; i < m.Faces.Count; i += 3) { int w = m.Corners[m.Faces[i]].Wears; string k = set + " " + (w >= Mantle.Scan ? "bark" : Leaves.Pages[w]); parts[k] = parts.GetValueOrDefault(k) + 1; } }
+    foreach (var b in last) { Tell("solid", b.Solid); Tell("cards", b.Cards); Tell("close", b.Close); }
+    Console.WriteLine($"  solid and leaves {all.Sum(c => made[c, 0] + made[c, 1])} of 420000, close {all.Sum(c => made[c, 2])} of 900000; {string.Join(", ", parts.Select(q => q.Key + " " + q.Value))}");
     foreach (var area in all.GroupBy(c => plan.AreaOf(c)).OrderByDescending(g => g.Average(Sum)))
       Console.WriteLine($"  {area.Key,-9} {area.Count(),3} courts, {area.Average(Sum),7:0} on average, worst {area.Max(Sum),6}, {area.Average(c => took[c]):0.0} ms");
   }

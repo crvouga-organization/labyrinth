@@ -109,7 +109,43 @@ namespace Labyrinth.Checks
             // Only its foot, which stands in the ground, is open.
             int loose = edges.Count(e => !edges.ContainsKey((e.Key.Item2, e.Key.Item1)) && (e.Key.Item1.Item2 > 60 || e.Key.Item2.Item2 > 60));
             Require(loose == 0, $"a hedge gapes at {loose} edges");
-            Console.WriteLine($"Growth: {first.Cards.Faces.Count / 3} and {first.Fine.Faces.Count / 3} triangles of leaves on {first.Solid.Faces.Count / 3} of wood over one wall, {wet / dry:0.00} times the leaves where it is damp, a hedge of {hedge.Faces.Count / 3} closes.");
+            // What climbs behind a hedge is left out, and only where the hedge
+            // that is drawn stands between it and any eye before the wall.
+            var screened = Wall(); var bare = Wall();
+            screened.Hedges.Add(new Mantle.HedgeBox
+            {
+                Along = Vector3.UnitX, Out = Vector3.UnitZ, Seed = 21, Wild = 1, Low = new Vector3(-4, -.35f, -.25f), High = new Vector3(4, 4.2f, .17f),
+                Left = true, Right = true, Top = true, Front = true, Ground = bare.GroundAt, Lift = _ => 0
+            });
+            var screen = new Mantle(); screen.Hedge(screened.Hedges[0], HedgeLook.Of(Theme.Overgrown));
+            bool Behind(Vector3 from, Vector3 way)
+            {
+                for (int i = 0; i < screen.Faces.Count; i += 3)
+                {
+                    Vector3 a = screen.Corners[screen.Faces[i]].Position, u = screen.Corners[screen.Faces[i + 1]].Position - a, v = screen.Corners[screen.Faces[i + 2]].Position - a;
+                    var h = Vector3.Cross(way, v); float det = Vector3.Dot(u, h);
+                    if (MathF.Abs(det) < 1e-9f) continue;
+                    var s = from - a; float x = Vector3.Dot(s, h) / det; var q = Vector3.Cross(s, u); float y = Vector3.Dot(way, q) / det;
+                    if (x >= 0 && y >= 0 && x + y <= 1 && Vector3.Dot(v, q) / det > 0) return true;
+                }
+                return false;
+            }
+            var whole = Grown(bare, plain); var cut = Grown(screened, plain);
+            int hidden = 0;
+            foreach (var (all, left) in new[] { (whole.Cards, cut.Cards), (whole.Fine, cut.Fine) })
+            {
+                int k = 0;
+                foreach (var c in all.Corners)
+                {
+                    if (k < left.Corners.Count && left.Corners[k].Position == c.Position) { k++; continue; }
+                    hidden++;
+                    foreach (var way in new[] { new Vector3(0, 0, 1), new Vector3(.7f, 0, .7f), new Vector3(-.7f, 0, .7f), new Vector3(0, .5f, .8f), new Vector3(0, -.3f, .9f) })
+                        Require(Behind(c.Position, way), $"a leaf at {c.Position} was left out in plain sight");
+                }
+                Require(k == left.Corners.Count, "a hedge changed the leaves outside it");
+            }
+            Require(hidden > 200 && cut.Solid.Faces.Count < whole.Solid.Faces.Count, $"only {hidden} corners were left out behind a hedge");
+            Console.WriteLine($"Growth: {first.Cards.Faces.Count / 3} and {first.Fine.Faces.Count / 3} triangles of leaves on {first.Solid.Faces.Count / 3} of wood over one wall, {wet / dry:0.00} times the leaves where it is damp, a hedge of {hedge.Faces.Count / 3} closes and hides {hidden} corners behind it.");
         }
     }
 }

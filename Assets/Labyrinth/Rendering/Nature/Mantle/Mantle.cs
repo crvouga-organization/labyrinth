@@ -111,11 +111,13 @@ namespace Labyrinth.Rendering
 
         static readonly byte[] Square = { 0, 0, 255, 0, 255, 255, 0, 255 };
 
-        // A stem or a root through the points, in bark. uv in metres.
-        public void Tube(List<Vector3> path, float from, float to, int sides, Skin bark, in Sprig s)
+        // A stem or a root through the points, in bark. uv in metres. One that
+        // clings to a wall has no back, and none of it is made inside a hedge.
+        public void Tube(List<Vector3> path, float from, float to, int sides, Skin bark, in Sprig s, WallFace wall = null)
         {
             int n = path.Count;
             if (n < 2) return;
+            if (wall != null) { Clinging(path, from, to, (sides + 1) / 2, bark, s, wall); return; }
             Vector3 way = Vector3.Normalize(path[1] - path[0]);
             var side = Vector3.Normalize(Vector3.Cross(way, Abs(way.Y) < .9f ? Up : Vector3.UnitX));
             float run = 0, turn = Max(.12f, 2 * PI * (from + to) * .5f);
@@ -136,6 +138,40 @@ namespace Labyrinth.Rendering
                 if (before >= 0)
                     for (int i = 0; i < sides; i++) { Face(before + i, before + i + 1, first + i + 1); Face(before + i, first + i + 1, first + i); }
                 before = first;
+            }
+        }
+
+        // The seen half of a stem, turned towards whoever looks at the wall. Where
+        // it comes over the coping, that is up.
+        void Clinging(List<Vector3> path, float from, float to, int sides, Skin bark, in Sprig s, WallFace wall)
+        {
+            const float arc = 1.75f;
+            int n = path.Count, before = -1;
+            float run = 0, turn = Max(.12f, 2 * PI * (from + to) * .5f) * arc / PI;
+            bool Lost(int k) => k < 0 || k >= n || wall.Hedges.Count > 0 && Hidden(wall, path[k] + wall.Out * (from + (to - from) * k / (n - 1)));
+            bool last = true, here = Lost(0);
+            for (int k = 0; k < n; k++)
+            {
+                if (k > 0) run += (path[k] - path[k - 1]).Length();
+                bool next = Lost(k + 1);
+                if (here && last && next) { before = -1; last = here; here = next; continue; }
+                var way = Vector3.Normalize(path[Math.Min(n - 1, k + 1)] - path[Math.Max(0, k - 1)]);
+                var front = wall.Out - way * Vector3.Dot(wall.Out, way);
+                if (front.LengthSquared() < .12f) front = Up - way * way.Y;
+                front = Vector3.Normalize(front);
+                var side = Vector3.Cross(way, front);
+                float r = from + (to - from) * k / (n - 1);
+                int first = Corners.Count;
+                for (int i = 0; i <= sides; i++)
+                {
+                    float a = arc * (2f * i / sides - 1);
+                    var off = front * Cos(a) + side * Sin(a);
+                    Corner(path[k] + off * r, off, Scan + (int)bark, turn * i / sides, run % Tiles, s);
+                }
+                if (before >= 0 && !(last && here))
+                    for (int i = 0; i < sides; i++) { Face(before + i, before + i + 1, first + i + 1); Face(before + i, first + i + 1, first + i); }
+                before = first;
+                last = here; here = next;
             }
         }
 
