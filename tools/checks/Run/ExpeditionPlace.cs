@@ -43,6 +43,32 @@ namespace Labyrinth.Simulation
             return line + $"; it was {b.Support}, vertical {b.Vertical:F2}";
         }
 
+        // How far the treasure is from the hands that had it.
+        internal string Slip(int seat)
+        {
+            Body who = bodies[seat], item = this[BodyId.Tideglass];
+            return $"facing {who.Yaw:F2}, the treasure at {item.Position} y {item.Y:F2} on {item.Support}, {item.Position.Distance(who.Position):F2} m off, clear {contacts.Clear(who.Position, who.Y + .8f, item.Position, item.Y + Harbor.CargoHalfHeight)}, " +
+                   $"in reach {Reach(who, item, Harbor.Reach + .16f)}, to grip {CanGrip(seat, who, item)}, {Grip} by {Carrier}, health {run.Crew[seat].Health}";
+        }
+
+        // Whether a body as narrow as a leap has room there.
+        internal bool Room(Point at)
+        {
+            float y = Floor(at);
+            var bed = Island.Sample(at);
+            if (bed.Depth > .7f && y < bed.Y + .4f || plan.Built.Inside(at, y, y + 1, .28f, run, run.Ticks)) return false;
+            foreach (Point way in Maze.Ways) if (!contacts.Clear(at, y + .8f, at + way * .1f, y + .8f, .3f)) return false;
+            return true;
+        }
+
+        // Something set down there that wants to be elsewhere. Where it gets to.
+        internal Point Prowl(FoeKind kind, Point at, Point goal, int ticks)
+        {
+            var f = new Foe { Kind = kind, At = at, Anchor = at, Y = Floor(at), Home = (short)plan.Maze.Find(at), Target = -1, Health = 1 };
+            for (int t = 0; t < ticks && f.At.Distance(goal) > 1.5f; t++) Pace(ref f, Waypoint(f.At, goal), Foes.Card(kind).Pace);
+            return f.At;
+        }
+
         // Puts the treasure into somebody's hands, or back into its chest.
         internal void Give(int seat)
         {

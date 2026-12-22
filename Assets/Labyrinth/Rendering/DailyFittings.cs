@@ -1,0 +1,121 @@
+using System.Numerics;
+using static System.MathF;
+
+namespace Labyrinth.Rendering
+{
+    // What people have about them on an ordinary day. Metres, for somebody 1.72 m tall.
+    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Count }
+
+    internal sealed partial class Fittings
+    {
+        public static Fittings Daily(Chattel kind)
+        {
+            var f = new Fittings();
+            const uint wicker = 0x8a6b43, withy = 0x6d5233, twine = 0x62563f, straw = 0x9b8650, clay = 0x8a5a41, wool = 0x6f5a4c, linen = 0xa99b80;
+            switch (kind)
+            {
+                case Chattel.Basket:
+                {
+                    // Held before the belly by both rims. The origin is midway between the hands.
+                    const int around = 12;
+                    float[] high = { -.17f, -.165f, -.09f, 0 }, wide = { .02f, .135f, .165f, .185f };
+                    Vector3 On(int i, int j) => new Vector3(Sin(2 * PI * i / around) * wide[j] * 1.12f, high[j], Cos(2 * PI * i / around) * wide[j] * .9f);
+                    for (int i = 0; i < around; i++)
+                        for (int j = 0; j < 3; j++)
+                        {
+                            f.Face(On(i, j), On(i + 1, j), On(i + 1, j + 1), (i + j) % 2 == 0 ? wicker : withy, Weave, On(i, j + 1));
+                            if (j == 2) f.Face(On(i + 1, j), On(i, j), On(i, j + 1), withy, Weave, On(i + 1, j + 1));
+                        }
+                    for (int i = 0; i < around; i++) f.Rod(On(i, 3), On(i + 1, 3), .014f, .014f, withy, Weave, 5, false, false);
+                    f.Lump(-Y * .045f, new Vector3(.17f, .055f, .135f), linen, Weave, 9, 5, .3f, 7);
+                    f.Lump(new Vector3(.05f, -.005f, .02f), new Vector3(.07f, .04f, .06f), clay, Matte, 7, 5, .2f, 9);
+                    f.Lump(new Vector3(-.06f, 0, -.02f), new Vector3(.06f, .04f, .06f), straw, Weave, 7, 5, .2f, 11);
+                    break;
+                }
+                case Chattel.Stool:
+                {
+                    const float top = .245f * 1.72f;
+                    f.Rod(Y * (top - .045f), Y * top, .165f, .160f, Oak, Wood, 12);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float a = 2 * PI * i / 3 + .5f;
+                        var way = new Vector3(Sin(a), 0, Cos(a));
+                        f.Rod(way * .175f - Y * .06f, way * .095f + Y * (top - .03f), .019f, .024f, Ash, Wood, 6, false, false);
+                    }
+                    break;
+                }
+                case Chattel.Net:
+                {
+                    // Drawn over the knees and heaped on the ground before them.
+                    const int cells = 7, rows = 8;
+                    Vector3 On(int i, int j)
+                    {
+                        float across = (i / (float)cells - .5f) * (.44f + .05f * j), t = j / (float)rows;
+                        float along = .16f + .62f * t, high = t < .45f ? .58f - .06f * Cos(across * 9) : .58f * (1 - (t - .45f) / .55f) + .025f;
+                        return new Vector3(across + .02f * Sin(j * 2.1f + i), high + .012f * Sin(i * 1.7f + j), along);
+                    }
+                    for (int j = 0; j <= rows; j++)
+                        for (int i = 0; i <= cells; i++)
+                        {
+                            if (i < cells && j < rows) { f.Cord(On(i, j), On(i + 1, j + 1), twine); f.Cord(On(i + 1, j), On(i, j + 1), twine); }
+                            if (i < cells && (j == 0 || j == rows)) f.Rod(On(i, j), On(i + 1, j), .007f, .007f, withy, Weave, 4, false, false);
+                        }
+                    // The rest lies in a heap, loop over loop.
+                    f.Lump(new Vector3(.05f, .025f, .92f), new Vector3(.25f, .055f, .17f), 0x453c2d, Weave, 13, 5, .22f, 5);
+                    f.Lump(new Vector3(-.10f, .02f, .86f), new Vector3(.15f, .045f, .12f), 0x4d4332, Weave, 11, 5, .22f, 6);
+                    for (int i = 0; i < 13; i++)
+                    {
+                        float turn = i * 2.39996f, out_ = .035f * Sqrt(i);
+                        var middle = new Vector3(.02f + Sin(turn) * out_ * 1.35f, .066f - .012f * out_ / .14f, .90f + Cos(turn) * out_ * .9f);
+                        Vector3 Loop(int k)
+                        {
+                            float a = turn * 1.7f + k * 1.15f;
+                            return middle + new Vector3(Sin(a) * .085f, .014f * Sin(a * 2 + i) - .10f * out_, Cos(a) * .058f);
+                        }
+                        for (int k = 0; k < 5; k++) f.Rod(Loop(k), Loop(k + 1), .0042f, .0042f, i % 3 == 0 ? withy : twine, Weave, 3, false, false);
+                    }
+                    for (int i = 0; i < 4; i++) f.Rod(On(i * 2, rows) + Y * .01f, On(i * 2, rows) + new Vector3(.06f, .02f, .03f), .024f, .024f, clay, Matte, 7);
+                    break;
+                }
+                case Chattel.Mug:
+                    f.Rod(-Y * .055f, Y * .055f, .040f, .036f, Oak, Wood, 10, true, false);
+                    foreach (float y in new[] { -.035f, .03f }) f.Rod(Y * (y - .006f), Y * (y + .006f), .0425f, .0415f, Iron, Metal, 10, false, false);
+                    f.Rod(Y * .038f, Y * .042f, .033f, .033f, 0xc9b98c, Matte, 10);
+                    f.Rod(new Vector3(.036f, .034f, 0), new Vector3(.068f, .02f, 0), .008f, .008f, Oak, Wood, 5);
+                    f.Rod(new Vector3(.068f, .024f, 0), new Vector3(.066f, -.03f, 0), .008f, .008f, Oak, Wood, 5);
+                    f.Rod(new Vector3(.066f, -.026f, 0), new Vector3(.036f, -.036f, 0), .008f, .008f, Oak, Wood, 5);
+                    break;
+                case Chattel.Broom:
+                    f.Rod(Y * .24f, Y * 1.36f, .0135f, .0125f, Ash, Wood, 6);
+                    f.Rod(Y * .20f, Y * .30f, .036f, .020f, withy, Weave, 8, false, false);
+                    for (int i = 0; i < 14; i++)
+                    {
+                        float a = i * 2.39996f, r = .017f * Sqrt(i);
+                        var root = new Vector3(Sin(a) * r * .5f, .27f, Cos(a) * r * .5f);
+                        f.Rod(new Vector3(Sin(a) * r * 1.9f, .004f + .012f * (i % 3), Cos(a) * r * 1.2f), root, .010f, .007f, i % 3 == 0 ? straw : withy, Weave, 4, true, false);
+                    }
+                    break;
+                case Chattel.Rod:
+                {
+                    // It bends under its own weight. The line falls plumb while it is held as anglers hold it.
+                    Vector3 On(float t) => new Vector3(0, -.30f + 3.1f * t, 0) + Z * (.16f * t * t);
+                    for (int i = 0; i < 7; i++) f.Rod(On(i / 7f), On((i + 1) / 7f), .013f - .0014f * i, .0116f - .0014f * i, Ash, Wood, 5, i == 0, i == 6);
+                    f.Rod(On(0) + Y * .02f, On(0) + Y * .34f, .018f, .017f, withy, Weave, 7);
+                    const float held = .46f;
+                    var down = new Vector3(0, -Sin(held), Cos(held));
+                    f.Rod(On(1) + down * 3.2f, On(1), .0022f, .0022f, 0xb9b6a8, Matte, 3, false, false);
+                    f.Lump(On(1) + down * 2.35f, new Vector3(.022f, .03f, .022f), 0x9a4a38, Matte, 6, 4);
+                    break;
+                }
+                case Chattel.Mat:
+                    f.Block(Y * .032f, .94f, .064f, 2.06f, linen, Weave, .05f);
+                    f.Block(new Vector3(0, .078f, -.18f), .90f, .022f, 1.52f, wool, Weave, .04f);
+                    f.Lump(new Vector3(0, .096f, .78f), new Vector3(.31f, .060f, .17f), linen, Weave, 12, 6, .06f, 3);
+                    break;
+            }
+            return f;
+        }
+
+        void Cord(Vector3 a, Vector3 b, uint dye) => Rod(a, b, .0032f, .0032f, dye, Weave, 3, false, false);
+    }
+}

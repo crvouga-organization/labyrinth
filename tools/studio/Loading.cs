@@ -24,13 +24,13 @@ namespace Studio { internal static partial class Shot {
       from = Worked();
     }
     Run("sea swell", () => Swell.For(island)); Run("ground heights", () => GroundHeights.Fit(chunks)); Run("ground shelter", () => DistrictShade.Fit(island, chunks));
-    RunPlan plan = null; Run("run plan", () => plan = RunPlan.For(island)); var maze = new MazeDrawing(plan, island); Steps("maze", maze.Steps()); Run("hedges", () => Fittings.Hedges(plan, island));
+    RunPlan plan = null; Run("run plan", () => plan = RunPlan.For(island)); var maze = new MazeDrawing(plan, island); Steps("maze", maze.Steps());
     Steps("puzzles", Enumerable.Range(0, plan.Puzzles.Count).Select(i => new PuzzleStage(plan, i, island)));
     var models = new DistrictModels(island, library); foreach (var c in chunks) Steps("cut in pieces", models.Steps(c)); Steps("cut in pieces", models.Steps(maze));
     var grown = library.Load("trees"); var stock = new TreeStock(run => grown.Runs[run]);
     Steps("trees", stock.Prepare(Forest.Wanted(plan.Woods))); Run("trees", () => new Forest(plan.Woods, stock, p => island.Sample(p).Y));
     CoverSurvey survey = null; Run("cover", () => survey = new CoverSurvey(island, plan)); Run("cover", () => new CoverMap(survey).Fill(island.Port.Landing)); Run("cover", () => { for (int l = 0; l < CoverBlades.Levels; l++) CoverBlades.Build(l, out _, out _); });
-    Run("stones", () => Stones.For(island, plan));
+    Run("stones", () => Stones.For(island, plan)); AnimalSheet.Forget(); Steps("animal bodies", AnimalSheet.Prepare()); Run("animal places", () => new AnimalField(island, plan, routes, null, AnimalField.Lamps(chunks)));
     // From here on the island is on screen.
     var pieces = new[] { "land", "streams", "built", "maze" }.Select(kind => (kind, (kind == "maze" ? maze.Beds.Select(b => (object)b.Core) : chunks.Where(c => Kind(c) == kind)).SelectMany(x => models.Take(x) ?? Array.Empty<Model>()).ToArray())).ToArray();
     var reducer = new Reducer(); foreach (var (_, made) in pieces) foreach (var m in made) Steps(Later, m.Steps(reducer)); Weighed = pieces; return stages;

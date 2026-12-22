@@ -3,12 +3,6 @@ Shader "Labyrinth/Tide and Timber"
     Properties
     {
         [HideInInspector] _MillWater ("Mill water", Vector) = (0, 0, 0, 0)
-        [HideInInspector] [NoScaleOffset] _Glazes ("Surface scans", 2DArray) = "" {}
-        // Bound by DistrictTextures.cs and no longer read. The scans took over.
-        [HideInInspector] [NoScaleOffset] _Pigments ("Retired dye rows", 2D) = "white" {}
-        [HideInInspector] _GlazeRoughness ("Mean roughness by slice", Vector) = (1, 1, 1, 0)
-        // Bound by DistrictTextures.cs and no longer read, like the dye rows.
-        [HideInInspector] [NoScaleOffset] _Cutouts ("Retired leaf shapes", 2D) = "" {}
         [HideInInspector] _Tideglass ("Tideglass dimensions", Vector) = (1, 1, 1, 1)
         [HideInInspector] [NoScaleOffset] _Contacts ("Local bearing surfaces", 2D) = "black" {}
         [HideInInspector] _ContactMap ("Contact field origin and scale", Vector) = (0, 0, 0, 0)
@@ -28,7 +22,6 @@ Shader "Labyrinth/Tide and Timber"
 
         CBUFFER_START(UnityPerMaterial)
             float4 _MillWater; // water level, immersion, wheel radius and axle height in metres
-            float4 _GlazeRoughness; // stone, timber, linen, unused
             float4 _Tideglass; // inverse height, rib pin radius, grip radius, grip thickness
             float4 _ContactMap; // origin in world metres, reciprocal span
         CBUFFER_END
@@ -40,8 +33,6 @@ Shader "Labyrinth/Tide and Timber"
         float2 FoldField(float2 p) { return float2(.8 * p.x + .6 * p.y, .8 * p.y - .6 * p.x); }
         half3 Vault(float3 ray) { return Dome(normalize(float3(ray.x, max(.01, ray.y), ray.z)), 2.5); }
 
-        TEXTURE2D_ARRAY(_Glazes);
-        SAMPLER(sampler_Glazes);
         #if defined(_FOLIAGE)
             // The scanned leaves: colour and cover, then the slope of the
             // leaf, the light it lets through and the sky it sees.
@@ -277,25 +268,8 @@ Shader "Labyrinth/Tide and Timber"
             return 0;
         }
 
-        // The older swatches, now only for animals, guardians and foes. Slice 0–6 carries
-        // normal/roughness, 8–14 linear colour ratios with sky visibility.
-        struct Finish
-        {
-            half4 relief;
-            half4 dye;
-        };
-
-        // Texture coordinates are numeric. Selecting small uint constants
-        // beside float UVs can turn them into subnormal bit patterns in
-        // translated WebGL shaders. A driver may flush those to layer zero.
-        Finish SampleFinish(float2 uv, float2 dx, float2 dy, float slice)
-        {
-            Finish tile;
-            tile.relief = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv, slice, dx, dy);
-            tile.dye = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv, slice + 8.0, dx, dy);
-            return tile;
-        }
-
+        // Coats of animals, guardians and foes and what they wear, in the
+        // scans at their own size.
         // Bind-space UVs follow the fitted joints. Derive the tangent basis
         // from screen derivatives, avoiding a tangent stream on every mesh.
         half Tailoring(float2 uv, float2 du, float2 dv, float3 dx, float3 dy, uint body,
@@ -303,40 +277,25 @@ Shader "Labyrinth/Tide and Timber"
         {
             occlusion = 1;
             if (body == 2u) return 0.18;
-            if (family == 2u) return 0.31;
-            float2 relief;
-            half roughness;
-            if (body == 1u)
-            {
-                // The same 12 cm patch follows the head and fingers. The
-                // blue channel modulates the resident's own skin pigment.
-                const float rate = 1.0 / .12;
-                half4 skin = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                    uv * rate, 16, du * rate, dv * rate);
-                tint *= 1 + (skin.b * 3 - 1) * half3(.63, .91, 1);
-                relief = (skin.xy * 2 - 1) * .87;
-                roughness = skin.a;
-            }
-            else
-            {
-                // Long fibres run down a lock of hair. A shorter worn grain
-                // stays on the boots and woven linen follows the clothes.
-                bool hair = body == 3u;
-                float2 scale = hair ? float2(2.4, 25) : (family == 3u ? float2(6.9, 6.9) : float2(6, 6));
-                if (hair) { uv = uv.yx; du = du.yx; dv = dv.yx; }
-                float slice = hair ? 1.0 : (family == 3u ? 2.0 : 4.0);
-                Finish tile = SampleFinish(uv * scale, du * scale, dv * scale, slice);
-                tint *= lerp(half3(1, 1, 1), tile.dye.rgb * 3, family == 1u ? 0.36 : 1);
-                occlusion = lerp(1, tile.dye.a, 0.60);
-                relief = tile.relief.xy * 2 - 1;
-                if (hair) relief *= half2(0.28, 0.86);
-                roughness = family == 3u ? tile.relief.a : (hair ? 0.65 : 0.53);
-            }
+            // Fine fibres run down a lock of hair. A short worn grain stays on
+            // hide, a finer and shallower one on bare skin, woven linen
+            // follows the clothes, and iron keeps the marks of the hammer.
+            bool hair = body == 3u, cloth = family == 3u, bare = body == 1u, metal = family == 2u && !hair && !bare;
+            float3 rate = _LabSkinRate[hair ? SKIN_THATCH : cloth ? SKIN_CLOTH : metal ? SKIN_IRON : SKIN_SOIL].xyz;
+            float2 scale = hair ? float2(9, 2.4) : cloth || metal ? rate.xx : bare ? float2(11, 11) : float2(6, 6);
+            uv *= scale; du *= scale; dv *= scale;
+            half3 dye = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, uv, rate.z, du, dv).rgb;
+            half4 grain = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, uv, rate.z, du, dv);
+            // Only the difference from the mean. The colour is the animal's own.
+            half mean = dot(SAMPLE_TEXTURE2D_ARRAY_LOD(_LabSkin, sampler_LabSkin, uv, rate.z, 9).rgb, half3(1, 1, 1));
+            tint *= lerp(1, dot(dye, half3(1, 1, 1)) / max(mean, .01), hair ? .7 : cloth ? 1 : bare ? .22 : metal ? .6 : .4);
+            occlusion = lerp(1, grain.w, .6);
+            float2 relief = (grain.xy * 2 - 1) * rate.y * (hair ? float2(.86, .28) : bare ? float2(.5, .5) : metal ? float2(.4, .4) : float2(1, 1));
             float3 a = cross(dy, normal), b = cross(normal, dx);
             float3 u = a * du.x + b * dv.x, v = a * du.y + b * dv.y;
             float gain = rsqrt(max(1e-18, max(dot(u, u), dot(v, v))));
-            normal = normalize(normal + (u * relief.x + v * relief.y) * (gain * 0.63));
-            return roughness;
+            normal = normalize(normal + (u * relief.x + v * relief.y) * (gain * .63));
+            return cloth ? grain.z : hair ? .65 : metal ? .43 : .53;
         }
 
         // Only the mill wheel dips into the measured race. Its axle and the
@@ -485,8 +444,8 @@ Shader "Labyrinth/Tide and Timber"
                     m.rough = Tailoring(i.local.xy, du.xy, dv.xy, dx, dy, body, family, n, baseColor, m.shelter);
                     half cloth = family == 3u ? 1 : 0, metal = family == 2u ? 1 : 0;
                     m.normal = n;
-                    m.albedo = baseColor * (1 - .4 * soak) * (1 - .72 * metal);
-                    m.shine = lerp(.035, .16 + .62 * max(baseColor.r, max(baseColor.g, baseColor.b)), metal);
+                    m.albedo = baseColor * (1 - .4 * soak) * (1 - .4 * metal);
+                    m.shine = lerp(.035, .08 + .5 * max(baseColor.r, max(baseColor.g, baseColor.b)), metal);
                     m.through = .10 * cloth;
                 }
                 else if (kind == 9u && family == 0u)
@@ -507,6 +466,8 @@ Shader "Labyrinth/Tide and Timber"
                     c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond;
                     c.world = p; c.normal = n;
                     c.dye = baseColor;
+                    [branch] if (kind == 3u && family == 0u)
+                        return half4(Develop(Through(Opening(c, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
                     Clothed o = Dress(c, half3(wheel, 0, 0));
                     m.albedo = o.albedo * (1 - .8 * o.metal);
                     m.rough = o.rough;

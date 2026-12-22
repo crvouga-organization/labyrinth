@@ -235,6 +235,7 @@ namespace Labyrinth.Simulation
             bodies[(int)BodyId.Hunter] = Rest(w.Den);
             bodies[(int)BodyId.Tideglass] = new Body(w.Chest, Floor(w.Chest) + Chest.Rest + 0.015f);
             doors[(int)DoorId.Entrance] = new Shutter(Mechanics.EntranceTravel);
+            (life as IVoyageFamilies)?.Invite(hunting);
             life.Bind(Island, null);
             BeginRun(null);
             Weather = Conditions();
@@ -257,7 +258,7 @@ namespace Labyrinth.Simulation
         {
             if (Harbor.OnShip(q) || Harbor.OnBoat(q, Phase) || Harbor.OnPier(q)) return Harbor.Deck;
             Block bridge = Island.Port.Bridge;
-            return bridge.Contains(q) ? bridge.Top : Island.Sample(q).Y;
+            return bridge.Contains(q) ? bridge.Top : MathF.Max(Island.Sample(q).Y, Ice(q));
         }
 
         Air Conditions()

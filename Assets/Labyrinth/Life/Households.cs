@@ -39,7 +39,8 @@ namespace Labyrinth.Life
             public int Hunger, Fatigue, Wake, Work, Trips, Glance, FieldDone, Unload, Familiar = -1;
             public int Partner = -1;
             public bool Up, Visit, Cut, Alarm, Interrupted, Pursuing, Missed;
-            public Point Attention, Spot, Treasure;
+            public Point Attention, Spot, Treasure, Headward;
+            public int Family = -1, Haunt = -1; // only for the rest of a household
         }
 
         // A district can have many more workshops than active households.
@@ -108,10 +109,10 @@ namespace Labyrinth.Life
             Port p = island.Port;
             var market = Market.For(island);
             int[] addresses = settlement == null ? Addresses() : null;
-            int seller = people.Length == 0 ? -1 : settlement?.Attendant ?? -1;
-            if (seller < -1 || seller >= people.Length) throw new ArgumentException("Missing counter attendant");
+            int seller = households == 0 ? -1 : settlement?.Attendant ?? -1;
+            if (seller < -1 || seller >= households) throw new ArgumentException("Missing counter attendant");
             float nearest = float.PositiveInfinity;
-            for (int i = 0; i < people.Length; i++)
+            for (int i = 0; i < households; i++)
             {
                 Residence lease = settlement == null ? default : settlement.Homes[i];
                 Home home = settlement == null ? new Home(addresses[i], island) : new Home(lease, island);
@@ -167,7 +168,7 @@ namespace Labyrinth.Life
             turns = Wellhead.Lift(island) / (2 * MathF.PI * Wellhead.Drum);
             sites[(int)Errand.Quay] = Stance(p.Landing, p.Center);
             sites[(int)Errand.Serve] = p.Seller;
-            for (int i = 0; i < people.Length; i++)
+            for (int i = 0; i < households; i++)
             {
                 ref Resident r = ref people[i];
                 var m = minds[i];

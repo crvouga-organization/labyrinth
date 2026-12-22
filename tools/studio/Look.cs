@@ -74,6 +74,7 @@ internal static partial class Shot {
   static partial void AddPeople(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddProps(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddFoes(Pack pack);
+  static partial void AddAnimals(Pack pack, Chunk[] chunks, FrameFacts facts, string[][] cams);
   static byte[] Bytes(float[] f) => MemoryMarshal.AsBytes(f.AsSpan()).ToArray();
   static float[] Floats(Vector4[] v) => MemoryMarshal.Cast<Vector4, float>(v).ToArray();
   static float[] Floats(params M[] m) => MemoryMarshal.Cast<M, float>(m).ToArray();
@@ -83,9 +84,6 @@ internal static partial class Shot {
     var pack = new Pack(dir); var tiles = new DistrictTiles(dist); var rows = new PigmentRows(tiles);
     var facts = new FrameFacts();
     // Older surfaces.
-    pack.Texture("_Glazes", "array", "rgba8", 256, 256, 18, tiles.Glazes.SelectMany(t => t.Rgba).ToArray(), aniso: 4);
-    pack.Texture("_Pigments", "2d", "srgb8", 32, 15, 1, tiles.Wetness.Rgba, "clamp", generate: false);
-    pack.Texture("_Cutouts", "2d", "rgba8", 512, 512, 1, tiles.Cutouts.Rgba, "clamp");
     // Scans.
     Skins(pack, facts, Environment.GetEnvironmentVariable("SKINS") ?? ".local/studio/surfaces/surfaces.raw");
     LeafPages(pack);
@@ -137,42 +135,41 @@ internal static partial class Shot {
       else Corners((chunk.Bark ? "trunk " : chunk.PlantDetail ? "plant " : cards ? "canopy " : "part ") + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
     }
     var points = new List<DistrictCorner>(); var ids = new List<int>();
-    Beds = Fittings.Hedges(Run = ThisRun(), S);
+    Run = ThisRun();
     // THEME=Frozen shows this island under another fate.
     var fate = Enum.TryParse<Theme>(Environment.GetEnvironmentVariable("THEME"), out var other) ? other : Run.Theme; facts.Settle(Themes.Card(fate)); Console.WriteLine($"  {fate}");
     Fixtures(rows, points, ids);
     Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
     for (int i = 0; i < Blocks.Count; i++) Corners("court " + i, Blocks[i].Corners, Blocks[i].Faces, "District.District", "opaque", Blocks[i].Casts ? "District.Shadows" : null);
-    foreach (var bed in Beds) {
-      if (bed.Leaves.Indices.Count == 0) continue;
-      var at = new V(bed.At.X, bed.Y, bed.At.Z);
-      Corners("hedge", bed.Leaves.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + at, v.Normal, v.Color, v.Material, v.Detail, v.Lean), rows)).ToArray(), bed.Leaves.Indices.ToArray(), "District.District_FOLIAGE", "cutout", null, true);
-    }
+    AddMantle(pack);
     SeaGrid.Build(out var sea, out var seaFaces); pack.Mesh("sea", "point", sea, seaFaces, default, default, "Sea.Sea", "water", twosided: true, everywhere: true);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
-    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack); AddWorks(pack, rows);
+    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack); AddAnimals(pack, chunks, facts, cams); AddWorks(pack, rows);
     Lap("meshes"); Console.WriteLine($"  {surfaces.Count} surfaces, triangles by level {string.Join(" ", saved)}, {extra / 1e6:F1} MB more, cut and reduced in {reduction.ElapsedMilliseconds} ms");
     float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
-    pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, tiles.MeanRoughness.X, tiles.MeanRoughness.Y, tiles.MeanRoughness.Z, 0, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
+    pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
     foreach (var c in cams) {
-      V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 ? float.Parse(c[6]) : 0;
-      // "clip=6@30" films six seconds; "to=ANCHOR,h,ANCHOR,h" moves the camera meanwhile.
+      V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 && float.TryParse(c[6], out float wet) ? wet : 0;
+      // "clip=6@30" films six seconds; "to=ANCHOR;h;ANCHOR;h" moves the camera meanwhile, four more for every further stop.
       string clip = c.Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); string to = c.Skip(5).FirstOrDefault(x => x.StartsWith("to="));
       float seconds = clip == null ? 0 : float.Parse(clip.Substring(5).Split('@')[0]), rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
-      int count = Math.Max(1, (int)(seconds * rate)); V eye2 = eye, look2 = look; if (to != null) { var f = to.Substring(3).Split(';'); eye2 = Spot(f[0], f[1]); look2 = Spot(f[2], f[3]); }
+      int count = Math.Max(1, (int)(seconds * rate)); var stops = new List<(V Eye, V Look)> { (eye, look) }; if (to != null) { var f = to.Substring(3).Split(';'); for (int i = 0; i + 3 < f.Length; i += 4) stops.Add((Spot(f[i], f[i + 1]), Spot(f[i + 2], f[i + 3]))); }
+      // Through every stop without a corner.
+      V Along(float at, Func<(V Eye, V Look), V> of) { float u = at * (stops.Count - 1); int i = Math.Min((int)u, Math.Max(0, stops.Count - 2)); V S0(int j) => of(stops[Math.Clamp(j, 0, stops.Count - 1)]); return stops.Count == 1 ? of(stops[0]) : stops.Count == 2 ? V.Lerp(S0(0), S0(1), at) : CatmullRom(S0(i - 1), S0(i), S0(i + 1), S0(i + 2), u - i); }
       Array.Clear(shown);
       Seen.Add(new List<(V, M, V, V)>());
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
         float t = count > 1 ? k / (count - 1f) : 0, ease = t * t * (3 - 2 * t);
-        var at = V.Lerp(eye, eye2, ease); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
-        var (seen, facts1) = Frame(at, V.Lerp(look, look2, ease), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell); return (seen, facts1, shown.Select(x => (byte)x).ToArray());
+        var at = Along(ease, x => x.Eye); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
+        var (seen, facts1) = Frame(at, Along(ease, x => x.Look), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell); return (seen, facts1, shown.Select(x => (byte)x).ToArray());
       }));
     }
     SeeForest(pack); pack.Finish(); Lap("written");
   }
 
+  static V CatmullRom(V a, V b, V c, V d, float t) => .5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
   // What every camera saw: its eye, its view and the three shadow maps.
   static readonly List<List<(V Eye, M View, V Ahead, V Key)>> Seen = new List<List<(V, M, V, V)>>();
   // How many pictures a camera takes, and how many a second. "clip=6@30" films six seconds.

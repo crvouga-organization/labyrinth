@@ -53,12 +53,15 @@ namespace Labyrinth.Rendering
 
         public void Animal(ActorKind kind, in PropPose body, float slope)
         {
-            if (kind != ActorKind.Sheep && kind != ActorKind.Hunter) return;
-            var face = Point.Forward(body.Yaw);
-            var floor = new Vector3(body.At.X, body.Bottom, body.At.Z);
-            bool sheep = kind == ActorKind.Sheep;
+            if (kind != ActorKind.Hunter) return;
+            Animal(new Vector3(body.At.X, body.Bottom, body.At.Z), body.Yaw, slope, .15f, .52f);
+        }
+
+        public void Animal(Vector3 floor, float yaw, float slope, float halfWidth, float halfLength)
+        {
+            var face = Point.Forward(yaw);
             Weigh(floor, .60f);
-            Stamp(floor, face, face * slope, sheep ? .20f : .15f, sheep ? .39f : .52f, .35f, .38f);
+            Stamp(floor, face, face * slope, halfWidth, halfLength, .35f, .38f);
         }
 
         public void Root(Point at, float bottom, float radius)

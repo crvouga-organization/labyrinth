@@ -10,6 +10,7 @@ namespace Labyrinth.Rendering
         internal readonly List<Fittings.Bed> Beds = new List<Fittings.Bed>();
         internal readonly List<MazeGlow> Glows = new List<MazeGlow>();
         internal MazePieces Live { get; private set; }
+        bool grown;
         readonly RunPlan plan;
         readonly IIsland island;
 
@@ -18,9 +19,12 @@ namespace Labyrinth.Rendering
         public IEnumerable<object> Steps()
         {
             foreach (var _ in FoesForms.Grow(plan)) yield return null;
-            if (plan.Edition < 2 || Live != null) yield break;
-            foreach (int _ in Fittings.Courts(plan, island, Beds, Glows)) yield return null;
-            Live = new MazePieces(plan, island);
+            if (grown) yield break;
+            var openings = new List<FaceOpening>();
+            if (plan.Edition >= 2) foreach (int _ in Fittings.Courts(plan, island, Beds, Glows, openings)) yield return null;
+            foreach (int _ in MantleGrowth.Grow(plan, island, Beds, openings)) yield return null;
+            if (plan.Edition >= 2) Live = new MazePieces(plan, island);
+            grown = true;
         }
 
         public MazeDrawing Finish() { foreach (var _ in Steps()) { } return this; }

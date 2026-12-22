@@ -56,7 +56,7 @@ namespace Labyrinth.Rendering
             g.HandL = To(g.HandL, V(-.7f, -.1f, .5f), Max(sweep * .8f, run * .6f)); g.HandL = To(g.HandL, V(-.75f, -.45f, -.2f), swept);
             g.HandL = To(g.HandL, V(-.72f, .52f, .16f), call); g.HandR = To(g.HandR, V(.74f, .4f, .1f), call); g.HandR = To(g.HandR, V(.5f, -.72f, -.45f), run);
             g.HandR = To(g.HandR, V(.0f, -.72f, .62f), kneel); g.HandL = To(g.HandL, V(-.2f, -1.02f, .4f), broken); g.HandR = To(g.HandR, V(.3f, -.95f, .3f), broken);
-            g.FootL += V(-.04f, 0, .2f * Max(slam, sweep) + .42f * slammed + .3f * swept + .55f * down); g.FootR += V(.06f, 0, -.22f * Max(slam, sweep) - .3f * slammed - .2f * swept - .5f * down);
+            g.FootL += V(-.04f, 0, .2f * Max(slam, sweep) + .42f * slammed + .3f * swept + .55f * down); g.FootR += V(.06f, .26f * down, -.22f * Max(slam, sweep) - .3f * slammed - .2f * swept - .5f * down);
             g.ToeR += .8f * down;
             g.Pose(f, b, s);
             // Where the anchor points, and which way its flukes stand.
@@ -67,10 +67,11 @@ namespace Labyrinth.Rendering
             if (tired > 0) way = To(way, V(.15f, -.6f, .85f), tired);
             if (way.LengthSquared() < .02f) way = -Y;
             way = Vector3.Normalize(way);
-            // Iron does not go through the floor.
+            // Iron does not go through the floor. It comes to rest on it, flukes and all.
+            Vector3 roll = Abs(way.Y) > .9f ? Z : Y;
             float low = grip.Y - 1.45f * Max(0, -way.Y);
-            if (low < .06f && way.Y < 0) { float y = -Max(.05f, (grip.Y - .06f) / 1.45f); float flat = Sqrt(Max(.01f, 1 - y * y)); Vector3 level = V(way.X, 0, way.Z); level = level.LengthSquared() < 1e-4f ? Z : Vector3.Normalize(level); way = level * flat + Y * y; }
-            b[FoesForms.Anchor] = new Bone(grip, Down(way, Abs(way.Y) > .9f ? Z : Y));
+            if (low < .06f && way.Y < 0) { float y = -Max(.05f, (grip.Y - .06f) / 1.45f); float flat = Sqrt(Max(.01f, 1 - y * y)); Vector3 level = V(way.X, 0, way.Z); level = level.LengthSquared() < 1e-4f ? Z : Vector3.Normalize(level); way = level * flat + Y * y; roll = Vector3.Normalize(Vector3.Cross(Y, level)); }
+            b[FoesForms.Anchor] = new Bone(grip, Down(way, roll));
             float both = Max(Max(slam, slammed), Max(kneel, .9f * tired));
             if (both > .5f && s.Dead == 0) Hold(f, b, Man.ArmL, b[FoesForms.Anchor].Out(V(-.03f, kneel > .5f ? .3f : .22f, .05f)), V(-1, -.3f, -.4f));
         }
@@ -139,7 +140,7 @@ namespace Labyrinth.Rendering
             g.Jaw = .1f + .4f * Max(wind, Max(swept, leap));
             // Always working: one needle over the other.
             g.HandL = V(.06f + .05f * Sin(t * 5), -.4f, .42f + .05f * Cos(t * 5)); g.HandR = V(-.06f - .05f * Sin(t * 5 + 2), -.4f, .42f + .05f * Cos(t * 5 + 2));
-            g.PoleL = V(-1, .1f, -.4f); g.PoleR = V(1, .1f, -.4f);
+            g.PoleL = V(-1, .1f, -.4f); g.PoleR = V(1, .1f, -.4f); g.Palm = .42f;
             g.HandL = To(g.HandL, V(-.42f, .3f, .3f), Max(wind, sweep)); g.HandR = To(g.HandR, V(.42f, .34f, .22f), Max(wind, sweep));
             g.HandL = To(To(g.HandL, V(-.3f, .5f, -.12f), throw1), V(.05f, -.05f, .82f), thrown); g.HandR = To(To(g.HandR, V(.3f, .5f, -.12f), throw1), V(-.05f, -.05f, .82f), thrown);
             g.HandL = To(g.HandL, V(.22f, -.35f, .72f), Max(swept, leap)); g.HandR = To(g.HandR, V(-.25f, -.3f, .75f), Max(swept, leap));
@@ -238,7 +239,7 @@ namespace Labyrinth.Rendering
                 // Folded in prayer. They open from the lowest up when she means harm.
                 float open = Max(Max(sweep, slam), Max(spit * .7f, call)), late = Rules.Ease(Rules.Clamp(open * 1.8f - tier * .16f, 0, 1)), idle = .07f * Sin(t * 1.1f + i * 1.7f);
                 float grab = Max(swept, slammed);
-                Carry(f, b, FoesForms.Arms + i, by, Q(-.75f * late + .45f * grab + idle + .1f * salt * Sin(t * 15 + i), side * (1.0f * late - .15f * grab) + idle, side * .3f * late));
+                Carry(f, b, FoesForms.Arms + i, by, Q(-.75f * late + .45f * grab + idle + .1f * salt * Sin(t * 15 + i) + .2f * Sin(i * 2.3f), side * (1.0f * late - .15f * grab) + idle + .22f * Sin(i * 3.7f), side * .3f * late + .24f * Sin(i * 1.9f + 1)));
             }
         }
 

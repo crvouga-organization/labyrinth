@@ -71,6 +71,41 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // Part of a face laid in courses, whatever its own size. The courses and
+        // joints run on from one piece to the next and round a corner.
+        internal void Laid(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 toward, uint color, byte kind = Matte)
+        {
+            var n = Vector3.Normalize(Vector3.Cross(b - a, d - a));
+            if (Vector3.Dot(n, toward) < 0) { (b, d) = (d, b); n = -n; }
+            int first = Vertices.Count;
+            Vertex At(Vector3 p, int i) => new Vertex(p, n, color, kind, (byte)(DistrictPanels.Stone | i), Coursed);
+            Vertices.Add(At(a, 0)); Vertices.Add(At(b, 1)); Vertices.Add(At(c, 2)); Vertices.Add(At(d, 3));
+            Indices.Add(first); Indices.Add(first + 1); Indices.Add(first + 2);
+            Indices.Add(first); Indices.Add(first + 2); Indices.Add(first + 3);
+        }
+        const byte Coursed = 64;
+
+        // The stone at a place on a laid face, as LabyrinthBuilt.hlsl finds it.
+        // X runs along cross(up, out) and Y up, both from the fitting's origin.
+        internal static (float Left, float Right, float Low, float High) StoneAt(float x, float y)
+        {
+            const float deep = .92f;
+            static float Part(float v) => v - Floor(v);
+            static float Hash(float a, float b)
+            {
+                float p = Part(a * .1031f), q = Part(b * .1031f), r = p;
+                float add = p * (q + 33.33f) + q * (r + 33.33f) + r * (p + 33.33f);
+                return Part((p + add + q + add) * (r + add));
+            }
+            float pair = Floor(y / deep), split = .40f + .20f * Hash(pair, 3.7f);
+            bool over = y / deep - pair > split;
+            float row = 2 * pair + (over ? 1 : 0), laying = Hash(row, 11.3f), wide = .62f + .52f * laying, shift = 9.1f * Part(laying * 57.31f), run = x / wide + shift;
+            float Post(float s) => s + .44f * (Hash(s, row) - .5f);
+            float stone = Floor(run);
+            if (run < Post(stone)) stone--; else if (run >= Post(stone + 1)) stone++;
+            return ((Post(stone) - shift) * wide, (Post(stone + 1) - shift) * wide, (pair + (over ? split : 0)) * deep, (pair + (over ? 1 : split)) * deep);
+        }
+
         // Stones at the foot of the wall they came from.
         internal void FallenStones(Vector3 foot, float reach, int count, uint dye, ulong key, Func<Point, float> ground = null)
         {
@@ -106,23 +141,6 @@ namespace Labyrinth.Rendering
                 if (forks > 0 && i % 2 == 1 && i + 1 < steps && Rules.Unit(key, (ulong)(20 + i)) > .25f)
                     Root(On(t), On(t) + way * (.42f * (1 - t)) + across * ((Rules.Unit(key, (ulong)(30 + i)) - .5f) * length * .6f),
                         into, radius * (.62f - .4f * t), Rules.Stream(key, (ulong)(40 + i)), forks - 1);
-            }
-        }
-
-        // Leaves hanging down a face from `top`. Cards from the shared page, so
-        // put them in a set that is drawn with the leaves, like Bed.Leaves.
-        internal void Creeper(Vector3 top, Vector3 along, Vector3 outward, float width, float drop, uint leaf, uint tip, ulong key)
-        {
-            int count = (int)Rules.Clamp(width * drop * 9, 6, 160);
-            for (int i = 0; i < count; i++)
-            {
-                ulong id = Rules.Stream(key, (ulong)i);
-                float x = Rules.Unit(id, 1) - .5f, strand = .45f + .55f * Rules.Unit(key, (ulong)(500 + (int)((x + .5f) * 7)));
-                float fall = drop * strand * Pow(Rules.Unit(id, 2), .8f), size = .42f + .3f * Rules.Unit(id, 3);
-                Vector3 at = top + along * (x * width) - Y * fall + outward * (.03f + .07f * Rules.Unit(id, 4));
-                Vector3 up = Vector3.Normalize(-Y + along * (.9f * (Rules.Unit(id, 5) - .5f)) + outward * (.12f + .3f * Rules.Unit(id, 6)));
-                Vector3 side = Vector3.Normalize(Vector3.Cross(up, outward));
-                Spray(at, side * size, up * size, Vector3.Normalize(outward + Y * .3f), Dye(leaf, tip, .5f * fall / drop + .3f * Rules.Unit(id, 7)), LeafCards.Ivy);
             }
         }
     }

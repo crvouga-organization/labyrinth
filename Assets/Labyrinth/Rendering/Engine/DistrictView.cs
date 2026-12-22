@@ -60,6 +60,7 @@ namespace Labyrinth.Rendering
 
         public Material SurfaceMaterial { get; }
         public Mesh SpearMesh { get; }
+        public Mesh[] Chattels { get; } = new Mesh[(int)Chattel.Count];
         public WheelMount Wheel { get; }
         public HuntScene Hunt { get; }      // null for a voyage from before runs
         public int MeshCount => meshes.Count;
@@ -99,7 +100,7 @@ namespace Labyrinth.Rendering
             try
             {
                 SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
-                textures = new DistrictTextures(tiles, SurfaceMaterial);
+                textures = new DistrictTextures(SurfaceMaterial);
                 scans = ScanTextures.For(ingredients);
                 scans.Need();
                 parts = ScanMeshes.For(ingredients);
@@ -211,6 +212,7 @@ namespace Labyrinth.Rendering
                 lid = Part("Hinged hood", Fittings.Coffer(true), At(hinge, basePoint.y + Chest.Rim));
                 ShowChest(0);
                 SpearMesh = meshes.Upload("Hired spear", Fittings.Spear());
+                for (int i = 0; i < Chattels.Length; i++) Chattels[i] = meshes.Upload("Chattel " + (Chattel)i, Fittings.Daily((Chattel)i));
                 var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
                 cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Chest.Rest);
                 for (int i = 0; i < marks.Length; ++i)
@@ -380,6 +382,7 @@ namespace Labyrinth.Rendering
             Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
             Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
             meshes.ShowMeadow(eye);
+            meshes.ShowSprigs(eye);
             forest.Show(camera, toward, quality.ShadowMetres, NearShadow, MiddleShadow);
             meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
                 Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));

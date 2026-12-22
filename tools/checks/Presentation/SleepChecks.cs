@@ -125,7 +125,7 @@ namespace Labyrinth.Checks
             // Use the same dressed proportions as People. A shape alone
             // has no clearance measurements for the head or coat.
             var who = r.Identity;
-            var outfit = new Outfit(People, BodyShape.Resident(who.Face, who.Height),
+            var outfit = Outfit.Resident(People, BodyShape.Resident(who.Face, who.Height),
                 Wardrobe.For(who.Face, who.People, who.Age, who.Complexion, r.Occupation));
             var pose = new BodyMotion(outfit).Step(sleeping, 1f / Rules.Hz);
             Require(pose.Life == Condition.Asleep && pose.Recline > 0.99f && pose.Blink == 1 &&
@@ -171,7 +171,7 @@ namespace Labyrinth.Checks
                 ulong face = Rules.Stream(2047, (ulong)id);
                 float h = id % 3 == 0 ? 1.49f : id % 3 == 1 ? 1.92f : 1.72f;
                 var shape = BodyShape.Resident(face, h);
-                var cut = new Outfit(People, shape, Wardrobe.For(face, 321, 20 + id, 0.3f, (Trade)(id / 6)));
+                var cut = Outfit.Resident(People, shape, Wardrobe.For(face, 321, 20 + id, 0.3f, (Trade)(id / 6))).Night;
                 var motion = new BodyMotion(cut);
                 var at = new Point(517, -387);
                 var axis = Point.Forward(id * 0.65f);

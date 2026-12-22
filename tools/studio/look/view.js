@@ -11,10 +11,10 @@ const fail = m => { throw new Error(m) }
 let scene, bin, programs = {}, sets = {}, chosen = '', textures = {}, meshes = [], W, H, SAMPLES = 4
 const text = async u => { const r = await fetch(u); return r.ok ? r.text() : fail(u + ' ' + r.status) }
 
-async function program(name, from) {
+async function program(name, from, edit = x => x) {
   const make = async (type, file) => {
     const s = gl.createShader(type)
-    gl.shaderSource(s, await text(`${from}/${file}`))
+    gl.shaderSource(s, edit(await text(`${from}/${file}`), type))
     gl.compileShader(s)
     return s
   }
@@ -252,6 +252,16 @@ const skip = new Set()
 // "atlas" overrides the side of the shadow map that the frame itself asks for.
 const tune = { atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0, lamps: 8 }
 const SLICES = 32
+// While counting, what it names adds a sixteenth of white for every dot it lights.
+let counting = null
+function paint(m) {
+  if (!counting) return draw(m, m.program)
+  const counted = counting.test(m.name) && programs[m.program + '#']
+  gl.colorMask(!!counted, !!counted, !!counted, false)
+  if (counted) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE) }
+  draw(m, counted ? m.program + '#' : m.program)
+  gl.disable(gl.BLEND); gl.colorMask(true, true, true, true)
+}
 // "shadows:tree" leaves only the shadows of such things out.
 // "solid:tree" leaves out the depth that such things lay down ahead of their colour.
 const bare = m => [...skip].some(k => k.startsWith('solid:') && m.program.toLowerCase().startsWith(k.slice(6) + '.'))
@@ -339,7 +349,7 @@ function render(cam, index, seconds) {
     for (const m of meshes) {
       if (m.pass !== pass || !shown(m, cam) || left(m) || m.box && !visible(m.box, V, .5)) continue
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
-      draw(m, m.program)
+      paint(m)
     }
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
   }
@@ -347,10 +357,10 @@ function render(cam, index, seconds) {
   now.lit = false
   gl.disable(gl.CULL_FACE); gl.depthMask(false)
   view[67] = 1; view[14] -= 0; put(0, viewBuffer, view)
-  gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Sky.Sky'); gl.depthRange(0, 1)
+  if (!counting) { gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Sky.Sky'); gl.depthRange(0, 1) }
   view[67] = 0; put(0, viewBuffer, view); now.lit = true; lamps.bound = null
   gl.depthMask(true)
-  if (!skip.has('water')) {
+  if (!skip.has('water') && !counting) {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     for (const m of meshes) {
       if (m.pass !== 'water' || !shown(m, cam) || left(m) || (m.box && !visible(m.box, V, 1))) continue
@@ -424,6 +434,20 @@ window.look = {
     await encoder.flush(); encoder.close(); if (bad) fail(String(bad))
     let s = ''; for (const b of out) for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768))
     return btoa(s)
+  },
+  // How many times over the dots of what a pattern names are lit, behind what is
+  // drawn ahead of them: the mean over the picture, the share of it that has
+  // any, and the picture with a sixteenth of white for each.
+  async count(cam, pattern) {
+    const from = 'shaders', wanted = new Set(scene.meshes.filter(m => new RegExp(pattern).test(m.name) && programs[m.program]).map(m => m.program))
+    for (const n of wanted) programs[n + '#'] ??= await program(n, from, (t, type) => type === gl.FRAGMENT_SHADER ? t.replace(/}\s*$/, '_entryPointOutput.rgb = vec3(.0625); }') : t)
+    counting = new RegExp(pattern)
+    try {
+      const got = await this.shot(cam, 0), d = new Uint8Array(W * H * 4); let sum = 0, any = 0; const deep = new Uint32Array(17)
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d)
+      for (let i = 0; i < d.length; i += 4) { const v = d[i] / 255, n = 16 * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); sum += n; if (n > .05) any++; deep[Math.round(n)]++ }
+      return { png: got.png, mean: sum / (W * H), share: any / (W * H), deep: [...deep].map(x => x / (W * H)) }
+    } finally { counting = null }
   },
   // How far apart two ways of drawing a view are, in steps of 255, and both of
   // them side by side where they differ most.

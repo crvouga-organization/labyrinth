@@ -1,6 +1,6 @@
 #!/bin/bash
 # clip.sh NAME SEED CAMERAS [options as JSON]: film every camera that has a "clip=6@30" in it.
-#   Six seconds at thirty frames each. "to=ANCHOR;height;ANCHOR;height" also moves the camera from start to end.
+#   Six seconds at thirty frames each. "to=ANCHOR;height;ANCHOR;height" also moves the camera from start to end, four more for every further stop.
 #   SIZE=1280x800   JOBS=3 (browsers)   SMALL=640 (width of the small one)   ONLY=   NOBUILD=1   NOPACK=1   as for shoot.sh
 # Leaves NAME/<camera>.mp4 and a small <camera>.webp that plays by itself. No sound: the live mix needs the game.
 # The browsers share the frames as they get to them, so one free slot is enough and three are faster.

@@ -33,6 +33,9 @@ internal static partial class Shot {
     if (a[3] == "cams") { AreaCams(); return; }
     if (a[3] == "near") { AreaNear(float.Parse(a[4]), float.Parse(a[5])); return; }
     if (a[3] == "rivers") { Rivers(); return; }
+    if (a[3] == "fauna") { Fauna(); return; }
+    if (a[3] == "bodies") { Bodies_(); return; }
+    if (a[3] == "places") { Places_(); return; }
     if (a[3] == "drops") { Drops(); return; }
     if (a[3] == "loading") { Loading(File.ReadAllBytes(file), seed, a[2] == "1"); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
@@ -61,6 +64,8 @@ internal static partial class Shot {
     s = s.Substring(1); var w = S.Works;
     if (s.StartsWith("plot")) { var plot = S.Plots[int.Parse(s.Substring(4))]; return plot.Walls.Center + off; }
     if (s.StartsWith("road")) return S.Road[(int)(float.Parse(s.Substring(4)) * (S.Road.Count - 1))] + off;
+    if (s.StartsWith("door")) { // home/ahead/side, from the middle of its doorstep
+      var f = s.Substring(4).Split('/'); var home = ((ISettlement)S).Homes[int.Parse(f[0])]; return home.Door + home.Outward * float.Parse(f[1]) + home.Outward.Right * float.Parse(f[2]); }
     if (s.StartsWith("tree")) return S.Trees[int.Parse(s.Substring(4))].At + off;
     if (s.StartsWith("line")) { var l = Line(); float n = float.Parse(s.Substring(4).Split('/')[0]), d = float.Parse(s.Substring(4).Split('/')[1]); return l.At + l.Side * n + Point.Forward(l.Yaw) * d; }
     if (s.StartsWith("entranceout")) return w.Entrance.Center + w.Entrance.Outward * float.Parse(s.Substring(11));
@@ -81,7 +86,7 @@ internal static partial class Shot {
       return q.At + q.Facing * float.Parse(f[2]) + q.Facing.Right * (f.Length > 3 ? float.Parse(f[3]) : 0); }
     if (PuzzleAnchor(s) is Point found) return found + off;
     Point b = s switch { "landing" => S.Port.Landing, "center" => S.Port.Center, "counter" => S.Port.Counter, "exit" => S.Port.Exit, "beacon" => S.Port.Beacon, "bridge" => S.Port.Bridge.Center, "wheel" => S.Port.Wheel,
-      "entrance" => w.Entrance.Center, "lock" => w.Lock.Center, "shortcut" => w.Shortcut.Center, "sluice" => w.Sluice.Center, "chest" => w.Chest, "pen" => w.Pen, "den" => w.Den,
+      "entrance" => w.Entrance.Center, "lock" => w.Lock.Center, "shortcut" => w.Shortcut.Center, "sluice" => w.Sluice.Center, "chest" => w.Chest, "pen" => w.Pen, "den" => w.Den, "pasture" => S.Farm.Pasture,
       "ship" => H.Ship, "boat" => H.Boat(Phase), _ => throw new Exception(s) };
     return b + off;
   }
@@ -105,7 +110,7 @@ internal static partial class Shot {
     float y = h[0] == '=' ? float.Parse(h.Substring(1)) : h[0] == '~' ? Harbor.Deck + float.Parse(h.Substring(1)) : Math.Max(S.Sample(p).Y, Harbor.Sea) + float.Parse(h);
     return new V(p.X, y, p.Z);
   }
-  static RunPlan Run; static List<Fittings.Bed> Beds;
+  static RunPlan Run; static List<Fittings.Bed> Beds = new List<Fittings.Bed>();
   // The flattest dry 20 m in the open country beside the road.
   static (Point At, Point Side, float Yaw) Line() {
     float best = 1e9f; (Point, Point, float) found = default;
@@ -163,7 +168,7 @@ internal static partial class Shot {
     }
     foreach (var piece in IslandPieces.For(plan, S))
       if (piece.When == null || piece.When(run)) Part(piece.Shape(), piece.At, piece.Y, piece.Yaw, wide: piece.Wide, tall: piece.Tall);
-    Blocks.Clear(); foreach (var bed in Beds) Block(bed, bed.Core, rows, false);
+    Blocks.Clear(); Beds.Clear();
     MazeLive(points, ids, rows, plan);
     var spire = plan.Maze.Spire;
     if (spire != null) { var tower = Fittings.Spire(spire, S.Seed); Console.WriteLine($"spire at {spire.At} height {spire.Height:F1} bearing {spire.Bearing - spire.Floor:F1}, {spire.Feet.Count} feet, {spire.At.Distance(w.Chest):F1} m from the coffer, {tower.Indices.Count / 3} triangles"); Part(tower, spire.At, spire.Floor); }

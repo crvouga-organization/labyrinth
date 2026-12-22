@@ -11,7 +11,7 @@ namespace Labyrinth.Rendering
     // One native renderer per spatial chunk. Unity culls its world bounds for
     // each camera and each shadow cascade, so a tree behind the camera can still
     // cast a shadow into view. Moving groups inherit the parent transform.
-    internal sealed class DistrictMeshes : IDisposable
+    internal sealed partial class DistrictMeshes : IDisposable
     {
         static readonly VertexAttributeDescriptor[] Layout =
         {
@@ -67,6 +67,8 @@ namespace Labyrinth.Rendering
         public Material Plain { get; }
         // Land has a shader of its own.
         public Material Ground;
+        // Water that a run lets in. Let go of with the rest.
+        public Material Stream;
         readonly HashSet<Mesh> ground = new HashSet<Mesh>();
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
@@ -400,6 +402,8 @@ namespace Labyrinth.Rendering
             Finish();
             if (Foliage) Object.Destroy(Foliage);
             if (Plain) Object.Destroy(Plain);
+            if (Stream) Object.Destroy(Stream);
+            DropGrowth();
             meadow.Clear();
             standing.Clear();
             waiting.Clear();

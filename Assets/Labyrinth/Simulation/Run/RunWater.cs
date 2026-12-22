@@ -16,7 +16,15 @@ namespace Labyrinth.Simulation
         bool Tidal => run != null && plan.Edition >= 2;
         // The clock every host draws the waves by.
         float WaterTime => (float)(Tick / (double)Rules.Hz);
-        Water WaterAt(Point p) => (waters ??= Waters.For(Island)).At(p, WaterTime, Weather.Rain);
+        bool Freezing => Tidal && Theme.Cold;
+        Water WaterAt(Point p) => (waters ??= Waters.For(Island)).At(p, WaterTime, Weather.Rain, Freezing);
+        // Height of ice that bears somebody here, or far below where none does.
+        float Ice(Point p)
+        {
+            if (!Freezing || Island.Sample(p).Depth <= 0) return float.NegativeInfinity;
+            var water = WaterAt(p);
+            return water.Frozen ? water.Level : float.NegativeInfinity;
+        }
 
         // Legs are slow in deep water, and a current takes them along: up the
         // beach with a wave and back down with what runs off.
@@ -25,7 +33,14 @@ namespace Labyrinth.Simulation
             if (body.On(Support.Boat | Support.Ship | Support.Pier | Support.Bridge)) return false;
             var water = WaterAt(body.Position);
             float stands = water.Level - body.Y;
-            if (water.Dry || stands <= .03f) return false;
+            if (water.Dry || stands <= (water.Frozen ? -.03f : .03f)) return false;
+            if (water.Frozen)
+            {
+                // Held up at the surface, and none too sure of each step.
+                vertical = Rules.Clamp(stands * 5, -1.7f, 3) + .2f;
+                if (!cargo) velocity = body.Velocity + (velocity - body.Velocity) * .16f;
+                return true;
+            }
             float draft = cargo ? Mechanics.CargoDraft : Mechanics.SwimDraft;
             if (water.Depth > draft && stands > (cargo ? .14f : .55f))
             {
@@ -42,7 +57,7 @@ namespace Labyrinth.Simulation
         // The share of its pace a foe keeps in water this deep.
         float Ford(Point at, float legs)
         {
-            float depth = Island.Sample(at).Depth;
+            float depth = Freezing && Ice(at) > -1e3f ? 0 : Island.Sample(at).Depth;
             return !Tidal || depth <= .05f ? 1 : 1 - .5f * Rules.Clamp(depth / (.5f * legs), 0, 1);
         }
 
@@ -64,7 +79,7 @@ namespace Labyrinth.Simulation
                     run.Piles[i] = pile;
                     continue;
                 }
-                float rides = water.Level - .07f;
+                float rides = water.Level - (water.Frozen ? 0 : .07f);
                 pile.Y += Rules.Clamp(rides - pile.Y, -2.4f * Rules.Seconds, 2.4f * Rules.Seconds);
                 pile.Y = MathF.Max(pile.Y, ground);
                 // A little wind catches what stands out of the water.
