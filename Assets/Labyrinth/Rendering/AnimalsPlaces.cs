@@ -13,7 +13,8 @@ namespace Labyrinth.Rendering
         public readonly Vector3 At;
         public readonly float Yaw;
         public readonly bool Ground;
-        public Perch(Vector3 at, float yaw, bool ground = false) { At = at; Yaw = yaw; Ground = ground; }
+        public readonly float Lift;     // how far over the straight way to its circles a bird must climb to clear the land
+        public Perch(Vector3 at, float yaw, bool ground = false, float lift = 0) { At = at; Yaw = yaw; Ground = ground; Lift = lift; }
         public Point Level => new Point(At.X, At.Z);
     }
 

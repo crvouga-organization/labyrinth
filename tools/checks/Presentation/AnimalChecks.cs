@@ -343,9 +343,8 @@ namespace Labyrinth.Checks
                         for (int i = 0; i < flock.Count; i++)
                         {
                             var at = flock.At(i, f.News, out float air);
-                            var p = new Point(at.X, at.Z);
                             if (air > .5f) flying++;
-                            Require(at.Y > MathF.Max(Harbor.Sea, island.Sample(p).Y) - .06f, $"{flock.Kind} flew into the ground at {at}");
+                            Above(island, flock.Kind, at);
                         }
                     sheet.Open(eye, view); f.Show(null, null, default, sheet); sheet.Close();
                     most = Math.Max(most, sheet.Triangles);
@@ -357,7 +356,7 @@ namespace Labyrinth.Checks
             for (int i = 0; i < field.Crows.Count; i++) Require(field.Crows.At(i, news, out _) == other.Crows.At(i, other.News, out _), "a late guest sees other crows");
 
             CheckAnimalAlarm(field, island, until, eye);
-            float quickest = CheckAnimalNight(field, new AnimalField(island, plan, routes, null, null), other, until + 30000, eye);
+            float quickest = CheckAnimalNight(island, field, new AnimalField(island, plan, routes, null, null), other, until + 30000, eye);
 
             // Nothing is set aside while the game runs.
             for (int k = 0; k < 400; k++) Watch(k);
@@ -399,9 +398,15 @@ namespace Labyrinth.Checks
             return "no flood in forty runs";
         }
 
+        static void Above(IIsland island, AnimalKind kind, Vector3 at)
+        {
+            float ground = MathF.Max(Harbor.Sea, island.Sample(new Point(at.X, at.Z)).Y);
+            Require(at.Y > ground - .06f, $"{kind} flew {ground - at.Y:F1} m into the ground at {at}");
+        }
+
         // At dusk each goes to its own place and stays there, so a crow in the air by night means something.
         // Whoever joins then finds them asleep, and by day all are back where the clock has them.
-        static float CheckAnimalNight(AnimalField field, AnimalField guest, AnimalField early, ulong tick, Vector3 eye)
+        static float CheckAnimalNight(IIsland island, AnimalField field, AnimalField guest, AnimalField early, ulong tick, Vector3 eye)
         {
             ulong now = tick;
             float quickest = 0;
@@ -419,6 +424,7 @@ namespace Labyrinth.Checks
                         for (int i = 0; i < flock.Count; i++)
                         {
                             var at = flock.At(i, field.News, out _);
+                            Above(island, flock.Kind, at);
                             if (last.TryGetValue((flock.Kind, i), out var was) && Vector3.Distance(at, was) * Rules.Hz is float pace && pace > quickest) { quickest = pace; who = $"{flock.Kind} {i} at {at}, day {day}, after {(now - tick) / (float)Rules.Hz:F1} s"; }
                             last[(flock.Kind, i)] = at;
                         }
@@ -456,7 +462,11 @@ namespace Labyrinth.Checks
             int Raised(Flock flock, int seconds, params (Presence, Point, float, float, bool)[] about)
             {
                 int most = 0;
-                for (int k = 0; k < seconds * Rules.Hz; k++) { Tell(news, now++, .3f * Rules.Day, eye, about); field.Step(); most = Math.Max(most, flock.Raised); }
+                for (int k = 0; k < seconds * Rules.Hz; k++)
+                {
+                    Tell(news, now++, .3f * Rules.Day, eye, about); field.Step(); most = Math.Max(most, flock.Raised);
+                    for (int i = 0; i < flock.Count; i++) Above(island, flock.Kind, flock.At(i, news, out _));
+                }
                 return most;
             }
             if (field.Crows.Count > 0)

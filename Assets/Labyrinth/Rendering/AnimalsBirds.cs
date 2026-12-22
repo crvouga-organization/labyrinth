@@ -31,14 +31,14 @@ namespace Labyrinth.Rendering
             public bool Abed;               // asleep on the first of its perches
             public double Since;            // when that was
             public Vector3 From;            // where
-            public float Rise;              // and how long it takes from there up to its circles
+            public float Rise, Lift;        // and how long and how steep it is from there up to its circles
             public double Down;             // when it began to come down again, or 0
             public float Heed;
         }
 
         readonly AnimalKind kind;
         public AnimalKind Kind => kind;
-        readonly List<Perch> perches;
+        readonly Perch[] perches;
         readonly Bird[] birds;
         readonly Nerve nerve;
         readonly ulong seed;
@@ -53,20 +53,27 @@ namespace Labyrinth.Rendering
 
         public Flock(AnimalKind kind, List<Perch> perches, int most, int each, float radius, float height, Nerve nerve, ulong seed, Func<Point, float> ground)
         {
-            this.kind = kind; this.perches = perches; this.nerve = nerve; this.seed = seed;
+            this.kind = kind; this.nerve = nerve; this.seed = seed;
             birds = new Bird[Math.Min(most, perches.Count / each)];
             Calls = new Vector3[birds.Length];
+            this.perches = new Perch[birds.Length * each];
             for (int i = 0; i < birds.Length; i++)
             {
                 ulong own = Rules.Stream(seed, (ulong)i);
                 Vector3 middle = default;
                 float top = Harbor.Sea;
                 for (int k = 0; k < each; k++) { var at = perches[i + k * birds.Length].At; middle += at / each; top = Max(top, at.Y); }
-                float farthest = 0;
-                for (int k = 0; k < each; k++) farthest = Max(farthest, Vector3.Distance(perches[i + k * birds.Length].At, middle));
                 float wide = radius * (.7f + .7f * Rules.Unit(own, 2)), high = top + height * (.6f + .9f * Rules.Unit(own, 3));
-                // Clear of whatever hill they wheel over.
-                for (int k = 0; k < 8; k++) high = Max(high, ground(new Point(middle.X, middle.Z) + Point.Forward(k * PI / 4) * wide * 1.2f) + height * .5f);
+                // Clear of whatever hill they wheel over, at the lowest of their round.
+                for (int k = 0; k < 16; k++) high = Max(high, ground(new Point(middle.X, middle.Z) + Point.Forward(k * PI / 8) * wide * ((k & 1) == 0 ? 1.9f : 1)) + height * .35f + .21f * wide);
+                float farthest = 0;
+                for (int k = 0; k < each; k++)
+                {
+                    var seat = perches[i + k * birds.Length];
+                    float over = Over(seat.At, new Vector3(middle.X, high - .15f * wide, middle.Z), wide * 1.3f, ground);
+                    this.perches[i + k * birds.Length] = new Perch(seat.At, seat.Yaw, seat.Ground, over);
+                    farthest = Max(farthest, Vector3.Distance(seat.At, middle) + over);
+                }
                 birds[i] = new Bird
                 {
                     // Long enough to get there and back from the farthest of its perches.
@@ -74,6 +81,27 @@ namespace Labyrinth.Rendering
                     Wheel = new Vector3(middle.X, high, middle.Z), Radius = wide, Pace = (kind == AnimalKind.Gull ? 8.2f : 7.4f) * (Rules.Unit(own, 7) > .5f ? 1 : -1) / wide
                 };
             }
+        }
+
+        // Up steeply first and then across, so that a bird gets over the bank it sat under.
+        static float Arch(float e) => Sin(PI * Sqrt(Rules.Clamp(e, 0, 1)));
+
+        // How much of that it takes to be clear of the land on every way there.
+        static float Over(Vector3 perch, Vector3 middle, float round, Func<Point, float> ground)
+        {
+            float most = 0;
+            for (int k = 0; k < 6; k++)
+            {
+                var to = middle + new Vector3(Sin(k * PI / 3), 0, Cos(k * PI / 3)) * round;
+                for (int n = 1; n <= 7; n++)
+                {
+                    float e = n * n / 56f;
+                    var p = Vector3.Lerp(perch, to, e);
+                    float low = ground(new Point(p.X, p.Z)) + Math.Min(.8f, .25f * Vector3.Distance(p, perch)) - p.Y;
+                    if (low > 0) most = Max(most, low / Arch(e));
+                }
+            }
+            return most;
         }
 
         // Round on the wind, drifting down it and beating up again.
@@ -100,7 +128,7 @@ namespace Labyrinth.Rendering
 
         // Unhurried over a short way, and at a fair pace over a long one.
         static float Flight(float metres) => Max(Rules.Clamp(metres / 5.2f, 2.8f, 9.5f), metres / 8.5f);
-        static float Need(Vector3 a, Vector3 b) => Flight(Vector3.Distance(a, b));
+        static float Need(in Perch a, Vector3 b) => Flight(Vector3.Distance(a.At, b) + a.Lift);
 
         enum Leg : byte { Seated, Rising, Aloft, Coming }
 
@@ -116,14 +144,14 @@ namespace Labyrinth.Rendering
             double start = t - into;
             var from = Seat(b, turn - 1);
             float high = b.Block * (.34f + .26f * Draw(b, turn, 3));
-            float rise = Need(from.At, Wheel(b, start, wind)), fall = Need(seat.At, Wheel(b, start + high, wind));
+            float rise = Need(from, Wheel(b, start, wind)), fall = Need(seat, Wheel(b, start + high, wind));
             if (into >= high + fall) return seat.At;
             float e = Rules.Ease(Rules.Clamp(into / rise, 0, 1)), f = Rules.Ease(Rules.Clamp((into - high) / fall, 0, 1));
             leg = into < rise ? Leg.Rising : into < high ? Leg.Aloft : Leg.Coming;
             if (leg == Leg.Rising) seat = from;
             air = Min(Rules.Clamp(into * 3.4f, 0, 1), Rules.Clamp((high + fall - into) * 3, 0, 1));
             var way = Vector3.Lerp(Vector3.Lerp(from.At, Wheel(b, t, wind), e), seat.At, f);
-            way.Y += .8f * Sin(PI * e) + .5f * Sin(PI * f);
+            way.Y += .8f * Sin(PI * e) + .5f * Sin(PI * f) + from.Lift * Arch(e) * (1 - f) + seat.Lift * Arch(1 - f);
             return way;
         }
 
@@ -133,16 +161,16 @@ namespace Labyrinth.Rendering
             if (!b.Up) { air = usual; return at; }
             if (b.Down > 0)
             {
-                float fall = Need(seat.At, Wheel(b, b.Down, wind)), f = Rules.Ease(Rules.Clamp((float)(t - b.Down) / fall, 0, 1));
+                float fall = Need(seat, Wheel(b, b.Down, wind)), f = Rules.Ease(Rules.Clamp((float)(t - b.Down) / fall, 0, 1));
                 air = Rules.Clamp((float)(b.Down + fall - t) * 3, 0, 1);
                 at = Vector3.Lerp(Wheel(b, t, wind), seat.At, f);
-                at.Y += .5f * Sin(PI * f);
+                at.Y += .5f * Sin(PI * f) + seat.Lift * Arch(1 - f);
                 return at;
             }
             float e = Rules.Ease(Rules.Clamp((float)(t - b.Since) / b.Rise, 0, 1));
             air = Rules.Clamp((float)(t - b.Since) * 4 + .2f, 0, 1);
             at = Vector3.Lerp(b.From, Wheel(b, t, wind), e);
-            at.Y += 1.2f * Sin(PI * e);
+            at.Y += 1.2f * Sin(PI * e) + b.Lift * Arch(e);
             return at;
         }
 
@@ -172,9 +200,9 @@ namespace Labyrinth.Rendering
                 b.Heed += ((alarm > 0 && leg == Leg.Seated ? 1 : 0) - b.Heed) * .3f;
                 if (alarm <= 1) continue;
                 // Not down there. It goes round again.
-                if (leg == Leg.Coming && Vector3.DistanceSquared(at, seat.At) > 9) { b.Up = true; b.Itself = false; Leave(ref b, at, news); }
+                if (leg == Leg.Coming && Vector3.DistanceSquared(at, seat.At) > 9) { b.Up = true; b.Itself = false; Leave(ref b, at, seat.Lift, news); }
                 // One takes fright a little before the next.
-                else if (leg != Leg.Rising && alarm > 1.1f + .5f * b.Own && b.Heed > .5f) Rouse(ref b, at, news);
+                else if (leg != Leg.Rising && alarm > 1.1f + .5f * b.Own && b.Heed > .5f) Rouse(ref b, at, seat.Lift, news);
             }
             // Fright goes through a flock from each bird to those beside it.
             for (int i = 0; i < birds.Length; i++)
@@ -185,10 +213,10 @@ namespace Labyrinth.Rendering
                 for (int k = 0; k < birds.Length && !found; k++)
                     found = birds[k].Up && !birds[k].Itself && now - birds[k].Since > .25 + .9 * b.Own && now - birds[k].Since < 1.6 && Vector3.DistanceSquared(birds[k].From, b.Wheel) < 80 * 80;
                 if (!found) continue;
-                var at = Proper(b, now, news.Wind, out var leg, out _, out _);
+                var at = Proper(b, now, news.Wind, out var leg, out var seat, out _);
                 if (leg != Leg.Seated) continue;
                 for (int k = 0; k < birds.Length; k++)
-                    if (birds[k].Up && !birds[k].Itself && now - birds[k].Since > .25 + .9 * b.Own && now - birds[k].Since < 1.6 && Vector3.DistanceSquared(birds[k].From, at) < 20) { Rouse(ref b, at, news); break; }
+                    if (birds[k].Up && !birds[k].Itself && now - birds[k].Since > .25 + .9 * b.Own && now - birds[k].Since < 1.6 && Vector3.DistanceSquared(birds[k].From, at) < 20) { Rouse(ref b, at, seat.Lift, news); break; }
             }
         }
 
@@ -202,15 +230,15 @@ namespace Labyrinth.Rendering
             if (b.Down == 0)
             {
                 // After a few rounds it comes down, if nobody is there and it can stay.
-                if (now - b.Since > b.Rise + 9 + 16 * b.Own && leg == Leg.Seated && alarm < .8f && Sits(i, news, Need(seat.At, Wheel(b, now, news.Wind)) + 3)) b.Down = now;
+                if (now - b.Since > b.Rise + 9 + 16 * b.Own && leg == Leg.Seated && alarm < .8f && Sits(i, news, Need(seat, Wheel(b, now, news.Wind)) + 3)) b.Down = now;
                 return false;
             }
-            if (now - b.Down >= Need(seat.At, Wheel(b, b.Down, news.Wind))) { b.Up = false; b.Down = 0; return true; }
+            if (now - b.Down >= Need(seat, Wheel(b, b.Down, news.Wind))) { b.Up = false; b.Down = 0; return true; }
             if (alarm > 1)
             {
                 // Not down there after all.
                 var at = Place(b, now, news.Wind, out _, out _);
-                if (Vector3.DistanceSquared(at, seat.At) > 9) Leave(ref b, at, news);
+                if (Vector3.DistanceSquared(at, seat.At) > 9) Leave(ref b, at, seat.Lift, news);
             }
             return false;
         }
@@ -226,22 +254,22 @@ namespace Labyrinth.Rendering
             if (leg == Leg.Seated && seat.At == bed) { b.Abed = !b.Abed; return; }
             if (b.Abed ? leg != Leg.Aloft : leg is Leg.Rising or Leg.Coming) return;
             b.Up = b.Itself = true;
-            Leave(ref b, b.Abed ? bed : at, news);
+            Leave(ref b, b.Abed ? bed : at, b.Abed ? perches[b.First].Lift : leg == Leg.Seated ? seat.Lift : 0, news);
             if (!b.Abed && leg == Leg.Aloft) b.Since -= b.Rise;     // it is up there already
             b.Abed = !b.Abed;
         }
 
         // From here up to its circles, wherever they have it by then.
-        static void Leave(ref Bird b, Vector3 at, AnimalNews news)
+        static void Leave(ref Bird b, Vector3 at, float lift, AnimalNews news)
         {
-            b.From = at; b.Since = news.Seconds; b.Down = 0;
-            b.Rise = Max(4.6f, Vector3.Distance(at, Wheel(b, news.Seconds + 4.6, news.Wind)) / 8.5f);
+            b.From = at; b.Lift = lift; b.Since = news.Seconds; b.Down = 0;
+            b.Rise = Max(4.6f, (Vector3.Distance(at, Wheel(b, news.Seconds + 4.6, news.Wind)) + lift) / 8.5f);
         }
 
-        void Rouse(ref Bird b, Vector3 at, AnimalNews news)
+        void Rouse(ref Bird b, Vector3 at, float lift, AnimalNews news)
         {
             b.Itself = false; b.Up = true; b.Heed = 0;
-            Leave(ref b, at, news);
+            Leave(ref b, at, lift, news);
             Raised++;
             Calls[Called++] = at;
         }
