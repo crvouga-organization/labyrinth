@@ -99,6 +99,9 @@ namespace Labyrinth.Life
             m.Phase = path.Gait = Wrap(cycle);
         }
 
+        // Metres over which a walker trusts the way when a single step will not go.
+        const float Sliver = .12f;
+
         bool Travel(Source source, int id, ref Motion m, Footpath path, Point goal, float reach,
                     float pace, float stride, int kg = 0, Home home = default, bool urgent = false)
         {
@@ -198,7 +201,10 @@ namespace Labyrinth.Life
             if (!ground.Clear(m.Position, next, radius, owner, home) || direction.Dot(heading) < 0.5f)
             {
                 next = m.Position + Neighbour.Room(crowd, m.Position, heading * step);
-                if (direction.Dot(heading) < 0 || !ground.Clear(m.Position, next, radius, owner, home))
+                // From rest a step is a few millimetres, and on a sliver of bad
+                // ground each of them can fail where a stride does not.
+                if (direction.Dot(heading) < 0 || !ground.Clear(m.Position, next, radius, owner, home) &&
+                    (distance < Sliver || !ground.Clear(m.Position, m.Position + heading * Sliver, radius, owner, home)))
                     next = m.Position;
             }
             if (next.Distance(m.Position) < 0.0002f && turn < 0.65f && remaining > reach)
