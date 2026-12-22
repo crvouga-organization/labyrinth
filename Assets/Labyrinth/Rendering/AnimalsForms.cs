@@ -82,17 +82,24 @@ namespace Labyrinth.Rendering
         static int Hind(int side) => side < 0 ? Beast.HindL : Beast.HindR;
         static int Ear(int side) => side < 0 ? Beast.EarL : Beast.EarR;
 
-        // The bare part of a leg with its knee and fetlock, and two toes.
-        static void Shank(Sculptor s, int joint, float r, uint dye, uint hoof, int level, float toe = .03f, float from = .0f)
+        // The bare part of a leg with its knee and fetlock, and two toes, or a paw where there is no hoof.
+        static void Shank(Sculptor s, int joint, float r, uint dye, uint hoof, int level, float toe = .03f, float from = .0f, uint high = 0)
         {
             int sides = level == 0 ? 7 : level == 1 ? 5 : 3, rings = level == 0 ? 9 : level == 1 ? 4 : 2;
             var row = new[] { joint, joint + 1, joint + 2 };
             Vector3 foot = s[joint + 2];
             s.Tube(t => t < .94f ? s.Along(row, from + t / .94f * (1 - from)) : foot + V(0, -(t - .94f) / .06f * foot.Y * .45f, .012f * (t - .94f) / .06f), t => Sculptor.Held(row, Min(1, from + t * (1 - from))),
-                t => r * (1.25f - .45f * Step(0, .45f, t) + .28f * Exp(-Pow((t - (.5f - from) / (1 - from)) * 11, 2)) + .3f * Exp(-Pow((t - .95f) * 13, 2))), rings, sides, (t, a) => Blend(dye, Shade(dye, .7f), t * t));
+                t => r * (1.25f - .45f * Step(0, .45f, t) + .28f * Exp(-Pow((t - (.5f - from) / (1 - from)) * 11, 2)) + .3f * Exp(-Pow((t - .95f) * 13, 2))), rings, sides, (t, a) => hoof == 0 ? Blend(high, dye, Step(.25f, .75f, t)) : Blend(dye, Shade(dye, .7f), t * t));
+            if (hoof == 0)
+            {
+                // Broad, round in front, and flat on the ground.
+                s.Wear(Coat.Fur, 8);
+                s.Ball(joint + 2, foot + V(0, -foot.Y * .52f, toe * .42f), toe, dye, level == 0 ? 8 : level == 1 ? 6 : 4, level == 0 ? 6 : 4, V(.80f, foot.Y * .48f / toe, 1.28f));
+                return;
+            }
             s.Wear(Coat.Horn);
             foreach (int side in level == 0 ? Sides : new[] { 0 })
-                s.Horn(joint + 2, new[] { foot + V(side * toe * .38f, -foot.Y * .3f, 0), foot + V(side * toe * .5f, -foot.Y * .75f, toe * .7f), foot + V(side * toe * .45f, -foot.Y, toe * 1.25f) },
+                s.Horn(joint + 2, new[] { foot + V(side * toe * .38f, -foot.Y * .3f, 0), foot + V(side * toe * .5f, -foot.Y * .68f, toe * .7f), foot + V(side * toe * .45f, -foot.Y + toe * .36f, toe * 1.15f) },
                     level == 0 ? toe * .52f : toe * .8f, toe * .42f, hoof, Shade(hoof, .8f), level == 0 ? 6 : 4);
         }
 
@@ -100,11 +107,13 @@ namespace Labyrinth.Rendering
         {
             if (level == 2) return;
             s.Wear(Coat.Eye);
+            // Level with the skin, or a little proud of it where that is only a few flat faces.
+            at.X = s.Side(at) + r * (level == 0 ? .05f : .3f);
             foreach (int side in Sides) s.Ball(joint, V(at.X * side, at.Y, at.Z), r, dye, level == 0 ? 8 : 5, level == 0 ? 6 : 3);
         }
 
         // A leaf-shaped ear that hangs or stands along the given way.
-        static void Ears(Sculptor s, Vector3 way, float wide, Vector3 facing, uint outside, uint inside, int level)
+        static void Ears(Sculptor s, Vector3 way, float wide, Vector3 facing, uint outside, uint inside, int level, float fold = 0)
         {
             s.Wear(Coat.Membrane);
             foreach (int side in Sides)
@@ -115,7 +124,7 @@ namespace Labyrinth.Rendering
                 s.Sheet((u, v) =>
                 {
                     float w = wide * Sin(PI * Min(1, .22f + .78f * v)) * (u - .5f) * 2;
-                    return root + along * v + across * w + front * (.55f * wide * (4 * (u - .5f) * (u - .5f) - .4f) * (1 - v * .5f));
+                    return root + along * v + across * w + front * (.55f * wide * (4 * (u - .5f) * (u - .5f) - .4f) * (1 - v * .5f)) + V(side * .25f, -1, .8f) * (fold * Max(0, v - .5f));
                 }, (u, v) => (j, j, 0), level == 0 ? 4 : 2, level == 0 ? 4 : 2, (u, v) => Blend(inside, outside, .35f + 2.2f * Abs(u - .5f)), .005f);
             }
         }
@@ -210,19 +219,19 @@ namespace Labyrinth.Rendering
         // A shepherd's dog: black, with a white collar, feet and tail tip.
         static void Dog(Sculptor s, int level)
         {
-            const uint coat = 0x2a2420, light = 0xddcfb8, pad = 0xc4b49c;
+            const uint coat = 0x2a2420, light = 0xddcfb8, tan = 0x7a5534;
             Four(s, V(0, .475f, -.215f), V(0, .47f, .15f), V(0, .525f, .25f), V(0, .638f, .385f), V(0, .606f, .425f),
                  new[] { V(.072f, .40f, .185f), V(.068f, .205f, .165f), V(.066f, .045f, .178f) },
                  new[] { V(.072f, .435f, -.225f), V(.07f, .20f, -.31f), V(.068f, .045f, -.275f) }, V(0, .525f, -.325f), V(.050f, .698f, .368f));
-            s.Wear(Coat.Fur, 48); s.Dye = coat; s.Belly = light; s.Mottle = .06f; s.Grain = 9; s.Rough = .007f; s.RoughGrain = 13; s.Loose = .10f; s.Flow = V(0, -.55f, -.85f);
-            s.Lump(Beast.Chest, V(0, .445f, .145f), V(.118f, .165f, .155f));
-            s.Lump(Beast.Chest, V(0, .45f, .0f), V(.120f, .145f, .18f));
-            s.Lump(Beast.Hips, V(0, .47f, -.12f), V(.106f, .122f, .17f));
-            s.Lump(Beast.Hips, V(0, .47f, -.24f), V(.100f, .112f, .10f));
-            s.Limb(Beast.Neck, V(0, .50f, .2f), V(0, .615f, .345f), .116f, .078f);
+            s.Wear(Coat.Fur, 48); s.Dye = coat; s.Belly = tan; s.Mottle = .06f; s.Grain = 9; s.Rough = .007f; s.RoughGrain = 13; s.Loose = .045f; s.Flow = V(0, -.55f, -.85f);
+            s.Lump(Beast.Chest, V(0, .437f, .145f), V(.108f, .152f, .150f));
+            s.Lump(Beast.Chest, V(0, .448f, .0f), V(.110f, .130f, .18f));
+            s.Lump(Beast.Hips, V(0, .475f, -.12f), V(.092f, .100f, .17f));
+            s.Lump(Beast.Hips, V(0, .468f, -.24f), V(.092f, .106f, .10f));
+            s.Limb(Beast.Neck, V(0, .492f, .205f), V(0, .618f, .350f), .092f, .062f);
             // The white goes round the neck and down the breast.
-            s.Limb(Beast.Neck, V(0, .515f, .225f), V(0, .555f, .29f), .121f, .104f, light);
-            s.Lump(Beast.Chest, V(0, .405f, .25f), V(.066f, .105f, .062f), null, light);
+            s.Limb(Beast.Neck, V(0, .512f, .235f), V(0, .562f, .300f), .098f, .080f, light);
+            s.Lump(Beast.Chest, V(0, .410f, .245f), V(.066f, .100f, .060f), null, light);
             s.Limb(Beast.Tail, V(0, .525f, -.315f), V(0, .425f, -.45f), .036f, .050f);
             s.Limb(Beast.Tail, V(0, .425f, -.45f), V(0, .405f, -.57f), .050f, .034f);
             s.Limb(Beast.Tail, V(0, .405f, -.57f), V(0, .415f, -.655f), .034f, .010f, light);
@@ -244,8 +253,8 @@ namespace Labyrinth.Rendering
             foreach (int side in Sides) s.Lump(Beast.Head, h + V(side * .038f, -.012f, .03f), V(.029f, .034f, .042f));
             s.Grow(level == 0 ? .0165f : level == 1 ? .029f : .05f, .009f, level == 0 ? .45f : .5f);
             Eyes(s, Beast.Head, h + V(.034f, .026f, .069f), .0085f, 0x5a3416, level);
-            Ears(s, V(.030f, .058f, -.012f), .026f, V(.5f, .05f, .86f), coat, 0x4a3a34, level);
-            for (int i = 0; i < 4; i++) { s.Wear(Coat.Fur, 8); Shank(s, Beast.FrontL + 3 * i, .0195f, light, pad, level, .034f, .1f); }
+            Ears(s, V(.040f, .068f, -.010f), .031f, V(.5f, .05f, .86f), coat, 0x4a3a34, level, .085f);
+            for (int i = 0; i < 4; i++) { s.Wear(Coat.Fur, 8); Shank(s, Beast.FrontL + 3 * i, .0225f, light, 0, level, .030f, .1f, tan); }
         }
     }
 }
