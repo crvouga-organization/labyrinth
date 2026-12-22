@@ -13,6 +13,7 @@ SAMPLER(sampler_LabBoughLie);
 TEXTURE2D(_LabMarks);           // a: small ragged patches, see ScanTextures.cs
 SAMPLER(sampler_LabMarks);
 #define TREE_BOUGH 64
+#define TREE_AFAR 128          // on top of that, for a bough that is lit at its corners
 
 // The level of a page or of the boughs, both 1024 dots wide, that a dot of the
 // picture needs. Worked out once, a level is far cheaper to read at than the
@@ -232,4 +233,27 @@ half LeafSky(half open) { return open * (2 - open); }
 
 // The eye takes a crown for a body only if its inside is darker than its rim.
 half LeafDepth(half open) { return clamp((open - .60) * 1.7 + .59, .18, 1); }
+
+// From some way off a leaf is smaller than a dot, and the light on a bough can
+// be worked out at its corners, by the same sum: what the sky gives, and what
+// the sun gives where it gets through, both for a leaf of plain white. The leaf
+// is the middle one of the painted boughs. Its normal is a little short, since
+// leaves point every way about that of the bough.
+void LeafAfar(float3 p, float3 n, half3 dye, half open, out half3 sky, out half3 sun)
+{
+    const half3 page = half3(.0366, .0474, .0174);
+    float3 eye = _WorldSpaceCameraPos - p;
+    float away = length(eye);
+    Matter m;
+    m.normal = normalize(n) * .96;
+    m.shelter = min(1, LeafSky(open) * .875);
+    half wet = _LabWet.y * (.4 + .6 * m.shelter);
+    m.albedo = page * dye * (1 - .17 * wet);
+    m.rough = lerp(.5, .28, wet * .8);
+    m.shine = .011;
+    m.through = .56;
+    half3 back = LeafMirror(p, n);
+    sky = LeafLight(m, eye / max(1e-3, away), 0, away, back) / page;
+    sun = LeafLight(m, eye / max(1e-3, away), 1, away, back) / page - sky;
+}
 #endif

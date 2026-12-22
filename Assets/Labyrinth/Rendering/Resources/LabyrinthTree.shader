@@ -37,10 +37,10 @@ Shader "Labyrinth/Tree"
             half4 facts : TEXCOORD2;      // sky, height above the root, a draw of the tree, a draw of the limb
             float2 uv : TEXCOORD3;
             nointerpolation float leaf : TEXCOORD4;
-            nointerpolation half3 tint : TEXCOORD5;
+            half3 tint : TEXCOORD5;       // of the kind of tree, for a leaf from afar what the sun gives it
             half3 lamps : TEXCOORD6;
             half4 air : TEXCOORD7;        // light the air adds, share of the leaf it leaves
-            half3 mirror : TEXCOORD8;     // sky that the leaf shows
+            half3 mirror : TEXCOORD8;     // sky that the leaf shows, from afar all that the sky gives it
         };
 
         TreeVaryings Grown(TreeVertex v)
@@ -97,10 +97,20 @@ Shader "Labyrinth/Tree"
         TreeVaryings Lit(TreeVertex v)
         {
             TreeVaryings o = Grown(v);
-            [branch] if (o.leaf >= 0 && o.normal.w > 0) { o.air = Air(o.world); o.mirror = LeafMirror(o.world, o.normal.xyz); }
+            // What is clipped away needs no light.
+            [branch] if (o.leaf < 0 || o.normal.w <= 0) return o;
+            o.air = Air(o.world);
             #if !_CLUSTER_LIGHT_LOOP
-                [branch] if (o.leaf >= 0) o.lamps = LampLight(o.world, float4(0, 0, 0, 1), o.normal.xyz, 1);
+                o.lamps = LampLight(o.world, float4(0, 0, 0, 1), o.normal.xyz, 1);
             #endif
+            [branch] if (o.leaf >= TREE_BOUGH && treeTurn.z > 1.5 && _LabLand.x + _LabLand.y <= 0)
+            {
+                half3 dye = o.tint * LeafTone(o.facts.z * .7 + o.facts.w * .3, o.facts.x);
+                LeafAfar(o.world, o.normal.xyz, dye, o.facts.x, o.mirror, o.tint);
+                o.lamps *= dye;
+                o.leaf += TREE_AFAR;
+            }
+            else o.mirror = LeafMirror(o.world, o.normal.xyz);
             return o;
         }
         ENDHLSL
@@ -132,18 +142,10 @@ Shader "Labyrinth/Tree"
 
             half4 TreeFragment(TreeVaryings i) : SV_Target
             {
-                float3 p = i.world, eye = _WorldSpaceCameraPos - p;
-                float away = length(eye);
-                eye /= max(1e-3, away);
-                float3 n = normalize(i.normal.xyz);
+                float3 p = i.world;
                 float3 dx = ddx(p), dy = ddy(p);
                 float2 du = ddx(i.uv), dv = ddy(i.uv);
                 half cover = 1, lit = 1;
-                Matter m;
-                // Which way the picture runs over the surface.
-                float turn = du.x * dv.y - du.y * dv.x;
-                float3 along = (dx * dv.y - dy * du.y) * sign(turn), up = (dy * du.x - dx * dv.x) * sign(turn);
-                along *= rsqrt(max(1e-12, dot(along, along))); up *= rsqrt(max(1e-12, dot(up, up)));
                 half4 leaf = 0, lie = 0;
                 bool bough = i.leaf >= TREE_BOUGH;
                 float level = LeafLevel(du, dv);
@@ -168,6 +170,29 @@ Shader "Labyrinth/Tree"
                     if (i.leaf < 0) cover = Barked(i.normal.w);
                     clip(cover - .02);
                 #endif
+                float3 n = normalize(i.normal.xyz);
+                [branch] if (i.leaf >= TREE_AFAR)
+                {
+                    // Lit at its corners. What a dot still shows is how deep in
+                    // the bough it lies. The four numbers are a fit to what
+                    // LeafLight gives for the painted boughs, dot by dot.
+                    half deep = saturate(lie.a * 1.5 - .22);
+                    half3 from = i.mirror * (.72 + .50 * deep) + i.tint * ((.41 + .75 * deep) * LeafShade(p, n));
+                    #if _CLUSTER_LIGHT_LOOP
+                        from += LampLight(p, i.clip, n, 1);
+                    #else
+                        from += i.lamps;
+                    #endif
+                    return half4(Develop(LeafAir(leaf.rgb * (.66 + .60 * deep) * from, i.air, p)), cover);
+                }
+                float3 eye = _WorldSpaceCameraPos - p;
+                float away = length(eye);
+                eye /= max(1e-3, away);
+                Matter m;
+                // Which way the picture runs over the surface.
+                float turn = du.x * dv.y - du.y * dv.x;
+                float3 along = (dx * dv.y - dy * du.y) * sign(turn), up = (dy * du.x - dx * dv.x) * sign(turn);
+                along *= rsqrt(max(1e-12, dot(along, along))); up *= rsqrt(max(1e-12, dot(up, up)));
                 [branch] if (i.leaf >= 0)
                 {
                     // Trees differ, and so do the boughs of one tree.
