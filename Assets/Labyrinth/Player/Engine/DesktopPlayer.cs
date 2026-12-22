@@ -471,7 +471,9 @@ namespace Labyrinth.Player
                 if (assets != null && district == null)
                 {
                     double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
-                    ScanMeshes.For(assets.Library).Share(ScanTextures.For(assets.Library), share * 1.5);
+                    var materials = ScanTextures.For(assets.Library);
+                    materials.Widest = SceneQuality.At(Settings.Quality).Scan;
+                    ScanMeshes.For(assets.Library).Share(materials, share * 1.5);
                     TreeShelf.For(assets.Library).Step(share * .5);
                 }
                 if (photos != null)

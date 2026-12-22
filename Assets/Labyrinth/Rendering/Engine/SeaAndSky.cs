@@ -14,7 +14,7 @@ namespace Labyrinth.Rendering
     // place that sets them. FrameFacts decides the values.
     internal sealed class SeaAndSky : IDisposable
     {
-        const int DomeWidth = 2048, DomeHeight = 768, Strips = 32;
+        const int Strips = 32;
         static readonly int Skins = Shader.PropertyToID("_LabSkinRate");
         static readonly int DomeMap = Shader.PropertyToID("_LabDome");
         static readonly int Coast = Shader.PropertyToID("_LabCoast");
@@ -112,17 +112,7 @@ namespace Labyrinth.Rendering
                 Shader.SetGlobalTexture(Shade, Map("Ground shelter", DistrictShade.Size, GraphicsFormat.R8_UNorm, cover.Cover));
                 Facts.Values[FrameFacts.Shelter] = new System.Numerics.Vector4(cover.Scale.X, cover.Scale.Z, cover.Offset.X, cover.Offset.Z);
 
-                for (int i = 0; i < skies.Length; i++)
-                {
-                    var map = skies[i] = Own(new RenderTexture(DomeWidth, DomeHeight, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear));
-                    map.name = "Sky " + i;
-                    map.useMipMap = true;
-                    map.autoGenerateMips = false;
-                    map.wrapModeU = TextureWrapMode.Repeat;
-                    map.wrapModeV = TextureWrapMode.Clamp;
-                    map.filterMode = FilterMode.Trilinear;
-                    if (!map.Create()) throw new InvalidOperationException("The browser cannot draw to half float textures.");
-                }
+                Wide(SceneQuality.At(SceneQuality.Default).Sky);
                 for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Skin)i), Surfaces.Relief((Skin)i), i);
                 Open(Own(DistrictView.MakeMaterial("LabyrinthSea")));
                 WaterMeshes.Open(water, root, stream, cobble, owned);
@@ -133,6 +123,25 @@ namespace Labyrinth.Rendering
                 Dispose();
                 throw;
             }
+        }
+
+        // Room for the sky, this many texels round. The next frame draws all of it.
+        public void Wide(int texels)
+        {
+            if (skies[0] && skies[0].width == texels) return;
+            for (int i = 0; i < skies.Length; i++)
+            {
+                if (skies[i]) { owned.Remove(skies[i]); skies[i].Release(); Object.Destroy(skies[i]); }
+                var map = skies[i] = Own(new RenderTexture(texels, texels * 3 / 8, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear));
+                map.name = "Sky " + i;
+                map.useMipMap = true;
+                map.autoGenerateMips = false;
+                map.wrapModeU = TextureWrapMode.Repeat;
+                map.wrapModeV = TextureWrapMode.Clamp;
+                map.filterMode = FilterMode.Trilinear;
+                if (!map.Create()) throw new InvalidOperationException("The browser cannot draw to half float textures.");
+            }
+            strip = -1;
         }
 
         T Own<T>(T made) where T : Object { owned.Add(made); return made; }
@@ -230,7 +239,7 @@ namespace Labyrinth.Rendering
                 FrameFacts.Under(waters, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));
             // Between two drawings of the sky its clouds are slid along.
             Point moved = FrameFacts.Travel(painted, drift);
-            Facts.Values[FrameFacts.Slide] = new System.Numerics.Vector4(moved.X, moved.Z, 0, 0);
+            Facts.Values[FrameFacts.Slide] = new System.Numerics.Vector4(moved.X, moved.Z, Mathf.Log(2048f / skies[0].width, 2), 0);
             for (int i = 0; i < names.Length; i++) Shader.SetGlobalVector(names[i], Read(Facts.Values[i]));
             for (int i = 0; i < rates.Length; i++) rates[i] = Read(Facts.Values[FrameFacts.Rates + i]);
             Shader.SetGlobalVectorArray(Skins, rates);
@@ -251,7 +260,7 @@ namespace Labyrinth.Rendering
             paint.SetRenderTarget(target);
             if (!first)
             {
-                paint.EnableScissorRect(new Rect(strip * (DomeWidth / Strips), 0, DomeWidth / Strips, DomeHeight));
+                paint.EnableScissorRect(new Rect(strip * (target.width / Strips), 0, target.width / Strips, target.height));
                 // Every strip belongs to the same moment of the clouds.
                 var facts = Facts.Values[FrameFacts.Deck];
                 paint.SetGlobalVector(names[FrameFacts.Deck], new Vector4(painting.X, painting.Z, facts.Z, facts.W));
