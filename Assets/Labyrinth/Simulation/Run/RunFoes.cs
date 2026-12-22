@@ -212,7 +212,7 @@ namespace Labyrinth.Simulation
             Point d = goal - f.At;
             if (d.Squared < .01f) return true;
             var card = Foes.Card(f.Kind);
-            float heading = d.Yaw, step = MathF.Min(speed * Rules.Seconds, d.Length), knee = f.Y + MathF.Min(.7f, card.Height * .6f);
+            float heading = d.Yaw, step = MathF.Min(speed * Ford(f.At, card.Height) * Rules.Seconds, d.Length), knee = f.Y + MathF.Min(.7f, card.Height * .6f);
             foreach (float turn in lunging ? Straight : Turns)
             {
                 Point way = Point.Forward(heading + turn);

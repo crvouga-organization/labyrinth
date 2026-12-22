@@ -78,7 +78,7 @@ namespace Labyrinth.Simulation
             PlayChime();
             if (!run.Awake && Found) Wake();
             if (plan.Edition < 2) return;
-            StepMaze(); StepPuzzles(); StepIsland();
+            StepMaze(); StepPuzzles(); StepIsland(); StepWater();
         }
 
         // Once a tick, before anybody acts. Foes step with the other foes.
