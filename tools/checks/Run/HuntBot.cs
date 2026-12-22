@@ -566,6 +566,7 @@ namespace Labyrinth.Checks.Run
             return true;
         }
 
+        readonly Dictionary<int, int> forsaken = new Dictionary<int, int>();
         void Fight(int i, float gap)
         {
             Foe f = Run.Foes[i];
@@ -581,7 +582,13 @@ namespace Labyrinth.Checks.Run
             // Go right up to it, and if that does not help either, leave it be.
             int idle = Run.Ticks - since;
             if (idle > 8 * Rules.Hz) strike = MathF.Min(strike, card.Radius + 1.1f);
-            if (idle > 30 * Rules.Hz && f.Kind != FoeKind.Warden) { ignored[i] = Run.Ticks + 20 * Rules.Hz; engaged = -1; }
+            if (idle > 30 * Rules.Hz && f.Kind != FoeKind.Warden)
+            {
+                // The second time for longer, and so on. Nobody spends a day on one.
+                forsaken[i] = forsaken.GetValueOrDefault(i) + 1;
+                ignored[i] = Run.Ticks + (20 << Math.Min(4, forsaken[i])) * Rules.Hz;
+                engaged = -1;
+            }
 
             if (Foes.Boss(f.Kind) && Bane(f, i, gap, facing)) return;
             if (Manage(f, i, gap, strike, facing)) return;

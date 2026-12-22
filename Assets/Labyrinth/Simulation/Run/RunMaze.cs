@@ -65,9 +65,11 @@ namespace Labyrinth.Simulation
             return plan.Built.Slide(body.Position, body.Y, high, girth, velocity, run, run.Ticks, cargo ? .1f : Buildings.Step);
         }
 
-        // A foe looks for something lower than its knee as well.
+        // A foe looks for something lower than its knee as well. One that a
+        // blow or a leap has put inside something may always walk out of it.
         bool Boxed(Point from, Point to) => plan.Edition > 1 && plan.Built.All.Count > 0 &&
-            plan.Built.Crosses(from, Floor(from) + .5f, to, Floor(to) + .5f, run, run.Ticks, .28f);
+            plan.Built.Crosses(from, Floor(from) + .5f, to, Floor(to) + .5f, run, run.Ticks, .28f) &&
+            !plan.Built.Inside(from, Floor(from), Floor(from) + 1, .2f, run, run.Ticks);
 
         // How far a moving platform takes whoever stands on it this tick.
         Point Ride(in Body b)

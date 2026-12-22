@@ -17,6 +17,32 @@ namespace Labyrinth.Simulation
             run.Crew[seat].Fever = 0;
         }
 
+        // What becomes of a wish to walk, rule by rule. Says who holds somebody.
+        internal string Trace(int seat, Point v)
+        {
+            var id = (BodyId)seat;
+            Body b = this[id];
+            string line = $"wants {v}";
+            void After(string rule, Point now) { if (now.Distance(v) > .001f) line += $", {rule} leaves {now}"; v = now; }
+            After("a stride", Stride(seat, v * .25f, v));
+            After("animals", AroundWalkers(id, b, v));
+            After("guardians", AroundGuardians(id, b, v));
+            After("boxes", AroundBuilt(id, b, v));
+            After("the rest", AroundRun(id, b, v));
+            var drive = new BodyDrive(b, Mass(id), Mechanics.SailorRadius, Mechanics.SailorHeight, v, 0);
+            Point to = b.Position + v * Rules.Seconds;
+            foreach (float fall in new[] { 0, .05f, .12f })
+            {
+                Body end = CheckBuilt(id, drive, new Body(to, b.Y - fall, b.Yaw, v, 0, Support.None));
+                line += $"; fallen {fall:F2} it ends {end.Position.Distance(b.Position):F2} m on at y {end.Y:F2}";
+            }
+            BodyDrive last = frame[id];
+            Body raw = report.Read(id, last), guarded = CheckGuardians(id, last, raw), walked = CheckWalkers(id, last, guarded), built = CheckBuilt(id, last, walked);
+            line += $"; the last tick asked for {last.Velocity} and {last.Vertical:F2} up from {last.Start.Position} y {last.Start.Y:F3}, the solver gave {raw.Position} y {raw.Y:F3} on {raw.Support}, " +
+                    $"guardians {guarded.Position}, animals {walked.Position}, boxes {built.Position} y {built.Y:F3}";
+            return line + $"; it was {b.Support}, vertical {b.Vertical:F2}";
+        }
+
         // Puts the treasure into somebody's hands, or back into its chest.
         internal void Give(int seat)
         {

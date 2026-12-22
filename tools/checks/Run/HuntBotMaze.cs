@@ -328,7 +328,8 @@ namespace Labyrinth.Checks.Run
             {
                 var s = plan.Spots[i];
                 if (s.Kind != SpotKind.Ladder || s.Arg != 1 || plan.Spots[s.Link].Arg != 0 || s.Ring != ring || Run.Has(i, RunState.Opened)) continue;
-                Go(s.At, .3f);
+                try { Go(s.At, .3f); }
+                catch (Blocked e) { Say("no way to a ladder: " + e.Message); continue; }
                 Turnface(plan.Spots[s.Link].At);
                 if (Me.Hint == RunHint.LetDown) { Tick(verb: Verb.Use); Laddered++; Say("let a ladder down"); }
                 else Say($"no ladder to let down at {s.At}, offered {Me.Hint} {Me.HintArg}");

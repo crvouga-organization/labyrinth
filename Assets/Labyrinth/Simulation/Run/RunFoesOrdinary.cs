@@ -395,7 +395,7 @@ namespace Labyrinth.Simulation
                 case FoeState.Leap:
                     // Down in an arc onto the place it chose.
                     Point step = (mind.Aim - f.At) * (1f / (f.Timer + 1));
-                    if (contacts.Clear(f.At, f.Y + .3f, f.At + step, f.Y + .3f, .2f)) { f.At += step; if (step.Squared > .0001f) f.Yaw = step.Yaw; }
+                    if (contacts.Clear(f.At, f.Y + .3f, f.At + step, f.Y + .3f, .2f) && !Boxed(f.At, f.At + step)) { f.At += step; if (step.Squared > .0001f) f.Yaw = step.Yaw; }
                     float floor = Floor(f.At);
                     f.Y = floor + (f.Y - floor) * f.Timer / (f.Timer + 1f);
                     if (f.Timer > 2) return;
