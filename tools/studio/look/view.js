@@ -500,7 +500,7 @@ window.look = {
   async hold(cam, seconds, flight = 2, rate = 60) {
     const T = ext.timer ?? fail('No GPU clock'), channel = new MessageChannel(), rest = () => new Promise(r => { channel.port1.onmessage = r; channel.port2.postMessage(0) })
     const open = [], all = [], slot = 1000 / rate, from = performance.now()
-    let late = 0, drawn = 0; const missed = [0, 0, 0]
+    let late = 0, drawn = 0; const missed = [0, 0, 0], settle = rate / 2   // half a second to start in
     const read = () => { while (open.length && gl.getQueryParameter(open[0].q, gl.QUERY_RESULT_AVAILABLE)) { const f = open.shift(); if (!gl.getParameter(T.GPU_DISJOINT_EXT)) all.push([f.at, gl.getQueryParameter(f.q, gl.QUERY_RESULT) / 1e6]); gl.deleteQuery(f.q) } }
     for (let i = 0; i < seconds * rate; i++) {
       while (performance.now() - from < i * slot) { read(); await rest() }
@@ -508,14 +508,14 @@ window.look = {
       // next one is due, the picture stays on screen for another slot. With one
       // alone even an easy view misses: word that it is done comes some ms late.
       read()
-      if (open.length >= flight) { late++; missed[Math.floor(3 * i / (seconds * rate))]++; continue }
+      if (open.length >= flight) { if (i >= settle) { late++; missed[Math.floor(3 * i / (seconds * rate))]++ } continue }
       const q = gl.createQuery(); gl.beginQuery(T.TIME_ELAPSED_EXT, q)
       render(cam, i % scene.cams[cam].frames.length, 100 + i / rate); drawn++
       gl.endQuery(T.TIME_ELAPSED_EXT); gl.flush(); open.push({ q, at: i / rate })
     }
     for (let k = 0; k < 400 && open.length; k++) { read(); await rest() }
     check()
-    return { late, missed, drawn, flight, frames: seconds * rate, took: (performance.now() - from) / 1000, thirds: [0, 1, 2].map(k => {
+    return { late, missed, drawn, flight, frames: seconds * rate - settle, took: (performance.now() - from) / 1000, thirds: [0, 1, 2].map(k => {
       const a = all.filter(x => x[0] >= k * seconds / 3 && x[0] < (k + 1) * seconds / 3).map(x => x[1]).sort((x, y) => x - y), at = q => a[Math.min(a.length - 1, Math.floor(q * a.length))]
       return [at(.5), at(.95), at(.99)] }) }
   },
