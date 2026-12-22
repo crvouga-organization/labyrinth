@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Labyrinth.Checks.Run;
@@ -17,16 +18,17 @@ namespace Labyrinth.Checks
         static void WaterChecks(string[] args)
         {
             // The parts do not need each other: water twin, water ice, water
-            // marks, water adrift, water 7, water 12 and water 40 side by side
+            // marks, water adrift, water sight, water 7, water 12 and water 40 side by side
             // check what water alone does.
             string only = args.Length == 2 ? args[1] : null;
             var islands = new[] { "7", "12", "40" };
-            Require(args.Length < 3 && (only == null || only == "ice" || only == "marks" || only == "twin" || only == "adrift" || islands.Contains(only)),
-                    "Use check water [twin|ice|marks|adrift|7|12|40]");
+            Require(args.Length < 3 && (only == null || only == "ice" || only == "marks" || only == "twin" || only == "adrift" || only == "sight" || islands.Contains(only)),
+                    "Use check water [twin|ice|marks|adrift|sight|7|12|40]");
             bool Asked(string part) => only == null || only == part;
             if (Asked("twin")) CheckTwin();
             if (Asked("marks")) CheckMarks();
             if (Asked("ice")) CheckIce();
+            if (Asked("sight")) CheckSight();
             foreach (string name in islands)
             {
                 if (!Asked(name)) continue;
@@ -208,6 +210,72 @@ namespace Labyrinth.Checks
             int wet = Wade(false, floor, court), high = Wade(false, level + .4f, court), past = Wade(false, floor, court + new Point(-9, 0)), ice = Wade(true, floor, court);
             Require(wet > 3 && high == 0 && past == 0 && ice == 0, $"{wet} rings in the court, {high} over it, {past} beside it, {ice} on ice");
             Console.WriteLine($"two seconds of wading in 12 cm of laid water leave {wet} rings, and none over it, beside it or on ice");
+        }
+
+        // Water is left out only where walls close off every way to it.
+        static void CheckSight()
+        {
+            const int all = (1 << SeaGrid.Parts) - 1;
+            Block Wall(float x, float z, float along, float across, float top = 6) => new Block(new Point(x, z), new Point(along, across), top);
+            Block[] Court(float gate, float south = 6) => new[]
+            {
+                Wall(-5, 0, .65f, 6), Wall(5, 0, .65f, 6), Wall(0, -5, 6, .65f, south),
+                Wall(-3 - gate / 4, 5, 3 - gate / 4, .65f), Wall(3 + gate / 4, 5, 3 - gate / 4, .65f)
+            };
+            int Seen(Block[] walls, Vector3 eye, Func<Point, bool> wet = null) => new WaterSight(walls, wet ?? (p => p.Length > 200)).Open(eye);
+            var middle = new Vector3(0, 1.6f, 0);
+            int Bit(float degrees) => 2 << (int)(degrees / 360 * SeaGrid.Sectors);
+            int closed = Seen(Court(-1.4f), middle), gate = Seen(Court(1), middle), low = Seen(Court(-1.4f, 2), middle), over = Seen(Court(-1.4f), middle + new Vector3(0, 4, 0)),
+                pool = Seen(Court(-1.4f), middle, p => p.Distance(new Point(2, 2)) < 3);
+            Require(closed == 0, $"a closed court still draws parts {closed:x} of the sea");
+            Require((gate & Bit(1)) != 0 && (gate & Bit(359)) != 0 && (gate & Bit(180)) == 0, $"a gate to the north shows parts {gate:x}");
+            Require((low & Bit(180)) != 0 && (low & Bit(1)) == 0, $"a low wall to the south shows parts {low:x}");
+            Require(over == all && pool == all, "an eye above the walls, or water inside them, has to see all of it");
+            // Every way a finer look finds open on real islands has to be drawn.
+            foreach (ulong seed in new ulong[] { 7, 40 })
+            {
+                var island = Surveyor.Create(seed, null, CancellationToken.None).First;
+                var walls = island.FittedWalls().ToArray();
+                var sight = new WaterSight(island);
+                int places = 0, dry = 0;
+                float parts = 0;
+                foreach (var bay in Maze.For(island).Bays)
+                {
+                    var eye = new Vector3(bay.At.X, island.Sample(bay.At).Y + 1.62f, bay.At.Z);
+                    int open = sight.Open(eye);
+                    // A little aside: the answer is kept until the eye has gone a stride.
+                    var at = bay.At + new Point(.17f, -.17f);
+                    var near = walls.Where(w => w.Top > eye.Y && w.Contains(at, 80)).ToArray();
+                    for (int k = 0; k < 720; k++)
+                    {
+                        float turn = (k + .5f) * MathF.PI / 360;
+                        if ((open & Bit(k / 2f)) != 0) continue;
+                        var way = new Point(MathF.Sin(turn), MathF.Cos(turn));
+                        Require(near.Any(w => Crosses(w, at, way)), $"seed {seed}: no wall hides the sea at {k / 2f:F1} degrees from {at.X:F1}, {at.Z:F1}");
+                    }
+                    places++;
+                    if (open == 0) dry++;
+                    parts += System.Numerics.BitOperations.PopCount((uint)open);
+                }
+                Point deck = new Harbor(island.Port.Landing).Boat(0);
+                Require(sight.Open(new Vector3(deck.X, 3, deck.Z)) == all, "part of the sea is missing from the deck");
+                Require(dry > places / 10, $"seed {seed}: only {dry} of {places} courts hide the sea");
+                Console.WriteLine($"seed {seed}: {dry} of {places} courts draw no sea, {parts / places:F1} of {SeaGrid.Parts} parts on average");
+            }
+
+            static bool Crosses(Block w, Point from, Point way)
+            {
+                float a = 0, b = 100;
+                bool Cut(float to, float half, float along)
+                {
+                    if (MathF.Abs(along) < 1e-6f) return MathF.Abs(to) <= half;
+                    float s = (to - half) / along, e = (to + half) / along;
+                    a = MathF.Max(a, MathF.Min(s, e));
+                    b = MathF.Min(b, MathF.Max(s, e));
+                    return a <= b;
+                }
+                return Cut(w.Center.X - from.X, w.Half.X, way.X) && Cut(w.Center.Z - from.Z, w.Half.Z, way.Z);
+            }
         }
 
         // The first island from the seventh on whose first run is a cold one.
