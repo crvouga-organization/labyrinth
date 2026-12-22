@@ -233,7 +233,15 @@ namespace Labyrinth.Checks.Run
         }
 
         // Up the stairs, over whatever is missing, and down by the ladder.
+        // One goes and the others wait below, and nobody walks in those steps.
         internal bool Ascend(in Loft loft)
+        {
+            aloft = loft;
+            try { return Rob(loft); }
+            finally { aloft = null; Forget(); }
+        }
+
+        bool Rob(in Loft loft)
         {
             Built raft = default;
             foreach (var b in plan.Built.All) if (b.Kind == BuiltKind.Raft && b.Bay == loft.Bay) raft = b;

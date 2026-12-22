@@ -43,6 +43,9 @@ namespace Labyrinth.Checks.Run
             }
         }
 
+        // The head of whoever goes in front.
+        HuntBot Front { get { int first = Head; return first > 0 && first <= lead.company.Length ? lead.company[first - 1] : lead; } }
+
         Command Idle(int seat) => new Command(game[seat].Ack + 1, default, game[seat].Yaw, 0);
 
         // One decision from this one, asked for by the leader.
@@ -98,8 +101,17 @@ namespace Labyrinth.Checks.Run
 
         void Tread()
         {
+            if (Front.aloft != null) return;
             Point at = game[Head].Position;
             if (trail.Count == 0 || trail[trail.Count - 1].Distance(at) > .35f) trail.Add(at);
+        }
+
+        // Whoever comes after looks at the map from here on, not at old steps.
+        void Forget()
+        {
+            if (lead.company.Length == 0) return;
+            trail.Clear();
+            trail.Add(Here);
         }
 
         // The leader is dead and somebody else is not. The voyage is theirs now.
@@ -153,8 +165,9 @@ namespace Labyrinth.Checks.Run
 
         // ------------------------------------------------------- side by side
 
-        int reached, lagging;
-        bool walking;
+        int reached, lagging, vaulted;
+        bool walking, errand;
+        Loft? aloft;                  // where this one is climbing about while the rest wait
 
         void Accompany()
         {
@@ -174,6 +187,12 @@ namespace Labyrinth.Checks.Run
             if (Defend()) return;
             if (Held) { Tick(); return; }
             Thaw(40 * Rules.Hz);
+            if (errand) { try { Spend(); } finally { errand = false; } return; }
+            if (Front.aloft is Loft up)
+            {
+                if (up.Foot.Distance(Here) > 4.5f) Go(up.Foot, 3.5f, () => Front.aloft == null); else if (!Collect()) Tick(look: Here - up.Foot);
+                return;
+            }
             if (Collect() || Warm() || Aside(front.Position)) return;
             bool quay = stage == "Crossing" || stage == "Launch";
             float gap = front.Position.Distance(Here), near = quay ? .5f + .6f * seat : 1.6f + .5f * seat;
@@ -193,6 +212,7 @@ namespace Labyrinth.Checks.Run
         void Trudge(Point front, float gap)
         {
             int near = -1;
+            if (reached > trail.Count) reached = 0;
             for (int i = Math.Max(0, trail.Count - 600); i < trail.Count; i++) if (trail[i].Distance(Here) < 1.1f) near = i;
             lagging = near > reached ? 0 : lagging + 1;
             if (near > reached) reached = near;
@@ -200,6 +220,12 @@ namespace Labyrinth.Checks.Run
             {
                 lagging = 0;
                 reached = 0;
+                if (gap > 10 && Run.Ticks > vaulted)
+                {
+                    vaulted = Run.Ticks + 15 * Rules.Hz;
+                    climbed.Clear();
+                    if (OverWall(front)) return;
+                }
                 Go(front, 2.5f, () => game[Head].Position.Distance(Here) < 3.5f || trail[trail.Count - 1].Distance(front) > 12);
                 return;
             }
@@ -210,7 +236,70 @@ namespace Labyrinth.Checks.Run
         {
             float pace = run && !Softly() && !Hush() ? Walking.Sprint : 1;
             Point walk = d.Unit * MathF.Min(pace, d.Length * 6);
-            if (d.Length < .05f || Halt(walk) || Beware(walk)) Tick(look: d); else Tick(walk, d);
+            if (Pit(walk)) lagging = 61;
+            if (d.Length < .05f || Pit(walk) || Halt(walk) || Beware(walk)) Tick(look: d); else Tick(walk, d);
+        }
+
+        // Whether the next step is onto the stakes. There is no way out of them,
+        // and none for whoever lends a hand.
+        bool Pit(Point walk)
+        {
+            Point to = Here + walk.Unit * .5f;
+            foreach (var s in plan.Stakes)
+                if (MathF.Abs(to.X - s.At.X) < s.Half.X + .25f && MathF.Abs(to.Z - s.At.Z) < s.Half.Z + .25f) return true;
+            return false;
+        }
+
+        bool Impaled(Point at)
+        {
+            foreach (var s in plan.Stakes)
+                if (MathF.Abs(at.X - s.At.X) < s.Half.X + .1f && MathF.Abs(at.Z - s.At.Z) < s.Half.Z + .1f) return true;
+            return false;
+        }
+
+        int tarried, hurried;
+        // Nobody who has friends goes on alone. Whoever leads waits for the last
+        // of them, goes back if that one is in a fight, and gives up in the end.
+        bool Rally()
+        {
+            if (lead.company.Length == 0 || Head != seat || Run.Ticks < hurried) return false;
+            int last = -1;
+            for (int k = 0; k < input.Length; k++)
+                if (k != seat && game[k].Life == Condition.Awake && game[k].Position.Distance(Here) > 14 &&
+                    (last < 0 || game[k].Position.Distance(Here) > game[last].Position.Distance(Here))) last = k;
+            if (last < 0) { tarried = 0; return false; }
+            foreach (var spike in plan.Spikes) if (spike.Contains(Here, .6f)) return false;
+            foreach (var h in plan.Hazards) if (h.At.Distance(Here) < 3.5f && !Run.Still(h.Kind)) return false;
+            if (++tarried > (Run.Awake ? 10 : 25) * Rules.Hz)
+            {
+                hurried = Run.Ticks + 45 * Rules.Hz;
+                tarried = 0;
+                Say($"goes on without mate {last}, {game[last].Position.Distance(Here):F0} m behind at {game[last].Position}");
+                return false;
+            }
+            Point d = game[last].Position - Here;
+            bool pressed = last > 0 && lead.company[last - 1].engaged >= 0;
+            if (pressed && !Loaded && d.Length < 45) { Point way = Steer(game[last].Position); Step(way, true); }
+            else Tick(look: d);
+            return true;
+        }
+
+        // Shoulder to shoulder, before something that wants all of them.
+        void Regroup(float within, int seconds)
+        {
+            if (lead.company.Length == 0) return;
+            for (int i = 0; i < seconds * Rules.Hz && Enumerable.Range(0, input.Length).Any(k => k != seat && game[k].Life == Condition.Awake && game[k].Position.Distance(Here) > within); i++)
+                if (!Defend()) Tick();
+        }
+
+        // There is one purse. When the first has bought what they need the
+        // others have their turn.
+        void Treat()
+        {
+            if (lead.company.Length == 0 || Head != seat) return;
+            foreach (var mate in lead.company) mate.errand = mate != this && mate.Self.Life == Condition.Awake && mate.Here.Distance(Here) < 20;
+            for (int i = 0; i < 60 * Rules.Hz && lead.company.Any(m => m.errand && m.Self.Life == Condition.Awake); i++) if (!Defend()) Tick();
+            foreach (var mate in lead.company) mate.errand = false;
         }
 
         // Everybody has a place in the launch, and it waits for them.
@@ -351,12 +440,14 @@ namespace Labyrinth.Checks.Run
             {
                 if (i == seat || game[i].Life != Condition.Down) continue;
                 Point d = game[i].Position - Here;
+                if (crew && Impaled(game[i].Position)) continue;
                 if (d.Length > 30 || crew && !alone && Taken(i, d.Length)) continue;
                 if (Loaded) { Tick(verb: Verb.Drop); return true; }
                 if (game.Hint(seat).Action == UseAction.Rescue) { Tick(look: d, verb: Verb.Use); return true; }
                 // Something else within reach is offered first. Look away from it.
                 if (crew && d.Length < 1) { Tick(look: Point.Forward(Self.Yaw + 1)); return true; }
-                Tick(d.Length < 1 ? default : (d.Length > 4 ? Steer(game[i].Position).Unit : d.Unit) * (d.Length > 2 ? Walking.Sprint : 1), d);
+                Point walk = d.Length < 1 ? default : (d.Length > 4 ? Steer(game[i].Position).Unit : d.Unit) * (d.Length > 2 ? Walking.Sprint : 1);
+                Tick(crew && walk.Squared > 0 && Pit(walk) ? default : walk, d);
                 return true;
             }
             return false;

@@ -339,7 +339,7 @@ namespace Labyrinth.Checks.Run
             var seen = Creatures();
             for (int pass = 0; pass < 2; pass++)
                 foreach (float pad in Loaded ? new[] { 1.25f, .9f, .55f } : new[] { .6f, .42f })
-                    try { return Map(pad).Route(game, target, 0, Loaded ? 2.3f : Open, pass == 0 ? seen : null); }
+                    try { return Map(pad).Route(game, target, seat, Loaded ? 2.3f : Open, pass == 0 ? seen : null); }
                     catch (InvalidDataException e) { last = e; }
             throw new Blocked(last.Message);
         }
@@ -434,6 +434,7 @@ namespace Labyrinth.Checks.Run
                         if (Held) { Tick(); stall = 0; continue; }
                         if (Shelter()) { again = true; break; }
                         if (Defend()) { if (Here.Distance(p) > best + 1.5f) { again = true; break; } continue; }
+                        if (Rally()) { stall = 0; if (Here.Distance(p) > best + 1.5f) { again = true; break; } continue; }
                         Point d = p - Here;
                         if (d.Length < best - .02f) { best = d.Length; stall = 0; }
                         else if (++stall > Rules.Hz * 5 / 4) { Say($"held up at {Here} y {Self.Y:F2} before {p}, item {game[BodyId.Tideglass].Position} loaded {Loaded}{Beside()}"); Shoo(); again = true; break; }
@@ -733,7 +734,7 @@ namespace Labyrinth.Checks.Run
         {
             if (Run.Ticks < shut.Until && shut.From.Distance(Here) < .5f && shut.To.Distance(to) < .5f) return to - Here;
             // Three more people who look at the map thirty times a second would take all day.
-            if (seat > 0 && Run.Ticks < steered.Until && steered.To.Distance(to) < 1 && steered.Next.Distance(Here) > .4f) return steered.Next - Here;
+            if (lead.company.Length > 0 && Run.Ticks < steered.Until && steered.To.Distance(to) < 1 && steered.Next.Distance(Here) > .4f) return steered.Next - Here;
             try { foreach (var p in Way(to)) if (p.Distance(Here) > .4f) { steered = (to, p, Run.Ticks + 12); return p - Here; } }
             catch (Blocked) { shut = (Here, to, Run.Ticks + 2 * Rules.Hz); }
             return to - Here;
@@ -1130,6 +1131,7 @@ namespace Labyrinth.Checks.Run
             if (Turnto(Talk.QuintSmall)) while (Run.Coins >= 5 && Buy(Ware.Bandage)) { }
             Say($"spent {had - Run.Coins} with Quint and now has {Kit()}");
             Leave();
+            Treat();
             Share();
         }
 
@@ -1179,6 +1181,7 @@ namespace Labyrinth.Checks.Run
             report.Boss = Foes.Card(plan.Boss).Name;
             report.Arrival = $"{Me.Health}/{Me.Most} health, {Run.Coins} coins, {Kit()}";
             int start = Run.Ticks, waited = 0;
+            Regroup(7, 40);
             for (int attempt = 0; w.Sluice.Along(4).Distance(Here) > 1; attempt++)
                 try { Go(w.Sluice.Along(4), .6f); }
                 catch (Blocked) when (attempt < 3 && game[DoorId.Sluice].Lift < Open) { Barrel(); }
