@@ -73,7 +73,7 @@ Shader "Labyrinth/Dust"
                 }
                 else if (kind == 7)
                 {
-                    float3 tail = Arc(v, live - .03), tip = Arc(v, live + .03);
+                    float3 tail = Arc(v, live - .017), tip = Arc(v, live + .017);
                     along = normalize(tip - tail + float3(0, 1e-4, 0));
                     at = lerp(tail, tip, up);
                 }
@@ -121,11 +121,12 @@ Shader "Labyrinth/Dust"
                 float wide = 1.3 * sqrt(up + .002) * pow(max(1e-3, 1 - up), .8) + .001;
                 float body = saturate(1 - abs(c.x + (sway - .5) * 1.3 * up) / wide - .8 * (1 - torn) * (.25 + .75 * up));
                 float whole = smoothstep(0, .2, age) * (1 - smoothstep(.5, 1, age));
-                float heat = saturate(body * 1.25 * (1.1 - .65 * up) * (.45 + .55 * whole));
+                // Where it leaves the coals it is thin and red, not pale.
+                float heat = saturate(body * 1.25 * (1.1 - .65 * up) * (.25 + .75 * whole) * lerp(.45, 1, smoothstep(.04, .42, up)));
                 float cover = smoothstep(.02, .6, body) * smoothstep(0, .28, up) * whole * strength;
                 clip(cover - .004);
                 half3 glow = lerp(half3(.55, .05, .004), half3(1, .30, .035), smoothstep(.03, .36, heat));
-                glow = lerp(glow, half3(1, .66, .22), smoothstep(.38, .95, heat)) * (.7 + 5 * heat * heat);
+                glow = lerp(glow, half3(1, .60, .13), smoothstep(.38, .95, heat)) * (.7 + 5 * heat * heat);
                 // Whatever the eye has opened to, a fire stays yellow and never burns out to white.
                 glow *= (.35 + .10 * _LabWet.w) / max(.5, _LabDeck.w);
                 return half4(Develop(Through(glow, p)) * (cover * .85), cover * .5);
@@ -178,8 +179,10 @@ Shader "Labyrinth/Dust"
                 }
                 float2 u = float2(c.x * cos(die * 6.3) - c.y * sin(die * 6.3), c.x * sin(die * 6.3) + c.y * cos(die * 6.3)) * .13 + float2(die * 7.1, die * 3.7);
                 float cloud = SAMPLE_TEXTURE2D(_LabRipple, sampler_LabRipple, u).b;
-                float body = saturate(1.05 - r - .55 * (1 - cloud) * saturate(r * 2));
-                float cover = min(.9, body * body * (3 - 2 * body) * strength * smoothstep(0, .07, age) * (1 - age) * (.9 + cloud));
+                // Torn to its middle, and thinner the longer it hangs: a round edge looks like cotton wool.
+                cloud = cloud * .62 + .38 * SAMPLE_TEXTURE2D(_LabRipple, sampler_LabRipple, u * 2.85 + float2(die * 2.9, die * 8.3 - age * .12)).b;
+                float body = saturate(1.02 - r - 1.25 * (1 - cloud) * saturate(.25 + 1.3 * r)), left = 1 - age;
+                float cover = min(.65, 1.35 * body * (2 - body) * strength * smoothstep(0, .07, age) * left * sqrt(left));
                 clip(cover - .004);
                 half3 light = DayLight(i.world);
                 half3 tint = kind == 3 ? half3(.80, .84, .85) : lerp(half3(.56, .48, .36), half3(.72, .64, .52), cloud);

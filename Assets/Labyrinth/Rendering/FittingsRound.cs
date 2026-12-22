@@ -222,7 +222,7 @@ namespace Labyrinth.Rendering
                 var place = at + new Vector3(Sin(a) * far, .52f * (1 - far * far) + .10f, Cos(a) * far) * (reach * .82f);
                 int first = Vertices.Count;
                 // Dead ones are drawn as iron: nothing grows on them.
-                Lump(place, new Vector3(size, size * .74f, size * .86f), hot ? Ember : i % 3 == 0 ? 0x4b4643u : Soot, Metal, 6, 4, .42f, seed * 31 + (ulong)i);
+                Lump(place, new Vector3(size, size * .74f, size * .86f), hot ? Ember : i % 3 == 0 ? 0x4b4643u : Soot, Metal, 8, 5, .42f, seed * 31 + (ulong)i);
                 for (int k = first; hot && k < Vertices.Count; k++) Vertices[k] = new Vertex(Vertices[k].Position, Vertices[k].Normal, Ember, Glass, DistrictPanels.Coal);
             }
             // The dead ones first: one run of glass is one lamp.

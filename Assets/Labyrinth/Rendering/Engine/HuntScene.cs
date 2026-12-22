@@ -228,6 +228,7 @@ namespace Labyrinth.Rendering
         public void Show(RunState before, RunState run, float alpha, double seconds, Vector3 eye, ContactShade contacts)
         {
             float dt = Time.deltaTime, time = (float)(seconds % 4096);
+            onlooker = eye;
             for (int i = 0; i < roots.Length; i++)
             {
                 var spot = plan.Spots[i];

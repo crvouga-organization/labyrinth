@@ -134,6 +134,10 @@ namespace Labyrinth.Rendering
             light.intensity = power * near * flicker;
         }
 
+        // From here on a fire is so small that a few cards do.
+        const float AfarRange = 25;
+        Vector3 onlooker;
+
         // Any fire of the game, "wide" and "tall" times a metre. "Age" is the time, and a little more for each, so that no two burn alike.
         void Burn(AirKind kind, Vector3 at, float wide, float tall, float age) =>
             Stir(kind, Matrix4x4.TRS(at, Quaternion.identity, new Vector3(wide, tall, wide)), wide, age, 1);
@@ -142,6 +146,7 @@ namespace Labyrinth.Rendering
         void Stir(AirKind kind, in Matrix4x4 at, float size, float age, float strength)
         {
             if (breathed != Time.frameCount) { breathed = Time.frameCount; breath = 0; }
+            if (kind == AirKind.Fire && ((Vector3)at.GetColumn(3) - onlooker).sqrMagnitude > AfarRange * AfarRange) kind = AirKind.Afar;
             int nth = breath++;
             while (breaths.Count <= nth) breaths.Add(new MaterialPropertyBlock());
             breaths[nth].SetVector(burst, new Vector4(age, strength, size, 0));
