@@ -155,6 +155,9 @@ namespace Labyrinth.Scanning
                 Paints(last, w, h);
                 part.Levels.Add(last); part.Paint.Add(part.Canvases.Count - 1);
             }
+            // The middle level is a pick of the first, the far one a pick of the
+            // scan. Report the far one no closer than the one before it.
+            for (int i = 1; i < part.Levels.Count; i++) part.Levels[i].Error = MathF.Max(part.Levels[i].Error, part.Levels[i - 1].Error);
             laps += Lap("levels");
             foreach (var l in part.Levels) Occlude(source, l, size);
             // A scan has normals of its own to bear witness. An open sheet such
