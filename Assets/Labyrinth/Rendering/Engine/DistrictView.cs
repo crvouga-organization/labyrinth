@@ -27,6 +27,7 @@ namespace Labyrinth.Rendering
         readonly CameraClearFlags savedClear;
         readonly Material savedSky;
         readonly SeaAndSky nature;
+        readonly ScanTextures scans;
         readonly Light savedSun, key;
         readonly DistrictTextures textures;
         readonly DistrictMeshes meshes;
@@ -83,7 +84,8 @@ namespace Labyrinth.Rendering
             {
                 SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
                 textures = new DistrictTextures(tiles, SurfaceMaterial);
-                ScanTextures.For(ingredients).Need();
+                scans = ScanTextures.For(ingredients);
+                scans.Need();
                 nature = new SeaAndSky(island, prepared, root.transform, ingredients);
                 meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
                 {
@@ -320,6 +322,7 @@ namespace Labyrinth.Rendering
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
             if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
+            scans.Step(3);
             nature.Show(light, wind, seconds);
             this.boat.localPosition = At(boat);
             wheel.localRotation = Quaternion.AngleAxis((float)(WheelAngle(seconds) % (2 * Math.PI)) *

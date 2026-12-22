@@ -164,7 +164,7 @@ namespace Labyrinth.Materials
                     Preview.Png(Path.Combine(output, "leaf-" + page + ".png"), new Sheet(Path.Combine(foliage, page + ".surface")).Leaves(), 1024);
                     return;
                 }
-                string name = Surfaces.Name((Ground)i);
+                string name = Surfaces.Name((Skin)i);
                 var sheet = new Sheet(Path.Combine(materials, name + ".surface"));
                 foreach (bool wet in new[] { false, true })
                     Preview.Png(Path.Combine(output, name + (wet ? "-wet.png" : "-dry.png")), sheet.Ball(wet), Wide, High);
@@ -174,8 +174,8 @@ namespace Labyrinth.Materials
                 "figure{margin:0}img{width:50%;display:inline-block}.leaf img{width:100%}</style><h1>Materials, dry and wet</h1><main>");
             for (int i = 0; i < Surfaces.Count; i++)
             {
-                string name = Surfaces.Name((Ground)i);
-                page.Append($"<figure><img src={name}-dry.png alt=\"{name}, dry\"><img src={name}-wet.png alt=\"{name}, wet\"><figcaption>{i} {name}, {Surfaces.Metres((Ground)i):0.##} m a repeat</figcaption></figure>\n");
+                string name = Surfaces.Name((Skin)i);
+                page.Append($"<figure><img src={name}-dry.png alt=\"{name}, dry\"><img src={name}-wet.png alt=\"{name}, wet\"><figcaption>{i} {name}, {Surfaces.Metres((Skin)i):0.##} m a repeat</figcaption></figure>\n");
             }
             page.Append("</main><h1>Leaf pages</h1><main>");
             for (int i = 0; i < Contracts.Leaves.Pages.Length; i++)
