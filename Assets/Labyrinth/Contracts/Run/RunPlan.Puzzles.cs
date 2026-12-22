@@ -327,8 +327,9 @@ namespace Labyrinth.Contracts
                 Point at = p.Place(piece.X, piece.Z);
                 Lot a = default, b = default, c = default;
                 int coins = piece.Kind == SpotKind.Prize ? Prize(dice, p, out a, out b, out c) : 0;
-                Point face = piece.Kind is SpotKind.Prize or SpotKind.Brazier || piece.Kind == SpotKind.Riddle && piece.Arg == 0
-                    ? Turned(piece.X, piece.Z, p) : p.Ahead;
+                // The slab is read by whoever comes in, from beside the way.
+                Point face = piece.Kind is SpotKind.Prize or SpotKind.Brazier ? Turned(piece.X, piece.Z, p) :
+                    piece.Kind == SpotKind.Riddle && piece.Arg == 0 ? (p.Ahead.Right * -piece.X + p.Ahead * 2.2f).Unit : p.Ahead;
                 int spot = Put(piece.Kind, place.Ring, at, face, piece.Solid, piece.Arg, index, coins, a, b, c);
                 if (piece.Kind == SpotKind.Part && p.First < 0 && piece.Arg == 0) p.First = spot;
                 if (piece.Kind == SpotKind.Riddle && piece.Arg == 0) p.Clue = spot;

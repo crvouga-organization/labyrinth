@@ -337,7 +337,7 @@ namespace Labyrinth.Checks.Run
                         if (Defend()) { if (Here.Distance(p) > best + 1.5f) { again = true; break; } continue; }
                         Point d = p - Here;
                         if (d.Length < best - .02f) { best = d.Length; stall = 0; }
-                        else if (++stall > Rules.Hz * 5 / 4) { Say($"held up at {Here} y {Self.Y:F2} before {p}, item {game[BodyId.Tideglass].Position} loaded {Loaded}{Beside()}"); again = true; break; }
+                        else if (++stall > Rules.Hz * 5 / 4) { Say($"held up at {Here} y {Self.Y:F2} before {p}, item {game[BodyId.Tideglass].Position} loaded {Loaded}{Beside()}"); Shoo(); again = true; break; }
                         float pace = d.Length < .9f || Loaded && stage != "Escape" ? 1 : Walking.Sprint;
                         Point walk = d.Unit * MathF.Min(pace, MathF.Max(.12f, d.Length * 6));
                         if (Halt(walk)) { Tick(look: d); stall = 0; continue; }
@@ -347,11 +347,21 @@ namespace Labyrinth.Checks.Run
                 }
                 if (Here.Distance(target) <= near + .1f) return;
                 // Something soft is in the way. Give it a moment and look again.
-                if (Loaded && attempt % 4 == 3) { Tick(verb: Verb.Drop); return; }
+                if (Loaded && attempt % 4 == 3) { Tick(verb: Verb.Drop); slips++; return; } // and take it up from another side
                 for (int i = 0; i < 12 + attempt * 6; i++)
                     if (!Defend()) Tick((attempt % 2 == 0 ? Point.Forward(Self.Yaw).Right : -Point.Forward(Self.Yaw).Right) * .8f);
             }
             throw new Blocked($"{stage} from {Here} to {target}");
+        }
+
+        // Animals that crowd the glass wait for it as it waits for them. They
+        // draw back from a shout, and from somebody who stands off for a while.
+        void Shoo()
+        {
+            Point glass = game[BodyId.Tideglass].Position;
+            if (!Loaded || !Creatures().Any(c => c.Item1.Distance(glass) < 1.7f)) return;
+            for (int i = 0; i < 3 * Rules.Hz; i++)
+                if (!Defend()) Tick(look: glass - Here, verb: i % 45 == 0 ? Verb.Call : Verb.None);
         }
 
         // What stands within arm's reach, for the record of a held-up walk.
@@ -372,6 +382,7 @@ namespace Labyrinth.Checks.Run
             var probe = new List<string>();
             for (int k = 0; k < 8; k++) { Point q = at + Point.Forward(k * MathF.PI / 4) * .13f; probe.Add($"{site.Sample(q).Y - Self.Y:F2}"); }
             near.Add("rise " + string.Join(" ", probe));
+            foreach (var (animal, _) in Creatures()) near.Add($"creature {animal}, {animal.Distance(game[BodyId.Tideglass].Position):F2} from the glass");
             for (int k = 0; k < 4; k++) { var b = game[(BodyId)((int)BodyId.Tideglass + k)]; if (b.Position.Distance(at) < 3) near.Add($"body {(BodyId)((int)BodyId.Tideglass + k)} {b.Position}"); }
             var ground = site.Sample(at);
             near.Add($"depth {ground.Depth:F2} floor {ground.Y:F2} bridge {site.Port.Bridge.Center} half {site.Port.Bridge.Half} landing {Harbor.Landing} support {game.Seat(0).Body.Support}");
@@ -1026,6 +1037,7 @@ namespace Labyrinth.Checks.Run
             Point d = Here - item.Position;
             if (d.Length < .9f || slips > 0) d = Point.Forward(d.Yaw + slips * 1.1f);
             try { Go(item.Position + d.Unit * .85f, .2f, () => Loaded); }
+            catch (Blocked) when (slips % 6 != 0) { slips++; return false; }
             catch (Blocked) { }
             Face(item.Position, -.7f);
             if (++fighting % 900 == 0) Say($"cannot lift {game.Grip} at {game[BodyId.Tideglass].Position} y {game[BodyId.Tideglass].Y:F2} from {Here} y {Self.Y:F2}, offered {game.Hint(0, out var why).Action} {why}{Beside()}");
