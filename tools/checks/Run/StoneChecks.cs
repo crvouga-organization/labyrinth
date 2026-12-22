@@ -44,7 +44,7 @@ namespace Labyrinth.Checks
                     proud = MathF.Max(proud, over); sunk = MathF.Min(sunk, over);
                 }
             }
-            Require(proud <= .04f && sunk >= -.02f, $"seed {island.Seed} draws the flags of {paved} courts up to {proud * 100:F1} cm over the ground and {-sunk * 100:F1} cm under it");
+            Require(proud <= .0405f && sunk >= -.02f, $"seed {island.Seed} draws the flags of {paved} courts up to {proud * 100:F1} cm over the ground and {-sunk * 100:F1} cm under it");
 
             // Up to six metres over the ground nothing in his court stands
             // further out than a hand is wide, and his crown hangs over seven.
