@@ -22,7 +22,7 @@ namespace Labyrinth.Rendering
         readonly int savedShadowMap;
         SceneQuality quality = SceneQuality.At(SceneQuality.Default);
         readonly SceneDepth depth;
-        int sceneWidth, sceneHeight;
+        int sceneWidth, sceneHeight, shadowSide;
         readonly float savedFov, savedNear, savedFar;
         readonly CameraClearFlags savedClear;
         readonly Material savedSky;
@@ -62,7 +62,8 @@ namespace Labyrinth.Rendering
         public long Triangles => meshes.Triangles;
 
         public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared,
-                            RunPlan plan = null, Func<Chunk, IEnumerable<Vector3>> repeat = null, MazeDrawing maze = null)
+                            RunPlan plan = null, Func<Chunk, IEnumerable<Vector3>> repeat = null, MazeDrawing maze = null,
+                            DistrictModels models = null)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             if (!camera) throw new ArgumentNullException(nameof(camera));
@@ -89,7 +90,7 @@ namespace Labyrinth.Rendering
                 nature = new SeaAndSky(island, prepared, root.transform, ingredients);
                 meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
                 {
-                    Ground = nature.Ground, Stream = nature.Stream
+                    Ground = nature.Ground, Stream = nature.Stream, Models = models
                 };
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
                 key.type = LightType.Directional;
@@ -133,13 +134,21 @@ namespace Labyrinth.Rendering
                     // absolute coordinates, translated back under its own axle.
                     Vector3 offset = chunk.Group == 3 ? -axle : Vector3.zero;
                     int lamps = meshes.Lamps;
-                    var mesh = meshes.Upload(chunk, parent, offset);
-                    meshes.Place(mesh, parent, offset, chunk.Group == 2, chunk.CastsShadow);
+                    var levels = models?.Take(chunk);
+                    var pieces = levels == null ? null : meshes.Upload("Land " + i, levels);
+                    if (pieces != null) meshes.PlaceLights(chunk, parent, offset);
+                    var mesh = pieces == null ? meshes.Upload(chunk, parent, offset) : null;
+                    void Place(Vector3 at)
+                    {
+                        if (pieces != null) meshes.Place(pieces, parent, at, chunk.Group == 2, chunk.CastsShadow);
+                        else meshes.Place(mesh, parent, at, chunk.Group == 2, chunk.CastsShadow);
+                    }
+                    Place(offset);
                     if (repeat == null) continue;
                     int lit = meshes.Lamps;
                     foreach (var shift in repeat(chunk))
                     {
-                        meshes.Place(mesh, parent, offset + shift, chunk.Group == 2, chunk.CastsShadow);
+                        Place(offset + shift);
                         meshes.RepeatLamps(lamps, lit, parent, shift);
                     }
                 }
@@ -309,7 +318,6 @@ namespace Labyrinth.Rendering
             if (!webPipeline) return;
             quality = SceneQuality.At(level);
             webPipeline.shadowDistance = quality.ShadowMetres;
-            webPipeline.mainLightShadowmapResolution = quality.ShadowMap;
             sceneWidth = 0;
             FitViewport();
         }
@@ -332,10 +340,17 @@ namespace Labyrinth.Rendering
             Vector3 toward = nature.Toward;
             key.transform.rotation = Quaternion.LookRotation(-toward, toward.y > 0.93f ? Vector3.forward : Vector3.up);
             key.intensity = light.KeyIntensity;
+            if (webPipeline)
+            {
+                int side = quality.ShadowSide(toward.y, shadowSide);
+                if (side != shadowSide) webPipeline.mainLightShadowmapResolution = shadowSide = side;
+            }
             var eye = camera.transform.position;
             Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
             Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
             meshes.ShowMeadow(eye);
+            meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
+                Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));
             meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
         }
 
