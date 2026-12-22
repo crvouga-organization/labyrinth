@@ -178,12 +178,11 @@ namespace Labyrinth.Rendering
                 material.SetVector(Gather, gather);
                 material.SetVectorArray(Press, presses);
             }
-            var around = new Bounds(at, Vector3.one * 300);
             CoverBlades.Choose(eye, map, box, tiles);
             for (int l = 0; l < blades.Length; l++)
             {
-                Spread(grass, blades[l], tiles[l], around);
-                if (l < tufts.Length) Spread(tuft, tufts[l], tiles[l], around);
+                Spread(grass, blades[l], tiles[l]);
+                if (l < tufts.Length) Spread(tuft, tufts[l], tiles[l]);
             }
             if (scans.Ready && !described) Describe();
             scatter.Choose(eye, ball, things);
@@ -198,29 +197,35 @@ namespace Labyrinth.Rendering
                 var mesh = plant ? plants[CoverPlants.Levels * (part - Scans.Count) + i % 3] : scans.At(part, i % 3);
                 var solid = new RenderParams(plant ? green : cutout ? leaves : stone)
                 {
-                    worldBounds = around, receiveShadows = true, matProps = plant ? null : parts[part],
+                    receiveShadows = true, matProps = plant ? null : parts[part],
                     shadowCastingMode = casts ? ShadowCastingMode.On : ShadowCastingMode.Off
                 };
                 int n = 0;
                 foreach (var t in things[i])
                 {
                     places[n++] = Matrix4x4.TRS(new Vector3(t.At.X, t.At.Y, t.At.Z), Quaternion.AngleAxis(t.Yaw * Mathf.Rad2Deg, Vector3.up), Vector3.one * t.Size);
-                    if (n == Batch) { Graphics.RenderMeshInstanced(solid, mesh, 0, places, n); n = 0; }
+                    if (n == Batch) { Draw(solid, mesh, n); n = 0; }
                 }
-                if (n > 0) Graphics.RenderMeshInstanced(solid, mesh, 0, places, n);
+                if (n > 0) Draw(solid, mesh, n);
             }
         }
 
-        void Spread(Material material, Mesh mesh, List<V> where, Bounds around)
+        void Draw(RenderParams look, Mesh mesh, int n)
         {
-            var draw = new RenderParams(material) { worldBounds = around, receiveShadows = true, shadowCastingMode = ShadowCastingMode.Off };
+            look.worldBounds = Copies.Box(mesh, places, 0, n);
+            Graphics.RenderMeshInstanced(look, mesh, 0, places, n);
+        }
+
+        void Spread(Material material, Mesh mesh, List<V> where)
+        {
+            var draw = new RenderParams(material) { receiveShadows = true, shadowCastingMode = ShadowCastingMode.Off };
             int n = 0;
             foreach (var t in where)
             {
                 places[n++] = Matrix4x4.Translate(new Vector3(t.X, t.Y, t.Z));
-                if (n == Batch) { Graphics.RenderMeshInstanced(draw, mesh, 0, places, n); n = 0; }
+                if (n == Batch) { Draw(draw, mesh, n); n = 0; }
             }
-            if (n > 0) Graphics.RenderMeshInstanced(draw, mesh, 0, places, n);
+            if (n > 0) Draw(draw, mesh, n);
         }
 
         public void Dispose()

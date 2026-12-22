@@ -20,6 +20,7 @@ namespace Labyrinth.Rendering
         readonly Camera camera;
         readonly UniversalRenderPipelineAsset webPipeline;
         readonly float savedScale;
+        readonly int savedSamples;
         readonly int savedShadowMap;
         SceneQuality quality = SceneQuality.At(SceneQuality.Default);
         readonly SceneDepth depth;
@@ -129,6 +130,7 @@ namespace Labyrinth.Rendering
                     {
                         webPipeline = pipeline;
                         savedScale = pipeline.renderScale;
+                        savedSamples = pipeline.msaaSampleCount;
                         savedShadowMap = pipeline.mainLightShadowmapResolution;
                         FitViewport();
                         depth = new SceneDepth(camera);
@@ -342,6 +344,9 @@ namespace Labyrinth.Rendering
             if (!webPipeline) return;
             quality = SceneQuality.At(level);
             webPipeline.shadowDistance = quality.ShadowMetres;
+            webPipeline.msaaSampleCount = quality.Samples;
+            scans.Widest = quality.Scan;
+            nature.Wide(quality.Sky);
             sceneWidth = 0;
             FitViewport();
         }
@@ -477,6 +482,7 @@ namespace Labyrinth.Rendering
             if (webPipeline)
             {
                 webPipeline.renderScale = savedScale;
+                webPipeline.msaaSampleCount = savedSamples;
                 webPipeline.mainLightShadowmapResolution = savedShadowMap;
             }
             if (camera)
