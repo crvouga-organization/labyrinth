@@ -100,6 +100,40 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // A hanging on a rod against a wall. Its folds are shallow under the rod
+        // and deepen as the cloth falls. The hem is worn and darkened with damp.
+        // The wall hides its back, so only the front is drawn.
+        static void Hanging(Mason m, Side s, float x, float top, float drop, float w, uint cloth)
+        {
+            const int across = 14, down = 4;
+            float turn = 6.28f * m.Roll();
+            var worn = new float[across + 1];
+            for (int i = 0; i <= across; i++) worn[i] = (i % 5 == 2 ? .75f : .3f) * m.Roll();
+            Vector3 At(int i, float v)
+            {
+                float u = (float)i / across;
+                return s.At(x + w * (u - .5f) * (1 - .06f * v), top - v * (drop - worn[i < 0 ? 0 : i > across ? across : i] * v), .1f + (.012f + .026f * v) * Sin(turn + 15 * u + 1.1f * Sin(turn + 4 * u)));
+            }
+            var f = m.F;
+            int first = f.Vertices.Count;
+            bool turned = false;
+            for (int j = 0; j <= down; j++)
+            for (int i = 0; i <= across; i++)
+            {
+                float v = (float)j / down;
+                var n = Vector3.Normalize(Vector3.Cross(At(i + 1, v) - At(i - 1, v), At(i, v - .05f) - At(i, v + .05f)));
+                turned = Vector3.Dot(n, s.Out) < 0;
+                f.Vertices.Add(new Vertex(At(i, v), turned ? -n : n, Dye(cloth, 0x201b17, .08f + .42f * v * v * v), Weave));
+            }
+            for (int j = 0; j < down; j++)
+            for (int i = 0; i < across; i++)
+            {
+                int a = first + j * (across + 1) + i, b = a + 1, c = a + across + 2, d = a + across + 1;
+                if (turned) { f.Indices.Add(a); f.Indices.Add(c); f.Indices.Add(d); f.Indices.Add(a); f.Indices.Add(b); f.Indices.Add(c); }
+                else { f.Indices.Add(a); f.Indices.Add(d); f.Indices.Add(c); f.Indices.Add(a); f.Indices.Add(c); f.Indices.Add(b); }
+            }
+        }
+
         static void Over(Mason m, Point at, Point along, float ground, int d)
         {
             Vector3 On(float x, float y) => m.Put(at + along * x, ground + y);
@@ -190,13 +224,7 @@ namespace Labyrinth.Rendering
                         // The same device on each: his crown, over the water.
                         float x = e * 2.45f, top = h * .84f, drop = Min(4.6f, top - 2.4f), w = 1.5f;
                         uint cloth = m.Plan.Theme == Theme.Haunted ? 0x33495cu : m.Plan.Theme == Theme.Plague ? 0x5c5a2cu : 0x6c2a28u;
-                        const int cuts = 6;
-                        for (int i = 0; i < cuts; i++)
-                        {
-                            float x0 = x + w * ((float)i / cuts - .5f), x1 = x + w * ((i + 1f) / cuts - .5f), z0 = .1f + .05f * Sin(i * 2.1f), z1 = .1f + .05f * Sin((i + 1) * 2.1f), end = top - drop + (.5f + .3f * (i % 2)) * m.Roll();
-                            f.Face(s.At(x1, end, z1), s.At(x0, end + .15f, z0), s.At(x0, top, z0), Dye(cloth, 0x181414, .3f * m.Roll()), Weave, s.At(x1, top, z1));
-                            f.Face(s.At(x0, end + .15f, z0), s.At(x1, end, z1), s.At(x1, top, z1), Dye(cloth, 0x181414, .3f * m.Roll()), Weave, s.At(x0, top, z0));
-                        }
+                        Hanging(m, s, x, top, drop, w, cloth);
                         f.Rod(s.At(x - w * .56f, top, .12f), s.At(x + w * .56f, top, .12f), .035f, .035f, Bronze, Metal, 6);
                         f.Symbol(1, s.At(x, top - drop * .36f, .16f), s.Reading, .4f, 0xb08a3c);
                     }
@@ -274,11 +302,31 @@ namespace Labyrinth.Rendering
                 case AreaKind.Ruins:
                     for (int i = 0; i < 3; i++)
                     {
-                        float x = (i - 1) * 3.1f + m.Roll(), y = 3.3f + 1.6f * m.Roll();
+                        float x = (i - 1) * 3.1f + m.Roll(), y = 3.3f + 1.6f * m.Roll(), luck = m.Roll();
                         if (y + 1.2f > h) continue;
-                        f.Panel(s, x - .5f, y - .75f, x + .5f, y + .75f, .015f, 0x15161a, Matte);
-                        f.Board(s, x, y + .86f, .06f, 1.4f, .2f, .16f, 0x9c927e, Matte, .04f);
-                        f.Board(s, x, y - .82f, .07f, 1.3f, .14f, .18f, 0x9c927e, Matte, .04f);
+                        const uint Dressed = 0x948a76;
+                        f.Panel(s, x - .5f, y - .75f, x + .5f, y + .75f, .03f, 0x8a7d6c, Matte, DistrictPanels.Opening);
+                        f.Board(s, x, y + .87f, .07f, 1.5f, .24f, .18f, Dressed, Matte, .04f);
+                        f.Board(s, x, y - .83f, .09f, 1.4f, .16f, .22f, Dressed, Matte, .04f);
+                        // Long and short stones up the sides.
+                        foreach (int e in Sides)
+                        for (int k = 0; k < 3; k++)
+                        {
+                            float wide = (k & 1) == 0 ? .34f : .2f;
+                            f.Board(s, x + e * (.5f + wide / 2), y - .5f + k * .5f, .05f, wide, .48f, .14f, Dye(Dressed, 0x6d675a, .6f * m.Roll()), Matte, .025f);
+                        }
+                        if (luck < .28f) Boarded(m, s, x, y - .1f, 1, 1.25f, .13f);
+                        else if (luck < .52f)
+                        {
+                            // One shutter left, on one hinge.
+                            float e = luck < .40f ? -1 : 1, lean = e * (.10f + .14f * m.Roll()), hinge = x + e * .5f;
+                            for (int k = 0; k < 3; k++)
+                            {
+                                float near = hinge + e * (.09f + k * .165f), low = -.62f - .1f * m.Roll(), high = .60f - .22f * m.Roll();
+                                Plank(m, s, near - lean * low, y + low - .1f * k * Abs(lean), near - lean * high, y + high - .1f * k * Abs(lean), .13f, .155f, .03f, Dye(0x6f7468, 0x574a3a, m.Roll()));
+                            }
+                            foreach (float k in new[] { -.36f, .32f }) Plank(m, s, hinge + e * .02f - lean * k, y + k, hinge + e * .5f - lean * k, y + k - .5f * Abs(lean), .16f, .11f, .03f, 0x5f5140);
+                        }
                     }
                     for (int i = 0; i < 70; i++)
                     {
