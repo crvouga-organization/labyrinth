@@ -40,6 +40,9 @@ namespace Labyrinth.Rendering
         // The lowest land in every cell and those round it, so that no gap
         // between two directions is overlooked.
         readonly float[] low = new float[Side * Side];
+        // The land as it is, and how many metres its dots are apart.
+        readonly float[] metres;
+        readonly float apart;
         readonly Point scale, offset;
         // For every direction the steepest rise to any land up to each step.
         readonly float[] rise = new float[Rays * Steps];
@@ -52,6 +55,8 @@ namespace Labyrinth.Rendering
         internal Skyline(float[] metres, Point scale, Point offset)
         {
             this.scale = scale * Side; this.offset = offset * Side;
+            this.metres = metres;
+            apart = 1 / (MathF.Min(scale.X, scale.Z) * GroundHeights.Size);
             var wide = new float[Side * Side];
             for (int z = 0; z < Side; z++)
             for (int x = 0; x < Side; x++)
@@ -161,6 +166,46 @@ namespace Labyrinth.Rendering
                 Vector3 a = toward * at, b = toward * (at + Stride), l = Vector3.Min(lowest - a, lowest - b), h = Vector3.Max(highest - a, highest - b);
                 if (h.Y < Harbor.Sea) return false;
                 if (!Hides(l, h)) return true;
+            }
+            return false;
+        }
+
+        // Metres of dark behind an edge that nobody would miss from so far away.
+        public static float Unseen(float away) => MathF.Max(.1f, away * .0025f);
+
+        // Nobody sees how far a shadow runs down under the water.
+        const float Bed = -.3f;
+
+        // How many dots ahead the land is looked at along the light.
+        static readonly byte[] Ahead = { 1, 2, 3, 4, 6, 8, 12, 16, 20 };
+
+        // Whether the land in this box throws a shadow at all. Somewhere it has
+        // to fall away faster than the light comes down, or the light reaches
+        // all there is on it. deep: metres of dark that nobody would miss.
+        public bool Drops(Vector3 lowest, Vector3 highest, Vector3 toward, float deep)
+        {
+            const int n = GroundHeights.Size;
+            float flat = MathF.Sqrt(toward.X * toward.X + toward.Z * toward.Z);
+            if (toward.Y < .02f) return true;
+            if (flat < .001f) return false;
+            int x0 = Math.Max(0, (int)((lowest.X * scale.X + offset.X) * Dots)), x1 = Math.Min(n - 1, (int)((highest.X * scale.X + offset.X) * Dots));
+            int z0 = Math.Max(0, (int)((lowest.Z * scale.Z + offset.Z) * Dots)), z1 = Math.Min(n - 1, (int)((highest.Z * scale.Z + offset.Z) * Dots));
+            // The aprons far out at sea are too wide to be asked.
+            if ((x1 - x0 + 1L) * (z1 - z0 + 1L) > 16384) return true;
+            float du = -toward.X / flat * apart * scale.X * Dots, dv = -toward.Z / flat * apart * scale.Z * Dots;
+            // An edge may lie anywhere between two dots, so the light is let
+            // down a little later than it comes.
+            float fall = toward.Y / flat * apart, spare = fall * .4f - deep;
+            for (int k = 0; k < Ahead.Length; k++)
+            {
+                int right = (int)MathF.Round(du * Ahead[k]), up = (int)MathF.Round(dv * Ahead[k]);
+                float under = fall * Ahead[k] - spare;
+                for (int z = z0; z <= z1; z++)
+                {
+                    int here = z * n, there = Math.Clamp(z + up, 0, n - 1) * n + right;
+                    for (int x = Math.Max(x0, -right), last = Math.Min(x1, n - 1 - right); x <= last; x++)
+                        if (metres[here + x] - MathF.Max(metres[there + x], Bed) > under) return true;
+                }
             }
             return false;
         }

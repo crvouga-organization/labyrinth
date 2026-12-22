@@ -220,7 +220,11 @@ namespace Labyrinth.Rendering
                 void Place(Vector3 at)
                 {
                     if (pieces != null) meshes.Place(pieces, parent, at, chunk.CastsShadow);
-                    else meshes.Place(mesh, parent, at, chunk.CastsShadow);
+                    else
+                    {
+                        var whole = meshes.Place(mesh, parent, at, chunk.CastsShadow);
+                        if (chunk.Group == 0) meshes.Still(whole);
+                    }
                 }
                 Place(offset);
                 if (repeat == null) continue;
