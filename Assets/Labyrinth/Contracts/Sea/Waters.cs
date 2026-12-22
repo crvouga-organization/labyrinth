@@ -74,7 +74,7 @@ namespace Labyrinth.Contracts
                 var at = Swell.At(p);
                 if (at.Shore > -14)
                 {
-                    float sea = Harbor.Sea + Swell.Rush(at, p, seconds, Size(rain), out float push, out float broken);
+                    float sea = Harbor.Sea + Swell.Rush(at, p, s.Y - Harbor.Sea, seconds, Size(rain), out float push, out float broken);
                     if (sea > level || marine)
                     {
                         level = sea;
@@ -147,7 +147,7 @@ namespace Labyrinth.Contracts
                     Point p = ear + Point.Forward((k + .5f * (ring & 1)) * MathF.PI / 4) * far;
                     var at = Swell.At(p);
                     if (at.Depth < -.3f || at.Depth > 4 || at.Shore < -10) continue;
-                    Swell.Rush(at, p, seconds, size, out float push, out float white);
+                    Swell.Rush(at, p, -at.Depth, seconds, size, out float push, out float white);
                     float near = 1 / (1 + far * far * .004f), breaks = at.Open * size * (at.Depth < 2.2f ? 1 : .25f);
                     surf += near * breaks;
                     if (at.Depth > .4f) crash += near * breaks * white;

@@ -19,10 +19,10 @@ Shader "Labyrinth/Sea"
         };
 
         // Height of a crest and how far it is thrown ahead of its foot.
-        float2 Crested(Wave w, float part, float depth, float open, float throwing)
+        float2 Crested(Wave w, float part, float depth, float open, float throwing, float land, float thick)
         {
             float crest = SwellCrest(part, w.sharp, w.lean);
-            float level = SwellLevel(w, part, depth, open, SwellSize());
+            float level = SwellLevel(w, part, depth, open, SwellSize(), land, thick);
             float lip = saturate((crest - .30) * 1.43);
             float fling = w.high * (1 - w.wash) * throwing * (.30 * w.lean * crest + .62 * w.pitch * lip * lip);
             return float2(level, fling);
@@ -54,7 +54,10 @@ Shader "Labyrinth/Sea"
             w.part *= 1 - pull;
             // A crest narrower than the grid would come and go between corners.
             w.sharp = min(w.sharp, max(1.5, .26 * SWELL_PERIOD / (slow * cell * (1 + 1.7 * w.lean))));
-            float2 shape = Crested(w, w.part, coast.y, coast.z, saturate(1.35 - .9 * cell));
+            // A wide cell cannot follow the sand closely enough for a thin sheet.
+            float land = -coast.y;
+            [branch] if (cell < 3 && w.wash > 0) land = GroundAt(p);
+            float2 shape = Crested(w, w.part, coast.y, coast.z, saturate(1.35 - .9 * cell), land, SWELL_SHEET + .4 * max(0, cell - .4));
             float chop = 0;
             [branch] if (cell < 12)
                 chop = SeaChop(p, coast, seconds, log2(max(1, cell * 128 / TILE_A))) * saturate(1.5 - cell * .12);
@@ -121,10 +124,11 @@ Shader "Labyrinth/Sea"
                 float bed = -coast.y;
                 [branch] if (coast.y < 9) bed = GroundAt(p);
                 float deep = i.world.y - sea - bed;
+                [branch] if (w.wash > 0) deep -= SandRelief(p) * w.wash;
 
                 // The swell. Ahead of a crest is where it arrives later.
                 float reach = clamp(print, .05, 3), back = reach * slow / SWELL_PERIOD;
-                float2 ahead = Crested(w, w.part - back, coast.y, coast.z, 1), behind = Crested(w, w.part + back, coast.y, coast.z, 1);
+                float2 ahead = Crested(w, w.part - back, coast.y, coast.z, 1, bed, SWELL_SHEET), behind = Crested(w, w.part + back, coast.y, coast.z, 1, bed, SWELL_SHEET);
                 float rise = (ahead.x - behind.x) / (2 * reach), draw = 1 + (ahead.y - behind.y) / (2 * reach);
                 float2 tip = -way * rise;
 
@@ -194,7 +198,7 @@ Shader "Labyrinth/Sea"
                 // water still pushes up and a thread once it hangs and slides.
                 float up = smoothstep(-.17, -.05, w.part) * (1 - smoothstep(.10, .40, w.part));
                 float push = smoothstep(-.172, -.160, w.part) * (1 - smoothstep(-.02, .12, w.part)) * saturate(w.tall * 2 - .3);
-                float edge = w.wash * smoothstep(lerp(.038, .26, push), .004, deep) * max(.22 + .78 * up, .9 * push);
+                float edge = w.wash * smoothstep(lerp(.030, .085, push), .004, deep) * max(.22 + .78 * up, .9 * push);
                 edge = max(edge, push * saturate(w.wash * 1.6) * smoothstep(.12, .60, abs(rise)) * (.42 + .62 * drift));
                 float sheet = saturate(w.wash * 1.4) * lerp(.12, .52, up) * (.45 + .9 * drift) * smoothstep(-.6, .1, w.tall - .2);
                 float caps = saturate((_LabWind.z - 5) * .13) * smoothstep(.10, .26, a.w + .75 * b.w * gust) * saturate(coast.y * .4);

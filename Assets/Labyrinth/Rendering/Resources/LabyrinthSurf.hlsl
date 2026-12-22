@@ -13,6 +13,7 @@ TEXTURE2D(_LabGround);          // metres of ground above the sea, from the fitt
 SAMPLER(sampler_LabGround);
 
 #define SWELL_PERIOD 7.6
+#define SWELL_SHEET .13
 #define SWELL_SPEED 11.866
 
 // <twin>
@@ -68,15 +69,18 @@ float SwellCrest(float part, float sharp, float lean)
 // What is left of it climbs the sand quickly and slides back slowly.
 float SwellRush(float part)
 {
-    float x = pow(saturate((part + .17f) / .67f), .56f);
-    return 4 * x * (1 - x);
+    float s = saturate((part + .17f) / .67f), x = pow(s, .56f);
+    return 4 * x * (1 - x) * smoothstep(0, .12f, s);
 }
 
-// Metres above still water.
-float SwellLevel(Wave w, float part, float depth, float open, float size)
+// Metres above still water. Land is the height of the bed there. What runs
+// up the sand is a sheet about so thick at most. It follows the slope and
+// thins out to its edge, as in Shen and Meyer 1963.
+float SwellLevel(Wave w, float part, float depth, float open, float size, float land, float thick)
 {
     float level = w.high * SwellCrest(part, w.sharp, w.lean) - min(.20f * size * open, .12f * max(depth, 0));
-    float climb = .46f * w.tall * SwellRush(part) - .05f;
+    float sheet = .46f * w.tall * SwellRush(part) - .05f - land;
+    float climb = land + sheet / (1 + max(0, sheet) / (thick + 1.2f * max(0, -land)));
     return lerp(level, climb, w.wash);
 }
 
@@ -117,12 +121,23 @@ Wave WaveAt(float4 coast, float2 p, float seconds)
     return SwellWave(p.x, p.y, seconds, coast.x, coast.y, coast.z, SwellSize());
 }
 
+// Sand is never quite even. The thin edge of a wave runs ahead in the
+// hollows, in fingers, and stays in them last. Metres, a few hundredths.
+float SandRelief(float2 p)
+{
+    float2 q = p + .35 * sin(p.yx * 1.3 + float2(0, 2));
+    float broad = sin(q.x * 2.1 + sin(q.y * 1.7)) * sin(q.y * 2.4 + 1.1 * sin(q.x * 1.1));
+    float small = sin(q.x * 5.7 + 1.3 * sin(q.y * 4.1)) * sin(q.y * 6.3 + 1.2 * sin(q.x * 3.7));
+    float fine = sin(q.x * 14.3 + 1.5 * sin(q.y * 9.7)) * sin(q.y * 12.9 + 1.4 * sin(q.x * 11.3));
+    return .026 * broad + .014 * small + .005 * fine;
+}
+
 // Height of the last run up the sand here, and the share of its water that
 // the sand still holds. For the ground.
-float2 Washed(float4 coast, float2 p, float seconds)
+float2 Washed(float4 coast, float2 p, float land, float seconds)
 {
     Wave w = WaveAt(coast, p, seconds);
-    float now = SwellLevel(w, w.part, coast.y, coast.z, SwellSize());
+    float now = SwellLevel(w, w.part, coast.y, coast.z, SwellSize(), land, SWELL_SHEET);
     float most = .46 * w.tall - .05, since = saturate((w.part - .03) / .47);
     float held = w.part < .03 ? lerp(most * .6, now, smoothstep(-.17, .03, w.part)) : most * (1 - .4 * since);
     return float2(now, max(now, held * w.wash));
