@@ -52,6 +52,7 @@ Shader "Labyrinth/Fall"
                 // Nothing falls through a roof, and little through a crown.
                 float roof = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, p.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
                 shown *= step(roof, .62) * step(frac(other * 17.3), 1.3 - 1.3 * roof) * step(_LabHaze.w, p.y);
+                shown *= step(Dry(RoofOver(p, float3(0, 1, 0))), .98 * frac(other * 29.1));
 
                 float3 ray = p - eye;
                 float away = length(ray);
