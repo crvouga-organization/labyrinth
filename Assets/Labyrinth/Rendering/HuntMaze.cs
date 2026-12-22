@@ -619,11 +619,9 @@ namespace Labyrinth.Rendering
             f.Add(lid, m.Put(b.At, b.Top - .09f) + (longX ? new Vector3(0, 0, slide) : new Vector3(slide, 0, 0)), slide * .6f);
             if (b.Face == 1 || b.Face == 3)
             {
-                // Whoever lies here, in stone, with the hands folded.
-                var body = new Fittings(); var small = new Fittings();
-                body.Effigy(0xbab4a4, small);
-                f.Add(body, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
-                m.Fine.Add(small, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
+                var cross = new Fittings();
+                cross.Cross(0x9a98a0, b.Face == 3);
+                f.Add(cross, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
             }
             else if (m.Roll() < .7f)
                 for (int i = 0; i < 4; i++)
