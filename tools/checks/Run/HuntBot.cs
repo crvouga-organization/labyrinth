@@ -1170,7 +1170,9 @@ namespace Labyrinth.Checks.Run
             Face(w.Chest, -.64f);
             Press(UseAction.Lift);
             for (int i = 0; i < Rules.Hz; i++) Tick(look: -front, pitch: -.64f);
-            if (!Loaded) throw new Blocked("the lift");
+            // Whoever is struck while lifting lets go, and has to try again.
+            if (!Loaded) Say($"let go of it at the chest with {Me.Health} health, {game.Grip}, offered {game.Hint(0).Action}");
+            for (int since = Run.Ticks; !Loaded; Regrip()) if (Run.Ticks - since > 60 * Rules.Hz) throw new Blocked("the lift");
             for (int i = 0; i < 90 && Here.Distance(w.Chest) < 2.6f && Loaded; i++) Tick(front, -front);
         }
 
@@ -1220,7 +1222,26 @@ namespace Labyrinth.Checks.Run
             if (Defend()) return false;
             Body item = game[BodyId.Tideglass];
             Point d = Here - item.Position;
-            // From a side with room to stand on.
+            // From where they stand, as anybody would try first, and then from
+            // a side with room to stand on.
+            if (d.Length < 1.2f && MathF.Abs(Self.Y - item.Y) < 1) Face(item.Position, -.7f);
+            // It may lie up or down a stair, where only a straight step leads.
+            for (int t = 0; t < 45 && slips == 0 && d.Length < 4 && game.Hint(0).Action != UseAction.Lift; t++)
+            {
+                if (Defend()) return false;
+                Point to = game[BodyId.Tideglass].Position - Here;
+                Tick(to.Unit, to, pitch: -.7f);
+            }
+            // Or a step to one side, or back to where they came from.
+            if (slips == 0 && (Here - item.Position).Length < 2.5f)
+                foreach (Point stand in Enumerable.Range(0, 12).Select(k => item.Position + Point.Forward(k * MathF.PI / 6) * .85f)
+                             .Where(p => !plan.Built.Inside(p, item.Y, item.Y + 1.6f, .3f, Run, Run.Ticks)).OrderBy(p => p.Distance(Here)).ToList())
+                    for (int t = 0; t < 24 && game.Hint(0).Action != UseAction.Lift && Here.Distance(stand) > .1f; t++)
+                    {
+                        if (Defend()) return false;
+                        Tick((stand - Here).Unit * MathF.Min(1, Here.Distance(stand) * 4), item.Position - Here, pitch: -.7f);
+                    }
+            if (game.Hint(0).Action == UseAction.Lift) return Lift();
             float yaw = d.Yaw;
             for (int turn = 0; turn < 6; turn++)
             {
@@ -1233,6 +1254,11 @@ namespace Labyrinth.Checks.Run
             Face(item.Position, -.7f);
             if (++fighting % 900 == 0) Say($"cannot lift {game.Grip} at {game[BodyId.Tideglass].Position} y {game[BodyId.Tideglass].Y:F2} from {Here} y {Self.Y:F2}, offered {game.Hint(0, out var why).Action} {why}{Beside()}");
             if (game.Hint(0).Action != UseAction.Lift) { slips++; if (!Defend()) Tick((item.Position - Here).Unit * .4f, item.Position - Here); return false; }
+            return Lift();
+        }
+
+        bool Lift()
+        {
             Tick(verb: Verb.Use);
             for (int i = 0; i < Harbor.ReachDuration + 4 && !Loaded; i++) Tick();
             if (Loaded) slips = 0; else slips++;

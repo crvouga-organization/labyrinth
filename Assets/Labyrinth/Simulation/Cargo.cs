@@ -28,10 +28,18 @@ namespace Labyrinth.Simulation
                 contacts.Clear(who.Position, who.Y + 0.8f, cargo.Position, cargo.Y + Harbor.CargoHalfHeight);
         }
 
+        // Metres from the middle of a carrier to the middle of the load, and
+        // how near it lies when nobody has to face it any more.
+        const float Grasp = 1.25f, Underfoot = .55f;
+
         // Test the two contacts in one stance. The carrier's bearing picks
         // the near arc of the continuous rail, independent of eye pitch.
         bool CanGrip(int seat, Body who, Body item)
         {
+            // An expedition lets go of it on stairs, on banks and against
+            // walls. Whoever reaches it there takes it as it lies, a step
+            // lower or at their own feet.
+            if (run != null) return (item.Position - who.Position).Squared <= Grasp * Grasp;
             Point forward = Point.Forward(who.Yaw);
             var reach = new CrewReach((ulong)seat);
             float railY = item.Y + Harbor.CargoHalfHeight;
@@ -121,8 +129,10 @@ namespace Labyrinth.Simulation
                 }
                 return target < 0 ? default : new Interaction(UseAction.Pass, target);
             }
+            Point off = item.Position - me.Position;
+            bool underfoot = run != null && off.Squared < Underfoot * Underfoot;
             if ((Grip != Grip.Free && Grip != Grip.Resident) ||
-                facing.Dot((item.Position - me.Position).Unit) < -0.12f || !Reach(me, item)) return default;
+                !underfoot && facing.Dot(off.Unit) < -0.12f || !Reach(me, item)) return default;
             if (Lid < Harbor.Open)
             {
                 if (item.Position.Distance(Island.Works.Chest) >= 1) return default;

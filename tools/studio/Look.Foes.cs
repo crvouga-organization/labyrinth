@@ -35,23 +35,23 @@ internal static partial class Shot {
     Console.WriteLine("  " + Names[cam] + ": " + Labyrinth.Checks.Run.HuntTrials.Judge(kind, reel, cue, Film(cam).Pictures));
     return fights[cam] = (reel, cue);
   }
-  // Where the lantern in the sailor's hand is in every picture, as HuntScene.Lantern holds it.
-  static readonly Dictionary<int, V[]> burning = new();
-  static V[] Burning(int cam) {
-    if (burning.TryGetValue(cam, out var row)) return row; row = Array.Empty<V>();
+  // Where the lantern in the sailor's hand is in every picture, and its light, as HuntScene.Lantern holds them.
+  static readonly Dictionary<int, (V Hand, V Flame)[]> burning = new();
+  static (V Hand, V Flame)[] Burning(int cam) {
+    if (burning.TryGetValue(cam, out var row)) return row; row = Array.Empty<(V, V)>();
     if (Environment.GetEnvironmentVariable("FOES") is string file && file.Length > 0) foreach (var line in System.IO.File.ReadAllLines(file)) {
       var part = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); if (part.Length < 4 || part[0] != Names[cam] || !part[3].StartsWith("Fight:") || !part[3].EndsWith(":lamp")) continue;
-      Point middle = Anchor(part[1]), from = Anchor(part[2]), facing = (from - middle).Unit; var (reel, cue) = Met(cam, middle, from, part[3]); row = new V[Film(cam).Pictures];
+      Point middle = Anchor(part[1]), from = Anchor(part[2]), facing = (from - middle).Unit; var (reel, cue) = Met(cam, middle, from, part[3]); row = new (V, V)[Film(cam).Pictures];
       for (int k = 0; k < row.Length; k++) {
         var m = reel[Math.Min(reel.Count - 1, cue + k)]; var here = new Point(m.Sailor.X, m.Sailor.Z); var foe = m.Foe.At - here; if (foe.Length > .5f) facing = (facing + foe.Unit * .12f).Unit;
-        var hand = here + facing * .32f - facing.Right * .3f; row[k] = new V(hand.X, m.Sailor.Y + 1.12f, hand.Z);
+        var hand = here + facing * .32f - facing.Right * .3f; var held = new V(hand.X, m.Sailor.Y + 1.12f, hand.Z); row[k] = (held, held + new V(facing.X * .25f, -.15f, facing.Z * .25f));
       }
     }
     return burning[cam] = row;
   }
   static void Carry(Pack pack, PigmentRows rows, int cam) {
     var hands = Burning(cam); if (hands.Length == 0) return; var lamp = Fittings.HandLamp(); var ids = lamp.Indices.ToArray();
-    for (int k = 0; k < hands.Length; k++) pack.Mesh("lantern", "corner", lamp.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + hands[k], v.Normal, v.Color, v.Material, v.Detail), rows)).ToArray(), ids, default, default, "District.District", "opaque", "District.Shadows", everywhere: true, cam: cam, frame: hands.Length > 1 ? k : -1);
+    for (int k = 0; k < hands.Length; k++) pack.Mesh("lantern", "corner", lamp.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + hands[k].Hand, v.Normal, v.Color, v.Material, v.Detail), rows)).ToArray(), ids, default, default, "District.District", "opaque", "District.Shadows", everywhere: true, cam: cam, frame: hands.Length > 1 ? k : -1);
   }
   static ActorCorner[] Actor(Flesh flesh, Bone[] bones, M place) {
     var corners = new ActorCorner[flesh.Corners.Length];
@@ -63,6 +63,7 @@ internal static partial class Shot {
     var (reel, cue) = Met(cam, sailor, from, what); var (pictures, _) = Film(cam); var actor = new FoeActor();
     for (int t = Math.Max(1, cue - 45); t < Math.Min(reel.Count, cue + pictures); t++) {
       var m = reel[t]; if (!actor.Show(1, reel[t - 1].Foe, m.Foe, m.Mind, m.Ground, 1, t / (float)Rules.Hz, 1f / Rules.Hz, m.Sailor + new V(0, 1.6f, 0)) || t < cue) continue;
+      { V at = actor.At, ahead = V.Transform(V.UnitZ, actor.Turn); var card = Foes.Card(m.Foe.Kind); Stands(cam, t - cue, c => c.Body(at, ahead, card.Radius, card.Height)); }
       var corners = Actor(actor.Flesh, actor.Bones, M.CreateFromQuaternion(actor.Turn) * M.CreateTranslation(actor.At));
       V low = corners.Aggregate(new V(1e9f), (a, c) => V.Min(a, c.At)), high = corners.Aggregate(new V(-1e9f), (a, c) => V.Max(a, c.At));
       pack.Mesh("actor 0", "actor", corners, actor.Flesh.Indices, low, high, "District.District", "opaque", "District.Shadows", cam: cam, frame: pictures > 1 ? t - cue : -1);
@@ -82,6 +83,7 @@ internal static partial class Shot {
         if (progress > 1) progress -= MathF.Floor(progress);
         var stance = new Stance { Kind = kind, State = state, Progress = progress, Ticks = (1 - progress) * 30, Walked = 1.37f + n * .4f + pace * past, Pace = state == FoeState.Chase ? pace : 0, Seconds = 3.3f + n * .7f + past, Own = n * .618f % 1, Phase = (int)F(6, 1), Lift = lift };
         var bones = flesh.Joints.Select(j => new Bone(j, System.Numerics.Quaternion.Identity)).ToArray(); FoesMotion.Pose(flesh, stance, bones);
+        { V feet = new V(at.X, S.Sample(at).Y + lift, at.Z), fore = V.TransformNormal(V.UnitZ, place); var card = Foes.Card(kind); Stands(cam, k, c => c.Body(feet, fore, card.Radius, card.Height)); }
         faces = flesh.Indices; corners = Actor(flesh, bones, place * M.CreateTranslation(0, lift, 0));
       V low = corners.Aggregate(new V(1e9f), (a, c) => V.Min(a, c.At)), high = corners.Aggregate(new V(-1e9f), (a, c) => V.Max(a, c.At));
       pack.Mesh("actor " + n, "actor", corners, faces, low, high, "District.District", "opaque", "District.Shadows", cam: cam, frame: pictures > 1 ? k : -1); if (k == 0) all += faces.Length / 3;

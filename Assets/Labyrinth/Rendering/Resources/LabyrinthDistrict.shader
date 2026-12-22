@@ -98,7 +98,7 @@ Shader "Labyrinth/Tide and Timber"
         {
             float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(p.xz / 12 + .5) + 32.5) / 64, 0);
             uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
-            float deep = area == WORKS_HALLS || area == WORKS_HEART ? .12 : area >= 4u && area <= 10u ? .06 : 0;
+            float deep = area == WORKS_HALLS || area == WORKS_HEART || area == WORKS_LIBRARY ? .12 : area >= 4u && area <= 10u ? .06 : 0;
             return p.y - GroundAt(p.xz) - _LabHaze.w < .3 ? deep : 0;
         }
 
@@ -224,10 +224,12 @@ Shader "Labyrinth/Tide and Timber"
                 // Shakes and reed run down the slope they lie on.
                 bool laid = skin == SKIN_SHAKES + 1u || skin == SKIN_THATCH + 1u;
                 // Courses run level and square with the works, whatever has
-                // broken away from the face since.
+                // broken away from the face since. A floor that slopes is still
+                // seen from above.
                 uint bond = family == 0u && skin != SKIN_MASONRY + 1u && skin != SKIN_PLASTER + 1u && (kind >= 12u || kind < 5u) ? cut >> 6u : 0u;
-                if (bond != 0u) face = normalize(float3(face.x, 0, face.z) + float3(0, 0, 1e-4));
-                if (family == 5u || kind < 5u && !laid || bond != 0u && max(abs(face.x), abs(face.z)) > .9)
+                bool floored = size.y >= .75;
+                if (bond != 0u && !floored) face = normalize(float3(face.x, 0, face.z) + float3(0, 0, 1e-4));
+                if (family == 5u || kind < 5u && !laid || bond != 0u && (floored || max(abs(face.x), abs(face.z)) > .9))
                     face = size.y >= max(size.x, size.z) ? float3(0, face.y < 0 ? -1 : 1, 0) :
                            size.x > size.z ? float3(face.x < 0 ? -1 : 1, 0, 0) : float3(0, 0, face.z < 0 ? -1 : 1);
                 // Carving keeps the courses of the wall it was cut from.
@@ -527,7 +529,11 @@ Shader "Labyrinth/Tide and Timber"
                     m.rough = .42 + .14 * fleck - .2 * soak;
                     m.through = .5;
                 }
-                if (body == 0u && family <= 2u) ContactShadow(p, i.normal.y, m.shelter, direct);
+                if (body == 0u && family <= 2u)
+                {
+                    ContactShadow(p, i.normal.y, m.shelter, direct);
+                    if (i.normal.y > .4) _Beside = Beside(p);
+                }
                 // Only cloth, leaves and skin still show light from behind them.
                 direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);
                 // Light that only just grazes a wall is stopped by its roughness

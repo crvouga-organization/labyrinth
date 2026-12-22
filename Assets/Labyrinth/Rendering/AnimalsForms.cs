@@ -83,13 +83,13 @@ namespace Labyrinth.Rendering
         static int Ear(int side) => side < 0 ? Beast.EarL : Beast.EarR;
 
         // The bare part of a leg with its knee and fetlock, and two toes, or a paw where there is no hoof.
-        static void Shank(Sculptor s, int joint, float r, uint dye, uint hoof, int level, float toe = .03f, float from = .0f, uint high = 0)
+        static void Shank(Sculptor s, int joint, float r, uint dye, uint hoof, int level, float toe = .03f, float from = .0f, uint high = 0, float full = 0)
         {
             int sides = level == 0 ? 7 : level == 1 ? 5 : 3, rings = level == 0 ? 9 : level == 1 ? 4 : 2;
             var row = new[] { joint, joint + 1, joint + 2 };
             Vector3 foot = s[joint + 2];
             s.Tube(t => t < .94f ? s.Along(row, from + t / .94f * (1 - from)) : foot + V(0, -(t - .94f) / .06f * foot.Y * .45f, .012f * (t - .94f) / .06f), t => Sculptor.Held(row, Min(1, from + t * (1 - from))),
-                t => r * (1.25f - .45f * Step(0, .45f, t) + .28f * Exp(-Pow((t - (.5f - from) / (1 - from)) * 11, 2)) + .3f * Exp(-Pow((t - .95f) * 13, 2))), rings, sides, (t, a) => hoof == 0 ? Blend(high, dye, Step(.42f, .88f, t)) : Blend(dye, Shade(dye, .7f), t * t));
+                t => full * (1 - Step(.35f, .85f, t)) + r * (1.25f - .45f * Step(0, .45f, t) + .28f * Exp(-Pow((t - (.5f - from) / (1 - from)) * 11, 2)) + .3f * Exp(-Pow((t - .95f) * 13, 2))), rings, sides, (t, a) => hoof == 0 ? Blend(high, dye, Step(.42f, .88f, t)) : Blend(dye, Shade(dye, .7f), t * t));
             if (hoof == 0)
             {
                 // Broad, round in front, and flat on the ground.
@@ -222,8 +222,8 @@ namespace Labyrinth.Rendering
             const uint coat = 0x2a2420, light = 0xddcfb8, tan = 0x7a5534;
             Four(s, V(0, .475f, -.215f), V(0, .47f, .15f), V(0, .525f, .25f), V(0, .638f, .385f), V(0, .606f, .425f),
                  new[] { V(.072f, .40f, .185f), V(.068f, .205f, .165f), V(.066f, .045f, .178f) },
-                 new[] { V(.072f, .435f, -.225f), V(.07f, .20f, -.31f), V(.068f, .045f, -.275f) }, V(0, .525f, -.325f), V(.050f, .698f, .368f));
-            s.Wear(Coat.Fur, 48); s.Dye = coat; s.Belly = tan; s.Mottle = .06f; s.Grain = 9; s.Rough = .007f; s.RoughGrain = 13; s.Loose = .045f; s.Flow = V(0, -.55f, -.85f);
+                 new[] { V(.072f, .435f, -.225f), V(.07f, .20f, -.31f), V(.068f, .045f, -.275f) }, V(0, .525f, -.325f), V(.038f, .684f, .378f));
+            s.Wear(Coat.Fur, 48); s.Dye = coat; s.Belly = tan; s.Mottle = .06f; s.Grain = 9; s.Rough = .007f; s.RoughGrain = 13; s.Loose = .06f; s.Flow = V(0, -.55f, -.85f);
             s.Lump(Beast.Chest, V(0, .437f, .145f), V(.108f, .152f, .150f));
             s.Lump(Beast.Chest, V(0, .448f, .0f), V(.110f, .130f, .18f));
             s.Lump(Beast.Hips, V(0, .475f, -.12f), V(.092f, .100f, .17f));
@@ -237,7 +237,7 @@ namespace Labyrinth.Rendering
             s.Limb(Beast.Tail, V(0, .405f, -.57f), V(0, .415f, -.655f), .034f, .010f, light);
             foreach (int side in Sides)
             {
-                s.Limb(Front(side), V(side * .078f, .45f, .165f), V(side * .068f, .22f, .165f), .060f, .030f);
+                s.Limb(Front(side), V(side * .078f, .415f, .168f), V(side * .068f, .22f, .165f), .060f, .030f);
                 s.Lump(Hind(side), V(side * .074f, .405f, -.225f), V(.054f, .125f, .100f));
                 s.Limb(Hind(side), V(side * .072f, .34f, -.235f), V(side * .07f, .21f, -.302f), .054f, .027f);
             }
@@ -254,7 +254,7 @@ namespace Labyrinth.Rendering
             s.Grow(level == 0 ? .0165f : level == 1 ? .029f : .05f, .009f, level == 0 ? .45f : .5f);
             Eyes(s, Beast.Head, h + V(.034f, .026f, .069f), .0085f, 0x5a3416, level);
             Ears(s, V(.040f, .068f, -.010f), .031f, V(.5f, .05f, .86f), coat, 0x4a3a34, level, .085f);
-            for (int i = 0; i < 4; i++) { s.Wear(Coat.Fur, 8); Shank(s, Beast.FrontL + 3 * i, .0225f, light, 0, level, .030f, .1f, tan); }
+            for (int i = 0; i < 4; i++) { s.Wear(Coat.Fur, 8); Shank(s, Beast.FrontL + 3 * i, .0225f, light, 0, level, .030f, .1f, tan, i < 2 ? .010f : .006f); }
         }
     }
 }

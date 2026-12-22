@@ -140,7 +140,7 @@ namespace Labyrinth.Motion
                 if (shaded && (Joint)(piece.Bones[i] & 255) is >= Joint.Head and <= Joint.LipR && !piece.Name.StartsWith("hat.", StringComparison.Ordinal))
                 {
                     ref uint colour = ref Corners[first + i].Colour;
-                    float left = 1 - .46f * Labyrinth.Contracts.Rules.Ease((at[i].Y - .872f) / .075f);
+                    float left = 1 - .24f * Labyrinth.Contracts.Rules.Ease((at[i].Y - .872f) / .075f);
                     colour = colour & 0xffffff | (uint)((colour >> 24) * left) << 24;
                 }
             }

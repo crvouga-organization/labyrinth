@@ -211,7 +211,7 @@ namespace Labyrinth.Rendering
         public Mesh Weapon(Ware ware) => weapons[(int)ware];
         public Mesh Ember => thrown[1];
 
-        public void Show(RunState before, RunState run, float alpha, double seconds, Vector3 eye)
+        public void Show(RunState before, RunState run, float alpha, double seconds, Vector3 eye, ContactShade contacts)
         {
             float dt = Time.deltaTime, time = (float)(seconds % 4096);
             for (int i = 0; i < roots.Length; i++)
@@ -290,7 +290,7 @@ namespace Labyrinth.Rendering
                 if (from.Kind == m.Kind && from.At.Distance(m.At) < 2) at = Vector3.Lerp(At(from.At, from.Y), at, alpha);
                 Draw(thrown[m.Kind], Matrix4x4.TRS(at, Turn(m.Velocity.Yaw) * Quaternion.AngleAxis(m.Kind == 1 ? 0 : time * 500, Vector3.right), Vector3.one));
             }
-            ShowFoes(before, run, alpha, time, eye, dt);
+            ShowFoes(before, run, alpha, time, eye, dt, contacts);
 
             for (int i = flashes.Count - 1; i >= 0; i--)
             {
@@ -326,7 +326,7 @@ namespace Labyrinth.Rendering
             if (light.enabled != lit) light.enabled = lit;
             if (!lit) return;
             var hand = At(at + Point.Forward(yaw) * .32f + Point.Forward(yaw).Right * -.3f, y + 1.12f);
-            light.transform.position = hand + Vector3.up * .25f;
+            light.transform.position = hand + Turn(yaw) * new Vector3(0, -.15f, .25f); // at the glass: any nearer the chin and it burns a face white
             light.range = 15;
             light.intensity = 4.6f * (1 + .04f * Mathf.Sin((float)(seconds % 512) * 9));
             if (!own) Draw(lamp, Matrix4x4.TRS(hand, Turn(yaw), Vector3.one));

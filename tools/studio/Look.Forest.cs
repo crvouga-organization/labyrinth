@@ -30,7 +30,7 @@ internal static partial class Shot {
   }
   static Forest Trees; static ForestPicker Picker;
   static partial void AddForest(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
-    var woods = RunPlan.For(S, 0).Woods; var baked = Library().Load("trees"); var stock = new TreeStock(run => baked.Runs[run]); var spans = new List<double>(); var wanted = Forest.Wanted(woods);
+    var woods = ThisRun().Woods; var baked = Library().Load("trees"); var stock = new TreeStock(run => baked.Runs[run]); var spans = new List<double>(); var wanted = Forest.Wanted(woods);
     // Seconds of this one thread, which a busy machine cannot stretch.
     TimeSpan Own() { using var me = System.Diagnostics.Process.GetCurrentProcess(); return me.TotalProcessorTime; }
     var clock = System.Diagnostics.Stopwatch.StartNew(); var start = Own(); double last = 0;

@@ -180,9 +180,14 @@ namespace Labyrinth.Rendering
             jolt = Max(0, jolt - dt * 5);
             float back = Rules.Ease(jolt);
             Turn = Quaternion.CreateFromYawPitchRoll(yaw, -.2f * back, .06f * back * (index % 2 == 0 ? 1 : -1));
-            At = at - new Vector3(Sin(yaw), 0, Cos(yaw)) * (.07f * back);
+            At = at - new Vector3(Sin(yaw), 0, Cos(yaw)) * (.07f * back + Behind(kind));
             return true;
         }
+
+        // The authority keeps the middle of a foe clear of people. What goes on
+        // four legs carries its head far in front of the middle of its body, so
+        // it is drawn that much further back. "foes --reel" holds it to that.
+        internal static float Behind(FoeKind kind) => kind switch { FoeKind.Hunter => .55f, FoeKind.Hound => .3f, _ => 0 };
 
         float Stretch() => kind switch
         {

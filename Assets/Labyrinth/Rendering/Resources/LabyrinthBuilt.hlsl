@@ -39,6 +39,7 @@ TEXTURE2D(_LabWorks);
 SAMPLER(sampler_LabWorks);
 #define WORKS_RUINS 3u
 #define WORKS_HALLS 5u
+#define WORKS_LIBRARY 7u
 #define WORKS_CRYPT 8u
 #define WORKS_HEART 10u
 
@@ -57,6 +58,13 @@ struct Mason
 // The rocks of the survey, freshly cut: MazeStone.Fresh.
 static const half3 BED[8] = { half3(.32, .27, .19), half3(.42, .30, .18), half3(.47, .42, .32), half3(.13, .14, .155),
     half3(.30, .27, .255), half3(.085, .088, .090), half3(.36, .27, .17), half3(.32, .27, .19) };
+
+// What the court at a place was for, whoever built it.
+uint CourtOf(float3 p)
+{
+    float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(p.xz / 12 + .5) + 32.5) / 64, 0);
+    return w.a < .4 ? 0u : (uint)(w.r * 255 + .5);
+}
 
 Mason MasonOf(float3 p, float3 n)
 {
@@ -270,6 +278,8 @@ Clothed Dress(Clad c, half3 turn)
             const half3 see = half3(.2126, .7152, .0722);
             half own = dot(c.dye, see), theirs = dot(by.stone, see);
             c.dye = by.stone * lerp(1, clamp(own / .19, .5, 1.5), .5);
+            // A sawn wall has gone dull. Whatever was rubbed smooth before it has not.
+            if (c.bond == 1u && by.area == WORKS_HALLS) c.dye *= .72;
             if (c.bond == 1u && by.area == WORKS_HALLS) coat = Fresco(c, by, uv, wide, mid, fine, paint);
         }
         else if (c.carved && by.area != 0u) by.dressed = .62;
@@ -502,6 +512,8 @@ Clothed Dress(Clad c, half3 turn)
     // It has met boards and limewash on the way and lost its blue.
     albedo *= lerp(half3(1, 1, 1), half3(1.24, 1.03, .80), inside) * (1 - .3 * dim);
     _Swept = inside;
+    _Hidden = smoothstep(.10, .60, cover);
+    _Room = inside;
 
     half outside = 1 - inside;
     [branch] if (cloth && c.kind == 0u)
@@ -553,6 +565,12 @@ Clothed Dress(Clad c, half3 turn)
     {
         // Sun turns what faces it to silver.
         half pale = saturate(c.normal.y * 1.5 - .2) * outside * (.35 + .3 * mid);
+        // Among high shelves there is little sun, and readers' shoes have
+        // rubbed their wax into the floor.
+        [branch] if (planks && c.normal.y > .7)
+        {
+            if (CourtOf(c.world) == WORKS_LIBRARY) { pale *= .15; albedo *= half3(1.30, 1.04, .80); rough *= .82; }
+        }
         half tone = dot(albedo, half3(.3, .5, .2));
         albedo = lerp(albedo, tone * half3(1.22, 1.17, 1.08), pale);
     }
