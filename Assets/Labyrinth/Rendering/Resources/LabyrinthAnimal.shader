@@ -62,7 +62,9 @@ Shader "Labyrinth/Animal"
             }
             float4 q = float4(v.position, 1);
             p = float3(dot(x, q), dot(y, q), dot(z, q));
-            n = float3(dot(x.xyz, v.normal.xyz), dot(y.xyz, v.normal.xyz), dot(z.xyz, v.normal.xyz));
+            // A skin that is pressed flat one way faces that way more, not less.
+            float3 facing = v.normal.xyz / max(1e-6, x.xyz * x.xyz + y.xyz * y.xyz + z.xyz * z.xyz);
+            n = float3(dot(x.xyz, facing), dot(y.xyz, facing), dot(z.xyz, facing));
             n *= rsqrt(max(1e-12, dot(n, n)));
         }
 

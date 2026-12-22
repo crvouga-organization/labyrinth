@@ -95,6 +95,16 @@ namespace Labyrinth.Rendering
             return over <= 0 ? from : from + way * (Math.Min(over, most) / far);
         }
 
+        // A piece of leg between two places that are nearer than it is long: it
+        // gives way along itself, as a thigh does that is drawn up under the skin.
+        static Bone Press(Vector3 from, Vector3 to, Vector3 rest, Vector3 side, float wide = 1, float broad = 1)
+        {
+            Vector3 way = to - from;
+            float deep = rest.Z * broad, tall = Sqrt(Math.Max(.01f, (way.LengthSquared() - rest.X * rest.X * wide * wide - deep * deep) / (rest.Y * rest.Y)));
+            Vector3 size = V(wide, tall, broad);
+            return new Bone(from, Aim(rest * size, -Z, way, side)) { Size = size };
+        }
+
         // ------------------------------------------------------------ four legs
 
         static void Four(AnimalKind kind, Vector3[] j, in Mood m, Bone[] b)
@@ -105,9 +115,9 @@ namespace Labyrinth.Rendering
             float breath = Sin(m.Seconds * (dog ? 3.4f : 2.1f) + own) * (1 - .5f * go);
             // The back goes down first at one end and then at the other.
             float knees = Ease(m.Rest * 1.7f), haunch = Ease(m.Rest * 1.7f - .7f), sit = m.Sit;
-            float belly = sheep ? .245f : goat ? .205f : .125f;
-            float hipsY = Mix(j[Beast.Hips].Y, belly, haunch), chestY = Mix(j[Beast.Chest].Y, belly - .005f, knees);
-            hipsY = Mix(hipsY, .165f, sit);
+            float belly = sheep ? .245f : goat ? .205f : .155f;
+            float hipsY = Mix(j[Beast.Hips].Y, belly, haunch), chestY = Mix(j[Beast.Chest].Y, dog ? .185f : belly - .005f, knees);
+            hipsY = Mix(hipsY, .19f, sit);
             float dive = m.Feed * (sheep ? .085f : goat ? .10f : .06f) * (1 - knees);
             float bob = go * leg * (.012f + .03f * run) * Cos(2 * t);
             // Legs that reach out carry it a little lower than legs that stand.
@@ -150,7 +160,7 @@ namespace Labyrinth.Rendering
                 b[Beast.EarL + k] = new Bone(head.Out(j[Beast.EarL + k] - j[Beast.Head]), dog ? head.Turn * Q(-.25f - .7f * run + .35f * m.Heed + .3f * flick, 0, -s * .1f) : head.Turn * Q(0, s * (.25f * m.Heed + .3f * flick), s * raise));
             }
             float wag = dog ? .55f * Sin(m.Seconds * 13) * Mix(.25f, 1, m.Call > .01f ? 0 : 1) * (1 - m.Rest) * (1 - .8f * m.Heed) : .5f * Sin(m.Seconds * 21) * Flick(m.Seconds, m.Own, 3.1f);
-            b[Beast.Tail] = new Bone(b[Beast.Hips].Out(j[Beast.Tail] - j[Beast.Hips]), b[Beast.Hips].Turn * Q(dog ? -.12f + .55f * go + .7f * m.Heed - 1.0f * sit - .5f * m.Rest : -.1f * go, wag));
+            b[Beast.Tail] = new Bone(b[Beast.Hips].Out(j[Beast.Tail] - j[Beast.Hips]), b[Beast.Hips].Turn * Q(dog ? -.12f + .55f * go + .7f * m.Heed + .75f * sit + .14f * m.Rest : -.1f * go, wag));
 
             for (int i = 0; i < 4; i++)
             {
@@ -165,22 +175,31 @@ namespace Labyrinth.Rendering
                 // Downhill it treads less far ahead of itself, uphill less far behind.
                 foot.Z += .26f * rise * go * leg / .62f;
                 if (fore) foot.Z += .05f * m.Feed * side + .03f * m.Feed;
-                // A dog lies with its forelegs out in front. A sheep kneels and folds them back under its breast.
-                // Behind, the hock goes down beside the rump and the hoof lies ahead of it.
-                Vector3 tucked = fore ? V(side * (dog ? .075f : .09f), j[end].Y * .55f, from.Z + leg * (dog ? .72f : goat ? .006f : -.012f)) : V(side * (dog ? .115f - .02f * sit : .17f), j[end].Y * .75f, from.Z + leg * (dog ? .117f : .07f));
-                foot = Vector3.Lerp(foot, tucked, down_);
+                // A sheep kneels and folds its forelegs back under its breast. Behind, the hock goes
+                // down beside the rump and the hoof lies ahead of it.
+                if (!dog) foot = Vector3.Lerp(foot, fore ? V(side * .09f, j[end].Y * .55f, from.Z + leg * (goat ? .006f : -.012f)) : V(side * .17f, j[end].Y * .75f, from.Z + leg * .07f), down_);
                 // Over the toes, which stay where they are.
                 heel *= .6f * go * (1 - down_);
                 foot += V(0, toe * Sin(heel) - j[end].Y * (1 - Cos(heel)), j[end].Y * Sin(heel) + toe * (1 - Cos(heel)));
                 foot.Y += rise * foot.Z + steep * j[end].Y;
+                if (dog && down_ > 0)
+                {
+                    // From where they stand, elbow and hock go to their place on the ground and the paw ahead of them.
+                    // The dog comes down between them, and what is left of the leg above is drawn up into it.
+                    Vector3 paw = Reach(b, j, upper, lower, end, V(from.X, j[upper].Y + rise * from.Z, from.Z), foot, -Z, -Z), joint = b[lower].At;
+                    Vector3 fold = fore ? V(side * .072f, .042f, from.Z - .01f) : V(side * Mix(.110f, .085f, sit), .042f, from.Z - .13f);
+                    Vector3 ahead = V(side * (fore ? .080f : Mix(.115f, .100f, sit)), .023f, fold.Z + (fore ? .19f : .15f));
+                    fold.Y += rise * fold.Z; ahead.Y += rise * ahead.Z;
+                    joint = Vector3.Lerp(joint, fold, down_); paw = Vector3.Lerp(paw, ahead, down_);
+                    b[upper] = Press(from, joint, j[lower] - j[upper], -Z, fore ? 1 : Mix(1, 1.15f, down_), Mix(1, fore ? 1.05f : Mix(1.35f, 1.5f, sit), down_));
+                    b[lower] = Press(joint, paw, j[end] - j[lower], Vector3.Lerp(-Z, -Y, down_));
+                    b[end] = new Bone(paw, Q(-Atan(rise)));
+                    continue;
+                }
                 from = Swing(from, foot, ((j[lower] - j[upper]).Length() + (j[end] - j[lower]).Length()) * .985f, leg * .19f);
-                Vector3 bend = fore && !dog ? Z : -Z;
-                // The haunch of a dog folds forward, so that its hock comes down under the rump, lying or sitting.
-                if (dog && !fore) from.Z += leg * .30f * down_;
-                // The joint in front goes from behind the leg to above it by way of the outside.
-                Vector3 pole = !fore ? -Z + Y * (dog ? 0 : .1f * down_) : dog ? -Z + V(side * Sin(PI * down_), .6f * down_, 0) : Z;
+                Vector3 bend = fore && !dog ? Z : -Z, pole = !fore ? -Z + Y * (dog ? 0 : .1f * down_) : dog ? -Z : Z;
                 Vector3 tip = Reach(b, j, upper, lower, end, from, foot, pole, bend);
-                b[end] = new Bone(tip, Q(-Atan(rise) + heel + 1.0f * air * go * (fore ? 1 : .8f) + down_ * (dog ? 0 : fore ? 1.45f : -.9f)));
+                b[end] = new Bone(tip, Q(-Atan(rise) + heel + 1.0f * air * go * (fore ? 1 : .8f) + down_ * (fore ? 1.45f : -.9f)));
             }
         }
 
