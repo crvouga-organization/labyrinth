@@ -1,0 +1,21 @@
+The same 56 views as ten-6db60020, drawn from ccffaab4. ugliest/ holds each of the ten as a pair, 6db60020 left, ccffaab4 right.
+
+The ten ugliest things of 6db60020: none is gone.
+ 1 striped bowl rim       same stripes, less brown           01, 01b
+ 2 hanging leaves         same; climber cards, meshes "mantle leaves" and "mantle sprigs", not trees   02, 02b
+ 3 garden statues         same: dark blocks in the skirt, no visible face, brick joints across the body   03, 03b
+ 4 paper flowers          same                               04, 04b
+ 5 milky sea              same, brightness 159 and 160       05
+ 6 cut grass              same                               06, 06b
+ 7 black ivy in shade     same                               07, 07b
+ 8 yellow hedges at .655  a touch worse: the haze at the end of the lane is more orange   08
+ 9 hair and cap           same                               09
+10 giant trumpets         same                               10, 10b
+
+Better, not on the list: open shade is no longer rusty. Shaded floor in seed 21 court7-day: red/blue 1.12, now 1.01. The trellises go from orange-brown to grey-brown.
+
+New and ugly: seed 3 quay-day, wood-day and court2-day. The sky looks like closed grey cloud, but snow and road lie in full sun with hard shadows. The studio reports a cloud cover of 0.50 there.
+
+Careful with the skies: the studio changed between the two versions (be5f55ca) and now draws the weather front the game has at that hour. Greyer or fuller skies are not a change in the art, and the mismatch above may have been in the game before.
+
+Five best views: seed 40 wood-eve, seed 40 court4-eve, seed 7 wood-day, seed 21 quay-eve, seed 3 quay-day. best/ holds them as pairs under the same sky (ccffaab4 drawn with FRONT=0).
