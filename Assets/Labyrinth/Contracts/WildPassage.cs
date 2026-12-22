@@ -55,7 +55,12 @@ namespace Labyrinth.Contracts
             else if (alpha <= 0) pose = a.Adjust(pose);
             else
             {
-                float speed = pose.Speed * (Abs(a.Rate + (b.Rate - a.Rate) * alpha) / WildEncounter.Unit);
+                float speed = Max(pose.Speed * (Abs(a.Rate + (b.Rate - a.Rate) * alpha) / WildEncounter.Unit),
+                                  (a.Step + (b.Step - a.Step) * alpha) * (1f / WildEncounter.Pace));
+                if (a.Push != 0 || b.Push != 0 || a.Aside || b.Aside)
+                    pose = pose.Beside(a.Shift + (b.Shift - a.Shift) * alpha,
+                        (a.Rise + (b.Rise - a.Rise) * alpha) * (1f / WildEncounter.Metre),
+                        WildEncounter.Up(a.Push + (b.Push - a.Push) * alpha));
                 pose = pose.WithAttention((a.Lift + (b.Lift - a.Lift) * alpha) / 31,
                     (a.Turn + (b.Turn - a.Turn) * alpha) * (WildPose.LookLimit / 31), speed);
             }

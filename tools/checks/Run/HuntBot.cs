@@ -355,10 +355,10 @@ namespace Labyrinth.Checks.Run
                 if (!range.Walking) continue;
                 for (int slot = 0; slot < range.Slots; slot++)
                 {
-                    int delay = 0;
-                    foreach (var w in game.Encounters) if (w.Range == range.Index && w.Slot == slot) delay = w.Delay;
-                    if (range.ObserveSlot(WildEncounter.Clock(game.Clock, delay), slot, out _, out var pose) &&
-                        pose.At.Distance(Here) < (wary > 0 ? 20 : 9) && pose.At.Distance(Here) > .5f)
+                    var state = new WildEncounter(range.Index, slot);
+                    foreach (var w in game.Encounters) if (w.Key == state.Key) state = w;
+                    if (range.ObserveSlot(WildEncounter.Clock(game.Clock, state.Delay), slot, out _, out var pose) &&
+                        (pose = state.Place(pose)).At.Distance(Here) < (wary > 0 ? 20 : 9) && pose.At.Distance(Here) > .5f)
                         seen.Add((pose.At, MathF.Min(.65f * range.Species.Length + wary, pose.At.Distance(Here) - .4f)));
                 }
             }

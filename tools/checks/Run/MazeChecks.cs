@@ -108,7 +108,8 @@ namespace Labyrinth.Checks
             ("stairs", 0, b => b.TryStairs()), ("foes", 0, b => b.TryFoes()), ("hunter", 0, b => b.TryHunter()),
             ("tombs", 0, b => b.TryGraves()), ("tombs", 1, b => b.TryGravesTogether()),
             ("floors", 0, b => b.TryFloors(false)), ("floors", 1, b => b.TryFloors(true)),
-            ("deeds", 0, b => b.TryMaze()), ("loads", 0, b => b.TryLoads())
+            ("deeds", 0, b => b.TryMaze()), ("loads", 0, b => b.TryLoads()),
+            ("herds", 0, b => b.TryHerds())
         };
 
         // Everything near one point that could stop somebody, for when a
@@ -191,7 +192,7 @@ namespace Labyrinth.Checks
                     case "--only": only = args[++i]; break;
                     case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
                     case "--stand": var on = args[++i].Split(','); stand = new Point(float.Parse(on[0]), float.Parse(on[1])); if (on.Length > 3) toward = new Point(float.Parse(on[2]), float.Parse(on[3])); break;
-                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--views] [--only stairs|foes|hunter|tombs|floors|deeds|loads] [--at X,Z] [--stand X,Z[,X,Z]]");
+                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--views] [--only stairs|foes|hunter|tombs|floors|deeds|loads|herds] [--at X,Z] [--stand X,Z[,X,Z]]");
                 }
             var totals = new SortedDictionary<string, (int Good, int All)>();
             var faults = new List<string>();

@@ -23,6 +23,26 @@ namespace Labyrinth.Simulation
         internal void Nurse(int seat) { run.Crew[seat].Health = run.Crew[seat].Most; run.Crew[seat].Fever = 0; }
         internal void Mend(int seat) { Calm(); Nurse(seat); }
 
+        // The same day at another hour, with every animal on its lane.
+        internal void Hour(int clock) { crew.Restore(Tick, clock, Phase); changed = 0; }
+
+        // Whether a straight walk that way is over open, level and dry ground.
+        internal bool Free(Point at, Point way, float far)
+        {
+            const float step = .25f;
+            float y = Island.Sample(at).Y;
+            for (float d = step; d <= far; d += step)
+            {
+                Point a = at + way * (d - step), b = at + way * d;
+                var bed = Island.Sample(b);
+                if (bed.Depth > .3f || MathF.Abs(bed.Y - y) > .4f * step || Stones.For(Island, plan).Blocked(b, bed.Y, Mechanics.SailorRadius)) return false;
+                foreach (float up in new[] { .4f, 1.2f })
+                    if (!contacts.Clear(a, y + up, b, bed.Y + up, Mechanics.SailorRadius)) return false;
+                y = bed.Y;
+            }
+            return true;
+        }
+
         // What becomes of a wish to walk, rule by rule. Says who holds somebody.
         internal string Trace(int seat, Point v)
         {
