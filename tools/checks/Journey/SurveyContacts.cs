@@ -164,16 +164,13 @@ namespace Labyrinth.Checks.Journey
                 if (part.Blocks(a, sightFrom ?? low, b, sightTo ?? low, pad,
                                 sightFrom.HasValue ? 2 * pad : high - low)) return true;
             var extra = new Point(pad, pad);
-            // The body of the engine is round below and rolls over the last of
-            // an edge. This one is square and would never get off it again.
-            float lip = yielding && !sightFrom.HasValue ? .03f : 0;
             for (int z = Tile(MathF.Min(a.Z, b.Z) - pad); z <= Tile(MathF.Max(a.Z, b.Z) + pad); z++)
             for (int x = Tile(MathF.Min(a.X, b.X) - pad); x <= Tile(MathF.Max(a.X, b.X) + pad); x++)
             {
                 if (!solids.TryGetValue((x, z), out var list)) continue;
                 foreach (var s in list)
                 {
-                    if (s.Top <= low + lip || (cargo && s.Center.Equals(works.Chest))) continue;
+                    if (s.Top <= low || (cargo && s.Center.Equals(works.Chest))) continue;
                     Point start = a, end = b;
                     // For an inclined sight line, intersect only the part of
                     // the ray below the top. A rim is lower than the handle.
@@ -199,6 +196,30 @@ namespace Labyrinth.Checks.Journey
                 }
             }
             return false;
+        }
+
+        // Whoever comes off the top of a low wall onto the stair beside it ends
+        // up half in the wall. The engine pushes them out the short way. Here
+        // every step is refused from inside, so do the same, a little at a time.
+        bool Free(Point at, float low, float high, float pad, out Point to)
+        {
+            Point clear = at;
+            for (int z = Tile(at.Z - pad); z <= Tile(at.Z + pad); z++)
+            for (int x = Tile(at.X - pad); x <= Tile(at.X + pad); x++)
+            {
+                if (!solids.TryGetValue((x, z), out var list)) continue;
+                foreach (var s in list)
+                {
+                    if (s.Top <= low || headers.TryGetValue(s, out float underside) && high <= underside) continue;
+                    Point d = clear - s.Center;
+                    float dx = s.Half.X + pad - MathF.Abs(d.X), dz = s.Half.Z + pad - MathF.Abs(d.Z);
+                    if (dx <= 0 || dz <= 0 || MathF.Min(dx, dz) > pad + .05f) continue;
+                    clear += dx < dz ? new Point(d.X < 0 ? -dx - .001f : dx + .001f, 0) : new Point(0, d.Z < 0 ? -dz - .001f : dz + .001f);
+                }
+            }
+            Point way = clear - at;
+            to = way.Length > .05f ? at + way.Unit * .05f : clear;
+            return way.Squared > 0 && !Blocked(clear, clear, low, high, pad);
         }
 
         bool HitsRail(Point a, float y, Point b, float to, float pad, float height)
@@ -416,7 +437,7 @@ namespace Labyrinth.Checks.Journey
                     relief.HitsEdge(q, b.Y, site.Sample(q).Y, d.Radius, d.Height) ||
                     relief.Blocked(b.Position, b.Y + .22f, q, b.Y + .22f, d.Radius,
                                    MathF.Max(0, d.Height - .22f), step: true))
-                    q = b.Position;
+                    q = yielding && i < Rules.Crew && Free(b.Position, b.Y, b.Y + d.Height, d.Radius, out Point freed) ? freed : b.Position;
                 if (i < Rules.Crew) Push(b.Position, ref q, ref stone);
                 bool rim = false;
                 if (id == BodyId.Tideglass)
