@@ -7,7 +7,8 @@ Shader "Labyrinth/Tide and Timber"
         // Bound by DistrictTextures.cs and no longer read. The scans took over.
         [HideInInspector] [NoScaleOffset] _Pigments ("Retired dye rows", 2D) = "white" {}
         [HideInInspector] _GlazeRoughness ("Mean roughness by slice", Vector) = (1, 1, 1, 0)
-        [HideInInspector] [NoScaleOffset] _Cutouts ("Twigs, grass, flowers and fronds", 2D) = "" {}
+        // Bound by DistrictTextures.cs and no longer read, like the dye rows.
+        [HideInInspector] [NoScaleOffset] _Cutouts ("Retired leaf shapes", 2D) = "" {}
         [HideInInspector] _Tideglass ("Tideglass dimensions", Vector) = (1, 1, 1, 1)
         [HideInInspector] [NoScaleOffset] _Contacts ("Local bearing surfaces", 2D) = "black" {}
         [HideInInspector] _ContactMap ("Contact field origin and scale", Vector) = (0, 0, 0, 0)
@@ -41,8 +42,14 @@ Shader "Labyrinth/Tide and Timber"
 
         TEXTURE2D_ARRAY(_Glazes);
         SAMPLER(sampler_Glazes);
-        TEXTURE2D(_Cutouts);
-        SAMPLER(sampler_Cutouts);
+        #if defined(_FOLIAGE)
+            // The scanned leaves: colour and cover, then the slope of the
+            // leaf, the light it lets through and the sky it sees.
+            TEXTURE2D_ARRAY(_LabPage);
+            SAMPLER(sampler_LabPage);
+            TEXTURE2D_ARRAY(_LabVein);
+            SAMPLER(sampler_LabVein);
+        #endif
         TEXTURE2D(_Contacts);
         SAMPLER(sampler_Contacts);
         struct InputVertex
@@ -122,37 +129,59 @@ Shader "Labyrinth/Tide and Timber"
             return float4(uv, layer, fade);
         }
 
-        half FoliageCoverage(float4 card)
+        // The cell a card shows: its lower corner and size on the page. The
+        // number is one of LeafCards.cs, eight cells to a page, zero for ivy.
+        float4 LeafWindow(uint code, out float page)
         {
-            half4 layers = SAMPLE_TEXTURE2D(_Cutouts, sampler_Cutouts, card.xy);
-            uint kind = (uint)round(card.z);
-            half opacity = layers[kind];
-            float2 dx = ddx(card.xy), dy = ddy(card.xy);
-            float2 width = abs(dx) + abs(dy);
-            half span = max(width.x, width.y);
-            // Compare the projected area with the sum of edge lengths
-            // squared. A small ratio means a streak seen edge on.
-            float area = abs(dx.x * dy.y - dx.y * dy.x);
-            half roundness = 2 * area / max(1e-12, dot(dx, dx) + dot(dy, dy));
-            if (kind == 0u || kind == 3u)
+            uint at = code == 0u ? 48u : code - 1u, k = at & 7u, sheet = at >> 3u;
+            page = float(sheet);
+            float4 w = float4(float(k & 1u) * .5, float(k >> 1u) * .5, .5, .5);
+            // Fronds and reeds take the whole height, flowers a quarter page.
+            if (sheet == 4u || sheet == 5u || sheet == 8u)
             {
-                half taper = 1 - smoothstep(.34, .65, roundness);
-                half2 mid = card.xy - half2(.5, .51);
-                half visible = opacity - .34 - taper * (.58 + .56 * abs(mid.x) + .40 * card.y);
-                // The last mip averages the whole mask. Keep its footprint
-                // as a rounded sprig while the individual leaves disappear.
-                half patch = (kind == 0u ? .16 : .12) - dot(mid, mid);
-                clip(lerp(visible, patch, smoothstep(.085, .42, span)) - .68 * card.w);
+                bool thin = sheet == 4u ? k < 2u : sheet == 8u && k > 0u;
+                w = float4(float(k) * .25, 0, .5, 1);
+                if (thin) w.z = .25;
             }
-            else
+            if (sheet == 10u) w = float4(float(k & 3u) * .25, float(k >> 2u) * .5, .25, .5);
+            return w;
+        }
+
+        struct LeafRead
+        {
+            float2 uv, dx, dy;
+            float page;
+            half cover;
+            half3 colour;
+        };
+
+        // How much of a dot the leaves on a card cover, and their own colour.
+        LeafRead ReadLeaf(float4 card, uint code)
+        {
+            LeafRead o;
+            float4 w = LeafWindow(code, o.page);
+            float2 at = card.xy, dx = ddx(at), dy = ddy(at);
+            // A card seen edge on is a bright line. Let it go.
+            float broad = 2 * abs(dx.x * dy.y - dx.y * dy.x) / max(1e-12, dot(dx, dx) + dot(dy, dy));
+            // Box leaves are small. Four sprigs fill one card of a hedge.
+            if (code == 51u || code == 52u)
             {
-                // Once a short fan projects to a sliver, no individual
-                // blade should survive as a continuous bright line.
-                half threshold = lerp(kind == 1u ? .376 : .341, 1.02, smoothstep(.15, .75, span));
-                half edge = saturate((.244 - roundness) * 8.2);
-                clip(opacity - lerp(threshold, 1.02, max(card.w, edge)));
+                float2 quarter = min(floor(at * 2), 1);
+                at = at * 2 - quarter;
+                w.x = frac(w.x + .5 * (quarter.x + quarter.y)) >= .5 ? .5 : 0;
+                dx *= 2; dy *= 2;
             }
-            return lerp(0.68, 1.23, saturate((opacity - 0.64) * 2.8));
+            o.uv = w.xy + w.zw * clamp(at, .004, .996);
+            o.dx = dx * w.zw; o.dy = dy * w.zw;
+            half4 leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, o.uv, o.page, o.dx, o.dy);
+            float2 texel = float2(length(o.dx), length(o.dy)) * 1024;
+            float level = max(0, log2(max(texel.x, texel.y)));
+            // Leaves smaller than a dot are a veil, not a shape.
+            half sharp = saturate((leaf.a - .45) / max(fwidth(leaf.a), .10) + .5);
+            o.cover = lerp(sharp, saturate(leaf.a * 1.3 - .10), saturate(level * .3 - .6) * .7);
+            o.cover *= smoothstep(.05, .30, broad) * saturate(1 - card.w * 1.05);
+            o.colour = leaf.rgb;
+            return o;
         }
         #endif
 
@@ -167,7 +196,7 @@ Shader "Labyrinth/Tide and Timber"
             o.albedo = half4(SRGBToLinear(v.tint.rgb), 0);
             #if defined(_FOLIAGE)
                 o.card = PlantCard(v.surface.w, o.world);
-                o.coating = 4u;
+                o.coating = (uint)round(255.0 * saturate(v.surface.z));
             #else
                 uint body = (uint)round(max(0, -v.surface.z));
                 uint detail = (uint)round(v.surface.w * 255.0), corner = detail & 3u, kind = (detail >> 2u) & 15u;
@@ -179,7 +208,11 @@ Shader "Labyrinth/Tide and Timber"
                 float3 size = abs(v.normal), face = v.normal;
                 // Shakes and reed run down the slope they lie on.
                 bool laid = skin == SKIN_SHAKES + 1u || skin == SKIN_THATCH + 1u;
-                if (family == 5u || kind < 5u && !laid)
+                // Courses run level and square with the works, whatever has
+                // broken away from the face since.
+                uint bond = family == 0u && skin != SKIN_MASONRY + 1u && skin != SKIN_PLASTER + 1u && (kind >= 12u || kind < 5u) ? cut >> 6u : 0u;
+                if (bond != 0u) face = normalize(float3(face.x, 0, face.z) + float3(0, 0, 1e-4));
+                if (family == 5u || kind < 5u && !laid || bond != 0u && max(abs(face.x), abs(face.z)) > .9)
                     face = size.y >= max(size.x, size.z) ? float3(0, face.y < 0 ? -1 : 1, 0) :
                            size.x > size.z ? float3(face.x < 0 ? -1 : 1, 0, 0) : float3(0, 0, face.z < 0 ? -1 : 1);
                 float3 up = abs(face.y) > .96 ? float3(0, 0, 1) : normalize(float3(0, 1, 0) - face * face.y);
@@ -200,7 +233,8 @@ Shader "Labyrinth/Tide and Timber"
                 o.rise = up;
                 o.side = across;
                 uint saw = (cut & 7u) | ((detail >> 6u) << 3u);
-                if (kind >= 12u) saw = (saw & 7u) | ((kind & 3u) << 3u) | ((cut >> 6u) << 5u);
+                if (kind >= 12u) saw = (saw & 7u) | ((kind & 3u) << 3u);
+                saw |= bond << 5u;
                 o.coating = family | (v.surface.z > 0 ? 8u : 0u) | (body << 4u) | (kind << 7u) | (skin << 11u) | (saw << 16u);
                 o.local = body != 0u ? float4(v.surface.xy, 0, 0) : float4(v.position.xyz, 0);
                 // Reuse the spare fourth components for distances to joints.
@@ -217,6 +251,7 @@ Shader "Labyrinth/Tide and Timber"
             float4 clip : SV_POSITION;
             #if defined(_FOLIAGE)
                 float4 card : TEXCOORD0;
+                nointerpolation uint leaf : TEXCOORD1;
             #endif
         };
 
@@ -229,6 +264,7 @@ Shader "Labyrinth/Tide and Timber"
             o.clip = TransformWorldToHClip(p);
             #if defined(_FOLIAGE)
                 o.card = PlantCard(v.surface.w, p);
+                o.leaf = (uint)round(255.0 * saturate(v.surface.z));
             #endif
             return o;
         }
@@ -236,7 +272,7 @@ Shader "Labyrinth/Tide and Timber"
         half4 DepthFragment(DepthVaryings i) : SV_Target
         {
             #if defined(_FOLIAGE)
-                FoliageCoverage(i.card);
+                clip(ReadLeaf(i.card, i.leaf).cover - .4);
             #endif
             return 0;
         }
@@ -406,24 +442,31 @@ Shader "Labyrinth/Tide and Timber"
             half soak = _LabWet.y * saturate(.2 + n.y);
 
             #if defined(_FOLIAGE)
-                half blade = FoliageCoverage(i.card);
-                // The flower heads share one batch with their green stems.
-                // Their vertical extent survives the mip chain, even where
-                // a filtered opacity no longer resolves individual petals.
-                if (abs(i.card.z - 2) < .5)
-                    baseColor = lerp(half3(.116, .164, .043), baseColor, smoothstep(.57, .72, i.card.y));
-                half openness = smoothstep(0, abs(i.card.z - 1) < .5 ? 0.49 : 0.68, i.card.y);
-                m.albedo = baseColor * (blade * (0.46 + 0.54 * openness)) * (1 - .3 * soak);
-                m.shelter = 0.59 + 0.41 * openness;
-                // A leaf's normal belongs to its spray. Keep both sides open
-                // to skylight and transmit some sun through the back.
-                m.normal = n = normalize(n + float3(0, 0.23, 0));
-                m.shine = .02;
-                m.rough = .75 - .35 * soak;
-                m.through = .9;
+                LeafRead leaf = ReadLeaf(i.card, i.coating);
+                clip(leaf.cover - .02);
+                half4 vein = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, leaf.uv, leaf.page, leaf.dx, leaf.dy);
+                // A maker's colour says how dry, how young and how cursed the
+                // growth is. The leaf itself is scanned. Petals keep theirs.
+                half weight = max(.01, dot(baseColor, half3(.2126, .7152, .0722)));
+                half dye = abs(leaf.page - 10) < .5 ? 0 : .36;
+                m.albedo = leaf.colour * lerp(half3(1, 1, 1), baseColor / weight, dye) * lerp(1, .64 + 1.1 * saturate(weight), dye * 2.5) * (1 - .3 * soak);
+                half openness = smoothstep(0, .6, i.card.y);
+                m.shelter = (.55 + .45 * openness) * vein.a;
+                // The leaf tilts out of its card. Open both sides to the sky.
+                float3 dx = ddx(p), dy = ddy(p);
+                float turn = leaf.dx.x * leaf.dy.y - leaf.dx.y * leaf.dy.x;
+                float3 along = (dx * leaf.dy.y - dy * leaf.dx.y) * sign(turn), up = (dy * leaf.dx.x - dx * leaf.dy.x) * sign(turn);
+                along *= rsqrt(max(1e-12, dot(along, along))); up *= rsqrt(max(1e-12, dot(up, up)));
+                half2 tilt = vein.xy * 2 - 1;
+                m.normal = n = normalize(n + float3(0, .23, 0) + (along * tilt.x + up * tilt.y) * lerp(1.0, .4, saturate(away / 40)));
+                m.shine = .004 + .02 * soak;
+                m.rough = .5 - .15 * soak;
+                m.through = vein.b * .7;
                 half shade = KeyShade(p, n);
                 half3 lit = Shine(m, eye, shade) + LampLight(p, i.clip, n, m.albedo);
+                half alpha = leaf.cover;
             #else
+                half alpha = 1;
                 uint kind = (i.coating >> 7u) & 15u, skin = (i.coating >> 11u) & 31u, saw = (i.coating >> 16u) & 31u;
                 uint bond = (i.coating >> 21u) & 3u;
                 #if defined(_PLAIN)
@@ -472,6 +515,18 @@ Shader "Labyrinth/Tide and Timber"
                     m.shine = lerp(lerp(.035, .025, o.soak), .10 + 1.6 * max(o.albedo.r, max(o.albedo.g, o.albedo.b)), o.metal);
                     m.through = family == 3u ? .42 : 0;
                     n = o.normal;
+                }
+                else if (family == 4u && kind >= 12u)
+                {
+                    // Inside a hedge: last year's leaves in deep shade.
+                    float2 uv = float2(dot(i.local.xyz, i.side), dot(i.local.xyz, i.rise));
+                    float3 rate = _LabSkinRate[SKIN_TURF].xyz;
+                    half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, uv * rate.x, rate.z,
+                        float2(dot(du, i.side), dot(du, i.rise)) * rate.x, float2(dot(dv, i.side), dot(dv, i.rise)) * rate.x);
+                    m.albedo = a.rgb * lerp(half3(.55, .55, .55), baseColor * 4, .4);
+                    m.rough = .9;
+                    m.shelter = .25 + .45 * a.a * a.a;
+                    m.through = .2;
                 }
                 else if (family == 4u)
                 {
@@ -536,7 +591,7 @@ Shader "Labyrinth/Tide and Timber"
                 }
                 #endif
             #endif
-            return half4(Develop(Through(lit, p)), 1);
+            return half4(Develop(Through(lit, p)), alpha);
         }
         ENDHLSL
 
@@ -596,6 +651,7 @@ Shader "Labyrinth/Tide and Timber"
                 o.clip = projected;
                 #if defined(_FOLIAGE)
                     o.card = PlantCard(v.surface.w, p);
+                    o.leaf = (uint)round(255.0 * saturate(v.surface.z));
                 #endif
                 return o;
             }

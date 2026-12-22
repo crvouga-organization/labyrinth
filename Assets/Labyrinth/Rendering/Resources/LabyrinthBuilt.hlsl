@@ -105,7 +105,8 @@ Clothed Dress(Clad c, half3 turn)
     Clothed o;
     float2 uv = float2(dot(c.at, c.side), dot(c.at, c.rise));
     float2 ux = float2(dot(c.dx, c.side), dot(c.dx, c.rise)), uy = float2(dot(c.dy, c.side), dot(c.dy, c.rise));
-    bool piece = c.kind >= 5u, board = c.kind == 6u || c.kind == 7u, block = c.kind >= 12u, tile = c.kind == 5u;
+    bool laid = c.bond != 0u;
+    bool piece = laid || c.kind >= 5u, board = c.kind == 6u || c.kind == 7u, block = laid || c.kind >= 12u, tile = c.kind == 5u;
     bool painted = c.skin == SKIN_PAINT, planks = c.skin == SKIN_PLANKS, wood = painted || planks;
     bool lime = c.skin == SKIN_PLASTER, iron = c.skin == SKIN_IRON, cloth = c.skin == SKIN_CLOTH;
     bool stone = !wood && !lime && !iron && !cloth;
@@ -114,7 +115,6 @@ Clothed Dress(Clad c, half3 turn)
     float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
     [branch] if (c.away < 30) fine = lerp(Patch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
     Bond bond = (Bond)0;
-    bool laid = block && c.bond != 0u;
     [branch] if (laid)
     {
         // Joints wander by a finger's width.
@@ -179,7 +179,7 @@ Clothed Dress(Clad c, half3 turn)
     half grey = max(.004, dot(c.dye, weigh)), own = dot(mean.rgb, weigh);
     half3 dye = lerp(grey.xxx, c.dye, lime ? .52 : wood ? .55 : .62);
     // Nearly black is no dye. It is a hole, and a scan must not fill it.
-    half value = lerp(1, grey / own, lerp(1, cloth || lime ? .92 : painted ? .85 : .74, smoothstep(.006, .020, grey)));
+    half value = lerp(1, grey / own, lerp(1, cloth || lime ? .92 : painted ? .85 : .74, smoothstep(.011, .022, grey)));
     half3 albedo = a.rgb * clamp(value * lerp(half3(1, 1, 1), dye * own / (grey * mean.rgb), mean.a), .06, 5);
     // A mason's green is something that grew there.
     half green = saturate((c.dye.g - max(c.dye.r, c.dye.b)) * 9) * (stone ? 1 : 0);
@@ -221,7 +221,9 @@ Clothed Dress(Clad c, half3 turn)
     float2 open = (c.world.xz + c.normal.xz * .9) * _LabShelterMap.xy + _LabShelterMap.zw;
     half cover = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, open, 0).r;
     half inside = smoothstep(.62, .72, cover) * smoothstep(3.1, 2.5, c.above) * (stone ? saturate(1.3 - 1.6 * c.normal.y) : 1);
-    shelter *= lerp(1, .42, inside);
+    shelter *= lerp(1, .46, inside);
+    // It has met boards and limewash on the way and lost its blue.
+    albedo *= lerp(half3(1, 1, 1), half3(1.24, 1.03, .80), inside);
     _Swept = inside;
 
     half outside = 1 - inside;

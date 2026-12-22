@@ -144,7 +144,7 @@ internal static partial class Shot {
     foreach (var bed in Beds) {
       if (bed.Leaves.Indices.Count == 0) continue;
       var at = new V(bed.At.X, bed.Y, bed.At.Z);
-      Corners("hedge", bed.Leaves.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + at, v.Normal, v.Color, v.Material, v.Detail), rows)).ToArray(), bed.Leaves.Indices.ToArray(), "District.District_FOLIAGE", "cutout", null, true);
+      Corners("hedge", bed.Leaves.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + at, v.Normal, v.Color, v.Material, v.Detail, v.Lean), rows)).ToArray(), bed.Leaves.Indices.ToArray(), "District.District_FOLIAGE", "cutout", null, true);
     }
     SeaGrid.Build(out var sea, out var seaFaces); pack.Mesh("sea", "point", sea, seaFaces, default, default, "Sea.Sea", "water", twosided: true, everywhere: true);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
