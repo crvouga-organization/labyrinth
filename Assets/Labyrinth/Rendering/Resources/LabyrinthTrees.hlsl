@@ -123,6 +123,15 @@ float3 Blown(float3 p, float3 n, float3 root, float phase, float limb, float lea
     return move;
 }
 
+// Snow and ash stay on the top of a crown and lie there in lumps with leaves
+// between them. What hangs lower has shaken them off. high is 0 at the foot
+// of the crown and 1 at the top. For _Swept, before the light.
+half Shaken(half high, float2 at, float level)
+{
+    half lump = SAMPLE_TEXTURE2D_LOD(_LabMarks, sampler_LabMarks, at, level).a;
+    return saturate(.95 - .75 * high + 1.2 * (.5 - lump));
+}
+
 // What a leaf mirrors of the sky. The normals of a crown turn slowly, so this
 // is worked out at the corners of the leaves, and so is the air before them.
 half3 LeafMirror(float3 p, float3 n)
