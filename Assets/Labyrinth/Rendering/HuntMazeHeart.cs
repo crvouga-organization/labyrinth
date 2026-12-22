@@ -18,6 +18,7 @@ namespace Labyrinth.Rendering
 
         // Under the dark crust of the wall the rock is still its own colour.
         static uint Bare(Mason m) => Dye(MazeStone.Fresh(m.Rock), 0x83867a, .45f);
+        static uint Crust(Mason m) => Dye(MazeStone.Fresh(m.Rock), 0x4c544c, .58f);
 
         // A carved face takes its courses along the wall it was cut from.
         const byte CutAlongX = Coursed | 16, CutAlongZ = Coursed | 8;
@@ -82,6 +83,9 @@ namespace Labyrinth.Rendering
         static void Head(Mason m, Side s, float chin, float scale, float relief, ulong key)
         {
             var f = m.F;
+            // Towards his outline he is still the wall he was cut from, or the
+            // shadow of the recess that he looks out of.
+            uint wall = relief < 1 ? Crust(m) : Dye(Crust(m), 0x14160f, .62f);
             // Low relief is all in how it takes the light, so it needs half the cuts.
             var rises = relief < 1 ? Lesser : Rises;
             var cheeks = relief < 1 ? Slight : Cheeks;
@@ -109,6 +113,8 @@ namespace Labyrinth.Rendering
                 float sunk = Sunk(x, y);
                 uint cut = Dye(Dye(tone, sunk > 0 ? 0x23261fu : 0xb0ab96u, sunk > 0 ? Max(.80f * Hollow(x, y), .74f * sunk) : .80f * Hollow(x, y) - .45f * sunk * (1 - Hollow(x, y))), Verdigris, .75f * tears);
                 bool rim = Math.Abs(k) == cheeks.Length - 1 || j == 0;
+                float edge = 1 - x * x / (Broad(y) * Broad(y)), inward = Step(-.02f, relief < 1 ? .52f : .34f, edge) * Step(-1.36f, -.5f, y);
+                cut = Dye(wall, cut, rim ? 0 : inward);
                 f.Vertices.Add(new Vertex(s.At(x * scale, chin + y * scale, rim ? -.04f : Out(x, y) * scale * relief + .005f), normal, cut, Matte, DistrictPanels.Stone, lean));
             }
             bool turned = Vector3.Dot(Vector3.Cross(s.Along, Y), s.Out) < 0;
@@ -168,23 +174,81 @@ namespace Labyrinth.Rendering
             for (int i = 1; i + 1 < sides; i++) { int e = first + (n - 1) * sides; Indices.Add(e); Indices.Add(e + i); Indices.Add(e + i + 1); }
         }
 
+        // The wall over him was carried out on corbels, and he looks out of an
+        // opening that was left in it. It follows his cheeks and shuts over his
+        // crown, so that the same courses run from the wall into his hair.
+        static void Recess(Mason m, Side s, float from, float top, float chin, float scale)
+        {
+            const float half = 5.34f, near = .10f;
+            var f = m.F;
+            uint stone = 0x7d7a70, dark = Dye(Crust(m), 0x0d0f0a, .80f);
+            byte cut = s.Way % 2 == 0 ? CutAlongZ : CutAlongX;
+            // Half the opening at a height over his chin.
+            float Wide(float y) => y < 4.5f ? (Broad(y) + near) * scale : (Broad(4.5f) + near) * scale * Sqrt(Max(0, 1 - Pow(Max(0, y - 4.95f) / .80f, 2)));
+            var steps = new List<float> { from };
+            foreach (float y in new[] { -.8f, -.1f, .7f, 1.5f, 2.3f, 3.2f, 4.2f, 4.95f, 5.2f, 5.4f, 5.55f, 5.66f, 5.75f })
+                if (chin + y * scale > from + .1f && chin + y * scale < top - .1f) steps.Add(chin + y * scale);
+            steps.Add(top);
+            var turned = Vector3.Dot(Vector3.Cross(s.Along, Y), s.Out) < 0;
+            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, uint color, byte panel, byte lean)
+            {
+                var n = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+                if (n.LengthSquared() > .5f) f.Stone(turned ? new[] { b, a, d, c } : new[] { a, b, c, d }, turned ? -n : n, color, panel, lean);
+            }
+            for (int i = 0; i + 1 < steps.Count; i++)
+            {
+                float y0 = steps[i], y1 = steps[i + 1], w0 = Wide((y0 - chin) / scale), w1 = Wide((y1 - chin) / scale);
+                if (w0 < .05f && w1 < .05f)
+                {
+                    Quad(s.At(-half, y0, Out0), s.At(half, y0, Out0), s.At(half, y1, Out0), s.At(-half, y1, Out0), stone, DistrictPanels.Stone, Coursed);
+                    continue;
+                }
+                Quad(s.At(-half, y0, Out0), s.At(-w0, y0, Out0), s.At(-w1, y1, Out0), s.At(-half, y1, Out0), stone, DistrictPanels.Stone, Coursed);
+                Quad(s.At(w0, y0, Out0), s.At(half, y0, Out0), s.At(half, y1, Out0), s.At(w1, y1, Out0), stone, DistrictPanels.Stone, Coursed);
+                // The sides of the opening, and the wall at the back of it.
+                Quad(s.At(-w0, y0, Out0), s.At(-w0, y0, 0), s.At(-w1, y1, 0), s.At(-w1, y1, Out0), dark, DistrictPanels.Stone, 0);
+                Quad(s.At(w0, y0, 0), s.At(w0, y0, Out0), s.At(w1, y1, Out0), s.At(w1, y1, 0), dark, DistrictPanels.Stone, 0);
+                Quad(s.At(-w0, y0, .012f), s.At(w0, y0, .012f), s.At(w1, y1, .012f), s.At(-w1, y1, .012f), dark, DistrictPanels.Stone, cut);
+            }
+            // Its foot, its ends and the ledge on top.
+            float open = Wide((from - chin) / scale);
+            foreach (int e in Sides)
+            {
+                float a = e < 0 ? -half : open, b = e < 0 ? -open : half;
+                Quad(s.At(a, from, 0), s.At(b, from, 0), s.At(b, from, Out0), s.At(a, from, Out0), Dye(stone, 0x1c1c18, .5f), DistrictPanels.Stone, 0);
+                Quad(s.At(half * e, from, e < 0 ? 0 : Out0), s.At(half * e, from, e < 0 ? Out0 : 0), s.At(half * e, top, e < 0 ? Out0 : 0), s.At(half * e, top, e < 0 ? 0 : Out0), stone, DistrictPanels.Stone, Coursed);
+                for (float x = open + .45f; x < half - .2f; x += 1.02f)
+                    f.Block(s.At(e * x, from - .15f, .14f), Abs(s.Along.X) > .5f ? .40f : .28f, .30f, Abs(s.Along.X) > .5f ? .28f : .40f, stone, Matte, .03f);
+            }
+            Quad(s.At(-half, top, Out0), s.At(half, top, Out0), s.At(half, top, 0), s.At(-half, top, 0), stone, DistrictPanels.Stone, 0);
+        }
+        const float Out0 = .36f;
+
+        // One flat stone face with its own courses.
+        void Stone(Vector3[] c, Vector3 n, uint color, byte panel, byte lean)
+        {
+            int first = Vertices.Count;
+            foreach (var p in c) Vertices.Add(new Vertex(p, n, color, Matte, panel, lean));
+            foreach (int i in new[] { 0, 1, 2, 0, 2, 3 }) Indices.Add(first + i);
+        }
+
         // He still holds the gate: both hands over one bar of bronze.
         static void Grip(Mason m, Side s, float y, float scale, ulong key)
         {
             var f = m.F;
-            const float away = .52f, thick = .15f;
+            const float away = .60f, thick = .15f;
             f.Rod(s.At(-4.7f, y, away), s.At(4.7f, y, away), thick, thick, Dye(Drowned, Verdigris, .5f), Metal, 9);
             foreach (int e in Sides)
             {
                 f.Rod(s.At(e * 4.45f, y, -.05f), s.At(e * 4.45f, y, away + .2f), .21f, .19f, Dye(Drowned, Verdigris, .35f), Metal, 8, false);
                 float x = e * 2.95f * scale + e * .35f;
                 uint skin = Dye(Bare(m), 0x8f8b79, .3f);
-                f.Lump(s.At(x, y + .40f, .16f), new Vector3(Abs(s.Along.X) > .5f ? .78f : .36f, .30f, Abs(s.Along.X) > .5f ? .36f : .78f), skin, Matte, 10, 6);
+                f.Lump(s.At(x, y + .40f, .26f), new Vector3(Abs(s.Along.X) > .5f ? .78f : .36f, .30f, Abs(s.Along.X) > .5f ? .36f : .78f), skin, Matte, 10, 6);
                 for (int i = 0; i < 4; i++)
                 {
                     if (Rules.Unit(key, (ulong)(60 + i + 4 * e)) < .12f) continue;
                     float u = x + (i - 1.5f) * .37f, k = i == 0 || i == 3 ? .9f : 1;
-                    f.Limb(new[] { s.At(u, y + .40f, .18f), s.At(u, y + .40f, .55f), s.At(u, y + .12f, .84f), s.At(u, y - .22f * k, .84f), s.At(u, y - .42f * k, .70f) },
+                    f.Limb(new[] { s.At(u, y + .40f, .28f), s.At(u, y + .40f, .63f), s.At(u, y + .12f, .92f), s.At(u, y - .22f * k, .92f), s.At(u, y - .42f * k, .78f) },
                         new[] { .17f, .185f, .175f, .16f, .10f }, Dye(skin, 0x2a2d26, .08f * i), Matte, 0, 0);
                 }
             }
@@ -205,14 +269,19 @@ namespace Labyrinth.Rendering
             Point way = Maze.Ways[d], foot = m.Bay.At + way * 5.34f;
             for (float x = -4.8f; x <= 4.8f; x += 1.2f)
                 for (float z = 0; z <= 2.4f; z += .8f) stand = Max(stand, m.Ground(foot - way * z + way.Right * x) - (m.Bay.Y - floor));
-            float room = top - stand - Deep - .2f;
-            if (room > 4.2f)
+            // As high as the wall stands along all of its length.
+            float over = top + .34f;
+            for (float x = -5.1f; x <= 5.1f; x += .85f) over = Min(over, m.Plan.Crest(foot + way * .6f + way.Right * x, way.Right) - m.Bay.Y + floor - .06f);
+            float room = over - stand - Deep;
+            if (room > 4.7f)
             {
-                // 1.3 of beard, 5 of face and brim and 1.1 of points.
-                float scale = Min(1.15f, (room - .2f) / 6.4f), chin = stand + Deep + .25f + 1.3f * scale;
+                // 1.3 of beard, 5.8 to where the opening shuts over his brow.
+                float scale = Min(1.15f, (room - .6f) / 7.05f), chin = stand + Deep + .25f + 1.3f * scale;
                 Head(m, s, chin, scale, 1, key);
+                float from = stand + Deep + .32f;
+                Recess(m, s, from, over, chin, scale);
                 Grip(m, s, stand + Deep + .55f, scale, key);
-                m.Keep(s, d, 0, stand + Deep + 3.4f * scale, 9.6f, 7.4f * scale);
+                m.Keep(s, d, 0, (from + over) / 2, 10.4f, over - from + .8f);
                 return;
             }
             room = top - stand - Shallow;

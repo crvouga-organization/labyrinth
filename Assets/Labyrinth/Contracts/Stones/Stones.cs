@@ -14,9 +14,8 @@ namespace Labyrinth.Contracts
         public readonly float Y, Yaw, Size, Radius, Top;    // metres, Radius is its widest reach
         public readonly short Part;                         // a scan in the pack
         public readonly StoneSite Site;
-        internal Stone(Point at, float y, float yaw, float size, int part, StoneSite site)
+        internal Stone(Point at, float y, float yaw, float size, in Scan scan, int part, StoneSite site)
         {
-            ref readonly var scan = ref Scans.At(part);
             At = at; Y = y; Yaw = yaw; Size = size; Part = (short)part; Site = site;
             Radius = scan.Radius * size; Top = y + scan.Height * size;
         }
@@ -124,11 +123,18 @@ namespace Labyrinth.Contracts
             return here.SoilCm < 30 && above > 2 ? .035f : above > 2 ? .006f : 0;
         }
 
+        // The shore has three rocks and the pack two. The flat one went under in
+        // sand and grass so often that one island in four had it. Wherever it
+        // lay it still lies, with the same contacts. The long one is drawn there.
+        static readonly Scan Flat = new Scan("coast-rocks-b", ScanKind.CoastRock, -2.189f, -0.152f, -4.898f, 1.991f, 0.958f, 5.208f, 5.207f, false, 3000);
+
         void Lay(IIsland island, RunPlan plan, Pitches ground, Woods woods, Point at, ulong key, StoneSite site)
         {
             var kind = site is StoneSite.Head or StoneSite.Surf && Scans.Of(ScanKind.CoastRock).Count > 0 ? ScanKind.CoastRock : ScanKind.Boulder;
-            int part = Scans.Pick(kind, (uint)(Rules.Stream(key, 4) >> 32));
-            ref readonly var scan = ref Scans.At(part);
+            uint pick = (uint)(Rules.Stream(key, 4) >> 32);
+            bool flat = kind == ScanKind.CoastRock && pick % 3 == 1;
+            int part = kind == ScanKind.CoastRock ? Scans.Of(kind).First + (pick % 3 == 0 ? 0 : 1) : Scans.Pick(kind, pick);
+            ref readonly var scan = ref (flat ? ref Flat : ref Scans.At(part));
             // Many small ones, a few that tower.
             float tall = site switch { StoneSite.Brook => .55f, StoneSite.Field => .7f, StoneSite.Surf => .95f, _ => 1.0f };
             float draw = Rules.Unit(key, 5), high = tall * (.55f + .6f * draw + 1.5f * draw * draw * draw * draw);
@@ -161,8 +167,16 @@ namespace Labyrinth.Contracts
             // A brook must stay wide enough to follow and a slope to cross.
             foreach (int i in Near(at)) if (bodies[i].At.Distance(at) < bodies[i].Radius + radius + (site == StoneSite.Brook ? 1.5f : 1.1f) &&
                                             (site == StoneSite.Brook || Rules.Unit(key, 7) < .7f)) return;
-            var stone = new Stone(at, seat, 2 * PI * Rules.Unit(key, 6), size, part, site);
-            stones.Add(stone);
+            var stone = new Stone(at, seat, 2 * PI * Rules.Unit(key, 6), size, scan, part, site);
+            if (flat)
+            {
+                // Turned a quarter, so that long lies along long, as long as that
+                // was and with its top where the contacts end.
+                ref readonly var drawn = ref Scans.At(part);
+                float grown = size * Flat.Radius / drawn.Radius;
+                stones.Add(new Stone(at, stone.Top - drawn.Height * grown, stone.Yaw + PI / 2, grown, drawn, part, site));
+            }
+            else stones.Add(stone);
             // Circles along the longer side of its box, as wide as the shorter.
             float wide = scan.MaxX - scan.MinX, deep = scan.MaxZ - scan.MinZ, girth = .5f * Min(wide, deep), length = Max(wide, deep);
             float mx = .5f * (scan.MaxX + scan.MinX), mz = .5f * (scan.MaxZ + scan.MinZ);

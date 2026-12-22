@@ -211,7 +211,7 @@ namespace Labyrinth.Materials
 
         // Two rows of leaflets on one stem. shape gives their length along it.
         void Frond(Sprite[] leaflets, float stem, int pairs, Func<float, float> shape, float from, float to, float droop,
-                   float narrow, Vector3 bark, float bend, float through = 1, float thick = .009f, float inset = 0)
+                   float narrow, Vector3 bark, float bend, float through = 1)
         {
             float tall = cell.Height * .97f;
             var main = Run(root, -bend * .5f, tall * .93f, bend, 10, .01f);
@@ -222,13 +222,39 @@ namespace Labyrinth.Materials
                     float place = t * 10; int at = Math.Min(9, (int)place);
                     float length = shape((t - stem) / (1 - stem)) * Roll(.93f, 1.05f);
                     float angle = Heading(main, at) + hand * (from + (to - from) * (t - stem) / (1 - stem)) + Roll(-.05f, .05f);
-                    canvas.Put(leaflets[draw.Next(leaflets.Length)], new Lay(Vector2.Lerp(main[at], main[at + 1], place - at) - Way(angle) * (inset * length * scale), angle, length * scale)
+                    canvas.Put(leaflets[draw.Next(leaflets.Length)], new Lay(Vector2.Lerp(main[at], main[at + 1], place - at), angle, length * scale)
                     {
                         Mirror = hand < 0, Bend = hand * droop * Roll(.6f, 1.3f), Narrow = narrow, Tint = Tint(.1f),
                         Tilt = new Vector2(hand * .25f, .1f), Open = Roll(.8f, 1), Through = through, Shade = .2f
                     });
                 }
-            canvas.Limb(main, thick * scale * MathF.Min(1, tall), .0018f * scale, bark, 1, draw);
+            canvas.Limb(main, .009f * scale * MathF.Min(1, tall), .0018f * scale, bark, 1, draw);
+        }
+
+        // Bracken: long side branches that stand a finger apart and run out to a
+        // point. When they overlap, every smaller copy of the page closes into one
+        // green sheet; the gaps between them are what is left of a fern from afar.
+        void Bracken(Sprite[] pinnae)
+        {
+            const int pairs = 13;
+            const float stem = .17f;
+            float tall = cell.Height * .97f;
+            var main = Run(root, -.06f, tall * .93f, .12f, 10, .01f);
+            for (int k = 0; k < pairs; k++)
+                foreach (int hand in new[] { -1, 1 })
+                {
+                    // Closer and shorter towards the tip.
+                    float up = 1 - MathF.Pow(1 - (k + .5f + hand * .1f) / pairs, 1.4f), place = (stem + (1 - stem) * up) * 10;
+                    int at = Math.Min(9, (int)place);
+                    float length = (.31f * MathF.Pow(1 - up, .8f) + .06f) * Roll(.95f, 1.05f);
+                    float angle = Heading(main, at) + hand * (1.25f - .7f * up) + Roll(-.04f, .04f);
+                    canvas.Put(pinnae[draw.Next(pinnae.Length)], new Lay(Vector2.Lerp(main[at], main[at + 1], place - at) - Way(angle) * (.16f * length * scale), angle, length * scale)
+                    {
+                        Mirror = hand < 0, Bend = -.2f * hand * Roll(.6f, 1.3f), Narrow = .72f - .10f * up, Taper = .35f, Tint = Tint(.16f),
+                        Tilt = new Vector2(hand * .25f, .1f), Open = Roll(.8f, 1), Through = .9f, Shade = .2f
+                    });
+                }
+            canvas.Limb(main, .0045f * scale, .0018f * scale, Green * 1.1f, 1, draw);
         }
 
         // Blades from one crown. tall and spread in metres and radians.
@@ -459,7 +485,7 @@ namespace Labyrinth.Materials
                     break;
                 case LeafKind.Bracken:
                     var pinnae = Take("jacaranda_tree", Right, .066f, .85f, 0).Concat(Take("jacaranda_tree", Left, .066f, .85f, 2)).ToArray();
-                    Frond(pinnae, .2f, 13, t => .31f * MathF.Pow(1 - t, .75f) + .07f, 1.3f, .35f, -.25f, .85f, Green * 1.1f, .12f, .9f, .0045f, .16f);
+                    Bracken(pinnae);
                     break;
                 case LeafKind.Palm:
                     Frond(Take("Foliage001", Up, .08f, .85f, new Vector3(1, 1, .9f), 0, 1, 3, 5, 6, 8), .16f, 42,

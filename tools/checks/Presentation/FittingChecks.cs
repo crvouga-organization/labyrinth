@@ -143,8 +143,10 @@ namespace Labyrinth.Checks
                     var c = part.Vertices[part.Indices[i + 2]];
                     var normal = Vector3.Cross(b.Position - a.Position, c.Position - a.Position);
                     var direction = Vector3.Normalize(normal);
+                    // The corners of a round thing face its true way, up to half a
+                    // side off. Five sides are the fewest that count as round.
                     bool Faces(Fittings.Vertex v) =>
-                        Vector3.Dot(direction, v.Normal) > (v.Material == 5 ? .96f : .995f) &&
+                        Vector3.Dot(direction, v.Normal) > (v.Material == 5 ? .96f : .80f) &&
                         MathF.Abs(v.Normal.Length() - 1) < .0001f;
                     Require(normal.LengthSquared() > 1e-18f && Faces(a) && Faces(b) && Faces(c) &&
                             a.Material == b.Material && a.Material == c.Material &&

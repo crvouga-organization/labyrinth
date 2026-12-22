@@ -99,28 +99,49 @@ namespace Labyrinth.Rendering
         const float SunPower = 20, MoonPower = .052f;
         static readonly Vector3 Weigh = new Vector3(.2126f, .7152f, .0722f);
         Vector3 litFrom;
-        float litMist = -1, litRain, blownAt = float.MinValue;
+        float litMist = -1, litRain, blownAt = float.MinValue, murk, hangs = 1;
         Point blown;
 
         // What the island's fate lays on the land and hangs in the air.
         // The rules read the same card.
         public void Settle(in ThemeCard card)
         {
-            Values[Land] = new Vector4(card.Snow, card.Ash, card.Mist, card.Cold ? 1 : 0);
+            Values[Land] = new Vector4(card.Snow, card.Ash, 1, card.Cold ? 1 : 0);
+            murk = card.Mist;
             litMist = -1;
         }
 
-        // A dry sky has so far stood at one cover all voyage. A fair one goes
-        // with the fronts: cloud gathers before rain, parts after it, and lies
-        // thicker over a damp island. Off until the creative director chooses.
-        public bool Fair;
+        // Snow and ash come with the fronts, like the rain: a cold island
+        // clears over the snow that lies, and for some hours the plume leans
+        // the other way. Only what is seen. The rules read the same cold and
+        // the same short sight all day. Set to false, they never let up.
+        public bool Spells = true;
 
-        // Share of the sky under cloud, low as Fronts has it. Snow and smoke
-        // come with a lid on.
+        // How much of it is falling now, from 0 to 1, low as Fronts has it.
+        // Whoever draws a frame says so before asking for its cover or light.
+        public void Pass(float rain, float low)
+        {
+            Values[Land].Z = Spells ? MathF.Max(Rules.Ease(.5f + 2.2f * low), Rules.Ease(4 * rain)) : 1;
+            hangs = Fair ? .25f + .75f * MathF.Max(Rules.Ease(.55f + 1.1f * low), Rules.Ease(4 * rain)) : 1;
+        }
+
+        // Smoke in the air, and the mist that hangs with it. A little of the
+        // smoke always stays about. Mist gathers before rain and thins after.
+        float Smoke => Values[Land].Y * Values[Land].Z;
+        float Mist => murk * hangs * (1 - .75f * (Values[Land].Y - Smoke));
+
+        // The sky goes with the fronts: cloud gathers before rain, parts after
+        // it, and lies thicker over a damp island. Set to false, a dry sky
+        // stands at one cover all voyage.
+        public bool Fair = true;
+
+        // Share of the sky under cloud. Snow and smoke come with a lid on, and
+        // take it with them.
         public float Cover(Climate climate, float rain, float low)
         {
-            float dry = Fair ? Fairest + Swing * Rules.Ease(.5f + .5f * low + .8f * (climate.Humidity - .65f)) : .27f + .12f * climate.Humidity;
-            return MathF.Min(.80f, dry + .25f * rain + .10f * Values[Land].X + .20f * Values[Land].Y + .06f * Values[Land].Z);
+            bool open = Fair || Spells && Values[Land].X + Values[Land].Y > 0;
+            float dry = open ? Fairest + Swing * Rules.Ease(.5f + .5f * low + .8f * (climate.Humidity - .65f)) : .27f + .12f * climate.Humidity;
+            return MathF.Min(.80f, dry + .25f * rain + .10f * Values[Land].X * Values[Land].Z + .20f * Smoke + .06f * Mist);
         }
         const float Fairest = .10f, Swing = .36f;
 
@@ -137,11 +158,11 @@ namespace Labyrinth.Rendering
 
         public void Light(Vector3 sun, float rain, float humidity, float cover)
         {
-            float hung = Values[Land].Z, mist = 1 + 1.4f * humidity + 5 * rain + 3.5f * hung + 5 * Values[Land].Y;
+            float hung = Mist, mist = 1 + 1.4f * humidity + 5 * rain + 3.5f * hung + 5 * Smoke;
             if (litMist < 0 || Vector3.DistanceSquared(sun, litFrom) > 4e-6f || MathF.Abs(rain - litRain) > .004f ||
-                MathF.Abs(mist - litMist) > .01f) Survey(sun, rain, mist, cover);
+                MathF.Abs(mist - litMist) > MathF.Max(.01f, .005f * mist)) Survey(sun, rain, mist, cover);
             // Mist lies low and thick. Smoke and rain stand higher.
-            Values[Haze] = new Vector4(.00016f + .00022f * humidity + .0021f * rain + .0052f * hung, .012f + .020f * hung * (1 - Values[Land].Y), .35f, Harbor.Sea);
+            Values[Haze] = new Vector4(.00016f + .00022f * humidity + .0021f * rain + .0052f * hung, .012f + .020f * hung * (1 - Smoke), .35f, Harbor.Sea);
         }
 
         void Survey(Vector3 sun, float rain, float mist, float cover)
@@ -179,8 +200,8 @@ namespace Labyrinth.Rendering
             Vector3 bright = direct * (.22f * cover * MathF.Max(0, sun.Y) * (1 - rain));
             up = up * hidden + bright;
             side = side * hidden + bright * .8f;
-            float smoke = Values[Land].Y, snow = Values[Land].X;
-            float veil = Rules.Clamp(.04f * cover + .97f * rain + .55f * smoke + .16f * Values[Land].Z, 0, .985f);
+            float smoke = Smoke, snow = Values[Land].X;
+            float veil = Rules.Clamp(.04f * cover + .97f * rain + .55f * smoke + .16f * Mist, 0, .985f);
             Vector3 even = Vector3.Lerp(new Vector3(.94f, .98f, 1.04f), new Vector3(1.10f, .97f, .80f), smoke) * ((grey + Vector3.Dot(up, Weigh)) * .34f);
             up = Vector3.Lerp(up, even, veil);
             side = Vector3.Lerp(side, even * .62f, veil);
@@ -189,7 +210,7 @@ namespace Labyrinth.Rendering
             Vector3 toward = day ? sun : -sun;
             Vector3 fall = up + key * MathF.Max(0, toward.Y);
             // The colour of the ground comes back up. Snow lights a face from below.
-            Vector3 down = fall * Vector3.Lerp(Vector3.Lerp(new Vector3(.19f, .165f, .125f), new Vector3(.15f, .145f, .14f), smoke), new Vector3(.58f, .61f, .66f), snow);
+            Vector3 down = fall * Vector3.Lerp(Vector3.Lerp(new Vector3(.19f, .165f, .125f), new Vector3(.15f, .145f, .14f), Values[Land].Y), new Vector3(.58f, .61f, .66f), snow);
 
             // Expose for a grey card lying on the ground. The eye follows
             // the light most of the way down, so dusk is dim and night is dark.

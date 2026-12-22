@@ -28,6 +28,8 @@ namespace Labyrinth.Rendering
         // For each kind and level: the row, the coat's colour, and where its pattern starts.
         public readonly Vector3[][] Copies = new Vector3[Kinds * Levels][];
         public readonly int[] Count = new int[Kinds * Levels];
+        // The space they take up between them. A draw gets the lamps that reach into it.
+        public readonly Vector3[] Low = new Vector3[Kinds * Levels], High = new Vector3[Kinds * Levels];
         public int Used { get; private set; }
         public int Triangles { get; private set; }
 
@@ -36,6 +38,7 @@ namespace Labyrinth.Rendering
         readonly float[] near = new float[512];
         readonly int[] order = new int[512];
         readonly byte[] fine = new byte[512];
+        readonly float[] nearest = new float[Kinds * Levels];
         readonly Vector4[] sides = new Vector4[5];
         int seen;
         Vector3 eye;
@@ -53,21 +56,30 @@ namespace Labyrinth.Rendering
         void Side(int i, Vector4 p) => sides[i] = p / Max(1e-6f, new Vector3(p.X, p.Y, p.Z).Length());
 
         // How small an animal gets before it is left out, in its own lengths.
-        static float Far(AnimalKind kind) => kind is AnimalKind.Gull or AnimalKind.Crow or AnimalKind.Heron ? 300 : kind is AnimalKind.Martin or AnimalKind.Bat ? 260 : 125;
+        static float Far(AnimalKind kind) => kind is AnimalKind.Gull or AnimalKind.Crow or AnimalKind.Heron ? 300 : kind is AnimalKind.Martin or AnimalKind.Bat ? 260 : kind is AnimalKind.Butterfly or AnimalKind.Moth ? 210 : 125;
 
         public static float Metres(AnimalKind kind) => AnimalBody.For(kind).Reach * Far(kind);
 
         public void Put(in AnimalSight a)
         {
-            float reach = AnimalBody.For(a.Kind).Reach * a.Size, gap = Vector3.Distance(a.At, eye), away = gap / reach;
-            if (seen == sights.Length || away > Far(a.Kind)) return;
-            // Its shadow may show where it does not.
-            var at = new Vector4(a.At, 1);
-            foreach (var side in sides) if (Vector4.Dot(side, at) < -reach - 1.5f) return;
+            if (seen == sights.Length || !Sees(a.Kind, a.At, a.Size, out float away)) return;
             sights[seen] = a; near[seen] = away; order[seen] = seen; seen++;
         }
 
-        public static int Level(float away) => away < 9 ? 0 : away < 30 ? 1 : 2;
+        // Whether anybody would see it there, and how many of its lengths off. Ask before
+        // working out what it is doing.
+        public bool Sees(AnimalKind kind, Vector3 place, float size, out float away)
+        {
+            float reach = AnimalBody.For(kind).Reach * size;
+            away = Vector3.Distance(place, eye) / reach;
+            if (away > Far(kind)) return false;
+            // Its shadow may show where it does not.
+            var at = new Vector4(place, 1);
+            foreach (var side in sides) if (Vector4.Dot(side, at) < -reach - 1.5f) return false;
+            return true;
+        }
+
+        public static int Level(float away) => away < 13 ? 0 : away < 34 ? 1 : 2;
 
         // Takes one level from the smallest of those that have it, and so on
         // up, until the rest fits. A second look at a large animal is worth
@@ -102,6 +114,11 @@ namespace Labyrinth.Rendering
                 AnimalMotion.Pose(a.Kind, body.Joints, a.Mood, bones);
                 body.Write(bones, a.At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, a.Yaw), a.Size, Texels, Used * Wide * 4);
                 int list = (int)a.Kind * Levels + level;
+                // The nearest come first.
+                if (Count[list] == 0) nearest[list] = near[i];
+                var room = new Vector3(body.Reach * a.Size + .1f);
+                Low[list] = Count[list] == 0 ? a.At - room : Vector3.Min(Low[list], a.At - room);
+                High[list] = Count[list] == 0 ? a.At + room : Vector3.Max(High[list], a.At + room);
                 Copies[list][Count[list]++] = new Vector3(Used, a.Tint & 0xffffff, a.Own * 3);
                 Triangles += body.Cuts[level].Triangles;
                 Used++;
@@ -131,6 +148,9 @@ namespace Labyrinth.Rendering
 
         // Too small, or too far under water, to leave a shadow anybody would see.
         public static bool Shaded(AnimalKind kind) => kind is not (AnimalKind.Fish or AnimalKind.Butterfly or AnimalKind.Moth or AnimalKind.Bat);
+
+        // Nor does a draw need one of which even the nearest is a few dots high.
+        public bool Casts(int list) => Shaded((AnimalKind)(list / Levels)) && nearest[list] < 60;
 
         internal static AnimalBody.Cut Cut(int list) => AnimalBody.For((AnimalKind)(list / Levels)).Cuts[list % Levels];
     }

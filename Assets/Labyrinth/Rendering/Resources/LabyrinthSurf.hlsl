@@ -7,6 +7,7 @@ TEXTURE2D(_LabCoast);           // seconds late, depth, share of the swell, metr
 SAMPLER(sampler_LabCoast);
 TEXTURE2D(_LabRipple);          // foam: web, bubbles, clouds. Light gathered by ripples
 SAMPLER(sampler_LabRipple);
+#define RIPPLE_SIDE 512
 TEXTURE3D(_LabWaves);           // a wind sea over time: slope along and across the wind, height, crests that fold
 SAMPLER(sampler_LabWaves);
 TEXTURE2D(_LabGround);          // metres of ground above the sea, from the fitted mesh
@@ -185,11 +186,15 @@ float4 WindSlopes()
     return float4(.018 + .0072 * u, .030 + .0078 * u, .045 + .0075 * u, .028 + .0105 * u);
 }
 
-// Metres the wind sea lifts the surface.
-float SeaChop(float2 p, float4 coast, float seconds, float lod)
+// The longest wind waves at a place, and the metres they lift the surface.
+float4 SeaWind(float2 p, float seconds, float lod)
 {
-    float2 d = Downwind(), q = float2(dot(p, d), d.x * p.y - d.y * p.x);
-    return WindTile(q, TILE_A, seconds, lod).z * (6.667 * RISE * TILE_A) * WindSlopes().x * coast.z * saturate(coast.y * .45);
+    float2 d = Downwind();
+    return WindTile(float2(dot(p, d), d.x * p.y - d.y * p.x), TILE_A, seconds, lod);
+}
+float SeaChop(float4 wind, float4 coast)
+{
+    return wind.z * (6.667 * RISE * TILE_A) * WindSlopes().x * coast.z * saturate(coast.y * .45);
 }
 
 // Sunlight gathered by the surface onto the bed below.
@@ -199,6 +204,27 @@ half Caustic(float2 p, float seconds, float2 dx, float2 dy)
     half a = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, u, dx * .31, dy * .31).a;
     half b = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, v, dx * .37, dy * .37).a;
     return min(a, b);
+}
+
+// The same for a surface that is dear enough already: one level of detail for
+// both layers, for a pixel so many metres wide. One layer alone draws a net.
+half CausticFast(float2 p, float seconds, float print)
+{
+    float lod = log2(max(1e-4, print * (.2 * RIPPLE_SIDE)));
+    float2 u = p * .31 + float2(.021, .034) * seconds, v = float2(.6 * p.x - .8 * p.y, .8 * p.x + .6 * p.y) * .37 - float2(.027, .019) * seconds;
+    return min(SAMPLE_TEXTURE2D_LOD(_LabRipple, sampler_LabRipple, u, lod).a, SAMPLE_TEXTURE2D_LOD(_LabRipple, sampler_LabRipple, v, lod).a);
+}
+
+// The key light on open water: one comparison. Waves break up its edge.
+half WaterShade(float3 p)
+{
+    [branch] if (!MainLightShadowsAvailable()) return 1;
+    half fade = GetMainLightShadowFade(p);
+    [branch] if (fade >= 1) return 1;
+    half cascade;
+    float3 at = ShadowPlace(p + _LabSun.xyz * .05, cascade);
+    [branch] if (at.z <= 0 || at.z >= 1) return 1;
+    return lerp(1 - _MainLightShadowParams.x * (1 - ShadowTap(at.xy, at.z)), 1, fade);
 }
 
 // How much light is left after a path through water, by colour.

@@ -17,6 +17,8 @@ namespace Labyrinth.Art
             foreach (int side in Sides)
             {
                 Point outwards = row.Right*side;
+                // The renderer grows its own crop and its own grass there.
+                if (!Undergrowth) continue;
                 for (int rank = 0; rank < 4; rank++)
                 {
                     float offset = Farmstead.Lane+.34f+rank*.623f;

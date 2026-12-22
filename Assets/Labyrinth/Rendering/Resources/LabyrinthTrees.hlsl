@@ -10,7 +10,14 @@ TEXTURE2D(_LabBough);           // whole boughs made of the same leaves
 SAMPLER(sampler_LabBough);
 TEXTURE2D(_LabBoughLie);
 SAMPLER(sampler_LabBoughLie);
+TEXTURE2D(_LabMarks);           // a: small ragged patches, see ScanTextures.cs
+SAMPLER(sampler_LabMarks);
 #define TREE_BOUGH 64
+
+// The level of a page or of the boughs, both 1024 dots wide, that a dot of the
+// picture needs. Worked out once, a level is far cheaper to read at than the
+// two slopes of the picture.
+float LeafLevel(float2 du, float2 dv) { return .5 * log2(max(1e-12, max(dot(du, du), dot(dv, dv))) * 1048576); }
 
 // Root and scale; bearing as sine and cosine, level, a draw of the tree.
 static float4 treePlace = float4(0, 0, 0, 1), treeTurn = float4(0, 1, 0, 0);
@@ -196,4 +203,7 @@ half3 LeafTone(half draw, half sky)
 // A crown is mostly gaps. What the sky gives falls off slower than the share
 // of it that is in plain sight.
 half LeafSky(half open) { return open * (2 - open); }
+
+// The eye takes a crown for a body only if its inside is darker than its rim.
+half LeafDepth(half open) { return clamp((open - .60) * 1.7 + .59, .18, 1); }
 #endif

@@ -14,7 +14,8 @@ namespace Labyrinth.Rendering
         public readonly Vector3 At;
         public readonly GlowKind Kind;
         public readonly AreaKind Area;
-        public MazeGlow(Vector3 at, GlowKind kind, AreaKind area) { At = at; Kind = kind; Area = area; }
+        public readonly bool Kept;  // burns on when the maze wakes
+        public MazeGlow(Vector3 at, GlowKind kind, AreaKind area, bool kept = false) { At = at; Kind = kind; Area = area; Kept = kept; }
 
         public (float Range, float Power, float R, float G, float B) Light => Kind switch
         {
@@ -24,10 +25,10 @@ namespace Labyrinth.Rendering
 
         // Each goes out in its own time after the treasure is lifted.
         public bool Burns(RunState run, int index) =>
-            !run.Awake || run.AwakeTicks < Rules.Hz * (6 + 150 * Rules.Unit(0x476c6f77, (ulong)index));
+            Kept || !run.Awake || run.AwakeTicks < Rules.Hz * (6 + 150 * Rules.Unit(0x476c6f77, (ulong)index));
     }
 
-    internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book, Sweep }
+    internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book, Sweep, Lid, Flies, Rag, Dust }
 
     // Everything in the maze that moves. A piece has a shape and a rule for
     // where it is now, worked out from the state of the run alone.
@@ -62,6 +63,13 @@ namespace Labyrinth.Rendering
                 if (!shared.TryGetValue((int)kind, out int at)) shared.Add((int)kind, at = Own(make()));
                 return at;
             }
+            // Axes on arms of one length are one mesh.
+            int Axe(float arm)
+            {
+                int key = 1000 + (int)Round(arm * 20);
+                if (!shared.TryGetValue(key, out int at)) shared.Add(key, at = Own(Fittings.PendulumAxe(arm)));
+                return at;
+            }
             static Vector3 V(Point p, float y) => new Vector3(p.X, y, p.Z);
 
             for (int i = 0; i < plan.Built.All.Count; i++)
@@ -70,7 +78,10 @@ namespace Labyrinth.Rendering
                 bool turned = b.Half.X < b.Half.Z;
                 switch (b.Kind)
                 {
-                    case BuiltKind.Trap: Pieces.Add(new Piece(PieceKind.Board, Own(Fittings.RottenBoards(b)), i, V(b.At, b.Top), 0, 45)); break;
+                    case BuiltKind.Trap:
+                        Pieces.Add(new Piece(PieceKind.Board, Own(Fittings.RottenBoards(b)), i, V(b.At, b.Top), 0, 45));
+                        Pieces.Add(new Piece(PieceKind.Dust, Shared(PieceKind.Dust, Fittings.Crumbs), i, V(b.At, b.Bottom - .02f), i, 24));
+                        break;
                     case BuiltKind.Raft: Pieces.Add(new Piece(PieceKind.Raft, Own(Fittings.HungRaft(b)), i, V(b.At, b.Top), 0, 55)); break;
                     case BuiltKind.Riser: Pieces.Add(new Piece(PieceKind.Riser, Own(Fittings.RisingWall(b, plan.Risers[b.Key].Y)), i, V(b.At, plan.Risers[b.Key].Y), 0, 90)); break;
                     case BuiltKind.Door:
@@ -103,7 +114,7 @@ namespace Labyrinth.Rendering
                 Vector3 at = V(h.At, h.Y);
                 switch (h.Kind)
                 {
-                    case HazardKind.Axe: Pieces.Add(new Piece(PieceKind.Blade, Shared(PieceKind.Blade, Fittings.PendulumAxe), i, at + Vector3.UnitY * Fittings.AxePivot, h.Along.Yaw, 60)); break;
+                    case HazardKind.Axe: Pieces.Add(new Piece(PieceKind.Blade, Axe(Hazard.Arm(h.Hang)), i, at + Vector3.UnitY * h.Hang, h.Along.Yaw, 60)); break;
                     case HazardKind.Window:
                         Pieces.Add(new Piece(PieceKind.Pot, Shared(PieceKind.Pot, Fittings.FlowerPot), i, at, h.Along.Yaw, 40));
                         Pieces.Add(new Piece(PieceKind.Shade, Shared(PieceKind.Shade, Fittings.Shadow), i, at, 0, 30));
@@ -113,9 +124,19 @@ namespace Labyrinth.Rendering
                         Pieces.Add(new Piece(PieceKind.Spores, Shared(PieceKind.Spores, Fittings.Spores), i, at, 0, 40));
                         break;
                     case HazardKind.Chimney: Pieces.Add(new Piece(PieceKind.Bricks, Shared(PieceKind.Bricks, Fittings.FallingBricks), i, at, h.Along.Yaw, 40)); break;
-                    case HazardKind.Tomb: Pieces.Add(new Piece(PieceKind.Hand, Shared(PieceKind.Hand, Fittings.DeadHand), i, at, h.Along.Yaw, 30)); break;
                     case HazardKind.Hand: Pieces.Add(new Piece(PieceKind.Sweep, Shared(PieceKind.Sweep, Fittings.ClockHand), i, at + Vector3.UnitY * Hazard.HandHeight, 0, 60)); break;
                 }
+            }
+            for (int i = 0; i < plan.Graves.Count; i++)
+            {
+                var grave = plan.Graves[i];
+                var b = plan.Built.All[grave.Box];
+                Point face = plan.Spots[grave.Spot].Facing;
+                Vector3 at = V(b.At, b.Top - .09f), rim = V(b.At + face * Min(b.Half.X, b.Half.Z), b.Top - .19f);
+                Pieces.Add(new Piece(PieceKind.Lid, Own(Fittings.GraveLid(b, grave)), i, at, face.Yaw, 45));
+                if (grave.Restless) Pieces.Add(new Piece(PieceKind.Hand, Shared(PieceKind.Hand, Fittings.DeadHand), i, rim, face.Yaw, 30));
+                if (grave.Sign == GraveSign.Flies) Pieces.Add(new Piece(PieceKind.Flies, Shared(PieceKind.Flies, Fittings.Flies), i, at, 0, 16));
+                if (grave.Sign == GraveSign.Draught) Pieces.Add(new Piece(PieceKind.Rag, Shared(PieceKind.Rag, Fittings.TornShroud), i, rim, face.Yaw, 24));
             }
             for (int i = 0; i < plan.Maze.Bays.Count; i++)
             {
@@ -130,6 +151,9 @@ namespace Labyrinth.Rendering
                     for (int k = 0; k < 9; k++) Pieces.Add(new Piece(PieceKind.Book, Shared(PieceKind.Book, Fittings.OpenBook), k, V(bay.At, bay.Y), i * 1.7f + k * 2.4f, 26));
             }
         }
+
+        static float Pried(int grave, RunState before, RunState run, float alpha) =>
+            Rules.Clamp((before.Lids[grave] + (run.Lids[grave] - before.Lids[grave]) * alpha) / RunRules.PryTicks, 0, 1);
 
         // False when there is nothing of it to see.
         public bool Pose(in Piece p, RunState before, RunState run, float alpha, float time, out int shape, out Matrix4x4 pose)
@@ -146,11 +170,24 @@ namespace Labyrinth.Rendering
                     byte state = run.Boards[plan.Built.All[p.Index].Key];
                     if (state >= RunState.BoardGone) return false;
                     if (state == 0) break;
+                    if (plan.Built.All[p.Index].Firm && state == 1) { at.Y -= .035f + .004f * Sin(time * 7); break; }
                     float t = state - 1 + alpha;
                     if (state < RunState.BoardGives) { at += new Vector3(Sin(t * 2.3f), -t * .3f, Cos(t * 3.1f)) * .012f; break; }
                     t = (t - RunState.BoardGives + 1) * Rules.Seconds;
                     at.Y -= 4.9f * t * t + .02f;
                     turn = Quaternion.CreateFromYawPitchRoll(0, t * 1.8f, t * 2.4f);
+                    break;
+                }
+                case PieceKind.Dust:
+                {
+                    // It trickles from bad boards now and then, and from any
+                    // board that somebody is standing on.
+                    var b = plan.Built.All[p.Index];
+                    byte state = run.Boards[b.Key];
+                    float t = state > 0 ? time * 1.3f % 1 : (time / 6.5f + p.Index * .37f) % 1 * 6.5f;
+                    if (t > 1 || state == 0 && b.Firm || state >= RunState.BoardGone) return false;
+                    at.Y -= 1.9f * t * t + .15f * t;
+                    scale = new Vector3(1 + .3f * t, 1 + 1.6f * t, 1 + .3f * t);
                     break;
                 }
                 case PieceKind.Raft:
@@ -194,7 +231,7 @@ namespace Labyrinth.Rendering
                 }
                 case PieceKind.Blade:
                 {
-                    float lean = Asin(Rules.Clamp((run.Still(HazardKind.Axe) ? Hazard.AxeSwing : plan.Hazards[p.Index].Swing(ticks, run.Awake)) / Fittings.AxeArm, -.95f, .95f));
+                    float lean = Asin(Rules.Clamp((run.Still(HazardKind.Axe) ? plan.Hazards[p.Index].Throw : plan.Hazards[p.Index].Swing(ticks, run.Awake)) / Hazard.Arm(plan.Hazards[p.Index].Hang), -.95f, .95f));
                     turn = Quaternion.Concatenate(Quaternion.CreateFromAxisAngle(Vector3.UnitX, -lean), Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw));
                     break;
                 }
@@ -235,24 +272,44 @@ namespace Labyrinth.Rendering
                     break;
                 }
                 case PieceKind.Bricks:
-                case PieceKind.Hand:
                 {
                     float most = run.Awake ? RunRules.DozeAwake : RunRules.Doze, near = 0;
                     for (int seat = 0; seat < run.Doze.Length; seat++) if (run.Nook[seat] == p.Index && run.Doze[seat] > 0) near = Max(near, (run.Doze[seat] - 1 + alpha) / most);
                     if (near < .4f) return false;
-                    if (p.Kind == PieceKind.Hand)
-                    {
-                        // Out from under the lid, slowly, then all at once.
-                        float out_ = Rules.Clamp((near - .4f) / .6f, 0, 1);
-                        at.Y += .62f; at += Vector3.Transform(Vector3.UnitZ, turn) * (.35f + .85f * out_ * out_);
-                        turn = Quaternion.CreateFromYawPitchRoll(p.Yaw + .2f * Sin(time * 3), .1f * Sin(time * 5) + .25f * out_, 0);
-                        break;
-                    }
                     float drop = Rules.Clamp((near - .86f) / .14f, 0, 1);
                     at += Vector3.UnitY * (4.9f * (1 - drop * drop)) + Vector3.Transform(Vector3.UnitZ, turn) * (-1.5f * (1 - drop));
                     at.X += near < .86f ? .03f * Sin(time * 27) : 0;
                     break;
                 }
+                case PieceKind.Lid:
+                {
+                    // It grinds back over the far edge, and at last leans there.
+                    float open = Pried(p.Index, before, run, alpha), slip = open * open * (3 - 2 * open), over = Rules.Clamp((open - .8f) / .2f, 0, 1);
+                    var back = Vector3.Transform(-Vector3.UnitZ, turn);
+                    at += back * (.5f * slip + .22f * over) - Vector3.UnitY * (.2f * over);
+                    if (before.Lids[p.Index] != run.Lids[p.Index]) at += new Vector3(Sin(time * 61), 0, Cos(time * 53)) * .004f;
+                    turn = Quaternion.CreateFromYawPitchRoll(p.Yaw + .07f * slip, -.62f * over, 0);
+                    break;
+                }
+                case PieceKind.Hand:
+                {
+                    if (!run.Stirring(p.Index)) return false;
+                    // Out from under the lid, slowly, then all at once.
+                    float t = Rules.Clamp((Pried(p.Index, before, run, alpha) - RunRules.PryTell) / (1 - RunRules.PryTell), 0, 1);
+                    at += Vector3.Transform(Vector3.UnitZ, turn) * (-.2f + .42f * t);
+                    turn = Quaternion.CreateFromYawPitchRoll(p.Yaw + .2f * Sin(time * 3), .1f * Sin(time * 5) + .25f * t, 0);
+                    break;
+                }
+                case PieceKind.Flies:
+                    if (run.Lids[p.Index] == RunRules.PryTicks) at.Y += .3f;
+                    at += new Vector3(.3f * Sin(time * 1.3f), .22f + .08f * Sin(time * 2.1f), .2f * Cos(time * 1.7f));
+                    turn = Quaternion.CreateFromYawPitchRoll(time * 5.2f, .5f * Sin(time * 3.1f), .4f * Cos(time * 2.3f));
+                    break;
+                case PieceKind.Rag:
+                    // Blown outward by whatever breathes in there.
+                    if (run.Lids[p.Index] == RunRules.PryTicks) return false;
+                    turn = Quaternion.CreateFromYawPitchRoll(p.Yaw + .12f * Sin(time * 1.9f), .75f - .6f * Pow(Max(0, Sin(time * 1.15f)), 2) + .05f * Sin(time * 9), 0);
+                    break;
                 case PieceKind.Water:
                 {
                     float deep = before.Flood + (run.Flood - before.Flood) * alpha;
@@ -278,7 +335,7 @@ namespace Labyrinth.Rendering
 
     internal sealed partial class Fittings
     {
-        internal const float JibHeight = 4.1f, AxePivot = 5.3f, AxeArm = 4.35f;
+        internal const float JibHeight = 4.1f;
 
         // On the middle of the top, like the box itself.
         internal static Fittings RottenBoards(in Built b)
@@ -286,16 +343,37 @@ namespace Labyrinth.Rendering
             var f = new Fittings();
             bool longX = b.Half.X >= b.Half.Z;
             float across = (longX ? b.Half.X : b.Half.Z) * 2;
-            // Planks run from beam to beam, some short, some with a hole.
+            // Planks run from beam to beam, some short, some with a hole. The
+            // sound ones are all there, and bow in the middle from long use.
             const int n = 5;
             for (int i = 0; i < n; i++)
             {
                 float t = (i + .5f) / n - .5f, r = Rules.Unit((ulong)(b.Key * 9 + 5), (ulong)i), w = across / n - .03f - .02f * r;
-                float length = (longX ? b.Half.Z : b.Half.X) * 2 * (r < .25f ? .72f : 1);
+                float length = (longX ? b.Half.Z : b.Half.X) * 2 * (r < .25f && !b.Firm ? .72f : 1);
                 var plank = new Fittings();
-                plank.Block(default, w, .05f, length, Dye(0x6b5a45, 0x3f3a30, r), Wood, .006f);
+                if (b.Firm) foreach (int s in Sides) plank.Add(Board(w, length * .5f, Dye(0x86735a, 0x63543f, r)), new Vector3(0, -.028f, s * length * .25f), 0, s * -.11f, 0);
+                else plank.Block(default, w, .05f, length, Dye(0x6b5a45, 0x3f3a30, r), Wood, .006f);
                 f.Add(plank, new Vector3(longX ? t * across : 0, -.03f - .012f * r, longX ? 0 : t * across), longX ? .03f * (r - .5f) : PI / 2 + .03f * (r - .5f), .015f * (r - .5f), .03f * (r - .5f));
             }
+            return f;
+        }
+
+        // What comes out from between two planks.
+        internal static Fittings Crumbs()
+        {
+            var f = new Fittings();
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * 2.4f, r = .55f * Rules.Unit(71, (ulong)i), size = .006f + .008f * Rules.Unit(72, (ulong)i);
+                f.Lump(new Vector3(Sin(a) * r, -.22f * Rules.Unit(73, (ulong)i), Cos(a) * r), new Vector3(size, size, size), 0x9c8a6e, Matte, 4, 2);
+            }
+            return f;
+        }
+
+        static Fittings Board(float wide, float length, uint color)
+        {
+            var f = new Fittings();
+            f.Block(default, wide, .05f, length + .01f, color, Wood, .006f);
             return f;
         }
 
@@ -389,12 +467,12 @@ namespace Labyrinth.Rendering
         }
 
         // Pivot at the origin. The edge is met side on, along Z.
-        internal static Fittings PendulumAxe()
+        internal static Fittings PendulumAxe(float arm)
         {
             var f = new Fittings();
             f.Rod(-X * .28f, X * .28f, .1f, .1f, Iron, Metal, 8);
-            f.Rod(default, -Y * (AxeArm - .55f), .06f, .07f, 0x4a4038, Metal, 7);
-            float c = -(AxeArm - .35f);
+            f.Rod(default, -Y * (arm - .55f), .06f, .07f, 0x4a4038, Metal, 7);
+            float c = -(arm - .35f);
             const int n = 10;
             foreach (int s in Sides)
                 for (int i = 0; i < n; i++)
@@ -592,7 +670,7 @@ namespace Labyrinth.Rendering
             switch (kind)
             {
                 case GlowKind.Candle: f.Fire(default, .075f, 3, .008f); break;
-                case GlowKind.Fire: f.Fire(default, .55f, 7, .14f); break;
+                case GlowKind.Fire: f.Coals(-Y * .10f, .24f, 12, true, 4); f.Fire(default, .55f, 7, .14f); break;
                 default: f.Rod(-Y * .08f, Y * .1f, .06f, .055f, kind == GlowKind.Cold ? 0xa9d4ffu : kind == GlowKind.Green ? 0x9ff0b0u : 0xffbe62u, Glass, 8); break;
             }
             return f;

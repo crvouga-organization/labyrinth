@@ -118,7 +118,7 @@ def main():
             title = re.search(r'Name "(\w+)"', body).group(1)
             part = body.split('HLSLPROGRAM')[1].split('ENDHLSL')[0]
             variants = [()]
-            local = re.search(r'#pragma multi_compile_local _ (.*)', part)
+            local = re.search(r'#pragma multi_compile_local(?:_fragment)? _ (.*)', part)
             if local:
                 variants += [(v,) for v in local.group(1).split()]
             for variant in variants:

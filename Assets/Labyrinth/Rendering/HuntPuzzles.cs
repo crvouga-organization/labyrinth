@@ -595,7 +595,7 @@ namespace Labyrinth.Rendering
             var f = new Fittings();
             switch (mesh)
             {
-                case PuzzleMesh.Flame: f.Fire(default, .74f, 9, .2f); break;
+                case PuzzleMesh.Flame: f.Coals(-Y * .06f, .30f, 13, true, 5); f.Fire(default, .74f, 9, .2f); break;
                 case PuzzleMesh.Beam:
                     f.Block(default, 2.62f, .11f, .12f, Bronze, Metal, .03f);
                     foreach (int s in Sides) f.Lump(new Vector3(s * 1.25f, 0, 0), new Vector3(.08f, .08f, .08f), Bright, Metal, 8, 6);
@@ -822,9 +822,9 @@ namespace Labyrinth.Rendering
             var f = new Fittings();
             f.Masonry(Y * .04f, .7f, .2f, .7f, Footing, .06f);
             f.Rod(Y * .12f, Y * .62f, .07f, .05f, Iron, Metal, 8);
-            f.Rod(Y * .6f, Y * .66f, .16f, .3f, Iron, Metal, 12);
-            for (int i = 0; i < 10; i++) { float a = i * PI / 5; f.Rod(new Vector3(Sin(a) * .29f, .64f, Cos(a) * .29f), new Vector3(Sin(a) * .38f, .98f, Cos(a) * .38f), .018f, .014f, Iron, Metal, 5); }
-            f.Rod(Y * .92f, Y * .95f, .375f, .38f, Iron, Metal, 14, false, false);
+            f.Rod(Y * .6f, Y * .645f, .10f, .24f, Wrought, Metal, 12);
+            f.Grate(default, .64f, .98f, .28f, .38f, 12);
+            f.Coals(Y * .69f, .27f, 9, false, 2);
             for (int i = 0; i < 5; i++) { float a = i * 1.26f; var d = new Vector3(Sin(a), 0, Cos(a)) * .22f; f.Rod(Y * .72f - d, Y * (.86f + .02f * i) + d, .045f, .04f, i % 2 == 0 ? Cedar : Ash, Wood, 7); }
             return f;
         }

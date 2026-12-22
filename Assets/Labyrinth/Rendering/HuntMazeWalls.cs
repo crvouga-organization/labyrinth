@@ -352,11 +352,31 @@ namespace Labyrinth.Rendering
                 case AreaKind.Heart: Throne(m, s, d); break;
                 case AreaKind.Crypt:
                     f.Board(s, 0, Min(h, 4.9f), .1f, 10.4f, .3f, .24f, 0x6f6d74, Matte, .05f);
+                    float facing = Atan2(s.Out.X, s.Out.Z);
+                    // The first of them were laid in the wall itself, three
+                    // deep, and some of the shelves have been walled up since.
+                    for (int i = 0; i < 4; i++)
+                    for (int j = 0; j < 3; j++)
+                    {
+                        float x = (i - 1.5f) * 2.5f, y = 1.0f + j * 1.05f, luck = m.Roll();
+                        if (y + .9f > Min(h, 4.9f) || luck < .16f) continue;
+                        const float w = 1.95f, tall = .56f;
+                        if (luck < .40f)
+                        {
+                            f.Board(s, x, y, .015f, w + .04f, tall + .06f, .05f, Dye(0xb3ac9a, 0x6a675f, .5f * m.Roll()), Matte);
+                            if (luck < .30f) f.Symbol((int)(m.Roll() * 3.99f), s.At(x - .6f, y, .045f), s.Reading, .15f, 0x3a3630);
+                            continue;
+                        }
+                        f.Panel(s, x - w / 2, y - tall / 2, x + w / 2, y + tall / 2, .012f, 0xa8a290, Matte, DistrictPanels.Niche);
+                        f.Board(s, x, y - tall / 2 - .04f, .03f, w + .12f, .08f, .08f, 0xa8a290, Matte);
+                        if (luck < .50f) f.Skull(s.At(x - w * .36f, y - tall / 2 + .082f, .03f), facing + 1.2f * (m.Roll() - .5f), .105f, Dye(Bone, 0x6a6350, .5f));
+                        if (luck > .88f) { m.Candle(s.At(x + w * .3f, y - tall / 2 + .005f, .05f), .12f); m.Candle(s.At(x + w * .3f - .09f, y - tall / 2 + .005f, .04f), .07f); }
+                    }
                     for (int i = 0; i < 4; i++)
                     {
                         // Skulls on a ledge, all looking the same way.
                         float x = (i - 1.5f) * 2.5f;
-                        for (int k = 0; k < 4; k++) if (m.Roll() < .7f) f.Lump(s.At(x + (k - 1.5f) * .3f, Min(h, 4.9f) + .27f, .12f), new Vector3(.1f, .12f, .11f), Dye(Bone, 0x6a6350, .4f * m.Roll()), Matte, 7, 5, .06f);
+                        for (int k = 0; k < 4; k++) if (m.Roll() < .45f) f.Skull(s.At(x + (k - 1.5f) * .3f, Min(h, 4.9f) + .235f, .11f), facing, .11f, Dye(Bone, 0x6a6350, .3f + .4f * m.Roll()));
                     }
                     if (h > 6.8f)
                         foreach (int e in Sides) { f.Panel(s, e * 2.6f - .14f, 5.6f, e * 2.6f + .14f, 7.4f, .02f, 0x101114, Matte); f.Panel(s, e * 2.6f - .5f, 6.6f, e * 2.6f + .5f, 6.86f, .025f, 0x101114, Matte); }
@@ -483,8 +503,10 @@ namespace Labyrinth.Rendering
 
         static void Brazier(Mason m, Side s, float x, float y)
         {
-            m.F.Rod(s.At(x, y - .5f, .05f), s.At(x, y, .5f), .035f, .035f, Iron, Metal, 6);
-            m.F.Rod(s.At(x, y, .5f), s.At(x, y + .22f, .5f), .12f, .3f, Iron, Metal, 9);
+            // A bracket out of the wall, a scroll under it and a basket of iron.
+            m.F.Bent(Wrought, Metal, 6, .034f, .030f, s.At(x, y - .5f, .03f), s.At(x, y - .42f, .18f), s.At(x, y - .26f, .36f), s.At(x, y - .02f, .5f));
+            m.F.Rod(s.At(x, y - .03f, .03f), s.At(x, y - .01f, .5f), .018f, .018f, Wrought, Metal, 6, false, false);
+            m.F.Grate(s.At(x, 0, .5f), y, y + .24f, .17f, .3f, 10);
             m.Glow(s.At(x, y + .2f, .5f), GlowKind.Fire);
         }
 

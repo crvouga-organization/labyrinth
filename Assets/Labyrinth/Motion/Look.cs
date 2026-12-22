@@ -26,7 +26,7 @@ namespace Labyrinth.Motion
             "eye-scale", "eye-trans-out", "eye-height2", "eye-corner2-up", "eye-bag", "eye-eyefold-down",
             "nose-scale-vert", "nose-scale-horiz", "nose-scale-depth", "nose-hump", "nose-curve-concave", "nose-point-up", "nose-point-width",
             "nose-volume", "nose-width1", "nose-nostrils-width",
-            "mouth-scale-horiz", "mouth-upperlip-volume", "mouth-lowerlip-volume", "mouth-trans-up", "mouth-angles-up",
+            "mouth-scale-horiz", "mouth-upperlip-volume", "mouth-lowerlip-volume", "mouth-angles-up",
             "chin-prominent", "chin-width", "chin-height", "chin-jaw-drop",
             "cheek-bones", "cheek-volume", "cheek-inner", "ear-scale", "ear-wing", "ear-lobe"
         };
@@ -85,7 +85,6 @@ namespace Labyrinth.Motion
             Shape("african", Rules.Clamp(People(1) * .8f - .15f + .35f * Signed(9), -.1f, .9f));
             Shape("asian", Rules.Clamp(People(2) * .8f - .15f + .35f * Signed(10), -.1f, .9f));
             Face(old, .95f);
-            Shape(Pick(11, "smile", "smile", "stern", "worry", "sour"), .12f + .38f * Unit(12));
             return man && worn.Age > 19;
         }
 
@@ -95,6 +94,10 @@ namespace Labyrinth.Motion
             Build[figure.Morph(Axes[skull])] = strength * (.35f + .55f * Unit(21));
             for (int i = Skulls; i < Axes.Length; i++)
                 Build[figure.Morph(Axes[i])] = strength * .62f * Drawn(32 + (ulong)i);
+            // Nobody is born worried. These three read as a mood, so at rest they only go the other way.
+            Shape("eyebrows-angle-up", -.5f * Math.Abs(Build[figure.Morph("eyebrows-angle-up")]));
+            Shape("eyebrows-trans-down", .7f * Math.Abs(Build[figure.Morph("eyebrows-trans-down")]) - .1f);
+            Shape("mouth-angles-up", .8f * Math.Abs(Build[figure.Morph("mouth-angles-up")]));
             // Something people remember them by.
             for (ulong k = 0; k < 3; k++)
                 Build[figure.Morph(Pick(22 + k, "nose-scale-depth", "nose-scale-vert", "nose-hump", "nose-width1", "chin-prominent", "chin-width",
@@ -225,7 +228,7 @@ namespace Labyrinth.Motion
             else if (grown > .60f) Wear("beard.short", "beard.lip");
             else if (grown > .52f) Wear("beard.lip");
             else if (grown > .46f) Wear("beard.chops");
-            stubble = grown > .42f ? .2f : .15f + .55f * Unit(83);
+            stubble = grown > .42f ? .42f : .15f + .55f * Unit(83);
         }
 
         // Under a hat only the hair below it shows.
@@ -271,21 +274,21 @@ namespace Labyrinth.Motion
             switch (seat)
             {
                 case 0: // The bosun: a broad woad jumper, a madder cap and a full beard.
-                    Shape("male", 1); Shape("strong", .55f); Shape("heavy", .35f); Shape("chin-width", .5f); Shape("nose-width1", .5f); Shape("smile", .3f);
+                    Shape("male", 1); Shape("strong", .55f); Shape("heavy", .35f); Shape("chin-width", .5f); Shape("nose-width1", .5f);
                     Colours(0xdba279, 0x6b3a1e, 0x2a3647, 0xb8ad93, 0x2f2b27, 0x3f2a1c, 0x3f4f62, 0x6f4a40, 0x4f7186);
                     Hair("crop", "hat.knit");
                     Wear("hat.knit", "brow.full", "beard.full", "beard.lip");
                     Over("smock", "smockskirt", "belt"); Wear("skin.hands", "tucked", "boots");
                     break;
                 case 1: // The pilot: a long weld coat and a black braid.
-                    Shape("male", -.9f); Shape("strong", .25f); Shape("thin", .15f); Shape("cheek-bones", .7f); Shape("asian", .55f); Shape("eye-epicanthus-in", .4f); Shape("smile", .2f);
+                    Shape("male", -.9f); Shape("strong", .25f); Shape("thin", .15f); Shape("cheek-bones", .7f); Shape("asian", .55f); Shape("eye-epicanthus-in", .4f);
                     Colours(0xc98f63, 0x17120f, 0xaa9a72, 0xc6bb9f, 0x6f6655, 0x4a3120, 0x55706c, 0x55706c, 0x3b2414);
                     Hair("braid", null);
                     Wear("brow.fine", "scarf");
                     Over("coat", "coatskirt", "belt.wide"); Wear("skin.hands", "tucked", "boots");
                     break;
                 case 2: // The purser: white sleeves, a black vest, a wide hat and a satchel.
-                    Shape("male", .85f); Shape("thin", .45f); Shape("african", .85f); Shape("head-rectangular", .4f); Shape("chin-prominent", .4f); Shape("smile", .25f);
+                    Shape("male", .85f); Shape("thin", .45f); Shape("african", .85f); Shape("head-rectangular", .4f); Shape("chin-prominent", .4f);
                     Colours(0x5a3525, 0x120e0d, 0x29292e, 0xd6ccb4, 0x857558, 0x563a26, 0x9a8249, 0x7f7667, 0x3b2414);
                     Hair("crop", "hat.felt");
                     Wear("hat.felt", "brow.full", "beard.lip");
@@ -293,8 +296,8 @@ namespace Labyrinth.Motion
                     Wear("skin.hands", "breeches", "stockings", "shoes", "strap", "satchel");
                     break;
                 default: // The forager: a moss green cape over madder wool and a cloud of red hair.
-                    Shape("male", -.75f); Shape("heavy", .3f); Shape("hips", .4f); Shape("head-round", .5f); Shape("nose-point-up", .5f); Shape("smile", .4f);
-                    Colours(0xefc3a0, 0xa8481c, 0x78875c, 0xb9ac8c, 0x5c3626, 0x5c3d28, 0x7c5144, 0x7c5144, 0x4e7a52);
+                    Shape("male", -.75f); Shape("heavy", .3f); Shape("hips", .4f); Shape("head-round", .5f); Shape("nose-point-up", .5f);
+                    Colours(0xefc3a0, 0x8f4a2a, 0x61733f, 0xb9ac8c, 0x5c3626, 0x5c3d28, 0x7c5144, 0x7c5144, 0x4e7a52);
                     Hair("round", null);
                     Wear("brow.fine", "mantle", "hooddown");
                     if (plated) Over(); else Wear("jumper", "belt");
@@ -306,8 +309,15 @@ namespace Labyrinth.Motion
         }
 
         // sRGB. Ambient light goes in the fourth byte.
-        // The painter's skins are brighter than any skin out of doors.
-        static Vector3 Muted(Vector3 c) => Vector3.Lerp(new Vector3(c.X * .3f + c.Y * .59f + c.Z * .11f), c, .80f) * new Vector3(.97f, .97f, 1);
+        // The painter's pale skins are brighter than any skin out of doors, and the deepest darker: even
+        // that sends back a twentieth of the light, and is brown rather than red.
+        static Vector3 Muted(Vector3 c)
+        {
+            float grey = c.X * .3f + c.Y * .59f + c.Z * .11f;
+            c = Vector3.Lerp(new Vector3(grey), c, .80f) * new Vector3(.97f, .97f, 1);
+            c *= 1 + .28f * Math.Max(0, .45f - grey) / Math.Max(.15f, grey);
+            return new Vector3(c.X, Math.Max(c.Y, c.X * .67f), Math.Max(c.Z, c.X * .52f));
+        }
 
         // The bare skin of a person as one number, for the places where hair lets it through.
         internal float Hide
@@ -342,6 +352,8 @@ namespace Labyrinth.Motion
                 {
                     c = Vector3.Lerp(new Vector3(c.X * .3f + c.Y * .59f + c.Z * .11f), c, .80f);
                     c = new Vector3(c.X, Math.Min(c.Y, c.X * .97f), Math.Min(c.Z, c.X * (light > .5f ? .93f : .84f))) * .92f;
+                    // Not even black hair is soot.
+                    c *= Math.Max(1, .15f / Math.Max(.05f, (c.X + c.Y + c.Z) / 3));
                 }
                 float patch = MathF.Sin(at.X * 31 + 2 * MathF.Sin(at.Y * 17 + Phase)) + MathF.Sin(at.Z * 37 + at.Y * 23 + Phase * 2);
                 c *= 1 + .035f * patch;

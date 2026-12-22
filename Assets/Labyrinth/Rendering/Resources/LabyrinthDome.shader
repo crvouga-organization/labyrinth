@@ -97,24 +97,30 @@ Shader "Labyrinth/Dome"
                 return (1 + open * (.35 + .85 * low)) * (1 + open * float3(-.05, 0, .05));
             }
 
-            // Kilometres above the ground, in a layer from 1.1 to 2.7.
-            float Mass(float3 p, float cover, bool fine)
+            // Kilometres above the ground, in a layer from 1.1 to 2.7. The same
+            // ten kilometres of cloud come round again and again, and from far
+            // off they line up into rays that run to one point. So a distant
+            // cloud gives up its shape for what all of them come to: "far" goes
+            // from 0 to 1, and the sky near the skyline stays as full as it was.
+            float Mass(float3 p, float cover, float far, bool fine)
             {
                 float h = saturate((p.y - 1.1) / 1.6);
+                float round = saturate(h * 7) * saturate((1 - h) * 1.9);
+                float even = .16 * cover * cover * round;
+                if (far >= 1) return even;
                 // All three grains repeat within the ten kilometres of the drift.
                 p.xz -= _LabDeck.xy * 10;
                 float4 broad = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .1, .31, p.z * .1), 0);
                 float4 body = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .5, p.y * .55, p.z * .5), 0);
                 float base = broad.r * .62 + body.r * .38;
                 float edge = 1 - cover;
-                float round = saturate(h * 7) * saturate((1 - h) * 1.9);
                 float mass = saturate((base * (.42 + .58 * round) - edge * .72) * 3.1) * round;
                 if (fine && mass > 0)
                 {
                     float4 curl = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, p * 1.5, 0);
                     mass = saturate(mass - (1 - curl.g) * .42 * (1 - mass));
                 }
-                return mass;
+                return lerp(mass, even, far);
             }
 
             half4 DomeFragment(DomeVaryings i) : SV_Target
@@ -151,10 +157,11 @@ Shader "Labyrinth/Dome"
                     {
                         float3 p = ray * t;
                         p.y = p.y + (p.x * p.x + p.z * p.z) / (2 * GROUND);
-                        float mass = Mass(p, cover, true);
+                        float dull = smoothstep(10, 30, t);
+                        float mass = Mass(p, cover, dull, true);
                         if (mass <= .001) continue;
                         float deep = 0;
-                        for (int s = 1; s <= 5; s++) deep += Mass(p + _LabSun.xyz * (.055 * s * s * .62), cover, false) * .055 * (2 * s - 1) * .62;
+                        for (int s = 1; s <= 5; s++) deep += Mass(p + _LabSun.xyz * (.055 * s * s * .62), cover, dull, false) * .055 * (2 * s - 1) * .62;
                         float h = saturate((p.y - 1.1) / 1.6);
                         float thick = mass * 17 * span;
                         float past = exp(-thick);

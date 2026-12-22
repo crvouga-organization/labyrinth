@@ -199,6 +199,7 @@ namespace Labyrinth.Motion
             pose.HeadPitch = up.HeadPitch + (lying.HeadPitch - up.HeadPitch) * over;
             pose.EyePitch = up.EyePitch + (lying.EyePitch - up.EyePitch) * over;
             pose.Blink = up.Blink + (lying.Blink - up.Blink) * down;
+            pose.Face = up.Face;
             pose.Recline = over;
             pose.Trail = up.Trail * (1 - over);
             FootPose Leg(in FootPose a, in FootPose b)

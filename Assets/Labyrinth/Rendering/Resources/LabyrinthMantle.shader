@@ -123,7 +123,8 @@ Shader "Labyrinth/Mantle"
                 bool side = abs(look.x) > abs(look.y);
                 float2 q = side ? uv : uv.yx, a = side ? look.xy : look.yx, qx = side ? du : du.yx, qy = side ? dv : dv.yx;
                 float main = max(.05, abs(a.x)), slope = look.z / main, way = a.x > 0 ? -1 : 1;
-                float s = q.x / gap + 1.3 * Patch(float2(q.y * 4.7, 3.7));
+                // No two of them are plumb, or they would line up as a grain.
+                float s = q.x / gap + 2.6 * Patch(float2(q.y * 3.3, q.x * 1.4 + 3.7)) + .7 * Patch(float2(q.y * 11, q.x * 3));
                 float k = way > 0 ? ceil(s) : floor(s), run = abs(k - s) * gap, depth = run * slope;
                 float2 at = float2(depth + k * .377, q.y - run * a.y / main + k * .731), bent = float2(slope, 1);
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, at, page, qx * bent, qy * bent);
@@ -163,7 +164,9 @@ Shader "Labyrinth/Mantle"
                 half4 lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.wears, du, dv);
                 cover = Edge(leaf.a, du, dv);
                 // Leaves that are gone, and small sprigs that thin with distance.
-                cover *= saturate((1.08 - i.facts.w - lie.a * i.facts.w) * 8) * saturate((i.facts.z * 1.3 - i.facts.y * .3) * 3);
+                // What is left of a leaf has an edge, or it would look like a ghost.
+                half eaten = 1.08 - i.facts.w - lie.a * i.facts.w;
+                cover *= saturate(eaten / max(.02, fwidth(eaten)) + .5) * saturate((i.facts.z * 1.3 - i.facts.y * .3) * 3);
                 clip(cover - .02);
                 m.albedo = leaf.rgb * i.dye;
                 float2 tilt = lie.xy * 2 - 1;
@@ -175,14 +178,21 @@ Shader "Labyrinth/Mantle"
                 m.shelter = i.facts.x * lie.a;
                 m.through = lie.b * .95;
                 lit = lerp(.4, 1, smoothstep(.3, .95, lie.a));
+                // Snow stays on the outer leaves and falls through between them.
+                _Swept = lerp(.95, .30, smoothstep(.55, 1, lie.a));
             #else
                 [branch] if (i.wears < 63.5)
                 {
                     // The eye looks past the outer leaves into the hedge. A tier
                     // further in slides against the first as somebody walks by.
-                    float2 sight = float2(dot(eye, along), dot(eye, up)) / max(.3, dot(eye, n));
+                    // Where it bends over an edge the smooth normal turns away
+                    // sooner than the leaves do, and they would smear.
+                    float3 face = cross(dy, dx);
+                    face *= rsqrt(max(1e-12, dot(face, face)));
+                    float open = max(dot(eye, n), .8 * abs(dot(eye, face)));
+                    float2 sight = float2(dot(eye, along), dot(eye, up)) / max(.3, open);
                     float2 beam = float2(dot(_LabSun.xyz, along), dot(_LabSun.xyz, up)) / max(.35, dot(_LabSun.xyz, n));
-                    half lost = i.facts.w, near = 1 - smoothstep(14, 26, away), slant = near * smoothstep(.62, .30, dot(eye, n));
+                    half lost = i.facts.w, near = 1 - smoothstep(14, 26, away), slant = near * smoothstep(.62, .30, open);
                     // The page repeats after a metre. Every hand or two it is laid
                     // on anew, larger or smaller and turned, as shoots grow. The
                     // cut runs along the leaves, and by the place in the world, so
@@ -213,7 +223,7 @@ Shader "Labyrinth/Mantle"
                         {
                             // Leaves on edge are not turned with the page.
                             tilt = mul(tilt, set) / large;
-                            half fin = Fins(m, tilt, i.uv, i.wears, du, dv, float3(dot(eye, along), dot(eye, up), max(.04, dot(eye, n))), slant, lost);
+                            half fin = Fins(m, tilt, i.uv, i.wears, du, dv, float3(dot(eye, along), dot(eye, up), max(.04, open)), slant, lost);
                             lit = lerp(lit, lerp(.4, 1, smoothstep(.2, .8, m.shelter)), fin);
                             tilt = mul(set, tilt) / large;
                         }

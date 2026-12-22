@@ -134,19 +134,52 @@ namespace Labyrinth.Rendering
         static Train[] trains;
         static float[] turn;
 
+        static Train[] Trains()
+        {
+            if (trains != null) return trains;
+            turn = new float[256];
+            for (int i = 0; i < 256; i++) turn[i] = MathF.Sin(2 * MathF.PI * i / 256);
+            var all = new Train[Waves];
+            for (int i = 0; i < Waves; i++) all[i] = new Train(i);
+            return trains = all;
+        }
+
+        // The height in tiles that the loop holds at a place and a moment, all
+        // three in shares of the loop. The longest waves come first.
+        public static float Height(float x, float z, float moment, int waves = Waves)
+        {
+            var all = Trains();
+            // A texel is filled for its corner and read at its middle.
+            x -= .5f / Side; z -= .5f / Side; moment -= .5f / Frames;
+            float tall = 0, fold = 0;
+            for (int i = 0; i < waves; i++)
+            {
+                ref readonly var w = ref all[i];
+                float part = w.X * x + w.Z * z - w.Turns * moment + w.Phase / 256f, s = MathF.Sin(2 * MathF.PI * (part - MathF.Floor(part)));
+                tall += w.Tall * s; fold += w.Steep * s;
+            }
+            return tall + .012f * (fold * fold - 1);
+        }
+
+        // Metres the wind sea lifts the water over the swell. SeaChop in
+        // LabyrinthSurf.hlsl draws it. The authority leaves it out: hulls and
+        // waders do not feel it, but what swims just under it would show.
+        public const float Tile = 47;
+        public static float Chop(Point p, in Swell.Place at, Point wind, float seconds, int waves = Waves)
+        {
+            float size = Tile * (.018f + .0072f * wind.Length) * at.Open * Rules.Clamp(at.Depth * .45f, 0, 1);
+            if (size < .01f) return 0;
+            Point d = (wind + new Point(1e-3f, 1e-3f)).Unit;
+            float beat = seconds / (4 * MathF.Sqrt(.6405f * Tile));
+            return size * Height(p.Dot(d) / Tile, (d.X * p.Z - d.Z * p.X) / Tile, beat - MathF.Floor(beat), waves);
+        }
+
         // One moment of the loop. Slope along and across the wind, height, and
         // how far the surface is drawn together, where a crest would spill. Half
         // floats: near the eye one step of a byte shows as a ring in the sky.
         public static void Slice(int frame, Span<ushort> rgba)
         {
-            if (trains == null)
-            {
-                turn = new float[256];
-                for (int i = 0; i < 256; i++) turn[i] = MathF.Sin(2 * MathF.PI * i / 256);
-                var all = new Train[Waves];
-                for (int i = 0; i < Waves; i++) all[i] = new Train(i);
-                trains = all;
-            }
+            Trains();
             const int step = 256 / Side, beat = 256 / Frames;
             var sums = new float[Side * 4];
             for (int z = 0; z < Side; z++)
