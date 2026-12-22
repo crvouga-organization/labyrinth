@@ -206,11 +206,11 @@ half Caustic(float2 p, float seconds, float2 dx, float2 dy)
     return min(a, b);
 }
 
-// The same for a surface that is dear enough already: one plain look at each
-// layer, for a pixel about so many metres wide.
+// The same for a surface that is dear enough already: one level of detail for
+// both layers, for a pixel so many metres wide. One layer alone draws a net.
 half CausticFast(float2 p, float seconds, float print)
 {
-    float lod = log2(max(1e-4, print * (.34 * RIPPLE_SIDE)));
+    float lod = log2(max(1e-4, print * (.2 * RIPPLE_SIDE)));
     float2 u = p * .31 + float2(.021, .034) * seconds, v = float2(.6 * p.x - .8 * p.y, .8 * p.x + .6 * p.y) * .37 - float2(.027, .019) * seconds;
     return min(SAMPLE_TEXTURE2D_LOD(_LabRipple, sampler_LabRipple, u, lod).a, SAMPLE_TEXTURE2D_LOD(_LabRipple, sampler_LabRipple, v, lod).a);
 }
