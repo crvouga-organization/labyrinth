@@ -45,6 +45,7 @@ Shader "Labyrinth/People"
         #define EYE 5u
         #define WOOL 6u
         #define MAIL 7u
+        #define FELT 8u
 
         void Posed(Corner v, out float3 p, out float3 n, out float4 state)
         {
@@ -230,6 +231,9 @@ Shader "Labyrinth/People"
                 gap = 1 - .40 * near.x * smoothstep(.42, .10, lock_);
                 slope = float2(dot(apart, float3(.7, .8, .5)), 0);
             }
+            else if (kind == FELT)
+                // Matted wool has no thread: a nap that is never quite even.
+                tint = 1 + .15 * (Mottle(uv * 230) - .5) * (1 - smoothstep(.0015, .0070, width)) + .14 * (Mottle(uv * 38 + 11) - .5);
             slope += bend;
             tint *= hollow;
         }
@@ -329,7 +333,7 @@ Shader "Labyrinth/People"
             half rain = _LabWet.x * saturate(.13 + .87 * (n.y - dot(n.xz, _LabWind.xy) * .09));
             half wet = max(max(rain, i.weave.z), 1 - smoothstep(.02, .30, p.y - _LabHaze.w));
             if (kind == EYE) wet = 0;
-            half cloth = kind == CLOTH || kind == WOOL ? 1 : 0;
+            half cloth = kind == CLOTH || kind == WOOL || kind == FELT ? 1 : 0;
             half drinks = cloth > 0 ? .52 : kind == HAIR ? .46 : kind == LEATHER ? .30 : kind == SKIN ? .10 : 0;
             base *= 1 - drinks * wet;
             m.rough *= 1 - lerp(.50, .28, cloth) * wet;
