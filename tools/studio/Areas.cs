@@ -60,6 +60,7 @@ namespace Studio { internal static partial class Shot {
       foreach (var v in shape.Vertices) points.Add(new DistrictCorner(v.Turned(m), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     }
+    { var w = S.Works; Put(Fittings.Lever(), M.CreateRotationX(-32 * MathF.PI / 180) * M.CreateRotationY(w.Sluice.Outward.Yaw) * M.CreateTranslation(w.Latch.X, S.Sample(w.Latch).Y + .126f, w.Latch.Z)); }
     foreach (var bed in beds) { Block(bed, bed.Core, rows, true); Block(bed, bed.Fine, rows, false); Beds.Add(bed); }
     int seen = 0;
     Works = (live, run);

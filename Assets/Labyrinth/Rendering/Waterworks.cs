@@ -662,9 +662,13 @@ namespace Labyrinth.Rendering
             return f;
         }
 
+        const float LeverLean = .68f; // radians between the crank pin's own swing and the arm
         public static Fittings Lever()
         {
+            // It stands up at rest, with the grip at the height of a chest, and
+            // comes down to the belt. Nobody looks for a lever at their feet.
             var f = new Fittings();
+            var arm = (Y*Sin(LeverLean) + Z*Cos(LeverLean))*1.1f;
             f.Rod(-X*.131f, X*.131f, .049f, .049f, Brass, Metal, 12, false, false);
             var crank = -Y*Crank;
             f.Rod(crank-X*.063f, crank+X*.063f, .010f,.010f, Rub, Metal, 8);
@@ -673,10 +677,11 @@ namespace Labyrinth.Rendering
             foreach (int side in Sides)
             {
                 var fork = X*(side*.087f);
-                f.Rod(fork, fork+Z*.478f, .037f, .024f, Oxide, Metal, 8, false, false);
-                f.Rod(fork+Z*.402f, fork+Z*.482f, .037f, .046f, Brass, Metal, 8, topCap:false);
+                f.Rod(fork, fork+arm*.995f, .037f, .026f, Oxide, Metal, 8, false, false);
+                f.Rod(fork+arm*.91f, fork+arm, .037f, .046f, Brass, Metal, 8, topCap:false);
             }
-            var handle = Z*.483f;
+            f.Rod(arm*.45f-X*.09f, arm*.45f+X*.09f, .02f,.02f, Brass, Metal, 8, false, false);
+            var handle = arm;
             f.Rod(handle-X*.215f, handle+X*.215f, .045f,.045f, Heart, Wood, 12, false, false);
             foreach (int s in Sides)
             {
