@@ -199,9 +199,24 @@ before the next step, on success, failure or interruption, and also when the
 runner itself is killed. Unity's licensing client and compiler server answer
 every Editor of the same user. They stay while another build runs, and the last
 build stops them.
+Unity's data store leaves up to 1 GiB of shared memory behind when it is
+interrupted. The supervisor removes the one its own build made.
 
 Validation servers are compiled without native debug information, which was
 most of what a build wrote. Release servers keep it, in `server-debug`.
+
+### Building in memory
+
+Each target's Unity project is staged in a private folder under `/dev/shm` when
+the run may still use 12 GiB there and in its processes (20 GiB for a release).
+[scratch.py](scratch.py) takes the smallest of the host's free memory and every
+limit above the run. Otherwise it uses the disk, with the same checks. The run
+prints which one it chose. Products are copied to disk before they are verified.
+A failed project comes back without its import cache and products. A project left
+by a killed runner goes at the start of the next target built on that host.
+A measured Server and Web pair wrote 0.78 GB this way, against 10.96 GB on disk.
+Its staged project reached at least 6.3 GiB and the run's memory peaked at 10.3 GiB.
+Swap is not in those bytes. Under memory pressure the host moved up to 0.5 GiB there.
 
 Unity's `Library` is never carried from one run or target to another. Doing so
 would save the package extraction and part of the compilation, but a passing
