@@ -188,8 +188,27 @@ namespace Labyrinth.Rendering
         // in how it takes the light.
         void Clinging(List<Vector3> path, float from, float to, Skin bark, in Sprig s, WallFace wall)
         {
-            Straighten(path, .015f + .2f * from);
+            // Of what comes down from the coping, the part overhead is an outline.
+            float reach = float.MaxValue;
+            foreach (float g in wall.Ground) reach = Min(reach, g + Overhead);
+            int cut = 0;
+            while (cut < path.Count - 1 && path[cut].Y > reach) cut++;
+            if (cut < 2) { Clinging(path, from, to, bark, s, wall, false); return; }
+            float there = from + (to - from) * cut / (path.Count - 1);
+            var near = path.GetRange(cut, path.Count - cut);
+            path.RemoveRange(cut + 1, path.Count - cut - 1);
+            Clinging(path, from, there, bark, s, wall, true);
+            if (near.Count > 1) Clinging(near, there, to, bark, s, wall, false);
+        }
+
+        // Metres above the ground where nobody comes within arm's length.
+        const float Overhead = 3.2f;
+
+        void Clinging(List<Vector3> path, float from, float to, Skin bark, in Sprig s, WallFace wall, bool overhead)
+        {
+            Straighten(path, overhead ? .035f + .35f * from : .015f + .2f * from);
             int sides = from > .08f ? 3 : from > .03f ? 2 : 1;
+            if (overhead) sides = Math.Max(1, sides - 1);
             float arc = sides == 1 ? 1.1f : 1.75f;
             int n = path.Count, before = -1;
             float run = 0, turn = Max(.12f, 2 * PI * (from + to) * .5f) * arc / PI;
@@ -218,6 +237,24 @@ namespace Labyrinth.Rendering
                 before = first;
                 last = here; here = next;
             }
+        }
+
+        // Takes these runs of corners and faces out again, in the order they were
+        // made. Nothing else may share a corner with them.
+        void Drop(List<(int Corner, int Corners, int Face, int Faces)> runs)
+        {
+            if (runs.Count == 0) return;
+            int corner = runs[0].Corner, face = runs[0].Face, gone = 0;
+            for (int i = 0; i < runs.Count; i++)
+            {
+                bool last = i + 1 == runs.Count;
+                int upTo = last ? Corners.Count : runs[i + 1].Corner, until = last ? Faces.Count : runs[i + 1].Face;
+                for (int k = runs[i].Corner + runs[i].Corners; k < upTo; k++) Corners[corner++] = Corners[k];
+                gone += runs[i].Corners;
+                for (int k = runs[i].Face + runs[i].Faces; k < until; k++) Faces[face++] = Faces[k] - gone;
+            }
+            Corners.RemoveRange(corner, Corners.Count - corner);
+            Faces.RemoveRange(face, Faces.Count - face);
         }
 
         // Drops the points of a path that lie on the way between their neighbours.

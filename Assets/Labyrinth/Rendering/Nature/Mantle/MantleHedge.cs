@@ -16,6 +16,8 @@ namespace Labyrinth.Rendering
             public Vector3 Low, High;
             // Which of the sides -x +x +y -z +z anybody can see.
             public bool Left, Right, Top, Back, Front;
+            // Another one stands against its back, on the far side of the wall.
+            public bool Twin;
             // The back stands in the middle of a wall up to this height.
             public float Buried;
             // Metres the ground and the top differ from the box at x.
@@ -35,11 +37,11 @@ namespace Labyrinth.Rendering
             to.Clear();
             to.Add(a);
             if (far) roundA = roundB = false;
-            if (roundA) { to.Add(a + round * .4f); to.Add(a + round); }
+            if (roundA) to.Add(a + round);
             float x = to[to.Count - 1], end = roundB ? b - round : b;
             int n = Math.Max(1, (int)Round((end - x) / step));
             for (int i = 1; i <= n; i++) to.Add(x + (end - x) * i / n);
-            if (roundB) { to.Add(b - round * .4f); to.Add(b); }
+            if (roundB) to.Add(b);
         }
 
         // A point on the box, rounded where two seen faces meet and swollen
@@ -190,7 +192,7 @@ namespace Labyrinth.Rendering
                 }
             }
             if (box.Front) Some(wide * tall, 2, true, ref luck, box, look);
-            if (box.Back) Some(wide * tall * .4f, 2, false, ref luck, box, look);
+            if (box.Back && !box.Twin) Some(wide * tall * .4f, 2, false, ref luck, box, look);
             if (box.Left) Some(deep * tall, 0, false, ref luck, box, look);
             if (box.Right) Some(deep * tall, 0, true, ref luck, box, look);
             if (box.Top) Some(wide * Max(.4f, deep) * 1.7f, 1, true, ref luck, box, look);
@@ -219,7 +221,7 @@ namespace Labyrinth.Rendering
             Vector3 lo = box.Low, hi = box.High;
             float every = .34f / Max(.3f, look.Growth) * (1.6f - .6f * box.Wild);
             if (box.Top && box.Front) Rim(new Vector3(lo.X, hi.Y, hi.Z), hi, Vector3.UnitZ, every, ref luck, box, look);
-            if (box.Top && box.Back) Rim(new Vector3(lo.X, hi.Y, lo.Z), new Vector3(hi.X, hi.Y, lo.Z), -Vector3.UnitZ, every, ref luck, box, look);
+            if (box.Top && box.Back && !box.Twin) Rim(new Vector3(lo.X, hi.Y, lo.Z), new Vector3(hi.X, hi.Y, lo.Z), -Vector3.UnitZ, every, ref luck, box, look);
             float foot = lo.Y + .5f;
             if (box.Left) Rim(new Vector3(lo.X, foot, hi.Z), new Vector3(lo.X, hi.Y, hi.Z), -Vector3.UnitX, every * 1.4f, ref luck, box, look);
             if (box.Right) Rim(new Vector3(hi.X, foot, hi.Z), hi, Vector3.UnitX, every * 1.4f, ref luck, box, look);

@@ -44,7 +44,7 @@ namespace Labyrinth.Rendering
                 }
                 hedge.From = new Vector3(bed.At.X, 0, bed.At.Z);
                 built.TryGetValue(i, out var masses);
-                bool planted = bay.Ring == Ring.Hedge && kind is not (AreaKind.Alleys or AreaKind.Ruins);
+                bool planted = Planted(bay, kind);
                 for (int way = 0; way < 4; way++)
                 {
                     bool open = ((bay.Links | bay.Gaps | bay.Gates) & 1 << way) != 0;
@@ -59,7 +59,7 @@ namespace Labyrinth.Rendering
                             foreach (var o in list) face.Keep.Add((o.X0, o.Y0 - bed.Y, o.X1, o.Y1 - bed.Y));
                         float shade = Shade(island, face, north);
                         float hedged = float.MinValue;
-                        if (planted) hedged = Hedge(plan, bed, face, kind, hedge, Edge(maze, i, way), links, way);
+                        if (planted) hedged = Hedge(plan, bed, face, kind, hedge, Edge(maze, i, way), Twin(plan, i, way, face.Top + bed.Y));
                         Overgrow(bed, face, plan.Theme, kind, shade, hedged);
                     }
                     // The outer side of the outermost walls looks on the country.
@@ -70,6 +70,20 @@ namespace Labyrinth.Rendering
                 yield return i;
             }
         }
+
+        static bool Planted(in MazeBay bay, AreaKind kind) => bay.Ring == Ring.Hedge && kind is not (AreaKind.Alleys or AreaKind.Ruins);
+
+        // Whether the court behind this wall has a hedge that closes over it too.
+        static bool Twin(RunPlan plan, int bay, int way, float top)
+        {
+            int other = plan.Maze.Beside(bay, way);
+            if (other < 0) return false;
+            var there = plan.Maze.Bays[other];
+            return plan.AreaOf(other) != AreaKind.Garden && Planted(there, plan.AreaOf(other)) && top - there.Y < Swallowed - .4f;
+        }
+
+        // Metres of wall that a hedge can grow over.
+        const float Swallowed = 6.4f;
 
         static (int, int) Key(Point at) => ((int)Floor(at.X / (Maze.Pitch * 3)), (int)Floor(at.Z / (Maze.Pitch * 3)));
 
@@ -140,14 +154,14 @@ namespace Labyrinth.Rendering
 
         // Plants along one wall, broken wherever something stands against it.
         // Returns how high they reach.
-        static float Hedge(RunPlan plan, Fittings.Bed bed, WallFace face, AreaKind kind, in HedgeLook look, ulong edge, int links, int way)
+        static float Hedge(RunPlan plan, Fittings.Bed bed, WallFace face, AreaKind kind, in HedgeLook look, ulong edge, bool twin)
         {
             float low = float.MaxValue, high = float.MinValue;
             foreach (float g in face.Ground) { low = Min(low, g); high = Max(high, g); }
             float wall = face.Top - (low + high) * .5f, draw = Rules.Unit(plan.Seed, 0x48656467 + edge), own = Rules.Unit(face.Seed, 11);
             bool neat = kind == AreaKind.Garden || plan.Theme == Theme.Masked;
             // Some have swallowed their wall and close over the top of it.
-            bool over = !neat && wall < 6.4f && draw < (plan.Theme == Theme.Overgrown ? .85f : .5f);
+            bool over = !neat && wall < Swallowed && draw < (plan.Theme == Theme.Overgrown ? .85f : .5f);
             float tall = over ? wall + .28f : Min(wall - .5f, neat ? 2.15f : 2.9f + 1.3f * own);
             if (tall < 1.1f) return float.MinValue;
             const int n = 40;
@@ -170,7 +184,7 @@ namespace Labyrinth.Rendering
                 {
                     Foot = face.Foot, Along = face.Along, Out = face.Out, Seed = seed, Wild = neat ? .3f : 1,
                     Low = new Vector3(x0, -.35f, over ? -WallRadius - .08f : -.25f), High = new Vector3(x1, tall, .17f),
-                    Left = from > 0 || face.PassLeft, Right = i < n || face.PassRight, Top = true, Front = true, Back = over,
+                    Left = from > 0 || face.PassLeft, Right = i < n || face.PassRight, Top = true, Front = true, Back = over, Twin = twin,
                     Ground = over ? (Func<float, float>)(_ => 0) : x => face.GroundAt(x), Lift = _ => 0
                 };
                 // The rim of the coping has broken away up to half a metre down.
