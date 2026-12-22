@@ -7,7 +7,8 @@ namespace Labyrinth.Contracts
     public enum SpotKind : byte
     {
         Person, Board, Tablet, Mural, Chest, Barrel, Fallen, Herb, Shrine, Hearth, Hold,
-        Rune, RuneCoffer, KeyCoffer, Bell, Chime, BellCoffer, Camp, Hut, Wreck, HollowTree, Cairn
+        Rune, RuneCoffer, KeyCoffer, Bell, Chime, BellCoffer, Camp, Hut, Wreck, HollowTree, Cairn,
+        Place, Errand, Lore, Pool, Blind, Count
     }
 
     // One thing worth walking up to. Solid is the footprint that a person
@@ -31,7 +32,7 @@ namespace Labyrinth.Contracts
         public Lot Lot(int i) => i == 0 ? A : i == 1 ? B : C;
         public bool Holds => Kind is SpotKind.Chest or SpotKind.Barrel or SpotKind.Fallen or SpotKind.Herb or
             SpotKind.RuneCoffer or SpotKind.KeyCoffer or SpotKind.BellCoffer or SpotKind.Wreck or
-            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp;
+            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp or SpotKind.Place;
     }
 
     public readonly struct FoeDen
@@ -147,8 +148,9 @@ namespace Labyrinth.Contracts
             Spots = spots.AsReadOnly(); Lairs = lairs.AsReadOnly(); Spikes = spikes.AsReadOnly();
             Falls = falls.AsReadOnly(); Trails = trails.AsReadOnly();
             var dice = new Dice(Seed, 0x52554e);
-            Theme = (Theme)dice.Below((int)Theme.Count);
-            Curse = (Curse)dice.Below((int)Curse.Count);
+            // The first edition knew three kinds of island and four curses.
+            Theme = (Theme)dice.Below(edition < 2 ? 3 : (int)Theme.Count);
+            Curse = (Curse)dice.Below(edition < 2 ? 4 : (int)Curse.Count);
             Weakness = (byte)dice.Below(3);
             Decoy = (byte)((Weakness + 1 + dice.Below(2)) % 3);
             TrueFirst = dice.Below(2) == 0;
@@ -192,7 +194,6 @@ namespace Labyrinth.Contracts
         partial void GrowMaze(Pitches land, Dice dice);
         partial void GrowPuzzles(Pitches land, Dice dice);
         partial void GrowFoes(Pitches land, Dice dice);
-        partial void GrowIsland(Pitches land, Dice dice);
 
         // A small, exact generator. The same on every host.
         internal sealed class Dice

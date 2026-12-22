@@ -107,6 +107,12 @@ namespace Labyrinth.Simulation
             Surface here = Island.Sample(body.Position);
             float draft = cargo ? Mechanics.CargoDraft : Mechanics.SwimDraft;
             if (here.Depth <= draft || here.Water - body.Y <= (cargo ? 0.14f : 0.55f)) return false;
+            if (!cargo && OnIce(here))
+            {
+                // Held up at the surface, and none too sure of each step.
+                vertical = Rules.Clamp((here.Water - body.Y) * 5, -1.7f, 3) + .2f;
+                return true;
+            }
             vertical = Rules.Clamp((here.Water - draft - body.Y) * 5, cargo ? -1 : -1.7f, 3) + 0.2f;
             velocity = here.Flow + (velocity - here.Flow) * (cargo ? 0.92f : 0.56f);
             return true;

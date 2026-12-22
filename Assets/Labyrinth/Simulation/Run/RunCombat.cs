@@ -44,8 +44,9 @@ namespace Labyrinth.Simulation
                     Tell(VoyageEventKind.Clicked, f.At, f.Y + 1.3f, seat, value: 70);
                     continue;
                 }
-                Wound(i, card.Power + v.Edge, seat);
+                Wound(i, card.Power + Edge(v, f.Kind), seat);
             }
+            if (hit && v.Edge == 2 && plan.Edition > 1) v.Ready -= (byte)(card.Recover / 4);
             if (!hit || card.Wear == 0) return;
             if (++v.WeaponWear < card.Wear) return;
             v.Weapon = Ware.Knife;
@@ -57,6 +58,7 @@ namespace Labyrinth.Simulation
         {
             ref Foe f = ref run.Foes[i];
             if (!f.Alive) return;
+            if (plan.Edition > 1) Provoke(f, seat);
             if (burning && f.Kind == FoeKind.Briar) harm *= 3;
             if (f.State == FoeState.Exposed) harm *= 2;
             f.Health = (short)Math.Max(0, f.Health - harm);
@@ -102,7 +104,8 @@ namespace Labyrinth.Simulation
             if (v.Count[slot] == 0 || v.Ready > 0 || v.Climb > 0 || HeldBy(seat) || Holder == seat) return;
             Ware ware = v.Pocket[slot];
             var card = Wares.Card(ware);
-            switch (card.Use)
+            if (Special(ware)) { if (!UseSpecial(seat, ware)) return; }
+            else switch (card.Use)
             {
                 case WareUse.Heal:
                     if (v.Health >= v.Most) return;
@@ -138,7 +141,7 @@ namespace Labyrinth.Simulation
                 float tilt = Rules.Clamp(p.Pitch, -.9f, .9f);
                 run.Missiles[i] = new Missile
                 {
-                    Kind = (byte)(ware == Ware.Firepot ? 2 : 3), Owner = (sbyte)seat, Life = 75,
+                    Kind = (byte)(ware == Ware.Firepot ? 2 : ware == Ware.Smokepot ? 4 : 3), Owner = (sbyte)seat, Life = 75,
                     At = p.Position + face * .5f, Y = p.Y + 1.5f,
                     Velocity = face * (11.5f * MathF.Cos(tilt)), Rise = 3.2f + 11.5f * MathF.Sin(tilt)
                 };
@@ -209,6 +212,8 @@ namespace Labyrinth.Simulation
 
         void Burst(Missile m)
         {
+            if (m.Kind == 4) { Fume(m); return; }
+            if (m.Kind == 2 && plan.Edition > 1) Singe(m.At);
             var ware = m.Kind == 2 ? Ware.Firepot : Ware.Salt;
             for (int k = 0; k < run.FoeCount; k++)
             {
@@ -216,7 +221,7 @@ namespace Labyrinth.Simulation
                 if (!f.Alive || f.Kind == FoeKind.Porter || MathF.Abs(f.Y - m.Y) > 3.5f ||
                     f.At.Distance(m.At) > 2.5f + Foes.Card(f.Kind).Radius) continue;
                 if (f.Kind == FoeKind.Warden && plan.Bane == ware) Falter(ref f);
-                Wound(k, Wares.Card(ware).Power, m.Owner, m.Kind == 2);
+                Wound(k, Force(ware, f.Kind), m.Owner, m.Kind == 2);
                 if (f.Alive && f.Kind != FoeKind.Warden && f.State != FoeState.Flee) Enter(ref f, FoeState.Stunned, m.Kind == 3 ? 75 : 40);
             }
         }

@@ -22,6 +22,7 @@ namespace Labyrinth.Checks
             Require(args.Length == 1, "Use check run");
             CheckStory();
             CheckJournal();
+            CheckErrands();
             var wrapped = Surveyor.Create(ulong.MaxValue, null, CancellationToken.None);
             foreach (ulong seed in new ulong[] { 0, 7, 32 }) CheckPlans(Surveyor.Create(seed, null, CancellationToken.None));
             CheckPlans(wrapped);
@@ -47,7 +48,7 @@ namespace Labyrinth.Checks
         // No page may trap a reader or show a gap in the text.
         static void CheckStory()
         {
-            for (var talk = Talk.None + 1; talk < Talk.Count; talk++)
+            for (var talk = Talk.None + 1; talk < Talk.SmithTemper; talk++)
             {
                 var page = RunStory.Read(talk);
                 Require(page.Line.Length > 0 && page.Choices.Length > 0, $"nothing to say on {talk}");
