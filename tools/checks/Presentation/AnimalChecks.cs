@@ -251,7 +251,7 @@ namespace Labyrinth.Checks
                     foreach (int leg in mood.Sit > 0 ? new[] { Beast.HindL, Beast.HindR } : new[] { Beast.HindL, Beast.HindR, Beast.FrontL, Beast.FrontR })
                     {
                         Vector3 hock = Vector3.Transform(bones[leg + 1].Out(default), stand), paw = Vector3.Transform(bones[leg + 2].Out(default), stand);
-                        Require(Over(hock) is > .02f and < .06f && Over(paw) is > .01f and < .04f && MathF.Abs(hock.X) < .14f && paw.Z > hock.Z + .1f, $"{who} has a hock at {hock} and a paw at {paw}");
+                        Require(Over(hock) is > .02f and < .06f && Over(paw) is > .01f and < .04f && MathF.Abs(bones[leg + 1].At.X) < .14f && paw.Z > hock.Z + .1f, $"{who} has a hock at {hock} and a paw at {paw}");
                     }
                     body.Write(bones, default, stand, 1, sheet, 0);
                     var skin = body.Cuts[0].Corners.Select(c => Placed(c, sheet, 0)).ToArray();
