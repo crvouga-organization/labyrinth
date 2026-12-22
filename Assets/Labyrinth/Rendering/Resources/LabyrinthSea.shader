@@ -410,7 +410,11 @@ Shader "Labyrinth/Sea"
                     // thin bands and the dome has more rows to a degree, so the
                     // same ripples blur over more of them.
                     mirror = normalize(mirror);
-                    half3 sky = Dome(mirror, max(4 + 6 * sigma, 1 + log2(1 + 260 * sqrt(bend))) - .3 - .6 * log2(clamp(mirror.y, .02, .6)));
+                    float blur = max(4 + 6 * sigma, 1 + log2(1 + 260 * sqrt(bend))) - .3 - .6 * log2(clamp(mirror.y, .02, .6));
+                    half4 dome = SAMPLE_TEXTURE2D_LOD(_LabDome, sampler_LabDome, DomeUV(mirror), blur - _LabSlide.z);
+                    // Clear sky is drawn brighter than it is, for an eye that looks
+                    // up. The water mirrors the sky that lights the land.
+                    half3 sky = dome.rgb / lerp(1, Opened(mirror.y, _LabSun.w > .5 ? _LabSun.y : -_LabSun.y, _LabSide.w), dome.a);
                     sky = lerp(sky, _LabDown.rgb * lerp(half3(.9, 1.0, .95), half3(1.25, 1.12, .84), stir) + _LabSide.rgb * .10, low);
                     // Across a bay the land stands before the sky. A rough sea
                     // smears its outline.
