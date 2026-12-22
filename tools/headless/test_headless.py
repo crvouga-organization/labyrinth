@@ -278,7 +278,7 @@ class RunnerTests(unittest.TestCase):
             path = Path(tmp) / "build.json"
             report = {"platform": "StandaloneLinux64", "subtarget": "Server", "editor": policy.VERSION,
                       "output": "Builds/Server/LabyrinthServer", "release": True, "backend": "IL2CPP",
-                      "hz": 30, "protocol": 14, "generator": 2, "schema": 1,
+                      "hz": 30, "protocol": 15, "generator": 2, "schema": 1,
                       "unityBuildId": "1" * 32, "size": 100,
                       "assemblies": list(SERVER_ASSEMBLIES)}
             path.write_text(json.dumps(report))

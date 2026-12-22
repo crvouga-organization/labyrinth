@@ -6,18 +6,18 @@ namespace Labyrinth.Contracts
 {
     public enum Ring : byte { None, Hedge, Stone, Heart }
 
-    // One twelve-metre bay of the raised maze. Links follow the walls that
-    // were actually built, so a passage here is a passage on foot.
+    // One twelve-metre bay of the raised maze. Gaps follow the walls that were
+    // actually built. Links are the gaps that can be walked through.
     public readonly struct MazeBay
     {
         public readonly Point At;
         public readonly float Y;
         public readonly Ring Ring;
-        public readonly byte Links, Gates; // four compass bits, +X +Z -X -Z
+        public readonly byte Links, Gates, Gaps; // four compass bits, +X +Z -X -Z
         public readonly short Depth;       // bays walked from the entrance
-        public MazeBay(Point at, float y, Ring ring, byte links, byte gates, short depth)
+        public MazeBay(Point at, float y, Ring ring, byte links, byte gates, byte gaps, short depth)
         {
-            At = at; Y = y; Ring = ring; Links = links; Gates = gates; Depth = depth;
+            At = at; Y = y; Ring = ring; Links = links; Gates = gates; Gaps = gaps; Depth = depth;
         }
         public int Exits => (Links & 1) + (Links >> 1 & 1) + (Links >> 2 & 1) + (Links >> 3 & 1);
     }
@@ -27,6 +27,9 @@ namespace Labyrinth.Contracts
     public sealed class Maze
     {
         public const float Pitch = Stonework.Bay;
+        // The keeper's cistern lies across its own court. A sailor can swim
+        // it. Nothing else can, and no way in or out may depend on it.
+        public const float Wade = .4f;
         public static readonly Point[] Ways = { new Point(1, 0), new Point(0, 1), new Point(-1, 0), new Point(0, -1) };
         static readonly ConditionalWeakTable<IIsland, Maze> charts = new ConditionalWeakTable<IIsland, Maze>();
         static readonly ConditionalWeakTable<IIsland, Maze>.CreateValueCallback mount = island => new Maze(island);
@@ -37,6 +40,7 @@ namespace Labyrinth.Contracts
         public int Entry { get; }  // first bay inside the entrance
         public int Gate { get; }   // inner bay past the weight lock
         public int Heart { get; }  // the bay holding the chest
+        public Spire Spire { get; } // the tower over it, if its walls will bear one
         public static bool Raised(IIsland island) => island is ILayeredIsland { Atlas: { Ancients: { } } };
         public static Maze For(IIsland island) => Raised(island) ? charts.GetValue(island, mount) : null;
 
@@ -63,6 +67,9 @@ namespace Labyrinth.Contracts
             int n = places.Count;
             var links = new byte[n];
             var gates = new byte[n];
+            var gaps = new byte[n];
+            var flooded = new bool[n];
+            for (int i = 0; i < n; i++) flooded[i] = island.Sample(places[i].At).Depth > Wade;
             var works = island.Works;
             var doors = new[] { works.Entrance, works.Lock, works.Shortcut, works.Sluice };
             var walls = new Dictionary<long, bool>();
@@ -83,7 +90,10 @@ namespace Labyrinth.Contracts
                     foreach (var door in doors)
                         if (door.Center.Distance(edge) < 1) gates[i] |= (byte)(1 << d);
                     bool blocked = (links[i] & 1 << d) != 0;
-                    if (!blocked && Find(places[i].At + Ways[d] * Pitch) >= 0) open |= (byte)(1 << d);
+                    int next = Find(places[i].At + Ways[d] * Pitch);
+                    if (blocked || next < 0) continue;
+                    gaps[i] |= (byte)(1 << d);
+                    if (!flooded[i] && !flooded[next]) open |= (byte)(1 << d);
                 }
                 links[i] = open;
             }
@@ -108,8 +118,9 @@ namespace Labyrinth.Contracts
             }
             bays = new MazeBay[n];
             for (int i = 0; i < n; i++)
-                bays[i] = new MazeBay(places[i].At, island.Sample(places[i].At).Y, places[i].Ring, links[i], gates[i], depth[i]);
+                bays[i] = new MazeBay(places[i].At, island.Sample(places[i].At).Y, places[i].Ring, links[i], gates[i], gaps[i], depth[i]);
             Bays = Array.AsReadOnly(bays);
+            Spire = Spire.For(island, bays);
         }
 
         int Inside(Portal door, List<(Point At, Ring Ring)> places)

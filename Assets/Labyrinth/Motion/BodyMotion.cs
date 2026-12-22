@@ -366,7 +366,9 @@ namespace Labyrinth.Motion
             bool draw = armed && guardTime == 0;
             if (cut || armed && input.Spear.Drive > 0) guardTime = armed ? 1 : 0;
             else guardTime = Clamp(guardTime + (armed ? 4 : -4) * dt, 0, 1);
-            if (armed && input.Spear.Drive > 0)
+            if (armed && input.Spear.Swinging)
+                torsoYaw += .5f * input.Spear.Wound * (1 - input.Spear.Drive) - .42f * Bell(input.Spear.Drive);
+            else if (armed && input.Spear.Drive > 0)
             {
                 // At impact the shoulder reaches the same support-relative
                 // position used for the room's arm and shaft clearance test.
@@ -414,6 +416,11 @@ namespace Labyrinth.Motion
             float reach = shape.Crew.ArmReach;
             var loose = across * 0.10f + forward * (0.57f - 0.07f * bob)
                         + up * (-0.28f + 0.29f * pitch + 0.045f * bob);
+            if (armed && input.Spear.Swinging)
+            {
+                SwingArm(ref pose, input.Spear, shoulder, forward, across, pitch, bob, blend, free, dt, cut);
+                return;
+            }
             var aim = input.Spear.Aim(shoulder, forward, reach, out float distance);
             float drive = armed ? input.Spear.Drive : 0;
             var hand = Vector3.Lerp(free.Hand, shoulder + loose * reach, blend);
@@ -426,6 +433,52 @@ namespace Labyrinth.Motion
             elbow = Bend(input.Spear.Space, shoulder, elbow, hand, across, blend, drive, cut, dt);
             pose.RightArm = new ArmPose(shoulder, elbow, hand, 0);
             if (armed) pose.SpearAxis = Vector3.Normalize(Vector3.Lerp(guard, aim, drive));
+        }
+
+        static float Bell(float t) => MathF.Sin(MathF.PI * Clamp(t, 0, 1));
+
+        // Three stations for a one-handed cut: held ready by the hip, drawn
+        // back over the shoulder, and through past the opposite knee. The fist
+        // and the head of the weapon travel on arcs between them.
+        void SwingArm(ref BodyPose pose, in SpearMotion swing, Vector3 shoulder, Vector3 forward, Vector3 across, float pitch,
+                      float bob, float blend, in ArmPose free, float dt, bool cut)
+        {
+            var up = Vector3.UnitY;
+            float reach = shape.Crew.ArmReach, back = swing.Wound, through = swing.Drive;
+            Vector3 Hand(float side, float high, float ahead) => (across * side + up * (high + .3f * pitch) + forward * ahead) * reach;
+            Vector3 Curve(Vector3 a, Vector3 b, Vector3 c, float t) => a * ((1 - t) * (1 - t)) + b * (2 * t * (1 - t)) + c * (t * t);
+            Vector3 ready = Hand(.06f, -.42f + .04f * bob, .56f - .06f * bob), wound = Hand(.24f, .34f, .1f), past = Hand(-.42f, -.5f, .62f);
+            Vector3 pointed = up * .74f + forward * .62f - across * .1f, cocked = up * .7f - forward * .62f + across * .3f,
+                    followed = forward * .62f - up * .52f - across * .6f;
+            // Rest to wound to through, and back to rest while it recovers.
+            Vector3 hand, axis;
+            if (through <= 0)
+            {
+                hand = Vector3.Lerp(ready, wound, back);
+                axis = Curve(pointed, up, cocked, back);
+            }
+            else if (back > 0)
+            {
+                hand = Curve(wound, Hand(.1f, .42f, 1.0f), past, through);
+                axis = Curve(cocked, up * 1.5f + forward * 1.1f, followed, through);
+            }
+            else
+            {
+                hand = Vector3.Lerp(ready, past, through);
+                axis = Curve(pointed, forward * 1.2f, followed, through);
+            }
+            hand = Vector3.Lerp(free.Hand, shoulder + hand, blend);
+            axis = Vector3.Normalize(axis);
+            if (swing.Space != null && swing.Space.Blocked(hand, axis, 0))
+            {
+                // Too close to a wall for the arc. Keep the head up.
+                axis = Vector3.Normalize(axis * .25f + up);
+            }
+            var pole = Vector3.Lerp(free.Elbow - free.Shoulder, across * (.62f + .4f * back) - up * (1 - .7f * back) - forward * .4f, blend);
+            var elbow = Solve(shoulder, ref hand, pole, shape.Arm, shape.Forearm);
+            pose.RightArm = new ArmPose(shoulder, elbow, hand, 0);
+            pose.SpearAxis = axis;
+            spearLift = elbowTurn = 0;
         }
 
         // Solve the complete contact before blending it. Leaving the last

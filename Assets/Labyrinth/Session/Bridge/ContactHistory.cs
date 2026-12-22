@@ -74,7 +74,7 @@ namespace Labyrinth.Session
                 int source = reader.ReadByte() - 1;
                 var at = new Point(reader.ReadSingle(), reader.ReadSingle());
                 float y = reader.ReadSingle(), level = reader.ReadSingle();
-                if (sequence == 0 || i > 0 && sequence <= cues[i - 1].Sequence || kind > ContactKind.Thrust ||
+                if (sequence == 0 || i > 0 && sequence <= cues[i - 1].Sequence || kind > ContactKind.Wake ||
                     kind == ContactKind.Thrust && (uint)source >= Rules.Crew ||
                     !(MathF.Abs(at.X) <= 1e6f && MathF.Abs(at.Z) <= 1e6f && MathF.Abs(y) <= 4096 &&
                       level >= 0 && level <= 1))

@@ -56,10 +56,12 @@ namespace Labyrinth.Rendering
         public Material SurfaceMaterial { get; }
         public Mesh SpearMesh { get; }
         public WheelMount Wheel { get; }
+        public HuntScene Hunt { get; }      // null for a voyage from before runs
         public int MeshCount => meshes.Count;
         public long Triangles => meshes.Triangles;
 
-        public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared)
+        public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared,
+                            RunPlan plan = null)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             if (!camera) throw new ArgumentNullException(nameof(camera));
@@ -172,6 +174,7 @@ namespace Labyrinth.Rendering
                     gallery[i].gameObject.SetActive(false);
                     seals[i].gameObject.SetActive(false);
                 }
+                if (plan != null) Hunt = new HuntScene(plan, island, meshes, SurfaceMaterial, root.transform);
                 meshes.Finish();
 
                 camera.fieldOfView = VerticalFov * Mathf.Rad2Deg;

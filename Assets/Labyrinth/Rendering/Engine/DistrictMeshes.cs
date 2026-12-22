@@ -120,9 +120,10 @@ namespace Labyrinth.Rendering
             }
         }
 
-        public Mesh Upload(string name, Fittings part)
+        public Mesh Upload(string name, Fittings part, bool leaves = false)
         {
             var mesh = Begin(name, part.Vertices.Count, part.Indices.Count);
+            if (leaves) cutouts.Add(mesh);
             var extent = new DistrictExtent();
             for (int start = 0; start < part.Vertices.Count; start += page.Length)
             {

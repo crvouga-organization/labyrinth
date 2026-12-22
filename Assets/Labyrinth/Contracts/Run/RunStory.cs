@@ -4,7 +4,7 @@ namespace Labyrinth.Contracts
 {
     public enum Theme : byte { Plague, Haunted, Overgrown, Count }
     public enum Curse : byte { Leaden, Singing, Burning, Thirsting, Count }
-    public enum Person : byte { Smith, Healer, Builder, Keeper, Sedge, Peddler, Tobin, Ansel, Count }
+    public enum Person : byte { Smith, Healer, Builder, Keeper, Sedge, Peddler, Tobin, Ansel, Quint, Count }
 
     // What this run remembers. One bit each, for the whole crew.
     public enum Mark : byte
@@ -29,6 +29,7 @@ namespace Labyrinth.Contracts
         Peddler, PeddlerMore,
         Tobin, TobinThanks, TobinHint,
         Ansel, AnselWay, AnselAsk, AnselCaught,
+        Quint, QuintSteel, QuintSmall, QuintTell,
         Count
     }
 
@@ -59,7 +60,7 @@ namespace Labyrinth.Contracts
         public static readonly string[] Names =
         {
             "Marrow Tain, smith", "Odile Fenn, healer", "Pim Corrow, builder", "Hesper Lowe, the Slack Tide",
-            "Mother Sedge", "Quill, peddler", "Tobin Lowe", "Brother Ansel"
+            "Mother Sedge", "Quill, peddler", "Tobin Lowe", "Brother Ansel", "Quint, also a peddler"
         };
 
         static Choice Bye(string text = "That's all.") => new Choice { Text = text };
@@ -204,6 +205,19 @@ namespace Labyrinth.Contracts
             p[(int)Talk.AnselCaught] = new Page(Person.Ansel,
                 "...The keeper talks too much. Take what's in my satchel and say you never saw me. He listens at the walls.",
                 new Choice { Text = "Take the satchel and go.", Give = Ware.Firepot, Count = 2 });
+
+            p[(int)Talk.Quint] = new Page(Person.Quint, "You met my brother Quill? He cheats people. I charge more, because I'm honest.",
+                Buy(Ware.Mail, 22, Talk.Quint), Go("Show me steel", Talk.QuintSteel), Go("Smaller things", Talk.QuintSmall),
+                new Choice { Text = "What's behind the last gate?", Cost = 12, Bar = Mark.Weakness, Set = Mark.Weakness, Next = Talk.QuintTell });
+            p[(int)Talk.QuintSteel] = new Page(Person.Quint, "One owner each. They'd have wanted you to have them. I asked. They didn't say no.",
+                Buy(Ware.Spear, 12, Talk.QuintSteel), Buy(Ware.Axe, 14, Talk.QuintSteel),
+                new Choice { Text = "Put an edge on mine", Cost = 10, Deed = Deed.Sharpen, Next = Talk.QuintSteel }, Go("Back", Talk.Quint));
+            p[(int)Talk.QuintSmall] = new Page(Person.Quint, "Everything has been washed. Most of it by the sea.",
+                Buy(Ware.Bandage, 6, Talk.QuintSmall), Buy(Ware.Firepot, 7, Talk.QuintSmall), Buy(Ware.Salt, 6, Talk.QuintSmall),
+                Go("Back", Talk.Quint));
+            p[(int)Talk.QuintTell] = new Page(Person.Quint,
+                "Him. Big fellow. I sold a man {weak} once and he came back out, so there's that. No refunds on the others.",
+                Go("Back", Talk.Quint));
             for (int i = 1; i < p.Length; i++)
                 if (p[i].Line == null) throw new InvalidOperationException("Unwritten page " + (Talk)i);
             return p;

@@ -41,8 +41,9 @@ namespace Labyrinth.Audio
             // strike even when many footsteps arrive in one snapshot.
             int reserve = sound.Kind switch
             {
-                Cue.Bank => 0,
-                Cue.Lift or Cue.Latch or Cue.Discovery or Cue.Call or Cue.Thrust => 1,
+                Cue.Bank or Cue.Wake => 0,
+                Cue.Lift or Cue.Latch or Cue.Discovery or Cue.Call or Cue.Thrust or
+                    Cue.Growl or Cue.Hit or Cue.Chime or Cue.Burst => 1,
                 _ => Rules.Crew + 1
             };
             int next = (head + 1) % events.Length;

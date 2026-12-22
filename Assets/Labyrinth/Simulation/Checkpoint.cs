@@ -153,7 +153,7 @@ namespace Labyrinth.Simulation
             {
                 // Run parity picks the island, and the island sets the layout.
                 Run = r.ReadUInt32();
-                plan = RunPlan.For(Island);
+                plan = RunPlan.For(Island, Run);
                 Valid(plan != null, "run without a maze");
                 BeginRun(RunState.Load(r, plan));
                 magic = r.ReadUInt32();
@@ -202,7 +202,7 @@ namespace Labyrinth.Simulation
                     p.Purse <= 5 && p.Provisions <= 120 && p.WorkTicks < Rules.Hz &&
                     (p.Provisions > 0 || p.WorkTicks == 0) && p.Trophies <= count &&
                     p.Items < 1 << Rules.Slots && (p.Items & (p.Items - 1)) == 0 &&
-                    (p.Life == Condition.Down ? bleed[i] > 0 && bleed[i] <= (run == null ? 20 : RunRules.Bleed) * Rules.Hz : bleed[i] == 0), "crew");
+                    (p.Life == Condition.Down ? bleed[i] > 0 && bleed[i] <= (run == null ? 20 * Rules.Hz : RunRules.Bleed) : bleed[i] == 0), "crew");
                 if (p.Items != 0) apples++;
             }
             Valid(apples == 1 && (!Fruit.HasValue || ValidPoint(Fruit.Value)), "fruit ownership");

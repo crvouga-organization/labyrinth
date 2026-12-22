@@ -17,7 +17,7 @@ namespace Labyrinth.Session
         internal const bool CaptureContext = true;
         readonly byte[] incoming = new byte[RoomLimits.Message];
         int id;
-        long progress;
+        long listened, silence;
 
         [DllImport("__Internal")] static extern int LabyrinthRoomOpen(string path, string host, int local,
                                                                     int limit, int capacity);
@@ -73,15 +73,19 @@ namespace Labyrinth.Session
         {
             int n = Check(LabyrinthRoomPoll(id, incoming, incoming.Length));
             if (n == 0) return null;
-            progress = Stopwatch.GetTimestamp();
+            silence = 0;
             return incoming.AsSpan(0, n).ToArray();
         }
 
         internal void CheckConnection(bool pending)
         {
             Check(LabyrinthRoomStatus(id));
-            if (!pending || progress == 0) progress = Stopwatch.GetTimestamp();
-            else CheckTime(progress, RoomLimits.SilenceSeconds);
+            // A frame that blocks the page holds back the room's replies too.
+            // Count only a second of it, so mounting an island is not silence.
+            long now = Stopwatch.GetTimestamp(), gap = Math.Min(now - listened, Stopwatch.Frequency);
+            listened = now;
+            silence = pending ? silence + gap : 0;
+            if (silence > RoomLimits.SilenceSeconds * Stopwatch.Frequency) throw Interrupted();
         }
 
         internal async Task Send(byte[] bytes, CancellationToken token)

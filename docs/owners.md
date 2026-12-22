@@ -20,6 +20,7 @@ assembly and the room authority independent of presentation.
 | [Persistence](../Assets/Labyrinth/Persistence/Archive/) and [catalogue](../tools/catalogue/) | Bounded page and index readers, settlement records and packaged island identity | `dotnet run --project tools/catalogue -c Release -- test` |
 | [Life](../Assets/Labyrinth/Life/README.md) | Household and animal decisions, sensed events, routes, stock, weather and their checkpoint | `./lab check life` |
 | [Simulation](../Assets/Labyrinth/Simulation/) | Crew, equipment, supported movement, mechanisms, rescue, banking and expedition checkpoints | `./lab check voyage` |
+| [Contracts/Run](../Assets/Labyrinth/Contracts/Run/) and [Simulation/Run](../Assets/Labyrinth/Simulation/Run/) | [One permadeath run](run.md): plan, items, enemies, people, rules and live state | `./lab check run` |
 | [Session](../Assets/Labyrinth/Session/) | Admission, chart exchange, ordered commands, room storage and transport | `./lab check room` |
 | [Session/Bridge](../Assets/Labyrinth/Session/Bridge/) | Solo profiles and shared authority, crew accounts, guest views and reconnection | `./lab check bridge` |
 | [Art](../Assets/Labyrinth/Art/) and [workshop](../tools/ingredients/README.md) | Reusable models, material and sound sources, fitted district geometry | `./lab ingredients test` |

@@ -124,8 +124,9 @@ namespace Labyrinth.Session
         {
             // The confirmed seat precedes the first rendered frame. WebGL
             // assembles the island on the same thread that sends commands.
-            // Grant one bounded mount interval after Welcome. Incomplete
-            // admissions and every later command keep their usual deadline.
+            // Grant one bounded mount interval after Welcome, and another each
+            // time the expedition moves to a new island. Incomplete admissions
+            // and every other command keep their usual deadline.
             bool first = true;
             Task<byte[]> Receive(CancellationToken cancel)
             {
@@ -135,7 +136,8 @@ namespace Labyrinth.Session
             }
             try
             {
-                await Exchange(peer, initial, updates, Receive, socket.Send, token).ConfigureAwait(false);
+                await Exchange(peer, initial, updates, Receive, socket.Send, token, socket.Mounting)
+                    .ConfigureAwait(false);
             }
             catch (EndOfStreamException)
             {
@@ -149,7 +151,7 @@ namespace Labyrinth.Session
         // command sitting unread while the authority advances.
         internal static async Task Exchange(RoomAuthority.Peer peer, RoomFrame initial, RoomDelta updates,
             Func<CancellationToken, Task<byte[]>> receive, Func<byte[], CancellationToken, Task> send,
-            CancellationToken token)
+            CancellationToken token, Action mounting = null)
         {
             const int window = RoomDelta.InFlight;
             var pending = new (Task<RoomFrame> reply, int age)[window];
@@ -204,6 +206,7 @@ namespace Labyrinth.Session
                     {
                         RoomFrame frame = await reply.ConfigureAwait(false);
                         packet = updates.Encode(delivered, frame);
+                        if (frame.Run != delivered.Run) mounting?.Invoke();
                         history[cursor] = delivered = frame;
                         cursor = (cursor + 1) % window;
                     }

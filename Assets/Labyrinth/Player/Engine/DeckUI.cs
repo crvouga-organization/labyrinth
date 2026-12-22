@@ -14,6 +14,8 @@ namespace Labyrinth.Player
         readonly VisualElement cover, page;
         readonly ScrollView menu;
         readonly HeadsUp hud;
+        readonly HuntHud hunt;
+        bool hunting;
         readonly Label toast;
         Action back;
         AtlasPanel atlas;
@@ -53,6 +55,7 @@ namespace Labyrinth.Player
                     menu.ScrollTo(element);
             });
             hud = new HeadsUp(root);
+            hunt = new HuntHud(root);
             toast = Text(root, "", "prompt");
             toast.AddToClassList("lab-toast");
             toast.style.display = DisplayStyle.None;
@@ -94,6 +97,7 @@ namespace Labyrinth.Player
             Playing = false;
             AcceptsDocuments = documents;
             hud.Hide();
+            hunt.Hide();
             cover.style.display = DisplayStyle.Flex;
             page.Clear();
             menu.scrollOffset = Vector2.zero;
@@ -302,6 +306,7 @@ namespace Labyrinth.Player
             problem = Text(page, "", "problem");
             problem.style.display = DisplayStyle.None;
             Pair("Join with a code", Join, "Settings", () => Settings(Title));
+            if (player.Journal.Played > 0) Choice(page, "Journal of past runs", () => Journal(Title));
             library = Add(page, new VisualElement(), "library");
             Text(library, "Your rooms", "section-title");
             Text(library, "Loading your rooms…", "note");
@@ -494,6 +499,7 @@ namespace Labyrinth.Player
                 atlas = new AtlasPanel(cover.parent, lens, current, hosted, wildlife, player.Resume);
                 Playing = AcceptsDocuments = false;
                 hud.Hide();
+                hunt.Hide();
                 back = player.Resume;
             }
             catch (Exception error)
@@ -524,6 +530,7 @@ namespace Labyrinth.Player
             updates = null;
             level = null;
             hud.Reset();
+            hunt.Reset();
 #if UNITY_WEBGL && !UNITY_EDITOR
             back = Controls;
 #else
@@ -533,7 +540,11 @@ namespace Labyrinth.Player
 
         public void Show(PlaySnapshot view, byte selected)
         {
-            if (Playing) hud.Show(view, selected, player.Settings.Prompts);
+            hunting = view.Hunt != null;
+            if (!Playing) return;
+            if (!hunting) { hud.Show(view, selected, player.Settings.Prompts); return; }
+            hud.Hide();
+            hunt.Show(view, selected, player.Settings.Prompts);
         }
 
         public void Controls()
@@ -548,6 +559,9 @@ namespace Labyrinth.Player
             }
             Binding("WASD", "Move   /   Mouse to look");
             Binding("Shift", "Run");
+            if (hunting) HuntControls(Binding);
+            else
+            {
             Binding("E", "Use, trade, strike, pass, help or secure");
             Binding("Q", "Set down or cancel a reach");
             Binding("1 to 3", "Food   /   Spear   /   Foot wraps");
@@ -556,15 +570,48 @@ namespace Labyrinth.Player
             Binding("R", "Recover the weight");
             Binding("Z", "Sleep");
             Binding("N", "Next voyage or retry");
+            }
 #if UNITY_WEBGL && !UNITY_EDITOR
             Binding("Esc", "Release the mouse");
 #else
             Binding("F12", "Take a photograph");
             Binding("Esc", "Exit while playing");
 #endif
+            if (hunting)
+            {
+                string notes = HuntWords.Notes(player.Current);
+                Text(page, "What you know", "section-title").style.marginTop = 14;
+                Text(page, notes.Length > 0 ? notes : "Nothing yet. People and old stones know things.", "note");
+            }
             Focus(Choice(page, "Resume", player.Resume, true));
+            if (hunting) Choice(page, "Journal of past runs", () => Journal(Controls));
             Pair("Settings", () => Settings(Controls), "Return to title", player.Title);
             UpdateStatus();
+        }
+
+        void HuntControls(Action<string, string> binding)
+        {
+            binding("Click or C", "Strike with the weapon in hand");
+            binding("Space", "Dodge the way you are moving");
+            binding("E", "Talk, search, take, climb, lift or help up");
+            binding("1 to 4", "Choose a pocket, or an answer");
+            binding("X", "Use, throw or drink what is in that pocket");
+            binding("Q", "Set down the Tideglass, or empty that pocket");
+            binding("L", "Lantern on or off");
+            binding("F", "Call out");
+            binding("Z", "Sleep until dawn, by a bed or a fire");
+            binding("N", "Start again when a run has ended");
+        }
+
+        void Journal(Action done)
+        {
+            Page("Journal", done);
+            Text(page, "Nothing carries over between runs except what you know.", "note");
+            foreach (string line in player.Journal.Pages()) Text(page, line, "binding");
+            var past = player.Journal.Runs;
+            if (past.Count > 0) Text(page, "Past runs", "section-title").style.marginTop = 14;
+            for (int i = 0; i < past.Count; i++) Text(page, Player.Journal.Line(past[i]), "note");
+            Focus(Choice(page, "Back", done, true));
         }
 
         void Settings(Action done)

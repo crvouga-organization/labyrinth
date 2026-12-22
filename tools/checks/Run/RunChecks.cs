@@ -1,0 +1,276 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Labyrinth.Checks.Run;
+using Labyrinth.Contracts;
+using Labyrinth.Life;
+using Labyrinth.Player;
+using Labyrinth.Session;
+using Labyrinth.Simulation;
+using Labyrinth.World;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // The rules of a run that do not depend on how well it is played, and
+        // one complete run watched the way a guest sees it.
+        static void RunChecks(string[] args)
+        {
+            Require(args.Length == 1, "Use check run");
+            CheckStory();
+            CheckJournal();
+            var wrapped = Surveyor.Create(ulong.MaxValue, null, CancellationToken.None);
+            foreach (ulong seed in new ulong[] { 0, 7, 32 }) CheckPlans(Surveyor.Create(seed, null, CancellationToken.None));
+            CheckPlans(wrapped);
+            CheckBlows(Surveyor.Create(7, null, CancellationToken.None));
+            CheckEndings(Surveyor.Create(7, null, CancellationToken.None));
+        }
+
+        // Fair means that a blow lands on whoever ignores it, and that whoever
+        // answers the tell gets away.
+        static void CheckBlows(Chart chart)
+        {
+            using var trials = new HuntTrials(chart);
+            foreach (var kind in new[] { FoeKind.Briar, FoeKind.Moth, FoeKind.Rat, FoeKind.Sentinel, FoeKind.Acolyte, FoeKind.Hound, FoeKind.Rival })
+            {
+                var r = trials.Try(kind);
+                Require(r.Still >= 3, $"{kind} cannot hit somebody who stands still");
+                Require(r.First >= Rules.Hz, $"{kind} strikes before anybody could see it coming");
+                Require(r.Late <= 2 && r.Early >= 8, $"a roll avoids {kind} only {r.Late} to {r.Early} ticks before it lands");
+                Console.WriteLine($"{Foes.Card(kind).Name}: first blow after {r.First * Rules.Seconds:F1} s, {r.Still} in twenty seconds, a roll {r.Late} to {r.Early} ticks before it lands avoids it, trading blows with a spear costs {r.Trade}");
+            }
+        }
+
+        // No page may trap a reader or show a gap in the text.
+        static void CheckStory()
+        {
+            for (var talk = Talk.None + 1; talk < Talk.Count; talk++)
+            {
+                var page = RunStory.Read(talk);
+                Require(page.Line.Length > 0 && page.Choices.Length > 0, $"nothing to say on {talk}");
+                var marks = page.Choices.SelectMany(c => new[] { c.Need, c.Bar }).Where(m => m != Mark.None).Distinct().ToArray();
+                for (int set = 0; set < 1 << marks.Length; set++)
+                {
+                    bool Known(Mark m) => (set & 1 << Array.IndexOf(marks, m)) != 0;
+                    var open = page.Choices.Where(c => (c.Need == Mark.None || Known(c.Need)) && (c.Bar == Mark.None || !Known(c.Bar))).ToArray();
+                    Require(open.Length <= 4, $"{talk} hides an answer");
+                    // Walking off always ends a talk. A page with nothing on it would still be a mistake.
+                    Require(open.Length > 0, $"{talk} has no answer");
+                }
+            }
+            for (int ware = 1; ware < (int)Ware.Count; ware++)
+                Require(Wares.Card((Ware)ware).Name.Length > 0 && Wares.Card((Ware)ware).Blurb.Length > 0, "nameless goods");
+            for (int cause = 0; cause < (int)FoeKind.Count; cause++)
+                Require(HuntWords.Cause((byte)cause).Length > 0, "nameless death");
+        }
+
+        static void CheckJournal()
+        {
+            foreach (string bad in new[] { null, "", "v2 1 2 3", "v1 1 1 0 0 0 0 0 0", "v1 -1 0 0 0 0 0", "v1 1 1 0 0 1 90\nnonsense",
+                                           "v1 99999999999999999999999 0 0 0 0 0", new string('9', Journal.Limit + 1) })
+                Require(Journal.Parse(bad).Played == 0 && Journal.Parse(bad).Runs.Count == 0, "damaged journal was believed");
+            string text = "v1 3 1 2 5 1 27000\n18446744073709551615 11 1 0 3 1 27000\n7 12 0 8 2 0 9000\n";
+            var journal = Journal.Parse(text);
+            Require(journal.Played == 3 && journal.Won == 1 && journal.Met && journal.Runs.Count == 2 && !journal.Dirty &&
+                    journal.Runs[0].Seed == ulong.MaxValue && journal.Write() == text, "journal round trip");
+            Require(journal.Pages().Count() == 5 && Journal.Line(journal.Runs[1]).Contains("Warden"), "journal pages");
+        }
+
+        static void CheckPlans(Chart chart)
+        {
+            CheckWays(chart.First);
+            CheckWays(chart.Second);
+            CheckCastaway(chart, false);
+            CheckCastaway(chart, true);
+            // Leaves are for looking at. They have to stay cheap, and out of the way.
+            foreach (var island in new[] { chart.First, chart.Second })
+            {
+                var plan = RunPlan.For(island);
+                var beds = Labyrinth.Rendering.Fittings.Hedges(plan, island);
+                int sprays = beds.Sum(b => b.Leaves.Vertices.Count / 4), core = beds.Sum(b => b.Core.Indices.Count / 3);
+                Require(beds.Count > 4 && sprays > 2000 && sprays < 36000 && core < 50000 && beds.All(b => b.Leaves.Vertices.Count < 65536),
+                    $"seed {island.Seed} has {beds.Count} beds of hedge, {sprays} sprays and {core} triangles");
+                // Whoever sails in has to be able to see what they have come for.
+                var spire = plan.Maze.Spire;
+                Require(spire != null && spire.Feet.Count >= 6, $"seed {island.Seed} has no tower over the heart");
+                Point ship = new Harbor(island.Port.Landing).Ship;
+                float clear = (spire.Top - Spire.Horizon(island, ship, Harbor.Deck + 1.65f, spire.At, Spire.Canopy)) / ship.Distance(spire.At);
+                Require(clear > .04f && spire.At.Distance(island.Works.Chest) < 30, $"seed {island.Seed} hides its tower from the ship, {clear:F3}");
+                using (var game = new Expedition(island, island == chart.First ? chart.Second : chart.First, new Journey.SurveyContacts(yielding: true), new VillageLife(), hunt: true))
+                {
+                    game.Join(0);
+                    // Half of a wide window at the narrowest setting on offer, 50 degrees upright.
+                    float port = MathF.Abs(game[0].Yaw), tower = MathF.Abs((spire.At - game[0].Position).Yaw - game[0].Yaw);
+                    Require(port < .66f && tower < .66f, $"seed {island.Seed} wakes its crew facing away from the port by {port:F2} and the tower by {tower:F2}");
+                }
+                Console.WriteLine($"seed {island.Seed}: a tower {spire.Height:F0} m high, {ship.Distance(spire.At):F0} m from the ship and {clear * 57.3f:F1} degrees clear of the trees");
+                Console.WriteLine($"seed {island.Seed}: hedges in {beds.Count} beds, {sprays} sprays over {core} triangles");
+            }
+            foreach (var island in new[] { chart.First, chart.Second })
+            {
+                var plans = new[] { RunPlan.For(island, 0), RunPlan.For(island, 0), RunPlan.For(island, 2) };
+                static string Print(RunPlan p) => string.Join(";", p.Spots.Select(s => $"{s.Kind} {s.At} {s.Arg} {s.Coins} {s.A.Ware}{s.A.Count} {s.B.Ware}{s.B.Count} {s.C.Ware}{s.C.Count}"));
+                Require(Print(plans[0]) == Print(plans[1]), "one visit made two plans");
+                Require(Print(plans[0]) != Print(plans[2]), "a second visit to an island was the same run");
+                foreach (var plan in plans.Skip(1))
+                {
+                    int Amount(Func<Ring, bool> where, params Ware[] wares) => plan.Spots.Where(s => where(s.Ring))
+                        .Sum(s => Enumerable.Range(0, 3).Select(s.Lot).Where(l => wares.Contains(l.Ware)).Sum(l => l.Count));
+                    int healing = Amount(r => r != Ring.None, Ware.Bandage, Ware.Tonic, Ware.Bread), oil = Amount(r => r != Ring.None, Ware.Flask);
+                    int fires = plan.Spots.Count(s => s.Kind == SpotKind.Hearth);
+                    Require(healing >= 3 && oil >= 1 && fires >= 2, $"seed {island.Seed} leaves {healing} healing, {oil} oil and {fires} fires in the maze");
+                    foreach (Person who in new[] { Person.Smith, Person.Healer, Person.Builder, Person.Keeper, Person.Sedge, Person.Peddler, Person.Quint })
+                        Require(plan.Spots.Count(s => s.Kind == SpotKind.Person && s.Arg == (byte)who) == 1, $"seed {island.Seed} lacks {who}");
+                    int asleep = plan.Lairs.Count(l => !l.Woken), woken = plan.Lairs.Count(l => l.Woken);
+                    var guards = plan.Lairs.Where(l => l.Bay >= 0 && !l.Woken && l.Threat == 1).ToArray();
+                    int barred = plan.Way.Count(bay => guards.Any(l => l.Bay == bay));
+                    Require(asleep + 2 <= RunState.MostFoes - 8 && woken >= 6, $"seed {island.Seed} has {asleep} lairs and {woken} that wake");
+                    Require(barred >= 3, $"seed {island.Seed} can be walked to the heart past {barred} lairs");
+                    foreach (var fire in plan.Spots.Where(s => s.Kind == SpotKind.Hearth && s.Ring != Ring.None))
+                        Require(plan.Lairs.All(l => l.At.Distance(fire.At) > 6), $"seed {island.Seed} has a lair at the fire at {fire.At}");
+                    if (plan == plans[1]) Console.WriteLine($"seed {island.Seed}: {plan.Way.Count} courts to the heart, {barred} of them held, {asleep} lairs, {woken} more when it wakes, {healing} healing and {oil} oil");
+                    Require(plan.Bane != RunStory.Weaknesses[plan.Decoy], "the rumour and the truth agree");
+                    for (int i = 0; i < plan.Spots.Count; i++)
+                        for (int j = 0; j < i; j++)
+                            Require(plan.Spots[i].At.Distance(plan.Spots[j].At) > plan.Spots[i].Solid + plan.Spots[j].Solid,
+                                $"seed {island.Seed} overlaps {plan.Spots[i].Kind} and {plan.Spots[j].Kind}");
+                }
+            }
+        }
+
+        static void CheckEndings(Chart chart)
+        {
+            var charts = RoomCharts.Read(chart.First.Seed, chart.Encode());
+            byte[] digest = new RoomChart(chart.First.Seed, chart.Encode()).Digest.ToArray();
+            int views = 0, largest = 0;
+            var journal = Journal.Parse("");
+            PlaySnapshot See(Expedition game, VillageLife life, int seat)
+            {
+                using var stream = new MemoryStream();
+                using var w = new BinaryWriter(stream);
+                SnapshotCodec.Write(w, game, life.Village, new ContactHistory(), new ActorSamples());
+                byte[] bytes = stream.ToArray();
+                var view = SnapshotCodec.Read(new RoomFrame(game.Tick, game[seat].Ack, game.Run, bytes), charts, new PlayOffer[Rules.Crew][]);
+                view.Seat = seat;
+                using var mine = new MemoryStream();
+                using var theirs = new MemoryStream();
+                using (var a = new BinaryWriter(mine, System.Text.Encoding.UTF8, true)) game.Hunt.Save(a);
+                using (var b = new BinaryWriter(theirs, System.Text.Encoding.UTF8, true)) view.Hunt.Save(b);
+                Require(mine.ToArray().AsSpan().SequenceEqual(theirs.ToArray()), "a guest saw a different run");
+                // Every line of the screen has to survive every moment of a run.
+                var said = new List<string>
+                {
+                    HuntWords.Use(view), HuntWords.Status(view), HuntWords.Gear(view.Hunt.Crew[seat]), HuntWords.Notes(view),
+                    HuntWords.Hour(view.Clock, view.Hunt.Awake), HuntWords.Peril(view.Hunt), HuntWords.Start(view), HuntWords.Stolen(view.HuntPlan), HuntWords.Summary(view)
+                };
+                for (int i = 0; i < RunRules.Pockets; i++) { said.Add(HuntWords.Slot(view, i)); said.Add(HuntWords.Pocket(view, i)); }
+                if (view.Hunt.Crew[seat].Speaker >= 0)
+                {
+                    said.Add(HuntWords.Speaker(view)); said.Add(HuntWords.Speech(view));
+                    for (int i = 0; i < 4; i++) said.Add(HuntWords.Answer(view, i));
+                }
+                foreach (string line in said) Require(line != null && line.IndexOf('{') < 0, "a gap in the text: " + line);
+                journal.Observe(view);
+                views++;
+                largest = Math.Max(largest, bytes.Length);
+                return view;
+            }
+
+            // One that wins, one that dies, and a pair.
+            foreach (var (habit, mates) in new[] { (Players[0], 0), (Players[3], 0), (Players[0], 1) })
+            {
+                using var bot = new HuntBot(chart, false, habit, mates);
+                var kept = new Dictionary<string, byte[]>();
+                bot.Watch = (game, life) =>
+                {
+                    if (game.Tick % 211 == 0) See(game, life, (int)(game.Tick / 211) % (mates + 1));
+                    string at = game.Hunt.Crew[0].Speaker >= 0 ? "talking" : game.Hunt.Awake && game.HeldBy(0) ? "carrying" :
+                                Enumerable.Range(0, game.Hunt.FoeCount).Any(i => game.Hunt.Foes[i].State == FoeState.Strike) ? "fighting" : null;
+                    if (at != null && !kept.ContainsKey(at)) kept.Add(at, game.Checkpoint());
+                };
+                var report = bot.Play();
+                Require(!report.Stuck, $"{report.End} with {mates} mates");
+                var game = bot.Game;
+                Require(game.Won || game.Wipe, "a run ended without an ending");
+                byte[] ending = game.Checkpoint();
+                kept.Add("over", ending);
+                foreach (var moment in kept) CheckRoom(chart, moment.Value, mates + 1, moment.Key);
+                Console.WriteLine($"A new room process continued the run while {string.Join(", ", kept.Keys)}");
+                using (var again = Expedition.Restore(ending, chart.First, chart.Second, new Journey.SurveyContacts(yielding: true), new VillageLife(), chartDigest: digest))
+                    Require(again.Won == game.Won && again.Wipe == game.Wipe && ending.AsSpan().SequenceEqual(again.Checkpoint()), "an ending changed on return");
+                int played = journal.Played;
+                var life = new VillageLife();
+                using var next = Expedition.Restore(ending, chart.First, chart.Second, new Journey.SurveyContacts(yielding: true), life, chartDigest: digest);
+                // The clock stops when a run is lost. A screen that was read on
+                // the tick before still has to say that it is over.
+                PlaySnapshot last = See(next, life, 0), ended = See(next, life, 0);
+                next.Step(new[] { new Command(next[0].Ack + 1, default, 0, 0, Verb.None, 0) });
+                Require(next.Won || next.Tick == ended.Tick, "time passed after everybody died");
+                Require(!HuntWords.Stale(last, ended), "a still screen was written again");
+                last.Won = last.Wipe = false;
+                Require(HuntWords.Stale(last, ended), "the end of a run was never shown");
+                Require(journal.Played == played + 1 && journal.Runs[0].Won == next.Won, "an ending was not written down once");
+                // One key starts again, with nothing carried over but words.
+                uint run = next.Run;
+                next.Step(new[] { new Command(next[0].Ack + 1, default, 0, 0, Verb.New, 0) });
+                Require(next.Run == run + 1 && !next.Won && !next.Wipe && next.Hunt.Day == 1 && next.Hunt.Marks == 0 && !next.Hunt.Awake &&
+                        next.Hunt.Coins == RunRules.StartCoins && next.HuntPlan.Seed != game.HuntPlan.Seed && next[0].Active, "a new run was not new");
+                foreach (var v in next.Hunt.Crew)
+                    Require(v.Health == RunRules.Health && v.Most == RunRules.Health && v.Weapon == Ware.Knife && v.Armour == Ware.None &&
+                            v.Count.All(c => c == 0) && v.Edge == 0, "power carried over");
+                See(next, life, 0);
+                Console.WriteLine($"{habit.Name} run with {mates} mates: {report.End}, {report.Minutes:F1} min, {report.Reloads} reloads, {report.Falls} falls, {report.Rescues} rescues. A new run began on the next tick.");
+            }
+            Console.WriteLine($"{views} views matched the authority, largest {largest} bytes of {RoomLimits.Snapshot}");
+        }
+
+        // The host stops a room nobody is in. Whoever returns has to find the
+        // same run through the same door, whatever was going on in it.
+        static void CheckRoom(Chart chart, byte[] payload, int crew, string moment)
+        {
+            ulong seed = chart.First.Seed;
+            var world = new RoomChart(seed, chart.Encode());
+            var save = new RoomSave { History = Guid.NewGuid(), Seeded = true, Seed = seed, Digest = world.Digest.ToArray() };
+            for (int i = 0; i < crew; i++) save.Accounts[i].Ticket = Guid.NewGuid();
+            var store = new KeptRoom { Chart = world.Bytes.ToArray(), Saved = save.Encode(payload) };
+            var build = new PlayBuild(1, new string('a', 40), Rules.Protocol, new string('b', 64), (int)Rules.Generator, Rules.Schema);
+            var runtime = new SessionRuntime(build, "", new string('d', 64), _ => new Journey.SurveyContacts(yielding: true), true);
+            using var host = PlayAuthority.OpenAsync(runtime, store, seed, null, CancellationToken.None).GetAwaiter().GetResult();
+            var back = RoomSave.Decode(store.Saved);
+            Require(back.Generation > save.Generation, $"a room did not take over a run while {moment}");
+            ulong tick = host.Tick;
+            for (int i = 0; i < crew; i++)
+            {
+                var guest = host.Room.Reserve(save.Accounts[i].Ticket, false);
+                Require(guest.Seat == i, "somebody came back as somebody else");
+                var reply = guest.Request(default, confirm: true);
+                host.Room.Advance();
+                Require(reply.IsCompletedSuccessfully, $"nobody could come back to a run while {moment}");
+            }
+            // Loading takes a while. Nothing may happen to anybody meanwhile.
+            byte[] Health()
+            {
+                var run = Expedition.Restore(RoomSave.Decode(store.Saved).Payload, chart.First, chart.Second,
+                    new Journey.SurveyContacts(yielding: true), new VillageLife(), chartDigest: save.Digest);
+                using (run) return run.Hunt.Crew.Select(v => v.Health).ToArray();
+            }
+            byte[] before = Health();
+            for (int i = 0; i < 20 * Rules.Hz; i++) host.Room.Advance();
+            Require(moment == "over" || host.Tick > tick, $"a run stood still after a return while {moment}");
+            Require(before.AsSpan().SequenceEqual(Health()), $"somebody was hurt before they could move, back while {moment}");
+        }
+
+        sealed class KeptRoom : IRoomStore
+        {
+            internal byte[] Chart, Saved;
+            public byte[] ReadChart() => Chart;
+            public void PublishChart(byte[] bytes) => throw new InvalidOperationException("Replaced the room's chart");
+            public byte[] ReadCheckpoint() => Saved;
+            public void WriteCheckpoint(byte[] bytes) => Saved = bytes;
+        }
+
+    }
+}

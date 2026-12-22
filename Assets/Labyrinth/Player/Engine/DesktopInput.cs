@@ -21,9 +21,38 @@ namespace Labyrinth.Player
             return size > 0 && size <= code.Length ? System.Text.Encoding.ASCII.GetString(code, 0, size) : "";
         }
 
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern int LabyrinthJournalRead([System.Runtime.InteropServices.Out] byte[] text, int capacity);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int LabyrinthJournalWrite(string text);
+
         static int pointerMode;
         internal static bool Pointing => pointerMode != 0;
 #endif
+        // Lost storage costs the player their history and nothing else.
+        internal static Journal ReadJournal(string root)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            var text = new byte[Journal.Limit];
+            int size = LabyrinthJournalRead(text, text.Length);
+            return Journal.Parse(System.Text.Encoding.ASCII.GetString(text, 0, size));
+#else
+            try { return Journal.Load(root); }
+            catch (System.IO.IOException) { return new Journal(); }
+            catch (System.UnauthorizedAccessException) { return new Journal(); }
+#endif
+        }
+
+        internal static void WriteJournal(Journal journal, string root)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            LabyrinthJournalWrite(journal.Write());
+#else
+            try { journal.Save(root); }
+            catch (System.IO.IOException) { }
+            catch (System.UnauthorizedAccessException) { }
+#endif
+        }
+
         public static void Capture(bool enabled)
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -36,6 +65,20 @@ namespace Labyrinth.Player
             if (Cursor.lockState != mode) Cursor.lockState = mode;
             if (Cursor.visible == enabled) Cursor.visible = !enabled;
 #endif
+        }
+
+        // The mouse only fights once the game holds the pointer. Before that,
+        // a press is how the page is asked for it.
+        static Buttons Clicks(bool held, byte slot)
+        {
+            var mouse = Mouse.current;
+            if (!held || mouse == null) return Buttons.None;
+            Buttons keys = Buttons.None;
+            if (mouse.leftButton.wasPressedThisFrame) keys |= Buttons.Attack;
+            if (mouse.rightButton.wasPressedThisFrame) keys |= Buttons.Item;
+            float turn = mouse.scroll.ReadValue().y;
+            if (turn != 0) keys |= (Buttons)((int)Buttons.One << (slot + (turn < 0 ? 1 : Labyrinth.Contracts.Rules.Slots - 1)) % Labyrinth.Contracts.Rules.Slots);
+            return keys;
         }
 
         public static void Read(Voyage voyage, Preferences preferences)
@@ -56,6 +99,10 @@ namespace Labyrinth.Player
                 if (k.rKey.wasPressedThisFrame) keys |= Buttons.R;
                 if (k.zKey.wasPressedThisFrame) keys |= Buttons.Z;
                 if (k.nKey.wasPressedThisFrame) keys |= Buttons.N;
+                if (k.spaceKey.wasPressedThisFrame) keys |= Buttons.Dodge;
+                if (k.xKey.wasPressedThisFrame) keys |= Buttons.Item;
+                if (k.lKey.wasPressedThisFrame) keys |= Buttons.Lamp;
+                if (k.cKey.wasPressedThisFrame) keys |= Buttons.Attack;
                 if (k.digit1Key.wasPressedThisFrame) keys |= Buttons.One;
                 if (k.digit2Key.wasPressedThisFrame) keys |= Buttons.Two;
                 if (k.digit3Key.wasPressedThisFrame) keys |= Buttons.Three;
@@ -68,8 +115,10 @@ namespace Labyrinth.Player
             int mode = LabyrinthPointerCaptured() == 1 ? 2 : Mouse.current?.leftButton.isPressed == true ? 1 : 0;
             if (mode == 0 || mode != pointerMode) delta = Vector2.zero;
             pointerMode = mode;
+            keys |= Clicks(mode == 2, controls.Slot);
             controls.Sample(true, keys, delta.x, delta.y, preferences, voyage.Current);
 #else
+            keys |= Clicks(Cursor.lockState == CursorLockMode.Locked, controls.Slot);
             controls.Sample(Cursor.lockState == CursorLockMode.Locked, keys, delta.x, delta.y, preferences, voyage.Current);
 #endif
         }

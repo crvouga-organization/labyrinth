@@ -102,7 +102,8 @@ namespace Labyrinth.Audio
             float prominence = hit.Kind switch
             {
                 Cue.Bank => 0.72f, Cue.Discovery => 0.59f, Cue.Call => 0.64f,
-                Cue.Lift => 0.48f, Cue.Latch => 0.52f, _ => 0
+                Cue.Lift => 0.48f, Cue.Latch => 0.52f,
+                Cue.Wake => 0.8f, Cue.Growl => 0.45f, Cue.Chime => 0.4f, _ => 0
             };
             if (duck && prominence > 0)
                 score.Duck(prominence * hit.Energy / (1 + distance * distance / 256f));

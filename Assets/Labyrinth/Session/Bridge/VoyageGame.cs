@@ -17,10 +17,11 @@ namespace Labyrinth.Session
         ulong sequence;
 
         internal VoyageGame(RoomCharts charts, byte[] digest, byte[] saved, Func<VillageLife, IVoyageContacts> contacts,
-                            bool shared = false)
+                            bool shared = false, bool hunt = false)
         {
             game = saved == null
-                ? new Expedition(charts.First, charts.Second, contacts(life), life, chartDigest: digest)
+                ? new Expedition(charts.First, charts.Second, contacts(life), life, chartDigest: digest,
+                                 hunt: hunt && RunPlan.For(charts.First) != null && RunPlan.For(charts.Second) != null)
                 : Expedition.Restore(saved, charts.First, charts.Second, contacts(life), life, chartDigest: digest);
             writer = new BinaryWriter(buffer);
             if (shared) samples = new ActorSamples();
@@ -107,6 +108,18 @@ namespace Labyrinth.Session
                         VoyageEventKind.Pawl or VoyageEventKind.Pump or VoyageEventKind.Moving or
                         VoyageEventKind.Stopped or VoyageEventKind.Stowing or VoyageEventKind.WeightReset =>
                         ContactKind.Mechanism,
+                    VoyageEventKind.Hit => ContactKind.Hit,
+                    VoyageEventKind.Struck => ContactKind.Struck,
+                    VoyageEventKind.Felled => ContactKind.Felled,
+                    VoyageEventKind.Growl => ContactKind.Growl,
+                    VoyageEventKind.Tell => ContactKind.Tell,
+                    VoyageEventKind.Burst => ContactKind.Burst,
+                    VoyageEventKind.Chimed => ContactKind.Chime,
+                    VoyageEventKind.Gained or VoyageEventKind.Used => ContactKind.Gain,
+                    VoyageEventKind.Broke => ContactKind.Break,
+                    VoyageEventKind.Spiked => ContactKind.Spikes,
+                    VoyageEventKind.Clicked => ContactKind.Click,
+                    VoyageEventKind.Woke => ContactKind.Wake,
                     _ => null
                 };
                 if (!kind.HasValue) continue;
@@ -119,12 +132,17 @@ namespace Labyrinth.Session
                     VoyageEventKind.Voice or VoyageEventKind.Call => e.Value / 100,
                     VoyageEventKind.Impact => e.Value / 180,
                     VoyageEventKind.Thrust => e.Value / 100,
-                    VoyageEventKind.Banked => 1,
+                    VoyageEventKind.Hit or VoyageEventKind.Struck or VoyageEventKind.Felled or VoyageEventKind.Growl or
+                        VoyageEventKind.Tell or VoyageEventKind.Burst or VoyageEventKind.Chimed or VoyageEventKind.Broke or
+                        VoyageEventKind.Spiked or VoyageEventKind.Clicked => e.Value / 100,
+                    VoyageEventKind.Banked or VoyageEventKind.Woke => 1,
                     _ => 0.7f
                 };
                 bool resident = e.Kind == VoyageEventKind.Claimed ||
                                 (e.Kind == VoyageEventKind.Voice && e.Target >= 0);
-                int source = resident ? e.Target : e.Seat;
+                // Foes and bells say which one. Anything else names a seat.
+                bool other = kind is ContactKind.Growl or ContactKind.Tell or ContactKind.Chime;
+                int source = resident || other ? e.Target : e.Seat;
                 Add(e.Tick, kind.Value, source, e.At, e.Y, level);
             }
         }

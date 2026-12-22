@@ -39,7 +39,9 @@ namespace Labyrinth.Contracts
 
     public enum ContactKind : byte
     {
-        Foot, Grip, Release, Impact, Splash, Voice, Bell, Mechanism, Chest, Secure, Trade, Rescue, Thrust
+        Foot, Grip, Release, Impact, Splash, Voice, Bell, Mechanism, Chest, Secure, Trade, Rescue, Thrust,
+        // Runs. Source is a seat, a foe or a bell, or -1.
+        Hit, Struck, Felled, Growl, Tell, Burst, Chime, Gain, Break, Spikes, Click, Wake
     }
 
     public readonly struct PlayContact
@@ -101,7 +103,7 @@ namespace Labyrinth.Contracts
     // instance until the chart changes. Run changes on next island or retry.
     public sealed class PlaySnapshot
     {
-        public IIsland Island;
+        public IIsland Island, Next; // here, and where the expedition after this one lands
         public PlayBuild Authority;
         public ulong Tick;
         public uint Run;
@@ -119,6 +121,8 @@ namespace Labyrinth.Contracts
         public int Holder = -1; // seat or resident ID, according to Grip
         public int ReachingSeat = -1, ReachTicks; // unloaded reach, before ownership changes
         public IReadOnlyList<ulong> EarlierVoyages = Array.Empty<ulong>();
+        public RunState Hunt;       // null aboard a voyage from before runs
+        public RunPlan HuntPlan;
         public IReadOnlyList<PlayOffer> Offers = Array.Empty<PlayOffer>();
         public IReadOnlyList<PlayContact> Contacts = Array.Empty<PlayContact>();
         public IReadOnlyList<WildEncounter> Encounters = Array.Empty<WildEncounter>();

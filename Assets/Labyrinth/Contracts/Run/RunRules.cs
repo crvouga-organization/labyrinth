@@ -12,6 +12,7 @@ namespace Labyrinth.Contracts
         public const ushort StartCoins = 12, MostCoins = 999;
         public const int StartOil = 210 * Hz, MostOil = 600 * Hz, Flask = 150 * Hz;
         public const byte DodgeTicks = 9, DodgeRest = 27, Mercy = 24;
+        public const byte Returning = 255; // back from a lost connection and not yet moving
         public const float DodgeSpeed = 8.6f, SwingPace = .55f;
         public const int Bleed = 25 * Hz;
         public const byte ClimbTicks = 75;

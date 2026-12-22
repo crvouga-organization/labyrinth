@@ -99,15 +99,20 @@ namespace Labyrinth.Contracts
             if (!Fit(SpotKind.Person, rest, .8f, out _, (int)Person.Peddler, corner: true))
                 Claim(Ring.Hedge, 25, bay => Fit(SpotKind.Person, bay, .8f, out _, (int)Person.Peddler));
             Claim(Ring.Hedge, 92, bay => Fit(SpotKind.Person, bay, .6f, out _, (int)Person.Tobin));
-            Claim(Ring.Hedge, 55, bay => Fit(SpotKind.Fallen, bay, .5f, out _, 1, 3, new Lot(Ware.Key), new Lot(Ware.Bread, 2)));
-            Claim(Ring.Hedge, 75, bay => Fit(SpotKind.KeyCoffer, bay, .7f, out _, 0, 9, new Lot(Ware.Mail), new Lot(Ware.Bandage, 2)));
-            Claim(Ring.Hedge, 35, bay => Fit(SpotKind.Chest, bay, .7f, out _, 0, 5, new Lot(Ware.Firepot, 2), new Lot(Ware.Flask)));
+            // Whatever is worth having is worth something else's while too.
+            var guarded = new List<int>();
+            void Guarded(int bay) { if (bay >= 0) guarded.Add(bay); }
+            Guarded(Claim(Ring.Hedge, 55, bay => Fit(SpotKind.Fallen, bay, .5f, out _, 1, 2, new Lot(Ware.Key), new Lot(Ware.Bread))));
+            Guarded(Claim(Ring.Hedge, 75, bay => Fit(SpotKind.KeyCoffer, bay, .7f, out _, 0, 4, new Lot(Ware.Mail), new Lot(Ware.Bandage))));
+            Guarded(Claim(Ring.Hedge, 35, bay => Fit(SpotKind.Chest, bay, .7f, out _, 0, 3, new Lot(Ware.Firepot), new Lot(Ware.Flask))));
             // The stone ring: two puzzles, each with its answer inside.
-            Claim(Ring.Stone, 20, bay => Fit(SpotKind.Hearth, bay, .75f, out _));
+            rest = Claim(Ring.Stone, 20, bay => Fit(SpotKind.Hearth, bay, .75f, out _));
+            if (!Fit(SpotKind.Person, rest, .8f, out _, (int)Person.Quint, corner: true))
+                Claim(Ring.Stone, 25, bay => Fit(SpotKind.Person, bay, .8f, out _, (int)Person.Quint));
             Claim(Ring.Stone, 50, bay => Pillars(land, bay));
             Claim(Ring.Stone, 80, bay => Bells(land, bay));
-            Claim(Ring.Stone, 40, bay => Fit(SpotKind.Chest, bay, .7f, out _, 0, 6, new Lot(Ware.Bandage, 2), new Lot(Ware.Salt)));
-            Claim(Ring.Stone, 65, bay => Fit(SpotKind.Fallen, bay, .5f, out _, 2, 4, new Lot(Ware.Rope), new Lot(Ware.Firepot)));
+            Guarded(Claim(Ring.Stone, 40, bay => Fit(SpotKind.Chest, bay, .7f, out _, 0, 3, new Lot(Ware.Bandage), new Lot(Ware.Salt))));
+            Guarded(Claim(Ring.Stone, 65, bay => Fit(SpotKind.Fallen, bay, .5f, out _, 2, 2, new Lot(Ware.Rope), new Lot(Ware.Firepot))));
 
             // Along the way itself, so that no seed starves a crew.
             var supplies = new[]
@@ -140,7 +145,7 @@ namespace Labyrinth.Contracts
                 }
                 if (k % 4 == 2 && given < supplies.Length)
                 {
-                    if (Fit(SpotKind.Barrel, bay, .5f, out _, 0, 1 + dice.Below(2), supplies[given], corner: true)) given++;
+                    if (Fit(SpotKind.Barrel, bay, .5f, out _, 0, dice.Below(2), supplies[given], corner: true)) given++;
                 }
                 else if (k % 7 == 5 && tablets < 3)
                 {
@@ -151,7 +156,7 @@ namespace Labyrinth.Contracts
             Climb(land, used);
             LaySpikes(land);
             DropWalls(dice);
-            Populate(dice, used, way);
+            Populate(dice, used, way, guarded, land);
         }
 
         // Three turning pillars in front of a coffer.
@@ -172,8 +177,8 @@ namespace Labyrinth.Contracts
                 Put(SpotKind.Rune, place.Ring, at, ahead, .42f, i);
                 land.Keep(at, 1);
             }
-            Put(SpotKind.RuneCoffer, place.Ring, back, ahead, .7f, 0, -1, 12,
-                new Lot(Theme == Theme.Overgrown ? Ware.Axe : Ware.Maul), new Lot(Ware.Bandage, 2), new Lot(Ware.Tonic));
+            Put(SpotKind.RuneCoffer, place.Ring, back, ahead, .7f, 0, -1, 5,
+                new Lot(Theme == Theme.Overgrown ? Ware.Axe : Ware.Maul), new Lot(Ware.Bandage), new Lot(Ware.Tonic));
             return true;
         }
 
@@ -197,8 +202,8 @@ namespace Labyrinth.Contracts
                 land.Keep(at, .9f);
             }
             Put(SpotKind.Chime, place.Ring, altar, ahead, .5f);
-            Put(SpotKind.BellCoffer, place.Ring, back, ahead, .7f, 0, -1, 8,
-                new Lot(Bane, Bane == Ware.Handbell ? (byte)1 : (byte)3), new Lot(Ware.Bandage, 2), new Lot(Ware.Jerkin));
+            Put(SpotKind.BellCoffer, place.Ring, back, ahead, .7f, 0, -1, 4,
+                new Lot(Bane, Bane == Ware.Handbell ? (byte)1 : (byte)2), new Lot(Ware.Bandage), new Lot(Ware.Jerkin));
             return true;
         }
 
@@ -286,7 +291,7 @@ namespace Labyrinth.Contracts
             return true;
         }
 
-        void Populate(Dice dice, HashSet<int> used, HashSet<int> way)
+        void Populate(Dice dice, HashSet<int> used, HashSet<int> way, List<int> guarded, Pitches land)
         {
             var bays = Maze.Bays;
             FoeKind Pick(Ring ring)
@@ -306,31 +311,84 @@ namespace Labyrinth.Contracts
                     _ => n < 38 ? FoeKind.Sentinel : n < 80 ? FoeKind.Acolyte : FoeKind.Rat
                 };
             }
+            List<int> taken = new List<int>(), risen = new List<int>();
+            static bool Near(IReadOnlyList<MazeBay> bays, List<int> others, int bay, float reach)
+            {
+                foreach (int other in others) if (bays[other].At.Distance(bays[bay].At) < reach * Maze.Pitch) return true;
+                return false;
+            }
+            void Lair(int bay, FoeKind kind, Point at, int threat, bool woken)
+            {
+                if (kind == FoeKind.Rat)
+                    for (int i = 0; i < 3; i++) lairs.Add(new FoeDen(kind, at + Maze.Ways[i] * 1.2f, bay, threat, woken));
+                else lairs.Add(new FoeDen(kind, at, bay, threat, woken));
+            }
+            // Two of a kind are twice the trouble. Two that ask for different
+            // answers are a good deal more than that.
+            void Pair(int bay, FoeKind kind, Point at, bool company)
+            {
+                Lair(bay, kind, at, 1, false);
+                if (!company) return;
+                var other = kind;
+                for (int i = 0; i < 6 && other == kind; i++) other = Pick(bays[bay].Ring);
+                for (int d = 0; d < 4; d++)
+                {
+                    Point beside = at + Maze.Ways[(d + bay) % 4] * 2.6f;
+                    if (Maze.Find(beside) != bay || !land.Clear(beside, .7f, false)) continue;
+                    if (other == FoeKind.Rat) lairs.Add(new FoeDen(other, beside, bay)); else Lair(bay, other, beside, 1, false);
+                    break;
+                }
+            }
+            // Nobody keeps house beside a fire that a stranger might sit at.
+            bool Hushed(int bay)
+            {
+                foreach (var s in spots) if (s.Kind == SpotKind.Hearth && s.Ring != Ring.None && s.At.Distance(bays[bay].At) < 1.3f * Maze.Pitch) return true;
+                return false;
+            }
             void Settle(Ring ring, int count, bool woken)
             {
                 var open = new List<int>();
                 for (int i = 0; i < bays.Count; i++)
-                    if (bays[i].Ring == ring && !used.Contains(i) && bays[i].Depth > 2 && (!woken || !way.Contains(i))) open.Add(i);
+                    if (bays[i].Ring == ring && !used.Contains(i) && bays[i].Depth > 2 && !way.Contains(i) && !Hushed(i)) open.Add(i);
                 dice.Shuffle(open);
-                var taken = new List<int>();
+                int placed = 0;
                 foreach (int bay in open)
                 {
-                    if (taken.Count == count) break;
-                    bool crowded = false;
-                    foreach (int other in taken) crowded |= bays[other].At.Distance(bays[bay].At) < 2.2f * Maze.Pitch;
-                    if (crowded) continue;
-                    taken.Add(bay);
-                    var kind = Pick(ring);
-                    Point at = bays[bay].At;
-                    if (kind == FoeKind.Rat)
-                        for (int i = 0; i < 3; i++) lairs.Add(new FoeDen(kind, at + Maze.Ways[i] * 1.2f, bay, 1, woken));
-                    else lairs.Add(new FoeDen(kind, at, bay, taken.Count > count - 3 && !woken ? 1 + taken.Count - (count - 3) : 1, woken));
+                    if (placed == count) break;
+                    // What rises later keeps clear of itself, and of no more than
+                    // the courts the others already lie in.
+                    if (Near(bays, woken ? risen : taken, bay, 1.8f) || taken.Contains(bay)) continue;
+                    (woken ? risen : taken).Add(bay);
+                    placed++;
+                    // The last few come out on the second day and the third.
+                    Lair(bay, Pick(ring), bays[bay].At, woken ? 1 : 1 + Math.Max(0, placed - count + 3), woken);
                 }
             }
-            Settle(Ring.Hedge, 9, false);
-            Settle(Ring.Stone, 9, false);
-            Settle(Ring.Hedge, 4, true);
-            Settle(Ring.Stone, 4, true);
+            // Some stand in the way itself, never two within a breath.
+            int last = 1;
+            for (int k = 3; k + 1 < Way.Count; k++)
+            {
+                int bay = Way[k];
+                var ring = bays[bay].Ring;
+                if (ring != Ring.Hedge && ring != Ring.Stone || k - last < 4 || used.Contains(bay) || Hushed(bay)) continue;
+                last = k;
+                taken.Add(bay);
+                Pair(bay, Pick(ring), bays[bay].At, ring == Ring.Stone || k > Way.Count / 4);
+            }
+            // Others lie down beside what they are fond of.
+            foreach (int bay in guarded)
+            {
+                var kind = Pick(bays[bay].Ring);
+                if (kind == FoeKind.Moth) kind = bays[bay].Ring == Ring.Hedge ? FoeKind.Briar : FoeKind.Sentinel;
+                Point at = bays[bay].At;
+                for (int d = 0; d < 4 && !land.Clear(at, .7f, false); d++) at = bays[bay].At + Maze.Ways[d] * 1.8f;
+                taken.Add(bay);
+                Pair(bay, kind, at, bays[bay].Ring == Ring.Stone);
+            }
+            Settle(Ring.Hedge, 7, false);
+            Settle(Ring.Stone, 7, false);
+            Settle(Ring.Hedge, 7, true);
+            Settle(Ring.Stone, 7, true);
         }
     }
 }

@@ -16,14 +16,14 @@ namespace Labyrinth.Simulation
             if (f.Timer > 0) f.Timer--;
             var card = Foes.Card(FoeKind.Hunter);
             float chase = (run.Awake ? RunRules.HunterAwake : RunRules.HunterChase) * RunRules.FoePace(run.Threat);
-            if (f.Target >= 0 && !crew[f.Target].Active) f.Target = -1;
+            if (f.Target >= 0 && !Quarry(f.Target)) f.Target = -1;
             Point Ahead(Point goal) => Skirt(cat, Waypoint(cat.Position, goal));
             switch (f.State)
             {
                 case FoeState.Flee:
                     f.Target = -1;
                     if (f.Timer == 0) Enter(ref f, FoeState.Prowl, 0);
-                    Point den = Island.Works.Den;
+                    Point den = f.Home >= 0 ? plan.Maze.Bays[f.Home].At : Island.Works.Den;
                     return cat.Position.Distance(den) < 2 ? Seek(cat, den, 0) : Seek(cat, Ahead(den), 5.4f, true);
                 case FoeState.Notice:
                     if (f.Timer == 0) Enter(ref f, FoeState.Chase, 200);
@@ -66,7 +66,7 @@ namespace Labyrinth.Simulation
                         Tell(VoyageEventKind.Tell, f.At, f.Y + 1, target: HunterIndex, value: 75);
                         return Seek(cat, prey.Position, 0);
                     }
-                    return Seek(cat, clear && gap < 11 ? prey.Position : Ahead(prey.Position), chase, gap < 5);
+                    return Seek(cat, clear && gap < 11 ? Skirt(cat, prey.Position) : Ahead(prey.Position), chase, gap < 5);
             }
 
             // Prowling. By day it keeps to the stone ring. By night, anywhere.
@@ -98,6 +98,23 @@ namespace Labyrinth.Simulation
             return Seek(cat, f.Home < 0 ? Island.Works.Den : Ahead(bays[f.Home].At), RunRules.HunterProwl);
         }
 
+        // Hurt, it goes where nobody is, and comes back from there.
+        void Withdraw(ref Foe f)
+        {
+            var bays = plan.Maze.Bays;
+            int from = Math.Max(0, plan.Maze.Find(f.At));
+            float best = -1;
+            f.Home = -1;
+            for (int i = 0; i < 12; i++)
+            {
+                int bay = (int)(Rules.Stream(Island.Seed + Run, (ulong)(run.Ticks + i)) % (ulong)bays.Count);
+                if (bays[bay].Ring == Ring.Heart || NextBay(from, bay) < 0) continue;
+                int near = Closest(bays[bay].At);
+                float gap = near < 0 ? 0 : MathF.Min(60, crew[near].Position.Distance(bays[bay].At));
+                if (gap > best) { best = gap; f.Home = (short)bay; }
+            }
+        }
+
         // The solver slides a body along stone but never steers it.
         Point Skirt(Body cat, Point goal)
         {
@@ -117,7 +134,7 @@ namespace Labyrinth.Simulation
         {
             int best = -1;
             for (int seat = 0; seat < Rules.Crew; seat++)
-                if (crew[seat].Active && (best < 0 || crew[seat].Position.Distance(at) < crew[best].Position.Distance(at))) best = seat;
+                if (Quarry(seat) && (best < 0 || crew[seat].Position.Distance(at) < crew[best].Position.Distance(at))) best = seat;
             return best;
         }
 
@@ -147,7 +164,7 @@ namespace Labyrinth.Simulation
             int full = Full(f), phase = f.Health * 3 > full * 2 ? 1 : f.Health * 3 > full ? 2 : 3;
             int seat = -1;
             for (int i = 0; i < Rules.Crew; i++)
-                if (crew[i].Active && InHeart(crew[i].Position) &&
+                if (Quarry(i) && InHeart(crew[i].Position) &&
                     (seat < 0 || crew[i].Position.Distance(f.At) < crew[seat].Position.Distance(f.At))) seat = i;
             f.Target = (sbyte)seat;
             if (seat < 0)
@@ -195,7 +212,7 @@ namespace Labyrinth.Simulation
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, Quick(30));
                     break;
                 case FoeState.Slam:
-                    if (f.Timer == 3) { Maul(ref f, 5.4f, 4, -2); Tell(VoyageEventKind.Impact, f.At, f.Y, target: WardenIndex, value: 170); }
+                    if (f.Timer == 3) { Maul(ref f, 5.4f, 5, -2); Tell(VoyageEventKind.Impact, f.At, f.Y, target: WardenIndex, value: 170); }
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, Quick(44));
                     break;
                 case FoeState.Charge:
@@ -203,7 +220,7 @@ namespace Labyrinth.Simulation
                     // The line is set. He does not stop for walls.
                     if (f.Timer > 0) { if (f.Timer == 1) f.Timer = -26; break; }
                     f.Timer++;
-                    Maul(ref f, card.Radius + Mechanics.SailorRadius + .55f, 4, .2f);
+                    Maul(ref f, card.Radius + Mechanics.SailorRadius + .55f, 5, .2f);
                     Point to = f.At + Point.Forward(f.Yaw) * 2;
                     if (!InHeart(to) || !Pace(ref f, to, 12.5f, true))
                     {

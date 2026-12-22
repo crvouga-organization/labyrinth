@@ -176,12 +176,12 @@ namespace Labyrinth.Contracts
             if (Take(p => island.Sample(p.At).Y * .06f, out var cairn))
             {
                 Point f = Face(cairn);
-                Put(SpotKind.Cairn, Ring.None, cairn, f, 1.1f, 0, -1, 7, new Lot(Ware.Spear));
+                Put(SpotKind.Cairn, Ring.None, cairn, f, 1.1f, 0, -1, 5, new Lot(Ware.Spear));
             }
             if (Take(p => -island.Sample(p.At).Y * .08f, out var wreck))
             {
                 Point f = Face(wreck);
-                Put(SpotKind.Wreck, Ring.None, wreck, f, 1.5f, 0, -1, 8, new Lot(Ware.Jerkin), new Lot(Ware.Salt, 2), new Lot(Ware.Bandage));
+                Put(SpotKind.Wreck, Ring.None, wreck, f, 1.5f, 0, -1, 6, new Lot(Ware.Jerkin), new Lot(Ware.Salt), new Lot(Ware.Bandage));
                 for (int i = 0; i < 3; i++) lairs.Add(new FoeDen(FoeKind.Rat, wreck + f * (2.2f + .5f * i) + f.Right * (i - 1), -1));
             }
             for (int i = 0; i < 3; i++)

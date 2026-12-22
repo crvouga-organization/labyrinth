@@ -73,7 +73,7 @@ class IdentityTests(unittest.TestCase):
 
     def test_one_resource_contract_for_both_players_and_server(self):
         expected = identity.inputs(REVISION, "e" * 64, False)
-        actual = {**expected, "protocol": 14, "generator": 2, "schema": 1}
+        actual = {**expected, "protocol": 15, "generator": 2, "schema": 1}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             asset = root / "Assets/Generated/Resources/Labyrinth/Build.json"

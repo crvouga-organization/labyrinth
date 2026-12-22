@@ -46,8 +46,8 @@ namespace Labyrinth.Contracts
             new WareCard("spear", "Long reach. Keeps them off you.", WareUse.Weapon, 1, 8, 2, 7, 17, 60, 2.85f, .82f),
             new WareCard("axe", "Slow. Cuts wide and hits hard.", WareUse.Weapon, 1, 9, 4, 13, 24, 55, 2.15f, .3f),
             new WareCard("maul", "Very slow. Breaks stone.", WareUse.Weapon, 1, 10, 5, 16, 28, 70, 2.1f, .55f),
-            new WareCard("leather jerkin", "Takes the edge off some blows.", WareUse.Armour, 1, 7, 1, wear: 16),
-            new WareCard("ringmail", "Turns most blows. Loud and heavy.", WareUse.Armour, 1, 14, 2, wear: 26),
+            new WareCard("leather jerkin", "Takes the edge off some blows.", WareUse.Armour, 1, 7, 1, wear: 14),
+            new WareCard("ringmail", "Turns most blows. Loud and heavy.", WareUse.Armour, 1, 14, 2, wear: 18),
         };
 
         public static WareCard Card(Ware good) => cards[(int)good];

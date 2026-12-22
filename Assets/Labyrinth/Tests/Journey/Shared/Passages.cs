@@ -23,12 +23,13 @@ namespace Labyrinth.Tests.Journey
         readonly IIsland site;
         readonly float clearance;
         byte passable;
+        List<(Point At, float Radius)> alive;
         readonly Wellhead well;
         readonly BridgeRails rails;
         readonly float railClearance;
 
         internal Passages(IIsland island, Point low, Point high, float step, float padding, bool terrain,
-                          bool loaded = false)
+                          bool loaded = false, bool wet = false)
         {
             site = island;
             clearance = padding;
@@ -104,8 +105,8 @@ namespace Labyrinth.Tests.Journey
                 else
                 {
                     Surface s = site.Sample(p);
-                    if (s.Depth > 0.01f) barriers[i] |= Stone;
-                    floor[i] = s.Y;
+                    if (s.Depth > 0.01f && !wet) barriers[i] |= Stone;
+                    floor[i] = MathF.Max(s.Y, s.Water - Mechanics.SwimDraft);
                 }
             }
 
@@ -262,13 +263,52 @@ namespace Labyrinth.Tests.Journey
             return map;
         }
 
+        // From somewhere in the bay to the landing, round the hulls and the piles.
+        internal static Passages Swim(IIsland site, Point from, int phase)
+        {
+            var harbor = new Harbor(site.Port.Landing);
+            Point margin = new Point(26, 12);
+            var map = new Passages(site, Min(from, harbor.Landing) - margin, Max(from, harbor.Landing) + margin,
+                                   .5f, .42f, true, wet: true);
+            map.Cover(harbor.Boat(phase), new Point(Harbor.BoatHalfWidth, Harbor.BoatHalfLength), Stone);
+            map.Cover(harbor.Ship, new Point(3.3f, Harbor.ShipHalfLength), Stone);
+            return map;
+        }
+
+        // Every place that cannot be walked to from here with all the gates open.
+        internal List<Point> Beyond(Point from, IEnumerable<Point> places)
+        {
+            var cut = new List<Point>();
+            passable = Entrance | Lock | Shortcut | Sluice;
+            try
+            {
+                Flood(Nearby(from), passable, diagonal: true);
+                foreach (var place in places)
+                {
+                    bool found = false;
+                    int center = Cell(place), reach = (int)MathF.Ceiling(2.5f / spacing);
+                    for (int z = -reach; z <= reach && !found; z++)
+                    for (int x = -reach; x <= reach && !found; x++)
+                    {
+                        int i = center + x + z * width;
+                        found = (uint)i < previous.Length && previous[i] >= 0;
+                    }
+                    if (!found) cut.Add(place);
+                }
+            }
+            finally { passable = 0; }
+            return cut;
+        }
+
         // The same walk through whichever gates stand open.
-        internal List<Point> Route(Expedition game, Point target, int seat, float open)
+        internal List<Point> Route(Expedition game, Point target, int seat, float open,
+                                   List<(Point At, float Radius)> seen)
         {
             passable = 0;
             for (int i = 0; i < 4; i++) if (game[(DoorId)i].Lift >= open) passable |= (byte)(1 << i);
+            alive = seen;
             try { return Route(game, target, seat); }
-            finally { passable = 0; }
+            finally { passable = 0; alive = null; }
         }
 
         internal static Passages Port(IIsland site)
@@ -434,6 +474,8 @@ namespace Labyrinth.Tests.Journey
             for (int i = 0; i < Rules.Crew; i++)
                 if (i != seat) Avoid(game.Seat(i).Body, Mechanics.SailorRadius);
 
+            if (alive != null)
+                foreach (var body in alive) Cover(body.At, new Point(body.Radius, body.Radius), Temporary);
             return Route(game[seat].Position, target);
         }
 

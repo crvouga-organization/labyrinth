@@ -157,7 +157,7 @@ namespace Labyrinth.Simulation
         bool Sees(in Foe f, int seat, float range)
         {
             Sailor p = crew[seat];
-            if (!p.Active || Harbor.OnBoat(p.Position, Phase) || Harbor.OnShip(p.Position)) return false;
+            if (!Quarry(seat) || Harbor.OnBoat(p.Position, Phase) || Harbor.OnShip(p.Position)) return false;
             Point d = p.Position - f.At;
             float gap = d.Length;
             Vital v = Of(seat);
@@ -166,6 +166,7 @@ namespace Labyrinth.Simulation
             if (HeldBy(seat) && plan.Curse == Curse.Singing && gap < 42) return true;
             if (p.Moving && crew.Intent(seat).Walk.Length <= 1 && gap > 3) range *= .85f;
             if (gap > 3.5f && d.Dot(Point.Forward(f.Yaw)) < -.1f * gap) range *= .45f;
+            range = MathF.Min(range, 60);
             return gap < range && MathF.Abs(p.Y - f.Y) < 7 &&
                 contacts.Clear(f.At, f.Y + MathF.Min(1.5f, Foes.Card(f.Kind).Height * .85f), p.Position, p.Y + 1.35f);
         }
@@ -316,10 +317,11 @@ namespace Labyrinth.Simulation
             if (f.Kind == FoeKind.Hound && !night && f.State == FoeState.Rest && !Watched(f.At, 4)) return;
             if (f.Kind == FoeKind.Sentinel && (f.State == FoeState.Chase || f.State == FoeState.Windup) && Pinned(f))
             {
-                if (f.State == FoeState.Windup) f.Timer++;
+                // Caught with an arm up, it has to begin again, tell and all.
+                if (f.State == FoeState.Windup) Enter(ref f, FoeState.Chase, 180);
                 return;
             }
-            if (f.Target >= 0 && !crew[f.Target].Active) { f.Target = -1; if (f.State == FoeState.Chase) Enter(ref f, FoeState.Prowl, 0); }
+            if (f.Target >= 0 && !Quarry(f.Target)) { f.Target = -1; if (f.State == FoeState.Chase) Enter(ref f, FoeState.Prowl, 0); }
             switch (f.State)
             {
                 case FoeState.Rest:
@@ -336,6 +338,7 @@ namespace Labyrinth.Simulation
                         }
                     }
                     if (f.Woken && Quarry(out Point quarry)) Pace(ref f, Waypoint(f.At, quarry), pace * .72f);
+                    else if (Beat(f, index, out Point post)) { f.State = FoeState.Prowl; Pace(ref f, Waypoint(f.At, post), pace * .45f); }
                     else if (f.At.Distance(f.Anchor) > 1.5f) Pace(ref f, Waypoint(f.At, f.Anchor), pace * .5f);
                     else f.State = FoeState.Rest;
                     break;
@@ -380,6 +383,23 @@ namespace Labyrinth.Simulation
                     if (f.Timer == 0) Enter(ref f, FoeState.Prowl, 0);
                     break;
             }
+        }
+
+        // Acolytes walk a round of two courts and stand a while in each, so
+        // that there is a moment to slip by for whoever waits and looks.
+        bool Beat(in Foe f, int index, out Point post)
+        {
+            post = f.Anchor;
+            if (f.Kind != FoeKind.Acolyte || f.Home < 0 || f.Home == plan.Maze.Heart) return false;
+            if ((run.Ticks / (14 * Rules.Hz) + index) % 2 != 0)
+                for (int k = 0; k < 4; k++)
+                {
+                    int way = (k + index) % 4;
+                    if (!plan.Maze.Open(f.Home, way) || Shut(f.Home, way)) continue;
+                    post = plan.Maze.Bays[plan.Maze.Beside(f.Home, way)].At;
+                    break;
+                }
+            return f.At.Distance(post) > .8f;
         }
 
         // Whoever has the treasure, or the treasure itself.

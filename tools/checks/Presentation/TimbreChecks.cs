@@ -98,8 +98,25 @@ namespace Labyrinth.Checks
             foreach (var surface in Enum.GetValues<Footing>())
                 Compare(surface.ToString().ToLowerInvariant(), Cue.Foot, surface);
             foreach (var kind in Enum.GetValues<Cue>())
-                if (kind != Cue.Foot && kind != Cue.Call && kind != Cue.Bird && kind != Cue.Thrust)
+                if (kind < Cue.Thrust && kind != Cue.Foot && kind != Cue.Call && kind != Cue.Bird)
                     Compare(kind.ToString().ToLowerInvariant(), kind);
+            // The sounds of a run are synthesized. Each must be heard, end by
+            // itself and stay inside the mix, at every tone it is asked for.
+            foreach (var kind in Enum.GetValues<Cue>())
+                for (byte tone = 0; kind > Cue.Thrust && tone < 5; tone++)
+                {
+                    voice.Begin(new SoundContact(kind, default, 0, 1, id: tone, tone: tone), 7, default);
+                    float loudest = 0;
+                    int frames = 0;
+                    for (; voice.Playing && frames < 6 * MixRate; frames++)
+                    {
+                        float l = 0, r = 0;
+                        voice.Add(ref l, ref r);
+                        Require(float.IsFinite(l) && float.IsFinite(r), $"broken sample in {kind}");
+                        loudest = MathF.Max(loudest, MathF.Max(MathF.Abs(l), MathF.Abs(r)));
+                    }
+                    Require(!voice.Playing && loudest > .02f && loudest < 1.5f, $"{kind} tone {tone}, peak {loudest}, {frames} frames");
+                }
 
             const int emission = 117, offset = 37;
             var edited = (short[])family.Sound("timber").Mono.Clone();

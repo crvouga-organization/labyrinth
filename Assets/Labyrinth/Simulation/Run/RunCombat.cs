@@ -36,10 +36,15 @@ namespace Labyrinth.Simulation
                 if (gap > card.Reach + it.Radius || MathF.Abs(f.Y - p.Y) > 2.2f ||
                     gap > it.Radius + .4f && d.Dot(face) < card.Arc * gap ||
                     !contacts.Clear(p.Position, p.Y + 1.2f, f.At, f.Y + MathF.Min(1, it.Height * .6f))) continue;
-                int harm = card.Power + v.Edge;
-                if (f.Kind == FoeKind.Sentinel && v.Weapon != Ware.Maul) harm = (harm + 1) / 2;
-                Wound(i, harm, seat);
                 hit = true;
+                // Watched, it is stone, and only a maul breaks stone. It is
+                // flesh for as long as it takes to swing and to recover.
+                if (f.Kind == FoeKind.Sentinel && v.Weapon != Ware.Maul && f.State < FoeState.Strike && Pinned(f))
+                {
+                    Tell(VoyageEventKind.Clicked, f.At, f.Y + 1.3f, seat, value: 70);
+                    continue;
+                }
+                Wound(i, card.Power + v.Edge, seat);
             }
             if (!hit || card.Wear == 0) return;
             if (++v.WeaponWear < card.Wear) return;
@@ -58,9 +63,10 @@ namespace Labyrinth.Simulation
             if (seat >= 0 && f.Target < 0) f.Target = (sbyte)seat;
             Tell(VoyageEventKind.Hit, f.At, f.Y + 1, seat, i, 45 + 8 * harm);
             if (f.Health == 0) { Fell(i, seat); return; }
-            // A heavy blow, or any blow during a wind-up, breaks the attack.
+            // Only a heavy blow breaks an attack. With a light weapon the
+            // hunter has to be somewhere else when it lands.
             bool stubborn = f.Kind is FoeKind.Warden or FoeKind.Sentinel or FoeKind.Hunter;
-            if (!stubborn && (harm >= 3 || f.State == FoeState.Windup)) Enter(ref f, FoeState.Stunned, 14);
+            if (!stubborn && harm >= 3) Enter(ref f, FoeState.Stunned, 14);
             else if (f.State is FoeState.Rest or FoeState.Prowl or FoeState.Notice && f.Kind != FoeKind.Warden)
                 Enter(ref f, FoeState.Chase, 150);
         }
@@ -72,6 +78,7 @@ namespace Labyrinth.Simulation
             {
                 // It cannot be killed. It can be made to think again.
                 f.Health = Foes.Card(FoeKind.Hunter).Health;
+                Withdraw(ref f);
                 Enter(ref f, FoeState.Flee, run.Awake ? RunRules.HunterAwayAwake : RunRules.HunterAway);
                 Tell(VoyageEventKind.Growl, f.At, f.Y + 1, target: i, value: 90);
                 return;

@@ -173,7 +173,9 @@ namespace Labyrinth.Art
         Chunk atlasRock;
         MeshPages<float> stages;
 
-        internal IEnumerable<Chunk> Landscape()
+        internal IEnumerable<Chunk> Landscape() => District.Finished(LandscapeSteps());
+
+        internal IEnumerable<Chunk> LandscapeSteps()
         {
             SurveyWalls();
             geology = (island as ILayeredIsland)?.Atlas?.Land;
@@ -189,6 +191,7 @@ namespace Labyrinth.Art
             for (int j = 0; j < z.Length; j++)
             for (int k = 0; k < stride; k++)
             {
+                if (k == 0) yield return null;
                 int id = j*stride+k;
                 var p = new Point(x[k],z[j]);
                 Surface s = samples[id] = island.Sample(p);
@@ -198,6 +201,7 @@ namespace Labyrinth.Art
             for (int j = 0; j < z.Length; j++)
             for (int k = 0; k < stride; k++)
             {
+                if (k == 0) yield return null;
                 int id = j*stride+k;
                 var p = new Point(x[k],z[j]);
                 int l = k > 0 ? k-1 : k, r = k+1 < stride ? k+1 : k;
@@ -209,7 +213,8 @@ namespace Labyrinth.Art
                 GroundCorner(s,p,up,distance[id]);
             }
             var cells = parts == null && geology == null ? null : new int[size];
-            var rivers = FitGround(x,z,depth,cells);
+            foreach (var rest in FitGround(x,z,depth,cells)) yield return rest;
+            var rivers = this.rivers;
             var ground = HasMesh ? TakeGround() : null;
             stages = null;
             var grid = new GroundGrid(ground,x,z,cells,samples,wet,rivers);

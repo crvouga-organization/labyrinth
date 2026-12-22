@@ -133,7 +133,7 @@ namespace Labyrinth.Simulation
                     {
                         Person.Smith => Talk.Smith, Person.Healer => Talk.Healer, Person.Builder => Talk.Builder,
                         Person.Keeper => Talk.Keeper, Person.Sedge => Talk.Sedge, Person.Peddler => Talk.Peddler,
-                        Person.Tobin => Talk.Tobin, _ => Talk.Ansel
+                        Person.Tobin => Talk.Tobin, Person.Quint => Talk.Quint, _ => Talk.Ansel
                     };
                     if (v.Page == Talk.Sedge) run.Learn(Mark.SedgeMet);
                     Tell(VoyageEventKind.Voice, s.At, s.Y + 1.5f, value: 45);
@@ -234,7 +234,7 @@ namespace Labyrinth.Simulation
             run.Piles.Add(new Pile { Ware = ware, Count = (byte)count, At = at, Y = Floor(at) });
         }
 
-        bool CanLay(int seat) => run != null && crew[seat].Active && Of(seat).Count[crew[seat].Selected] > 0 &&
+        public bool CanLay(int seat) => run != null && crew[seat].Active && Of(seat).Count[crew[seat].Selected] > 0 &&
             Of(seat).Speaker < 0;
 
         void LayPocket(int seat)

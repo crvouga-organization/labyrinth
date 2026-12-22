@@ -20,7 +20,7 @@ namespace Labyrinth.Simulation
             plan = null;
             run = null;
             if (!hunting) return;
-            plan = RunPlan.For(Island) ?? throw new ArgumentException("A hunt needs a surveyed maze");
+            plan = RunPlan.For(Island, Run) ?? throw new ArgumentException("A hunt needs a surveyed maze");
             run = saved ?? new RunState(plan);
             if (saved == null) Rouse();
         }
@@ -44,6 +44,12 @@ namespace Labyrinth.Simulation
                 ref Sailor p = ref crew.Mutable(seat);
                 if (!p.Occupied) continue;
                 Vital v = Of(seat);
+                if (v.Mercy == RunRules.Returning)
+                {
+                    var will = crew.Intent(seat);
+                    if (p.Online && (will.Walk.Squared > .01f || will.Action != Verb.None)) v.Mercy = 60;
+                    continue;
+                }
                 if (v.Mercy > 0) v.Mercy--;
                 if (v.Dodge > 0) v.Dodge--;
                 if (v.DodgeWait > 0) v.DodgeWait--;
@@ -106,6 +112,9 @@ namespace Labyrinth.Simulation
             Tell(VoyageEventKind.Foot, p.Position, p.Y, seat, value: 4);
         }
 
+        // Nothing sees, hunts or hurts somebody who has yet to move.
+        bool Quarry(int seat) => crew[seat].Active && Of(seat).Mercy != RunRules.Returning;
+
         // Returns whether it landed. A dodge or a moment's mercy avoids it.
         bool Hurt(int seat, int harm, byte cause, Point from, bool pierce = false)
         {
@@ -156,6 +165,24 @@ namespace Labyrinth.Simulation
             v.Health = 4;
             v.Mercy = 60;
             Notify(VoyageEventKind.Rescued, p.Position, helper, seat, y: p.Y);
+        }
+
+        // Everybody still here is dead and the living have gone away. The run
+        // waits for them, but the dead may choose not to.
+        public bool Deserted
+        {
+            get
+            {
+                if (run == null || Won || Wipe) return false;
+                int here = 0;
+                for (int i = 0; i < Rules.Crew; i++)
+                {
+                    if (!crew[i].Online) continue;
+                    if (crew[i].Life != Condition.Dead) return false;
+                    here++;
+                }
+                return here > 0;
+            }
         }
 
         // Nobody returns at dawn. A run ends when nobody can stand anyone up.

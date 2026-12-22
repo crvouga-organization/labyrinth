@@ -83,9 +83,26 @@ namespace Labyrinth.Contracts
     // host derives the same plan from the chart, so nothing is sent or saved.
     public sealed partial class RunPlan
     {
-        static readonly ConditionalWeakTable<IIsland, RunPlan> charts = new ConditionalWeakTable<IIsland, RunPlan>();
-        static readonly ConditionalWeakTable<IIsland, RunPlan>.CreateValueCallback mount = island => new RunPlan(island);
-        public static RunPlan For(IIsland island) => Maze.Raised(island) ? charts.GetValue(island, mount) : null;
+        sealed class Mounted { internal RunPlan Plan; internal uint Round; }
+        static readonly ConditionalWeakTable<IIsland, Mounted> charts = new ConditionalWeakTable<IIsland, Mounted>();
+
+        // A room holds two islands and visits them in turn. Each return is a
+        // new round, with its own theme, people, loot, puzzles and curse.
+        public static RunPlan For(IIsland island, uint run = 0)
+        {
+            if (!Maze.Raised(island)) return null;
+            var mounted = charts.GetOrCreateValue(island);
+            lock (mounted)
+            {
+                uint round = run >> 1;
+                if (mounted.Plan == null || mounted.Round != round)
+                {
+                    mounted.Plan = new RunPlan(island, round);
+                    mounted.Round = round;
+                }
+                return mounted.Plan;
+            }
+        }
 
         readonly IIsland island;
         readonly byte[] runes = new byte[3], chime = new byte[4];
@@ -112,13 +129,16 @@ namespace Labyrinth.Contracts
         public Point Arena { get; }                     // the court before the coffer
         public IReadOnlyList<int> Way { get; }          // bays from the entrance to the heart by the locks
 
-        RunPlan(IIsland island)
+        public ulong Seed { get; }                      // names this run
+
+        RunPlan(IIsland island, uint round)
         {
             this.island = island;
+            Seed = round == 0 ? island.Seed : Rules.Stream(island.Seed, round);
             Maze = Maze.For(island);
             Spots = spots.AsReadOnly(); Lairs = lairs.AsReadOnly(); Spikes = spikes.AsReadOnly();
             Falls = falls.AsReadOnly(); Trails = trails.AsReadOnly();
-            var dice = new Dice(island.Seed, 0x52554e);
+            var dice = new Dice(Seed, 0x52554e);
             Theme = (Theme)dice.Below((int)Theme.Count);
             Curse = (Curse)dice.Below((int)Curse.Count);
             Weakness = (byte)dice.Below(3);
@@ -142,11 +162,16 @@ namespace Labyrinth.Contracts
                 int last = Way.Count - 1, stand = last;
                 if (last > 1 && Maze.Bays[Way[last - 2]].Ring == Ring.Heart) stand = last - 1;
                 Arena = Maze.Bays[Way[stand]].At;
+                // Never standing in the coffer itself.
+                if (Arena.Distance(island.Works.Chest) < 3)
+                    foreach (var bay in Maze.Bays)
+                        if (bay.Ring == Ring.Heart && bay.At.Distance(island.Works.Sluice.Center) > 7 &&
+                            bay.At.Distance(island.Works.Chest) > MathF.Max(3, Arena.Distance(island.Works.Chest))) Arena = bay.At;
             }
 
             var land = new Pitches(island);
-            SettleMaze(land, new Dice(island.Seed, 0x4d415a));
-            SettleIsland(land, new Dice(island.Seed, 0x4c414e));
+            SettleMaze(land, new Dice(Seed, 0x4d415a));
+            SettleIsland(land, new Dice(Seed, 0x4c414e));
         }
 
         // A small, exact generator. The same on every host.

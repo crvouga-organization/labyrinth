@@ -15,6 +15,7 @@ namespace Labyrinth.Player
             public readonly BodyView View;
             public SpearObservation Spear;
             public VoiceObservation Voice;
+            public HuntHands Hands;
             public bool Seen;
 
             public Person(Outfit outfit, Material surface, Mesh spear = null)
@@ -45,6 +46,7 @@ namespace Labyrinth.Player
 
         readonly Material surface;
         readonly Mesh spearMesh;
+        readonly HuntScene hunt;
         readonly SpearSpace space;
         readonly Camera camera;
         readonly Harbor harbor;
@@ -54,8 +56,10 @@ namespace Labyrinth.Player
         readonly Dictionary<int, Person> residents = new Dictionary<int, Person>();
         readonly List<int> absent = new List<int>();
 
-        public People(SceneAssets assets, Material surface, Camera camera, Mesh spearMesh)
+        public People(SceneAssets assets, Material surface, Camera camera, Mesh spearMesh,
+                      HuntScene hunt = null)
         {
+            this.hunt = hunt;
             harbor = new Harbor(assets.Island.Port.Landing);
             space = assets.SpearSpace;
             crewOutfits = assets.Game.Crew;
@@ -75,13 +79,22 @@ namespace Labyrinth.Player
                 {
                     crew[i]?.View.Dispose();
                     crew[i] = null;
+                    hunt?.Lantern(i, false, default, 0, 0, 0, false);
                     continue;
                 }
                 // Crew appearance stays with the same seat across landfalls.
                 var person = crew[i] ??= new Person(crewOutfits[i], surface, spearMesh);
                 Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
                 var input = BodyInput.Crew(sailor, velocity, left, right);
-                input.Spear = person.Spear.Observe(frame, i, sailor.Position, contacts, space);
+                if (hunt == null || current.Hunt == null)
+                    input.Spear = person.Spear.Observe(frame, i, sailor.Position, contacts, space);
+                else
+                {
+                    var vital = current.Hunt.Crew[i];
+                    person.View.Hold(hunt.Weapon(vital.Weapon));
+                    input.Spear = person.Hands.Observe(current, i, frame.Alpha, space.Around(frame, i, sailor.Position));
+                    hunt.Lantern(i, vital.Lit && sailor.Active, sailor.Position, sailor.Y, sailor.Yaw, frame.Seconds, i == frame.EyeSeat);
+                }
                 input.WalkCycle = frame.CrewCycle(i);
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)

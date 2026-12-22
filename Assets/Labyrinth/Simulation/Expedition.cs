@@ -33,6 +33,8 @@ namespace Labyrinth.Simulation
         public int Phase => crew.Phase;
         public int Lid { get; private set; }
         public byte Stock => life.Stock;
+        // Once the maze wakes, the town goes home and stays there.
+        int TownClock => run != null && run.Awake ? Math.Max(Clock, Rules.Dusk) : Clock;
         public byte HunterHealth { get; private set; } = Rules.HunterHealth;
         public byte HunterStun { get; private set; }
         public byte PaidMask { get; private set; }
@@ -215,7 +217,7 @@ namespace Labyrinth.Simulation
                     p.Trophies = previous[i].Trophies;
                     // Nothing but knowledge carries over between runs.
                     p.Credit = hunting ? (byte)0 : previous[i].Credit;
-                    if (previous[i].Online) crew.Join(i);
+                    if (previous[i].Online) crew.Join(i, Outlook(i));
                 }
             }
             PaidMask = 0; Holder = Carrier = -1; Grip = Grip.Free;
@@ -234,8 +236,8 @@ namespace Labyrinth.Simulation
             bodies[(int)BodyId.Tideglass] = new Body(w.Chest, Floor(w.Chest) + Chest.Rest + 0.015f);
             doors[(int)DoorId.Entrance] = new Shutter(Mechanics.EntranceTravel);
             life.Bind(Island, null);
-            Weather = Conditions();
             BeginRun(null);
+            Weather = Conditions();
             BindContacts();
         }
 
@@ -259,7 +261,7 @@ namespace Labyrinth.Simulation
 
         Air Conditions()
         {
-            var weather = life is IVoyageWeather climate ? climate.At(Run, Tick, Clock)
+            var weather = life is IVoyageWeather climate ? climate.At(Run, Tick, TownClock)
                                                         : new Air(Island.Climate.DaylightHours);
             if (!(weather.DaylightHours > 0)) throw new InvalidOperationException("Invalid daylight");
             return weather;
@@ -269,9 +271,15 @@ namespace Labyrinth.Simulation
         {
             CheckSeat(seat);
             eventCount = 0;
+            // Whoever comes back to a run finds it loading. It waits for their first step.
             if (run != null && !crew[seat].Occupied) run.Crew[seat] = new Vital();
-            crew.Join(seat);
+            else if (run != null && !crew[seat].Online && crew[seat].Life == Condition.Awake) run.Crew[seat].Mercy = RunRules.Returning;
+            crew.Join(seat, Outlook(seat));
         }
+
+        // A treasure hunter wakes with the port and the tower both in view.
+        float Outlook(int seat) => hunting && Maze.For(Island)?.Spire is { } spire
+            ? (spire.At - Harbor.Seat(seat)).Yaw * .5f : Crew.Ahead;
 
         public void Leave(int seat)
         {
@@ -313,7 +321,7 @@ namespace Labyrinth.Simulation
                 if (crew[i].Voice > 0) speaking |= 1 << i;
             int quotes = GuardianQuotes(inputs);
             if (!crew.Observe(inputs)) return false;
-            if (Wipe || Won)
+            if (Wipe || Won || Deserted)
             {
                 for (int i = 0; i < Rules.Crew; i++)
                 {
@@ -382,7 +390,7 @@ namespace Labyrinth.Simulation
             AdvanceReach();
             if (life is IVoyageCargoObserver observer)
                 observer.ObserveCargo(Lid == Harbor.Open && !Won ? this[BodyId.Tideglass] : default, Grip, Carrier);
-            life.Step(Tick, Clock, crew.Sailors, crew.Commands);
+            life.Step(Tick, TownClock, crew.Sailors, crew.Commands);
             Weather = Conditions();
             if (run == null) ResidentClaim();
             else PublishHints();

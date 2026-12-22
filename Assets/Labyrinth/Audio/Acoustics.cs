@@ -6,7 +6,9 @@ namespace Labyrinth.Audio
 {
     public enum Cue : byte
     {
-        Foot, Wheel, Bell, Call, Bird, Mechanism, Latch, Lift, Discovery, Bank, Thrust
+        Foot, Wheel, Bell, Call, Bird, Mechanism, Latch, Lift, Discovery, Bank, Thrust,
+        // Runs, synthesized. A blow, a throat, a small bell, fire, snapped iron, the maze stirring.
+        Hit, Growl, Chime, Burst, Break, Wake
     }
 
     public enum Footing : byte { Earth, Timber, Stone, Grass, Water }
@@ -59,12 +61,14 @@ namespace Labyrinth.Audio
         public readonly Footing Surface;
         public readonly GuardianKind Guardian;
         public readonly ulong Id;
+        public readonly byte Tone; // which bell, or how large a throat
 
         public SoundContact(Cue kind, Point at, float y, float energy = 1, ulong id = 0,
                             Footing surface = Footing.Earth, float moisture = 0, float obstruction = 0,
-                            GuardianKind guardian = GuardianKind.None)
+                            GuardianKind guardian = GuardianKind.None, byte tone = 0)
         {
-            if (kind > Cue.Thrust || !at.Finite || !Finite(y) || !Finite(energy) || !Finite(moisture) ||
+            Tone = tone;
+            if (kind > Cue.Wake || !at.Finite || !Finite(y) || !Finite(energy) || !Finite(moisture) ||
                 !Finite(obstruction) || surface > Footing.Water) throw new ArgumentException("Invalid contact");
             if (guardian != GuardianKind.None && (kind != Cue.Call || guardian > GuardianKind.Orro))
                 throw new ArgumentException("Invalid guardian call");
@@ -88,7 +92,8 @@ namespace Labyrinth.Audio
             float radius = Kind switch
             {
                 Cue.Bell => 38, Cue.Mechanism => 16, Cue.Bank => 18, Cue.Latch => 15,
-                Cue.Bird => 11, Cue.Call => 14, Cue.Wheel => 12, Cue.Foot => 3.4f, _ => 7
+                Cue.Bird => 11, Cue.Call => 14, Cue.Wheel => 12, Cue.Foot => 3.4f,
+                Cue.Growl => 13, Cue.Chime => 24, Cue.Burst => 20, Cue.Wake => 90, _ => 7
             };
             float d = distance / radius;
             return (1 - 0.77f * Obstruction) / (1 + d * d);
@@ -96,7 +101,7 @@ namespace Labyrinth.Audio
 
         internal float Priority(float distance) => Energy * Gain(distance) * (Kind switch
         {
-            Cue.Bank => 6, Cue.Lift or Cue.Thrust or Cue.Discovery => 3, Cue.Call or Cue.Latch => 2, _ => 1
+            Cue.Bank or Cue.Wake => 6, Cue.Growl => 5, Cue.Hit or Cue.Burst or Cue.Chime => 4, Cue.Lift or Cue.Thrust or Cue.Discovery => 3, Cue.Call or Cue.Latch => 2, _ => 1
         });
 
         // Bounded acoustic estimate, never used for collision, hearing AI or reach.
@@ -163,7 +168,7 @@ namespace Labyrinth.Audio
                     break;
                 }
             }
-            return new SoundContact(Kind, At, Y, Energy, Id, Surface, Moisture, blocked, Guardian);
+            return new SoundContact(Kind, At, Y, Energy, Id, Surface, Moisture, blocked, Guardian, Tone);
         }
 
         // Check both edges of a reveal. A grazing ray through the

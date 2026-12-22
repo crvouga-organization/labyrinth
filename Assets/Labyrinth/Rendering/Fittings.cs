@@ -45,6 +45,7 @@ namespace Labyrinth.Rendering
         {
             var normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
             int start = Vertices.Count;
+            if (kind == Glass && panel == 0) panel = DistrictPanels.Flame;
             Vertex Corner(Vector3 p, int i) => new Vertex(p, normal, color, kind,
                 panel == 0 ? (byte)0 : (byte)(panel | i));
             Vertices.Add(Corner(a, 0));

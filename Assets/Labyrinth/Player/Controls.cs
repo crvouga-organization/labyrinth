@@ -9,7 +9,8 @@ namespace Labyrinth.Player
     {
         None = 0, W = 1, S = 2, A = 4, D = 8,
         E = 16, Q = 32, F = 64, R = 128, Z = 256, N = 512,
-        One = 1024, Two = 2048, Three = 4096, Four = 8192, Run = 16384
+        One = 1024, Two = 2048, Three = 4096, Four = 8192, Run = 16384,
+        Attack = 32768, Dodge = 65536, Item = 131072, Lamp = 262144
     }
 
     // Read held movement, button edges and accumulated pointer pixels once per
@@ -73,6 +74,13 @@ namespace Labyrinth.Player
                 for (int i = 0; i < view.Offers.Count; ++i)
                     pending |= Prompts.Service(view.Offers[i].Kind);
             if (!pending) Push(Buttons.E, Verb.Use);
+            if (view?.Hunt != null)
+            {
+                Push(Buttons.Attack, Verb.Attack);
+                Push(Buttons.Dodge, Verb.Dodge);
+                Push(Buttons.Item, Verb.Consume);
+                Push(Buttons.Lamp, Verb.Lamp);
+            }
             Push(Buttons.Q, Verb.Drop);
             Push(Buttons.F, Verb.Call);
             Push(Buttons.R, Verb.ResetWeight);
