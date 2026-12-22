@@ -78,9 +78,9 @@ Shader "Labyrinth/Plant"
             float own = Hash12(foot.xz * 3.7), moist = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, foot.xz / COVER_METRES, 0).w;
             moist = lerp(moist, .5, smoothstep(40, 46, distance(foot.xz, _WorldSpaceCameraPos.xz)));
             float dry = saturate(.75 - 1.1 * moist + .5 * (own - .5) + .9 * step(.88, v.trait.w));
-            half3 tint = lerp(half3(.86, .98, .80), half3(1.32, 1.12, .84), saturate(dry * .8)) * (.82 + .36 * Hash12(foot.zx * 2.9 + v.trait.w));
+            half3 tint = lerp(half3(.86, .98, .80), half3(1.16, 1.02, .70), saturate(dry * .8)) * (.82 + .36 * Hash12(foot.zx * 2.9 + v.trait.w));
             // Weed comes in dark brown and slick. What lies on top dries to olive.
-            tint = lerp(tint, lerp(half3(.66, .42, .34), half3(1.25, 1.02, .52), v.trait.w * v.trait.w), v.trait.z);
+            tint = lerp(tint, lerp(half3(.050, .030, .015), half3(.150, .108, .046), v.trait.w * v.trait.w), v.trait.z);
             o.tint = half4(tint, v.trait.z);
             o.clip = TransformWorldToHClip(o.world);
             return o;
@@ -104,13 +104,26 @@ Shader "Labyrinth/Plant"
 
             half4 PlantFragment(PlantVaryings i) : SV_Target
             {
-                half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv.xy, i.uv.z);
+                // Cards stand at all angles. Read as coarsely as their short side
+                // asks for, a bush far off would close to one flat shape.
+                half4 leaf = SAMPLE_TEXTURE2D_ARRAY_BIAS(_LabLeaf, sampler_LabLeaf, i.uv.xy, i.uv.z, -1.25);
                 half cover = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5);
-                clip(cover - .02);
-                half4 vein = SAMPLE_TEXTURE2D_ARRAY(_LabVein, sampler_LabVein, i.uv.xy, i.uv.z);
+                // A ribbon of weed winds down its card and has a wavy edge. Of
+                // the page it only takes some grain.
+                bool weed = i.tint.a > .5;
+                float which = floor(i.uv.x * 8), aside = i.uv.x * 8 - which - .5 - .25 * sin(i.uv.y * (4 + which) + 1.7 * which);
+                float half_ = (.15 + .045 * sin(i.uv.y * 41 + 2.3 * which)) * saturate(5 - 5 * i.uv.y);
+                float thin = fwidth(aside);
+                if (weed) { cover = saturate((half_ - abs(aside)) / max(thin, .02) + .5); leaf.rgb = .65 + 2.6 * leaf.g; }
                 float3 p = i.world, eye = _WorldSpaceCameraPos - p;
                 float away = length(eye);
                 eye /= max(1e-3, away);
+                // A card seen along its edge is a jagged line. Its neighbours
+                // stand for it. Far off a plant needs all it has.
+                float keen = .4 + .6 * saturate(2 - away * .4);
+                cover *= max(weed ? 1 : 0, smoothstep(.09 * keen, .24 * keen, abs(dot(normalize(cross(ddx(p), ddy(p)) + 1e-9), eye))));
+                clip(cover - .02);
+                half4 vein = SAMPLE_TEXTURE2D_ARRAY(_LabVein, sampler_LabVein, i.uv.xy, i.uv.z);
                 float3 n = normalize(i.normal.xyz), u = normalize(i.along - n * dot(i.along, n)), v = cross(u, n);
                 float2 tilt = (vein.xy * 2 - 1) * smoothstep(26, 8, away);
                 Matter m;
@@ -118,8 +131,11 @@ Shader "Labyrinth/Plant"
                 m.albedo = leaf.rgb * i.tint.rgb;
                 m.shelter = i.normal.w * lerp(1, vein.a, .7);
                 m.rough = .58;
-                m.shine = .022 * smoothstep(22, 5, away);
-                m.through = vein.b * .85;
+                // The facing is that of the whole plant, so a low sun would find
+                // all of a frond at the one angle. Hardly any gloss, and none
+                // where one sees the backs of leaves.
+                m.shine = .007 * smoothstep(22, 5, away) * saturate(4 * dot(m.normal, eye));
+                m.through = weed ? .12 : vein.b * .85;
                 half wet = max(_LabWet.y, i.tint.a * .8);
                 m.albedo *= 1 - .22 * wet;
                 m.rough = lerp(m.rough, .32, wet * .8);
