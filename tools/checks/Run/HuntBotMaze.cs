@@ -20,13 +20,16 @@ namespace Labyrinth.Checks.Run
         {
             if (plan.Hazards.Count == 0) return false;
             if (AreaHere == AreaKind.Library && (Run.Flying(out bool rustle) || rustle)) { Waits++; return true; }
+            // A load is slower across, and so is a coat of rings.
+            float speed = (Loaded ? 3.45f : 4) * (Me.Armour == Ware.Mail ? .95f : 1) * (Loaded && plan.Curse == Curse.Leaden ? RunRules.HeavyPace : 1);
             foreach (var h in plan.Hazards)
             {
                 if (h.At.Distance(Here) > 8 || Run.Still(h.Kind) || h.Kind is HazardKind.Roots or HazardKind.Tomb or HazardKind.Chimney) continue;
                 bool ahead = false, here = false;
-                for (int k = 1; k <= 26; k++)
+                for (int k = 1; k <= 30; k++)
                 {
-                    ahead |= h.Strikes(Here + walk * (4 * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake);
+                    ahead |= h.Strikes(Here + walk * (speed * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake) ||
+                             h.Strikes(Here + walk * (speed * .8f * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake);
                     here |= h.Strikes(Here, Self.Y, .4f, Run.Ticks + k, Run.Awake);
                 }
                 if (ahead && !here) { Waits++; return true; }

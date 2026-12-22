@@ -308,7 +308,7 @@ namespace Labyrinth.Simulation
                 Point down = new Point(-dx, -dz);
                 v.Push = (down.Squared < .002f ? Maze.Ways[bay & 3] : down.Unit) * 2.4f;
                 v.Lit = false;
-                if (run.Ticks % RunRules.SurgeBeat == 0) Hurt(seat, 1, (byte)Harm.Flood, default, pierce: true);
+                if (surge >= RunRules.SurgeBreath && (surge - RunRules.SurgeBreath) % RunRules.SurgeBeat == 0) Hurt(seat, 1, (byte)Harm.Flood, default, pierce: true);
             }
             if (deep < .5f || run.Ticks % 10 != 0) return;
             Freeze(AreaKind.Flood);

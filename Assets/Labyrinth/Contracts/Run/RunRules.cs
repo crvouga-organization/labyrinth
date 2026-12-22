@@ -60,6 +60,7 @@ namespace Labyrinth.Contracts
         public const int SurgePeriod = 58 * Hz, SurgePeriodAwake = 38 * Hz, SurgeRoar = 5 * Hz, SurgeLength = 9 * Hz;
         public const int HushMost = 900, HushRun = 7, HushEase = 2, FlyTicks = 7 * Hz, FlyWarn = 40, FlyAwake = 12 * Hz;
         public const int SurgeBeat = 75, PageBeat = 40; // from one hurt to the next, in the water and among the books
+        public const int SurgeBreath = 105;       // under way before the water starts to hurt
         public const float SurgeDeep = .85f;
         public const int FireBeat = 11 * Hz;      // sitting still beside a fire for half a heart, up to three quarters
         public const float FireReach = 3.4f;
