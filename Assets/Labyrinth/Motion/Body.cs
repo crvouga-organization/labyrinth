@@ -14,7 +14,7 @@ namespace Labyrinth.Motion
 
         public BodyShape(ulong identity, float height, float breadth = 1f)
         {
-            if (!(height >= 1.25f && height <= 2.25f && breadth >= 0.75f && breadth <= 1.35f))
+            if (!(height >= .98f && height <= 2.25f && breadth >= 0.75f && breadth <= 1.35f))
                 throw new ArgumentOutOfRangeException(nameof(height));
             Identity = identity;
             Crew = default;

@@ -12,20 +12,23 @@ namespace Labyrinth.Checks
     internal static partial class Program
     {
         // life --families SEED [SEED...], or with a saved pair as PATH:SEED.
+        // --moments adds who is doing what and where, 48 times a day.
         static void FamilyDays(string[] args)
         {
+            bool moments = Array.IndexOf(args, "--moments") >= 0;
             foreach (string arg in args)
             {
+                if (arg == "--moments") continue;
                 int cut = arg.LastIndexOf(':');
                 ulong seed = Rules.ParseSeed(arg.Substring(cut + 1));
                 var pair = cut < 0 ? Surveyor.Create(seed, null, CancellationToken.None) : Surveyor.Read(File.ReadAllBytes(arg.Substring(0, cut)), seed);
-                WatchFamilies(pair.First);
-                WatchFamilies(pair.Second);
+                WatchFamilies(pair.First, moments);
+                WatchFamilies(pair.Second, moments);
             }
         }
 
         // A whole day of a village with everybody the chart counts.
-        static void WatchFamilies(IIsland map)
+        static void WatchFamilies(IIsland map, bool moments = false)
         {
             var town = (ISettlement)map;
             var alone = new Village(map);
@@ -42,7 +45,7 @@ namespace Labyrinth.Checks
                 var r = village.Residents[i];
                 var home = town.Homes.First(h => h.Plot == r.Home.Plot);
                 Require(r.Id == i && r.InBed && r.Role == MarketRole.None && r.Occupation == home.Work && r.Home.Door.Equals(home.Door) &&
-                        r.Identity.Age is >= 6 and <= 81 && r.Identity.Height is > .9f and < 2, "somebody without a bed");
+                        r.Identity.Age is >= 6 and <= 81 && r.Identity.Height is >= .98f and < 2, "somebody without a bed");
                 for (int j = 0; j < i; j++)
                 {
                     var other = village.Residents[j];
@@ -89,6 +92,9 @@ namespace Labyrinth.Checks
                 }
                 together = Math.Max(together, out1);
                 if (t == Rules.Dusk) atDusk = out1;
+                if (moments && t % (Rules.Day / 48) == 0)
+                    Console.WriteLine(FormattableString.Invariant($"{t / (float)Rules.Day:F3} ") + string.Join("  ", now.ToArray().Where(r => r.Job is not (Job.Sleep or Job.Walk) && !r.Home.Inside(r.Position))
+                        .Select(r => FormattableString.Invariant($"{r.Id}/{r.Identity.Age} {r.Job} {r.Position.X:F0},{r.Position.Z:F0}"))));
                 now.CopyTo(before);
                 if (t == Rules.Dusk / 2) replay = Village.Restore(map, village.Save());
             }

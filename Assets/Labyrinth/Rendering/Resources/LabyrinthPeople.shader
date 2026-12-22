@@ -319,6 +319,7 @@ Shader "Labyrinth/People"
                 sheen += _LabKey.rgb * ((.035 + .07 * wet) * first + base * (.40 * second)) *
                          (saturate(facing * .7 + .3) * shade * open);
             }
+            _Swept = 1; // whoever is warm and moving keeps no snow
             half3 lit = Shine(m, eye, shade) + sheen;
             half3 lamps = LampLight(p, i.clip, n, 1);
             lit += m.albedo * lamps * (.35 + .65 * open);

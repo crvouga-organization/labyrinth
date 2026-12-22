@@ -127,7 +127,7 @@ internal static partial class Shot {
       if (seen.Count == 0) continue;
       pack.Texture("_Bones", "2d", "rgba32f", wide, seen.Count * pictures, 1, Bytes(sheets.ToArray()), "clamp", generate: false, cam: cam);
       Held(pack, rows, seen, cam);
-      Console.WriteLine($"  people for camera {cam}: {seen.Count}, {triangles} triangles, {clock.ElapsedMilliseconds} ms: " + string.Join(", ", seen.Take(24).Select(b => $"{b.Who} {V.Distance(b.Pose.Chest, eye):F0} m at {b.At.X:F1},{b.At.Z:F1}")));
+      Console.WriteLine($"  people for camera {cam}: {seen.Count}, {triangles} triangles, {clock.ElapsedMilliseconds} ms: " + string.Join(", ", seen.Take(24).Select(b => $"{b.Who}{(b.Before.Body.Visible ? " " + (Job)b.Before.Pose : "")} {V.Distance(b.Pose.Chest, eye):F0} m at {b.At.X:F1},{b.At.Z:F1}")));
       clock.Restart();
     }
   }

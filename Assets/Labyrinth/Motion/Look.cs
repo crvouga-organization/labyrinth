@@ -270,7 +270,7 @@ namespace Labyrinth.Motion
             {
                 case 0: // The bosun: a broad woad jumper, a madder cap and a full beard.
                     Shape("male", 1); Shape("strong", .55f); Shape("heavy", .35f); Shape("chin-width", .5f); Shape("nose-width1", .5f); Shape("smile", .3f);
-                    Colours(0xdba279, 0x6b3a1e, 0x37424f, 0xb8ad93, 0x2f2b27, 0x3f2a1c, 0x3f4f62, 0x6f4a40, 0x4f7186);
+                    Colours(0xdba279, 0x6b3a1e, 0x303b49, 0xb8ad93, 0x2f2b27, 0x3f2a1c, 0x3f4f62, 0x6f4a40, 0x4f7186);
                     Hair("crop", "hat.knit");
                     Wear("hat.knit", "brow.full", "beard.full", "beard.lip");
                     Over("smock", "smockskirt", "belt"); Wear("skin.hands", "tucked", "boots");
@@ -292,7 +292,7 @@ namespace Labyrinth.Motion
                     break;
                 default: // The forager: a moss green cape over madder wool and a cloud of red hair.
                     Shape("male", -.75f); Shape("heavy", .3f); Shape("hips", .4f); Shape("head-round", .5f); Shape("nose-point-up", .5f); Shape("smile", .4f);
-                    Colours(0xefc3a0, 0xa8481c, 0x667059, 0xb9ac8c, 0x4a3529, 0x5c3d28, 0x745045, 0x745045, 0x4e7a52);
+                    Colours(0xefc3a0, 0xa8481c, 0x747e65, 0xb9ac8c, 0x4a3529, 0x5c3d28, 0x745045, 0x745045, 0x4e7a52);
                     Hair("round", null);
                     Wear("brow.fine", "mantle", "hooddown");
                     if (plated) Over(); else Wear("jumper", "belt");
