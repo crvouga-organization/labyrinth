@@ -1,0 +1,12 @@
+# A walk through one island in a minute, for air.sh with CLIP=1. FOLK=tools/studio/morning.folk FOES=tools/studio/morning.foes
+sail @ship+1.6,7 ~1.7 @landing+0,30 6 .30 0 clip=4.5@30 to=@ship+1.6,9;~1.7;@landing+8,30;5
+beach @mouth-16/-1 .6 @mouth8/12 .6 .32 0 clip=5@30 to=@mouth-10/-1;.6;@mouth14/12;.6
+brook @mouth9/6 1.5 @mouth-4/20 .6 .30 0 clip=5@30 to=@mouth8/10;1.5;@mouth-5/24;.9
+village @counter+0,-14 1.6 @counter+0,2 1.2 .34 0 clip=5@30 to=@counter+0,-8;1.6;@counter+1,8;1.2
+verge @road0.30 1.5 @road0.34 1.4 .31 0 clip=4.5@30 to=@road0.31;1.5;@road0.36;1.5
+wood @road0.55 1.6 @road0.60 1.4 .34 0 clip=4.5@30 to=@road0.57;1.6;@road0.62;1.4
+evening @road0.55 1.6 @road0.60 1.4 .64 0 clip=4.5@30 to=@road0.57;1.6;@road0.62;1.4
+gate @entranceout15 1.6 @entranceout-6 4 .31 0 clip=4.5@30 to=@entranceout9;1.6;@entranceout-12;3
+stone @bay3/.05/0 1.6 @bay3/1.4/0 1.6 .33 0 clip=4.5@30 to=@bay3/.5/0;1.6;@bay3/1.8/0;1.6
+foe @bay3/.1/0 1.6 @bay3/1.2/0 1.2 .33 0 clip=3@30 to=@bay3/.08/0;1.6;@bay3/1.1/0;1.3
+dusk @mouth-16/-1 1.6 @ship 3 .655 0 clip=5@30 to=@mouth-19/-1;1.6;@ship;3
