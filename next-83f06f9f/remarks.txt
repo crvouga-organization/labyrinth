@@ -10,3 +10,7 @@ Court7 in the evening: BETTER
   - Still wrong: the boards are dark red brown, and snow lies under the closed roof as thick as outside.
 Court7 by day: a little darker, SAME otherwise. Snow 145 151 160 -> 129 132 133, hedge 82 81 41 -> 64 63 29, boards 113 102 91 -> 92 80 69.
 Court4 in the evening: SAME to the eye.
+
+FRAME TIMES 84695fb8 -> 83f06f9f, four runs each in alternating order, by day, 800x500, drawn in software (no measure for a real graphics chip)
+  - Seed 21 court7 (roofed): 979 971 988 1008 -> 952 969 959 1014 ms, mean 987 -> 973, the same within the scatter. 1.23 -> 1.21 M triangles, 567 -> 521 draws.
+  - Seed 7 court4 (hedges): 1923 1902 1839 1881 -> 1536 1469 1452 1459 ms, mean 1886 -> 1479, 22 % less. 1.85 -> 1.60 M triangles, 1227 -> 803 draws.
