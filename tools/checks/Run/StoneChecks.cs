@@ -28,6 +28,24 @@ namespace Labyrinth.Checks
             Require(Enumerable.Range(0, map.Length / 4).Count(i => map[4 * i + 3] != 0) == known, $"seed {island.Seed} has stone where nobody built");
             Require(rocks[(int)AreaKind.Halls] is Lithology.Limestone or Lithology.Sandstone or Lithology.Tuff, $"seed {island.Seed} sawed {rocks[(int)AreaKind.Halls]} for its halls");
 
+            // Boots stand on the ground and not on the drawing of a floor.
+            float proud = 0, sunk = 0;
+            int paved = 0;
+            for (int i = 0; i < plan.Maze.Bays.Count; i++)
+            {
+                var floor = Labyrinth.Rendering.Fittings.Levelled(plan, island, i);
+                if (floor == null) continue;
+                paved++;
+                for (float x = -5.4f; x <= 5.4f; x += .137f)
+                for (float z = -5.4f; z <= 5.4f; z += .137f)
+                {
+                    var at = plan.Maze.Bays[i].At + new Point(x, z);
+                    float over = floor.Over(at) - island.Sample(at).Y;
+                    proud = MathF.Max(proud, over); sunk = MathF.Min(sunk, over);
+                }
+            }
+            Require(proud <= .04f && sunk >= -.02f, $"seed {island.Seed} draws the flags of {paved} courts up to {proud * 100:F1} cm over the ground and {-sunk * 100:F1} cm under it");
+
             // Up to six metres over the ground nothing in his court stands
             // further out than a hand is wide, and his crown hangs over seven.
             float reach = float.MaxValue, crown = float.MaxValue, relief = 0;

@@ -13,6 +13,19 @@ Shader "Labyrinth/Ground"
         TEXTURE2D(_LabSward);       // room, tall, strand, lane: see CoverMap
         SAMPLER(sampler_LabSward);
 
+        // The land is drawn true to a hand's breadth. Under a paved court it
+        // lies a little lower, so that it never comes up through the stones.
+        // They lie on the survey itself, and so do feet. See HuntMazeFloors.cs.
+        TEXTURE2D(_LabWorks);
+        SAMPLER(sampler_LabWorks);
+        float Paved(float3 p)
+        {
+            float2 court = floor(p.xz / 12 + .5), off = abs(p.xz - 12 * court);
+            float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (court + 32.5) / 64, 0);
+            uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
+            return area >= 4u && area <= 10u && max(off.x, off.y) < 5.9 ? (area == 5u || area == 10u ? .05 : .03) + .003 * distance(p, _WorldSpaceCameraPos) : 0;
+        }
+
         struct GroundVertex
         {
             float4 position : POSITION;
@@ -34,6 +47,7 @@ Shader "Labyrinth/Ground"
         {
             GroundVaryings o;
             o.world = TransformObjectToWorld(v.position.xyz);
+            o.world.y -= Paved(o.world);
             o.normal = TransformObjectToWorldNormal(v.normal);
             o.facts = v.facts;
             o.more = v.more;
