@@ -63,6 +63,15 @@ namespace Labyrinth.Checks
             float Defined(string name) => float.Parse(Regex.Match(shader, $@"#define {name} ([\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
             Require(Defined("SWELL_PERIOD") == Swell.Period && Defined("SWELL_SHEET") == Swell.Sheet && MathF.Abs(Defined("SWELL_SPEED") - Swell.Offshore) < .001f, "the picture's swell runs at another pace");
             for (int i = 0; i <= 4; i++) Require(FrameFacts.Sea(i * .25f) == Waters.Size(i * .25f), "the picture's swell has another size");
+            // The wind sea on the processor is the one in the texture.
+            Require(Defined("TILE_A") == WaterTiles.Tile && Defined("RISE") == WaterTiles.Rise && shader.Contains(".018 + .0072 * u,") && shader.Contains("coast.z * saturate(coast.y * .45)"), "the picture's wind sea has another size");
+            var slice = new ushort[WaterTiles.Side * WaterTiles.Side * 4];
+            WaterTiles.Slice(17, slice);
+            for (int i = 0; i < WaterTiles.Side * WaterTiles.Side; i += 37)
+            {
+                float drawn = (float)BitConverter.UInt16BitsToHalf(slice[4 * i + 2]) * WaterTiles.Rise * 6.667f, own = WaterTiles.Height((i % WaterTiles.Side + .5f) / WaterTiles.Side, (i / WaterTiles.Side + .5f) / WaterTiles.Side, 17.5f / WaterTiles.Frames);
+                Require(MathF.Abs(drawn - own) < .004f, $"the wind sea at texel {i} is {drawn:F3} tiles high in the texture and {own:F3} on the processor");
+            }
             Console.WriteLine($"{a.Length} lines of waves agree");
         }
 
