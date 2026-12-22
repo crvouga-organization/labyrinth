@@ -49,7 +49,7 @@ float3 TreeTurned(float3 p)
 }
 
 // Metres where the near, middle and far build give way. Forest.cs says the same.
-static const float3 TreeReach = float3(18, 46, 104);
+static const float3 TreeReach = float3(18, 40, 84);
 static const float TreeBlend = .14;
 
 // How much of a level shows at this distance. Negative means it is an
@@ -71,7 +71,7 @@ float Handover(float3 root, float level)
 half Shed(half cover, float share, float draw)
 {
     float shown = share > 1 ? share - 1 : share;
-    return cover * saturate((shown * 1.25 - draw) * 4);
+    return cover * saturate((shown * 1.0834 - draw) * 12);
 }
 half Barked(float share)
 {
