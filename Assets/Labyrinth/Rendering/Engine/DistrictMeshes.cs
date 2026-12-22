@@ -315,7 +315,7 @@ namespace Labyrinth.Rendering
                 standing.Add(new Standing(Node(piece.Levels[0], parent, local, piece.Skin, shadows), piece, shift));
         }
 
-        // A part that stands still, with levels if the loading made them.
+        // A part that stands still, in pieces and with levels if the loading made them.
         public void Place(string name, Fittings part, Transform parent, Vector3 local, bool shadows = true)
         {
             var models = Models?.Take(part);
