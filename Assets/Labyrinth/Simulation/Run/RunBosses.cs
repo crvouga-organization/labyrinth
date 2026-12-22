@@ -9,6 +9,7 @@ namespace Labyrinth.Simulation
         // it as they stop a sailor. This decides only where it wants to go.
         Body Prowl(Body cat)
         {
+            if (plan.Edition > 1) return Track(cat);
             ref Foe f = ref run.Foes[HunterIndex];
             f.At = cat.Position;
             f.Y = cat.Y;
@@ -124,7 +125,7 @@ namespace Labyrinth.Simulation
             foreach (float turn in Turns)
             {
                 Point at = cat.Position + Point.Forward(d.Yaw + turn) * reach;
-                if (Walled(cat.Position, at) || !contacts.Clear(cat.Position, cat.Y + .6f, at, Floor(at) + .6f, .34f)) continue;
+                if (Walled(cat.Position, at) || Barring(cat.Position, at) || !contacts.Clear(cat.Position, cat.Y + .6f, at, Floor(at) + .6f, .34f)) continue;
                 return turn == 0 ? goal : at;
             }
             return goal;
@@ -148,7 +149,19 @@ namespace Labyrinth.Simulation
             Tell(VoyageEventKind.Growl, f.At, f.Y + 2.6f, target: WardenIndex, value: 95);
         }
 
-        int Full(in Foe f) => (int)MathF.Ceiling(RunRules.WardenHealth * RunRules.FoeHealth(run.Threat, 1));
+        // What a lesser keeper leaves: the thing the greater one fears, and
+        // something for the wounds.
+        void Bequeath(in Foe f)
+        {
+            Point side = Point.Forward(f.Yaw).Right * .6f;
+            foreach (var (ware, at) in new[] { (plan.Bane, f.At + side), (Ware.Bandage, f.At - side) })
+            {
+                if (run.Piles.Count == RunState.MostPiles) run.Piles.RemoveAt(0);
+                run.Piles.Add(new Pile { Ware = ware, Count = 1, At = at, Y = Floor(at) });
+            }
+        }
+
+        int Full(in Foe f) => (int)MathF.Ceiling(RunRules.WardenHealth * RunRules.FoeHealth(run.Threat, plan.Edition < 2 ? 1 : Hands()));
 
         bool InHeart(Point p)
         {
@@ -175,6 +188,19 @@ namespace Labyrinth.Simulation
                 if (run.Ticks % 45 == 0 && f.Health < full) f.Health++;
                 return;
             }
+            ref Mind mind = ref run.Minds[WardenIndex];
+            if (plan.Edition > 1 && (f.State is FoeState.Rest or FoeState.Prowl || phase > mind.Phase && f.State is FoeState.Chase or FoeState.Recover))
+            {
+                bool angered = mind.Phase > 0 && f.State > FoeState.Prowl;
+                mind.Phase = (byte)phase;
+                if (angered)
+                {
+                    // He straightens before he begins to fight differently.
+                    Enter(ref f, FoeState.Notice, 44);
+                    Tell(VoyageEventKind.Growl, f.At, f.Y + 2.6f, target: WardenIndex, value: 115);
+                    return;
+                }
+            }
             Point prey = crew[seat].Position;
             float gap = prey.Distance(f.At), haste = phase == 1 ? 1 : phase == 2 ? .85f : .72f;
             int Quick(int ticks) => (int)(ticks * haste);
@@ -198,6 +224,8 @@ namespace Labyrinth.Simulation
                     if (gap < 3.9f)
                     {
                         Face(ref f, prey, 3.4f);
+                        // He gathers himself between two blows, and so may they.
+                        if (plan.Edition > 1 && f.Timer > 44) break;
                         if (phase > 1 && roll < 45 || f.Timer == 0) Begin(ref f, FoeState.Slam, Quick(40));
                         else if ((prey - f.At).Unit.Dot(Point.Forward(f.Yaw)) > .75f) Begin(ref f, FoeState.Sweep, Quick(29));
                         break;
@@ -212,7 +240,14 @@ namespace Labyrinth.Simulation
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, Quick(30));
                     break;
                 case FoeState.Slam:
-                    if (f.Timer == 3) { Maul(ref f, 5.4f, 5, -2); Tell(VoyageEventKind.Impact, f.At, f.Y, target: WardenIndex, value: 170); }
+                    if (f.Timer == 3)
+                    {
+                        Maul(ref f, 5.4f, 5, -2);
+                        Tell(VoyageEventKind.Impact, f.At, f.Y, target: WardenIndex, value: 170);
+                        // At the last the water he held back comes after it, as
+                        // soon as somebody who rolled can roll again.
+                        if (phase == 3 && plan.Edition > 1) Leave(PerilKind.Wave, f.Kind, f.At, f.Y, delay: 24);
+                    }
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, Quick(44));
                     break;
                 case FoeState.Charge:

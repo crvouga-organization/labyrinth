@@ -130,14 +130,14 @@ namespace Labyrinth.Simulation
             for (int i = 1; i < run.FoeCount; i++)
             {
                 ref Foe f = ref run.Foes[i];
-                if (!f.Alive || f.Kind is FoeKind.Warden or FoeKind.Porter || f.At.Distance(m.At) > 13) continue;
+                if (!f.Alive || Foes.Boss(f.Kind) || f.Kind == FoeKind.Porter || f.At.Distance(m.At) > 13) continue;
                 if (f.State is FoeState.Notice or FoeState.Chase) { f.Target = -1; Enter(ref f, FoeState.Prowl, 0); }
             }
         }
 
         // ------------------------------------------------------------- blows
 
-        static bool Dead(FoeKind kind) => kind is FoeKind.Moth or FoeKind.Acolyte or FoeKind.Sentinel or FoeKind.Warden;
+        static bool Dead(FoeKind kind) => kind is FoeKind.Moth or FoeKind.Acolyte or FoeKind.Sentinel or FoeKind.Warden or FoeKind.Tethered or FoeKind.Crier or FoeKind.BlindKing;
 
         // What an edge adds against this one.
         int Edge(Vital v, FoeKind kind) => plan.Edition < 2 ? v.Edge :
@@ -147,7 +147,7 @@ namespace Labyrinth.Simulation
         {
             int power = Wares.Card(ware).Power;
             if (plan.Edition < 2) return power;
-            if (ware == Ware.Salt && plan.Theme == Contracts.Theme.Haunted && Dead(kind) && kind != FoeKind.Warden) return power * 3;
+            if (ware == Ware.Salt && plan.Theme == Contracts.Theme.Haunted && Dead(kind) && !Foes.Boss(kind)) return power * 3;
             return ware == Ware.Firepot && Theme.Rain > .5f ? Math.Max(1, power * 3 / 5) : power;
         }
 
