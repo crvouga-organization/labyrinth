@@ -177,7 +177,7 @@ Shader "Labyrinth/Mantle"
                 m.through = lie.b * .95;
                 lit = lerp(.4, 1, smoothstep(.3, .95, lie.a));
                 // Snow stays on the outer leaves and falls through between them.
-                _Swept = lerp(.8, .12, smoothstep(.5, .95, lie.a));
+                _Swept = lerp(.95, .30, smoothstep(.55, 1, lie.a));
             #else
                 [branch] if (i.wears < 63.5)
                 {
