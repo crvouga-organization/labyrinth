@@ -19,7 +19,7 @@ def skin(k):
     lips = np.zeros(len(p))
     for a in ('upper', 'lower'):
         d = np.linalg.norm(raw.target(f'mouth/mouth-{a}lip-volume-incr'), axis=1)[ids]
-        lips = np.maximum(lips, ease((d / d.max() - .30) / .40) * (z > .07))
+        lips = np.maximum(lips, ease((d / d.max() - .38) / .24) * (z > .07))
     # The lower lip is a bow. What the target moves has two legs below it.
     lips *= ease((y - (.8795 + .0095 * (ax / .0135) ** 2)) / .0022)
     ear = np.linalg.norm(raw.target('ears/l-ear-wing-incr') + raw.target('ears/r-ear-wing-incr'), axis=1)[ids]

@@ -282,7 +282,7 @@ namespace Labyrinth.Motion
                     break;
                 case 1: // The pilot: a long weld coat and a black braid.
                     Shape("male", -.9f); Shape("strong", .25f); Shape("thin", .15f); Shape("cheek-bones", .7f); Shape("asian", .55f); Shape("eye-epicanthus-in", .4f);
-                    Colours(0xc98f63, 0x17120f, 0xaa9a72, 0xc6bb9f, 0x6f6655, 0x4a3120, 0x55706c, 0x55706c, 0x3b2414);
+                    Colours(0xc98f63, 0x17120f, 0xb3a47c, 0xc6bb9f, 0x6f6655, 0x4a3120, 0x55706c, 0x55706c, 0x3b2414);
                     Hair("braid", null);
                     Wear("brow.fine", "scarf");
                     Over("coat", "coatskirt", "belt.wide"); Wear("skin.hands", "tucked", "boots");
@@ -297,7 +297,7 @@ namespace Labyrinth.Motion
                     break;
                 default: // The forager: a moss green cape over madder wool and a cloud of red hair.
                     Shape("male", -.75f); Shape("heavy", .3f); Shape("hips", .4f); Shape("head-round", .5f); Shape("nose-point-up", .5f);
-                    Colours(0xefc3a0, 0x8f4a2a, 0x6b7f45, 0xb9ac8c, 0x71432e, 0x5c3d28, 0x87574a, 0x87574a, 0x4e7a52);
+                    Colours(0xefc3a0, 0x8f4a2a, 0x617540, 0xb9ac8c, 0x753f2a, 0x5c3d28, 0x8d4a3a, 0x8d4a3a, 0x4e7a52);
                     Hair("round", null);
                     Wear("brow.fine", "mantle", "hooddown");
                     if (plated) Over(); else Wear("jumper", "belt");
@@ -316,7 +316,7 @@ namespace Labyrinth.Motion
             float grey = c.X * .3f + c.Y * .59f + c.Z * .11f;
             float pale = Rules.Ease((grey - .52f) / .28f);
             c = Vector3.Lerp(new Vector3(grey), c, .80f + .16f * pale) * new Vector3(.97f, .97f - .03f * pale, 1 - .10f * pale);
-            c *= 1 + (.28f * Math.Max(0, .45f - grey) - .42f * Math.Max(0, grey - .58f)) / Math.Max(.15f, grey);
+            c *= 1 + (.38f * Math.Max(0, .45f - grey) - .42f * Math.Max(0, grey - .58f)) / Math.Max(.15f, grey);
             return new Vector3(c.X, Math.Max(c.Y, c.X * .67f), Math.Max(c.Z, c.X * .52f));
         }
 
