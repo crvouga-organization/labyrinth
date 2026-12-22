@@ -34,8 +34,8 @@ cbuffer View
     float4x4 shadowProjection[3];
     float4 viewEye;
     float4 cascadeReach;   // metres from the eye covered by each cascade, texel of the atlas
-    float4 lampAt[8];      // position, one over range squared
-    float4 lampColor[8];
+    float4 lampAt[32];     // position, one over range squared
+    float4 lampColor[32];
 };
 #define _WorldSpaceCameraPos viewEye.xyz
 float3 Placed(float3 p) { p *= studioPlace.w; return float3(p.x * studioTurn.y + p.z * studioTurn.x, p.y, p.z * studioTurn.y - p.x * studioTurn.x); }

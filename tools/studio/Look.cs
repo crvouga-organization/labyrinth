@@ -200,10 +200,12 @@ internal static partial class Shot {
         if (V.Dot(n, x.Center) + d < -x.Range * n.Length()) return false;
       return true;
     }
-    var near = lamps.Where(Reaches).OrderBy(x => V.DistanceSquared(x.Center, eye + ahead * 2) / (x.Range * x.Range)).Take(8).ToArray();
     float dusk = Math.Clamp((.16f - s.Sun.Y) * 4, 0, 1), amount = MathF.Max(dusk, .5f * rain);
-    for (int i = 0; i < 8; i++) data.AddRange(i < near.Length ? new[] { near[i].Center.X, near[i].Center.Y, near[i].Center.Z, 1 / (near[i].Range * near[i].Range) } : new float[] { 0, -999, 0, 1 });
-    for (int i = 0; i < 8; i++) { float p = i < near.Length ? near[i].Strength * amount : 0; data.AddRange(new[] { p, p * .434f, p * .084f, i == 0 && amount > .005f ? near.Length : 0 }); }
+    var near = amount > .005f ? lamps.Where(Reaches).OrderBy(x => V.DistanceSquared(x.Center, eye + ahead * 2) / (x.Range * x.Range)).ToArray() : Array.Empty<Lantern>();
+    if (Seen[^1].Count == 1) Console.WriteLine($"  view {Seen.Count}: {near.Length} of {lamps.Count} lamps reach the picture");
+    // All of them. The viewer chooses for each draw.
+    data.AddRange(new[] { (float)near.Length, 0, 0, 0 });
+    foreach (var x in near) { float p = x.Strength * amount; data.AddRange(new[] { x.Center.X, x.Center.Y, x.Center.Z, 1 / (x.Range * x.Range), p, p * .434f, p * .084f, 0 }); }
     return (data.ToArray(), Floats(facts.Values));
   }
 }}
