@@ -380,7 +380,7 @@ namespace Labyrinth.Baking
                 case "surfaces":
                     Check(products == Surfaces.Count);
                     for (int i = 0; i < products; i++)
-                        Check(family.Surfaces[i].Name == Surfaces.Name((Ground)i) && family.Surfaces[i].Metres == Surfaces.Metres((Ground)i));
+                        Check(family.Surfaces[i].Name == Surfaces.Name((Skin)i) && family.Surfaces[i].Metres == Surfaces.Metres((Skin)i));
                     break;
                 case "foliage":
                     Check(products == Leaves.Pages.Length && family.Surfaces.All(s => s.Cutout));

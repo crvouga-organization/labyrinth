@@ -68,7 +68,7 @@ Shader "Labyrinth/Stream"
                     float age = frac(beat + .5 * k), weight = 1 - abs(2 * age - 1);
                     float2 at = (q - float2(speed * (age - .5) / .62, 0)) * grain + float2(.37 * k + .173 * floor(beat + .5 * k), .61 * k);
                     float4 t = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, at, ex * grain, ey * grain);
-                    sum += float3(t.xy - .5, t.z) * weight;
+                    sum += float3(t.rg - .5, t.b) * weight;
                 }
                 sum.xy = mul(sum.xy, turn);
                 return sum;

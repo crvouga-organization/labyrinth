@@ -64,7 +64,9 @@ half3 Develop(float3 c)
     float3 s = c * c, q = s * s;
     c = 15.5 * q * s - 40.14 * q * c + 31.96 * q - 6.868 * s * c + .4298 * s + .1191 * c - .00232;
     // A little more contrast and colour than the neutral curve.
-    c = pow(max(0, c), 1.30);
+    // x^1.3 to a quarter of a step in 255.
+    c = max(0, c);
+    c *= .21815 + .98125 * sqrt(c) - .20017 * c;
     float grey = dot(c, float3(.2126, .7152, .0722));
     c = grey + (c - grey) * 1.30;
     c = float3(dot(c, float3(1.196879, -.0980209, -.0990297)),
@@ -83,6 +85,8 @@ half3 Through(half3 color, float3 p)
     float climb = ray.y * fall;
     float run = abs(climb) > 1e-5 ? (1 - exp(-climb * range)) / climb : range;
     float thick = _LabHaze.x * exp(-low * fall) * max(0, run);
+    // Within a few metres clear air changes nothing the eye can see.
+    [branch] if (thick < .0015) return color;
     half clear = exp(-thick);
     half3 veil = Dome(normalize(float3(ray.x, .03 + max(0, ray.y), ray.z)), 5);
     half sunward = saturate(dot(ray, _LabSun.xyz));
@@ -123,7 +127,12 @@ half3 Shine(Matter m, float3 eye, half shade)
     half3 key = _LabKey.rgb * shade;
     half3 color = m.albedo * key * lit;
     color += key * (min(24, spread * v) * f * lit);
-    color += m.albedo * key * (m.through * saturate(.35 - .9 * nl) * (.45 + 1.1 * pow(saturate(-dot(eye, l)), 4)));
+    [branch] if (m.through > 0)
+    {
+        half behind = saturate(-dot(eye, l));
+        behind *= behind;
+        color += m.albedo * key * (m.through * saturate(.35 - .9 * nl) * (.45 + 1.1 * behind * behind));
+    }
 
     half3 ambient = AmbientLight(n, m.shelter);
     color += m.albedo * ambient;
@@ -137,20 +146,72 @@ half3 Shine(Matter m, float3 eye, half shade)
     return color;
 }
 
-half KeyShade(float3 p, float3 n)
+// The key light's shadow. ShadowPlace gives the map's coordinates and which
+// cascade they fall in, ShadowTap one filtered comparison.
+#ifndef LABYRINTH_STUDIO
+float3 ShadowPlace(float3 p, out half cascade)
 {
-    // Look from a little off the surface, more where the light grazes it.
-    float graze = 1 - saturate(dot(n, _LabSun.xyz));
-    p += n * (.012 + .05 * graze) + _LabSun.xyz * .02;
-    float4 at = TransformWorldToShadowCoord(p);
-    half cast = GetMainLight(at).shadowAttenuation;
-    return lerp(cast, 1, GetMainLightShadowFade(p));
+    cascade = _MAIN_LIGHT_SHADOWS_CASCADE ? ComputeCascadeIndex(p) : 0;
+    return mul(_MainLightWorldToShadow[cascade], float4(p, 1)).xyz;
 }
+half ShadowTap(float2 at, float z)
+{
+    return SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(at, z));
+}
+#endif
+
+// Tents over the map, after Ignacio Castano's "Shadow Mapping Summary".
+half ShadowEdge(float3 at, half cascade)
+{
+    float2 texel = _MainLightShadowmapSize.xy, st = at.xy * _MainLightShadowmapSize.zw - .5;
+    float2 base = floor(st) + .5, f = frac(st);
+    [branch] if (cascade >= 1)
+    {
+        // Farther out a texel is wide already: 3 x 3 from four comparisons.
+        float2 w0 = 3 - 2 * f, w1 = 1 + 2 * f;
+        float2 a = (base + (2 - f) / w0 - 1) * texel, b = (base + f / w1 + 1) * texel;
+        return (w0.x * w0.y * ShadowTap(a, at.z) + w1.x * w0.y * ShadowTap(float2(b.x, a.y), at.z) +
+                w0.x * w1.y * ShadowTap(float2(a.x, b.y), at.z) + w1.x * w1.y * ShadowTap(b, at.z)) / 16;
+    }
+    // Underfoot 5 x 5. The middle and the corners nearly always agree, and
+    // then the four between them can only say the same.
+    float2 w0 = 4 - 3 * f, w2 = 1 + 3 * f;
+    float2 near = (base + (3 - 2 * f) / w0 - 2) * texel, mid = (base + (3 + f) / 7) * texel, far = (base + f / w2 + 2) * texel;
+    half middle = ShadowTap(mid, at.z);
+    half4 corner = half4(ShadowTap(near, at.z), ShadowTap(float2(far.x, near.y), at.z),
+                         ShadowTap(float2(near.x, far.y), at.z), ShadowTap(far, at.z));
+    half all = dot(corner, 1) + middle;
+    [branch] if (all == 0 || all == 5) return middle;
+    float sum = 49 * middle + dot(corner, float4(w0.x * w0.y, w2.x * w0.y, w0.x * w2.y, w2.x * w2.y));
+    sum += 7 * (w0.y * ShadowTap(float2(mid.x, near.y), at.z) + w0.x * ShadowTap(float2(near.x, mid.y), at.z) +
+                w2.x * ShadowTap(float2(far.x, mid.y), at.z) + w2.y * ShadowTap(float2(mid.x, far.y), at.z));
+    return sum / 144;
+}
+
+// "past" is how far beyond the edge of the light a surface still shows it:
+// 0 for solid things, 1 for leaves and cloth. Beyond that nothing is looked up.
+half KeyShade(float3 p, float3 n, half past)
+{
+    half facing = dot(n, _LabSun.xyz);
+    [branch] if (facing <= -past || !MainLightShadowsAvailable()) return facing <= -past ? 0 : 1;
+    half fade = GetMainLightShadowFade(p);
+    [branch] if (fade >= 1) return 1;
+    // Look from a little off the surface, more where the light grazes it.
+    p += n * (.012 + .05 * (1 - saturate(facing))) + _LabSun.xyz * .02;
+    half cascade;
+    float3 at = ShadowPlace(p, cascade);
+    [branch] if (at.z <= 0 || at.z >= 1) return 1;
+    return lerp(1 - _MainLightShadowParams.x * (1 - ShadowEdge(at, cascade)), 1, fade);
+}
+half KeyShade(float3 p, float3 n) { return KeyShade(p, n, 1.1); }
 
 // Lamps and fires. Few of them, near the eye.
 half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
 {
     half3 sum = 0;
+    // Lamps are set for the eye at night. In full day it does not see them.
+    half seen = _LabWet.z * .18 * smoothstep(.30, .42, _LabWet.z);
+    [branch] if (seen <= 0) return 0;
     InputData inputData = (InputData)0;
     inputData.positionWS = p;
     inputData.normalWS = n;
@@ -161,7 +222,6 @@ half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
         half wrap = saturate(.85 * dot(n, lamp.direction) + .15);
         sum += lamp.color * (min(12, lamp.distanceAttenuation) * wrap);
     LIGHT_LOOP_END
-    // Lamps are set for the eye at night. By day it hardly sees them.
-    return albedo * sum * (_LabWet.z * .18);
+    return albedo * sum * seen;
 }
 #endif
