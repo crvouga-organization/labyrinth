@@ -90,6 +90,23 @@ namespace Labyrinth.Contracts
         // the feet raises the root. A roost fraction has no length.
         public WildPose WithHeight(float y) => new WildPose(this, y);
 
+        // Off its lane by so much. It turns half way round to where it goes,
+        // so that it walks there more than it slides, and does nothing else.
+        internal WildPose Beside(Point shift, float rise, float up) => new WildPose(this, shift, rise, up);
+
+        WildPose(in WildPose source, Point shift, float rise, float up)
+        {
+            this = source;
+            float far = shift.Length;
+            At = source.At + shift;
+            Y = source.Y + rise;
+            if (!float.IsNaN(source.Waterline)) contact = source.contact - rise;
+            Effort = source.Effort * (1 - Rules.Ease(up));
+            Travel = source.Travel + far;
+            if (far > 0)
+                Forward = Point.Forward(source.Forward.Yaw + .6f * Rules.Ease(Min(1, far * 2)) * (source.Forward.Right.Dot(shift) / far));
+        }
+
         WildPose(in WildPose source, float y)
         {
             this = source;

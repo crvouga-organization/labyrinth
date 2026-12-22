@@ -109,7 +109,7 @@ namespace Labyrinth.Simulation
             {
                 var o = visits[i];
                 if (!o.Outside || o.Route != v.Route || o.Old.Slot == v.Old.Slot ||
-                    o.Old.Delay == 0 && v.Old.Delay == 0 && advance == NormalPace) continue;
+                    o.Old.Delay == 0 && v.Old.Delay == 0 && advance == NormalPace && !o.Old.Aside && !v.Old.Aside) continue;
                 if ((o.Pose.At - next.At).Squared > near * near) continue;
                 float gap = Room(next, o.Pose, length);
                 if (gap >= margin || v.Outside && gap >= Room(v.Pose, o.Pose, length)) continue;

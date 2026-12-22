@@ -41,6 +41,12 @@ Shader "Labyrinth/Dust"
                 float2 corner : TEXCOORD2;
             };
 
+            // Up and down again, where a drop is at some moment of its life.
+            float3 Arc(DustIn v, float live)
+            {
+                return TransformObjectToWorld(v.position.xyz + v.flow.xyz * float3(live, 4 * live * (1 - live), live));
+            }
+
             DustVaryings DustVertex(DustIn v)
             {
                 DustVaryings o;
@@ -53,12 +59,24 @@ Shader "Labyrinth/Dust"
                 // Dust slows down in the air, what falls speeds up, a spark wanders.
                 float gone = kind == 1 ? live * live : kind == 2 ? live : eased;
                 float3 at = v.position.xyz + v.flow.xyz * gone;
-                // A tongue stretches as it leaves the coals. A drop goes up and comes down.
+                // A tongue stretches as it leaves the coals.
                 if (kind == 5) at = v.position.xyz + v.flow.xyz * lerp(.5 * live * live, .62 + .75 * live, up);
                 else if (kind == 6) at = v.position.xyz + v.flow.xyz * up;
-                else if (kind == 7) at = v.position.xyz + v.flow.xyz * float3(live, 4 * live * (1 - live), live);
                 if (kind == 2) at.xz += float2(sin(live * 9 + die * 40), cos(live * 7 + die * 31)) * .09;
                 at = TransformObjectToWorld(at);
+                // It burns on this side of the coals too. A drop is drawn out along its way.
+                float3 along = 0;
+                if (kind == 5)
+                {
+                    float2 near = _WorldSpaceCameraPos.xz - at.xz;
+                    at.xz += near * (.2 * _Burst.z / max(.5, length(near)));
+                }
+                else if (kind == 7)
+                {
+                    float3 tail = Arc(v, live - .03), tip = Arc(v, live + .03);
+                    along = normalize(tip - tail + float3(0, 1e-4, 0));
+                    at = lerp(tail, tip, up);
+                }
                 float3 to = _WorldSpaceCameraPos - at;
                 float gap = length(to);
                 to /= max(.01, gap);
@@ -71,8 +89,8 @@ Shader "Labyrinth/Dust"
                 else if (stays)
                 {
                     float size = lerp(v.more.z, v.more.w, kind == 6 ? up : live) * _Burst.z;
-                    at += side * (v.more.x * size);
-                    if (kind == 7) at.y += v.more.y * size * (1 + 3.5 * abs(1 - 2 * live));
+                    if (kind == 7) side = normalize(cross(along, to) + float3(1e-4, 0, 0));
+                    at += (side * v.more.x + along * v.more.y) * size;
                 }
                 else
                 {
@@ -108,7 +126,8 @@ Shader "Labyrinth/Dust"
                 clip(cover - .004);
                 half3 glow = lerp(half3(.55, .05, .004), half3(1, .30, .035), smoothstep(.03, .36, heat));
                 glow = lerp(glow, half3(1, .66, .22), smoothstep(.38, .95, heat)) * (.7 + 5 * heat * heat);
-                glow *= (.35 + .65 * _LabWet.w) * max(1, _LabWet.z);
+                // Whatever the eye has opened to, a fire stays yellow and never burns out to white.
+                glow *= (.35 + .10 * _LabWet.w) / max(.5, _LabDeck.w);
                 return half4(Develop(Through(glow, p)) * (cover * .85), cover * .5);
             }
 
@@ -119,8 +138,8 @@ Shader "Labyrinth/Dust"
                 {
                     float up = c.y * .5 + .5, across = saturate(1 - c.x * c.x);
                     float coarse = Cloud(float2(c.x * .10 + die * 7, up * .42 - age)), fine = Cloud(float2(c.x * .21 + die * 3, up * .7 - age));
-                    cover = across * sqrt(across) * (.35 + .65 * smoothstep(.25 + .35 * up, .85, coarse * .6 + fine * .4 + .2 * (1 - up)));
-                    cover *= .85 * smoothstep(0, .04, up) * (1 - smoothstep(.72, 1, up));
+                    cover = across * sqrt(across) * (.25 + .75 * smoothstep(.25 + .4 * up, .85, coarse * .5 + fine * .5 + .2 * (1 - up)));
+                    cover *= smoothstep(0, .04, up) * (1 - smoothstep(.5, 1, up));
                     pale = .72 + .4 * fine;
                 }
                 else

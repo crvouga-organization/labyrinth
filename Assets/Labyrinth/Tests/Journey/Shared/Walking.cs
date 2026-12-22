@@ -89,11 +89,11 @@ namespace Labyrinth.Tests.Journey
                     at.Z < low.Z - 8 || at.Z > high.Z + 8) continue;
                 for (int slot = 0; slot < range.Slots; slot++)
                 {
-                    int delay = 0;
+                    var state = new WildEncounter(range.Index, slot);
                     foreach (var w in game.Encounters)
-                        if (w.Range == range.Index && w.Slot == slot) delay = w.Delay;
-                    if (range.ObserveSlot(WildEncounter.Clock(game.Clock, delay), slot, out _, out var pose) &&
-                        MathF.Abs(pose.Y - y) <= 1.2f && pose.At.Distance(at) < 8)
+                        if (w.Key == state.Key) state = w;
+                    if (range.ObserveSlot(WildEncounter.Clock(game.Clock, state.Delay), slot, out _, out var pose) &&
+                        MathF.Abs((pose = state.Place(pose)).Y - y) <= 1.2f && pose.At.Distance(at) < 8)
                         seen.Add((pose.At, .65f * range.Species.Length));
                 }
             }
