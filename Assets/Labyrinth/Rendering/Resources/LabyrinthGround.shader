@@ -158,7 +158,10 @@ Shader "Labyrinth/Ground"
                 float path = Eroded(1.35 * wear, grain);
                 float verge = saturate(4 * path * (1 - path) + smoothstep(.25, .5, wear) * smoothstep(.80, .55, wear));
                 float loose = saturate(.75 * verge + (lane < .4 ? .5 - lane : 0) + 1.5 * (mid - .62)) * (1 - rut);
-                float scree = smoothstep(.25, .75, bare + .5 * (mid - .5) + .6 * smoothstep(.10, .26, slope) - .15) * (1 - wear);
+                // Stones weather out where thin soil lies steep. On gentle
+                // ground they only show through the turf here and there.
+                float steep = smoothstep(.035, .20, slope);
+                float scree = smoothstep(.42, 1.05, bare * (.42 + .58 * steep) + .45 * steep + .62 * (wide - .5) + .55 * (mid - .5) + .30 * (fine - .5)) * (1 - wear);
                 Pick k; k.one = SKIN_SOIL; k.two = SKIN_SOIL; k.w1 = k.w2 = 0;
                 float left = 1;
                 float old = saturate((wide - .42 + .35 * n.y + .4 * (mid - .5)) * 3);
@@ -172,7 +175,7 @@ Shader "Labyrinth/Ground"
                 Rank(k, left, SKIN_SHINGLE, path * Eroded(loose * .8, grain * 1.6));
                 Rank(k, left, SKIN_PATH, path);
                 Rank(k, left, SKIN_LEAVES, Eroded(saturate(1.55 * litter - 1.6 * wear - edge + .35 * (mid - .5)), grain) * smoothstep(.7, .45, slope));
-                Rank(k, left, SKIN_GRAVEL, Eroded(scree * .9, grain));
+                Rank(k, left, SKIN_GRAVEL, lerp(Eroded(scree * .9, grain), scree * .8, smoothstep(30, 120, away)));
                 Rank(k, left, SKIN_TURF, Eroded(turf, grain));
                 Rank(k, left, SKIN_SOIL, 1);
 
@@ -243,7 +246,7 @@ Shader "Labyrinth/Ground"
                 float shelter = 1 - SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, flat * _LabShelterMap.xy + _LabShelterMap.zw, 0).r * .8;
                 m.shelter = ground.shelter * shelter;
                 // Between blades there is mostly shade to reflect.
-                m.shine = lerp(lerp(.035, .010, sward * smoothstep(2, 14, away)), .022, soak);
+                m.shine = lerp(.035 * (1 - .92 * sward), .022, soak * (1 - .6 * sward));
                 m.through = 0;
                 half shade = KeyShade(p, n);
                 half3 color;

@@ -90,9 +90,11 @@ Shader "Labyrinth/Cover"
             float tuft = kin.z, clump = Patch(root * .61 + 19);
 
             // What grows here, and which of it this blade is.
-            float meadow = turf * smoothstep(.12, .42, turf) * (.62 + .62 * tuft) * sward.x;
+            // At the edge of the sod whole tufts stand or fail, never one blade.
+            float sod = smoothstep(0, .10, turf - .34 - .30 * tuft * (1 - turf));
+            float meadow = turf * sod * (.62 + .62 * tuft) * sward.x;
             float marram = saturate(sward.z * 2 - 1.02), rush = saturate(.98 - sward.z * 2);
-            float dune = marram * smoothstep(.40, .60, tuft * .55 + clump * .60) * sward.x;
+            float dune = marram * smoothstep(.52, .62, tuft * .55 + clump * .60) * sward.x;
             float reed = rush * smoothstep(.40, .52, tuft * .22 + clump * .80) * sward.x;
             float wood = smoothstep(.40, .85, soil.z);
             float all = max(1e-4, meadow + dune + reed), pick = own.z * all;
@@ -227,7 +229,9 @@ Shader "Labyrinth/Cover"
                 m.rough = i.more.w;
                 m.normal = normalize(i.normal);
                 m.shelter = i.more.y;
-                m.shine = .028;
+                // One leaf is waxy. A bank of them has no edge for the sky
+                // to glance off, and seen low it must not turn to frost.
+                m.shine = .024 * smoothstep(13, 2, length(_WorldSpaceCameraPos - i.world));
                 m.through = i.more.z;
                 half3 color = Shine(m, eye, i.more.x) + LampLight(i.world, i.clip, m.normal, m.albedo);
                 return half4(Develop(color * i.veil.w + i.veil.rgb), 1);
