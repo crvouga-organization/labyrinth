@@ -233,8 +233,9 @@ namespace Labyrinth.Checks
                 }
                 foreach (bool second in new[] { false, true })
                 {
+                    // The floors and the loads come last. They lift the treasure, that wakes the maze, and then the people leave it.
                     using var bot = new HuntBot(chart, second, Players[0]);
-                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : only == "foes" ? bot.TryFoes() : only == "hunter" ? bot.TryHunter() : only == "tombs" ? Tombs(chart, second, bot) : only == "floors" ? Floors(chart, second, bot) : bot.TryStairs().Concat(bot.TryFoes()).Concat(bot.TryHunter()).Concat(Tombs(chart, second, bot)).Concat(Floors(chart, second, bot)).Concat(bot.TryMaze()).Concat(bot.TryLoads())))
+                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : only == "foes" ? bot.TryFoes() : only == "hunter" ? bot.TryHunter() : only == "tombs" ? Tombs(chart, second, bot) : only == "floors" ? Floors(chart, second, bot) : bot.TryStairs().Concat(bot.TryFoes()).Concat(bot.TryHunter()).Concat(Tombs(chart, second, bot)).Concat(bot.TryMaze()).Concat(Floors(chart, second, bot)).Concat(bot.TryLoads())))
                         lock (totals)
                         {
                             var t = totals.TryGetValue(what, out var had) ? had : default;
