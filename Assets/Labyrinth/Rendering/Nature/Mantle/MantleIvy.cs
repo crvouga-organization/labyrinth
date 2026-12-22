@@ -84,7 +84,10 @@ namespace Labyrinth.Rendering
             // What came over from the other side hangs down on this one.
             for (float x = -face.Half; x < face.Half; x += .7f)
                 if (Field(new Vector3(x * .45f, 0, 3), (uint)face.Seed) < look.Curtains)
+                {
+                    Spill(cards, face, x, look, ref luck);
                     shoots.Push(new Shoot { X = x + luck.Bell() * .4f, Y = face.Top + .02f, Way = PI, Left = luck.Between(.5f, 1) * luck.Between(.8f, 4.2f), Girth = .008f, Order = 2, Falls = true });
+                }
 
             int turns = 0;
             while (shoots.Count > 0 && turns < 4000)
@@ -169,11 +172,28 @@ namespace Labyrinth.Rendering
                 if (dead) { leaf.Lost = 0; leaf.Dye = new Vector3(1.05f, 1, .95f) * roll.Between(.8f, 1.2f); }
                 to.Card(dead ? Leaves.Pick(LeafKind.Twig, (uint)to.Corners.Count) : first + roll.Pick(count), root, along, across, facing, dead ? size * .9f : size, young ? 0 : .07f * size, leaf);
             }
-            if (bare) Put(cards, s.Falls ? luck.Between(.7f, 1f) : luck.Between(1f, 1.4f), s.Falls ? .10f : .07f, s.Falls ? .05f : Joint, luck.Bell() * .5f, false, ref luck, s, look);
+            if (bare) Put(cards, s.Falls ? luck.Between(.6f, .95f) * Min(1, .5f + .3f * s.Left) : luck.Between(1f, 1.4f), s.Falls ? .10f : .07f, s.Falls ? .05f : Joint, luck.Bell() * .5f, false, ref luck, s, look);
             // Nobody gets within arm's length of what grows higher up.
             if (height > 5) return;
             if (luck.Roll() < .8f)
                 Put(fine, luck.Between(.55f, .85f), luck.Between(.14f, .42f), luck.Between(-.01f, .05f), luck.Bell() * 1.1f, true, ref luck, s, look);
+        }
+
+        // A cushion lies over the coping where a curtain hangs from it. The edge
+        // of the coping has broken away, so it is rooted well behind.
+        static void Spill(Mantle cards, WallFace face, float x, in IvyLook look, ref Luck luck)
+        {
+            var (first, count) = Leaves.Of(LeafKind.Ivy);
+            for (int k = luck.Roll() < .3f ? 0 : 1; k < 2; k++)
+            {
+                var root = face.At(x + luck.Bell() * .5f, face.Top - .06f, luck.Between(-.7f, -.35f));
+                var along = Vector3.Normalize(face.Out + Up * luck.Between(-.05f, .35f) + face.Along * (luck.Bell() * .9f));
+                var across = Vector3.Normalize(Vector3.Cross(along, Up));
+                var leaf = Leafy(look, root, 5, ref luck, k == 0);
+                leaf.Sway = .3f;
+                cards.Card(luck.Roll() < look.Bare ? Leaves.Pick(LeafKind.Twig, (uint)k) : first + luck.Pick(count), root, along, across,
+                    Vector3.Normalize(Up + face.Out * .4f), luck.Between(.8f, 1.15f), .1f, leaf);
+            }
         }
 
         // Where a shoot reaches the top it finds light, bushes out along the

@@ -243,7 +243,7 @@ namespace Labyrinth.Rendering
         // What has become of the island tells on everything green.
         static IvyLook Fate(IvyLook look, Theme theme, float shade, float draw)
         {
-            look.Old = new Vector3(.95f, 1.02f, .95f); look.Young = new Vector3(1.55f, 1.55f, .95f);
+            look.Old = new Vector3(.95f, 1.02f, .95f); look.Young = new Vector3(1.28f, 1.38f, .92f);
             // Sun keeps a wall bare, shade and rain feed it.
             float feed = .55f + .8f * shade;
             switch (theme)
