@@ -332,6 +332,7 @@ namespace Labyrinth.Checks.Run
                 try { way = Way(target); }
                 catch (Blocked) when (attempt < 6)
                 {
+                    if (StepDown()) continue;
                     // Hemmed in by people at a bridge end, say. Step aside and look again.
                     for (int i = 0; i < 20 + attempt * 10; i++)
                     {

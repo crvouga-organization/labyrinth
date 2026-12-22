@@ -133,6 +133,23 @@ namespace Labyrinth.Checks.Run
             return true;
         }
 
+        // Left standing on a bank or its stair, with no open ground in reach.
+        // The way down is the way up.
+        bool StepDown()
+        {
+            Built under = default, stair = default;
+            foreach (var b in plan.Built.All)
+                if (b.Kind is BuiltKind.Plinth or BuiltKind.Stairs && b.Gap(Here) < .3f && Self.Y > site.Sample(Here).Y + .25f) under = b;
+            if (under.Kind == BuiltKind.Stairs) stair = under;
+            else if (under.Kind == BuiltKind.Plinth)
+                foreach (var b in plan.Built.All)
+                    if (b.Kind == BuiltKind.Stairs && b.Bay == under.Bay && b.Gap(under.At) < MathF.Max(under.Half.X, under.Half.Z) + .1f) stair = b;
+            if (stair.Kind != BuiltKind.Stairs) return false;
+            Point up = stair.Rise.Unit;
+            if (under.Kind == BuiltKind.Plinth) Walk(stair.At + up * (stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z) * .8f, 90);
+            return Walk(Foot(stair), 90);
+        }
+
         static Point Foot(in Built stair) => stair.At - stair.Rise.Unit * ((stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z) + .45f);
 
         // Straight there, for as long as it takes and no longer.
