@@ -25,7 +25,7 @@ def table(name, rows, least=.05):
 
 
 # The viewer opens these. The game keeps them in blocks of a byte a texel.
-BLOCKS = {"_LabPage", "_LabVein"}
+BLOCKS = {"_LabPage", "_LabVein", "_ScanColour", "_ScanSlope"}
 textures = collections.Counter()
 for t in s["textures"]:
     if t.get("cam", 0): continue
