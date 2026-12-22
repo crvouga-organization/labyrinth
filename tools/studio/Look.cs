@@ -141,10 +141,23 @@ internal static partial class Shot {
     // THEME=Frozen shows this island under another fate.
     var fate = Enum.TryParse<Theme>(Environment.GetEnvironmentVariable("THEME"), out var other) ? other : Run.Theme; facts.Settle(Themes.Card(fate)); Console.WriteLine($"  {fate}");
     Fixtures(rows, points, ids);
-    Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
+    // In blocks as large as a court, so that a chest at the other end of the island is no part of the price.
+    foreach (var place in Pieces.Select((p, k) => (p.Point, p.Index, Points: k + 1 < Pieces.Count ? Pieces[k + 1].Point : points.Count, Ids: k + 1 < Pieces.Count ? Pieces[k + 1].Index : ids.Count)).Where(p => p.Points > p.Point)
+               .GroupBy(p => (MathF.Floor(points[p.Point].Position.X / Maze.Pitch), MathF.Floor(points[p.Point].Position.Z / Maze.Pitch)))) {
+      var own = new List<DistrictCorner>(); var faces = new List<int>();
+      foreach (var p in place) { int shift = own.Count - p.Point; own.AddRange(points.GetRange(p.Point, p.Points - p.Point)); faces.AddRange(ids.GetRange(p.Index, p.Ids - p.Index).Select(i => i + shift)); }
+      if (faces.Count > 0) Corners("fixtures", own.ToArray(), faces.ToArray(), "District.District", "opaque", "District.Shadows");
+    }
     for (int i = 0; i < Blocks.Count; i++) Corners("court " + i, Blocks[i].Corners, Blocks[i].Faces, "District.District", "opaque", Blocks[i].Casts ? "District.Shadows" : null);
     AddMantle(pack);
-    SeaGrid.Build(out var sea, out var seaFaces); pack.Mesh("sea", "point", sea, seaFaces, default, default, "Sea.Sea", "water", twosided: true, everywhere: true);
+    // Only the water a camera looks towards, as the game draws it. One that moves gets all of it.
+    SeaGrid.Build(out var sea, out var seaFaces, out var seaStarts); float tall = MathF.Tan(1.05f / 2);
+    for (int i = 0; i < SeaGrid.Parts; i++) {
+      var seers = Enumerable.Range(0, cams.Length).Where(c => { V way = V.Normalize(Views[c].Look - Views[c].Eye); return cams[c].Skip(5).Any(x => x.StartsWith("clip=")) || SeaGrid.Seen(i, MathF.Atan2(way.X, way.Z), MathF.Asin(way.Y), tall * Aspect, tall); }).ToArray();
+      var part = seaFaces.AsSpan(seaStarts[i], seaStarts[i + 1] - seaStarts[i]).ToArray(); var used = new Dictionary<int, int>(); var some = new List<V>();
+      for (int k = 0; k < part.Length; k++) { if (!used.TryGetValue(part[k], out int at)) { used.Add(part[k], at = some.Count); some.Add(sea[part[k]]); } part[k] = at; }
+      if (seers.Length > 0) pack.Mesh("sea", "point", some.ToArray(), part, default, default, "Sea.Sea", "water", twosided: true, everywhere: true, cams: seers);
+    }
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);

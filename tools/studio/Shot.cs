@@ -139,10 +139,13 @@ internal static partial class Shot {
     }
     return found;
   }
+  // Where each of them starts, for the game draws every one by itself and only where somebody looks.
+  static readonly List<(int Point, int Index)> Pieces = new List<(int, int)>();
   static void Fixtures(PigmentRows rows, List<DistrictCorner> points, List<int> ids) {
+    Pieces.Clear();
     var w = S.Works;
     void Part(Fittings shape, Point at, float y, float yaw = 0, float pitch = 0, float wide = 1, float tall = 1) {
-      int first = points.Count; M m = M.CreateScale(wide, tall, wide) * M.CreateRotationX(pitch) * M.CreateRotationY(yaw) * M.CreateTranslation(at.X, y, at.Z);
+      Pieces.Add((points.Count, ids.Count)); int first = points.Count; M m = M.CreateScale(wide, tall, wide) * M.CreateRotationX(pitch) * M.CreateRotationY(yaw) * M.CreateTranslation(at.X, y, at.Z);
       foreach (var v in shape.Vertices) points.Add(new DistrictCorner(v.Turned(m), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     }
@@ -170,7 +173,7 @@ internal static partial class Shot {
     }
     foreach (var q in plan.Spots) Prop(q);
     PuzzleFixtures(plan, (shape, m) => {
-      int first = points.Count;
+      Pieces.Add((points.Count, ids.Count)); int first = points.Count;
       foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail, v.Lean), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     });

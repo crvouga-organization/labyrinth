@@ -164,15 +164,6 @@ namespace Labyrinth.Simulation
         }
 
         // Puts the treasure into somebody's hands, or back into its chest.
-        // The treasure lying where somebody let go of it.
-        internal void Lay(Point at)
-        {
-            Lid = Harbor.Open;
-            Found = true;
-            Grip = Grip.Free;
-            Carrier = -1;
-            bodies[(int)BodyId.Tideglass] = new Body(at, Floor(at) + .02f);
-        }
         // Somebody set down on both feet, looking that way, if there is room.
         internal bool Stands(int seat, Point at, float y, Point look)
         {

@@ -56,7 +56,7 @@ namespace Studio { internal static partial class Shot {
     var run = new RunState(plan) { Ticks = Read("TICK", 40) }; int awake = Read("AWAKE", 0);
     if (awake > 0) { run.Awake = true; run.AwakeTicks = awake * Rules.Hz; for (int i = 0; i < plan.Risers.Count; i++) if (plan.Risers[i].Delay < awake) run.Rises[i] = Riser.Rise; }
     void Put(Fittings shape, M m) {
-      int first = points.Count;
+      Pieces.Add((points.Count, ids.Count)); int first = points.Count;
       foreach (var v in shape.Vertices) points.Add(new DistrictCorner(v.Turned(m), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     }

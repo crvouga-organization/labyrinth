@@ -621,8 +621,10 @@ namespace Labyrinth.Rendering
             float r = b.Half.X, h = b.Top - low;
             if (r < .2f) { f.Block(m.Put(b.At, (low + b.Top) / 2), r * 2, h, r * 2, Oak, Wood, .02f); return; }
             bool iron = b.Area == AreaKind.Clock;
-            uint stone = iron ? 0x4a4f52u : b.Area == AreaKind.Halls ? MazeStone.Fresh(m.Rock) : 0x8d897du;
-            byte kind = iron ? Metal : Matte;
+            // In the halls they are turned and rubbed smooth, paler than the wall.
+            bool rubbed = b.Area == AreaKind.Halls;
+            uint stone = iron ? 0x4a4f52u : rubbed ? Marble(m) : 0x8d897du;
+            byte kind = iron ? Metal : rubbed ? Fired : Matte;
             f.Masonry(m.Put(b.At, low + .22f), r * 2, .5f, r * 2, iron ? 0x5b574fu : 0x7b786du, .05f);
             f.Rod(m.Put(b.At, low + .46f), m.Put(b.At, low + .62f), r * .96f, r * .82f, stone, kind, 14, false);
             int drums = Max1((int)(h / 1.5f));
@@ -640,6 +642,9 @@ namespace Labyrinth.Rendering
             f.Masonry(m.Put(b.At, b.Top - .16f), r * 2, .3f, r * 2, stone, .04f);
         }
 
+        // What they had for figures and columns, out of the same ground.
+        static uint Marble(Mason m) => Dye(MazeStone.Fresh(m.Rock), 0xe2d6bc, .45f);
+
         static void Statue(Mason m, in Built b, float low)
         {
             var f = m.F;
@@ -648,13 +653,19 @@ namespace Labyrinth.Rendering
             f.Masonry(m.Put(b.At, low + foot + .04f), r * 1.8f, .12f, r * 1.8f, 0x8f8c7f, .03f);
             float s = (h - foot) / 2.05f, base_ = foot + .1f;
             var one = new Fittings();
-            uint stone = b.Area == AreaKind.Hedges || b.Area == AreaKind.Garden ? 0x868b74u : b.Area == AreaKind.Halls ? MazeStone.Fresh(m.Rock) : 0x8b887eu;
+            uint stone = b.Area == AreaKind.Hedges || b.Area == AreaKind.Garden ? 0x868b74u : b.Area == AreaKind.Halls ? Marble(m) : 0x8b887eu;
             // A long robe with folds in it, bent shoulders and a hood.
             one.Robe(stone);
             if (b.Face != 2)
             {
-                one.Lump(new Vector3(0, 1.72f, .03f), new Vector3(.155f, .19f, .175f), stone, Matte, 10, 7, .03f, 2);
-                one.Lump(new Vector3(0, 1.7f, .12f), new Vector3(.09f, .115f, .1f), 0x2e2e2a, Matte, 8, 6);
+                // The face lies back in the hood and has its shadow from it.
+                uint shaded = Dye(stone, 0x55524a, .42f);
+                one.Lump(new Vector3(0, 1.72f, .02f), new Vector3(.155f, .19f, .165f), stone, Matte, 10, 7, .03f, 2);
+                one.Lump(new Vector3(0, 1.695f, .125f), new Vector3(.082f, .112f, .085f), shaded, Matte, 8, 6);
+                one.Lump(new Vector3(0, 1.69f, .205f), new Vector3(.015f, .034f, .021f), Dye(stone, shaded, .4f), Matte, 6, 4);
+                var rim = new Vector3[9];
+                for (int i = 0; i < rim.Length; i++) { float a = PI * (-1 + 2f * i / (rim.Length - 1)) * .82f; rim[i] = new Vector3(Sin(a) * .112f, 1.70f + Cos(a) * .150f, .165f + .025f * Cos(a)); }
+                one.Bent(stone, Matte, 6, .030f, .030f, rim);
             }
             foreach (int e in Sides)
             {
@@ -666,6 +677,9 @@ namespace Labyrinth.Rendering
                 one.Lump(hand, new Vector3(.036f, .046f, .040f), stone, Matte, 8, 6);
             }
             if (b.Face == 0) one.Turned(new Vector3(.34f, 1.97f, .22f), 12, Bronze, Metal, (0, 0), (.05f, 0), (.09f, .03f), (.128f, .085f), (.118f, .088f), (.07f, .045f), (0, .035f));
+            // Rubbed smooth in the halls, so that it stands out from a sawn wall.
+            if (b.Area == AreaKind.Halls)
+                for (int i = 0; i < one.Vertices.Count; i++) if (one.Vertices[i] is { Material: Matte } v) one.Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, Fired);
             Point see = m.Bay.At - b.At;
             f.Add(one, Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + (b.Face == 3 ? 2.6f : 0)) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_)));
         }
