@@ -7,7 +7,8 @@ namespace Labyrinth.Contracts
     public enum SpotKind : byte
     {
         Person, Board, Tablet, Mural, Chest, Barrel, Fallen, Herb, Shrine, Hearth, Hold,
-        Rune, RuneCoffer, KeyCoffer, Bell, Chime, BellCoffer, Camp, Hut, Wreck, HollowTree, Cairn
+        Rune, RuneCoffer, KeyCoffer, Bell, Chime, BellCoffer, Camp, Hut, Wreck, HollowTree, Cairn,
+        Part, Riddle, Prize, Brazier // of a puzzle, which Link names
     }
 
     // One thing worth walking up to. Solid is the footprint that a person
@@ -19,7 +20,7 @@ namespace Labyrinth.Contracts
         public readonly Point At, Facing;
         public readonly float Y, Solid;
         public readonly byte Arg;
-        public readonly short Link;    // the far end of a climb
+        public readonly short Link;    // the far end of a climb, or the puzzle it belongs to
         public readonly byte Coins;
         public readonly Lot A, B, C;
         public Spot(SpotKind kind, Ring ring, Point at, float y, Point facing, float solid, byte arg = 0,
@@ -31,7 +32,7 @@ namespace Labyrinth.Contracts
         public Lot Lot(int i) => i == 0 ? A : i == 1 ? B : C;
         public bool Holds => Kind is SpotKind.Chest or SpotKind.Barrel or SpotKind.Fallen or SpotKind.Herb or
             SpotKind.RuneCoffer or SpotKind.KeyCoffer or SpotKind.BellCoffer or SpotKind.Wreck or
-            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp;
+            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp or SpotKind.Prize;
     }
 
     public readonly struct FoeDen

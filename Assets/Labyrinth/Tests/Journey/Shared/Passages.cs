@@ -243,7 +243,7 @@ namespace Labyrinth.Tests.Journey
 
         // The whole island for a run, with its furniture and any wall that
         // has come down. Bounds follow the places a run can send somebody.
-        internal static Passages Country(IIsland site, RunPlan plan, float pad, bool fallen)
+        internal static Passages Country(IIsland site, RunPlan plan, float pad, bool fallen, int bars = 0)
         {
             Point low = site.Port.Landing, high = low;
             void Reach(Point p) { low = Min(low, p); high = Max(high, p); }
@@ -256,10 +256,10 @@ namespace Labyrinth.Tests.Journey
             foreach (var spot in plan.Spots)
                 if (spot.Solid > 0)
                     map.Cover(spot.At, new Point(spot.Solid, spot.Solid), Stone, (p, y) => p.Distance(spot.At) < spot.Solid + pad);
-            if (fallen)
-                foreach (var fall in plan.Falls)
-                    map.Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +
-                        new Point(MathF.Abs(fall.Normal.Z), MathF.Abs(fall.Normal.X)) * Fall.Half, Stone);
+            void Wall(Fall fall) => map.Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +
+                new Point(MathF.Abs(fall.Normal.Z), MathF.Abs(fall.Normal.X)) * Fall.Half, Stone);
+            if (fallen) foreach (var fall in plan.Falls) Wall(fall);
+            for (int i = 0; i < plan.Bars.Count; i++) if ((bars & 1 << i) != 0) Wall(plan.Bars[i].Wall);
             return map;
         }
 
@@ -275,11 +275,12 @@ namespace Labyrinth.Tests.Journey
             return map;
         }
 
-        // Every place that cannot be walked to from here with all the gates open.
-        internal List<Point> Beyond(Point from, IEnumerable<Point> places)
+        // Every place that cannot be walked to from here with all the gates
+        // open, or all but the short way home.
+        internal List<Point> Beyond(Point from, IEnumerable<Point> places, bool home = true)
         {
             var cut = new List<Point>();
-            passable = Entrance | Lock | Shortcut | Sluice;
+            passable = (byte)(Entrance | Lock | Sluice | (home ? Shortcut : 0));
             try
             {
                 Flood(Nearby(from), passable, diagonal: true);

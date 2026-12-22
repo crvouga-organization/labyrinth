@@ -218,7 +218,7 @@ namespace Labyrinth.Simulation
                 Point way = Point.Forward(heading + turn);
                 Point probe = f.At + way * (step + card.Radius + .15f), at = f.At + way * step;
                 float y = Floor(at);
-                if (MathF.Abs(y - f.Y) > .45f || Island.Sample(at).Depth > .7f || Walled(f.At, probe) ||
+                if (MathF.Abs(y - f.Y) > .45f || Island.Sample(at).Depth > .7f || Walled(f.At, probe) || Barring(f.At, probe) ||
                     f.Kind != FoeKind.Porter && Sheltered(at) && !Sheltered(f.At) ||
                     !contacts.Clear(f.At, knee, probe, Floor(probe) + knee - f.Y, MathF.Min(card.Radius * .6f, .3f))) continue;
                 f.At = at;
@@ -299,6 +299,8 @@ namespace Labyrinth.Simulation
 
         bool Shut(int bay, int way)
         {
+            int bar = plan.Bar(bay, plan.Maze.Beside(bay, way));
+            if (bar >= 0 && run.Barred(bar)) return true;
             if ((plan.Maze.Bays[bay].Gates & 1 << way) == 0) return false;
             Point edge = plan.Maze.Bays[bay].At + Maze.Ways[way] * (Maze.Pitch * .5f);
             var w = Island.Works;

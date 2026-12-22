@@ -247,7 +247,7 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 Spot s = plan.Spots[i];
-                if (s.Kind == SpotKind.Hearth && (s.At - p).Squared < (6.2f + pad) * (6.2f + pad)) return true;
+                if (Burning(i) && (s.At - p).Squared < (6.2f + pad) * (6.2f + pad)) return true;
             }
             return false;
         }
@@ -259,7 +259,7 @@ namespace Labyrinth.Simulation
             if (!Near(p, Harbor.Landing))
             {
                 bool fire = false;
-                foreach (var s in plan.Spots) fire |= s.Kind == SpotKind.Hearth && Near(p, s.At, s.Y);
+                foreach (int i in plan.Fires) fire |= Burning(i) && Near(p, plan.Spots[i].At, plan.Spots[i].Y);
                 if (!fire) return false;
             }
             for (int i = 0; i < run.FoeCount; i++)
@@ -281,29 +281,17 @@ namespace Labyrinth.Simulation
                 if (s.Solid <= 0 || offset.Squared > 16 || MathF.Abs(body.Y - s.Y) > 1.6f) continue;
                 velocity = GuardianContacts.Slide(offset, velocity, s.Solid + girth, id < BodyId.Tideglass);
             }
+            for (int i = 0; i < plan.Bars.Count; i++)
+                if (run.Barred(i)) velocity = Halt(plan.Bars[i].Wall, body, girth, velocity);
             if (run.AwakeTicks < 45) return velocity;
-            foreach (var fall in plan.Falls)
-            {
-                Point d = body.Position - fall.At;
-                float gap = d.Dot(fall.Normal), side = d.Dot(fall.Normal.Right);
-                if (MathF.Abs(side) > Fall.Half + girth || MathF.Abs(gap) > 3 || MathF.Abs(body.Y - fall.Y) > 3) continue;
-                float closing = -velocity.Dot(fall.Normal) * MathF.Sign(gap), room = MathF.Abs(gap) - Fall.Thick - girth;
-                if (closing * Rules.Seconds <= room || closing <= 0) continue;
-                velocity += fall.Normal * (MathF.Sign(gap) * (closing - MathF.Max(0, room) * Rules.Hz));
-            }
+            foreach (var fall in plan.Falls) velocity = Halt(fall, body, girth, velocity);
             return velocity;
         }
 
         bool Walled(Point a, Point b)
         {
             if (run.AwakeTicks < 45) return false;
-            foreach (var fall in plan.Falls)
-            {
-                float x = (a - fall.At).Dot(fall.Normal), y = (b - fall.At).Dot(fall.Normal);
-                if (x * y > 0 && MathF.Min(MathF.Abs(x), MathF.Abs(y)) > Fall.Thick + .3f) continue;
-                Point p = a + (b - a) * (x == y ? 0 : Rules.Clamp(x / (x - y), 0, 1));
-                if (MathF.Abs((p - fall.At).Dot(fall.Normal.Right)) < Fall.Half) return true;
-            }
+            foreach (var fall in plan.Falls) if (Crossed(fall, a, b)) return true;
             return false;
         }
     }

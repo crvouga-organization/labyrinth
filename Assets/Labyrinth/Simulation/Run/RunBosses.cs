@@ -124,7 +124,7 @@ namespace Labyrinth.Simulation
             foreach (float turn in Turns)
             {
                 Point at = cat.Position + Point.Forward(d.Yaw + turn) * reach;
-                if (Walled(cat.Position, at) || !contacts.Clear(cat.Position, cat.Y + .6f, at, Floor(at) + .6f, .34f)) continue;
+                if (Walled(cat.Position, at) || Barring(cat.Position, at) || !contacts.Clear(cat.Position, cat.Y + .6f, at, Floor(at) + .6f, .34f)) continue;
                 return turn == 0 ? goal : at;
             }
             return goal;

@@ -75,17 +75,20 @@ namespace Labyrinth.Simulation
                 if (s.Kind == SpotKind.KeyCoffer && !run.Has(i, RunState.Opened) && v.Find(Ware.Key) < 0) return RunHint.NeedKey;
                 if (s.Kind == SpotKind.RuneCoffer && !run.Knows(Mark.RunesOpen)) return RunHint.NeedRunes;
                 if (s.Kind == SpotKind.BellCoffer && !run.Knows(Mark.BellsOpen)) return RunHint.NeedBells;
+                if (s.Kind == SpotKind.Prize && !run.Puzzles[s.Link].Solved) return RunHint.NeedPuzzle;
                 return left < 3 && !v.Fits(s.Lot(left).Ware) ? RunHint.Full : RunHint.Search;
             }
             switch (s.Kind)
             {
                 case SpotKind.Person:
                     return s.Arg == (byte)Person.Ansel && run.Knows(Mark.AnselTrusted) ? RunHint.None : RunHint.Talk;
-                case SpotKind.Board: case SpotKind.Tablet: case SpotKind.Mural: return RunHint.Read;
+                case SpotKind.Board: case SpotKind.Tablet: case SpotKind.Mural: case SpotKind.Riddle: return RunHint.Read;
                 case SpotKind.Rune: return run.Knows(Mark.RunesOpen) ? RunHint.None : RunHint.Turn;
                 case SpotKind.Bell: return run.Knows(Mark.BellsOpen) || run.ChimePlay > 0 ? RunHint.None : RunHint.Ring;
                 case SpotKind.Chime: return run.Knows(Mark.BellsOpen) || run.ChimePlay > 0 ? RunHint.None : RunHint.Listen;
                 case SpotKind.Hearth: return run.Has(i, RunState.Warmed) ? RunHint.None : RunHint.Warm;
+                case SpotKind.Brazier: return run.Has(i, RunState.Warmed) || !Burning(i) ? RunHint.None : RunHint.Warm;
+                case SpotKind.Part: return Contracts.Puzzles.Usable(plan.Puzzles[s.Link], run.Puzzles[s.Link], s.Arg) ? RunHint.Work : RunHint.None;
                 case SpotKind.Shrine: return run.Knows(Mark.Blessed) ? RunHint.None : run.Coins < 3 ? RunHint.Broke : RunHint.Offer;
                 case SpotKind.Hold: return run.Has(i, RunState.Opened) || v.Find(Ware.Rope) >= 0 ? RunHint.Climb : RunHint.NeedRope;
                 default: return RunHint.None;
@@ -93,7 +96,7 @@ namespace Labyrinth.Simulation
         }
 
         static bool Acts(RunHint hint) => hint is RunHint.Talk or RunHint.Read or RunHint.Search or RunHint.Take or
-            RunHint.Turn or RunHint.Ring or RunHint.Listen or RunHint.Warm or RunHint.Offer or RunHint.Climb or RunHint.Choose;
+            RunHint.Turn or RunHint.Ring or RunHint.Listen or RunHint.Warm or RunHint.Offer or RunHint.Climb or RunHint.Choose or RunHint.Work;
 
         void PublishHints()
         {
@@ -106,6 +109,8 @@ namespace Labyrinth.Simulation
                 // The coffer looks locked, and says why, while its keeper stands.
                 if (v.Hint == RunHint.None && Lid == 0 && !run.Knows(Mark.WardenDown) && crew[seat].Active &&
                     crew[seat].Position.Distance(Island.Works.Chest) < 2.4f) v.Hint = RunHint.Sealed;
+                int bar = v.Hint == RunHint.None && crew[seat].Active ? AtBars(crew[seat]) : -1;
+                if (bar >= 0) { v.Hint = RunHint.Bars; v.HintArg = (short)bar; }
             }
         }
 
@@ -141,7 +146,8 @@ namespace Labyrinth.Simulation
                 case RunHint.Read:
                     v.Speaker = (short)i;
                     v.Page = Talk.None;
-                    run.Learn(RunStory.Stones[s.Arg].Set);
+                    if (s.Kind == SpotKind.Riddle) run.Puzzles[s.Link].Read |= s.Arg == 1 || !RunPlan.Remote(plan.Puzzles[s.Link].Kind);
+                    else run.Learn(RunStory.Stones[s.Arg].Set);
                     break;
                 case RunHint.Search:
                     if (s.Kind == SpotKind.KeyCoffer && !run.Has(i, RunState.Opened)) v.Spend(v.Find(Ware.Key));
@@ -177,6 +183,7 @@ namespace Labyrinth.Simulation
                     run.ChimeStep = 0;
                     break;
                 case RunHint.Ring: RingBell(s, seat); break;
+                case RunHint.Work: WorkPuzzle(i, seat); break;
                 case RunHint.Warm:
                     run.Spots[i] |= RunState.Warmed;
                     Mend(seat, 2);

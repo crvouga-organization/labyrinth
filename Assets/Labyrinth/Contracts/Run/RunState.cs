@@ -10,7 +10,7 @@ namespace Labyrinth.Contracts
     public enum RunHint : byte
     {
         None, Talk, Read, Search, Take, Full, Turn, Ring, Listen, Warm, Offer, Climb, NeedRope,
-        NeedKey, NeedRunes, NeedBells, Sealed, Choose, Broke, Lacking, Empty, Count
+        NeedKey, NeedRunes, NeedBells, Sealed, Choose, Broke, Lacking, Empty, Work, NeedPuzzle, Bars, Count
     }
 
     // One hunter's body and belongings. Nothing here outlives the run.

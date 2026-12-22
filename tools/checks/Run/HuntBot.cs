@@ -62,7 +62,7 @@ namespace Labyrinth.Checks.Run
         readonly byte[] digest;
         internal string Keep; // where to leave a checkpoint of every stage and every ending
         readonly HashSet<string> kept = new HashSet<string>();
-        readonly Dictionary<(float, bool), Passages> maps = new Dictionary<(float, bool), Passages>();
+        readonly Dictionary<(float, bool, int), Passages> maps = new Dictionary<(float, bool, int), Passages>();
         readonly Dictionary<int, int> ignored = new Dictionary<int, int>();
         internal static bool trace;
         ulong rolls;
@@ -151,7 +151,8 @@ namespace Labyrinth.Checks.Run
                 if (e.Kind == VoyageEventKind.Hit && e.Seat == 0) report.Blows++;
                 if (e.Kind == VoyageEventKind.Felled && e.Seat == 0) Say($"felled {Foes.Card(Run.Foes[e.Target].Kind).Name}");
                 if (e.Kind == VoyageEventKind.Dawn) Say("dawn");
-                if (e.Kind == VoyageEventKind.Broke) Say("something broke");
+                if (e.Kind == VoyageEventKind.Broke) { Say("something broke"); Wrongs++; }
+                if (e.Kind == VoyageEventKind.Chimed) chimes.Add(e.Target);
             }
             health = Me.Health;
             for (int i = 1; i < input.Length; i++)
@@ -271,8 +272,8 @@ namespace Labyrinth.Checks.Run
 
         Passages Map(float pad)
         {
-            var key = (pad, Run.Awake);
-            if (!maps.TryGetValue(key, out var map)) maps[key] = map = Passages.Country(site, plan, pad, Run.Awake);
+            var key = (pad, Run.Awake, Bars());
+            if (!maps.TryGetValue(key, out var map)) maps[key] = map = Passages.Country(site, plan, pad, Run.Awake, key.Item3);
             return map;
         }
 
@@ -805,7 +806,7 @@ namespace Labyrinth.Checks.Run
             {
                 Spot s = plan.Spots[i];
                 if (s.Kind == SpotKind.KeyCoffer && Me.Find(Ware.Key) < 0 || s.Kind == SpotKind.RuneCoffer && !Runes(ring) ||
-                    s.Kind == SpotKind.BellCoffer && !Bells(ring)) continue;
+                    s.Kind == SpotKind.BellCoffer && !Bells(ring) || s.Kind == SpotKind.Prize && !Solve(s.Link)) continue;
                 if (s.Kind == SpotKind.Mural) Read(i); else Search(i);
             }
             int fire = Find(SpotKind.Hearth, ring: ring);
@@ -850,6 +851,7 @@ namespace Labyrinth.Checks.Run
         void Hedge()
         {
             Enter("Hedge");
+            Unbar(Ring.Hedge);
             Loot(Ring.Hedge);
             Enter("Sledge");
             var w = site.Works;
@@ -894,6 +896,7 @@ namespace Labyrinth.Checks.Run
         void Stone()
         {
             Enter("Stone");
+            Unbar(Ring.Stone);
             Loot(Ring.Stone);
             if (habit.Explore) Spend();
             Enter("Sluice");

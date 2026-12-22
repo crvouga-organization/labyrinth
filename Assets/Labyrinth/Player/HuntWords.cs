@@ -29,7 +29,7 @@ namespace Labyrinth.Player
             SpotKind.Herb => "the herbs", SpotKind.RuneCoffer => "the carved coffer", SpotKind.KeyCoffer => "the iron coffer",
             SpotKind.BellCoffer => "the bronze coffer", SpotKind.Wreck => "the wreck", SpotKind.HollowTree => "the hollow tree",
             SpotKind.Cairn => "the cairn", SpotKind.Camp => "the camp", SpotKind.Board => "the notice board",
-            SpotKind.Tablet => "the tablet", SpotKind.Mural => "the painted stone", _ => "it"
+            SpotKind.Tablet => "the tablet", SpotKind.Mural => "the painted stone", SpotKind.Prize => "the sealed coffer", _ => "it"
         };
 
         static string Many(Ware ware, int count) => count > 1 ? count + " " + Wares.Card(ware).Name : Wares.Card(ware).Name;
@@ -44,7 +44,7 @@ namespace Labyrinth.Player
             switch (v.Hint)
             {
                 case RunHint.Talk: return "E   Talk to " + RunStory.Names[spot.Arg];
-                case RunHint.Read: return "E   Read " + Thing(spot.Kind);
+                case RunHint.Read: return "E   " + (spot.Kind == SpotKind.Riddle ? PuzzleWords.Slab(spot) : "Read " + Thing(spot.Kind));
                 case RunHint.Search: return (run.Has(i, RunState.Opened) ? "E   Take the next thing from " : "E   Search ") + Thing(spot.Kind);
                 case RunHint.Take: return i < run.Piles.Count ? "E   Pick up " + Many(run.Piles[i].Ware, run.Piles[i].Count) : "";
                 case RunHint.Full: return "No room   /   Q sets down the pocket you have selected";
@@ -58,6 +58,9 @@ namespace Labyrinth.Player
                 case RunHint.NeedKey: return "Locked   /   It wants an iron key";
                 case RunHint.NeedRunes: return "Sealed   /   Three pillars, and an order";
                 case RunHint.NeedBells: return "Sealed   /   The chime knows the order";
+                case RunHint.Work: return "E   " + PuzzleWords.Work(plan.Puzzles[spot.Link], run.Puzzles[spot.Link], spot.Arg);
+                case RunHint.NeedPuzzle: return PuzzleWords.Sealed(plan.Puzzles[spot.Link]);
+                case RunHint.Bars: return PuzzleWords.Bars(plan, i);
                 case RunHint.Sealed: return "The coffer will not open while its keeper stands";
                 case RunHint.Choose: return v.Page == Talk.None ? "E   Step away" : "E   Say it   /   1 to 4 to choose   /   Walk off to leave";
                 case RunHint.Broke: return v.Speaker >= 0 ? "Not enough coins   /   You have " + run.Coins : "The bowl asks for 3 coins";
@@ -226,6 +229,7 @@ namespace Labyrinth.Player
         {
             var v = view.Hunt.Crew[view.Seat];
             var spot = view.HuntPlan.Spots[v.Speaker];
+            if (spot.Kind == SpotKind.Riddle) return PuzzleWords.Speaker(view.HuntPlan, spot);
             return v.Page == Talk.None ? RunStory.Stones[spot.Arg].Title : RunStory.Names[spot.Arg];
         }
 
@@ -233,6 +237,7 @@ namespace Labyrinth.Player
         {
             var v = view.Hunt.Crew[view.Seat];
             var spot = view.HuntPlan.Spots[v.Speaker];
+            if (spot.Kind == SpotKind.Riddle) return PuzzleWords.Speech(view.HuntPlan, spot);
             return RunStory.Fill(v.Page == Talk.None ? RunStory.Stones[spot.Arg].Text : RunStory.Read(v.Page).Line, view.HuntPlan);
         }
 
@@ -265,6 +270,8 @@ namespace Labyrinth.Player
             Note(run.Knows(Mark.MaulJob) && !run.Knows(Mark.MaulReturned), "Marrow's apprentice went to the hollow tree.");
             Note(run.Knows(Mark.TobinJob) && !run.Knows(Mark.TobinFound), "Hesper's brother Tobin is lost in the maze.");
             Note(run.Knows(Mark.TobinFound) && !run.Knows(Mark.TobinDone), "Tobin is alive. Hesper should hear it.");
+            for (int i = 0; i < run.Puzzles.Length; i++)
+                if (PuzzleWords.Note(plan.Puzzles[i], run.Puzzles[i]) is string told) Note(true, told);
             Note(run.Awake, RunStory.Curses[(int)plan.Curse].Text);
             return text.ToString();
         }
