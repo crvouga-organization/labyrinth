@@ -37,12 +37,12 @@ namespace Studio { internal static partial class Shot {
     Console.WriteLine("  hazards " + string.Join(", ", p.Hazards.GroupBy(b => b.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")) + "; lofts " + string.Join(", ", p.Lofts.Select(l => $"{l.Area}/{l.Gap}")) + $"; ladders {p.Spots.Count(s => s.Kind == SpotKind.Ladder && s.Arg == 0)}, risers {string.Join("/", p.Risers.Select(r => r.Delay))}, turning {p.Laps}; empty courts {p.Maze.Bays.Where((b, i) => b.Ring != Ring.Heart && !p.Built.All.Any(x => x.Bay == i)).Count()}");
   }
   static readonly List<MazeGlow> Glows = new List<MazeGlow>();
-  static readonly List<(DistrictCorner[] Corners, int[] Faces, bool Casts)> Blocks = new List<(DistrictCorner[], int[], bool)>();
+  static readonly List<(DistrictCorner[] Corners, int[] Faces, bool Casts, int Bed)> Blocks = new List<(DistrictCorner[], int[], bool, int)>();
   // Each block of courts by itself, as the game places them, so that what is out of sight costs nothing.
-  static void Block(Fittings.Bed bed, Fittings shape, PigmentRows rows, bool casts) {
+  static void Block(Fittings.Bed bed, Fittings shape, PigmentRows rows, bool casts, int number) {
     if (shape.Indices.Count == 0) return;
     var at = new V(bed.At.X, bed.Y, bed.At.Z);
-    Blocks.Add((shape.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + at, v.Normal, v.Color, v.Material, v.Detail, v.Lean), rows)).ToArray(), shape.Indices.ToArray(), casts));
+    Blocks.Add((shape.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + at, v.Normal, v.Color, v.Material, v.Detail, v.Lean), rows)).ToArray(), shape.Indices.ToArray(), casts, number));
   }
   static readonly List<(WaterBrook.Piece Piece, V At)> Surges = new List<(WaterBrook.Piece, V)>();
   // The live half of the maze as it stands on one tick: TICK=, AWAKE= seconds.
@@ -56,12 +56,12 @@ namespace Studio { internal static partial class Shot {
     var run = new RunState(plan) { Ticks = Read("TICK", 40) }; int awake = Read("AWAKE", 0);
     if (awake > 0) { run.Awake = true; run.AwakeTicks = awake * Rules.Hz; for (int i = 0; i < plan.Risers.Count; i++) if (plan.Risers[i].Delay < awake) run.Rises[i] = Riser.Rise; }
     void Put(Fittings shape, M m) {
-      int first = points.Count;
+      Pieces.Add((points.Count, ids.Count)); int first = points.Count;
       foreach (var v in shape.Vertices) points.Add(new DistrictCorner(v.Turned(m), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     }
     { var w = S.Works; Put(Fittings.Lever(), M.CreateRotationX(-32 * MathF.PI / 180) * M.CreateRotationY(w.Sluice.Outward.Yaw) * M.CreateTranslation(w.Latch.X, S.Sample(w.Latch).Y + .126f, w.Latch.Z)); }
-    foreach (var bed in beds) { Block(bed, bed.Core, rows, true); Block(bed, bed.Fine, rows, false); Beds.Add(bed); }
+    foreach (var bed in beds) { Block(bed, bed.Core, rows, true, Beds.Count); Block(bed, bed.Fine, rows, false, Beds.Count); Beds.Add(bed); }
     int seen = 0;
     Works = (live, run);
     foreach (var piece in live.Pieces) if (piece.Kind is PieceKind.Blade or PieceKind.Sweep && Names != null) continue; else if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { if (piece.Kind == PieceKind.Water) Surges.Add((live.Waters[shape], pose.Translation)); else Put(live.Shapes[shape], pose); seen++; }

@@ -329,7 +329,7 @@ class Tailor(Shop):
             return np.vstack([o, o[edge] - m[edge] * hem])
         cat = lambda v: np.concatenate([v, v[edge]])
         r = np.where(self.isarm, .034, np.where(self.isleg, .055, .13))
-        flat = np.stack([np.abs(self.turn) * r, np.where(self.torso, self.y, self.along * .24)], 1) if uv is None else uv
+        flat = np.stack([np.arcsin(np.sin(self.turn)) * r, np.where(self.torso, self.y, self.along * .24)], 1) if uv is None else uv
         shade = np.broadcast_to(tone, n).astype(float)
         pick = lambda v: np.asarray(np.broadcast_to(v, n))[np.asarray(cut.argmax(1)).ravel()]
         lock = np.zeros(cut.shape[0] + len(edge), np.uint8); lock[edge] = 1; lock[cut.shape[0]:] = 1
@@ -357,10 +357,13 @@ class Tailor(Shop):
             run = np.cumsum(np.linalg.norm(np.diff(g, axis=1, prepend=g[:, :1]), axis=2), 1)
             if closed:
                 # One width of cloth for every row, measured both ways round from
-                # the first column, so that nothing shears and no seam shows.
+                # a side, so that nothing shears and what turns back does so under an arm.
                 whole = run[:, -1] + np.linalg.norm(g[:, 0] - g[:, -1], axis=1)
                 mid = np.argsort(whole)[r // 2]
-                run = np.broadcast_to(np.minimum(run[mid], whole[mid] - run[mid]), (r, c))
+                from_ = (run[mid] + whole[mid] / 4) % whole[mid]
+                run = np.broadcast_to(np.minimum(from_, whole[mid] - from_), (r, c))
+            else:
+                run = run - run[:, c // 2:c // 2 + 1]       # a panel falls from its middle
             uv = np.stack([run, g[..., 1] + lift * (kind in (KIND['cloth'], KIND['wool']))], 2)
         tone = np.ones((r, c)) if tone is None else np.broadcast_to(tone, (r, c))
         per = lambda v: flat(np.broadcast_to(np.asarray(v).reshape(-1, 1) if np.ndim(v) else v, (r, c))[..., None])[:, 0]

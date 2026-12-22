@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Art;
 
@@ -15,6 +16,9 @@ namespace Labyrinth.Rendering
         // Claddings a recipe can ask for by name, after the eight families the
         // shader lights. Any Art or Rendering recipe may use them.
         public const byte ShakeClad = 8, ReedClad = 9, SlateClad = 10, RubbleClad = 11, RopeClad = 12, FiredClad = 13;
+        // The cut of a slab of the old ways through the works. Whoever paved a
+        // court later laid the floor over it: Displaced in LabyrinthDistrict.
+        public const byte Trodden = 32;
         // A cord has no panels, so its corners are free to say what they are.
         public const byte Lay = 4;
         // The angle of the grain in the high five bits, the cut in the low three.
@@ -153,31 +157,76 @@ namespace Labyrinth.Rendering
                 cuts[i] = cuts[i + 1] = cuts[i + 2] = cuts[i + 3] = cut;
                 i += 3;
             }
-            if (chunk.Quarry != 0) Lift(chunk, cuts);
+            if (chunk.Quarry != 0) Lift(chunk, panels, cuts);
             return cuts;
         }
 
         // The old works are laid in the same courses right through. A margin,
         // a pier's narrow return or a sloping bed is cut in the stones of the
         // wall it belongs to, so every upright face that is square with the
-        // works joins in, however small. Fallen blocks lie askew. They are
-        // shorter than this and stay whole.
-        static void Lift(Chunk chunk, byte[] cuts)
+        // works joins in, however small. Where a wall is broken the faces lie
+        // askew, and they join the wall whose corners they share. A fallen
+        // block shares none. It is shorter than this and stays whole.
+        static void Lift(Chunk chunk, byte[] panels, byte[] cuts)
         {
-            const float block = 1.35f * 1.35f;
+            const float block = 1.35f * 1.35f, slab = .15f;
+            const int bits = 22;
             var v = chunk.Vertices;
             var f = chunk.Indices;
+            uint[] walls = new uint[1 << bits - 5], floors = new uint[1 << bits - 5];
+            List<int> askew = new List<int>(), thin = new List<int>();
+            uint Place(in Vertex p)
+            {
+                uint h = unchecked((uint)(int)MathF.Round(p.X * 256) * 73856093u ^ (uint)(int)MathF.Round(p.Y * 256) * 19349663u ^ (uint)(int)MathF.Round(p.Z * 256) * 83492791u);
+                return unchecked((h ^ h >> 15) * 0x9e3779b1u) >> 32 - bits;
+            }
+            void Keep(uint[] places, int i)
+            {
+                for (int k = 0; k < 3; k++) { uint at = Place(v[f[i + k]]); places[at >> 5] |= 1u << (int)(at & 31); }
+            }
+            bool Shares(uint[] places, int i, int least = 2)
+            {
+                int n = 0;
+                for (int k = 0; k < 3; k++) { uint at = Place(v[f[i + k]]); n += (int)(places[at >> 5] >> (int)(at & 31) & 1); }
+                return n >= least;
+            }
+            void Join(int i) { for (int k = 0; k < 3; k++) cuts[f[i + k]] = (byte)(cuts[f[i + k]] & 63 | 64); }
+            void Tread(int i) { for (int k = 0; k < 3; k++) cuts[f[i + k]] = Trodden; }
             for (int i = 0; i + 2 < f.Length; i += 3)
             {
                 ref readonly var a = ref v[f[i]];
                 ref readonly var b = ref v[f[i + 1]];
                 ref readonly var c = ref v[f[i + 2]];
-                if (a.Material != 0 || MathF.Abs(a.NY) > .5f) continue;
+                if (a.Material != 0) continue;
+                if (a.NY > .9f && panels[f[i]] == 0) { Tread(i); Keep(floors, i); }
+                if (MathF.Abs(a.NY) > .5f) continue;
                 static float Span(in Vertex p, in Vertex q) => (p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z);
+                // A skirt hangs a hand's breadth from its slab, however the slab slopes.
+                static bool Hangs(in Vertex p, in Vertex q) => MathF.Abs(p.X - q.X) + MathF.Abs(p.Z - q.Z) < .002f && MathF.Abs(p.Y - q.Y) < slab;
                 float flat = MathF.Sqrt(a.NX * a.NX + a.NZ * a.NZ);
                 bool square = MathF.Max(MathF.Abs(a.NX), MathF.Abs(a.NZ)) > .9998f * flat;
-                if (!square && MathF.Max(Span(a, b), MathF.Max(Span(b, c), Span(c, a))) < block) continue;
-                for (int k = 0; k < 3; k++) cuts[f[i + k]] = (byte)(cuts[f[i + k]] & 63 | 64);
+                bool large = MathF.Max(Span(a, b), MathF.Max(Span(b, c), Span(c, a))) >= block;
+                if (Hangs(a, b) || Hangs(b, c) || Hangs(c, a)) thin.Add(square ? i : ~i);
+                else if (square || large) { Join(i); if (large) Keep(walls, i); }
+                else askew.Add(i);
+            }
+            // A break is a few faces deep, so a few rounds reach all of it.
+            for (int round = 0, before = -1; round < 4 && askew.Count != before; round++)
+            {
+                before = askew.Count;
+                askew.RemoveAll(i =>
+                {
+                    if (!Shares(walls, i)) return false;
+                    Join(i); Keep(walls, i);
+                    return true;
+                });
+            }
+            // A sliver of a wall, or the skirt of a slab in the old way.
+            foreach (int at in thin)
+            {
+                int i = Math.Max(at, ~at);
+                bool wall = Shares(walls, i);
+                if (!wall && Shares(floors, i, 1)) Tread(i); else if (wall || at >= 0) Join(i);
             }
         }
 
