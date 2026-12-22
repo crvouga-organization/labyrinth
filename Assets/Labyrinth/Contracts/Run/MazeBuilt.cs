@@ -174,9 +174,27 @@ namespace Labyrinth.Contracts
         {
             Point c = a - b.At - b.Shift(ticks);
             float enter = 0, leave = 1;
-            float roof = b.Top + MathF.Max(0, MathF.Max(MathF.Abs(b.Rise.X), MathF.Abs(b.Rise.Z)) * .5f);
-            return Cut(c.X, d.X, b.Half.X + girth, ref enter, ref leave) && Cut(c.Z, d.Z, b.Half.Z + girth, ref enter, ref leave) &&
-                   Cut(ya - (b.Bottom + roof) * .5f, rise, (roof - b.Bottom) * .5f + girth, ref enter, ref leave) && enter < leave;
+            if (!Cut(c.X, d.X, b.Half.X + girth, ref enter, ref leave) || !Cut(c.Z, d.Z, b.Half.Z + girth, ref enter, ref leave)) return false;
+            if (girth > 0 || b.Rise.Squared == 0)
+            {
+                // A body keeps clear of a stair as of one level block.
+                float roof = b.Top + MathF.Max(MathF.Abs(b.Rise.X), MathF.Abs(b.Rise.Z)) * .5f;
+                return Cut(ya - (b.Bottom + roof) * .5f, rise, (roof - b.Bottom) * .5f + girth, ref enter, ref leave) && enter < leave;
+            }
+            // A look or a hand passes over the treads themselves. Under a level
+            // roof, whatever lay on the lower steps would be inside the stair.
+            var tilt = new Point(b.Rise.X / b.Half.X, b.Rise.Z / b.Half.Z);
+            return Under(ya - b.Top - c.Dot(tilt), rise - d.Dot(tilt), ref enter, ref leave) &&
+                   Under(b.Bottom - ya, -rise, ref enter, ref leave) && enter < leave;
+        }
+
+        // Narrow a stretch of the way to the part on which this is below nothing.
+        static bool Under(float from, float along, ref float enter, ref float leave)
+        {
+            if (MathF.Abs(along) < 1e-6f) return from < 0;
+            if (along > 0) leave = MathF.Min(leave, -from / along);
+            else enter = MathF.Max(enter, -from / along);
+            return enter < leave;
         }
 
         static bool Cut(float from, float along, float half, ref float enter, ref float leave)
