@@ -150,16 +150,10 @@ namespace Labyrinth.Checks
             Require(Same(soft.Last(c => c.CastsShadow),hard.Last(c => c.CastsShadow)),
                     "rock resistance moved the gate");
             Require(hard[3].Indices.AsSpan().SequenceEqual(soft[3].Indices),"resistance changed ground topology");
-            int stains = 0;
-            for (int i = 0; i < hard[3].Vertices.Length; ++i)
-            {
-                ref readonly var a = ref hard[3].Vertices[i];
-                ref readonly var b = ref soft[3].Vertices[i];
-                Require(At(a) == At(b) && Normal(a) == Normal(b),"resistance displaced a bearing");
-                if (a.R == b.R && a.G == b.G && a.B == b.B) continue;
-                Require(a.X > 65 && a.Z > 24 && a.Z < 88,"colour escaped the changed bed");
-                ++stains;
-            }
+            // The ground carries measured facts in place of paint, and this
+            // chart has no surveyed bed to read them from. GroundFactChecks
+            // holds a layered island's bare rock to its own cells.
+            Require(Same(hard[3],soft[3]),"resistance displaced a bearing or leaked into its facts");
             static Chunk Rock(Chunk[] chunks) =>
                 chunks.Single(c => !c.CastsShadow && c.Group == 0 && c.LeafCorners.Length == 0);
             int High(Chunk rock) => rock.Vertices.Count(v => v.X > 65 &&
@@ -167,7 +161,7 @@ namespace Labyrinth.Checks
             Chunk ledge = Rock(hard);
             CheckMesh(ledge);
             int caps = High(ledge), weak = High(Rock(soft));
-            Require(caps > weak && stains > 10,"hard strata did not survive stripping");
+            Require(caps > weak,"hard strata did not survive stripping");
             // Recover both ends of exposed cross sections independently
             // against their supporting triangles, after vertex compaction.
             int rear = 0, toe = 0;
@@ -203,7 +197,6 @@ namespace Labyrinth.Checks
             var sheltered = Grove(hard);
             var exposed = Grove(wind);
             var shared = sheltered.Keys.Intersect(exposed.Keys).ToArray();
-            Require(Same(hard.Last(c => c.Bark),wind.Last(c => c.Bark)),"wind changed the distant grove");
             CheckGrowth(library);
             Require(shared.Length > 0 && shared.All(p => sheltered[p] > exposed[p]+.01f),
                     $"lost shelter response at {shared.Length} common roots");

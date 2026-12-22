@@ -47,7 +47,7 @@ namespace Labyrinth.Art
                             House(plots[address],address);
                         }
                         yield return Take();
-                        yield return Climbers();
+                        Climbers();
                     }
                 }
             }
@@ -96,7 +96,7 @@ namespace Labyrinth.Art
             else Stall(Ground(port.Market),At(face,0),!port.Abandoned);
             if (stand.Exchange) BoatExchange(stand);
             yield return Take();
-            yield return Climbers();
+            Climbers();
         }
 
         internal void House(Plot plot, int index)
