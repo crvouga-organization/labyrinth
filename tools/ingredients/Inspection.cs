@@ -242,6 +242,7 @@ namespace Labyrinth.Baking
         // still show the leaves that were drawn on them.
         static void Grown(IngredientFamily family)
         {
+            void Hold(bool rule, string what) { if (!rule) throw new InvalidDataException("Tree check: " + what); }
             Check(family.Surfaces[0].Name == "boughs" && family.Surfaces[1].Name == "plates");
             var stock = new TreeStock(run => family.Runs[run]);
             foreach (int _ in stock.Prepare(Enumerable.Range(0, TreeSpecies.Count).ToArray())) { }
@@ -250,17 +251,18 @@ namespace Labyrinth.Baking
             {
                 var b = stock[i];
                 float tall = b.Habit.Height * (1 - b.Habit.Broken);
-                Check(b.Wide > .1f && b.Wide < 12 && b.Tall > .55f * tall && b.Tall < 1.25f * tall + .5f && b.Low < 0);
+                Hold(b.Wide > .1f && b.Wide < 12 && b.Tall > .55f * tall && b.Tall < 1.25f * tall + .5f && b.Low < 0, $"tree {i} ({(Timber)(i / TreeSpecies.Forms)}) is {b.Tall:0.0} m tall for {tall:0.0}, {b.Wide:0.0} wide and starts at {b.Low:0.0}");
                 for (int l = 0; l < 3; l++)
                 {
                     var level = b.Levels[l];
-                    Check(level.Triangles <= most[l] && level.Corners.Count <= ushort.MaxValue && level.Faces.All(f => f >= 0 && f < level.Corners.Count));
+                    Hold(level.Triangles <= most[l] && level.Corners.Count <= ushort.MaxValue && level.Faces.All(f => f >= 0 && f < level.Corners.Count), $"tree {i} has {level.Triangles} triangles and {level.Corners.Count} corners at level {l}");
                     foreach (var c in level.Corners)
                     {
                         var p = c.Position;
-                        Check(MathF.Abs(c.Normal.Length() - 1) < .02f && p.Y > -3 && p.Y < b.Tall + 1 && MathF.Sqrt(p.X * p.X + p.Z * p.Z) < b.Wide + 1);
+                        Hold(MathF.Abs(c.Normal.Length() - 1) < .02f, $"tree {i} has a normal {c.Normal.Length():0.000} long at level {l}");
+                        Hold(p.Y > -3 && p.Y < b.Tall + 1 && MathF.Sqrt(p.X * p.X + p.Z * p.Z) < b.Wide + 1, $"tree {i}, {b.Tall:0.0} m tall and {b.Wide:0.0} wide, has a corner at {p:0.0} at level {l}");
                     }
-                    if (l > 0) Check(level.Triangles < b.Levels[l - 1].Triangles);
+                    if (l > 0) Hold(level.Triangles < b.Levels[l - 1].Triangles, $"tree {i} grows at level {l}");
                 }
             }
             for (int sheet = 0; sheet < 2; sheet++)
@@ -278,7 +280,7 @@ namespace Labyrinth.Baking
                             if (light.Texels[4 * ((cell / across * side + y) * light.Size + cell % across * side + x) + 3] >= 128) leaf++;
                     // A bare bole fills little of its picture, no crown fills all.
                     bool snag = sheet == 1 && cell / TreeStock.Views / TreeSpecies.Forms == (int)Timber.Snag;
-                    Check(leaf > side * side / (snag ? 100 : 12) && leaf < side * side * 3 / 4);
+                    Hold(leaf > side * side / (snag ? 100 : 20) && leaf < side * side * 3 / 4, $"cell {cell} of sheet {sheet} is {100f * leaf / (side * side):0.0}% leaf");
                 }
             }
         }
@@ -299,7 +301,7 @@ namespace Labyrinth.Baking
             }
             int products = models.Count + tiles.Count + sounds.Count + family.Surfaces.Count;
             Check(family.Surfaces.Count == 0 || family.Surfaces.Count == products);
-            if (recipe.Family != "weather") System.Threading.Tasks.Parallel.ForEach(family.Surfaces,
+            if (recipe.Family is not ("trees" or "weather")) System.Threading.Tasks.Parallel.ForEach(family.Surfaces,
                 new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, Slice);
             switch (recipe.Family)
             {

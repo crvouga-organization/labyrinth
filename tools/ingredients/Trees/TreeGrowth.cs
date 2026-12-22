@@ -50,6 +50,8 @@ namespace Labyrinth.Baking
             var wood = this;
             var h = Habit;
             float foot = h.Bare * h.Height, tall = h.Height - foot;
+            // A dead bole snaps, and all that stood above has come down.
+            float snap = h.Broken > 0 ? h.Height * (1 - h.Broken) : float.MaxValue;
 
             // A crown is lopsided and has bites out of it.
             const int waves = 7;
@@ -106,7 +108,7 @@ namespace Labyrinth.Baking
                     foreach (var b in bites) bitten |= (p - b.At).LengthSquared() < b.R * b.R;
                     if (bitten) continue;
                 }
-                pull.Add(p);
+                if (p.Y < snap - .3f) pull.Add(p);
             }
 
             if (h.Fronds > 0)
@@ -120,7 +122,7 @@ namespace Labyrinth.Baking
 
             // The bole, then as much of a leader as the species keeps.
             int top = wood.Add(Stem(0), -1, false);
-            float up = foot + tall * h.Leader, fork = h.Leaders > 1 ? foot * .8f : up;
+            float up = MathF.Min(snap, foot + tall * h.Leader), fork = h.Leaders > 1 ? foot * .8f : up;
             for (float y = h.Step; y < fork; y += h.Step) top = wood.Add(Stem(y), top, y > foot * .86f);
             for (int k = 0; k < h.Leaders && h.Leaders > 1; k++)
             {
@@ -187,6 +189,12 @@ namespace Labyrinth.Baking
                 Meet();
             }
             wood.Thicken();
+            // Its girth is that of the tree it was.
+            for (int i = 0; i <= top && h.Broken > 0; i++)
+            {
+                Radius[i] = MathF.Max(Radius[i], h.Bole * (1 - .62f * At[i].Y / h.Height));
+                Heir[i] = i < top ? i + 1 : -1;
+            }
         }
 
         // A straight leader with boughs in rings, long below and short above.

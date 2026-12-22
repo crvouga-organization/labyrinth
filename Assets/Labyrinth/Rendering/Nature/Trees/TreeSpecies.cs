@@ -64,12 +64,13 @@ namespace Labyrinth.Rendering
     }
 
     // The builds that stand in for every tree of an island: two or three grown
-    // in company, one grown in the open and one that is still young.
+    // in company, one grown in the open and one that is still young. The dead
+    // ones differ in how much of them has come down.
     internal static class TreeSpecies
     {
         public const int Forms = 4, Young = 3;
         public static int Form(in Trunk t) =>
-            t.Young ? Young : t.Closed < 96 ? 2 : (t.Draw & 1);
+            t.Kind == Timber.Snag ? t.Draw & 3 : t.Young ? Young : t.Closed < 96 ? 2 : (t.Draw & 1);
         public static int Index(in Trunk t) => (int)t.Kind * Forms + Form(t);
         public const int Count = (int)Timber.Count * Forms;
 
@@ -77,7 +78,7 @@ namespace Labyrinth.Rendering
         {
             var kind = (Timber)(index / Forms);
             int form = index % Forms;
-            bool open = form == 2, young = form == Young;
+            bool open = form == 2, young = form == Young && kind != Timber.Snag;
             var h = new TreeHabit { Kind = kind };
             switch (kind)
             {
@@ -128,7 +129,7 @@ namespace Labyrinth.Rendering
                 default:
                     h.Height = 12; h.Spread = 3.1f; h.Bole = .27f; h.Bare = .3f; h.Low = .5f; h.High = .6f; h.Lobes = .7f; h.Bend = .03f; h.Lean = .10f;
                     h.Points = 90; h.Leader = .85f; h.Step = .42f; h.Kill = .9f; h.Reach = 5; h.Along = .5f; h.Up = .1f; h.Cards = 0; h.Skin = 24; h.Flare = .7f;
-                    h.Broken = form == 1 ? .55f : form == 2 ? .34f : 0;
+                    h.Broken = form == 1 ? .55f : form == 2 ? .34f : form == 3 ? .7f : 0;
                     break;
             }
             if (!young) return h;

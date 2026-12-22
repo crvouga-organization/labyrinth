@@ -214,7 +214,10 @@ namespace Labyrinth.Baking
                         way = ahead;
                     }
                     from = wood.At[j]; width = wood.Radius[j];
-                    path.Add((from, end ? MathF.Max(.003f, width * .5f) : width));
+                    bool snapped = end && foot && habit.Broken > 0;
+                    path.Add((from, end && !snapped ? MathF.Max(.003f, width * .5f) : width));
+                    // Splinters stand on the side that tore last.
+                    if (snapped) path.Add((from + new V(width * .5f, width * 1.3f, width * .2f), width * .12f));
                     if (end) break;
                 }
                 float r = wood.Radius[i];
