@@ -67,7 +67,7 @@ namespace Labyrinth.Rendering
     internal sealed partial class Fittings
     {
         const uint Scale = 0x384440, Oxide = 0x41655a, Rub = 0xdbaf6e;
-        const uint Heart = 0x69442e, Oak = 0x946039, Rope = 0xb48952;
+        const uint Heart = 0x5c4838, Oak = 0x7f684f, Rope = 0xa58d68;
 
         static uint Wash(uint a, uint b, float amount)
         {

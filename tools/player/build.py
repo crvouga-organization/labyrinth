@@ -164,6 +164,11 @@ def catalogue_files(collection, digest):
     return expected
 
 
+# How many art families a player carries. tools/headless/identity.py names
+# them, and its tests hold this number to that list.
+FAMILIES = 13
+
+
 def content_files(data, recipe):
     streaming = data / "StreamingAssets"
     ingredients = local(streaming / "Ingredients")
@@ -172,7 +177,7 @@ def content_files(data, recipe):
     expected[index] = recipe["reusable"]
     require(ingredients.is_dir(), "Missing packaged ingredients")
     payloads = [path for path in ingredients.iterdir() if path != index]
-    require(len(payloads) == 14, "Expected fourteen packaged ingredients")
+    require(len(payloads) == FAMILIES, f"Expected {FAMILIES} packaged ingredients")
     for path in payloads:
         require(re.fullmatch(r"[0-9a-f]{64}\.ingredient", path.name),
                 "Unexpected packaged ingredient name")

@@ -58,7 +58,7 @@ class ImportBuild(unittest.TestCase):
         parts = self.streaming / "Ingredients/ingredients.index"
         parts.parent.mkdir()
         parts.write_bytes(b"fixture ingredients")
-        for i in range(14):
+        for i in range(build.FAMILIES):
             payload = bytes([i])
             (parts.parent / (hashlib.sha256(payload).hexdigest() + ".ingredient")).write_bytes(payload)
         (self.source / "support").mkdir()

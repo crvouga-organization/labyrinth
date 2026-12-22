@@ -415,7 +415,7 @@ namespace Labyrinth.Contracts
             for (int d = 0; d < 4; d++)
             {
                 int n = Maze.Beside(p.Bay, d);
-                if (n < 0 || Maze.Open(p.Bay, d) || Maze.Bays[n].Depth < 0 || (Maze.Bays[n].Gaps & 1 << (d ^ 2)) != 0 || Maze.Bays[n].Ring == Ring.Heart ||
+                if (n < 0 || Maze.Open(p.Bay, d) || Maze.Bays[n].Depth < 0 || (Maze.Bays[n].Gaps & 1 << (d ^ 2)) != 0 || Maze.Bays[n].Ring == Ring.Heart || lofty.Contains(n) ||
                     MathF.Abs(here.Y - Maze.Bays[n].Y) > 5) continue;
                 Point edge = here.At + Maze.Ways[d] * (Maze.Pitch * .5f), near = edge - Maze.Ways[d] * 1.7f, far = edge + Maze.Ways[d] * 1.7f;
                 if (!land.Clear(near, .45f, false) || !land.Clear(far, .45f, false)) continue;

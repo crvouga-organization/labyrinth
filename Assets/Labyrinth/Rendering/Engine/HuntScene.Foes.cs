@@ -14,7 +14,7 @@ namespace Labyrinth.Rendering
     // handed to the next of its kind.
     public sealed partial class HuntScene
     {
-        const float FoeRange = 78, BossRange = 120, FoeShade = 34;
+        const float FoeRange = 78, BossRange = 120, FoeShade = 34, FoeFar = 20;
 
         sealed class Puppet
         {
@@ -37,7 +37,7 @@ namespace Labyrinth.Rendering
             }
         }
 
-        readonly Mesh[] foeMeshes = new Mesh[(int)FoeKind.Count];
+        readonly Mesh[] foeMeshes = new Mesh[(int)FoeKind.Count], foeFar = new Mesh[(int)FoeKind.Count];
         readonly FoeActor[] actors = new FoeActor[RunState.MostFoes];
         readonly Puppet[] puppets = new Puppet[RunState.MostFoes], chains = new Puppet[RunState.MostFoes];
         readonly List<Puppet> idle = new List<Puppet>();
@@ -55,7 +55,11 @@ namespace Labyrinth.Rendering
             foeParent = parent;
             Mesh Take(string name, Flesh flesh) { var mesh = Cut(name, flesh); meshes.Own(mesh); return mesh; }
             bool Has(FoeKind kind) => foeMeshes[(int)kind] != null;
-            foreach (var kind in FoesForms.Cast(plan)) foeMeshes[(int)kind] = Take(kind.ToString(), FoesForms.Grown(kind));
+            foreach (var kind in FoesForms.Cast(plan))
+            {
+                foeMeshes[(int)kind] = Take(kind.ToString(), FoesForms.Grown(kind));
+                foeFar[(int)kind] = Take(kind + " far off", FoesForms.Distant(kind));
+            }
             for (int i = 0; i < actors.Length; i++) actors[i] = new FoeActor();
             if (Has(FoeKind.Moth) || Has(FoeKind.FeverSac) || Has(FoeKind.PaleMother)) for (int i = 0; i < 3; i++) spores[i] = Take("Spores", FoesForms.Spores(i));
             if (Has(FoeKind.Rootmother)) for (int i = 0; i < 3; i++) { heaves[i] = Take("Heaving floor", FoesForms.Heave(i)); spikes[i] = Take("Roots", FoesForms.Uprush(i)); }
@@ -157,6 +161,8 @@ namespace Labyrinth.Rendering
                 var puppet = puppets[i];
                 if (puppet != null && puppet.Kind != foe.Kind) { Hide(puppets, i); puppet = null; }
                 if (puppet == null) puppet = puppets[i] = Dress(foe.Kind, mesh, actors[i].Bones.Length, actors[i].Flesh.Reach);
+                bool wasFar = puppet.Skin.sharedMesh == foeFar[(int)foe.Kind], far = away > (wasFar ? FoeFar - 2 : FoeFar) * (wasFar ? FoeFar - 2 : FoeFar);
+                if (far != wasFar) puppet.Skin.sharedMesh = far ? foeFar[(int)foe.Kind] : mesh;
                 puppet.Pose(V(actors[i].At), Q(actors[i].Turn), actors[i].Bones);
                 var cast = Foes.Boss(foe.Kind) || away < FoeShade * FoeShade ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 if (puppet.Skin.shadowCastingMode != cast) puppet.Skin.shadowCastingMode = cast;

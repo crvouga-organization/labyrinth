@@ -190,6 +190,19 @@ namespace Labyrinth.Art
             }
         }
 
+        // The forest draws the stems and the crowns. A nest, a hive or a
+        // roost keeps the one limb that it rests on, out from the stem.
+        void HomeLimb(PlantObservation plant)
+        {
+            if (PerchSpace(plant.Site,out _,out _) <= 0) return;
+            var growth = new Habit(this,plant);
+            var tree = growth.Stem;
+            V stem = At(World(plant.Site.At),tree.Fork.Y-1.6f*tree.Throat);
+            if (V.Distance(stem,tree.Fork) > tree.Throat)
+                Limb(stem,tree.Fork,1.4f*tree.Throat,1.13f*tree.Throat,growth.Bark,6);
+            PerchLimb(tree,growth.Bark);
+        }
+
         // Measure the part of the drip line that faces a sheltered
         // opening. The sample outside it can belong to another tile.
         float ClearLight(in Habit growth, V toward)

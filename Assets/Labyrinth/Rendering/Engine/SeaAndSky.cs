@@ -45,7 +45,7 @@ namespace Labyrinth.Rendering
         public Material Ground { get; }
         public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
 
-        public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water)
+        public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null)
         {
             climate = island.Climate;
             for (int i = 0; i < names.Length; i++) names[i] = Shader.PropertyToID(FrameFacts.Names[i]);
@@ -108,7 +108,7 @@ namespace Labyrinth.Rendering
                 Shader.SetGlobalTexture(Bed, Map("Land and sea bed", GroundHeights.Size, GraphicsFormat.R16_SFloat, halves));
                 Facts.Values[FrameFacts.Bed] = new System.Numerics.Vector4(heights.Scale.X, heights.Scale.Z, heights.Offset.X, heights.Offset.Z);
 
-                var cover = DistrictShade.Fit(island, prepared);
+                var cover = DistrictShade.Fit(island, prepared, woods);
                 Shader.SetGlobalTexture(Shade, Map("Ground shelter", DistrictShade.Size, GraphicsFormat.R8_UNorm, cover.Cover));
                 Facts.Values[FrameFacts.Shelter] = new System.Numerics.Vector4(cover.Scale.X, cover.Scale.Z, cover.Offset.X, cover.Offset.Z);
 

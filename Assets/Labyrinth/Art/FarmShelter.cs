@@ -40,10 +40,10 @@ namespace Labyrinth.Art
                     }
                 }
                 Palm = Rules.Ease(palm/Max(.18f,stems)*2.4f);
-                Timber = Mix(0x8c6540,0x9b4830,Rules.Ease(stems*.5f));
-                Straw = Mix(Mix(0xcf9645,0x98723e,Damp),0x66713f,Palm);
-                Cut = Mix(0xf7c673,0xbca75b,Palm);
-                Rope = Mix(0xe5bf75,0xbaa173,Damp);
+                Timber = Mix(0x7b654c,0x6f5140,Rules.Ease(stems*.5f));
+                Straw = Mix(Mix(0xae9767,0x81745a,Damp),0x6f6f4c,Palm);
+                Cut = Mix(0xc9b07c,0xa89a62,Palm);
+                Rope = Mix(0xb39d74,0x94855f,Damp);
             }
         }
 
@@ -110,16 +110,12 @@ namespace Labyrinth.Art
             V ridge = At(fold.Center,fold.Ridge);
             Slab(ridge-Y*.222f,u*.135f,Y*.165f,n*(2*Farmstead.Gable+.083f),Tint(stock.Timber,.77f));
             foreach (int side in Sides) Thatch(fold,stock,ridge,u*side,n,side);
-            // Rolled cap and twisted withies pin the uppermost course.
-            V apex = ridge+Y*.103f;
-            Spar(apex-n*2.426f,apex+n*2.426f,.112f,.121f,stock.Straw,Cloth,9);
-            for (int knot = -5; knot <= 5; knot++)
-            {
-                V p = apex+n*(knot*.453f);
-                foreach (int side in Sides)
-                    Beam(p+Y*.125f,p+u*(side*.34f)-Y*.28f,.032f,stock.Rope,Wood,.046f);
-            }
+            StrawRidge(ridge-Y*Sunk-n*Farmstead.Gable,ridge-Y*Sunk+n*Farmstead.Gable,u,Farmstead.Pitch,stock.Straw);
         }
+
+        // The coat beds down between the laths. Its face stands as far out
+        // as the contact sheet, whatever the depth of the straw.
+        const float Sunk = .11f;
 
         // Keep the loose lead off the bedding. The peg runs right through
         // the tie and has a raised end to keep the turns from slipping.
@@ -181,7 +177,7 @@ namespace Labyrinth.Art
             const float depth = Farmstead.Gable, thick = Farmstead.Skin;
             V normal = (Y+u*Farmstead.Pitch)/Farmstead.Rake;
             V run = (u-Y*Farmstead.Pitch)*Farmstead.Eave;
-            Slab(ridge+run*.5f,run,normal*thick,n*(2*depth),Tint(stock.Straw,.64f),Cloth);
+            Slab(ridge+run*.485f,run*.97f,normal*thick,n*(2*depth),Tint(stock.Straw,.46f),Reed);
             for (int i = -3; i <= 3; i++)
             {
                 V heel = ridge+n*(Farmstead.Bay*i/3)-normal*.12f;
@@ -192,47 +188,11 @@ namespace Labyrinth.Art
                 V lath = ridge+run*(.09f+i*.213f)-normal*.092f;
                 Spar(lath-n*depth,lath+n*depth,.024f,.028f,Oak,Wood,5);
             }
-            ulong key = Rules.Stream(stock.Grain,side < 0 ? 24UL : 25UL);
-            int courses = stock.Palm > .46f ? 4 : 6;
-            for (int row = 0; row < courses; row++)
-            {
-                int bundles = 18+row%2;
-                float step = 2*depth/bundles;
-                for (int j = 0; j < bundles; j++)
-                {
-                    ulong knot = Rules.Stream(key,(ulong)(row*32+j));
-                    float fray = Rules.Unit(knot,1);
-                    float start = row/(float)courses;
-                    V left = ridge+n*(step*j-depth);
-                    V top = left+run*(start-.012f)+normal*.081f;
-                    V bottom = left+run*(start+1f/courses+.024f*fray)+normal*(.108f+.023f*fray);
-                    V middle = bottom+n*(step*.47f)+normal*(.01f+.024f*stock.Palm);
-                    V wide = n*step;
-                    int colour = Tint(stock.Straw,.81f+.27f*Rules.Unit(knot,2)+.10f*(1-start));
-                    int tip = Mix(colour,stock.Cut,.22f+.26f*fray);
-                    Panel(top,top+wide*.5f,middle,bottom,normal,colour,Cloth,tip);
-                    Panel(top+wide*.5f,top+wide,bottom+wide,middle,normal,
-                          Tint(colour,.87f),Cloth,Tint(tip,.89f));
-                    Panel(bottom,bottom+wide,bottom+wide-normal*.07f,bottom-normal*.07f,run,tip,Cloth,
-                          Tint(colour,.54f));
-                    if (j == 0 || j == bundles-1)
-                    {
-                        V a = j == 0 ? top : top+wide, b = j == 0 ? bottom : bottom+wide;
-                        Panel(a,b,b-normal*.064f,a-normal*.03f,j == 0 ? -n : n,colour,Cloth);
-                    }
-                    // Shaggy cut ends below the last course, with longer
-                    // splits where the nearest source is a palm.
-                    if (row != courses-1) continue;
-                    for (int tail = 0; tail < 5; ++tail)
-                    {
-                        float length = Rules.Unit(knot,(ulong)tail+3);
-                        V foot = bottom+wide*((tail+.5f)*.2f)-normal*.016f;
-                        V end = foot+u*.012f-Y*(.073f+length*(.092f+stock.Palm*.083f));
-                        Tri(foot-n*.028f,foot+n*.028f,end,u,Tint(tip,.84f+length*.26f),Cloth,colour);
-                        Tri(foot-n*.028f,foot+n*.028f,end,-u,colour,Cloth,tip);
-                    }
-                }
-            }
+            // The same combed coat as the houses wear. The eave overhangs
+            // the last lath by a hand and drips clear of the bedding.
+            V bed = ridge-Y*Sunk;
+            StrawPlane(bed-n*depth,bed+n*depth,bed+run*.95f-n*depth,bed+run*.95f+n*depth,u,
+                       stock.Straw,Rules.Stream(stock.Grain,side < 0 ? 24UL : 25UL));
         }
     }
 }

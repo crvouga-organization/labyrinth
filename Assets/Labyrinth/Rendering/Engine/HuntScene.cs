@@ -94,6 +94,7 @@ namespace Labyrinth.Rendering
                         ropes[i] = Put(Shape(kind + 1, Fittings.HungRope));
                         ropes[i].gameObject.SetActive(false);
                         break;
+                    case SpotKind.Barrel: break; // Props
                     case SpotKind.Place: case SpotKind.Errand: case SpotKind.Lore: case SpotKind.Pool: case SpotKind.Blind: break; // BuildIsland
                     default:
                         int arg = spot.Kind is SpotKind.Mural or SpotKind.Fallen ? spot.Arg : 0;
