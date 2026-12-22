@@ -6,13 +6,13 @@ namespace Labyrinth.Rendering
 {
     internal sealed partial class Fittings
     {
-        // Everything still in a block of courts, on its own origin.
+        // Everything still in a court, or in a block of them, on its own origin.
         internal sealed class Bed
         {
-            // Courts along a side of a block. The walls hide a small one where
-            // a wide one still shows a corner. Every block more is more to
-            // draw for whoever looks down on the maze.
-            public const int Side = 2;
+            // Courts along a side of a block. Every court by itself: the walls
+            // hide it as soon as nothing of it shows, and what is left is a
+            // third of what blocks of two by two leave, in as many draws.
+            public const int Side = 1;
             public static (int, int) Key(Point at) => ((int)MathF.Floor(at.X / (Maze.Pitch * Side)), (int)MathF.Floor(at.Z / (Maze.Pitch * Side)));
 
             public Point At;

@@ -465,6 +465,7 @@ Shader "Labyrinth/Tide and Timber"
                 float3 dx = ddx(p), dy = ddy(p);
                 float3 du = ddx(i.local.xyz), dv = ddy(i.local.xyz);
                 half2 panel = half2(i.local.w, i.albedo.a);
+                float2 px = ddx(panel), py = ddy(panel);
                 float direct = 1;
                 half wheel = 0;
                 #if !defined(_PLAIN)
@@ -496,7 +497,7 @@ Shader "Labyrinth/Tide and Timber"
                     c.world = p; c.normal = n;
                     c.dye = baseColor;
                     [branch] if (kind == 3u && family == 0u)
-                        return half4(Develop(Through(Opening(c, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
+                        return half4(Develop(Through(Opening(c, px, py, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
                     Clothed o = Dress(c, half3(wheel, 0, 0));
                     // A coloured metal keeps its colour, where iron only mirrors the sky.
                     half most = max(o.albedo.r, max(o.albedo.g, o.albedo.b)), hue = saturate(1.6 - 1.6 * min(o.albedo.r, min(o.albedo.g, o.albedo.b)) / max(most, 1e-3) - .3);

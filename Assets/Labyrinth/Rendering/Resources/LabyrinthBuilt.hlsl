@@ -59,6 +59,13 @@ struct Mason
 static const half3 BED[8] = { half3(.32, .27, .19), half3(.42, .30, .18), half3(.47, .42, .32), half3(.13, .14, .155),
     half3(.30, .27, .255), half3(.085, .088, .090), half3(.36, .27, .17), half3(.32, .27, .19) };
 
+// What the court at a place was for, whoever built it.
+uint CourtOf(float3 p)
+{
+    float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(p.xz / 12 + .5) + 32.5) / 64, 0);
+    return w.a < .4 ? 0u : (uint)(w.r * 255 + .5);
+}
+
 Mason MasonOf(float3 p, float3 n)
 {
     Mason o;
@@ -562,7 +569,7 @@ Clothed Dress(Clad c, half3 turn)
         // rubbed their wax into the floor.
         [branch] if (planks && c.normal.y > .7)
         {
-            if (MasonOf(c.world, c.normal).area == WORKS_LIBRARY) { pale *= .15; albedo *= half3(1.30, 1.04, .80); rough *= .82; }
+            if (CourtOf(c.world) == WORKS_LIBRARY) { pale *= .15; albedo *= half3(1.30, 1.04, .80); rough *= .82; }
         }
         half tone = dot(albedo, half3(.3, .5, .2));
         albedo = lerp(albedo, tone * half3(1.22, 1.17, 1.08), pale);
@@ -680,9 +687,9 @@ half3 Rill(half3 bed, float3 p, float3 n, float3 eye)
 // A way into a thick wall with no glass left in it, all on one flat panel.
 // The eye runs past the jambs, the sill and the lintel into a dim room, or up
 // against the back of a niche. The sun reaches in as far as it would.
-half3 Opening(Clad c, float3 eye, half key, half3 lamps)
+// px and py are the slopes of its panel, which no branch may take.
+half3 Opening(Clad c, float2 px, float2 py, float3 eye, half key, half3 lamps)
 {
-    float2 px = ddx(c.panel), py = ddy(c.panel);
     float turned = px.x * py.y - py.x * px.y, gain = (turned < 0 ? -1 : 1) / max(1e-9, abs(turned));
     float3 wide = (c.dx * py.y - c.dy * px.y) * gain, tall = (c.dy * px.x - c.dx * py.x) * gain;
     // Openings are cut to five centimetres, which holds a distant one still.

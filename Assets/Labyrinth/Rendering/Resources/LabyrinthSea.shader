@@ -272,11 +272,11 @@ Shader "Labyrinth/Sea"
                 // carried up with the crest and drawn back down the beach.
                 float often = saturate((SwellSize() * coast.z * 1.12 / max(.05, coast.y) - .82) * 2.2);
                 float caps = saturate((_LabWind.z - 5) * .13) * smoothstep(.10, .26, a.z + .75 * b.w * gust) * saturate(coast.y * .4);
-                float white = 0;
+                float white = 0, heap = 0, churn = 0, close = 0;
+                float keen = 3.14159 * w.sharp * (1 + 1.7 * w.lean);
                 half3 foam = 0;
                 [branch] if (often + w.broken + w.pitch + w.wash + caps > .012)
                 {
-                    float keen = 3.14159 * w.sharp * (1 + 1.7 * w.lean);
                     float age = max(0, w.part), old = exp(-3 * age), older = exp(-11 * age);
                     float roll = w.broken * smoothstep(-2.6 / keen, -.7 / keen, w.part) * older;
                     float lip = w.pitch * saturate((crest - .72) * 4), drift = i.surf.z;
@@ -302,7 +302,7 @@ Shader "Labyrinth/Sea"
                         float at = log2(max(1e-4, min(print, 1.6 * min(lx, ly)) * RIPPLE_SIDE));
                         float4 s = SAMPLE_TEXTURE2D_LOD(_LabRipple, sampler_LabRipple, g, at - 2.75);
                         float4 t = SAMPLE_TEXTURE2D_LOD(_LabRipple, sampler_LabRipple, g2, at - 1.22);
-                        float close = saturate(1.2 - print * 1.1);
+                        close = saturate(1.2 - print * 1.1);
                         float thick = saturate(s.r * .66 + t.r * .44 - .05);
                         float soft = lerp(.30, .10, close);
                         // Thick in the middle of a patch, a film along its rim.
@@ -312,15 +312,20 @@ Shader "Labyrinth/Sea"
                         // while others still hang under the crest.
                         float lobe = 1.9 * (s.b - .5) + 1.1 * (t.b - .5) + .5 * (t.r - .5);
                         roll = w.broken * smoothstep(-2.5, -1.1, w.part * keen + lobe) * older;
-                        float churn = saturate(roll * 1.35 + lip * 1.2);
+                        churn = saturate(roll * 1.35 + lip * 1.2);
                         // Tumbling foam: whole lumps where it is thick, torn into
                         // bubbles and holes where it thins.
                         float torn = .62 * (1 - t.r) + .30 * (1 - s.b) + .16 * (1 - t.g);
                         white = max(white, smoothstep(-.08, .20, churn * 1.02 - torn));
                         white = max(white, smoothstep(.20, .55, edge * 1.3 - .75 * (1 - thick)));
-                        // Heaped foam shades itself.
-                        float heap = s.b * .55 + t.r * .30 + t.g * .15;
-                        float2 dh = float2(ddx(heap), ddy(heap));
+                        heap = s.b * .55 + t.r * .30 + t.g * .15;
+                    }
+                }
+                // Heaped foam shades itself. Its slope is taken outside of the branches.
+                {
+                    float2 dh = float2(ddx(heap), ddy(heap));
+                    [branch] if (white > 0)
+                    {
                         float det = dx.x * dy.y - dx.y * dy.x;
                         float2 bulge = float2(dh.x * dy.y - dh.y * dx.y, dh.y * dx.x - dh.x * dy.x) / (abs(det) < 1e-9 ? 1e-9 : det);
                         bulge = clamp(bulge * (.22 + .5 * churn), -.9, .9) * close;
