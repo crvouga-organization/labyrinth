@@ -47,8 +47,15 @@ namespace Labyrinth.Checks
                 float brow = plan.Brow(s.Link), foot = let.Min(v => v.Y), head = let.Max(v => v.Y);
                 Want(!floor && brow > plan.Crest((s.At + other.At) * .5f, s.Facing.Right) || floor && brow > other.Y, $"{name} leads to {brow:F2} and through the wall");
                 Want(head > brow + .1f && head < brow + 1, $"{name} ends at {head:F2} for an edge at {brow:F2}");
-                float ground = let.Where(v => v.Y < foot + .1f).Max(v => island.Sample(new Point(v.X, v.Z)).Y);
-                Want(MathF.Abs(foot - ground) < .2f, $"{name} stands at {foot:F2} on ground at {ground:F2}");
+                // On a slope the lower rail stands on the ground and the upper
+                // one is dug in, by a foot at most.
+                float over = float.MinValue, under = float.MaxValue;
+                foreach (var v in let.Where(v => v.Y < foot + .1f))
+                {
+                    float gap = v.Y - island.Sample(new Point(v.X, v.Z)).Y;
+                    over = MathF.Max(over, gap); under = MathF.Min(under, gap);
+                }
+                Want(over < .02f && under > -.3f, $"{name} stands {over * 100:F0} cm over the ground with one rail and {-under * 100:F0} cm in it with the other");
                 Want(hung.Min(v => v.Y) > s.Y + MathF.Min(2.1f, brow - s.Y - .7f), $"{name} can be reached while it is drawn up");
                 foreach (var (form, how) in new[] { (let, "let down"), (hung, "drawn up") })
                 {
