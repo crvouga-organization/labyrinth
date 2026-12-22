@@ -13,13 +13,14 @@
   <ItemGroup>
     <Recipes Include="*.cs;Recipes/*.cs;Materials/SurfaceWriter.cs" />
     <Runtime Include="$(Game)/Contracts/*.cs" Area="Contracts" />
-    <Runtime Include="$(Game)/Contracts/Run/*.cs" Area="Contracts/Run" />
     <Runtime Include="$(Game)/Art/*.cs" Area="Art" />
     <Runtime Include="$(Game)/Art/Ingredients/*.cs" Area="Art/Ingredients" />
-    <Runtime Include="$(Game)/Motion/*.cs" Area="Motion" />
+    <Runtime Include="$(Game)/Art/Scans/*.cs" Area="Art/Scans" />
     <Runtime Include="$(Game)/Audio/*.cs" Area="Audio" />
     <Runtime Include="$(Game)/Rendering/Nature/NatureTiles.cs;$(Game)/Rendering/Nature/WaterTiles.cs" Area="Rendering" />
     <Compile Include="@(Recipes);@(Runtime)" />
+    <!-- Sound and soil name these, but no baked piece depends on them. -->
+    <Compile Include="$(Game)/Contracts/*/**/*.cs" />
     <!-- Hash the code that this offline executable was actually built from. -->
     <EmbeddedResource Include="@(Recipes)">
       <LogicalName>Recipes/%(Filename)%(Extension)</LogicalName>
@@ -37,5 +38,6 @@
     <EmbeddedResource Include="Materials/Foliage/*.surface">
       <LogicalName>Foliage/%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="Scans/scans.pack" LogicalName="Scans/scans.pack" />
   </ItemGroup>
 </Project>

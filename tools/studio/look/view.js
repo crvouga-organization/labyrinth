@@ -206,7 +206,9 @@ function draw(m, name) {
 }
 // Which level of each surface this frame shows, as the exporter worked it out.
 let levels, parts = null
-const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] : Math.min(tune.level, 3))
+// How far the levels go: {"level":9} asks for the last.
+let most = 0
+const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] : Math.min(tune.level, most))
 function shown(m, cam) { return (m.cam === undefined || m.cam === cam) && level(m) && (!parts || parts.test(m.name)) }
 // Leave out a pass, a shader, a mesh or everything whose name starts so.
 const skip = new Set()
@@ -340,7 +342,7 @@ window.look = {
     programs = sets['']
     const blank = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, blank); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
     textures.blank = { target: gl.TEXTURE_2D, id: blank }
-    scene.textures.forEach(texture); scene.meshes.forEach(mesh); setup()
+    scene.textures.forEach(texture); scene.meshes.forEach(mesh); most = Math.max(0, ...scene.meshes.map(m => m.at?.[1] ?? 0)); setup()
     const info = gl.getExtension('WEBGL_debug_renderer_info')
     return { cams: scene.cams.map(c => [c.name, c.frames.length]), gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?', bytes: bin.byteLength, bptc: !!ext.bptc, samples: gl.getParameter(gl.MAX_SAMPLES) }
   },
@@ -416,6 +418,26 @@ window.look = {
     return { late, drawn, frames: seconds * rate, took: (performance.now() - from) / 1000, thirds: [0, 1, 2].map(k => {
       const a = all.filter(x => x[0] >= k * seconds / 3 && x[0] < (k + 1) * seconds / 3).map(x => x[1]).sort((x, y) => x - y), at = q => a[Math.min(a.length - 1, Math.floor(q * a.length))]
       return [at(.5), at(.95), at(.99)] }) }
+  },
+  // What a new shadow map costs the frame it comes in, the way a low sun asks
+  // for one: the size changes every so many frames, each time in a new texture.
+  async swap(cam, sides, times = 12, every = 24) {
+    const channel = new MessageChannel(), rest = () => new Promise(r => { channel.port1.onmessage = r; channel.port2.postMessage(0) }), waiting = [], spans = []
+    let last
+    const finish = async () => { const f = waiting.shift(); while (gl.getSyncParameter(f.sync, gl.SYNC_STATUS) !== gl.SIGNALED) await rest(); const at = performance.now(); gl.deleteSync(f.sync); spans.push({ i: f.i, cpu: f.cpu, span: at - last }); last = at }
+    for (let i = 0; i < (times + 1) * every; i++) {
+      tune.atlas = sides[Math.floor(i / every) % sides.length]
+      const t = performance.now(); render(cam, 0, 100 + i / 60)
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); waiting.push({ i, sync, cpu: performance.now() - t })
+      if (waiting.length >= 2) await finish()
+    }
+    while (waiting.length) await finish()
+    check(); tune.atlas = 0
+    const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1], kept = spans.filter(s => s.i >= every)
+    return sides.map((side, n) => {
+      const mine = kept.filter(s => Math.floor(s.i / every) % sides.length === n), of = (k, what) => mine.filter(s => k(s.i % every)).map(s => s[what])
+      return { side, steady: mid(of(k => k > 4, 'span')), steadyCpu: mid(of(k => k > 4, 'cpu')), first: of(k => k === 0, 'span'), next: of(k => k === 1, 'span'), cpu: of(k => k === 0, 'cpu') }
+    })
   },
   async run(cam, frames, warm, flight) {
     const channel = new MessageChannel(), rest = () => new Promise(r => { channel.port1.onmessage = r; channel.port2.postMessage(0) })

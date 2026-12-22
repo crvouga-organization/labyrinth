@@ -122,7 +122,7 @@ namespace Labyrinth.Scanning
             var bench = new Bench();
             static Vector3 Ball(float u, float v)
             {
-                float a = u * 2 * MathF.PI, b = v * MathF.PI;
+                float a = -u * 2 * MathF.PI, b = v * MathF.PI;
                 return new Vector3(MathF.Sin(b) * MathF.Cos(a), -MathF.Cos(b), MathF.Sin(b) * MathF.Sin(a));
             }
             var across = Vector3.Normalize(new Vector3(.4f, 1, .55f - .3f * seed));
@@ -253,7 +253,7 @@ namespace Labyrinth.Scanning
                 float x = t * length, blade = Smooth(1.72f, 2.0f, x), grip = 1 - Smooth(.12f, .16f, x), end = MathF.Sqrt(MathF.Max(1e-4f, 1 - MathF.Pow(MathF.Max(0, 1 - (length - x) / .05f), 2))) * MathF.Sqrt(MathF.Max(1e-4f, 1 - MathF.Pow(MathF.Max(0, 1 - x / .012f), 2)));
                 float round = .0255f - .0075f * grip - .005f * Smooth(1.0f, 1.8f, x);
                 float across = round + (.066f + .008f * Smooth(2.0f, 2.5f, x) - round) * blade, thick = round + (.0065f + .006f * MathF.Exp(-MathF.Pow(MathF.Cos(a) * across / .012f, 2)) - round) * blade;
-                return new Vector2(MathF.Sin(a) * thick, MathF.Cos(a) * across) * end;
+                return new Vector2(-MathF.Sin(a) * thick, MathF.Cos(a) * across) * end;
             });
             bench.Tube(40, 32, t => new Vector3(-length / 2 + .72f + t * .26f, .026f, 0), t => .0285f + .0012f * MathF.Sin(t * 60) + .001f * Noise(t * 30, 0, 6), hide, new Vector2(1, 2));
             return bench.Done();
@@ -295,8 +295,8 @@ namespace Labyrinth.Scanning
                 float Edge(float u) => 1 + .07f * (Noise(u * 6, k, seed) + Noise((u - 1) * 6, k, seed) - 1);
                 bench.Tube(24, 14, t => root + lean * t * t + Vector3.UnitY * (t * tall * 1.02f - .008f), t => size * (.24f - .07f * t + .10f * MathF.Exp(-t * 6)), stem, new Vector2(1, 1));
                 // The cap from its crown to the rim, then the gills back to the stem.
-                bench.Patch(48, 24, (u, v) => { float b = (1 - v) * MathF.PI * .53f; float w = 1 - u; return Around(w, size * MathF.Sin(MathF.PI * .53f - b) * Edge(w), size * dome * (MathF.Cos(MathF.PI * .53f - b) + .05f)); }, cap, Vector2.One);
-                bench.Patch(240, 6, (u, v) => { float w = 1 - u, cut = 1 - .05f * v * (1 - v) * 4 * (MathF.Cos(w * 2 * MathF.PI * 40) > 0 ? 1 : 0); return Around(w, size * (1 - .8f * v) * .995f * Edge(w) * 1, size * (dome * (-.045f) + .13f * v) * (2 - cut)); }, gill, Vector2.One);
+                bench.Patch(48, 24, (u, v) => { float b = v * MathF.PI * .53f; return Around(u, size * MathF.Sin(b) * Edge(u), size * dome * (MathF.Cos(b) + .05f)); }, cap, Vector2.One);
+                bench.Patch(240, 6, (u, v) => { float cut = 1 - .05f * v * (1 - v) * 4 * (MathF.Cos(u * 2 * MathF.PI * 40) > 0 ? 1 : 0); return Around(u, size * (1 - .8f * v) * .995f * Edge(u), size * (dome * (-.045f) + .13f * v) * (2 - cut)); }, gill, Vector2.One);
             }
             return bench.Done();
         }

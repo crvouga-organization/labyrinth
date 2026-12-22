@@ -72,6 +72,7 @@ internal static partial class Shot {
   static partial void AddSky(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddTown(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddPeople(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
+  static partial void AddFoes(Pack pack);
   static partial void AddAnimals(Pack pack, Chunk[] chunks, FrameFacts facts, string[][] cams);
   static byte[] Bytes(float[] f) => MemoryMarshal.AsBytes(f.AsSpan()).ToArray();
   static float[] Floats(Vector4[] v) => MemoryMarshal.Cast<Vector4, float>(v).ToArray();
@@ -105,7 +106,7 @@ internal static partial class Shot {
     var shelter = DistrictShade.Fit(S, chunks); pack.Texture("_LabShelter", "2d", "r8", DistrictShade.Size, DistrictShade.Size, 1, shelter.Cover, "clamp");
     facts.Values[FrameFacts.Shelter] = new Vector4(shelter.Scale.X, shelter.Scale.Z, shelter.Offset.X, shelter.Offset.Z);
     Lap("maps");
-    var reducer = new Reducer(); var surfaces = new List<(V Low, V High)>(); var saved = new long[4]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
+    var reducer = new Reducer(); var surfaces = new List<(V Low, V High)>(); var saved = new long[1 + Levels.Errors.Length]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
     var lamps = new List<Lantern>(); var wheel = District.Wheel(S);
     void Corners(string name, DistrictCorner[] corners, int[] faces, string program, string pass, string shadow, bool twosided = false, bool writes = true) {
       V low = new V(1e9f), high = new V(-1e9f); foreach (var c in corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
@@ -114,8 +115,8 @@ internal static partial class Shot {
       if (lamp.Lit && lamp.Radius >= .04f) lamps.Add(lamp);
       int cuts = 0; reduction.Start();
       bool grown = twosided || name.StartsWith("plant"); foreach (var cut in grown ? new[] { new Shape(corners, faces) } : Levels.Cut(new Shape(corners, faces), reducer)) {
-        var levels = grown ? new[] { cut, cut, cut, cut } : Levels.Of(cut, reducer); low = new V(1e9f); high = new V(-1e9f); foreach (var c in cut.Corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
-        for (int i = 0; i < levels.Length; i++) { if (i < 3) saved[i] += levels[i].Faces.Length / 3; else saved[3] += levels[i].Faces.Length / 3; if (i > 0 && levels[i] == levels[i - 1]) continue;
+        var levels = grown ? Enumerable.Repeat(cut, saved.Length).ToArray() : Levels.Of(cut, reducer); low = new V(1e9f); high = new V(-1e9f); foreach (var c in cut.Corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
+        for (int i = 0; i < levels.Length; i++) { saved[i] += levels[i].Faces.Length / 3; if (i > 0 && levels[i] == levels[i - 1]) continue;
           int end = i; while (end + 1 < levels.Length && levels[end + 1] == levels[i]) end++;
           extra += i == 0 ? 0 : levels[i].Corners.Length * 32L + levels[i].Faces.Length * 2;
           reduction.Stop(); pack.Mesh(cuts == 0 ? name : name + " cut " + cuts, "corner", levels[i].Corners, levels[i].Faces, low, high, program, pass, shadow, twosided, writes: writes, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]"); reduction.Start(); }
@@ -127,28 +128,30 @@ internal static partial class Shot {
     foreach (var chunk in Environment.GetEnvironmentVariable("SPECIMENS") == null ? chunks.SelectMany(District.VisibleSections) : Array.Empty<Chunk>()) {
       var source = new ChunkCorners(chunk, rows, pennants, S as ILayeredIsland); var corners = new DistrictCorner[source.Length]; bool cards = chunk.LeafCorners.Length > 0;
       for (int i = 0; i < corners.Length; i++) corners[i] = source[i];
-      if (chunk.Group == 1) { var b = H.Boat(Phase); var bytes = MemoryMarshal.AsBytes(corners.AsSpan()); for (int i = 0; i < corners.Length; i++) MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 12))[0] += new V(b.X, 0, b.Z); }
+      if (chunk.Group == 1) { var b = H.Boat(Phase); var ride = Afloat(b); var bytes = MemoryMarshal.AsBytes(corners.AsSpan()); for (int i = 0; i < corners.Length; i++) { ref var c = ref MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 12))[0]; c += new V(b.X, ride.Lift(new Point(c.X, c.Z)), b.Z); } }
       bool ground = chunk.Vertices.Length > 0 && chunk.Vertices[0].Material == 7;
       if (ground) Corners("ground", corners, chunk.Indices, "Ground.Ground", "opaque", "Ground.Shadows");
-      else if (chunk.Group == 2) Corners("stream", corners, chunk.Indices, "Stream.Stream", "water", null, writes: false);
+      else if (chunk.Group == 2) continue; // WaterBrook and SeaGrid draw all water
       else Corners((chunk.Bark ? "trunk " : chunk.PlantDetail ? "plant " : cards ? "canopy " : "part ") + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
     }
     var points = new List<DistrictCorner>(); var ids = new List<int>();
-    Beds = Fittings.Hedges(Run = Labyrinth.Contracts.RunPlan.For(S, 0), S);
+    Beds = Fittings.Hedges(Run = ThisRun(), S);
     // THEME=Frozen shows this island under another fate.
     var fate = Enum.TryParse<Theme>(Environment.GetEnvironmentVariable("THEME"), out var other) ? other : Run.Theme; facts.Settle(Themes.Card(fate)); Console.WriteLine($"  {fate}");
     Fixtures(rows, points, ids);
     Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
-    var sprays = new List<DistrictCorner>(); var order = new List<int>();
-    foreach (var bed in Beds) { int first = sprays.Count; foreach (var v in bed.Leaves.Vertices) sprays.Add(new DistrictCorner(new Fittings.Vertex(v.Position + new V(bed.At.X, bed.Y, bed.At.Z), v.Normal, v.Color, v.Material, v.Detail), rows)); foreach (int i in bed.Leaves.Indices) order.Add(first + i); }
-    if (order.Count > 0) Corners("hedge", sprays.ToArray(), order.ToArray(), "District.District_FOLIAGE", "cutout", null, true);
+    for (int i = 0; i < Blocks.Count; i++) Corners("court " + i, Blocks[i].Corners, Blocks[i].Faces, "District.District", "opaque", Blocks[i].Casts ? "District.Shadows" : null);
+    foreach (var bed in Beds) {
+      if (bed.Leaves.Indices.Count == 0) continue;
+      var at = new V(bed.At.X, bed.Y, bed.At.Z);
+      Corners("hedge", bed.Leaves.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + at, v.Normal, v.Color, v.Material, v.Detail, v.Lean), rows)).ToArray(), bed.Leaves.Indices.ToArray(), "District.District_FOLIAGE", "cutout", null, true);
+    }
     SeaGrid.Build(out var sea, out var seaFaces); pack.Mesh("sea", "point", sea, seaFaces, default, default, "Sea.Sea", "water", twosided: true, everywhere: true);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
-    Names = cams.Select(c => c[0]).ToArray(); Views = cams.Select(c => (Spot(c[1], c[2]), Spot(c[3], c[4]))).ToArray();
+    Names = cams.Select(c => c[0]).ToArray(); Plans = cams; Views = cams.Select(c => (Spot(c[1], c[2]), Spot(c[3], c[4]))).ToArray();
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
-    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows);
-    AddAnimals(pack, chunks, facts, cams);
+    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddFoes(pack); AddAnimals(pack, chunks, facts, cams);
     Lap("meshes"); Console.WriteLine($"  {surfaces.Count} surfaces, triangles by level {string.Join(" ", saved)}, {extra / 1e6:F1} MB more, cut and reduced in {reduction.ElapsedMilliseconds} ms");
     float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
     pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, tiles.MeanRoughness.X, tiles.MeanRoughness.Y, tiles.MeanRoughness.Z, 0, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
@@ -159,7 +162,7 @@ internal static partial class Shot {
       float seconds = clip == null ? 0 : float.Parse(clip.Substring(5).Split('@')[0]), rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
       int count = Math.Max(1, (int)(seconds * rate)); V eye2 = eye, look2 = look; if (to != null) { var f = to.Substring(3).Split(';'); eye2 = Spot(f[0], f[1]); look2 = Spot(f[2], f[3]); }
       Array.Clear(shown);
-      Seen.Add(new List<(V, M, M[])>());
+      Seen.Add(new List<(V, M, V, V)>());
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
         float t = count > 1 ? k / (count - 1f) : 0, ease = t * t * (3 - 2 * t);
         var at = V.Lerp(eye, eye2, ease); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
@@ -170,13 +173,13 @@ internal static partial class Shot {
   }
 
   // What every camera saw: its eye, its view and the three shadow maps.
-  static readonly List<List<(V Eye, M View, M[] Casts)>> Seen = new List<List<(V, M, M[])>>();
+  static readonly List<List<(V Eye, M View, V Ahead, V Key)>> Seen = new List<List<(V, M, V, V)>>();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
     var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = facts.Cover(S.Climate, rain);
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
     facts.Light(s.Sun, rain, S.Climate.Humidity, cover);
-    facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), 0);
+    facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
     V ahead = V.Normalize(look - eye), key = new V(facts.Values[0].X, facts.Values[0].Y, facts.Values[0].Z);
     var view = M.CreateLookAtLeftHanded(eye, look, V.UnitY) * M.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000);
     float[] reach = { 15, 48, 170 }; int map = SceneQuality.At(SceneQuality.Default).ShadowSide(key.Y, 0); var casts = new M[3];
@@ -189,7 +192,7 @@ internal static partial class Shot {
       casts[k] = M.CreateLookAtLeftHanded(centre + key * 220, centre, up) * M.CreateOrthographicLeftHanded(2 * radius, 2 * radius, 1, 440);
       casts[k] = casts[k] * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1); // -1..1 in depth, as WebGL clips
     }
-    Seen[^1].Add((eye, view, casts)); var data = new List<float>(); data.AddRange(Floats(view * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1))); data.AddRange(Floats(casts));
+    Seen[^1].Add((eye, view, ahead, key)); var data = new List<float>(); data.AddRange(Floats(view * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1))); data.AddRange(Floats(casts));
     data.AddRange(new[] { eye.X, eye.Y, eye.Z, 0, reach[0], reach[1], reach[2], 1f / map });
     var near = lamps.OrderBy(x => V.DistanceSquared(x.Center, eye + ahead * 2) / (x.Range * x.Range)).Take(8).ToArray();
     float dusk = Math.Clamp((.16f - s.Sun.Y) * 4, 0, 1), amount = MathF.Max(dusk, .5f * rain);

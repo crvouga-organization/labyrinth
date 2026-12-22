@@ -82,6 +82,10 @@ namespace Labyrinth.Rendering
     // for offline pictures. LabyrinthFrame.hlsl declares the same names.
     internal sealed class FrameFacts
     {
+        // Metres of sea over an eye, 0 above it.
+        public static float Under(Waters waters, System.Numerics.Vector3 eye, float seconds, float rain) =>
+            eye.Y > Harbor.Sea + 3 ? 0 : MathF.Max(0, waters.Sea(new Point(eye.X, eye.Z), seconds, rain) - eye.Y);
+
         public static readonly string[] Names =
         {
             "_LabSun", "_LabKey", "_LabUp", "_LabSide", "_LabDown", "_LabHaze", "_LabWind", "_LabWet",
@@ -111,7 +115,7 @@ namespace Labyrinth.Rendering
             .10f * Values[Land].X + .20f * Values[Land].Y + .06f * Values[Land].Z);
 
         // Height of the open swell in metres.
-        public static float Sea(float rain) => .85f + .7f * rain;
+        public static float Sea(float rain) => Waters.Size(rain);
 
         // Clouds wander over a pattern that repeats every ten kilometres.
         // The shorter way round from one place on it to another, in km.

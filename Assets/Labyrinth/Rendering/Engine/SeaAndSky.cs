@@ -26,9 +26,12 @@ namespace Labyrinth.Rendering
         readonly Vector4[] rates = new Vector4[FrameFacts.Scans];
         readonly CommandBuffer paint = new CommandBuffer { name = "Sky" };
         readonly Material dome;
+        Material sea;
+        Mesh open;
         readonly RenderTexture[] skies = new RenderTexture[2];
         readonly List<Object> owned = new List<Object>();
         readonly Swell swell;
+        readonly Waters waters;
         readonly Climate climate;
         Renderer falling;
         CloudDrift clouds;
@@ -40,10 +43,9 @@ namespace Labyrinth.Rendering
         public readonly FrameFacts Facts = new FrameFacts();
         public Material Sky { get; }
         public Material Ground { get; }
-        public Material Stream { get; }
         public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
 
-        public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art)
+        public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water)
         {
             climate = island.Climate;
             for (int i = 0; i < names.Length; i++) names[i] = Shader.PropertyToID(FrameFacts.Names[i]);
@@ -52,9 +54,9 @@ namespace Labyrinth.Rendering
                 dome = Own(DistrictView.MakeMaterial("LabyrinthDome"));
                 Sky = Own(DistrictView.MakeMaterial("LabyrinthSky"));
                 Ground = Own(DistrictView.MakeMaterial("LabyrinthGround"));
-                Stream = Own(DistrictView.MakeMaterial("LabyrinthStream"));
-                var sea = Own(DistrictView.MakeMaterial("LabyrinthSea"));
-
+                var stream = Own(DistrictView.MakeMaterial("LabyrinthStream"));
+                var cobble = Own(DistrictView.MakeMaterial("LabyrinthCobble"));
+                
                 const GraphicsFormat bytes = GraphicsFormat.R8G8B8A8_UNorm;
                 var ripple = Own(new Texture2D(NatureTiles.Ripple, NatureTiles.Ripple, bytes, TextureCreationFlags.MipChain));
                 ripple.name = "Ripples";
@@ -79,6 +81,7 @@ namespace Labyrinth.Rendering
                 dome.SetTexture(Noise, noise);
 
                 swell = Swell.For(island);
+                waters = Waters.For(island);
                 var field = new ushort[Swell.Side * Swell.Side * 4];
                 if (swell.Charted)
                     for (int i = 0; i < Swell.Side * Swell.Side; i++)
@@ -121,7 +124,9 @@ namespace Labyrinth.Rendering
                     if (!map.Create()) throw new InvalidOperationException("The browser cannot draw to half float textures.");
                 }
                 for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Skin)i), Surfaces.Relief((Skin)i), i);
-                Open(root, sea, Own(DistrictView.MakeMaterial("LabyrinthFall")));
+                Open(Own(DistrictView.MakeMaterial("LabyrinthSea")));
+                WaterMeshes.Open(water, root, stream, cobble, owned);
+                Fall(root, Own(DistrictView.MakeMaterial("LabyrinthFall")));
             }
             catch
             {
@@ -143,33 +148,64 @@ namespace Labyrinth.Rendering
             return map;
         }
 
-        // One grid for all open water, and one cloud of cards for all that
-        // falls. Their shaders keep both around the eye.
-        void Open(Transform root, Material sea, Material weather)
+        // One grid for all open water. The shader keeps it under the eye.
+        void Open(Material material)
         {
-            SeaGrid.Build(out var points, out var faces);
-            Around(root, "Open sea", points, faces, sea, new Vector3(20000, 60, 20000));
-            FallGrid.Build(out points, out faces);
-            falling = Around(root, "Falling", points, faces, weather, new Vector3(20000, 2000, 20000));
+            sea = material;
+            SeaGrid.Build(out var points, out var faces, out var starts);
+            var mesh = open = Own(new Mesh { name = "Open sea", indexFormat = IndexFormat.UInt32 });
+            mesh.SetVertexBufferParams(points.Length, new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3));
+            mesh.SetVertexBufferData(points, 0, 0, points.Length);
+            mesh.subMeshCount = SeaGrid.Parts;
+            for (int i = 0; i < SeaGrid.Parts; i++)
+                mesh.SetIndices(faces, starts[i], starts[i + 1] - starts[i], MeshTopology.Triangles, i, false);
+            mesh.bounds = Everywhere;
+            mesh.UploadMeshData(true);
         }
 
-        Renderer Around(Transform root, string name, System.Numerics.Vector3[] points, int[] faces, Material material, Vector3 size)
+        // What moves in the water leaves marks on it.
+        public WaterTrails Trails { get; private set; }
+        public void Follow(IIsland island, WaterDrawing water, Transform root, Transform boat)
         {
-            var mesh = Own(new Mesh { name = name, indexFormat = IndexFormat.UInt32 });
+            Trails = new WaterTrails(island, water, root, boat, owned);
+            water.Release();
+        }
+
+        static readonly Bounds Everywhere = new Bounds(new Vector3(0, Harbor.Sea, 0), new Vector3(20000, 60, 20000));
+
+        // Only the water before the camera, for this frame.
+        void Float(Camera camera)
+        {
+            var eye = camera.transform.eulerAngles;
+            float high = Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad), wide = high * camera.aspect;
+            var way = new RenderParams(sea)
+            {
+                camera = camera, worldBounds = Everywhere, receiveShadows = true, shadowCastingMode = ShadowCastingMode.Off,
+                lightProbeUsage = LightProbeUsage.Off, reflectionProbeUsage = ReflectionProbeUsage.Off
+            };
+            for (int i = 0; i < SeaGrid.Parts; i++)
+                if (SeaGrid.Seen(i, eye.y * Mathf.Deg2Rad, -eye.x * Mathf.Deg2Rad, wide, high))
+                    Graphics.RenderMesh(way, open, i, Matrix4x4.identity);
+        }
+
+        // One cloud of cards for all that falls. The shader keeps it round the eye.
+        void Fall(Transform root, Material material)
+        {
+            FallGrid.Build(out var points, out var faces);
+            var mesh = Own(new Mesh { name = "Falling", indexFormat = IndexFormat.UInt32 });
             mesh.SetVertexBufferParams(points.Length, new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3));
             mesh.SetVertexBufferData(points, 0, 0, points.Length);
             mesh.SetIndices(faces, MeshTopology.Triangles, 0, false);
-            mesh.bounds = new Bounds(new Vector3(0, Harbor.Sea, 0), size);
+            mesh.bounds = new Bounds(new Vector3(0, Harbor.Sea, 0), new Vector3(20000, 2000, 20000));
             mesh.UploadMeshData(true);
-            var node = new GameObject(name);
+            var node = new GameObject("Falling");
             node.transform.SetParent(root, false);
             node.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var renderer = node.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = material;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.lightProbeUsage = LightProbeUsage.Off;
-            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-            return renderer;
+            falling = node.AddComponent<MeshRenderer>();
+            falling.sharedMaterial = material;
+            falling.shadowCastingMode = ShadowCastingMode.Off;
+            falling.lightProbeUsage = LightProbeUsage.Off;
+            falling.reflectionProbeUsage = ReflectionProbeUsage.Off;
         }
 
         static Vector4 Read(System.Numerics.Vector4 v) => new Vector4(v.X, v.Y, v.Z, v.W);
@@ -178,8 +214,9 @@ namespace Labyrinth.Rendering
         public void Scan(int skin, float metres, float relief, int layer) =>
             Facts.Values[FrameFacts.Rates + skin] = new System.Numerics.Vector4(1 / metres, relief, layer, 0);
 
-        public void Show(in Daylight light, Point wind, double seconds)
+        public void Show(in Daylight light, Point wind, double seconds, Camera camera)
         {
+            Float(camera);
             // Ground drinks a shower in about a minute and dries in several.
             float past = Mathf.Clamp((float)(seconds - last), 0, 10);
             soaked = soaked < 0 || seconds < last ? light.Rain :
@@ -188,7 +225,9 @@ namespace Labyrinth.Rendering
             Point drift = clouds.Advance(seconds, wind);
             Facts.Weather(wind, (float)seconds, light.Rain, Mathf.Min(1, soaked * 1.3f), drift, Facts.Cover(climate, light.Rain));
             Facts.Light(light.Sun, light.Rain, climate.Humidity, Facts.Cover(climate, light.Rain));
-            Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain), 0);
+            Vector3 eye = camera.transform.position;
+            Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain),
+                FrameFacts.Under(waters, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));
             // Between two drawings of the sky its clouds are slid along.
             Point moved = FrameFacts.Travel(painted, drift);
             Facts.Values[FrameFacts.Slide] = new System.Numerics.Vector4(moved.X, moved.Z, 0, 0);
