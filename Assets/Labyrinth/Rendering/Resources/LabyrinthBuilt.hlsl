@@ -422,9 +422,13 @@ Clothed Dress(Clad c, half3 turn)
     float2 open = (c.world.xz + c.normal.xz * .9) * _LabShelterMap.xy + _LabShelterMap.zw;
     half cover = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, open, 0).r;
     half inside = smoothstep(.62, .72, cover) * smoothstep(3.1, 2.5, c.above) * (stone ? saturate(1.3 - 1.6 * c.normal.y) : 1);
-    shelter *= lerp(1, .46, inside);
+    // From the daylight outside a room is dim, and the eye opens on the way in.
+    half within = 1;
+    [branch] if (inside > 0)
+        within = smoothstep(.40, .70, SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, _WorldSpaceCameraPos.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r);
+    shelter *= lerp(1, lerp(.07, .46, within), inside);
     // It has met boards and limewash on the way and lost its blue.
-    albedo *= lerp(half3(1, 1, 1), half3(1.24, 1.03, .80), inside);
+    albedo *= lerp(half3(1, 1, 1), half3(1.24, 1.03, .80) * lerp(.55, 1, within), inside);
     _Swept = inside;
 
     half outside = 1 - inside;
