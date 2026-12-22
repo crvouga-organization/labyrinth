@@ -149,7 +149,7 @@ Shader "Labyrinth/Ground"
                 float turf = TurfShare(wear, tilled, litter, edge, slope, spots);
                 float knot = 0;
                 [branch] if (away < 45 && turf > .03 && turf < .97) knot = KnotAt(flat) * smoothstep(45, 32, away);
-                float sod = Torn(turf, 1.25 * knot + .8 * crumb + .5 * (fine - .5));
+                float sod = Torn(turf, 1.5 * knot + .9 * crumb + .4 * (fine - .5));
                 // It ends in a low step, and the step shows its roots.
                 float close = smoothstep(24, 12, away);
                 float2 rise = float2(ddx(sod), ddy(sod));

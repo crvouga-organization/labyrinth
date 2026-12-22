@@ -41,7 +41,7 @@ float TurfShare(float wear, float tilled, float litter, float edge, float slope,
 float KnotAt(float2 p) { return Patch(p * 2.6 + 5.7) - .5; }
 float Torn(float turf, float knots)
 {
-    float x = (turf - .5) * 1.6 + knots * saturate(turf * 5) * saturate((1 - turf) * 5);
+    float x = turf - .5 + knots * saturate(turf * 5) * saturate((1 - turf) * 5);
     return saturate(.5 + 2 * x);
 }
 

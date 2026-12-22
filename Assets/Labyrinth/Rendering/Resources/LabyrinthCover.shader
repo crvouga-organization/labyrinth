@@ -114,7 +114,7 @@ Shader "Labyrinth/Cover"
             // Beyond the last tussock a few blades stand alone.
             float knot = 0;
             [branch] if (turf > .03 && turf < .97) knot = KnotAt(heart);
-            float sod = smoothstep(0, .05, Torn(turf, 1.25 * knot) - .36 - .30 * tuft * (1 - turf)), stray = .045 * smoothstep(.08, .28, turf);
+            float sod = smoothstep(0, .05, Torn(turf, 1.5 * knot) - .36 - .30 * tuft * (1 - turf)), stray = .045 * smoothstep(.08, .28, turf);
             float meadow = max(stray, lerp(.55, 1, turf) * sod * (.66 + .60 * tuft)) * sward.x;
             float marram = saturate(sward.z * 2 - 1.02), rush = saturate(.98 - sward.z * 2);
             float dune = smoothstep(0, .06, marram - .12 - .50 * (1 - tuft)) * (.62 + .38 * marram) * sward.x;
@@ -281,7 +281,7 @@ Shader "Labyrinth/Cover"
             // A tuft stands or it does not, but it leaves and comes slowly.
             float knot = 0;
             [branch] if (turf > .03 && turf < .97) knot = KnotAt(root);
-            float stands = isDune ? 1 : smoothstep(0, .05, Torn(turf, 1.25 * knot) - .46 - .34 * own.z * (1 - turf));
+            float stands = isDune ? 1 : smoothstep(0, .05, Torn(turf, 1.5 * knot) - .46 - .34 * own.z * (1 - turf));
             float ranks = lerp(1, .64, smoothstep(2, 5.1, away));
             ranks = lerp(ranks, .27, smoothstep(5.5, 12.1, away)) * (1 - smoothstep(15, 24.1, away));
             float kept = saturate((ranks - v.trait.x) * 9) * stands * saturate(sward.x * 2 - .5 * own.w);
