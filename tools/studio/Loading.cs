@@ -10,14 +10,15 @@ namespace Studio { internal static partial class Shot {
   [DllImport("libc")] static extern int clock_gettime(int clock, out Moment at);
   static double Worked() { clock_gettime(3, out var t); return t.Seconds * 1e3 + t.Nanoseconds * 1e-6; }
   sealed class Stage { public string Name; public double Sum, Worst; public int Steps; public void Add(double took) { Sum += took; Worst = Math.Max(Worst, took); Steps++; } }
-  static List<Stage> Load(IIsland island, IngredientLibrary library) {
+  static List<Stage> Load(IIsland island) {
     var stages = new List<Stage>(); Stage At(string name) { var s = stages.FirstOrDefault(x => x.Name == name); if (s == null) stages.Add(s = new Stage { Name = name }); return s; }
     void Run(string name, Action work) { double t = Worked(); work(); At(name).Add(Worked() - t); }
     void Steps<T>(string name, IEnumerable<T> work) { double t = Worked(); foreach (var _ in work) { At(name).Add(Worked() - t); t = Worked(); } At(name).Add(Worked() - t); }
+    IngredientLibrary library = null; Run("art pack", () => library = Library());
     WildlifeRoutes routes = null; Run("wildlife routes", () => routes = WildlifeRoutes.For(island, default));
     var chunks = new List<Chunk>(); double from = Worked(), held = 0, longest = 0;
     // The time up to a chunk belongs to what the chunk is.
-    foreach (var chunk in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: new WildSupports())) {
+    foreach (var chunk in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: new WildSupports(), undergrowth: false)) {
       double took = Worked() - from; held += took; longest = Math.Max(longest, took);
       if (chunk != null) { var s = At(Kind(chunk)); s.Sum += held; s.Worst = Math.Max(s.Worst, longest); s.Steps++; held = longest = 0; Run("sections", () => chunks.AddRange(District.VisibleSections(chunk))); }
       from = Worked();
@@ -26,7 +27,7 @@ namespace Studio { internal static partial class Shot {
     RunPlan plan = null; Run("run plan", () => plan = RunPlan.For(island)); var maze = new MazeDrawing(plan, island); Steps("maze", maze.Steps());
     Steps("puzzles", Enumerable.Range(0, plan.Puzzles.Count).Select(i => new PuzzleStage(plan, i, island)));
     var models = new DistrictModels(island, library); foreach (var c in chunks) Steps("cut in pieces", models.Steps(c)); Steps("cut in pieces", models.Steps(maze));
-    var leaves = library.Load("foliage").Surfaces; var stock = new TreeStock(page => (leaves[page].Colour, leaves[page].Relief));
+    var grown = library.Load("trees"); var stock = new TreeStock(run => grown.Runs[run]);
     Steps("trees", stock.Prepare(Forest.Wanted(plan.Woods))); Run("trees", () => new Forest(plan.Woods, stock, p => island.Sample(p).Y));
     CoverSurvey survey = null; Run("cover", () => survey = new CoverSurvey(island, plan)); Run("cover", () => new CoverMap(survey).Fill(island.Port.Landing)); Run("cover", () => { for (int l = 0; l < CoverBlades.Levels; l++) CoverBlades.Build(l, out _, out _); });
     Run("stones", () => Stones.For(island, plan));
@@ -38,9 +39,9 @@ namespace Studio { internal static partial class Shot {
   static (string Kind, Model[] Made)[] Weighed;
   static string Kind(Chunk c) => c.Group == 1 ? "boat" : c.Group == 3 ? "wheel" : c.Vertices[0].Material == 7 ? "land" : c.Group == 2 ? "streams" : c.Bark || c.LeafCorners.Length > 0 && c.CastsShadow ? "old trees" : c.PlantDetail || c.LeafCorners.Length > 0 ? "old plants" : "built";
   static void Loading(byte[] chart, ulong seed, bool second) {
-    var library = Library(); IIsland Mount() { var pair = Surveyor.Read(chart, seed); return second ? pair.Second : pair.First; }
+    IIsland Mount() { var pair = Surveyor.Read(chart, seed); return second ? pair.Second : pair.First; }
     // Twice to have the code compiled, then the least of three. A new mount forgets all that was worked out.
-    Load(Mount(), library); var runs = new List<List<Stage>>(); for (int i = 0; i < 3; i++) runs.Add(Load(Mount(), library));
+    Load(Mount()); var runs = new List<List<Stage>>(); for (int i = 0; i < 3; i++) runs.Add(Load(Mount()));
     Console.WriteLine($"loading seed {seed}, ms of one thread");
     double all = 0; foreach (var name in runs[0].Select(s => s.Name)) { var same = runs.Select(r => r.First(s => s.Name == name)).ToArray(); double sum = same.Min(s => s.Sum); if (name == Later) { Console.WriteLine($"  {"at the door",-16}{all,7:F0}\n  once on screen"); } all += sum; Console.WriteLine($"  {name,-16}{sum,7:F0}  in {same[0].Steps,5} steps, longest {same.Min(s => s.Worst),6:F1}"); }
     long bytes = 0; foreach (var (kind, made) in Weighed) {

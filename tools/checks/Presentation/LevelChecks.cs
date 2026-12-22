@@ -17,6 +17,17 @@ namespace Labyrinth.Checks
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             CheckBoards();
             CheckLevelRule();
+            CheckSpare();
+        }
+
+        // Levels are made in frames that have time for them, and nearly never in a fight.
+        static void CheckSpare()
+        {
+            int waited = 0;
+            int Made(int frames, float each) { int n = 0; for (int i = 0; i < frames; i++) if (Levels.Spare(each, ref waited)) n++; return n; }
+            Require(Made(60, 1 / 60f) == 60, "a frame in time was not used");
+            Require(Made(1, .03f) == 0 && Made(1, 1 / 60f) == 1, "a late frame was used, or the one after it was not");
+            Require(Made(80, .025f) == 10, "a slow machine must get there in the end, an eighth as fast");
         }
 
         static void CheckLand(byte material)

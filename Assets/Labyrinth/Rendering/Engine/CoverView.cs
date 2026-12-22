@@ -33,8 +33,8 @@ namespace Labyrinth.Rendering
         readonly CoverMap map;
         readonly CoverScatter scatter;
         readonly Texture2D lay, facts, sward;
-        readonly Material grass, stone, leaves, green;
-        readonly Mesh[] blades = new Mesh[CoverBlades.Levels];
+        readonly Material grass, tuft, stone, leaves, green;
+        readonly Mesh[] blades = new Mesh[CoverBlades.Levels], tufts = new Mesh[CoverBlades.TuftLevels];
         readonly List<V>[] tiles = new List<V>[CoverBlades.Levels];
         readonly Mesh[] plants = new Mesh[CoverPlants.Levels * CoverPlants.Count];
         readonly List<Strewn>[] things = new List<Strewn>[3 * Strewn.Kinds];
@@ -62,6 +62,10 @@ namespace Labyrinth.Rendering
             try
             {
                 grass = DistrictView.MakeMaterial("LabyrinthCover");
+                tuft = DistrictView.MakeMaterial("LabyrinthCover");
+                tuft.EnableKeyword("_TUFTS");
+                tuft.SetInt("_Mask", 1);
+                tuft.renderQueue = (int)RenderQueue.AlphaTest;
                 stone = DistrictView.MakeMaterial("LabyrinthRock");
                 leaves = DistrictView.MakeMaterial("LabyrinthRock");
                 leaves.EnableKeyword("_LEAVES");
@@ -69,7 +73,7 @@ namespace Labyrinth.Rendering
                 leaves.SetInt("_Mask", 1);
                 leaves.renderQueue = (int)RenderQueue.AlphaTest;
                 green = DistrictView.MakeMaterial("LabyrinthPlant");
-                foreach (var material in new[] { grass, stone, leaves, green }) material.enableInstancing = true;
+                foreach (var material in new[] { grass, tuft, stone, leaves, green }) material.enableInstancing = true;
                 lay = Map("Height round the eye", TextureFormat.RGBAHalf);
                 facts = Map("Soil round the eye", TextureFormat.RGBA32);
                 sward = Map("Sward round the eye", TextureFormat.RGBA32);
@@ -80,13 +84,13 @@ namespace Labyrinth.Rendering
                 for (int l = 0; l < blades.Length; l++)
                 {
                     CoverBlades.Build(l, out var corners, out var faces);
-                    var mesh = blades[l] = new Mesh { name = "Blades " + l };
-                    mesh.SetVertexBufferParams(corners.Length, Layout);
-                    mesh.SetVertexBufferData(corners, 0, 0, corners.Length);
-                    mesh.SetIndices(faces, MeshTopology.Triangles, 0, false);
-                    mesh.bounds = new Bounds(new Vector3(2, 1, 2), new Vector3(6, 8, 6));
-                    mesh.UploadMeshData(true);
+                    blades[l] = Tiled("Blades " + l, corners, faces);
                     tiles[l] = new List<V>();
+                }
+                for (int l = 0; l < tufts.Length; l++)
+                {
+                    CoverBlades.BuildTufts(l, out var corners, out var faces);
+                    tufts[l] = Tiled("Tufts " + l, corners, faces);
                 }
                 for (int i = 0; i < plants.Length; i++)
                 {
@@ -99,13 +103,24 @@ namespace Labyrinth.Rendering
                     mesh.UploadMeshData(true);
                 }
                 for (int i = 0; i < things.Length; i++) things[i] = new List<Strewn>();
-                scans = new ScanMeshes(new ScanPack(ingredients.Load("scans").Scans));
+                scans = ScanMeshes.For(ingredients);
             }
             catch
             {
                 Dispose();
                 throw;
             }
+        }
+
+        static Mesh Tiled(string name, BladeCorner[] corners, ushort[] faces)
+        {
+            var mesh = new Mesh { name = name };
+            mesh.SetVertexBufferParams(corners.Length, Layout);
+            mesh.SetVertexBufferData(corners, 0, 0, corners.Length);
+            mesh.SetIndices(faces, MeshTopology.Triangles, 0, false);
+            mesh.bounds = new Bounds(new Vector3(2, 1, 2), new Vector3(6, 8, 6));
+            mesh.UploadMeshData(true);
+            return mesh;
         }
 
         static Texture2D Map(string name, TextureFormat format) =>
@@ -158,25 +173,18 @@ namespace Labyrinth.Rendering
             }
             Vector4 gather = contacts.Weights == 0 ? new Vector4(0, -999, 0, 0) : (low + high) / 2;
             if (contacts.Weights > 0) gather.w = (high - low).magnitude / 2 + 1.2f;
-            foreach (var material in new[] { grass, green })
+            foreach (var material in new[] { grass, tuft, green })
             {
                 material.SetVector(Gather, gather);
                 material.SetVectorArray(Press, presses);
             }
             var around = new Bounds(at, Vector3.one * 300);
             CoverBlades.Choose(eye, map, box, tiles);
-            var draw = new RenderParams(grass) { worldBounds = around, receiveShadows = true, shadowCastingMode = ShadowCastingMode.Off };
             for (int l = 0; l < blades.Length; l++)
             {
-                int n = 0;
-                foreach (var t in tiles[l])
-                {
-                    places[n++] = Matrix4x4.Translate(new Vector3(t.X, t.Y, t.Z));
-                    if (n == Batch) { Graphics.RenderMeshInstanced(draw, blades[l], 0, places, n); n = 0; }
-                }
-                if (n > 0) Graphics.RenderMeshInstanced(draw, blades[l], 0, places, n);
+                Spread(grass, blades[l], tiles[l], around);
+                if (l < tufts.Length) Spread(tuft, tufts[l], tiles[l], around);
             }
-            if (!scans.Complete) scans.Step(3);
             if (scans.Ready && !described) Describe();
             scatter.Choose(eye, ball, things);
             for (int i = 0; i < things.Length; i++)
@@ -203,12 +211,24 @@ namespace Labyrinth.Rendering
             }
         }
 
+        void Spread(Material material, Mesh mesh, List<V> where, Bounds around)
+        {
+            var draw = new RenderParams(material) { worldBounds = around, receiveShadows = true, shadowCastingMode = ShadowCastingMode.Off };
+            int n = 0;
+            foreach (var t in where)
+            {
+                places[n++] = Matrix4x4.Translate(new Vector3(t.X, t.Y, t.Z));
+                if (n == Batch) { Graphics.RenderMeshInstanced(draw, mesh, 0, places, n); n = 0; }
+            }
+            if (n > 0) Graphics.RenderMeshInstanced(draw, mesh, 0, places, n);
+        }
+
         public void Dispose()
         {
             foreach (var mesh in blades) if (mesh) Object.Destroy(mesh);
+            foreach (var mesh in tufts) if (mesh) Object.Destroy(mesh);
             foreach (var mesh in plants) if (mesh) Object.Destroy(mesh);
-            foreach (var item in new Object[] { lay, facts, sward, grass, stone, leaves, green }) if (item) Object.Destroy(item);
-            scans?.Dispose();
+            foreach (var item in new Object[] { lay, facts, sward, grass, tuft, stone, leaves, green }) if (item) Object.Destroy(item);
         }
     }
 }

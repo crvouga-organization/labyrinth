@@ -238,6 +238,51 @@ namespace Labyrinth.Baking
             });
         }
 
+        // Every build becomes the triangles the game may draw, and the sheets
+        // still show the leaves that were drawn on them.
+        static void Grown(IngredientFamily family)
+        {
+            Check(family.Surfaces[0].Name == "boughs" && family.Surfaces[1].Name == "plates");
+            var stock = new TreeStock(run => family.Runs[run]);
+            foreach (int _ in stock.Prepare(Enumerable.Range(0, TreeSpecies.Count).ToArray())) { }
+            int[] most = { 22000, 4400, 800 };
+            for (int i = 0; i < TreeSpecies.Count; i++)
+            {
+                var b = stock[i];
+                float tall = b.Habit.Height * (1 - b.Habit.Broken);
+                Check(b.Wide > .1f && b.Wide < 12 && b.Tall > .55f * tall && b.Tall < 1.25f * tall + .5f && b.Low < 0);
+                for (int l = 0; l < 3; l++)
+                {
+                    var level = b.Levels[l];
+                    Check(level.Triangles <= most[l] && level.Corners.Count <= ushort.MaxValue && level.Faces.All(f => f >= 0 && f < level.Corners.Count));
+                    foreach (var c in level.Corners)
+                    {
+                        var p = c.Position;
+                        Check(MathF.Abs(c.Normal.Length() - 1) < .02f && p.Y > -3 && p.Y < b.Tall + 1 && MathF.Sqrt(p.X * p.X + p.Z * p.Z) < b.Wide + 1);
+                    }
+                    if (l > 0) Check(level.Triangles < b.Levels[l - 1].Triangles);
+                }
+            }
+            for (int sheet = 0; sheet < 2; sheet++)
+            {
+                var light = new SurfaceStream(family.Surfaces[sheet].Colour, 0);
+                foreach (bool _ in light.Decode()) { }
+                var lie = new SurfaceStream(family.Surfaces[sheet].Relief, 0);
+                Check(light.Size == (sheet == 0 ? TreeLeaf.Sheet : TreeStock.Sheet) && lie.Size == (sheet == 0 ? TreeLeaf.Sheet : TreeStock.LieSheet));
+                int side = sheet == 0 ? TreeLeaf.Cell : TreeStock.Cell, cells = sheet == 0 ? TreeLeaf.Count : TreeSpecies.Count * TreeStock.Views;
+                for (int cell = 0; cell < cells; cell++)
+                {
+                    int across = light.Size / side, leaf = 0;
+                    for (int y = 0; y < side; y++)
+                        for (int x = 0; x < side; x++)
+                            if (light.Texels[4 * ((cell / across * side + y) * light.Size + cell % across * side + x) + 3] >= 128) leaf++;
+                    // A bare bole fills little of its picture, no crown fills all.
+                    bool snag = sheet == 1 && cell / TreeStock.Views / TreeSpecies.Forms == (int)Timber.Snag;
+                    Check(leaf > side * side / (snag ? 100 : 12) && leaf < side * side * 3 / 4);
+                }
+            }
+        }
+
         internal static void CheckFamily(Recipe recipe, IngredientFamily family)
         {
             int count = recipe.Inputs.TryGetValue("variants", out var n) ? int.Parse(n) : 0;
@@ -391,6 +436,10 @@ namespace Labyrinth.Baking
                             }
                         }
                     }
+                    break;
+                case "trees":
+                    Check(products == 2);
+                    Grown(family);
                     break;
                 case "scans":
                     Check(products == 0);

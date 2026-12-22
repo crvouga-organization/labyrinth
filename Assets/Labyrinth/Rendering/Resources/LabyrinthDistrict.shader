@@ -51,7 +51,7 @@ Shader "Labyrinth/Tide and Timber"
             // Water: current X, Z, wind fetch and energy at the drop.
             // District: leaf flex or the cut of a piece, the scan and one,
             // wheel, card corner or panel. Finishes.cs chooses the first two.
-            // Tailored actors: bind-space metres and negative surface ID.
+            // Animals and foes: bind-space metres and negative surface ID.
             float4 surface : TEXCOORD0;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
@@ -268,7 +268,8 @@ Shader "Labyrinth/Tide and Timber"
             return 0;
         }
 
-        // Coats of animals and what they wear, in the scans at their own size.
+        // Coats of animals, guardians and foes and what they wear, in the
+        // scans at their own size.
         // Bind-space UVs follow the fitted joints. Derive the tangent basis
         // from screen derivatives, avoiding a tangent stream on every mesh.
         half Tailoring(float2 uv, float2 du, float2 dv, float3 dx, float3 dy, uint body,
@@ -278,18 +279,19 @@ Shader "Labyrinth/Tide and Timber"
             if (body == 2u) return 0.18;
             if (family == 2u) return 0.31;
             // Fine fibres run down a lock of hair. A short worn grain stays on
-            // hide, and woven linen follows the clothes.
-            bool hair = body == 3u, cloth = family == 3u;
+            // hide, a finer and shallower one on bare skin, and woven linen
+            // follows the clothes.
+            bool hair = body == 3u, cloth = family == 3u, bare = body == 1u;
             float3 rate = _LabSkinRate[hair ? SKIN_THATCH : cloth ? SKIN_CLOTH : SKIN_SOIL].xyz;
-            float2 scale = hair ? float2(9, 2.4) : cloth ? rate.xx : float2(6, 6);
+            float2 scale = hair ? float2(9, 2.4) : cloth ? rate.xx : bare ? float2(11, 11) : float2(6, 6);
             uv *= scale; du *= scale; dv *= scale;
             half3 dye = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, uv, rate.z, du, dv).rgb;
             half4 grain = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, uv, rate.z, du, dv);
             // Only the difference from the mean. The colour is the animal's own.
             half mean = dot(SAMPLE_TEXTURE2D_ARRAY_LOD(_LabSkin, sampler_LabSkin, uv, rate.z, 9).rgb, half3(1, 1, 1));
-            tint *= lerp(1, dot(dye, half3(1, 1, 1)) / max(mean, .01), hair ? .7 : cloth ? 1 : .4);
+            tint *= lerp(1, dot(dye, half3(1, 1, 1)) / max(mean, .01), hair ? .7 : cloth ? 1 : bare ? .22 : .4);
             occlusion = lerp(1, grain.w, .6);
-            float2 relief = (grain.xy * 2 - 1) * rate.y * (hair ? float2(.86, .28) : float2(1, 1));
+            float2 relief = (grain.xy * 2 - 1) * rate.y * (hair ? float2(.86, .28) : bare ? float2(.5, .5) : float2(1, 1));
             float3 a = cross(dy, normal), b = cross(normal, dx);
             float3 u = a * du.x + b * dv.x, v = a * du.y + b * dv.y;
             float gain = rsqrt(max(1e-18, max(dot(u, u), dot(v, v))));
@@ -496,12 +498,21 @@ Shader "Labyrinth/Tide and Timber"
                 }
                 if (body == 0u && family <= 2u) ContactShadow(p, i.normal.y, m.shelter, direct);
                 // Only cloth, leaves and skin still show light from behind them.
-                direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : 0);
+                direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);
                 half facing = dot(n, _LabSun.xyz);
                 float edge = 1 - saturate(dot(n, eye));
                 edge *= edge * edge;
                 half3 above = AmbientLight(float3(0, 1, 0), m.shelter);
                 #if !defined(_PLAIN)
+                if (body == 1u)
+                {
+                    // Red light travels farther through skin at the terminator.
+                    half3 scatter = half3(.34, .17, .10);
+                    sheen += baseColor * _LabKey.rgb * direct * (saturate((facing + scatter) / (1 + scatter)) - saturate(facing));
+                    sheen += baseColor * half3(.30, .15, .09) * above * edge;
+                    m.shine = .028;
+                    m.rough = .48;
+                }
                 if (body == 2u) { m.rough = .08; m.shine = .05; }
                 if (body == 3u)
                 {
@@ -536,6 +547,8 @@ Shader "Labyrinth/Tide and Timber"
                         lit = lit * .30 + Dome(reflect(-eye, n), 2) * (.05 + .5 * edge) +
                               lerp(half3(1, .34, .07), half3(1, .70, .34), core * core) * (burning * (.7 + 5.5 * core * core * core) + .02);
                     }
+                    else if (kind == 14u) lit = Kindled(baseColor, p, saturate(dot(n, eye))) * (.35 + .65 * _LabWet.w) * max(1, _LabWet.z);
+                    else if (kind == 15u) lit = Rill(lit, p, n, eye);
                     else lit = TideBulb(i.local.xyz, n, eye, i.albedo.rgb, 0, lamps, du, dv);
                 }
                 #endif

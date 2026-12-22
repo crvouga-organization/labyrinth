@@ -122,8 +122,10 @@ half3 Glow(Matter m, float3 eye, half shade)
 {
     half ahead = saturate(-dot(eye, _LabSun.xyz));
     half behind = saturate(.45 - .75 * dot(m.normal, _LabSun.xyz));
-    // What the sunlit side lets in wanders on from leaf to leaf.
-    half3 within = half3(.050, .058, .024) * (m.through * m.shelter);
+    // What the sunlit side lets in wanders on from leaf to leaf, and down
+    // through the crown. Under a high sun the undersides have the most of it.
+    half below = .8 + 1.1 * saturate(-m.normal.y) * saturate(_LabSun.y);
+    half3 within = half3(.058, .064, .020) * (m.through * m.shelter * below);
     return m.albedo * _LabKey.rgb * (half3(1.15, 1.35, .30) * (m.through * shade * behind * (.12 + .9 * ahead * ahead * ahead)) + within);
 }
 

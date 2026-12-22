@@ -106,8 +106,8 @@ namespace Labyrinth.Rendering
         public IEnumerable<object> Steps(MazeDrawing maze)
         {
             foreach (var bed in maze.Beds)
+            foreach (var part in new[] { bed.Core, bed.Fine })
             {
-                var part = bed.Core;
                 if (part.Indices.Count == 0 || made.ContainsKey(part)) continue;
                 var corners = new DistrictCorner[part.Vertices.Count];
                 for (int i = 0; i < corners.Length; i++) corners[i] = new DistrictCorner(part.Vertices[i], pigments);

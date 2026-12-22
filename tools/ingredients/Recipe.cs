@@ -105,6 +105,7 @@ namespace Labyrinth.Baking
                 new Recipe("surfaces", Slices.Surfaces, null, null, slices, "Materials/"),
                 new Recipe("timbres", () => Timbres.Contacts(seed), seed, null,
                            "Recipes/Timbres.cs", "Game/Audio/"),
+                new Recipe("trees", TreeNursery.Grow, null, null, slices, "Trees/", "Foliage/", "Game/Trees/"),
                 new Recipe("weather", Slices.Weather, null, null, slices, "Recipes/Macro.cs", "Game/Rendering/")
             };
         }

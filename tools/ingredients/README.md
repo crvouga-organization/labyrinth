@@ -87,6 +87,7 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | skerries | `outcrop-N` crosses local water level. The buried foot, undercut and crest share the same strike and bedding. |
 | surfaces | The scanned materials, coded, in the order of `Contracts/Surfaces.cs`, each with metres per repeat and mean colour. See [Materials](Materials/README.md). |
 | timbres | Twelve 48 kHz mono strikes cover five footings, bell, wheel, mechanism, latch, lift, discovery and banking. Live contacts still own timing, pressure, acoustics and selection. |
+| trees | Every build a wood is made of, for `TreeStock`: sprays and rings of wood at three levels in whole numbers, the outlines leaf cards are cut to, a 1024² sheet of boughs and a 2048² sheet of far trees from eight sides. `Trees/` grows them from the leaf pages. |
 | weather | `weather` is worked out by `NatureTiles` and `WaterTiles`: foam, bubbles and the light that ripples gather on the bed, and the billows of the clouds with their 64 layers side by side. `macro` is slow change over tens of metres: light, warmth, growth and wear, then broad slope, rain streaks and patches. |
 
 Coordinates are metres in X, Y up and Z. Vertex colour is sRGB. Textures

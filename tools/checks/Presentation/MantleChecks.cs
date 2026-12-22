@@ -61,8 +61,15 @@ namespace Labyrinth.Checks
             Require(brushed < still / 3 + 4, $"leaves grow where people brush past: {brushed} against {still}");
 
             // One cause at a time: a damper wall, then a fire.
+            // One wall is a roll of the dice, so a dozen are compared.
             var damp = plain; damp.Vigour *= 1.6f;
-            Require(Grown(Wall(), damp).Cards.Faces.Count > first.Cards.Faces.Count * 1.15f, "a damp wall grew no more than a dry one");
+            float dry = 0, wet = 0;
+            for (ulong seed = 0; seed < 12; seed++)
+            {
+                dry += Grown(Wall(seed), plain).Cards.Faces.Count;
+                wet += Grown(Wall(seed), damp).Cards.Faces.Count;
+            }
+            Require(wet > dry * 1.15f, $"damp walls grew {wet / dry:0.00} times what dry ones did");
             var burnt = plain; burnt.Bare = 1;
             int twigs = Leaves.At(Leaves.Of(LeafKind.Twig).First).Slice;
             Require(Grown(Wall(), burnt).Cards.Corners.All(c => c.Wears == twigs) && first.Cards.Corners.All(c => c.Wears != twigs), "fire left green leaves");
@@ -87,7 +94,7 @@ namespace Labyrinth.Checks
             // Only its foot, which stands in the ground, is open.
             int loose = edges.Count(e => !edges.ContainsKey((e.Key.Item2, e.Key.Item1)) && (e.Key.Item1.Item2 > 60 || e.Key.Item2.Item2 > 60));
             Require(loose == 0, $"a hedge gapes at {loose} edges");
-            Console.WriteLine($"Growth: {first.Cards.Faces.Count / 3} and {first.Fine.Faces.Count / 3} triangles of leaves on {first.Solid.Faces.Count / 3} of wood over one wall, a hedge of {hedge.Faces.Count / 3} closes.");
+            Console.WriteLine($"Growth: {first.Cards.Faces.Count / 3} and {first.Fine.Faces.Count / 3} triangles of leaves on {first.Solid.Faces.Count / 3} of wood over one wall, {wet / dry:0.00} times the leaves where it is damp, a hedge of {hedge.Faces.Count / 3} closes.");
         }
     }
 }
