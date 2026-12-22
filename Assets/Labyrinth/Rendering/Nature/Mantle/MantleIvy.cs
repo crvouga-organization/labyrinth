@@ -231,7 +231,7 @@ namespace Labyrinth.Rendering
                 if (young) leaf.Reach = roll.Between(20, 36);
                 if (dead) { leaf.Lost = 0; leaf.Dye = new Vector3(1.05f, 1, .95f) * roll.Between(.8f, 1.2f); }
                 int corners = to.Corners.Count, faces = to.Faces.Count;
-                to.Card(dead ? Leaves.Pick(LeafKind.Twig, (uint)(leaf.Draw * 4096)) : first + roll.Pick(count), root, along, across, facing, dead ? size * .9f : size, young || dead ? 0 : .07f * size, leaf, height > 3);
+                to.Card(dead ? Leaves.Pick(LeafKind.Twig, (uint)(leaf.Draw * 4096)) : first + roll.Pick(count), root, along, across, facing, dead ? size * .9f : size, young || dead ? 0 : .07f * size, leaf, height > 2.4f);
                 to.Unseen(corners, faces, face);
             }
             if (bare) Put(cards, s.Falls ? luck.Between(.6f, .95f) * Min(1, .5f + .3f * s.Left) : luck.Between(1f, 1.4f), s.Falls ? .10f : .07f, s.Falls ? .05f : Joint, luck.Bell() * .5f, false, ref luck, s, look);

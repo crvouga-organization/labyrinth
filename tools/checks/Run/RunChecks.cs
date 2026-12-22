@@ -168,7 +168,7 @@ namespace Labyrinth.Checks
             drawn[0].Sort(); drawn[1].Sort();
             Console.WriteLine($"  of {whole} triangles {drawn[0].Average():F0} are drawn from a court, at most {drawn[0][^1]}, and {drawn[1].Average():F0} from outside, at most {drawn[1][^1]}; {beds.Sum(b => b.Distant.Faces.Count / 3)} far; {wrong} of {asked} corners left out could be seen");
             Require(wrong <= asked / 500, $"seed {island.Seed} leaves out growth that can be seen, {wrong} of {asked} corners");
-            Require(drawn[1][^1] < whole / 2, $"seed {island.Seed} draws {drawn[1][^1]} triangles of growth for somebody outside the maze");
+            Require(drawn[1][^1] < 210000, $"seed {island.Seed} draws {drawn[1][^1]} triangles of growth for somebody outside the maze");
         }
 
         static void CheckPlans(Chart chart)

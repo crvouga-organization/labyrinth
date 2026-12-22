@@ -158,7 +158,7 @@ namespace Labyrinth.Rendering
             float wide = box.High.X - box.Low.X, tall = box.High.Y - box.Low.Y, deep = box.High.Z - box.Low.Z;
             void Some(float area, int axis, bool high, ref Luck roll, in HedgeBox b, in HedgeLook k)
             {
-                int small = (int)(area * 3.8f * k.Growth), large = (int)(area * 1.1f * k.Growth);
+                int small = (int)(area * 3.8f * k.Growth), large = (int)(area * .75f * k.Growth);
                 for (int i = 0; i < small + large; i++)
                 {
                     bool big = i >= small;
@@ -219,7 +219,7 @@ namespace Labyrinth.Rendering
                 }
             }
             Vector3 lo = box.Low, hi = box.High;
-            float every = .34f / Max(.3f, look.Growth) * (1.6f - .6f * box.Wild);
+            float every = .42f / Max(.3f, look.Growth) * (1.6f - .6f * box.Wild);
             if (box.Top && box.Front) Rim(new Vector3(lo.X, hi.Y, hi.Z), hi, Vector3.UnitZ, every, ref luck, box, look);
             if (box.Top && box.Back && !box.Twin) Rim(new Vector3(lo.X, hi.Y, lo.Z), new Vector3(hi.X, hi.Y, lo.Z), -Vector3.UnitZ, every, ref luck, box, look);
             float foot = lo.Y + .5f;
