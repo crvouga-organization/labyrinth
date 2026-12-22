@@ -42,7 +42,7 @@ try {
   const info = await page.evaluate(sets => look.load(sets), Object.keys(o.sets ?? {}))
   console.log(info.gpu, (info.bytes / 1e6).toFixed(0) + ' MB', 'bc7', info.bptc)
   const [w, h] = (o.size ?? '1280x800').split('x').map(Number)
-  await page.evaluate(([w, h, s]) => look.size(w, h, s), [w, h, o.samples ?? 4])
+  await page.evaluate(([w, h, s]) => look.size(w, h, s), [w, h, o.samples ?? 2])
   const only = o.only ? new Set(o.only.split(',')) : null
   const timed = []
   // {"skip":"shadows,cutout"} leaves passes out, {"parts":"ground|sea"} draws only such meshes: quick studies of one surface.
@@ -58,7 +58,7 @@ try {
       const set = t => {
         t = both(t)
         const k = t.scale ?? Math.min(1, Math.sqrt((t.pixels ?? 5760000) / (w * h)))
-        return page.evaluate(([t, w, h, n, wide, high]) => { look.tune(t); look.size(w, h, n, wide, high) }, [t, Math.round(w * k), Math.round(h * k), t.samples ?? o.samples ?? 4, w, h])
+        return page.evaluate(([t, w, h, n, wide, high]) => { look.tune(t); look.size(w, h, n, wide, high) }, [t, Math.round(w * k), Math.round(h * k), t.samples ?? o.samples ?? 2, w, h])
       }
       const f = (a, n = 1) => a.map(x => x === null ? '-' : x.toFixed(n).padStart(5)).join(' ')
       await set(o.hold ? o.tries?.[0] ?? {} : {})
@@ -128,5 +128,5 @@ try {
       if (!drawn++) console.log(name, `${Date.now() - t} ms`, JSON.stringify(r.stats))
     }
   }
-  if (o.time) await writeFile(join(out, 'timing.json'), JSON.stringify({ gpu: info.gpu, size: [w, h], samples: o.samples ?? 4, timed }, null, 1))
+  if (o.time) await writeFile(join(out, 'timing.json'), JSON.stringify({ gpu: info.gpu, size: [w, h], samples: o.samples ?? 2, timed }, null, 1))
 } finally { await browser.close(); server.close() }

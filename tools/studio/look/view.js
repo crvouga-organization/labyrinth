@@ -1,5 +1,5 @@
 // Draws an exported scene the way the game's web renderer does: cascaded
-// shadows, opaque with 4x MSAA, sky, then water. Nothing here decides how a
+// shadows, opaque with MSAA (2x, as on High), sky, then water. Nothing here decides how a
 // surface looks. window.look is driven by look.mjs.
 const canvas = document.getElementById('c')
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: true })
@@ -241,8 +241,11 @@ let levels, parts = null
 // How far the levels go: {"level":9} asks for the last.
 let most = 0
 const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] : Math.min(tune.level, most))
+// The game hides a block of sprigs this many metres off: DistrictMeshes.SprigReach.
+const SPRIGS = 39
+const gone = m => m.name.startsWith('mantle sprigs') && [0, 1, 2].reduce((d, k) => d + Math.max(m.box[k] - view[64 + k], 0, view[64 + k] - m.box[k + 3]) ** 2, 0) >= SPRIGS * SPRIGS
 // Some things have a mesh of their own for every picture of a clip.
-function shown(m, cam) { return (m.cam === undefined || m.cam === cam) && (m.frame === undefined || m.frame === now.frame) && level(m) && (!parts || parts.test(m.name)) }
+function shown(m, cam) { return (m.cam === undefined || m.cam === cam) && (m.frame === undefined || m.frame === now.frame) && level(m) && !gone(m) && (!parts || parts.test(m.name)) }
 // Leave out a pass, a shader, a mesh or everything whose name starts so.
 const skip = new Set()
 // What a quality step may change. "far" and "sky" count frames between redraws.

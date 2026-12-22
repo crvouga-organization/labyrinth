@@ -40,7 +40,7 @@ outside the frame, in the order it declares them.
 ```sh
 MAC=ssh-alias tools/studio/air.sh 7                                         # every standing view, 2560 x 1664
 MAC=ssh-alias NOBUILD=1 NOPACK=1 ONLY=stone FRAMES=20 tools/studio/air.sh 7 tools/studio/standing.cams \
-  '{"rounds":3,"without":"shadows,ground,part","tries":[{"scale":0.8},{"samples":2}]}'   # what each part costs
+  '{"rounds":3,"without":"shadows,ground,part","tries":[{"scale":0.8},{"samples":4}]}'   # what each part costs
 ```
 
 One silent headless Chrome with Metal draws the packed scene with the game's
