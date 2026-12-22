@@ -81,7 +81,7 @@ namespace Labyrinth.Rendering
 
         // Each has every nth perch to itself, so that no two want the same one.
         float Draw(in Bird b, int turn, ulong tag) => Rules.Unit(Rules.Stream(seed, (ulong)b.First * 8 + tag + 1000), (ulong)(uint)turn);
-        bool Flies(in Bird b, int turn) => Draw(b, turn, 1) > (kind == AnimalKind.Gull ? .25f : .45f);
+        bool Flies(in Bird b, int turn) => Draw(b, turn, 1) > (kind == AnimalKind.Gull ? .25f : kind == AnimalKind.Crow ? .45f : .8f);
         Perch Seat(in Bird b, int turn)
         {
             // Wherever its last outing ended.
@@ -202,7 +202,7 @@ namespace Labyrinth.Rendering
                     // A gull glides whenever the wind lets it. A crow rows.
                     float burst = Rules.Clamp(3 * Sin(s * .9f + b.Phase * 5) - 1.6f, 0, 1);
                     mood.Power = Rules.Clamp((kind == AnimalKind.Gull ? .12f + .75f * burst : .62f + .3f * burst) + .33f * go.Y + .9f * (1 - steady), 0, 1);
-                    mood.Beat = s * (kind == AnimalKind.Gull ? 2.7f : 3.6f) + b.Own;
+                    mood.Beat = s * (kind == AnimalKind.Gull ? 2.7f : kind == AnimalKind.Crow ? 3.6f : 2.1f) + b.Own;
                 }
                 else if (seat.Ground || kind == AnimalKind.Crow)
                 {

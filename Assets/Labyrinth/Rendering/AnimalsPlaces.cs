@@ -34,6 +34,8 @@ namespace Labyrinth.Rendering
         public readonly List<Point> Beat = new List<Point>();       // the dog's way through the town
         public readonly List<(Point At, float Radius)> Shoals = new List<(Point, float)>();
         public readonly List<int> Stops = new List<int>();          // where on it there is something to see to
+        public readonly List<Perch> Waders = new List<Perch>();     // where the road is flooded, feet in the water
+        public readonly List<(Point Bank, Point Water)> Banks = new List<(Point, Point)>(); // beside it, and the way in
 
         readonly Stones stones;
         readonly ulong seed;
@@ -70,6 +72,7 @@ namespace Labyrinth.Rendering
             Posts();
             Walls();
             Town();
+            Flood();
         }
 
         void Stand(in Solid solid, Point half)
@@ -370,6 +373,40 @@ namespace Labyrinth.Rendering
                 from = to;
             }
             if (Stops.Count < 2) { Beat.Clear(); Stops.Clear(); }
+        }
+
+        // What a flood has left on the road draws herons and frogs.
+        void Flood()
+        {
+            if (Plan == null || Fate.Cold) return;
+            for (int i = 0; i < Plan.Pools.Count; i++)
+            {
+                var pool = Plan.Pools[i];
+                for (int k = 0; k < 9; k++)
+                {
+                    ulong own = Rules.Stream(seed, (ulong)(0x7000 + i * 16 + k));
+                    var way = Point.Forward((k + Rules.Unit(own, 1)) * 2 * PI / 9);
+                    if (k < 3 && Waders.Count < 16)
+                    {
+                        var p = pool.At + way * (pool.Radius * (.35f + .4f * Rules.Unit(own, 2)));
+                        float floor = Level(p, out _), deep = pool.Y - floor;
+                        if (deep > .05f && deep < .4f && Bare(p, .4f) && Apart(Waders, new Vector3(p.X, floor, p.Z), 3)) Waders.Add(new Perch(new Vector3(p.X, floor, p.Z), Rules.Unit(own, 3) * 2 * PI, true));
+                    }
+                    if (Banks.Count >= 14) continue;
+                    // From the first dry ground outside it back to where a frog is out of sight.
+                    float dry = -1, wet = -1;
+                    for (float r = pool.Radius + 2; r > 0 && wet < 0; r -= .2f)
+                    {
+                        float deep = pool.Y - Level(pool.At + way * r, out _);
+                        if (deep < -.03f) dry = r; else if (deep > .13f) wet = r;
+                    }
+                    if (dry < 0 || wet < 0 || dry - wet > 2.6f) continue;
+                    Point bank = pool.At + way * (dry + .15f), water = pool.At + way * wet;
+                    bool alone = Bare(bank, .15f) && Bare(water, .15f) && Grade(bank) < .5f;
+                    foreach (var b in Banks) alone &= b.Bank.Distance(bank) > 1.2f;
+                    if (alone) Banks.Add((bank, water));
+                }
+            }
         }
 
         // A few places near one another with nothing between any two of them.

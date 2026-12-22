@@ -217,8 +217,31 @@ namespace Labyrinth.Checks
                 field.Step(); sheet.Open(eye, view); field.Show(null, null, default, sheet); sheet.Close();
             }
             Require(spent == 0, $"{spent / 600f:F0} bytes a frame go to waste");
-            Console.WriteLine($"seed {island.Seed} {plan.Theme}: {field.Gulls.Count} gulls, {field.Crows.Count} crows, {field.Yard.Hens} hens, {(field.Yard.Dog ? "a dog" : "no dog")}, {field.Yard.Crabs} crabs, {places.Shoals.Count} shoals, {field.Wild} ranges; " +
+            Console.WriteLine($"seed {island.Seed} {plan.Theme}: {field.Gulls.Count} gulls, {field.Crows.Count} crows, {field.Yard.Hens} hens, {(field.Yard.Dog ? "a dog" : "no dog")}, {field.Yard.Crabs} crabs, {places.Shoals.Count} shoals, {field.Wild} ranges; {CheckAnimalFlood(island, eye)}; " +
                               $"{minutes} minutes in peace over {looks} looks, at most {most} triangles from the town, nothing allocated");
+        }
+
+        // A flood on the road draws herons and frogs, on whichever run has one.
+        static string CheckAnimalFlood(IIsland island, Vector3 eye)
+        {
+            for (uint run = 0; run < 40; run++)
+            {
+                var plan = RunPlan.For(island, run);
+                if (plan.Pools.Count == 0 || plan.Card.Cold) continue;
+                var field = new AnimalField(island, plan, null, null, null);
+                float Deep(Point p) => plan.Pools.Max(pool => pool.At.Distance(p) < pool.Radius + 2.2f ? pool.Y - island.Sample(p).Y : -1);
+                foreach (var p in field.Places.Waders) Require(Deep(p.Level) is > .04f and < .41f, $"a heron stands {Deep(p.Level):F2} m deep at {p.At}");
+                foreach (var (bank, water) in field.Places.Banks) Require(Deep(bank) < 0 && Deep(water) > .1f, $"a frog at {bank} has no water to jump into");
+                ulong now = 40 * Rules.Hz;
+                for (int i = 0; i < field.Yard.Frogs; i++)
+                {
+                    var at = field.Places.Banks[i].Bank;
+                    for (int k = 0; k < 6 * Rules.Hz; k++) { Tell(field.News, now++, .3f * Rules.Day, eye, (Presence.Crew, at, island.Sample(at).Y, 1, false)); field.Step(); }
+                    Require(field.Yard.FrogAt(i).Down, "a frog stayed to be stepped on");
+                }
+                return $"{plan.Pools.Count} pools on run {run} with {field.Herons.Count} herons and {field.Yard.Frogs} frogs";
+            }
+            return "no flood in forty runs";
         }
 
         // They mind what is there, and only that.
