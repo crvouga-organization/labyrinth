@@ -150,12 +150,13 @@ Shader "Labyrinth/Ground"
 
                 // The map round the eye knows what stands here and how far off
                 // the middle of the path is.
-                float lane = 9, stand = 0;
+                float lane = 9, stand = 0, sown = 0;
                 [branch] if (away < 46)
                 {
                     float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, flat / COVER_METRES, 0);
                     lane = sward.w > .98 ? 9 : sward.w * 2.55;
                     wear = WornAt(wear, lane, spots);
+                    sown = smoothstep(.55, .8, sward.z) * step(.05, sward.x);
                     stand = sward.x * saturate(.35 + 1.6 * sward.y) * smoothstep(46, 30, away);
                 }
 
@@ -184,6 +185,9 @@ Shader "Labyrinth/Ground"
                 // keeps its stones, and a loose edge where the sod breaks off.
                 float rut = lane < 2 ? exp(-14 * (lane - .56 - .10 * (mid - .5)) * (lane - .56 - .10 * (mid - .5))) : 0;
                 float path = Eroded(1.35 * wear, grain);
+                // Trodden ground hides the step and the roots of what it buried.
+                roots *= 1 - path;
+                rise *= 1 - path;
                 float verge = saturate(4 * path * (1 - path) + smoothstep(.25, .5, wear) * smoothstep(.80, .55, wear));
                 float loose = saturate(.75 * verge + (lane < .4 ? .5 - lane : 0) + 1.5 * (mid - .62)) * (1 - rut);
                 // Stones weather out where thin soil lies steep. On gentle
@@ -245,6 +249,13 @@ Shader "Labyrinth/Ground"
                     ground.shelter = lerp(ground.shelter, over.shelter, w);
                     sward = lerp(sward, k.two == SKIN_TURF ? 1 : 0, w);
                 }
+                // Past the last tuft a field keeps the colour of its crop, in
+                // the same strips and with the same thin places.
+                float crop = smoothstep(.6, 1, tilled) * (1 - path) * smoothstep(7, 15, away) * saturate(sown + smoothstep(38, 46, away));
+                crop *= .62 + .38 * smoothstep(.25, .7, fine);
+                ground.albedo = lerp(ground.albedo, half3(.235, .190, .062) * (.62 + .75 * mid), crop);
+                ground.rough = lerp(ground.rough, .9, crop);
+                sward = max(sward, crop);
                 // The foot of the grass stands in the shade of its own blades.
                 float foot = sward * stand;
                 ground.albedo *= lerp(1, .62, foot);
