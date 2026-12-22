@@ -318,9 +318,9 @@ Shader "Labyrinth/Cover"
             half3 meadow = MeadowColor(saturate(lush + .30 * (own.x - .5)), m);
             // The meadow's own colour, and some of what the picture brings.
             half3 dye = isDune ? half3(.80, .86, .80) : lerp(1, meadow / mean, cell.x + cell.y > 0 ? .55 : .85);
-            o.tint.rgb = dye * (.80 + .28 * own.z) * lerp(.72, 1.14, t) * lerp(1, .74, _LabWet.y);
-            o.tint.a = ShadeAt(foot + up * (high * .7)) * lerp(.45, 1, saturate(t * 1.6));
-            o.normal = half4(normalize(lerp(normal, up, .60 + .25 * smoothstep(4, 20, away))), lerp(.40, 1, saturate(t * 1.4)));
+            o.tint.rgb = dye * (.90 + .28 * own.z) * lerp(.84, 1.14, t) * lerp(1, .74, _LabWet.y);
+            o.tint.a = ShadeAt(foot + up * (high * .7)) * lerp(.60, 1, saturate(t * 1.6));
+            o.normal = half4(normalize(lerp(normal, up, .60 + .25 * smoothstep(4, 20, away))), lerp(.55, 1, saturate(t * 1.4)));
             o.world = p;
             o.clip = TransformWorldToHClip(p);
             o.veil = Air(p);
