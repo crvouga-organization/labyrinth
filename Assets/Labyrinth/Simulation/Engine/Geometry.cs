@@ -117,10 +117,10 @@ namespace Labyrinth.Simulation
                 w.Lock.Base + Mechanics.PanLip, 0.16f, Support.Pan);
             Slab(w.Plate, new Point(Mechanics.PlateHalf, Mechanics.PlateHalf),
                 island.Sample(w.Plate).Y + Mechanics.PanLip, 0.16f, Support.Plate);
-            foreach (Stem tree in island.Trees)
+            foreach (Bole tree in Bole.Of(island, start.Woods))
             {
                 int2 key = Tile(tree.At);
-                if (!groves.TryGetValue(key, out var stems)) groves.Add(key, stems = new List<Stem>());
+                if (!groves.TryGetValue(key, out var stems)) groves.Add(key, stems = new List<Bole>());
                 stems.Add(tree);
             }
             InstallQuay(start);

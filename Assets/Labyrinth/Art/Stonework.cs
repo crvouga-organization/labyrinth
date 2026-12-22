@@ -63,6 +63,21 @@ namespace Labyrinth.Art
             left = lo; end = hi;
         }
 
+        // One hill gave all the stone. Damp and moss changed it since.
+        internal static int OneQuarry(Chunk walls)
+        {
+            float r = 0, g = 0, b = 0;
+            int count = 0;
+            foreach (var v in walls.Vertices)
+            {
+                if (v.Material != Matte) continue;
+                r += v.R; g += v.G; b += v.B; ++count;
+            }
+            if (count == 0) return 0;
+            float scale = 255f / count;
+            return (int)(r * scale) << 16 | (int)(g * scale) << 8 | (int)(b * scale) | 1;
+        }
+
         internal void Masonry()
         {
             if (island is ILayeredIsland { Atlas: { } atlas })

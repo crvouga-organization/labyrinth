@@ -14,11 +14,10 @@ namespace Labyrinth.Rendering
         public readonly float Y, Yaw, Wide, Tall;
         public readonly Func<RunState, bool> When;
         public readonly bool Flat;              // throws no shadow worth drawing
-        public readonly bool Water;             // wants the brook's material
         public IslandPiece(string key, Func<Fittings> shape, Point at, float y, float yaw, Func<RunState, bool> when = null,
-                           float wide = 1, float tall = 1, bool flat = false, bool water = false)
+                           float wide = 1, float tall = 1, bool flat = false)
         {
-            Key = key; Shape = shape; At = at; Y = y; Yaw = yaw; When = when; Wide = wide; Tall = tall; Flat = flat; Water = water;
+            Key = key; Shape = shape; At = at; Y = y; Yaw = yaw; When = when; Wide = wide; Tall = tall; Flat = flat;
         }
     }
 
@@ -55,7 +54,6 @@ namespace Labyrinth.Rendering
                     case SpotKind.Pool:
                         var pool = plan.Pools[arg];
                         list.Add(new IslandPiece("Pool " + arg, () => Fittings.Puddle(pool, island, plan.Card.Cold), pool.At, pool.Y, 0, flat: true));
-                        if (!plan.Card.Cold) list.Add(new IslandPiece("Water " + arg, () => Fittings.Standing(pool, island), pool.At, pool.Y, 0, flat: true, water: true));
                         list.Add(new IslandPiece("Boards", () => Fittings.Boards(pool.Radius), pool.At, pool.Y + .02f, Along(island, pool.At).Yaw,
                             run => (run.Planked & 1 << arg) != 0));
                         break;

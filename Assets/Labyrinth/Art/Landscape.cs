@@ -144,7 +144,6 @@ namespace Labyrinth.Art
         // charts without a succession layer retain the historical verge.
         partial void FitCommunities(GroundGrid grid, ref bool fitted);
         partial void SetStoneGrid(GroundGrid grid);
-        partial void RootPigment(Surface s, Point p, V normal, ref int grass);
         Chunk atlasRock;
         MeshPages<float> stages;
 
@@ -218,7 +217,10 @@ namespace Labyrinth.Art
 
             // Colonies, never a sheet of grass. Select from the surveyed port and
             // shore with a separate stream. The trunk bases take priority.
-            for (int j = 1; j < z.Length-1; j++)
+            // On a surveyed island only loose stones of the roads are left,
+            // and the renderer strews those when it plants its own verge.
+            bool strewn = geology != null && !Undergrowth;
+            for (int j = 1; !strewn && j < z.Length-1; j++)
             for (int k = 1; k < stride-1; k++)
             {
                 int i = j*stride+k;

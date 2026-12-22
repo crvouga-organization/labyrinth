@@ -34,7 +34,7 @@ namespace Labyrinth.Checks
 
         static void CheckWalk(IIsland land, JsonElement frames, int leg)
         {
-            var observer = new Approach(land);
+            var observer = new Approach(land, Woods.For(land));
             int confirmed = 0, continuous = 0, longest = 0, last = -1, at = 0;
             Approach.View best = default;
             float yaw = 0, pitch = 0;

@@ -15,6 +15,11 @@ namespace Labyrinth.Rendering
         internal readonly byte[] Rgba = new byte[4 * Size * Size];
         internal Vector3 Origin { get; private set; }
         internal bool Occupied { get; private set; }
+        // Whoever stands on the ground now, for the grass to give way to:
+        // place and reach.
+        internal const int Most = 8;
+        internal readonly Vector4[] Loads = new Vector4[Most];
+        internal int Weights { get; private set; }
 
         internal void Begin(Vector3 eye)
         {
@@ -24,6 +29,14 @@ namespace Labyrinth.Rendering
                                  Round(eye.Z / Cell) * Cell - Span / 2);
             if (Occupied) Array.Clear(Rgba, 0, Rgba.Length);
             Occupied = false;
+            Weights = 0;
+        }
+
+        void Weigh(Vector3 p, float reach)
+        {
+            for (int i = 0; i < Weights; i++)
+                if (Vector3.DistanceSquared(new Vector3(Loads[i].X, Loads[i].Y, Loads[i].Z), p) < .36f) return;
+            if (Weights < Most) Loads[Weights++] = new Vector4(p, reach);
         }
 
         public void Foot(Vector3 sole, Vector3 forward, Vector3 normal, float pressure)
@@ -31,6 +44,7 @@ namespace Labyrinth.Rendering
             // The ankle is above the heel. Follow the rolling sole, including
             // the lightening of a foot before it leaves the ground.
             if (normal.Y < .4f) return;
+            Weigh(sole, .52f);
             var face = new Point(forward.X, forward.Z).Unit;
             var center = sole + forward * .054f;
             var slope = new Point(-normal.X / normal.Y, -normal.Z / normal.Y);
@@ -43,6 +57,7 @@ namespace Labyrinth.Rendering
             var face = Point.Forward(body.Yaw);
             var floor = new Vector3(body.At.X, body.Bottom, body.At.Z);
             bool sheep = kind == ActorKind.Sheep;
+            Weigh(floor, .60f);
             Stamp(floor, face, face * slope, sheep ? .20f : .15f, sheep ? .39f : .52f, .35f, .38f);
         }
 
