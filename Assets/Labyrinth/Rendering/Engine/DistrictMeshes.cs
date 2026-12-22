@@ -54,6 +54,7 @@ namespace Labyrinth.Rendering
                 Foliage = new Material(material) { name = "Leaves and seed heads" };
                 Foliage.EnableKeyword("_FOLIAGE");
                 Foliage.SetInt("_Cull", (int)CullMode.Off);
+                Foliage.SetShaderPassEnabled(SceneDepth.Tag, false);
                 Plain = new Material(material) { name = "Ground, stone and timber" };
                 Plain.EnableKeyword("_PLAIN");
             }

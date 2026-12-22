@@ -24,6 +24,7 @@ namespace Labyrinth.Rendering
         readonly Camera camera;
         readonly UniversalRenderPipelineAsset webPipeline;
         readonly float savedScale;
+        readonly SceneDepth depth;
         int sceneWidth, sceneHeight;
         readonly float savedFov, savedNear, savedFar;
         readonly CameraClearFlags savedClear;
@@ -103,6 +104,7 @@ namespace Labyrinth.Rendering
                         webPipeline = pipeline;
                         savedScale = pipeline.renderScale;
                         FitViewport();
+                        depth = new SceneDepth(camera);
                     }
                 }
 
@@ -432,6 +434,7 @@ namespace Labyrinth.Rendering
             if (sky && RenderSettings.skybox == sky) RenderSettings.skybox = savedSky;
             if (key && RenderSettings.sun == key) RenderSettings.sun = savedSun;
             if (root) { root.SetActive(false); Object.Destroy(root); }
+            depth?.Dispose();
             meshes?.Dispose();
             if (sky) Object.Destroy(sky);
             if (SurfaceMaterial) Object.Destroy(SurfaceMaterial);

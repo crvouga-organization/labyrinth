@@ -1000,6 +1000,20 @@ Shader "Labyrinth/Tide and Timber"
             #pragma multi_compile_instancing
             ENDHLSL
         }
+        Pass
+        {
+            // SceneDepth draws this ahead of the colour, a little behind it.
+            Name "Solid"
+            Tags { "LightMode"="LabyrinthSolid" }
+            ColorMask 0
+            Offset 1, 1
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex DepthVertex
+            #pragma fragment DepthFragment
+            #pragma multi_compile_instancing
+            ENDHLSL
+        }
     }
     FallBack Off
 }
