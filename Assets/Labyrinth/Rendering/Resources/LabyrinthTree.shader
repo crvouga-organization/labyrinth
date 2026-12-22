@@ -40,7 +40,7 @@ Shader "Labyrinth/Tree"
             nointerpolation half3 tint : TEXCOORD5;
             half3 lamps : TEXCOORD6;
             half4 air : TEXCOORD7;        // light the air adds, share of the leaf it leaves
-            half3 mirror : TEXCOORD8;     // sky that the leaf shows
+            half4 mirror : TEXCOORD8;     // sky that the leaf shows, how much of the spray has gone here
         };
 
         TreeVaryings Grown(TreeVertex v)
@@ -63,34 +63,31 @@ Shader "Labyrinth/Tree"
             o.uv = slice < 0 ? v.uv * 16 : v.uv;
             o.leaf = slice < 0 ? -1 - round(v.facts.w * 255) : slice;
             o.tint = TreeTint[slice < 0 ? 0 : (int)(v.facts.w * 255 + .5)];
-            o.lamps = 0; o.air = 0; o.mirror = 0;
+            o.lamps = 0; o.air = 0;
+            // No two sprays are alike: each has lost its leaves towards other
+            // corners. A draw at every corner costs next to nothing, while noise
+            // at every dot took as long as all the light on the leaves.
+            o.mirror = half4(0, 0, 0, slice < 0 || slice == 5 ? 0 : Hash12(v.uv * 97 + float2(v.position.w * 57, treeTurn.w * 23)));
             o.clip = o.normal.w <= 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(o.world);
             return o;
         }
 
-        // Sharp edges at any distance, for coverage by sample.
-        half Edge(half cover, float2 du, float2 dv)
+        // The leaves that are left, with sharp edges at any distance for coverage
+        // by sample. Every dot of a crown runs this, most of them for nothing.
+        half LeafCover(TreeVaryings i, half cover, float level)
         {
+            cover -= .75 * saturate((i.mirror.w - .555) * 5.7);
             // Leaves smaller than a dot close up: there are always more behind.
-            float level = saturate(.5 * log2(max(1, max(dot(du, du), dot(dv, dv)) * 1048576)) * .3 - .3);
-            return saturate((cover - lerp(.5, .3, level)) / max(fwidth(cover) * lerp(1, .7, level), .08) + .5);
-        }
-
-        // The same sum for the depth and for the colour, where that cuts too.
-        half LeafCover(TreeVaryings i, half cover, float2 du, float2 dv)
-        {
-            // No two sprays are alike: each has lost other leaves.
-            float2 at = i.leaf < TREE_BOUGH ? i.uv * 26 : i.uv * 58;
-            [branch] if (i.leaf != 5)
-                cover -= .75 * smoothstep(.56, .74, Patch(at + i.facts.w * 57 + i.facts.z * 23));
-            return Shed(Edge(cover, du, dv), i.normal.w, i.facts.w);
+            half small = saturate(level * .3 - .3);
+            cover = saturate((cover - lerp(.5, .3, small)) / max(fwidth(cover) * lerp(1, .7, small), .08) + .5);
+            return Shed(cover, i.normal.w, i.facts.w);
         }
         // Lamps, air and sky reach a leaf by its corners, which are too near to
         // each other for anybody to miss them inside of a spray.
         TreeVaryings Lit(TreeVertex v)
         {
             TreeVaryings o = Grown(v);
-            [branch] if (o.leaf >= 0 && o.normal.w > 0) { o.air = Air(o.world); o.mirror = LeafMirror(o.world, o.normal.xyz); }
+            [branch] if (o.leaf >= 0 && o.normal.w > 0) { o.air = Air(o.world); o.mirror.rgb = LeafMirror(o.world, o.normal.xyz); }
             #if !_CLUSTER_LIGHT_LOOP
                 [branch] if (o.leaf >= 0) o.lamps = LampLight(o.world, float4(0, 0, 0, 1), o.normal.xyz, 1);
             #endif
@@ -154,7 +151,7 @@ Shader "Labyrinth/Tree"
                         lie = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabVein, sampler_LabVein, i.uv, i.leaf, level);
                     }
                     #ifndef _LAID
-                        cover = LeafCover(i, leaf.a, du, dv);
+                        cover = LeafCover(i, leaf.a, level);
                         clip(cover - .02);
                     #endif
                     // Trees differ, and so do the boughs of one tree.
@@ -210,7 +207,7 @@ Shader "Labyrinth/Tree"
                 {
                     // Leaves in front keep the sun off those behind.
                     half shade = LeafShade(p, n) * lit;
-                    color = LeafLight(m, eye, shade, away, i.mirror);
+                    color = LeafLight(m, eye, shade, away, i.mirror.rgb);
                     #if _CLUSTER_LIGHT_LOOP
                         color += LampLight(p, i.clip, m.normal, m.albedo);
                     #else
@@ -250,7 +247,7 @@ Shader "Labyrinth/Tree"
                     float level = LeafLevel(du, dv);
                     [branch] if (i.leaf >= TREE_BOUGH) cover = SAMPLE_TEXTURE2D_LOD(_LabBough, sampler_LabBough, i.uv, level).a;
                     else cover = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabPage, sampler_LabPage, i.uv, i.leaf, level).a;
-                    cover = LeafCover(i, cover, du, dv);
+                    cover = LeafCover(i, cover, level);
                 }
                 clip(cover - .02);
                 return half4(0, 0, 0, cover);
