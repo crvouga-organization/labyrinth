@@ -1,0 +1,121 @@
+# 702b326c, seed 7, 1120x700
+
+## The studio's line for every view
+halls1 8748 ms {"triangles":1587594,"calls":717,"cast":1009745,"trees":127898,"treeCalls":7}
+library1 2524 ms {"triangles":1644007,"calls":773,"cast":763267,"trees":127510,"treeCalls":5}
+clock2 1464 ms {"triangles":1364904,"calls":693,"cast":865913,"trees":145190,"treeCalls":23}
+halls2 1642 ms {"triangles":1630511,"calls":701,"cast":945546,"trees":127898,"treeCalls":7}
+spire 2800 ms {"triangles":2158001,"calls":1088,"cast":1075061,"trees":127510,"treeCalls":5}
+
+## Packing log: courts, courts for, mantle for, NOTE, BED
+courts 45 beds, 270208 triangles that cast, worst 13772, 471982 that do not, worst 43842; with the growth in 2667 ms, worst court 182.2; 342 pieces of 48 shapes, 61 showing; 314 flames
+  courts for halls1: 9 of 45 blocks seen, 19 more throw a shadow
+  courts for library1: 5 of 45 blocks seen, 16 more throw a shadow
+  courts for clock2: 11 of 45 blocks seen, 17 more throw a shadow
+  courts for halls2: 9 of 45 blocks seen, 19 more throw a shadow
+  courts for spire: 18 of 45 blocks seen, 17 more throw a shadow
+  mantle for halls1: 11 near, 0 far, 34 hidden, 48550 triangles before the frustum
+  mantle for library1: 6 near, 0 far, 39 hidden, 31236 triangles before the frustum
+  mantle for clock2: 12 near, 2 far, 31 hidden, 28753 triangles before the frustum
+  mantle for halls2: 10 near, 0 far, 35 hidden, 52697 triangles before the frustum
+  mantle for spire: 22 near, 1 far, 22 hidden, 84122 triangles before the frustum
+
+## cost.py halls1
+cast 1009745, seen with the depth pass 681777, together 1691522
+   459707 part                               cast   323371 seen    68168 depth    68168
+   417102 court                              cast   185430 seen   115836 depth   115836
+   226153 fixtures                           cast   179591 seen    23281 depth    23281
+   216095 ground                             cast   113285 seen    51405 depth    51405
+   127510 far trees                          cast    76506 seen    25502 depth    25502
+    95327 court shadow                       cast    66804 seen    28523 depth        0
+    40508 mantle                             cast    34784 seen     2862 depth     2862
+    24790 people                             cast    10500 seen     8895 depth     5395
+    24480 cobbles                            cast     8160 seen     8160 depth     8160
+    12000 fall                               cast        0 seen    12000 depth        0
+     8680 works                              cast     7192 seen      744 depth      744
+     7716 mantle leaves                      cast        0 seen     3858 depth     3858
+     6990 brook                              cast        0 seen     6990 depth        0
+     6180 plant                              cast        0 seen     3090 depth     3090
+     4060 animal Goat                        cast        0 seen     2030 depth     2030
+
+## cost.py library1
+cast 763267, seen with the depth pass 1002017, together 1765284
+   526659 part                               cast   272667 seen   126996 depth   126996
+   309964 court                              cast    48878 seen   130543 depth   130543
+   227876 ground                             cast   114856 seen    56510 depth    56510
+   195614 fixtures                           cast   122706 seen    36454 depth    36454
+   127510 far trees                          cast    76506 seen    25502 depth    25502
+    93745 court shadow                       cast    82673 seen    11072 depth        0
+    73684 sea                                cast        0 seen    73684 depth        0
+    63920 cobbles                            cast    19600 seen    22160 depth    22160
+    37380 blades                             cast        0 seen    18690 depth    18690
+    20850 people                             cast    10425 seen     6950 depth     3475
+    17760 tufts                              cast        0 seen     8880 depth     8880
+    16768 mantle                             cast    12660 seen     2054 depth     2054
+    12192 brook                              cast        0 seen    12192 depth        0
+    12000 fall                               cast        0 seen    12000 depth        0
+     7268 mantle sprigs                      cast        0 seen     3634 depth     3634
+     7232 mantle leaves                      cast        0 seen     3616 depth     3616
+     6152 plant                              cast        0 seen     3076 depth     3076
+
+## cost.py clock2
+cast 865913, seen with the depth pass 612760, together 1478673
+   379900 part                               cast   280466 seen    49717 depth    49717
+   324230 court                              cast   148734 seen    87748 depth    87748
+   218412 ground                             cast   114908 seen    51752 depth    51752
+   143162 fixtures                           cast   129206 seen     6978 depth     6978
+   127510 far trees                          cast    76506 seen    25502 depth    25502
+    93435 court shadow                       cast    72295 seen    21140 depth        0
+    24924 blades                             cast        0 seen    12462 depth    12462
+    24480 cobbles                            cast     8160 seen     8160 depth     8160
+    21576 mantle                             cast    15884 seen     2846 depth     2846
+    18813 sea                                cast        0 seen    18813 depth        0
+    12306 mantle leaves                      cast        0 seen     6153 depth     6153
+    12000 fall                               cast        0 seen    12000 depth        0
+    11718 people                             cast     5859 seen     3906 depth     1953
+     9920 Oak                                cast        0 seen     4960 depth     4960
+     8320 mantle sprigs                      cast        0 seen     4160 depth     4160
+     6990 brook                              cast        0 seen     6990 depth        0
+     6696 works                              cast     6200 seen      248 depth      248
+     6006 plant                              cast        0 seen     3003 depth     3003
+     5176 Holm                               cast        0 seen     2588 depth     2588
+     4620 Berry                              cast     2772 seen      924 depth      924
+
+## cost.py halls2
+cast 945546, seen with the depth pass 777289, together 1722835
+   460151 court                              cast   140419 seen   159866 depth   159866
+   452977 part                               cast   313837 seen    69570 depth    69570
+   223998 ground                             cast   118602 seen    52698 depth    52698
+   198055 fixtures                           cast   151865 seen    23095 depth    23095
+   127510 far trees                          cast    76506 seen    25502 depth    25502
+   106116 court shadow                       cast    80179 seen    25937 depth        0
+    42628 mantle                             cast    35032 seen     3798 depth     3798
+    24790 people                             cast    10500 seen     8895 depth     5395
+    24480 cobbles                            cast     8160 seen     8160 depth     8160
+    12000 fall                               cast        0 seen    12000 depth        0
+    11386 mantle leaves                      cast        0 seen     5693 depth     5693
+     6990 brook                              cast        0 seen     6990 depth        0
+     6448 works                              cast     5952 seen      248 depth      248
+     6180 plant                              cast        0 seen     3090 depth     3090
+     4060 animal Goat                        cast        0 seen     2030 depth     2030
+
+## cost.py spire
+cast 1075061, seen with the depth pass 1309934, together 2384995
+   651555 court                              cast   273937 seen   188809 depth   188809
+   528259 part                               cast   301483 seen   113388 depth   113388
+   437292 ground                             cast   118834 seen   159229 depth   159229
+   254502 fixtures                           cast   160048 seen    47227 depth    47227
+   127510 far trees                          cast    76506 seen    25502 depth    25502
+    91120 cobbles                            cast    15600 seen    37760 depth    37760
+    71178 mantle                             cast    64102 seen     3538 depth     3538
+    63789 court shadow                       cast    50015 seen    13774 depth        0
+    59228 sea                                cast        0 seen    59228 depth        0
+    21850 brook                              cast        0 seen    21850 depth        0
+    16676 mantle leaves                      cast        0 seen     8338 depth     8338
+    12000 fall                               cast        0 seen    12000 depth        0
+    10482 plant                              cast        0 seen     5241 depth     5241
+     8928 works                              cast     6448 seen     1240 depth     1240
+     8568 people                             cast     4284 seen     2856 depth     1428
+     5440 wheel                              cast        0 seen     2720 depth     2720
+     5390 Berry                              cast     3234 seen     1078 depth     1078
+     4020 blades                             cast        0 seen     2010 depth     2010
