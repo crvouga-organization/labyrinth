@@ -59,6 +59,8 @@ Shader "Labyrinth/Ground"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
             // The two surfaces that show most at a point. Only these are read.
+            // UPRIGHT marks one that stands, and is laid on from the side.
+            #define UPRIGHT 32
             struct Pick { float one, two, w1, w2; };
             void Rank(inout Pick k, inout float left, float slice, float share)
             {
@@ -70,27 +72,51 @@ Shader "Labyrinth/Ground"
             // An edge of so much width, eaten into by the grain of the soil.
             float Eroded(float amount, float grain) { return saturate((amount - .5) * 3.2 + .5 + grain * saturate(amount * 5) * saturate((1 - amount) * 5)); }
 
-            struct Laid { half3 albedo; half height; float3 push; half rough, shelter; };
-            struct Way { float2 flat, fx, fy, side, sx, sy; float3 u; };
-            Laid Lay(float slice, Way w, float away)
+            // Where a surface lies on its scan, how far that moves from dot to
+            // dot, and which way the scan runs over the land.
+            struct Way { float2 at, ax, ay; float3 u, v; };
+            Way WayOf(float slice, float3 p, float3 dx, float3 dy, float3 n)
             {
-                float3 rate = _LabSkinRate[(int)slice].xyz;
-                bool stands = slice == SKIN_CLIFF || slice == SKIN_GRANITE || slice == SKIN_STRATA;
-                float2 at = stands ? w.side : w.flat, ax = stands ? w.sx : w.fx, ay = stands ? w.sy : w.fy;
-                float4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, at * rate.x, rate.z, ax * rate.x, ay * rate.x);
-                Laid o;
-                o.albedo = a.rgb; o.height = a.a;
+                Way w;
+                w.at = p.xz; w.ax = dx.xz; w.ay = dy.xz; w.u = float3(1, 0, 0); w.v = float3(0, 0, 1);
+                if (slice >= UPRIGHT)
+                {
+                    bool across = abs(n.x) > abs(n.z);
+                    w.at = across ? p.zy : p.xy; w.ax = across ? dx.zy : dx.xy; w.ay = across ? dy.zy : dy.xy;
+                    w.u = across ? float3(0, 0, 1) : float3(1, 0, 0); w.v = float3(0, 1, 0);
+                }
+                return w;
+            }
+
+            // A sampler looks once for each time a dot is longer than wide, up
+            // to its limit. "most" lowers that and keeps the area of the dot.
+            float4 Seen(Way w, float2 rate, float most)
+            {
+                float a = dot(w.ax, w.ax), b = dot(w.ay, w.ay);
+                float over = sqrt(sqrt(max(a, b) / max(1e-12, min(a, b))) / most);
+                float2 grow = over > 1 ? (a > b ? float2(1 / over, over) : float2(over, 1 / over)) : 1;
+                return SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, w.at * rate.x, rate.y, w.ax * (rate.x * grow.x), w.ay * (rate.x * grow.y));
+            }
+
+            struct Laid { half3 albedo; half height; float3 push; half rough, shelter; };
+            // Slope, roughness and hollows. Rock keeps its relief far off, and
+            // that of flat land is lost to the grazing eye long before.
+            void Grain(inout Laid o, float slice, Way w, float3 rate, float away)
+            {
                 o.rough = .85; o.shelter = .9; o.push = 0;
-                // The grain is too fine to see from further off.
-                float near = smoothstep(90, 50, away);
+                float near = slice >= UPRIGHT ? smoothstep(90, 50, away) : smoothstep(44, 26, away);
                 [branch] if (near > 0)
                 {
-                    float4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, at * rate.x, rate.z, ax * rate.x, ay * rate.x);
+                    float4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, w.at * rate.x, rate.z, w.ax * rate.x, w.ay * rate.x);
                     float2 d = (b.xy * 2 - 1) * (rate.y * near);
-                    o.push = stands ? w.u * d.x + float3(0, d.y, 0) : float3(d.x, 0, d.y);
+                    o.push = w.u * d.x + w.v * d.y;
                     o.rough = lerp(o.rough, b.z, near); o.shelter = lerp(o.shelter, b.w, near);
                 }
-                return o;
+            }
+            half3 Tint(float slice, half3 meadow, half3 dust, float moist, Mottle spots)
+            {
+                if (slice == SKIN_SHINGLE) return dust;
+                return Dye(slice >= UPRIGHT ? slice - UPRIGHT : slice, meadow, moist, spots);
             }
 
             half4 GroundFragment(GroundVaryings i) : SV_Target
@@ -166,70 +192,84 @@ Shader "Labyrinth/Ground"
                 float shore = max(edge, marine ? smoothstep(.2, -.4, above) : 0);
                 float damp = smoothstep(.75, .25, above + .5 * (mid - .5));
                 float stones = smoothstep(.54, .74, wide * .62 + mid * .38 + 1.6 * (slope - .05)) * smoothstep(-.6, .4, above) * smoothstep(2.4, 1.1, above);
-                // Wheels and feet: two worn ruts, a hump between them that
-                // keeps its stones, and a loose edge where the sod breaks off.
-                float rut = lane < 2 ? exp(-14 * (lane - .56 - .10 * (mid - .5)) * (lane - .56 - .10 * (mid - .5))) : 0;
-                float path = Eroded(1.35 * wear, grain);
-                float verge = saturate(4 * path * (1 - path) + smoothstep(.25, .5, wear) * smoothstep(.80, .55, wear));
-                float loose = saturate(.75 * verge + (lane < .4 ? .5 - lane : 0) + 1.5 * (mid - .62)) * (1 - rut);
                 // Stones weather out where thin soil lies steep. On gentle
                 // ground they only show through the turf here and there.
                 float steep = smoothstep(.035, .20, slope);
                 float scree = smoothstep(.42, 1.05, bare * (.42 + .58 * steep) + .45 * steep + .62 * (wide - .5) + .55 * (mid - .5) + .30 * (fine - .5)) * (1 - wear);
+                // Eroded() is 0 up to .1, so what is rarer than that is passed over.
                 Pick k; k.one = SKIN_SOIL; k.two = SKIN_SOIL; k.w1 = k.w2 = 0;
-                float left = 1;
-                float old = saturate((wide - .42 + .35 * n.y + .4 * (mid - .5)) * 3);
-                Rank(k, left, SKIN_GRANITE, Eroded(cliff, grain) * old);
-                Rank(k, left, SKIN_CLIFF, Eroded(cliff, grain));
-                float bank = shore * stones * (1 - sod), sandy = Eroded(saturate(shore * 1.9), grain) * (1 - sod);
-                Rank(k, left, SKIN_SHINGLE, bank);
-                Rank(k, left, SKIN_RIPPLES, sandy * damp);
-                Rank(k, left, SKIN_SAND, sandy);
-                Rank(k, left, SKIN_STONES, Eroded(brook, grain));
-                Rank(k, left, SKIN_SHINGLE, path * Eroded(loose * .8, grain * 1.6));
-                Rank(k, left, SKIN_PATH, path);
-                Rank(k, left, SKIN_LEAVES, Eroded(saturate(1.55 * litter - 1.6 * wear - edge + .35 * (mid - .5)), grain) * smoothstep(.7, .45, slope));
+                float left = 1, bank = 0, rut = 0, path = 0;
+                [branch] if (cliff > .1)
+                {
+                    float rock = Eroded(cliff, grain);
+                    Rank(k, left, UPRIGHT + SKIN_GRANITE, rock * saturate((wide - .42 + .35 * n.y + .4 * (mid - .5)) * 3));
+                    Rank(k, left, UPRIGHT + SKIN_CLIFF, rock);
+                }
+                [branch] if (shore > .05)
+                {
+                    float sandy = Eroded(saturate(shore * 1.9), grain) * (1 - sod);
+                    bank = shore * stones * (1 - sod);
+                    Rank(k, left, SKIN_SHINGLE, bank);
+                    Rank(k, left, SKIN_RIPPLES, sandy * damp);
+                    Rank(k, left, SKIN_SAND, sandy);
+                }
+                if (brook > .1) Rank(k, left, SKIN_STONES, Eroded(brook, grain));
+                // Wheels and feet: two worn ruts, a hump between them that
+                // keeps its stones, and a loose edge where the sod breaks off.
+                [branch] if (wear > .07 || lane < 2)
+                {
+                    rut = lane < 2 ? exp(-14 * (lane - .56 - .10 * (mid - .5)) * (lane - .56 - .10 * (mid - .5))) : 0;
+                    path = Eroded(1.35 * wear, grain);
+                    float verge = saturate(4 * path * (1 - path) + smoothstep(.25, .5, wear) * smoothstep(.80, .55, wear));
+                    float loose = saturate(.75 * verge + (lane < .4 ? .5 - lane : 0) + 1.5 * (mid - .62)) * (1 - rut);
+                    Rank(k, left, SKIN_SHINGLE, path * Eroded(loose * .8, grain * 1.6));
+                    Rank(k, left, SKIN_PATH, path);
+                }
+                if (litter > .05) Rank(k, left, SKIN_LEAVES, Eroded(saturate(1.55 * litter - 1.6 * wear - edge + .35 * (mid - .5)), grain) * smoothstep(.7, .45, slope));
                 Rank(k, left, SKIN_GRAVEL, lerp(Eroded(scree * .9, grain), scree * .8, smoothstep(30, 120, away)));
                 Rank(k, left, SKIN_TURF, sod);
                 Rank(k, left, SKIN_SOIL, 1);
 
-                bool across = abs(n.x) > abs(n.z);
-                Way way;
-                way.flat = flat; way.fx = dx.xz; way.fy = dy.xz;
-                way.side = across ? p.zy : p.xy; way.sx = across ? dx.zy : dx.xy; way.sy = across ? dy.zy : dy.xy;
-                way.u = across ? float3(0, 0, 1) : float3(1, 0, 0);
-                Laid ground = Lay(k.one, way, away);
                 half lush = Lushness(moist - .35 * edge, spots);
-                half3 meadow = MeadowColor(lush, spots);
                 // Each scan keeps its grain and takes the island's own colour.
-                half3 dye1 = Dye(k.one, meadow, moist, spots), dye2 = Dye(k.two, meadow, moist, spots), dust = lerp(half3(.86, .72, .56), 1, saturate(bank * 3));
-                if (k.one == SKIN_SHINGLE) dye1 = dust;
-                if (k.two == SKIN_SHINGLE) dye2 = dust;
+                half3 meadow = MeadowColor(lush, spots), dust = lerp(half3(.86, .72, .56), 1, saturate(bank * 3));
+                Way way = WayOf(k.one, p, dx, dy, n);
+                float3 rate = _LabSkinRate[(int)k.one % UPRIGHT].xyz;
+                // The further off, the more of the wide copy below shows.
+                float most = lerp(4, 1, smoothstep(14, 40, away));
+                float4 scan = Seen(way, rate.xz, most);
                 // Crossed with itself larger and turned, so that no eye finds
-                // the repeat from a hill.
-                float2 rate = _LabSkinRate[(int)k.one].xz;
+                // the repeat from a hill. It is only a tint, so one level for
+                // the whole footprint does.
                 float2x2 turned = float2x2(.8, .6, -.6, .8);
-                bool upright = k.one == SKIN_CLIFF || k.one == SKIN_GRANITE;
-                float2 at = upright ? way.side : flat, ax = upright ? way.sx : dx.xz, ay = upright ? way.sy : dy.xz;
-                // It is only a tint, so one level for the whole footprint does.
-                float level = .25 * log2(max(1e-12, dot(ax, ax)) * max(1e-12, dot(ay, ay))) + log2(1024 * .213 * rate.x);
-                float4 broad = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabSkin, sampler_LabSkin, mul(turned, at) * (rate.x * .213) + .37, rate.y, max(0, level));
+                float level = .25 * log2(max(1e-12, dot(way.ax, way.ax)) * max(1e-12, dot(way.ay, way.ay))) + log2(1024 * .213 * rate.x);
+                float4 broad = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabSkin, sampler_LabSkin, mul(turned, way.at) * (rate.x * .213) + .37, rate.z, max(0, level));
                 float blend = .28 + .45 * smoothstep(6, 60, away);
-                ground.albedo = lerp(ground.albedo, broad.rgb, blend) * dye1;
-                ground.height = lerp(ground.height, broad.a, blend * .6);
+                Laid ground = (Laid)0;
+                ground.albedo = lerp(scan.rgb, broad.rgb, blend) * Tint(k.one, meadow, dust, moist, spots);
+                ground.height = lerp(scan.a, broad.a, blend * .6);
+                Grain(ground, k.one, way, rate, away);
                 float sward = k.one == SKIN_TURF ? 1 : 0;
-                [branch] if (k.w2 > .03)
+                // The higher grain of the two shows first. Where not even the
+                // highest would, the second surface is not looked at.
+                float share = (k.w2 / (k.w1 + k.w2) - .5) * 1.7 + .5, lift = 1.6 * smoothstep(.03, .3, k.w2);
+                [branch] if (k.w2 > .04 && share + lift * (.9 - ground.height) > .04)
                 {
-                    Laid over = Lay(k.two, way, away);
-                    over.albedo *= dye2;
-                    // The higher grain of the two shows first.
-                    float w = saturate((k.w2 / (k.w1 + k.w2) - .5) * 1.7 + (over.height - ground.height) * 1.6 * smoothstep(.03, .3, k.w2) + .5) * smoothstep(.03, .12, k.w2);
-                    ground.albedo = lerp(ground.albedo, over.albedo, w);
-                    ground.height = lerp(ground.height, over.height, w);
-                    ground.push = lerp(ground.push, over.push, w);
-                    ground.rough = lerp(ground.rough, over.rough, w);
-                    ground.shelter = lerp(ground.shelter, over.shelter, w);
-                    sward = lerp(sward, k.two == SKIN_TURF ? 1 : 0, w);
+                    way = WayOf(k.two, p, dx, dy, n);
+                    rate = _LabSkinRate[(int)k.two % UPRIGHT].xyz;
+                    scan = Seen(way, rate.xz, min(2, most));
+                    float w = saturate(share + lift * (scan.a - ground.height)) * smoothstep(.04, .12, k.w2);
+                    [branch] if (w > .02)
+                    {
+                        Laid over = (Laid)0;
+                        Grain(over, k.two, way, rate, away);
+                        ground.albedo = lerp(ground.albedo, scan.rgb * Tint(k.two, meadow, dust, moist, spots), w);
+                        ground.height = lerp(ground.height, scan.a, w);
+                        ground.push = lerp(ground.push, over.push, w);
+                        ground.rough = lerp(ground.rough, over.rough, w);
+                        ground.shelter = lerp(ground.shelter, over.shelter, w);
+                        sward = lerp(sward, k.two == SKIN_TURF ? 1 : 0, w);
+                    }
                 }
                 // The foot of the grass stands in the shade of its own blades.
                 float foot = sward * stand;
