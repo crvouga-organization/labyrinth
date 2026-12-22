@@ -484,8 +484,14 @@ Clothed Dress(Clad c, half3 turn)
     half damp = saturate(foot * .30 + .44 * smoothstep(.25, .8, c.normal.y) + .05 + .45 * (cover * outside) +
                          .16 * saturate(c.normal.z) + .5 * green) * outside;
     half moss = Mossy(wide, fine, height, nature.y * damp) * saturate(c.above * 3 + 2);
-    // Between flags it has the joints first and then the low parts of the stone.
-    if (by.area != 0u && c.normal.y > .5) moss = smoothstep(.38, .62, moss * (.62 + .50 * smoothstep(.13, .01, edge)) + .60 * (height - .5) + .16 * (fine - .5));
+    // Between flags it has the joints first and then the hollows of the stone.
+    // Nobody but the dead has swept the halls, yet boots keep most of it off.
+    if (by.area != 0u && c.normal.y > .5)
+    {
+        half much = Mossy(wide, .5, .5, nature.y * damp) * (by.area == WORKS_HALLS ? .55 : .9) * (.7 + .6 * mid);
+        half low0 = .16 + .30 * much + .34 * much * smoothstep(.10, .0, edge);
+        moss = smoothstep(low0 + .05, low0 - .05, height) * smoothstep(.04, .25, much);
+    }
     // Old moss browns where it dries out between rains.
     half3 cushion = lerp(half3(.052, .064, .018), half3(.088, .078, .034), saturate(1.5 * mid - .35));
     albedo = lerp(albedo, cushion * (.55 + 1.0 * height + .5 * fine), moss * .86);
