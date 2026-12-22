@@ -24,12 +24,14 @@ def table(name, rows, least=.05):
     return sum(rows.values())
 
 
+# The viewer opens these. The game keeps them in blocks of a byte a texel.
+BLOCKS = {"_LabPage", "_LabVein"}
 textures = collections.Counter()
 for t in s["textures"]:
     if t.get("cam", 0): continue
-    whole = t["w"] * t["h"] * t["layers"] * BITS[t["format"]] / 8
+    whole = t["w"] * t["h"] * t["layers"] * (8 if t["name"] in BLOCKS else BITS[t["format"]]) / 8
     chain = t["generate"] or t["mips"] > 1
-    textures[f"{t['name']} {t['format']} {t['w']}x{t['h']}" + (f"x{t['layers']}" if t["layers"] > 1 else "")] += whole * (1 if not chain else 8 / 7 if t["kind"] == "3d" else 4 / 3)
+    textures[f"{t['name']} {'bc7' if t['name'] in BLOCKS else t['format']} {t['w']}x{t['h']}" + (f"x{t['layers']}" if t["layers"] > 1 else "")] += whole * (1 if not chain else 8 / 7 if t["kind"] == "3d" else 4 / 3)
 meshes = collections.Counter()
 for m in s["meshes"]:
     if m.get("cam", 0): continue
