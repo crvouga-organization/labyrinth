@@ -347,7 +347,7 @@ namespace Labyrinth.Rendering
         static void Window(Mason m, in Side s, float x, float y, float w, float h, uint paint, bool lit)
         {
             if (Abs(x) + w > s.Width / 2) return;
-            m.F.Panel(s, x - w / 2, y - h / 2, x + w / 2, y + h / 2, .03f, lit ? 0xffb250u : 0x1d2730u, lit ? Glass : Metal);
+            m.F.Panel(s, x - w / 2, y - h / 2, x + w / 2, y + h / 2, .03f, 0x1d2730u, Matte, lit ? DistrictPanels.Pane : DistrictPanels.DarkPane);
             m.F.Board(s, x, y, .045f, .04f, h, .04f, Heart);
             m.F.Board(s, x, y, .045f, w, .04f, .04f, Heart);
             m.F.Board(s, x, y - h / 2 - .05f, .08f, w + .16f, .07f, .16f, Heart);

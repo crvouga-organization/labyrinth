@@ -31,9 +31,16 @@ reactions.
 
 - Use metres, Y up, and the same measured thresholds for the eye, toes,
   hulls and props. Review at the usual 1.60 m eye height. Shape silhouettes
-  in cool shadow. Reserve small bright accents for useful edges. Palette
-  anchors in sRGB are iron `#244556`, copper `#398c80`, timber `#955332`,
-  saffron `#f4ac50` and sunlit linen `#ffe3a2`.
+  in cool shadow. Reserve small bright accents for useful edges.
+- Build from what the island has: field stone, lime, slate, split shakes,
+  reed, tarred pine, hemp and iron. Palette anchors in sRGB are iron
+  `#3b3e41`, tar `#2b2a28`, timber `#7b5b40`, lime wash `#ddd3bd` and linen
+  `#dccfae`. The few paints are old and thin: red oxide `#82402f`, verdigris
+  `#5f7f70`, ochre `#b58d50`.
+- A recipe gives a surface its material and a dye. `Finishes.cs` turns those
+  into one of the scans, and `LabyrinthBuilt.hlsl` adds dirt, moss, wear, rain
+  and the tide mark from where the piece stands. Say how light or warm a thing
+  is with the dye. Never paint dirt, joints or moss into it.
 - Give each island one fictional people. Local materials, climate, food and
   trade should affect building, clothing and instruments. Keep faces, ages,
   voices and personalities individual. Complexion never decides occupation

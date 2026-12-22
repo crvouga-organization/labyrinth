@@ -145,6 +145,7 @@ namespace Labyrinth.Art
             foreach (var street in art.Village(mount, groupByStreet)) yield return street;
             art.Mill(mount);
             yield return art.Take(3);
+            foreach (var vine in art.Vines) yield return vine;
 
             art.Masonry();
             if (art.HasMesh)
