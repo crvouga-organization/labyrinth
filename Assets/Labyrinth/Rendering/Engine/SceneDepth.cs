@@ -27,6 +27,10 @@ namespace Labyrinth.Rendering
         {
             this.camera = camera;
             renderPassEvent = RenderPassEvent.BeforeRenderingOpaques;
+            // At full size URP would draw straight into the page's canvas. That has
+            // one sample to a pixel whatever the quality asks for: edges stay hard,
+            // and leaves, which are cut out by coverage, tear open.
+            requiresIntermediateTexture = true;
             RenderPipelineManager.beginCameraRendering += Enqueue;
         }
 
