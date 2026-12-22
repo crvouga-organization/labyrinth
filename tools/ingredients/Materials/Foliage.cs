@@ -351,6 +351,15 @@ namespace Labyrinth.Materials
         void Clipped(Sprite[] sprigs, float metres, Vector3 bark)
         {
             float size = 2 * cell.Wide;
+            // Sprigs scanned from their dark side would be spokes in every tuft.
+            float Light(Sprite s)
+            {
+                double sum = 0, all = 0;
+                for (int i = 0; i < s.Alpha.Length; i++) { sum += s.Alpha[i] * s.Colour[i].Y; all += s.Alpha[i]; }
+                return (float)(sum / Math.Max(1e-6, all));
+            }
+            float usual = sprigs.Average(Light);
+            sprigs = sprigs.Where(s => Light(s) > .8f * usual).ToArray();
             Vector2 Any() => new Vector2(Roll(0, size), Roll(0, size));
             // Metres between two places, over the seam if that is nearer.
             float Far(Vector2 a, Vector2 b)
@@ -377,30 +386,30 @@ namespace Labyrinth.Materials
                 }
                 return (Math.Clamp(.5f + high / (1.3f * waves.Length), 0, 1), slope / (4f * waves.Length));
             }
-            var holes = Enumerable.Range(0, 30).Select(_ => (at: Any(), wide: Roll(.010f, .034f))).ToArray();
-            const int count = 620;
+            var holes = Enumerable.Range(0, 64).Select(_ => (at: Any(), wide: Roll(.006f, .030f))).ToArray();
+            const int count = 470;
             var tufts = Enumerable.Range(0, count).Select(_ => { var at = Any(); return (at, depth: .55f * Swell(at).high + .45f * Roll(0, 1)); }).OrderBy(t => t.depth).ToArray();
             foreach (var (at, deep) in tufts)
             {
                 float room = holes.Min(h => Far(h.at, at) - h.wide);
                 if (room < metres * .45f) continue;
                 var (high, slope) = Swell(at);
-                float depth = Math.Clamp(1.25f * deep, 0, 1), light = .36f + .72f * depth, start = Roll(0, 6.2832f);
+                float depth = Math.Clamp(1.25f * deep, 0, 1), light = .20f + .96f * MathF.Pow(depth, 1.2f), start = Roll(0, 6.2832f);
                 // Every tuft has its own age.
                 var tint = Vector3.Lerp(new Vector3(.86f, .95f, 1), new Vector3(1.24f, 1.12f, .80f), Roll(0, 1) * depth) * Roll(.86f, 1.12f);
                 int ring = draw.Next(5, 8);
-                for (int k = 0; k < ring + 3; k++)
+                for (int k = 0; k < ring + 4; k++)
                 {
                     // The outer ones lie down, the last ones point at whoever looks.
                     bool heart = k >= ring;
                     float angle = heart ? Bell(1.4f) : start + 6.2832f * (k + Roll(-.3f, .3f)) / ring, rise = MathF.Cos(angle);
-                    float length = metres * (heart ? Roll(.42f, .62f) : Roll(.78f, 1.08f) * (1 + .18f * rise)), turn = Roll(-1, 1);
-                    canvas.Put(Pick(sprigs), new Lay(at + Way(angle) * ((heart ? -.12f : .06f) * metres * scale), angle, length * scale)
+                    float length = metres * (heart ? Roll(.46f, .70f) : Roll(.78f, 1.08f) * (1 + .18f * rise)), turn = Roll(-1, 1);
+                    canvas.Put(Pick(sprigs), new Lay(at + Way(angle) * ((heart ? -.16f : .02f) * metres * scale), angle, length * scale)
                     {
                         Mirror = draw.Next(2) == 0, Bend = Roll(-.5f, .5f), Narrow = 1 - .3f * turn * turn,
                         Tint = tint * (light * (heart ? 1.16f : .9f + .1f * rise)),
                         Tilt = new Vector2(turn * .3f, .12f) + Way(angle) * (heart ? .15f : .55f) - slope,
-                        Open = .18f + .82f * depth * (heart ? 1 : .8f), Through = .85f, Shade = heart ? .10f : .14f
+                        Open = .18f + .82f * depth * (heart ? 1 : .8f), Through = .85f, Shade = heart ? .13f : .20f
                     });
                 }
             }
