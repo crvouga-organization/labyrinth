@@ -380,10 +380,12 @@ namespace Labyrinth.Checks.Run
             int first = -1, blows = 0, warned = int.MaxValue, told = -1000, phases = 0;
             var ways = new SortedSet<string>();
             bool stopped = false;
+            int dither = 0;
+            Point where = default;
             using (var g = Audience(boss, out _))
             {
                 Vital v = g.Hunt.Crew[0];
-                int full = g.Hunt.Foes[1].Health, busy = -1;
+                int full = g.Hunt.Foes[1].Health, busy = -1, idle = 0;
                 var was = FoeState.Rest;
                 for (int t = 0; t < 60 * Rules.Hz; t++)
                 {
@@ -391,6 +393,9 @@ namespace Labyrinth.Checks.Run
                     ref Foe f = ref g.Hunt.Foes[1];
                     f.Health = (short)(full * (t < 600 ? 10 : t < 1200 ? 5 : 2) / 10);
                     Tick(g, look: f.At - g[0].Position);
+                    // The longest it went without making up its mind, and where.
+                    idle = f.State == FoeState.Chase ? idle + 1 : 0;
+                    if (idle > dither) { dither = idle; where = f.At; }
                     if (f.State != was) { was = f.State; if (was is not (FoeState.Swoop or FoeState.Leap or FoeState.Strike)) busy = t; ways.Add(was.ToString()); }
                     phases = Math.Max(phases, (int)g.Hunt.Minds[1].Phase);
                     // Whatever began a warning: the state it is in, or something on the ground.
@@ -424,7 +429,7 @@ namespace Labyrinth.Checks.Run
             for (int t = 0; t < 30 * Rules.Hz; t++) Tick(left);
             ref Foe calm = ref left.Hunt.Foes[1];
             return new Reign(first, blows, warned, phases, stopped, calm.Health > hurt && calm.State is FoeState.Rest or FoeState.Prowl && calm.At.Distance(calm.Anchor) < 1.6f,
-                string.Join(" ", ways) + $"; left alone it went from {hurt} to {calm.Health} and lay down {calm.At.Distance(calm.Anchor):F1} m from its seat ({calm.State})");
+                string.Join(" ", ways) + $", never idle for more than {dither * Rules.Seconds:F1} s, at {where}; left alone it went from {hurt} to {calm.Health} and lay down {calm.At.Distance(calm.Anchor):F1} m from its seat ({calm.State})");
         }
     }
 }
