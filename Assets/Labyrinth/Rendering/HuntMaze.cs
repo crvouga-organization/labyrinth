@@ -346,7 +346,7 @@ namespace Labyrinth.Rendering
                 void Lay(Point near, Point far, int broken)
                 {
                     Point p = (near + far) * .5f;
-                    float gap = kind == Wood ? .004f : .013f, trodden = slabs.Trodden(p - c), swell = Swell(m.Island, near, far);
+                    float gap = kind == Wood ? .004f : .006f, trodden = slabs.Trodden(p - c), swell = Swell(m.Island, near, far);
                     if (swell > Stiff && broken < 2)
                     {
                         Lay(near, p, broken + 1); Lay(new Point(p.X, near.Z), new Point(far.X, p.Z), broken + 1);

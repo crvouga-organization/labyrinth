@@ -90,16 +90,17 @@ Shader "Labyrinth/Tide and Timber"
         float Widened(float3 p) { return max(0, .62 * _LabSlide.w * distance(p, _WorldSpaceCameraPos) - .016); }
 
         // Slabs of the old ways lie on the ground, and a court that was paved
-        // later has its floor a finger above it. Sink them under that floor,
-        // as LabyrinthGround does with the soil. The cut is Finishes.Trodden.
+        // later has its floor a finger above it. LabyrinthGround lowers the soil
+        // under that floor. They sink a slab's thickness further and are gone,
+        // or their edges would stand out of it. The cut is Finishes.Trodden.
         #define TRODDEN 32u
         bool Worn(InputVertex v, uint family) { return family == 0u && v.surface.z == 0 && (uint)round(255.0 * saturate(v.surface.x)) == TRODDEN; }
         float Buried(float3 p)
         {
             float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(p.xz / 12 + .5) + 32.5) / 64, 0);
             uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
-            float deep = area == WORKS_HALLS || area == WORKS_HEART || area == WORKS_LIBRARY ? .12 : area >= 4u && area <= 10u ? .06 : 0;
-            return p.y - GroundAt(p.xz) - _LabHaze.w < .3 ? deep : 0;
+            float deep = area == WORKS_HALLS || area == WORKS_HEART || area == WORKS_LIBRARY ? .22 : area >= 4u && area <= 10u ? .16 : 0;
+            return p.y - GroundAt(p.xz) - _LabHaze.w < .2 ? deep : 0;
         }
 
         float3 Displaced(InputVertex v, uint family, out float2 waveDirection)
