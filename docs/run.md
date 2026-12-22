@@ -209,6 +209,11 @@ roots, hold your breath for the bells, get off the floor when it roars. What is
 built there stands on and between the surveyed walls, which never move. Every
 court keeps a lane as wide as the treasure and its bearer.
 
+Here and there the survey left a whole roof on two walls, a little over three
+metres up (`Pitches.Court.Ceiling`). What stands under one ends at it: a front
+runs up into it, a pillar bears it. Nothing hangs or falls from above there, and
+no upper floor fits. Shut bars keep room to walk past in front of them.
+
 A solid is a `Built` box. The same box stops a body, a thrown pot, a beast and
 a line of sight, and `Fittings` draws what is in it. Boxes that come and go ask
 `RunState.Stands`. Everything that swings, falls or breathes depends only on
