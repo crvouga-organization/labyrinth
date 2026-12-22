@@ -114,8 +114,12 @@ namespace Labyrinth.Checks.Run
             return report;
         }
 
-        void Say(string line) => report.Log.Add(
-            $"{game.Tick / (float)Rules.Hz / 60,5:F1} day {Run.Day} hp {Me.Health,2}/{Me.Most} coins {Run.Coins,3} {stage}: {line}");
+        // A trace is read while it runs: a bot that never ends has no log to print.
+        void Say(string line)
+        {
+            report.Log.Add($"{game.Tick / (float)Rules.Hz / 60,5:F1} day {Run.Day} hp {Me.Health,2}/{Me.Most} coins {Run.Coins,3} {stage}: {line}");
+            if (trace) Console.Error.WriteLine($"{habit.Name} {report.Log[^1]}");
+        }
 
         void Enter(string name) { stage = name; Say($"at {Here.X:F0},{Here.Z:F0} with {Kit()}"); }
 
