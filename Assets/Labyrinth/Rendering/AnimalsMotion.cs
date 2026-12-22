@@ -160,7 +160,11 @@ namespace Labyrinth.Rendering
                 b[Beast.EarL + k] = new Bone(head.Out(j[Beast.EarL + k] - j[Beast.Head]), dog ? head.Turn * Q(-.25f - .7f * run + .35f * m.Heed + .3f * flick, 0, -s * .1f) : head.Turn * Q(0, s * (.25f * m.Heed + .3f * flick), s * raise));
             }
             float wag = dog ? .55f * Sin(m.Seconds * 13) * Mix(.25f, 1, m.Call > .01f ? 0 : 1) * (1 - m.Rest) * (1 - .8f * m.Heed) : .5f * Sin(m.Seconds * 21) * Flick(m.Seconds, m.Own, 3.1f);
-            b[Beast.Tail] = new Bone(b[Beast.Hips].Out(j[Beast.Tail] - j[Beast.Hips]), b[Beast.Hips].Turn * Q(dog ? -.12f + .55f * go + .7f * m.Heed + .75f * sit + .14f * m.Rest : -.1f * go, wag));
+            // A dog that is down lays its tail along the ground behind it, whichever way that slopes.
+            Vector3 dock = b[Beast.Hips].Out(j[Beast.Tail] - j[Beast.Hips]);
+            float laid = .32f - Atan(rise) - Asin(Rules.Clamp((dock.Y - rise * dock.Z - .02f) / .34f, 0, .8f));
+            float hang = dog ? Mix(-.12f + .55f * go + .7f * m.Heed, .2f * m.Heed + laid - pitch, Math.Max(haunch, sit)) : -.1f * go;
+            b[Beast.Tail] = new Bone(dock, b[Beast.Hips].Turn * Q(hang, wag));
 
             for (int i = 0; i < 4; i++)
             {
