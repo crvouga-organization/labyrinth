@@ -17,8 +17,10 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < Cards; i++)
             {
                 ulong id = 0xFA11UL + (ulong)i;
-                // Short of 1, or the corner would count one too many.
-                var seed = new Vector3(Rules.Unit(id, 1), Rules.Unit(id, 2), Rules.Unit(id, 3) * .998f);
+                // Short of 1, or the corner would count one too many. In steps
+                // a float still holds exactly with the corner added, or the
+                // four corners of a card draw different lots and it tears.
+                var seed = new Vector3(Rules.Unit(id, 1), Rules.Unit(id, 2), (int)(Rules.Unit(id, 3) * 4090) / 4096f);
                 for (int c = 0; c < 4; c++) points[4 * i + c] = seed + new Vector3(0, 0, c);
                 int a = 4 * i, f = 6 * i;
                 faces[f] = a; faces[f + 1] = a + 2; faces[f + 2] = a + 1;
