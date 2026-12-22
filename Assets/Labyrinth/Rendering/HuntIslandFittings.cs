@@ -269,7 +269,7 @@ namespace Labyrinth.Rendering
                         for (int k = 0; k < 7; k++)
                         {
                             float b = k * 2.4f + i, luck = Rules.Unit(41, (ulong)(i * 9 + k)); var from = Vector3.Lerp(elbow, end, .35f + .65f * luck);
-                            f.Branch(from, from + f.Out(b, .55f + .2f * luck, .34f - .42f * (k % 3) / 2f), .125f, 9, k % 2 == 0 ? 0x55702fu : 0x637a3au, (ulong)(i * 9 + k), .35f);
+                            f.Branch(from, from + f.Out(b, .55f + .2f * luck, .34f - .42f * (k % 3) / 2f), .14f, 7, k % 2 == 0 ? 0x55702fu : 0x637a3au, (ulong)(i * 9 + k), .35f);
                         }
                         for (int k = 0; k < 4; k++)
                         {
@@ -281,7 +281,7 @@ namespace Labyrinth.Rendering
                     {
                         float b = k * 2.4f, luck = Rules.Unit(42, (ulong)k); var from = fork + f.Out(b, .25f + .3f * luck, .55f + .5f * luck);
                         f.Rod(fork, from, .035f, .016f, 0x5a4a3a, Wood, 5, false, false);
-                        f.Branch(from, from + f.Out(b + .4f, .45f, .45f + .3f * luck), .13f, 9, k % 2 == 0 ? 0x637a3au : 0x6d8a40u, (ulong)k + 90, .2f);
+                        f.Branch(from, from + f.Out(b + .4f, .45f, .45f + .3f * luck), .145f, 7, k % 2 == 0 ? 0x637a3au : 0x6d8a40u, (ulong)k + 90, .2f);
                     }
                     for (int i = 0; i < 9; i++) f.Lump(f.Out(i * 2.4f, .4f + .07f * i, .05f), new Vector3(.05f, .05f, .05f), i % 3 == 0 ? 0x8a5a30u : 0xb03a2au, Matte, 7, 5);
                     foreach (int s in Sides) f.Rod(new Vector3(.28f + s * .17f, 0, .72f), new Vector3(.18f + s * .12f, 2.1f, .16f), .022f, .02f, Ash, Wood, 6);
@@ -582,10 +582,10 @@ namespace Labyrinth.Rendering
         }
 
         // Thorn grown over something, drawn for a footprint of one metre.
-        public static Fittings Bramble(bool cut)
+        public static Fittings Bramble(bool cut, int stems = 30)
         {
             var f = new Fittings();
-            for (int i = 0; i < (cut ? 16 : 30); i++)
+            for (int i = 0; i < (cut ? 16 : stems); i++)
             {
                 float a = i * 2.4f, u = Rules.Unit(71, (ulong)i), v = Rules.Unit(72, (ulong)i);
                 Vector3 was = f.Out(a, 1.02f + .22f * u, -.05f);
@@ -718,7 +718,7 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 12; i++) f.Lump(new Vector3(x - .5f + .09f * i, .008f, .72f + .02f * (i % 2)), new Vector3(.05f, .012f, .03f), Chalk, Matte, 6, 3, .3f, (ulong)i); // salt across the front
                     break;
                 case Theme.Overgrown:
-                    f.Add(Bramble(false), new Vector3(x, 0, -.45f), which, 0, 0, .42f);
+                    f.Add(Bramble(false, 12), new Vector3(x, 0, -.45f), which, 0, 0, .42f);
                     for (int i = 0; i < 34; i++)
                     {
                         // Ivy winding up the post and out along the awning.
