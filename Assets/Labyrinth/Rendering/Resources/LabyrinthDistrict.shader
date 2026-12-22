@@ -303,7 +303,6 @@ Shader "Labyrinth/Tide and Timber"
         {
             occlusion = 1;
             if (body == 2u) return 0.18;
-            if (family == 2u) return 0.31;
             float2 relief;
             half roughness;
             if (body == 1u)
@@ -326,11 +325,12 @@ Shader "Labyrinth/Tide and Timber"
                 if (hair) { uv = uv.yx; du = du.yx; dv = dv.yx; }
                 float slice = hair ? 1.0 : (family == 3u ? 2.0 : 4.0);
                 Finish tile = SampleFinish(uv * scale, du * scale, dv * scale, slice);
-                tint *= lerp(half3(1, 1, 1), tile.dye.rgb * 3, family == 1u ? 0.36 : 1);
+                tint *= lerp(half3(1, 1, 1), tile.dye.rgb * 3, family == 1u ? 0.36 : family == 2u ? .6 : 1);
                 occlusion = lerp(1, tile.dye.a, 0.60);
                 relief = tile.relief.xy * 2 - 1;
                 if (hair) relief *= half2(0.28, 0.86);
-                roughness = family == 3u ? tile.relief.a : (hair ? 0.65 : 0.53);
+                roughness = family == 3u ? tile.relief.a : (hair ? 0.65 : family == 2u ? .43 : 0.53);
+                if (family == 2u) relief *= .4;
             }
             float3 a = cross(dy, normal), b = cross(normal, dx);
             float3 u = a * du.x + b * dv.x, v = a * du.y + b * dv.y;
@@ -485,8 +485,8 @@ Shader "Labyrinth/Tide and Timber"
                     m.rough = Tailoring(i.local.xy, du.xy, dv.xy, dx, dy, body, family, n, baseColor, m.shelter);
                     half cloth = family == 3u ? 1 : 0, metal = family == 2u ? 1 : 0;
                     m.normal = n;
-                    m.albedo = baseColor * (1 - .4 * soak) * (1 - .72 * metal);
-                    m.shine = lerp(.035, .16 + .62 * max(baseColor.r, max(baseColor.g, baseColor.b)), metal);
+                    m.albedo = baseColor * (1 - .4 * soak) * (1 - .4 * metal);
+                    m.shine = lerp(.035, .08 + .5 * max(baseColor.r, max(baseColor.g, baseColor.b)), metal);
                     m.through = .10 * cloth;
                 }
                 else if (kind == 9u && family == 0u)

@@ -86,7 +86,7 @@ namespace Labyrinth.Rendering
                 s.Hide = Hide.Rock;
                 s.Horn(Cat.Head, head + V(side * .02f, -.04f, .335f), head + V(side * .026f, -.135f, .345f), .012f, .0015f, Tooth, 0xefe8d2, 5, V(0, 0, .02f));
                 // Horns that sweep back over its shoulders.
-                Vector3 root = head + V(side * .06f, .115f, -.02f);
+                Vector3 root = head + V(side * .055f, .085f, -.02f);
                 s.Hide = Hide.Leather;
                 s.Tube(t => root + V(side * (.05f + .28f * t - .12f * t * t), .02f + .26f * Sin(t * 2.1f), -.06f - .42f * t), t => (Cat.Head, Cat.Head, 0), t => (.034f - .03f * t) * (1 + .1f * Cos(t * 80)), 20, 7, (t, a) => Blend(horn, 0x8c7c60, t));
                 s.Hide = Hide.Glow;
@@ -270,8 +270,8 @@ namespace Labyrinth.Rendering
                 int side = i % 2 == 0 ? -1 : 1, end = i < 2 ? 1 : -1;
                 int a = s.Joint(0, side * .34f, .09f, end * .16f); s.Joint(a, side * .62f, .3f, end * .24f); s.Joint(a + 1, side * .7f, .035f, end * .34f);
             }
-            s.Graft(0, Fittings.Casket(SpotKind.Chest, false), default);
-            s.Graft(Box.Lid, Fittings.Casket(SpotKind.Chest, true), s[Box.Lid]);
+            s.Graft(0, Fittings.Casket(SpotKind.Chest, false), default, true);
+            s.Graft(Box.Lid, Fittings.Casket(SpotKind.Chest, true), s[Box.Lid], true);
             // A wet mouth lines it, back to front.
             s.Hide = Hide.Wet;
             float rim = Fittings.CasketRim;

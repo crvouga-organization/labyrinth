@@ -27,8 +27,18 @@ namespace Labyrinth.Checks.Run
         int breath = -1, heardSince = -1;
         byte prowl;
         FoeState hunting;
-        void Trail()
+// Everybody the client gets ready to draw while the island loads.
+        HashSet<FoeKind> cast;
+        HashSet<FoeKind> Cast => cast ??= new HashSet<FoeKind>(Labyrinth.Rendering.FoesForms.Cast(plan));
+
+                void Trail()
         {
+            for (int i = 0; i < Run.FoeCount; i++)
+            {
+                var kind = Run.Foes[i].Kind;
+                if (Run.Foes[i].Health > 0 && kind < FoeKind.Count && !Foes.Folk(kind) && !Cast.Contains(kind))
+                    throw new InvalidOperationException($"{kind} turned up in {stage}, and nobody had grown it a body");
+            }
             Foe f = Run.Foes[0];
             byte step = Run.Minds[0].Step;
             if (paw.Squared > 0) report.Leap = MathF.Max(report.Leap, f.At.Distance(paw));

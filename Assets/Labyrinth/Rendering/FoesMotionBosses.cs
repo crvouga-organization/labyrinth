@@ -238,7 +238,7 @@ namespace Labyrinth.Rendering
                 // Folded in prayer. They open from the lowest up when she means harm.
                 float open = Max(Max(sweep, slam), Max(spit * .7f, call)), late = Rules.Ease(Rules.Clamp(open * 1.8f - tier * .16f, 0, 1)), idle = .07f * Sin(t * 1.1f + i * 1.7f);
                 float grab = Max(swept, slammed);
-                Carry(f, b, FoesForms.Arms + i, by, Q(-.75f * late + .45f * grab + idle + .1f * salt * Sin(t * 15 + i), side * (1.0f * late - .15f * grab) + idle, side * .3f * late));
+                Carry(f, b, FoesForms.Arms + i, by, Q(-.75f * late + .45f * grab + idle + .1f * salt * Sin(t * 15 + i) + .2f * Sin(i * 2.3f), side * (1.0f * late - .15f * grab) + idle + .22f * Sin(i * 3.7f), side * .3f * late + .24f * Sin(i * 1.9f + 1)));
             }
         }
 
