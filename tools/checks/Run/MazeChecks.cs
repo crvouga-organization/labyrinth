@@ -116,6 +116,17 @@ namespace Labyrinth.Checks
             foreach (var r in IslandRelief.For(island).Timber.Where(r => r.Center.Distance(at) < 6)) Console.WriteLine($"  log {r.Center} bounds {r.Bounds}");
             for (int z = 3; z >= -3; z--) Console.WriteLine("  ground " + string.Join(" ", Enumerable.Range(-3, 7).Select(x => (island.Sample(at + new Point(x, z) * .5f).Y).ToString("F2"))));
             foreach (var m in IslandRelief.For(island).Masonry.Where(m => m.Center.Distance(at) < 5)) Console.WriteLine($"  slab {m.Center} bounds {m.Bounds}");
+            if (bay < 0) return;
+            // The whole court from above, north up, in half metres.
+            Console.WriteLine($"  open {string.Join(" ", Enumerable.Range(0, 4).Where(d => plan.Maze.Open(bay, d)).Select(d => "+X +Z -X -Z".Split(' ')[d]))}");
+            for (int z = 12; z >= -12; z--)
+                Console.WriteLine("  " + string.Concat(Enumerable.Range(-12, 25).Select(x =>
+                {
+                    Point p = plan.Maze.Bays[bay].At + new Point(x, z) * .5f;
+                    float y = island.Sample(p).Y;
+                    return p.Distance(at) < .3f ? '@' : island.Walls.Any(w => w.Contains(p, .32f)) ? '#' : Stones.For(island, plan).Blocked(p, y, .32f) ? 'o' :
+                        plan.Built.All.Any(b => b.Gap(p) < .32f && b.Bottom < y + 1.2f && b.TopAt(p - b.At) > y + .4f) ? 'x' : '.';
+                })));
         }
 
         static void MazeChecks(string[] args)
@@ -123,7 +134,7 @@ namespace Labyrinth.Checks
             ulong first = 7;
             int count = 1, threads = 4;
             string charts = null, only = null;
-            bool log = false, ways = false, pace = false;
+            bool log = false, ways = false, pace = false, tally = false;
             Point? look = null, stand = null, toward = null;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
@@ -135,13 +146,15 @@ namespace Labyrinth.Checks
                     case "--log": log = true; break;
                     case "--ways": ways = true; break;
                     case "--pace": pace = true; break;
+                    case "--tally": tally = true; break;
                     case "--only": only = args[++i]; break;
                     case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
                     case "--stand": var on = args[++i].Split(','); stand = new Point(float.Parse(on[0]), float.Parse(on[1])); if (on.Length > 3) toward = new Point(float.Parse(on[2]), float.Parse(on[3])); break;
-                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--only stairs|foes|deeds|loads] [--at X,Z] [--stand X,Z[,X,Z]]");
+                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--only stairs|foes|deeds|loads] [--at X,Z] [--stand X,Z[,X,Z]]");
                 }
             var totals = new SortedDictionary<string, (int Good, int All)>();
             var faults = new List<string>();
+            var given = new SortedDictionary<AreaKind, Tally>();
             Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = threads }, n =>
             {
                 ulong seed = unchecked(first + (ulong)n);
@@ -152,6 +165,7 @@ namespace Labyrinth.Checks
                     foreach (var island in new IIsland[] { chart.First, chart.Second }) { var line = Explore(island); lock (totals) Console.WriteLine(line); }
                     return;
                 }
+                if (tally) { foreach (var island in new IIsland[] { chart.First, chart.Second }) { RunPlan.For(island, 0); lock (given) Count(island, given); } return; }
                 if (look is Point spot) { lock (totals) Around(chart.First, spot); return; }
                 if (stand is Point here)
                 {
@@ -180,7 +194,8 @@ namespace Labyrinth.Checks
                     if (log) lock (totals) foreach (string line in bot.Lines) Console.WriteLine(line);
                 }
             });
-            foreach (var fault in faults.OrderBy(f => f, StringComparer.Ordinal).Take(40)) Console.WriteLine(fault);
+            if (tally) Console.Write(Show(given));
+            foreach (var fault in faults.OrderBy(f => f, StringComparer.Ordinal).Take(log ? 400 : 40)) Console.WriteLine(fault);
             foreach (var (what, t) in totals) Console.WriteLine($"{what,-16} {t.Good} of {t.All}");
             Require(faults.Count == 0, $"{faults.Count} things in the maze do not work");
         }
@@ -277,17 +292,20 @@ namespace Labyrinth.Checks.Run
             var bays = plan.Maze.Bays;
             for (int i = 0; i < bays.Count; i++)
             {
-                if (bays[i].Depth < 0) continue;
-                int next = Enumerable.Range(0, 4).Where(d => (bays[i].Links & 1 << d) != 0).Select(d => plan.Maze.Beside(i, d)).FirstOrDefault(n => n >= 0 && bays[n].Depth >= 0, -1);
-                if (next < 0) continue;
-                foreach (var kind in i == plan.Maze.Heart ? Enum.GetValues<FoeKind>().Where(Foes.Boss) : new[] { FoeKind.Hunter, FoeKind.Sentinel, FoeKind.Crawler })
+                if (bays[i].Depth < 0 || game.Lit(i)) continue;
+                int next = Enumerable.Range(0, 4).Where(d => game.Lets(i, d)).Select(d => plan.Maze.Beside(i, d)).FirstOrDefault(n => n >= 0 && bays[n].Depth >= 0, -1);
+                // Where every way is shut there is still the middle to go to.
+                Point goal = bays[next < 0 ? i : next].At;
+                var walk = game.Walk(i);
+                foreach (var kind in i == plan.Maze.Heart ? Enum.GetValues<FoeKind>().Where(Foes.Boss) : new[] { FoeKind.Sentinel, FoeKind.Hound, FoeKind.Crawler }) // the Hunter walks by the solver, not by this
                     for (int n = 0; n < 121; n++)
                     {
                         Point at = bays[i].At + new Point(n % 11 - 5, n / 11 - 5);
-                        if (!game.Room(at)) continue;
-                        Point end = game.Prowl(kind, at, bays[next].At, 8 * Rules.Hz);
-                        yield return (i == plan.Maze.Heart ? "boss let go" : "foe let go", end.Distance(at) > 1, $"{kind} at {at} in {plan.AreaOf(i)} got to {end}");
-                        if (end.Distance(bays[next].At) > 1.6f) yield return ("  held up", true, $"{kind}");
+                        if (!walk.Contains((n % 11 * 4 - 20, n / 11 * 4 - 20)) || !game.Room(at)) continue;
+                        Point end = game.Prowl(kind, at, goal, 8 * Rules.Hz);
+                        bool away = end.Distance(at) > 1 || end.Distance(goal) < 1.6f;
+                        yield return (i == plan.Maze.Heart ? "boss let go" : "foe let go", away, away ? "" : $"{kind} at {at} in {plan.AreaOf(i)} got to {end}: {game.Held(kind, end, goal)}");
+                        if (end.Distance(goal) > 1.6f) yield return ("  held up", true, $"{kind}");
                     }
             }
         }

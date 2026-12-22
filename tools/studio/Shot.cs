@@ -41,6 +41,7 @@ internal static partial class Shot {
     if (a[3] == "drops") { Drops(); return; }
     if (a[3] == "loading") { Loading(File.ReadAllBytes(file), seed, a[2] == "1"); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
+    if (a[3] == "outlook") { Outlook(); return; }
     if (a[3] == "map") { MapCommand(a[0], seed); return; }
     var cams = File.ReadAllLines(a[3]).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
     Phase = int.Parse(Environment.GetEnvironmentVariable("PHASE") ?? "0");
@@ -65,6 +66,9 @@ internal static partial class Shot {
     if (s[0] != '@') return P(s) + off;
     s = s.Substring(1); var w = S.Works;
     if (s.StartsWith("plot")) { var plot = S.Plots[int.Parse(s.Substring(4))]; return plot.Walls.Center + off; }
+    if (s.StartsWith("road") && s.Contains('/')) { // part of the way / metres to the right / metres on
+      var f = s.Substring(4).Split('/'); int k = (int)(float.Parse(f[0]) * (S.Road.Count - 1)), n = k; while (n < S.Road.Count - 1 && S.Road[n].Distance(S.Road[k]) < 12) n++;
+      var way = (S.Road[n] - S.Road[k]).Unit; return S.Road[k] + way.Right * float.Parse(f[1]) + way * float.Parse(f[2]) + off; }
     if (s.StartsWith("road")) return S.Road[(int)(float.Parse(s.Substring(4)) * (S.Road.Count - 1))] + off;
     if (s.StartsWith("door")) { // home/ahead/side, from the middle of its doorstep
       var f = s.Substring(4).Split('/'); var home = ((ISettlement)S).Homes[int.Parse(f[0])]; return home.Door + home.Outward * float.Parse(f[1]) + home.Outward.Right * float.Parse(f[2]); }

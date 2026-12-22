@@ -70,6 +70,42 @@ def translate(job):
     return None
 
 
+def branch(text, defined):
+    """The code that is left when every macro is defined, or none is."""
+    kept, open_ = [], [True]
+    for line in text.splitlines():
+        word = re.match(r'\s*#\s*(ifdef|ifndef|if|elif|else|endif)\b', line)
+        if not word:
+            if all(open_):
+                kept.append(line)
+        elif word[1] == 'endif':
+            open_.pop()
+        elif word[1] in ('else', 'elif'):
+            open_[-1] = not open_[-1]
+        else:
+            open_.append(defined != (word[1] == 'ifndef'))
+    return '\n'.join(kept)
+
+
+def gaps(path, known):
+    """Unity's compiler refuses a struct handed over as `inout` before all of it is set. The tools here don't."""
+    whole, found = re.sub(r'//.*', '', read(path)), set()
+    for text in (branch(whole, True), branch(whole, False)):
+        for kind in sorted({t for t in re.findall(r'[(,]\s*inout (\w+) \w+', text) if t in known}):
+            for start in re.finditer(rf'\b{kind} (\w+);', text):
+                name = start.group(1)
+                use = re.search(rf'\b(?!if|for|while)\w+\((?:[^;()]|\([^;()]*\))*?(?<![\w.]){name}\s*[,)]', text[start.end():])
+                before = text[start.end():start.end() + use.start()] if use else ''
+                if use and any(not re.search(rf'\b{name}\.{part}\s*=[^=]', before) for part in known[kind]):
+                    found.add(f'{path.name}: `{kind} {name};` is handed over before all of it is set, so start it with ({kind})0')
+    return sorted(found)
+
+
+def structs(paths):
+    return {name: re.findall(r'(\w+)\s*[,;]', re.sub(r'//.*|:\s*\w+', '', body))
+            for path in paths for name, body in re.findall(r'struct (\w+)\s*\{(.*?)\}', read(path), re.S)}
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     jobs, programs = [], {}
@@ -94,6 +130,9 @@ def main():
     with ThreadPoolExecutor(8) as pool:
         errors = [e for e in pool.map(translate, jobs) if e]
     (OUT / 'programs.json').write_text(json.dumps(sorted(programs)))
+    files = [path for path in sorted(SOURCE.glob('Labyrinth*')) if path.suffix in ('.shader', '.hlsl')]
+    known = structs(files)
+    errors += [gap for path in files for gap in gaps(path, known)]
     errors += [f'patch {i} matches nothing' for i in range(len(PATCH)) if i not in applied]
     if errors:
         print('\n'.join(errors[:12]))

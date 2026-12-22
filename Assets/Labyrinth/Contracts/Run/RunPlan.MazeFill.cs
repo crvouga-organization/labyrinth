@@ -229,6 +229,10 @@ namespace Labyrinth.Contracts
         void Bank(Nook n, in Plot p, int look, bool stairs)
         {
             Point front = Maze.Ways[p.Front], side = front.Right;
+            // Always at the end towards the lane. At the other one the old
+            // wall's corner reaches in, and leaves less than a body's width
+            // between itself and the bank.
+            if ((n.At - p.At).Dot(side) > .5f) side = side * -1;
             float across = Across(p), deep = Deep(p);
             n.Court.Ground(p.At, p.Half, out float low, out float high);
             float top = high + RunRules.BankHeight;
@@ -338,6 +342,16 @@ namespace Labyrinth.Contracts
                         was = true; still |= reach[i];
                     }
                     if (was && !still) { where = s.At; return true; }
+                }
+                // Nor half of the floor. In some courts an old wall stands in
+                // the middle, and lots at both of its ends would close it off.
+                int lost = 0;
+                for (int i = 0; i < stone.Length; i++)
+                {
+                    Point d = Cell(i) - n.At;
+                    if (MathF.Abs(d.X) > n.Lane || MathF.Abs(d.Z) > n.Lane || !before[i] || shut[i] || reach[i] || ++lost < 4) continue;
+                    where = Cell(i);
+                    return true;
                 }
             }
             return false;
