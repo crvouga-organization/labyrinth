@@ -151,7 +151,7 @@ half3 AmbientLight(float3 n, half shelter)
 {
     half3 down = _LabDown.rgb * _Below, sky = n.y > 0 ? lerp(_LabSide.rgb, _LabUp.rgb, n.y) : lerp(_LabSide.rgb, down, -n.y);
     sky = max(sky * .35, sky + _LabGlow.rgb * dot(n.xz, _LabSun.xz));
-    sky = lerp(sky, dot(sky, half3(.2126, .7152, .0722)) * half3(1.03, 1.0, .91), _Calm * saturate(.6 + (n.y > 0 ? .4 : .6) * n.y));
+    sky = lerp(sky, dot(sky, half3(.2126, .7152, .0722)) * half3(1.0, 1.01, .92), _Calm * saturate(.6 + (n.y > 0 ? .4 : .6) * n.y));
     // Light that has already met the neighbours comes back a little warmer.
     // What hides the sky stands in the same day, and sends some of it on.
     return (sky * lerp(half3(.14, .135, .105) + .86 * shelter, 1, shelter) + down * (1.6 * shelter * (1 - shelter))) * _Beside;
@@ -226,7 +226,7 @@ half3 Shine(Matter m, float3 eye, half shade)
     }
 
     // Only in the shade. The night keeps its blue, and evening is warm already.
-    _Calm = lerp(.5, .8, max(_Hidden, 1 - m.shelter)) * (1 - saturate(shade)) * (1 - _LabWet.w) * (1 - .6 * _LabGlow.w) * (1 - .8 * _Room);
+    _Calm = lerp(.35, .8, max(_Hidden, 1 - m.shelter)) * (1 - saturate(shade)) * (1 - _LabWet.w) * (1 - .6 * _LabGlow.w) * (1 - .8 * _Room);
     half3 ambient = AmbientLight(n, m.shelter);
     color += m.albedo * ambient;
     // Karis' fit of the environment term.
@@ -242,7 +242,7 @@ half3 Shine(Matter m, float3 eye, half shade)
     [branch] if (gathered < 1)
         seen = lerp(Dome(back, 2 + 6 * m.rough) * saturate(1 + 2.2 * back.y) + _LabDown.rgb * saturate(-2 * back.y), seen, gathered);
     // Between walls a floor mirrors them more than the sky.
-    seen = lerp(seen, dot(seen, half3(.2126, .7152, .0722)) * half3(1.03, 1.0, .91), _Calm * _Hidden);
+    seen = lerp(seen, dot(seen, half3(.2126, .7152, .0722)) * half3(1.0, 1.01, .92), _Calm * _Hidden);
     // Loose foliage has no edge for the sky to glance off.
     ab.y *= saturate(m.shine * 40);
     color += seen * ((m.shine * ab.x + ab.y) * m.shelter * lerp(1, .35, m.rough));
