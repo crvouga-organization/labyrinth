@@ -61,9 +61,28 @@ namespace Studio { internal static partial class Shot {
     }
     foreach (var bed in beds) { Block(bed, bed.Core, rows, true); Block(bed, bed.Fine, rows, false); Beds.Add(bed); }
     int seen = 0;
-    foreach (var piece in live.Pieces) if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { Put(live.Shapes[shape], pose); seen++; }
+    Works = (live, run);
+    foreach (var piece in live.Pieces) if (piece.Kind is PieceKind.Blade or PieceKind.Sweep && Names != null) continue; else if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { Put(live.Shapes[shape], pose); seen++; }
     for (int i = Glows.Count - 1; i >= 0; i--) { if (!Glows[i].Burns(run, i)) { Glows.RemoveAt(i); continue; } Put(Fittings.Glow(Glows[i].Kind), M.CreateTranslation(Glows[i].At)); }
     Console.WriteLine($"courts {beds.Count} beds, {beds.Sum(b => b.Core.Indices.Count / 3)} triangles that cast, worst {beds.Max(b => b.Core.Indices.Count / 3)}, {beds.Sum(b => b.Fine.Indices.Count / 3)} that do not, worst {beds.Max(b => b.Fine.Indices.Count / 3)}, {beds.Sum(b => b.Leaves.Vertices.Count / 4)} sprays in {still:F0} ms, worst court {worst:F1}; {live.Pieces.Count} pieces of {live.Shapes.Count} shapes, {seen} showing; {Glows.Count} flames");
+  }
+  static (MazePieces Live, RunState Run) Works;
+  // The axes and the hands of the clock hang still in a picture and swing in a clip, each in the time of its own camera.
+  static void AddWorks(Pack pack, PigmentRows rows) {
+    if (Works.Live == null) return; int from = Works.Run.Ticks;
+    for (int cam = 0; cam < Plans.Length; cam++) { if (!Wanted(cam)) continue; var (pictures, rate) = Film(cam); int n = 0;
+      foreach (var piece in Works.Live.Pieces) {
+        if (piece.Kind is not (PieceKind.Blade or PieceKind.Sweep) || V.Distance(piece.At, Views[cam].Item1) > 45) continue;
+        for (int k = 0; k < pictures; k++) {
+          float now = k / rate * Rules.Hz; Works.Run.Ticks = from + (int)now;
+          if (!Works.Live.Pose(piece, Works.Run, Works.Run, now - (int)now, Works.Run.Ticks * Rules.Seconds, out int shape, out M pose)) continue;
+          var form = Works.Live.Shapes[shape]; var corners = form.Vertices.Select(v => new DistrictCorner(v.Turned(pose), rows)).ToArray(); var ends = form.Vertices.Select(v => V.Transform(v.Position, pose)).ToArray();
+          pack.Mesh("works " + n, "corner", corners, form.Indices.ToArray(), ends.Aggregate(V.Min), ends.Aggregate(V.Max), "District.District", "opaque", "District.Shadows", cam: cam, frame: pictures > 1 ? k : -1);
+        }
+        n++;
+      }
+    }
+    Works.Run.Ticks = from;
   }
   // Where to stand to see each area for what it is.
   static void AreaCams() {
