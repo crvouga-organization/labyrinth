@@ -4,6 +4,7 @@
 #   ONLY=beach,wood  SIZE=2560x1664  FRAMES=240  NOBUILD=1  NOPACK=1  OUT=name   LOOK=look (the folder of translated shaders)
 #   TRY=file.json    {"name": [["exact text", "cheaper text"], ...], "other": "git ref"}: each name is a second
 #                    translation of the shaders, with those lines changed or from that commit, timed beside the plain one
+#   BESIDE=name:look  another exported scene with its own shaders, timed turn about with the first
 #   options: {"without":"shadows,ground","tries":[{"samples":2},{"scale":0.8},{"atlas":2048},{"far":3},{"dome":1024,"sky":1}]}
 #   PICTURES=1       no timing: a picture of every camera comes back as NAME/<camera>.png
 #   CLIP=1           no timing: every camera with a "clip=6@30" comes back as <camera>.mp4 and a small <camera>.webp.
@@ -30,19 +31,26 @@ if os.environ["CLIP"]:
     o["only"], o["film"] = ",".join(films), films
 if os.environ.get("ONLY"): o["only"] = os.environ["ONLY"]
 o.update(json.loads(sys.argv[1] or "{}"))
+if os.environ.get("BESIDE"):
+    o["beside"] = True
+    o.setdefault("tries", [{"name": os.environ["BESIDE"], "beside": True}])
 if os.environ.get("TRY"):
     names = list(json.load(open(os.environ["TRY"])))
     o["sets"] = {n: "sets/" + n for n in names}
-    o["tries"] = o.get("tries", []) + [{"set": n} for n in names]
+    o["tries"] = o.get("tries", []) + [{"set": n, "name": n} for n in names if n not in [t.get("set") for t in o.get("tries", [])]]
 print(json.dumps(o))
 P
 rm -rf "$O/sets"; mkdir -p "$O/sets"
 if [ -n "${TRY:-}" ]; then
   python3 - "$TRY" "$O/sets" <<'P'
-import json, os, subprocess, sys
+import json, os, shutil, subprocess, sys
 jobs = []
 for name, change in json.load(open(sys.argv[1])).items():
     env = {**os.environ, "LOOK_OUT": f"{sys.argv[2]}/{name}"}
+    # {"over": [folder, folder]}: translated already, the files of the later ones over those of the first.
+    if isinstance(change, dict) and "over" in change:
+        for folder in change["over"]: shutil.copytree(folder, env["LOOK_OUT"], dirs_exist_ok=True)
+        continue
     # A ref, a list of changed lines, or both: {"from": ref, "lines": [...]}
     if isinstance(change, dict):
         change, lines = change["from"], change.get("lines", [])
@@ -53,13 +61,15 @@ for name, change in json.load(open(sys.argv[1])).items():
     else:
         env["LOOK_PATCH"] = json.dumps(change)
     jobs.append(subprocess.Popen([sys.executable, "-B", "tools/studio/look/translate.py"], env=env))
-sys.exit(max(j.wait() for j in jobs))
+sys.exit(max([j.wait() for j in jobs], default=0))
 P
 fi
+rm -rf "$O/beside"; mkdir -p "$O/beside"
+if [ -n "${BESIDE:-}" ]; then ln -s "$S/out/${BESIDE%%:*}/scene" "$O/beside/scene"; ln -s "$S/${BESIDE##*:}" "$O/beside/look"; fi
 there=$("${ssh[@]}" 'mktemp -d -t labyrinth-look')
 [[ $there == /*labyrinth-look* ]] || { echo "No folder on the Mac" >&2; exit 1; }
 trap '"${ssh[@]}" "rm -rf -- '"'$there'"'"' EXIT
-tar -chf - -C "$O" scene options.json sets -C "$S" "$L" node/package.json node/node_modules/playwright-core -C "$PWD/tools/studio" --transform 's,^look/\(look.mjs\|view\.\),run/\1,;s,^'"$L"'/,look/,' look/look.mjs look/view.js look/view.html |
+tar -chf - -C "$O" scene options.json sets beside -C "$S" "$L" node/package.json node/node_modules/playwright-core -C "$PWD/tools/studio" --transform 's,^look/\(look.mjs\|view\.\),run/\1,;s,^'"$L"'/,look/,' look/look.mjs look/view.js look/view.html |
   zstd -q -T4 -6 | "${ssh[@]}" "PATH=/opt/homebrew/bin:\$HOME/.local/share/mise/shims:\$PATH; node -e 'process.stdin.pipe(require(\"zlib\").createZstdDecompress()).pipe(process.stdout)' | tar -xf - -C '$there'"
 note() { cat <<'R'
 echo "$(/usr/sbin/sysctl -n machdep.cpu.brand_string), macOS $(sw_vers -productVersion), load $(uptime | sed 's/.*averages*: //'), $(pmset -g batt | head -1 | sed "s/.*'\(.*\)'/\1/"), $(pmset -g therm | grep -q 'No thermal' && echo 'no heat warning' || echo 'HEAT WARNING')"

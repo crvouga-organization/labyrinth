@@ -217,10 +217,19 @@ function light(m, list) {
   if (lamps.bound !== own.id) { gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, own.id); lamps.bound = own.id }
 }
 function put(slot, buffer, data) { gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, buffer); gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data) }
+// The same copies of a tree in its next level down, or as it is when that is the last.
+function coarser(m) {
+  if (m.next === undefined) {
+    const [, kind, k] = /^(.* )(\d)$/.exec(m.name) ?? [], less = kind && meshes.find(x => x.name === kind + (+k + 1))
+    m.next = less ? { ...less, inst: m.inst, lists: m.lists, placed: m.placed, no: m.no, arrays: {}, starts: {}, loose: {} } : null
+  }
+  return m.next ?? m
+}
 function draw(m, name) {
   // A list says which copies this camera, frame and pass want.
   const list = m.lists ? m.lists[now.cam]?.[now.frame]?.slice(2 * now.pass, 2 * now.pass + 2) : null
   if (m.lists && !list?.[1]) return
+  if (tune.coarse && m.layout === 'tree' && now.pass === 0) m = coarser(m)
   use(name); bindMesh(m, name)
   if (now.lit) light(m, list)
   if (m.own) gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, m.own)
@@ -252,8 +261,11 @@ const skip = new Set()
 // "casts" draws the shadow maps' geometry several times over, to find the price of a triangle.
 // "solid" lays down the depth of solid things first and "strip" draws a slice of
 // the next sky every frame, both as the game does.
+// "equal" colours near trees only where their own depth lies, without cutting them out again.
+// "nowrite" leaves the depth of all trees as the depth pass laid it down, 2 that of all cut out things.
+// "coarse" draws near trees one level down, "cards" without coverage by sample.
 // "atlas" overrides the side of the shadow map that the frame itself asks for.
-const tune = { atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0, lamps: 8 }
+const tune = { atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0, lamps: 8, coarse: 0, cards: 0, equal: 0, nowrite: 0 }
 const SLICES = 32
 // While counting, what it names adds a sixteenth of white for every dot it lights.
 let counting = null
@@ -268,8 +280,11 @@ function paint(m) {
 // "shadows:tree" leaves only the shadows of such things out.
 // "solid:tree" leaves out the depth that such things lay down ahead of their colour.
 const bare = m => [...skip].some(k => k.startsWith('solid:') && m.program.toLowerCase().startsWith(k.slice(6) + '.'))
+// "colour:tree" lays such things' depth down and leaves their dots black.
+const dark = m => [...skip].some(k => k.startsWith('colour:') && m.program.toLowerCase().startsWith(k.slice(7) + '.'))
 const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (m.name.startsWith(k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
-const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
+// "level:0" leaves out the near trees that stand in that build.
+const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.layout === 'tree' && k === 'level:' + m.name.slice(-1) || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }; around(cam)
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
@@ -340,8 +355,10 @@ function render(cam, index, seconds) {
     for (const pass of ['opaque', 'cutout']) for (const m of meshes) {
       const solid = m.program.replace(/\..*/, '.Solid')
       if (m.pass !== pass || skip.has(pass) || !programs[solid] || bare(m) || pass === 'cutout' && m.program.startsWith('District') || !shown(m, cam) || left(m) || !visible(m.box, V, .5)) continue
-      if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
+      if (pass === 'cutout' && !(tune.cards && m.layout === 'tree')) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
+      const same = tune.equal && m.layout === 'tree'; if (same) gl.polygonOffset(0, 0)
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE); draw(m, solid)
+      if (same) gl.polygonOffset(1, 1)
     }
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     gl.colorMask(true, true, true, true); gl.disable(gl.POLYGON_OFFSET_FILL)
@@ -351,9 +368,15 @@ function render(cam, index, seconds) {
     if (skip.has(pass)) continue
     if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     for (const m of meshes) {
-      if (m.pass !== pass || !shown(m, cam) || left(m) || m.box && !visible(m.box, V, .5)) continue
+      if (m.pass !== pass || !shown(m, cam) || left(m) || dark(m) || m.box && !visible(m.box, V, .5)) continue
+      if (tune.cards && pass === 'cutout') m.layout === 'tree' ? gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE) : gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
+      const same = tune.equal && m.layout === 'tree'
+      if (same) { gl.depthFunc(gl.EQUAL); gl.depthMask(false); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE) }
+      if (tune.nowrite && (m.layout === 'tree' || m.layout === 'plate' || tune.nowrite > 1 && pass === 'cutout' && programs[m.program.replace(/\..*/, '.Solid')] && !m.program.startsWith('District'))) gl.depthMask(false)
       paint(m)
+      gl.depthMask(true)
+      if (same) { gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE) }
     }
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
   }
@@ -475,7 +498,7 @@ window.look = {
     const wide = to.dome ?? 2048
     if (wide !== DW) { DW = wide; DH = wide * 3 / 8; sky() }
     chosen = to.set ?? ''; programs = sets[chosen] ?? fail('No shaders ' + chosen); current = null
-    tune.atlas = to.atlas ?? 0; tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.lamps = to.lamps ?? 8; tune.tick = 0
+    tune.atlas = to.atlas ?? 0; tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.lamps = to.lamps ?? 8; tune.coarse = to.coarse ?? 0; tune.cards = to.cards ?? 0; tune.equal = to.equal ?? 0; tune.nowrite = to.nowrite ?? 0; tune.tick = 0
     if (ext.aniso) for (const t of Object.values(textures)) if (t.aniso) {
       const want = Math.min(t.aniso, to.aniso ?? 16)
       if (t.now !== want) { t.now = want; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(t.target, t.id); gl.texParameterf(t.target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, want) }

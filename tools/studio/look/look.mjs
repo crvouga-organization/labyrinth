@@ -15,11 +15,12 @@ function found() {
   for (const d of readdirSync(cache).filter(d => /^chromium-/.test(d)).sort().reverse())
     for (const at of ['chrome-linux64/chrome', 'chrome-linux/chrome']) if (existsSync(join(cache, d, at))) return join(cache, d, at)
 }
-const roots = { scene: pack, shaders, ...Object.fromEntries(Object.entries(o.sets ?? {}).map(([k, v]) => ['shaders-' + k, v])) }, types = { html: 'text/html', js: 'text/javascript', json: 'application/json' }
+const roots = { scene: pack, shaders, ...Object.fromEntries(Object.entries(o.sets ?? {}).map(([k, v]) => ['shaders-' + k, v])) }, second = { scene: 'beside/scene', shaders: 'beside/look' }, types = { html: 'text/html', js: 'text/javascript', json: 'application/json' }
 const server = http.createServer(async (q, r) => {
   try {
-    const path = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).slice(1), [top, ...rest] = path.split('/')
-    const file = roots[top] ? join(roots[top], ...rest) : join(here, path)
+    const path = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).slice(1), parts = path.split('/')
+    const from = parts[0] === 'beside' ? (parts.shift(), second) : roots, [top, ...rest] = parts
+    const file = from[top] ? join(from[top], ...rest) : join(here, ...parts)
     const data = await readFile(file)
     r.writeHead(200, { 'content-type': types[path.split('.').pop()] ?? 'application/octet-stream' }); r.end(data)
   } catch { r.writeHead(404); r.end() }
@@ -35,14 +36,21 @@ if (o.share) {
 const soft = ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'], metal = ['--use-angle=metal', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit']
 const browser = await chromium.launch({ headless: true, executablePath: o.chrome ?? found(), args: [...(o.metal ? metal : o.swift ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : soft), '--mute-audio', '--js-flags=--max-old-space-size=4096'] })
 try {
-  const page = await browser.newPage()
-  page.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && console.error(m.text())); page.on('pageerror', e => { console.error(String(e)); process.exitCode = 1 })
-  await page.goto(`http://127.0.0.1:${server.address().port}/view.html?${o.check ? 'check' : ''}${o.sun ? 'sun=' + o.sun : ''}`)
-  await page.waitForFunction('window.ready')
+  const show = async at => {
+    const page = await browser.newPage()
+    page.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && console.error(m.text())); page.on('pageerror', e => { console.error(String(e)); process.exitCode = 1 })
+    await page.goto(`http://127.0.0.1:${server.address().port}/${at}view.html?${o.check ? 'check' : ''}${o.sun ? 'sun=' + o.sun : ''}`)
+    await page.waitForFunction('window.ready')
+    return page
+  }
+  const page = await show('')
   const info = await page.evaluate(sets => look.load(sets), Object.keys(o.sets ?? {}))
   console.log(info.gpu, (info.bytes / 1e6).toFixed(0) + ' MB', 'bc7', info.bptc)
   const [w, h] = (o.size ?? '1280x800').split('x').map(Number)
   await page.evaluate(([w, h, s]) => look.size(w, h, s), [w, h, o.samples ?? 2])
+  // {"beside":true} has a second scene ready with shaders of its own, for tries that say the same.
+  const other = o.beside ? await show('beside/') : null, others = (await other?.evaluate(() => look.load([])))?.cams.map(c => c[0])
+  const on = t => t?.beside ? other : page
   const only = o.only ? new Set(o.only.split(',')) : null
   const timed = []
   // {"skip":"shadows,cutout"} leaves passes out, {"parts":"ground|sea"} draws only such meshes: quick studies of one surface.
@@ -60,8 +68,9 @@ try {
       const set = t => {
         t = both(t)
         const k = t.scale ?? Math.min(1, Math.sqrt((t.pixels ?? 5760000) / (w * h)))
-        return page.evaluate(([t, w, h, n, wide, high]) => { look.tune(t); look.size(w, h, n, wide, high) }, [t, Math.round(w * k), Math.round(h * k), t.samples ?? o.samples ?? 2, w, h])
+        return on(t).evaluate(([t, w, h, n, wide, high]) => { look.tune(t); look.size(w, h, n, wide, high) }, [t, Math.round(w * k), Math.round(h * k), t.samples ?? o.samples ?? 2, w, h])
       }
+      const its = t => t?.beside ? others.indexOf(name) : cam
       const f = (a, n = 1) => a.map(x => x === null ? '-' : x.toFixed(n).padStart(5)).join(' ')
       await set(o.hold ? o.tries?.[0] ?? {} : {})
       // {"swap":[4096,2048]}: what changing the shadow map's size costs the frames it happens in.
@@ -79,8 +88,8 @@ try {
         if (o.warm) { await set({}); const r = await page.evaluate(([c, s]) => look.hold(c, s), [cam, o.warm]); console.log(name.padEnd(10), `warmed for ${o.warm} s, ${r.late} of ${r.frames} missed, by thirds ${r.missed.join(' ')}`) }
         for (let k = 0; k < (o.rounds ?? 6); k++) for (const n of o.tries.keys()) {
           const m = k % 2 ? o.tries.length - 1 - n : n, g = got[m]
-          await set(o.tries[m]); const r = await page.evaluate(([c, s, n]) => look.hold(c, s, n), [cam, o.hold, o.flight]); g.missed.push(r.late); of += r.frames / o.tries.length
-          if (o.flat) { const r = await page.evaluate(([c, n]) => look.run(c, n, 4, 2), [cam, o.flat]); g.spans.push(...r.spans); g.mids.push(at(r.spans, .5)) }
+          await set(o.tries[m]); const r = await on(o.tries[m]).evaluate(([c, s, n]) => look.hold(c, s, n), [its(o.tries[m]), o.hold, o.flight]); g.missed.push(r.late); of += r.frames / o.tries.length
+          if (o.flat) { const r = await on(o.tries[m]).evaluate(([c, n]) => look.run(c, n, 4, 2), [its(o.tries[m]), o.flat]); g.spans.push(...r.spans); g.mids.push(at(r.spans, .5)) }
         }
         for (const [n, t] of o.tries.entries()) {
           const g = got[n], all = g.missed.reduce((a, b) => a + b, 0), label = t.name ?? JSON.stringify(t)
@@ -109,21 +118,22 @@ try {
         let r
         for (let k = 0; k < (o.rounds ?? 4); k++) for (const side of k % 2 ? [1, 0] : [0, 1]) {
           await set(side ? t : {})
-          const got = await page.evaluate(([c, n]) => look.run(c, n, 4, 2), [cam, o.short ?? 10])
+          const got = await on(side && t).evaluate(([c, n]) => look.run(c, n, 4, 2), [its(side && t), o.short ?? 10])
           two[side].push(got.frame[0]); all[side].push(...got.spans); if (side) r = got
         }
+        const p95 = [0, 1].map(k => all[k].sort((x, y) => x - y)[Math.floor(all[k].length * .95)]), long = [0, 1].map(k => all[k].filter(x => x > 1000 / 60).length / all[k].length)
         const mid = a => { a = [...a].sort((x, y) => x - y); return (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 }, gains = two[0].map((x, i) => two[1][i] - x)
-        const off = t.set !== undefined || o.apart ? await page.evaluate(([c, a, b]) => look.apart(c, a, b), [cam, both({}), both(t)]) : null
+        const off = !t.beside && (t.set !== undefined || o.apart) ? await page.evaluate(([c, a, b]) => look.apart(c, a, b), [cam, both({}), both(t)]) : null
         const label = t.name ?? (t.without ? 'no ' + t.without.join('+') : Object.entries(t).filter(e => e[0] !== 'name').map(e => e.join(' ')).join(' '))
         if (off) { await writeFile(join(out, `apart-${name}-${label.replace(/[^a-z0-9]+/gi, '-')}.png`), Buffer.from(off.png, 'base64')); delete off.png }
         // {"whole":true} keeps every picture at full size, to cut the same place out of each.
         if (o.whole) for (const [who, how] of [...(t === tries[0] ? [['plain', {}]] : []), [label, t]]) {
           await set(how)
-          const r = await page.evaluate(c => look.shot(c, 0, 'image/png'), cam)
+          const r = await on(how).evaluate(c => look.shot(c, 0, 'image/png'), its(how))
           await writeFile(join(out, `whole-${name}-${who.replace(/[^a-z0-9]+/gi, '-')}.png`), Buffer.from(r.png, 'base64'))
         }
-        timed.push({ view: name, try: label, change: mid(gains), quick: [quick(0), quick(1)], least: Math.min(...gains), most: Math.max(...gains), frame: mid(two[1]), triangles: r.triangles, calls: r.calls, apart: off })
-        console.log(name.padEnd(10), label.padEnd(26), `${mid(gains) > 0 ? '+' : ''}${mid(gains).toFixed(1)} ms (${f([Math.min(...gains), Math.max(...gains)]).trim()})  ${mid(two[1]).toFixed(1)} against ${mid(two[0]).toFixed(1)}, quick ${(quick(1) - quick(0)).toFixed(1)} (${quick(1).toFixed(1)} against ${quick(0).toFixed(1)})  ${(r.triangles / 1e6).toFixed(2)} M tris ${r.calls} draws${off ? `  apart ${off.mean.toFixed(2)} (${off.shift.toFixed(2)}), p99 ${off.p99}, most ${off.most}, ${(100 * off.over8).toFixed(2)}% over 8` : ''}`)
+        timed.push({ view: name, try: label, change: mid(gains), quick: [quick(0), quick(1)], p95, long, least: Math.min(...gains), most: Math.max(...gains), frame: mid(two[1]), triangles: r.triangles, calls: r.calls, apart: off })
+        console.log(name.padEnd(10), label.padEnd(26), `${mid(gains) > 0 ? '+' : ''}${mid(gains).toFixed(1)} ms (${f([Math.min(...gains), Math.max(...gains)]).trim()})  ${mid(two[1]).toFixed(1)} against ${mid(two[0]).toFixed(1)}, quick ${(quick(1) - quick(0)).toFixed(1)} (${quick(1).toFixed(1)} against ${quick(0).toFixed(1)}), p95 ${p95[1].toFixed(1)} (${p95[0].toFixed(1)}), long ${(100 * long[1]).toFixed(0)}% (${(100 * long[0]).toFixed(0)}%)  ${(r.triangles / 1e6).toFixed(2)} M tris ${r.calls} draws${off ? `  apart ${off.mean.toFixed(2)} (${off.shift.toFixed(2)}), p99 ${off.p99}, most ${off.most}, ${(100 * off.over8).toFixed(2)}% over 8` : ''}`)
       }
       continue
     }
