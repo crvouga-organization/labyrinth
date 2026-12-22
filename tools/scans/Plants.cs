@@ -102,8 +102,9 @@ namespace Labyrinth.Scanning
             var common = Vector3.Zero; float whole = 0;
             for (int f = 0; f < near.Triangles; f++) { common += Tint(f) * Area(f); whole += Area(f); }
             common /= whole;
+            float Odd(int[] faces) => (faces.Aggregate(Vector3.Zero, (sum, f) => sum + Tint(f)) / faces.Length - common).Length();
             var leaves = Enumerable.Range(0, near.Triangles).GroupBy(f => Find(weld[near.I[3 * f]])).Select(g => (Faces: g.ToArray(), Area: g.Sum(Area)))
-                .OrderByDescending(g => g.Area * (1 + 30 * (g.Faces.Aggregate(Vector3.Zero, (sum, f) => sum + Tint(f)) / g.Faces.Length - common).Length())).ThenBy(g => g.Faces[0]).ToList();
+                .OrderByDescending(g => g.Area * (1 + 30 * Odd(g.Faces))).ThenBy(g => g.Faces[0]).ToList();
             var kept = leaves.Take(Math.Max(3, budget / 5)).ToList();
             Hold(near, leaves, kept);
             float grow = Math.Clamp(MathF.Sqrt(leaves.Sum(l => l.Area) / kept.Sum(l => l.Area)), 1, 1.15f);
@@ -117,7 +118,17 @@ namespace Labyrinth.Scanning
                 foreach (int i in own) foot[i] = low;
             }
             for (int i = 0; i < few.P.Length; i++) few.P[i] = foot[i] + (few.P[i] - foot[i]) * grow;
-            return Reduce.To(few, budget);
+            // A flower is small, so the simplifier would spend it before any
+            // leaf. It gets a quarter of the triangles for itself.
+            var flower = kept.SelectMany(l => { bool odd = Odd(l.Faces) > .2f; return l.Faces.Select(_ => odd); }).ToArray();
+            int petals = flower.Count(f => f);
+            if (petals == 0 || petals == flower.Length) return Reduce.To(few, budget);
+            Level Half(bool odd) => Reduce.Pick(few, Enumerable.Range(0, few.I.Length).Where(i => flower[i / 3] == odd).Select(i => few.I[i]).ToArray(), near.Error);
+            var bright = Reduce.To(Half(true), Math.Min(petals, budget / 4));
+            var green = Reduce.To(Half(false), budget - bright.Triangles);
+            var both = Crown.Join(new List<Level> { green, bright });
+            both.Error = MathF.Max(green.Error, bright.Error);
+            return both;
         }
 
         // Nothing kept may hang in the air. Whatever joins a leaf to the ground
