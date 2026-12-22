@@ -65,8 +65,9 @@ Skin TakeSkin(float2 at, float2 dx, float2 dy, float away, float slice)
     float4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, uv, slice, dx * rate.x, dy * rate.x);
     const float wide = .213;
     float2 far = float2(.8 * at.x + .6 * at.y, .8 * at.y - .6 * at.x) * (rate.x * wide) + .37;
-    float2 fx = float2(.8 * dx.x + .6 * dx.y, .8 * dx.y - .6 * dx.x) * (rate.x * wide), fy = float2(.8 * dy.x + .6 * dy.y, .8 * dy.y - .6 * dy.x) * (rate.x * wide);
-    float4 c = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, far, slice, fx, fy);
+    // The wide one is only a tint, so one level for the whole footprint does.
+    float level = .25 * log2(max(1e-12, dot(dx, dx)) * max(1e-12, dot(dy, dy))) + log2(1024 * wide * rate.x);
+    float4 c = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabSkin, sampler_LabSkin, far, slice, max(0, level));
     float blend = .28 + .45 * smoothstep(6, 60, away);
     Skin o;
     o.albedo = lerp(a.rgb, c.rgb, blend);

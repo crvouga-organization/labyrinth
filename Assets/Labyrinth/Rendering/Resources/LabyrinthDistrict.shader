@@ -12,6 +12,7 @@ Shader "Labyrinth/Tide and Timber"
         [HideInInspector] [NoScaleOffset] _Contacts ("Local bearing surfaces", 2D) = "black" {}
         [HideInInspector] _ContactMap ("Contact field origin and scale", Vector) = (0, 0, 0, 0)
         [HideInInspector] _Cull ("Cull", Float) = 2
+        [HideInInspector] _Coverage ("Alpha to coverage", Float) = 0
     }
     SubShader
     {
@@ -539,6 +540,7 @@ Shader "Labyrinth/Tide and Timber"
         {
             Name "District"
             Tags { "LightMode"="UniversalForwardOnly" }
+            AlphaToMask [_Coverage]
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex DistrictVertex

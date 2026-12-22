@@ -10,7 +10,7 @@ using UnityEngine.UIElements;
 
 namespace Labyrinth.Editor
 {
-    // Keep the two runtime shaders reachable when the startup scene is empty.
+    // Keep the runtime shaders reachable when the startup scene is empty.
     // The district owns the per-island copies and all their live bindings.
     static class Presentation
     {
@@ -39,19 +39,25 @@ namespace Labyrinth.Editor
             var pipeline = UniversalRenderPipelineAsset.Create(renderer);
             pipeline.useSRPBatcher = true;
             pipeline.renderScale = 1f;
-            pipeline.msaaSampleCount = web ? 1 : 2;
-            pipeline.supportsHDR = !web;
-            pipeline.mainLightShadowmapResolution = web ? 1024 : 2048;
+            // Leaves are cut out by coverage, which needs the samples.
+            pipeline.msaaSampleCount = 4;
+            // Every surface develops its own colour for the screen.
+            pipeline.supportsHDR = false;
+            pipeline.mainLightShadowmapResolution = 4096;
             pipeline.additionalLightsShadowmapResolution = 1024;
-            // No Web material samples scene depth. Keep depth testing but
+            // No material samples scene depth. Keep depth testing but
             // don't force a full-screen copy or an extra geometry prepass.
-            pipeline.supportsCameraDepthTexture = !web;
+            pipeline.supportsCameraDepthTexture = false;
             AssetDatabase.CreateAsset(pipeline, Generated + "/Harbor.asset");
             GraphicsSettings.defaultRenderPipeline = pipeline;
             QualitySettings.renderPipeline = pipeline;
 
             MaterialAsset("LabyrinthDistrict", "Labyrinth/Tide and Timber", true);
             MaterialAsset("LabyrinthSky", "Labyrinth/High Water Sky", false);
+            MaterialAsset("LabyrinthDome", "Labyrinth/Dome", false);
+            MaterialAsset("LabyrinthGround", "Labyrinth/Ground", false);
+            MaterialAsset("LabyrinthSea", "Labyrinth/Sea", false);
+            MaterialAsset("LabyrinthStream", "Labyrinth/Stream", false);
             if (!AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
                     "Assets/Labyrinth/Player/Resources/Labyrinth/Tideglass.tss"))
                 throw new BuildFailedException("Missing desktop theme.");
@@ -72,10 +78,9 @@ namespace Labyrinth.Editor
                 throw new BuildFailedException($"Missing or invalid shader {name}.");
             var material = new Material(shader) { enableInstancing = instancing };
             AssetDatabase.CreateAsset(material, $"{Generated}/Resources/Labyrinth/{resource}.mat");
-            if (!material.HasProperty("_Clouds") || !material.HasProperty("_Weather") ||
-                (instancing && (!material.HasProperty("_Glazes") || !material.HasProperty("_GlazeRoughness") ||
-                                !material.HasProperty("_Pigments") || !material.HasProperty("_Cutouts") ||
-                                !material.HasProperty("_Cull"))))
+            if (instancing && (!material.HasProperty("_Glazes") || !material.HasProperty("_GlazeRoughness") ||
+                               !material.HasProperty("_Pigments") || !material.HasProperty("_Cutouts") ||
+                               !material.HasProperty("_Cull") || !material.HasProperty("_Coverage")))
                 throw new BuildFailedException($"Incomplete material bindings on {name}.");
         }
     }

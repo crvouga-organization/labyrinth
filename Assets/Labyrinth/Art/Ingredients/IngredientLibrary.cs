@@ -26,7 +26,7 @@ namespace Labyrinth.Art
     {
         public const string IndexPath = "Ingredients/ingredients.index";
         public const int IndexLimit = 8192, FamilyLimit = 16 << 20;
-        internal const string IndexTag = "LABART01", FamilyTag = "LABKIT01";
+        internal const string IndexTag = "LABART01", FamilyTag = "LABKIT02";
         readonly Func<string, byte[]> read;
         readonly Dictionary<string, IngredientFamily> loaded = new Dictionary<string, IngredientFamily>();
         public readonly IReadOnlyList<IngredientInfo> Entries;

@@ -14,8 +14,8 @@ namespace Labyrinth.Player
     {
         static readonly string[] Families =
         {
-            "ashlar", "bower", "cumulus", "flagship", "glazes", "houses",
-            "leafage", "people", "pigments", "skerries", "timbres"
+            "ashlar", "bower", "flagship", "foliage", "glazes", "houses",
+            "leafage", "people", "pigments", "skerries", "surfaces", "timbres", "weather"
         };
 
         public readonly IngredientLibrary Library;
