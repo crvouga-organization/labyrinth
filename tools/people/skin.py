@@ -47,7 +47,10 @@ def skin(k):
     near = np.flatnonzero((z > -.005) & (np.abs(y - centre[1]) < .034) & (ax < .045))
     face_ = np.full(len(p), -1.)
     face_[near] = [z[near][np.hypot(x[near] - x[i], y[near] - y[i]) < .0045].max() for i in near]
-    inside = (face_ - z > .0045) & (y > .864)
+    # A cheek falls away fast enough to look like an inside. It is wider than any mouth.
+    inside = (face_ - z > .0045 + .5 * np.maximum(0, ax - .010)) & (y > .866) & (ax < .029) & (z < .0915) & ((y < .900) | (z < .068) & (y < .909))
+    print('mouth', inside.sum(), np.round(p[inside].min(0), 3), np.round(p[inside].max(0), 3))
+    assert 60 < inside.sum() < 700 and ax[inside].max() < .029, 'where is the mouth?'
     slot = np.where(inside, SLOT['mouth'], SLOT['skin'])
     face = np.clip(np.maximum.reduce([lips, lidded, spot(nose, .022), .6 * cheek]), 0, 1)
     front = ease((z - .045) / .03) * ease((y - .868) / .01) * ease((.972 - y) / .012)
