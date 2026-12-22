@@ -19,15 +19,16 @@ Shader "Labyrinth/Ground"
         // this many metres deeper in the old works, or just beside them.
         TEXTURE2D(_LabWorks);
         SAMPLER(sampler_LabWorks);
-        float Paved(float3 p)
+        // The second number is 1 where a library's boards keep off the rain.
+        float2 Paved(float3 p)
         {
-            float deep = 0;
+            float2 deep = 0;
             for (int i = 0; i < 4; i++)
             {
                 float2 court = floor((p.xz + float2((i & 1) * 3 - 1.5, (i >> 1) * 3 - 1.5)) / 12 + .5);
                 float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (court + 32.5) / 64, 0);
                 uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
-                deep = max(deep, area == 5u || area == 7u || area == 10u ? .12 : area >= 4u && area <= 10u ? .06 : 0);
+                deep = max(deep, float2(area == 5u || area == 7u || area == 10u ? .12 : area >= 4u && area <= 10u ? .06 : 0, area == 7u ? 1 : 0));
             }
             return deep;
         }
@@ -57,7 +58,10 @@ Shader "Labyrinth/Ground"
             o.facts = v.facts;
             o.more = v.more;
             o.clip = TransformWorldToHClip(o.world);
-            float deep = Paved(o.world);
+            float2 paved = Paved(o.world);
+            float deep = paved.x;
+            // Nothing grows down there. Trodden earth shows between two boards.
+            if (paved.y > 0) { o.facts.xz = half2(1, 0); o.more.zw = 0; }
             if (deep > 0)
             {
                 // It stays where it is in the picture. Only its depth is that
@@ -428,7 +432,7 @@ Shader "Labyrinth/Ground"
             {
                 GroundDepth o;
                 float3 p = TransformObjectToWorld(v.position.xyz), n = TransformObjectToWorldNormal(v.normal);
-                p.y -= Paved(p);
+                p.y -= Paved(p).x;
                 o.clip = TransformWorldToHClip(ApplyShadowBias(p, n, _LightDirection));
                 #if UNITY_REVERSED_Z
                     o.clip.z = min(o.clip.z, o.clip.w * UNITY_NEAR_CLIP_VALUE);
