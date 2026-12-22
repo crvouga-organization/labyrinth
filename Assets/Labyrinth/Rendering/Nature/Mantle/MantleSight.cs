@@ -33,7 +33,7 @@ namespace Labyrinth.Rendering
         readonly int wide, deep;
         readonly float left, near;
 
-        public MantleSight(RunPlan plan, IIsland island, IReadOnlyList<Fittings.Bed> beds, IReadOnlyList<FaceOpening> openings)
+        public MantleSight(RunPlan plan, IIsland island, IReadOnlyList<Fittings.Bed> beds)
         {
             var bays = plan.Maze.Bays;
             Point low = bays[0].At, high = low;
@@ -43,8 +43,6 @@ namespace Labyrinth.Rendering
             wide = (int)MathF.Round((high.X - low.X) / Maze.Pitch) + 2; deep = (int)MathF.Round((high.Z - low.Z) / Maze.Pitch) + 2;
             east = new float[wide * deep]; north = new float[wide * deep];
             Array.Fill(east, float.MinValue); Array.Fill(north, float.MinValue);
-            var pierced = new HashSet<int>();
-            foreach (var o in openings) pierced.Add(o.Face);
             var by = new List<Contracts.Block>();
             for (int i = 0; i < bays.Count; i++)
             {
@@ -53,8 +51,8 @@ namespace Labyrinth.Rendering
                 foreach (var wall in island.Walls) if (wall.Contains(bay.At, Maze.Pitch)) by.Add(wall);
                 for (int way = 0; way < 4; way++)
                 {
-                    int other = plan.Maze.Beside(i, way);
-                    if (((bay.Links | bay.Gates | bay.Gaps) & 1 << way) != 0 || pierced.Contains(i * 4 + way) || other >= 0 && pierced.Contains(other * 4 + (way + 2 & 3))) continue;
+                    // A window or a banner hangs before a wall that is whole.
+                    if (((bay.Links | bay.Gates | bay.Gaps) & 1 << way) != 0) continue;
                     Point edge = bay.At + Maze.Ways[way] * (Maze.Pitch / 2), along = Maze.Ways[way].Right;
                     if (Falls(plan, edge)) continue;
                     // It hides something only if it stands from end to end.
