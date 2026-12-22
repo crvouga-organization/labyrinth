@@ -253,6 +253,8 @@ const skip = new Set()
 const tune = { atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0, lamps: 8 }
 const SLICES = 32
 // "shadows:tree" leaves only the shadows of such things out.
+// "solid:tree" leaves out the depth that such things lay down ahead of their colour.
+const bare = m => [...skip].some(k => k.startsWith('solid:') && m.program.toLowerCase().startsWith(k.slice(6) + '.'))
 const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (m.name.startsWith(k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
@@ -323,7 +325,7 @@ function render(cam, index, seconds) {
     // Solid things, then leaves with a depth of their own.
     for (const pass of ['opaque', 'cutout']) for (const m of meshes) {
       const solid = m.program.replace(/\..*/, '.Solid')
-      if (m.pass !== pass || skip.has(pass) || !programs[solid] || pass === 'cutout' && m.program.startsWith('District') || !shown(m, cam) || left(m) || !visible(m.box, V, .5)) continue
+      if (m.pass !== pass || skip.has(pass) || !programs[solid] || bare(m) || pass === 'cutout' && m.program.startsWith('District') || !shown(m, cam) || left(m) || !visible(m.box, V, .5)) continue
       if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE); draw(m, solid)
     }
@@ -400,10 +402,10 @@ window.look = {
     return c.convertToBlob({ type, quality }).then(b => b.arrayBuffer()).then(b => { let s2 = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 32768) s2 += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return { png: btoa(s2), stats: s } })
   },
   // A whole clip as an H.264 stream, by the encoder the browser brings along.
-  async film(cam, rate, bitrate = 14e6) {
+  async film(cam, rate, bitrate = Math.min(1e8, 14e6 * Math.max(1, W * H * rate / 27648000))) {
     const out = [], n = scene.cams[cam].frames.length; let bad = null
     const encoder = new VideoEncoder({ output: c => { const b = new Uint8Array(c.byteLength); c.copyTo(b); out.push(b) }, error: e => { bad = e } })
-    const wish = { codec: 'avc1.640028', width: W, height: H, bitrate, framerate: rate, latencyMode: 'quality', avc: { format: 'annexb' } }
+    const wish = { codec: W * H * rate > 62668800 ? 'avc1.640034' : 'avc1.640028', width: W, height: H, bitrate, framerate: rate, latencyMode: 'quality', avc: { format: 'annexb' } }
     if (!(await VideoEncoder.isConfigSupported(wish)).supported) fail('No H.264 encoder here')
     encoder.configure(wish)
     // BT.709 in the narrow range, a colour for four pixels: what every player takes.
