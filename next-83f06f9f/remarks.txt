@@ -85,3 +85,27 @@ next-83f06f9f: 84695fb8 on the left, 83f06f9f on the right. Same camera, hour an
     ochre by day, dark brown red in the evening under a cream rim. That line looks like a mistake. The stem shows pale triangles at its foot.
   - Court7 under the roof: evening paving 101 101 98 -> 50 47 43, as bright as by day (51 48 42). The leaves near by are black green on pale stone.
   - Gate, court4, fight: the same but for the smooth statues, which are paler than everything round them.
+  Seed 3 (snow): BETTER in the evening, SAME by day
+  - Court7 and the fight under the roofs in the evening: snow 151 154 159 -> 101 101 105, boards 94 75 64 -> 53 37 29, hedge 89 73 30 -> 50 37 11.
+    The passage is at last darker than the open ground behind it, and the rust glow on the hedge is gone. The hedge is now brown black instead of green.
+    By day the change is small: snow 149 153 159 -> 132 134 134, hedge 82 80 39 -> 64 62 27.
+  - Quay, wood, gate, court2, court4: the same.
+  - Still wrong in both: snow lies as thick and even under a closed roof as in the open. Bare patches in it end in ruler-straight edges with a loose thin line beside them.
+    Flowers, ferns and leaves stand out of the snow green, pink and yellow without a flake on them; the leaf cards are flat cut-outs from near by.
+    The roof boards are red brown in the evening.
+  Seed 40 (garden, clear): BETTER, with the bowl again
+  - Fight: the statue at the right is far better, a hooded figure instead of cracked rock. The new bowl is a real basin with water in it.
+    But it is so wide that it hides the hound getting ready to jump, completely, by day and in the evening; before one saw its head and forelegs.
+    A player who stands at a fountain can no longer see a low enemy behind it. The water in the bowl is nearly black by day.
+    The foot of the stem shows its flat sides.
+  - Court4 in the evening: hedge at the right a little less yellow. Statue better, but the palest and cleanest thing in the picture.
+  - Quay, wood, gate, court2, court7: the same.
+  - Still wrong in both: the evening forest beyond the meadow stands in flat orange brown fog; lit walls in the evening are plain orange beside grey ones.
+
+OBVIOUS THINGS IN THIS VERSION, worst first
+  1. Lumps of masonry in the air near the trumpet flowers (05-statue-a): the pollen grains wear the stone of the walls. Old fault, not from this version.
+  2. The fountain bowl: hard colour line round its underside (10-seed21-court2), and so wide that it hides a hound (10-seed40-fight).
+  3. Ivy under roofs is black green on pale stone (02, 10-seed21-court7).
+  4. Statues and bowls are cream white and spotless in dark mossy courts (05, 10-seed40).
+  5. Yellow gravel patch in the doorway of seed 12 (05-doorway).
+  6. The resting dog's forelegs hang in the air on a bank, pale dent on its flank (08).
