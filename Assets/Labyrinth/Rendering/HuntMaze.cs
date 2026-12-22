@@ -697,10 +697,10 @@ namespace Labyrinth.Rendering
                     e > 0 ? On(-.045f, 1.14f, .275f) : holds ? On(.07f, 1.125f, .27f) : On(-.02f, 1.12f, .262f));
             }
             if (b.Face == 0) one.Turned(new Vector3(.34f, 1.97f, .22f), 12, Bronze, Metal, (0, 0), (.05f, 0), (.09f, .03f), (.128f, .085f), (.118f, .088f), (.07f, .045f), (0, .035f));
-            // Rubbed smooth in the halls, so that it stands out from a sawn wall.
-            if (b.Area == AreaKind.Halls)
-                foreach (var part in new[] { one, small })
-                    for (int i = 0; i < part.Vertices.Count; i++) if (part.Vertices[i] is { Material: Matte } v) part.Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, Fired);
+            // Whoever carved a figure rubbed it smooth, so that it stands out from
+            // a sawn wall and from its own block.
+            foreach (var part in new[] { one, small })
+                for (int i = 0; i < part.Vertices.Count; i++) if (part.Vertices[i] is { Material: Matte } v) part.Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, Fired);
             Point see = m.Bay.At - b.At;
             var stands = Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + (b.Face == 3 ? 2.6f : 0)) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_));
             f.Add(one, stands);
@@ -796,8 +796,8 @@ namespace Labyrinth.Rendering
                 m.F.Face(c + Y * (h - .16f), P(a, .79f, h - .16f), P(e, .79f, h - .16f), still, Metal);
             }
             Vector3 up = c + Y * h;
-            m.F.Turned(up, 14, stone, Matte, (.23f, -.2f), (.23f, -.09f), (.165f, -.04f), (.115f, .06f), (.10f, .22f), (.125f, .33f), (.16f, .37f), (.15f, .41f), (.27f, .455f), (.40f, .53f));
-            m.F.Turned(up, 14, worn, Matte, (.40f, .53f), (.462f, .598f), (.47f, .625f), (.47f, .665f), (.452f, .685f), (.42f, .682f), (.405f, .65f), (.39f, .62f));
+            m.F.Turned(up, 14, stone, Fired, (.23f, -.2f), (.23f, -.09f), (.165f, -.04f), (.115f, .06f), (.10f, .22f), (.125f, .33f), (.16f, .37f), (.15f, .41f), (.27f, .455f), (.40f, .53f));
+            m.F.Turned(up, 14, worn, Fired, (.40f, .53f), (.462f, .598f), (.47f, .625f), (.47f, .665f), (.452f, .685f), (.42f, .682f), (.405f, .65f), (.39f, .62f));
             m.F.Turned(up, 14, still, Metal, (.40f, .643f), (0, .645f));
             if (b.Face < 2)
                 m.F.Turned(up, 10, Dye(Drowned, Verdigris, .45f), Metal, (.075f, .63f), (.07f, .665f), (.035f, .69f), (.026f, .74f), (.05f, .785f), (.056f, .815f), (.04f, .85f), (.02f, .865f), (.017f, .90f), (0, .902f));
