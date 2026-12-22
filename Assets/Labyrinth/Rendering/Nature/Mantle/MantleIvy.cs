@@ -15,6 +15,7 @@ namespace Labyrinth.Rendering
         public float Curtains;         // share of the top that growth hangs from
         public float Bare, Lost;       // dead twigs among the leaves, leaves gone
         public int Roots;              // of trees, that came over the wall
+        public int Ferns;              // small ones that root in the joints
     }
 
     // One face of a wall and everything that keeps growth off it.
@@ -230,6 +231,33 @@ namespace Labyrinth.Rendering
             }
             bool ends = order > 0 || stopped;
             solid.Tube(path, girth, ends ? girth * .15f : girth * .5f, girth > .06f ? 6 : girth > .03f ? 4 : 3, Skin.Oak, new Sprig(dye * luck.Between(.85f, 1.15f), .6f, luck.Roll()));
+        }
+
+        // Small ferns root in the open joints of a wall that never dries. They
+        // like company, so one that has taken seeds the joint beside it.
+        internal static void Crannies(Mantle cards, WallFace face, in IvyLook look)
+        {
+            var luck = new Luck(face.Seed ^ 0x4665726e);
+            float x = 0, y = 0;
+            for (int k = 0; k < look.Ferns; k++)
+            {
+                if (k == 0 || luck.Roll() < .4f) { x = (2 * luck.Roll() - 1) * (face.Half - .3f); y = face.GroundAt(x) + luck.Between(.15f, 1) * luck.Between(.6f, 3.4f); }
+                else { x += luck.Bell() * .8f; y += luck.Bell() * .5f; }
+                if (y > face.Top - .5f || y < face.GroundAt(x) + .1f || !face.Free(x, y)) continue;
+                var root = face.At(x, y, Joint);
+                float size = luck.Between(.28f, .55f);
+                int fronds = 4 + luck.Pick(3);
+                for (int f = 0; f < fronds; f++)
+                {
+                    // They spread like a hand and bow under their own weight.
+                    float turn = (f + .5f) / fronds * 2.6f - 1.3f + luck.Bell() * .2f;
+                    var along = Vector3.Normalize(face.Along * Sin(turn) + Up * (Cos(turn) * .55f - .12f) + face.Out * luck.Between(.45f, .85f));
+                    var across = Vector3.Normalize(Vector3.Cross(along, Vector3.Normalize(Up + face.Out * .4f)));
+                    var leaf = Leafy(look, root, 1, ref luck, f % 2 == 0);
+                    leaf.Sway = .2f;
+                    cards.Card(Leaves.Pick(LeafKind.Fern, (uint)(luck.Roll() * 4096)), root, along, across, Vector3.Normalize(Up * .7f + face.Out), size * luck.Between(.75f, 1.15f), 0, leaf);
+                }
+            }
         }
 
         // A plant that stands by itself: a few sprays round one root.

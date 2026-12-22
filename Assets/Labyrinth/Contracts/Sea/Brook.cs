@@ -22,9 +22,12 @@ namespace Labyrinth.Contracts
             // that stands in white water below a step, and how much is left of
             // the brook where it ends in still water.
             public readonly float Level, Left, Right, Speed, Along, Travel, Slope, White, Share;
+            // 1 where no bank holds the water on that side.
+            public readonly float LeftOpen, RightOpen;
             internal Station(Point at, Point way, float level, float left, float right, float speed, float along,
-                             float travel, float slope, float white, float share)
+                             float travel, float slope, float white, float share, float leftOpen = 0, float rightOpen = 0)
             {
+                LeftOpen = leftOpen; RightOpen = rightOpen;
                 At = at; Way = way; Level = level; Left = left; Right = right; Speed = speed; Along = along;
                 Travel = travel; Slope = slope; White = white; Share = share;
             }
@@ -35,11 +38,14 @@ namespace Labyrinth.Contracts
         public readonly struct Stone
         {
             public readonly Point At;
-            public readonly float Y, Radius, Rise, Turn;
+            // The bed under it, its half width, how far it stands up from the
+            // bed, the level of the water beside it and metres down the reach.
+            public readonly float Y, Radius, Rise, Turn, Level, Along;
+            public readonly int Reach;
             public readonly ulong Key;
-            internal Stone(Point at, float y, float radius, float rise, float turn, ulong key)
+            internal Stone(Point at, float y, float radius, float rise, float turn, float level, float along, int reach, ulong key)
             {
-                At = at; Y = y; Radius = radius; Rise = rise; Turn = turn; Key = key;
+                At = at; Y = y; Radius = radius; Rise = rise; Turn = turn; Level = level; Along = along; Reach = reach; Key = key;
             }
         }
 
@@ -54,11 +60,26 @@ namespace Labyrinth.Contracts
         static readonly ConditionalWeakTable<IIsland, Brook>.CreateValueCallback mount = island => new Brook(island);
         public static Brook For(IIsland island) => charts.GetValue(island, mount);
 
-        Brook(IIsland island)
+        Brook(IIsland island) { foreach (object _ in Shape(island)) { } }
+
+        Brook() { }
+
+        // The same for a host with one thread, a reach at a time. For answers
+        // at once afterwards.
+        public static IEnumerable<object> Steps(IIsland island)
         {
-            if (!(island is ILayeredIsland layered) || layered.Atlas?.Land == null) return;
+            if (charts.TryGetValue(island, out _)) yield break;
+            var made = new Brook();
+            foreach (object _ in made.Shape(island)) yield return null;
+            charts.GetValue(island, _ => made);
+        }
+
+        IEnumerable<object> Shape(IIsland island)
+        {
+            if (!(island is ILayeredIsland layered) || layered.Atlas?.Land == null) yield break;
             foreach (var chain in Chains(layered.Atlas.Land))
             {
+                yield return null;
                 var line = Line(island, layered, chain);
                 if (line == null) continue;
                 reaches.Add(line);
@@ -159,104 +180,268 @@ namespace Labyrinth.Contracts
             }
             int n = at.Count;
             if (n < 8) return null;
-            // The level only ever falls.
+            // Keep to the deep of the channel. The survey's own chain runs from
+            // the middle of one cell to the next and cuts across the bank.
+            var aside = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                Point way = (at[Math.Min(n - 1, i + 3)] - at[Math.Max(0, i - 3)]).Unit;
+                float best = float.MaxValue;
+                for (int k = -6; k <= 6; k++)
+                {
+                    float o = k * .45f, y = Ground(island, at[i] + way.Right * o, out _) + .035f * o * o;
+                    if (y < best) { best = y; aside[i] = o; }
+                }
+            }
+            for (int pass = 0; pass < 24; pass++)
+            {
+                float before = aside[0];
+                for (int i = 1; i + 1 < n; i++) { float own = aside[i]; aside[i] = (before + 2 * own + aside[i + 1]) * .25f; before = own; }
+            }
+            var middle = new Point[n];
+            for (int i = 0; i < n; i++)
+                middle[i] = at[i] + (at[Math.Min(n - 1, i + 3)] - at[Math.Max(0, i - 3)]).Unit.Right * (aside[i] * Rules.Ease(MathF.Min(i, n - 1 - i) / 8f));
+            at.Clear();
+            at.AddRange(middle);
+            // The level only ever falls. Quick water is shallow: on a slope it
+            // stays well under the survey's stage, which has no bank there.
             var level = new float[n];
+            var bed = new float[n];
             float lowest = float.MaxValue;
             for (int i = 0; i < n; i++)
             {
-                var s = island.Sample(at[i]);
-                float stage = s.Depth > 0 ? s.Water : MathF.Min(lowest, s.Y + .12f);
+                bed[i] = Ground(island, at[i], out float water);
+                float stage = water > bed[i] ? water : MathF.Min(lowest, bed[i] + .12f);
                 lowest = level[i] = MathF.Max(Harbor.Sea, MathF.Min(lowest, stage));
             }
-            for (int pass = 0; pass < 6; pass++)
-                for (int i = 1; i + 1 < n; i++) level[i] = (level[i - 1] + 2 * level[i] + level[i + 1]) * .25f;
-
-            var line = new Station[n];
-            float travel = 0, beat = Rules.Unit(dice, 1), white = 0;
-            for (int i = 0; i < n; i++)
+            for (int i = n - 1; i >= 0; i--)
             {
-                Point way = (at[Math.Min(n - 1, i + 2)] - at[Math.Max(0, i - 2)]).Unit;
+                float steep = (level[Math.Max(0, i - 8)] - level[Math.Min(n - 1, i + 8)]) / (Pace * 16) / .11f;
+                float most = MathF.Max(bed[i] + .30f + .40f / (1 + steep * steep), Harbor.Sea);
+                // What lies further down holds it up.
+                if (i + 1 < n) most = MathF.Max(most, level[i + 1]);
+                level[i] = MathF.Min(level[i], most);
+            }
+            for (int pass = 0; pass < 8; pass++)
+                for (int i = 1; i + 1 < n; i++) level[i] = (level[i - 1] + 2 * level[i] + level[i + 1]) * .25f;
+            float Slope(int i)
+            {
                 int lo = Math.Max(0, i - 4), hi = Math.Min(n - 1, i + 4);
-                float slope = MathF.Max(0, (level[lo] - level[hi]) / (Pace * (hi - lo)));
-                // Where the bed drops the water goes down in steps: a sill, a
-                // short fall and a pool. The mean level stays the survey's.
-                float steps = Rules.Ease((slope - .025f) / .05f);
-                float stride = Rules.Clamp(.30f / MathF.Max(.02f, slope), .9f, 5.5f);
-                stride *= .75f + .5f * Rules.Unit(dice, 100 + (ulong)MathF.Floor(beat));
-                float before = beat - MathF.Floor(beat);
-                beat += Pace / stride;
-                float drop = slope * stride, fall = Rules.Ease((before - .70f) / .30f);
-                float y = level[i] + steps * drop * (before - fall - .40f);
-                // The bed rises through a level lowered too far.
-                y = MathF.Max(y, MathF.Min(level[i], island.Sample(at[i]).Y + .16f));
+                return MathF.Max(0, (level[lo] - level[hi]) / (Pace * (hi - lo)));
+            }
+            float Read(float[] of, float s)
+            {
+                float f = Rules.Clamp(s / Pace, 0, n - 1.001f);
+                int i = (int)f;
+                return of[i] + (of[i + 1] - of[i]) * (f - i);
+            }
+            var paces = pace.ToArray();
+
+            // Where the bed drops the water goes down in steps: a pool, a sill
+            // and a short fall. The level on average stays the survey's.
+            var lips = new List<Lip>();
+            float length = (n - 1) * Pace, from = 0;
+            for (int guard = 0; from < length && guard < 4000; guard++)
+            {
+                float slope = Slope((int)(from / Pace)), stride = 1.6f;
+                if (slope > .04f)
+                {
+                    // Some are a knee high, most only a hand.
+                    float draw = Rules.Unit(dice, 100 + (ulong)guard);
+                    float want = Rules.Clamp(.08f + 1.25f * slope, .12f, .62f) * (.35f + .5f * draw + .9f * draw * draw * draw);
+                    stride = Rules.Clamp(want / slope, .9f, 9);
+                }
+                float to = MathF.Min(length, from + stride), drop = Read(level, from) - Read(level, to);
+                lips.Add(new Lip { From = from, To = to, // It lies in its bed, so it is the sill below that holds it.
+                    Level = Read(level, to) + .22f * drop, Steps = Rules.Ease((drop / MathF.Max(.5f, to - from) - .035f) / .035f) });
+                from = to;
+            }
+            var stops = new List<float>();
+            for (int i = 0; i < n; i++) stops.Add(i * Pace);
+            for (int k = 0; k + 1 < lips.Count; k++)
+            {
+                var lip = lips[k];
+                lip.Drop = (lip.Level - lips[k + 1].Level) * lip.Steps * lips[k + 1].Steps;
+                lip.Face = .22f + .30f * lip.Drop;
+                lips[k] = lip;
+                if (lip.Drop < .05f) continue;
+                for (int j = -1; j <= 5; j++) stops.Add(lip.To + lip.Face * j * .25f);
+            }
+            stops.Sort();
+
+            var line = new List<Station>();
+            float travel = 0, white = 0, past = -1;
+            int step = 0;
+            foreach (float s in stops)
+            {
+                if (s < 0 || s > length || s - past < .035f) continue;
+                float gone = past < 0 ? 0 : s - past;
+                past = s;
+                while (step + 1 < lips.Count && s >= lips[step].To) step++;
+                int i = Math.Min(n - 1, (int)(s / Pace));
+                float t = s / Pace - i;
+                Point p = i + 1 < n ? at[i] * (1 - t) + at[i + 1] * t : at[i];
+                Point way = (at[Math.Min(n - 1, i + 2)] - at[Math.Max(0, i - 2)]).Unit;
+                var own = lips[step];
+                float mean = Read(level, s), y = mean + (own.Level - mean) * own.Steps, quick = Read(paces, s), made = 0;
+                if (step > 0)
+                {
+                    // Still going over the sill behind.
+                    var over = lips[step - 1];
+                    float down = (s - over.To) / over.Face;
+                    if (over.Drop > .05f && down < 1)
+                    {
+                        float fall = down * down * (3 - 2 * down);
+                        y = own.Level + over.Drop * (1 - fall);
+                        quick = MathF.Sqrt(quick * quick + 14 * over.Drop * fall);
+                    }
+                    if (over.Drop > .05f && down > .30f && down < 1.3f) made = Rules.Clamp(.10f + over.Drop * 2.1f, 0, .95f) * Rules.Ease((down - .30f) / .5f);
+                }
+                // It gathers pace towards a sill and rests in a pool.
+                float room = own.To - s;
+                quick *= 1 + own.Steps * (.55f * Rules.Ease(1 - room / .8f) - .35f * Rules.Ease((s - own.From - 1.2f) / 1.5f) * Rules.Ease(room / 1.2f));
+                y = MathF.Max(y, MathF.Min(mean, Ground(island, p, out _) + .16f));
                 y = MathF.Max(Harbor.Sea + .004f, y);
-                float quick = pace[i] * (1 + steps * (1.1f * Rules.Ease((before - .55f) / .3f) - .45f * Rules.Ease(1 - before / .5f)));
                 quick = MathF.Max(.15f, quick);
-                float made = steps * Rules.Ease((before - .74f) / .2f) * Rules.Clamp(drop * 3.4f, 0, 1);
-                made = MathF.Max(made, .5f * Rules.Ease((slope - .22f) / .25f));
-                white = MathF.Max(made, white * MathF.Exp(-Pace / (.55f + .5f * quick)));
-                float left = Bank(island, at[i], way.Right * -1, y), right = Bank(island, at[i], way.Right, y);
-                float share = Rules.Ease(i * Pace / 2.5f);
-                float end = (n - 1 - i) * Pace;
+                float slope = Slope(i);
+                made = MathF.Max(made, .16f * Rules.Ease((slope - .22f) / .3f));
+                white = MathF.Max(made, white * MathF.Exp(-gone / (.20f + .55f * white)));
+                float share = Rules.Ease(s / 2.5f), end = length - s, left, right;
+                if (line.Count % 2 == 1 && gone < .5f) { left = line[line.Count - 1].Left; right = line[line.Count - 1].Right; }
+                else { // A film a hand deep over the grass is no brook.
+                    float brim = MathF.Min(y, mean) - .07f, holds = 4.2f / (.6f + Read(paces, s)); left = Bank(island, p, way.Right * -1, brim, holds); right = Bank(island, p, way.Right, brim, holds); }
                 if (sea)
                 {
-                    float out_ = Rules.Clamp(1 - end / (Reach + 2), 0, 1);
-                    left = MathF.Min(left, 1.3f + 4.5f * out_ + (left < Widest ? left : 0));
-                    right = MathF.Min(right, 1.3f + 4.5f * out_ + (right < Widest ? right : 0));
+                    float spread = Rules.Clamp(1 - end / (Reach + 2), 0, 1);
+                    left = MathF.Min(left, 1.3f + 4.5f * spread + (left < Widest ? left : 0));
+                    right = MathF.Min(right, 1.3f + 4.5f * spread + (right < Widest ? right : 0));
                     share *= Rules.Ease(end / (Reach * .8f));
                 }
                 else share *= Rules.Ease(end / (joins ? 1.2f : 3.5f));
-                line[i] = new Station(at[i], way, y, left, right, quick, i * Pace, travel, slope, white, share);
+                line.Add(new Station(p, way, y, left, right, quick, s, travel, slope, white, share));
                 // Ripples bunch up in slow water, within reason.
-                travel += Pace / Rules.Clamp(quick, .45f, 2.2f);
+                travel += gone / Rules.Clamp(quick, .45f, 3.2f);
             }
-            return line;
+            // No bank jumps out and back within a few steps.
+            var sides = new[] { new float[line.Count], new float[line.Count] };
+            for (int side = 0; side < 2; side++)
+            {
+                var raw = new float[line.Count];
+                for (int i = 0; i < raw.Length; i++) raw[i] = side == 0 ? line[i].Left : line[i].Right;
+                var some = new float[9];
+                for (int i = 0; i < raw.Length; i++)
+                {
+                    for (int k = 0; k < 9; k++) some[k] = raw[Math.Min(raw.Length - 1, Math.Max(0, i + (k - 4) * 2))];
+                    Array.Sort(some);
+                    sides[side][i] = MathF.Min(some[3], raw[i] + .5f);
+                }
+                for (int pass = 0; pass < 6; pass++)
+                    for (int i = 1; i + 1 < raw.Length; i++)
+                        sides[side][i] = (sides[side][i - 1] + 2 * sides[side][i] + sides[side][i + 1]) * .25f;
+            }
+            var open = new[] { new float[line.Count], new float[line.Count] };
+            for (int side = 0; side < 2; side++)
+            {
+                for (int i = 0; i < line.Count; i++)
+                {
+                    float hang = line[i].Level - Ground(island, line[i].At + line[i].Way.Right * (side == 0 ? -sides[0][i] : sides[1][i]), out _);
+                    open[side][i] = line[i].Level < Harbor.Sea + .15f ? 0 : Rules.Ease((hang - .12f) / .22f);
+                }
+                for (int pass = 0; pass < 4; pass++)
+                    for (int i = 1; i + 1 < line.Count; i++)
+                        open[side][i] = MathF.Max(open[side][i], (open[side][i - 1] + 2 * open[side][i] + open[side][i + 1]) * .25f);
+            }
+            for (int i = 0; i < line.Count; i++)
+            {
+                var s = line[i];
+                line[i] = new Station(s.At, s.Way, s.Level, sides[0][i], sides[1][i], s.Speed, s.Along, s.Travel, s.Slope, s.White, s.Share, open[0][i], open[1][i]);
+            }
+            foreach (var lip in lips) if (lip.Drop > .05f) sills.Add((reaches.Count, lip.To, lip.Drop));
+            return line.ToArray();
         }
 
-        // Metres to the side before the ground comes up through the surface.
-        static float Bank(IIsland island, Point p, Point side, float level)
+        struct Lip { public float From, To, Level, Steps, Drop, Face; }
+        readonly List<(int Reach, float Along, float Drop)> sills = new List<(int, float, float)>();
+        // Where the water falls: which reach, metres along it, metres down.
+        public IReadOnlyList<(int Reach, float Along, float Drop)> Sills => sills;
+
+        static float Ground(IIsland island, Point p, out float water)
         {
-            const float step = .2f;
-            float before = level - island.Sample(p).Y;
-            if (before <= 0) return .1f;
+            if (island is IIslandLevels levels) return levels.Elevation(p, out water);
+            var s = island.Sample(p);
+            water = s.Water;
+            return s.Y;
+        }
+
+        // Metres to the side before the ground stays above the surface. A
+        // stone's width of shoal is still the bed. Open ground takes no more
+        // than the brook has to give: square metres of water on this side.
+        static float Bank(IIsland island, Point p, Point side, float level, float holds)
+        {
+            const float step = .3f;
+            float before = level - Ground(island, p, out _), edge = .3f;
             for (float d = step; d <= Widest; d += step)
             {
-                float deep = level - island.Sample(p + side * d).Y;
-                if (deep <= 0) return d - step * deep / (deep - before);
+                float y = Ground(island, p + side * d, out float water), deep = level - y;
+                // Nor does it spread where the survey found none.
+                if (water < y - .06f && edge > .55f) break;
+                holds -= step * MathF.Max(0, deep + .07f);
+                if (holds < 0) break;
+                if (deep > 0) edge = d;
+                else if (before > 0) edge = d - step * deep / (deep - before);
+                else if (d - edge > .9f) break;
                 before = deep;
             }
-            return Widest;
+            return edge;
         }
 
-        // Stones lie thickest on the sills and where the water is quick.
+        // Stones lie across every sill, and thickest where the water is quick.
         void Dress(IIsland island, Station[] line, int reach)
         {
             ulong dice = Rules.Stream(island.Seed ^ 0x53544f4e45UL, (ulong)reach);
             var wheel = island.Port.Wheel;
+            void Lay(Point p, float level, float along, float radius, float proud, ulong id)
+            {
+                float ground = Ground(island, p, out _);
+                // It rests on the low side, not on its middle.
+                for (int k = 0; k < 4; k++) ground = MathF.Min(ground, Ground(island, p + Point.Forward(k * MathF.PI / 2) * (radius * .8f), out _) + .05f);
+                float rise = level - ground + proud;
+                radius = MathF.Max(radius, rise * .58f);
+                if (rise < radius * .35f || radius > .56f || p.Distance(wheel) < 4 || island.Port.Bridge.Contains(p, .6f)) return;
+                stones.Add(new Stone(p, ground, radius, rise, Rules.Unit(id, 6) * 2 * MathF.PI, level, along, reach, id));
+            }
+            foreach (var sill in sills)
+            {
+                if (sill.Reach != reach) continue;
+                int i = 0;
+                while (i + 1 < line.Length && line[i].Along < sill.Along - .12f) i++;
+                ref readonly var s = ref line[i];
+                if (s.Share < .9f) continue;
+                ulong key = Rules.Stream(dice, 7000 + (ulong)(sill.Along * 16));
+                float x = -s.Left;
+                for (int k = 0; x < s.Right && k < 40; k++)
+                {
+                    ulong id = Rules.Stream(key, (ulong)k);
+                    float radius = .15f + .30f * Rules.Unit(id, 2) * (.5f + sill.Drop * 1.4f);
+                    x += radius;
+                    // Now and then a gap, where most of the water goes over.
+                    float proud = (Rules.Unit(id, 5) - .50f) * .34f;
+                    if (Rules.Unit(id, 8) < .35f + sill.Drop) Lay(s.At + s.Way.Right * x + s.Way * (.30f * (Rules.Unit(id, 4) - .5f)), s.Level, s.Along, radius, proud, id);
+                    x += radius * (.8f + .7f * Rules.Unit(id, 7));
+                }
+            }
             for (int i = 6; i + 6 < line.Length; i++)
             {
                 ref readonly var s = ref line[i];
-                if (s.Share < .9f || s.At.Distance(wheel) < 4) continue;
+                if (s.Share < .9f) continue;
                 ulong key = Rules.Stream(dice, (ulong)i);
-                float many = .10f + .55f * Rules.Ease((s.Slope - .01f) / .09f) + .5f * s.White;
-                for (int k = 0; k < 2; k++)
-                {
-                    ulong id = Rules.Stream(key, (ulong)k);
-                    if (Rules.Unit(id, 1) > many * .62f) continue;
-                    float big = Rules.Unit(id, 2);
-                    float across = Rules.Unit(id, 3) * 2 - 1;
-                    // The middle stays open. Banks collect.
-                    across = MathF.Sign(across) * MathF.Pow(MathF.Abs(across), .6f);
-                    Point p = s.At + s.Way.Right * (across > 0 ? across * s.Right : across * s.Left) + s.Way * (.4f * (Rules.Unit(id, 4) - .5f));
-                    var ground = island.Sample(p);
-                    float deep = s.Level - ground.Y;
-                    if (deep < -.10f || deep > .8f || island.Port.Bridge.Contains(p, .6f)) continue;
-                    float radius = .10f + .34f * big * big * big + .05f * big;
-                    // Some show, some only trouble the surface.
-                    float rise = MathF.Max(radius * .55f, deep + (Rules.Unit(id, 5) - .42f) * radius);
-                    if (rise > radius * 1.5f) { radius = MathF.Min(.52f, rise / 1.5f); if (rise > radius * 1.6f) continue; }
-                    stones.Add(new Stone(p, ground.Y, radius, rise, Rules.Unit(id, 6) * 2 * MathF.PI, id));
-                }
+                float many = .07f + .16f * Rules.Ease((s.Slope - .01f) / .09f) + .1f * s.White;
+                if (Rules.Unit(key, 1) > many * .8f) continue;
+                float big = Rules.Unit(key, 2), across = Rules.Unit(key, 3) * 2 - 1;
+                // The middle stays open. Banks collect.
+                across = MathF.Sign(across) * MathF.Pow(MathF.Abs(across), .55f);
+                float radius = .10f + .05f * big + .30f * big * big * big;
+                Lay(s.At + s.Way.Right * (across > 0 ? across * s.Right : across * s.Left), s.Level, s.Along, radius, (Rules.Unit(key, 5) - .45f) * radius, key);
             }
         }
 
@@ -293,11 +478,55 @@ namespace Labyrinth.Contracts
             return MathF.Abs(across) <= 1.05f && MathF.Abs((p - station.At).Dot(station.Way)) < 2;
         }
 
+        // Metres of running water over a place, less than none beside it. The
+        // survey's own stage floods the gravel next to a brook.
+        public float Over(Point p, float ground)
+        {
+            Abreast(p, out var s, out float across);
+            if (s.Share <= 0) return -.5f;
+            float level = Surface(s, Rules.Clamp(across, -1, 1), s.Level, ground), beyond = MathF.Abs(across) - 1;
+            return beyond <= 0 ? level - ground : MathF.Min(level - ground, .02f - beyond * (across < 0 ? s.Left : s.Right) * .5f);
+        }
+
+        // Loudness of running water, and the bank it comes from. Falls carry
+        // further than a riffle.
+        public float Heard(Point ear, out Point bank)
+        {
+            float sum = 0;
+            bank = default;
+            var (x, z) = Key(ear);
+            const int reach = 5;
+            for (int j = -reach; j <= reach; j++) for (int i = -reach; i <= reach; i++)
+            {
+                if (!near.TryGetValue((x + i, z + j), out var list)) continue;
+                foreach (var (r, k) in list)
+                {
+                    ref readonly var s = ref reaches[r][k];
+                    float loud = s.Share * (.05f * s.Speed * MathF.Sqrt(s.Slope) + .30f * s.White) / (2 + (s.At - ear).Squared * .16f);
+                    sum += loud;
+                    bank += s.At * loud;
+                }
+            }
+            bank = sum > 0 ? bank * (1 / sum) : ear;
+            return sum / (.6f + sum) * 1.2f;
+        }
+
+        // The surface over a place this far across. Water has a level where a
+        // bank holds it. On open ground it thins out along the slope.
+        public static float Surface(in Station s, float across, float level, float ground)
+        {
+            float open = across < 0 ? s.LeftOpen : s.RightOpen;
+            if (open <= 0) return level;
+            float thin = ground + (.04f + .42f * MathF.Sqrt(MathF.Max(0, 1 - MathF.Abs(across))));
+            return level + (MathF.Min(level, thin) - level) * open;
+        }
+
         // Metres a second. Fast in the middle, slack along the banks.
         public Point Current(Point p)
         {
-            if (!Abreast(p, out var s, out float across)) return default;
-            return s.Way * (s.Speed * s.Share * (1 - .8f * across * across));
+            return Abreast(p, out var s, out float across) ? Current(s, across) : default;
         }
+
+        public static Point Current(in Station s, float across) => s.Way * (s.Speed * s.Share * MathF.Max(0, 1 - .8f * across * across));
     }
 }

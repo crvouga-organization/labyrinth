@@ -24,7 +24,7 @@ namespace Labyrinth.Rendering
                     float low = Min(m.Ground(foot), Min(m.Ground(foot + way.Right * 4), m.Ground(foot - way.Right * 4)));
                     float top = Min(9.5f, m.Plan.Crest(foot + way * .6f, way.Right) - low - .4f);
                     if (top < 3.5f) continue;
-                    Hang(m, new Side(m.Put(foot, low), back, 10.4f, top, true), d);
+                    Lightly(m, () => Hang(m, new Side(m.Put(foot, low), back, 10.4f, top, true), d));
                     continue;
                 }
                 int next = m.Plan.Maze.Beside(index, d);

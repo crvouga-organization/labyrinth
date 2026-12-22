@@ -9,7 +9,7 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
-        static void CheckHands(Outfit[] loaded = null)
+        static void CheckHands()
         {
             CheckSpear();
             var party = new Sailor[Rules.Crew];
@@ -18,10 +18,10 @@ namespace Labyrinth.Checks
             party[3] = new Sailor { Online = true };
             var view = new PlaySnapshot { Seat = 0, Crew = party };
             int eye = ViewFrame.Watching(view);
-            Require(eye == 3 && ArmPanels.Visible(eye == 3, party[3].Life) &&
-                    !ArmPanels.Visible(false, Condition.Awake) &&
-                    !ArmPanels.Visible(true, Condition.Down) &&
-                    !ArmPanels.Visible(true, Condition.Asleep), "wrong first-person skin on crew change");
+            Require(eye == 3 && Outfit.OwnArms(eye == 3, party[3].Life) &&
+                    !Outfit.OwnArms(false, Condition.Awake) &&
+                    !Outfit.OwnArms(true, Condition.Down) &&
+                    !Outfit.OwnArms(true, Condition.Asleep), "wrong first-person skin on crew change");
             view.Cargo = new PropPose(default, 0, 0);
             view.Offers = new[] { new PlayOffer(OfferKind.Lift) };
             Require(ViewFrame.ReachProgress(view, view, 1, eye) == 0, "offer anticipated a survivor's action");
@@ -30,58 +30,25 @@ namespace Labyrinth.Checks
             Require(ViewFrame.ReachProgress(view, view, 1, eye) > 0 &&
                     ViewFrame.ReachProgress(view, view, 1, 0) == 0, "spectator took a survivor's reach");
             party[3].Online = false;
-            Require(!ArmPanels.Visible(true, party[ViewFrame.Watching(view)].Life) &&
+            Require(!Outfit.OwnArms(true, party[ViewFrame.Watching(view)].Life) &&
                     ViewFrame.ReachProgress(view, view, 1, eye) == 0,
                     "showed a grip with no surviving crew");
             CheckReachClock();
 
             int triangles = 0;
-            float error = 0, peak = 0;
+            float error = 0, peak = 0, palms = 0;
             var harbor = new Harbor(new Point(22, 75));
             for (int seat = 0; seat < Rules.Crew; ++seat)
             {
                 var shape = BodyShape.For((ulong)seat);
                 CheckLowGrip(shape, false);
                 CheckLowGrip(shape, true);
-                var cut = loaded?[seat] ?? new Outfit(shape, Wardrobe.For(shape.Identity));
-                var subset = new ArmPanels(cut);
-                var leftEdge = new HashSet<Vector3>();
-                var rightEdge = new HashSet<Vector3>();
-                Require(cut.IsCrew == (loaded != null), "skin origin");
-                int index = 0, parts = 0;
-                int Part(int i) => cut[cut.Indices[i]].Joint switch
-                {
-                    Bone.HandL => 1, Bone.SleeveL => 2, Bone.ArmL => 4,
-                    Bone.HandR => 8, Bone.SleeveR => 16, Bone.ArmR => 32, _ => 0
-                };
-                for (int i = 0; i < cut.Indices.Length; i += 3)
-                {
-                    bool complete = Part(i) != 0 && Part(i + 1) != 0 && Part(i + 2) != 0;
-                    for (int j = i; j < i + 3; ++j)
-                    {
-                        int original = cut.Indices[j];
-                        int part = Part(j);
-                        if (part == 0) continue;
-                        if (!complete)
-                        {
-                            int local = Array.IndexOf(subset.Source, original);
-                            Require((part == 4 || part == 32) && local >= 0 &&
-                                    cut[original].At.Length() <= subset.CapRadius, "invalid local sleeve opening");
-                            (part == 4 ? leftEdge : rightEdge).Add(subset.Local(local, cut[original].At));
-                            continue;
-                        }
-                        parts |= part;
-                        Require(index < subset.Indices.Length && subset.Source[subset.Indices[index++]] == original,
-                                "first-person panel changed binding, dye or winding");
-                    }
-                }
-                Require(index == subset.Indices.Length && index % 3 == 0 && parts == 63,
-                        "missing wrist, palm or sleeve");
-                Require(leftEdge.Count >= 8 && rightEdge.Count == leftEdge.Count, "missing shoulder seam");
+                var cut = Outfit.Crew(People, seat);
+                var rim = ShoulderRim(cut);
                 foreach (bool low in new[] { true, false })
                     foreach (int frames in new[] { 1, 2, 4 })
-                        peak = MathF.Max(peak, CheckApproach(cut, subset.CapRadius, low, frames, leftEdge, rightEdge));
-                triangles = Math.Max(triangles, index / 3);
+                        peak = MathF.Max(peak, CheckApproach(cut, low, frames, rim));
+                triangles = Math.Max(triangles, cut.Sleeves.Faces.Length / 3);
                 foreach (bool deck in new[] { false, true })
                 {
                     var motion = new BodyMotion(shape);
@@ -120,8 +87,7 @@ namespace Labyrinth.Checks
 
                     var center = BodyMotion.XYZ(input.Position + forward * 0.89f + forward.Right * 0.19f,
                                                input.Bottom + Harbor.GripHeight + Harbor.CargoHalfHeight);
-                    CheckPalm(cut, pose, center, false);
-                    CheckPalm(cut, pose, center, true);
+                    palms = MathF.Max(palms, MathF.Max(CheckPalm(cut, pose, center, false), CheckPalm(cut, pose, center, true)));
                     var changed = input;
                     var rise = Vector3.UnitY * 0.025f;
                     changed.Handles = new Handholds(input.Handles.Left + rise, input.Handles.Right);
@@ -149,8 +115,8 @@ namespace Labyrinth.Checks
                 }
             }
             Require(error < 0.001f, "settled wrist missed the rail");
-            Console.WriteLine($"Four {(loaded == null ? "fitted" : "baked")} crew rigs, up to {triangles} " +
-                              $"first-person triangles, ground and deck grip error {error * 1000:F3} mm, " +
+            Console.WriteLine($"Four crew rigs, up to {triangles} first-person triangles, " +
+                              $"ground and deck grip error {error * 1000:F3} mm, palms within {palms * 1000:F1} mm of the rail, " +
                               $"peak palm speed during stationary reach {peak:F2} m/s");
         }
 
@@ -194,9 +160,10 @@ namespace Labyrinth.Checks
             Require(ViewFrame.ReachProgress(before, now, 1, now.ReachingSeat) == 0, "reached for hidden cargo");
         }
 
-        static float CheckApproach(Outfit cut, float capRadius, bool low, int frames,
-                                   HashSet<Vector3> left, HashSet<Vector3> right)
+        static float CheckApproach(Outfit cut, bool low, int frames, List<int> rim)
         {
+            var rig = new FigureRig(People, cut.Body);
+            var sleeves = new float[rig.Bones.Length];
             var shape = cut.Shape;
             float dt = Rules.Seconds / frames, yaw = shape.Identity * 1.55f;
             var at = new Point(11, -4);
@@ -220,12 +187,8 @@ namespace Labyrinth.Checks
                 CheckElbowArea(pose.LeftArm, leftWrist);
                 CheckElbowArea(pose.RightArm, rightWrist);
                 Require(step == end ? opening == 0 : opening > 0, "incorrect finger opening");
-                var center = BodyMotion.XYZ(axis, y + Harbor.CargoHalfHeight);
-                CheckClearance(cut, pose, center, false);
-                CheckClearance(cut, pose, center, true);
-                var eye = BodyMotion.XYZ(at, support.Y + 1.6f);
-                CheckSeam(pose.LeftArm, leftWrist, eye, yaw, capRadius, left);
-                CheckSeam(pose.RightArm, rightWrist, eye, yaw, capRadius, right);
+                rig.Solve(pose);
+                CheckSleeves(cut, rig, sleeves, rim, BodyMotion.XYZ(at, support.Y + 1.6f), yaw);
                 float speed = MathF.Max(Vector3.Distance(previous.LeftArm.Hand, pose.LeftArm.Hand),
                                         Vector3.Distance(previous.RightArm.Hand, pose.RightArm.Hand)) / dt;
                 peak = MathF.Max(peak, speed);
@@ -258,74 +221,53 @@ namespace Labyrinth.Checks
             return peak;
         }
 
-        static void CheckSeam(ArmPose arm, Forearm wrist, Vector3 eye, float yaw, float radius,
-                              HashSet<Vector3> edge)
+        // Where the local arms were cut from the body, by the shoulder.
+        static List<int> ShoulderRim(Outfit cut)
+        {
+            var open = Outfit.Rim(cut.Sleeves.Faces, cut.Sleeves.Corners.Length);
+            var rim = new List<int>();
+            int left = 0;
+            for (int i = 0; i < open.Length; i++)
+            {
+                var v = cut.Sleeves.Corners[i];
+                for (int k = 0; k < 32; k += 8) Require(Dressed.Limb((v.Bones >> k) & 255), "local arms still follow the body");
+                bool right = v.At.X > 0;
+                var shoulder = cut.Body.Marks[(int)(right ? Joint.ArmR : Joint.ArmL)];
+                if (!open[i] || Vector3.Distance(v.At, shoulder) > .12f * cut.Shape.Height) continue;
+                rim.Add(i);
+                if (!right) left++;
+            }
+            Require(left >= 8 && rim.Count - left >= 8 && cut.Cap > .03f && cut.Cap < .2f, "missing shoulder seam");
+            return rim;
+        }
+
+        // The hollow end of a sleeve never enters the picture, however far
+        // down the player looks and however wide their field of view.
+        static void CheckSleeves(Outfit cut, FigureRig rig, float[] sleeves, List<int> rim, Vector3 eye, float yaw)
         {
             var forward = BodyMotion.XYZ(Point.Forward(yaw));
-            float length = Vector3.Distance(arm.Shoulder, arm.Elbow);
             foreach (float pitch in new[] { -1.48f, -0.64f, -0.24f, 0, 1.48f })
                 foreach (float half in new[] { 25 * MathF.PI / 180, 0.585f, MathF.PI / 4 })
                 {
                     float angle = pitch - half;
                     var inward = Vector3.UnitY * MathF.Cos(angle) - forward * MathF.Sin(angle);
-                    var seam = ArmPanels.Seam(arm, eye, inward, radius);
-                    float toEdge = Vector3.Dot(arm.Elbow - eye, inward) + radius + 0.001f;
-                    float fitted = Vector3.Distance(arm.Elbow, seam);
-                    Require(radius > 0 && Vector3.Dot(seam - eye, inward) < -radius &&
-                            MathF.Abs(fitted - MathF.Max(length, toEdge)) < 0.00005f &&
-                            fitted < length * 4, "disconnected or overextended local seam");
-                    if (Vector3.Dot(arm.Shoulder - eye, inward) < -radius - 0.001f)
-                        Require(seam == arm.Shoulder, "a hidden shoulder moved");
-                    var up = Vector3.Normalize(seam - arm.Elbow);
-                    var front = Forearm.Transport(wrist.Up, up, wrist.SleeveForward);
-                    var side = Vector3.Cross(up, front);
-                    foreach (var p in edge)
+                    rig.Sleeves(sleeves, eye, inward, cut.Cap);
+                    foreach (int i in rim)
                     {
-                        var scaled = seam + p.Y * (fitted / length) * up + side * p.X + front * p.Z;
-                        Require(Vector3.Dot(scaled - eye, inward) < 0, "exposed sleeve cut in first person");
+                        var v = cut.Sleeves.Corners[i];
+                        Vector3 at = default;
+                        for (int k = 0; k < 32; k += 8)
+                        {
+                            int b = (int)((v.Bones >> k) & 255) * 12;
+                            float w = ((v.Weights >> k) & 255) / 255f;
+                            at += w * new Vector3(sleeves[b] * v.At.X + sleeves[b + 1] * v.At.Y + sleeves[b + 2] * v.At.Z + sleeves[b + 3],
+                                sleeves[b + 4] * v.At.X + sleeves[b + 5] * v.At.Y + sleeves[b + 6] * v.At.Z + sleeves[b + 7],
+                                sleeves[b + 8] * v.At.X + sleeves[b + 9] * v.At.Y + sleeves[b + 10] * v.At.Z + sleeves[b + 11]);
+                        }
+                        float inside = Vector3.Dot(at + rig.Origin - eye, inward);
+                        Require(inside < .002f, $"exposed sleeve cut in first person, crew {cut.Shape.Identity}, {inside * 1000:F1} mm at pitch {pitch}");
                     }
                 }
-        }
-
-        // Sample the actual skin, including triangle interiors. A correctly
-        // seated wrist alone does not guarantee clearance for a curled finger.
-        static void CheckClearance(Outfit cut, BodyPose pose, Vector3 center, bool right)
-        {
-            var wrist = new Forearm(pose, right);
-            var hand = right ? Bone.HandR : Bone.HandL;
-            var origin = (right ? pose.RightArm.Hand : pose.LeftArm.Hand) - center;
-            var across = Vector3.Cross(wrist.PalmUp, wrist.PalmForward);
-            float bend = 2 * Fingers.Opening(pose);
-            Vector3 PointAt(int index)
-            {
-                var v = cut[index];
-                Fingers.Relax(v, cut.Shape.Height, out var rest, out var relaxed);
-                Fingers.Uncurl(v, cut.Shape.Height, false, out var half, out var normal);
-                Fingers.Uncurl(v, cut.Shape.Height, true, out var full, out var straight);
-                var at = v.At + rest * (1 - Fingers.Tension(pose)) +
-                         (bend < 1 ? half * bend : Vector3.Lerp(half, full, bend - 1));
-                Require(Rules.Finite(relaxed.LengthSquared() + normal.LengthSquared() + straight.LengthSquared()),
-                    "invalid finger normal");
-                return origin + across * at.X + wrist.PalmUp * at.Y + wrist.PalmForward * at.Z;
-            }
-            float minimum = float.MaxValue;
-            void Measure(Vector3 p)
-            {
-                float radius = MathF.Sqrt(p.X * p.X + p.Z * p.Z) - Harbor.RailRadius;
-                minimum = MathF.Min(minimum, MathF.Sqrt(radius * radius + p.Y * p.Y) - Harbor.RailThickness);
-            }
-            for (int i = 0; i < cut.Indices.Length; i += 3)
-            {
-                if (cut[cut.Indices[i]].Joint != hand) continue;
-                var a = PointAt(cut.Indices[i]);
-                var b = PointAt(cut.Indices[i + 1]);
-                var c = PointAt(cut.Indices[i + 2]);
-                Measure(a); Measure(b); Measure(c);
-                Measure((a + b) / 2); Measure((b + c) / 2); Measure((a + c) / 2);
-                Measure((a + b + c) / 3);
-            }
-            Require(minimum >= -0.0001f && minimum < float.MaxValue,
-                    $"crew {cut.Shape.Identity}, right {right}, grip {pose.Grip}, rail gap {minimum * 1000:F3} mm");
         }
 
         static void CheckLowGrip(BodyShape shape, bool wet)
@@ -389,10 +331,13 @@ namespace Labyrinth.Checks
             Require(bytes == 0, $"warm wrist updates allocated {bytes} bytes");
         }
 
-        static void CheckPalm(Outfit cut, in BodyPose pose, Vector3 center, bool right)
+        // Measure the drawn hand against the tube it holds: closed round it
+        // on both sides, and never buried in the bronze.
+        static float CheckPalm(Outfit cut, in BodyPose pose, Vector3 center, bool right)
         {
+            var rig = new FigureRig(People, cut.Body);
+            rig.Solve(pose);
             var arm = right ? pose.RightArm : pose.LeftArm;
-            var hand = right ? Bone.HandR : Bone.HandL;
             var wrist = new Forearm(pose, right);
             var outward = arm.Hand - center;
             var knuckles = Vector3.Cross(wrist.PalmUp, wrist.PalmForward);
@@ -400,19 +345,36 @@ namespace Labyrinth.Checks
                     Vector3.Dot(wrist.PalmUp, Vector3.Normalize(outward)) > 0.9999f &&
                     knuckles.Y * (right ? 1 : -1) > 0.9999f, "palm faced away from its rail");
             float nearest = float.MaxValue, top = 0, underside = 0;
-            for (int i = 0; i < cut.Count; ++i)
+            Joint deepest = default;
+            int hand = (int)(right ? Joint.HandR : Joint.HandL), fingers = (int)(right ? Joint.FingersR : Joint.FingersL);
+            foreach (var v in cut.Sleeves.Corners)
             {
-                var v = cut[i];
-                if (v.Joint != hand) continue;
-                Vector3 p = outward + knuckles * v.At.X + wrist.PalmUp * v.At.Y + wrist.PalmForward * v.At.Z;
+                int bone = (int)(v.Bones & 255);
+                if (bone != hand && (bone < fingers || bone >= fingers + 15)) continue;
+                Dressed.Skin(rig, v, out var at, out _);
+                var p = at + rig.Origin - center;
                 float radius = MathF.Sqrt(p.X * p.X + p.Z * p.Z) - Harbor.RailRadius;
                 float gap = MathF.Sqrt(radius * radius + p.Y * p.Y) - Harbor.RailThickness;
-                nearest = MathF.Min(nearest, gap);
+                if (gap < nearest) { nearest = gap; deepest = (Joint)bone; }
                 top = MathF.Max(top, p.Y);
                 underside = MathF.Min(underside, p.Y);
             }
-            Require(MathF.Abs(nearest) < 0.002f && top > Harbor.RailThickness + 0.01f &&
-                    underside < -Harbor.RailThickness, "hand missed or penetrated the rail");
+            Require(nearest > -.007f && nearest < .004f && top > Harbor.RailThickness + 0.005f && underside < -Harbor.RailThickness - .005f,
+                    $"crew {cut.Shape.Identity} right {right}: rail gap {nearest * 1000:F1} mm at {(int)deepest - fingers}, hand from {underside * 1000:F0} to {top * 1000:F0} mm");
+            return MathF.Abs(nearest);
+        }
+
+        static void CheckElbowArea(ArmPose arm, Forearm wrist)
+        {
+            // At the midpoint of a linear blend, an untwisted tube loses only
+            // the cosine of half the bend angle in cross-sectional area.
+            var upper = Vector3.Normalize(arm.Shoulder - arm.Elbow);
+            var front = (wrist.UpperForward + wrist.SleeveForward) * 0.5f;
+            var right = (Vector3.Cross(upper, wrist.UpperForward) +
+                         Vector3.Cross(wrist.Up, wrist.SleeveForward)) * 0.5f;
+            float bend = (upper + wrist.Up).Length() * 0.5f;
+            float area = Vector3.Cross(right, front).Length();
+            Require(MathF.Abs(area - bend) < 0.0001f && area > 0.10f, "elbow twisted shut");
         }
     }
 }

@@ -99,7 +99,7 @@ namespace Labyrinth.Checks
             {
                 var plan = RunPlan.For(island);
                 var beds = new Labyrinth.Rendering.MazeDrawing(plan, island).Finish().Beds;
-                int solid = beds.Sum(b => b.Solid.Faces.Count / 3), leaves = beds.Sum(b => b.Cards.Faces.Count / 3), close = beds.Sum(b => b.Fine.Faces.Count / 3);
+                int solid = beds.Sum(b => b.Solid.Faces.Count / 3), leaves = beds.Sum(b => b.Cards.Faces.Count / 3), close = beds.Sum(b => b.Close.Faces.Count / 3);
                 Require(beds.Count(b => !b.Cards.Empty) > 4 && leaves > 20000 && solid + leaves < 420000 && close < 900000,
                     $"seed {island.Seed} has {beds.Count} beds, {solid} triangles of hedge and wood, {leaves} of leaves and {close} close by");
                 // Whoever sails in has to be able to see what they have come for.

@@ -18,6 +18,7 @@ namespace Labyrinth.Rendering
 
         public IEnumerable<object> Steps()
         {
+            foreach (var _ in FoesForms.Grow(plan)) yield return null;
             if (grown) yield break;
             var openings = new List<FaceOpening>();
             if (plan.Edition >= 2) foreach (int _ in Fittings.Courts(plan, island, Beds, Glows, openings)) yield return null;

@@ -181,7 +181,7 @@ namespace Labyrinth.Rendering
                 else if (!neat) box.Lift = x => .55f * (Mantle.Field(new Vector3(x * .6f, seed % 97, 0), 5) - .5f);
                 bed.Solid.Hedge(box, look);
                 var luck = new Luck(Rules.Stream(face.Seed, (ulong)(200 + from)));
-                Mantle.Shoots(bed.Cards, bed.Fine, box, look, ref luck);
+                Mantle.Shoots(bed.Cards, bed.Close, box, look, ref luck);
                 reach = Max(reach, tall);
             }
             return reach;
@@ -199,7 +199,7 @@ namespace Labyrinth.Rendering
             var look = HedgeLook.Of(plan.Theme);
             bed.Solid.Hedge(box, look);
             var luck = new Luck(seed);
-            Mantle.Shoots(bed.Cards, bed.Fine, box, look, ref luck);
+            Mantle.Shoots(bed.Cards, bed.Close, box, look, ref luck);
         }
 
         // A low wall that stands in the open, already on the origin of its bed.
@@ -211,7 +211,7 @@ namespace Labyrinth.Rendering
             var look = Fate(new IvyLook { Plants = Rules.Unit(seed, 1) < .7f ? 2 : 0, Vigour = 1.6f * tall, Curtains = .34f }, theme, .5f, .9f);
             // These are cut to the very face of their box.
             face.Foot += outward * .045f;
-            Mantle.Climb(bed.Solid, bed.Cards, bed.Fine, face, look);
+            Mantle.Climb(bed.Solid, bed.Cards, bed.Close, face, look);
         }
 
         // Growth that has climbed on to laths over the way and hangs through.
@@ -248,14 +248,14 @@ namespace Labyrinth.Rendering
             float feed = .55f + .8f * shade;
             switch (theme)
             {
-                case Theme.Overgrown: feed *= 1.45f; look.Plants += 1; look.Curtains += .16f; look.Roots += draw < .5f ? 1 : 0; break;
+                case Theme.Overgrown: feed *= 1.45f; look.Ferns += look.Ferns / 2; look.Plants += 1; look.Curtains += .16f; look.Roots += draw < .5f ? 1 : 0; break;
                 case Theme.Flooded: feed *= 1.1f; look.Old = new Vector3(.85f, 1f, .95f); break;
                 case Theme.Pirates: feed *= .9f; break;
                 case Theme.Masked: feed *= .7f; look.Curtains *= .7f; break;
                 case Theme.Plague: look.Old = new Vector3(1.15f, 1.05f, .85f); look.Young = new Vector3(2.4f, 1.75f, .9f); look.Bare = .12f; look.Lost = .15f; break;
                 case Theme.Haunted: look.Old = new Vector3(.9f, .95f, 1.25f); look.Young = new Vector3(1.4f, 1.35f, 1.6f); look.Bare = .25f; look.Lost = .2f; break;
-                case Theme.Frozen: feed *= .8f; look.Old = new Vector3(1.15f, .82f, .85f); look.Young = new Vector3(1.7f, 1.05f, .85f); look.Bare = .30f; look.Lost = .3f; break;
-                case Theme.Ashen: feed *= .85f; look.Old = new Vector3(1.8f, .95f, .8f); look.Young = new Vector3(2.7f, 1.35f, .9f); look.Bare = .62f; look.Lost = .55f; break;
+                case Theme.Frozen: feed *= .8f; look.Ferns /= 3; look.Old = new Vector3(1.15f, .82f, .85f); look.Young = new Vector3(1.7f, 1.05f, .85f); look.Bare = .30f; look.Lost = .3f; break;
+                case Theme.Ashen: feed *= .85f; look.Ferns = 0; look.Old = new Vector3(1.8f, .95f, .8f); look.Young = new Vector3(2.7f, 1.35f, .9f); look.Bare = .62f; look.Lost = .55f; break;
             }
             look.Vigour *= feed; look.Curtains *= .7f + .6f * shade;
             return look;
@@ -268,21 +268,23 @@ namespace Labyrinth.Rendering
             var look = kind switch
             {
                 AreaKind.Hedges => new IvyLook { Plants = 2, Vigour = 9, Curtains = .30f },
-                AreaKind.Garden => new IvyLook { Plants = 4, Vigour = 8, Curtains = .25f },
-                AreaKind.Ruins => new IvyLook { Plants = 4, Vigour = 15, Curtains = .52f, Roots = draw < .4f ? 2 : 0 },
-                AreaKind.Alleys => new IvyLook { Plants = draw < .45f ? 1 : 0, Vigour = 12, Curtains = .22f },
-                AreaKind.Halls => new IvyLook { Plants = draw < .35f ? 1 : 0, Vigour = 13, Curtains = .30f, Roots = draw > .55f ? 2 : 0 },
-                AreaKind.Flood => new IvyLook { Plants = draw < .4f ? 1 : 0, Vigour = 9, Curtains = .42f, Roots = 2 },
+                AreaKind.Garden => new IvyLook { Ferns = 3, Plants = 4, Vigour = 8, Curtains = .25f },
+                AreaKind.Ruins => new IvyLook { Ferns = 7, Plants = 4, Vigour = 15, Curtains = .52f, Roots = draw < .4f ? 2 : 0 },
+                AreaKind.Alleys => new IvyLook { Ferns = 5, Plants = draw < .45f ? 1 : 0, Vigour = 12, Curtains = .22f },
+                AreaKind.Halls => new IvyLook { Ferns = 5, Plants = draw < .35f ? 1 : 0, Vigour = 13, Curtains = .30f, Roots = draw > .55f ? 2 : 0 },
+                AreaKind.Flood => new IvyLook { Ferns = 14, Plants = draw < .4f ? 1 : 0, Vigour = 9, Curtains = .42f, Roots = 2 },
                 AreaKind.Library => new IvyLook { Plants = 0, Vigour = 8, Curtains = .25f },
-                AreaKind.Crypt => new IvyLook { Plants = 0, Vigour = 6, Curtains = .12f, Roots = 4 },
+                AreaKind.Crypt => new IvyLook { Ferns = 5, Plants = 0, Vigour = 6, Curtains = .12f, Roots = 4 },
                 AreaKind.Clock => new IvyLook { Plants = draw < .3f ? 1 : 0, Vigour = 10, Curtains = .2f },
-                AreaKind.Heart => new IvyLook { Plants = 1, Vigour = 9, Curtains = .3f, Roots = 3 },
-                _ => new IvyLook { Plants = draw < .8f ? 3 : 1, Vigour = 13, Curtains = .34f, Roots = draw < .25f ? 1 : 0 }
+                AreaKind.Heart => new IvyLook { Ferns = 6, Plants = 1, Vigour = 9, Curtains = .3f, Roots = 3 },
+                _ => new IvyLook { Ferns = 8, Plants = draw < .8f ? 3 : 1, Vigour = 13, Curtains = .34f, Roots = draw < .25f ? 1 : 0 }
             };
             look = Fate(look, theme, shade, draw);
+            look.Ferns = (int)(look.Ferns * shade * shade * 1.6f + draw);
             // Nothing climbs through a hedge that has reached the top.
-            if (hedged > tall - .4f) { look.Plants = 0; look.Curtains = 0; look.Roots = 0; }
-            Mantle.Climb(bed.Solid, bed.Cards, bed.Fine, face, look);
+            if (hedged > tall - .4f) { look.Plants = 0; look.Curtains = 0; look.Roots = 0; look.Ferns = 0; }
+            Mantle.Climb(bed.Solid, bed.Cards, bed.Close, face, look);
+            Mantle.Crannies(bed.Cards, face, look);
             if (look.Roots > 0) Mantle.Rooted(bed.Solid, face, look.Roots, theme == Theme.Ashen ? RootDye * .7f : RootDye);
         }
     }

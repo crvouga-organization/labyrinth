@@ -11,9 +11,9 @@ internal static partial class Shot {
         var moved = part.Corners.Select(c => c.Moved(at)).ToArray(); foreach (var c in moved) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
         pack.Mesh($"{name} {n}", "mantle", moved, part.Faces.ToArray(), low, high, program, pass, shadow, twosided);
       }
-      Put("mantle", bed.Solid, "Mantle.Mantle", "opaque", "Mantle.Shadows", false); Put("mantle leaves", bed.Cards, "Mantle.Mantle_CUT", "cutout", null, true); Put("mantle sprigs", bed.Fine, "Mantle.Mantle_CUT", "cutout", null, true); n++;
-      solid += bed.Solid.Faces.Count / 3; cards += bed.Cards.Faces.Count / 3; fine += bed.Fine.Faces.Count / 3; corners += bed.Solid.Corners.Count + bed.Cards.Corners.Count + bed.Fine.Corners.Count;
+      Put("mantle", bed.Solid, "Mantle.Mantle", "opaque", "Mantle.Shadows", false); Put("mantle leaves", bed.Cards, "Mantle.Mantle_CUT", "cutout", null, true); Put("mantle sprigs", bed.Close, "Mantle.Mantle_CUT", "cutout", null, true); n++;
+      solid += bed.Solid.Faces.Count / 3; cards += bed.Cards.Faces.Count / 3; fine += bed.Close.Faces.Count / 3; corners += bed.Solid.Corners.Count + bed.Cards.Corners.Count + bed.Close.Corners.Count;
     }
-    Console.WriteLine($"  mantle: {n} beds, triangles {solid} solid, {cards} leaves, {fine} close by, {corners * MantleCorner.Bytes / 1e6:F1} MB of corners, most in one mesh {Beds.Max(b => Math.Max(b.Solid.Corners.Count, Math.Max(b.Cards.Corners.Count, b.Fine.Corners.Count)))}");
+    Console.WriteLine($"  mantle: {n} beds, triangles {solid} solid, {cards} leaves, {fine} close by, {corners * MantleCorner.Bytes / 1e6:F1} MB of corners, most in one mesh {Beds.Max(b => Math.Max(b.Solid.Corners.Count, Math.Max(b.Cards.Corners.Count, b.Close.Corners.Count)))}");
   }
 }}

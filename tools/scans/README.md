@@ -15,9 +15,10 @@ dotnet run --project tools/scans -c Release -- try OUT PART  # one part, its pai
 or SHA-256 differs stops the run. FFmpeg decodes the pictures. The downloads
 never enter Git or a build. Two bakes of one checkout give the same bytes.
 
-`OUT/scans.pack` is the pack. `OUT/ScansTable.cs` is its index and belongs in
-`Assets/Labyrinth/Contracts`. Change a recipe in [Catalogue.cs](Catalogue.cs),
-never the table.
+`OUT/scans.pack` is the pack and belongs in `tools/ingredients/Scans`, where the
+`scans` ingredient family takes it up. `OUT/ScansTable.cs` is its index and
+belongs in `Assets/Labyrinth/Contracts`. Always replace both together. Change a
+recipe in [Catalogue.cs](Catalogue.cs), never the table.
 
 ## From a scan to a part
 
@@ -39,8 +40,47 @@ never the table.
 Colours are graded in the recipe so stone from different deserts and forests
 sits together on one temperate coast. Shape is never changed, only scaled.
 
+`bake` prints a line for each part. `turned` is the share of a level with no
+surface of the scan facing its way nearby. `behind` is the share in pieces that
+see more sky from their backs than from their fronts. `published` is the share
+of the download's faces that turn away from its own normals. `normals` says how
+well normals and faces agree on each level.
+
+A part that shows its inside stops the bake. For a download, `published` decides,
+since an open sheet such as a cliff can see more sky from its back. For a part
+made here, `behind` decides. The ingredient tool inspects the finished pack again
+and refuses a closed piece whose volume is negative.
+
 The far levels are approximations. Each level's error in the pack is the
 greatest distance the simplifier accepted, not a measured Hausdorff distance.
+
+## Reading the pack
+
+| Piece | Where |
+| --- | --- |
+| Index without an engine | `Contracts/Scans.cs`: `Scans.All`, `Find(name)`, `Of(kind)`, `Pick(kind, draw)`. Box, `Radius`, `Height`, `Levels`, `Triangles(level)` and `Cutout`, in metres |
+| Reader | `Art/Scans/ScanPack.cs` over `library.Load("scans").Scans`: `Part(i)` gives page and levels, `Pages` the coded paintings |
+| Loader | `Rendering/Engine/ScanMeshes.cs`: call `Step(milliseconds)` each frame until `Complete`. From `Ready` on, draw `At(part, level)` with `Graphics.RenderMeshInstanced` and the block that `Describe(part, block)` fills. The pages are bound for every shader |
+| Shader | `Rendering/Resources/LabyrinthScan.hlsl` |
+
+The order of the index changes with the catalogue, so look parts up by name or
+kind. A part has one to three levels. The origin lies on the ground under the
+middle. Everything below zero belongs in the ground.
+
+A corner takes 20 bytes: position as 16-bit shares of the box, octahedral
+normal and tangent in signed bytes, then wind response, open sky, sway phase
+and light let through, then the place on the page. `cross(b - a, c - a)` points
+out. The second tangent is `cross(normal, tangent)`. Only a mirrored instance
+needs its sign turned.
+
+The two texture arrays are laid out and loaded like the leaf pages: sRGB albedo
+with coverage in alpha, then normal X and Y, roughness and open sky. Row 0 lies
+at the bottom. Cut leaves at 0.5. Use the
+corner's open sky far away or the map's close by, never both.
+
+A level is good while its error in metres times the pixels per metre stays
+below about 1.5. Close to a rock (100 to 300 texels per metre) lay a tiling
+ground material over it and fade that out by 8 m.
 
 ## Methods
 
@@ -50,6 +90,8 @@ greatest distance the simplifier accepted, not a measured Hausdorff distance.
 - Castaño, "Computing Alpha Mipmaps", 2010, for coverage.
 - Cigolle and others, "A Survey of Efficient Representations for Independent Unit Vectors", 2014.
 - Khronos Data Format Specification 1.3, section 20, for BC7.
+- Forsyth, "Linear-Speed Vertex Cache Optimisation", 2006, for the order of the triangles.
+- Pavlov, LZMA SDK (public domain), for the arithmetic of the range coder that keeps the shapes.
 
 ## Credits
 

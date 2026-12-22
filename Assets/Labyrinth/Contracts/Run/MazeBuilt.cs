@@ -6,7 +6,7 @@ namespace Labyrinth.Contracts
     public enum BuiltKind : byte
     {
         House, Hedge, Shelf, Tomb, Column, Curtain, Lintel, Deck, Boards, Stairs, Plinth, Bed, Basin, Ruin,
-        Engine, Door, Riser, Crate, Table, Core, Statue, Raft, Trap, Rail, Count
+        Engine, Door, Riser, Crate, Table, Core, Statue, Raft, Trap, Rail, Dial, Count
     }
 
     // One solid the maze grew between its surveyed walls. The same box stops

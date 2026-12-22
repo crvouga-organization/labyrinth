@@ -41,8 +41,8 @@ namespace Labyrinth.Rendering
             if (!bed.Solid.Empty) Node(Upload("Hedge and root", bed.Solid), parent, origin, grownSolid, true);
             // The wall behind them already throws their shadow.
             if (!bed.Cards.Empty) Node(Upload("Climbing leaves", bed.Cards), parent, origin, grownLeaves, false);
-            if (bed.Fine.Empty) return;
-            var mesh = Upload("Sprigs", bed.Fine);
+            if (bed.Close.Empty) return;
+            var mesh = Upload("Sprigs", bed.Close);
             var box = mesh.bounds;
             box.center += origin;
             sprigs.Add((Node(mesh, parent, origin, grownLeaves, false), box));

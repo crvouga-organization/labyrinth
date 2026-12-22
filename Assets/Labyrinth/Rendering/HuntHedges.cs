@@ -10,10 +10,11 @@ namespace Labyrinth.Rendering
         {
             public Point At;
             public float Y;
-            public readonly Fittings Core = new Fittings();
+            // Fine work lies on something bigger that already throws the shadow.
+            public readonly Fittings Core = new Fittings(), Fine = new Fittings();
             // What grows there: closed hedges and bark, then the leaves, then
             // those that only show from close by.
-            public readonly Mantle Solid = new Mantle(), Cards = new Mantle(), Fine = new Mantle();
+            public readonly Mantle Solid = new Mantle(), Cards = new Mantle(), Close = new Mantle();
             public Vector3 Origin => new Vector3(At.X, Y, At.Z);
         }
 
