@@ -4,7 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = ROOT / 'Assets/Labyrinth/Rendering/Resources'
+FROM = Path(os.environ.get('LOOK_FROM') or ROOT)   # another checkout's shaders
+SOURCE = FROM / 'Assets/Labyrinth/Rendering/Resources'
 OUT = Path(os.environ.get('LOOK_OUT') or ROOT / '.local/studio/look')
 TOOLS = ROOT / '.local/studio/tools/usr/bin'
 PATCH = json.loads(os.environ.get('LOOK_PATCH') or '[]')   # pairs of exact text, to try a cheaper line
@@ -20,7 +21,7 @@ def read(path):
     return text
 
 
-PROXY = read(Path(__file__).with_name('studio.hlsl'))
+PROXY = read(FROM / 'tools/studio/look/studio.hlsl')
 
 
 def expand(code, seen):

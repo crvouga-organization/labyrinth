@@ -108,7 +108,7 @@ internal static partial class Shot {
       bool ground = chunk.Vertices.Length > 0 && chunk.Vertices[0].Material == 7;
       if (ground) Corners("ground", corners, chunk.Indices, "Ground.Ground", "opaque", "Ground.Shadows");
       else if (chunk.Group == 2) Corners("stream", corners, chunk.Indices, "Stream.Stream", "water", null, writes: false);
-      else Corners("part " + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
+      else Corners("part " + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
     }
     var points = new List<DistrictCorner>(); var ids = new List<int>();
     Beds = Fittings.Hedges(Run = Labyrinth.Contracts.RunPlan.For(S, 0), S);

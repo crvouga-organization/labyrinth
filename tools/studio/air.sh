@@ -2,8 +2,8 @@
 # air.sh SEED [CAMERAS] [options as JSON]: time the offline viewer on a real Mac.
 #   MAC=alias        an SSH host, taken from the environment and never written down
 #   ONLY=beach,wood  SIZE=2560x1664  FRAMES=240  NOBUILD=1  NOPACK=1  OUT=name
-#   TRY=file.json    {"name": [["exact text", "cheaper text"], ...], ...}: each name is a second translation of the
-#                    shaders with those lines changed, timed against the plain one
+#   TRY=file.json    {"name": [["exact text", "cheaper text"], ...], "other": "git ref"}: each name is a second
+#                    translation of the shaders, with those lines changed or from that commit, timed beside the plain one
 #   options: {"without":"shadows,ground","tries":[{"samples":2},{"scale":0.8},{"atlas":2048},{"far":3},{"dome":1024,"sky":1}]}
 # One headless, silent Chrome with a profile of its own. Everything sent is one
 # temporary folder, removed at the end whatever happens. One run at a time.
@@ -31,8 +31,15 @@ rm -rf "$O/sets"; mkdir -p "$O/sets"
 if [ -n "${TRY:-}" ]; then
   python3 - "$TRY" "$O/sets" <<'P'
 import json, os, subprocess, sys
-jobs = [subprocess.Popen([sys.executable, "-B", "tools/studio/look/translate.py"], env={**os.environ, "LOOK_OUT": f"{sys.argv[2]}/{n}", "LOOK_PATCH": json.dumps(p)})
-        for n, p in json.load(open(sys.argv[1])).items()]
+jobs = []
+for name, change in json.load(open(sys.argv[1])).items():
+    env = {**os.environ, "LOOK_OUT": f"{sys.argv[2]}/{name}"}
+    if isinstance(change, str):
+        env["LOOK_FROM"] = f"{sys.argv[2]}/../from-{name}"
+        subprocess.run(["bash", "-euo", "pipefail", "-c", 'rm -rf "$1"; mkdir -p "$1"; git archive "$2" Assets/Labyrinth/Rendering/Resources tools/studio/look | tar -x -C "$1"', "-", env["LOOK_FROM"], change], check=True)
+    else:
+        env["LOOK_PATCH"] = json.dumps(change)
+    jobs.append(subprocess.Popen([sys.executable, "-B", "tools/studio/look/translate.py"], env=env))
 sys.exit(max(j.wait() for j in jobs))
 P
 fi
