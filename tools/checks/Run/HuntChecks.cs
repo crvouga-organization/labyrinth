@@ -54,7 +54,7 @@ namespace Labyrinth.Checks
         }
 
         // Every boss against everybody, with the same fair kit and nothing before it.
-        static void Duels(ulong first, int count, string charts, Habits[] players, int mates, string boss, bool log)
+        static void Duels(ulong first, int count, string charts, Habits[] players, int mates, bool able, string boss, bool log)
         {
             var found = new System.Collections.Concurrent.ConcurrentBag<(FoeKind Boss, HuntReport Report)>();
             Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, n =>
@@ -68,7 +68,7 @@ namespace Labyrinth.Checks
                     if (boss != null && !kind.ToString().Equals(boss, StringComparison.OrdinalIgnoreCase)) continue;
                     foreach (var player in players)
                     {
-                        using var bot = new HuntBot(chart, second, player, mates) { Duelling = true };
+                        using var bot = new HuntBot(chart, second, player, mates, able: able) { Duelling = true };
                         found.Add((kind, bot.Play()));
                     }
                 }
@@ -98,7 +98,7 @@ namespace Labyrinth.Checks
             int count = 1;
             string habit = null, charts = null, keep = null, boss = null;
             bool log = false, ways = false, rooms = false, duel = false;
-            bool falls = false;
+            bool falls = false, able = true;
             int mates = 0, tries = 1, jobs = 4;
             int[] crews = null;
             ulong[] seeds = null;
@@ -114,6 +114,7 @@ namespace Labyrinth.Checks
                     case "--tries": tries = int.Parse(args[++i]); break;
                     case "--jobs": jobs = int.Parse(args[++i]); break;
                     case "--falls": falls = true; break;
+                    case "--trailing": able = false; break;
                     case "--keep": keep = args[++i]; break;
                     case "--log": log = true; break;
                     case "--ways": ways = true; break;
@@ -121,13 +122,13 @@ namespace Labyrinth.Checks
                     case "--boss": duel = true; boss = args[++i]; break;
                     case "--room": rooms = true; break;
                     case "--trace": log = HuntBot.trace = true; break;
-                    default: throw new ArgumentException("Use hunt [--seed ID] [--count N] [--seeds A,B] [--player NAME] [--crew N,M] [--tries N] [--jobs N] [--falls] [--charts DIRECTORY] [--keep DIRECTORY] [--log] [--trace] [--ways] [--room] [--duel] [--boss KIND]");
+                    default: throw new ArgumentException("Use hunt [--seed ID] [--count N] [--seeds A,B] [--player NAME] [--crew N,M] [--tries N] [--jobs N] [--falls] [--trailing] [--charts DIRECTORY] [--keep DIRECTORY] [--log] [--trace] [--ways] [--room] [--duel] [--boss KIND]");
                 }
             var players = habit == null ? Players : Players.Where(p => p.Name == habit).ToArray();
             Require(players.Length > 0 && count > 0, "no such player");
             // Only the fight at the heart, for tuning it.
             if (duel) players = players.Where(p => p.Name != "rushing").Select(p => new Habits(p.Name, p.Nerve, false, false)).ToArray();
-            if (duel) { Duels(first, count, charts, players, mates, boss, log); return; }
+            if (duel) { Duels(first, count, charts, players, mates, able, boss, log); return; }
             int stuck = 0, won = 0, played = 0;
             var all = new List<HuntReport>();
             seeds ??= Enumerable.Range(0, count).Select(n => unchecked(first + (ulong)n)).ToArray();
@@ -151,7 +152,7 @@ namespace Labyrinth.Checks
                 Parallel.For(0, casts.Length, new ParallelOptions { MaxDegreeOfParallelism = jobs }, i =>
                 {
                     var (player, company, attempt) = casts[i];
-                    using var bot = new HuntBot(chart, false, player, company, attempt);
+                    using var bot = new HuntBot(chart, false, player, company, attempt, able);
                     if (keep != null) bot.Keep = Path.Combine(keep, $"{seed}-{player.Name}" + (casts.Length > players.Length ? $"-{company + 1}-{attempt}" : ""));
                     using var room = rooms ? new RoomMirror(chart, company) : null;
                     if (rooms) bot.Watch = (game, life) => room.Follow(bot.Input);

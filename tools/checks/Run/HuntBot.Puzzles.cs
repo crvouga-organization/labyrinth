@@ -102,7 +102,7 @@ namespace Labyrinth.Checks.Run
         internal void Carry(int spot)
         {
             if (plan.Spots[spot].At.Distance(Here) < 3) return;
-            Vital v = Run.Crew[0];
+            Vital v = Me;
             v.Speaker = -1;
             v.Page = Talk.None;
             v.ClimbTo = (short)spot;

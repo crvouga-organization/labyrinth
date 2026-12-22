@@ -58,21 +58,24 @@ namespace Labyrinth.Checks.Run
         const float Turn = 7f * Rules.Seconds, Open = 2.0f;
         readonly Habits habit;
         readonly HuntReport report;
-        VillageLife life = new VillageLife();
-        Expedition game;
+        // The world belongs to whoever plays the first seat. The others look at the same one.
+        VillageLife shore = new VillageLife();
+        Expedition voyage;
+        VillageLife life { get => lead.shore; set => lead.shore = value; }
+        Expedition game { get => lead.voyage; set => lead.voyage = value; }
         readonly Chart chart;
         readonly bool second;
         readonly IIsland site;
         readonly RunPlan plan;
         readonly Command[] input;
-        readonly List<Point> trail = new List<Point>();
+        readonly List<Point> trail;
         internal Action<Expedition, VillageLife> Watch; // sees the authority after every tick
         internal Expedition Game => game;
         internal ReadOnlySpan<Command> Input => input; // what everybody just pressed
         readonly byte[] digest;
         internal string Keep; // where to leave a checkpoint of every stage and every ending
         readonly HashSet<string> kept = new HashSet<string>();
-        readonly Dictionary<(float, bool, int), Passages> maps = new Dictionary<(float, bool, int), Passages>();
+        readonly Dictionary<(float, bool, int), Passages> maps;
         readonly Dictionary<int, int> ignored = new Dictionary<int, int>();
         internal static bool trace;
         ulong rolls;
@@ -80,18 +83,22 @@ namespace Labyrinth.Checks.Run
         int lastTally, quiet;
         bool answer;
         byte health;
-        string stage = "Deck";
+        string scene = "Deck";
+        string stage { get => lead.scene; set => lead.scene = value; }
 
         RunState Run => game.Hunt;
-        Vital Me => Run.Crew[0];
-        Sailor Self => game[0];
-        Point Here => game[0].Position;
+        Vital Me => Run.Crew[seat];
+        Sailor Self => game[seat];
+        Point Here => game[seat].Position;
         Harbor Harbor => game.Harbor;
-        bool Loaded => game.HeldBy(0);
+        bool Loaded => game.HeldBy(seat);
 
         // The same player on another day: only the luck differs.
-        internal HuntBot(Chart chart, bool second, Habits habit, int mates = 0, int attempt = 0)
+        internal HuntBot(Chart chart, bool second, Habits habit, int mates = 0, int attempt = 0, bool able = false)
         {
+            lead = this;
+            trail = new List<Point>();
+            maps = new Dictionary<(float, bool, int), Passages>();
             rolls = (ulong)attempt << 32;
             // The same identity a room gives its game, so a room can open what the bot leaves.
             digest = new RoomChart(chart.First.Seed, chart.Encode()).Digest.ToArray();
@@ -107,12 +114,17 @@ namespace Labyrinth.Checks.Run
             health = Me.Health;
             report = new HuntReport { Seed = a.Seed, Habit = habit.Name, Crew = 1 + mates, Attempt = attempt };
             for (int i = 0; i < input.Length; i++) had[i] = Run.Crew[i].Health;
+            company = Enumerable.Range(1, able ? mates : 0).Select(i => new HuntBot(this, i)).ToArray();
         }
 
         internal HuntReport Play()
         {
-            try { Voyage(); }
-            catch (RunOver e) { report.End = e.Message; }
+            try
+            {
+                try { Voyage(); }
+                catch (RunOver e) { report.End = e.Message; }
+                Succeed();
+            }
             catch (Blocked e) { report.End = "STUCK " + e.Message; report.Stuck = true; }
             catch (InvalidDataException e) { report.End = "STUCK " + e.Message; report.Stuck = true; }
             report.Won = game.Won;
@@ -139,7 +151,7 @@ namespace Labyrinth.Checks.Run
         // A trace is read while it runs: a bot that never ends has no log to print.
         void Say(string line)
         {
-            report.Log.Add($"{game.Tick / (float)Rules.Hz / 60,5:F1} day {Run.Day} hp {Me.Health,2}/{Me.Most} coins {Run.Coins,3} {stage}: {line}");
+            report.Log.Add($"{game.Tick / (float)Rules.Hz / 60,5:F1} day {Run.Day} hp {Me.Health,2}/{Me.Most} coins {Run.Coins,3} {stage}: {(seat == 0 ? "" : $"mate {seat} ")}{line}");
             if (trace) Console.Error.WriteLine($"{habit.Name} {report.Log[^1]}");
         }
 
@@ -161,10 +173,25 @@ namespace Labyrinth.Checks.Run
             if (look is Point d && d.Squared > .0001f)
                 yaw += Rules.Clamp(Arc(d.Yaw - yaw), -Turn, Turn);
             float tilt = p.Pitch + Rules.Clamp(pitch - p.Pitch, -Turn, Turn);
-            input[0] = new Command(p.Ack + 1, walk, yaw, tilt, verb, (byte)(slot < 0 ? p.Selected : slot));
-            for (int i = 1; i < input.Length; i++) input[i] = helpers ? new Command(game[i].Ack + 1, default, game[i].Yaw, 0) : Follow(i);
-            if (!input[0].Valid) throw new InvalidOperationException("Illegal input " + walk.Length);
-            if (!game.Step(input)) throw new InvalidOperationException(game.Wipe ? $"The run was over already, felled by {Cause(Me.Felled)} at {Here} in {AreaHere}, day {Run.Day}" : $"The authority took no step for {walk} {verb} at {Here} in {AreaHere}, day {Run.Day}");
+            Submit(new Command(p.Ack + 1, walk, yaw, tilt, verb, (byte)(slot < 0 ? p.Selected : slot)));
+        }
+
+        void Submit(Command command)
+        {
+            if (!command.Valid) throw new InvalidOperationException("Illegal input " + command.Walk.Length);
+            input[seat] = command;
+            if (seat > 0) Yield(); else Beat();
+            Settle();
+        }
+
+        // Everybody else decides from the same moment, and then it passes.
+        void Beat()
+        {
+            for (int i = 1; i < input.Length; i++) input[i] = helpers ? Idle(i) : i <= company.Length ? company[i - 1].Decide() : Follow(i);
+            if (!game.Step(input)) throw new InvalidOperationException(game.Wipe ? $"The run was over already, felled by {Cause(Me.Felled)} at {Here} in {AreaHere}, day {Run.Day}" : $"The authority took no step for {input[0].Walk} {input[0].Action} at {Here} in {AreaHere}, day {Run.Day}");
+            Heard();
+            foreach (var mate in company) mate.Heard();
+            if (company.Length > 0) Tread();
             watch?.Invoke();
             report.Ticks++;
             if (trace && report.Ticks % 9000 == 0) Say(string.Join(" < ", new System.Diagnostics.StackTrace().GetFrames().Take(7).Select(f => f.GetMethod().Name)) + $" warden {Run.Foes[1].State} {Run.Foes[1].Timer} {Run.Foes[1].At} me {Here} engaged {engaged}");
@@ -187,8 +214,7 @@ namespace Labyrinth.Checks.Run
                 if (e.Kind == VoyageEventKind.Hit && e.Seat == 0) report.Blows++;
                 if (e.Kind == VoyageEventKind.Felled && e.Seat == 0) Say($"felled {Foes.Card(Run.Foes[e.Target].Kind).Name}");
                 if (e.Kind == VoyageEventKind.Dawn) Say("dawn");
-                if (e.Kind == VoyageEventKind.Broke) { Say("something broke"); Wrongs++; }
-                if (e.Kind == VoyageEventKind.Chimed) chimes.Add(e.Target);
+                if (e.Kind == VoyageEventKind.Broke) Say("something broke");
             }
             Dwell(Math.Max(0, health - Me.Health));
             health = Me.Health;
@@ -202,12 +228,19 @@ namespace Labyrinth.Checks.Run
             Watch?.Invoke(game, life);
             if (Keep != null) Moments();
             if (report.Ticks % 2711 == 0) Reload();
+        }
+
+        // What came of it, for this one.
+        void Settle()
+        {
             if (game.Wipe || Self.Life == Condition.Dead) throw new RunOver("killed by " + Cause(Me.Felled));
             // Nothing to be done but hope that somebody comes.
             if (Self.Life == Condition.Down) { Tick(); return; }
             if (game.Won) throw new RunOver("won");
-            if (report.Ticks > 150 * 60 * Rules.Hz) throw new Blocked("ran out of patience");
+            if (report.Ticks > Patience) throw new Blocked("ran out of patience");
         }
+
+        const int Patience = 150 * 60 * Rules.Hz;
 
         // The first time each thing happens, for somebody to look at later.
         void Moments()
@@ -246,7 +279,7 @@ namespace Labyrinth.Checks.Run
         {
             Sailor p = game[seat];
             Vital v = Run.Crew[seat];
-            if (trail.Count == 0 || trail[trail.Count - 1].Distance(Here) > .35f) trail.Add(Here);
+            Tread();
             Point goal = trail[Math.Max(0, trail.Count - 1 - 3 * seat)] - p.Position, look = goal;
             // Catch up along the trail, never across the walls.
             int near = -1;
@@ -271,22 +304,6 @@ namespace Labyrinth.Checks.Run
             float yaw = p.Yaw + (look.Squared > .01f ? Rules.Clamp(Arc(look.Yaw - p.Yaw), -Turn, Turn) : 0);
             Point walk = goal.Length < .15f ? default : goal.Unit * MathF.Min(goal.Length > 1 ? Walking.Sprint : 1, goal.Length * 6);
             return new Command(p.Ack + 1, walk, yaw, -.08f, verb, p.Selected);
-        }
-
-        // Whoever is down has less than half a minute.
-        bool Aid(float threat)
-        {
-            if (Loaded || threat < 3) return false;
-            for (int i = 1; i < input.Length; i++)
-            {
-                if (game[i].Life != Condition.Down) continue;
-                Point d = game[i].Position - Here;
-                if (d.Length > 30) continue;
-                if (game.Hint(0).Action == UseAction.Rescue) { Tick(look: d, verb: Verb.Use); return true; }
-                Tick(d.Length < 1 ? default : (d.Length > 4 ? Steer(game[i].Position).Unit : d.Unit) * (d.Length > 2 ? Walking.Sprint : 1), d);
-                return true;
-            }
-            return false;
         }
 
         // Quit and come back, in the middle of whatever was going on.
@@ -482,7 +499,7 @@ namespace Labyrinth.Checks.Run
             foreach (var (animal, _) in Creatures()) near.Add($"creature {animal}, {animal.Distance(game[BodyId.Tideglass].Position):F2} from the glass");
             for (int k = 0; k < 4; k++) { var b = game[(BodyId)((int)BodyId.Tideglass + k)]; if (b.Position.Distance(at) < 3) near.Add($"body {(BodyId)((int)BodyId.Tideglass + k)} {b.Position}"); }
             var ground = site.Sample(at);
-            near.Add($"depth {ground.Depth:F2} floor {ground.Y:F2} bridge {site.Port.Bridge.Center} half {site.Port.Bridge.Half} landing {Harbor.Landing} support {game.Seat(0).Body.Support} life {Self.Life} online {Self.Online} wading {plan.Pools.Any(o => o.At.Distance(at) < o.Radius)} climb {Me.Climb} speaker {Me.Speaker} page {Me.Page} push {Me.Push} dodge {Me.Dodge} mates {string.Join(" ", Enumerable.Range(1, 3).Select(k => game.Seat(k).Body.Active + " " + game.Seat(k).Body.Position))}");
+            near.Add($"depth {ground.Depth:F2} floor {ground.Y:F2} bridge {site.Port.Bridge.Center} half {site.Port.Bridge.Half} landing {Harbor.Landing} support {game.Seat(seat).Body.Support} life {Self.Life} online {Self.Online} wading {plan.Pools.Any(o => o.At.Distance(at) < o.Radius)} climb {Me.Climb} speaker {Me.Speaker} page {Me.Page} push {Me.Push} dodge {Me.Dodge} mates {string.Join(" ", Enumerable.Range(1, 3).Select(k => game.Seat(k).Body.Active + " " + game.Seat(k).Body.Position))}");
             return near.Count == 0 ? "" : ", beside " + string.Join(", ", near);
         }
 
@@ -521,10 +538,10 @@ namespace Labyrinth.Checks.Run
         {
             for (int i = 0; i < 3 * Rules.Hz; i++)
             {
-                if (game.Hint(0).Action == action) { Tick(verb: Verb.Use); return true; }
+                if (game.Hint(seat).Action == action) { Tick(verb: Verb.Use); return true; }
                 if (!Defend()) Tick();
             }
-            Say($"no {action}, offered {game.Hint(0).Action} {Me.Hint}");
+            Say($"no {action}, offered {game.Hint(seat).Action} {Me.Hint}");
             return false;
         }
 
@@ -618,7 +635,7 @@ namespace Labyrinth.Checks.Run
             if (Loaded)
             {
                 // Hands full. Put it down only when something is close.
-                if (range > 5.5f) return false;
+                if (range > (Escorted() ? 2.6f : 5.5f)) return false;
                 report.Drops++;
                 if (best == 0) report.HunterVisits++;
                 Tick(verb: Verb.Drop);
@@ -758,7 +775,7 @@ namespace Labyrinth.Checks.Run
             Ware use = Ware.None;
             // Oil is better in the lamp than in a pocket, and rum before a duel than after.
             if (threat > 6 && Me.Oil < RunRules.MostOil - RunRules.Flask && Me.Find(Ware.Flask) >= 0) use = Ware.Flask;
-            else if (threat is > 5 and < 16 && Run.Numb[0] == 0 && !Run.Knows(Mark.WardenDown) && Run.Foes[1].At.Distance(Here) < 16 && Me.Find(Ware.Rum) >= 0) use = Ware.Rum;
+            else if (threat is > 5 and < 16 && Run.Numb[seat] == 0 && !Run.Knows(Mark.WardenDown) && Run.Foes[1].At.Distance(Here) < 16 && Me.Find(Ware.Rum) >= 0) use = Ware.Rum;
             if (use != Ware.None) { Tick(verb: Verb.Consume, slot: Me.Find(use)); return true; }
             if (missing == 0) return false;
             if (Me.Fever > 0 && Me.Find(Ware.Tonic) >= 0) use = Ware.Tonic;
@@ -858,6 +875,7 @@ namespace Labyrinth.Checks.Run
             Enter("Crossing");
             if (Duelling) { Equip(); Enthrone(); }
             Straight(Harbor.Boat(0) + new Point(-.28f, 1));
+            Gather();
             Press(UseAction.Ashore);
             Until(() => game.Phase == Harbor.Journey, 2 * Harbor.Journey, "launch");
             Straight(Harbor.Landing);
@@ -881,7 +899,7 @@ namespace Labyrinth.Checks.Run
                 Point d = to - Here;
                 Tick(d.Unit * MathF.Min(1, d.Length * 6), d);
             }
-            if (Here.Distance(to) > .5f) throw new Blocked($"{stage} straight from {Here} y {Self.Y:F2} to {to}, support {game.Seat(0).Body.Support}, phase {game.Phase}, loaded {Loaded}{Beside()}");
+            if (Here.Distance(to) > .5f) throw new Blocked($"{stage} straight from {Here} y {Self.Y:F2} to {to}, support {game.Seat(seat).Body.Support}, phase {game.Phase}, loaded {Loaded}{Beside()}");
         }
 
         // Out of the water, along the pier, and ring for the launch.
@@ -981,8 +999,14 @@ namespace Labyrinth.Checks.Run
             if (Meet(Person.Smith))
             {
                 if (Me.Find(Ware.Hammerhead) >= 0 && Turnto(Talk.SmithJob)) Reply(c => c.Give == Ware.Maul);
-                else if (Turnto(Talk.SmithArms) && Me.Weapon == Ware.Knife) { if (!Buy(Ware.Axe)) Buy(Ware.Spear); }
+                else if (Turnto(Talk.SmithArms) && Me.Weapon == Ware.Knife)
+                {
+                    // What one lays down for something better, the next one takes up.
+                    foreach (var mate in company) if (mate.Me.Weapon == Ware.Knife && Run.Coins >= 20) Buy(Ware.Spear);
+                    if (!Buy(Ware.Axe)) Buy(Ware.Spear);
+                }
                 Leave();
+                Handover();
                 if (Me.Armour == Ware.None && Run.Coins >= 7 && Meet(Person.Smith) && Turnto(Talk.SmithArmour)) { if (!Buy(Ware.Mail)) Buy(Ware.Jerkin); }
             }
             Leave();
@@ -990,6 +1014,7 @@ namespace Labyrinth.Checks.Run
             Leave();
             if (Run.Coins >= 3 && Meet(Person.Healer)) while (Run.Coins >= 3 && Buy(Ware.Bandage)) { }
             Leave();
+            Share();
         }
 
         void Loot(Ring ring)
@@ -999,7 +1024,9 @@ namespace Labyrinth.Checks.Run
             foreach (int i in Nearest(s => s.Ring == ring && (s.Holds || s.Kind is SpotKind.Mural)).Take(wanted).ToList())
             {
                 Recover(ring);
+                Share();
                 Spot s = plan.Spots[i];
+                if (seat > 0 && Run.Has(i, RunState.Opened)) continue; // the last leader had it
                 if (s.Kind == SpotKind.TurnCoffer || plan.Lofts.Any(l => l.Chest == i)) continue;
                 if (s.Kind == SpotKind.KeyCoffer && Me.Find(Ware.Key) < 0 || s.Kind == SpotKind.RuneCoffer && !Runes(ring) ||
                     s.Kind == SpotKind.BellCoffer && !Bells(ring) || s.Kind == SpotKind.Prize && !Solve(s.Link)) continue;
@@ -1100,6 +1127,7 @@ namespace Labyrinth.Checks.Run
             if (Turnto(Talk.QuintSmall)) while (Run.Coins >= 5 && Buy(Ware.Bandage)) { }
             Say($"spent {had - Run.Coins} with Quint and now has {Kit()}");
             Leave();
+            Share();
         }
 
         void Stone()
@@ -1126,13 +1154,13 @@ namespace Labyrinth.Checks.Run
                     Face(barrel, -.45f);
                     if (!Press(UseAction.TakeBarrel)) continue;
                     Point end = w.Plate - axis * 1.4f;
-                    for (int i = 0; i < 20 * Rules.Hz && Here.Distance(end) > .06f && game.Holder == 0; i++)
+                    for (int i = 0; i < 20 * Rules.Hz && Here.Distance(end) > .06f && game.Holder == seat; i++)
                     {
                         Point d = end - Here;
                         Tick(d.Unit * MathF.Min(1, d.Length * 6), axis);
                     }
                     for (int i = 0; i < 15; i++) Tick();
-                    if (game.Holder == 0) Press(UseAction.ReleaseBarrel);
+                    if (game.Holder == seat) Press(UseAction.ReleaseBarrel);
                 }
                 for (int i = 0; i < 8 * Rules.Hz && game[DoorId.Sluice].Lift < Open; i++) if (!Defend()) Tick();
             }
@@ -1241,14 +1269,18 @@ namespace Labyrinth.Checks.Run
             catch (Blocked) when (slips % 6 != 0) { slips++; return false; }
             catch (Blocked) { }
             Face(item.Position, -.7f);
-            if (++fighting % 900 == 0) Say($"cannot lift {game.Grip} at {game[BodyId.Tideglass].Position} y {game[BodyId.Tideglass].Y:F2} from {Here} y {Self.Y:F2}, offered {game.Hint(0, out var why).Action} {why}{Beside()}");
-            if (game.Hint(0).Action != UseAction.Lift) { slips++; if (!Defend()) Tick((item.Position - Here).Unit * .4f, item.Position - Here); return false; }
+            if (++fighting % 900 == 0) Say($"cannot lift {game.Grip} at {game[BodyId.Tideglass].Position} y {game[BodyId.Tideglass].Y:F2} from {Here} y {Self.Y:F2}, offered {game.Hint(seat, out var why).Action} {why}{Beside()}");
+            if (game.Hint(seat).Action != UseAction.Lift) { slips++; if (!Defend()) Tick((item.Position - Here).Unit * .4f, item.Position - Here); return false; }
             Tick(verb: Verb.Use);
             for (int i = 0; i < Harbor.ReachDuration + 4 && !Loaded; i++) Tick();
             if (Loaded) slips = 0; else slips++;
             return Loaded;
         }
 
-        public void Dispose() => game.Dispose();
+        public void Dispose()
+        {
+            Dismiss();
+            game.Dispose();
+        }
     }
 }

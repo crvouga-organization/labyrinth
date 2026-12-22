@@ -40,7 +40,7 @@ namespace Labyrinth.Checks.Run
         }
 
         internal int Shelters, Waits, Lofts, Laddered, Turns;
-        bool Held => Run.Snared(0) || Me.Climb > 0;
+        bool Held => Run.Snared(seat) || Me.Climb > 0;
         AreaKind AreaHere => plan.AreaAt(Here);
 
         // Whether the next second of this walk meets something that swings,
@@ -105,11 +105,11 @@ namespace Labyrinth.Checks.Run
         void Breathe(Ring ring)
         {
             int fire = Find(SpotKind.Hearth, ring: ring);
-            if (fire < 0 || !Run.Burning(fire) || Me.Health >= Me.Most * 3 / 4) return;
+            if (fire < 0 || !Run.Burning(fire) || !Worn()) return;
             byte was = Me.Health;
             try { Go(plan.Spots[fire].At + plan.Spots[fire].Facing * 1.9f, .4f); }
             catch (Blocked) { return; }
-            for (int i = 0; i < 120 * Rules.Hz && Me.Health < Me.Most * 3 / 4; i++) if (!Defend()) Tick();
+            for (int i = 0; i < 120 * Rules.Hz && Worn(); i++) if (!Defend()) Tick();
             Say($"rested by the fire from {was} to {Me.Health}");
         }
 

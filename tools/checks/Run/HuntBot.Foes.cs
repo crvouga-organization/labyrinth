@@ -14,11 +14,15 @@ namespace Labyrinth.Checks.Run
         internal bool Duelling;
         void Equip()
         {
-            Me.Weapon = Ware.Axe;
-            Me.Armour = Ware.Jerkin;
-            Me.Pocket[0] = Ware.Bandage; Me.Count[0] = 3;
-            Me.Pocket[1] = Ware.Bread; Me.Count[1] = 3;
-            Me.Pocket[2] = plan.Bane; Me.Count[2] = (byte)(plan.Bane == Ware.Handbell ? 1 : 2);
+            for (int i = 0; i < input.Length; i++)
+            {
+                Vital v = Run.Crew[i];
+                v.Weapon = Ware.Axe;
+                v.Armour = Ware.Jerkin;
+                v.Pocket[0] = Ware.Bandage; v.Count[0] = 3;
+                v.Pocket[1] = Ware.Bread; v.Count[1] = 3;
+                v.Pocket[2] = plan.Bane; v.Count[2] = (byte)(plan.Bane == Ware.Handbell ? 1 : 2);
+            }
             Run.Learn(Mark.Weakness);
         }
 
@@ -94,7 +98,7 @@ namespace Labyrinth.Checks.Run
                 if (h.Kind == PerilKind.Wave)
                 {
                     float gap = d.Length - Perils.Front(h, h.Age);
-                    if (gap is < .2f or > 1.5f || (h.Hits & 1) != 0) continue;
+                    if (gap is < .2f or > 1.5f || (h.Hits & 1 << seat) != 0) continue;
                     if (!Answers(1000 + i, h.Age)) continue;
                     if (Me.Dodge > 0 || Me.DodgeWait > 0 || Loaded) { Tick(Free(d.Unit) * Walking.Sprint, -d); return true; }
                     if (gap > 1.0f) continue;
@@ -103,7 +107,7 @@ namespace Labyrinth.Checks.Run
                     return true;
                 }
                 if (!Perils.Covers(h, Here, .45f)) continue;
-                if (!h.Warning && (h.Hits & 1) != 0) continue;
+                if (!h.Warning && (h.Hits & 1 << seat) != 0) continue;
                 if (!Answers(1000 + i, 0)) continue;
                 Point away = d.Length < .2f ? Point.Forward(Self.Yaw).Right : d.Unit;
                 if (h.Kind == PerilKind.Lane) { Point way = Point.Forward(h.Yaw); away = way.Right * (d.Dot(way.Right) >= 0 ? 1 : -1); }

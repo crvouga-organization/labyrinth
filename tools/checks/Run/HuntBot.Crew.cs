@@ -35,7 +35,8 @@ namespace Labyrinth.Checks.Run
             if (p.Life != Condition.Awake) return p.Life.ToString().ToLowerInvariant();
             string what = game.HeldBy(seat) ? "carrying" : v.Swing > 0 ? "swinging" : v.Dodge > 0 ? "rolling" : v.Climb > 0 ? "climbing" :
                 v.Speaker >= 0 ? "talking" : p.Moving ? "walking" : "standing";
-            if (seat == 0 && engaged >= 0 && engaged < Run.FoeCount) what += " against " + Foes.Card(Run.Foes[engaged].Kind).Name;
+            int foe = seat == 0 ? engaged : seat <= company.Length ? company[seat - 1].engaged : -1;
+            if (foe >= 0 && foe < Run.FoeCount) what += " against " + Foes.Card(Run.Foes[foe].Kind).Name;
             return $"{what} {v.Health}/{v.Most}";
         }
 
