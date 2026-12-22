@@ -176,18 +176,18 @@ half RoofOver(float3 p, float3 n)
     return saturate(1.3 - 1.3 * open) * (n.y > .5 && above > hangs ? 0 : 1 - smoothstep(hangs + .46, hangs + .70, above));
 }
 
-// Half of the sky's light finds its way in under a roof. The eye opens for the
+// Two thirds of the sky's light find their way in under a roof. The eye opens for the
 // evening, and for what the low sun reaches. There is none of that in here,
 // and it stays as dim as by day.
 half Indoors()
 {
     half around = dot(_LabSide.rgb, half3(.2126, .7152, .0722));
-    return (1 - .5 * _Roofed) * (1 - _Roofed * smoothstep(0, .15, _LabGlow.w) * (1 - min(1, .27 / max(.01, around))));
+    return (1 - .34 * _Roofed) * (1 - _Roofed * smoothstep(0, .15, _LabGlow.w) * (1 - min(1, .27 / max(.01, around))));
 }
 
 half3 AmbientLight(float3 n, half shelter)
 {
-    half3 down = _LabDown.rgb * _Below * (1 - .5 * _Roofed), sky = n.y > 0 ? lerp(_LabSide.rgb, _LabUp.rgb, n.y) : lerp(_LabSide.rgb, down, -n.y);
+    half3 down = _LabDown.rgb * _Below * (1 - .34 * _Roofed), sky = n.y > 0 ? lerp(_LabSide.rgb, _LabUp.rgb, n.y) : lerp(_LabSide.rgb, down, -n.y);
     sky = max(sky * .35, sky + _LabGlow.rgb * dot(n.xz, _LabSun.xz));
     sky = lerp(sky, dot(sky, half3(.2126, .7152, .0722)) * half3(1.0, 1.01, .92), _Calm * saturate(.6 + (n.y > 0 ? .4 : .6) * n.y));
     sky *= Indoors();
