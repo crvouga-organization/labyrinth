@@ -38,6 +38,18 @@ namespace Labyrinth.Checks
                     Require(MathF.Abs(c.Facing.Length() - 1) < .02f && c.Position.Z > -1.2f && c.Position.Z < 1 && c.Position.Y > -.8f && c.Position.Y < 8.6f &&
                             (c.Wears < Leaves.Pages.Length || c.Wears >= Mantle.Scan && c.Wears < Mantle.Scan + (int)Skin.Count), "growth left its wall");
 
+            // However much climbs a wall, the leaves close over it once. What was
+            // taken out from under others leaves every card whole.
+            var rank = Grown(Wall(), new IvyLook { Old = Vector3.One, Young = Vector3.One, Plants = 9, Vigour = 40, Curtains = .3f });
+            for (int i = 0; i < rank.Cards.Faces.Count; i += 3)
+            {
+                Vector3 a = rank.Cards.Corners[rank.Cards.Faces[i]].Position, b = rank.Cards.Corners[rank.Cards.Faces[i + 1]].Position, c = rank.Cards.Corners[rank.Cards.Faces[i + 2]].Position;
+                Require(MathF.Max((a - b).Length(), MathF.Max((b - c).Length(), (c - a).Length())) < 2.4f, "a leaf was torn from its card");
+            }
+            Require(rank.Cards.Faces.Distinct().Count() == rank.Cards.Corners.Count, "growth keeps corners that nothing uses");
+            Console.WriteLine($"Rank growth: {rank.Cards.Faces.Count / 3} triangles of leaves on {rank.Solid.Faces.Count / 3} of wood");
+            Require(rank.Cards.Faces.Count / 3 < 900, $"a wall under rank growth costs {rank.Cards.Faces.Count / 3} triangles");
+
             // Growth follows a wall that leans back, all the way up it.
             var leaning = Wall(); leaning.Lean = .09f;
             var leant = Grown(leaning, plain);
@@ -111,7 +123,7 @@ namespace Labyrinth.Checks
             // The faces of a hedge close: every edge between two of them is shared.
             var box = new Mantle.HedgeBox
             {
-                Along = Vector3.UnitX, Out = Vector3.UnitZ, Seed = 5, Wild = 1, Low = new Vector3(-1.6f, 0, -.6f), High = new Vector3(1.6f, 1.9f, .6f),
+                Along = Vector3.UnitX, Out = Vector3.UnitZ, Wild = 1, Low = new Vector3(-1.6f, 0, -.6f), High = new Vector3(1.6f, 1.9f, .6f),
                 Left = true, Right = true, Top = true, Front = true, Back = true, Ground = _ => 0, Lift = _ => 0
             };
             var hedge = new Mantle();
@@ -133,7 +145,7 @@ namespace Labyrinth.Checks
             var screened = Wall(); var bare = Wall();
             screened.Hedges.Add(new Mantle.HedgeBox
             {
-                Along = Vector3.UnitX, Out = Vector3.UnitZ, Seed = 21, Wild = 1, Low = new Vector3(-4, -.35f, -.25f), High = new Vector3(4, 4.2f, .17f),
+                Along = Vector3.UnitX, Out = Vector3.UnitZ, From = new Vector3(21, 0, 4), Wild = 1, Low = new Vector3(-4, -.35f, -.25f), High = new Vector3(4, 4.2f, .17f),
                 Left = true, Right = true, Top = true, Front = true, Ground = bare.GroundAt, Lift = _ => 0
             });
             var screen = new Mantle(); screen.Hedge(screened.Hedges[0], HedgeLook.Of(Theme.Overgrown));
