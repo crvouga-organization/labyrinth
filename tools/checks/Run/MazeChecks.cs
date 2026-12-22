@@ -285,6 +285,7 @@ namespace Labyrinth.Checks.Run
             // Whoever stops on a stair, wherever they can get to on it, can go
             // on up or back down by walking straight at it. They come to the
             // place on foot, from below or from above, as anybody would.
+            watch = () => game.Mend(0);
             foreach (var b in plan.Built.All.Where(b => b.Kind == BuiltKind.Stairs).ToList())
             {
                 Point up = b.Rise.Unit, side = up.Right;
@@ -368,6 +369,7 @@ namespace Labyrinth.Checks.Run
             var bays = plan.Maze.Bays;
             var starts = new List<(Point At, int Next)>();
             game.Place(0, Here, Self.Y);
+            watch = () => game.Nurse(0);
             for (int i = 0; i < bays.Count; i++)
             {
                 if (bays[i].Depth < 0 || i == plan.Maze.Heart || game.Lit(i)) continue;
@@ -399,6 +401,7 @@ namespace Labyrinth.Checks.Run
                 bool away = end.Distance(at) > 1;
                 yield return ("Hunter let go", away, away ? "" : $"at {at} in {plan.AreaAt(at)} got to {end}{string.Concat(path)}");
             }
+            watch = null;
             game.Place(0, Here, Self.Y);
         }
 
@@ -436,11 +439,13 @@ namespace Labyrinth.Checks.Run
             (bool, string) Attempt(Point at, Func<bool> what)
             {
                 game.Place(0, at, site.Sample(at).Y);
+                watch = () => game.Mend(0);
                 Tick();
                 try { return (what(), Last()); }
                 catch (System.IO.InvalidDataException e) { return (false, "contact, " + e.Message + " after " + Last()); }
                 catch (Blocked e) { return (false, "blocked, " + e.Message + " after " + Last()); }
                 catch (RunOver e) { return (false, "over, " + e.Message + " after " + Last()); }
+                finally { watch = null; }
             }
             foreach (var loft in plan.Lofts)
             {
@@ -510,6 +515,7 @@ namespace Labyrinth.Checks.Run
                 Run.Learn(Mark.None);
                 bool Struck(float far)
                 {
+                    watch = game.Calm;
                     game.Place(0, h.At + new Point(far, 0), site.Sample(h.At + new Point(far, 0)).Y);
                     if (Run.Still(h.Kind)) return far < Hazard.HandLength;
                     for (int t = 0; t < Hazard.Period(h.Kind, false) + 5; t++) { Tick(); if (Me.Health < Me.Most) return true; }
@@ -517,6 +523,7 @@ namespace Labyrinth.Checks.Run
                 }
                 yield return ("clock hand", Struck(2.6f) && !Struck(4.6f), $"{h.At}");
             }
+            watch = null;
         }
 
         Action watch; // for a trial that waits for something to go wrong
@@ -588,7 +595,7 @@ namespace Labyrinth.Checks.Run
                 Turnface(s.At);
                 game.Give(0);
                 string lost = null;
-                watch = () => { if (lost == null && !Loaded) lost = $"it slipped at {Here} y {Self.Y:F2}, climbing {Me.Climb}, {game.Slip(0)}"; };
+                watch = () => { game.Mend(0); if (lost == null && !Loaded) lost = $"it slipped at {Here} y {Self.Y:F2}, climbing {Me.Climb}, {game.Slip(0)}"; };
                 bool good = false;
                 string note = "";
                 try { Tick(); good = Descend(i) && Loaded; note = report.Log.Count == 0 ? "" : report.Log[^1]; }

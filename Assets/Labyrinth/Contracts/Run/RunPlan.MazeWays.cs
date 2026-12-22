@@ -211,7 +211,7 @@ namespace Labyrinth.Contracts
                     float ceiling = area.Kind is AreaKind.Ruins or AreaKind.Alleys or AreaKind.Halls or AreaKind.Clock ? new Pitches.Court(land, c).Ceiling : float.MaxValue;
                     if (ceiling < float.MaxValue && area.Kind is AreaKind.Ruins or AreaKind.Alleys) continue;
                     // In most halls that have nothing else, and in few that do.
-                    if (area.Kind == AreaKind.Halls) some = roll < (Idle(bay) ? 70 : 25);
+                    if (area.Kind == AreaKind.Halls) some = roll < (Idle(bay) ? 75 : 10);
                     if (area.Kind == AreaKind.Alleys)
                     {
                         // These belong to a house that is really there.
