@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Labyrinth.Checks.Run;
 using Labyrinth.Contracts;
 using Labyrinth.Simulation;
@@ -253,6 +255,177 @@ namespace Labyrinth.Checks.Run
             }
             return (hurt, had - s.Run.Foes[hound].Health);
         }
+
+        // ------------------------------------------------------------ the Hunter
+
+        static void Put(Expedition game, BodyId who, Point at, float y, float yaw)
+        {
+            const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var bodies = (Body[])typeof(Expedition).GetField("bodies", own).GetValue(game);
+            bodies[(int)who] = new Body(at, y, yaw);
+        }
+
+        // Two courts of the stone ring with a wall between them and a way round.
+        Expedition Hunted(int apart, out Point here, out Point there)
+        {
+            var g = Mount(start);
+            for (int i = 1; i < g.Hunt.FoeCount; i++) g.Hunt.Foes[i].State = FoeState.Dead;
+            var maze = g.HuntPlan.Maze;
+            var way = g.HuntPlan.Way;
+            int at = 0;
+            // Round a corner, so that neither can see the other.
+            bool Straight(int i) { Point d = maze.Bays[way[i + apart]].At - maze.Bays[way[i]].At; return MathF.Abs(d.X) < 1 || MathF.Abs(d.Z) < 1; }
+            while (maze.Bays[way[at]].Ring != Ring.Stone || maze.Bays[way[at + apart]].Ring != Ring.Stone || apart > 1 && Straight(at)) at++;
+            here = maze.Bays[way[at]].At;
+            there = maze.Bays[way[at + apart]].At;
+            Put(g, 0, here, chart.First.Sample(here).Y + .02f);
+            Put(g, BodyId.Hunter, there, chart.First.Sample(there).Y + .02f, 0);
+            g.Hunt.Foes[0].State = FoeState.Prowl;
+            g.Hunt.Foes[0].Home = (short)way[at + apart];
+            return g;
+        }
+
+        internal readonly struct Chase
+        {
+            internal readonly bool Heard, Quiet, Burned, Learned;
+            internal readonly int Before, After; // its strength before it was driven off, and when it returned
+            internal Chase(bool heard, bool quiet, bool burned, bool learned, int before, int after)
+            { Heard = heard; Quiet = quiet; Burned = burned; Learned = learned; Before = before; After = after; }
+        }
+
+        internal Chase Hunter()
+        {
+            bool Comes(bool loud)
+            {
+                using var g = Hunted(2, out Point here, out _);
+                for (int t = 0; t < 5 * Rules.Hz; t++)
+                {
+                    g.Hunt.Crew[0].Health = g.Hunt.Crew[0].Most;
+                    // Up and down on the spot, at a run or not at all.
+                    Tick(g, loud ? Point.Forward(t / 12 % 2 * MathF.PI) * Walking.Sprint : default, verb: loud && t % 20 == 0 ? Verb.Call : Verb.None);
+                    if (g.Hunt.Minds[0].Step != 0 || g.Hunt.Foes[0].State != FoeState.Prowl) return true;
+                }
+                return false;
+            }
+            using var burn = Hunted(1, out Point me, out Point beyond);
+            var run = burn.Hunt;
+            Vital v = run.Crew[0];
+            int before = run.Foes[0].Health;
+            bool burned = false;
+            v.Pocket[0] = Ware.Firepot;
+            v.Count[0] = 6;
+            Put(burn, BodyId.Hunter, me + (beyond - me).Unit * 9, chart.First.Sample(me + (beyond - me).Unit * 9).Y + .02f, (me - beyond).Yaw);
+            for (int t = 0; t < 20 * Rules.Hz && !burned; t++)
+            {
+                v.Health = v.Most;
+                Tick(burn, look: run.Foes[0].At - burn[0].Position, verb: t % 24 == 1 ? Verb.Consume : Verb.None);
+                burned = run.Foes[0].State == FoeState.Flee;
+            }
+            int after = run.Foes[0].Health;
+            // It loses somebody it was running after, and remembers where.
+            using var lost = Hunted(1, out Point hid, out Point other);
+            ref Foe f = ref lost.Hunt.Foes[0];
+            f.State = FoeState.Chase;
+            f.Target = 0;
+            f.Timer = 30;
+            lost.Hunt.Minds[0].Aim = hid;
+            Point far = chart.First.Port.Exit;
+            Put(lost, 0, far, chart.First.Sample(far).Y + .02f);
+            bool learned = false;
+            for (int t = 0; t < 20 * Rules.Hz && !learned; t++) { Tick(lost); learned = lost.Hunt.Haunts[0] == lost.HuntPlan.Maze.Find(hid) + 1; }
+            return new Chase(Comes(true), !Comes(false), burned, learned, before, after);
+        }
+
+        // ------------------------------------------------------------ the six at the heart
+
+        // Puts somebody down wherever a trial wants them. Nothing in play can do this.
+        internal static void Put(Expedition game, int seat, Point at, float y)
+        {
+            const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var people = typeof(Expedition).GetField("crew", own).GetValue(game);
+            var seats = (Sailor[])people.GetType().GetField("seats", own).GetValue(people);
+            seats[seat].Position = at;
+            seats[seat].Y = y;
+        }
+
+        Expedition Audience(FoeKind boss, out Point stand)
+        {
+            var g = Mount(start);
+            var run = g.Hunt;
+            for (int i = 2; i < run.FoeCount; i++) run.Foes[i].State = FoeState.Dead;
+            ref Foe f = ref run.Foes[1];
+            f.Kind = boss;
+            f.State = FoeState.Rest;
+            f.Target = -1;
+            f.Health = (short)RunState.Whole(boss, run.Threat, 1, true);
+            run.Minds[1] = default;
+            stand = f.Anchor + (chart.First.Works.Sluice.Along(4) - f.Anchor).Unit * 4;
+            Put(g, 0, stand, chart.First.Sample(stand).Y + .02f);
+            return g;
+        }
+
+        internal readonly struct Reign
+        {
+            internal readonly int First, Blows, Warned, Phases; // ticks, blows, the shortest warning, phases seen
+            internal readonly bool Stopped, Mended;
+            internal readonly string Ways;                     // the states it went through
+            internal Reign(int first, int blows, int warned, int phases, bool stopped, bool mended, string ways)
+            { First = first; Blows = blows; Warned = warned; Phases = phases; Stopped = stopped; Mended = mended; Ways = ways; }
+        }
+
+        // Somebody stands before it for a minute while it is worn down. Then
+        // they use what it cannot bear, and then they leave.
+        internal Reign Rule(FoeKind boss)
+        {
+            int first = -1, blows = 0, warned = int.MaxValue, told = -1000, phases = 0;
+            var ways = new SortedSet<string>();
+            bool stopped = false;
+            using (var g = Audience(boss, out _))
+            {
+                Vital v = g.Hunt.Crew[0];
+                int full = g.Hunt.Foes[1].Health, busy = -1;
+                var was = FoeState.Rest;
+                for (int t = 0; t < 60 * Rules.Hz; t++)
+                {
+                    v.Health = v.Most;
+                    ref Foe f = ref g.Hunt.Foes[1];
+                    f.Health = (short)(full * (t < 600 ? 10 : t < 1200 ? 5 : 2) / 10);
+                    Tick(g, look: f.At - g[0].Position);
+                    if (f.State != was) { was = f.State; if (was is not (FoeState.Swoop or FoeState.Leap or FoeState.Strike)) busy = t; ways.Add(was.ToString()); }
+                    phases = Math.Max(phases, (int)g.Hunt.Minds[1].Phase);
+                    // Whatever began a warning: the state it is in, or something on the ground.
+                    foreach (var e in g.Events) if (e.Kind == VoyageEventKind.Tell) told = t;
+                    foreach (var e in g.Events)
+                        if (e.Kind == VoyageEventKind.Struck && e.Seat == 0 && e.Target == (int)boss)
+                        {
+                            blows++;
+                            if (first < 0) first = t;
+                            int notice = t - Math.Min(told, busy);
+                            foreach (var h in g.Hunt.Hazards) if (h.Kind != HazardKind.None && h.By == boss && (h.Hits & 1) != 0) notice = Math.Max(notice, h.Age);
+                            warned = Math.Min(warned, notice);
+                        }
+                }
+                // The thing itself. Thrown or rung, it has to work from five metres.
+                v.Pocket[0] = g.HuntPlan.Bane;
+                v.Count[0] = 6;
+                for (int t = 0; t < 40 * Rules.Hz && !stopped; t++)
+                {
+                    v.Health = v.Most;
+                    Tick(g, look: g.Hunt.Foes[1].At - g[0].Position, verb: g[0].Selected == 0 && t % 40 == 0 ? Verb.Consume : Verb.None);
+                    stopped = g.Hunt.Foes[1].State == FoeState.Exposed;
+                }
+            }
+            using var left = Audience(boss, out _);
+            for (int t = 0; t < 10 * Rules.Hz; t++) { left.Hunt.Crew[0].Health = left.Hunt.Crew[0].Most; Tick(left); }
+            left.Hunt.Foes[1].Health /= 2;
+            int hurt = left.Hunt.Foes[1].Health;
+            Point outside = chart.First.Port.Exit;
+            Put(left, 0, outside, chart.First.Sample(outside).Y + .02f);
+            for (int t = 0; t < 30 * Rules.Hz; t++) Tick(left);
+            ref Foe calm = ref left.Hunt.Foes[1];
+            return new Reign(first, blows, warned, phases, stopped, calm.Health > hurt && calm.State is FoeState.Rest or FoeState.Prowl && calm.At.Distance(calm.Anchor) < 1.6f,
+                string.Join(" ", ways) + $"; left alone it went from {hurt} to {calm.Health} and lay down {calm.At.Distance(calm.Anchor):F1} m from its seat ({calm.State})");
+        }
     }
 }
 
@@ -291,6 +464,43 @@ namespace Labyrinth.Checks
             Require(cloud.Hunter > 0 && cloud.Hound > 0, $"a fever cloud cost a hunter {cloud.Hunter} and a rival {cloud.Hound}");
             Console.WriteLine($"habits: a listener let a walker by and went for a runner; an eel is safe from {eel:F1} m, a doorward from {door:F1} m and a false coffer from {coffer:F1} m; " +
                 $"a doorward stayed within {shield.Strayed:F1} m of its door; the tethered raise each other; a cloud cost {cloud.Hunter} to a hunter and {cloud.Hound} to a rival");
+        }
+
+        static void CheckHunter(HuntTrials trials)
+        {
+            var h = trials.Hunter();
+            Console.WriteLine($"the Hunter: comes to a noise two courts away {h.Heard}, passes by somebody who stands still {h.Quiet}, runs from fire {h.Burned} and returns with {h.After} instead of {h.Before}, remembers where it lost somebody {h.Learned}");
+            Require(h.Heard && h.Quiet && h.Burned && h.Learned && h.After > h.Before, "the Hunter does not hunt");
+        }
+
+        // Six, and each of them fair, stoppable and possible to walk away from.
+        static void CheckBosses(HuntTrials trials)
+        {
+            foreach (var boss in Enum.GetValues<FoeKind>().Where(Foes.Boss))
+            {
+                var r = trials.Rule(boss);
+                string name = Foes.Card(boss).Name;
+                Console.WriteLine($"{name}: first blow after {r.First * Rules.Seconds:F1} s, {r.Blows} in a minute, never with less than {r.Warned * Rules.Seconds:F2} s of warning; {r.Phases} phases, {r.Ways}");
+                if (r.Blows < 6 || !r.Stopped || !r.Mended || r.Warned < 12) Console.WriteLine($"  unfair: stopped {r.Stopped}, mended {r.Mended}");
+                Require(r.Blows >= 6, $"{name} cannot hit somebody who stands still");
+                Require(r.First >= 2 * Rules.Hz && r.Warned >= 12, $"{name} struck after {r.First} ticks, with {r.Warned} ticks of warning");
+                Require(r.Stopped, $"{name} does not mind what it is said to fear");
+                Require(r.Mended, $"{name} does not go home and mend when it is left");
+            }
+        }
+
+        // The clues are written once, with gaps for whoever sits at the heart.
+        static void CheckLegends(RunPlan plan)
+        {
+            var lines = Enumerable.Range(1, (int)Talk.Count - 1).Select(t => RunStory.Read((Talk)t)).SelectMany(p => p.Choices.Select(c => c.Text).Append(p.Line)).Concat(RunStory.Stones.Select(s => s.Text)).ToList();
+            foreach (var boss in Enum.GetValues<FoeKind>().Where(Foes.Boss))
+            {
+                var it = FoeStory.Of(boss);
+                foreach (string text in new[] { it.Past, it.Tale, it.Cure, it.Seen, it.Mural, it.Known }) Require(!string.IsNullOrWhiteSpace(text), $"nobody remembers {boss}");
+                Require(it.Cure.Contains("{weak}") && it.Mural.Contains("{weak}") && it.Known.Contains("{weak}"), $"nobody says what {boss} fears");
+            }
+            foreach (string line in lines) Require(RunStory.Fill(line, plan).IndexOf('{') < 0, $"a gap was left in \"{line}\"");
+            foreach (string gap in new[] { "{boss-past}", "{boss-cure}", "{boss-mural}" }) Require(lines.Any(l => l.Contains(gap)), $"nobody on the island says {gap}");
         }
     }
 }

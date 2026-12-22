@@ -30,6 +30,7 @@ namespace Labyrinth.Simulation
                 var card = Hazards.Card(h.Kind);
                 if (++h.Age >= card.Span || h.Kind == HazardKind.Wave && Hazards.Front(h, h.Age) > h.Size) { h = default; continue; }
                 if (h.Age == card.Warn && h.Kind is HazardKind.Lane or HazardKind.Drop) Tell(VoyageEventKind.Impact, h.At, h.Y, value: 80);
+                if (h.Age == card.Warn && h.Kind == HazardKind.Drop && h.By == FoeKind.PaleMother) Leave(HazardKind.Slime, h.By, h.At, h.Y);
                 if (!h.Live) continue;
                 bool beat = h.Kind != HazardKind.Cloud || (h.Age - card.Warn) % 36 == 6;
                 if (card.Harm == 0 || !beat) continue;
@@ -42,6 +43,7 @@ namespace Labyrinth.Simulation
                     if (!Hurt(seat, card.Harm, (byte)h.By, h.At)) { if (h.Kind == HazardKind.Wave && Of(seat).Dodge > 0) h.Hits |= (byte)(1 << seat); continue; }
                     h.Hits |= (byte)(1 << seat);
                     if (h.Kind == HazardKind.Cloud) Of(seat).Fever = (byte)Math.Max(1, (int)Of(seat).Fever);
+                    if (h.Kind == HazardKind.Wave && h.By == FoeKind.BlindKing) Of(seat).Lit = false;
                 }
                 if (h.Kind != HazardKind.Cloud) continue;
                 // It is no kinder to anything else that breathes.

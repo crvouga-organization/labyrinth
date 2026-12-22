@@ -258,8 +258,8 @@ namespace Labyrinth.Player
             var text = new StringBuilder(256);
             void Note(bool known, string line) { if (known) text.Append(text.Length > 0 ? "\n" : "").Append(RunStory.Fill(line, plan)); }
             Note(run.Knows(Mark.Runes) && !run.Knows(Mark.RunesOpen), "The three pillars: {runes}.");
-            Note(run.Knows(Mark.Weakness), "The Warden cannot bear {weak}.");
-            Note(run.Knows(Mark.Rumour) && !run.Knows(Mark.Weakness), "Tavern talk about the Warden. {tales}");
+            Note(run.Knows(Mark.Weakness), "{boss-known}");
+            Note(run.Knows(Mark.Rumour) && !run.Knows(Mark.Weakness), "Tavern talk about what waits at the heart. {tales}");
             Note(run.Knows(Mark.RedThread), "A red thread at the wrist means they serve the maze.");
             Note(run.Knows(Mark.MoonwortJob) && !run.Knows(Mark.MoonwortDone), "Odile wants moonwort from the shrine in the trees.");
             Note(run.Knows(Mark.MaulJob) && !run.Knows(Mark.MaulReturned), "Marrow's apprentice went to the hollow tree.");

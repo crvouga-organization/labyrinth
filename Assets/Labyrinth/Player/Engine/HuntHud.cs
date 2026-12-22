@@ -14,7 +14,7 @@ namespace Labyrinth.Player
         readonly Label[] pockets = new Label[RunRules.Pockets], answers = new Label[4];
         readonly VisualElement bar, vitals;
         PlaySnapshot view, shown;
-        int health, most, oil, threat, bossHealth;
+        int health, most, oil, threat, bossHealth, keeper = -1;
         bool lit;
         byte slot = byte.MaxValue;
         uint run = uint.MaxValue;
@@ -40,7 +40,7 @@ namespace Labyrinth.Player
             coins = DeckUI.Text(top, "", "small");
 
             boss = DeckUI.Add(group, new VisualElement(), "boss");
-            bossName = DeckUI.Text(boss, Capital(Foes.Card(FoeKind.Warden).Name), "boss-name");
+            bossName = DeckUI.Text(boss, "", "boss-name");
             bossBar = DeckUI.Add(boss, new VisualElement(), "boss-bar");
             bossBar.generateVisualContent += Boss;
 
@@ -140,11 +140,15 @@ namespace Labyrinth.Player
             float low = v.Health > 0 && v.Health <= 2 && !over ? .16f + .08f * Mathf.Sin((float)(now % 100) * 4.2f) : 0;
             flash.style.opacity = Mathf.Max(red * .5f, low);
 
-            var warden = state.FoeCount > 1 ? state.Foes[1] : default;
-            bool fought = warden.Kind == FoeKind.Warden && warden.Alive && warden.State != FoeState.Rest &&
-                (warden.At - next.Crew[next.Seat].Position).Squared < 34 * 34 && !over;
-            On(boss, fought);
-            if (fought && bossHealth != warden.Health) { bossHealth = warden.Health; bossBar.MarkDirtyRepaint(); }
+            int fought = over ? -1 : FoeWords.Keeper(state, next.Crew[next.Seat].Position);
+            On(boss, fought >= 0);
+            if (fought >= 0 && (keeper != fought || bossHealth != state.Foes[fought].Health))
+            {
+                if (keeper != fought) bossName.text = Capital(Foes.Card(state.Foes[fought].Kind).Name);
+                keeper = fought;
+                bossHealth = state.Foes[fought].Health;
+                bossBar.MarkDirtyRepaint();
+            }
             int fill = Mathf.CeilToInt(v.Oil / (float)RunRules.MostOil * 60);
             if (health != v.Health || most != v.Most || oil != fill || lit != v.Lit || threat != state.Threat)
             {
@@ -297,7 +301,9 @@ namespace Labyrinth.Player
         void Boss(MeshGenerationContext context)
         {
             var area = context.visualElement.contentRect;
-            float full = Mathf.Max(bossHealth, RunRules.WardenHealth * RunRules.FoeHealth(view.Hunt.Threat, 1));
+            int crew = 0;
+            foreach (var p in view.Crew) if (p.Occupied) crew++;
+            float full = keeper < 1 ? 0 : Mathf.Max(bossHealth, RunState.Whole(view.Hunt.Foes[keeper].Kind, view.Hunt.Threat, crew, keeper == 1));
             Bar(context.painter2D, 0, 0, area.width, area.height, full > 0 ? bossHealth / full : 0, blood);
         }
     }

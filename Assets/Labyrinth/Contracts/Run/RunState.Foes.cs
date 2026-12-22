@@ -64,22 +64,28 @@ namespace Labyrinth.Contracts
     // here, and then it costs one byte to send.
     public struct Mind
     {
-        public byte Phase;       // of a boss, or the step of a longer habit
+        public byte Phase;       // of a boss
+        public byte Step;        // of a longer habit
         public byte Count;       // of what it stole
         public Ware Loot;
         public byte Coins;
         public byte Mate;        // the foe at the other end of the chain, or 0
         public short Clock;      // ticks to its next idea
         public Point Aim;        // a place it has settled on
-        public bool Blank => Phase == 0 && Count == 0 && Coins == 0 && Mate == 0 && Clock == 0 && Aim.Squared == 0;
+        public bool Blank => Phase == 0 && Step == 0 && Count == 0 && Coins == 0 && Mate == 0 && Clock == 0 && Aim.Squared == 0;
         public bool Laden => Count > 0 || Coins > 0;
     }
 
     public sealed partial class RunState
     {
+        // What a keeper started with, for its phases and for the bar that shows them.
+        public static int Whole(FoeKind boss, int threat, int crew, bool heart) => (int)System.MathF.Ceiling(
+            Labyrinth.Contracts.Foes.Card(boss).Health * RunRules.FoeHealth(threat, Math.Max(1, crew)) * (heart ? 1 : FoeRules.Lesser));
+
         public const int MostHazards = 24;
         public readonly Mind[] Minds = new Mind[MostFoes];
         public readonly Hazard[] Hazards = new Hazard[MostHazards];
+        public readonly short[] Haunts = new short[6]; // courts where the Hunter lost somebody, plus one, or 0
 
         partial void ExchangeFoes(Pipe p)
         {
@@ -90,12 +96,13 @@ namespace Labyrinth.Contracts
                 p.Flag(ref blank);
                 if (blank) { m = default; continue; }
                 byte loot = (byte)m.Loot;
-                p.Byte(ref m.Phase); p.Byte(ref m.Count); p.Byte(ref loot); p.Byte(ref m.Coins); p.Byte(ref m.Mate);
+                p.Byte(ref m.Phase); p.Byte(ref m.Step); p.Byte(ref m.Count); p.Byte(ref loot); p.Byte(ref m.Coins); p.Byte(ref m.Mate);
                 p.Short(ref m.Clock); p.At(ref m.Aim);
                 m.Loot = (Ware)loot;
-                Pipe.Check(m.Phase <= 3 && m.Mate < FoeCount && m.Mate != i &&
+                Pipe.Check(m.Phase <= 3 && m.Mate < FoeCount && (m.Mate == 0 || m.Mate != i) &&
                     (m.Count == 0 ? loot == 0 : Wares.Pocketed(m.Loot) && m.Count <= Wares.Card(m.Loot).Stack));
             }
+            for (int i = 0; i < Haunts.Length; i++) { p.Short(ref Haunts[i]); Pipe.Check(Haunts[i] >= 0 && Haunts[i] <= 1024); }
             for (int i = 0; i < Hazards.Length; i++)
             {
                 ref var h = ref Hazards[i];
