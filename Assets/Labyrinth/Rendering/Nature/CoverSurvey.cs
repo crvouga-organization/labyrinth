@@ -16,6 +16,7 @@ namespace Labyrinth.Rendering
         public float Tall;      // from cropped turf to standing hay
         public float Dune;      // marram at the top of a beach
         public float Reed;      // rushes along fresh water
+        public float Grain;     // what the farmer has sown
         public float Lane;      // metres to the middle of a road
     }
 
@@ -196,7 +197,9 @@ namespace Labyrinth.Rendering
             float lane = spot.Lane = Lane(p);
             spot.Wear = Rules.Ease(Max(s.Wear, .84f * Rules.Ease((1.94f - lane) * .79f)) * 1.07f);
             float room = Room(p);
-            if (room > 0 && (PlantSupport.OnTimber(harbor, p, .1f) || Farmstead.Cultivated(island.Farm, p, .3f) ||
+            // The crop stands where it was sown, thinner where the soil is poor.
+            float grain = Rules.Ease(Farmstead.Sown(island.Farm, p) * 3) * (.70f + .30f * s.Fertility) * (1 - Rules.Ease(spot.Wear * 2));
+            if (room > 0 && (PlantSupport.OnTimber(harbor, p, .1f) || grain <= 0 && Farmstead.Cultivated(island.Farm, p, .3f) ||
                              relief.OnTimber(p, out _) || relief.Cut(p, out _))) room = 0;
             if (Farmstead.Browsed(island, p, 0)) room *= .5f;
             bool ruin = maze != null && maze.Contains(p);
@@ -217,6 +220,7 @@ namespace Labyrinth.Rendering
             float bank = fresh * Rules.Ease((depth + .34f) * 5) * Rules.Ease((.42f - depth) * 5);
             spot.Reed = ruin ? 0 : bank * Rules.Ease(1.1f - s.Flow.Length * 1.8f) * (1 - .8f * mown);
             if (depth > .02f) spot.Room *= spot.Reed;
+            else spot.Grain = grain;
             return spot;
         }
     }
@@ -330,6 +334,7 @@ namespace Labyrinth.Rendering
             // Taller here, lower there, thin and short under crowns.
             float tall = s.Tall * (.30f + .95f * clump) * (1 - .5f * Rules.Ease((s.Litter - .4f) * 2.2f));
             float strand = s.Dune * Rules.Ease((clump - .28f) * 2.2f) - s.Reed * Rules.Ease((clump - .25f) * 2.2f);
+            if (s.Grain > 0) strand = Max(strand, s.Grain);
             Lay[k] = Half(whole); Lay[k + 1] = Half(s.Height - whole);
             Lay[k + 2] = Half(east); Lay[k + 3] = Half(north);
             Facts[k] = Byte(m.Turf(s, slope)); Facts[k + 1] = Byte(m.Lush(s.Moisture - .35f * m.Edge(s))); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
