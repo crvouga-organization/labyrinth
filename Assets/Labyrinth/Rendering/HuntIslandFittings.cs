@@ -790,6 +790,19 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // Legs, walls and barrels on a slope reach down to it.
+        public Fittings Footed(Func<float, float, float> fall)
+        {
+            for (int i = 0; i < Vertices.Count; i++)
+            {
+                var v = Vertices[i];
+                if (v.Position.Y > .07f) continue;
+                float ground = fall(v.Position.X, v.Position.Z) - .05f;
+                if (ground < v.Position.Y) Vertices[i] = new Vertex(new Vector3(v.Position.X, Max(-1.4f, ground), v.Position.Z), v.Normal, v.Color, v.Material, v.Detail);
+            }
+            return this;
+        }
+
         void Add(Fittings part, Vector3 at, float yaw, float pitch, float roll, float size) =>
             Add(part, Matrix4x4.CreateScale(size) * Matrix4x4.CreateFromYawPitchRoll(yaw, pitch, roll) * Matrix4x4.CreateTranslation(at));
 

@@ -39,7 +39,7 @@ namespace Labyrinth.Rendering
                 bool Opened(RunState run) => run.Has(index, RunState.Opened);
                 switch (spot.Kind)
                 {
-                    case SpotKind.Place: Put("Place " + arg, () => Fittings.Landmark((PlaceKind)arg)); break;
+                    case SpotKind.Place: Put("Place " + index, () => Fittings.Landmark((PlaceKind)arg).Footed(Fall(island, spot))); break;
                     case SpotKind.Errand:
                         var quest = plan.Jobs[arg].Quest;
                         var ready = (Mark)((int)Mark.Ready0 + arg);
@@ -60,9 +60,7 @@ namespace Labyrinth.Rendering
                     case SpotKind.Person:
                         var who = (Person)arg;
                         if (who > Person.Keeper) break;
-                        // What stands beside a stall stands on the ground there.
-                        float Fall(float x, float z) => island.Sample(spot.At + spot.Facing.Right * x + spot.Facing * z).Y - spot.Y;
-                        Put("Dressing " + arg, () => Fittings.Dressing(plan.Theme, arg, Fall));
+                        Put("Dressing " + arg, () => Fittings.Dressing(plan.Theme, arg, Fall(island, spot)));
                         // Boarded up by somebody leaving, or by everybody at once.
                         Put("Shutters", Fittings.Shuttered, run => run.Awake || !run.Present(index));
                         break;
@@ -99,6 +97,11 @@ namespace Labyrinth.Rendering
             if (plan.Tolled) list.Add(new IslandPiece("Toll posts", Fittings.TollPosts, plan.Gate, island.Sample(plan.Gate).Y, plan.GateAhead.Yaw));
             return list;
         }
+
+        // How far the ground lies above or below a thing's own floor, in its
+        // own metres to the right and ahead.
+        public static Func<float, float, float> Fall(IIsland island, Spot spot) =>
+            (x, z) => island.Sample(spot.At + spot.Facing.Right * x + spot.Facing * z).Y - spot.Y;
 
         // A lit beacon can be seen from the ship.
         public static List<(Point At, float Y, int Spot)> Beacons(RunPlan plan)
