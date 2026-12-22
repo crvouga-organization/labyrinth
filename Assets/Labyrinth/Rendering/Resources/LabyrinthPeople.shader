@@ -45,6 +45,7 @@ Shader "Labyrinth/People"
         #define EYE 5u
         #define WOOL 6u
         #define MAIL 7u
+        #define FELT 8u
 
         void Posed(Corner v, out float3 p, out float3 n, out float4 state)
         {
@@ -230,6 +231,9 @@ Shader "Labyrinth/People"
                 gap = 1 - .40 * near.x * smoothstep(.42, .10, lock_);
                 slope = float2(dot(apart, float3(.7, .8, .5)), 0);
             }
+            else if (kind == FELT)
+                // Matted wool has no thread: a nap that is never quite even.
+                tint = 1 + .15 * (Mottle(uv * 230) - .5) * (1 - smoothstep(.0015, .0070, width)) + .14 * (Mottle(uv * 38 + 11) - .5);
             slope += bend;
             tint *= hollow;
         }
@@ -329,7 +333,7 @@ Shader "Labyrinth/People"
             half rain = _LabWet.x * saturate(.13 + .87 * (n.y - dot(n.xz, _LabWind.xy) * .09));
             half wet = max(max(rain, i.weave.z), 1 - smoothstep(.02, .30, p.y - _LabHaze.w));
             if (kind == EYE) wet = 0;
-            half cloth = kind == CLOTH || kind == WOOL ? 1 : 0;
+            half cloth = kind == CLOTH || kind == WOOL || kind == FELT ? 1 : 0;
             half drinks = cloth > 0 ? .52 : kind == HAIR ? .46 : kind == LEATHER ? .30 : kind == SKIN ? .10 : 0;
             base *= 1 - drinks * wet;
             m.rough *= 1 - lerp(.50, .28, cloth) * wet;
@@ -348,6 +352,7 @@ Shader "Labyrinth/People"
             half rim = edge * edge * edge;
             half3 above = AmbientLight(float3(0, 1, 0), open);
             half3 sheen = 0;
+            half film = 0;
             if (kind == SKIN)
             {
                 // Red light travels a little farther through skin where the sun leaves it, and
@@ -361,7 +366,7 @@ Shader "Labyrinth/People"
                 sheen += base * above * (half3(.12, .035, 0) + half3(.24, .13, .09) * rim);
                 // Skin is never quite dry. This film has no colour of its own, so the darker the
                 // skin, the more of its form it shows: brow, nose, cheekbones and knuckles.
-                half film = (.017 + .030 * edge * edge) * open * smoothstep(.45, .95, open) * streak;
+                film = (.017 + .030 * edge * edge) * open * smoothstep(.45, .95, open) * streak;
                 sheen += AmbientLight(reflect(-eye, n), open) * film;
                 // Ground, clothes and the other cheek light it from below.
                 sheen += base * _LabDown.rgb * _Below * (.55 * open * saturate(.45 - .75 * n.y));
@@ -390,8 +395,10 @@ Shader "Labyrinth/People"
             }
             _Swept = 1; // whoever is warm and moving keeps no snow
             half3 lit = Shine(m, eye, shade) + sheen;
-            half3 lamps = LampLight(p, i.clip, n, 1);
-            lit += m.albedo * lamps * (.35 + .65 * open);
+            // The ground under a lamp sends some of its light back up, into eye sockets and
+            // under a chin. The film on the skin shines in it as it does under the sky.
+            half3 lamps = LampLight(p, i.clip, n * .9 + float3(0, .45 * saturate(.5 - .5 * n.y), 0), 1);
+            lit += lamps * (m.albedo * (.35 + .65 * open) + 2 * film);
             if (kind == EYE)
             {
                 // The sky in a wet eye is most of what makes it alive.
