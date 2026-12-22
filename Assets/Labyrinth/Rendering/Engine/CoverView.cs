@@ -47,9 +47,9 @@ namespace Labyrinth.Rendering
         readonly ScanMeshes scans;
         bool described;
 
-        public CoverView(IIsland island, RunPlan plan, IReadOnlyList<Chunk> prepared, IngredientLibrary ingredients)
+        public CoverView(IIsland island, RunPlan plan, IngredientLibrary ingredients)
         {
-            var survey = new CoverSurvey(island, plan) { Drawn = DrawnGround.Of(prepared) };
+            var survey = new CoverSurvey(island, plan);
             map = new CoverMap(survey);
             scatter = new CoverScatter(island, survey, Stones.For(island, plan));
             box = (low, high) =>
