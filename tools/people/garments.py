@@ -160,7 +160,8 @@ def garments(k: Tailor):
         under = k.near(m.reshape(-1, 3)).reshape(r, c, -1)
         leg = sum(under[..., BONE[b + s]] for b in ('thigh.', 'shin.') for s in 'LR')
         hip += (leg - hip) * (1 - ease((down - .30) / .24))
-        shin = ease(np.clip((.33 - m[..., 1]) / .14, 0, 1)) * .62
+        # In front it hangs from the knee. Behind, a calf that swings back takes it along.
+        shin = ease(np.clip((.33 - m[..., 1]) / .14, 0, 1)) * (.60 + .38 * ease(.5 - m[..., 2] / .06))
         for s, share in (('L', left), ('R', 1 - left)):
             w[..., BONE['thigh.' + s]] = hip * share * (1 - shin)
             w[..., BONE['shin.' + s]] = hip * share * shin
