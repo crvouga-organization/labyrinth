@@ -184,13 +184,44 @@ function visible(b, M, pad = 0) {
   }
   return true
 }
-const view = new Float32Array(16 * 4 + 8 + 64), frame = new Float32Array(188)
+const view = new Float32Array(16 * 4 + 8 + 8 * 32), frame = new Float32Array(188)
+// The lamps that reach the picture, and the lists that draws have asked for. As in
+// the game a draw gets up to eight lamps whose light touches it, the strongest there
+// first. {"lamps":32} gives every draw every lamp, to show what the lists leave out.
+const lamps = { all: [], stamp: '', lists: new Map(), bound: null }
+function extent(m, list) {
+  if (m.box || !m.inst) return m.box
+  // Copies share one box about where they stand, with room for a tree or a tuft.
+  const [side, up] = m.lists ? [7, 22] : [2, 2], from = list?.[0] ?? 0, n = list?.[1] ?? m.placed, at = new Float32Array(bin, m.no + from * 32, n * 8), b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], at[8 * i + k] - (k === 1 ? 1 : side)); b[k + 3] = Math.max(b[k + 3], at[8 * i + k] + (k === 1 ? up : side)) }
+  return b
+}
+function light(m, list) {
+  if (m.lamps?.stamp !== lamps.stamp) {
+    const b = lamps.all.length ? extent(m, list) : null, near = []
+    lamps.all.forEach((x, i) => {
+      let d = 0; if (b) for (let k = 0; k < 3; k++) d += (x[k] - Math.min(b[k + 3], Math.max(b[k], x[k]))) ** 2
+      if (d * x[3] < 1 || tune.lamps > 8) near.push([x[4] / (1 + d), i])
+    })
+    m.lamps = { stamp: lamps.stamp, key: near.sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, tune.lamps).map(x => x[1]).join() }
+  }
+  let own = lamps.lists.get(m.lamps.key)
+  if (!own) { own = { id: gl.createBuffer() }; lamps.lists.set(m.lamps.key, own); gl.bindBuffer(gl.UNIFORM_BUFFER, own.id); gl.bufferData(gl.UNIFORM_BUFFER, view.byteLength, gl.DYNAMIC_DRAW) }
+  if (own.stamp !== lamps.stamp) {
+    own.stamp = lamps.stamp
+    const v = view.slice(), some = m.lamps.key === '' ? [] : m.lamps.key.split(',').map(i => lamps.all[i])
+    v.fill(0, 72); some.forEach((x, i) => { v.set(x.slice(0, 4), 72 + 4 * i); v.set(x.slice(4, 7), 200 + 4 * i) }); v[203] = some.length
+    gl.bindBuffer(gl.UNIFORM_BUFFER, own.id); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, v)
+  }
+  if (lamps.bound !== own.id) { gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, own.id); lamps.bound = own.id }
+}
 function put(slot, buffer, data) { gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, buffer); gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data) }
 function draw(m, name) {
   // A list says which copies this camera, frame and pass want.
   const list = m.lists ? m.lists[now.cam]?.[now.frame]?.slice(2 * now.pass, 2 * now.pass + 2) : null
   if (m.lists && !list?.[1]) return
   use(name); bindMesh(m, name)
+  if (now.lit) light(m, list)
   if (m.own) gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, m.own)
   if (list) {
     gl.bindBuffer(gl.ARRAY_BUFFER, m.inst)
@@ -217,7 +248,7 @@ const skip = new Set()
 // "solid" lays down the depth of solid things first and "strip" draws a slice of
 // the next sky every frame, both as the game does.
 // "atlas" overrides the side of the shadow map that the frame itself asks for.
-const tune = { atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0 }
+const tune = { atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0, lamps: 8 }
 const SLICES = 32
 // "shadows:tree" leaves only the shadows of such things out.
 const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (m.name.startsWith(k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
@@ -226,7 +257,11 @@ function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }; around(cam)
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
   now = { cam, frame: Math.min(index, c.frames.length - 1), pass: 0 }
-  view.set(new Float32Array(bin, F.view, view.length)); frame.set(new Float32Array(bin, F.frame, frame.length))
+  view.set(new Float32Array(bin, F.view, 72))
+  view.fill(0, 72)
+  const lit = new Float32Array(bin, F.view + 288, 1)[0]
+  lamps.all = Array.from({ length: lit }, (_, i) => [...new Float32Array(bin, F.view + 304 + 32 * i, 8)])
+  frame.set(new Float32Array(bin, F.frame, frame.length))
   levels = F.levels === undefined ? null : new Uint8Array(bin, F.levels)
   if (seconds !== undefined) frame[27] = seconds
   const side = tune.atlas || Math.round(1 / view[71])
@@ -292,6 +327,7 @@ function render(cam, index, seconds) {
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     gl.colorMask(true, true, true, true); gl.disable(gl.POLYGON_OFFSET_FILL)
   }
+  lamps.stamp = [cam, now.frame, ATLAS, tune.lamps].join(); lamps.bound = null; now.lit = true
   for (const pass of ['opaque', 'cutout']) {
     if (skip.has(pass)) continue
     if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
@@ -303,10 +339,11 @@ function render(cam, index, seconds) {
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
   }
   // The sky sits on the far plane.
+  now.lit = false
   gl.disable(gl.CULL_FACE); gl.depthMask(false)
   view[67] = 1; view[14] -= 0; put(0, viewBuffer, view)
   gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Sky.Sky'); gl.depthRange(0, 1)
-  view[67] = 0; put(0, viewBuffer, view)
+  view[67] = 0; put(0, viewBuffer, view); now.lit = true; lamps.bound = null
   gl.depthMask(true)
   if (!skip.has('water')) {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
@@ -317,6 +354,7 @@ function render(cam, index, seconds) {
     }
     gl.depthMask(true); gl.disable(gl.BLEND)
   }
+  now.lit = false
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, main.out)
   gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST)
   gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT])
@@ -380,7 +418,7 @@ window.look = {
     const wide = to.dome ?? 2048
     if (wide !== DW) { DW = wide; DH = wide * 3 / 8; sky() }
     chosen = to.set ?? ''; programs = sets[chosen] ?? fail('No shaders ' + chosen); current = null
-    tune.atlas = to.atlas ?? 0; tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.tick = 0
+    tune.atlas = to.atlas ?? 0; tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.lamps = to.lamps ?? 8; tune.tick = 0
     if (ext.aniso) for (const t of Object.values(textures)) if (t.aniso) {
       const want = Math.min(t.aniso, to.aniso ?? 16)
       if (t.now !== want) { t.now = want; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(t.target, t.id); gl.texParameterf(t.target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, want) }
