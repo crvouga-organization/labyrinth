@@ -1,11 +1,11 @@
 using System;
 using System.IO;
 
-namespace Labyrinth.Art
+namespace Labyrinth.Scanning
 {
     // Opens the three BC7 block modes the workshop writes, after the Khronos
     // Data Format Specification 1.3, section 20.
-    public static class ScanBlock
+    static class Block
     {
         static readonly int[] Four = { 0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64 };
         static readonly int[] Three = { 0, 9, 18, 27, 37, 46, 55, 64 };

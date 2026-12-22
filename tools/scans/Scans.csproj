@@ -12,12 +12,11 @@
     <NuGetAudit>false</NuGetAudit>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <Game>../../Assets/Labyrinth</Game>
-    <Blocks Condition="'$(Blocks)' == ''">$(Game)/Art/Ingredients/SurfaceBlocks.cs</Blocks>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
-    <!-- The game's own index, reader and texture packer. -->
+    <!-- The game's own index, reader and texture packer, and the workshop's coder. -->
     <Compile Include="$(Game)/Contracts/Scans*.cs;$(Game)/Art/Scans/*.cs" />
-    <Compile Include="$(Blocks)" />
+    <Compile Include="$(Game)/Art/Ingredients/SurfaceBlocks.cs;$(Game)/Art/Ingredients/SurfaceStream.cs;../ingredients/Materials/SurfaceWriter.cs" />
   </ItemGroup>
 </Project>

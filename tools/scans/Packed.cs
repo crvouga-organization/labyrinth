@@ -17,14 +17,27 @@ namespace Labyrinth.Scanning
         internal Packed(byte[] bytes)
         {
             Pack = new ScanPack(bytes);
-            texels = Enumerable.Range(0, 2).Select(map => Enumerable.Range(0, Pack.Pages).Select(page => Decode(map, page, 0)).ToArray()).ToArray();
+            var all = new byte[2][][]; all[0] = new byte[Pack.Pages][]; all[1] = new byte[Pack.Pages][];
+            Parallel.For(0, 2 * Pack.Pages, Paint.Threads, i => all[i % 2][i / 2] = Decode(i % 2, i / 2));
+            texels = all;
         }
 
-        internal byte[] Decode(int map, int page, int mip)
+        // Opened, packed for the graphics card and read back.
+        byte[] Decode(int map, int page)
         {
-            int side = Pack.PageSize >> mip, n = side / 4;
-            var rgba = new byte[side * side * 4];
-            Parallel.For(0, n, Paint.Threads, y => Pack.Unpack(map, page, mip, y, 1, rgba));
+            var stream = Pack.Open(map, page);
+            foreach (bool _ in stream.Decode()) { }
+            int side = Pack.PageSize; var rgba = new byte[side * side * 4];
+            var packer = map == 0 ? new SurfaceBlocks(.6f, 1, .4f, .6f) : new SurfaceBlocks(1, 1, .7f, .45f);
+            var rows = new int[4]; var block = new byte[16]; var open = new byte[64];
+            for (int y = 0; y < side; y += 4)
+                for (int x = 0; x < side; x += 4)
+                {
+                    for (int k = 0; k < 4; k++) rows[k] = 4 * ((y + k) * side + x);
+                    packer.Pack(stream.Texels, rows, block, 0);
+                    Block.Read(block, 0, open);
+                    for (int k = 0; k < 4; k++) Buffer.BlockCopy(open, 16 * k, rgba, rows[k], 16);
+                }
             return rgba;
         }
 

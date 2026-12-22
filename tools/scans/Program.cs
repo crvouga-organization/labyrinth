@@ -87,7 +87,9 @@ namespace Labyrinth.Scanning
                     var names = args.Skip(2).ToHashSet();
                     foreach (var r in Catalogue.All.Where(r => names.Count == 0 || names.Contains(r.Name)))
                     {
-                        var part = Build.Make(root, r);
+                        Part part;
+                        try { part = Build.Make(root, r); }
+                        catch (InvalidOperationException e) { Console.WriteLine(r.Name + ": " + e.Message); continue; }
                         Console.WriteLine(part.Log);
                         var cells = new List<byte[]>();
                         var centre = (part.Min + part.Max) / 2; float radius = (part.Max - part.Min).Length() / 2;

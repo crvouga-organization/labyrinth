@@ -45,6 +45,10 @@ namespace Labyrinth.Scanning
                 return image;
             }
             var coords = new List<int>();
+            // Bark and leaves can share one picture. Only a finish that asks to be
+            // cut out is, unless the model never says.
+            bool Cut(JsonElement m) => m.TryGetProperty("alphaMode", out var mode) && mode.GetString() != "OPAQUE";
+            bool says = g.GetProperty("materials").EnumerateArray().Any(Cut);
             foreach (var m in g.GetProperty("materials").EnumerateArray())
             {
                 var f = new Finish { Name = m.GetProperty("name").GetString() };
@@ -65,7 +69,7 @@ namespace Labyrinth.Scanning
                     foreach (string mask in Directory.GetFiles(Path.Combine(folder, "textures"), "*alpha.png"))
                     {
                         string part = Path.GetFileName(mask)[..^"alpha.png".Length];
-                        if (stem.StartsWith(part + "diff", StringComparison.Ordinal))
+                        if (stem.StartsWith(part + "diff", StringComparison.Ordinal) && (!says || Cut(m)))
                             f.Alpha = Read("textures/" + Path.GetFileName(mask), true);
                     }
                 }

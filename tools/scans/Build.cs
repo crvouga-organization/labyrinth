@@ -13,6 +13,7 @@ namespace Labyrinth.Scanning
         internal string Node;                // part of a set; null takes everything
         internal float Turn, Tilt, Roll;     // degrees, about Y, then X, then Z
         internal float Scale = 1;
+        internal bool Rest;                  // roll to where its middle lies lowest
         internal float Sink = .12f;          // share of the height that lies under the ground
         internal float Trim = 1;             // keep this share of the sunk part; 1 keeps all
         internal float Shade = .35f;         // how far occlusion looks, as a share of the size
@@ -39,12 +40,18 @@ namespace Labyrinth.Scanning
         internal static Part Make(string cache, Recipe r)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var model = Model.Load(cache, r.Asset);
+            Shape low = null;
+            var model = r.Asset.StartsWith(Made.Mark, StringComparison.Ordinal) ? Made.Of(r.Asset[Made.Mark.Length..], out low) : Model.Load(cache, r.Asset);
             var faces = r.Node == null ? Enumerable.Range(0, model.Triangles)
                 : model.Nodes.Where(n => r.Node.Split('+').Any(k => n.Name.EndsWith(k, StringComparison.Ordinal))).SelectMany(n => Enumerable.Range(n.First, n.Count));
             float rad = MathF.PI / 180;
             var turn = Matrix4x4.CreateScale(r.Scale) * Matrix4x4.CreateRotationY(r.Turn * rad) * Matrix4x4.CreateRotationX(r.Tilt * rad) * Matrix4x4.CreateRotationZ(r.Roll * rad);
             var whole = model.Take(faces, turn);
+            if (r.Rest)
+            {
+                var lie = Lie(whole);
+                turn *= lie; whole = whole.Take(Enumerable.Range(0, whole.Triangles), lie);
+            }
             if (whole.Triangles == 0) throw new InvalidOperationException("No triangles for " + r.Name);
             var (lo, hi) = whole.Box();
             float ground = lo.Y + r.Sink * (hi.Y - lo.Y);
@@ -53,13 +60,14 @@ namespace Labyrinth.Scanning
             var kept = Enumerable.Range(0, whole.Triangles).Where(f => r.Trim >= 1 ||
                 MathF.Max(whole.P[whole.I[3 * f]].Y, MathF.Max(whole.P[whole.I[3 * f + 1]].Y, whole.P[whole.I[3 * f + 2]].Y)) > floor);
             whole = whole.Take(kept, shift);
+            if (low != null) low.P = low.P.Select(p => Vector3.Transform(p, turn * shift)).ToArray();
             var part = new Part { Recipe = r };
             var source = new Source(whole);
             (lo, hi) = whole.Box();
             float size = (hi - lo).Length();
-            if (r.Way == Way.Solid) Solid(part, whole, source, size);
+            if (r.Way == Way.Solid) Solid(part, whole, source, size, low);
             else if (r.Way == Way.Crown) Crown.Make(part, whole, source);
-            else Plants.Make(part, whole, source, size);
+            else Plants.Make(part, whole);
             Measure(part);
             Pages.Round(part);
             part.Log = $"{r.Name,-18} {whole.Triangles,8} -> {string.Join('/', part.Levels.Select(l => l.Triangles)),-14} vertices {string.Join('/', part.Levels.Select(l => l.P.Length)),-14} " +
@@ -67,13 +75,43 @@ namespace Labyrinth.Scanning
             return part;
         }
 
-        static void Solid(Part part, Model whole, Source source, float size)
+        // Something dropped comes to rest with its middle as low as it will go.
+        static Matrix4x4 Lie(Model m)
+        {
+            var some = m.P.Where((_, i) => i % Math.Max(1, m.P.Length / 4000) == 0).ToArray();
+            Vector3 mid = default; float area = 0;
+            for (int f = 0; f < m.I.Length; f += 3)
+            {
+                Vector3 a = m.P[m.I[f]], b = m.P[m.I[f + 1]], c = m.P[m.I[f + 2]]; float w = Vector3.Cross(b - a, c - a).Length();
+                mid += (a + b + c) / 3 * w; area += w;
+            }
+            mid /= area;
+            (float X, float Z) best = default; float least = float.MaxValue;
+            foreach (float step in new[] { 8f, 2f, .5f })
+            {
+                var around = best;
+                for (int i = -5; i <= 5; i++)
+                    for (int j = -5; j <= 5; j++)
+                    {
+                        (float X, float Z) at = (around.X + i * step, around.Z + j * step);
+                        // Only the second row of the turn decides a height.
+                        var q = Matrix4x4.CreateRotationX(at.X * MathF.PI / 180) * Matrix4x4.CreateRotationZ(at.Z * MathF.PI / 180);
+                        var up = new Vector3(q.M12, q.M22, q.M32);
+                        float height = Vector3.Dot(mid, up) - some.Min(p => Vector3.Dot(p, up));
+                        if (height < least) { least = height; best = at; }
+                    }
+            }
+            return Matrix4x4.CreateRotationX(best.X * MathF.PI / 180) * Matrix4x4.CreateRotationZ(best.Z * MathF.PI / 180);
+        }
+
+        static void Solid(Part part, Model whole, Source source, float size, Shape low)
         {
             var r = part.Recipe;
             var bare = Shape.Of(whole);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             string Lap(string what) { string t = $" {what} {clock.ElapsedMilliseconds}"; clock.Restart(); return t; }
-            var full = Simplify.To(bare, r.Triangles[0], out float error);
+            float error = 0;
+            var full = low ?? Simplify.To(bare, r.Triangles[0], out error);
             string laps = Lap("simplify");
             var first = Unwrap.Fit(full, r.Width, r.Height, 2, r.Spread, out float density, out int pieces);
             first.Error = error;
