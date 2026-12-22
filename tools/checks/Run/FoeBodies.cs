@@ -92,7 +92,7 @@ namespace Labyrinth.Checks
                             var b = Pose(state, step / 8f, step * .29f, state is FoeState.Chase or FoeState.Prowl or FoeState.Flee ? card.Pace : 0, 1.1f * step);
                             foreach (var c in f.Corners)
                             {
-                                if (b[c.One].Size < .05f) continue; // folded away
+                                if (b[c.One].Size.Length() < .05f) continue; // folded away
                                 float low = Flesh.Place(c, f.Joints, b).Y;
                                 if (-low > sunk) (sunk, where, part) = (-low, state, c.One);
                             }
