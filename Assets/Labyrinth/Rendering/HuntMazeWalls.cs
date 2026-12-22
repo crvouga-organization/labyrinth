@@ -194,7 +194,7 @@ namespace Labyrinth.Rendering
                         foreach (int e in Sides)
                         {
                             float x = e * 2.5f, top = Min(h, 7.8f);
-                            f.Panel(s, x - .75f, 3.3f, x + .75f, top - .5f, .02f, 0x24333c, Metal, DistrictPanels.Pane);
+                            f.Panel(s, x - .75f, 3.3f, x + .75f, top - .5f, .02f, 0x24333c, Matte, DistrictPanels.DarkPane);
                             for (int i = -1; i <= 1; i++) f.Board(s, x + i * .74f, (3.3f + top) / 2 - .2f, .06f, .09f, top - 3.6f, .1f, 0x5b3f2b);
                             for (int i = 0; i < 4; i++) f.Board(s, x, 3.3f + i * (top - 3.8f) / 3, .05f, 1.5f, .07f, .08f, 0x5b3f2b);
                             foreach (int o in Sides)

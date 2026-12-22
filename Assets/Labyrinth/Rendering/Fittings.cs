@@ -24,11 +24,20 @@ namespace Labyrinth.Rendering
         {
             public readonly Vector3 Position, Normal;
             public readonly uint Color;
-            public readonly byte Material, Detail;
+            // Lean: which way the grain of a board runs, as Finishes packs it.
+            public readonly byte Material, Detail, Lean;
 
-            public Vertex(Vector3 position, Vector3 normal, uint color, byte material, byte detail = 0)
+            public Vertex(Vector3 position, Vector3 normal, uint color, byte material, byte detail = 0, byte lean = 0)
             {
-                Position = position; Normal = normal; Color = color; Material = material; Detail = detail;
+                Position = position; Normal = normal; Color = color; Material = material; Detail = detail; Lean = lean;
+            }
+
+            public Vertex Turned(in Matrix4x4 m)
+            {
+                var normal = Vector3.Normalize(Vector3.TransformNormal(Normal, m));
+                byte lean = Material != Wood ? Lean :
+                    Finishes.Lean(normal, Vector3.TransformNormal(Finishes.Grain(Normal, Lean, Detail), m), Detail);
+                return new Vertex(Vector3.Transform(Position, m), normal, Color, Material, Detail, lean);
             }
         }
 
@@ -46,8 +55,15 @@ namespace Labyrinth.Rendering
             var normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
             int start = Vertices.Count;
             if (kind == Glass && panel == 0) panel = DistrictPanels.Flame;
+            // Grain follows the long edge, underfoot as well as in a wall.
+            byte lean = 0;
+            if (kind == Wood && d.HasValue)
+            {
+                Vector3 run = b - a, rise = d.Value - a;
+                lean = Finishes.Lean(normal, run.LengthSquared() > rise.LengthSquared() ? run : rise, panel);
+            }
             Vertex Corner(Vector3 p, int i) => new Vertex(p, normal, color, kind,
-                panel == 0 ? (byte)0 : (byte)(panel | i));
+                panel == 0 ? (byte)0 : (byte)(panel | i), lean);
             Vertices.Add(Corner(a, 0));
             Vertices.Add(Corner(b, 1));
             Vertices.Add(Corner(c, 2));
@@ -72,15 +88,21 @@ namespace Labyrinth.Rendering
             Vector3 high = at + Y * h, low = at - Y * h;
             // Grain follows the long bearing of the whole board.
             int cut = (int)(at.X * 71 + at.Y * 83 + at.Z * 47) & 3;
-            byte panel = kind != Wood ? (byte)0 : (byte)((cut << 6) |
+            byte panel = kind == Matte && Min(w, Min(h, d)) > .07f ? (byte)(DistrictPanels.Stone | cut << 2) :
+                kind != Wood ? (byte)0 : (byte)((cut << 6) |
                 (h > Max(w,d) ? DistrictPanels.CrossGrain : DistrictPanels.Timber));
             for (int i = 0; i < 8; ++i)
             {
                 var a = ring[i]; var b = ring[(i + 1) % 8];
                 Face(low + a, low + b, high + b, color, kind, high + a, panel);
-                Face(high, high + a, high + b, color, kind);
-                Face(low, low + b, low + a, color, kind);
             }
+            // The ends are one board each, and a sliver beside it left and right.
+            Face(high + ring[0], high + ring[1], high + ring[4], color, kind, high + ring[5], panel);
+            Face(low + ring[1], low + ring[0], low + ring[5], color, kind, low + ring[4], panel);
+            Face(high + ring[1], high + ring[2], high + ring[3], color, kind, high + ring[4]);
+            Face(high + ring[5], high + ring[6], high + ring[7], color, kind, high + ring[0]);
+            Face(low + ring[4], low + ring[3], low + ring[2], color, kind, low + ring[1]);
+            Face(low + ring[0], low + ring[7], low + ring[6], color, kind, low + ring[5]);
         }
 
         void Rod(Vector3 bottom, Vector3 top, float start, float end, uint color, byte kind = Metal, int sides = 10,

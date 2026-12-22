@@ -37,8 +37,8 @@ namespace Labyrinth.Contracts
         {
             new ThemeCard("Plague-struck", "Half the doors are chalked and nobody rings the bell.",
                 "Bites and claws carry fever. A tonic or a fire breaks it. A herb mask keeps it out.",
-                "Bread is spoiled. Cures cost more. The rats are not afraid of people.",
-                FoeKind.Rat, 2, FoeKind.Rat, 2, Ware.Tonic, Ware.Honey, Ware.Bread, mist: .25f),
+                "Bread is spoiled and cures cost more. After dusk the swollen ones walk the road. Do not let them close.",
+                FoeKind.Rat, 2, FoeKind.FeverSac, 2, Ware.Tonic, Ware.Honey, Ware.Bread, mist: .25f),
             new ThemeCard("Haunted", "The graves on the hill are open, and swept.",
                 "Lanterns burn twice as fast. Grave salt does the dead three times the harm.",
                 "After dusk they walk the road. Salt is cheap, and nobody will say why.",

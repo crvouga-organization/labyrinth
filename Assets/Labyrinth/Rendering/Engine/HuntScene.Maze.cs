@@ -22,8 +22,8 @@ namespace Labyrinth.Rendering
             maze.Finish();
             foreach (var bed in maze.Beds)
             {
-                meshes.Place(meshes.Upload("Maze court", bed.Core), parent, At(bed.At, bed.Y));
-                if (bed.Fine.Indices.Count > 0) meshes.Place(meshes.Upload("Maze detail", bed.Fine), parent, At(bed.At, bed.Y), shadows: false);
+                meshes.Place("Maze court", bed.Core, parent, At(bed.At, bed.Y));
+                if (bed.Fine.Indices.Count > 0) meshes.Place("Maze detail", bed.Fine, parent, At(bed.At, bed.Y), shadows: false);
                 if (bed.Leaves.Indices.Count > 0)
                     meshes.Place(meshes.Upload("Maze leaves", bed.Leaves, leaves: true), parent, At(bed.At, bed.Y), shadows: false);
             }

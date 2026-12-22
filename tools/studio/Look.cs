@@ -122,12 +122,10 @@ internal static partial class Shot {
       }
       reduction.Stop();
     }
-    int n = 0;
+    int n = 0; var pennants = new Pennants(H);
     foreach (var chunk in Environment.GetEnvironmentVariable("SPECIMENS") == null ? chunks.SelectMany(District.VisibleSections) : Array.Empty<Chunk>()) {
-      var corners = new DistrictCorner[chunk.Vertices.Length]; var panels = DistrictPanels.Fit(chunk); var cuts = Finishes.Cuts(chunk, panels); bool cards = chunk.LeafCorners.Length > 0;
-      for (int i = 0; i < corners.Length; i++)
-        corners[i] = new DistrictCorner(chunk.Vertices[i], rows, chunk.LeafFlex.Length > 0 ? chunk.LeafFlex[i] : (byte)0, chunk.Group == 3,
-          cards ? chunk.LeafCorners[i] : (byte)0, chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[i], water: S as ILayeredIsland, cut: cuts.Length == 0 ? (byte)0 : cuts[i]);
+      var source = new ChunkCorners(chunk, rows, pennants, S as ILayeredIsland); var corners = new DistrictCorner[source.Length]; bool cards = chunk.LeafCorners.Length > 0;
+      for (int i = 0; i < corners.Length; i++) corners[i] = source[i];
       if (chunk.Group == 1) { var b = H.Boat(Phase); var bytes = MemoryMarshal.AsBytes(corners.AsSpan()); for (int i = 0; i < corners.Length; i++) MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 12))[0] += new V(b.X, 0, b.Z); }
       bool ground = chunk.Vertices.Length > 0 && chunk.Vertices[0].Material == 7;
       if (ground) Corners("ground", corners, chunk.Indices, "Ground.Ground", "opaque", "Ground.Shadows");
@@ -136,6 +134,8 @@ internal static partial class Shot {
     }
     var points = new List<DistrictCorner>(); var ids = new List<int>();
     Beds = Fittings.Hedges(Run = ThisRun(), S);
+    // THEME=Frozen shows this island under another fate.
+    var fate = Enum.TryParse<Theme>(Environment.GetEnvironmentVariable("THEME"), out var other) ? other : Run.Theme; facts.Settle(Themes.Card(fate)); Console.WriteLine($"  {fate}");
     Fixtures(rows, points, ids);
     Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
     for (int i = 0; i < Blocks.Count; i++) Corners("court " + i, Blocks[i].Corners, Blocks[i].Faces, "District.District", "opaque", Blocks[i].Casts ? "District.Shadows" : null);
@@ -174,24 +174,24 @@ internal static partial class Shot {
   static readonly List<List<(V Eye, M View, M[] Casts)>> Seen = new List<List<(V, M, M[])>>();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
-    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = FrameFacts.Cover(S.Climate, rain);
+    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = facts.Cover(S.Climate, rain);
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
     facts.Light(s.Sun, rain, S.Climate.Humidity, cover);
     facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), 0);
     V ahead = V.Normalize(look - eye), key = new V(facts.Values[0].X, facts.Values[0].Y, facts.Values[0].Z);
     var view = M.CreateLookAtLeftHanded(eye, look, V.UnitY) * M.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000);
-    float[] reach = { 15, 48, 170 }; var casts = new M[3];
+    float[] reach = { 15, 48, 170 }; int map = SceneQuality.At(SceneQuality.Default).ShadowSide(key.Y, 0); var casts = new M[3];
     for (int k = 0; k < 3; k++) {
       float d = reach[k], radius = d * .80f; V centre = eye + ahead * d * .55f;
       V side = V.Normalize(V.Cross(MathF.Abs(key.Y) > .98f ? V.UnitX : V.UnitY, key)), up = V.Cross(key, side);
       // Hold the map still on the ground as the eye moves.
-      float texel = 2 * radius / 2048; float a = V.Dot(centre, side), b = V.Dot(centre, up);
+      float texel = 4 * radius / map; float a = V.Dot(centre, side), b = V.Dot(centre, up);
       centre += side * (MathF.Round(a / texel) * texel - a) + up * (MathF.Round(b / texel) * texel - b);
       casts[k] = M.CreateLookAtLeftHanded(centre + key * 220, centre, up) * M.CreateOrthographicLeftHanded(2 * radius, 2 * radius, 1, 440);
       casts[k] = casts[k] * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1); // -1..1 in depth, as WebGL clips
     }
     Seen[^1].Add((eye, view, casts)); var data = new List<float>(); data.AddRange(Floats(view * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1))); data.AddRange(Floats(casts));
-    data.AddRange(new[] { eye.X, eye.Y, eye.Z, 0, reach[0], reach[1], reach[2], 1f / 4096 });
+    data.AddRange(new[] { eye.X, eye.Y, eye.Z, 0, reach[0], reach[1], reach[2], 1f / map });
     var near = lamps.OrderBy(x => V.DistanceSquared(x.Center, eye + ahead * 2) / (x.Range * x.Range)).Take(8).ToArray();
     float dusk = Math.Clamp((.16f - s.Sun.Y) * 4, 0, 1), amount = MathF.Max(dusk, .5f * rain);
     for (int i = 0; i < 8; i++) data.AddRange(i < near.Length ? new[] { near[i].Center.X, near[i].Center.Y, near[i].Center.Z, 1 / (near[i].Range * near[i].Range) } : new float[] { 0, -999, 0, 1 });

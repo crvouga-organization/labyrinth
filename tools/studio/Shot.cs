@@ -35,6 +35,7 @@ internal static partial class Shot {
     if (a[3] == "rivers") { Rivers(); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
     if (a[3] == "drops") { Drops(); return; }
+    if (a[3] == "levels") { Weigh(); return; }
     if (a[3] == "map") { MapCommand(a[0], seed); return; }
     var cams = File.ReadAllLines(a[3]).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
     Phase = 0;
@@ -121,7 +122,7 @@ internal static partial class Shot {
     var w = S.Works;
     void Part(Fittings shape, Point at, float y, float yaw = 0, float pitch = 0, float wide = 1, float tall = 1) {
       int first = points.Count; M m = M.CreateScale(wide, tall, wide) * M.CreateRotationX(pitch) * M.CreateRotationY(yaw) * M.CreateTranslation(at.X, y, at.Z);
-      foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
+      foreach (var v in shape.Vertices) points.Add(new DistrictCorner(v.Turned(m), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     }
     void Door(Portal p, GateSize size) { var h = new Hoist(S, p, size); Part(Fittings.Bearings(h), p.Center, p.Base, p.Outward.Yaw); Part(Fittings.Leaf(h), p.Center, p.Base, p.Outward.Yaw); }
@@ -132,7 +133,7 @@ internal static partial class Shot {
     var plan = Run = ThisRun();
     void Prop(Spot q) {
       switch (q.Kind) {
-        case SpotKind.Person: Part(Fittings.Stall((Person)q.Arg), q.At, q.Y, q.Facing.Yaw); break;
+        case SpotKind.Person: Part(Fittings.Stall((Person)q.Arg).Footed(IslandPieces.Fall(S, q)), q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: break; // with their puzzle
         case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Prize: case SpotKind.Barrel: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
           Part(Fittings.Casket(q.Kind, false), q.At, q.Y, q.Facing.Yaw);
@@ -183,7 +184,7 @@ internal static partial class Shot {
       var place = M.CreateRotationY(stand.Yaw) * M.CreateTranslation(at.X, S.Sample(at).Y, at.Z);
       for (int i = 0; i < parts.Length; i++) {
         int first = points.Count; var m = pose[i] * place;
-        foreach (var v in parts[i].Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
+        foreach (var v in parts[i].Vertices) points.Add(new DistrictCorner(v.Turned(m), rows));
         foreach (int k in parts[i].Indices) ids.Add(k + first);
       }
     }

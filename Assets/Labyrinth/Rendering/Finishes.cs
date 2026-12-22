@@ -91,6 +91,32 @@ namespace Labyrinth.Rendering
             return (byte)((turn & 31) << 3 | cut);
         }
 
+        // The lean alone, for wood in a fitting, where the grain runs `way`.
+        // A pole has no panels and is read along the axis each facet faces.
+        public static byte Lean(in Vector3 normal, in Vector3 way, byte detail)
+        {
+            Frame(Read(normal, detail), out var side, out var rise);
+            float angle = MathF.Atan2(Vector3.Dot(way, side), Vector3.Dot(way, rise));
+            if ((detail & 60) == DistrictPanels.Timber) angle -= MathF.PI / 2;
+            return (byte)(((int)MathF.Round(angle / Step) & 31) << 3);
+        }
+
+        // The way it runs, back from the lean, so that a part can be turned.
+        public static Vector3 Grain(in Vector3 normal, byte lean, byte detail)
+        {
+            Frame(Read(normal, detail), out var side, out var rise);
+            float angle = (lean >> 3) * Step + ((detail & 60) == DistrictPanels.Timber ? MathF.PI / 2 : 0);
+            return rise * MathF.Cos(angle) + side * MathF.Sin(angle);
+        }
+
+        static Vector3 Read(in Vector3 normal, byte detail)
+        {
+            if ((detail & 60) != 0) return normal;
+            var size = Vector3.Abs(normal);
+            return size.Y >= MathF.Max(size.X, size.Z) ? new Vector3(0, normal.Y < 0 ? -1 : 1, 0) :
+                size.X > size.Z ? new Vector3(normal.X < 0 ? -1 : 1, 0, 0) : new Vector3(0, 0, normal.Z < 0 ? -1 : 1);
+        }
+
         // The same frame as the vertex shader builds: up the face, or north on a level one.
         internal static void Frame(in Vector3 normal, out Vector3 side, out Vector3 rise)
         {

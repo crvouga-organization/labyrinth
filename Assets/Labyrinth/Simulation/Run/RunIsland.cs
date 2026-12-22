@@ -279,7 +279,7 @@ namespace Labyrinth.Simulation
             for (int i = 1; i < run.FoeCount; i++) if (run.Foes[i].Alive && run.Foes[i].Woken) hunting++;
             if (hunting > 9) return;
             run.Packs++;
-            var kind = Theme.Night is FoeKind.Briar or FoeKind.Rival ? FoeKind.Hound : Theme.Night;
+            var kind = Theme.Night is FoeKind.Briar or FoeKind.Rival or FoeKind.FeverSac ? FoeKind.Hound : Theme.Night;
             // One to throw and one to chase is as many as a running crew can read.
             for (int i = 0; i < 2; i++)
                 Spawn(i == 1 && kind == FoeKind.Acolyte ? FoeKind.Rat : kind, gate + door.Outward.Right * (1.6f * i - .8f), Pack, true, FoeState.Prowl);
