@@ -581,11 +581,12 @@ half3 Kindled(half3 dye, float3 p, half facing)
 
 // Charcoal in a fire: a skin of ash where the air reaches it, red in between,
 // and all of it breathes. The light comes from here, see Lantern.In.
-half3 Embers(half3 light, half3 dye, float3 p, half up, float glow)
+half3 Embers(half3 light, float3 p, half up, float glow)
 {
-    half crack = Patch(p.xz * 43 + p.y * float2(37, 29)) - .5, breath = Patch(p.xz * 2.7 + _LabWind.w * .3) - .5;
-    half heat = saturate(.74 - .62 * up + 1.5 * crack + .5 * breath), hot = heat * heat;
-    return light * lerp(.012, .10, saturate(up + crack)) + lerp(dye, half3(1, .52, .12), hot) * (hot * (.6 + 5 * hot) * glow);
+    // Ash on top, fire in the cracks and from below. It breathes with the wind.
+    half crack = Patch(p.xz * 24 + p.y * float2(21, 16)) - .5, grain = Patch(p.zx * 71 + p.y * float2(47, 59)) - .5, breath = Patch(p.xz * 2.7 + _LabWind.w * .3) - .5;
+    half heat = saturate(.60 - .50 * up + 1.15 * crack + .35 * grain + .45 * breath), hot = heat * heat;
+    return light * (lerp(.02, .20, saturate(up + .5 * grain)) * (1 - heat)) + lerp(half3(.62, .055, .008), half3(1, .36, .06), hot) * (hot * (.35 + 1.5 * hot) * glow);
 }
 
 // Clean water a hand deep, never still. It shows its bed from above, and from

@@ -11,6 +11,8 @@ namespace Labyrinth.Rendering
     internal sealed partial class Fittings
     {
         const uint Wax = 0xe6d8ac, Soot = 0x211d1b, Wrought = 0x44474a, Crumb = 0xc08848;
+        // Pottery, wax, bone and rubbed marble: stone without a grain.
+        const byte Fired = Finishes.FiredClad;
 
         // A line turned about the upright, from the foot outside to wherever it
         // ends inside. A sharp bend stays an edge, a soft one is round.
@@ -151,12 +153,12 @@ namespace Labyrinth.Rendering
         void Taper(Vector3 at, float height)
         {
             float luck = Log(at) % 628 / 100f, pool = Min(.004f, .1f * height);
-            Turned(at, 8, Wax, Matte, (.035f, 0), (.030f, .005f), (.0235f, .010f), (.0212f, height * .55f), (.0205f, height - .004f), (.0175f, height), (.012f, height - pool), (0, height - pool - .001f));
+            Turned(at, 8, Wax, Fired, (.035f, 0), (.030f, .005f), (.0235f, .010f), (.0212f, height * .55f), (.0205f, height - .004f), (.0175f, height), (.012f, height - pool), (0, height - pool - .001f));
             for (int i = 0; i < 2; i++)
             {
                 float a = luck + 2.3f * i, long_ = height * (.35f + .3f * i);
                 var out_ = new Vector3(Sin(a), 0, Cos(a));
-                Rod(at + out_ * .0215f + Y * (height - long_), at + out_ * .0185f + Y * (height - .001f), .0062f, .0035f, Wax, Matte, 5, true, false);
+                Rod(at + out_ * .0215f + Y * (height - long_), at + out_ * .0185f + Y * (height - .001f), .0062f, .0035f, Wax, Fired, 5, true, false);
             }
             Rod(at + Y * (height - pool - .002f), at + new Vector3(.0015f, height + .010f, 0), .0022f, .0016f, Soot, Matte, 5, false);
         }
@@ -219,7 +221,8 @@ namespace Labyrinth.Rendering
                 float a = i * 2.4f + seed, far = Sqrt((i + .4f) / count), size = reach * (.26f + .13f * Rules.Unit(seed, (ulong)i));
                 var place = at + new Vector3(Sin(a) * far, .52f * (1 - far * far) + .10f, Cos(a) * far) * (reach * .82f);
                 int first = Vertices.Count;
-                Lump(place, new Vector3(size, size * .74f, size * .86f), hot ? Ember : i % 3 == 0 ? 0x4b4643u : Soot, Matte, 6, 4, .42f, seed * 31 + (ulong)i);
+                // Dead ones are drawn as iron: nothing grows on them.
+                Lump(place, new Vector3(size, size * .74f, size * .86f), hot ? Ember : i % 3 == 0 ? 0x4b4643u : Soot, Metal, 6, 4, .42f, seed * 31 + (ulong)i);
                 for (int k = first; hot && k < Vertices.Count; k++) Vertices[k] = new Vertex(Vertices[k].Position, Vertices[k].Normal, Ember, Glass, DistrictPanels.Coal);
             }
             // The dead ones first: one run of glass is one lamp.
@@ -258,9 +261,9 @@ namespace Labyrinth.Rendering
                 Bent(Wrought, Metal, 5, .013f, .011f, at + way * rim * 1.06f + Y * .004f, at + way * rim * .90f + Y * .02f, at + way * rim * .66f + Y * low * .7f, at + way * rim * .72f + Y * low * 1.15f);
             }
             Grate(at, low, high, rim * .72f, rim, 10);
-            var bed = at + Y * (low + (high - low) * .55f);
-            Coals(bed, rim * .86f, 11, lit, seed);
-            if (lit) Fire(bed + Y * rim * .30f, rim * 1.15f, 5, rim * .42f);
+            var bed = at + Y * (low + (high - low) * .24f);
+            Coals(bed, rim * .92f, 15, lit, seed);
+            if (lit) Fire(bed + Y * rim * .42f, rim * 1.15f, 5, rim * .42f);
         }
 
         // A straw bed with a blanket on it that somebody has slept in. Z runs
@@ -286,11 +289,11 @@ namespace Labyrinth.Rendering
         }
 
         // Bone, by its own measure: a brow over two hollows, a nose, cheeks and
-        // teeth. Half of it does for one that lies in a niche. There are more
-        // columns in front than behind, where nothing happens.
-        void Skull(Vector3 at, float yaw, float size, uint bone, bool half = false)
+        // teeth. There are more columns in front than behind, where nothing
+        // happens.
+        void Skull(Vector3 at, float yaw, float size, uint bone)
         {
-            const int around = 18, along = 13;
+            const int around = 16, along = 12;
             static float Gap(Vector3 d, float x, float y, float z) => (d - Vector3.Normalize(new Vector3(x, y, z))).LengthSquared();
             static float Pit(Vector3 d, float x, float y, float z, float wide) => Rules.Clamp((wide - Gap(d, x, y, z)) / (.55f * wide), 0, 1);
             static float Bump(Vector3 d, float x, float y, float z, float wide) => Exp(-Gap(d, x, y, z) / wide);
@@ -314,26 +317,17 @@ namespace Labyrinth.Rendering
                 if (d.Z > .35f && d.Y < -.62f && d.Y > -.80f) dark = Max(dark, (int)Round(u * around) % 2 == 0 ? .55f : .05f);
                 return Dye(bone, 0x15110d, Max(dark, .35f * Rules.Clamp(-1.2f * d.Y - .1f, 0, 1)));
             }
-            int first = Indices.Count;
-            Skin(around, along, On, Tone, Matte);
-            if (!half) return;
-            var back = -new Vector3(Sin(yaw), 0, Cos(yaw)) * (.25f * size) + at;
-            for (int i = Indices.Count - 3; i >= first; i -= 3)
-            {
-                bool seen = false;
-                for (int k = 0; k < 3; k++) seen |= Vector3.Dot(Vertices[Indices[i + k]].Position - back, new Vector3(Sin(yaw), 0, Cos(yaw))) > 0;
-                if (!seen) Indices.RemoveRange(i, 3);
-            }
+            Skin(around, along, On, Tone, Fired);
         }
 
         // A long bone with its two knuckles at either end.
         void Shank(Vector3 from, Vector3 to, float thick, uint bone)
         {
             var way = Vector3.Normalize(to - from); var side = Vector3.Normalize(Vector3.Cross(way, Abs(way.Y) > .9f ? X : Y)) * thick;
-            Rod(from, Vector3.Lerp(from, to, .3f), thick * 1.25f, thick * .8f, bone, Matte, 6, false, false);
-            Rod(Vector3.Lerp(from, to, .3f), Vector3.Lerp(from, to, .7f), thick * .8f, thick * .8f, bone, Matte, 6, false, false);
-            Rod(Vector3.Lerp(from, to, .7f), to, thick * .8f, thick * 1.25f, bone, Matte, 6, false, false);
-            foreach (int e in Sides) { Lump(from + side * (.75f * e), new Vector3(1, .9f, 1) * (thick * 1.35f), bone, Matte, 6, 4); Lump(to + side * (.75f * e), new Vector3(1, .9f, 1) * (thick * 1.35f), bone, Matte, 6, 4); }
+            Rod(from, Vector3.Lerp(from, to, .3f), thick * 1.25f, thick * .8f, bone, Fired, 6, false, false);
+            Rod(Vector3.Lerp(from, to, .3f), Vector3.Lerp(from, to, .7f), thick * .8f, thick * .8f, bone, Fired, 6, false, false);
+            Rod(Vector3.Lerp(from, to, .7f), to, thick * .8f, thick * 1.25f, bone, Fired, 6, false, false);
+            foreach (int e in Sides) { Lump(from + side * (.75f * e), new Vector3(1, .9f, 1) * (thick * 1.35f), bone, Fired, 6, 4); Lump(to + side * (.75f * e), new Vector3(1, .9f, 1) * (thick * 1.35f), bone, Fired, 6, 4); }
         }
 
         // A long robe that falls in folds from the belt, and the shoulders in it.
@@ -380,21 +374,21 @@ namespace Labyrinth.Rendering
                 var row = Row(gown, v, out float at); float a = 2 * PI * u, r = 1 + row.Z * Fold(u);
                 // Flat underneath, where it was never cut free of the slab.
                 return new Vector3(-Sin(a) * row.X * r, Max(-.03f, Cos(a) * row.Y * r), at);
-            }, (u, v) => Dye(stone, deep, Max(3.4f * Row(gown, v, out _).Z * Max(0, -Fold(u)), Cos(2 * PI * u) < .1f ? .45f : 0)), Matte);
+            }, (u, v) => Dye(stone, deep, Max(3.4f * Row(gown, v, out _).Z * Max(0, -Fold(u)), Cos(2 * PI * u) < .1f ? .45f : 0)), Fired);
             foreach (int s in Sides)
             {
                 // Shoulder, elbow and wrist, then the hand.
-                Bent(stone, Matte, 8, .066f, .046f, new Vector3(s * .180f, .10f, .45f), new Vector3(s * .222f, .095f, .32f), new Vector3(s * .226f, .105f, .20f), new Vector3(s * .185f, .140f, .13f), new Vector3(s * .11f, .178f, .15f), new Vector3(s * .045f, .200f, .215f));
-                Lump(new Vector3(s * .017f, .215f, .275f), new Vector3(.017f, .024f, .070f), stone, Matte, 8, 5);
+                Bent(stone, Fired, 8, .066f, .046f, new Vector3(s * .180f, .10f, .45f), new Vector3(s * .222f, .095f, .32f), new Vector3(s * .226f, .105f, .20f), new Vector3(s * .185f, .140f, .13f), new Vector3(s * .11f, .178f, .15f), new Vector3(s * .045f, .200f, .215f));
+                Lump(new Vector3(s * .017f, .215f, .275f), new Vector3(.017f, .024f, .070f), stone, Fired, 8, 5);
                 // Two shoes stand up out of the hem.
-                Lump(new Vector3(s * .065f, .080f, -.780f), new Vector3(.042f, .080f, .040f), Dye(stone, deep, .3f), Matte, 8, 5);
+                Lump(new Vector3(s * .065f, .080f, -.780f), new Vector3(.042f, .080f, .040f), Dye(stone, deep, .3f), Fired, 8, 5);
             }
             // The cushion, drawn out to its corners and pressed down in the middle.
             Skin(20, 8, (u, v) =>
             {
                 float a = 2 * PI * u, b = PI * v, x = Blunt(Sin(b), .55f) * Blunt(Sin(a), .6f), z = Blunt(Sin(b), .55f) * Blunt(Cos(a), .6f), corner = x * x * z * z, rim = Max(Abs(x), Abs(z));
                 return new Vector3(x * .235f * (1 + .10f * corner), .045f + .050f * Blunt(-Cos(b), .8f) * (1 - .45f * rim * rim * rim), .70f + z * .150f * (1 + .12f * corner));
-            }, (_, v) => Dye(stone, deep, .18f + .12f * Max(0, Cos(PI * v))), Matte);
+            }, (_, v) => Dye(stone, deep, .18f + .12f * Max(0, Cos(PI * v))), Fired);
             // The veil, from the shoulders over the crown of the head.
             var veil = new (float, Vector3)[]
             {
@@ -405,7 +399,7 @@ namespace Labyrinth.Rendering
             {
                 var row = Row(veil, v, out float at); float a = 2 * PI * u;
                 return new Vector3(-Sin(a) * row.X, .045f + Cos(a) * (Cos(a) > 0 ? row.Y - .045f : .05f), at);
-            }, (u, _) => Dye(stone, deep, .22f + .10f * Max(0, -Cos(2 * PI * u))), Matte);
+            }, (u, _) => Dye(stone, deep, .22f + .10f * Max(0, -Cos(2 * PI * u))), Fired);
             // The face, its chin toward the feet: a nose, closed eyes and a mouth.
             static float Near(Vector3 d, float x, float y, float z, float wide) => Exp(-(d - Vector3.Normalize(new Vector3(x, y, z))).LengthSquared() / wide);
             static Vector3 Way(float u, float v) => new Vector3(-Sin(PI * v) * Sin(2 * PI * u), Sin(PI * v) * Cos(2 * PI * u), -Cos(PI * v));
@@ -419,7 +413,7 @@ namespace Labyrinth.Rendering
             {
                 var d = Way(u, v); d.X = Abs(d.X);
                 return Dye(stone, deep, .55f * Near(d, .30f, .93f, .13f, .012f) + .45f * Near(d, .06f, .88f, -.52f, .006f));
-            }, Matte);
+            }, Fired);
         }
     }
 }

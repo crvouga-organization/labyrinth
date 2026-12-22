@@ -146,7 +146,7 @@ namespace Labyrinth.Rendering
         // Thrown on a wheel. A cloth or a slab of wood is tied over the mouth.
         void Jar(Vector3 at, float size, uint color, uint lid)
         {
-            Turned(at, 10, color, Matte, (0, 0), (size * .27f, 0), (size * .31f, size * .05f), (size * .40f, size * .34f), (size * .425f, size * .58f), (size * .36f, size * .80f), (size * .23f, size * .95f), (size * .22f, size * 1.0f));
+            Turned(at, 12, color, Fired, (0, 0), (size * .27f, 0), (size * .31f, size * .05f), (size * .40f, size * .34f), (size * .425f, size * .58f), (size * .36f, size * .80f), (size * .23f, size * .95f), (size * .22f, size * 1.0f));
             Turned(at, 10, lid, Wood, (size * .19f, size * .985f), (size * .245f, size * .985f), (size * .25f, size * 1.06f), (size * .20f, size * 1.12f), (0, size * 1.125f));
         }
 
@@ -239,7 +239,7 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 5; i++)
                         f.Jar(new Vector3(-.66f + i * .24f, .875f, .56f + .06f * (i % 2)), .17f + .05f * (i % 3),
                             i % 3 == 0 ? Jade : i % 3 == 1 ? 0x8a4b3au : 0xb79a58u, Oak);
-                    f.Lump(new Vector3(.64f, .92f, .62f), new Vector3(.12f, .06f, .12f), Bone, Weave, 8, 4);
+                    f.Lump(new Vector3(.62f, .945f, .60f), new Vector3(.095f, .045f, .07f), Bone, Weave, 14, 7, .12f, 3);
                     f.Rod(new Vector3(-.95f, 1.85f, .1f), new Vector3(.95f, 1.85f, .1f), .015f, .015f, Rope, Wood, 5);
                     for (int i = 0; i < 6; i++)
                         f.Lump(new Vector3(-.75f + i * .3f, 1.68f, .1f), new Vector3(.06f, .16f, .05f), i % 2 == 0 ? Leaves : 0x8a8f4au, Weave, 6, 4, .4f, (ulong)i);
