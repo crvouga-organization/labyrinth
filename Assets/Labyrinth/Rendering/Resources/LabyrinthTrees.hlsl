@@ -116,38 +116,47 @@ float3 Blown(float3 p, float3 n, float3 root, float phase, float limb, float lea
     return move;
 }
 
-// Sun that has gone through a leaf comes out yellow-green, most of it
-// straight on. The rest of the crown passes some of it along.
-half3 Glow(Matter m, float3 eye, half shade)
+// What a leaf mirrors of the sky. The normals of a crown turn slowly, so this
+// is worked out at the corners of the leaves, and so is the air before them.
+half3 LeafMirror(float3 p, float3 n)
 {
-    half ahead = saturate(-dot(eye, _LabSun.xyz));
-    half behind = saturate(.45 - .75 * dot(m.normal, _LabSun.xyz));
-    // What the sunlit side lets in wanders on from leaf to leaf, and down
-    // through the crown. Under a high sun the undersides have the most of it.
-    half below = .8 + 1.1 * saturate(-m.normal.y) * saturate(_LabSun.y);
-    half3 within = half3(.058, .064, .020) * (m.through * m.shelter * below);
-    return m.albedo * _LabKey.rgb * (half3(1.15, 1.35, .30) * (m.through * shade * behind * (.12 + .9 * ahead * ahead * ahead)) + within);
+    float3 back = reflect(normalize(p - _WorldSpaceCameraPos), n);
+    return Dome(back, 5) * saturate(1 + 2.2 * back.y) + _LabDown.rgb * saturate(-2 * back.y);
+}
+half3 LeafAir(half3 color, half4 air, float3 p)
+{
+    [branch] if (_LabSwell.w > 0) return Through(color, p);     // the eye is under water
+    return color * air.w + air.rgb;
 }
 
-// The light that Shine gives, for leaves. What they show of the sky is the mean
-// of that side of it, which needs no look at the dome, and the glint of the sun
-// ends where a leaf is smaller than a dot.
+// All light on a leaf but that of the lamps: what Shine gives, and more that
+// has gone through leaves. Every leaf of a wood runs this, so each angle is
+// taken once and nothing branches but the glint of the sun, which ends where a
+// leaf is smaller than a dot.
 static const float LeafGlint = 26;
-half3 LeafShine(Matter m, float3 eye, half shade, float away)
+half3 LeafLight(Matter m, float3 eye, half shade, float away, half3 mirror)
 {
     [branch] if (_LabLand.x + _LabLand.y > 0) m = Settled(m);
     float3 n = m.normal, l = _LabSun.xyz;
-    float nl = dot(n, l), nv = max(.02, dot(n, eye));
+    half nl = dot(n, l), nv = max(.02, dot(n, eye)), ahead = saturate(-dot(eye, l)), ahead2 = ahead * ahead;
     half3 key = _LabKey.rgb * shade;
-    half behind = saturate(-dot(eye, l));
-    behind *= behind;
-    half3 dyed = m.albedo * lerp(1, m.albedo / max(.02, dot(m.albedo, half3(.2126, .7152, .0722))), .55);
-    half3 color = m.albedo * (key * saturate(nl) + AmbientLight(n, m.shelter));
-    color += dyed * m.through * (key * (saturate(.35 - .9 * nl) * (.75 + 1.9 * behind * behind)) + .75 * AmbientLight(-n, m.shelter));
+    // The sky as AmbientLight has it, on this side and on the other.
+    half up = saturate(n.y), down = saturate(-n.y);
+    half3 high = _LabUp.rgb - _LabSide.rgb, low = _LabDown.rgb - _LabSide.rgb;
+    half3 open = lerp(half3(.14, .135, .105) + .86 * m.shelter, 1, m.shelter);
+    half3 near = (_LabSide.rgb + high * up + low * down) * open, far = (_LabSide.rgb + high * down + low * up) * open;
+    // Sun that has gone through a leaf comes out yellow-green, most of it
+    // straight on. The rest of the crown passes some of it along, from leaf to
+    // leaf and down. Under a high sun the undersides have the most of that.
+    half3 passed = key * (half3(1.15, 1.35, .30) * (saturate(.45 - .75 * nl) * (.12 + .9 * ahead2 * ahead)))
+                 + _LabKey.rgb * (half3(.058, .064, .020) * (m.shelter * (.8 + 1.1 * down * saturate(_LabSun.y))));
+    half3 color = m.albedo * (key * saturate(nl) + near + passed * m.through);
+    half3 dye = m.albedo * (.45 + .55 * m.albedo / max(.02, dot(m.albedo, half3(.2126, .7152, .0722))));
+    color += dye * (m.through * (key * (saturate(.35 - .9 * nl) * (.75 + 1.9 * ahead2 * ahead2)) + .75 * far));
     // Karis' fit once more, for a surface that gives little back but at its edge.
     half smooth_ = 1 - m.rough;
     half edge = min(smooth_ * smooth_, exp2(-9.28 * nv)) * smooth_;
-    color += AmbientLight(reflect(-eye, n), 1) * ((m.shine * .7 + edge * saturate(m.shine * 40)) * m.shelter * lerp(1, .35, m.rough));
+    color += mirror * ((m.shine * .7 + edge * saturate(m.shine * 40)) * m.shelter * (1 - .65 * m.rough));
     [branch] if (away < LeafGlint)
     {
         float3 h = normalize(l + eye);
