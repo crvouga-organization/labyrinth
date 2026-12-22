@@ -42,6 +42,7 @@ namespace Labyrinth.Rendering
 
         public readonly FrameFacts Facts = new FrameFacts();
         readonly EyeLight sight;
+        readonly WaterSight outlook;
         public Material Sky { get; }
         public Material Ground { get; }
         public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
@@ -50,6 +51,7 @@ namespace Labyrinth.Rendering
         {
             climate = island.Climate;
             sight = new EyeLight(island);
+            outlook = new WaterSight(island);
             seed = island.Seed;
             for (int i = 0; i < names.Length; i++) names[i] = Shader.PropertyToID(FrameFacts.Names[i]);
             try
@@ -185,9 +187,12 @@ namespace Labyrinth.Rendering
 
         static readonly Bounds Everywhere = new Bounds(new Vector3(0, Harbor.Sea, 0), new Vector3(20000, 60, 20000));
 
-        // Only the water before the camera, for this frame.
+        // Only the water before the camera that no wall hides, for this frame.
         void Float(Camera camera)
         {
+            Vector3 at = camera.transform.position;
+            int seen = outlook.Open(new System.Numerics.Vector3(at.x, at.y, at.z));
+            if (seen == 0) return;
             var eye = camera.transform.eulerAngles;
             float high = Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad), wide = high * camera.aspect;
             var way = new RenderParams(sea)
@@ -196,7 +201,7 @@ namespace Labyrinth.Rendering
                 lightProbeUsage = LightProbeUsage.Off, reflectionProbeUsage = ReflectionProbeUsage.Off
             };
             for (int i = 0; i < SeaGrid.Parts; i++)
-                if (SeaGrid.Seen(i, eye.y * Mathf.Deg2Rad, -eye.x * Mathf.Deg2Rad, wide, high))
+                if ((seen & 1 << i) != 0 && SeaGrid.Seen(i, eye.y * Mathf.Deg2Rad, -eye.x * Mathf.Deg2Rad, wide, high))
                     Graphics.RenderMesh(way, open, i, Matrix4x4.identity);
         }
 
