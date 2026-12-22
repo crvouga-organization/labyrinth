@@ -22,11 +22,13 @@ namespace Labyrinth.Rendering
             public GameObject Node;
             public SkinnedMeshRenderer Skin;
             public Transform[] Joints;
-            public bool Seen;
+            public bool Bent;
 
-            public void Pose(Vector3 at, Quaternion turn, Bone[] bones)
+            public void Pose(Vector3 at, Quaternion turn, Bone[] bones, bool bend = true)
             {
                 Node.transform.SetPositionAndRotation(at, turn);
+                if (!bend) return;
+                Bent = true;
                 for (int i = 0; i < Joints.Length; i++)
                 {
                     ref readonly var b = ref bones[i];
@@ -141,6 +143,7 @@ namespace Labyrinth.Rendering
             skin.receiveShadows = true;
             skin.lightProbeUsage = LightProbeUsage.Off;
             skin.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            skin.skinnedMotionVectors = false;
             return puppet;
         }
 
@@ -158,13 +161,16 @@ namespace Labyrinth.Rendering
                 var last = i < before.FoeCount ? before.Foes[i] : foe;
                 float ground = foe.Kind is FoeKind.Crawler or FoeKind.Weaver or FoeKind.BlindKing ? land.Sample(foe.At).Y : foe.Y;
                 N3? prey = foe.Target >= 0 && heads[foe.Target] is Vector3 head ? new N3(head.x, head.y, head.z) : (N3?)null;
-                if (!actors[i].Show(i, last, foe, run.Minds[i], ground, alpha, time, dt, prey)) { Hide(puppets, i); continue; }
                 var puppet = puppets[i];
                 if (puppet != null && puppet.Kind != foe.Kind) { Hide(puppets, i); puppet = null; }
+                // In no picture and no shadow of the last frame, nothing needs to
+                // bend. In the distance every other frame is plenty.
+                bool bend = puppet == null || !puppet.Bent || puppet.Skin.isVisible && (away < FoeFar * FoeFar || (Time.frameCount + i) % 2 == 0);
+                if (!actors[i].Show(i, last, foe, run.Minds[i], ground, alpha, time, dt, prey, bend)) { Hide(puppets, i); continue; }
                 if (puppet == null) puppet = puppets[i] = Dress(foe.Kind, mesh, actors[i].Bones.Length, actors[i].Flesh.Reach);
                 bool wasFar = puppet.Skin.sharedMesh == foeFar[(int)foe.Kind], far = away > (wasFar ? FoeFar - 2 : FoeFar) * (wasFar ? FoeFar - 2 : FoeFar);
                 if (far != wasFar) puppet.Skin.sharedMesh = far ? foeFar[(int)foe.Kind] : mesh;
-                puppet.Pose(V(actors[i].At), Q(actors[i].Turn), actors[i].Bones);
+                puppet.Pose(V(actors[i].At), Q(actors[i].Turn), actors[i].Bones, bend);
                 var cast = Foes.Boss(foe.Kind) || away < FoeShade * FoeShade ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 if (puppet.Skin.shadowCastingMode != cast) puppet.Skin.shadowCastingMode = cast;
             }
@@ -176,6 +182,7 @@ namespace Labyrinth.Rendering
         {
             if (row[i] == null) return;
             row[i].Node.SetActive(false);
+            row[i].Bent = false;
             idle.Add(row[i]);
             row[i] = null;
         }

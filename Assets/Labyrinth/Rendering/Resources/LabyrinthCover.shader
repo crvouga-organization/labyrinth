@@ -38,11 +38,7 @@ Shader "Labyrinth/Cover"
         struct BladeVaryings
         {
             float4 clip : SV_POSITION;
-            float3 world : TEXCOORD0;
-            half4 normal : TEXCOORD1;   // facing, how much snow or ash can lie here
-            half3 albedo : TEXCOORD2;
-            half4 more : TEXCOORD3;     // sun, open sky, light let through, roughness
-            half4 veil : TEXCOORD4;     // Air in front
+            half3 color : TEXCOORD0;    // lit, seen through the air and developed
         };
 
         // Shares of the blades still standing at a distance. The meshes end
@@ -67,11 +63,28 @@ Shader "Labyrinth/Cover"
             return lerp(1, .63, smoothstep(2, 5.1, away)) * (1 - smoothstep(6.5, 12.1, away));
         }
 
-        // Snow lies on the upper half of a blade, and the more of it the farther
-        // that leans over. The foot stands dark in the shelter of the rest.
-        float HoldsAt(float t, float bow) { return smoothstep(.30, .95, t) * saturate(.18 + .95 * bow); }
+        // Snow lies in lumps over the upper half of a tuft, and the more of it
+        // the farther that leans. The foot stands dark in the shelter of the
+        // rest. Ash is dust and clings to all of it. "lump" is 0 to 1.
+        half3 Laid(half3 albedo, float t, float bow, half lump)
+        {
+            half snow = smoothstep(.42, .68, smoothstep(.22, .80, t) * saturate(.42 + .75 * bow) + .9 * (lump - .5)) * _LabLand.x;
+            half ash = saturate(.42 + .50 * t) * lerp(.55, 1, lump) * .85 * _LabLand.y;
+            return lerp(lerp(albedo, half3(.17, .163, .155), ash), half3(.70, .72, .75), snow);
+        }
+        // A blade is a few dots wide. Its corners are too near to each other for
+        // anybody to miss light worked out in between.
+        half3 LeafLight(Matter m, float3 p, float4 clip, half shade)
+        {
+            _Swept = 1; // Laid has done it
+            half3 color = Shine(m, normalize(_WorldSpaceCameraPos - p), shade);
+            #if _CLUSTER_LIGHT_LOOP
+                clip = float4((clip.xy * float2(1, _ProjectionParams.x) / max(1e-4, clip.w) * .5 + .5) * GetScaledScreenParams().xy, 0, 1);
+            #endif
+            return color + LampLight(p, clip, m.normal, m.albedo);
+        }
         // It weighs a blade down.
-        float Laden() { return 1 + .55 * _LabLand.x + .15 * _LabLand.y; }
+        float Laden() { return 1 + .75 * _LabLand.x + .15 * _LabLand.y; }
 
         // One look at the shadow map. Blades are small enough to blur it.
         half ShadeAt(float3 p)
@@ -166,9 +179,9 @@ Shader "Labyrinth/Cover"
                 isReed = isDune = 0;
                 bloom = FlowerColor(root, own.w);
             }
-            high *= kept;
+            high = (high - .035 * _LabLand.x) * kept;
             // Nothing left of it: leave the screen, before the dear part.
-            [branch] if (kept <= 0 || away < .25)
+            [branch] if (kept <= 0 || high <= 0 || away < .25)
             {
                 o = (BladeVaryings)0;
                 o.clip = float4(0, 0, -9, 1);
@@ -249,12 +262,19 @@ Shader "Labyrinth/Cover"
 
             float cover = saturate(share * 1.3) * saturate(high * 5);
             float deep = lerp(1, lerp(.38, 1, saturate(t * 1.3)), cover);
-            o.world = p;
             o.clip = TransformWorldToHClip(p);
-            o.normal = half4(normal, HoldsAt(t, bow));
-            o.albedo = base * lerp(1, .74, _LabWet.y);
-            o.more = half4(ShadeAt(p) * lerp(1, deep, .75), deep, through, lerp(.52, .28, _LabWet.y));
-            o.veil = Air(p);
+            Matter leaf;
+            // Snow slides off a single blade. Only a few bent ones bear any.
+            leaf.albedo = Laid(base * lerp(1, .74, _LabWet.y), t, bow, .12 + .5 * own.w * own.w);
+            leaf.normal = normal;
+            leaf.shelter = deep;
+            leaf.rough = lerp(.52, .28, _LabWet.y);
+            // One leaf is waxy. A bank of them has no edge for the sky to
+            // glance off, and seen low it must not turn to frost.
+            leaf.shine = .024 * smoothstep(13, 2, away);
+            leaf.through = through;
+            half4 veil = Air(p);
+            o.color = Develop(LeafLight(leaf, p, o.clip, ShadeAt(p) * lerp(1, deep, .75)) * veil.w + veil.rgb);
             return o;
         }
 
@@ -274,12 +294,11 @@ Shader "Labyrinth/Cover"
         struct TuftVaryings
         {
             float4 clip : SV_POSITION;
-            float3 world : TEXCOORD0;
-            half4 normal : TEXCOORD1;   // facing, open sky
-            half4 tint : TEXCOORD2;     // colour, sun
-            float2 uv : TEXCOORD3;
-            half4 veil : TEXCOORD4;     // Air in front
-            half4 sheaf : TEXCOORD5;    // which blade across, how far up, its number or 0 for marram, its lean
+            half3 tint : TEXCOORD0;
+            half3 light : TEXCOORD1;    // for a leaf of the mean colour
+            float2 uv : TEXCOORD2;
+            half4 veil : TEXCOORD3;     // Air in front
+            half4 sheaf : TEXCOORD4;    // which blade across, how far up, its number or 0 for marram, its lean
         };
 
         TuftVaryings TuftVertexMain(BladeVertex v)
@@ -346,10 +365,11 @@ Shader "Labyrinth/Cover"
             // Most are low, a few shoot up, and they do so in company.
             float company = Hash12(floor(root / 1.7) + 3.3), shoot = own.x * own.x * own.x;
             float high = (isDune ? .62 + .40 * own.x : lerp(.10, .70, saturate(tall)) * (.55 + .45 * company + .95 * shoot * (.4 + company))) * lerp(.55, 1.22, sheaf.x) * kept;
-            // Narrow where it leaves the ground, spread at the tips.
-            float broad = high * slice * (isDune ? 1 : 1.25) * lerp(.45, 1.55, t);
+            // Narrow where it leaves the ground, spread at the tips. Short grass
+            // grows in low combs, wide for their height, that close over the soil.
+            float wide = isDune ? high * slice : max(high * slice * 1.25, lerp(.085, .15, apart) * kept), broad = wide * lerp(.45, 1.55, t);
             // A blade is as wide as a blade, however tall the tuft.
-            o.sheaf.x *= round(clamp(high * slice * 1.25 / lerp(.0095, .024, apart), 4, 26));
+            o.sheaf.x *= round(clamp(wide / lerp(.0095, .024, apart), 4, 26));
             float3 side = float3(ahead.y, 0, -ahead.x);
             foot.xz += ahead * (high * .10 * sheaf.y);
             float gust = GustAt(root), limp = saturate(high * 2.2);
@@ -380,11 +400,16 @@ Shader "Labyrinth/Cover"
             // The meadow's own colour, and some of what the picture brings.
             half3 dye = isDune ? half3(.80, .86, .80) : lerp(1, meadow / mean, cell.x + cell.y > 0 ? .55 : .85);
             half3 tone = lerp(half3(1.20, 1.03, .70), half3(.74, .93, .98), sheaf.y) * (.70 + .34 * own.z + .34 * sheaf.z);
-            o.tint.rgb = dye * tone * lerp(.52, 1.22, t) * lerp(1, .74, _LabWet.y);
-            o.tint.a = ShadeAt(foot + up * (high * .7)) * lerp(.60, 1, saturate(t * 1.6));
-            o.normal = half4(normalize(lerp(normal, up, .60 + .25 * smoothstep(4, 20, away))), lerp(.55, 1, saturate(t * 1.4)));
-            o.world = p;
+            o.tint = dye * tone * lerp(.52, 1.22, t) * lerp(1, .74, _LabWet.y);
             o.clip = TransformWorldToHClip(p);
+            Matter leaf;
+            leaf.albedo = max(.012, mean * o.tint);
+            leaf.normal = normalize(lerp(normal, up, .60 + .25 * smoothstep(4, 20, away)));
+            leaf.shelter = lerp(.55, 1, saturate(t * 1.4));
+            leaf.rough = lerp(.6, .32, _LabWet.y);
+            leaf.shine = 0;
+            leaf.through = .38 * (1 - .6 * _LabLand.x);
+            o.light = LeafLight(leaf, p, o.clip, ShadeAt(foot + up * (high * .7)) * lerp(.60, 1, saturate(t * 1.6))) / leaf.albedo;
             o.veil = Air(p);
             return o;
         }
@@ -406,31 +431,17 @@ Shader "Labyrinth/Cover"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
-            half4 BladeFragment(BladeVaryings i)
-            {
-                float3 eye = normalize(_WorldSpaceCameraPos - i.world);
-                Matter m;
-                m.albedo = i.albedo;
-                m.rough = i.more.w;
-                m.normal = normalize(i.normal.xyz);
-                _Swept = 1 - i.normal.w;
-                m.shelter = i.more.y;
-                // One leaf is waxy. A bank of them has no edge for the sky
-                // to glance off, and seen low it must not turn to frost.
-                m.shine = .024 * smoothstep(13, 2, length(_WorldSpaceCameraPos - i.world));
-                m.through = i.more.z;
-                half3 color = Shine(m, eye, i.more.x) + LampLight(i.world, i.clip, m.normal, m.albedo);
-                return half4(Develop(color * i.veil.w + i.veil.rgb), 1);
-            }
+            half4 BladeFragment(BladeVaryings i) { return half4(i.color, 1); }
 
             // A sheaf is a handful of blades, each with a point, a length and
             // a tone of its own. The picture gives them their grain. From afar
             // they are finer than a texel and hide what they do on average.
-            half Pointed(half4 sheaf, out half tone)
+            half Pointed(half4 sheaf, out half tone, out half up)
             {
                 float wide = max(fwidth(sheaf.x), .02), blade = floor(sheaf.x);
                 float own = Hash12(float2(blade + .5, sheaf.z)), other = Hash12(float2(sheaf.z, blade + 9.5));
-                float up = sheaf.y / lerp(.40, 1, own), thin = .40 * (1 - up * up * sqrt(up));
+                up = sheaf.y / lerp(.40, 1, own);
+                float thin = .40 * (1 - up * up * sqrt(up));
                 float off = sheaf.x - blade - .5 - (other - .5) * (1 - 2 * max(0, thin)) * .9;
                 tone = lerp(.70, 1.26, other);
                 return lerp(saturate((thin - abs(off)) / wide + .5), saturate(3.2 * thin - .15), saturate(wide * 1.6 - .5)) * step(up, 1);
@@ -439,20 +450,16 @@ Shader "Labyrinth/Cover"
             half4 TuftFragment(TuftVaryings i)
             {
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv, GRASS_PAGE);
-                half tone, cover = Pointed(i.sheaf, tone);
-                if (i.sheaf.z < .5) { cover = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5); tone = 1; }
+                half tone, up, cover = Pointed(i.sheaf, tone, up);
+                if (i.sheaf.z < .5) { cover = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5); tone = 1; up = i.sheaf.y; }
                 clip(cover - .02);
-                float3 eye = normalize(_WorldSpaceCameraPos - i.world);
-                Matter m;
-                m.albedo = leaf.rgb * i.tint.rgb * tone;
-                m.rough = lerp(.6, .32, _LabWet.y);
-                m.normal = normalize(i.normal.xyz);
-                _Swept = 1 - HoldsAt(i.sheaf.y, i.sheaf.w);
-                m.shelter = i.normal.w;
-                m.shine = 0;
-                m.through = .38;
-                half3 color = Shine(m, eye, i.tint.a) + LampLight(i.world, i.clip, m.normal, m.albedo);
-                return half4(Develop(color * i.veil.w + i.veil.rgb), cover);
+                half3 albedo = leaf.rgb * i.tint * tone;
+                [branch] if (_LabLand.x + _LabLand.y > 0)
+                {
+                    float lump = Patch(float2(i.sheaf.x * .42 + 7.3 * i.sheaf.z, i.sheaf.y * 3.1 + i.uv.x * 9));
+                    albedo = Laid(albedo, up, i.sheaf.w, lerp(lump, saturate(5 * leaf.g), .5 * _LabLand.y));
+                }
+                return half4(Develop(albedo * i.light * i.veil.w + i.veil.rgb), cover);
             }
 
             #if defined(_TUFTS)

@@ -18,7 +18,7 @@ namespace Labyrinth.Checks
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             CheckBoards();
             CheckLevelRule();
-            CheckLamps(); CheckSpare();
+            CheckLamps(); CheckSpare(); CheckTreePasses();
         }
 
         // Levels are made in frames that have time for them, and nearly never in a fight.

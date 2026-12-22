@@ -94,13 +94,14 @@ namespace Labyrinth.Scanning
             Solid("rope-a", "Fitting", "made:rope", new[] { 880, 160 }, 256, 256) with { Wrap = 36, Sink = 0 },
             Solid("oar-a", "Fitting", "made:oar", new[] { 360, 90 }, 512, 64) with { Sink = 0 },
             Solid("grapnel-a", "Fitting", "made:grapnel", Prop, 256, 128) with { Sink = .04f },
+            Solid("bread-a", "Fitting", "hamburger_buns", new[] { 600, 150 }, 256, 256) with { Node = "_01", Scale = 2.5f, Sink = 0, Saturation = .82f, Gain = new(.74f, .60f, .50f) },
         };
 
         // Nobody draws these yet, so they stay out of the pack and out of
         // everybody's download. Take a name off the list and bake to ship it.
         static readonly string[] Idle =
         {
-            "cliff-a", "cliff-b", "cliff-c", "roots-a", "fern-a", "fern-b", "fern-c", "shrub-a", "shrub-b", "nettle-a", "nettle-b", "dock-a", "dock-b",
+            "coast-rocks-b", "cliff-a", "cliff-b", "cliff-c", "roots-a", "fern-a", "fern-b", "fern-c", "shrub-a", "shrub-b", "nettle-a", "nettle-b", "dock-a", "dock-b",
             "anthurium-a", "anthurium-b", "calathea-a", "grass-a", "grass-b", "grass-c", "grass-d", "celandine-a", "celandine-b", "dandelion-a",
             "tree-a", "tree-b", "tree-c", "fir-a", "fir-b", "kelp-a", "kelp-b", "wrack-a", "wrack-b", "chest-a"
         };

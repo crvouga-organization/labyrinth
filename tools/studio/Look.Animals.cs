@@ -71,17 +71,17 @@ internal static partial class Shot {
     var file = Environment.GetEnvironmentVariable("HERD"); var clock = System.Diagnostics.Stopwatch.StartNew();
     pack.Layout("beast", AnimalCorner.Size, "\"position\":[3,\"FLOAT\",false,0],\"normal\":[4,\"BYTE\",true,12],\"colour\":[4,\"UNSIGNED_BYTE\",true,16],\"joints\":[4,\"UNSIGNED_BYTE\",true,20],\"cloth\":[2,\"FLOAT\",false,24]");
     var herd = file == null ? Array.Empty<Func<float, AnimalSight>>() : Herd(file); float start = float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"); var fauna = new Fauna_(chunks, file);
-    Console.WriteLine($"  animals settled in {clock.ElapsedMilliseconds} ms: " + Settled(fauna.Field));
+    Console.WriteLine($"  animals settled in {clock.ElapsedMilliseconds} ms: " + Settled(fauna.Field)); Console.WriteLine("  lamps " + string.Join("  ", AnimalField.Lamps(chunks).Select(l => $"{l.X:F1},{l.Z:F1} ={l.Y:F1}")));
     for (int cam = 0; cam < cams.Length; cam++) {
       if (!Wanted(cam)) continue;
       float day = cams[cam].Length > 5 ? float.Parse(cams[cam][5]) : .25f, rain = cams[cam].Length > 6 ? float.Parse(cams[cam][6]) : 0;
       string clip = cams[cam].Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); float rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
       int pictures = clip == null ? 1 : Math.Max(1, (int)(float.Parse(clip.Substring(5).Split('@')[0]) * rate));
-      var (eye, look) = Views[cam]; var view = System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye, look, V.UnitY) * System.Numerics.Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000);
+      var (eye, look) = Views[cam]; var lens = System.Numerics.Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000); var stops = Stops(cams[cam], eye, look);
       // Each picture has its own sheet, but one list of meshes serves the whole
       // clip, so whoever is seen at any time in it keeps a row throughout.
       var sheets = new List<AnimalSheet>(); fauna.Among(cam, 0); fauna.Settle(eye, day, rain, start, 12);
-      for (int k = 0; k < pictures; k++) { var sheet = new AnimalSheet(); sheet.Open(eye, view); foreach (var a in herd) sheet.Put(a(k / rate)); fauna.Among(cam, k); fauna.Show(eye, day, rain, start, k / rate, 1 / rate, sheet); sheet.Close(); sheets.Add(sheet); }
+      for (int k = 0; k < pictures; k++) { float along = pictures > 1 ? k / (pictures - 1f) : 0; along *= along * (3 - 2 * along); eye = Along(stops, along, x => x.Eye); var sheet = new AnimalSheet(); sheet.Open(eye, System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye, Along(stops, along, x => x.Look), V.UnitY) * lens); foreach (var a in herd) sheet.Put(a(k / rate)); fauna.Among(cam, k); fauna.Show(eye, day, rain, start, k / rate, 1 / rate, sheet); sheet.Close(); sheets.Add(sheet); }
       int[] most = Enumerable.Range(0, sheets[0].Copies.Length).Select(l => sheets.Max(s => s.Count[l])).ToArray(); int rows = most.Sum(); if (rows == 0) continue;
       int wide = AnimalSheet.Wide * 4; var texels = new float[rows * pictures * wide]; int first = 0;
       for (int l = 0; l < most.Length; l++) if (most[l] > 0) {
@@ -89,14 +89,15 @@ internal static partial class Shot {
         for (int k = 0; k < pictures; k++) for (int i = 0; i < sheets[k].Count[l]; i++) Array.Copy(sheets[k].Texels, (int)sheets[k].Copies[l][i].X * wide, texels, (k * rows + first + i) * wide, wide);
         // The coat of a row is that of whoever held it when it was last used.
         var coats = Enumerable.Range(0, most[l]).Select(i => sheets.Last(s => s.Count[l] > i).Copies[l][i]).ToArray();
-        pack.Mesh("animal " + kind, "beast", cut.Corners, cut.Faces.Select(f => (int)f).ToArray(), default, default, "Animal.Animal", "opaque", AnimalSheet.Shaded(kind) ? "Animal.Shadows" : null, twosided: true, everywhere: true, cam: cam,
+        var with = sheets.Where(s => s.Count[l] > 0).ToArray(); V low = with.Select(s => s.Low[l]).Aggregate(V.Min), high = with.Select(s => s.High[l]).Aggregate(V.Max);
+        pack.Mesh("animal " + kind, "beast", cut.Corners, cut.Faces.Select(f => (int)f).ToArray(), low, high, "Animal.Animal", "opaque", with.Any(s => s.Casts(l)) ? "Animal.Shadows" : null, twosided: true, cam: cam,
           placed: coats.SelectMany((c, i) => new[] { first + i, c.Y, c.Z, 1, 0, 1, 0, 0 }).ToArray(), extra: new[] { rows, start, rate, pictures - 1 });
         first += most[l];
       }
       pack.Texture("_Beasts", "2d", "rgba32f", AnimalSheet.Wide, rows * pictures, 1, Bytes(texels), "clamp", generate: false, cam: cam);
       Console.WriteLine($"  animals for camera {cam}: {sheets[0].Used}, {sheets.Max(s => s.Triangles)} triangles in {sheets.Max(s => s.Count.Count(c => c > 0))} draws: " + string.Join(", ", Enumerable.Range(0, AnimalSheet.Kinds).Select(k => (Kind: (AnimalKind)k, N: Enumerable.Range(0, AnimalSheet.Levels).Sum(l => sheets[0].Count[k * AnimalSheet.Levels + l]))).Where(x => x.N > 0).Select(x => $"{x.N} {x.Kind}")));
       Console.WriteLine("    " + string.Join("  ", Enumerable.Range(0, sheets[0].Count.Length).SelectMany(l => Enumerable.Range(0, sheets[0].Count[l]).Select(i => (Kind: (AnimalKind)(l / AnimalSheet.Levels), At: Trunk(sheets[0], (int)sheets[0].Copies[l][i].X))))
-        .OrderBy(x => V.Distance(x.At, eye)).Take(20).Select(x => $"{x.Kind} {x.At.X:F1},{x.At.Z:F1} ={x.At.Y:F1} {V.Distance(x.At, eye):F0} m")));
+        .OrderBy(x => V.Distance(x.At, stops[0].Eye)).Take(20).Select(x => $"{x.Kind} {x.At.X:F1},{x.At.Z:F1} ={x.At.Y:F1} {V.Distance(x.At, stops[0].Eye):F0} m")));
     }
   }
   // Where the first joint of a row is, which is the trunk.
@@ -141,8 +142,20 @@ internal static partial class Shot {
     }
   }
 
+  // Who is within thirty metres of a place, second by second, before any picture is drawn: WHO="place;day[;seconds] ..."
+  static void Who_(string[] ask) {
+    Run ??= ThisRun(); var fauna = new Fauna_(Array.Empty<Chunk>(), Environment.GetEnvironmentVariable("HERD")); var at = Anchor(ask[0]); float day = float.Parse(ask[1]); var eye = new V(at.X, S.Sample(at).Y + 1.6f, at.Z);
+    var above = System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye + new V(0, 100, 0), eye, V.UnitZ) * System.Numerics.Matrix4x4.CreateOrthographicLeftHanded(60, 60, 1, 300);
+    fauna.Settle(eye, day, 0, 43.1f, 12);
+    for (int k = 0; k <= (ask.Length > 2 ? int.Parse(ask[2]) : 0); k++) {
+      var sheet = new AnimalSheet(); sheet.Open(eye, above); fauna.Show(eye, day, 0, 43.1f, k, 1, sheet); sheet.Close();
+      Console.WriteLine($"{at.X:F0},{at.Z:F0} at {day} after {k} s: " + string.Join("  ", Enumerable.Range(0, sheet.Count.Length).SelectMany(l => Enumerable.Range(0, sheet.Count[l]).Select(i => (Kind: (AnimalKind)(l / AnimalSheet.Levels), At: Trunk(sheet, (int)sheet.Copies[l][i].X)))).OrderBy(x => V.Distance(x.At, eye)).Take(40).Select(x => $"{x.Kind} {x.At.X:F1},{x.At.Z:F1} ={x.At.Y:F1}")));
+    }
+  }
+
   static void Places_() {
     if (Environment.GetEnvironmentVariable("WALKS") != null) { Walks_(); return; }
+    if (Environment.GetEnvironmentVariable("WHO") is string who) { foreach (var one in who.Split(' ')) Who_(one.Split(';')); return; }
     var clock = System.Diagnostics.Stopwatch.StartNew(); Run ??= ThisRun(); double plan = clock.Elapsed.TotalMilliseconds; clock.Restart();
     foreach (var _ in AnimalSheet.Prepare()) { } double grown = clock.Elapsed.TotalMilliseconds; clock.Restart();
     var routes = WildlifeRoutes.For(S, default); double walked = clock.Elapsed.TotalMilliseconds; clock.Restart();

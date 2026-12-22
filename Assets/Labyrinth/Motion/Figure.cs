@@ -14,7 +14,7 @@ namespace Labyrinth.Motion
 
     public enum Joint : byte
     {
-        Pelvis, Waist, Chest, Neck, Head, Jaw, EyeL, EyeR, LidL, LidR,
+        Pelvis, Waist, Chest, Neck, Head, Jaw, EyeL, EyeR, LidL, LidR, BrowL, BrowR, LipL, LipR,
         ClavL, ArmL, ForeL, TwistL, HandL, ClavR, ArmR, ForeR, TwistR, HandR,
         ThighL, ShinL, FootL, ToeL, ThighR, ShinR, FootR, ToeR, Cape, Tail,
         FingersL, FingersR = FingersL + 15, Count = FingersR + 15

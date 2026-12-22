@@ -69,6 +69,7 @@ namespace Labyrinth.Rendering
         public Material Ground;
         // Water that a run lets in. Let go of with the rest.
         public Material Stream;
+        public Material Dust; // and what a solved puzzle stirs up
         readonly HashSet<Mesh> ground = new HashSet<Mesh>();
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
@@ -403,6 +404,7 @@ namespace Labyrinth.Rendering
             if (Foliage) Object.Destroy(Foliage);
             if (Plain) Object.Destroy(Plain);
             if (Stream) Object.Destroy(Stream);
+            if (Dust) Object.Destroy(Dust);
             DropGrowth();
             meadow.Clear();
             standing.Clear();

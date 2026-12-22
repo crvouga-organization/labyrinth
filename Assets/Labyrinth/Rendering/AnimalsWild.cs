@@ -22,6 +22,8 @@ namespace Labyrinth.Rendering
 
         readonly List<Haunt> haunts = new List<Haunt>();
         readonly WildSupports supports;
+        readonly IIsland island;
+        readonly Waters waters;
         readonly ulong seed;
         public int Count => haunts.Count;
 
@@ -54,8 +56,9 @@ namespace Labyrinth.Rendering
             _ => plenty
         };
 
-        public AnimalWild(WildlifeRoutes routes, WildSupports supports, in ThemeCard fate, float plenty, ulong seed)
+        public AnimalWild(IIsland island, WildlifeRoutes routes, WildSupports supports, in ThemeCard fate, float plenty, ulong seed)
         {
+            this.island = island; waters = Waters.For(island);
             this.supports = supports; this.seed = Rules.Stream(seed, 0x311d);
             foreach (var range in routes.Ranges)
             {
@@ -78,9 +81,25 @@ namespace Labyrinth.Rendering
                     if (!passage.Observe(r, k, news.Clock, out int member, out var pose)) continue;
                     if (supports != null) pose = supports.Place(r, pose);
                     ulong own = Rules.Stream(seed, ((ulong)r.Index << 12) + (ulong)member);
-                    sheet.Put(See(h.Kind, pose, h.Size, h.Tint, Rules.Unit(own, 1), s));
+                    var sight = See(h.Kind, pose, h.Size, h.Tint, Rules.Unit(own, 1), s);
+                    if (h.Kind == AnimalKind.Fish)
+                    {
+                        if (!sheet.Sees(h.Kind, sight.At, sight.Size, out _)) continue;
+                        Dive(ref sight, news);
+                    }
+                    sheet.Put(sight);
                 }
             }
+        }
+
+        // The survey knows the sea at rest. A fish goes up and down with the sea there is,
+        // as deep under it as it was found, and deep enough that its back stays wet.
+        void Dive(ref AnimalSight fish, AnimalNews news)
+        {
+            var p = new Point(fish.At.X, fish.At.Z);
+            if (island.Sample(p).Water > Harbor.Sea + .06f) return;
+            float deep = Max(Harbor.Sea - fish.At.Y, .10f + .09f * fish.Size), reach = AnimalBody.For(AnimalKind.Fish).Reach * fish.Size;
+            fish.At.Y = Max(Swarms.Low(waters, p, fish.Yaw, reach, news) - deep, Swarms.Bed(island, p, fish.Yaw, reach) + .05f * fish.Size);
         }
 
         // A frog goes in hops, and sits between them. Returns how high it is.

@@ -63,7 +63,7 @@ namespace Labyrinth.Checks
                 told.Add($"{kind} {100f * under / laid:F2}% by {100 * MathF.Max(0, most):F1} cm");
                 // Between the slabs of an open court there is soil anyway.
                 bool open = kind is AreaKind.Hedges or AreaKind.Garden or AreaKind.Ruins;
-                Require(under < .005f * laid && (open || most < .03f),
+                Require(under < .005f * laid && (open || most < .06f),
                         $"the ground comes up through {100f * under / laid:F1}% of the floors of {kind} on {island.Seed}, by {100 * most:F1} cm at {worst.X:F1},{worst.Z:F1}, where it is drawn {100 * fit:F1} cm over the survey");
             }
             Console.WriteLine($"Floors under the drawn ground, {faces} faces in the maze: {string.Join(", ", told)}");

@@ -74,12 +74,15 @@ namespace Labyrinth.Motion
             var corners = cut.Body.Corners;
             var lies = new List<int>();
             var known = new bool[corners.Length];
-            foreach (ushort f in cut.Body.Faces[1])
-            {
-                if (known[f] || cut.Body.Yields(f)) continue;
-                known[f] = true;
-                lies.Add(f);
-            }
+            // The middle level is enough for a back or a seat. A rolled sleeve is a ridge that it may leave out.
+            for (int level = 1; level >= 0; level--)
+                foreach (ushort f in cut.Body.Faces[level])
+                {
+                    var on = (Joint)(corners[f].Bones & 255);
+                    if (known[f] || cut.Body.Yields(f) || level == 0 && !(on is Joint.ForeL or Joint.TwistL or Joint.ForeR or Joint.TwistR)) continue;
+                    known[f] = true;
+                    lies.Add(f);
+                }
             for (int pass = 0; pass < 3; pass++)
             {
                 var pose = new BodyMotion(cut.Shape, fit).Step(input, 0);

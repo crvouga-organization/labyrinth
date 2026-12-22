@@ -19,6 +19,10 @@ namespace Labyrinth.Contracts
         public sbyte Round;                                   // quarters walked round the great pillar
         public bool Turned;
         public byte Door;                                     // ticks it has been sinking
+        public readonly byte[] Lids = new byte[RunRules.Graves];   // how far each tomb is open, in ticks of work
+        public readonly sbyte[] Prying = new sbyte[Rules.Crew];    // the tomb somebody is working on, or -1
+
+        partial void BeginMaze() => Array.Fill(Prying, (sbyte)-1);
 
         partial void ExchangeMaze(Pipe p)
         {
@@ -29,9 +33,14 @@ namespace Labyrinth.Contracts
                 p.Byte(ref Snare[i]); p.Byte(ref Quarter[i]); p.Byte(ref Nook[i]); p.Short(ref Doze[i]); p.Short(ref Haul[i]);
                 Pipe.Check(Quarter[i] <= 4 && Doze[i] >= 0 && Haul[i] >= 0 && Haul[i] <= byte.MaxValue);
             }
+            for (int i = 0; i < Lids.Length; i++) { p.Byte(ref Lids[i]); Pipe.Check(Lids[i] <= RunRules.PryTicks && (Lids[i] == 0 || i < plan.Graves.Count)); }
+            for (int i = 0; i < Rules.Crew; i++) { p.Sign(ref Prying[i]); Pipe.Check(Prying[i] >= -1 && Prying[i] < plan.Graves.Count); }
             p.Short(ref Hush); p.Short(ref Fly); p.Sign(ref Round); p.Flag(ref Turned); p.Byte(ref Door);
             Pipe.Check(Hush >= 0 && Hush <= RunRules.HushMost && Fly >= 0 && Fly <= RunRules.FlyTicks && Math.Abs((int)Round) <= 16 && Door <= DoorOpen);
         }
+
+        // Something under a lid has heard them, and it can still be left alone.
+        public bool Stirring(int grave) => plan.Graves[grave].Restless && Lids[grave] >= RunRules.PryTicks * RunRules.PryTell && Lids[grave] < RunRules.PryTicks;
 
         // Held by a root or a hand, and not yet let go.
         public int Loose => Awake ? RunRules.SnareRestAwake : RunRules.SnareRest;

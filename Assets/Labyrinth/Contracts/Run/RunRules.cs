@@ -57,6 +57,10 @@ namespace Labyrinth.Contracts
         public const byte SnareTicks = 40;        // held by a root or a cold hand
         public const byte SnareRest = 45, SnareRestAwake = 110; // before the same roots can take hold again
         public const int Doze = 3 * Hz, DozeAwake = 2 * Hz; // standing where one should not
+        public const int Graves = 14, PryTicks = 5 * Hz;       // tombs that open, and how long that takes one pair of hands
+        public const float PryDin = 12, PryMore = 6;           // metres a lid is heard, and for every further pair of hands
+        public const float PryTell = .55f;                     // of the way open, whoever lies there lets it be known
+        public const byte RiseTicks = 42;                      // from the lid sliding off to the owner standing
         public const int SurgePeriod = 58 * Hz, SurgePeriodAwake = 38 * Hz, SurgeRoar = 5 * Hz, SurgeLength = 9 * Hz;
         public const int HushMost = 900, HushRun = 7, HushEase = 2, FlyTicks = 7 * Hz, FlyWarn = 40, FlyAwake = 12 * Hz;
         public const int SurgeBeat = 75, PageBeat = 40; // from one hurt to the next, in the water and among the books

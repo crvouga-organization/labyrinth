@@ -164,7 +164,9 @@ Shader "Labyrinth/Animal"
             {
                 // Staples as thick as a finger, crimped, and darker between.
                 float near = 1 - smoothstep(.006, .024, width);
-                float4 lock = Lock(i.rest * 44 + .5 * sin(i.rest.yzx * 31));
+                // Never two of a size, nor one with an even edge.
+                float3 curl = sin(i.rest.zxy * 97 + 1.7 * sin(i.rest.yzx * 53));
+                float4 lock = Lock(i.rest * 44 + .55 * sin(i.rest.yzx * 31) + .22 * curl);
                 float gone = max(.04, length(lock.xyz));
                 float crimp = sin(uv.y * 950 + lock.w * 40) * (1 - smoothstep(.0012, .003, width));
                 float rise = saturate(1 - gone * 1.15);
@@ -172,9 +174,17 @@ Shader "Labyrinth/Animal"
                 float3 up = lock.xyz / gone * step(.001, rise);
                 float det = dot(cross(dx, dy), n);
                 float3 climb = (cross(dy, n) * dot(up, ddx(i.rest)) + cross(n, dx) * dot(up, ddy(i.rest))) / (abs(det) < 1e-9 ? 1e-9 : det);
-                n = normalize(n - climb * (.62 * near * smoothstep(.0, .3, gone)));
-                gap = lerp(.90, .52 + .62 * smoothstep(.0, .62, rise), near);
-                base *= (1 + .16 * (lock.w - .5) + .07 * crimp * near) * lerp(half3(.86, .78, .66), 1, smoothstep(.05, .6, rise));
+                // Up close each staple is a tangle of curls, softer than the staple is.
+                float curly = 1 - smoothstep(.0008, .0035, width), tangle = 0;
+                [branch] if (curly > 0)
+                {
+                    float2 q = uv * 420 + 1.6 * curl.xy + 3 * lock.w;
+                    tangle = Speck(q + 1.3 * Speck(q * .5 + 11)) * .6 + Speck(q * 2.3 + 5) * .4 - .5;
+                    slope = (float2(Speck(q + float2(.7, 0)), Speck(q + float2(0, .7))) - Speck(q)) * (.55 * curly);
+                }
+                n = normalize(n - climb * (lerp(.62, .30, curly) * near * smoothstep(.0, .3, gone)));
+                gap = lerp(.90, lerp(.52, .70, curly) + lerp(.62, .40, curly) * smoothstep(.0, .62, rise) + .5 * tangle * curly, near);
+                base *= (1 + .16 * (lock.w - .5) + .07 * crimp * near + .30 * tangle * curly) * lerp(half3(.86, .78, .66), 1, smoothstep(.05, lerp(.6, .45, curly), rise));
                 m.rough = .95; m.shine = .015; m.through = .10; fringe = 1;
             }
             else if (sort == FUR)
@@ -282,6 +292,8 @@ Shader "Labyrinth/Animal"
                 lit += _LabKey.rgb * dye * (sheen * gloss) + (sort == FEATHER ? above * half3(.010, .016, .032) * (gloss * (.3 + edge)) : 0);
             }
             lit += LampLight(p, i.clip, n, m.albedo) * (.35 + .65 * m.shelter);
+            // A wing between the eye and a lamp glows.
+            [branch] if (m.through > .3) lit += LampLight(p, i.clip, -n, m.albedo) * m.through;
             return half4(Develop(Through(lit, p)), 1);
         }
 
