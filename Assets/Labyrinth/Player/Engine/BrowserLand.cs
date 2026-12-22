@@ -49,7 +49,7 @@ namespace Labyrinth.Player
             // The ground asks where the brooks run.
             foreach (var _ in Brook.Steps(Island)) if (Spent()) await Rest();
             Models = new DistrictModels(Island, library);
-            foreach (var batch in District.Steps(Island, library, groupByStreet: true, wildlife: Routes, supports: Supports))
+            foreach (var batch in District.Steps(Island, library, groupByStreet: true, wildlife: Routes, supports: Supports, undergrowth: false))
             {
                 if (batch != null)
                     foreach (var chunk in District.VisibleSections(batch))

@@ -11,13 +11,13 @@ internal static partial class Shot {
     pack.Layout("brook", BrookCorner.Size, "\"position\":[3,\"FLOAT\",false,0],\"flow\":[4,\"FLOAT\",false,12],\"facts\":[4,\"UNSIGNED_BYTE\",true,28],\"more\":[4,\"UNSIGNED_BYTE\",true,32]");
     pack.Layout("cobble", CobbleCorner.Size, "\"position\":[3,\"FLOAT\",false,0],\"facts\":[4,\"UNSIGNED_BYTE\",true,12],\"more\":[4,\"UNSIGNED_BYTE\",true,16]");
     int pieces = 0, triangles = 0, cobbles = 0;
-    foreach (var piece in WaterBrook.Build(S)) { pieces++; triangles += piece.Faces.Length / 3; pack.Mesh("brook " + pieces, "brook", piece.Corners, piece.Faces.Select(x => (int)x).ToArray(), piece.Low, piece.High, "Stream.Stream", "water", twosided: true); cobbles += piece.CobbleFaces.Length / 3; pack.Mesh("cobbles " + pieces, "cobble", piece.Cobbles, piece.CobbleFaces.Select(x => (int)x).ToArray(), piece.Low, piece.High, "Cobble.Cobble", "opaque", twosided: true); }
+    foreach (var piece in WaterBrook.Build(S).Concat(WaterBrook.Floods(Run ??= ThisRun(), S))) { pieces++; triangles += piece.Faces.Length / 3; pack.Mesh("brook " + pieces, "brook", piece.Corners, piece.Faces.Select(x => (int)x).ToArray(), piece.Low, piece.High, "Stream.Stream", "water", twosided: true); cobbles += piece.CobbleFaces.Length / 3; pack.Mesh("cobbles " + pieces, "cobble", piece.Cobbles, piece.CobbleFaces.Select(x => (int)x).ToArray(), piece.Low, piece.High, "Cobble.Cobble", "opaque", twosided: true); }
     Console.WriteLine($"  brook {clock.ElapsedMilliseconds} ms, {pieces} pieces, {triangles} triangles, {cobbles} of stones");
     // Foam round what stands in the sea, spray at the falls, and a wake with SAIL=ticks into the crossing.
     pack.Layout("mark", MarkCorner.Size, "\"position\":[3,\"FLOAT\",false,0],\"flow\":[4,\"FLOAT\",false,12],\"more\":[4,\"FLOAT\",false,28],\"facts\":[4,\"UNSIGNED_BYTE\",true,44]");
     void Marks(string name, MarkCorner[] at, int[] order) => pack.Mesh(name, "mark", at, order, default, default, "Spray.Spray", "water", twosided: true, writes: false, everywhere: true);
     var marks = new List<MarkCorner>(); var faces = new List<int>();
-    WaterMarks.Fixed(S, Run ?? RunPlan.For(S, 0), marks, faces); WaterMarks.Falls(Brook.For(S), marks, faces); int still = faces.Count / 3; Marks("mark fixed", marks.ToArray(), faces.ToArray());
+    WaterMarks.Fixed(S, Run, marks, faces); WaterMarks.Falls(Brook.For(S), marks, faces); int still = faces.Count / 3; Marks("mark fixed", marks.ToArray(), faces.ToArray());
     marks.Clear(); faces.Clear(); WaterMarks.Launch(marks, faces); for (int i = 0; i < marks.Count; i++) { var m = marks[i]; var at = H.Boat(Phase); m.Position += new V(at.X, 0, at.Z); marks[i] = m; } Marks("mark launch", marks.ToArray(), faces.ToArray());
     Console.WriteLine($"  marks {still} triangles");
     AddWake(Marks);

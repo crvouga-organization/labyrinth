@@ -100,7 +100,7 @@ namespace Labyrinth.Checks.Run
         bool Room(Point p)
         {
             foreach (var w in chart.First.Walls) if (w.Contains(p, .6f)) return false;
-            foreach (var t in chart.First.Trees) if (t.At.Distance(p) < 1) return false;
+            foreach (int i in game.HuntPlan.Woods.Around(p, 2)) { var t = game.HuntPlan.Woods[i]; if (t.At.Distance(p) < t.Radius + .7f) return false; }
             foreach (var h in chart.First.Plots) if (h.Walls.Contains(p, .8f)) return false;
             foreach (var s in game.HuntPlan.Spots) if (s.At.Distance(p) < s.Solid + .7f) return false;
             return chart.First.Sample(p).Depth <= 0;

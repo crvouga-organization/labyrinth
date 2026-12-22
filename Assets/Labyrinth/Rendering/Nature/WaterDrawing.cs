@@ -32,6 +32,11 @@ namespace Labyrinth.Rendering
                 if (piece.Faces.Length != 0 || piece.CobbleFaces.Length != 0) Pieces.Add(piece);
                 yield return null;
             }
+            foreach (var pool in WaterBrook.Floods(plan, island))
+            {
+                Pieces.Add(pool);
+                yield return null;
+            }
             WaterMarks.Fixed(island, plan, Hems, HemFaces);
             yield return null;
             WaterMarks.Falls(Brook.For(island), Hems, HemFaces);

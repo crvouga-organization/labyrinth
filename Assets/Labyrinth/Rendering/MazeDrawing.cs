@@ -17,6 +17,7 @@ namespace Labyrinth.Rendering
 
         public IEnumerable<object> Steps()
         {
+            foreach (var _ in FoesForms.Grow(plan)) yield return null;
             if (plan.Edition < 2 || Live != null) yield break;
             foreach (int _ in Fittings.Courts(plan, island, Beds, Glows)) yield return null;
             Live = new MazePieces(plan, island);

@@ -75,6 +75,7 @@ namespace Labyrinth.Simulation
                 };
                 Chain(slot);
             }
+            if (plan.Edition > 1) WakeFolk();
             ref Foe cat = ref run.Foes[HunterIndex];
             cat.Health = (short)(Foes.Card(FoeKind.Hunter).Health + 3 * Scars);
             Enter(ref cat, FoeState.Notice, 90);

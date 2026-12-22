@@ -15,6 +15,7 @@ namespace Labyrinth.Rendering
         readonly Pennants pennants;
         readonly ILayeredIsland water;
         readonly byte[] panels, cuts;
+        readonly byte quarry;
         public int Length => chunk.Vertices.Length;
 
         public ChunkCorners(Chunk chunk, PigmentRows pigments, in Pennants pennants, ILayeredIsland water)
@@ -24,6 +25,7 @@ namespace Labyrinth.Rendering
             this.chunk = chunk; this.pigments = pigments; this.pennants = pennants; this.water = water;
             panels = DistrictPanels.Fit(chunk);
             cuts = Finishes.Cuts(chunk, panels);
+            quarry = Finishes.Quarry(chunk.Quarry);
         }
 
         public DistrictCorner this[int i]
@@ -34,32 +36,39 @@ namespace Labyrinth.Rendering
                 return new DistrictCorner(source, pigments, chunk.LeafFlex.Length == 0 ? (byte)0 : chunk.LeafFlex[i], chunk.Group == 3,
                     chunk.LeafCorners.Length == 0 ? (byte)0 : chunk.LeafCorners[i], chunk.Bark, !chunk.CastsShadow,
                     panels.Length == 0 ? (byte)0 : panels[i], source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0,
-                    water, cuts.Length == 0 ? (byte)0 : cuts[i]);
+                    water, cuts.Length == 0 ? (byte)0 : cuts[i], quarry,
+                    chunk.LeafCorners.Length == 0 ? (byte)0 : LeafCards.Of(chunk.LeafCorners[i], !chunk.CastsShadow, i >> 2));
             }
         }
     }
 
-    // One still surface at every distance, ready to upload.
+    // One still surface, ready to upload, and its far levels once made.
     internal sealed class Model
     {
-        public readonly Shape[] Levels;
+        public readonly Shape[] Levels = new Shape[1 + Rendering.Levels.Errors.Length];
         public readonly Vector3 Low, High;
         public readonly bool Plain = true;
-        public Model(Shape[] levels)
+        public Model(Shape whole)
         {
-            Levels = levels;
+            Levels[0] = whole;
             Low = new Vector3(float.MaxValue); High = new Vector3(float.MinValue);
-            foreach (var c in levels[0].Corners)
+            foreach (var c in whole.Corners)
             {
                 Low = Vector3.Min(Low, c.Position); High = Vector3.Max(High, c.Position);
                 Plain &= c.Plain;
             }
         }
+
+        // A piece without them shows its whole self, so this can wait until
+        // the island is on screen. Each step is a fraction of a millisecond.
+        public IEnumerable<int> Steps(Reducer reducer) => Rendering.Levels.Steps(Levels[0], reducer, Levels);
+
+        // What saves most comes first, and hands its memory back first.
+        public static int Larger(Model a, Model b) => b.Levels[0].Faces.Length.CompareTo(a.Levels[0].Faces.Length);
     }
 
-    // Cuts everything still and built into pieces, and gives each piece its
-    // far levels, while an island loads. A worker does it in one go. A
-    // browser rests between the steps.
+    // Cuts everything still and built into pieces while an island loads. A
+    // worker does it in one go. A browser rests between the steps.
     public sealed class DistrictModels
     {
         readonly Dictionary<object, Model[]> made = new Dictionary<object, Model[]>();
@@ -112,10 +121,8 @@ namespace Labyrinth.Rendering
             var pieces = new List<Model>();
             foreach (var piece in Levels.Cut(whole, reducer))
             {
+                pieces.Add(new Model(piece));
                 yield return null;
-                var levels = new Shape[1 + Levels.Errors.Length];
-                foreach (int _ in Levels.Steps(piece, reducer, levels)) yield return null;
-                pieces.Add(new Model(levels));
             }
             made.Add(source, pieces.ToArray());
         }

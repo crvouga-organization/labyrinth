@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Labyrinth.Contracts;
@@ -62,6 +63,36 @@ namespace Labyrinth.Checks
                 var grain = rise * MathF.Cos(angle) + side * MathF.Sin(angle);
                 Require(MathF.Abs(Vector3.Dot(grain, along)) > .995f, $"grain leaves a brace at {i}/16 of a turn");
             }
+            LeafCells();
+        }
+
+        // The fragment shader works out a cell from its number. Work it out the
+        // same way here, and it has to land on the cell the page was painted by.
+        static void LeafCells()
+        {
+            var seen = new HashSet<byte>();
+            for (int i = 0; i < Leaves.Count; i++)
+            {
+                var cell = Leaves.At(i);
+                byte code = LeafCards.Code(cell);
+                Require(code != 0 && seen.Add(code), cell.Name + " shares its number");
+                int k = code - 1 & 7, sheet = code - 1 >> 3;
+                float x = (k & 1) * .5f, y = (k >> 1) * .5f, wide = .5f, high = .5f;
+                if (sheet == 4 || sheet == 5 || sheet == 8)
+                {
+                    x = k * .25f; y = 0; high = 1;
+                    if (sheet == 4 ? k < 2 : sheet == 8 && k > 0) wide = .25f;
+                }
+                if (sheet == 10) { x = (k & 3) * .25f; y = (k >> 2) * .5f; wide = .25f; }
+                Require(sheet == cell.Slice && x == cell.U0 && y == cell.V0 && x + wide == cell.U1 && y + high == cell.V1,
+                    cell.Name + " is read from another cell");
+            }
+            Require(LeafCards.Ivy[0] == 49 && LeafCards.Hedge[0] == 51 && LeafCards.Hedge[1] == 52, "the shader knows ivy and box by number");
+            // All four corners of a card agree, whichever sort of growth it is.
+            for (int card = 0; card < 64; card++)
+                for (int sort = 0; sort < 4; sort++)
+                    for (int corner = 1; corner < 4; corner++)
+                        Require(LeafCards.Of((byte)(sort * 4 + 1), true, card) == LeafCards.Of((byte)(sort * 4 + 1 + corner), true, card), "a card shows two leaves");
         }
     }
 }

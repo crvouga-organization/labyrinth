@@ -83,8 +83,9 @@ half3 Depths(float3 ray)
     return half3(.022, .118, .122) * fall * (.62 + .38 * ray.y) * exp(-.16 * _LabSwell.w);
 }
 
-// Air between the eye and a point, thinner with height, or the sea.
-half3 Through(half3 color, float3 p)
+// Air between the eye and a point, thinner with height, or the sea: the
+// light it adds, and the share of what lies behind that comes through.
+half4 Air(float3 p)
 {
     float3 d = p - _WorldSpaceCameraPos;
     float range = length(d);
@@ -92,19 +93,27 @@ half3 Through(half3 color, float3 p)
     [branch] if (_LabSwell.w > 0)
     {
         half3 left = exp(-range * float3(.46, .150, .135));
-        return color * left + Depths(ray) * (1 - left);
+        return half4(Depths(ray) * (1 - left), dot(left, .3333));
     }
     float fall = _LabHaze.y, low = max(0, _WorldSpaceCameraPos.y - _LabHaze.w);
     float climb = ray.y * fall;
     float run = abs(climb) > 1e-5 ? (1 - exp(-climb * range)) / climb : range;
     float thick = _LabHaze.x * exp(-low * fall) * max(0, run);
     // Within a few metres clear air changes nothing the eye can see.
-    [branch] if (thick < .0015) return color;
+    [branch] if (thick < .0015) return half4(0, 0, 0, 1);
     half clear = exp(-thick);
     half3 veil = Dome(normalize(float3(ray.x, .03 + max(0, ray.y), ray.z)), 5);
     half sunward = saturate(dot(ray, _LabSun.xyz));
     veil += _LabKey.rgb * (_LabHaze.z * .22 * pow(sunward, 10));
-    return color * clear + veil * (1 - clear);
+    return half4(veil * (1 - clear), clear);
+}
+
+half3 Through(half3 color, float3 p)
+{
+    half4 air = Air(p);
+    // Water takes the red out of things first.
+    [branch] if (_LabSwell.w > 0) return color * exp(-distance(p, _WorldSpaceCameraPos) * float3(.46, .150, .135)) + air.rgb;
+    return color * air.w + air.rgb;
 }
 
 struct Matter

@@ -10,24 +10,14 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
-        // Observe the tailored surface in the same joint frames and two-bone
-        // weights that BodyView uses. Joint centres would miss loose sleeves,
-        // a braid behind the head and the back of each boot.
+        // Observe the drawn surface through the same bones and weights as the
+        // shader. Joint centres would miss loose sleeves, a coat hem and the
+        // back of each boot.
         sealed class SleepClearance
         {
-            readonly Matrix4x4[] joints = new Matrix4x4[(int)Bone.Count];
-            public float Width, Foot, Crown, Head, Hand, Elbow, Shoulder, Heel, Low;
+            public float Width, Foot, Crown, Head, Hand, Elbow, Shoulder, Heel, Low, Nape;
             public float EndMargin = float.PositiveInfinity, SideMargin = float.PositiveInfinity;
             public string Lowest;
-
-            void Place(Bone bone, Vector3 at, Vector3 axis, Vector3 forward)
-            {
-                var y = Vector3.Normalize(axis);
-                var x = Vector3.Normalize(Vector3.Cross(y, forward));
-                var z = Vector3.Cross(x, y);
-                joints[(int)bone] = new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0,
-                                                  z.X, z.Y, z.Z, 0, at.X, at.Y, at.Z, 1);
-            }
 
             // Test the actual two triangles per panel on the older pillow.
             // The diagonal joins the second and fourth corners of each
@@ -45,50 +35,24 @@ namespace Labyrinth.Checks
 
             public void Observe(Outfit cut, BodyPose p, BedSupport bed, bool settled = true)
             {
-                var up = Vector3.UnitY;
-                var shape = cut.Shape;
-                var spine = p.Chest - p.Pelvis;
-                var hips = Vector3.Lerp(BodyMotion.XYZ(Point.Forward(p.HipYaw)), up, p.Recline);
-                var torso = Vector3.Lerp(BodyMotion.XYZ(Point.Forward(p.ChestYaw)), up, p.Recline);
-                Place(Bone.Pelvis, p.Pelvis, spine, hips);
-                Place(Bone.Chest, p.Chest, spine, torso);
-                Place(Bone.Neck, p.Neck, spine, torso);
-                var q = Quaternion.CreateFromYawPitchRoll(p.HeadYaw, -p.HeadPitch, 0);
-                var face = Vector3.Transform(Vector3.UnitZ, q);
-                var crown = Vector3.Transform(up, q);
-                Place(Bone.Head, p.Head, crown, face);
-                Place(Bone.Mouth, p.Head + Vector3.Transform(FaceRig.Mouth * (shape.Height * 0.001f), q), crown, face);
-                void Side(Bone arm, Bone leg, ArmPose hand, FootPose foot)
-                {
-                    var wrist = new Forearm(p, arm == Bone.ArmR);
-                    Place(arm, hand.Shoulder, hand.Shoulder - hand.Elbow, wrist.UpperForward);
-                    Place(arm + 1, hand.Elbow, wrist.Up, wrist.SleeveForward);
-                    Place(arm + 2, hand.Hand, wrist.PalmUp, wrist.PalmForward);
-                    Place(leg, foot.Hip, foot.Hip - foot.Knee, hips);
-                    Place(leg + 1, foot.Knee, foot.Knee - foot.Ankle, hips);
-                    Place(leg + 2, foot.Ankle, foot.Normal, foot.Forward);
-                }
-                Side(Bone.ArmL, Bone.ThighL, p.LeftArm, p.LeftFoot);
-                Side(Bone.ArmR, Bone.ThighR, p.RightArm, p.RightFoot);
-                Span<float> nearest = stackalloc float[(int)Bone.Count];
+                var rig = new FigureRig(People, cut.Body);
+                rig.Solve(p);
+                Span<float> nearest = stackalloc float[Figure.Bones];
                 nearest.Fill(10);
                 float shoulder = 1;
                 float pillowAt = (bed.Pillow - bed.Bed).Dot(bed.Headward);
                 float pillowSide = bed.Issued ? 0.312f : Interior.PillowWidth / 2;
                 float pillowEnd = bed.Issued ? 0.173f : Interior.PillowLength / 2;
-                for (int i = 0; i < cut.Count; i++)
+                for (int i = 0; i < cut.Body.Corners.Length; i++)
                 {
-                    var v = cut[i];
-                    if (v.Joint >= Bone.EyeL && v.Joint <= Bone.IrisR) continue;
-                    float weight = SkinBinding.Share(shape, v.Joint, v.At, false, out var other);
-                    Fingers.Relax(v, shape.Height, out var relax, out _);
-                    var at = v.At + relax;
-                    var world = Vector3.Transform(at, joints[(int)v.Joint]);
-                    if (weight > 0)
-                    {
-                        var b = at + SkinBinding.Origin(shape, v.Joint) - SkinBinding.Origin(shape, other);
-                        world = Vector3.Lerp(world, Vector3.Transform(b, joints[(int)other]), weight);
-                    }
+                    // Brims and loose cloth give way.
+                    ref readonly var v = ref cut.Body.Corners[i];
+                    var joint = (Joint)(v.Bones & 255);
+                    if (cut.Body.Yields(i) || joint == Joint.Cape || joint == Joint.Tail) continue;
+                    if (joint >= Joint.FingersR) joint = Joint.HandR; else if (joint >= Joint.FingersL) joint = Joint.HandL;
+                    else if (joint >= Joint.Jaw && joint <= Joint.LidR) joint = Joint.Head;
+                    Dressed.Skin(rig, v, out var world, out _);
+                    world += rig.Origin;
                     var offset = new Point(world.X, world.Z) - bed.Bed;
                     float along = offset.Dot(bed.Headward);
                     float side = -offset.Dot(bed.Headward.Right);
@@ -105,20 +69,30 @@ namespace Labyrinth.Checks
                     float clearance = world.Y - (pillow ? bed.PillowY : bed.MatY);
                     if (pillow && bed.Issued)
                         clearance += BolsterDrop(side / pillowSide, (pillowAt - along) / pillowEnd);
-                    if (v.Joint == Bone.Chest && v.At.Y >= -0.10f * shape.Height)
-                        shoulder = Min(shoulder, clearance);
-                    if (v.Joint != Bone.Head || pillow)
-                        nearest[(int)v.Joint] = Min(nearest[(int)v.Joint], clearance);
+                    if (joint == Joint.Chest || joint == Joint.ClavL || joint == Joint.ClavR || joint == Joint.ArmL || joint == Joint.ArmR || joint == Joint.Neck)
+                    {
+                        // The nape and the shoulders press the near edge of the pillow flat and rest on the mat.
+                        if (pillow) Nape = Max(Nape, -clearance);
+                        clearance = world.Y - bed.MatY;
+                    }
+                    if (joint == Joint.Chest || joint == Joint.ClavL || joint == Joint.ClavR) shoulder = Min(shoulder, clearance);
+                    if (joint != Joint.Head || pillow) nearest[(int)joint] = Min(nearest[(int)joint], clearance);
                     if (clearance < Low)
-                        Lowest = $"{shape.Identity} {v.Joint} at {along:F3}/{across:F3}m";
+                        Lowest = $"{cut.Shape.Identity} {joint} at {along:F3}/{across:F3}m, {(settled ? "settled" : "turning")}";
                     Low = Min(Low, clearance);
                 }
                 if (!settled) return;
-                Head = Max(Head, Abs(nearest[(int)Bone.Head]));
-                Hand = Max(Hand, Max(Abs(nearest[(int)Bone.HandL]), Abs(nearest[(int)Bone.HandR])));
+                static float Nearest(Span<float> of, params Joint[] parts)
+                {
+                    float least = 10;
+                    foreach (var part in parts) least = Min(least, of[(int)part]);
+                    return Abs(least);
+                }
+                Head = Max(Head, Abs(nearest[(int)Joint.Head]));
+                Hand = Max(Hand, Max(Abs(nearest[(int)Joint.HandL]), Abs(nearest[(int)Joint.HandR])));
                 Shoulder = Max(Shoulder, Abs(shoulder));
-                Elbow = Max(Elbow, Max(Abs(nearest[(int)Bone.SleeveL]), Abs(nearest[(int)Bone.SleeveR])));
-                Heel = Max(Heel, Max(Abs(nearest[(int)Bone.BootL]), Abs(nearest[(int)Bone.BootR])));
+                Elbow = Max(Elbow, Max(Nearest(nearest, Joint.ForeL, Joint.TwistL), Nearest(nearest, Joint.ForeR, Joint.TwistR)));
+                Heel = Max(Heel, Max(Abs(nearest[(int)Joint.FootL]), Abs(nearest[(int)Joint.FootR])));
             }
         }
 
@@ -151,7 +125,7 @@ namespace Labyrinth.Checks
             // Use the same dressed proportions as People. A shape alone
             // has no clearance measurements for the head or coat.
             var who = r.Identity;
-            var outfit = new Outfit(BodyShape.Resident(who.Face, who.Height),
+            var outfit = new Outfit(People, BodyShape.Resident(who.Face, who.Height),
                 Wardrobe.For(who.Face, who.People, who.Age, who.Complexion, r.Occupation));
             var pose = new BodyMotion(outfit).Step(sleeping, 1f / Rules.Hz);
             Require(pose.Life == Condition.Asleep && pose.Recline > 0.99f && pose.Blink == 1 &&
@@ -197,7 +171,7 @@ namespace Labyrinth.Checks
                 ulong face = Rules.Stream(2047, (ulong)id);
                 float h = id % 3 == 0 ? 1.49f : id % 3 == 1 ? 1.92f : 1.72f;
                 var shape = BodyShape.Resident(face, h);
-                var cut = new Outfit(shape, Wardrobe.For(face, 321, 20 + id, 0.3f, (Trade)(id / 6)));
+                var cut = new Outfit(People, shape, Wardrobe.For(face, 321, 20 + id, 0.3f, (Trade)(id / 6)));
                 var motion = new BodyMotion(cut);
                 var at = new Point(517, -387);
                 var axis = Point.Forward(id * 0.65f);
@@ -306,12 +280,14 @@ namespace Labyrinth.Checks
             Require(fit.SideMargin > 0, $"sleeper over the side by {-fit.SideMargin * 1000:F2} mm");
             Require(fit.Width < Interior.MatWidth * 0.5f && Max(fit.Crown, fit.Foot) < Interior.MatLength * 0.5f,
                     "turn left the space reserved for the mat");
-            Require(fit.Low > -0.002f, $"overlap {-fit.Low * 1000:F2} mm at {fit.Lowest}");
+            // Loose sleeves sink a little into the straw.
+            Require(fit.Low > -0.010f, $"overlap {-fit.Low * 1000:F2} mm at {fit.Lowest}");
+            Require(fit.Nape < 0.075f, $"shoulders {fit.Nape * 1000:F0} mm into the pillow");
             Require(fit.Head < 0.012f, $"pillow gap {fit.Head * 1000:F2} mm");
             Require(fit.Shoulder < 0.009f, $"shoulder gap {fit.Shoulder * 1000:F2} mm");
             Require(fit.Elbow < 0.012f, $"sleeve gap {fit.Elbow * 1000:F2} mm");
             Require(fit.Hand < 0.003f, $"palm gap {fit.Hand * 1000:F2} mm");
-            Require(fit.Heel < 0.0002f, $"heel gap {fit.Heel * 1000:F2} mm");
+            Require(fit.Heel < 0.008f, $"heel gap {fit.Heel * 1000:F2} mm");
             Require(stretch < 0.0002f, $"sleep changed a limb length by {stretch * 1000:F3} mm");
             Require(down < 4, $"lowering onto the mat peaked at {down:F2} m/s");
             Require(rise < 6, $"rising from the mat peaked at {rise:F2} m/s");

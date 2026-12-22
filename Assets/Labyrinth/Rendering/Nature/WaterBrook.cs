@@ -280,7 +280,7 @@ namespace Labyrinth.Rendering
             piece.CobbleFaces = faces;
         }
 
-        static Piece Finish(List<BrookCorner> corners, List<ushort> faces)
+        internal static Piece Finish(List<BrookCorner> corners, List<ushort> faces)
         {
             var piece = new Piece { Corners = corners.ToArray(), Faces = faces.ToArray(), Low = new V(1e9f), High = new V(-1e9f) };
             foreach (var c in piece.Corners)
@@ -292,6 +292,13 @@ namespace Labyrinth.Rendering
         }
 
         // Lakes and ponds lie still at the level of the survey.
+        // What a run has flooded. Frozen ponds are ice, and no water.
+        public static IEnumerable<Piece> Floods(RunPlan plan, IIsland island)
+        {
+            if (plan == null || plan.Card.Cold) yield break;
+            foreach (var pool in plan.Pools) yield return Fittings.Standing(pool, island);
+        }
+
         static IEnumerable<Piece> Pools(IIsland island)
         {
             if (!(island is ILayeredIsland layered) || layered.Atlas?.Land == null) yield break;

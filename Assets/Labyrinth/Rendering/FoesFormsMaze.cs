@@ -345,6 +345,7 @@ namespace Labyrinth.Rendering
 
         // It looks like part of the hedge. Five arms lie about it with
         // their hooks down, round something red.
+        internal const int Leash = 18; // where a tethered one is fastened to the other
         internal const int BriarArms = 5, BriarBones = 4;
         static void Briar(Sculptor s)
         {

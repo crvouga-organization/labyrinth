@@ -200,13 +200,19 @@ namespace Labyrinth.Simulation
             float gap = from.Distance(goal);
             if (gap < 16 && contacts.Clear(from, Floor(from) + .7f, goal, Floor(goal) + .7f, .35f)) return goal;
             int a = Track(from, out int here), b = Track(goal, out int there);
-            if (a >= 0 && a == b) return here == there ? goal : plan.Trails[a][here < there ? here + 1 : here];
+            if (a >= 0 && a == b)
+            {
+                // Somebody standing on a corner is walking to the one after it.
+                int way = here < there ? 1 : -1, corner = here < there ? here + 1 : here, last = here < there ? there : there + 1;
+                if (here != there && plan.Trails[a][corner].Distance(from) < .6f) corner += way;
+                return here == there || (last - corner) * way < 0 ? goal : plan.Trails[a][corner];
+            }
             float to = OnRoad(b >= 0 ? plan.Trails[b][0] : goal, out _), at = OnRoad(from, out float off, to);
             if (off > 2)
             {
                 if (a < 0) return RoadAt(at);
-                Point corner = plan.Trails[a][here];
-                return here > 0 && corner.Distance(from) < 1.2f ? plan.Trails[a][here - 1] : corner;
+                Point turn = plan.Trails[a][here];
+                return here > 0 && turn.Distance(from) < 1.2f ? plan.Trails[a][here - 1] : turn;
             }
             if (MathF.Abs(to - at) < 1.5f) return b >= 0 ? plan.Trails[b][1] : goal;
             Point next = RoadAt(at + Rules.Clamp(to - at, -3, 3));

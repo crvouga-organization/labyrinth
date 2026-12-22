@@ -19,7 +19,7 @@ namespace Labyrinth.Checks
 
             internal BrowserSight(IIsland island)
             {
-                observer = new Approach(island);
+                observer = new Approach(island, Woods.For(island));
                 var best = observer.Walk().Best;
                 Program.Require(best.Open, $"No confirmed station on {island.Seed}");
                 Station = best.At;

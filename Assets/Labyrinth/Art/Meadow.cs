@@ -253,8 +253,13 @@ namespace Labyrinth.Art
             if (atlasRock != null) yield return atlasRock;
             if (stand != null)
             {
+                // The renderer grows trees and meadow from the same survey.
+                // What animals leave at their homes is all that is built here.
                 for (int tile = 0; tile < SurveyGrid.Chunks*SurveyGrid.Chunks; tile++)
-                    foreach (var mesh in PlantBed(tile)) yield return mesh;
+                {
+                    RefugeBed(tile);
+                    if (HasMesh) yield return new Chunk(0,vertices.Take(),indices.Take(),castsShadow:false,plantDetail:true);
+                }
                 yield break;
             }
             shadeMeshes = false;
