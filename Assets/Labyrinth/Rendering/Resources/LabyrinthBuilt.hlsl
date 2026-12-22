@@ -333,6 +333,26 @@ half3 Pane(float3 p, float3 n, float3 eye, float2 panel, uint cut, half shelter)
     return lerp(room, world, fresnel) * (1 - dust) + dust * AmbientLight(n, shelter) * .5;
 }
 
+// Something lit from within, in its own colour. Steady, and never quite even.
+half3 Kindled(half3 dye, float3 p, half facing)
+{
+    half heat = saturate(.42 + .4 * facing + .9 * (Patch(p.xz * 2.6 + p.y * 1.9 + _LabWind.w * .3) - .5));
+    return lerp(dye, half3(1, 1, 1), .3 * heat * heat) * (1.8 + 7 * heat * heat);
+}
+
+// Clean water a hand deep, never still. It shows its bed from above, and from
+// low down a sky that the walls around it leave a part of.
+half3 Rill(half3 bed, float3 p, float3 n, float3 eye)
+{
+    float2 q = p.xz * 7, t = _LabWind.w * float2(.9, .7);
+    float a = Patch(q + t) - .5, b = Patch(q.yx * 1.7 - t * 1.3) - .5;
+    float3 bent = normalize(n + float3(a, 0, b) * .3);
+    float edge = 1 - saturate(dot(bent, eye)), fresnel = .04 + .8 * edge * edge * edge * edge * edge;
+    float3 ray = reflect(-eye, bent);
+    half3 sky = lerp(_LabDown.rgb * .5, Dome(normalize(float3(ray.x, max(.02, ray.y), ray.z)), 3), .55 * smoothstep(0, .5, ray.y));
+    return lerp(bed * (1 + .8 * (a + b)), sky, fresnel);
+}
+
 // A flame seen from the side: white at the wick, yellow, then red and torn.
 half3 Flame(float2 panel, float3 p)
 {
