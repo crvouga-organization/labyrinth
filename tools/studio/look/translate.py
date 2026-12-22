@@ -50,7 +50,7 @@ def translate(job):
     if stage == 'frag':
         # Match the vertex stage's names, whatever the parameter was called.
         text = re.sub(r'\bin (highp |mediump )?(\w+) (?:i|input)_(\w+);', lambda m: f'in {m.group(1) or ""}{m.group(2)} {m.group(3)};', text)
-        text = re.sub(r'\b(flat )?(?:i|input)_(clip|world|normal|facts|more|still|flow|uv|ray|local|card|albedo|coating|tint|leaf|depth|extra)\b', r'\1\2', text)
+        text = re.sub(r'\b(flat )?(?:i|input)_(clip|world|normal|facts|more|still|flow|uv|ray|local|card|albedo|coating|tint|leaf|depth|extra|rise|side|above)\b', r'\1\2', text)
     shader.write_text(text)
     source.unlink(); binary.unlink()
     return None

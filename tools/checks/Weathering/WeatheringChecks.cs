@@ -42,6 +42,7 @@ namespace Labyrinth.Checks
             Currents(dyes);
             Hoists(library, dyes);
             Lamp(dyes, ship);
+            Grain();
             Panels(dyes, library.Load("houses"));
             DistrictChecks.Daymark(dyes);
             DistrictChecks.Houses(library);
@@ -212,7 +213,7 @@ namespace Labyrinth.Checks
                 Require(corner.Position.X == v.X && corner.Position.Y == v.Y && corner.Position.Z == v.Z &&
                         corner.Normal.X == v.NX && corner.Normal.Y == v.NY && corner.Normal.Z == v.NZ &&
                         corner.Material == v.Material && corner.LeafFlex == 0 && corner.Wheel == 0 &&
-                        corner.Pigment > 0 && corner.Pigment <= DistrictTiles.Rows &&
+                        (corner.Pigment > 0 || corner.Material == 5) && corner.Pigment <= Finishes.Iron + 1 &&
                         corner.R == MeshPolicy.Channel(v.R) && corner.G == MeshPolicy.Channel(v.G) &&
                         corner.B == MeshPolicy.Channel(v.B), "hull position, normal, pigment or material changed");
             }
@@ -230,7 +231,8 @@ namespace Labyrinth.Checks
             var timber = Array.Find(ship.Vertices, v => v.Material == 1);
             var deck = new DistrictCorner(timber, dyes, 0, false);
             var bark = new DistrictCorner(timber, dyes, 0, false, 0, true);
-            Require(deck.Detail == 0 && bark.Detail == 17 && deck.Pigment == bark.Pigment &&
+            Require(deck.Detail == 0 && bark.Detail == 17 && bark.Pigment == Finishes.Oak + 1 &&
+                    deck.Pigment is Finishes.Planks + 1 or Finishes.Paint + 1 &&
                     deck.Position == bark.Position && deck.Normal == bark.Normal,
                     "bark changed the wood geometry or pigment");
             for (int i = 0; i <= byte.MaxValue; ++i)
@@ -278,6 +280,30 @@ namespace Labyrinth.Checks
                     ++facets;
                 }
             Require(facets > 0, "the Tideglass lost its own light");
+        }
+
+        // A leaning brace keeps its fibres along its length, a level or an
+        // upright one needs no correction, and one piece shares one cut.
+        static void Grain()
+        {
+            foreach (float lean in new[] { 0f, .4f, MathF.PI / 4, 1.1f, MathF.PI / 2 })
+            {
+                var way = new V(MathF.Sin(lean), MathF.Cos(lean), 0);
+                var side = new V(way.Y, -way.X, 0) * .1f;
+                var a = new V(31, 4, -12);
+                Vertex At(V p) => new Vertex(p, V.UnitZ, 0x955332, 1);
+                var beam = new Chunk(0, new[] { At(a), At(a + side), At(a + side + way * 2.4f), At(a + way * 2.4f) },
+                    new[] { 0, 1, 2, 0, 2, 3 });
+                var panels = DistrictPanels.Fit(beam);
+                var cuts = Finishes.Cuts(beam, panels);
+                Require(cuts.Length == 4 && cuts[0] == cuts[1] && cuts[0] == cuts[2] && cuts[0] == cuts[3], "a board changed its cut");
+                int turn = cuts[0] >> 3;
+                float angle = (turn > 15 ? turn - 32 : turn) * MathF.PI / 32 +
+                    ((panels[0] & 60) == DistrictPanels.Timber ? MathF.PI / 2 : 0);
+                Finishes.Frame(V.UnitZ, out var across, out var rise);
+                var grain = rise * MathF.Cos(angle) + across * MathF.Sin(angle);
+                Require(MathF.Abs(V.Dot(grain, way)) > .998f, $"fibres run {MathF.Acos(MathF.Abs(V.Dot(grain, way)))} off a brace at {lean}");
+            }
         }
 
         static void Panels(PigmentRows dyes, IngredientFamily houses)

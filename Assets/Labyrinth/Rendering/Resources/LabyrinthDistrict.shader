@@ -4,8 +4,9 @@ Shader "Labyrinth/Tide and Timber"
     {
         [HideInInspector] _MillWater ("Mill water", Vector) = (0, 0, 0, 0)
         [HideInInspector] [NoScaleOffset] _Glazes ("Surface scans", 2DArray) = "" {}
+        // Bound by DistrictTextures.cs and no longer read. The scans took over.
+        [HideInInspector] [NoScaleOffset] _Pigments ("Retired dye rows", 2D) = "white" {}
         [HideInInspector] _GlazeRoughness ("Mean roughness by slice", Vector) = (1, 1, 1, 0)
-        [HideInInspector] [NoScaleOffset] _Pigments ("Wet pigments", 2D) = "" {}
         [HideInInspector] [NoScaleOffset] _Cutouts ("Twigs, grass, flowers and fronds", 2D) = "" {}
         [HideInInspector] _Tideglass ("Tideglass dimensions", Vector) = (1, 1, 1, 1)
         [HideInInspector] [NoScaleOffset] _Contacts ("Local bearing surfaces", 2D) = "black" {}
@@ -20,6 +21,7 @@ Shader "Labyrinth/Tide and Timber"
 
         HLSLINCLUDE
         #include "LabyrinthFrame.hlsl"
+        #include "LabyrinthBuilt.hlsl"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
@@ -38,8 +40,6 @@ Shader "Labyrinth/Tide and Timber"
 
         TEXTURE2D_ARRAY(_Glazes);
         SAMPLER(sampler_Glazes);
-        TEXTURE2D(_Pigments);
-        SAMPLER(sampler_Pigments);
         TEXTURE2D(_Cutouts);
         SAMPLER(sampler_Cutouts);
         TEXTURE2D(_Contacts);
@@ -50,7 +50,8 @@ Shader "Labyrinth/Tide and Timber"
             float3 normal : NORMAL;
             float4 tint : COLOR;
             // Water: current X, Z, wind fetch and energy at the drop.
-            // District: leaf flex, dye row, wheel, card corner or panel.
+            // District: leaf flex or the cut of a piece, the scan and one,
+            // wheel, card corner or panel. Finishes.cs chooses the first two.
             // Tailored actors: bind-space metres and negative surface ID.
             float4 surface : TEXCOORD0;
             UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -68,6 +69,13 @@ Shader "Labyrinth/Tide and Timber"
             half3 normal : TEXCOORD2;
             half4 albedo : TEXCOORD3;
             nointerpolation uint coating : TEXCOORD4;
+            #if !defined(_FOLIAGE)
+                // Up the face and metres over the ground. Projected parts
+                // keep one frame across a triangle, whatever its corners say.
+                nointerpolation float3 rise : TEXCOORD5;
+                nointerpolation float3 side : TEXCOORD8;
+                float above : TEXCOORD9;
+            #endif
         };
 
         float2 SwellDirection()
@@ -155,27 +163,49 @@ Shader "Labyrinth/Tide and Timber"
             float2 waveDirection;
             o.world = Displaced(v, family, waveDirection);
             o.normal = TransformObjectToWorldNormal(v.normal);
-            float3 dye = v.tint.rgb;
-            o.albedo = half4(SRGBToLinear(dye), 0);
-            uint row = (uint)round(255.0 * saturate(v.surface.y));
+            o.albedo = half4(SRGBToLinear(v.tint.rgb), 0);
             #if defined(_FOLIAGE)
                 o.card = PlantCard(v.surface.w, o.world);
-                o.coating = 4u | (row << 3u);
+                o.coating = 4u;
             #else
-                // Project along the triangle's dominant axis in its own frame.
-                // A bevel must not change orientation as the eye passes.
-                float3 face = abs(v.normal);
-                uint plane = face.y >= max(face.x, face.z) ? 0u : (face.x > face.z ? 1u : 2u);
                 uint body = (uint)round(max(0, -v.surface.z));
-                uint detail = (uint)round(v.surface.w * 255.0);
-                if (body != 0u) row = 0u;
-                o.coating = family | (row << 3u) | (v.surface.z > 0 ? 128u : 0u) |
-                            (plane << 8u) | (body << 10u) | ((detail >> 2u) << 13u);
+                uint detail = (uint)round(v.surface.w * 255.0), corner = detail & 3u, kind = (detail >> 2u) & 15u;
+                uint skin = body != 0u ? 0u : (uint)round(255.0 * saturate(v.surface.y)) & 31u;
+                uint cut = family < 3u ? (uint)round(255.0 * saturate(v.surface.x)) : 0u;
+                // A separate piece is measured in the plane of its own face.
+                // Everything else projects along the dominant axis, so that
+                // a bevel does not change as the eye passes.
+                float3 size = abs(v.normal), face = v.normal;
+                // Shakes and reed run down the slope they lie on.
+                bool laid = skin == SKIN_SHAKES + 1u || skin == SKIN_THATCH + 1u;
+                if (family == 5u || kind < 5u && !laid)
+                    face = size.y >= max(size.x, size.z) ? float3(0, face.y < 0 ? -1 : 1, 0) :
+                           size.x > size.z ? float3(face.x < 0 ? -1 : 1, 0, 0) : float3(0, 0, face.z < 0 ? -1 : 1);
+                float3 up = abs(face.y) > .96 ? float3(0, 0, 1) : normalize(float3(0, 1, 0) - face * face.y);
+                float3 across = cross(up, face);
+                // The grain of a board follows its long edge.
+                uint lean = cut >> 3u;
+                float turn = (kind == 6u ? 1.5707963 : 0) + (lean > 15u ? float(lean) - 32.0 : float(lean)) * .098174770;
+                if (turn != 0 && family == 1u)
+                {
+                    float2 way = float2(sin(turn), cos(turn));
+                    float3 along = up * way.y + across * way.x;
+                    across = across * way.y - up * way.x;
+                    up = along;
+                }
+                // A bed of stone splits level. Its layers show in a wall and
+                // never underfoot.
+                if (skin == SKIN_STRATA + 1u && abs(face.y) > .8) skin = SKIN_CLIFF + 1u;
+                o.rise = up;
+                o.side = across;
+                uint saw = (cut & 7u) | ((detail >> 6u) << 3u);
+                if (kind >= 12u) saw = (saw & 7u) | ((kind & 3u) << 3u);
+                o.coating = family | (v.surface.z > 0 ? 8u : 0u) | (body << 4u) | (kind << 7u) | (skin << 11u) | (saw << 16u);
                 o.local = body != 0u ? float4(v.surface.xy, 0, 0) : float4(v.position.xyz, 0);
                 // Reuse the spare fourth components for distances to joints.
-                uint corner = detail & 3u;
-                o.local.w = family == 7u ? v.surface.x : (corner == 1u || corner == 2u ? 1 : 0);
+                o.local.w = corner == 1u || corner == 2u ? 1 : 0;
                 o.albedo.a = corner >= 2u ? 1 : 0;
+                o.above = o.world.y - max(_LabHaze.w - .4, GroundAt(o.world.xz) + _LabHaze.w);
             #endif
             o.clip = TransformWorldToHClip(o.world);
             return o;
@@ -210,10 +240,8 @@ Shader "Labyrinth/Tide and Timber"
             return 0;
         }
 
-        // Slice 0–6 carries normal/roughness, 7 the breaking waves, and
-        // 8–14 linear colour ratios with sky visibility in the last channel.
-        // 15–17 store both normal slopes, luminance and roughness for
-        // chipped limewash, skin folds and worn metal.
+        // The older swatches, now only for tailored bodies. Slice 0–6 carries
+        // normal/roughness, 8–14 linear colour ratios with sky visibility.
         struct Finish
         {
             half4 relief;
@@ -229,168 +257,6 @@ Shader "Labyrinth/Tide and Timber"
             tile.relief = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv, slice, dx, dy);
             tile.dye = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv, slice + 8.0, dx, dy);
             return tile;
-        }
-
-        void BlendFinish(inout Finish a, Finish b, half weight)
-        {
-            a.relief = lerp(a.relief, b.relief, weight);
-            a.dye = lerp(a.dye, b.dye, weight);
-        }
-
-        float2 Plane(float3 p, uint plane)
-        {
-            return plane == 0u ? p.xz : (plane == 1u ? p.zy : p.xy);
-        }
-
-        // Projected static parts have no UV seams along a course or plank.
-        // Wheels and boats keep their local axes as they turn or move.
-        half RigidFinish(float3 local, float3 dx, float3 dy, float footprint, uint family,
-                         uint plane, uint finish, half2 panel, inout float3 normal, inout half3 tint,
-                         out half occlusion)
-        {
-            uint kind = finish & 15u;
-            bool bark = kind == 4u;
-            bool drum = kind == 11u;
-            float slice = bark ? 5.0 : (family == 3u ? 2.0 : float(family));
-            // A variable vector index becomes a per-fragment lookup into a
-            // temporary matrix in WebGL. Select the same three means directly.
-            half mean = family == 7u || bark ? 0.82 : family == 2u ? 0.44 :
-                         (slice == 0.0 ? _GlazeRoughness.x :
-                         (slice == 1.0 ? _GlazeRoughness.y : _GlazeRoughness.z));
-            occlusion = 1;
-            if (footprint > 0.42 && family != 7u) return mean;
-            if (bark)
-            {
-                // Smooth corner normals can pick opposite projections for
-                // the two halves of a horizontal limb. Use its fitted face.
-                float3 side = abs(cross(dx, dy));
-                plane = side.y >= max(side.x, side.z) ? 0u : (side.x > side.z ? 1u : 2u);
-            }
-            float2 uv = Plane(local, plane), du = Plane(dx, plane), dv = Plane(dy, plane);
-            half fade = family == 7u ? 1 : 1 - smoothstep(0.086, 0.42, footprint);
-            half shelter = 1;
-            Finish tile;
-            {
-                float2 scale = float2(0.47, 0.69);
-                float beddingTilt = 0;
-                if (bark) scale = float2(0.89, 0.65);
-                else if (family == 1u) scale = float2(0.65, 1.34);
-                else if (family == 3u) scale = 5.1;
-                if (kind >= 5u)
-                {
-                    // Each board and each quarry lift came from a different
-                    // cut. Keep the offset and direction with the whole panel.
-                    uv += float(finish >> 4u) * float2(0.481, 0.357);
-                    half2 rim = min(panel, 1 - panel);
-                    half seam = min(rim.x, rim.y);
-                    if (kind == 7u) { uv = uv.yx; du = du.yx; dv = dv.yx; }
-                    if (kind >= 12u)
-                    {
-                        // The same broad block can span several metres. Vary
-                        // its grain direction, scale and dip as a unit. Keep
-                        // mip derivatives in the same basis as the sample.
-                        float rate = float(finish >> 4u);
-                        scale = float2(.233 + .052 * rate, .291 + .071 * rate);
-                        if ((kind & 1u) != 0u) scale.x = -scale.x;
-                        beddingTilt = ((kind & 2u) != 0u ? -1 : 1) * (.093 + rate * .062);
-                        uv.y += uv.x * beddingTilt;
-                        du.y += du.x * beddingTilt;
-                        dv.y += dv.x * beddingTilt;
-                    }
-                    if (drum)
-                    {
-                        // The continuous skin winds round the tower in strips
-                        // of four faces. Never darken this virtual seam.
-                        float2 tangent = float2(normal.z, -normal.x);
-                        uv = float2(panel.x + float(finish >> 4u), local.y);
-                        du = float2(dot(dx.xz, tangent) * 1.6, dx.y);
-                        dv = float2(dot(dy.xz, tangent) * 1.6, dy.y);
-                        scale = float2(.25, .39);
-                    }
-                    else if (kind == 8u)
-                    {
-                        // Lime and sand are much finer than the cut stone
-                        // below. Shaded edges meet the eave and sill.
-                        scale = .36;
-                        shelter = 0.36 + 0.64 * smoothstep(0, 0.12, seam);
-                        tint *= 0.78 + 0.22 * smoothstep(0, 0.18, seam);
-                    }
-                    else
-                    {
-                        half joint = smoothstep(0, family == 1u ? 0.014 : 0.052, seam);
-                        shelter = 0.75 + 0.25 * joint;
-                        tint *= 0.91 + 0.09 * joint;
-                    }
-                }
-                if (family == 2u)
-                {
-                    // Track the casting in object space as gates rise and
-                    // equipment turns. A recently rubbed part keeps its lustre.
-                    const float repeat = 2.4;
-                    half4 alloy = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv * repeat, 17,
-                        du * repeat, dv * repeat);
-                    half wear = smoothstep(.38, .91, max(tint.r, tint.g));
-                    tile.relief = half4(alloy.xy, 1, max(.16, alloy.a - wear * .16));
-                    tile.dye = half4(alloy.bbb, 1);
-                }
-                else if (kind == 8u || drum)
-                {
-                    half4 lime = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv * scale, 15,
-                        du * scale, dv * scale);
-                    half splash = 1 - smoothstep(.02, .61, panel.y);
-                    if (drum)
-                    {
-                        half edge = 1 - smoothstep(.002, .034, min(panel.y, 1-panel.y));
-                        half wear = edge * saturate((.36-lime.b) * 8);
-                        tint = lerp(tint, half3(.51,.415,.29), wear * .38);
-                        splash = .36 + .45 * wear;
-                    }
-                    half chip = (1 - smoothstep(.16, .32, lime.b)) * (.27 + .73 * splash);
-                    tile.relief = half4(lerp(half2(.5,.5), lime.xy, .54 + .43 * splash), 1, lime.a);
-                    tile.dye = half4(lerp(half3(.333,.333,.333), lime.bbb, .40 + .42 * splash), 1 - .23 * chip);
-                    tint = lerp(tint, half3(.38, .29, .20), .36 * chip);
-                }
-                else tile = SampleFinish(uv * scale, du * scale, dv * scale, slice);
-                if (kind == 7u) tile.relief.xy = tile.relief.yx;
-                if (kind >= 12u)
-                {
-                    if (scale.x < 0) tile.relief.x = 1 - tile.relief.x;
-                    tile.relief.x += (tile.relief.y - .5) * beddingTilt;
-                }
-                if (kind == 5u)
-                {
-                    // Model the rounded channel on upper courses in shading.
-                    // Two ceramic pans share a panel and one pigment sample.
-                    half pan = frac(panel.x * 2) - .5;
-                    half slope = pan * (.79 - 2.25 * pan * pan);
-                    normal.xz += float2(normal.z, -normal.x) * slope;
-                    tile.relief.xy = lerp(half2(.5, .5), tile.relief.xy, .44);
-                    tile.dye.rgb = (.22 + tile.dye.g * .33) * (.79 + .83 * pan * pan);
-                    tile.dye.a *= .84 + .16 * smoothstep(.02, .23, panel.y);
-                }
-                // The district already darkens old joints and damp feet toward
-                // blue-green. Fit lichen to that wear, sparing painted plaster.
-                if (family == 0u && kind != 8u && !drum)
-                {
-                    half aged = smoothstep(0.02, 0.19, (tint.g - tint.r) / max(0.02, tint.r + tint.g));
-                    if (aged > 0)
-                    {
-                        float2 span = float2(0.55, 1.1);
-                        BlendFinish(tile, SampleFinish(uv * span, du * span, dv * span, 6u), aged);
-                        tint *= lerp(half3(1, 1, 1), half3(0.95, 1.08, 0.76), aged);
-                    }
-                }
-            }
-            float3 relief = tile.relief.rgb * 2 - 1;
-            float3 axis = plane == 0u ? float3(relief.x, 0, relief.y) :
-                          (plane == 1u ? float3(0, relief.y, relief.x) : float3(relief.xy, 0));
-            float3 slope = drum ? float3(normal.z * relief.x, relief.y, -normal.x * relief.x)
-                                : TransformObjectToWorldDir(axis, false);
-            slope -= normal * dot(normal, slope);
-            normal = normalize(normal * max(0.28, relief.z) + slope * fade);
-            tint *= lerp(half3(1, 1, 1), tile.dye.rgb * 3, fade);
-            occlusion = lerp(1, tile.dye.a * shelter, fade);
-            return lerp(mean, tile.relief.a, fade);
         }
 
         // Bind-space UVs follow the fitted joints. Derive the tangent basis
@@ -436,35 +302,14 @@ Shader "Labyrinth/Tide and Timber"
             return roughness;
         }
 
-        half Wetness(float3 p, float3 normal, bool wheel)
+        // Only the mill wheel dips into the measured race. Its axle and the
+        // upper spokes stay out of the short band of spray.
+        half Spray(float3 p)
         {
-            // Wind drives rain onto the facing side of sails and walls.
-            float catchment = normal.y - dot(normal.xz, _Weather.xy) * 0.12;
-            half rain = _Weather.z * saturate(0.13 + 0.87 * catchment);
-            [branch] if (wheel)
-            {
-                // Only this rotor dips into the measured millrace. Its axle
-                // and the upper spokes stay out of the short band of spray.
-                float above = p.y - _MillWater.x;
-                float rim = saturate((_MillWater.w - p.y) / max(0.01, _MillWater.z));
-                half splash = 1 - smoothstep(0.02, 0.22 + _MillWater.y, above);
-                return max(rain, splash * smoothstep(0, 0.05, _MillWater.y) * saturate(2 * rim));
-            }
-            float height = p.y - _LabHaze.w - .12 * _LabSwell.z;
-            return max(rain, 1 - smoothstep(0.02, 0.46, height));
-        }
-
-        half3 DampDye(half3 color, float row, half wet)
-        {
-            // Resolve the relative change in linear light, preserving every
-            // dry tint and the history of a worn plank or a stained joint.
-            if (wet <= 0) return color;
-            float y = (row - 0.5) / 15.0;
-            float2 dryUV = float2(0.5 / 32.0, y);
-            float2 wetUV = float2((0.5 + 31 * wet) / 32.0, y);
-            half3 dry = SAMPLE_TEXTURE2D_LOD(_Pigments, sampler_Pigments, dryUV, 0).rgb;
-            half3 damp = SAMPLE_TEXTURE2D_LOD(_Pigments, sampler_Pigments, wetUV, 0).rgb;
-            return color * (damp / max(dry, 0.004));
+            float above = p.y - _MillWater.x;
+            float rim = saturate((_MillWater.w - p.y) / max(0.01, _MillWater.z));
+            half splash = 1 - smoothstep(0.02, 0.22 + _MillWater.y, above);
+            return splash * smoothstep(0, 0.05, _MillWater.y) * saturate(2 * rim);
         }
 
         // Project a ray from the shell to the six tangent pins. At angle
@@ -515,10 +360,10 @@ Shader "Labyrinth/Tide and Timber"
             // projection avoids a polar seam on the near wall.
             const float2 slant = float2(.41, -.29);
             float2 uv = local.xy + local.z * slant;
-            half4 flecks = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv * 5.6, 12,
-                (dx.xy + dx.z * slant) * 5.6, (dy.xy + dy.z * slant) * 5.6);
+            half4 flecks = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, uv * 1.4, _LabSkinRate[SKIN_SAND].z,
+                (dx.xy + dx.z * slant) * 1.4, (dy.xy + dy.z * slant) * 1.4);
             half3 grains = half3(1, .49, .113) * (.16 + .60 * view + .34 * footing);
-            grains *= .68 + .96 * flecks.g;
+            grains *= .30 + 2.1 * flecks.g;
             glass = lerp(glass, grains, sand);
             half3 outside = lerp(half3(.016, .011, .007), sky, smoothstep(-.15, .055, ray.y));
             half3 reflected = Cage(local, ray, outside, DAYLIGHT);
@@ -543,14 +388,23 @@ Shader "Labyrinth/Tide and Timber"
         half4 DistrictFragment(DistrictVaryings i) : SV_Target
         {
             float3 p = i.world;
-            float3 eye = SafeNormalize(_WorldSpaceCameraPos - p);
+            float3 eye = _WorldSpaceCameraPos - p;
+            float away = length(eye);
+            eye /= max(1e-3, away);
             float3 n = normalize(i.normal);
-            float row = float((i.coating >> 3u) & 15u);
+            uint family = i.coating & 7u;
             half3 baseColor = i.albedo.rgb;
-            half roughness = 0.73;
-            half occlusion = 1;
+            half3 sheen = 0;
+            Matter m;
+            m.albedo = baseColor;
+            m.rough = .7;
+            m.normal = n;
+            m.shelter = 1;
+            m.shine = .035;
+            m.through = 0;
+            half soak = _LabWet.y * saturate(.2 + n.y);
+
             #if defined(_FOLIAGE)
-                uint family = 4u, body = 0u;
                 half blade = FoliageCoverage(i.card);
                 // The flower heads share one batch with their green stems.
                 // Their vertical extent survives the mip chain, even where
@@ -558,133 +412,124 @@ Shader "Labyrinth/Tide and Timber"
                 if (abs(i.card.z - 2) < .5)
                     baseColor = lerp(half3(.116, .164, .043), baseColor, smoothstep(.57, .72, i.card.y));
                 half openness = smoothstep(0, abs(i.card.z - 1) < .5 ? 0.49 : 0.68, i.card.y);
-                baseColor *= blade * (0.46 + 0.54 * openness);
-                occlusion = 0.59 + 0.41 * openness;
-                roughness = 0.65;
+                m.albedo = baseColor * (blade * (0.46 + 0.54 * openness)) * (1 - .3 * soak);
+                m.shelter = 0.59 + 0.41 * openness;
                 // A leaf's normal belongs to its spray. Keep both sides open
                 // to skylight and transmit some sun through the back.
-                n = normalize(n + float3(0, 0.23, 0));
+                m.normal = n = normalize(n + float3(0, 0.23, 0));
+                m.shine = .02;
+                m.rough = .75 - .35 * soak;
+                m.through = .9;
+                half shade = KeyShade(p, n);
+                half3 lit = Shine(m, eye, shade) + LampLight(p, i.clip, n, m.albedo);
             #else
-                uint family = i.coating & 7u;
+                uint kind = (i.coating >> 7u) & 15u, skin = (i.coating >> 11u) & 31u, saw = (i.coating >> 16u) & 31u;
                 #if defined(_PLAIN)
                     uint body = 0u;
                 #else
-                    uint body = (i.coating >> 10u) & 7u;
+                    uint body = (i.coating >> 4u) & 7u;
                 #endif
-                float3 dx = ddx(i.world), dy = ddy(i.world);
+                float3 dx = ddx(p), dy = ddy(p);
                 float3 du = ddx(i.local.xyz), dv = ddy(i.local.xyz);
-                float footprint = length(abs(dx) + abs(dy));
-            #endif
-            float direct = 1;
-            #if !defined(_FOLIAGE)
+                half2 panel = half2(i.local.w, i.albedo.a);
+                float direct = 1;
+                half wheel = 0;
                 #if !defined(_PLAIN)
                 if (body != 0u)
-                    roughness = Tailoring(i.local.xy, du.xy, dv.xy, dx, dy, body, family, n, baseColor, occlusion);
-                else if (((i.coating >> 13u) & 15u) == 9u)
                 {
-                    // A cool daylight reflection on glazed windows. The
-                    // pane remains opaque and casts no artificial light.
-                    float3 ray = reflect(-eye, n);
-                    half3 glass = Vault(ray);
-                    baseColor *= 0.24;
-                    baseColor += glass * (0.038 + 0.17 * saturate(ray.y));
-                    roughness = 0.18;
+                    m.rough = Tailoring(i.local.xy, du.xy, dv.xy, dx, dy, body, family, n, baseColor, m.shelter);
+                    half cloth = family == 3u ? 1 : 0, metal = family == 2u ? 1 : 0;
+                    m.normal = n;
+                    m.albedo = baseColor * (1 - .4 * soak) * (1 - .72 * metal);
+                    m.shine = lerp(.035, .16 + .62 * max(baseColor.r, max(baseColor.g, baseColor.b)), metal);
+                    m.through = .10 * cloth;
                 }
+                else if (kind == 9u && family == 0u)
+                    return half4(Develop(Through(Pane(p, n, eye, panel, saw, 1), p)), 1);
                 else
                 #endif
-                if (row != 0.0 && (family <= 3u || family == 7u))
-                    roughness = RigidFinish(i.local.xyz, du, dv, footprint, family, (i.coating >> 8u) & 3u,
-                                            i.coating >> 13u, half2(i.local.w, i.albedo.a), n, baseColor, occlusion);
+                if (skin != 0u)
+                {
+                    #if !defined(_PLAIN)
+                        if ((i.coating & 8u) != 0u) wheel = Spray(p);
+                    #endif
+                    Clad c;
+                    c.at = i.local.xyz; c.side = i.side; c.rise = i.rise;
+                    c.dx = du; c.dy = dv;
+                    c.panel = panel;
+                    c.above = i.above;
+                    c.away = away;
+                    c.skin = skin - 1u; c.kind = kind; c.cut = saw;
+                    c.world = p; c.normal = n;
+                    c.dye = baseColor;
+                    Clothed o = Dress(c, half3(wheel, 0, 0));
+                    m.albedo = o.albedo * (1 - .8 * o.metal);
+                    m.rough = o.rough;
+                    m.normal = o.normal;
+                    m.shelter = o.shelter;
+                    m.shine = lerp(lerp(.035, .025, o.soak), .10 + 1.6 * max(o.albedo.r, max(o.albedo.g, o.albedo.b)), o.metal);
+                    m.through = family == 3u ? .42 : 0;
+                    n = o.normal;
+                }
                 else if (family == 4u)
                 {
-                    // Uncut broad leaves and waxy market fruit share this
-                    // close-range gloss. Painted stems keep their wood grain.
-                    float2 coord = i.local.xz + i.local.y * float2(.6, .8);
-                    half fleck = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, coord * 11,
-                        7, (du.xz + du.y * float2(.6, .8)) * 11, (dv.xz + dv.y * float2(.6, .8)) * 11).a - 0.5;
-                    baseColor *= 1 + fleck * 0.17;
-                    roughness = 0.38 + 0.14 * fleck;
+                    // Uncut broad leaves and waxy market fruit.
+                    half fleck = Patch(i.local.xz * 60 + i.local.y * float2(37, 48)) - .5;
+                    m.albedo = baseColor * (1 + fleck * .22) * (1 - .25 * soak);
+                    m.rough = .42 + .14 * fleck - .2 * soak;
+                    m.through = .5;
                 }
+                if (body == 0u && family <= 2u) ContactShadow(p, i.normal.y, m.shelter, direct);
+                direct *= KeyShade(p, i.normal);
+                half facing = dot(n, _LabSun.xyz);
+                float edge = 1 - saturate(dot(n, eye));
+                edge *= edge * edge;
+                half3 above = AmbientLight(float3(0, 1, 0), m.shelter);
                 #if !defined(_PLAIN)
-                else if (family == 5u) roughness = 0.21;
-                #endif
-                if (body == 0u && (family == 7u || family <= 2u))
-                    ContactShadow(p, i.normal.y, occlusion, direct);
-            #endif
-            #if defined(_PLAIN)
-                half wet = Wetness(p, n, false);
-            #else
-                half wet = Wetness(p, n, (i.coating & 128u) != 0u);
-            #endif
-            half metal = family == 2u ? 1 : 0;
-            half cloth = family == 3u ? 1 : 0;
-            half leaf = family == 4u ? 1 : 0;
-            if (row == 0.0)
-            {
-                row = family == 3u ? 9.0 : 10.0;
-                wet *= family == 0u ? 0.14 : 0.68;
-            }
-            half uptake = family == 5u ? 0 : (0.77 - 0.56 * metal - 0.39 * leaf + 0.16 * cloth);
-            baseColor = DampDye(baseColor, row, wet * uptake);
-            direct *= KeyShade(p, n);
-            float3 toward = _LabSun.xyz;
-            float edge = 1 - saturate(dot(n, eye));
-            edge *= edge * edge;
-            float facing = dot(n, toward);
-            half film = wet * (1 - 0.88 * cloth);
-            Matter m;
-            m.albedo = baseColor * (1 - .72 * metal);
-            m.rough = saturate(roughness * (1 - 0.51 * film) + .06);
-            m.normal = n;
-            m.shelter = occlusion;
-            m.shine = lerp(.035 + .02 * film, .16 + .62 * max(baseColor.r, max(baseColor.g, baseColor.b)), metal);
-            m.through = .8 * leaf + .10 * cloth;
-            half3 sheen = 0;
-            half3 above = AmbientLight(float3(0, 1, 0), occlusion);
-            if (body == 1u)
-            {
-                // Red light travels farther through skin at the terminator.
-                half3 scatter = half3(.34, .17, .10);
-                sheen += baseColor * _LabKey.rgb * direct * (saturate((facing + scatter) / (1 + scatter)) - saturate(facing));
-                sheen += baseColor * half3(.30, .15, .09) * above * edge;
-                m.shine = .028;
-                m.rough = .48;
-            }
-            if (body == 2u) { m.rough = .08; m.shine = .05; }
-            #if !defined(_FOLIAGE) && !defined(_PLAIN)
-            if (body == 3u)
-            {
-                // Single Kajiya-Kay lobe along each fibre, after Scheuermann,
-                // Practical Real-Time Hair Rendering and Shading (2004).
-                float3 strand = dx * dv.x - dy * du.x;
-                float along = dot(strand, SafeNormalize(toward + eye));
-                float gleam = saturate(1 - along * along / max(1e-20, dot(strand, strand)));
-                gleam *= gleam; gleam *= gleam; gleam *= gleam; gleam *= gleam;
-                m.albedo *= 1 - .5 * wet;
-                sheen += _LabKey.rgb * (gleam * (.05 + .25 * wet * gleam) * saturate(facing) * direct * occlusion);
-                m.shine = .02;
-            }
-            #endif
-            #if defined(_FOLIAGE)
-                m.shine = .02; m.rough = .7; m.through = .9;
-            #endif
-            sheen += above * (.10 * cloth * edge) * baseColor;
-            half3 lit = Shine(m, eye, direct) + sheen;
-            half3 lamps = LampLight(p, i.clip, n, 1);
-            lit += m.albedo * lamps;
-            #if !defined(_FOLIAGE) && !defined(_PLAIN)
-            if (family == 5u)
-            {
-                // An open flame burns by day. A lantern waits for dusk. The
-                // Tideglass is a separate fitting and keeps its own radiance.
-                uint fitting = i.coating >> 13u;
-                if (fitting == 10u || fitting == 13u)
+                if (body == 1u)
                 {
-                    half flame = fitting == 13u ? 1 : saturate(_LabWet.w * 1.4 + .5 * _LabWet.x + saturate(.16 - _LabDown.w) * 4);
-                    lit = lit * .44 + i.albedo.rgb * (.10 + 3.4 * flame);
+                    // Red light travels farther through skin at the terminator.
+                    half3 scatter = half3(.34, .17, .10);
+                    sheen += baseColor * _LabKey.rgb * direct * (saturate((facing + scatter) / (1 + scatter)) - saturate(facing));
+                    sheen += baseColor * half3(.30, .15, .09) * above * edge;
+                    m.shine = .028;
+                    m.rough = .48;
                 }
-                else lit = TideBulb(i.local.xyz, n, eye, i.albedo.rgb, 0, lamps, du, dv);
-            }
+                if (body == 2u) { m.rough = .08; m.shine = .05; }
+                if (body == 3u)
+                {
+                    // Single Kajiya-Kay lobe along each fibre, after Scheuermann,
+                    // Practical Real-Time Hair Rendering and Shading (2004).
+                    float3 strand = dx * dv.x - dy * du.x;
+                    float along = dot(strand, SafeNormalize(_LabSun.xyz + eye));
+                    float gleam = saturate(1 - along * along / max(1e-20, dot(strand, strand)));
+                    gleam *= gleam; gleam *= gleam; gleam *= gleam; gleam *= gleam;
+                    sheen += _LabKey.rgb * (gleam * (.05 + .25 * soak * gleam) * saturate(facing) * direct * m.shelter);
+                    m.shine = .02;
+                }
+                #endif
+                if (family == 3u) sheen += above * (.10 * edge) * m.albedo;
+                half3 lamps = LampLight(p, i.clip, n, 1);
+                // Sunlit ground lights the wall that stands on it. An upright
+                // face sees as much of the yard as of the sky.
+                if (body == 0u) sheen += m.albedo * _LabDown.rgb * (.5 * (1 - abs(n.y)) * m.shelter * (1 - .8 * m.shine));
+                half3 lit = Shine(m, eye, direct) + sheen + m.albedo * lamps;
+                #if !defined(_PLAIN)
+                if (family == 5u)
+                {
+                    // An open flame burns by day. A lantern waits for dusk. The
+                    // Tideglass is a separate fitting and keeps its own radiance.
+                    if (kind == 13u) lit = Flame(panel, p) * (.35 + .65 * _LabWet.w) * max(1, _LabWet.z);
+                    else if (kind == 10u)
+                    {
+                        half burning = saturate(_LabWet.w * 1.4 + .5 * _LabWet.x + saturate(.16 - _LabDown.w) * 4);
+                        half core = saturate(dot(n, eye));
+                        lit = lit * .30 + Dome(reflect(-eye, n), 2) * (.05 + .5 * edge) +
+                              lerp(half3(1, .34, .07), half3(1, .70, .34), core * core) * (burning * (.7 + 5.5 * core * core * core) + .02);
+                    }
+                    else lit = TideBulb(i.local.xyz, n, eye, i.albedo.rgb, 0, lamps, du, dv);
+                }
+                #endif
             #endif
             return half4(Develop(Through(lit, p)), 1);
         }

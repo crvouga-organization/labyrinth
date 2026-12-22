@@ -155,10 +155,15 @@ namespace Labyrinth.Art
     internal sealed partial class Workshop
     {
         const int Matte = 0, Wood = 1, Metal = 2, Cloth = 3, Leaf = 4, Glass = 5, Water = 6, Earth = 7;
-        const int Tar = 0x253843, Iron = 0x244556, Pine = 0x1b5255, Jade = 0x398c80,
-            Gold = 0xf4ac50, Brass = 0xc17a38, Copper = 0xa95835, Red = 0xb8422f,
-            Linen = 0xffe3a2, Hemp = 0xc79e6a, Teak = 0x955332, Oak = 0xb47a49,
-            Pitch = 0x442d2a, Umber = 0x674032, Glow = 0xffbc55;
+        // Claddings that need a scan of their own. The renderer lights shakes
+        // and reed as timber, slate and rubble as stone. See Finishes.cs.
+        const int Shake = 8, Reed = 9, Slate = 10, Rubble = 11;
+        // Earth, lime, tar and iron. The few paints are old and thin, the way
+        // ochre, red oxide and verdigris look after some winters by the sea.
+        const int Tar = 0x2b2a28, Iron = 0x3b3e41, Pine = 0x3f4d45, Jade = 0x5f7f70,
+            Gold = 0xb58d50, Brass = 0x9b7242, Copper = 0x7f523b, Red = 0x82402f,
+            Linen = 0xdccfae, Hemp = 0xa9916b, Teak = 0x7b5b40, Oak = 0x957650,
+            Pitch = 0x352b22, Umber = 0x5b4535, Glow = 0xffbc55;
         const float Tau = 2 * PI;
         static readonly V X = V.UnitX, Y = V.UnitY, Z = V.UnitZ;
         static readonly int[] Sides = { -1, 1 };
