@@ -281,6 +281,7 @@ namespace Labyrinth.Simulation
                 if (s.Solid <= 0 || offset.Squared > 16 || MathF.Abs(body.Y - s.Y) > 1.6f) continue;
                 velocity = GuardianContacts.Slide(offset, velocity, s.Solid + girth, id < BodyId.Tideglass);
             }
+            velocity = AroundStones(body, velocity, girth, id < BodyId.Tideglass);
             if (run.AwakeTicks < 45) return velocity;
             foreach (var fall in plan.Falls)
             {

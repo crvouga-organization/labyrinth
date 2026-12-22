@@ -26,7 +26,7 @@ namespace Labyrinth.Rendering
         public const int Levels = 3;
         // Blades on a tile, corners up a blade, flowers, and how far the
         // middle of a tile may be, in metres.
-        public static readonly int[] Blades = { 2400, 1100, 560 }, Rings = { 3, 2, 1 }, Flowers = { 72, 72, 72 };
+        public static readonly int[] Blades = { 2400, 1100, 560 }, Rings = { 3, 2, 1 }, Flowers = { 72, 72, 24 };
         public static readonly float[] Reach = { 13, 25, 48.5f };
 
         public static void Build(int level, out BladeCorner[] corners, out ushort[] faces)

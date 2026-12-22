@@ -218,7 +218,7 @@ namespace Labyrinth.Simulation
                 Point way = Point.Forward(heading + turn);
                 Point probe = f.At + way * (step + card.Radius + .15f), at = f.At + way * step;
                 float y = Floor(at);
-                if (MathF.Abs(y - f.Y) > .45f || Island.Sample(at).Depth > .7f || Walled(f.At, probe) ||
+                if (MathF.Abs(y - f.Y) > .45f || Island.Sample(at).Depth > .7f || Walled(f.At, probe) || Boulder(f.At, at, f.Y, card.Radius) ||
                     f.Kind != FoeKind.Porter && Sheltered(at) && !Sheltered(f.At) ||
                     !contacts.Clear(f.At, knee, probe, Floor(probe) + knee - f.Y, MathF.Min(card.Radius * .6f, .3f))) continue;
                 f.At = at;

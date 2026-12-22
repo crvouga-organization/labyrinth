@@ -16,6 +16,7 @@ namespace Labyrinth.Rendering
         public float Tall;      // from cropped turf to standing hay
         public float Dune;      // marram at the top of a beach
         public float Reed;      // rushes along fresh water
+        public float Lane;      // metres to the middle of a road
     }
 
     // Reads the chart for the plants underfoot. No clock, no camera.
@@ -125,12 +126,12 @@ namespace Labyrinth.Rendering
         public CoverSpot At(Point p)
         {
             var s = island.Sample(p);
-            var spot = new CoverSpot { Height = s.Y };
+            var spot = new CoverSpot { Height = s.Y, Lane = 9 };
             float above = s.Y - Harbor.Sea, depth = s.Water - s.Y;
             if (above < -.6f || depth > 1.2f) return spot;
             var facts = new GroundFacts(layered, p, s.Y, 1);
             spot.Sand = facts.Sand / 255f; spot.Litter = facts.Litter / 255f; spot.Moisture = facts.Moisture / 255f;
-            float lane = Lane(p);
+            float lane = spot.Lane = Lane(p);
             spot.Wear = Rules.Ease(Max(s.Wear, .84f * Rules.Ease((1.94f - lane) * .79f)) * 1.07f);
             float room = Room(p);
             if (room > 0 && (PlantSupport.OnTimber(harbor, p, .1f) || Farmstead.Cultivated(island.Farm, p, .3f) ||
@@ -167,7 +168,9 @@ namespace Labyrinth.Rendering
         // whole quarters, then the rest. Then the slope along x and z.
         public readonly ushort[] Lay = new ushort[4 * Side * Side];
         public readonly byte[] Facts = new byte[4 * Side * Side];   // wear, sand, litter, moisture
-        public readonly byte[] Sward = new byte[4 * Side * Side];   // room, tall, dune, reed
+        // Room, tall, strand and lane. Strand is marram above a half and rushes
+        // below it. Lane is metres from the middle of a road, 2.55 at most.
+        public readonly byte[] Sward = new byte[4 * Side * Side];
         readonly CoverSurvey survey;
         readonly int[] owner = new int[2 * Side * Side];
         int x0 = int.MinValue, z0;
@@ -214,7 +217,7 @@ namespace Labyrinth.Rendering
             Lay[k] = Half(whole); Lay[k + 1] = Half(s.Height - whole);
             Lay[k + 2] = Half(east / (2 * Texel)); Lay[k + 3] = Half(north / (2 * Texel));
             Facts[k] = Byte(s.Wear); Facts[k + 1] = Byte(s.Sand); Facts[k + 2] = Byte(s.Litter); Facts[k + 3] = Byte(s.Moisture);
-            Sward[k] = Byte(s.Room); Sward[k + 1] = Byte(s.Tall); Sward[k + 2] = Byte(s.Dune); Sward[k + 3] = Byte(s.Reed);
+            Sward[k] = Byte(s.Room); Sward[k + 1] = Byte(s.Tall); Sward[k + 2] = Byte(.5f + .5f * (s.Dune - s.Reed)); Sward[k + 3] = Byte(s.Lane / 2.55f);
         }
 
         static byte Byte(float x) => (byte)(Rules.Clamp(x, 0, 1) * 255 + .5f);
