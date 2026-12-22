@@ -13,17 +13,23 @@ Shader "Labyrinth/Ground"
         TEXTURE2D(_LabSward);       // room, tall, strand, lane: see CoverMap
         SAMPLER(sampler_LabSward);
 
-        // The land is drawn true to a hand's breadth. Under a paved court it
-        // lies a little lower, so that it never comes up through the stones.
-        // They lie on the survey itself, and so do feet. See HuntMazeFloors.cs.
+        // The land is drawn true to a hand's breadth, and the stones of a court
+        // lie on the survey itself, as feet do. See HuntMazeFloors.cs. So that
+        // the land never comes up through them, it gives way to whatever lies
+        // this many metres deeper in the old works, or just beside them.
         TEXTURE2D(_LabWorks);
         SAMPLER(sampler_LabWorks);
         float Paved(float3 p)
         {
-            float2 court = floor(p.xz / 12 + .5), off = abs(p.xz - 12 * court);
-            float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (court + 32.5) / 64, 0);
-            uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
-            return area >= 4u && area <= 10u && max(off.x, off.y) < 5.9 ? (area == 5u || area == 10u ? .05 : .03) + .003 * distance(p, _WorldSpaceCameraPos) : 0;
+            float deep = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                float2 court = floor((p.xz + float2((i & 1) * 3 - 1.5, (i >> 1) * 3 - 1.5)) / 12 + .5);
+                float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (court + 32.5) / 64, 0);
+                uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
+                deep = max(deep, area == 5u || area == 10u ? .12 : area >= 4u && area <= 10u ? .06 : 0);
+            }
+            return deep;
         }
 
         struct GroundVertex
@@ -47,11 +53,19 @@ Shader "Labyrinth/Ground"
         {
             GroundVaryings o;
             o.world = TransformObjectToWorld(v.position.xyz);
-            o.world.y -= Paved(o.world);
             o.normal = TransformObjectToWorldNormal(v.normal);
             o.facts = v.facts;
             o.more = v.more;
             o.clip = TransformWorldToHClip(o.world);
+            float deep = Paved(o.world);
+            if (deep > 0)
+            {
+                // It stays where it is in the picture. Only its depth is that
+                // of the same land so much lower, along the same line of sight.
+                float3 eye = _WorldSpaceCameraPos - o.world;
+                float further = 1 + (deep + .003 * length(eye)) * o.normal.y / max(.6, dot(o.normal, eye));
+                o.clip.z += TransformWorldToHClip(_WorldSpaceCameraPos).z * (1 / further - 1);
+            }
             return o;
         }
 
@@ -345,6 +359,7 @@ Shader "Labyrinth/Ground"
             {
                 GroundDepth o;
                 float3 p = TransformObjectToWorld(v.position.xyz), n = TransformObjectToWorldNormal(v.normal);
+                p.y -= Paved(p);
                 o.clip = TransformWorldToHClip(ApplyShadowBias(p, n, _LightDirection));
                 #if UNITY_REVERSED_Z
                     o.clip.z = min(o.clip.z, o.clip.w * UNITY_NEAR_CLIP_VALUE);

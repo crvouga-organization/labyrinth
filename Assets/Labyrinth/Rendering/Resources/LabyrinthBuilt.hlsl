@@ -411,7 +411,7 @@ Clothed Dress(Clad c, half3 turn)
             slope = slope * (1 + .8 * cut.w) + cut.xy;
             shelter *= (1 - .55 * cut.z) * (1 - .60 * shade);
             // The dark crust went with it, and the rock behind is still pale.
-            albedo *= (1 - .30 * cut.z) * lerp(half3(1, 1, 1), half3(1.75, 1.66, 1.50) * (.62 + .76 * height), cut.w * .8) * (1 - .45 * shade);
+            albedo *= (1 - .30 * cut.z) * lerp(half3(1, 1, 1), half3(1.42, 1.36, 1.25) * (.62 + .76 * height), cut.w * .8) * (1 - .45 * shade);
         }
         // Bronze has bled down the stone from the two bands.
         // Each run went as far as its water did, and thin ones went beside it.
