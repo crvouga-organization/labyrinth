@@ -16,21 +16,6 @@
  },
  {
   "source": "ambientcg",
-  "asset": "LeafSet005",
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes",
-  "page": "https://ambientcg.com/a/LeafSet005",
-  "version": "2018-11-13",
-  "files": [
-   {
-    "map": "zip",
-    "url": "https://ambientcg.com/get?file=LeafSet005_2K-JPG.zip",
-    "sha256": "05397b40a77d16b63689940158b1ce1058cdc4ba36a63bb5890a670c9685ff5c"
-   }
-  ]
- },
- {
-  "source": "ambientcg",
   "asset": "LeafSet008",
   "licence": "CC0-1.0",
   "author": "Lennart Demes",
@@ -91,21 +76,6 @@
  },
  {
   "source": "ambientcg",
-  "asset": "LeafSet014",
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes",
-  "page": "https://ambientcg.com/a/LeafSet014",
-  "version": "2020-05-03",
-  "files": [
-   {
-    "map": "zip",
-    "url": "https://ambientcg.com/get?file=LeafSet014_2K-JPG.zip",
-    "sha256": "8065d616032cc3a2dfa7ff40ba716e483b7fc854ae8c8f03fa95ada2cb7fccc6"
-   }
-  ]
- },
- {
-  "source": "ambientcg",
   "asset": "LeafSet016",
   "licence": "CC0-1.0",
   "author": "Lennart Demes",
@@ -131,21 +101,6 @@
     "map": "zip",
     "url": "https://ambientcg.com/get?file=LeafSet017_2K-JPG.zip",
     "sha256": "33a80b2ea270fa14db3b423c59cb339eb1d52b76e889d707d5f1bfa887650f4b"
-   }
-  ]
- },
- {
-  "source": "ambientcg",
-  "asset": "LeafSet019",
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes",
-  "page": "https://ambientcg.com/a/LeafSet019",
-  "version": "2020-10-18",
-  "files": [
-   {
-    "map": "zip",
-    "url": "https://ambientcg.com/get?file=LeafSet019_2K-JPG.zip",
-    "sha256": "3b2b26b9120fa29b495714f6f496ac6c51066cf0bd4bd453dd2bf587987480b5"
    }
   ]
  },
@@ -251,21 +206,6 @@
     "map": "zip",
     "url": "https://ambientcg.com/get?file=Foliage006_2K-JPG.zip",
     "sha256": "f96912a8771bda660ad626b1b37bdf8920c508c9cc6bea51fcd814603baf8f24"
-   }
-  ]
- },
- {
-  "source": "ambientcg",
-  "asset": "Foliage008",
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes",
-  "page": "https://ambientcg.com/a/Foliage008",
-  "version": "2023-10-19",
-  "files": [
-   {
-    "map": "zip",
-    "url": "https://ambientcg.com/get?file=Foliage008_2K-JPG.zip",
-    "sha256": "63db9df717e86b507c7a1416b21342d0ee3f48aa41fd1c19a5454f1fab6b581d"
    }
   ]
  },
@@ -381,31 +321,6 @@
     "map": "alpha",
     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/jacaranda_tree/jacaranda_tree_leaves_alpha_2k.jpg",
     "sha256": "b1b65d8697b01c16a22950a3644807dcaed24128d24038fe38bbc14e0d505321"
-   }
-  ]
- },
- {
-  "source": "polyhaven",
-  "asset": "grass_bermuda_01",
-  "licence": "CC0-1.0",
-  "author": "Rico Cilliers",
-  "page": "https://polyhaven.com/a/grass_bermuda_01",
-  "version": "2022-04-15",
-  "files": [
-   {
-    "map": "colour",
-    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/grass_bermuda_01/grass_bermuda_01_diff_2k.jpg",
-    "sha256": "30183c203739dee9812b70f21916fcdcd88719dcfe4fa3270d8ce208369ec933"
-   },
-   {
-    "map": "normal",
-    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/grass_bermuda_01/grass_bermuda_01_nor_gl_2k.jpg",
-    "sha256": "d8a16471065a1206e455d0c4128694b56d265d7cb9908718fc83c581fddb1dc8"
-   },
-   {
-    "map": "alpha",
-    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/grass_bermuda_01/grass_bermuda_01_alpha_2k.jpg",
-    "sha256": "364017393b14cf0a8a8af726afd59d7c51fce0e846025c58258892b676a3fdbb"
    }
   ]
  },
@@ -611,31 +526,6 @@
     "map": "alpha",
     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/pachira_aquatica_01/pachira_aquatica_01_leaves_alpha_2k.jpg",
     "sha256": "0bb95b68025abe2241d768a7087f2de3dd6ab88ee724b45da74e09b8a96314fc"
-   }
-  ]
- },
- {
-  "source": "polyhaven",
-  "asset": "island_tree_01",
-  "licence": "CC0-1.0",
-  "author": "Rob Tuytel, Rico Cilliers",
-  "page": "https://polyhaven.com/a/island_tree_01",
-  "version": "2022-10-21",
-  "files": [
-   {
-    "map": "colour",
-    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/island_tree_01/island_tree_01_leaves_diff_2k.jpg",
-    "sha256": "e5c56ca13525aed76572852da5f69ae87cbee9e15abe2e1eff23adf92975f14a"
-   },
-   {
-    "map": "normal",
-    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/island_tree_01/island_tree_01_leaves_nor_gl_2k.jpg",
-    "sha256": "efa74b8b59a7466a295bf210505560002990183817b6c33663f3ec0dd438dd73"
-   },
-   {
-    "map": "alpha",
-    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/island_tree_01/island_tree_01_leaves_alpha_2k.jpg",
-    "sha256": "d202ec020ad2dda57a9d36cfd4045e530146f8793bd46ce3ab779e7845fb28f5"
    }
   ]
  },

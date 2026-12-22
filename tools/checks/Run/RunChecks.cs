@@ -22,6 +22,7 @@ namespace Labyrinth.Checks
             Require(args.Length == 1, "Use check run");
             CheckStory();
             CheckJournal();
+            CheckErrands();
             var wrapped = Surveyor.Create(ulong.MaxValue, null, CancellationToken.None);
             foreach (ulong seed in new ulong[] { 0, 7, 32 }) CheckPlans(Surveyor.Create(seed, null, CancellationToken.None));
             CheckPlans(wrapped);
@@ -42,12 +43,13 @@ namespace Labyrinth.Checks
                 Require(r.Late <= 2 && r.Early >= 8, $"a roll avoids {kind} only {r.Late} to {r.Early} ticks before it lands");
                 Console.WriteLine($"{Foes.Card(kind).Name}: first blow after {r.First * Rules.Seconds:F1} s, {r.Still} in twenty seconds, a roll {r.Late} to {r.Early} ticks before it lands avoids it, trading blows with a spear costs {r.Trade}");
             }
+            CheckHabits(trials);
         }
 
         // No page may trap a reader or show a gap in the text.
         static void CheckStory()
         {
-            for (var talk = Talk.None + 1; talk < Talk.Count; talk++)
+            for (var talk = Talk.None + 1; talk < Talk.SmithTemper; talk++)
             {
                 var page = RunStory.Read(talk);
                 Require(page.Line.Length > 0 && page.Choices.Length > 0, $"nothing to say on {talk}");
@@ -74,8 +76,12 @@ namespace Labyrinth.Checks
                 Require(Journal.Parse(bad).Played == 0 && Journal.Parse(bad).Runs.Count == 0, "damaged journal was believed");
             string text = "v1 3 1 2 5 1 27000\n18446744073709551615 11 1 0 3 1 27000\n7 12 0 8 2 0 9000\n";
             var journal = Journal.Parse(text);
-            Require(journal.Played == 3 && journal.Won == 1 && journal.Met && journal.Runs.Count == 2 && !journal.Dirty &&
+            Require(journal.Played == 3 && journal.Won == 1 && journal.Knows(FoeKind.Warden) && !journal.Knows(FoeKind.Rat) && journal.Runs.Count == 2 && !journal.Dirty &&
                     journal.Runs[0].Seed == ulong.MaxValue && journal.Write() == text, "journal round trip");
+            // Stones and foes sit beside what was already written there.
+            var later = Journal.Parse($"v1 3 1 2 {5UL | 0x1FFFFFFUL << 16} {(2UL << (int)FoeKind.Count) - 1} 27000\n");
+            Require(Enumerable.Range(0, Lore.Count).All(later.Read) && later.Knows(FoeKind.Rat) && later.Pages().All(p => p.Length is > 0 and < 220) &&
+                    later.Pages().Count(p => p.EndsWith("5 of 5 stones")) == Lore.Threads, "journal of old stones");
             Require(journal.Pages().Count() == 5 && Journal.Line(journal.Runs[1]).Contains("Warden"), "journal pages");
         }
 

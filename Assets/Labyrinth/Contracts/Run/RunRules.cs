@@ -41,5 +41,19 @@ namespace Labyrinth.Contracts
         public const int ThirstBeat = 24 * Hz;
 
         public const int NearFoes = 46;           // metres within which foes think
+
+        // The maze itself
+        public const int Ladders = 4, LadderGain = 5; // let down from the far side of a wall, courts saved
+        public const float ClimbPace = 2.6f;      // m/s up a rope or a ladder
+        public const float BankHeight = 1.1f;     // of a dry step in the undercroft
+        public const int Risers = 4, RiserPace = 7, LongestDetour = 26; // walls that come up, seconds a court, courts
+        public const float SafeDrop = 2.75f, HeartDrop = .9f; // metres fallen for nothing, and for each half heart after
+        public const byte SnareTicks = 40;        // held by a root or a cold hand
+        public const byte SnareRest = 45;         // before the same roots can take hold again
+        public const int Doze = 3 * Hz, DozeAwake = 2 * Hz; // standing where one should not
+        public const int SurgePeriod = 58 * Hz, SurgePeriodAwake = 38 * Hz, SurgeRoar = 5 * Hz, SurgeLength = 9 * Hz;
+        public const int HushMost = 900, HushRun = 7, HushEase = 2, FlyTicks = 7 * Hz, FlyWarn = 40, FlyAwake = 12 * Hz;
+        public const float SurgeDeep = .85f;
+        public const int InnerFires = 75, OuterFires = 210; // seconds after the treasure moves
     }
 }

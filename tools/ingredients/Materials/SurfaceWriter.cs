@@ -67,7 +67,7 @@ namespace Labyrinth.Materials
 
         // levels[k] holds the wanted bytes of mip k. Only level 0 is coded, the
         // others fix the correction of each level.
-        internal static byte[] Write(byte[][] levels, int size, bool luma, SurfaceGrade[] grades, float scale)
+        internal static byte[] Write(byte[][] levels, int size, bool luma, SurfaceGrade[] grades, float scale, byte[][] cover = null)
         {
             int depth = 1;
             while (1 << (depth - 1) < size) depth++;
@@ -164,7 +164,7 @@ namespace Labyrinth.Materials
                 output.Write(code); output.Write(bits);
             }
             var stream = buffer.ToArray();
-            Correct(stream, places, levels);
+            Correct(stream, places, levels, cover);
             return stream;
         }
 
@@ -274,8 +274,20 @@ namespace Labyrinth.Materials
             return bytes;
         }
 
-        // Fit gain and lift per channel and level against the wanted mips.
-        static void Correct(byte[] stream, long[] places, byte[][] levels)
+        static double Hide(byte[] texels, byte[] want, int count)
+        {
+            var values = new byte[count];
+            int hidden = 0;
+            for (int i = 0; i < count; i++) { values[i] = texels[4 * i + 3]; if (want[4 * i + 3] >= 128) hidden++; }
+            Array.Sort(values);
+            if (hidden == 0) return 1;
+            return Math.Clamp(127.6 / Math.Max(1, (int)values[count - hidden]), .8, 12);
+        }
+
+        // Fit gain and lift per channel and level against the wanted mips. The
+        // empty part of a cutout does not count, and its coverage has to hide
+        // the wanted share of the level.
+        static void Correct(byte[] stream, long[] places, byte[][] levels, byte[][] cover)
         {
             var reader = new SurfaceStream(stream, 0);
             foreach (bool ready in reader.Decode())
@@ -285,16 +297,17 @@ namespace Labyrinth.Materials
                 var want = levels[level];
                 for (int c = 0; c < 4; c++)
                 {
-                    double sx = 0, sy = 0, sxx = 0, sxy = 0;
+                    double sx = 0, sy = 0, sxx = 0, sxy = 0, sum = 1e-6;
                     for (int i = 0; i < count; i++)
                     {
-                        double x = reader.Texels[4 * i + c], y = want[4 * i + c];
-                        sx += x; sy += y; sxx += x * x; sxy += x * y;
+                        double x = reader.Texels[4 * i + c], y = want[4 * i + c], w = cover == null ? 1 : cover[level][4 * i + 3] / 255.0;
+                        sx += w * x; sy += w * y; sxx += w * x * x; sxy += w * x * y; sum += w;
                     }
-                    double spread = sxx - sx * sx / count, gain = spread > count * .5 ? (sxy - sx * sy / count) / spread : 1;
+                    double spread = sxx - sx * sx / sum, gain = spread > sum * .5 ? (sxy - sx * sy / sum) / spread : 1;
                     // Quantizing lowers contrast. Never lower it any further.
                     gain = Math.Clamp(gain, .98, 2);
-                    double lift = (sy - gain * sx) / count;
+                    double lift = (sy - gain * sx) / sum;
+                    if (c == 3 && cover == levels) { gain = Hide(reader.Texels, want, count); lift = 0; }
                     int g = (int)Math.Round(gain * 4096), l = (int)Math.Clamp(Math.Round(lift * 128), short.MinValue, short.MaxValue);
                     long at = places[level] + 4 * c;
                     stream[at] = (byte)g; stream[at + 1] = (byte)(g >> 8);

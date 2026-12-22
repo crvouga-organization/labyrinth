@@ -12,7 +12,7 @@ namespace Labyrinth.Materials
 {
     internal static class Program
     {
-        const int Size = 1024;
+        const int Size = 1024, LeafBytes = 256 * 1024;
         static readonly ParallelOptions Hands = new ParallelOptions { MaxDegreeOfParallelism = 6 };
 
         // B weighs the two slopes above roughness and cavity.
@@ -85,16 +85,22 @@ namespace Labyrinth.Materials
         internal static readonly SurfaceGrade[] SlopeGrades =
             { new SurfaceGrade(4.2f, 2.4f), new SurfaceGrade(4.2f, 2.4f), new SurfaceGrade(8f, 3f), new SurfaceGrade(9f, 3f) };
 
+        // Outlines matter most on a leaf page, and bare paper takes no grain.
+        internal static readonly SurfaceGrade[] LeafGrades =
+            { new SurfaceGrade(3f, 1.6f, false, .5f), new SurfaceGrade(3.5f, 1.5f, true, 0), new SurfaceGrade(3.5f, 1.5f, true, 0), new SurfaceGrade(6f, 1.5f, false, 0) };
+        internal static readonly SurfaceGrade[] VeinGrades =
+            { new SurfaceGrade(6f, 2f, false, .3f), new SurfaceGrade(6f, 2f, false, .3f), new SurfaceGrade(9f, 2f, false, 0), new SurfaceGrade(8f, 2f, false, 0) };
+
         // Coarsen both maps together until the slice fits its share.
-        internal static (byte[] a, byte[] b, float scale) Fit(byte[][] a, byte[][] b, int size, int target, bool luma = true)
+        internal static (byte[] a, byte[] b, float scale) Fit(byte[][] a, byte[][] b, int size, int target, bool luma = true, bool cutout = false)
         {
             float low = 1, high = 24;
             byte[] ca = null, cb = null;
             float scale = low;
             for (int k = 0; k < 7; k++)
             {
-                ca = SurfaceWriter.Write(a, size, luma, ColourGrades, scale);
-                cb = SurfaceWriter.Write(b, size, false, SlopeGrades, scale);
+                ca = SurfaceWriter.Write(a, size, luma, cutout ? LeafGrades : ColourGrades, scale, cutout ? a : null);
+                cb = SurfaceWriter.Write(b, size, false, cutout ? VeinGrades : SlopeGrades, scale, cutout ? a : null);
                 if (ca.Length + cb.Length > target) low = scale; else high = scale;
                 if (k == 0 && ca.Length + cb.Length <= target) break;
                 if (k < 6) scale = MathF.Sqrt(low * high);
@@ -168,17 +174,41 @@ namespace Labyrinth.Materials
         }
 
         // One page after another, or the named ones.
+        // Paint the leaf pages, code them and show what comes back out.
         static object Pages(string table, string sources, string output, string[] names)
         {
-            var pages = Enumerable.Range(0, Labyrinth.Contracts.Leaves.Pages.Length)
-                .Where(i => names.Length == 0 || names.Contains(Labyrinth.Contracts.Leaves.Pages[i])).ToArray();
-            Parallel.ForEach(pages, Hands, i =>
+            var all = Labyrinth.Contracts.Leaves.Pages;
+            var pages = Enumerable.Range(0, all.Length).Where(i => names.Length == 0 || names.Contains(all[i])).ToArray();
+            Directory.CreateDirectory(output);
+            var report = new object[pages.Length];
+            Parallel.For(0, pages.Length, Hands, k =>
             {
-                var page = new Foliage(table, sources).Page(i);
-                var (a, b) = page.Bytes();
-                Preview.Save(output, Labyrinth.Contracts.Leaves.Pages[i], a, b, page.Size);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                string name = all[pages[k]];
+                var chain = new Foliage(table, sources).Page(pages[k]).Cutouts();
+                double painted = clock.Elapsed.TotalSeconds;
+                var a = new byte[11][]; var b = new byte[11][];
+                for (int level = 0; level < 11; level++) (a[level], b[level]) = chain[level].Bytes();
+                var (ca, cb, used) = Fit(a, b, Size, LeafBytes, cutout: true);
+                // Cutouts repeat nowhere, so their metres are zero.
+                Coded.Save(Path.Combine(output, name + ".surface"), 0, chain[^1].Colour[0], ca, cb);
+                var hidden = new List<string>();
+                byte[] da = null, db = null;
+                var stream = new SurfaceStream(ca, 0);
+                foreach (bool ready in stream.Decode())
+                {
+                    if (!ready) continue;
+                    int n = Size >> stream.Level, count = 0;
+                    for (int i = 0; i < n * n; i++) if (stream.Texels[4 * i + 3] >= 128) count++;
+                    if (n > 8) hidden.Insert(0, (count / (float)(n * n)).ToString("0.000"));
+                    if (stream.Level == 0) da = stream.Texels.AsSpan(0, 4 * n * n).ToArray();
+                }
+                stream = new SurfaceStream(cb, 0);
+                foreach (bool ready in stream.Decode()) if (ready && stream.Level == 0) db = stream.Texels.AsSpan(0, 4 * Size * Size).ToArray();
+                Preview.Save(output, name, da, db, Size);
+                report[k] = new { name, painted, seconds = clock.Elapsed.TotalSeconds, scale = used, a = ca.Length, b = cb.Length, hidden };
             });
-            return pages.Length;
+            return report;
         }
 
         static (byte[], string) Error(byte[] stream, byte[][] levels)

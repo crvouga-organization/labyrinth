@@ -46,7 +46,7 @@ function texture(t) {
   const target = targets[t.kind], id = gl.createTexture()
   gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, id)
   const F = { rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1],
-    rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
+    rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], rgba16h: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
   const flat = t.kind === '2d', block = t.format.startsWith('bc7'), mips = Math.max(1, t.mips || 0)
   const all = t.mips > 0 ? t.mips : 1 + Math.floor(Math.log2(Math.max(t.w, t.h)))
   if (flat) gl.texStorage2D(target, t.generate === false ? mips : all, F[0], t.w, t.h)
@@ -56,7 +56,7 @@ function texture(t) {
   for (let m = 0; m < mips; m++) {
     const w = Math.max(1, t.w >> m), h = Math.max(1, t.h >> m), d = t.kind === '3d' ? Math.max(1, t.layers >> m) : t.layers || 1
     const bytes = (block ? Math.ceil(w / 4) * Math.ceil(h / 4) * 16 : w * h * F[3]) * d
-    const data = F[2] === gl.FLOAT ? new Float32Array(bin, at, bytes / 4) : new Uint8Array(bin, at, bytes)
+    const data = F[2] === gl.FLOAT ? new Float32Array(bin, at, bytes / 4) : F[2] === gl.HALF_FLOAT ? new Uint16Array(bin, at, bytes / 2) : new Uint8Array(bin, at, bytes)
     if (block) flat ? gl.compressedTexSubImage2D(target, m, 0, 0, w, h, F[0], data) : gl.compressedTexSubImage3D(target, m, 0, 0, 0, w, h, d, F[0], data)
     else flat ? gl.texSubImage2D(target, m, 0, 0, w, h, F[1], F[2], data) : gl.texSubImage3D(target, m, 0, 0, 0, w, h, d, F[1], F[2], data)
     at += bytes
@@ -67,8 +67,10 @@ function texture(t) {
   gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, t.generate === false && mips === 1 ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR)
   if (ext.aniso && t.aniso) gl.texParameterf(target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, t.aniso)
-  textures[t.name] = { target, id, aniso: t.aniso || 0 }
+  textures[t.cam === undefined ? t.name : t.name + '@' + t.cam] = { target, id, aniso: t.aniso || 0 }
 }
+// Maps that surround the eye come once for each camera.
+function around(cam) { for (const t of scene.textures) if (t.cam === cam) textures[t.name] = textures[t.name + '@' + cam] }
 
 function mesh(m) {
   const vb = gl.createBuffer(), ib = gl.createBuffer()
@@ -77,7 +79,10 @@ function mesh(m) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(bin, m.io, m.count * 4), gl.STATIC_DRAW)
   let inst = null
   if (m.placed) { inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bin, m.no, m.placed * 32), gl.STATIC_DRAW) }
-  meshes.push({ ...m, vb, ib, inst, arrays: {} })
+  // Constants of one draw, in the order the shader declares them.
+  let own = null
+  if (m.extras) { own = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, own); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(bin, m.extra, m.extras), gl.STATIC_DRAW) }
+  meshes.push({ ...m, vb, ib, inst, own, arrays: {} })
 }
 const layouts = { corner: { stride: 32, position: [3, gl.FLOAT, false, 0], normal: [3, gl.FLOAT, false, 12], tint: [4, gl.UNSIGNED_BYTE, true, 24], facts: [4, gl.UNSIGNED_BYTE, true, 24], surface: [4, gl.UNSIGNED_BYTE, true, 28], more: [4, gl.UNSIGNED_BYTE, true, 28], flow: [4, gl.UNSIGNED_BYTE, true, 28] },
   point: { stride: 12, position: [3, gl.FLOAT, false, 0] } }
@@ -93,6 +98,7 @@ function bindMesh(m, name) {
         if (!m.inst) { gl.disableVertexAttribArray(at); continue }
         gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.enableVertexAttribArray(at)
         gl.vertexAttribPointer(at, 4, gl.FLOAT, false, 32, key === 'place' ? 0 : 16); gl.vertexAttribDivisor(at, 1)
+        ;(m.starts ??= {})[name] ??= []; m.starts[name].push([at, key === 'place' ? 0 : 16])
         continue
       }
       const d = L[key] ?? fail(`${name} wants ${attribute}`)
@@ -158,7 +164,8 @@ function size(w, h, samples, wide = w, high = h) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, screen); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, full, 0)
   main = { fb, color, depth, flat, out, full, screen, wide, high }
 }
-let current
+const checking = /check/.test(location.search)
+let current, now = { cam: 0, frame: 0, pass: 0 }
 function use(name) {
   const prog = programs[name] ?? fail('No program ' + name)
   if (current === prog) return
@@ -167,6 +174,7 @@ function use(name) {
   prog.used.forEach((n, i) => { const t = textures[n] ?? textures.blank; gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(t.target, t.id) })
 }
 function visible(b, M, pad = 0) {
+  if (!b) return true
   for (let r = 0; r < 3; r++) for (const s of [-1, 1]) {
     let v = M[15] + s * M[12 + r]
     for (let k = 0; k < 3; k++) { const t = M[k * 4 + 3] + s * M[k * 4 + r]; v += t * (t > 0 ? b[k + 3] + pad : b[k] - pad) }
@@ -177,10 +185,22 @@ function visible(b, M, pad = 0) {
 const view = new Float32Array(16 * 4 + 8 + 64), frame = new Float32Array(188)
 function put(slot, buffer, data) { gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, buffer); gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data) }
 function draw(m, name) {
+  // A list says which copies this camera, frame and pass want.
+  const list = m.lists ? m.lists[now.cam]?.[now.frame]?.slice(2 * now.pass, 2 * now.pass + 2) : null
+  if (m.lists && !list?.[1]) return
   use(name); bindMesh(m, name)
-  if (m.placed) { gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0, m.placed); stats.triangles += m.count / 3 * m.placed }
+  if (m.own) gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, m.own)
+  if (list) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.inst)
+    for (const [at, offset] of m.starts[name]) gl.vertexAttribPointer(at, 4, gl.FLOAT, false, 32, list[0] * 32 + offset)
+    gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0, list[1]); stats.triangles += m.count / 3 * list[1]
+  }
+  else if (m.placed) { gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0, m.placed); stats.triangles += m.count / 3 * m.placed }
   else { gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); stats.triangles += m.count / 3 }
+  if (m.own) gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, extraBuffer)
   stats.calls++
+  if (m.lists || m.cascades) { stats.treeCalls++; stats.trees += m.count / 3 * (list ? list[1] : 1) }
+  if (checking) { const e = gl.getError(); if (e) fail(`${m.name} as ${name}: GL error ${e}`) }
 }
 // Which level of each surface this frame shows, as the exporter worked it out.
 let levels, parts = null
@@ -196,8 +216,9 @@ const tune = { level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0 
 const SLICES = 32
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
-  current = null; stats = { triangles: 0, calls: 0, cast: 0 }
+  current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }; around(cam)
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
+  now = { cam, frame: Math.min(index, c.frames.length - 1), pass: 0 }
   view.set(new Float32Array(bin, F.view, view.length)); frame.set(new Float32Array(bin, F.frame, frame.length))
   levels = F.levels === undefined ? null : new Uint8Array(bin, F.levels)
   if (seconds !== undefined) frame[27] = seconds
@@ -224,7 +245,8 @@ function render(cam, index, seconds) {
     if (n === SLICES - 1) { gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, dome.spare); gl.generateMipmap(gl.TEXTURE_2D) }
   }
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL)
-  const V = view.slice(0, 16)
+  // ?sun=1 looks at the world as one of the shadow maps does.
+  const sun = +(/sun=(\d)/.exec(location.search)?.[1] ?? 0), V = view.slice(16 * sun, 16 * sun + 16)
   if (!skip.has('shadows')) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fb); gl.viewport(0, 0, ATLAS, ATLAS)
     const held = tune.far > 1 && tune.tick % tune.far !== 0
@@ -235,9 +257,9 @@ function render(cam, index, seconds) {
     for (let k = 0; k < (held ? 2 : 3); k++) {
       const M = view.slice(16 * (k + 1), 16 * (k + 2)), half = ATLAS / 2
       gl.viewport(k === 1 ? half : 0, k === 2 ? half : 0, half, half)
-      view.set(M, 0); put(0, viewBuffer, view)
+      view.set(M, 0); put(0, viewBuffer, view); now.pass = k + 1
       for (const m of meshes) {
-        if (!m.shadow || !shown(m, cam) || left(m) || !visible(m.box, M, 1)) continue
+        if (!m.shadow || m.cascades && !(m.cascades >> k & 1) || !shown(m, cam) || left(m) || m.box && !visible(m.box, M, 1)) continue
         m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
         for (let n = 0; n < tune.casts; n++) draw(m, m.shadow)
       }
@@ -246,14 +268,14 @@ function render(cam, index, seconds) {
     stats.cast = stats.triangles
     gl.disable(gl.POLYGON_OFFSET_FILL)
   } else { gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fb); gl.viewport(0, 0, ATLAS, ATLAS); gl.clear(gl.DEPTH_BUFFER_BIT) }
-  view.set(V, 0); put(0, viewBuffer, view)
+  view.set(V, 0); put(0, viewBuffer, view); now.pass = sun
   gl.bindFramebuffer(gl.FRAMEBUFFER, main.fb); gl.viewport(0, 0, W, H)
   gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
   if (tune.solid) {
     gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); gl.enable(gl.CULL_FACE)
     for (const m of meshes) {
       const solid = m.program.replace(/\..*/, '.Solid')
-      if (m.pass === 'opaque' && !skip.has('opaque') && programs[solid] && shown(m, cam) && !left(m) && visible(m.box, V, .5)) draw(m, solid)
+      if (m.pass === 'opaque' && !skip.has('opaque') && programs[solid] && shown(m, cam) && !left(m) && (!m.box || visible(m.box, V, .5))) draw(m, solid)
     }
     gl.colorMask(true, true, true, true); gl.disable(gl.POLYGON_OFFSET_FILL)
   }
@@ -261,7 +283,7 @@ function render(cam, index, seconds) {
     if (skip.has(pass)) continue
     if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     for (const m of meshes) {
-      if (m.pass !== pass || !shown(m, cam) || left(m) || !visible(m.box, V, .5)) continue
+      if (m.pass !== pass || !shown(m, cam) || left(m) || m.box && !visible(m.box, V, .5)) continue
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
       draw(m, m.program)
     }

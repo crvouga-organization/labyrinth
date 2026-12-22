@@ -31,6 +31,10 @@ A mesh may carry placements (`placed`, 8 floats each: x, y, z, size, sine and
 cosine of its turn, two free values) and is then drawn instanced. Vertex
 layouts other than the game's 32 bytes go into `layouts` in `scene.json`.
 
+A texture or mesh given a `cam` belongs to that camera only (maps and tiles
+around the eye). `extra` on a mesh fills the constants a shader declares
+outside the frame, in the order it declares them.
+
 ## Time it on a Mac
 
 ```sh

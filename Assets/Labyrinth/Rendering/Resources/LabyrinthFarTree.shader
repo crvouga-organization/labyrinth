@@ -1,0 +1,139 @@
+Shader "Labyrinth/FarTree"
+{
+    // A forest seen from afar: one plate a tree, turned to the eye, showing
+    // the side the eye would see. The same sheet casts the farthest shadows.
+    Properties
+    {
+        [HideInInspector] [NoScaleOffset] _LabPlate ("Colour and cover", 2D) = "" {}
+        [HideInInspector] [NoScaleOffset] _LabPlateLie ("Facing, light let through, sky", 2D) = "" {}
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
+        Cull Off
+        HLSLINCLUDE
+        #include "LabyrinthFrame.hlsl"
+        #include "LabyrinthSkins.hlsl"
+        #include "LabyrinthTrees.hlsl"
+        TEXTURE2D(_LabPlate);
+        SAMPLER(sampler_LabPlate);
+        TEXTURE2D(_LabPlateLie);
+        SAMPLER(sampler_LabPlateLie);
+
+        struct PlateVertex
+        {
+            float4 position : POSITION;  // root and scale
+            float4 facts : COLOR;        // side, rise, build, draw
+            float2 more : TEXCOORD0;     // half width and top of the build, shares of 32 m
+        };
+        struct PlateVaryings
+        {
+            float4 clip : SV_POSITION;
+            float3 world : TEXCOORD0;
+            float4 uv : TEXCOORD1;       // the two nearest views
+            float4 extra : TEXCOORD2;    // blend, share of the level, height above the root, draw
+            float3 ray : TEXCOORD3;      // the plate's right
+        };
+
+        PlateVaryings Plated(float4 position, float4 facts, float2 span, float3 to, float share, float tip)
+        {
+            PlateVaryings o;
+            float4 raw = round(facts * 255);
+            float3 plan = float3(span.x * 32, -.3, span.y * 32);
+            float2 way = normalize(to.xz + float2(1e-4, 0));
+            float3 right = float3(-way.y, 0, way.x);
+            float draw = facts.w, spin = draw * 6.2831853;
+            float tall = lerp(plan.y, plan.z, raw.y), mid = lerp(plan.y, plan.z, .6);
+            // A high sun looks down on the crown, so the plate leans back to face it.
+            float3 lean = normalize(float3(-way.x * tip, 1, -way.y * tip));
+            float3 p = right * ((raw.x * 2 - 1) * plan.x) + float3(0, mid, 0) + lean * (tall - mid);
+            p *= position.w;
+            p += Blown(p, float3(0, 1, 0), position.xyz, draw, 0, 0) * (tip > 0 ? 0 : 1);
+            o.world = position.xyz + p;
+            // Which of the eight sides, seen from the tree as it is turned.
+            float turn = (atan2(way.x, way.y) - spin) * 1.2732395;
+            float first = floor(turn), blend = turn - first;
+            float a = raw.z * 8 + frac(first / 8) * 8, b = raw.z * 8 + frac((first + 1) / 8) * 8;
+            float2 at = float2(raw.x, raw.y) * (127.0 / 128) + .5 / 128;
+            o.uv = float4((float2(fmod(a + .01, 16), floor((a + .01) / 16)) + float2(-.01, 0) + at) / 16, (float2(fmod(b + .01, 16), floor((b + .01) / 16)) + float2(-.01, 0) + at) / 16);
+            o.extra = float4(blend, share, tall * position.w, draw);
+            o.ray = right;
+            o.clip = share <= 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(o.world);
+            return o;
+        }
+        ENDHLSL
+
+        Pass
+        {
+            Name "Tree"
+            Tags { "LightMode"="UniversalForwardOnly" }
+            AlphaToMask On
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex PlateVertexMain
+            #pragma fragment PlateFragment
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+
+            PlateVaryings PlateVertexMain(PlateVertex v)
+            {
+                return Plated(v.position, v.facts, v.more, _WorldSpaceCameraPos - v.position.xyz, Handover(v.position.xyz, 3), 0);
+            }
+
+            half4 PlateFragment(PlateVaryings i) : SV_Target
+            {
+                float noise = frac(52.9829189 * frac(dot(floor(i.clip.xy) + 5.3, float2(.06711056, .00583715))));
+                float2 uv = noise < i.extra.x ? i.uv.zw : i.uv.xy, du = ddx(i.uv.xy), dv = ddy(i.uv.xy);
+                half4 leaf = SAMPLE_TEXTURE2D_GRAD(_LabPlate, sampler_LabPlate, uv, du, dv);
+                half4 lie = SAMPLE_TEXTURE2D_GRAD(_LabPlateLie, sampler_LabPlateLie, uv, du, dv);
+                half cover = saturate((leaf.a - .5) * 2.4 + .5);
+                cover = Dithered(cover, i.extra.y, i.clip.xy);
+                clip(cover - .02);
+                float3 p = i.world, eye = normalize(_WorldSpaceCameraPos - p), out_ = float3(eye.x, 0, eye.z);
+                float2 tilt = lie.xy * 2 - 1;
+                Matter m;
+                half leafy = saturate(lie.b * 3);
+                m.albedo = leaf.rgb * lerp(1, LeafTone(i.extra.w * .7 + .15, lie.a), leafy);
+                m.normal = normalize(i.ray * tilt.x + float3(0, tilt.y, 0) + normalize(out_) * sqrt(saturate(1 - dot(tilt, tilt))) + float3(0, 1e-3, 0));
+                m.rough = .7;
+                m.shelter = lie.a;
+                m.shine = .012;
+                m.through = lie.b * 1.1;
+                half wet = _LabWet.y * .3;
+                m.albedo *= 1 - .34 * wet;
+                // Past the last cascade the crown shades itself by its own sky.
+                half shade = KeyShade(p, m.normal) * lerp(.35, 1, smoothstep(.12, .62, lie.a));
+                half3 color = Shine(m, eye, shade);
+                return half4(Develop(Through(color, p)), cover);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Shadows"
+            Tags { "LightMode"="ShadowCaster" }
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex PlateCast
+            #pragma fragment PlateCastFragment
+            PlateVaryings PlateCast(PlateVertex v)
+            {
+                float3 sun = _LabSun.xyz;
+                PlateVaryings o = Plated(v.position, v.facts, v.more, float3(sun.x, 0, sun.z), 1, sun.y / max(.2, length(sun.xz)));
+                #if UNITY_REVERSED_Z
+                    o.clip.z = min(o.clip.z, o.clip.w * UNITY_NEAR_CLIP_VALUE);
+                #else
+                    o.clip.z = max(o.clip.z, o.clip.w * UNITY_NEAR_CLIP_VALUE);
+                #endif
+                return o;
+            }
+            half4 PlateCastFragment(PlateVaryings i) : SV_Target
+            {
+                clip(SAMPLE_TEXTURE2D(_LabPlate, sampler_LabPlate, i.uv.xy).a - .45);
+                return 0;
+            }
+            ENDHLSL
+        }
+    }
+    FallBack Off
+}

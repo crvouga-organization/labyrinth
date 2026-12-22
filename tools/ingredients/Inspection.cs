@@ -116,7 +116,8 @@ namespace Labyrinth.Baking
             for (int i = 0; i < relief.Length; i += 4)
             {
                 float x = relief[i] / 127.5f - 1, y = relief[i + 1] / 127.5f - 1;
-                if (x * x + y * y > 1) steep++;
+                // Coding may push a near upright face a little past the unit circle.
+                if (x * x + y * y > 1.44f) steep++;
                 open += relief[i + 3] > 64 ? 1 : 0;
             }
             int count = colour.Length / 4;
