@@ -1,4 +1,5 @@
 using System;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -19,10 +20,14 @@ namespace Labyrinth.Rendering
             new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4)
         };
 
+        static readonly int Joints = Shader.PropertyToID("_Beasts");
+
         public readonly AnimalSheet Sheet = new AnimalSheet();
         readonly Camera camera;
         readonly Material material;
-        readonly Texture2D joints;
+        // Room for a few, for some and for all, so that a quiet view sends little to the graphics card.
+        readonly Texture2D[] joints = { Rows(12), Rows(36), Rows(AnimalSheet.Rows) };
+        Texture2D bound;
         readonly Mesh[] meshes = new Mesh[AnimalSheet.Kinds * AnimalSheet.Levels];
         readonly Matrix4x4[] copies = new Matrix4x4[AnimalSheet.Rows];
         RenderParams plain, shadeless;
@@ -33,11 +38,6 @@ namespace Labyrinth.Rendering
             var shader = Resources.Load<Shader>("LabyrinthAnimal");
             if (!shader || !shader.isSupported) throw new InvalidOperationException("The shader for animals is missing.");
             material = new Material(shader) { name = "Animals", hideFlags = HideFlags.DontSave, enableInstancing = true };
-            joints = new Texture2D(AnimalSheet.Wide, AnimalSheet.Rows, TextureFormat.RGBAFloat, false, true)
-            {
-                name = "Animal joints", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave
-            };
-            material.SetTexture("_Beasts", joints);
             for (int i = 0; i < meshes.Length; i++)
             {
                 var cut = AnimalSheet.Cut(i);
@@ -54,6 +54,11 @@ namespace Labyrinth.Rendering
             shadeless.shadowCastingMode = ShadowCastingMode.Off;
         }
 
+        static Texture2D Rows(int rows) => new Texture2D(AnimalSheet.Wide, rows, TextureFormat.RGBAFloat, false, true)
+        {
+            name = "Animal joints", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave
+        };
+
         public void Open()
         {
             var m = camera.projectionMatrix * camera.worldToCameraMatrix;
@@ -68,15 +73,19 @@ namespace Labyrinth.Rendering
             Sheet.Close();
             if (shade != null) Sheet.Press(shade);
             if (Sheet.Used == 0) return;
-            joints.SetPixelData(Sheet.Texels, 0);
-            joints.Apply(false, false);
+            int room = 0;
+            while (joints[room].height < Sheet.Used) room++;
+            var sheet = joints[room];
+            NativeArray<float>.Copy(Sheet.Texels, 0, sheet.GetRawTextureData<float>(), 0, Sheet.Used * AnimalSheet.Wide * 4);
+            sheet.Apply(false, false);
+            if (bound != sheet) material.SetTexture(Joints, bound = sheet);
             for (int i = 0; i < meshes.Length; i++)
             {
                 int count = Sheet.Count[i];
                 if (count == 0) continue;
                 var from = Sheet.Copies[i];
                 for (int k = 0; k < count; k++) { copies[k].m03 = from[k].X; copies[k].m13 = from[k].Y; copies[k].m23 = from[k].Z; }
-                var look = AnimalSheet.Shaded((AnimalKind)(i / AnimalSheet.Levels)) ? plain : shadeless;
+                var look = Sheet.Casts(i) ? plain : shadeless;
                 System.Numerics.Vector3 low = Sheet.Low[i], high = Sheet.High[i], middle = (low + high) / 2, size = high - low;
                 look.worldBounds = new Bounds(new Vector3(middle.X, middle.Y, middle.Z), new Vector3(size.X, size.Y, size.Z));
                 Graphics.RenderMeshInstanced(look, meshes[i], 0, copies, count);
@@ -86,7 +95,7 @@ namespace Labyrinth.Rendering
         public void Dispose()
         {
             foreach (var mesh in meshes) if (mesh) Object.Destroy(mesh);
-            if (joints) Object.Destroy(joints);
+            foreach (var sheet in joints) if (sheet) Object.Destroy(sheet);
             if (material) Object.Destroy(material);
         }
     }

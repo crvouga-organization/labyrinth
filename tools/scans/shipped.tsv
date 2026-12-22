@@ -1,5 +1,5 @@
 # What tools/ingredients/Scans/scans.pack holds. Written by `list`, compared by `check`.
-# pack	3092457 bytes	768ab54ec8954421471097b51eca4b23f9196add56a714dc58735bfd72fe48b5
+# pack	3089511 bytes	821633535381cea1112f4b6eaec2e93a68584b062dbc7a34853598922fdf8a4b
 # part, source, licence, authors, pinned files, SHA-256 over their digests in pins.tsv, page, bytes of shape, SHA-256 of the shape
 boulder-a	https://polyhaven.com/a/rock_moss_set_01	CC0 1.0	Kless Gyzen	5	abd72119c8e19144501775baa14df611e52c7eafb086f0e889281adf3ed6ac7b	0	32875	b77529f692160764ecbbfd3e758c5233e267c7bf2782ac4468334af9c76406f3
 boulder-b	https://polyhaven.com/a/rock_moss_set_01	CC0 1.0	Kless Gyzen	5	abd72119c8e19144501775baa14df611e52c7eafb086f0e889281adf3ed6ac7b	1	29906	1f26a2249e9319765fd68561192bad80c5f9e2fae32fef7077ce15db4fe525c8
@@ -48,4 +48,4 @@ page-1	boulder-b boulder-c boulder-d bark-b barrel-b	333616	835a5a0dab587188c247
 page-2	coast-rocks-a shingle-a log-a crate-a grapnel-a	464932	3f742125b5edbdd306903749e828eda97416617c67cf651f28c5ca634a2030cd
 page-3	stone-a stone-b stump-a stump-b crate-b net-a	462015	9b4e9cc64dfef940f56094c4b612155eecefeacfbc14b92768efe43125fbadaf
 page-4	boulder-e stone-c log-b driftwood-a driftwood-b driftwood-c cockles-a mushrooms-a mushrooms-b pot-a basket-a	386651	4561c17b0fb28434e7f05d40ca3c76d9f92079189ebd139533e3af773f204a29
-page-5	conch-a pot-b pot-c basket-b lantern-a bucket-a bucket-b rope-a oar-a bread-a	270741	e22936c85ab26939f400b8406595f3cb68377f110d1aa41f1d99ef8763cab8a0
+page-5	conch-a pot-b pot-c basket-b lantern-a bucket-a bucket-b rope-a oar-a bread-a	267795	2f737d169099b2a3529ae265275ca23f8c4a9b7abd689bf6583927a6cdcf66aa

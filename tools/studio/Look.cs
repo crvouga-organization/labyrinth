@@ -82,7 +82,8 @@ internal static partial class Shot {
   static void Look(string dir, Chunk[] chunks, IngredientLibrary dist, string[][] cams) {
     var clock = System.Diagnostics.Stopwatch.StartNew(); void Lap(string s) { Console.WriteLine($"  {s} {clock.ElapsedMilliseconds} ms"); clock.Restart(); }
     var pack = new Pack(dir); var tiles = new DistrictTiles(dist); var rows = new PigmentRows(tiles);
-    var facts = new FrameFacts { Fair = Environment.GetEnvironmentVariable("FAIR") == "1", Spells = Environment.GetEnvironmentVariable("SPELLS") == "1" };
+    var facts = new FrameFacts();   // FAIR=0 and SPELLS=0 show the sky without them
+    if (Environment.GetEnvironmentVariable("FAIR") is string fair) facts.Fair = fair == "1"; if (Environment.GetEnvironmentVariable("SPELLS") is string spells) facts.Spells = spells == "1";
     // Older surfaces.
     // Scans.
     Skins(pack, facts, Environment.GetEnvironmentVariable("SKINS") ?? ".local/studio/surfaces/surfaces.raw");

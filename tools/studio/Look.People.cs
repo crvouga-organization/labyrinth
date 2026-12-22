@@ -100,7 +100,7 @@ internal static partial class Shot {
       int pictures = clip == null ? 1 : Math.Max(1, (int)(float.Parse(clip.Substring(5).Split('@')[0]) * rate)); var added = extras == null ? new List<Being>() : Extras(extras); added.AddRange(Beside(cam));
       int from = (int)(day * Rules.Day); if (village != null) while (village.Clock < from - warm) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
       foreach (var b in residents) { b.Motion = new BodyMotion(b.Wears); b.Before = default; }
-      var (eye, look) = Views[cam]; List<Being> seen = null; var sheets = new List<float>(); int stepped = 0; long triangles = 0;
+      var (eye, look) = Views[cam]; List<Being> seen = null; var sheets = new List<float>(); int stepped = 0; long triangles = 0, casting = 0;
       for (int k = 0; k < pictures; k++) {
         for (int until = warm + (int)MathF.Round(k * Rules.Hz / rate); stepped < until; stepped++) {
           if (village != null) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
@@ -114,14 +114,18 @@ internal static partial class Shot {
         if (seen == null) {
           var front = InFront(eye, look); bool Near(Being b) => V.Distance(b.Pose.Chest, eye) < 130 && (pictures > 1 || front(b.Pose.Chest - new V(2), b.Pose.Chest + new V(2)));
           seen = residents.Concat(stalls.Select(s => s.Who)).Concat(added).Where(Near).OrderBy(b => V.Distance(b.Pose.Chest, eye)).Take(Math.Min(250, 8000 / pictures)).ToList(); if (seen.Count == 0) break;
-          var corners = new List<FigureCorner>(); var faces = new List<int>();
-          for (int i = 0; i < seen.Count; i++) {
-            float far = V.Distance(seen[i].Pose.Chest, eye) - (pictures > 1 ? 6 : 0); var cut = seen[i].Wears.Levels[int.Parse(Environment.GetEnvironmentVariable("FOLKLEVEL") ?? (far < 8 ? "0" : far < 24 ? "1" : "2"))];
-            foreach (ushort f in cut.Faces) faces.Add(corners.Count + f); foreach (var c in cut.Corners) { var v = c; v.Kind |= (uint)i; corners.Add(v); }
+          // The picture, then the shadows, which come from the next coarser mesh. CASTER=0 lets the near one cast, as it used to.
+          for (int cast = 0; cast < 2; cast++) {
+            var corners = new List<FigureCorner>(); var faces = new List<int>();
+            for (int i = 0; i < seen.Count; i++) {
+              float far = V.Distance(seen[i].Pose.Chest, eye) - (pictures > 1 ? 6 : 0); int level = int.Parse(Environment.GetEnvironmentVariable("FOLKLEVEL") ?? (far < 8 ? "0" : far < 24 ? "1" : "2"));
+              var cut = seen[i].Wears.Levels[cast == 1 && Environment.GetEnvironmentVariable("CASTER") != "0" ? Outfit.Caster(level) : level];
+              foreach (ushort f in cut.Faces) faces.Add(corners.Count + f); foreach (var c in cut.Corners) { var v = c; v.Kind |= (uint)i; corners.Add(v); }
+            }
+            if (cast == 0) triangles = faces.Count / 3; else casting = faces.Count / 3;
+            pack.Mesh("people", "person", corners.ToArray(), faces.ToArray(), default, default, "People.People", cast == 0 ? "opaque" : "shade", cast == 0 ? null : "People.Shadows", twosided: true, everywhere: true, cam: cam,
+              extra: new[] { seen.Count, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), rate, pictures - 1 });
           }
-          triangles = faces.Count / 3;
-          pack.Mesh("people", "person", corners.ToArray(), faces.ToArray(), default, default, "People.People", "opaque", "People.Shadows", twosided: true, everywhere: true, cam: cam,
-            extra: new[] { seen.Count, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), rate, pictures - 1 });
         }
         foreach (var b in seen) {
           b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, b.Wears.Hide, b.Wears.Shape.Height });
@@ -132,7 +136,7 @@ internal static partial class Shot {
       if (seen.Count == 0) continue;
       pack.Texture("_Bones", "2d", "rgba32f", wide, seen.Count * pictures, 1, Bytes(sheets.ToArray()), "clamp", generate: false, cam: cam);
       Carry(pack, rows, cam);
-      Console.WriteLine($"  people for camera {cam}: {seen.Count}, {triangles} triangles, {clock.ElapsedMilliseconds} ms: " + string.Join(", ", seen.Take(24).Select(b => $"{b.Who}{(b.Before.Body.Visible ? " " + (Job)b.Before.Pose : "")} {V.Distance(b.Pose.Chest, eye):F0} m at {b.At.X:F1},{b.At.Z:F1}")));
+      Console.WriteLine($"  people for camera {cam}: {seen.Count}, {triangles} triangles, {casting} casting, {clock.ElapsedMilliseconds} ms: " + string.Join(", ", seen.Take(24).Select(b => $"{b.Who}{(b.Before.Body.Visible ? " " + (Job)b.Before.Pose : "")} {V.Distance(b.Pose.Chest, eye):F0} m at {b.At.X:F1},{b.At.Z:F1}")));
       clock.Restart();
     }
   }
