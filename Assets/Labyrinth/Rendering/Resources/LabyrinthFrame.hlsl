@@ -131,9 +131,12 @@ half3 Shine(Matter m, float3 eye, half shade)
     color += key * (min(24, spread * v) * f * lit);
     [branch] if (m.through > 0)
     {
+        // Light that has crossed a leaf, a petal or an ear is the deeper for
+        // it. The whole sky shines through, and the sun most against the eye.
         half behind = saturate(-dot(eye, l));
         behind *= behind;
-        color += m.albedo * key * (m.through * saturate(.35 - .9 * nl) * (.45 + 1.1 * behind * behind));
+        half3 dyed = m.albedo * lerp(1, m.albedo / max(.02, dot(m.albedo, half3(.2126, .7152, .0722))), .55);
+        color += dyed * m.through * (key * (saturate(.35 - .9 * nl) * (.75 + 1.9 * behind * behind)) + .75 * AmbientLight(-n, m.shelter));
     }
 
     half3 ambient = AmbientLight(n, m.shelter);

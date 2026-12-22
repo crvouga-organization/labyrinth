@@ -44,6 +44,9 @@ namespace Labyrinth.Checks
                 Console.WriteLine($"{Foes.Card(kind).Name}: first blow after {r.First * Rules.Seconds:F1} s, {r.Still} in twenty seconds, a roll {r.Late} to {r.Early} ticks before it lands avoids it, trading blows with a spear costs {r.Trade}");
             }
             CheckHabits(trials);
+            CheckBosses(trials);
+            CheckHunter(trials);
+            CheckLegends(RunPlan.For(chart.First));
         }
 
         // No page may trap a reader or show a gap in the text.

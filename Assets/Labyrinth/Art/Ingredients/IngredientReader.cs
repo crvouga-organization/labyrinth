@@ -87,7 +87,7 @@ namespace Labyrinth.Art
                 Vector3 p = Point(input), n = Point(input);
                 int color = input.ReadByte() << 16 | input.ReadByte() << 8 | input.ReadByte();
                 byte material = input.ReadByte();
-                Check(p.LengthSquared() <= 256 * 256 && Math.Abs(n.LengthSquared() - 1) < .01f && material <= 6);
+                Check(p.LengthSquared() <= 256 * 256 && Math.Abs(n.LengthSquared() - 1) < .01f && (material <= 6 || material >= 8 && material <= 12));
                 vertices[i] = new Vertex(p, n, color, material);
                 if (bones == 0) continue;
                 byte bone = input.ReadByte();

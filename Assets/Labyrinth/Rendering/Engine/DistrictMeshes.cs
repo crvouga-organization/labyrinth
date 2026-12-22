@@ -73,6 +73,7 @@ namespace Labyrinth.Rendering
             var mesh = Begin("District " + Count, chunk.Vertices.Length, chunk.Indices.Length);
             var corners = chunk.LeafCorners;
             var panels = DistrictPanels.Fit(chunk);
+            var cuts = Finishes.Cuts(chunk, panels);
             if (corners.Length != 0) cutouts.Add(mesh);
             if (chunk.PlantDetail) detail.Add(mesh);
             if (chunk.Vertices[0].Material == 7) ground.Add(mesh);
@@ -90,7 +91,8 @@ namespace Labyrinth.Rendering
                     ref readonly var source = ref chunk.Vertices[index];
                     byte hem = source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0;
                     page[i] = new DistrictCorner(source, pigments, bend, chunk.Group == 3, tip,
-                        chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index], hem, water);
+                        chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index], hem, water,
+                        cuts.Length == 0 ? (byte)0 : cuts[index]);
                     ref readonly var v = ref page[i];
                     extent.Include(v.Position);
                     simple &= v.Plain;

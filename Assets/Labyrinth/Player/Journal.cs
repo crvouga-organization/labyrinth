@@ -30,7 +30,7 @@ namespace Labyrinth.Player
             "Marrow Tain's poem compares a hammer to a hammer.",
             "Tobin Lowe got home, and got shouted at for a week.",
             "Brother Ansel can be bought off, once he is found out.",
-            "The Drowned Warden fell. Somebody has to hold the sea now."
+            "What sat at the heart fell. Somebody has to hold the sea now."
         };
 
         // Old stones come after the marks. A journal from before there were

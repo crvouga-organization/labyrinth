@@ -1,0 +1,281 @@
+#ifndef LABYRINTH_BUILT_INCLUDED
+#define LABYRINTH_BUILT_INCLUDED
+// Everything people have built, clad in the scans. A maker's colour arrives
+// with each corner as a dye. Weather, dirt, moss and wear follow from where
+// the surface is, how it faces and how far it stands above the ground.
+#include "LabyrinthSkins.hlsl"
+#include "LabyrinthSurf.hlsl"
+
+// Mean linear colour of each scan, then how much of the dye's hue it takes.
+// How light or dark a maker left a surface comes through on every one of
+// them. A plank keeps most of its own colour. Paint and cloth are mostly dye.
+static const float4 CLAD_MEAN[28] =
+{
+    float4(.409, .320, .202, .3), float4(.229, .210, .154, .3), float4(.209, .200, .172, .3), float4(.192, .167, .137, .3),
+    float4(.120, .078, .053, .3), float4(.179, .170, .149, .4), float4(.119, .109, .089, .3), float4(.076, .093, .030, .3),
+    float4(.202, .165, .120, .3), float4(.092, .073, .047, .3), float4(.112, .082, .036, .3), float4(.138, .094, .051, .3),
+    float4(.265, .201, .136, .5), float4(.293, .222, .125, .4), float4(.212, .199, .177, .38), float4(.124, .112, .052, .30),
+    float4(.233, .221, .176, .34), float4(.241, .207, .152, .3), float4(.198, .167, .115, .3), float4(.553, .518, .442, .80),
+    float4(.162, .124, .091, .50), float4(.132, .180, .186, .82), float4(.208, .164, .119, .62), float4(.193, .167, .132, .45),
+    float4(.125, .090, .058, .3), float4(.206, .165, .110, .3), float4(.441, .311, .196, .90), float4(.077, .050, .040, .72)
+};
+
+// How much rain a scan drinks, how readily moss takes, and how far dirt shows.
+half3 CladNature(uint skin)
+{
+    if (skin == SKIN_IRON) return half3(.12, .04, .5);
+    if (skin == SKIN_CLOTH) return half3(.8, .03, .5);
+    if (skin == SKIN_PAINT) return half3(.35, .12, .7);
+    if (skin == SKIN_PLANKS) return half3(.8, .22, .7);
+    if (skin == SKIN_PLASTER) return half3(.6, .30, 1);
+    if (skin == SKIN_SHAKES) return half3(.8, .38, .3);
+    if (skin == SKIN_THATCH) return half3(.7, .30, .3);
+    return half3(.75, 1, .7);
+}
+
+struct Clad
+{
+    float3 at, side, rise;      // where, and the frame of the face, in its own space
+    float3 dx, dy;              // one pixel along the face
+    float2 panel;               // across and up a separate piece, 0 to 1
+    float above;                // metres over the ground
+    float away;
+    uint skin, kind, cut;       // the scan, the piece and its saw or quarry cut
+    float3 world, normal;
+    half3 dye;
+};
+
+struct Clothed
+{
+    half3 albedo;
+    half rough, shelter, soak, metal;
+    float3 normal;
+};
+
+// Moss gathers where water stays. It sits in the low parts first.
+half Mossy(float wide, float fine, half height, half want)
+{
+    return smoothstep(.40, .72, want * (.45 + .9 * wide) + .30 * (fine - .5) + .22 * (.5 - height)) * saturate(want * 4);
+}
+
+Clothed Dress(Clad c, half3 turn)
+{
+    Clothed o;
+    float2 uv = float2(dot(c.at, c.side), dot(c.at, c.rise));
+    float2 ux = float2(dot(c.dx, c.side), dot(c.dx, c.rise)), uy = float2(dot(c.dy, c.side), dot(c.dy, c.rise));
+    bool piece = c.kind >= 5u, board = c.kind == 6u || c.kind == 7u, block = c.kind >= 12u, tile = c.kind == 5u;
+    bool painted = c.skin == SKIN_PAINT, planks = c.skin == SKIN_PLANKS, wood = painted || planks;
+    bool lime = c.skin == SKIN_PLASTER, iron = c.skin == SKIN_IRON, cloth = c.skin == SKIN_CLOTH;
+    bool stone = !wood && !lime && !iron && !cloth;
+    float2 flip = 1;
+    float grow = 1;
+    if (piece && !lime && c.kind != 11u || tile)
+    {
+        // Every piece was cut from somewhere else.
+        uv += float(c.cut) * float2(.317, .719) + .13;
+        if (block && (c.cut & 1u) != 0u) flip.x = -1;
+        if (block) grow = .82 + .06 * float(c.cut & 7u);
+    }
+    if (painted) { uv = uv.yx; ux = ux.yx; uy = uy.yx; grow = 1.25; }
+    if (planks && board)
+    {
+        // A single board stays clear of the joints in the scan.
+        const float lo = .295, wide = .225;
+        grow = 1.7;
+        float t = uv.x * grow * _LabSkinRate[SKIN_PLANKS].x / wide * .5 + float(c.cut) * .37;
+        t = frac(t) * 2 - 1;
+        flip.x = t < 0 ? -1 : 1;
+        uv.x = (lo + wide * abs(t)) / (_LabSkinRate[SKIN_PLANKS].x * grow);
+    }
+    else if (block) uv.x *= flip.x;
+    float3 rate = _LabSkinRate[(int)c.skin].xyz;
+    float2 st = uv * (rate.x * grow);
+    float2 sx = ux * (rate.x * grow), sy = uy * (rate.x * grow);
+    half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, st, rate.z, sx, sy);
+    half4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, st, rate.z, sx, sy);
+    float2 slope = (b.xy * 2 - 1) * rate.y * flip;
+    half height = a.a;
+
+    // Metres to the nearest edge of the piece.
+    float edge = 1;
+    if (piece)
+    {
+        float2 px = ddx(c.panel), py = ddy(c.panel);
+        float turned = px.x * py.y - py.x * px.y;
+        float gain = 1 / max(1e-9, abs(turned));
+        float2 spans = float2(length(c.dx * py.y - c.dy * px.y), length(c.dy * px.x - c.dx * py.x)) * gain;
+        float2 rim = min(c.panel, 1 - c.panel) * spans;
+        edge = min(rim.x, rim.y);
+        // Too small to see: spread the joint over the pixel.
+        edge = max(edge, .35 * length(c.dx) - .01);
+    }
+
+    float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
+    [branch] if (c.away < 30) fine = lerp(Patch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
+    float upright = saturate(1.25 - 1.6 * abs(c.normal.y));
+    half3 nature = CladNature(c.skin);
+
+    // The dye, no brighter than earth and mineral colours were.
+    half4 mean = CLAD_MEAN[c.skin];
+    const half3 weigh = half3(.2126, .7152, .0722);
+    half grey = max(.004, dot(c.dye, weigh)), own = dot(mean.rgb, weigh);
+    half3 dye = lerp(grey.xxx, c.dye, lime ? .52 : wood ? .55 : .62);
+    half value = lerp(1, grey / own, cloth || lime ? .92 : painted ? .85 : .74);
+    half3 albedo = a.rgb * clamp(value * lerp(half3(1, 1, 1), dye * own / (grey * mean.rgb), mean.a), .06, 5);
+    // A mason's green is something that grew there.
+    half green = saturate((c.dye.g - max(c.dye.r, c.dye.b)) * 9) * (stone ? 1 : 0);
+    half rough = b.z;
+    half shelter = b.w;
+    [branch] if (cloth && c.kind == 1u && c.away < 16)
+    {
+        // Three strands laid up right handed. Tar and dirt sit between them.
+        float lay = (uv.x + uv.y) * 31, span = 31 * (length(ux) + length(uy));
+        half strand = 1 - abs(frac(lay) * 2 - 1), seen = saturate(1.4 - 1.7 * span) * smoothstep(16, 10, c.away);
+        albedo *= lerp(1, .42 + .82 * smoothstep(.02, .62, strand), seen);
+        slope += (frac(lay) * 2 - 1) * .55 * seen;
+        shelter *= lerp(1, .55 + .45 * strand, seen);
+    }
+    if (painted)
+    {
+        // Where the scan has lost its paint the board shows through.
+        half bare = saturate(1 - (a.b - a.r) * 26 + 1.1 * smoothstep(.02, .002, edge) + .8 * (mid - .62));
+        albedo = lerp(albedo, dot(a.rgb, half3(.4, .4, .2)) * half3(1.16, .96, .74), saturate(bare) * .85);
+        rough = lerp(.62 * rough + .10, rough, bare);
+    }
+    if (tile)
+    {
+        // Fired clay, no two alike, freckled with lichen.
+        albedo *= .72 + .56 * frac(float(c.cut) * .377 + .21);
+        half lichen = smoothstep(.62, .80, .55 * fine + .45 * mid) * .55;
+        albedo = lerp(albedo, half3(.30, .29, .20), lichen);
+        rough = max(rough, .7);
+    }
+    if (board && planks) albedo *= .84 + .32 * frac(float(c.cut) * .619);
+    if (block)
+    {
+        // Each block came from its own bed of the quarry.
+        half bed = frac(float(c.cut) * .431 + .3);
+        albedo *= lerp(half3(.80, .82, .86), half3(1.16, 1.10, 1.0), bed);
+    }
+
+    // Inside a house the sky comes through the door and the windows.
+    float2 open = (c.world.xz + c.normal.xz * .9) * _LabShelterMap.xy + _LabShelterMap.zw;
+    half cover = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, open, 0).r;
+    half inside = smoothstep(.62, .72, cover) * smoothstep(3.1, 2.5, c.above) * (stone ? saturate(1.3 - 1.6 * c.normal.y) : 1);
+    shelter *= lerp(1, .42, inside);
+
+    half outside = 1 - inside;
+    // Splashed earth and rising damp at the foot of a wall.
+    half foot = upright * smoothstep(.85, .02, c.above + .55 * (mid - .5) + .25 * (fine - .5)) * step(-1.5, c.above);
+    albedo *= lerp(half3(1, 1, 1), half3(.56, .47, .36), foot * nature.z * (.35 + .5 * outside));
+    shelter *= lerp(1, .52 + .48 * saturate(c.above * 2.1 + .1), upright);
+    [branch] if ((lime || stone) && upright * outside > .02 && c.away < 90)
+    {
+        // Rain has run down from sills and ledges in the same places for years.
+        half run = smoothstep(.56, .92, Patch(float2(uv.x * 5.3, uv.y * .22 + wide))) * upright * outside;
+        albedo *= 1 - run * smoothstep(90, 60, c.away) * half3(.26, .29, .33);
+    }
+    if (piece)
+    {
+        // An open joint is a dark line with earth in it, broken where the
+        // arris has gone.
+        // Small dressed stones are set closer than quarry blocks.
+        float2 reach = 1 / max(1e-4, float2(length(float2(ddx(c.panel.x), ddy(c.panel.x))), length(float2(ddx(c.panel.y), ddy(c.panel.y)))));
+        float least = min(reach.x, reach.y) * length(c.dx);
+        half joint = smoothstep(-.002, board ? .006 : tile ? .012 : clamp(least * .045, .006, .034) * (.6 + .8 * mid), edge);
+        // Most of its length has silted up level with the face.
+        joint = lerp(1, joint, block ? .30 + .70 * smoothstep(.30, .75, mid) : 1);
+        shelter *= block ? .80 + .20 * joint : .62 + .38 * joint;
+        if (block) albedo *= lerp(half3(.68, .63, .55), half3(1, 1, 1), joint);
+        // Hands, boots and weather take the corners off first.
+        half worn = smoothstep(.020, .003, edge + .022 * (mid - .5)) * joint * (iron ? 1 : .55);
+        if (!painted && !tile) albedo = lerp(albedo, albedo * 1.45 + .012, worn);
+        rough *= 1 - .25 * worn;
+    }
+    if (wood)
+    {
+        // Sun turns what faces it to silver.
+        half pale = saturate(c.normal.y * 1.5 - .2) * outside * (.35 + .3 * mid);
+        half tone = dot(albedo, half3(.3, .5, .2));
+        albedo = lerp(albedo, tone * half3(1.22, 1.17, 1.08), pale);
+    }
+    // Moss wants a wet foot, a level top, a tree overhead or the side the
+    // sun never sees. Two of those together and it covers the stone.
+    half damp = saturate(foot * .30 + .44 * smoothstep(.25, .8, c.normal.y) + .05 + .45 * (cover * outside) +
+                         .16 * saturate(c.normal.z) + .5 * green) * outside;
+    half moss = Mossy(wide, fine, height, nature.y * damp) * saturate(c.above * 3 + 2);
+    // Old moss browns where it dries out between rains.
+    half3 cushion = lerp(half3(.052, .064, .018), half3(.088, .078, .034), saturate(1.5 * mid - .35));
+    albedo = lerp(albedo, cushion * (.55 + 1.0 * height + .5 * fine), moss * .86);
+    rough = lerp(rough, .92, moss);
+
+    float3 bump = c.side * slope.x + c.rise * slope.y;
+    if (painted) bump = c.side * slope.y + c.rise * slope.x;
+    bump = TransformObjectToWorldDir(bump, false) * (1 - .4 * smoothstep(12, 70, c.away));
+    float3 n = normalize(c.normal + bump - c.normal * dot(bump, c.normal));
+
+    // Rain on whatever faces the sky or the wind. The tide keeps a dark band.
+    half facing = saturate(.24 + .95 * c.normal.y - .05 * dot(c.normal.xz, _LabWind.xy));
+    half soak = max(_LabWet.y * facing * outside, smoothstep(.55, .04, c.world.y - _LabHaze.w - .10 * _LabSwell.z + .3 * (mid - .5)));
+    soak = max(soak, turn.x);
+    albedo *= lerp(1, .50 + .2 * grey, soak * nature.x);
+    rough = lerp(rough, .14 + .30 * rough, soak * (cloth ? .25 : .85));
+    half pool = soak * smoothstep(.55, .28, height + .5 * (wide - .5)) * smoothstep(.96, .995, c.normal.y);
+    rough = lerp(rough, .05, pool);
+    o.normal = normalize(lerp(n, c.normal, .92 * pool));
+    o.albedo = albedo;
+    o.rough = rough;
+    o.shelter = shelter;
+    o.soak = soak;
+    o.metal = iron ? saturate(1 - .55 * smoothstep(.45, .7, mid) * outside - moss) : 0;
+    return o;
+}
+
+// Old window glass. It bends what it reflects, and somebody may be home.
+// From inside a room it is the day that comes through.
+half3 Pane(float3 p, float3 n, float3 eye, float2 panel, uint cut, half shelter)
+{
+    // Crown glass lies a little hollow. Each light was set by hand, so
+    // neighbours never mirror quite the same piece of sky.
+    float2 bow = panel - .5;
+    float2 set = frac(float(cut) * float2(.37, .61)) - .5;
+    float ripple = sin(p.y * 5.1 + float(cut) + 1.1 * sin((p.x + p.z) * 3.7));
+    float3 across = float3(n.z, 0, -n.x);
+    float3 bent = normalize(n + across * (.030 * bow.x + .05 * set.x + .004 * ripple) + float3(0, .030 * bow.y + .035 * set.y, 0));
+    float edge = 1 - saturate(dot(bent, eye));
+    float fresnel = .05 + .95 * edge * edge * edge * edge * edge;
+    float dusk = saturate(_LabWet.w * 1.3 + .35 * _LabWet.x);
+    // Dust and salt on the outside.
+    half dust = smoothstep(.45, .95, Patch(p.xz * 19 + p.y * 23)) * .10 + .03;
+    float2 open = (p.xz + n.xz * .7) * _LabShelterMap.xy + _LabShelterMap.zw;
+    half within = smoothstep(.62, .72, SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, open, 0).r);
+    [branch] if (within > .5)
+    {
+        float3 look = -eye + across * (.05 * set.x + .03 * bow.x);
+        half3 day = lerp(_LabDown.rgb * .8, Dome(normalize(float3(look.x, max(.02, look.y), look.z)), 2.5), smoothstep(-.06, .05, look.y));
+        half rim = smoothstep(0, .16, min(min(panel.x, 1 - panel.x), min(panel.y, 1 - panel.y)) + .05);
+        return (day * (1 - 3 * dust) + _LabUp.rgb * dust * 2) * half3(.80, .88, .82) * (.55 + .45 * rim) * (1 - .5 * fresnel);
+    }
+    float3 ray = reflect(-eye, bent);
+    // What stands across the street is darker than the sky over it.
+    half3 world = lerp(_LabDown.rgb * .55, Dome(normalize(float3(ray.x, max(.01, ray.y), ray.z)), 2), smoothstep(-.10, .16, ray.y));
+    // A dim room, a little lighter low down where the floor catches the day.
+    half3 room = _LabUp.rgb * half3(.030, .026, .021) * (1.35 - panel.y);
+    bool home = (cut * 5u + 3u) % 8u < 5u;
+    float flicker = 1 + .06 * sin(_LabWind.w * 7.3 + cut * 2.0) + .04 * sin(_LabWind.w * 12.9 + cut);
+    half hearth = smoothstep(1.25, .1, length((panel - float2(.5, .42)) * float2(.8, 1)));
+    if (home) room += half3(1, .47, .13) * (dusk * flicker * (.32 + 1.5 * hearth));
+    return lerp(room, world, fresnel) * (1 - dust) + dust * AmbientLight(n, shelter) * .5;
+}
+
+// A flame seen from the side: white at the wick, yellow, then red and torn.
+half3 Flame(float2 panel, float3 p)
+{
+    float up = (panel.x + panel.y) * .5, off = abs(panel.x - panel.y);
+    float lick = Patch(float2(p.x * 9 + p.z * 7, p.y * 7 - _LabWind.w * 5.5));
+    float heat = saturate((1 - off * .85) * (1.32 - up) + .55 * (lick - .5) - .12);
+    half3 c = lerp(half3(.55, .05, .004), half3(1, .30, .035), smoothstep(.05, .4, heat));
+    c = lerp(c, half3(1, .66, .22), smoothstep(.35, .75, heat));
+    return c * (.7 + 7 * heat * heat);
+}
+#endif

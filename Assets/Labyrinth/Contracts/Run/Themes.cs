@@ -87,7 +87,7 @@ namespace Labyrinth.Contracts
         public const int MostMates = 2, Wage = 3;
         public const int MostSnares = 8, MostErrands = 5, MostPlaces = 8, Hides = 4;
         public const float AmbushSight = 13;   // from cover, until something moves
-        public const int AmbushTell = 42, PackEvery = 45 * Hz, MostPack = 5;
+        public const int AmbushTell = 42, PackEvery = 50 * Hz, MostPack = 4;
         public const short Song = 13 * Hz, SmokeLife = 11 * Hz;
         public const int FullLoad = 150 * Hz, GreedBeat = 22 * Hz; // held, and hungry
         public const int GuardRest = 10 * Hz; // before a buckler can stop another blow

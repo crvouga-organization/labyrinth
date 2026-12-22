@@ -10,7 +10,7 @@ namespace Labyrinth.Rendering
     public sealed class ScanTextures : IDisposable
     {
         static readonly int Skin = Shader.PropertyToID("_LabSkin"), Grain = Shader.PropertyToID("_LabGrain");
-        static readonly int Leaf = Shader.PropertyToID("_LabLeaf"), Vein = Shader.PropertyToID("_LabVein");
+        static readonly int Leaf = Shader.PropertyToID("_LabPage"), Vein = Shader.PropertyToID("_LabVein");
         static readonly int Macro = Shader.PropertyToID("_LabMacro"), Marks = Shader.PropertyToID("_LabMarks");
         static ScanTextures shared;
         readonly IngredientLibrary library;

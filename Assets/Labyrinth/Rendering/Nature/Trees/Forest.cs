@@ -22,7 +22,7 @@ namespace Labyrinth.Rendering
         public const int Views = 8, Cell = 128, Sheet = 2048;
         public const int Rooms = Sheet / Cell * (Sheet / Cell) / Views;     // builds that fit the far sheet
         // Metres at which one level hands over to the next, and how long that takes.
-        public const float Close = 15, Mid = 46, Far = 128, Blend = .14f;
+        public const float Close = 18, Mid = 46, Far = 128, Blend = .14f;
 
         public sealed class Build
         {
@@ -127,7 +127,7 @@ namespace Labyrinth.Rendering
             // Keep every leaf inside the slice.
             float left = 0, top = 0;
             foreach (var c in shape.Corners) { left = MathF.Max(left, MathF.Abs(c.Position.X)); top = MathF.Max(top, c.Position.Y); }
-            var plate = new TreePlate(Leaves, LeafSheet.Size * 2, LeafSheet.Size * 2);
+            var plate = new TreePlate(Leaves, LeafSheet.Size, LeafSheet.Size);
             plate.Draw(shape, V.UnitX, V.UnitY, V.UnitZ, new V(0, top * .47f, 0), left * .94f, top * .47f);
             var light = new byte[LeafSheet.Size * LeafSheet.Size * 4]; var lie = new byte[light.Length];
             plate.Into(light, lie, LeafSheet.Size, 0, 0, LeafSheet.Size, LeafSheet.Size, V.UnitX, V.UnitY, .35f);
@@ -137,7 +137,7 @@ namespace Labyrinth.Rendering
 
         void Plates(Build b)
         {
-            var plate = new TreePlate(Leaves, Cell * 4, Cell * 4);
+            var plate = new TreePlate(Leaves, Cell * 2, Cell * 2);
             for (int view = 0; view < Views; view++)
             {
                 float a = view * (6.2831853f / Views);
@@ -172,13 +172,7 @@ namespace Labyrinth.Rendering
         {
             Heights = new float[Woods.Count];
             for (int i = 0; i < Heights.Length; i++)
-            {
-                // Stand on the lowest side of the bole so no root hangs in the air.
-                var t = Woods[i];
-                float r = t.Radius * 1.2f, low = ground(t.At);
-                for (int k = 0; k < 4; k++) low = MathF.Min(low, ground(t.At + new Point(k == 0 ? r : k == 1 ? -r : 0, k == 2 ? r : k == 3 ? -r : 0)));
-                Heights[i] = low - .04f;
-            }
+                Heights[i] = ground(Woods[i].At) - .03f;
         }
 
         public PlateCorner[] Plates(out int[] faces)

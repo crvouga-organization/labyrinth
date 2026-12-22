@@ -139,6 +139,7 @@ namespace Labyrinth.Checks
             ["hunt"] = HuntChecks,
             ["island"] = IslandChecks,
             ["run"] = RunChecks,
+            ["puzzles"] = PuzzleChecks,
             ["foes"] = FoeChecks,
             ["maze"] = MazeChecks,
             ["ingredients"] = IngredientChecks,
