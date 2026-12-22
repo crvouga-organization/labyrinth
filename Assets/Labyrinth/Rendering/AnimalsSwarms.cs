@@ -162,6 +162,22 @@ namespace Labyrinth.Rendering
             if (news.Night > .5f && news.Rain < .5f) Lights(news, s, sheet);
         }
 
+        // The water that is over a fish now, nose and tail: a trough or a steep wave would leave it in the air.
+        // The short waves of the wind sea count as well. Together they dig a good hand deep.
+        internal static float Low(Waters waters, Point middle, float yaw, float reach, AnimalNews news)
+        {
+            var nose = Point.Forward(yaw) * reach;
+            float moment = (float)news.Seconds;
+            return Min(waters.Sea(middle + nose, moment, news.Rain), waters.Sea(middle - nose, moment, news.Rain)) + Min(0, WaterTiles.Chop(middle, waters.Swell.At(middle), news.Wind, moment));
+        }
+
+        // The highest ground under a fish, nose to tail. The bed can climb faster than it is long.
+        internal static float Bed(IIsland island, Point middle, float yaw, float reach)
+        {
+            var nose = Point.Forward(yaw) * reach;
+            return Max(island.Sample(middle).Y, Max(island.Sample(middle + nose).Y, island.Sample(middle - nose).Y));
+        }
+
         void Shoal(AnimalNews news, float s, AnimalSheet sheet)
         {
             float length = AnimalBody.For(AnimalKind.Fish).Reach;
@@ -183,13 +199,15 @@ namespace Labyrinth.Rendering
                     var out_ = at - new Vector2(home.X, home.Z);
                     if (out_.Length() > radius) at = new Vector2(home.X, home.Z) + out_ * (radius / out_.Length());
                     float flee = Atan2(Sin(Atan2(away[i].X, away[i].Y) - head), Cos(Atan2(away[i].X, away[i].Y) - head));
-                    // Under the water that is over them now, nose and tail: a trough or a steep wave would leave them in the air.
-                    float size = .62f + .22f * o, yaw = head + .16f * Sin(drift * 1.3f) + flee * scare;
-                    Point middle = new Point(at.X, at.Y), nose = Point.Forward(yaw) * (length * size);
-                    float moment = (float)news.Seconds, level = Min(waters.Sea(middle + nose, moment, news.Rain), waters.Sea(middle - nose, moment, news.Rain)) + Min(0, WaterTiles.Chop(middle, waters.Swell.At(middle), news.Wind, moment, 24)) - .05f;
+                    // Whoever sees none of them pays for no waves.
+                    float size = .62f + .22f * o;
+                    if (!sheet.Sees(AnimalKind.Fish, new Vector3(at.X, Harbor.Sea - .3f, at.Y), size, out _)) continue;
+                    float yaw = head + .16f * Sin(drift * 1.3f) + flee * scare;
+                    var middle = new Point(at.X, at.Y);
+                    float y = Max(Low(waters, middle, yaw, length * size, news) - .21f - .13f * Rules.Unit(own, 4) - .05f * scare, Bed(island, middle, yaw, length * size) + .05f);
                     sheet.Put(new AnimalSight
                     {
-                        Kind = AnimalKind.Fish, At = new Vector3(at.X, level - .16f - .13f * Rules.Unit(own, 4) - .05f * scare, at.Y), Yaw = yaw, Size = size, Tint = 0x808080, Own = o,
+                        Kind = AnimalKind.Fish, At = new Vector3(at.X, y, at.Y), Yaw = yaw, Size = size, Tint = 0x808080, Own = o,
                         Mood = new Mood { Seconds = s, Own = o, Beat = s * (1.9f + .5f * o) + 5 * scare + o * 7, Power = .35f + .6f * scare, Go = 1 }
                     });
                 }

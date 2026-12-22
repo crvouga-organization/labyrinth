@@ -282,6 +282,8 @@ namespace Labyrinth.Rendering
             {
                 ref readonly var b = ref birds[i];
                 var at = Place(b, t, news.Wind, out var seat, out float air);
+                float size = .94f + .12f * b.Own;
+                if (!sheet.Sees(kind, at, size, out _)) continue;
                 float glance = AnimalMotion.Glance(s, b.Own, 1.7f);
                 // On the ground they face the wind, more or less.
                 float still = news.Wind.Length > 1.5f && seat.Ground ? (-news.Wind).Yaw + 1.1f * (b.Own - .5f) : seat.Yaw + .7f * (b.Own - .5f);
@@ -310,7 +312,7 @@ namespace Labyrinth.Rendering
                     mood.Feed = Rules.Clamp(4 * busy - 2.2f, 0, 1) * (1 - b.Heed) * (seat.Ground ? 1 : .4f) * (1 - news.Night);
                 }
                 mood.Rest = news.Night * (1 - air) * (1 - b.Heed);
-                sheet.Put(new AnimalSight { Kind = kind, At = at, Yaw = yaw, Size = .94f + .12f * b.Own, Tint = 0x808080, Own = b.Own, Mood = mood });
+                sheet.Put(new AnimalSight { Kind = kind, At = at, Yaw = yaw, Size = size, Tint = 0x808080, Own = b.Own, Mood = mood });
             }
         }
 
