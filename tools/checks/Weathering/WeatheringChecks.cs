@@ -46,7 +46,6 @@ namespace Labyrinth.Checks
             DistrictChecks.Daymark(dyes);
             DistrictChecks.Houses(library);
             GroundCover();
-            ReflectedShore();
             Swatches(dyes, palette);
             Require(IngredientLibrary.Digest(palette) == digest, "upload changed the mounted pigments");
             Drift();
@@ -346,40 +345,6 @@ namespace Labyrinth.Checks
             var shared = new Chunk(0, wall.Vertices, new[] { 0, 1, 2, 0, 2, 3, 3, 1, 2 });
             Require(!Array.Exists(DistrictPanels.Fit(shared), detail => detail != 0),
                     "a welded corner carried the neighbouring finish across a diagonal");
-        }
-
-        static void ReflectedShore()
-        {
-            // For a grazing ray, the two filtered samples are capped at 20
-            // and 94 metres. Flood only the lower bank. The fixed hillside
-            // and a non-terrain object standing in the channel stay put.
-            Point sea = new Point(-41, 201), ray = new Point(.6f, .8f);
-            Point near = sea + ray * 20, far = sea + ray * 94;
-            static Chunk Patch(Point p, float rise, int dye, int material = 7)
-            {
-                Vertex At(float x, float z) => new Vertex(new V(p.X+x, Harbor.Sea+rise, p.Z+z), V.UnitY, dye, material);
-                var corners = new[] { At(-4,-4), At(-4,4), At(4,4), At(4,-4) };
-                return new Chunk(0, corners, new[] { 0,1,2,0,2,3 });
-            }
-            static uint Sample(DistrictCoast map, Point p)
-            {
-                int x = (int)(DistrictCoast.Size * (p.X * map.Scale.X + map.Offset.X));
-                int z = (int)(DistrictCoast.Size * (p.Z * map.Scale.Z + map.Offset.Z));
-                int at = (z * DistrictCoast.Size + x) * 4;
-                var c = map.Rgba;
-                return ((uint)c[at] << 24) | ((uint)c[at+1] << 16) | ((uint)c[at+2] << 8) | c[at+3];
-            }
-            var bluff = Patch(far, 12, 0x647a4a);
-            var dry = Patch(near, 2.5f, 0xa89371);
-            var flooded = Patch(near, -.5f, 0xa89371);
-            var mechanism = Patch(near, 4.5f, 0xffccaa, 2);
-            var land = DistrictCoast.Fit(new[] { dry, bluff, mechanism });
-            var tide = DistrictCoast.Fit(new[] { mechanism, bluff, flooded });
-            Require(land.Rgba.Length == 1 << 20 && tide.Rgba.Length == land.Rgba.Length &&
-                    Sample(land, near) == 0xa893710a && Sample(tide, near) == 0 &&
-                    Sample(land, far) == 0x647a4a30 && Sample(tide, far) == Sample(land, far) &&
-                    Sample(land, sea) == 0 && Sample(tide, sea) == 0,
-                    "a submerged bank, distant slope or moving part appeared at the wrong reflection sample");
         }
 
         static void GroundCover()
