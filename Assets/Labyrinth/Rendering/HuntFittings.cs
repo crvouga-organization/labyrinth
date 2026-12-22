@@ -243,7 +243,20 @@ namespace Labyrinth.Rendering
                     f.Lump(new Vector3(.62f, .945f, .60f), new Vector3(.095f, .045f, .07f), Bone, Weave, 14, 7, .12f, 3);
                     f.Rod(new Vector3(-.95f, 1.85f, .1f), new Vector3(.95f, 1.85f, .1f), .015f, .015f, Rope, Wood, 5);
                     for (int i = 0; i < 6; i++)
-                        f.Lump(new Vector3(-.75f + i * .3f, 1.68f, .1f), new Vector3(.06f, .16f, .05f), i % 2 == 0 ? Leaves : 0x8a8f4au, Weave, 6, 4, .4f, (ulong)i);
+                    {
+                        // Herbs, tied at the stalks and hung to dry.
+                        var tie = new Vector3(-.75f + i * .3f, 1.80f, .1f);
+                        f.Rod(tie - Y * .012f, tie + Y * .05f, .013f, .009f, Rope, Weave, 6);
+                        for (int k = 0; k < 6; k++)
+                        {
+                            float a = 1.05f * k + i, luck = Rules.Unit((ulong)i, (ulong)k);
+                            var tip = tie + new Vector3(Sin(a) * .058f, -.23f - .07f * luck, Cos(a) * .050f);
+                            f.Rod(tip, tie, .004f, .004f, 0x6a6a3c, Weave, 4, false, false);
+                            uint leaf = Dye(i % 2 == 0 ? Leaves : 0x8a8f4au, 0x6b5a34, .45f * luck);
+                            f.Lump(Vector3.Lerp(tie, tip, .52f), new Vector3(.017f, .045f, .015f), leaf, Weave, 5, 4, .3f, (ulong)(i * 8 + k));
+                            f.Lump(Vector3.Lerp(tie, tip, .86f), new Vector3(.024f, .058f, .021f), leaf, Weave, 5, 4, .3f, (ulong)(i * 8 + k + 50));
+                        }
+                    }
                     break;
                 case Person.Builder:
                     f.Awning(0xa8713a, .85f);
