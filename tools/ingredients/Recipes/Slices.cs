@@ -28,9 +28,14 @@ namespace Labyrinth.Baking
         {
             var smooth = new[] { new SurfaceGrade(1.6f, 1.3f), new SurfaceGrade(1.6f, 1.3f), new SurfaceGrade(3), new SurfaceGrade(3) };
             var soft = new[] { new SurfaceGrade(1.6f, 1.3f, grain: 0), new SurfaceGrade(1.6f, 1.3f, grain: 0), new SurfaceGrade(9), new SurfaceGrade(9) };
+            var broad = new[] { new SurfaceGrade(3), new SurfaceGrade(3), new SurfaceGrade(3), new SurfaceGrade(3) };
+            var (fields, marks) = Macro.Draw();
             return new IngredientFamily(surfaces: new[] { new IngredientSurface("weather", 0, new Vector3(.5f),
                 SurfaceWriter.Write(Mips(NatureTiles.Ripples(), 512), 512, false, smooth, 1),
-                SurfaceWriter.Write(Mips(Flat(NatureTiles.Billows()), 512), 512, false, soft, 1)) });
+                SurfaceWriter.Write(Mips(Flat(NatureTiles.Billows()), 512), 512, false, soft, 1)),
+                new IngredientSurface("macro", 0, new Vector3(.5f),
+                    SurfaceWriter.Write(Mips(fields, 512), 512, false, broad, 1),
+                    SurfaceWriter.Write(Mips(marks, 512), 512, false, broad, 1)) });
         }
 
         internal static byte[] Flat(byte[] billows)

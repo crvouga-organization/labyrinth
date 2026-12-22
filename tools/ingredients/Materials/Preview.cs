@@ -14,9 +14,11 @@ namespace Labyrinth.Materials
             Png(Path.Combine(folder, "maps", name + "_b.png"), b, size);
         }
 
-        internal static void Png(string path, byte[] rgba, int size)
+        internal static void Png(string path, byte[] rgba, int size) => Png(path, rgba, size, size);
+
+        internal static void Png(string path, byte[] rgba, int wide, int high)
         {
-            var start = new ProcessStartInfo("ffmpeg", $"-loglevel error -y -f rawvideo -pix_fmt rgba -s {size}x{size} -i pipe:0 " +
+            var start = new ProcessStartInfo("ffmpeg", $"-loglevel error -y -f rawvideo -pix_fmt rgba -s {wide}x{high} -i pipe:0 " +
                 "-vf vflip -frames:v 1 -update 1 -compression_level 3 \"" + path + "\"")
                 { UseShellExecute = false, RedirectStandardInput = true };
             using var ffmpeg = Process.Start(start) ?? throw new IOException("Missing ffmpeg.");

@@ -60,7 +60,8 @@ namespace Labyrinth.Rendering
                         var who = (Person)arg;
                         if (who > Person.Keeper) break;
                         Put("Dressing " + arg % 2, () => Fittings.Dressing(plan.Theme, arg));
-                        if (who is Person.Healer or Person.Builder) Put("Shutters", Fittings.Shuttered, run => !run.Present(index));
+                        // Boarded up by somebody leaving, or by everybody at once.
+                        Put("Shutters", Fittings.Shuttered, run => run.Awake || !run.Present(index));
                         break;
                 }
                 if (!plan.Shut(i)) continue;
