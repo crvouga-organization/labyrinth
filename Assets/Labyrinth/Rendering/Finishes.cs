@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Art;
 
@@ -160,13 +161,32 @@ namespace Labyrinth.Rendering
         // The old works are laid in the same courses right through. A margin,
         // a pier's narrow return or a sloping bed is cut in the stones of the
         // wall it belongs to, so every upright face that is square with the
-        // works joins in, however small. Fallen blocks lie askew. They are
-        // shorter than this and stay whole.
+        // works joins in, however small. Where a wall is broken the faces lie
+        // askew, and they join the wall whose corners they share. A fallen
+        // block shares none. It is shorter than this and stays whole.
         static void Lift(Chunk chunk, byte[] cuts)
         {
             const float block = 1.35f * 1.35f;
+            const int bits = 22;
             var v = chunk.Vertices;
             var f = chunk.Indices;
+            var walls = new uint[1 << bits - 5];
+            var askew = new List<int>();
+            uint Place(in Vertex p)
+            {
+                uint h = unchecked((uint)(int)MathF.Round(p.X * 256) * 73856093u ^ (uint)(int)MathF.Round(p.Y * 256) * 19349663u ^ (uint)(int)MathF.Round(p.Z * 256) * 83492791u);
+                return unchecked((h ^ h >> 15) * 0x9e3779b1u) >> 32 - bits;
+            }
+            void Join(int i, bool wall)
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    cuts[f[i + k]] = (byte)(cuts[f[i + k]] & 63 | 64);
+                    if (!wall) continue;
+                    uint at = Place(v[f[i + k]]);
+                    walls[at >> 5] |= 1u << (int)(at & 31);
+                }
+            }
             for (int i = 0; i + 2 < f.Length; i += 3)
             {
                 ref readonly var a = ref v[f[i]];
@@ -176,8 +196,25 @@ namespace Labyrinth.Rendering
                 static float Span(in Vertex p, in Vertex q) => (p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z);
                 float flat = MathF.Sqrt(a.NX * a.NX + a.NZ * a.NZ);
                 bool square = MathF.Max(MathF.Abs(a.NX), MathF.Abs(a.NZ)) > .9998f * flat;
-                if (!square && MathF.Max(Span(a, b), MathF.Max(Span(b, c), Span(c, a))) < block) continue;
-                for (int k = 0; k < 3; k++) cuts[f[i + k]] = (byte)(cuts[f[i + k]] & 63 | 64);
+                bool large = MathF.Max(Span(a, b), MathF.Max(Span(b, c), Span(c, a))) >= block;
+                if (square || large) Join(i, large); else askew.Add(i);
+            }
+            // A break is a few faces deep, so a few rounds reach all of it.
+            for (int round = 0, before = -1; round < 4 && askew.Count != before; round++)
+            {
+                before = askew.Count;
+                askew.RemoveAll(i =>
+                {
+                    int shared = 0;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        uint at = Place(v[f[i + k]]);
+                        if ((walls[at >> 5] >> (int)(at & 31) & 1) != 0) shared++;
+                    }
+                    if (shared < 2) return false;
+                    Join(i, true);
+                    return true;
+                });
             }
         }
 
