@@ -785,8 +785,13 @@ namespace Labyrinth.Rendering
                 float away = along == 1 ? off.Z : off.X, run = wall - Abs(away), length = Max(b.Half.X, b.Half.Z) * 2;
                 int corner = (off.X > 0 ? 1 : 0) | (off.Z > 0 ? 2 : 0);
                 if (run < 1.3f || run > 4.6f || roofed[corner] != 0 && roofed[corner] != along) continue;
+                Point back = along == 1 ? new Point(0, Sign(away)) : new Point(Sign(away), 0), mid = b.At + back * (run / 2);
+                // Whoever laid a floor up there took the roof down first.
+                bool floored = false;
+                foreach (var c in built)
+                    floored |= c.Kind == BuiltKind.Deck && c.Top > b.Top - .2f && Abs(c.At.X - mid.X) < c.Half.X + (along == 1 ? length : run) / 2 && Abs(c.At.Z - mid.Z) < c.Half.Z + (along == 1 ? run : length) / 2;
+                if (floored) continue;
                 roofed[corner] = along;
-                Point back = along == 1 ? new Point(0, Sign(away)) : new Point(Sign(away), 0);
 
                 // Drawn level, with Z up the slope, and tilted as one.
                 var roof = new Fittings();
@@ -820,8 +825,8 @@ namespace Labyrinth.Rendering
                     float over = along == 1 ? Abs(gap.X) : Abs(gap.Z), aside = along == 1 ? Abs(gap.Z) : Abs(gap.X), other = Max(c.Half.X, c.Half.Z) * 2, open = over - (length + other) / 2;
                     if (c.Kind != BuiltKind.Ruin || c.Half.X > c.Half.Z != b.Half.X > b.Half.Z || aside > .05f || open < .5f || open > 1.8f || c.Top - m.Ground(c.At) < stands) continue;
                     float reach = open + .5f, high = Min(b.Top, c.Top) - .02f;
-                    Point mid = b.At + gap * ((length / 2 + open / 2) / over);
-                    m.F.Block(m.Put(mid, high), along == 1 ? reach : .26f, .20f, along == 1 ? .26f : reach, 0x4b3f34, Wood, .015f);
+                    Point door = b.At + gap * ((length / 2 + open / 2) / over);
+                    m.F.Block(m.Put(door, high), along == 1 ? reach : .26f, .20f, along == 1 ? .26f : reach, 0x4b3f34, Wood, .015f);
                 }
             }
         }
