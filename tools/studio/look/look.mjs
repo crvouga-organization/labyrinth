@@ -72,9 +72,9 @@ try {
         continue
       }
       if (o.hold) {
-        const r = await page.evaluate(([c, s]) => look.hold(c, s), [cam, o.hold])
+        const r = await page.evaluate(([c, s, n]) => look.hold(c, s, n), [cam, o.hold, o.flight])
         timed.push({ view: name, ...r })
-        console.log(name.padEnd(10), `60 a second for ${r.took.toFixed(0)} s: gpu ${r.thirds.map(a => f(a)).join('  |')}  ${r.late}/${r.frames} missed`)
+        console.log(name.padEnd(10), `60 a second for ${r.took.toFixed(0)} s: ${r.late} of ${r.frames} missed, ${(100 * r.late / r.frames).toFixed(1)}%, by thirds ${r.missed.join(' ')}`)
         continue
       }
       const { spans, ...plain } = await page.evaluate(([c, n]) => look.time(c, n), [cam, o.time])
