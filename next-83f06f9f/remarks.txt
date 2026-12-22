@@ -73,3 +73,15 @@ next-83f06f9f: 84695fb8 on the left, 83f06f9f on the right. Same camera, hour an
   - Quay and beach, day and evening: 3000 to 8000 pixels, all of them in the dog, the people and the gulls that walk about. Sea, sand, houses, sky: the same.
   - Still wrong in both: the evening haze over the bay is a thick orange fog in which houses and trees lose their colour, and the sea is a white sheet.
 
+10 TEN STANDARD VIEWS, 1600x1000, day (.34) and evening (.655), with the seed's own weather
+  Seed 7: SAME to slightly BETTER
+  - Quay, beach, wood, gate, court4 noon: the same. Orange haze at the end of court2 in the evening: a little weaker, better.
+  - Court7 in the evening: the far hedge still glows yellow orange (150 113 53 -> 142 109 51), the nearer one is calmer (103 88 23 -> 90 83 22).
+  - Fight: same. The dog's skull and the three figures stand where they stood.
+  Seed 21: BETTER, with one thing to look at (court2)
+  - Quay and wood: the same (under 9000 pixels, the people). The far trees behind the lighthouse are gold in the evening; both versions.
+  - Court2: this view stands close to the fountain, and the new bowl is nearly twice as wide as the old mushroom, so it covers the middle of the court.
+    From here its rim is plainly a polygon with straight sides, and its underside changes colour at a hard straight line:
+    ochre by day, dark brown red in the evening under a cream rim. That line looks like a mistake. The stem shows pale triangles at its foot.
+  - Court7 under the roof: evening paving 101 101 98 -> 50 47 43, as bright as by day (51 48 42). The leaves near by are black green on pale stone.
+  - Gate, court4, fight: the same but for the smooth statues, which are paler than everything round them.
