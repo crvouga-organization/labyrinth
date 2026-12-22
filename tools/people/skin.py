@@ -54,6 +54,9 @@ def skin(k):
     print('mouth', inside.sum(), np.round(p[inside].min(0), 3), np.round(p[inside].max(0), 3))
     assert 60 < inside.sum() < 700 and ax[inside].max() < .029, 'where is the mouth?'
     slot = np.where(inside, SLOT['mouth'], SLOT['skin'])
+    # Where the lips roll in and meet they are as red as in front, and dark.
+    meet = bump((y - .8890) / .0075) * ease((.0235 - ax) / .004) * ease((face_ - z - .0004) / .0022) * (z > .068)
+    flush = np.maximum(flush, meet)
     face = np.clip(np.maximum.reduce([lips, lidded, spot(nose, .022), .6 * cheek]), 0, 1)
     front = ease((z - .045) / .03) * ease((y - .868) / .01) * ease((.972 - y) / .012)
     round_mouth = bump(np.linalg.norm((p - centre) * [.7, 1, .12], axis=1) / .024)
@@ -68,7 +71,7 @@ def skin(k):
         pick = np.asarray(cut.argmax(1)).ravel()
         piece = Piece(name, lambda q_, cut=cut: cut @ q_[ids], f, cut @ w, slot[pick], KIND['skin'], np.zeros((cut.shape[0], 2)), budget, locks=lock, heavy=cut @ heavy)
         piece.flush, piece.shave = cut @ flush, cut @ shave
-        piece.tone = piece.tone * (1 - cut @ hollow) * np.where(slot[pick] == SLOT['mouth'], .22, 1)
+        piece.tone = piece.tone * (1 - cut @ hollow) * (1 - .55 * (cut @ meet)) * np.where(slot[pick] == SLOT['mouth'], .22, 1)
         piece.fine = lambda q_, cut=cut: cut @ normals(q_[ids], t)
         return piece
     limb = lambda on, a, b=9.: np.where(on, np.minimum(along - a, b - along), -.05)
