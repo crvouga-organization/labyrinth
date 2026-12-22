@@ -70,6 +70,10 @@ namespace Labyrinth.Rendering
             float sag = Field(at * .45f, 12) - .5f, broad = Field(at * .85f, 10) - .5f, fine = Field(at * 2.3f, 11) - .5f;
             p += normal * (Rules.Clamp(.46f * sag + .24f * broad + .08f * fine, -.12f, .20f) * (.25f + .75f * b.Wild));
             p.Y += b.Ground(p.X) + b.Lift(p.X) * rise * rise;
+            // The top sinks in behind its rim. Seen from below it would else be a
+            // sliver along the edge, too thin for the shape of any leaf.
+            const float rim = .7072f;
+            p.Y -= Max(0, normal.Y - rim) * (round + .10f);
             return p;
         }
 
@@ -215,21 +219,22 @@ namespace Labyrinth.Rendering
             // they grow outward, for one that grew up would only follow it.
             void Rim(Vector3 from, Vector3 to, Vector3 lean, float gap, ref Luck roll, in HedgeBox b, in HedgeLook k)
             {
-                bool corner = to.Y - from.Y > .1f;
+                bool corner = to.Y - from.Y > .1f, over = false;
                 float run = (to - from).Length();
                 if (corner) gap = Min(gap, .34f);
                 for (float at = gap * roll.Roll(); at < run; at += gap * roll.Between(.5f, 1.5f))
                 {
                     var p = OnHedge(b, from + (to - from) * (at / run), out var n);
                     var facing = b.Turned(n);
-                    var along = Vector3.Normalize(corner
-                        ? facing * roll.Between(.5f, 1) + Up * roll.Between(.1f, .8f) + (b.Along + b.Out) * (roll.Bell() * .4f)
+                    // Every other one on a corner lies over it and hides the crease. The
+                    // rest stand out on edge, broadside to whoever walks past.
+                    over = corner && !over;
+                    var aside = Vector3.Cross(Up, facing);
+                    var along = Vector3.Normalize(
+                        over ? Up * roll.Between(.5f, 1) + aside * (roll.Bell() * .9f) + facing * .2f
+                        : corner ? facing * roll.Between(.5f, 1) + Up * roll.Between(.1f, .8f) + aside * (roll.Bell() * .4f)
                         : Up * roll.Between(.35f, 1) + b.Turned(lean) * roll.Between(.05f, .8f) + b.Along * (roll.Bell() * .7f));
-                    // People walk by at the height of the hedge, so those on a corner
-                    // stand on edge and are seen broadside from both lanes.
-                    var beside = Vector3.Cross(Up, along);
-                    float turn = roll.Bell() * .7f;
-                    var across = corner ? Vector3.Cross(along, beside) * Cos(turn) + beside * Sin(turn)
+                    var across = over ? Vector3.Cross(along, facing) : corner ? Vector3.Cross(along, aside + Up * (roll.Bell() * .6f))
                         : Vector3.Cross(along, facing + b.Out * .3f + b.Along * (roll.Bell() * .6f));
                     if (across.LengthSquared() < 1e-4f) continue;
                     float rise = Rules.Clamp((p.Y - b.Low.Y) / tall, 0, 1), size = roll.Between(.75f, 1.3f) * (.75f + .3f * b.Wild);
