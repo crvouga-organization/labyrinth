@@ -123,7 +123,7 @@ namespace Labyrinth.Checks
             // The faces of a hedge close: every edge between two of them is shared.
             var box = new Mantle.HedgeBox
             {
-                Along = Vector3.UnitX, Out = Vector3.UnitZ, Seed = 5, Wild = 1, Low = new Vector3(-1.6f, 0, -.6f), High = new Vector3(1.6f, 1.9f, .6f),
+                Along = Vector3.UnitX, Out = Vector3.UnitZ, Wild = 1, Low = new Vector3(-1.6f, 0, -.6f), High = new Vector3(1.6f, 1.9f, .6f),
                 Left = true, Right = true, Top = true, Front = true, Back = true, Ground = _ => 0, Lift = _ => 0
             };
             var hedge = new Mantle();
@@ -145,7 +145,7 @@ namespace Labyrinth.Checks
             var screened = Wall(); var bare = Wall();
             screened.Hedges.Add(new Mantle.HedgeBox
             {
-                Along = Vector3.UnitX, Out = Vector3.UnitZ, Seed = 21, Wild = 1, Low = new Vector3(-4, -.35f, -.25f), High = new Vector3(4, 4.2f, .17f),
+                Along = Vector3.UnitX, Out = Vector3.UnitZ, From = new Vector3(21, 0, 4), Wild = 1, Low = new Vector3(-4, -.35f, -.25f), High = new Vector3(4, 4.2f, .17f),
                 Left = true, Right = true, Top = true, Front = true, Ground = bare.GroundAt, Lift = _ => 0
             });
             var screen = new Mantle(); screen.Hedge(screened.Hedges[0], HedgeLook.Of(Theme.Overgrown));

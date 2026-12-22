@@ -119,7 +119,7 @@ Shader "Labyrinth/Mantle"
             // the face would only smear. look: along, up and out of the face.
             half Fins(inout Matter m, inout float2 tilt, float2 uv, float page, float2 du, float2 dv, float3 look, half slant, half lost)
             {
-                const float gap = .17, deep = .16;
+                const float gap = 1 / 6., deep = .16;
                 bool side = abs(look.x) > abs(look.y);
                 float2 q = side ? uv : uv.yx, a = side ? look.xy : look.yx, qx = side ? du : du.yx, qy = side ? dv : dv.yx;
                 float main = max(.05, abs(a.x)), slope = look.z / main, way = a.x > 0 ? -1 : 1;
@@ -184,27 +184,38 @@ Shader "Labyrinth/Mantle"
                     float2 beam = float2(dot(_LabSun.xyz, along), dot(_LabSun.xyz, up)) / max(.35, dot(_LabSun.xyz, n));
                     half lost = i.facts.w, near = 1 - smoothstep(14, 26, away), slant = near * smoothstep(.62, .30, dot(eye, n));
                     // The page repeats after a metre. Every hand or two it is laid
-                    // on anew, and the cut runs along the leaves.
-                    float2 laid = i.uv;
+                    // on anew, larger or smaller and turned, as shoots grow. The
+                    // cut runs along the leaves, and by the place in the world, so
+                    // that no seam shows where two hedges meet.
+                    float2x2 set;
+                    float2 laid;
+                    float large;
                     {
-                        float k = Patch(i.uv * .8 + 5) * 7, one = floor(k);
+                        float k = Patch(float2(p.x + p.z, p.y + .7 * p.x) * .8 + 5) * 7, one = floor(k);
                         half edge = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.wears, du, dv).a;
                         one += k - one + (edge - .5) * .35 > .5 ? 1 : 0;
-                        laid += frac(one * float2(.618, .414));
+                        float turned = (frac(one * .618) - .5) * 1.3;
+                        large = lerp(.8, 1.35, frac(one * .755));
+                        set = float2x2(cos(turned), -sin(turned), sin(turned), cos(turned)) * large;
+                        laid = mul(set, i.uv) + frac(one * float2(.618, .414));
                     }
+                    float2 lu = mul(set, du), lv = mul(set, dv), into = mul(set, sight);
                     float2 tilt = 0;
                     m.albedo = half3(.0042, .0040, .0026); m.through = 0; m.shelter = .06;
                     [branch] if (near > 0)
                     {
-                        Tier(m, tilt, laid + float2(.37, .61) - sight * .20, i.wears, du, dv, .34, lost * .4);
+                        Tier(m, tilt, laid + float2(.37, .61) - into * .20, i.wears, lu, lv, .34, lost * .4);
                         // Sun comes in only where the outer leaves let it.
-                        half roof = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, laid + (beam - sight) * .09, i.wears, du, dv).a;
-                        half second = Tier(m, tilt, laid + float2(.71, .23) - sight * .09, i.wears, du, dv, .62, lost * .7);
+                        half roof = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, laid + mul(set, beam - sight) * .09, i.wears, lu, lv).a;
+                        half second = Tier(m, tilt, laid + float2(.71, .23) - into * .09, i.wears, lu, lv, .62, lost * .7);
                         lit = lerp(.25, 1 - .75 * roof, second);
                         [branch] if (slant > 0)
                         {
+                            // Leaves on edge are not turned with the page.
+                            tilt = mul(tilt, set) / large;
                             half fin = Fins(m, tilt, i.uv, i.wears, du, dv, float3(dot(eye, along), dot(eye, up), max(.04, dot(eye, n))), slant, lost);
                             lit = lerp(lit, lerp(.4, 1, smoothstep(.2, .8, m.shelter)), fin);
+                            tilt = mul(set, tilt) / large;
                         }
                     }
                     else
@@ -214,10 +225,11 @@ Shader "Labyrinth/Mantle"
                     }
                     Matter behind = m;
                     float2 tiltBehind = tilt;
-                    half first = Tier(m, tilt, laid, i.wears, du, dv, 1, lost);
+                    half first = Tier(m, tilt, laid, i.wears, lu, lv, 1, lost);
                     lit = lerp(lit, lerp(.5, 1, smoothstep(.2, .8, m.shelter)), first * (1 - .9 * slant));
                     m.albedo = lerp(m.albedo, behind.albedo, .9 * slant); m.through = lerp(m.through, behind.through, .9 * slant);
                     m.shelter = lerp(m.shelter, behind.shelter, .9 * slant); tilt = lerp(tilt, tiltBehind, .9 * slant);
+                    tilt = mul(tilt, set) / large;
                     m.albedo *= i.dye;
                     m.normal = normalize(n + (along * tilt.x + up * tilt.y) * lerp(1.15, .5, saturate(away / 40)));
                     m.shelter *= i.facts.x;

@@ -42,7 +42,7 @@ namespace Labyrinth.Rendering
                     byKey.Add(Key(bay.At), bed = new Fittings.Bed { At = bay.At, Y = bay.Y });
                     beds.Add(bed);
                 }
-                hedge.From = new Vector3(bed.At.X, 0, bed.At.Z);
+                hedge.From = new Vector3(bed.At.X, bed.Y, bed.At.Z);
                 built.TryGetValue(i, out var masses);
                 bool planted = Planted(bay, kind);
                 for (int way = 0; way < 4; way++)
@@ -164,6 +164,9 @@ namespace Labyrinth.Rendering
             bool over = !neat && wall < Swallowed && draw < (plan.Theme == Theme.Overgrown ? .85f : .5f);
             float tall = over ? wall + .28f : Min(wall - .5f, neat ? 2.15f : 2.9f + 1.3f * own);
             if (tall < 1.1f) return float.MinValue;
+            // By the place in the world, so that the top runs on past a joint.
+            Vector3 begin = new Vector3(face.Foot.X, 0, face.Foot.Z) + new Vector3(look.From.X, 0, look.From.Z), way = face.Along;
+            float Uneven(float x, float scale, uint seed) => Mantle.Field((begin + way * x) * scale, seed);
             const int n = 40;
             float reach = float.MinValue, step = 2 * face.Half / n;
             for (int i = 0; i < n;)
@@ -179,12 +182,11 @@ namespace Labyrinth.Rendering
                 while (i < n && Room(i)) i++;
                 float x0 = -face.Half + from * step, x1 = -face.Half + i * step;
                 if (x1 - x0 < 1.1f) continue;
-                uint seed = (uint)Rules.Stream(face.Seed, (ulong)(100 + from));
                 var box = new Mantle.HedgeBox
                 {
-                    Foot = face.Foot, Along = face.Along, Out = face.Out, Seed = seed, Wild = neat ? .3f : 1,
+                    Foot = face.Foot, Along = face.Along, Out = face.Out, From = look.From, Wild = neat ? .3f : 1,
                     Low = new Vector3(x0, -.35f, over ? -WallRadius - .08f : -.25f), High = new Vector3(x1, tall, .17f),
-                    Left = from > 0 || face.PassLeft, Right = i < n || face.PassRight, Top = true, Front = true, Back = over, Twin = twin,
+                    Left = from > 0 || face.PassLeft, Right = i < n || face.PassRight, JoinLeft = true, JoinRight = true, Top = true, Front = true, Back = over, Twin = twin,
                     Ground = over ? (Func<float, float>)(_ => 0) : x => face.GroundAt(x), Lift = _ => 0
                 };
                 // The rim of the coping has broken away up to half a metre down.
@@ -194,9 +196,9 @@ namespace Labyrinth.Rendering
                     // Its top follows the coping and its foot the ground.
                     float mid = (low + high) * .5f;
                     box.Low.Y = low - .35f; box.High.Y = face.Top + .28f;
-                    box.Lift = x => .4f * Mantle.Field(new Vector3(x * .5f, seed % 97, 0), 5) + .24f * Mantle.Field(new Vector3(x * 1.3f, seed % 97, 0), 6) - .1f;
+                    box.Lift = x => .4f * Uneven(x, .5f, 5) + .24f * Uneven(x, 1.3f, 6) - .1f;
                 }
-                else if (!neat) box.Lift = x => .55f * (Mantle.Field(new Vector3(x * .6f, seed % 97, 0), 5) - .5f) + .28f * (Mantle.Field(new Vector3(x * 1.3f, seed % 97, 0), 6) - .5f);
+                else if (!neat) box.Lift = x => .55f * (Uneven(x, .6f, 5) - .5f) + .28f * (Uneven(x, 1.3f, 6) - .5f);
                 bed.Solid.Hedge(box, look);
                 bed.Distant.Hedge(box, look, true);
                 face.Hedges.Add(box);
@@ -215,12 +217,12 @@ namespace Labyrinth.Rendering
         {
             var box = new Mantle.HedgeBox
             {
-                Foot = foot, Along = Vector3.UnitX, Out = Vector3.UnitZ, Seed = (uint)seed, Wild = plan.Theme == Theme.Masked ? .3f : .8f,
+                Foot = foot, Along = Vector3.UnitX, Out = Vector3.UnitZ, From = new Vector3(bed.At.X, bed.Y, bed.At.Z), Wild = plan.Theme == Theme.Masked ? .3f : .8f,
                 Low = new Vector3(-halfX, -.3f, -halfZ), High = new Vector3(halfX, tall, halfZ),
                 Left = true, Right = true, Top = true, Front = true, Back = true, Ground = _ => 0, Lift = _ => 0
             };
             var look = HedgeLook.Of(plan.Theme);
-            look.From = new Vector3(bed.At.X, 0, bed.At.Z);
+            look.From = box.From;
             bed.Solid.Hedge(box, look);
             bed.Distant.Hedge(box, look, true);
             var luck = new Luck(seed);

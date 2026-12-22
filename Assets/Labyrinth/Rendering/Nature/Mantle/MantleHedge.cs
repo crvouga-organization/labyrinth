@@ -16,6 +16,9 @@ namespace Labyrinth.Rendering
             public Vector3 Low, High;
             // Which of the sides -x +x +y -z +z anybody can see.
             public bool Left, Right, Top, Back, Front;
+            // The next hedge goes on from here at the same depth, but it may be
+            // lower. This end is closed and keeps its edge.
+            public bool JoinLeft, JoinRight;
             // Another one stands against its back, on the far side of the wall.
             public bool Twin;
             // The back stands in the middle of a wall up to this height.
@@ -24,7 +27,9 @@ namespace Labyrinth.Rendering
             public Func<float, float> Ground, Lift;
             // How uneven it has grown, 0 for the shears of last week.
             public float Wild;
-            public uint Seed;
+            // Where the bed stands. The face swells by its place in the world, so
+            // one hedge runs on into the next.
+            public Vector3 From;
             // Shears leave an edge, growth softens it.
             public float Round => .10f + .17f * Wild;
             public Vector3 World(Vector3 p) => Foot + Along * p.X + Up * p.Y + Out * p.Z;
@@ -54,13 +59,15 @@ namespace Labyrinth.Rendering
             var core = new Vector3(Core(q.X, b.Low.X, b.High.X, b.Left, b.Right), Core(q.Y, b.Low.Y, b.High.Y, false, b.Top),
                 Core(q.Z, b.Low.Z, b.High.Z, b.Back, b.Front));
             var way = q - core;
-            normal = way.LengthSquared() > 1e-8f ? Vector3.Normalize(way) : Vector3.UnitZ;
+            // The inner edge of a joint lies in the wall.
+            if (way.LengthSquared() < 1e-8f) { normal = Vector3.UnitZ; return q + Up * b.Ground(q.X); }
+            normal = Vector3.Normalize(way);
             var p = core + normal * round;
             float tall = b.High.Y - b.Low.Y, rise = Rules.Clamp((p.Y - b.Low.Y) / tall, 0, 1);
-            var at = b.World(p);
+            var at = b.World(p) + b.From;
             // Shears of many hands leave a face that sags and bulges over two or
             // three metres, never back to the stones nor far into the way.
-            float sag = Field(at * .45f, b.Seed + 2) - .5f, broad = Field(at * .85f, b.Seed) - .5f, fine = Field(at * 2.3f, b.Seed + 1) - .5f;
+            float sag = Field(at * .45f, 12) - .5f, broad = Field(at * .85f, 10) - .5f, fine = Field(at * 2.3f, 11) - .5f;
             p += normal * (Rules.Clamp(.46f * sag + .24f * broad + .08f * fine, -.12f, .20f) * (.25f + .75f * b.Wild));
             p.Y += b.Ground(p.X) + b.Lift(p.X) * rise * rise;
             return p;
@@ -85,20 +92,25 @@ namespace Labyrinth.Rendering
         public void Hedge(in HedgeBox box, in HedgeLook look, bool far = false)
         {
             int page = Leaves.At(Leaves.Find("clipped")).Slice;
-            float shift = Rules.Unit(box.Seed, 3);
+            // A coordinate of the page, whole metres off its place in the world.
+            static float Start(float at) => at - Floor(at);
             void Side(int axis, bool high, HedgeBox b, HedgeLook k)
             {
+                bool joint = axis == 0 && !(high ? b.Right : b.Left);
                 // The two directions that span this face.
                 Span<float> low = stackalloc float[] { b.Low.X, b.Low.Y, b.Low.Z }, top = stackalloc float[] { b.High.X, b.High.Y, b.High.Z };
                 int s = axis == 0 ? 2 : 0, t = axis == 1 ? 2 : 1;
                 bool Seen(int a, bool h) => a == 0 ? h ? b.Right : b.Left : a == 1 ? h && b.Top : h ? b.Front : b.Back;
                 // What the shears have been over is flat.
                 float step = far ? 2.7f : b.Wild < .5f ? .9f : .72f;
-                Ticks(gridA, low[s], top[s], Seen(s, false), Seen(s, true), b.Round, step, far);
+                Ticks(gridA, low[s], top[s], Seen(s, false), Seen(s, true), b.Round, step, far || joint);
                 float from = axis == 2 && !high && b.Buried > low[t] ? b.Buried : low[t];
                 Ticks(gridB, from, top[t], Seen(t, false), Seen(t, true), b.Round, step, far);
                 int first = Corners.Count, wide = gridA.Count;
                 Span<float> q = stackalloc float[3];
+                var origin = b.Foot + b.From;
+                float startU = Start((s == 0 ? Vector3.Dot(origin, b.Along) : Vector3.Dot(origin, b.Out)) + low[s]),
+                    startV = Start((t == 1 ? origin.Y : Vector3.Dot(origin, b.Out)) + low[t]);
                 q[axis] = high ? top[axis] : low[axis];
                 foreach (float v in gridB)
                     foreach (float u in gridA)
@@ -106,6 +118,7 @@ namespace Labyrinth.Rendering
                         q[s] = u; q[t] = v;
                         var at = new Vector3(q[0], q[1], q[2]);
                         var p = OnHedge(b, at, out var n);
+                        if (joint) n = high ? Vector3.UnitX : -Vector3.UnitX;
                         // The normal of the swollen face, from two near points.
                         Vector3 du = default, dv = default;
                         q[s] = u + .12f; du = OnHedge(b, new Vector3(q[0], q[1], q[2]), out _);
@@ -113,7 +126,7 @@ namespace Labyrinth.Rendering
                         q[s] = u; q[t] = v + .12f; dv = OnHedge(b, new Vector3(q[0], q[1], q[2]), out _);
                         q[t] = v - .12f; dv -= OnHedge(b, new Vector3(q[0], q[1], q[2]), out _);
                         var facing = Vector3.Cross(du, dv);
-                        if (facing.LengthSquared() > 1e-9f)
+                        if (!joint && facing.LengthSquared() > 1e-9f)
                         {
                             facing = Vector3.Normalize(facing);
                             if (Vector3.Dot(facing, n) < 0) facing = -facing;
@@ -124,8 +137,8 @@ namespace Labyrinth.Rendering
                         var sprig = k.At(world, rise, n.Y);
                         // Unroll the bend, or leaves would stretch over it. The page
                         // drifts as it goes, so that no two square metres line up.
-                        float slipU = .55f * (Field(world * .55f, b.Seed + 3) - .5f), slipV = .55f * (Field(world * .55f, b.Seed + 5) - .5f);
-                        Corner(world, b.Turned(n), page, (u - low[s]) + shift + slipU, (v - low[t]) + shift + slipV, sprig);
+                        float slipU = .55f * Field((world + b.From) * .55f, 13), slipV = .55f * Field((world + b.From) * .55f, 15);
+                        Corner(world, b.Turned(n), page, u - low[s] + startU + slipU, v - low[t] + startV + slipV, sprig);
                     }
                 for (int j = 0; j + 1 < gridB.Count; j++)
                     for (int i = 0; i + 1 < wide; i++)
@@ -136,8 +149,8 @@ namespace Labyrinth.Rendering
             }
             if (box.Front) Side(2, true, box, look);
             if (box.Back) Side(2, false, box, look);
-            if (box.Left) Side(0, false, box, look);
-            if (box.Right) Side(0, true, box, look);
+            if (box.Left || box.JoinLeft) Side(0, false, box, look);
+            if (box.Right || box.JoinRight) Side(0, true, box, look);
             if (box.Top) Side(1, true, box, look);
         }
 
@@ -223,8 +236,8 @@ namespace Labyrinth.Rendering
             if (box.Top && box.Front) Rim(new Vector3(lo.X, hi.Y, hi.Z), hi, Vector3.UnitZ, every, ref luck, box, look);
             if (box.Top && box.Back && !box.Twin) Rim(new Vector3(lo.X, hi.Y, lo.Z), new Vector3(hi.X, hi.Y, lo.Z), -Vector3.UnitZ, every, ref luck, box, look);
             float foot = lo.Y + .5f;
-            if (box.Left) Rim(new Vector3(lo.X, foot, hi.Z), new Vector3(lo.X, hi.Y, hi.Z), -Vector3.UnitX, every * 1.4f, ref luck, box, look);
-            if (box.Right) Rim(new Vector3(hi.X, foot, hi.Z), hi, Vector3.UnitX, every * 1.4f, ref luck, box, look);
+            if (box.Left) Rim(new Vector3(lo.X, foot, hi.Z), new Vector3(lo.X, hi.Y, hi.Z), -Vector3.UnitX, every, ref luck, box, look);
+            if (box.Right) Rim(new Vector3(hi.X, foot, hi.Z), hi, Vector3.UnitX, every, ref luck, box, look);
         }
 
         // What a hedge has shed lies along its foot, black and rotten under the
