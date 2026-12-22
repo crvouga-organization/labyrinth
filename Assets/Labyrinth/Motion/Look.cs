@@ -297,7 +297,7 @@ namespace Labyrinth.Motion
                     break;
                 default: // The forager: a moss green cape over madder wool and a cloud of red hair.
                     Shape("male", -.75f); Shape("heavy", .3f); Shape("hips", .4f); Shape("head-round", .5f); Shape("nose-point-up", .5f);
-                    Colours(0xefc3a0, 0x8f4a2a, 0x61733f, 0xb9ac8c, 0x5c3626, 0x5c3d28, 0x7c5144, 0x7c5144, 0x4e7a52);
+                    Colours(0xefc3a0, 0x8f4a2a, 0x6b7f45, 0xb9ac8c, 0x71432e, 0x5c3d28, 0x87574a, 0x87574a, 0x4e7a52);
                     Hair("round", null);
                     Wear("brow.fine", "mantle", "hooddown");
                     if (plated) Over(); else Wear("jumper", "belt");
