@@ -24,8 +24,9 @@ namespace Labyrinth.Rendering
             var openings = new List<FaceOpening>();
             if (plan.Edition >= 2) foreach (int _ in Fittings.Courts(plan, island, Beds, Glows, openings)) yield return null;
             foreach (int _ in MantleGrowth.Grow(plan, island, Beds, openings)) yield return null;
-            Sight = new MantleSight(plan, island, Beds, openings);
+            Sight = new MantleSight(plan, island, Beds.Count);
             yield return null;
+            foreach (int _ in Sight.Learn(Beds)) yield return null;
             if (plan.Edition >= 2) Live = new MazePieces(plan, island);
             grown = true;
         }

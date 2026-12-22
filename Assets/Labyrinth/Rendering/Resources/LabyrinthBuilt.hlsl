@@ -37,7 +37,9 @@ half3 CladNature(uint skin)
 // the area, then its floor in metres over -16 in two parts.
 TEXTURE2D(_LabWorks);
 SAMPLER(sampler_LabWorks);
+#define WORKS_RUINS 3u
 #define WORKS_HALLS 5u
+#define WORKS_LIBRARY 7u
 #define WORKS_CRYPT 8u
 #define WORKS_HEART 10u
 
@@ -56,6 +58,13 @@ struct Mason
 // The rocks of the survey, freshly cut: MazeStone.Fresh.
 static const half3 BED[8] = { half3(.32, .27, .19), half3(.42, .30, .18), half3(.47, .42, .32), half3(.13, .14, .155),
     half3(.30, .27, .255), half3(.085, .088, .090), half3(.36, .27, .17), half3(.32, .27, .19) };
+
+// What the court at a place was for, whoever built it.
+uint CourtOf(float3 p)
+{
+    float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(p.xz / 12 + .5) + 32.5) / 64, 0);
+    return w.a < .4 ? 0u : (uint)(w.r * 255 + .5);
+}
 
 Mason MasonOf(float3 p, float3 n)
 {
@@ -81,6 +90,9 @@ Mason MasonOf(float3 p, float3 n)
     // Dug out of its own ground, sawn small enough for one man to carry, and
     // limewashed for the dead.
     else if (o.area == WORKS_CRYPT) { o.set = float4(.50, .46, .22, .30); o.joint = .32; o.dressed = .45; o.stone = lerp(BED[rock], half3(.42, .39, .32), .62); }
+    // Houses. One man laid these with what he could lift, and all of one row
+    // came out of the same hole.
+    else if (o.area == WORKS_RUINS) { o.set = float4(.64, .40, .42, .40); o.joint = .62; o.dressed = .25; o.stone = lerp(BED[rock], half3(.37, .32, .24), .40); }
     else o.area = 0u;
     return o;
 }
@@ -266,6 +278,8 @@ Clothed Dress(Clad c, half3 turn)
             const half3 see = half3(.2126, .7152, .0722);
             half own = dot(c.dye, see), theirs = dot(by.stone, see);
             c.dye = by.stone * lerp(1, clamp(own / .19, .5, 1.5), .5);
+            // A sawn wall has gone dull. Whatever was rubbed smooth before it has not.
+            if (c.bond == 1u && by.area == WORKS_HALLS) c.dye *= .72;
             if (c.bond == 1u && by.area == WORKS_HALLS) coat = Fresco(c, by, uv, wide, mid, fine, paint);
         }
         else if (c.carved && by.area != 0u) by.dressed = .62;
@@ -498,6 +512,8 @@ Clothed Dress(Clad c, half3 turn)
     // It has met boards and limewash on the way and lost its blue.
     albedo *= lerp(half3(1, 1, 1), half3(1.24, 1.03, .80), inside) * (1 - .3 * dim);
     _Swept = inside;
+    _Hidden = smoothstep(.10, .60, cover);
+    _Room = inside;
 
     half outside = 1 - inside;
     [branch] if (cloth && c.kind == 0u)
@@ -549,6 +565,12 @@ Clothed Dress(Clad c, half3 turn)
     {
         // Sun turns what faces it to silver.
         half pale = saturate(c.normal.y * 1.5 - .2) * outside * (.35 + .3 * mid);
+        // Among high shelves there is little sun, and readers' shoes have
+        // rubbed their wax into the floor.
+        [branch] if (planks && c.normal.y > .7)
+        {
+            if (CourtOf(c.world) == WORKS_LIBRARY) { pale *= .15; albedo *= half3(1.30, 1.04, .80); rough *= .82; }
+        }
         half tone = dot(albedo, half3(.3, .5, .2));
         albedo = lerp(albedo, tone * half3(1.22, 1.17, 1.08), pale);
     }
@@ -665,9 +687,9 @@ half3 Rill(half3 bed, float3 p, float3 n, float3 eye)
 // A way into a thick wall with no glass left in it, all on one flat panel.
 // The eye runs past the jambs, the sill and the lintel into a dim room, or up
 // against the back of a niche. The sun reaches in as far as it would.
-half3 Opening(Clad c, float3 eye, half key, half3 lamps)
+// px and py are the slopes of its panel, which no branch may take.
+half3 Opening(Clad c, float2 px, float2 py, float3 eye, half key, half3 lamps)
 {
-    float2 px = ddx(c.panel), py = ddy(c.panel);
     float turned = px.x * py.y - py.x * px.y, gain = (turned < 0 ? -1 : 1) / max(1e-9, abs(turned));
     float3 wide = (c.dx * py.y - c.dy * px.y) * gain, tall = (c.dy * px.x - c.dx * py.x) * gain;
     // Openings are cut to five centimetres, which holds a distant one still.

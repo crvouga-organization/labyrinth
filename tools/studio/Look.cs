@@ -108,7 +108,7 @@ internal static partial class Shot {
     Lap("maps");
     var reducer = new Reducer(); var surfaces = new List<(V Low, V High)>(); var saved = new long[1 + Levels.Errors.Length]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
     var lamps = new List<Lantern>(); var wheel = District.Wheel(S);
-    void Corners(string name, DistrictCorner[] corners, int[] faces, string program, string pass, string shadow, bool twosided = false, bool writes = true) {
+    void Corners(string name, DistrictCorner[] corners, int[] faces, string program, string pass, string shadow, bool twosided = false, bool writes = true, int[] by = null, int[] casting = null) {
       V low = new V(1e9f), high = new V(-1e9f); foreach (var c in corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
       Lantern lamp = default;
       foreach (var v in corners) { if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position))) { if (lamp.Radius >= .04f) lamps.Add(lamp); lamp = default; } if (v.Material == 5) lamp.Extend(v.Position); }
@@ -119,7 +119,8 @@ internal static partial class Shot {
         for (int i = 0; i < levels.Length; i++) { saved[i] += levels[i].Faces.Length / 3; if (i > 0 && levels[i] == levels[i - 1]) continue;
           int end = i; while (end + 1 < levels.Length && levels[end + 1] == levels[i]) end++;
           extra += i == 0 ? 0 : levels[i].Corners.Length * 32L + levels[i].Faces.Length * 2;
-          reduction.Stop(); pack.Mesh(cuts == 0 ? name : name + " cut " + cuts, "corner", levels[i].Corners, levels[i].Faces, low, high, program, pass, shadow, twosided, writes: writes, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]"); reduction.Start(); }
+          reduction.Stop(); pack.Mesh(cuts == 0 ? name : name + " cut " + cuts, "corner", levels[i].Corners, levels[i].Faces, low, high, program, pass, shadow, twosided, writes: writes, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]", cams: by);
+          if (casting?.Length > 0 && shadow != null) pack.Mesh(name + " shadow", "corner", levels[i].Corners, levels[i].Faces, low, high, program, "casting", shadow, twosided, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]", cams: casting); reduction.Start(); }
         surfaces.Add((low, high)); cuts++;
       }
       reduction.Stop();
@@ -141,10 +142,22 @@ internal static partial class Shot {
     // THEME=Frozen shows this island under another fate.
     var fate = Enum.TryParse<Theme>(Environment.GetEnvironmentVariable("THEME"), out var other) ? other : Run.Theme; facts.Settle(Themes.Card(fate)); Console.WriteLine($"  {fate}");
     Fixtures(rows, points, ids);
-    Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
-    for (int i = 0; i < Blocks.Count; i++) Corners("court " + i, Blocks[i].Corners, Blocks[i].Faces, "District.District", "opaque", Blocks[i].Casts ? "District.Shadows" : null);
+    // In blocks as large as a court, so that a chest at the other end of the island is no part of the price.
+    foreach (var place in Pieces.Select((p, k) => (p.Point, p.Index, Points: k + 1 < Pieces.Count ? Pieces[k + 1].Point : points.Count, Ids: k + 1 < Pieces.Count ? Pieces[k + 1].Index : ids.Count)).Where(p => p.Points > p.Point)
+               .GroupBy(p => (MathF.Floor(points[p.Point].Position.X / Maze.Pitch), MathF.Floor(points[p.Point].Position.Z / Maze.Pitch)))) {
+      var own = new List<DistrictCorner>(); var faces = new List<int>();
+      foreach (var p in place) { int shift = own.Count - p.Point; own.AddRange(points.GetRange(p.Point, p.Points - p.Point)); faces.AddRange(ids.GetRange(p.Index, p.Ids - p.Index).Select(i => i + shift)); }
+      if (faces.Count > 0) Corners("fixtures", own.ToArray(), faces.ToArray(), "District.District", "opaque", "District.Shadows");
+    }
+    // A court behind walls is not drawn, as in the game. What stands higher than its walls still throws its shadow. A camera that moves gets everything.
+    for (int i = 0; i < Blocks.Count; i++) {
+      var (corners, faces, casts, bed) = Blocks[i]; bool Sees(int c) => InMaze == null || cams[c].Skip(5).Any(x => x.StartsWith("clip=")) || InMaze.Stands(bed, Views[c].Eye);
+      var by = Enumerable.Range(0, cams.Length).Where(Sees).ToArray(); var casting = casts && InMaze != null && InMaze.Throws(bed) ? Enumerable.Range(0, cams.Length).Where(c => !Sees(c)).ToArray() : Array.Empty<int>();
+      if (by.Length + casting.Length > 0) Corners("court " + i, corners, faces, "District.District", "opaque", casts ? "District.Shadows" : null, by: by, casting: casting);
+    }
+    for (int c = 0; c < cams.Length && InMaze != null; c++) Console.WriteLine($"  courts for {Names[c]}: {Enumerable.Range(0, Beds.Count).Count(b => InMaze.Stands(b, Views[c].Eye))} of {Beds.Count} blocks seen, {Enumerable.Range(0, Beds.Count).Count(b => !InMaze.Stands(b, Views[c].Eye) && InMaze.Throws(b))} more throw a shadow");
     AddMantle(pack);
-    SeaGrid.Build(out var sea, out var seaFaces); pack.Mesh("sea", "point", sea, seaFaces, default, default, "Sea.Sea", "water", twosided: true, everywhere: true);
+    AddSea(pack);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
@@ -198,6 +211,9 @@ internal static partial class Shot {
         var bytes = MemoryMarshal.AsBytes(now.AsSpan()); for (int i = 0; i < now.Length; i++) { var both = MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 24)); both[0] = axle + V.Transform(both[0] - axle, turn); both[1] = V.Transform(both[1], turn); low = V.Min(low, both[0]); high = V.Max(high, both[0]); }
         pack.Mesh("wheel", "corner", now, faces, low, high, "District.District", "opaque", shadow, cam: cam, frame: pictures > 1 ? k : -1); } }
   }
+  // Who stands where in every picture, so that the ground beside them is shaded as in the game.
+  static readonly Dictionary<(int Cam, int Picture), List<Action<ContactShade>>> Standing = new();
+  static void Stands(int cam, int picture, Action<ContactShade> who) { if (!Standing.TryGetValue((cam, picture), out var all)) Standing[(cam, picture)] = all = new(); all.Add(who); }
   static readonly LampPick Pick = new LampPick();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
@@ -206,6 +222,8 @@ internal static partial class Shot {
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
     facts.Light(s.Sun, rain, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
     facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
+    var contacts = new ContactShade(); contacts.Begin(eye); if (Standing.TryGetValue((Seen.Count - 1, Seen[^1].Count), out var bodies)) foreach (var who in bodies) who(contacts);
+    facts.Standing(contacts);
     V ahead = V.Normalize(look - eye), key = new V(facts.Values[0].X, facts.Values[0].Y, facts.Values[0].Z);
     var view = M.CreateLookAtLeftHanded(eye, look, V.UnitY) * M.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000);
     float[] reach = { 15, 48, 170 }; int map = SceneQuality.At(SceneQuality.Default).ShadowSide(key.Y, 0); var casts = new M[3];
@@ -229,7 +247,7 @@ internal static partial class Shot {
     // The viewer chooses from them for each draw.
     var own = Burning(Seen.Count - 1); int now = Math.Min(Seen[^1].Count, own.Length) - 1; data.AddRange(new[] { (float)touching.Count + Warm.Count + (now < 0 ? 0 : 1), 0, 0, 0 });
     foreach (var (at, power) in Warm) data.AddRange(new[] { at.X, at.Y, at.Z, 1 / 81f, power, power * .448f, power * .119f, 1 });
-    if (now >= 0) data.AddRange(new[] { own[now].X, own[now].Y + .25f, own[now].Z, 1 / (15f * 15), 4.6f, 4.6f * .477f, 4.6f * .119f, 1 }); // HuntScene.Lantern
+    if (now >= 0) data.AddRange(new[] { own[now].Flame.X, own[now].Flame.Y, own[now].Flame.Z, 1 / (15f * 15), 4.6f, 4.6f * .477f, 4.6f * .119f, 1 }); // HuntScene.Lantern
     foreach (int i in touching) { var x = lamps[i]; float p = x.Strength * amount; data.AddRange(new[] { x.Center.X, x.Center.Y, x.Center.Z, 1 / (x.Range * x.Range), p, p * .434f, p * .084f, share[i] }); }
     return (data.ToArray(), Floats(facts.Values));
   }

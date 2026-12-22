@@ -5,10 +5,9 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Rendering
 {
-    // What somebody can make out of the growth on the maze from where they
-    // stand. Leaves are drawn as far as they can be told from a painted wall,
-    // hedges in a coarse cut beyond that, and a block of courts that lies
-    // behind walls not at all.
+    // What somebody can make out of the maze from where they stand. Leaves are
+    // drawn as far as they can be told from a painted wall, hedges in a coarse
+    // cut beyond that, and a block of courts that lies behind walls not at all.
     internal sealed class MantleSight
     {
         public enum Part : byte { Nothing, Far, Near }
@@ -23,14 +22,18 @@ namespace Labyrinth.Rendering
 
         sealed class Block { public Vector3 Low, High; public Vector3[] Looks; }
 
-        readonly Block[] blocks;
+        // What grows there, and what was built there.
+        readonly Block[] blocks, courts;
+        // Blocks with something that stands higher than a wall round its court.
+        // Its shadow comes over the wall where it is out of sight itself.
+        readonly bool[] tall;
         // The closed walls: how high they stand on the far side of each court
         // along X and along Z. Nothing where light gets through.
         readonly float[] east, north;
         readonly int wide, deep;
         readonly float left, near;
 
-        public MantleSight(RunPlan plan, IIsland island, IReadOnlyList<Fittings.Bed> beds, IReadOnlyList<FaceOpening> openings)
+        public MantleSight(RunPlan plan, IIsland island, int beds)
         {
             var bays = plan.Maze.Bays;
             Point low = bays[0].At, high = low;
@@ -40,8 +43,6 @@ namespace Labyrinth.Rendering
             wide = (int)MathF.Round((high.X - low.X) / Maze.Pitch) + 2; deep = (int)MathF.Round((high.Z - low.Z) / Maze.Pitch) + 2;
             east = new float[wide * deep]; north = new float[wide * deep];
             Array.Fill(east, float.MinValue); Array.Fill(north, float.MinValue);
-            var pierced = new HashSet<int>();
-            foreach (var o in openings) pierced.Add(o.Face);
             var by = new List<Contracts.Block>();
             for (int i = 0; i < bays.Count; i++)
             {
@@ -50,8 +51,8 @@ namespace Labyrinth.Rendering
                 foreach (var wall in island.Walls) if (wall.Contains(bay.At, Maze.Pitch)) by.Add(wall);
                 for (int way = 0; way < 4; way++)
                 {
-                    int other = plan.Maze.Beside(i, way);
-                    if (((bay.Links | bay.Gates | bay.Gaps) & 1 << way) != 0 || pierced.Contains(i * 4 + way) || other >= 0 && pierced.Contains(other * 4 + (way + 2 & 3))) continue;
+                    // A window or a banner hangs before a wall that is whole.
+                    if (((bay.Links | bay.Gates | bay.Gaps) & 1 << way) != 0) continue;
                     Point edge = bay.At + Maze.Ways[way] * (Maze.Pitch / 2), along = Maze.Ways[way].Right;
                     if (Falls(plan, edge)) continue;
                     // It hides something only if it stands from end to end.
@@ -68,8 +69,46 @@ namespace Labyrinth.Rendering
                     kept = kept == float.MinValue ? top : MathF.Min(kept, top);
                 }
             }
-            blocks = new Block[beds.Count];
-            for (int i = 0; i < blocks.Length; i++) blocks[i] = Measure(beds[i]);
+            blocks = new Block[beds];
+            courts = new Block[beds];
+            tall = new bool[beds];
+        }
+
+        // What there is to see, one block at a time, so that a browser can
+        // breathe in between.
+        public IEnumerable<int> Learn(IReadOnlyList<Fittings.Bed> beds)
+        {
+            for (int i = 0; i < blocks.Length; i++)
+            {
+                var bed = beds[i];
+                blocks[i] = Measure(bed.Origin, Corners(bed.Solid, bed.Cards));
+                courts[i] = Measure(bed.Origin, Corners(bed.Core, bed.Fine));
+                foreach (var v in bed.Core.Vertices) if (Over(bed.Origin + v.Position)) { tall[i] = true; break; }
+                yield return i;
+            }
+        }
+
+        static IEnumerable<Vector3> Corners(Mantle a, Mantle b)
+        {
+            foreach (var c in a.Corners) yield return c.Position;
+            foreach (var c in b.Corners) yield return c.Position;
+        }
+
+        static IEnumerable<Vector3> Corners(Fittings a, Fittings b)
+        {
+            foreach (var v in a.Vertices) yield return v.Position;
+            foreach (var v in b.Vertices) yield return v.Position;
+        }
+
+        // Whether this rises above the lowest closed wall of its court.
+        bool Over(Vector3 at)
+        {
+            int x = (int)MathF.Floor((at.X - left) / Maze.Pitch), z = (int)MathF.Floor((at.Z - near) / Maze.Pitch);
+            if (x < 1 || z < 1 || x >= wide || z >= deep) return true;
+            float rim = float.MaxValue;
+            foreach (float top in stackalloc[] { east[x + wide * z], east[x - 1 + wide * z], north[x + wide * z], north[x + wide * (z - 1)] })
+                if (top != float.MinValue) rim = MathF.Min(rim, top);
+            return at.Y > rim + .3f;
         }
 
         static bool Falls(RunPlan plan, Point edge)
@@ -78,23 +117,27 @@ namespace Labyrinth.Rendering
             return false;
         }
 
-        static Block Measure(Fittings.Bed bed)
+        static Block Measure(Vector3 origin, IEnumerable<Vector3> corners)
         {
+            // Squares round the origin of the block. What lies further out counts for the last one.
+            const int half = 4 * Fittings.Bed.Side, side = 2 * half;
             var one = new Block { Low = new Vector3(float.MaxValue), High = new Vector3(float.MinValue) };
-            var squares = new Dictionary<(int, int), (Vector3 Low, Vector3 High)>();
-            foreach (var part in new[] { bed.Solid, bed.Cards })
-                foreach (var corner in part.Corners)
-                {
-                    var p = corner.Position;
-                    one.Low = Vector3.Min(one.Low, p); one.High = Vector3.Max(one.High, p);
-                    var key = ((int)MathF.Floor(p.X / Square), (int)MathF.Floor(p.Z / Square));
-                    if (!squares.TryGetValue(key, out var span)) span = (p, p);
-                    squares[key] = (p.Y < span.Low.Y ? p : span.Low, p.Y > span.High.Y ? p : span.High);
-                }
-            one.Looks = new Vector3[2 * squares.Count];
-            int n = 0;
-            foreach (var span in squares.Values) { one.Looks[n++] = bed.Origin + span.High; one.Looks[n++] = bed.Origin + span.Low; }
-            one.Low += bed.Origin; one.High += bed.Origin;
+            var low = new Vector3[side * side]; var high = new Vector3[side * side];
+            Array.Fill(low, one.Low); Array.Fill(high, one.High);
+            foreach (var p in corners)
+            {
+                one.Low = Vector3.Min(one.Low, p); one.High = Vector3.Max(one.High, p);
+                int x = (int)MathF.Floor(p.X / Square) + half, z = (int)MathF.Floor(p.Z / Square) + half;
+                int at = Math.Min(side - 1, Math.Max(0, x)) + side * Math.Min(side - 1, Math.Max(0, z));
+                if (p.Y < low[at].Y) low[at] = p;
+                if (p.Y > high[at].Y) high[at] = p;
+            }
+            var looks = new List<Vector3>();
+            for (int i = 0; i < low.Length; i++)
+                if (high[i].Y >= low[i].Y) { looks.Add(origin + high[i]); looks.Add(origin + low[i]); }
+            one.Looks = looks.ToArray();
+            if (looks.Count == 0) return one;
+            one.Low += origin; one.High += origin;
             return one;
         }
 
@@ -108,6 +151,16 @@ namespace Labyrinth.Rendering
             if (metres > 0 && !Seen(b, eye)) return Part.Nothing;
             return metres < (now == Part.Far ? Whole - Hold : Whole) ? Part.Near : Part.Far;
         }
+
+        // Whether anything built there can be seen from here.
+        public bool Stands(int block, Vector3 eye)
+        {
+            var b = courts[block];
+            return b.Looks.Length > 0 && (Vector3.Distance(eye, Vector3.Clamp(eye, b.Low, b.High)) == 0 || Seen(b, eye));
+        }
+
+        // Whether its shadow may be seen when it cannot.
+        public bool Throws(int block) => tall[block];
 
         bool Seen(Block b, Vector3 eye)
         {

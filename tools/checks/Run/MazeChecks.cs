@@ -100,19 +100,16 @@ namespace Labyrinth.Checks
             return $"seed {island.Seed}: a person {times[walks / 10]:F0} to {times[walks * 9 / 10]:F0} min, middle {times[walks / 2]:F0}, {courts / walks:F0} of {bays.Count} courts seen, {metres / walks:F0} m on the way in, {back / walks / 60:F0} min out";
         }
 
-        static IEnumerable<(string What, bool Good, string Note)> Tombs(Chart chart, bool second, HuntBot alone)
+        // Every trial has a sailor of its own on an island of its own, with
+        // nothing on them and nothing done. One who had robbed a loft before
+        // went through the floors in the mail they had found there.
+        static readonly (string Name, int Mates, Func<HuntBot, IEnumerable<(string What, bool Good, string Note)>> Try)[] Trials =
         {
-            foreach (var one in alone.TryGraves()) yield return one;
-            using var pair = new HuntBot(chart, second, Players[0], 1);
-            foreach (var one in pair.TryGravesTogether()) yield return one;
-        }
-
-        static IEnumerable<(string What, bool Good, string Note)> Floors(Chart chart, bool second, HuntBot alone)
-        {
-            foreach (var one in alone.TryFloors(false)) yield return one;
-            using var pair = new HuntBot(chart, second, Players[0], 1);
-            foreach (var one in pair.TryFloors(true)) yield return one;
-        }
+            ("stairs", 0, b => b.TryStairs()), ("foes", 0, b => b.TryFoes()), ("hunter", 0, b => b.TryHunter()),
+            ("tombs", 0, b => b.TryGraves()), ("tombs", 1, b => b.TryGravesTogether()),
+            ("floors", 0, b => b.TryFloors(false)), ("floors", 1, b => b.TryFloors(true)),
+            ("deeds", 0, b => b.TryMaze()), ("loads", 0, b => b.TryLoads())
+        };
 
         // Everything near one point that could stop somebody, for when a
         // log says that something did.
@@ -231,10 +228,13 @@ namespace Labyrinth.Checks
                         catch (InvalidDataException e) { lock (totals) { totals["ways"] = (totals.GetValueOrDefault("ways").Good, totals.GetValueOrDefault("ways").All + 1); faults.Add(e.Message); } }
                     return;
                 }
-                foreach (bool second in new[] { false, true })
+                var jobs = Trials.Where(t => only == null || t.Name == only).SelectMany(t => new[] { (t, false), (t, true) }).ToList();
+                Require(jobs.Count > 0, $"there is no trial called {only}");
+                Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = count == 1 ? threads : 1 }, job =>
                 {
-                    using var bot = new HuntBot(chart, second, Players[0]);
-                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : only == "foes" ? bot.TryFoes() : only == "hunter" ? bot.TryHunter() : only == "tombs" ? Tombs(chart, second, bot) : only == "floors" ? Floors(chart, second, bot) : bot.TryStairs().Concat(bot.TryFoes()).Concat(bot.TryHunter()).Concat(Tombs(chart, second, bot)).Concat(Floors(chart, second, bot)).Concat(bot.TryMaze()).Concat(bot.TryLoads())))
+                    var (trial, second) = job;
+                    using var bot = new HuntBot(chart, second, Players[0], trial.Mates);
+                    foreach (var (what, good, note) in trial.Try(bot))
                         lock (totals)
                         {
                             var t = totals.TryGetValue(what, out var had) ? had : default;
@@ -242,7 +242,7 @@ namespace Labyrinth.Checks
                             if (!good) faults.Add($"seed {(second ? chart.Second : chart.First).Seed} {what}: {note}");
                         }
                     if (log) lock (totals) foreach (string line in bot.Lines) Console.WriteLine(line);
-                }
+                });
             });
             if (tally) Console.Write(Show(given));
             foreach (var fault in faults.OrderBy(f => f, StringComparer.Ordinal).Take(log ? 400 : 40)) Console.WriteLine(fault);
@@ -334,6 +334,7 @@ namespace Labyrinth.Checks.Run
                     yield return ("stair", there, $"{(down ? "down" : "up")} from {rest} y {from:F2}, come from {(above ? "above" : "below")}, got to {Here} y {Self.Y:F2} instead of {to} in {plan.AreaOf(b.Bay)}");
                 }
             }
+            watch = null;
         }
 
         // Whatever leaps, rolls or is thrown somewhere can walk off again. A
@@ -515,7 +516,7 @@ namespace Labyrinth.Checks.Run
                 Run.Learn(Mark.None);
                 bool Struck(float far)
                 {
-                    watch = game.Calm;
+                    watch = () => game.Calm(); // not the game of this moment, for a reload makes another
                     game.Place(0, h.At + new Point(far, 0), site.Sample(h.At + new Point(far, 0)).Y);
                     if (Run.Still(h.Kind)) return far < Hazard.HandLength;
                     for (int t = 0; t < Hazard.Period(h.Kind, false) + 5; t++) { Tick(); if (Me.Health < Me.Most) return true; }
@@ -531,48 +532,82 @@ namespace Labyrinth.Checks.Run
         // What there is to stand on here, no more than a step above this height.
         float Under(Point at, float y) => MathF.Max(site.Sample(at).Y, plan.Built.Footing(at, y + .7f, Run, Run.Ticks, out _));
 
-        // The treasure let go on a stair, a bank or beside a wall is taken up
-        // again: some side of it offers that, and the bot finds it.
-        IEnumerable<(string What, bool Good, string Note)> TryLifts()
+        // Whoever carries the treasure may let go of it anywhere they can carry
+        // it to, and take it up again: on a stair, against a bank, over a tomb or
+        // in the corner of a wall. It is carried there and dropped, never laid
+        // there by hand, for a hand can lay it where nobody could.
+        internal IEnumerable<(string What, bool Good, string Note)> TryLifts(int most = 260)
         {
             // About lifting it, not about living through the night beside it.
             watch = () => game.Mend(0);
-            var all = plan.Built.All;
-            for (int i = 0; i < all.Count; i++)
+            var goals = new List<(Point From, Point To, string What)>();
+            foreach (var b in plan.Built.All)
             {
-                var b = all[i];
-                if (b.Kind is not (BuiltKind.Stairs or BuiltKind.Plinth) || b.Kind == BuiltKind.Plinth && i % 3 != 0) continue;
-                Point up = b.Rise.Squared > 0 ? b.Rise.Unit : new Point(1, 0);
-                for (int n = -1; n < 2; n++)
+                if (b.Kind is BuiltKind.Riser or BuiltKind.Door or BuiltKind.Trap or BuiltKind.Raft) continue;
+                string what = $"{b.Kind} {b.At} in {b.Area}";
+                if (b.Kind == BuiltKind.Stairs)
+                    foreach (float along in new[] { -.6f, 0, .6f }) goals.Add((Foot(b), b.At + b.Rise.Unit * (along * MathF.Abs(b.Half.Dot(b.Rise.Unit))), what));
+                else
+                    foreach (Point way in Maze.Ways) goals.Add((b.At + way * (MathF.Abs(b.Half.Dot(way)) + 1.4f), b.At, what));
+            }
+            for (int i = 0; i < plan.Maze.Bays.Count; i++)
+                foreach (Point way in Maze.Ways) goals.Add((plan.Maze.Bays[i].At + way * 3, plan.Maze.Bays[i].At + way * 5.5f + way.Right * 5.5f, $"corner of {plan.Maze.Bays[i].At} in {plan.AreaOf(i)}"));
+            for (int n = 0; n < Math.Min(most, goals.Count); n++)
+            {
+                var (from, to, what) = goals[(int)((long)n * goals.Count / Math.Min(most, goals.Count))];
+                if (plan.Maze.Find(from) < 0 || site.Sample(from).Depth > .3f || !game.Room(from)) continue;
+                // Nobody carries it, or anything else, through stakes.
+                Point step = (to - from) * .1f;
+                if (plan.Stakes.Any(s => Enumerable.Range(0, 11).Any(k => MathF.Abs(from.X + step.X * k - s.At.X) < s.Half.X + .6f && MathF.Abs(from.Z + step.Z * k - s.At.Z) < s.Half.Z + .6f))) continue;
+                // Somewhere round them there is room for the load to begin with.
+                bool begun = false;
+                for (int k = 0; k < 8 && !begun; k++)
                 {
-                    Point at = b.At + up * (n * .55f * MathF.Abs(b.Half.Dot(new Point(MathF.Abs(up.X), MathF.Abs(up.Z)))));
-                    Point middle = plan.Maze.Bays[b.Bay].At;
-                    game.Place(0, middle, site.Sample(middle).Y);
-                    game.Lay(at);
-                    for (int t = 0; t < 40; t++) Tick();
-                    at = game[BodyId.Tideglass].Position;
-                    int sides = 0;
-                    string why = "";
-                    for (int k = 0; k < 24; k++)
-                    {
-                        Point stand = at + Point.Forward(k * MathF.PI / 12) * .85f;
-                        float y = Under(stand, game[BodyId.Tideglass].Y);
-                        if (!game.Stands(0, stand, y, at)) continue;
-                        if (game.Hint(0).Action == UseAction.Lift) sides++;
-                        else if (why == "") why = $"offers {game.Hint(0).Action} to {Self.Life}, {game.Slip(0)}";
-                    }
-                    game.Place(0, middle, site.Sample(middle).Y);
-                    game.Lay(at);
-                    slips = 0;
-                    report.Ticks = 0; // a bot has patience for one voyage, and this is a hundred small ones
-                    int from = Run.Ticks, tries = 0;
-                    string note = "";
-                    try { for (; tries < 60 && !Loaded && Run.Ticks - from < 45 * Rules.Hz; tries++) Regrip(); }
-                    catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
-                    yield return ("treasure offered", sides > 0, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}: {why}");
-                    yield return ("treasure lifted", Loaded, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}, {sides} sides offer it, {tries} tries, {(Run.Ticks - from) / Rules.Hz} s, now {Here} y {Self.Y:F2}: {note}");
-                    if (Loaded) { Tick(verb: Verb.Drop); for (int t = 0; t < 20; t++) Tick(); }
+                    if (!game.Stands(0, from, site.Sample(from).Y, from + Point.Forward(k * MathF.PI / 4))) break;
+                    game.Give(0);
+                    begun = game.Room(game[BodyId.Tideglass].Position);
                 }
+                if (!begun) { game.Give(-1); continue; }
+                slips = 0;
+                report.Ticks = 0; // a bot has patience for one voyage, and this is a hundred small ones
+                for (int t = 0; t < 20; t++) Tick(look: to - Here);
+                Point last = Here;
+                for (int t = 0, idle = 0; t < 60 && idle < 8 && Loaded && Here.Distance(to) > .25f; t++)
+                {
+                    Tick((to - Here).Unit, to - Here);
+                    idle = Here.Distance(last) < .02f ? idle + 1 : 0;
+                    last = Here;
+                }
+                bool slipped = !Loaded;
+                if (Loaded) Tick(verb: Verb.Drop);
+                for (int t = 0; t < 45; t++) Tick();
+                Body item = game[BodyId.Tideglass];
+                var (stood, height) = (Here, Self.Y);
+                for (int t = 0; t < 12; t++) Tick(look: item.Position - Here);
+                item = game[BodyId.Tideglass];
+                // Round a corner nobody reaches it. What can be reached is offered.
+                bool once = game.Hint(0).Action == UseAction.Lift || !game.Within(0);
+                string first = $"offers {game.Hint(0).Action}, {game.Slip(0)}";
+                int sides = 0;
+                string why = "nobody can stand beside it";
+                for (int k = 0; k < 24; k++)
+                {
+                    Point stand = item.Position + Point.Forward(k * MathF.PI / 12) * .85f;
+                    if (!game.Stands(0, stand, Under(stand, item.Y), item.Position)) continue;
+                    if (game.Hint(0).Action == UseAction.Lift) sides++;
+                    else why = $"offers {game.Hint(0).Action} to {Self.Life}, {game.Slip(0)}";
+                }
+                game.Place(0, stood, height);
+                int began = Run.Ticks, tries = 0;
+                string note = "";
+                // Somebody who knows the maze stands still while the pages fly
+                // and climbs a stair before the flood. That takes its time.
+                try { for (; !Loaded && Run.Ticks - began < 90 * Rules.Hz; tries++) Regrip(); }
+                catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
+                string where = $"{what}: from {from} to {to}, {(slipped ? "slipped" : "let go")} at {stood} y {height:F2} and lies at {item.Position} y {item.Y:F2} on {item.Support}, {sides} sides offer it";
+                yield return ("offered at once", once, $"{where}, {first}");
+                yield return ("treasure offered", sides > 0, $"{where}, {why}");
+                yield return ("treasure lifted", Loaded, $"{where}, {tries} tries, {(Run.Ticks - began) / Rules.Hz} s, now {Here} y {Self.Y:F2}: {note}");
             }
             watch = null;
             game.Give(-1);

@@ -50,6 +50,13 @@ namespace Labyrinth.Editor
             // No material samples scene depth. Keep depth testing but
             // don't force a full-screen copy or an extra geometry prepass.
             pipeline.supportsCameraDepthTexture = false;
+            // URP tells the shaders how large the shadow map is only when soft
+            // shadows are on, and LabyrinthFrame.hlsl softens the edges itself with
+            // that size. There is no public way to turn them on.
+            var settings = new SerializedObject(pipeline);
+            var soft = settings.FindProperty("m_SoftShadowsSupported") ?? throw new BuildFailedException("Missing URP's soft shadow setting.");
+            soft.boolValue = true;
+            settings.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.CreateAsset(pipeline, Generated + "/Harbor.asset");
             GraphicsSettings.defaultRenderPipeline = pipeline;
             QualitySettings.renderPipeline = pipeline;
@@ -68,18 +75,49 @@ namespace Labyrinth.Editor
             MaterialAsset("LabyrinthCobble", "Labyrinth/Cobble", false);
             MaterialAsset("LabyrinthSpray", "Labyrinth/Spray", false);
             MaterialAsset("LabyrinthFall", "Labyrinth/Fall", false);
+            // Drawn many at a time from a material made in play, so this one only keeps the variant in the build.
+            MaterialAsset("LabyrinthAnimal", "Labyrinth/Animal", true);
             MaterialAsset("LabyrinthDust", "Labyrinth/Dust", false);
             MaterialAsset("LabyrinthMantle", "Labyrinth/Mantle", false);
             if (!AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
                     "Assets/Labyrinth/Player/Resources/Labyrinth/Tideglass.tss"))
                 throw new BuildFailedException("Missing desktop theme.");
             AssetDatabase.SaveAssets();
+            if (web) Compile("Assets/Labyrinth/Rendering/Resources");
             if (GraphicsSettings.defaultRenderPipeline != pipeline ||
                 QualitySettings.renderPipeline != pipeline ||
                 EditorGraphicsSettings.GetRenderPipelineGlobalSettingsAsset<UniversalRenderPipeline>() != globals ||
                 pipeline.rendererDataList.Length != 1 || pipeline.rendererDataList[0] != renderer ||
-                !pipeline.supportsMainLightShadows)
+                !pipeline.supportsMainLightShadows || !pipeline.supportsSoftShadows)
                 throw new BuildFailedException("Incomplete URP settings or missing main light shadows.");
+        }
+
+        // Import only skims a shader. What the compiler refuses would otherwise
+        // stop the build near its end, so the main variants are compiled here.
+        static void Compile(string folder)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int count = 0;
+            foreach (string path in AssetDatabase.FindAssets("t:Shader", new[] { folder }).Select(AssetDatabase.GUIDToAssetPath))
+            {
+                var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+                var data = ShaderUtil.GetShaderData(shader).GetSubshader(0);
+                for (int i = 0; i < data.PassCount; i++)
+                {
+                    string[] known = ShaderUtil.GetPassKeywords(shader, new PassIdentifier(0, (uint)i)).Select(keyword => keyword.name).ToArray();
+                    string[] usual = known.Where(name => name is "_MAIN_LIGHT_SHADOWS_CASCADE" or "_ADDITIONAL_LIGHTS" or "INSTANCING_ON").ToArray();
+                    foreach (string own in known.Where(name => name is "_CUT" or "_FOLIAGE" or "_PLAIN" or "_LAID" or "_LEAVES" or "_SOLID" or "_TUFTS").Prepend(""))
+                    {
+                        var variant = data.GetPass(i).CompileVariant(ShaderType.Vertex, own == "" ? usual : usual.Append(own).ToArray(),
+                            ShaderCompilerPlatform.GLES3x, BuildTarget.WebGL);
+                        count++;
+                        foreach (var note in variant.Messages)
+                            if (note.severity == ShaderCompilerMessageSeverity.Error)
+                                throw new BuildFailedException($"{path} pass {i} {own}: {note.message} ({note.file}:{note.line})");
+                    }
+                }
+            }
+            Debug.Log($"Compiled {count} shader variants in {clock.Elapsed.TotalSeconds:0} s.");
         }
 
         static void MaterialAsset(string resource, string name, bool instancing)

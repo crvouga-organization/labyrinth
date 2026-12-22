@@ -76,6 +76,39 @@ namespace Labyrinth.Checks.Run
             return blow < 0 ? -1 : Math.Max(1, blow - before);
         }
 
+        // The largest share of the body that is inside the person it fights, at
+        // one moment, and how much further back it would have to be drawn to
+        // leave them alone. The person is a post of sixteen centimetres.
+        internal static (float Share, FoeState When, float Back) Within(FoeKind kind, List<Moment> reel)
+        {
+            var actor = new FoeActor();
+            var worst = new float[13];
+            var when = FoeState.Rest;
+            for (int t = 1; t < reel.Count; t++)
+            {
+                var m = reel[t];
+                if (!actor.Show(1, reel[t - 1].Foe, m.Foe, m.Mind, m.Ground, 1, t / (float)Rules.Hz, 1f / Rules.Hz, m.Sailor + new Vector3(0, 1.6f, 0))) break;
+                if (Vector3.Distance(m.Sailor, actor.At) > actor.Flesh.Reach + 1.5f) continue;
+                var ahead = Vector3.Transform(Vector3.UnitZ, actor.Turn);
+                var inside = new int[worst.Length];
+                foreach (ref readonly var c in actor.Flesh.Corners.AsSpan())
+                {
+                    Vector3 d = actor.At + Vector3.Transform(Flesh.Place(c, actor.Flesh.Joints, actor.Bones), actor.Turn) - m.Sailor;
+                    if (d.Y < .2f || d.Y > 1.7f) continue;
+                    for (int k = 0; k < inside.Length; k++, d -= ahead * .1f) if (d.X * d.X + d.Z * d.Z < .16f * .16f) inside[k]++;
+                }
+                for (int k = 0; k < worst.Length; k++)
+                {
+                    float share = inside[k] / (float)actor.Flesh.Corners.Length;
+                    if (share <= worst[k]) continue;
+                    worst[k] = share;
+                    if (k == 0) when = m.Foe.State;
+                }
+            }
+            int enough = Array.FindIndex(worst, x => x < .02f);
+            return (worst[0], when, enough < 0 ? 9 : enough * .1f);
+        }
+
         internal static float Nearest(List<Moment> reel) => reel.Min(m => new Vector2(m.Sailor.X - m.Foe.At.X, m.Sailor.Z - m.Foe.At.Z).Length());
 
         // What an eye would object to: feet that slip, a back that never bends

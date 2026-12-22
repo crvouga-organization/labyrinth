@@ -89,14 +89,16 @@ namespace Labyrinth.Rendering
         public static readonly string[] Names =
         {
             "_LabSun", "_LabKey", "_LabUp", "_LabSide", "_LabDown", "_LabHaze", "_LabWind", "_LabWet",
-            "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabSlide", "_LabShelterMap", "_LabLand", "_LabSkinRate"
+            "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabSlide", "_LabShelterMap", "_LabLand", "_LabSkinRate",
+            "_LabGlow", "_LabGather", "_LabStand"
         };
         public const int Sun = 0, Key = 1, Up = 2, Side = 3, Down = 4, Haze = 5, Wind = 6, Wet = 7,
-            Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Slide = 13, Shelter = 14, Land = 15, Rates = 16, Scans = 32;
-        public readonly Vector4[] Values = new Vector4[48];
+            Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Slide = 13, Shelter = 14, Land = 15, Rates = 16, Scans = 32,
+            Glow = 48, Gather = 49, Stand = 50;
+        public readonly Vector4[] Values = new Vector4[Stand + ContactShade.Most];
 
         // The sun is drawn a little larger and dimmer than it is.
-        const float SunPower = 20, MoonPower = .052f;
+        const float SunPower = 20, MoonPower = .052f, Tipped = .38f;
         static readonly Vector3 Weigh = new Vector3(.2126f, .7152f, .0722f);
         Vector3 litFrom;
         float litMist = -1, litRain, blownAt = float.MinValue, murk, hangs = 1;
@@ -128,7 +130,14 @@ namespace Labyrinth.Rendering
         // Smoke in the air, and the mist that hangs with it. A little of the
         // smoke always stays about. Mist gathers before rain and thins after.
         float Smoke => Values[Land].Y * Values[Land].Z;
-        float Mist => murk * hangs * (1 - .75f * (Values[Land].Y - Smoke));
+        float Mist => Hung(0);
+        float Hung(float low) => MathF.Max(murk * MathF.Max(hangs, low), Dew * low) * (1 - .75f * (Values[Land].Y - Smoke));
+
+        // How far the sun has come down to the hour of long shadows: 0 all
+        // through the day, 1 as it touches the sea, and gone again by night.
+        // Mist then gathers in the hollows, on a clear day too.
+        const float Dew = .20f;
+        static float Low(float rise) => (1 - Rules.Ease((rise - .12f) / .36f)) * Rules.Ease((rise + .16f) / .16f);
 
         // The sky goes with the fronts: cloud gathers before rain, parts after
         // it, and lies thicker over a damp island. Set to false, a dry sky
@@ -158,7 +167,7 @@ namespace Labyrinth.Rendering
 
         public void Light(Vector3 sun, float rain, float humidity, float cover)
         {
-            float hung = Mist, mist = 1 + 1.4f * humidity + 5 * rain + 3.5f * hung + 5 * Smoke;
+            float hung = Hung(Low(sun.Y)), mist = 1 + 1.4f * humidity + 5 * rain + 3.5f * hung + 5 * Smoke;
             if (litMist < 0 || Vector3.DistanceSquared(sun, litFrom) > 4e-6f || MathF.Abs(rain - litRain) > .004f ||
                 MathF.Abs(mist - litMist) > MathF.Max(.01f, .005f * mist)) Survey(sun, rain, mist, cover);
             // Mist lies low and thick. Smoke and rain stand higher.
@@ -168,7 +177,8 @@ namespace Labyrinth.Rendering
         void Survey(Vector3 sun, float rain, float mist, float cover)
         {
             litFrom = sun; litMist = mist; litRain = rain;
-            Vector3 up = default, side = default;
+            Vector3 up = default, side = default, lean = default;
+            float round = MathF.Max(1e-3f, MathF.Sqrt(sun.X * sun.X + sun.Z * sun.Z));
             // A few rays over the dome, weighted by solid angle.
             const int rings = 4, spokes = 7;
             for (int r = 0; r < rings; r++)
@@ -180,10 +190,12 @@ namespace Labyrinth.Rendering
                     Vector3 sky = Atmosphere.Sky(new Vector3(MathF.Cos(turn) * flat, rise, MathF.Sin(turn) * flat), sun, mist);
                     up += sky * rise;
                     side += sky * flat;
+                    lean += sky * (flat * (MathF.Cos(turn) * sun.X + MathF.Sin(turn) * sun.Z) / round);
                 }
             }
             up *= SunPower * 2 / (rings * spokes);
             side *= SunPower * 1.27f / (rings * spokes);
+            lean *= SunPower * 1.27f * MathF.PI / 2 / (rings * spokes);
             Vector3 direct = Atmosphere.Sunlight(.02f, sun.Y, mist) * (SunPower / MathF.PI);
             float dark = 1 - Rules.Ease((sun.Y + .16f) / .16f);
             Vector3 moon = new Vector3(.55f, .74f, 1) * (MoonPower * Rules.Ease(-sun.Y / .2f));
@@ -207,25 +219,62 @@ namespace Labyrinth.Rendering
             side = Vector3.Lerp(side, even * .62f, veil);
             bool day = sun.Y >= -.012f;
             Vector3 key = (day ? direct : moon) * (1 - veil);
+            // The hour of the low sun is golden, and the eye opens for it.
+            float gold = Low(sun.Y) * (1 - veil);
+            if (day) key *= Vector3.Lerp(Vector3.One, new Vector3(1.35f, .95f, .46f), gold);
+            // One side of an evening sky is far brighter than the other. What
+            // looks that way is lit by it, also where no sun comes any more.
+            lean *= hidden * (1 - veil) * (1 - Rules.Ease(sun.Y / .5f)) * Rules.Ease((sun.Y + .16f) / .12f);
             Vector3 toward = day ? sun : -sun;
+            if (day)
+            {
+                // The blue goes out of the shade. A low sun passes over the
+                // ground and lands on trunks, walls and crowns, and they throw
+                // some of it back.
+                Vector3 calm = Vector3.Lerp(Vector3.One, new Vector3(1.15f, 1.05f, .90f), gold);
+                Vector3 thrown = new Vector3(1.05f, .90f, .55f) * (Vector3.Dot(key, Weigh) * .045f * MathF.Sqrt(1 - sun.Y * sun.Y) * gold);
+                up = up * calm + thrown;
+                side = side * calm + thrown * 1.4f;
+            }
             Vector3 fall = up + key * MathF.Max(0, toward.Y);
             // The colour of the ground comes back up. Snow lights a face from below.
             Vector3 down = fall * Vector3.Lerp(Vector3.Lerp(new Vector3(.19f, .165f, .125f), new Vector3(.15f, .145f, .14f), Values[Land].Y), new Vector3(.58f, .61f, .66f), snow);
 
             // Expose for a grey card lying on the ground. The eye follows
             // the light most of the way down, so dusk is dim and night is dark.
-            float card = Vector3.Dot(fall, Weigh);
+            // Under a low sun the card is tipped towards it. Lying flat it saw
+            // only shade, and the shade of evening came out as bright as noon.
+            float card = Vector3.Dot(up + key * MathF.Max(day ? Tipped : 0, toward.Y), Weigh);
             const float noon = 6.2f;
             float expose = MathF.Min(6.2f, 1.5f / MathF.Pow(MathF.Max(1e-4f, card), .72f) / MathF.Pow(noon, .28f));
             // A storm should feel dark, not like a grey noon.
+            expose *= 1 + .42f * gold;
             expose *= (1 - .30f * rain) * (1 - .22f * smoke) * (1 - .14f * snow);
             Values[Sun] = new Vector4(toward, day ? 1 : 0);
             Values[Key] = new Vector4(key * expose, Rules.Clamp(.35f * cover + .2f, 0, 1) * (1 - rain));
             Values[Up] = new Vector4(up * expose, SunPower * expose);
             Values[Side] = new Vector4(side * expose, mist);
+            Values[Glow] = new Vector4(lean * expose, gold);
             Values[Down] = new Vector4(down * expose, MathF.Asin(Rules.Clamp(sun.Y, -1, 1)));
             Values[Wet].Z = expose;
             Values[Wet].W = dark;
+        }
+
+        // Who stands or crouches near the eye, so that the ground beside them
+        // sees less of the sky. The first of them is the circle they all fit in.
+        public void Standing(ContactShade contacts)
+        {
+            Vector3 low = new Vector3(float.MaxValue), high = new Vector3(float.MinValue);
+            for (int i = 0; i < ContactShade.Most; i++)
+            {
+                bool here = i < contacts.Weights;
+                Vector4 load = here ? contacts.Loads[i] : new Vector4(0, -999, 0, .5f);
+                Values[Stand + i] = load;
+                if (!here) continue;
+                low = Vector3.Min(low, new Vector3(load.X, load.Y, load.Z) - new Vector3(4 * load.W));
+                high = Vector3.Max(high, new Vector3(load.X, load.Y, load.Z) + new Vector3(4 * load.W));
+            }
+            Values[Gather] = contacts.Weights == 0 ? new Vector4(0, -999, 0, 0) : new Vector4((low + high) / 2, (high - low).Length() / 2);
         }
 
         // How far the eye has opened in the shade. 1 on open ground.

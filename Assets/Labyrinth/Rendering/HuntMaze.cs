@@ -37,10 +37,10 @@ namespace Labyrinth.Rendering
             else Face(b, a, d, color, kind, c, panel);
         }
 
-        void Flat(Vector3 a, Vector3 b, Vector3 c, Vector3 d, uint color, byte kind, byte panel = 0)
+        void Flat(Vector3 a, Vector3 b, Vector3 c, Vector3 d, uint color, byte kind, byte panel = 0, byte saw = 0)
         {
-            if (Vector3.Cross(b - a, c - a).Y >= 0) Face(a, b, c, color, kind, d, panel);
-            else Face(b, a, d, color, kind, c, panel);
+            if (Vector3.Cross(b - a, c - a).Y >= 0) Face(a, b, c, color, kind, d, panel, saw);
+            else Face(b, a, d, color, kind, c, panel, saw);
         }
 
         // A plain beam or board lying against one side, so nobody ever sees
@@ -88,11 +88,12 @@ namespace Labyrinth.Rendering
                 float mid = s.At(x, y).Y + Origin.Y;
                 Openings?.Add(new FaceOpening(Index * 4 + way, x - wide / 2, mid - high / 2, x + wide / 2, mid + high / 2));
             }
-            // Wax or iron stays with the court. The light goes out with the maze.
+            // Wax or iron stays with the court. No candle is thick enough for a
+            // shadow of its own. The light goes out with the maze.
             public void Glow(Vector3 at, GlowKind kind, bool kept = false) => Glows.Add(new MazeGlow(at + Origin, kind, Area, kept));
             public void Candle(Vector3 at, float height)
             {
-                F.Taper(at, height);
+                Fine.Taper(at, height);
                 Glow(at + Y * height, GlowKind.Candle);
             }
             public Vector3 Put(Point p, float y) => new Vector3(p.X, y, p.Z) - Origin;
@@ -121,7 +122,7 @@ namespace Labyrinth.Rendering
                 var kind = plan.AreaOf(i);
                 if (kind == AreaKind.None) continue;
                 var bay = plan.Maze.Bays[i];
-                var key = ((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)));
+                var key = Bed.Key(bay.At);
                 if (!beds.TryGetValue(key, out var bed)) { beds.Add(key, bed = new Bed { At = bay.At, Y = bay.Y }); order.Add(bed); }
                 var m = new Mason
                 {
@@ -131,19 +132,23 @@ namespace Labyrinth.Rendering
                 Lightly(m, () => Pave(m));
                 Dress(m, i);
                 if (i == plan.Maze.Find(island.Works.Latch)) Haul(m);
-                if (byBay.TryGetValue(i, out var built)) foreach (var b in built) if (!Moves(b.Kind)) Raise(m, b);
+                if (byBay.TryGetValue(i, out var built))
+                {
+                    foreach (var b in built) if (!Moves(b.Kind)) Raise(m, b);
+                    if (kind == AreaKind.Ruins) Roofs(m, built);
+                }
                 yield return i;
             }
             foreach (var h in plan.Hazards)
             {
                 var bay = plan.Maze.Bays[h.Bay];
-                var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
+                var bed = beds[Bed.Key(bay.At)];
                 Warn(new Mason { F = bed.Fine, Fine = bed.Fine, Bed = bed, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
                     Bay = bay, Area = h.Area, Seed = Rules.Stream(plan.Seed, 0x486178 + (ulong)(h.Bay * 7 + (int)h.Kind)) }, h);
             }
             foreach (var (at, half, y) in plan.Stakes)
             {
-                var bed = beds[((int)Floor(plan.Maze.Bays[plan.Maze.Find(at)].At.X / (Maze.Pitch * 3)), (int)Floor(plan.Maze.Bays[plan.Maze.Find(at)].At.Z / (Maze.Pitch * 3)))];
+                var bed = beds[Bed.Key(plan.Maze.Bays[plan.Maze.Find(at)].At)];
                 var origin = new Vector3(bed.At.X, bed.Y, bed.At.Z);
                 for (float x = -half.X + .2f; x < half.X; x += .42f)
                 for (float z = -half.Z + .2f; z < half.Z; z += .42f)
@@ -159,7 +164,7 @@ namespace Labyrinth.Rendering
             {
                 if (loft.Gap is not (GapKind.Rope or GapKind.Raft)) continue;
                 var bay = plan.Maze.Bays[loft.Bay];
-                var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
+                var bed = beds[Bed.Key(bay.At)];
                 Gallows(bed, loft, bay.At);
             }
             order.RemoveAll(b => b.Core.Indices.Count + b.Fine.Indices.Count == 0);
@@ -219,7 +224,7 @@ namespace Labyrinth.Rendering
                     AreaKind.Hedges => (0x7f7c66u, 0x6c7058u, .22f, .61f, Matte), AreaKind.Garden => (0xa2937au, 0x8e8468u, .5f, .61f, Matte),
                     AreaKind.Ruins => (0x847a6au, 0x6e675cu, .42f, .61f, Matte), AreaKind.Alleys => (0x6d6a66u, 0x57565au, .97f, .5f, Matte),
                     AreaKind.Halls => (0xa39b88u, 0x8a8478u, 1.4f, .69f, Matte), AreaKind.Flood => (0x4d5a58u, 0x3f4c4cu, .95f, .5f, Matte),
-                    AreaKind.Library => (0x6a4a32u, 0x573b29u, .98f, 1f, Wood), AreaKind.Crypt => (0x6c6a6eu, 0x57565cu, .92f, .69f, Matte),
+                    AreaKind.Library => (0x7a583bu, 0x5a3f2bu, 1.4f, 1f, Wood), AreaKind.Crypt => (0x6c6a6eu, 0x57565cu, .92f, .69f, Matte),
                     AreaKind.Clock => (0x6c6256u, 0x4f4b46u, .95f, .69f, Matte), AreaKind.Heart => (0x5b625cu, 0x4a514eu, 1.4f, .61f, Matte), _ => (0x77786cu, 0x66695fu, .5f, .61f, Matte)
                 };
                 N = (int)Round(5.5f / size); size = 5.5f / N;
@@ -452,7 +457,11 @@ namespace Labyrinth.Rendering
                 foreach (float x in new[] { -.5f, .5f }) m.F.Board(s, x * (w - .18f), h / 2 + .2f, .03f, .17f, h - .4f, .09f, Oak);
                 m.F.Board(s, 0, floor, .05f, w, .2f, .13f, Oak);
                 m.F.Board(s, 0, h - .09f, .05f, w, .18f, .13f, Oak);
-                if (b.Face % 2 == 0) m.F.Rod(s.At(-w * .42f, floor + .15f, .04f), s.At(-w * .12f, h - .2f, .04f), .06f, .06f, Oak, Wood, 4, false, false);
+                // A brace from either corner post, where it clears the windows.
+                int row = under ? 0 : w > 3.4f ? 2 : 1;
+                float post = w / 2 - .22f, clear = Max(post - 1.1f, row == 0 ? w * .12f : row == 1 ? .64f : w * .25f + .64f);
+                if (b.Face % 2 == 0 && post - clear > .4f)
+                    foreach (int e in Sides) m.F.Rod(s.At(e * post, floor + .15f, .04f), s.At(e * clear, h - .2f, .04f), .06f, .06f, Oak, Wood, 4, false, false);
                 float shift = (b.Face - 1.5f) * .16f * w;
                 if (!door && w > 2)
                 {
@@ -472,7 +481,6 @@ namespace Labyrinth.Rendering
                     Window(m, s, -shift * 1.1f + (shift > 0 ? -1 : 1) * w * .27f, 1.35f, .62f, .74f, paint, m.Roll() < .2f);
                 }
                 else Window(m, s, shift * .4f, 1.35f, .66f, .74f, paint, m.Roll() < .2f);
-                int row = under ? 0 : w > 3.4f ? 2 : 1;
                 for (int i = 0; i < row; i++) Window(m, s, row == 1 ? 0 : (i - .5f) * w * .5f, floor + (h - floor) * .5f, .6f, Min(.8f, (h - floor) * .5f), paint, m.Roll() < .3f);
             }
             m.F = solid;
@@ -545,8 +553,8 @@ namespace Labyrinth.Rendering
                     m.F.Board(s, x, y + .29f, .03f, w + .1f, .06f, .07f, 0x8a888e, Matte);
                     float r = m.Roll();
                     // The dead look out into the room.
-                    if (r < .45f) m.F.Skull(s.At(x - w * .22f, y - .155f, .06f), Atan2(s.Out.X, s.Out.Z) + 1.6f * (r - .22f), .105f, Bone);
-                    if (r < .3f) m.F.Shank(s.At(x, y - .22f, .06f), s.At(x + w * .4f, y - .215f, .05f), .019f, Bone);
+                    if (r < .45f) m.Fine.Skull(s.At(x - w * .22f, y - .155f, .06f), Atan2(s.Out.X, s.Out.Z) + 1.6f * (r - .22f), .105f, Bone);
+                    if (r < .3f) m.Fine.Shank(s.At(x, y - .22f, .06f), s.At(x + w * .4f, y - .215f, .05f), .019f, Bone);
                     if (r > .86f) m.Candle(s.At(x + w * .3f, y - .255f, .07f), .11f);
                 }
             }
@@ -564,7 +572,17 @@ namespace Labyrinth.Rendering
                 bool broad = s.Width > 1.2f;
                 Point out_ = b.At + Maze.Ways[d] * ((d % 2 == 0 ? b.Half.X : b.Half.Z) + .8f) - m.Bay.At;
                 bool inside = Max(Abs(out_.X), Abs(out_.Z)) < 5.6f;
-                if (!broad || !inside) { if (inside) m.F.Board(s, 0, s.Height - .3f, .03f, s.Width * .7f, .3f, .04f, 0x8a6a34, Metal); continue; }
+                if (!broad || !inside)
+                {
+                    // What stands in this row, on a little board where a reader looks.
+                    float wide = Min(.30f, s.Width * .55f), at = Min(1.62f, s.Height - .35f);
+                    if (!inside) continue;
+                    m.F.Board(s, 0, at, .014f, wide, .17f, .028f, 0x6a4a30, Wood, .006f);
+                    m.F.Panel(s, -wide * .43f, at - .060f, wide * .43f, at + .060f, .030f, 0xb08a58, Wood);
+                    m.F.Panel(s, -wide * .33f, at + .012f, wide * .30f, at + .028f, .032f, 0x2c1d12, Wood);
+                    m.F.Panel(s, -wide * .33f, at - .030f, wide * .12f, at - .016f, .032f, 0x2c1d12, Wood);
+                    continue;
+                }
                 const float shelf = .43f;
                 int rows = (int)((s.Height - .3f) / shelf), cases = Max1((int)Round(s.Width / 1.5f));
                 for (int i = 0; i <= cases; i++) m.F.Board(s, s.Width * ((float)i / cases - .5f) * .97f, s.Height / 2, .07f, .07f, s.Height, .16f, 0x5f422c);
@@ -573,10 +591,13 @@ namespace Labyrinth.Rendering
                 {
                     float y = .14f + j * shelf;
                     m.F.Board(s, 0, y, .07f, s.Width, .035f, .15f, 0x6a4a30);
-                    for (float x = -s.Width / 2 + .08f; x < s.Width / 2 - .12f;)
+                    // Books of one binding stand together. The shader draws the
+                    // single backs, about five centimetres each.
+                    float end = s.Width / 2 - .08f;
+                    for (float x = -end; x < end - .1f;)
                     {
-                        float w = .045f + .085f * m.Roll(), tall = .2f + .15f * m.Roll(), r = m.Roll();
-                        if (r > .1f)
+                        float w = Min(.17f + .33f * m.Roll(), end - x), tall = .22f + .13f * m.Roll(), r = m.Roll();
+                        if (r > .12f)
                         {
                             uint spine = Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .25f + .4f * m.Roll());
                             float z = .1f + .03f * m.Roll();
@@ -599,16 +620,16 @@ namespace Labyrinth.Rendering
             int grave = GraveAt(m.Plan, b);
             if (grave >= 0) { Opened(m, b, m.Plan.Graves[grave], low); return; }
             var lid = new Fittings();
-            lid.Masonry(default, w, .16f, d, 0x86848c, .03f, .06f);
+            // Rain has darkened the ground that a cross stands on.
+            lid.Masonry(default, w, .16f, d, b.Face is 1 or 3 ? 0x5a585eu : 0x86848cu, .03f, .06f);
             // Some have been moved.
             float slide = b.Face == 2 ? .13f : 0;
             f.Add(lid, m.Put(b.At, b.Top - .09f) + (longX ? new Vector3(0, 0, slide) : new Vector3(slide, 0, 0)), slide * .6f);
             if (b.Face == 1 || b.Face == 3)
             {
-                // Whoever lies here, in stone, with the hands folded.
-                var body = new Fittings();
-                body.Effigy(0xbab4a4);
-                f.Add(body, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
+                var cross = new Fittings();
+                cross.Cross(0xd8d4cc, b.Face == 3);
+                f.Add(cross, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
             }
             else if (m.Roll() < .7f)
                 for (int i = 0; i < 4; i++)
@@ -621,24 +642,30 @@ namespace Labyrinth.Rendering
             float r = b.Half.X, h = b.Top - low;
             if (r < .2f) { f.Block(m.Put(b.At, (low + b.Top) / 2), r * 2, h, r * 2, Oak, Wood, .02f); return; }
             bool iron = b.Area == AreaKind.Clock;
-            uint stone = iron ? 0x4a4f52u : b.Area == AreaKind.Halls ? MazeStone.Fresh(m.Rock) : 0x8d897du;
-            byte kind = iron ? Metal : Matte;
+            // In the halls they are turned and rubbed smooth, paler than the wall.
+            bool rubbed = b.Area == AreaKind.Halls;
+            uint stone = iron ? 0x4a4f52u : rubbed ? Marble(m) : 0x8d897du;
+            byte kind = iron ? Metal : rubbed ? Fired : Matte;
             f.Masonry(m.Put(b.At, low + .22f), r * 2, .5f, r * 2, iron ? 0x5b574fu : 0x7b786du, .05f);
             f.Rod(m.Put(b.At, low + .46f), m.Put(b.At, low + .62f), r * .96f, r * .82f, stone, kind, 14, false);
             int drums = Max1((int)(h / 1.5f));
             // The drums are set on lime, a little in from the face. Without it
-            // the sky would shine through every joint.
+            // the sky would shine through every joint. It also throws the
+            // shadow for all of them, two fingers thinner than the column.
             f.Rod(m.Put(b.At, low + .6f), m.Put(b.At, b.Top - .5f), r * .72f, r * .66f, Dye(stone, 0x2e2c27, .7f), Matte, 10, false, false);
             for (int i = 0; i < drums; i++)
             {
                 float y0 = low + .62f + (h - 1.2f) * i / drums, y1 = low + .62f + (h - 1.2f) * (i + 1) / drums - .015f;
                 float t0 = .8f - .1f * i / drums, t1 = .8f - .1f * (i + 1) / drums;
-                f.Rod(m.Put(b.At, y0), m.Put(b.At, y1), r * t0, r * t1, Dye(stone, 0x55564e, .3f * m.Roll()), kind, 14, false, false);
-                if (iron) f.Rod(m.Put(b.At, y1 - .08f), m.Put(b.At, y1), r * t1 + .05f, r * t1 + .05f, Bronze, Metal, 14);
+                m.Fine.Rod(m.Put(b.At, y0), m.Put(b.At, y1), r * t0, r * t1, Dye(stone, 0x55564e, .3f * m.Roll()), kind, 14, false, false);
+                if (iron) m.Fine.Rod(m.Put(b.At, y1 - .08f), m.Put(b.At, y1), r * t1 + .05f, r * t1 + .05f, Bronze, Metal, 14);
             }
             f.Rod(m.Put(b.At, b.Top - .58f), m.Put(b.At, b.Top - .3f), r * .7f, r * .98f, stone, kind, 14, false, false);
             f.Masonry(m.Put(b.At, b.Top - .16f), r * 2, .3f, r * 2, stone, .04f);
         }
+
+        // What they had for figures and columns, out of the same ground.
+        static uint Marble(Mason m) => Dye(MazeStone.Fresh(m.Rock), 0xe2d6bc, .45f);
 
         static void Statue(Mason m, in Built b, float low)
         {
@@ -647,15 +674,12 @@ namespace Labyrinth.Rendering
             f.Masonry(m.Put(b.At, low + foot * .5f), r * 2, foot, r * 2, 0x7d7b70, .04f);
             f.Masonry(m.Put(b.At, low + foot + .04f), r * 1.8f, .12f, r * 1.8f, 0x8f8c7f, .03f);
             float s = (h - foot) / 2.05f, base_ = foot + .1f;
-            var one = new Fittings();
-            uint stone = b.Area == AreaKind.Hedges || b.Area == AreaKind.Garden ? 0x868b74u : b.Area == AreaKind.Halls ? MazeStone.Fresh(m.Rock) : 0x8b887eu;
+            var one = new Fittings(); var small = new Fittings();
+            uint stone = b.Area == AreaKind.Hedges || b.Area == AreaKind.Garden ? 0x868b74u : b.Area == AreaKind.Halls ? Marble(m) : 0x8b887eu;
             // A long robe with folds in it, bent shoulders and a hood.
             one.Robe(stone);
-            if (b.Face != 2)
-            {
-                one.Lump(new Vector3(0, 1.72f, .03f), new Vector3(.155f, .19f, .175f), stone, Matte, 10, 7, .03f, 2);
-                one.Lump(new Vector3(0, 1.7f, .12f), new Vector3(.09f, .115f, .1f), 0x2e2e2a, Matte, 8, 6);
-            }
+            one.Cowl(stone, b.Face == 2);
+            if (b.Face != 2) small.Hooded(stone);
             foreach (int e in Sides)
             {
                 bool up = b.Face == 0 && e > 0;
@@ -663,11 +687,17 @@ namespace Labyrinth.Rendering
                 // One sleeve from the shoulder over the elbow, wide at the wrist.
                 var elbow = new Vector3(e * .3f, up ? 1.6f : 1.14f, .12f);
                 one.Bent(stone, Matte, 9, .092f, .070f, new Vector3(e * .20f, 1.45f, .0f), new Vector3(e * .265f, 1.40f, .03f), Vector3.Lerp(new Vector3(e * .265f, 1.40f, .03f), elbow, .6f), elbow, Vector3.Lerp(elbow, hand, .45f), Vector3.Lerp(elbow, hand, .85f));
-                one.Lump(hand, new Vector3(.036f, .046f, .040f), stone, Matte, 8, 6);
+                small.Lump(hand, new Vector3(.036f, .046f, .040f), stone, Matte, 8, 6);
             }
             if (b.Face == 0) one.Turned(new Vector3(.34f, 1.97f, .22f), 12, Bronze, Metal, (0, 0), (.05f, 0), (.09f, .03f), (.128f, .085f), (.118f, .088f), (.07f, .045f), (0, .035f));
+            // Rubbed smooth in the halls, so that it stands out from a sawn wall.
+            if (b.Area == AreaKind.Halls)
+                foreach (var part in new[] { one, small })
+                    for (int i = 0; i < part.Vertices.Count; i++) if (part.Vertices[i] is { Material: Matte } v) part.Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, Fired);
             Point see = m.Bay.At - b.At;
-            f.Add(one, Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + (b.Face == 3 ? 2.6f : 0)) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_)));
+            var stands = Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + (b.Face == 3 ? 2.6f : 0)) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_));
+            f.Add(one, stands);
+            m.Fine.Add(small, stands);
         }
 
         static void Plinth(Mason m, in Built b, Sides4 of)
@@ -757,6 +787,89 @@ namespace Labyrinth.Rendering
         // some of its facing has dropped out and shows the rubble inside. It
         // never stands lower than the box that stops a sword, and the foot
         // spreads less than a hand's breadth beyond it.
+        // What is left of the roofs. Every house leant on the wall of the maze,
+        // so its rafters ran from the front up to that. Only a front that still
+        // stands above a man's head carries any.
+        static void Roofs(Mason m, List<Built> built)
+        {
+            const float pitch = .52f, wall = 5.55f, stands = 1.85f;
+            var roofed = new int[4];
+            for (int i = 0; i < built.Count; i++)
+            {
+                var b = built[i];
+                if (b.Kind != BuiltKind.Ruin || b.Top - m.Ground(b.At) < stands) continue;
+                int along = b.Half.X > b.Half.Z ? 1 : 2;
+                Point off = b.At - m.Bay.At;
+                float away = along == 1 ? off.Z : off.X, run = wall - Abs(away), length = Max(b.Half.X, b.Half.Z) * 2;
+                int corner = (off.X > 0 ? 1 : 0) | (off.Z > 0 ? 2 : 0);
+                if (run < 1.3f || run > 4.6f || roofed[corner] != 0 && roofed[corner] != along) continue;
+                Point back = along == 1 ? new Point(0, Sign(away)) : new Point(Sign(away), 0), mid = b.At + back * (run / 2);
+                // Whoever laid a floor up there took the roof down first.
+                bool floored = false;
+                foreach (var c in built)
+                    floored |= c.Kind == BuiltKind.Deck && c.Top > b.Top - .2f && Abs(c.At.X - mid.X) < c.Half.X + (along == 1 ? length : run) / 2 && Abs(c.At.Z - mid.Z) < c.Half.Z + (along == 1 ? run : length) / 2;
+                if (floored) continue;
+                // Every rafter lies on two walls. Where the maze has a gap behind
+                // this one, or its wall ends lower, there never was a roof.
+                Point side = new Point(Cos(back.Yaw), -Sin(back.Yaw));
+                float slope = run / Cos(pitch), head = b.Top + run * Tan(pitch) + .25f;
+                bool Held(float x)
+                {
+                    Point at = b.At + back * (run + .35f) + side * x;
+                    return Min(m.Plan.Crest(at + side * .3f, back), m.Plan.Crest(at - side * .3f, back)) > head;
+                }
+                int n = Math.Max(2, (int)Round(length / .62f));
+                var stand = new bool[n];
+                float first = 0, last = 0;
+                int whole = 0;
+                for (int k = 0; k < n; k++)
+                {
+                    float x = (k / (n - 1f) - .5f) * (length - .2f);
+                    if (!Held(x) || m.Roll() > .62f) continue;
+                    stand[k] = true;
+                    if (whole++ == 0) first = x;
+                    last = x;
+                }
+                if (whole > 1)
+                {
+                    roofed[corner] = along;
+                    // Drawn level, with Z up the slope, and tilted as one.
+                    var roof = new Fittings();
+                    for (int k = 0; k < n; k++)
+                    {
+                        float x = (k / (n - 1f) - .5f) * (length - .2f);
+                        // One that broke still hangs on the purlins.
+                        bool broke = !stand[k];
+                        if (broke && (x < first || x > last || m.Roll() < .4f)) continue;
+                        float from = -.34f - .12f * m.Roll(), to = slope * (broke ? .42f + .25f * m.Roll() : 1);
+                        roof.Block(new Vector3(x, .08f, (from + to) / 2), .10f, .15f, to - from, Dye(0x4e4238, 0x6b6052, m.Roll()), Wood, .012f);
+                    }
+                    for (int k = 0; k < 2; k++)
+                        roof.Block(new Vector3((first + last) / 2, .185f, slope * (.36f + .36f * k)), last - first + .3f, .06f, .09f, 0x57493c, Wood, .008f);
+                    // Boards next to the wall, where the rain got at them last.
+                    for (float x = first - .12f; x < last + .1f;)
+                    {
+                        float w = .18f + .10f * m.Roll(), reach = slope * (.31f + .24f * m.Roll());
+                        if (m.Roll() < .72f) roof.Block(new Vector3(x + w / 2, .232f + .012f * m.Roll(), slope - reach / 2), w - .012f, .026f, reach, Dye(0x4a4036, 0x7a6f60, m.Roll()), Wood, .006f);
+                        x += w;
+                    }
+                    m.F.Add(roof, Matrix4x4.CreateRotationX(-pitch) * Matrix4x4.CreateRotationY(back.Yaw) * Matrix4x4.CreateTranslation(m.Put(b.At, b.Top + .02f)));
+                }
+
+                // The other half of the same front carries one end of the lintel.
+                for (int k = i + 1; k < built.Count; k++)
+                {
+                    var c = built[k];
+                    Point gap = c.At - b.At;
+                    float over = along == 1 ? Abs(gap.X) : Abs(gap.Z), aside = along == 1 ? Abs(gap.Z) : Abs(gap.X), other = Max(c.Half.X, c.Half.Z) * 2, open = over - (length + other) / 2;
+                    if (c.Kind != BuiltKind.Ruin || c.Half.X > c.Half.Z != b.Half.X > b.Half.Z || aside > .05f || open < .5f || open > 1.8f || c.Top - m.Ground(c.At) < stands) continue;
+                    float reach = open + .5f, high = Min(b.Top, c.Top) - .02f;
+                    Point door = b.At + gap * ((length / 2 + open / 2) / over);
+                    m.F.Block(m.Put(door, high), along == 1 ? reach : .26f, .20f, along == 1 ? .26f : reach, 0x4b3f34, Wood, .015f);
+                }
+            }
+        }
+
         static void Ruin(Mason m, in Built b, Sides4 of)
         {
             const float batter = .09f, lean = .018f, sill = 1, lintel = 1.75f, half = .3f, core = .17f;
@@ -766,6 +879,7 @@ namespace Labyrinth.Rendering
             stone = Dye(stone, b.Face % 2 == 0 ? 0x6a5a48u : 0x9a9a86u, .4f * m.Roll());
             bool window = b.Area == AreaKind.Ruins && length >= 1.4f && b.Top - m.Ground(b.At) >= 1.9f;
             uint rubble = Dye(stone, 0x4a443a, .5f);
+            var set = MazeStone.Set(b.Area);
             float worst = 0, hurt = 0;
             int torn = -1;
             // The batter counts from the floors of the courts round about, so
@@ -799,7 +913,7 @@ namespace Labyrinth.Rendering
                 {
                     float x = (m.Roll() - .5f) * (w - .6f), y = .35f + m.Roll() * (h - .6f), chance = m.Roll();
                     if (w < 1.2f || chance > .62f) continue;
-                    var (left, right, low, high) = StoneAt(from + way * x, s.At(0, y).Y);
+                    var (left, right, low, high) = StoneAt(from + way * x, s.At(0, y).Y, set);
                     float y0 = low - s.At(0, 0).Y, y1 = high - s.At(0, 0).Y, x0 = (left - from) * way, x1 = (right - from) * way;
                     if (x0 > x1) (x0, x1) = (x1, x0);
                     if (x0 < -w / 2 + .12f || x1 > w / 2 - .12f || y0 < .05f || y1 > h - .08f || x1 - x0 < .2f) continue;
@@ -933,10 +1047,13 @@ namespace Labyrinth.Rendering
             float w = b.Half.X * 2, d = b.Half.Z * 2;
             bool acrossX = w > d;
             int n = Max1((int)Round((acrossX ? w : d) / .24f));
+            // Dirt has filled the joints from below. It throws the shadow for
+            // all the boards. Through open joints the sun came as rows of sparks.
+            f.Block(m.Put(b.At, b.Top - .045f), w - .04f, .02f, d - .04f, 0x2b241c, Wood);
             for (int i = 0; i < n; i++)
             {
                 float t = (acrossX ? w : d) * ((i + .5f) / n - .5f), off = .02f * m.Roll();
-                f.Block(m.Put(b.At, b.Top - .035f - off * .5f) + (acrossX ? new Vector3(t, 0, 0) : new Vector3(0, 0, t)), acrossX ? w / n - .015f : w, .06f, acrossX ? d : d / n - .015f,
+                m.Fine.Block(m.Put(b.At, b.Top - .035f - off * .5f) + (acrossX ? new Vector3(t, 0, 0) : new Vector3(0, 0, t)), acrossX ? w / n - .015f : w, .06f, acrossX ? d : d / n - .015f,
                     Dye(0x7a6244, 0x4f4334, .8f * m.Roll()), Wood);
             }
             for (int e = -1; e <= 1; e++)
@@ -960,8 +1077,9 @@ namespace Labyrinth.Rendering
             m.Candle(m.Put(b.At, top), .2f);
         }
 
-        // Teeth stand proud of the rim. The hub and the spokes are one piece.
-        void Gear(Side s, float x, float y, float z, float r, int teeth, uint color, float turn)
+        // Teeth stand proud of the rim. The hub and the spokes are one piece,
+        // drawn with the small things, for the rim's shadow covers theirs.
+        void Gear(Side s, float x, float y, float z, float r, int teeth, uint color, float turn, Fittings small)
         {
             Vector3 P(float a, float k, float o) => s.At(x + Sin(a) * k, y + Cos(a) * k, z + o);
             for (int i = 0; i < teeth; i++)
@@ -980,9 +1098,9 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < 4; i++)
             {
                 float a = turn + PI * i / 4;
-                Rod(P(a, r * .7f, .03f), P(a + PI, r * .7f, .03f), r * .055f, r * .055f, color, Metal, 4, false, false);
+                small.Rod(P(a, r * .7f, .03f), P(a + PI, r * .7f, .03f), r * .055f, r * .055f, color, Metal, 4, false, false);
             }
-            Rod(P(0, 0, 0), P(0, 0, .13f), r * .16f, r * .13f, Bronze, Metal, 8);
+            small.Rod(P(0, 0, 0), P(0, 0, .13f), r * .16f, r * .13f, Bronze, Metal, 8);
         }
 
         static void Engine(Mason m, in Built b, Sides4 of)
@@ -996,9 +1114,9 @@ namespace Labyrinth.Rendering
                 foreach (float y in new[] { .12f, h - .1f }) m.F.Board(s, 0, y, .04f, w, .2f, .1f, 0x5f5346, Metal, .02f);
                 for (int i = 0; i <= 3; i++) m.F.Board(s, (i / 3f - .5f) * (w - .14f), h / 2, .03f, .12f, h - .3f, .08f, 0x57504a, Metal, .02f);
                 float r = Min(h * .42f, w * .24f);
-                m.F.Gear(s, -w * .22f, h * .52f, .06f, r, 14, 0x9a7038, m.Roll());
-                m.F.Gear(s, -w * .22f + r * 1.45f, h * .52f + r * .55f, .07f, r * .55f, 9, 0x767c7e, m.Roll());
-                m.F.Gear(s, w * .3f, h * .34f, .05f, r * .5f, 9, 0xa87e42, m.Roll());
+                m.F.Gear(s, -w * .22f, h * .52f, .06f, r, 14, 0x9a7038, m.Roll(), m.Fine);
+                m.F.Gear(s, -w * .22f + r * 1.45f, h * .52f + r * .55f, .07f, r * .55f, 9, 0x767c7e, m.Roll(), m.Fine);
+                m.F.Gear(s, w * .3f, h * .34f, .05f, r * .5f, 9, 0xa87e42, m.Roll(), m.Fine);
                 m.F.Rod(s.At(w * .42f, 0, .1f), s.At(w * .42f, h, .1f), .05f, .05f, 0x8a6a3a, Metal, 7, false, false);
             }
         }
