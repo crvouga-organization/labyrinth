@@ -28,6 +28,19 @@ namespace Studio { internal static partial class Shot {
     foreach (var area in all.GroupBy(c => plan.AreaOf(c)).OrderByDescending(g => g.Average(Sum)))
       Console.WriteLine($"  {area.Key,-9} {area.Count(),3} courts, {area.Average(Sum),7:0} on average, worst {area.Max(Sum),6}, {area.Average(c => took[c]):0.0} ms");
   }
+  // Every fate a voyage may draw, over many islands: charts, then "growths", every which, from which and how many voyages.
+  static void GrowthSweep(string dir, int every, int from, uint voyages) {
+    var files = System.IO.Directory.GetFiles(dir, "*.chart").OrderBy(f => ulong.Parse(System.IO.Path.GetFileNameWithoutExtension(f))).ToArray();
+    for (int k = from; k < files.Length; k += every) {
+      ulong seed = ulong.Parse(System.IO.Path.GetFileNameWithoutExtension(files[k])); var chart = Labyrinth.World.Surveyor.Read(System.IO.File.ReadAllBytes(files[k]), seed);
+      foreach (var island in new IIsland[] { chart.First, chart.Second }) for (uint v = 0; v < voyages; v++) {
+        var plan = RunPlan.For(island, 2 * v); if (plan == null) continue;
+        var beds = new List<Fittings.Bed>(); var openings = new List<FaceOpening>(); foreach (int _ in Fittings.Courts(plan, island, beds, new List<MazeGlow>(), openings)) { } foreach (int _ in MantleGrowth.Grow(plan, island, beds, openings)) { }
+        long solid = beds.Sum(b => b.Solid.Faces.Count / 3L), leaves = beds.Sum(b => b.Cards.Faces.Count / 3L), close = beds.Sum(b => b.Close.Faces.Count / 3L), hedge = beds.Sum(b => { long n = 0; for (int i = 0; i < b.Solid.Faces.Count; i += 3) if (b.Solid.Corners[b.Solid.Faces[i]].Wears < Mantle.Scan) n++; return n; });
+        Console.WriteLine($"{solid + leaves} {plan.Theme} seed {island.Seed} voyage {2 * v} courts {plan.Maze.Bays.Count} hedge {hedge} wood {solid - hedge} leaves {leaves} close {close}");
+      }
+    }
+  }
   // Along the foot of a low wall, where growth would sink into it or float off, and the whole of it.
   static void RuinCams() {
     var plan = ThisRun(); int n = 0;
