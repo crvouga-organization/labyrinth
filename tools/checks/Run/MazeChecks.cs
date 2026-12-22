@@ -497,8 +497,9 @@ namespace Labyrinth.Checks.Run
 
         Action watch; // for a trial that waits for something to go wrong
 
-        // Over every ladder, both ways, with both arms round the treasure.
-        // Last of all, for it wakes the maze.
+        // What there is to stand on here, no more than a step above this height.
+        float Under(Point at, float y) => MathF.Max(site.Sample(at).Y, plan.Built.Footing(at, y + .7f, Run, Run.Ticks, out _));
+
         // The treasure let go on a stair, a bank or beside a wall is taken up
         // again: some side of it offers that, and the bot finds it.
         IEnumerable<(string What, bool Good, string Note)> TryLifts()
@@ -530,7 +531,8 @@ namespace Labyrinth.Checks.Run
                     slips = 0;
                     int from = Run.Ticks, tries = 0;
                     string note = "";
-                    try { for (; tries < 60 && !Loaded && Run.Ticks - from < 90 * Rules.Hz; tries++) Regrip(); }
+                    // About lifting it, not about living through the night beside it.
+                    try { for (; tries < 60 && !Loaded && Run.Ticks - from < 90 * Rules.Hz; tries++) { game.Mend(0); Regrip(); } }
                     catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
                     yield return ("treasure offered", sides > 0, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}");
                     yield return ("treasure lifted", Loaded, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}, {sides} sides offer it, {tries} tries, {(Run.Ticks - from) / Rules.Hz} s, now {Here} y {Self.Y:F2}: {note}");
@@ -540,6 +542,8 @@ namespace Labyrinth.Checks.Run
             game.Give(-1);
         }
 
+        // Over every ladder, both ways, with both arms round the treasure.
+        // Last of all, for it wakes the maze.
         internal IEnumerable<(string What, bool Good, string Note)> TryLoads()
         {
             foreach (var one in TryLifts()) yield return one;

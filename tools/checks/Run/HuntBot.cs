@@ -333,6 +333,37 @@ namespace Labyrinth.Checks.Run
         // Room left round each animal, more after walking into the middle of a flock.
         float wary;
 
+        // An animal on the plate opens the last gate, and it falls shut behind
+        // whoever slipped in. The lever beside it opens it for good.
+        bool LetOut()
+        {
+            int bay = plan.Maze.Find(Here);
+            float need = Loaded ? 2.3f : Open;
+            if (leaving || bay < 0 || plan.Maze.Bays[bay].Ring != Ring.Heart || game[DoorId.Sluice].Lift >= need) return false;
+            leaving = true;
+            try
+            {
+                PullLatch();
+                // Every pull lifts it by some teeth, and there it holds.
+                for (int i = 0; i < 400 && game[DoorId.Sluice].Lift < need && Press(UseAction.Lever); i++) { }
+            }
+            catch (Blocked) { }
+            finally { leaving = false; }
+            bool open = game[DoorId.Sluice].Lift >= need;
+            Say(open ? "let itself out by the lever" : "is shut in with the gate at " + game[DoorId.Sluice].Lift);
+            return open;
+        }
+
+        bool leaving;
+
+        void PullLatch()
+        {
+            Point latch = site.Works.Latch;
+            Go(latch + (Here - latch).Unit * .9f, .3f);
+            Face(latch, -.25f);
+            Press(UseAction.Lever);
+        }
+
         void Go(Point target, float near = .15f, Func<bool> until = null)
         {
             Thaw();
@@ -344,7 +375,7 @@ namespace Labyrinth.Checks.Run
                 try { way = Way(target); }
                 catch (Blocked) when (attempt < 6)
                 {
-                    if (StepDown()) continue;
+                    if (StepDown() || LetOut()) continue;
                     // Hemmed in by people at a bridge end, say. Step aside and look again.
                     for (int i = 0; i < 20 + attempt * 10; i++)
                     {
@@ -1116,12 +1147,7 @@ namespace Labyrinth.Checks.Run
             Enter("Chest");
             if (Duelling) throw new RunOver("beaten");
             Loot(Ring.Heart);
-            if (!game.Latched)
-            {
-                Go(w.Latch + (Here - w.Latch).Unit * .9f, .3f);
-                Face(w.Latch, -.25f);
-                Press(UseAction.Lever);
-            }
+            if (!game.Latched) PullLatch();
             Point front = JourneyDriver.ChestApproach(site);
             Go(w.Chest + front * 1.25f, .1f);
             Face(w.Chest, -.64f);
@@ -1177,23 +1203,18 @@ namespace Labyrinth.Checks.Run
             Until(() => game.Won, 5 * Rules.Hz, "the cradle");
         }
 
-        // What there is to stand on here, no more than a step above this height.
-        float Under(Point at, float y) => MathF.Max(site.Sample(at).Y, plan.Built.Footing(at, y + .7f, Run, Run.Ticks, out _));
-
         int slips; // tries in a row from sides where something was in the way
         bool Regrip()
         {
             if (Defend()) return false;
             Body item = game[BodyId.Tideglass];
             Point d = Here - item.Position;
-            // From a side with room to stand on, on a level with it. On a stair
-            // that is only above it or below.
+            // From a side with room to stand on.
             float yaw = d.Yaw;
-            for (int turn = 0; turn < 12; turn++)
+            for (int turn = 0; turn < 6; turn++)
             {
                 if (d.Length < .9f || slips + turn > 0) d = Point.Forward(yaw + (slips + turn) * 1.1f);
-                Point stand = item.Position + d.Unit * .85f;
-                if (!plan.Built.Inside(stand, item.Y, item.Y + 1.6f, .32f, Run, Run.Ticks) && MathF.Abs(Under(stand, item.Y) - item.Y) < .5f) break;
+                if (!plan.Built.Inside(item.Position + d.Unit * .85f, item.Y, item.Y + 1.6f, .32f, Run, Run.Ticks)) break;
             }
             try { Go(item.Position + d.Unit * .85f, .2f, () => Loaded); }
             catch (Blocked) when (slips % 6 != 0) { slips++; return false; }

@@ -14,6 +14,11 @@ namespace Labyrinth.Simulation
             ref Sailor p = ref crew.Mutable(seat);
             p.Position = at;
             p.Y = y + .02f;
+            Mend(seat);
+        }
+
+        internal void Mend(int seat)
+        {
             for (int i = 0; i < run.FoeCount; i++) run.Foes[i].State = FoeState.Dead;
             run.Crew[seat].Health = run.Crew[seat].Most;
             run.Crew[seat].Fever = 0;
