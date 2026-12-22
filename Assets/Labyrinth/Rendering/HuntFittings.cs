@@ -109,18 +109,34 @@ namespace Labyrinth.Rendering
                 Rod(new Vector3(s * .95f, 0, -.55f), new Vector3(s * .95f, 2.42f, -.55f), .045f, .035f, Oak, Wood, 7);
                 Rod(new Vector3(s * .95f, 0, reach), new Vector3(s * .95f, 2.02f, reach), .04f, .032f, Oak, Wood, 7);
             }
-            const int folds = 8;
+            // Tied at four posts, so the middle hangs. Sun has had most of the
+            // dye, and rain has left the hem dark.
+            const int folds = 8, down = 4;
+            uint faded = Dye(dye, 0x9f9680, .42f);
+            Vector3 On(float x, float t) => new Vector3(1.08f * x,
+                2.44f - .42f * t - (1 - x * x) * (.15f * Sin(PI * t) + .06f * t) + .012f * Sin(PI * t) * Sin(8 * Abs(x) + 6 * t), -.62f + (reach + .76f) * t);
             for (int i = 0; i < folds; i++)
+            foreach (int face in Sides)
             {
-                float a = -1.08f + 2.16f * i / folds, b = -1.08f + 2.16f * (i + 1) / folds;
-                uint tint = i % 2 == 0 ? dye : Sail;
-                Vector3 Back(float x) => new Vector3(x, 2.44f, -.62f);
-                Vector3 Front(float x) => new Vector3(x, 2.02f - .05f * Cos(x * 3), reach + .14f);
-                Face(Back(b), Back(a), Front(a), tint, Weave, Front(b));
-                Face(Back(a), Back(b), Front(b), tint, Weave, Front(a));
-                var hem = -Y * (.17f + .05f * (i % 2));
-                Face(Front(a), Front(a) + hem, Front(b) + hem, tint, Weave, Front(b));
-                Face(Front(b), Front(b) + hem, Front(a) + hem, tint, Weave, Front(a));
+                float a = 2f * i / folds - 1, b = a + 1f / folds, c = a + 2f / folds, hem = .13f + .09f * Rules.Unit((ulong)i, dye);
+                int first = Vertices.Count;
+                for (int j = 0; j <= down + 1; j++)
+                for (int k = 0; k < 3; k++)
+                {
+                    float x = k == 0 ? a : k == 1 ? b : c, t = Min(1, (float)j / down);
+                    bool flap = j > down;
+                    var n = Vector3.Normalize(Vector3.Cross(On(x, t + .02f) - On(x, t - .02f), On(x + .02f, t) - On(x - .02f, t)));
+                    if (flap) n = Vector3.Normalize(Z + n * .2f);
+                    float dirt = .08f + .2f * t * t + .18f * Rules.Unit((ulong)(i * 2 + k), 0x72756e73) * (1 - t) + (flap ? .22f : 0);
+                    Vertices.Add(new Vertex(On(x, t) - (flap ? Y * (hem + (k == 1 ? .035f : 0)) : default), n * face, Dye(i % 2 == 0 ? faded : 0xb0a487, 0x3a332a, dirt), Weave));
+                }
+                for (int j = 0; j <= down; j++)
+                for (int k = 0; k < 2; k++)
+                {
+                    int p = first + j * 3 + k, q = p + 1, r = q + 3, s = p + 3;
+                    if (face > 0) { Indices.Add(p); Indices.Add(s); Indices.Add(r); Indices.Add(p); Indices.Add(r); Indices.Add(q); }
+                    else { Indices.Add(p); Indices.Add(r); Indices.Add(s); Indices.Add(p); Indices.Add(q); Indices.Add(r); }
+                }
             }
         }
 

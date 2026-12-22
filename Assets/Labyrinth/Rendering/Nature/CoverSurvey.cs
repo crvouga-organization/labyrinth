@@ -253,7 +253,7 @@ namespace Labyrinth.Rendering
 
         static float Step(float from, float to, float x) => Rules.Ease((x - from) / (to - from));
 
-        public float Edge(in CoverSpot s) => s.Sand * Step(3.2f, 1.5f, s.Height - Harbor.Sea + 1.5f * (All - .5f) + .8f * (Fine - .5f));
+        public float Edge(in CoverSpot s) => Max(s.Sand * Step(3.2f, 1.5f, s.Height - Harbor.Sea + 1.5f * (All - .5f) + .8f * (Fine - .5f)), Step(.95f, .50f, s.Height - Harbor.Sea + .5f * (Mid - .5f)));
 
         // With the hump of a cart road spread over its middle: see Strip there.
         public float Turf(in CoverSpot s, float slope)

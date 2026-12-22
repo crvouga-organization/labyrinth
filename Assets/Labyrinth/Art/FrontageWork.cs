@@ -274,50 +274,18 @@ namespace Labyrinth.Art
             }
         }
 
-        // A furled sail hangs from a yard. Gather the canvas under
-        // each tie and leave the foot of the sail slack between them.
+        // A furled sail hangs from a yard, the same roll as on the launch.
         void Reef(V head, V n, float span, float fall, int dye)
         {
             V u = V.Cross(Y,n);
             V axis = head+n*.225f-Y*(fall-.207f);
-            float width = span*.968f;
+            float width = span*.968f-.13f;
             Spar(axis-u*(span+.177f),axis+u*(span+.177f),.074f,.074f,Oak,Wood,7);
-            V Fold(int i, int j)
-            {
-                float x = i*2/18f-1;
-                float sag = Sin(PI*i/6);
-                float loose = sag*sag;
-                V at = axis+u*(width*x)-Y*(.061f*loose);
-                switch (j)
-                {
-                    case 0: return at-n*.089f-Y*.071f;
-                    case 1: return at-n*.108f+Y*.061f;
-                    case 2: return at+Y*.112f;
-                    case 3: return at+n*.118f+Y*(.048f+.039f*loose);
-                    case 4: return at+n*.141f-Y*(.064f+.027f*loose);
-                    default: return at+n*.038f-Y*(.101f+.016f*loose);
-                }
-            }
-            for (int i = 0; i < 18; i++)
-            for (int j = 0; j < 6; j++)
-            {
-                int next = (j+1)%6;
-                V a = Fold(i,j), b = Fold(i+1,j), c = Fold(i+1,next), d = Fold(i,next);
-                int cloth = j == 4 ? dye : 0xf3ddaf;
-                Panel(a,b,c,d,V.Cross(d-a,b-a),Tint(cloth,.81f),Cloth,cloth);
-            }
+            Furl(axis-u*width,axis+u*width,V.Normalize(Y*.86f+n*.5f),.074f,.104f,3,dye,14,5);
             foreach (int s in Sides)
             {
                 V pin = axis+u*(s*Min(.74f,span*.8f));
                 Beam(pin-Y*.175f,pin,.098f,Teak);
-                int i = s > 0 ? 18 : 0;
-                for (int k = 0; k < 6; ++k)
-                    Tri(Fold(i,k),Fold(i,(k+1)%6),axis+u*(s*width),u*s,Linen,Cloth);
-            }
-            for (int j = -3; j <= 3; j += 2)
-            {
-                V p = axis+u*(j*width/3)+n*.017f;
-                Spar(p-u*.018f,p+u*.018f,.145f,.145f,Hemp,Cloth,8,false);
             }
         }
     }
