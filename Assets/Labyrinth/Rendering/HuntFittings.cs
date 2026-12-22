@@ -14,7 +14,7 @@ namespace Labyrinth.Rendering
         const uint Flame = 0xffa63c, Ember = 0xff6a2a, Sail = 0xc9b78c, Slate = 0x4f5d63, Bronze = 0x9a6a34;
         const uint Canvas = 0xb9a067, Wine = 0x7a2f35, Sea = 0x2f6a70, Leaves = 0x4f7038;
 
-        void Add(Fittings part, Matrix4x4 m)
+        internal void Add(Fittings part, Matrix4x4 m)
         {
             int first = Vertices.Count;
             foreach (var v in part.Vertices)
@@ -363,7 +363,7 @@ namespace Labyrinth.Rendering
         {
             var f = new Fittings();
             const float w = .92f, d = .56f;
-            bool carved = kind == SpotKind.RuneCoffer, iron = kind == SpotKind.KeyCoffer, bronze = kind == SpotKind.BellCoffer;
+            bool carved = kind is SpotKind.RuneCoffer or SpotKind.Prize, iron = kind == SpotKind.KeyCoffer, bronze = kind == SpotKind.BellCoffer;
             uint side = carved ? Pale : iron ? 0x3b474fu : bronze ? Bronze : Cedar, trim = carved ? Shade : iron ? 0x6b7a80u : Bright;
             byte make = carved ? Matte : iron || bronze ? Metal : Wood;
             if (!lid)

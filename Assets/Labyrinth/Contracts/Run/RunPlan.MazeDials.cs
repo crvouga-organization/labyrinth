@@ -19,7 +19,7 @@ namespace Labyrinth.Contracts
                 foreach (int bay in area.Bays)
                 {
                     var b = Maze.Bays[bay];
-                    if (b.Depth < 2 || b.Gates != 0 || b.Exits < 2 || lofty.Contains(bay)) continue;
+                    if (b.Depth < 2 || b.Gates != 0 || b.Exits < 2 || lofty.Contains(bay) || Puzzling(bay)) continue;
                     bool busy = false;
                     foreach (var s in spots) busy |= s.At.Distance(b.At) < 6.5f && MathF.Abs(s.Y - b.Y) < 6;
                     foreach (var den in lairs) busy |= den.At.Distance(b.At) < 4.6f;

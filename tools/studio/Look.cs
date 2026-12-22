@@ -138,9 +138,12 @@ internal static partial class Shot {
     Beds = Fittings.Hedges(Run = ThisRun(), S);
     Fixtures(rows, points, ids);
     Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
-    var sprays = new List<DistrictCorner>(); var order = new List<int>();
-    foreach (var bed in Beds) { int first = sprays.Count; foreach (var v in bed.Leaves.Vertices) sprays.Add(new DistrictCorner(new Fittings.Vertex(v.Position + new V(bed.At.X, bed.Y, bed.At.Z), v.Normal, v.Color, v.Material, v.Detail), rows)); foreach (int i in bed.Leaves.Indices) order.Add(first + i); }
-    if (order.Count > 0) Corners("hedge", sprays.ToArray(), order.ToArray(), "District.District_FOLIAGE", "cutout", null, true);
+    for (int i = 0; i < Blocks.Count; i++) Corners("court " + i, Blocks[i].Corners, Blocks[i].Faces, "District.District", "opaque", Blocks[i].Casts ? "District.Shadows" : null);
+    foreach (var bed in Beds) {
+      if (bed.Leaves.Indices.Count == 0) continue;
+      var at = new V(bed.At.X, bed.Y, bed.At.Z);
+      Corners("hedge", bed.Leaves.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + at, v.Normal, v.Color, v.Material, v.Detail), rows)).ToArray(), bed.Leaves.Indices.ToArray(), "District.District_FOLIAGE", "cutout", null, true);
+    }
     SeaGrid.Build(out var sea, out var seaFaces); pack.Mesh("sea", "point", sea, seaFaces, default, default, "Sea.Sea", "water", twosided: true, everywhere: true);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);

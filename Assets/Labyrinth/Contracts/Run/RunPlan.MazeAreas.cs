@@ -70,6 +70,7 @@ namespace Labyrinth.Contracts
             LeanLadders(land, free);
             PlanRisers(dice);
             SettleFolk(land, dice, free);
+            GrowPuzzles(land, new Dice(Seed, 0x50555a32));
             LayDials(land, dice);
             FillCourts(land, dice);
         }
