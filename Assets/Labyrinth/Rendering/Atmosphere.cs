@@ -122,7 +122,7 @@ namespace Labyrinth.Rendering
             float dry = Fair ? Fairest + Swing * Rules.Ease(.5f + .5f * low + .8f * (climate.Humidity - .65f)) : .27f + .12f * climate.Humidity;
             return MathF.Min(.80f, dry + .25f * rain + .10f * Values[Land].X + .20f * Values[Land].Y + .06f * Values[Land].Z);
         }
-        const float Fairest = .13f, Swing = .27f;
+        const float Fairest = .10f, Swing = .36f;
 
         // Height of the open swell in metres.
         public static float Sea(float rain) => Waters.Size(rain);
