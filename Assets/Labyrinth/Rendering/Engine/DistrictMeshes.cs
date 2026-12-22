@@ -473,7 +473,7 @@ namespace Labyrinth.Rendering
             {
                 if (lit >= lands.Count) { lit = 0; litFrom = sun; }
                 var one = lands[lit++];
-                float x = Mathf.Max(one.Low.X - eye.x, eye.x - one.High.X, 0), z = Mathf.Max(one.Low.Z - eye.z, eye.z - one.High.Z, 0), away = Mathf.Sqrt(x * x + z * z);
+                float x = Mathf.Max(0, Mathf.Max(one.Low.X - eye.x, eye.x - one.High.X)), z = Mathf.Max(0, Mathf.Max(one.Low.Z - eye.z, eye.z - one.High.Z)), away = Mathf.Sqrt(x * x + z * z);
                 if (away > reach + LandAhead) continue;
                 one.Throws(land.Drops(one.Low, one.High, sun, Skyline.Unseen(away)));
                 break;
