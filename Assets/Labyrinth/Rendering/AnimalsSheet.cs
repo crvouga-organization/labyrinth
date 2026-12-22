@@ -35,6 +35,7 @@ namespace Labyrinth.Rendering
         readonly AnimalSight[] sights = new AnimalSight[512];
         readonly float[] near = new float[512];
         readonly int[] order = new int[512];
+        readonly byte[] fine = new byte[512];
         readonly Vector4[] sides = new Vector4[5];
         int seen;
         Vector3 eye;
@@ -68,18 +69,35 @@ namespace Labyrinth.Rendering
 
         public static int Level(float away) => away < 9 ? 0 : away < 30 ? 1 : 2;
 
-        // The largest first. Whatever does not fit is left to the next level, and then out.
+        // Takes one level from the smallest of those that have it, and so on
+        // up, until the rest fits. A second look at a large animal is worth
+        // less than the feet of a small one.
+        int Thin(int triangles, int level, int spare)
+        {
+            for (int i = Math.Min(seen, Rows) - 1; i >= spare && triangles > Budget; i--)
+            {
+                if (fine[i] != level) continue;
+                var cuts = AnimalBody.For(sights[order[i]].Kind).Cuts;
+                triangles += cuts[level + 1].Triangles - cuts[level].Triangles;
+                fine[i]++;
+            }
+            return triangles;
+        }
+
+        // The largest first. Whatever does not fit even so is left out.
         public void Close()
         {
             Used = Triangles = 0;
             Array.Clear(Count, 0, Count.Length);
             Array.Sort(near, order, 0, seen);
+            int wanted = 0;
+            for (int i = 0; i < seen; i++) { fine[i] = (byte)Level(near[i]); if (i < Rows) wanted += AnimalBody.For(sights[order[i]].Kind).Cuts[fine[i]].Triangles; }
+            wanted = Thin(wanted, 0, 1); wanted = Thin(wanted, 1, 1); wanted = Thin(wanted, 0, 0); Thin(wanted, 1, 0);
             for (int i = 0; i < seen && Used < Rows; i++)
             {
                 ref readonly var a = ref sights[order[i]];
                 var body = AnimalBody.For(a.Kind);
-                int level = Level(near[i]);
-                while (level < Levels - 1 && Triangles + body.Cuts[level].Triangles > Budget) level++;
+                int level = fine[i];
                 if (Triangles + body.Cuts[level].Triangles > Budget) continue;
                 AnimalMotion.Pose(a.Kind, body.Joints, a.Mood, bones);
                 body.Write(bones, a.At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, a.Yaw), a.Size, Texels, Used * Wide * 4);
