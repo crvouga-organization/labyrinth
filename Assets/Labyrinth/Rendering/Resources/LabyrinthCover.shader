@@ -49,10 +49,15 @@ Shader "Labyrinth/Cover"
         // where these say that nothing of theirs is left.
         float StandingAt(float away)
         {
-            float k = lerp(1, .65, smoothstep(2, 5.1, away));
-            k = lerp(k, .384, smoothstep(5.5, 12.1, away));
-            k = lerp(k, .230, smoothstep(13, 24.1, away));
+            float k = lerp(1, .585, smoothstep(2, 5.1, away));
+            k = lerp(k, .223, smoothstep(5.5, 12.1, away));
+            k = lerp(k, .092, smoothstep(13, 24.1, away));
             return k * (1 - smoothstep(33, 46, away));
+        }
+        // The fewer there are, the more each of them covers.
+        float SpreadAt(float away)
+        {
+            return lerp(lerp(lerp(1, 1.12, smoothstep(2, 5.1, away)), 2.0, smoothstep(5.5, 12.1, away)), 3.7, smoothstep(13, 24.1, away));
         }
 
         // One look at the shadow map. Blades are small enough to blur it.
@@ -106,8 +111,11 @@ Shader "Labyrinth/Cover"
 
             // What grows here. At the edge of the sod and out on the sand whole
             // tufts stand or fail, never one blade.
-            float sod = smoothstep(0, .05, turf - .34 - .30 * tuft * (1 - turf));
-            float meadow = lerp(.55, 1, turf) * sod * (.66 + .60 * tuft) * sward.x;
+            // Beyond the last tussock a few blades stand alone.
+            float knot = 0;
+            [branch] if (turf > .03 && turf < .97) knot = KnotAt(heart);
+            float sod = smoothstep(0, .05, Torn(turf, 1.25 * knot) - .36 - .30 * tuft * (1 - turf)), stray = .045 * smoothstep(.08, .28, turf);
+            float meadow = max(stray, lerp(.55, 1, turf) * sod * (.66 + .60 * tuft)) * sward.x;
             float marram = saturate(sward.z * 2 - 1.02), rush = saturate(.98 - sward.z * 2);
             float dune = smoothstep(0, .06, marram - .12 - .50 * (1 - tuft)) * (.62 + .38 * marram) * sward.x;
             float reed = smoothstep(0, .06, rush - .08 - .35 * (1 - tuft)) * (.62 + .38 * rush) * sward.x;
@@ -121,12 +129,12 @@ Shader "Labyrinth/Cover"
             float broad = lerp(lerp(.0042, .0068, own.w), lerp(.0030, .0070, isReed), max(isReed, isDune));
             // Short grass spreads its blades and closes over the soil. Fewer
             // stand farther off, so each of those covers more.
-            broad *= lerp(1.7, 1, saturate(max(tall * 3, max(isReed, isDune)))) * lerp(1, 1.5, smoothstep(6, 24, away));
+            broad *= lerp(1.7, 1, saturate(max(tall * 3, max(isReed, isDune)))) * SpreadAt(away);
             float pixel = _CoverView.x * away;
 
             // Blades that lose their place sink instead of blinking out.
             bool flower = v.trait.w > .1;
-            float kept = saturate((standing * share - rank) * 14);
+            float kept = saturate((standing * share - rank) * lerp(14, 45, smoothstep(9, 24, away)));
             half3 bloom = 0;
             if (flower)
             {
@@ -271,7 +279,9 @@ Shader "Labyrinth/Cover"
             float marram = saturate(sward.z * 2 - 1.02);
             bool isDune = marram > .16 + .5 * own.z;
             // A tuft stands or it does not, but it leaves and comes slowly.
-            float stands = isDune ? 1 : smoothstep(0, .05, turf - .40 - .34 * own.z * (1 - turf));
+            float knot = 0;
+            [branch] if (turf > .03 && turf < .97) knot = KnotAt(root);
+            float stands = isDune ? 1 : smoothstep(0, .05, Torn(turf, 1.25 * knot) - .46 - .34 * own.z * (1 - turf));
             float ranks = lerp(1, .64, smoothstep(2, 5.1, away));
             ranks = lerp(ranks, .27, smoothstep(5.5, 12.1, away)) * (1 - smoothstep(15, 24.1, away));
             float kept = saturate((ranks - v.trait.x) * 9) * stands * saturate(sward.x * 2 - .5 * own.w);

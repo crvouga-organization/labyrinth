@@ -358,29 +358,15 @@ namespace Labyrinth.Rendering
             }
             if (spot.Sand > .25f && above < 2.2f)
             {
-                // The highest wave of the last days leaves a line of wrack.
-                float line = 1 - Min(1, Abs(above - .72f - .16f * Sin(p.X * .31f + 1.7f * Sin(p.Z * .19f))) * 4.2f);
                 if (above < -.05f)
                 {
                     if (draw < .05f && Seat(p, .1f, 1, out at)) Pebble(bed, at, key, 1.2f);
                     return;
                 }
                 if (spot.Wear > .35f) return;
-                if (draw < .80f * line)
-                {
-                    // Lying along the edge that the wave drew.
-                    float east = survey.Level(p + new Point(1, 0)) - survey.Level(p - new Point(1, 0)), north = survey.Level(p + new Point(0, 1)) - survey.Level(p - new Point(0, 1));
-                    Point along = new Point(east, north).Squared > 1e-5f ? new Point(east, north).Unit.Right : new Point(1, 0);
-                    for (int k = 0; k < 3; k++)
-                    {
-                        ulong id = Rules.Stream(key, (ulong)k + 51);
-                        Point q = p + along * (.8f * (k - 1) + .5f * (Rules.Unit(id, 1) - .5f)) + along.Right * (.35f * (Rules.Unit(id, 4) - .5f));
-                        if (Seat(q, .3f, .5f, out at)) Put(bed, at, -Atan2(along.Z, along.X) + .9f * (Rules.Unit(id, 2) - .5f), .6f + .9f * Rules.Unit(id, 3), Strewn.Of(PlantKind.Wrack));
-                    }
-                }
-                else if (draw < .80f * line + .09f * Rules.Clamp(line + .3f, 0, 1) && Any(ScanKind.Driftwood)) Timber(bed, p, key, ScanKind.Driftwood, .30f);
-                else if (draw > .93f && line > .05f && Any(ScanKind.Shell)) { if (Seat(p, .08f, .6f, out at)) Put(bed, at, yaw, .7f + .5f * Rules.Unit(key, 5), Scans.Pick(ScanKind.Shell, pick)); }
-                else if (draw > .86f && Seat(p, .1f, 1, out at)) Pebble(bed, at, key, 1);
+                if (HighWater(p, out var mark, out var along)) Drift(bed, mark, along, key);
+                else if (draw < .015f && Any(ScanKind.Driftwood)) Timber(bed, p, key, ScanKind.Driftwood, .30f);
+                else if (draw > .90f && Seat(p, .1f, 1, out at)) Pebble(bed, at, key, 1);
                 return;
             }
             if (above < .2f) return;
@@ -390,6 +376,58 @@ namespace Labyrinth.Rendering
             float slope = .5f * (Abs(survey.Level(p + new Point(1, 0)) - survey.Level(p - new Point(1, 0))) + Abs(survey.Level(p + new Point(0, 1)) - survey.Level(p - new Point(0, 1))));
             float chance = spot.Lane > 1.25f && spot.Lane < 2.4f ? .16f : spot.Lane < 1.25f ? .015f : .012f + .38f * Rules.Ease((slope - .28f) * 3) + .05f * spot.Litter;
             if (draw < chance && Seat(p, .1f, 1.6f, out at)) Pebble(bed, at, key, spot.Lane < 2.4f ? .7f : 1);
+        }
+
+        // The nearest place where the last high water turned back, just above
+        // the sand that the waves keep damp. False further than a step away.
+        bool HighWater(Point p, out Point mark, out Point along)
+        {
+            mark = p; along = default;
+            for (int k = 0; k < 2; k++)
+            {
+                Point up = new Point(survey.Level(mark + new Point(.7f, 0)) - survey.Level(mark - new Point(.7f, 0)),
+                                     survey.Level(mark + new Point(0, .7f)) - survey.Level(mark - new Point(0, .7f))) * (1 / 1.4f);
+                if (up.Squared < 4e-4f) return false;
+                float reach = Harbor.Sea + .70f + .07f * Sin(mark.X * .53f + 1.7f * Sin(mark.Z * .37f)) - survey.Level(mark);
+                mark += up * (reach / up.Squared);
+                along = up.Unit.Right;
+                if (mark.Distance(p) > 1.3f) return false;
+            }
+            return true;
+        }
+
+        // What it left there: weed in heaps with gaps between them, sticks
+        // and shells caught in it, all sunk a little into the sand.
+        void Drift(Bed bed, Point mark, Point along, ulong key)
+        {
+            float heap = .5f + .25f * (Sin(mark.X * .71f + 2.1f * Sin(mark.Z * .43f)) + Sin(mark.Z * .97f + 1.3f * Sin(mark.X * .39f)));
+            float yaw = -Atan2(along.Z, along.X);
+            var at = default(V);
+            int count = heap < .30f ? 0 : 1 + (int)(5 * (heap - .30f) + Rules.Unit(key, 11));
+            for (int k = 0; k < count; k++)
+            {
+                ulong id = Rules.Stream(key, (ulong)k + 51);
+                Point q = mark + along * (.62f * (k - .5f * (count - 1)) + .4f * (Rules.Unit(id, 1) - .5f)) + along.Right * (.42f * (Rules.Unit(id, 4) - .5f));
+                float size = .5f + .75f * heap * Rules.Unit(id, 3);
+                if (Seat(q, .3f, .5f, out at)) Put(bed, at - new V(0, .022f * size, 0), yaw + .8f * (Rules.Unit(id, 2) - .5f), size, Strewn.Of(PlantKind.Wrack));
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                ulong id = Rules.Stream(key, (ulong)k + 71);
+                float draw = Rules.Unit(id, 1);
+                Point q = mark + along * (2 * Rules.Unit(id, 2) - 1) + along.Right * (.7f * (Rules.Unit(id, 3) - .5f));
+                uint pick = (uint)(id >> 32);
+                if (draw < .30f && Any(ScanKind.Driftwood) && Seat(q, .2f, .5f, out at))
+                {
+                    int part = Scans.Pick(ScanKind.Driftwood, pick);
+                    float high = .03f + .06f * Rules.Unit(id, 5);
+                    Put(bed, at - new V(0, .3f * high, 0), yaw + 1.6f * (Rules.Unit(id, 4) - .5f), Rules.Clamp(high / Scans.At(part).Height, .12f, 1), part);
+                }
+                else if (draw is > .30f and < .50f && Any(ScanKind.Shell) && Seat(q, .08f, .6f, out at))
+                    Put(bed, at, 2 * PI * Rules.Unit(id, 4), .7f + .5f * Rules.Unit(id, 5), Scans.Pick(ScanKind.Shell, pick));
+                else if (draw is > .50f and < .62f && Seat(q, .1f, 1, out at)) Pebble(bed, at, id, .7f);
+            }
+            if (Rules.Unit(key, 12) < .05f && Any(ScanKind.Driftwood)) Timber(bed, mark, key, ScanKind.Driftwood, .30f);
         }
 
         // What comes up by itself: ferns where the crowns keep the ground damp,

@@ -147,6 +147,16 @@ Shader "Labyrinth/Ground"
                 float crumb = away < 40 ? Patch(flat * 6.3 + 11) - .5 : 0;
                 float grain = ((fine - .5) * 1.1 + crumb * .8) * .9;
                 float turf = TurfShare(wear, tilled, litter, edge, slope, spots);
+                float knot = 0;
+                [branch] if (away < 45 && turf > .03 && turf < .97) knot = KnotAt(flat) * smoothstep(45, 32, away);
+                float sod = Torn(turf, 1.25 * knot + .8 * crumb + .5 * (fine - .5));
+                // It ends in a low step, and the step shows its roots.
+                float close = smoothstep(24, 12, away);
+                float2 rise = float2(ddx(sod), ddy(sod));
+                float square = dx.x * dy.z - dx.z * dy.x;
+                rise = float2(rise.x * dy.z - rise.y * dx.z, rise.y * dx.x - rise.x * dy.x) / (abs(square) < 1e-9 ? 1e-9 : square);
+                rise *= .05 * close / max(1, length(rise) * .05);
+                float roots = smoothstep(.02, .35, sod) * smoothstep(.90, .45, sod) * smoothstep(60, 20, away);
                 float cliff = smoothstep(.24, .42, slope + .20 * (bare - .4) + .12 * (mid - .5));
                 float brook = smoothstep(-.18, .10, under + .16 * (mid - .5)) * (marine ? 0 : 1);
                 float shore = max(edge, marine ? smoothstep(.2, -.4, above) : 0);
@@ -167,17 +177,16 @@ Shader "Labyrinth/Ground"
                 float old = saturate((wide - .42 + .35 * n.y + .4 * (mid - .5)) * 3);
                 Rank(k, left, SKIN_GRANITE, Eroded(cliff, grain) * old);
                 Rank(k, left, SKIN_CLIFF, Eroded(cliff, grain));
-                float bank = shore * stones;
+                float bank = shore * stones * (1 - sod), sandy = Eroded(saturate(shore * 1.9), grain) * (1 - sod);
                 Rank(k, left, SKIN_SHINGLE, bank);
-                Rank(k, left, SKIN_RIPPLES, Eroded(saturate(shore * 1.3), grain) * damp);
-                Rank(k, left, SKIN_SAND, Eroded(saturate(shore * 1.3), grain));
+                Rank(k, left, SKIN_RIPPLES, sandy * damp);
+                Rank(k, left, SKIN_SAND, sandy);
                 Rank(k, left, SKIN_STONES, Eroded(brook, grain));
                 Rank(k, left, SKIN_SHINGLE, path * Eroded(loose * .8, grain * 1.6));
                 Rank(k, left, SKIN_PATH, path);
                 Rank(k, left, SKIN_LEAVES, Eroded(saturate(1.55 * litter - 1.6 * wear - edge + .35 * (mid - .5)), grain) * smoothstep(.7, .45, slope));
                 Rank(k, left, SKIN_GRAVEL, lerp(Eroded(scree * .9, grain), scree * .8, smoothstep(30, 120, away)));
-                // Sod does not end at a line. It frays into single tussocks.
-                Rank(k, left, SKIN_TURF, saturate((turf - .5) * 1.9 + .5 + 1.5 * grain * saturate(turf * 4) * saturate((1 - turf) * 4)));
+                Rank(k, left, SKIN_TURF, sod);
                 Rank(k, left, SKIN_SOIL, 1);
 
                 bool across = abs(n.x) > abs(n.z);
@@ -186,7 +195,7 @@ Shader "Labyrinth/Ground"
                 way.side = across ? p.zy : p.xy; way.sx = across ? dx.zy : dx.xy; way.sy = across ? dy.zy : dy.xy;
                 way.u = across ? float3(0, 0, 1) : float3(1, 0, 0);
                 Laid ground = Lay(k.one, way, away);
-                half lush = Lushness(moist, spots);
+                half lush = Lushness(moist - .35 * edge, spots);
                 half3 meadow = MeadowColor(lush, spots);
                 // Each scan keeps its grain and takes the island's own colour.
                 half3 dye1 = Dye(k.one, meadow, moist, spots), dye2 = Dye(k.two, meadow, moist, spots), dust = lerp(half3(.86, .72, .56), 1, saturate(bank * 3));
@@ -218,11 +227,14 @@ Shader "Labyrinth/Ground"
                     ground.shelter = lerp(ground.shelter, over.shelter, w);
                     sward = lerp(sward, k.two == SKIN_TURF ? 1 : 0, w);
                 }
-                // Roots stand in the shade of their own blades.
-                float roots = sward * stand;
-                ground.albedo *= lerp(1, .62, roots);
-                ground.shelter *= lerp(1, .55, roots);
+                // The foot of the grass stands in the shade of its own blades.
+                float foot = sward * stand;
+                ground.albedo *= lerp(1, .62, foot);
+                ground.shelter *= lerp(1, .55, foot);
                 ground.push *= 1 - .6 * sward;
+                ground.albedo *= lerp(1, half3(.50, .43, .36), roots * .8);
+                ground.shelter *= 1 - .35 * roots;
+                ground.push -= float3(rise.x, 0, rise.y);
                 // Trodden ruts are smooth and a little darker.
                 float packed = rut * path;
                 ground.albedo *= 1 - .30 * packed;

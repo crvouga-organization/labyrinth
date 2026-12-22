@@ -253,10 +253,11 @@ namespace Labyrinth.Rendering
 
         static float Step(float from, float to, float x) => Rules.Ease((x - from) / (to - from));
 
+        public float Edge(in CoverSpot s) => s.Sand * Step(3.2f, 1.5f, s.Height - Harbor.Sea + 1.5f * (All - .5f) + .8f * (Fine - .5f));
+
         public float Turf(in CoverSpot s, float slope)
         {
-            float above = s.Height - Harbor.Sea;
-            float edge = s.Sand * Step(3.2f, 1.5f, above + 1.5f * (All - .5f) + .8f * (Fine - .5f));
+            float edge = Edge(s);
             float wear = s.Wear * (1 - .76f * Step(.46f, .04f, s.Lane + .26f * (Fine - .5f)) * Step(.36f, .74f, Wide * .6f + Mid * .4f));
             float turf = Rules.Clamp(1.30f - 1.05f * s.Litter - 2.1f * wear - 1.35f * edge + .7f * (All - .5f), 0, 1);
             return turf * Step(.62f, .40f, slope + .2f * (Mid - .5f));
@@ -330,7 +331,7 @@ namespace Labyrinth.Rendering
             float strand = s.Dune * Rules.Ease((clump - .28f) * 2.2f) - s.Reed * Rules.Ease((clump - .25f) * 2.2f);
             Lay[k] = Half(whole); Lay[k + 1] = Half(s.Height - whole);
             Lay[k + 2] = Half(east); Lay[k + 3] = Half(north);
-            Facts[k] = Byte(m.Turf(s, slope)); Facts[k + 1] = Byte(m.Lush(s.Moisture)); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
+            Facts[k] = Byte(m.Turf(s, slope)); Facts[k + 1] = Byte(m.Lush(s.Moisture - .35f * m.Edge(s))); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
             Sward[k] = Byte(s.Room); Sward[k + 1] = Byte(tall); Sward[k + 2] = Byte(.5f + .5f * strand); Sward[k + 3] = Byte(s.Lane / 2.55f);
         }
 

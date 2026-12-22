@@ -5,7 +5,7 @@ using Labyrinth.Contracts;
 using V2 = System.Numerics.Vector2;
 using V = System.Numerics.Vector3;
 
-namespace Labyrinth.Rendering
+namespace Labyrinth.Baking
 {
     // Two pictures side by side. Light: colour and cover. Lie: tilt along u and
     // v, how much light goes through, open sky. The painted leaf pages, the
@@ -17,20 +17,16 @@ namespace Labyrinth.Rendering
         public LeafSheet(int size) { Size = size; Light = new byte[size * size * 4]; Lie = new byte[size * size * 4]; }
 
         // A painted page, no larger than a bough needs it.
-        public static IEnumerable<bool> Read(byte[] light, byte[] lie, LeafSheet page)
+        public static LeafSheet Read(IngredientSurface page, int size)
         {
+            var sheet = new LeafSheet(size);
             for (int map = 0; map < 2; map++)
             {
-                var stream = new SurfaceStream(map == 0 ? light : lie, 0, page.Size);
-                bool found = false;
-                foreach (bool ready in stream.Decode())
-                {
-                    found = ready && stream.Size >> stream.Level == page.Size;
-                    if (found) { Array.Copy(stream.Texels, map == 0 ? page.Light : page.Lie, page.Light.Length); break; }
-                    yield return false;
-                }
-                if (!found) throw new ArgumentOutOfRangeException(nameof(page));
+                var stream = new SurfaceStream(map == 0 ? page.Colour : page.Relief, 0, size);
+                foreach (bool _ in stream.Decode()) { }
+                Array.Copy(stream.Texels, map == 0 ? sheet.Light : sheet.Lie, 4 * size * size);
             }
+            return sheet;
         }
 
         static byte Byte(float v) => (byte)(Rules.Clamp(v, 0, 1) * 255 + .5f);
@@ -77,33 +73,23 @@ namespace Labyrinth.Rendering
 
         // Smaller copies that keep as much leaf as the first has, one array a
         // level. Cells keep their own share of leaf.
-        public IEnumerable<bool> Shrink(int levels, int cell, byte[][] light, byte[][] lie)
+        public void Shrink(int levels, int cell, byte[][] light, byte[][] lie)
         {
             light[0] = Light; lie[0] = Lie;
             for (int m = 1, n = Size / 2; m < levels; m++, n /= 2)
             {
                 light[m] = new byte[n * n * 4]; lie[m] = new byte[n * n * 4];
-                int rows = Math.Max(4, 65536 / n), step = Math.Max(1, cell >> m), bed = 0;
-                for (int y = 0; y < n; y += rows)
-                {
-                    Halve(light[m - 1], light[m], n, y, Math.Min(n, y + rows), true);
-                    Halve(lie[m - 1], lie[m], n, y, Math.Min(n, y + rows), false);
-                    yield return false;
-                }
+                int step = Math.Max(1, cell >> m);
+                Halve(light[m - 1], light[m], n, true);
+                Halve(lie[m - 1], lie[m], n, false);
                 for (int y = 0; y < n; y += step)
-                    for (int x = 0; x < n; x += step)
-                    {
-                        Cover(light[m - 1], light[m], n, x, y, step);
-                        if ((bed += step * step) < 65536) continue;
-                        bed = 0;
-                        yield return false;
-                    }
+                    for (int x = 0; x < n; x += step) Cover(light[m - 1], light[m], n, x, y, step);
             }
         }
 
-        static void Halve(byte[] from, byte[] to, int m, int first, int end, bool cover)
+        static void Halve(byte[] from, byte[] to, int m, bool cover)
         {
-            for (int y = first; y < end; y++)
+            for (int y = 0; y < m; y++)
                 for (int x = 0; x < m; x++)
                 {
                     int a = (2 * y * 2 * m + 2 * x) * 4, b = a + 4, c = a + 8 * m, d = c + 4, o = (y * m + x) * 4;

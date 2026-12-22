@@ -14,6 +14,7 @@ namespace Labyrinth.Checks
         {
             var atlas = island.Atlas;
             var plants = atlas.Regrowth ?? atlas.Plants;
+            var wood = Woods.For(island);
             int beaches = 0, sandy = 0, hills = 0, dunes = 0, woods = 0, bare = 0;
             for (int cell = 0; cell < SurveyGrid.Count; cell++)
             {
@@ -34,11 +35,15 @@ namespace Labyrinth.Checks
                 int least = 255, most = 0;
                 foreach (int corner in new[] { cell, cell + 1, cell + SurveyGrid.Side, cell + SurveyGrid.Side + 1 })
                 {
-                    int cover = Math.Max((int)plants[corner].Litter, (int)(.85f * plants[corner].Canopy));
-                    least = Math.Min(least, cover); most = Math.Max(most, cover);
+                    int fallen = plants[corner].Litter;
+                    least = Math.Min(least, fallen); most = Math.Max(most, fallen);
                 }
-                Require(facts.Litter >= least - 1 && facts.Litter <= most + 1, "the ground forgot the trees above it");
-                if (least > 120) woods++; else if (most == 0) bare++;
+                // The survey's own litter stays; only a crown overhead may add to it.
+                float crowns = wood.Canopy(at);
+                Require(facts.Litter >= least - 1, "the ground forgot the leaves the survey laid");
+                Require(crowns > 0 || facts.Litter <= most + 1, "leaves lie where no crown dropped them");
+                Require(crowns < .95f || facts.Litter > 200, "the ground forgot the trees above it");
+                if (crowns >= .95f) woods++; else if (crowns <= 0 && most == 0) bare++;
             }
             Require(beaches > 0 && sandy == beaches && dunes == 0, $"sand on {sandy} of {beaches} beaches and {dunes} of {hills} hills");
             Console.WriteLine($"Ground facts: {beaches} cells of beach, {woods} under trees and {bare} without litter agree with the survey");

@@ -36,6 +36,15 @@ float TurfShare(float wear, float tilled, float litter, float edge, float slope,
     return turf * smoothstep(.62, .40, slope + .2 * (m.mid - .5));
 }
 
+// Sod does not end at a line. It breaks up into tussocks as wide as a knot,
+// with holes on the near side and loose clumps on the far side.
+float KnotAt(float2 p) { return Patch(p * 2.6 + 5.7) - .5; }
+float Torn(float turf, float knots)
+{
+    float x = (turf - .5) * 1.6 + knots * saturate(turf * 5) * saturate((1 - turf) * 5);
+    return saturate(.5 + 2 * x);
+}
+
 // Sun-bleached on dry banks, deep green in the damp. 0 dry, 1 lush.
 float Lushness(float moist, Mottle m)
 {

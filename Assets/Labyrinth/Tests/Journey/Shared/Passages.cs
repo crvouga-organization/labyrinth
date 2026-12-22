@@ -343,6 +343,22 @@ namespace Labyrinth.Tests.Journey
             finally { passable = 0; alive = null; }
         }
 
+        // How far it is to walk, or infinity. For weighing one way against another.
+        internal float Length(Expedition game, Point from, Point to, float open)
+        {
+            passable = 0;
+            for (int i = 0; i < 4; i++) if (game[(DoorId)i].Lift >= open) passable |= (byte)(1 << i);
+            try
+            {
+                float length = 0;
+                Point last = from;
+                foreach (Point p in Route(from, to)) { length += p.Distance(last); last = p; }
+                return length;
+            }
+            catch (InvalidDataException) { return float.PositiveInfinity; }
+            finally { passable = 0; }
+        }
+
         internal static Passages Port(IIsland site)
         {
             Port p = site.Port;

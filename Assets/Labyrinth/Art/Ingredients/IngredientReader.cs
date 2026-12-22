@@ -86,10 +86,13 @@ namespace Labyrinth.Art
             }
             int scans = input.ReadInt32();
             Check(scans == 0 ? parts > 0 : parts == 0 && scans > 0 && scans <= ScanPack.Limit);
-            return new IngredientFamily(models, tiles, sounds, surfaces, Exact(input, scans));
+            var pack = Exact(input, scans);
+            int runs = input.ReadInt32();
+            Check(runs == 0 || runs > 0 && scans == 0 && runs <= RunLimit);
+            return new IngredientFamily(models, tiles, sounds, surfaces, pack, Exact(input, runs));
         }
 
-        const int SurfaceLimit = 2 << 20;
+        const int SurfaceLimit = 2 << 20, RunLimit = 2 << 20;
 
         // Every run ends where the next part begins.
         static int[] Run(BinaryReader input, int count)
@@ -126,7 +129,7 @@ namespace Labyrinth.Art
                 Vector3 p = new Vector3(Real(0, i), Real(1, i), Real(2, i)), n = new Vector3(Real(3, i), Real(4, i), Real(5, i));
                 int r = column[6][i], g = column[7][i], b = column[8][i], material = column[9][i];
                 Check(p.LengthSquared() <= 256 * 256 && Math.Abs(n.LengthSquared() - 1) < .01f);
-                Check(((r | g | b) & ~255) == 0 && (material >= 0 && material <= 6 || material >= 8 && material <= 12));
+                Check(((r | g | b) & ~255) == 0 && (material >= 0 && material <= 6 || material >= 8 && material <= 13));
                 vertices[i] = new Vertex(p, n, r << 16 | g << 8 | b, material);
                 if (bones == 0) continue;
                 int bone = column[10][i];

@@ -56,10 +56,7 @@ Shader "Labyrinth/Spray"
                 {
                     float4 coast = CoastAt(p);
                     Wave w = WaveAt(coast, p, now);
-                    float2 d = Downwind(), q = float2(dot(p, d), d.x * p.y - d.y * p.x);
-                    y = _LabHaze.w + SwellLevel(w, w.part, coast.y, coast.z, SwellSize());
-                    // The sea's own chop, as SeaVertex adds it.
-                    y += WindTile(q, 47.0, now, 0).z * (6.667 * .0393 * 47.0) * (.018 + .0072 * _LabWind.z) * 1.5 * coast.z * saturate(coast.y * .45);
+                    y = _LabHaze.w + SwellLevel(w, w.part, coast.y, coast.z, SwellSize()) + SeaChop(p, coast, now, 0);
                     passing = exp(-6 * abs(w.part)) * w.high;
                 }
                 o.world = float3(p.x, y + .012, p.y);
@@ -74,7 +71,13 @@ Shader "Labyrinth/Spray"
                 }
                 o.facts = float4(kind, v.facts.yz, age);
                 o.more = float4(v.more.xy, collar ? v.more.z : size, passing);
+                // The sheet it lies on is coarser than the wave, so it is held a
+                // hand nearer to the eye than it is.
+                float3 near = _WorldSpaceCameraPos - o.world;
+                float gap = length(near);
+                float4 held = TransformWorldToHClip(o.world + near / max(.01, gap) * min(.5 * gap, collar ? .09 + .008 * gap : .16 + .015 * gap));
                 o.clip = TransformWorldToHClip(o.world);
+                o.clip.z = held.z / held.w * o.clip.w;
                 // Not made yet, or gone.
                 if (!collar && !mist && (age < 0 || age > 1 || v.flow.w <= 0)) o.clip = float4(2, 2, 2, 1);
                 return o;
@@ -110,7 +113,7 @@ Shader "Labyrinth/Spray"
                     // Foam round a solid: thick against it, more as a crest goes by.
                     float2 u = p * .55 + float2(sin(now * .7 + die * 20), cos(now * .6 + die * 31)) * .04;
                     float4 s = SAMPLE_TEXTURE2D(_LabRipple, sampler_LabRipple, u);
-                    float pulse = .30 + .20 * sin(now * .83 + die * 40) + 1.5 * saturate(i.more.w);
+                    float pulse = .52 + .20 * sin(now * .83 + die * 40) + 1.5 * saturate(i.more.w);
                     float amount = saturate((1.05 - c.x) * (1.05 - c.x) * strength * pulse * 1.5);
                     white = Froth(amount, saturate(s.r * .7 + s.g * .3), .22) * smoothstep(1, .75, c.x);
                 }

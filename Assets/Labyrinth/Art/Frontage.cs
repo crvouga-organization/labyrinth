@@ -442,6 +442,8 @@ namespace Labyrinth.Art
                 V centre = p+u*(s*((span+stile)*.5f-.083f));
                 float top = Min(eave-.31f,2.21f);
                 if (s == lee && clear >= .82f && CuringBay(centre,n,clear,top,face)) continue;
+                // Field stone stands by itself. Only a framed bay needs a brace.
+                if (face.Stone) continue;
                 V a = joint+Y*.405f, b = p+u*(s*(span-.027f))+Y*top;
                 V along = b-a;
                 Batten((a+b)*.5f-n*.052f,along,V.Normalize(V.Cross(n,along))*.119f,n*.094f,face.Frame);

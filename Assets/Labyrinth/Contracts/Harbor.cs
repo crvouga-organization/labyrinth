@@ -56,6 +56,13 @@ namespace Labyrinth.Contracts
                                               6,7,7.8f,8.4f,8.9f,9.3f,9.65f,10,10.5f };
         static readonly float[] Widths = { 2.24f,2.5f,2.75f,2.96f,3.12f,3.25f,3.25f,3.14f,
                                           2.98f,2.78f,2.54f,2.29f,2.04f,1.79f,1.55f,1.31f,1.31f };
+        // Half the launch's width, bow at the far end.
+        public static float LaunchBeam(float z)
+        {
+            float t = z / BoatHalfLength;
+            return BoatHalfWidth * (1 - .215f * t * t * t * t - .055f * t);
+        }
+
         public static float Beam(float z)
         {
             for (int i = 1; i < Stations.Length; i++)
