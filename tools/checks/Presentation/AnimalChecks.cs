@@ -197,6 +197,15 @@ namespace Labyrinth.Checks
                         Require(one.Used == 1 && MathF.Abs(off) < .05f, $"a sheep that stands {(floor > 0 ? "on a floor" : "on a hillside")} and looks {yaw} has a foot {off:F2} m off it");
                     }
                 }
+            // Far off it leaves no shadow anybody would see, and behind the eye it costs nothing.
+            foreach (var (metres, used, casts) in new[] { (12f, 1, true), (70f, 1, false), (-9f, 0, false) })
+            {
+                var one = new AnimalSheet();
+                one.Open(default, ahead);
+                one.Put(new AnimalSight { Kind = AnimalKind.Gull, At = new Vector3(0, 0, metres), Size = 1, Tint = 0x808080 });
+                one.Close();
+                Require(one.Used == used && Enumerable.Range(0, one.Count.Length).Any(l => one.Count[l] > 0 && one.Casts(l)) == casts, $"a gull {metres} m ahead is {(one.Used == 0 ? "left out" : "drawn")} with {(casts ? "no" : "a")} shadow");
+            }
             // One that lies down kneels: the knee in front on the ground, the hoof behind it under the breast.
             foreach (var kind in new[] { AnimalKind.Sheep, AnimalKind.Goat })
             {
@@ -212,6 +221,17 @@ namespace Labyrinth.Checks
                 {
                     Vector3 hip = bones[leg].Out(default), hock = bones[leg + 1].Out(default), hoof = bones[leg + 2].Out(default);
                     Require(hock.Y is > .025f and < .1f && hoof.Y is > .025f and < .08f && hoof.Z > hock.Z + .18f && hip.Z - hock.Z < .24f, $"a resting {kind} has a hock {hock.Y:F3} m up and {hip.Z - hock.Z:F2} m behind its hip, the hoof {hoof.Y:F3} m up and {hoof.Z - hock.Z:F2} m ahead of it");
+                }
+            }
+            // A dog folds its haunches under it, whether it lies or sits.
+            foreach (var mood in new[] { new Mood { Rest = 1 }, new Mood { Sit = 1 } })
+            {
+                var body = AnimalBody.For(AnimalKind.Dog);
+                AnimalMotion.Pose(AnimalKind.Dog, body.Joints, mood, bones);
+                foreach (int leg in new[] { Beast.HindL, Beast.HindR })
+                {
+                    Vector3 hock = bones[leg + 1].Out(default), paw = bones[leg + 2].Out(default);
+                    Require(hock.Y is > .02f and < .09f && MathF.Abs(hock.X) < .14f && hock.Z > -.36f && paw.Z > hock.Z + .1f, $"a dog that {(mood.Sit > 0 ? "sits" : "lies")} has a hock at {hock} and a paw at {paw}");
                 }
             }
             // Whoever lies down does so in one go: no joint jumps on the way.
@@ -293,6 +313,9 @@ namespace Labyrinth.Checks
                         for (int i = 0; i < sheet.Count[list]; i++)
                         {
                             // Its highest, lowest, foremost and hindmost corners speak for the rest.
+                            // One in the mouth of a brook has water of its own.
+                            var middle = Placed(corners[0], sheet.Texels, (int)sheet.Copies[list][i].X);
+                            if (island.Sample(new Point(middle.X, middle.Z)).Water > Harbor.Sea + .06f) continue;
                             var body = corners.Select(c => Placed(c, sheet.Texels, (int)sheet.Copies[list][i].X)).ToArray();
                             foreach (var p in new[] { body.MaxBy(q => q.Y), body.MinBy(q => q.Y), body.MaxBy(q => q.X), body.MinBy(q => q.X), body.MaxBy(q => q.Z), body.MinBy(q => q.Z) })
                             {

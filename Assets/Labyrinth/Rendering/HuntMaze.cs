@@ -626,6 +626,9 @@ namespace Labyrinth.Rendering
             f.Masonry(m.Put(b.At, low + .22f), r * 2, .5f, r * 2, iron ? 0x5b574fu : 0x7b786du, .05f);
             f.Rod(m.Put(b.At, low + .46f), m.Put(b.At, low + .62f), r * .96f, r * .82f, stone, kind, 14, false);
             int drums = Max1((int)(h / 1.5f));
+            // The drums are set on lime, a little in from the face. Without it
+            // the sky would shine through every joint.
+            f.Rod(m.Put(b.At, low + .6f), m.Put(b.At, b.Top - .5f), r * .72f, r * .66f, Dye(stone, 0x2e2c27, .7f), Matte, 10, false, false);
             for (int i = 0; i < drums; i++)
             {
                 float y0 = low + .62f + (h - 1.2f) * i / drums, y1 = low + .62f + (h - 1.2f) * (i + 1) / drums - .015f;
@@ -765,14 +768,28 @@ namespace Labyrinth.Rendering
             uint rubble = Dye(stone, 0x4a443a, .5f);
             float worst = 0, hurt = 0;
             int torn = -1;
+            // The batter counts from the floors of the courts round about, so
+            // that two lengths of wall lie in one plane where they meet. At
+            // the border of a court the next length carries on from there.
+            Point box = b.Half, near = b.At - box, middle = m.Bay.At;
+            float f00 = CourtFloor(m.Plan.Maze, near), f10 = CourtFloor(m.Plan.Maze, near + new Point(2 * box.X, 0)), f01 = CourtFloor(m.Plan.Maze, near + new Point(0, 2 * box.Z)), f11 = CourtFloor(m.Plan.Maze, b.At + box);
+            float Out(Vector3 at, Vector3 way)
+            {
+                Point q = new Point(at.X + m.Origin.X, at.Z + m.Origin.Z);
+                if ((q.X - middle.X) * way.X + (q.Z - middle.Z) * way.Z > Maze.Pitch * .5f - .05f) return 0;
+                float u = (q.X - near.X) / (2 * box.X), v = (q.Z - near.Z) / (2 * box.Z);
+                float floor = (f00 + (f10 - f00) * u) * (1 - v) + (f01 + (f11 - f01) * u) * v;
+                return batter - lean * (at.Y + m.Origin.Y - floor);
+            }
+            Vector3 On(in Side t, float x, float y, float z = 0)
+            {
+                float most = t.Width / 2, way = x < 0 ? -1 : 1;
+                return t.At(x + x / most * Out(t.At(way * most, y), t.Along * way), y, Out(t.At(x, y), t.Out) + z);
+            }
             for (int d = 0; d < 4; d++)
             {
                 Side s = of(d, tall), other = of((d + 2) & 3, tall);
                 float w = s.Width, h = s.Height;
-                // The batter counts from the floor of the court, so that two
-                // lengths of wall that meet lie in one plane.
-                float Out(in Side t, float y) => batter - lean * (t.At(0, y).Y + m.Origin.Y - m.Bay.Y);
-                Vector3 On(in Side t, float x, float y, float z = 0) { float o = Out(t, y); return t.At(x * (1 + 2 * o / t.Width), y, o + z); }
                 var holes = new List<(float X0, float X1, float Y0, float Y1, bool Through)>(3);
                 if (window && w > 1.2f) holes.Add((-half, half, sill, lintel, true));
                 // Whole stones come away, never half of one.
@@ -838,11 +855,26 @@ namespace Labyrinth.Rendering
             {
                 var s = of(d, tall);
                 if (s.Width < 1.6f || tall - m.Ground(b.At) < 1.2f) continue;
-                float high = batter - lean * (s.At(0, s.Height).Y + m.Origin.Y - m.Bay.Y);
+                float high = Out(s.At(0, s.Height), s.Out);
                 MantleGrowth.Over(m.Bed, m.Plan.Theme, s.At(0, 0, high), s.Along, s.Out, s.Width / 2, s.Height, window, key + (ulong)d, lean * s.Height);
             }
             // What fell lies under the gap it left, close in against the wall.
             if (torn >= 0 && hurt > .6f) Heap(m, of(torn, tall), worst, 4 + (int)(m.Roll() * 4), stone, Rules.Stream(key, 77));
+        }
+
+        // The height of the courts' floors at any place, even from one to the next.
+        static float CourtFloor(Maze maze, Point p)
+        {
+            float x = p.X / Maze.Pitch, z = p.Z / Maze.Pitch, sum = 0, weight = 0;
+            int x0 = (int)MathF.Floor(x), z0 = (int)MathF.Floor(z);
+            for (int i = 0; i < 4; i++)
+            {
+                int cx = x0 + (i & 1), cz = z0 + (i >> 1), bay = maze.Find(new Point(cx, cz) * Maze.Pitch);
+                float share = (1 - Abs(x - cx)) * (1 - Abs(z - cz));
+                if (bay < 0 || share <= 0) continue;
+                sum += share * maze.Bays[bay].Y; weight += share;
+            }
+            return weight > 0 ? sum / weight : 0;
         }
 
         // Fallen stones, the big ones nearest the wall. Low enough to step over.

@@ -346,9 +346,10 @@ Clothed Dress(Clad c, half3 turn)
     }
     float2 slope = (b.xy * 2 - 1) * rate.y * flip;
     half height = a.a;
-    // A dressed face keeps little of the quarry.
-    a.rgb = lerp(a.rgb, CLAD_MEAN[c.skin].rgb * (.86 + .28 * height), lime ? 0 : by.dressed);
-    slope *= lime ? 1 : 1 - .8 * by.dressed;
+    // A dressed face keeps little of the quarry. Pottery, wax, bone and rubbed marble keep next to nothing.
+    half fired = lime && c.kind == 0u && by.area == 0u ? .85 : 0;
+    a.rgb = lerp(a.rgb, CLAD_MEAN[c.skin].rgb * (.86 + .28 * height), lime ? fired : by.dressed);
+    slope *= 1 - (lime ? fired : .8 * by.dressed);
 
     // Metres to the nearest edge of the piece.
     float edge = 1, least = 0;
@@ -384,7 +385,7 @@ Clothed Dress(Clad c, half3 turn)
     if (by.area != 0u && !lime) mean.a = .85;
     const half3 weigh = half3(.2126, .7152, .0722);
     half grey = max(.004, dot(c.dye, weigh)), own = dot(mean.rgb, weigh);
-    half3 dye = lerp(grey.xxx, c.dye, lime ? .52 : wood ? .55 : .62);
+    half3 dye = lerp(grey.xxx, c.dye, lime ? .52 + .4 * fired : wood ? .55 : .62);
     // Nearly black is no dye. It is a hole, and a scan must not fill it.
     half value = lerp(1, grey / own, lerp(1, cloth || lime ? .92 : painted ? .85 : .74, smoothstep(.011, .022, grey)));
     half3 albedo = a.rgb * clamp(value * lerp(half3(1, 1, 1), dye * own / (grey * mean.rgb), mean.a), .06, 5);
@@ -410,7 +411,7 @@ Clothed Dress(Clad c, half3 turn)
             slope = slope * (1 + .8 * cut.w) + cut.xy;
             shelter *= (1 - .55 * cut.z) * (1 - .60 * shade);
             // The dark crust went with it, and the rock behind is still pale.
-            albedo *= (1 - .30 * cut.z) * lerp(half3(1, 1, 1), half3(1.75, 1.66, 1.50) * (.62 + .76 * height), cut.w * .8) * (1 - .45 * shade);
+            albedo *= (1 - .30 * cut.z) * lerp(half3(1, 1, 1), half3(1.42, 1.36, 1.25) * (.62 + .76 * height), cut.w * .8) * (1 - .45 * shade);
         }
         // Bronze has bled down the stone from the two bands.
         // Each run went as far as its water did, and thin ones went beside it.

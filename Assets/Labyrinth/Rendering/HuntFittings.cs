@@ -224,7 +224,8 @@ namespace Labyrinth.Rendering
                     f.Block(new Vector3(-.45f, .7475f, .62f), .49f, .009f, .142f, 0x9aa0a2, Metal, .015f);
                     f.Bent(Iron, Metal, 10, .066f, .008f, new Vector3(-.21f, .685f, .62f), new Vector3(-.13f, .693f, .62f), new Vector3(-.05f, .708f, .62f), new Vector3(.02f, .722f, .62f), new Vector3(.08f, .731f, .62f));
                     f.Masonry(new Vector3(.62f, .4f, .4f), .66f, .8f, .66f, Shade);
-                    // A kerb holds the coals in.
+                    // An iron hearth on the stone, where nothing grows, and a kerb that holds the coals in.
+                    f.Block(new Vector3(.62f, .805f, .4f), .67f, .018f, .67f, 0x4a4643, Metal, .012f);
                     f.Strap(new Vector3(.62f, .79f, .4f), .305f, .075f, .045f, 0x5d5a54, 16);
                     f.Coals(new Vector3(.62f, .80f, .4f), .27f, 17, true, 3);
                     f.Fire(new Vector3(.62f, .86f, .4f), .2f, 5, .12f);

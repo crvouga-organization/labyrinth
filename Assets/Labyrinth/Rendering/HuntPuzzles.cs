@@ -292,7 +292,7 @@ namespace Labyrinth.Rendering
             }
             Point h = Heart;
             Put(AirKind.Spark, h.X, h.Z, p.Kind == PuzzleKind.Watchers ? 1 : .1f, 1, .5f);
-            Put(AirKind.Roll, slab.X, slab.Z, 0, .8f, .1f);
+            Put(AirKind.Roll, slab.X, slab.Z, 0, 1, .1f);
             Put(AirKind.Fall, slab.X, slab.Z, .1f, .9f, .2f);
             switch (p.Kind)
             {
@@ -304,7 +304,7 @@ namespace Labyrinth.Rendering
                 case PuzzleKind.Heads: for (int i = 0; i < 3; i++) { Point q = Part(plan, i); Put(AirKind.Roll, q.X, -3.6f, .5f, .7f, .2f, .8f); } break;
                 case PuzzleKind.Echo: Put(AirKind.Fall, 0, -1.95f, .1f, 1.1f, 0, 1, 2.1f); Put(AirKind.Roll, 0, -1.9f, .05f, 1.15f, .35f); break;
                 case PuzzleKind.Watchers:
-                    for (int i = 0; i < 3; i++) { Point q = Puzzles.Watcher(i); Put(AirKind.Fall, q.X, q.Z, .2f, .95f, .1f + .15f * i, 1, 2); Put(AirKind.Roll, q.X, q.Z, .2f, .75f, .6f + .15f * i, .8f); }
+                    for (int i = 0; i < 3; i++) { Point q = Puzzles.Watcher(i); Put(AirKind.Fall, q.X, q.Z, .2f, .95f, .1f + .15f * i, 1, 2); Put(AirKind.Roll, q.X, q.Z, .2f, 1.05f, .4f + .15f * i); }
                     Put(AirKind.Roll, 0, -3.6f, .9f, .5f, .4f, .7f);
                     break;
                 case PuzzleKind.Lamps: case PuzzleKind.Stars: case PuzzleKind.Path: case PuzzleKind.Model: break;
@@ -586,6 +586,8 @@ namespace Labyrinth.Rendering
         const uint Lit = 0xffb64e, Cold = 0x9fd8ee, Gold = 0xd9a441, Ochre = 0xb0532c, Paint = 0x8e3b2a, Pool = 0x3f8fa0, Stream = 0x2a6a78, Whin = 0x504b46;
         // Warm, because a mason's grey with any green in it is taken for moss.
         const uint Dressed = 0xb59f7c, Footing = 0x8c7b62;
+        // What a chisel has smoothed. Ordinary stone splits along its beds, and that breaks up a face.
+        const byte Carved = Finishes.FiredClad;
 
         public static Fittings PuzzlePart(PuzzleMesh mesh, int kind)
         {
@@ -925,16 +927,16 @@ namespace Labyrinth.Rendering
         void Crowned(float tall)
         {
             var f = new Fittings();
-            f.Rod(default, Y * .52f, .3f, .2f, 0xa8977a, Matte, 12);
-            f.Rod(Y * .52f, Y * .72f, .21f, .25f, 0xb0a083, Matte, 12);
-            f.Rod(Y * .72f, Y * .8f, .25f, .1f, 0xb0a083, Matte, 12);
-            f.Lump(Y * .93f, new Vector3(.12f, .15f, .13f), 0xc0b192, Matte, 10, 8);
-            f.Lump(new Vector3(0, .92f, .13f), new Vector3(.025f, .045f, .035f), 0xc0b192, Matte, 6, 5);
-            f.Lump(new Vector3(0, .83f, .09f), new Vector3(.085f, .11f, .06f), 0x8b7d66, Matte, 8, 6);
+            f.Rod(default, Y * .52f, .3f, .2f, 0xa8977a, Carved, 12);
+            f.Rod(Y * .52f, Y * .72f, .21f, .25f, 0xb0a083, Carved, 12);
+            f.Rod(Y * .72f, Y * .8f, .25f, .1f, 0xb0a083, Carved, 12);
+            f.Lump(Y * .93f, new Vector3(.12f, .15f, .13f), 0xc0b192, Carved, 10, 8);
+            f.Lump(new Vector3(0, .92f, .13f), new Vector3(.025f, .045f, .035f), 0xc0b192, Carved, 6, 5);
+            f.Lump(new Vector3(0, .83f, .09f), new Vector3(.085f, .11f, .06f), 0x8b7d66, Carved, 8, 6);
             f.Rod(Y * 1.01f, Y * 1.08f, .135f, .15f, Gold, Metal, 12);
             for (int i = 0; i < 6; i++) { float a = i * PI / 3; f.Rod(new Vector3(Sin(a) * .14f, 1.07f, Cos(a) * .14f), new Vector3(Sin(a) * .16f, 1.18f, Cos(a) * .16f), .028f, .006f, Gold, Metal, 5); }
-            foreach (int s in Sides) f.Rod(new Vector3(s * .22f, .68f, 0), new Vector3(s * .06f, .56f, .22f), .06f, .045f, 0xa8977a, Matte, 7);
-            f.Block(new Vector3(0, .3f, .235f), .09f, .5f, .03f, Paint, Matte, .008f); // a stripe down his front
+            foreach (int s in Sides) f.Rod(new Vector3(s * .22f, .68f, 0), new Vector3(s * .06f, .56f, .22f), .06f, .045f, 0xa8977a, Carved, 7);
+            f.Block(new Vector3(0, .3f, .235f), .09f, .5f, .03f, Paint, Carved, .008f); // a stripe down his front
             Add(f, Matrix4x4.CreateScale(tall));
         }
 
@@ -1303,16 +1305,16 @@ namespace Labyrinth.Rendering
         public static Fittings GreatHead(int who)
         {
             var f = new Fittings();
-            f.Rod(Y * .56f, Y * .8f, .36f, .3f, 0x8f8571, Matte, 14);
+            f.Rod(Y * .56f, Y * .8f, .36f, .3f, 0x8f8571, Carved, 14);
             uint stone = who == 0 ? 0xa29884u : who == 1 ? 0x918877u : 0xa39c88u;
-            f.Lump(Y * 1.22f, new Vector3(.46f, .62f, .46f), stone, Matte, 14, 10, .04f, (ulong)who + 2);
-            f.Lump(new Vector3(0, 1.18f, .46f), new Vector3(.09f, .19f, .11f), stone, Matte, 8, 6);
+            f.Lump(Y * 1.22f, new Vector3(.46f, .62f, .46f), stone, Carved, 14, 10, .04f, (ulong)who + 2);
+            f.Lump(new Vector3(0, 1.18f, .46f), new Vector3(.09f, .19f, .11f), stone, Carved, 8, 6);
             foreach (int s in Sides)
             {
-                f.Lump(new Vector3(s * .19f, 1.36f, .37f), new Vector3(.1f, .055f, .07f), 0x504941, Matte, 9, 6);
+                f.Lump(new Vector3(s * .19f, 1.36f, .37f), new Vector3(.1f, .055f, .07f), 0x504941, Carved, 9, 6);
                 f.Masonry(new Vector3(s * .19f, 1.48f, .38f), .24f, .05f, .12f, stone, .015f);
             }
-            f.Lump(new Vector3(0, .92f, .4f), new Vector3(.16f, .045f, .07f), 0x4b4038, Matte, 10, 6);
+            f.Lump(new Vector3(0, .92f, .4f), new Vector3(.16f, .045f, .07f), 0x4b4038, Carved, 10, 6);
             if (who == 0)
             {
                 f.Rod(Y * 1.6f, Y * 1.76f, .43f, .46f, Gold, Metal, 16);
@@ -1320,15 +1322,15 @@ namespace Labyrinth.Rendering
             }
             else if (who == 1)
             {
-                for (int i = 0; i < 9; i++) { float a = (i - 4) * .27f; f.Rod(new Vector3(Sin(a) * .4f, .98f, Cos(a) * .4f), new Vector3(Sin(a) * .3f, .5f + .06f * (i % 2), Cos(a) * .52f), .085f, .03f, 0x746a5a, Matte, 6); }
-                f.Lump(new Vector3(0, 1.02f, .46f), new Vector3(.23f, .06f, .09f), 0x746a5a, Matte, 9, 6);
+                for (int i = 0; i < 9; i++) { float a = (i - 4) * .27f; f.Rod(new Vector3(Sin(a) * .4f, .98f, Cos(a) * .4f), new Vector3(Sin(a) * .3f, .5f + .06f * (i % 2), Cos(a) * .52f), .085f, .03f, 0x746a5a, Carved, 6); }
+                f.Lump(new Vector3(0, 1.02f, .46f), new Vector3(.23f, .06f, .09f), 0x746a5a, Carved, 9, 6);
             }
             else
             {
-                f.Rod(Y * .57f, Y * 1.5f, .6f, .5f, 0x857a67, Matte, 16, false, false); // a hood, of the same stone
-                f.Lump(Y * 1.52f, new Vector3(.51f, .4f, .51f), 0x857a67, Matte, 16, 8);
-                f.Lump(new Vector3(0, 1.32f, .3f), new Vector3(.28f, .34f, .3f), 0x2d3337, Matte, 12, 8);
-                foreach (int s in Sides) f.Lump(new Vector3(s * .12f, 1.38f, .57f), new Vector3(.045f, .028f, .03f), Dressed, Matte, 8, 5);
+                f.Rod(Y * .57f, Y * 1.5f, .6f, .5f, 0x857a67, Carved, 16, false, false); // a hood, of the same stone
+                f.Lump(Y * 1.52f, new Vector3(.51f, .4f, .51f), 0x857a67, Carved, 16, 8);
+                f.Lump(new Vector3(0, 1.32f, .3f), new Vector3(.28f, .34f, .3f), 0x2d3337, Carved, 12, 8);
+                foreach (int s in Sides) f.Lump(new Vector3(s * .12f, 1.38f, .57f), new Vector3(.045f, .028f, .03f), Dressed, Carved, 8, 5);
             }
             return f;
         }
@@ -1396,7 +1398,7 @@ namespace Labyrinth.Rendering
         {
             float mid = -side * LeafWide;              // where the two meet, seen from this hinge
             Masonry(new Vector3(mid * .5f, 1.33f, 0), LeafWide - .012f, 1.92f, .13f, 0x8a7c65, .02f);
-            foreach (float y in new[] { .62f, 2.04f }) Block(new Vector3(mid * .42f, y, .07f), LeafWide * .8f, .075f, .03f, Iron, Metal, .01f);
+            foreach (float y in new[] { .62f, 2.04f }) { Block(new Vector3(mid * .42f, y, .075f), LeafWide * .8f, .07f, .035f, 0x6b7478, Metal, .01f); foreach (float x in new[] { .12f, .42f, .72f }) Lump(new Vector3(mid * x, y, .095f), new Vector3(.02f, .02f, .014f), 0x8b9498, Metal, 7, 5); }
             // Helix, fold and the two hooks, each a line of places across the whole door.
             Ear(new[] { .08f, .74f, .2f, .84f, .26f, 1, .23f, 1.18f, .11f, 1.33f, -.05f, 1.38f, -.21f, 1.31f, -.31f, 1.14f, -.33f, .92f, -.28f, .7f, -.2f, .5f, -.13f, .34f, -.03f, .24f, .09f, .25f, .14f, .37f, .12f, .5f }, .078f, 0xb7a37f);
             Ear(new[] { .09f, 1.13f, -.03f, 1.12f, -.15f, 1.02f, -.19f, .84f, -.15f, .66f, -.05f, .53f, .06f, .49f }, .05f, 0xad9975);
@@ -1404,7 +1406,7 @@ namespace Labyrinth.Rendering
             Ear(new[] { .17f, .7f, .15f, .6f }, .07f, 0xb7a37f);
             if (side < 0) Lump(new Vector3(mid - .02f, 1.24f, .062f), new Vector3(.1f, .16f, .035f), 0x1d2123, Matte, 12, 8);
             else Lump(new Vector3(mid + .06f, 1.24f, .062f), new Vector3(.09f, .15f, .035f), 0x1d2123, Matte, 12, 8);
-            Hoop(new Vector3(mid * .3f, .9f, .1f), .07f, .014f, Iron);
+            Hoop(new Vector3(mid * .3f, .9f, .1f), .07f, .014f, 0x8b9498);
 
             void Ear(float[] line, float thick, uint color)
             {
@@ -1414,8 +1416,8 @@ namespace Labyrinth.Rendering
                     if (middle < 0 != side < 0) continue;
                     Vector3 On(int k) => new Vector3(line[k] + mid, .43f + line[k + 1], .07f);
                     float t = i / (float)line.Length, r = thick * (1 - .25f * t);
-                    Rod(On(i), On(i + 2), r, r * .98f, color, Matte, 9);
-                    Lump(On(i), new Vector3(r, r, r), color, Matte, 9, 6);
+                    Rod(On(i), On(i + 2), r, r * .98f, color, Carved, 9);
+                    Lump(On(i), new Vector3(r, r, r), color, Carved, 9, 6);
                 }
             }
         }
@@ -1423,13 +1425,13 @@ namespace Labyrinth.Rendering
         // -------------------------------------------------------- watchers
 
         // Cloth cut in stone: rings of places from the hem up.
-        void Loft(int rings, int sides, uint color, Func<float, float, Vector3> on)
+        void Loft(int rings, int sides, uint color, Func<float, float, Vector3> on, byte kind = Carved)
         {
             for (int j = 0; j < rings; j++)
             for (int i = 0; i < sides; i++)
             {
                 float a = 2 * PI * i / sides, b = 2 * PI * (i + 1) / sides, low = j / (float)rings, high = (j + 1) / (float)rings;
-                Face(on(low, a), on(low, b), on(high, b), color, Matte, on(high, a));
+                Face(on(low, a), on(low, b), on(high, b), color, kind, on(high, a));
             }
         }
 
@@ -1453,23 +1455,23 @@ namespace Labyrinth.Rendering
             float[] wide = { .43f, .395f, .36f, .335f, .32f, .33f, .36f, .37f, .33f, .2f };
             f.Loft(12, 48, 0x9d8c70, (t, a) =>
             {
-                float fold = 1 + (.075f * (1 - t) + .012f) * Sin(12 * a + 2.2f * Sin(t * 3)) + .02f * Sin(5 * a + 1);
+                float fold = 1 + (.045f * (1 - t) + .012f) * Sin(12 * a + 2.2f * Sin(t * 3)) + .02f * Sin(5 * a + 1);
                 float r = Along(wide, t) * fold;
                 return new Vector3(Sin(a) * r, .35f + 1.62f * t, Cos(a) * r * .8f);
             });
             // A belt, and a stole down the front with a sign on it.
-            f.Rod(Y * 1.12f, Y * 1.19f, .335f, .335f, 0x6f6452, Matte, 24);
+            f.Rod(Y * 1.12f, Y * 1.19f, .335f, .335f, 0x6f6452, Carved, 24);
             foreach (int s in Sides)
             {
                 Vector3 shoulder = new Vector3(s * .31f, 1.74f, .02f), elbow = new Vector3(s * .39f, 1.36f, .16f), hand = new Vector3(s * .05f, 1.34f, .4f);
-                f.Lump(shoulder, new Vector3(.15f, .15f, .15f), 0xa8977a, Matte, 12, 8);
-                f.Rod(shoulder, elbow, .12f, .13f, 0xa8977a, Matte, 12);
-                f.Rod(elbow, hand, .135f, .075f, 0xa8977a, Matte, 12);
-                f.Lump(elbow, new Vector3(.13f, .13f, .13f), 0xa8977a, Matte, 12, 8);
+                f.Lump(shoulder, new Vector3(.15f, .15f, .15f), 0xa8977a, Carved, 12, 8);
+                f.Rod(shoulder, elbow, .12f, .13f, 0xa8977a, Carved, 12);
+                f.Rod(elbow, hand, .135f, .075f, 0xa8977a, Carved, 12);
+                f.Lump(elbow, new Vector3(.13f, .13f, .13f), 0xa8977a, Carved, 12, 8);
                 // What hangs from a wide sleeve.
-                f.Face(elbow + Z * .02f, hand - Z * .06f, new Vector3(s * .2f, 1.02f, .3f), 0x93836a, Matte, new Vector3(s * .4f, .98f, .17f));
-                f.Face(new Vector3(s * .4f, .98f, .17f), new Vector3(s * .2f, 1.02f, .3f), hand - Z * .06f, 0x93836a, Matte, elbow + Z * .02f);
-                f.Lump(hand + new Vector3(-s * .02f, -.02f + .05f * s, .02f), new Vector3(.065f, .06f, .07f), 0xb3a285, Matte, 10, 7);
+                f.Face(elbow + Z * .02f, hand - Z * .06f, new Vector3(s * .2f, 1.02f, .3f), 0x93836a, Carved, new Vector3(s * .4f, .98f, .17f));
+                f.Face(new Vector3(s * .4f, .98f, .17f), new Vector3(s * .2f, 1.02f, .3f), hand - Z * .06f, 0x93836a, Carved, elbow + Z * .02f);
+                f.Lump(hand + new Vector3(-s * .02f, -.02f + .05f * s, .02f), new Vector3(.065f, .06f, .07f), 0xb3a285, Carved, 10, 7);
             }
             f.Rod(new Vector3(0, 1.22f, .42f), new Vector3(0, 1.5f, .42f), .028f, .028f, 0x4a3524, Wood, 8);
             f.Lump(new Vector3(0, 1.55f, .42f), new Vector3(.055f, .055f, .055f), Bronze, Metal, 10, 7);
@@ -1485,22 +1487,18 @@ namespace Labyrinth.Rendering
         // 1 has seen somebody and 2 has shut its eyes.
         void Cowl(int kind)
         {
-            float[] cape = { .39f, .4f, .37f, .3f, .235f }, hood = { .235f, .25f, .268f, .272f, .255f, .21f, .13f, .02f };
+            float[] cape = { .39f, .4f, .37f, .3f, .235f };
             Loft(6, 36, 0xa8977a, (t, a) => { float r = Along(cape, t) * (1 + .03f * (1 - t) * Sin(9 * a)); return new Vector3(Sin(a) * r, -.2f + .3f * t, Cos(a) * r * .86f); });
-            Loft(14, 24, 0xb0a083, (t, a) =>
-            {
-                // Pulled forward over the brow, and to a point behind.
-                float r = Along(hood, t), front = Max(0, Cos(a));
-                return new Vector3(Sin(a) * r * .94f, .06f + .66f * t - .1f * t * front * front, Cos(a) * r * 1.06f + .05f * front * front * Sin(PI * Min(1, t * 1.15f)) - .05f * t * t);
-            });
-            Lump(new Vector3(0, .37f, .2f), new Vector3(.165f, .225f, .135f), 0x15171a, Matte, 16, 10);
-            // The hem of the hood round the dark.
-            Vector3 Hem(int i) { float a = -2.55f + 5.1f * i / 18; return new Vector3(Sin(a) * .2f, .375f + Cos(a) * .262f, .27f + .05f * Cos(a)); }
-            for (int i = 0; i < 18; i++) { Rod(Hem(i), Hem(i + 1), .043f, .043f, 0xb9a988, Matte, 8); Lump(Hem(i), new Vector3(.043f, .043f, .043f), 0xb9a988, Matte, 8, 5); }
+            // One sack of stone from the hem before the face to the nape.
+            float[] wide = { .205f, .25f, .272f, .272f, .25f, .185f, .0f }, tall = { .268f, .312f, .33f, .322f, .285f, .2f, .0f }, mid = { .375f, .375f, .37f, .355f, .335f, .31f, .29f };
+            Loft(12, 24, 0xb0a083, (t, a) => new Vector3(Sin(a) * Along(wide, t), Along(mid, t) + Cos(a) * Along(tall, t) + .05f * Sin(PI * t) * Max(0, Cos(a)), .3f - .6f * t));
+            Lump(new Vector3(0, .37f, .17f), new Vector3(.18f, .245f, .135f), 0x15171a, Matte, 16, 10);
+            Vector3 Hem(int i) { float a = -2.7f + 5.4f * i / 20; return new Vector3(Sin(a) * .205f, .375f + Cos(a) * .268f, .3f); }
+            for (int i = 0; i < 20; i++) { Rod(Hem(i), Hem(i + 1), .038f, .038f, 0xb9a988, Carved, 8); Lump(Hem(i), new Vector3(.038f, .038f, .038f), 0xb9a988, Carved, 8, 5); }
             // A jaw of stone that the light of the eyes falls on.
-            Lump(new Vector3(0, .24f, .285f), new Vector3(.075f, .06f, .05f), 0x5e5546, Matte, 10, 7);
-            Lump(new Vector3(0, .345f, .325f), new Vector3(.026f, .07f, .03f), 0x5e5546, Matte, 8, 6);
-            foreach (int s in Sides) Lump(new Vector3(s * .068f, .405f, .318f), new Vector3(.044f, .021f, .02f), kind == 0 ? Cold : kind == 1 ? 0xff4a22u : 0x2a2e30u, kind == 2 ? Matte : Glass, 10, 6);
+            Lump(new Vector3(0, .235f, .262f), new Vector3(.075f, .06f, .05f), 0x5e5546, Carved, 10, 7);
+            Lump(new Vector3(0, .345f, .297f), new Vector3(.024f, .07f, .03f), 0x5e5546, Carved, 8, 6);
+            foreach (int s in Sides) Lump(new Vector3(s * .072f, .405f, .3f), new Vector3(.046f, .023f, .022f), kind == 0 ? Cold : kind == 1 ? 0xff4a22u : 0x2a2e30u, kind == 2 ? Matte : Glass, 10, 6);
         }
 
         public static Fittings Altar()

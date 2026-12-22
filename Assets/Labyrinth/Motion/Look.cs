@@ -228,7 +228,7 @@ namespace Labyrinth.Motion
             else if (grown > .60f) Wear("beard.short", "beard.lip");
             else if (grown > .52f) Wear("beard.lip");
             else if (grown > .46f) Wear("beard.chops");
-            stubble = grown > .42f ? .2f : .15f + .55f * Unit(83);
+            stubble = grown > .42f ? .42f : .15f + .55f * Unit(83);
         }
 
         // Under a hat only the hair below it shows.
@@ -309,8 +309,15 @@ namespace Labyrinth.Motion
         }
 
         // sRGB. Ambient light goes in the fourth byte.
-        // The painter's skins are brighter than any skin out of doors.
-        static Vector3 Muted(Vector3 c) => Vector3.Lerp(new Vector3(c.X * .3f + c.Y * .59f + c.Z * .11f), c, .80f) * new Vector3(.97f, .97f, 1);
+        // The painter's pale skins are brighter than any skin out of doors, and the deepest darker: even
+        // that sends back a twentieth of the light, and is brown rather than red.
+        static Vector3 Muted(Vector3 c)
+        {
+            float grey = c.X * .3f + c.Y * .59f + c.Z * .11f;
+            c = Vector3.Lerp(new Vector3(grey), c, .80f) * new Vector3(.97f, .97f, 1);
+            c *= 1 + .28f * Math.Max(0, .45f - grey) / Math.Max(.15f, grey);
+            return new Vector3(c.X, Math.Max(c.Y, c.X * .67f), Math.Max(c.Z, c.X * .52f));
+        }
 
         // The bare skin of a person as one number, for the places where hair lets it through.
         internal float Hide
@@ -345,6 +352,8 @@ namespace Labyrinth.Motion
                 {
                     c = Vector3.Lerp(new Vector3(c.X * .3f + c.Y * .59f + c.Z * .11f), c, .80f);
                     c = new Vector3(c.X, Math.Min(c.Y, c.X * .97f), Math.Min(c.Z, c.X * (light > .5f ? .93f : .84f))) * .92f;
+                    // Not even black hair is soot.
+                    c *= Math.Max(1, .15f / Math.Max(.05f, (c.X + c.Y + c.Z) / 3));
                 }
                 float patch = MathF.Sin(at.X * 31 + 2 * MathF.Sin(at.Y * 17 + Phase)) + MathF.Sin(at.Z * 37 + at.Y * 23 + Phase * 2);
                 c *= 1 + .035f * patch;

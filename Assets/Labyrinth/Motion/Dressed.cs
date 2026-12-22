@@ -125,6 +125,7 @@ namespace Labyrinth.Motion
                 normals[a] += across; normals[b] += across; normals[c] += across;
             }
             float wrinkled = Math.Max(0, Math.Min(1, age));
+            bool shaded = look.Wears.Contains("hat.felt") || look.Wears.Contains("hat.straw");
             for (int i = 0; i < n; i++)
             {
                 var normal = Unit(Unit(normals[i]) + Vector3.Lerp(piece.Detail[i], piece.Worn[i], wrinkled));
@@ -135,6 +136,13 @@ namespace Labyrinth.Motion
                     Weave = piece.Weave[i] * (piece.Kind[i] == Stuff.Eye ? 1 : Height), Bones = piece.Bones[i], Weights = piece.Weights[i],
                     Kind = (uint)piece.Kind[i] << 8 | (uint)piece.Blood[i] << 16
                 };
+                // A wide brim keeps the sky off the face below it, the brow most and the chin least.
+                if (shaded && (Joint)(piece.Bones[i] & 255) is >= Joint.Head and <= Joint.LipR && !piece.Name.StartsWith("hat.", StringComparison.Ordinal))
+                {
+                    ref uint colour = ref Corners[first + i].Colour;
+                    float left = 1 - .46f * Labyrinth.Contracts.Rules.Ease((at[i].Y - .872f) / .075f);
+                    colour = colour & 0xffffff | (uint)((colour >> 24) * left) << 24;
+                }
             }
         }
 
