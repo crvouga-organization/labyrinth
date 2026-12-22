@@ -374,7 +374,7 @@ namespace Labyrinth.Checks.Run
             near.Add("rise " + string.Join(" ", probe));
             for (int k = 0; k < 4; k++) { var b = game[(BodyId)((int)BodyId.Tideglass + k)]; if (b.Position.Distance(at) < 3) near.Add($"body {(BodyId)((int)BodyId.Tideglass + k)} {b.Position}"); }
             var ground = site.Sample(at);
-            near.Add($"depth {ground.Depth:F2} floor {ground.Y:F2} bridge {site.Port.Bridge.Center} half {site.Port.Bridge.Half} landing {Harbor.Landing} support {game.Seat(0).Body.Support}");
+            near.Add($"depth {ground.Depth:F2} floor {ground.Y:F2} bridge {site.Port.Bridge.Center} half {site.Port.Bridge.Half} landing {Harbor.Landing} support {game.Seat(0).Body.Support} life {Self.Life} online {Self.Online} wading {plan.Pools.Any(o => o.At.Distance(at) < o.Radius)} climb {Me.Climb} speaker {Me.Speaker} page {Me.Page} push {Me.Push} dodge {Me.Dodge} mates {string.Join(" ", Enumerable.Range(1, 3).Select(k => game.Seat(k).Body.Active + " " + game.Seat(k).Body.Position))}");
             return near.Count == 0 ? "" : ", beside " + string.Join(", ", near);
         }
 

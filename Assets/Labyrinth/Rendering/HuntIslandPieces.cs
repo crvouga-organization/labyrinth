@@ -59,7 +59,9 @@ namespace Labyrinth.Rendering
                     case SpotKind.Person:
                         var who = (Person)arg;
                         if (who > Person.Keeper) break;
-                        Put("Dressing " + arg % 2, () => Fittings.Dressing(plan.Theme, arg));
+                        // What stands beside a stall stands on the ground there.
+                        float Fall(float x, float z) => island.Sample(spot.At + spot.Facing.Right * x + spot.Facing * z).Y - spot.Y;
+                        Put("Dressing " + arg, () => Fittings.Dressing(plan.Theme, arg, Fall));
                         // Boarded up by somebody leaving, or by everybody at once.
                         Put("Shutters", Fittings.Shuttered, run => run.Awake || !run.Present(index));
                         break;
@@ -79,13 +81,15 @@ namespace Labyrinth.Rendering
                 Point road = plan.Walkers[i].At, ahead = Along(island, road), at = default;
                 float level = island.Sample(road).Y, best = 1.2f;
                 foreach (int side in new[] { 1, -1 })
+                foreach (float along in new[] { 0f, 2.5f, -2.5f, 5 })
                 {
-                    Point p = road + ahead.Right * (4.6f * side);
+                    Point p = road + ahead.Right * (4.6f * side) + ahead * along;
                     var here = island.Sample(p);
                     bool clear = here.Depth <= 0;
                     foreach (var s in plan.Spots) clear &= s.At.Distance(p) > s.Solid + 1.6f;
+                    foreach (var tree in island.Trees) clear &= tree.At.Distance(p) > 2.2f;
                     float step = MathF.Abs(here.Y - level);
-                    if (clear && step < best) { best = step; at = p; }
+                    if (clear && step < best - .1f) { best = step; at = p; }
                 }
                 if (best == 1.2f) continue;
                 list.Add(new IslandPiece("Grave", Fittings.Grave, at, island.Sample(at).Y, ahead.Yaw,

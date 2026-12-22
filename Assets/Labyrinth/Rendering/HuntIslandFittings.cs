@@ -479,25 +479,77 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // Cut branches with a gap to look through, or what is left of them.
+        // A cut branch: a crooked stem with pointed leaves in pairs along it,
+        // thicker towards the tip. Withered ones hang.
+        void Branch(Vector3 foot, Vector3 tip, float leaf, int pairs, uint green, ulong seed, float droop = .2f)
+        {
+            Vector3 way = tip - foot, side = Vector3.Normalize(Vector3.Cross(way, Abs(way.Y) > .9f * way.Length() ? Vector3.UnitZ : Y));
+            Vector3 up = Vector3.Normalize(Vector3.Cross(side, way));
+            Vector3 On(float t) => foot + way * t + (side * Sin(t * 5 + seed) + up * Sin(t * 3)) * (.03f * way.Length());
+            const int bends = 3;
+            for (int i = 0; i < bends; i++)
+                Rod(On(i / (float)bends), On((i + 1) / (float)bends), .016f - .004f * i, .012f - .004f * i, 0x5a4a3a, Wood, 5, false, false);
+            for (int i = 0; i < pairs; i++)
+            {
+                float t = .22f + .78f * i / Max(1, pairs - 1);
+                foreach (int s in Sides)
+                {
+                    float luck = Rules.Unit(seed, (ulong)(i * 2 + (s > 0 ? 1 : 0))), turn = i * 1.1f + luck;
+                    Leaf(On(t), (side * Cos(turn) + up * Sin(turn)) * s + way / way.Length() * .7f - Y * droop, leaf * (.75f + .5f * luck), green, luck);
+                }
+            }
+        }
+
+        // One pointed leaf, both sides, a little sunnier or shadier than the next.
+        void Leaf(Vector3 from, Vector3 way, float size, uint green, float luck)
+        {
+            way = Vector3.Normalize(way);
+            var across = Vector3.Normalize(Vector3.Cross(way, luck > .5f ? Y : new Vector3(Cos(luck * 9), .5f, Sin(luck * 9)))) * size * .27f;
+            var mid = from + way * (size * .42f) + Y * size * .07f;
+            Sheer(from, mid + across, from + way * size, Dye(green, luck > .5f ? 0x9a9a55u : 0x1f2a16u, .12f + .22f * luck), Weave, mid - across);
+        }
+
+        // A woven hurdle dressed in cut branches, with a gap to look through,
+        // or what is left of it.
         public static Fittings Blind(bool pulled)
         {
             var f = new Fittings();
-            for (int i = 0; i < 26; i++)
+            Vector3 At(float x, float y) => new Vector3(x, y, .3f - .3f * x * x);
+            uint Green(ulong i) => (i % 3) switch { 0 => 0x4d5f2cu, 1 => 0x5f6532u, _ => 0x6e6636u };
+            if (pulled)
             {
-                float u = Rules.Unit(61, (ulong)i), v = Rules.Unit(62, (ulong)i), x = -1.05f + 2.1f * i / 25;
-                if (pulled)
+                // Flat on its face, half unwoven, leaves gone brown.
+                for (int i = 0; i < 7; i++) f.Rod(new Vector3(-.95f + .3f * i, .04f, -.35f), new Vector3(-.9f + .3f * i, .07f, .55f + .1f * (i % 3)), .02f, .016f, Oak, Wood, 6);
+                for (int i = 0; i < 6; i++) f.Rod(new Vector3(-1.02f, .085f, -.2f + .13f * i), new Vector3(.98f - .2f * (i % 3), .09f, -.22f + .14f * i), .012f, .009f, 0x6b553c, Wood, 5);
+                for (int i = 0; i < 12; i++)
                 {
-                    var at = new Vector3(x * .9f, .05f + .1f * u, -.1f + .7f * (v - .5f)); var way = f.Out(i * 2.4f, .4f + .2f * u);
-                    f.Rod(at - way, at + way + Y * .08f, .02f, .008f, 0x5a4a3a, Wood, 5);
-                    if (i % 2 == 0) f.Lump(at + way * .6f, new Vector3(.17f, .06f, .15f), u > .5f ? 0x6b6a38u : 0x7a6a3au, Weave, 7, 4, .5f, (ulong)i);
+                    float a = i * 2.4f, u = Rules.Unit(61, (ulong)i); var from = f.Out(a, .35f + .3f * u, .1f);
+                    f.Branch(from, from + f.Out(a + .8f, .55f, .1f * u), .1f, 6, i % 3 == 0 ? 0x6b6a38u : 0x7a6338u, (ulong)i, .5f);
                 }
-                else
+            }
+            else
+            {
+                const int stakes = 9;
+                for (int i = 0; i < stakes; i++)
                 {
-                    var foot = new Vector3(x, -.05f, .3f - .35f * x * x); var top = foot + new Vector3(.4f * (u - .5f), 1.05f + .5f * v, .16f * (v - .5f));
-                    f.Rod(foot, top, .022f, .008f, 0x5a4a3a, Wood, 5);
-                    if (i % 9 != 4) f.Lump(Vector3.Lerp(foot, top, .74f), new Vector3(.2f, .19f, .13f), u > .5f ? 0x55682fu : 0x6b6a38u, Weave, 8, 5, .55f, (ulong)i);
-                    if (i % 3 == 0) f.Lump(Vector3.Lerp(foot, top, .3f), new Vector3(.2f, .16f, .12f), 0x4c5a2c, Weave, 7, 5, .55f, (ulong)i + 50);
+                    float x = -1.04f + 2.08f * i / (stakes - 1);
+                    f.Rod(At(x, -.1f), At(x + .02f * (i % 3 - 1), 1.12f + .12f * (i % 2)), .022f, .016f, Oak, Wood, 6);
+                }
+                // Withies pass before one stake and behind the next.
+                for (int row = 0; row < 11; row++)
+                    for (int i = 0; i < stakes - 1; i++)
+                    {
+                        float x = -1.04f + 2.08f * i / (stakes - 1), next = x + 2.08f / (stakes - 1), y = .1f + .092f * row;
+                        if (row is 8 or 9 && i is 3 or 4) continue;
+                        float bow = (row + i) % 2 == 0 ? .026f : -.026f;
+                        f.Rod(At(x, y) + new Vector3(0, 0, bow), At(next, y + .01f * (i % 2)) - new Vector3(0, 0, bow), .013f, .012f, row % 3 == 0 ? 0x6b553cu : 0x57462fu, Wood, 5, false, false);
+                    }
+                // Greenery pushed through it from behind, on the road's side.
+                for (int i = 0; i < 30; i++)
+                {
+                    float u = Rules.Unit(61, (ulong)i), v = Rules.Unit(62, (ulong)i), x = -1.05f + 2.1f * ((i * 7) % 30) / 29, y = .12f + .95f * ((i * 11) % 30) / 29;
+                    if (Abs(x) < .24f && y > .55f) x += x < 0 ? -.3f : .3f;
+                    var foot = At(x, y); f.Branch(foot, foot + new Vector3(.34f * (u - .5f), .34f + .22f * v, .16f + .14f * u), .12f, 7, Green((ulong)i), (ulong)i + 7);
                 }
             }
             // Boots, and what they stood about eating.
@@ -524,7 +576,11 @@ namespace Labyrinth.Rendering
                     f.Rod(was, now, .03f - .003f * k, .028f - .003f * k, k % 2 == 0 ? Thorn : 0x6b4a3au, Wood, 5, false, false);
                     var mid = (was + now) / 2; var side = f.Out(sweep, .09f, .05f);
                     f.Rod(mid, mid + side, .012f, .001f, Bone, Matte, 4, false, false);
-                    if ((i + k) % 2 == 0) f.Lump(now + f.Out(sweep, .06f), new Vector3(.12f, .035f, .1f), u > .5f ? 0x4f6a30u : 0x3f5a2cu, Weave, 6, 4, .5f, (ulong)(i * 7 + k));
+                    for (int n = 0; n < 4; n++)
+                    {
+                        float luck = Rules.Unit(73, (ulong)(i * 40 + k * 5 + n));
+                        f.Leaf(Vector3.Lerp(was, now, n / 4f), f.Out(sweep + 2.1f * n, .7f, .5f - luck), .1f + .06f * luck, u > .5f ? 0x4f6a30u : 0x3f5a2cu, luck);
+                    }
                     if ((i * 3 + k) % 11 == 0) f.Lump(now - Y * .05f, new Vector3(.028f, .03f, .028f), 0x7a1f3a, Matte, 6, 4);
                     was = now;
                 }
@@ -536,22 +592,28 @@ namespace Labyrinth.Rendering
         public static Fittings Puddle(in Mire pool, IIsland island, bool frozen)
         {
             var f = new Fittings();
-            const int sides = 22, rings = 4;
+            const int sides = 32, rings = 8;
             ulong seed = Rules.Stream(island.Seed, (ulong)(pool.At.X * 8));
             Point centre = pool.At; float level = pool.Y, wide = pool.Radius;
             Vector3 On(int ring, int i)
             {
                 float a = 2 * PI * (i % sides) / sides, r = wide * ring / rings;
-                if (ring == rings) r *= 1.04f + .16f * Sin(3 * a + seed % 6) + .1f * Rules.Unit(seed, (ulong)(i % sides));
+                float t = ring / (float)rings;
+                r *= 1 + t * t * (.04f + .13f * Sin(3 * a + seed % 6) + .06f * Sin(7 * a + seed % 5));
                 var at = new Point(Sin(a) * r, Cos(a) * r);
                 float ground = island.Sample(centre + at).Y;
                 return new Vector3(at.X, Max(ground + (ring == rings ? -.05f : .045f), level) - level, at.Z);
             }
-            uint deep = frozen ? 0xbfd6dcu : 0x24403f, thin = frozen ? 0xd6e4e6u : 0x3d4a3cu;
+            // Dark where it is deep, brown where the bed shows through, and a
+            // rim of trodden mud that is wet but not water.
+            uint deep = frozen ? 0xb4ccd4u : 0x2a3a36u, thin = frozen ? 0xdde8eau : 0x5a553fu, mud = frozen ? 0xe8eef0u : 0x4b3f2fu;
             for (int ring = 0; ring < rings; ring++) for (int i = 0; i < sides; i++)
             {
                 var a = On(ring, i); var b = On(ring + 1, i); var c = On(ring + 1, i + 1); var d = On(ring, i + 1);
-                if (ring == 0) f.Face(a, b, c, deep, Metal); else f.Face(a, b, c, ring < 2 ? deep : thin, Metal, d);
+                float shoal = ring / (rings - 2f);
+                uint tone = ring == rings - 1 ? mud : Dye(deep, thin, Min(1, shoal * shoal));
+                byte skin = ring == rings - 1 ? Matte : Metal;
+                if (ring == 0) f.Face(a, b, c, tone, skin); else f.Face(a, b, c, tone, skin, d);
             }
             for (int i = 0; i < 16; i++)
             {
@@ -614,7 +676,7 @@ namespace Labyrinth.Rendering
 
         // Set beside a stall. It says what sort of island this is before
         // anybody opens their mouth. X = 1.35 is clear of every counter.
-        public static Fittings Dressing(Theme theme, int which)
+        public static Fittings Dressing(Theme theme, int which, Func<float, float, float> fall = null)
         {
             var f = new Fittings();
             float x = which % 2 == 0 ? 1.45f : -1.45f;
@@ -634,7 +696,13 @@ namespace Labyrinth.Rendering
                     break;
                 case Theme.Overgrown:
                     f.Add(Bramble(false), new Vector3(x, 0, -.45f), which, 0, 0, .42f);
-                    for (int i = 0; i < 8; i++) f.Lump(new Vector3(x * .72f, .3f + .24f * i, -.52f + .05f * (i % 2)), new Vector3(.12f, .1f, .08f), i % 2 == 0 ? 0x4f6a30u : 0x63803au, Weave, 7, 5, .5f, (ulong)i);
+                    for (int i = 0; i < 34; i++)
+                    {
+                        // Ivy winding up the post and out along the awning.
+                        float a = i * 1.3f, luck = Rules.Unit(74, (ulong)(i + 40 * which)); bool up = i < 24;
+                        var on = up ? new Vector3(x * .72f + .05f * Sin(a), .1f + .085f * i, .92f + .05f * Cos(a)) : new Vector3(x * (.72f - .06f * (i - 24)), 2.02f - .05f * Sin(a), .98f);
+                        f.Leaf(on, up ? f.Out(a, .8f, .3f - .5f * luck) : new Vector3(.4f * Sin(a), -.6f, .5f), .11f + .07f * luck, i % 2 == 0 ? 0x4f6a30u : 0x5d7434u, luck);
+                    }
                     break;
                 case Theme.Pirates:
                     f.Flag(new Vector3(x, 0, -.4f), 2.9f, 0x1d1a20, .95f, (ulong)which);
@@ -680,7 +748,23 @@ namespace Labyrinth.Rendering
                     }
                     break;
             }
+            if (fall != null) f.Settle(fall);
             return f;
+        }
+
+        // Lets down whatever stands outside a stall's own feet to the ground
+        // it is really over. What hangs from the stall stays where it is.
+        void Settle(Func<float, float, float> fall)
+        {
+            static float Ease(float v, float from, float to) { float t = Max(0, Min(1, (v - from) / (to - from))); return t * t * (3 - 2 * t); }
+            for (int i = 0; i < Vertices.Count; i++)
+            {
+                var v = Vertices[i];
+                float beside = Max(Ease(Abs(v.Position.X), 1.1f, 1.3f), Ease(Abs(v.Position.Z), 1.05f, 1.2f));
+                if (beside == 0) continue;
+                float drop = Max(-.9f, Min(.9f, fall(v.Position.X, v.Position.Z))) * beside;
+                Vertices[i] = new Vertex(v.Position + Y * drop, v.Normal, v.Color, v.Material, v.Detail);
+            }
         }
 
         void Add(Fittings part, Vector3 at, float yaw, float pitch, float roll, float size) =>
