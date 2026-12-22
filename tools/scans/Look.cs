@@ -116,7 +116,7 @@ namespace Labyrinth.Scanning
                 for (int x = 0; x < w; x++)
                 {
                     var sum = Vector3.Zero;
-                    const int n = 6;
+                    const int n = 4;
                     for (int i = 0; i < n; i++)
                     {
                         float jx = Frac((i + .5f) * .754877666f), jy = Frac((i + .5f) * .569840296f);

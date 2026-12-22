@@ -197,9 +197,9 @@ namespace Labyrinth.Scanning
         }
 
         // Triangles joined through shared positions, largest piece first.
-        internal List<List<int>> Pieces()
+        internal List<List<int>> Pieces(float near = 0)
         {
-            var weld = Weld(P, out int count);
+            var weld = Weld(near > 0 ? P.Select(v => new Vector3(MathF.Round(v.X / near), MathF.Round(v.Y / near), MathF.Round(v.Z / near)) + Vector3.Zero).ToArray() : P, out int count);
             var root = new int[count];
             for (int i = 0; i < count; i++) root[i] = i;
             int Find(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }

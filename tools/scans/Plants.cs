@@ -46,7 +46,7 @@ namespace Labyrinth.Scanning
             }
         }
 
-        static Canvas Copy(Finish f, Vector2 lo, Vector2 hi, int w, int h)
+        internal static Canvas Copy(Finish f, Vector2 lo, Vector2 hi, int w, int h)
         {
             var c = new Canvas(w, h);
             Parallel.For(0, h, Paint.Threads, y =>
@@ -79,7 +79,7 @@ namespace Labyrinth.Scanning
         // Upright panels crossing at the root, each a photograph from the side
         // and a slightly domed one from above. Every panel is bent once so it
         // never vanishes edge on.
-        static Level Panels(Source source, Model whole, int budget, int w, int h, float wind, out Canvas photo)
+        internal static Level Panels(Source source, Model whole, int budget, int w, int h, float wind, out Canvas photo)
         {
             var (lo, hi) = whole.Box();
             float reach = MathF.Max(MathF.Max(-lo.X, hi.X), MathF.Max(-lo.Z, hi.Z));

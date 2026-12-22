@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Labyrinth.Scanning
 {
-    enum Way { Solid, Plant }
+    enum Way { Solid, Plant, Crown }
 
     // How one published model becomes one part of the pack.
     sealed record Recipe(string Name, string Kind, string Asset, Way Way, int[] Triangles, int Width, int Height)
@@ -20,6 +20,7 @@ namespace Labyrinth.Scanning
         internal Vector3 Gain = Vector3.One; // colour grade, linear
         internal float Saturation = 1;
         internal float Wind;                 // response at the tip
+        internal string Foliage;             // a finish that counts as leaves though it has no cutout
     }
 
     sealed class Part
@@ -57,6 +58,7 @@ namespace Labyrinth.Scanning
             (lo, hi) = whole.Box();
             float size = (hi - lo).Length();
             if (r.Way == Way.Solid) Solid(part, whole, source, size);
+            else if (r.Way == Way.Crown) Crown.Make(part, whole, source);
             else Plants.Make(part, whole, source, size);
             Measure(part);
             Pages.Round(part);
