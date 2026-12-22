@@ -23,6 +23,8 @@ class Head(Tailor):
         ear = np.linalg.norm(raw.target('ears/l-ear-wing-incr') + raw.target('ears/r-ear-wing-incr'), axis=1)
         self.ear = self.hsub @ np.clip(ear / ear.max() * 4, 0, 1)
         self.c = np.array([0, .937, .018])
+        lip = np.linalg.norm(raw.target('mouth/mouth-upperlip-volume-incr'), axis=1)
+        self.lip = np.flatnonzero(lip > .5 * lip.max())
         d = self.hp - self.c
         self.az = np.arctan2(d[:, 0], d[:, 2])
         self.el = np.arcsin(d[:, 1] / np.linalg.norm(d, axis=1))
@@ -53,6 +55,15 @@ class Head(Tailor):
         if slot == SLOT['hair'] and 'beard' not in name and 'brow' not in name:
             w = w.copy(); w[:, BONE['head']] += w[:, [BONE['lid.L'], BONE['lid.R'], BONE['jaw']]].sum(1); w[:, [BONE['lid.L'], BONE['lid.R'], BONE['jaw']]] = 0
         piece = Piece(name, make, t, cat(w), slot, kind, cat(cut @ uv), budget, np.concatenate([shade, shade[edge] * .6]), locks=lock)
+        # Where hair begins it lies on the skin, and is lit as the skin is.
+        def fine(p):
+            v, bare = make(p), cut @ normals(self.hsub @ p, self.htris)
+            own = normals(v, t)[:cut.shape[0]]
+            up = ease(np.clip(cut @ field / .006, 0, 1))[:, None]
+            m = bare + (own - bare) * up
+            m /= np.linalg.norm(m, axis=1, keepdims=True)
+            return np.vstack([m, bare[edge]])
+        piece.fine = fine
         if rim is not None: piece.flush = cat(cut @ np.clip(np.broadcast_to(rim, len(self.hp)), 0, 1))
         return piece
 
@@ -118,6 +129,13 @@ def heads(k: Head):
         d, near = cKDTree(mean[bi]).query(mean[li]); near = bi[near]
         t = fan(back[lash]); t = np.vstack([t, t[:, ::-1]])
         out.append(Piece('lash.' + tag, lambda q, li=li, near=near: q[near] + (q[li] - q[near]) * .40, t, raw.weights[li] * 0 + raw.weights[near], SLOT['lash'], KIND['hair'], mean[li][:, :2], (90, 0, 0)))
+    # The upper teeth, seen when somebody speaks.
+    bow = np.linspace(-.019, .019, 9)
+
+    def teeth(q):
+        lip = q[k.lip].mean(0) - mean[k.lip].mean(0)
+        return np.array([np.stack([bow, np.full(9, h) - 6 * bow ** 2 * down, z - 17 * bow ** 2], 1) + lip for h, z, down in ((.8960, .0838, 0), (.8885, .0846, 1), (.8886, .0826, 1))])
+    out.append(k.sheet('teeth', teeth, SLOT['tooth'], KIND['skin'], (32, 0, 0), closed=False, w=k.rigid((3, 9), 'head'), tone=np.array([.25, .55, .3])[:, None]))
     eye = {s: raw.joint(mean, s + '-eye') for s in 'lr'}
     ax = np.abs(p[:, 0])
     # Brows follow the ridge above the eye and thin out towards the temple.

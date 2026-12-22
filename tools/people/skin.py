@@ -42,16 +42,17 @@ def skin(k):
     shave = ease((jaw - y) / .008) * ease((y - .850) / .014) * ease((z - .010) / .02) * (1 - lips) * (1 - ear) * (~arm)
     shave = np.where(y < .84, 0, shave)
 
-    inside = np.zeros(len(p), bool)       # the bag of the mouth
-    tag = raw.groups['joint-mouth'] if 'joint-mouth' in raw.groups else None
+    # The bag of the mouth: whatever lies well behind the face at the same place.
     centre = np.array([0, .8888, .036])
-    deep = (np.abs(y - centre[1]) < .022) & (ax < .032) & (z > .030) & (z < .098)
-    inside = deep & (n @ [0, 0, 1.] < .75) & (np.linalg.norm((p - centre) * [1, 1.2, 1], axis=1) < .038) & (lips < .25) & (z < centre[2] + .004) & (y > .868)
+    near = np.flatnonzero((z > -.005) & (np.abs(y - centre[1]) < .034) & (ax < .045))
+    face_ = np.full(len(p), -1.)
+    face_[near] = [z[near][np.hypot(x[near] - x[i], y[near] - y[i]) < .0045].max() for i in near]
+    inside = (face_ - z > .0045) & (y > .864)
     slot = np.where(inside, SLOT['mouth'], SLOT['skin'])
     face = np.clip(np.maximum.reduce([lips, lidded, spot(nose, .022), .6 * cheek]), 0, 1)
     front = ease((z - .045) / .03) * ease((y - .868) / .01) * ease((.972 - y) / .012)
     round_mouth = bump(np.linalg.norm((p - centre) * [.7, 1, .12], axis=1) / .024)
-    heavy = np.where(inside, .02, 1 + 4 * front + np.maximum(14 * face * (z > .03), 34 * round_mouth) + 1.5 * (ear > .2))
+    heavy = np.where(inside, .25, 1 + 4 * front + np.maximum(14 * face * (z > .03), 34 * round_mouth) + 1.5 * (ear > .2))
 
     def part(name, field, budget, heavy=heavy):
         f, cut = clip(t, field)
