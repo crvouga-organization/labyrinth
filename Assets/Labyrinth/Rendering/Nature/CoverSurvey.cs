@@ -205,7 +205,8 @@ namespace Labyrinth.Rendering
             if (ruin) room *= Soil(p);
             float fresh = s.Water > Harbor.Sea + .06f ? 1 : 0;
             if (depth > .02f && fresh == 0) room = 0;
-            float mown = ruin ? .72f : Mown(p);
+            // Beasts crop a lawn between tussocks that they leave alone.
+            float mown = ruin ? .72f : Mown(p) * (1 - .82f * Rules.Ease((.6f * LandMottle.Patch(p.X * .43f + 5, p.Z * .43f + 5) + .4f * LandMottle.Patch(p.X * 1.31f, p.Z * 1.31f) - .50f) * 6));
             float open = 1 - spot.Litter;
             spot.Room = Min(1, room);
             spot.Tall = Rules.Clamp((.22f + .55f * s.Fertility + .45f * open) * (1 - .86f * mown) *
@@ -253,7 +254,16 @@ namespace Labyrinth.Rendering
 
         static float Step(float from, float to, float x) => Rules.Ease((x - from) / (to - from));
 
-        public float Edge(in CoverSpot s) => Max(s.Sand * Step(3.2f, 1.5f, s.Height - Harbor.Sea + 1.5f * (All - .5f) + .8f * (Fine - .5f)), Step(.95f, .50f, s.Height - Harbor.Sea + .5f * (Mid - .5f)));
+        // Where the last high water turned back, and how much weed it left.
+        public static float Tide(Point p) => Harbor.Sea + .70f + .07f * Sin(p.X * .53f + 1.7f * Sin(p.Z * .37f));
+        public static float Heap(Point p) => .5f + .25f * (Sin(p.X * 1.9f + 2.1f * Sin(p.Z * 1.3f)) + Sin(p.Z * 2.3f + 1.3f * Sin(p.X * 1.1f)));
+
+        public float Edge(in CoverSpot s)
+        {
+            float above = s.Height - Harbor.Sea, run = above + .5f * (Mid - .5f);
+            float salt = Max(Step(.95f, .50f, run), Rules.Clamp(s.Sand * 10, 0, 1) * Step(1.15f, .70f, run + .4f * (Fine - .5f)));
+            return Max(salt, s.Sand * Step(3.2f, 1.5f, above + 1.5f * (All - .5f) + .8f * (Fine - .5f)));
+        }
 
         // With the hump of a cart road spread over its middle: see Strip there.
         public float Turf(in CoverSpot s, float slope)
