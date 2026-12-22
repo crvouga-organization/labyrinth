@@ -312,17 +312,16 @@ namespace Labyrinth.Contracts
                     }
                 }
                 Spread(shut, reach);
-                if (pass == 0)
+                // Where the survey left no room for the treasure, there is still
+                // somebody with empty hands to let through.
+                for (int d = 0; d < 4; d++)
                 {
-                    for (int d = 0; d < 4; d++)
-                    {
-                        if (!n.Open(d)) continue;
-                        Point edge = n.At + Maze.Ways[d] * 6;
-                        int i = Nearest(edge);
-                        if (before[i] && !reach[i]) { where = edge; return true; }
-                    }
-                    continue;
+                    if (!n.Open(d)) continue;
+                    Point edge = n.At + Maze.Ways[d] * 6;
+                    int i = Nearest(edge);
+                    if (before[i] && !reach[i]) { where = edge; return true; }
                 }
+                if (pass == 0) continue;
                 foreach (var s in beside)
                 {
                     bool was = false, still = false;

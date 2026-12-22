@@ -46,7 +46,7 @@ namespace Labyrinth.Rendering
             foreach (var s in plan.Spots) if (s.Kind is SpotKind.Part or SpotKind.Riddle or SpotKind.Prize or SpotKind.Brazier) cover.Mark(s.At, MathF.Max(.3f, s.Solid));
             foreach (var p in plan.Puzzles)
             {
-                if (p.Kind is PuzzleKind.Path or PuzzleKind.Model or PuzzleKind.Channels) cover.Mark(p.At, 3.4f);
+                if (p.Kind is PuzzleKind.Path or PuzzleKind.Model or PuzzleKind.Channels) cover.Mark(p.At, 4.1f);
                 for (int i = 0; p.Kind == PuzzleKind.Drum && i < Puzzles.Pads; i++) { Point q = Puzzles.Pad(i); cover.Mark(p.Place(q.X, q.Z), .7f); }
             }
         }
@@ -68,12 +68,12 @@ namespace Labyrinth.Rendering
         Matrix4x4 Stand(float x, float z, float turn = 0, float lift = 0) =>
             Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(x, Level(x, z) + lift, z);
 
-        // Lying as the ground lies.
+        // Lying as the ground lies, and above the paving that an area lays on it.
         Matrix4x4 Lie(float x, float z, float turn = 0, float lift = 0)
         {
             Vector3 up = Up(x, z), side = Vector3.Normalize(Vector3.UnitX - up * up.X), ahead = Vector3.Cross(side, up);
             return Matrix4x4.CreateRotationY(turn) * new Matrix4x4(side.X, side.Y, side.Z, 0, up.X, up.Y, up.Z, 0, ahead.X, ahead.Y, ahead.Z, 0,
-                x, Level(x, z) + lift, z, 1);
+                x, Level(x, z) + .045f + lift, z, 1);
         }
 
         Matrix4x4 World(in Matrix4x4 local) => local * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(Origin);
@@ -479,7 +479,7 @@ namespace Labyrinth.Rendering
     {
         const uint Lit = 0xffd98a, Cold = 0x9fd8ee, Gold = 0xd9a441, Ochre = 0xb0532c, Paint = 0x8e3b2a, Pool = 0x3f8fa0, Stream = 0x23607a, Whin = 0x504b46;
         // Warm, because a mason's grey with any green in it is taken for moss.
-        const uint Dressed = 0xa99c86, Footing = 0x82786a;
+        const uint Dressed = 0xb59f7c, Footing = 0x8c7b62;
 
         public static Fittings PuzzlePart(PuzzleMesh mesh, int kind)
         {
@@ -739,15 +739,15 @@ namespace Labyrinth.Rendering
         void Crowned(float tall)
         {
             var f = new Fittings();
-            f.Rod(default, Y * .52f, .3f, .2f, 0x8d938c, Matte, 12);
-            f.Rod(Y * .52f, Y * .72f, .21f, .25f, 0x979d95, Matte, 12);
-            f.Rod(Y * .72f, Y * .8f, .25f, .1f, 0x979d95, Matte, 12);
-            f.Lump(Y * .93f, new Vector3(.12f, .15f, .13f), 0xa9ada2, Matte, 10, 8);
-            f.Lump(new Vector3(0, .92f, .13f), new Vector3(.025f, .045f, .035f), 0xa9ada2, Matte, 6, 5);
-            f.Lump(new Vector3(0, .83f, .09f), new Vector3(.085f, .11f, .06f), 0x7d837c, Matte, 8, 6);
+            f.Rod(default, Y * .52f, .3f, .2f, 0xa8977a, Matte, 12);
+            f.Rod(Y * .52f, Y * .72f, .21f, .25f, 0xb0a083, Matte, 12);
+            f.Rod(Y * .72f, Y * .8f, .25f, .1f, 0xb0a083, Matte, 12);
+            f.Lump(Y * .93f, new Vector3(.12f, .15f, .13f), 0xc0b192, Matte, 10, 8);
+            f.Lump(new Vector3(0, .92f, .13f), new Vector3(.025f, .045f, .035f), 0xc0b192, Matte, 6, 5);
+            f.Lump(new Vector3(0, .83f, .09f), new Vector3(.085f, .11f, .06f), 0x8b7d66, Matte, 8, 6);
             f.Rod(Y * 1.01f, Y * 1.08f, .135f, .15f, Gold, Metal, 12);
             for (int i = 0; i < 6; i++) { float a = i * PI / 3; f.Rod(new Vector3(Sin(a) * .14f, 1.07f, Cos(a) * .14f), new Vector3(Sin(a) * .16f, 1.18f, Cos(a) * .16f), .028f, .006f, Gold, Metal, 5); }
-            foreach (int s in Sides) f.Rod(new Vector3(s * .22f, .68f, 0), new Vector3(s * .06f, .56f, .22f), .06f, .045f, 0x8d938c, Matte, 7);
+            foreach (int s in Sides) f.Rod(new Vector3(s * .22f, .68f, 0), new Vector3(s * .06f, .56f, .22f), .06f, .045f, 0xa8977a, Matte, 7);
             f.Block(new Vector3(0, .3f, .235f), .09f, .5f, .03f, Paint, Matte, .008f); // a stripe down his front
             Add(f, Matrix4x4.CreateScale(tall));
         }
