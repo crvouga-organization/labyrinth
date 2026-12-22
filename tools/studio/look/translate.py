@@ -1,11 +1,11 @@
 """Translate the game's new shaders to GLSL ES 3 for the offline viewer."""
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / 'Assets/Labyrinth/Rendering/Resources'
-OUT = ROOT / '.local/studio/look'
+OUT = Path(os.environ.get('LOOK_OUT') or ROOT / '.local/studio/look')
 TOOLS = ROOT / '.local/studio/tools/usr/bin'
 PROXY = (Path(__file__).with_name('studio.hlsl')).read_text()
 

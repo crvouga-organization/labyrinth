@@ -6,14 +6,15 @@ const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPr
 if (!gl) throw new Error('No WebGL 2')
 const ext = { float: gl.getExtension('EXT_color_buffer_float'), half: gl.getExtension('EXT_color_buffer_half_float'), aniso: gl.getExtension('EXT_texture_filter_anisotropic'),
   bptc: gl.getExtension('EXT_texture_compression_bptc'), linear: gl.getExtension('OES_texture_float_linear'), timer: gl.getExtension('EXT_disjoint_timer_query_webgl2') }
-const ATLAS = 4096, fail = m => { throw new Error(m) }
-let scene, bin, programs = {}, textures = {}, meshes = [], W, H, SAMPLES = 4
+let ATLAS = 4096
+const fail = m => { throw new Error(m) }
+let scene, bin, programs = {}, sets = {}, chosen = '', textures = {}, meshes = [], W, H, SAMPLES = 4
 const text = async u => { const r = await fetch(u); return r.ok ? r.text() : fail(u + ' ' + r.status) }
 
-async function program(name) {
+async function program(name, from) {
   const make = async (type, file) => {
     const s = gl.createShader(type)
-    gl.shaderSource(s, await text(`shaders/${file}`))
+    gl.shaderSource(s, await text(`${from}/${file}`))
     gl.compileShader(s)
     return s
   }
@@ -81,9 +82,9 @@ function mesh(m) {
 const layouts = { corner: { stride: 32, position: [3, gl.FLOAT, false, 0], normal: [3, gl.FLOAT, false, 12], tint: [4, gl.UNSIGNED_BYTE, true, 24], facts: [4, gl.UNSIGNED_BYTE, true, 24], surface: [4, gl.UNSIGNED_BYTE, true, 28], more: [4, gl.UNSIGNED_BYTE, true, 28], flow: [4, gl.UNSIGNED_BYTE, true, 28] },
   point: { stride: 12, position: [3, gl.FLOAT, false, 0] } }
 function bindMesh(m, name) {
-  const prog = programs[name]
-  if (!m.arrays[name]) {
-    const vao = m.arrays[name] = gl.createVertexArray(), L = scene.layouts?.[m.layout] ?? layouts[m.layout]
+  const prog = programs[name], own = chosen + name
+  if (!m.arrays[own]) {
+    const vao = m.arrays[own] = gl.createVertexArray(), L = scene.layouts?.[m.layout] ?? layouts[m.layout]
     gl.bindVertexArray(vao)
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib)
     for (const [attribute, at] of Object.entries(prog.attributes)) {
@@ -99,14 +100,14 @@ function bindMesh(m, name) {
       gl.vertexAttribPointer(at, d[0], typeof d[1] === 'string' ? gl[d[1]] : d[1], d[2], L.stride, d[3])
     }
     m.loose = m.loose || {}
-    m.loose[name] = m.inst ? null : Object.entries(prog.attributes).filter(([k]) => /place|turn/.test(k))
+    m.loose[own] = m.inst ? null : Object.entries(prog.attributes).filter(([k]) => /place|turn/.test(k))
   }
-  gl.bindVertexArray(m.arrays[name])
-  if (m.loose[name]) for (const [k, at] of m.loose[name]) /place/.test(k) ? gl.vertexAttrib4f(at, 0, 0, 0, 1) : gl.vertexAttrib4f(at, 0, 1, 0, 0)
+  gl.bindVertexArray(m.arrays[own])
+  if (m.loose[own]) for (const [k, at] of m.loose[own]) /place/.test(k) ? gl.vertexAttrib4f(at, 0, 0, 0, 1) : gl.vertexAttrib4f(at, 0, 1, 0, 0)
 }
 
 let viewBuffer, frameBuffer, extraBuffer, dome, shadow, main, stats
-const DW = 2048, DH = 768
+let DW = 2048, DH = 768
 function setup() {
   for (const slot of [0, 1, 2]) {
     const b = gl.createBuffer()
@@ -114,15 +115,23 @@ function setup() {
     if (slot === 0) viewBuffer = b; else if (slot === 1) frameBuffer = b; else extraBuffer = b
   }
   if (scene.extra) { gl.bindBuffer(gl.UNIFORM_BUFFER, extraBuffer); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(scene.extra), gl.STATIC_DRAW) }
+  sky(); cascades()
+}
+function sky() {
+  if (dome) { gl.deleteFramebuffer(dome.fb); gl.deleteTexture(dome.id) }
   const id = gl.createTexture(), fb = gl.createFramebuffer()
   gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, id)
-  gl.texStorage2D(gl.TEXTURE_2D, 8, gl.RGBA16F, DW, DH)
+  gl.texStorage2D(gl.TEXTURE_2D, 1 + Math.floor(Math.log2(DW)) - 4, gl.RGBA16F, DW, DH)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, id, 0)
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) fail('No half float target')
   dome = { id, fb, key: null }
   textures._LabDome = { target: gl.TEXTURE_2D, id }
+}
+function cascades() {
+  if (shadow) { gl.deleteFramebuffer(shadow.fb); gl.deleteTexture(shadow.id) }
+  gl.activeTexture(gl.TEXTURE15)
   const depth = gl.createTexture(), sfb = gl.createFramebuffer()
   gl.bindTexture(gl.TEXTURE_2D, depth); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, ATLAS, ATLAS)
   for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
@@ -168,12 +177,18 @@ function draw(m, name) {
   stats.calls++
 }
 function shown(m, cam) { return (m.cam === undefined || m.cam === cam) }
+// Leave out a pass, a shader, a mesh or everything whose name starts so.
 const skip = new Set()
+// What a quality step may change. "far" and "sky" count frames between redraws.
+const tune = { far: 1, sky: 0, tick: 0 }
+const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0 }
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
   view.set(new Float32Array(bin, F.view, view.length)); frame.set(new Float32Array(bin, F.frame, frame.length))
   if (seconds !== undefined) frame[27] = seconds
+  view[71] = 1 / ATLAS; tune.tick++
+  if (tune.sky && tune.tick % tune.sky === 0) dome.key = null
   put(1, frameBuffer, frame)
   const skyKey = [...frame.slice(0, 24), ...frame.slice(28, 32), ...frame.slice(48, 52)].map(x => x.toFixed(3)).join()
   gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.frontFace(gl.CW)
@@ -189,15 +204,18 @@ function render(cam, index, seconds) {
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL)
   const V = view.slice(0, 16)
   if (!skip.has('shadows')) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fb); gl.viewport(0, 0, ATLAS, ATLAS); gl.clear(gl.DEPTH_BUFFER_BIT)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fb); gl.viewport(0, 0, ATLAS, ATLAS)
+    const held = tune.far > 1 && tune.tick % tune.far !== 0
+    if (held) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ATLAS, ATLAS / 2) }
+    gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST)
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.1, 1.5)
     const own = textures._DepthMap; textures._DepthMap = textures.blank
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < (held ? 2 : 3); k++) {
       const M = view.slice(16 * (k + 1), 16 * (k + 2)), half = ATLAS / 2
       gl.viewport(k === 1 ? half : 0, k === 2 ? half : 0, half, half)
       view.set(M, 0); put(0, viewBuffer, view)
       for (const m of meshes) {
-        if (!m.shadow || !shown(m, cam) || !visible(m.box, M, 1)) continue
+        if (!m.shadow || !shown(m, cam) || left(m) || !visible(m.box, M, 1)) continue
         m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
         draw(m, m.shadow)
       }
@@ -213,7 +231,7 @@ function render(cam, index, seconds) {
     if (skip.has(pass)) continue
     if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     for (const m of meshes) {
-      if (m.pass !== pass || !shown(m, cam) || !visible(m.box, V, .5)) continue
+      if (m.pass !== pass || !shown(m, cam) || left(m) || !visible(m.box, V, .5)) continue
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
       draw(m, m.program)
     }
@@ -228,7 +246,7 @@ function render(cam, index, seconds) {
   if (!skip.has('water')) {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     for (const m of meshes) {
-      if (m.pass !== 'water' || !shown(m, cam) || (m.box && !visible(m.box, V, 1))) continue
+      if (m.pass !== 'water' || !shown(m, cam) || left(m) || (m.box && !visible(m.box, V, 1))) continue
       gl.depthMask(m.writes !== false)
       draw(m, m.program)
     }
@@ -237,19 +255,22 @@ function render(cam, index, seconds) {
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, main.out)
   gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST)
   gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT])
-  const e = gl.getError(); if (e) fail('GL error ' + e)
   return stats
 }
-const pixel = new Uint8Array(4)
-function settle() { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel) }
+// Asking stops the browser until its GPU process answers, so not in a timed frame.
+function check() { const e = gl.getError(); if (e) fail('GL error ' + e) }
 
 window.look = {
-  async load() {
+  async load(more = []) {
     scene = JSON.parse(await text('scene/scene.json'))
     bin = await (await fetch('scene/scene.bin')).arrayBuffer()
-    const names = JSON.parse(await text('shaders/programs.json'))
     const wanted = new Set(['Dome.Dome', 'Dome.Sky', ...scene.meshes.flatMap(m => [m.program, m.shadow])].filter(Boolean))
-    for (const n of names) if (wanted.has(n)) programs[n] = await program(n)
+    // A second translation of the shaders can be drawn beside the first.
+    for (const set of ['', ...more]) {
+      const from = 'shaders' + (set && '-' + set), all = sets[set] = {}
+      await Promise.all(JSON.parse(await text(from + '/programs.json')).filter(n => wanted.has(n)).map(async n => { all[n] = await program(n, from) }))
+    }
+    programs = sets['']
     const blank = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, blank); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
     textures.blank = { target: gl.TEXTURE_2D, id: blank }
     scene.textures.forEach(texture); scene.meshes.forEach(mesh); setup()
@@ -258,7 +279,7 @@ window.look = {
   },
   size, skip,
   shot(cam, index, type = 'image/png', quality) {
-    const s = render(cam, index)
+    const s = render(cam, index); check()
     // Rows arrive bottom first.
     const data = new Uint8Array(W * H * 4), flat = new Uint8ClampedArray(W * H * 4)
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, data)
@@ -267,21 +288,59 @@ window.look = {
     const c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(flat, W, H), 0, 0)
     return c.convertToBlob({ type, quality }).then(b => b.arrayBuffer()).then(b => { let s2 = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 32768) s2 += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return { png: btoa(s2), stats: s } })
   },
-  // Milliseconds a frame, waiting for the GPU after every batch.
-  async time(cam, frames, batch = 4) {
-    render(cam, 0); settle(); render(cam, 0); settle()
-    const all = []
-    let s
-    for (let i = 0; i < frames; i++) {
-      const t = performance.now()
-      for (let k = 0; k < batch; k++) s = render(cam, i, 100 + (i * batch + k) / 60)
-      settle()
-      all.push((performance.now() - t) / batch)
-      if (i % 20 === 19) await new Promise(r => setTimeout(r))
+  tune(to = {}) {
+    const atlas = to.atlas ?? 4096, wide = to.dome ?? 2048
+    if (atlas !== ATLAS) { ATLAS = atlas; cascades() }
+    if (wide !== DW) { DW = wide; DH = wide * 3 / 8; sky() }
+    chosen = to.set ?? ''; programs = sets[chosen] ?? fail('No shaders ' + chosen); current = null
+    tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.tick = 0
+    skip.clear(); for (const k of to.without ?? []) skip.add(k)
+  },
+  // Two frames in flight, the way a game loop runs. Each frame gives the time
+  // since the one before it finished and the time spent handing it over. The
+  // GPU's own clock needs a frame to itself, since a frame that waits behind
+  // another counts the wait, so a few more are drawn one by one for it.
+  async time(cam, frames, warm = 20) {
+    const paced = await look.run(cam, frames, warm, 2)
+    return { ...paced, gpu: ext.timer ? (await look.run(cam, Math.min(40, frames), 4, 1)).gpu : [null, null, null] }
+  },
+  async run(cam, frames, warm, flight) {
+    const channel = new MessageChannel(), rest = () => new Promise(r => { channel.port1.onmessage = r; channel.port2.postMessage(0) })
+    const T = flight === 1 && ext.timer, waiting = [], spans = [], cpu = [], gpu = []
+    let s, last, triangles = 0, cast = 0, calls = 0, disjoint = 0
+    const finish = async () => {
+      const f = waiting[0]
+      while (gl.getSyncParameter(f.sync, gl.SYNC_STATUS) !== gl.SIGNALED) await rest()
+      const now = performance.now()
+      gl.deleteSync(f.sync); waiting.shift()
+      if (f.i >= warm) { spans.push(now - last); cpu.push(f.cpu) }
+      last = now
+      if (f.query) late.push(f)
+      while (late.length && gl.getQueryParameter(late[0].query, gl.QUERY_RESULT_AVAILABLE)) read()
     }
-    all.sort((a, b) => a - b)
-    const at = q => all[Math.min(all.length - 1, Math.floor(q * all.length))]
-    return { p50: at(.5), p95: at(.95), p99: at(.99), stats: s }
+    const late = [], read = () => {
+      const f = late.shift(), bad = gl.getParameter(T.GPU_DISJOINT_EXT)
+      if (bad) disjoint++; else if (f.i >= warm) gpu.push(gl.getQueryParameter(f.query, gl.QUERY_RESULT) / 1e6)
+      gl.deleteQuery(f.query)
+    }
+    for (let i = 0; i < frames + warm; i++) {
+      const query = T ? gl.createQuery() : null, t = performance.now()
+      if (query) gl.beginQuery(T.TIME_ELAPSED_EXT, query)
+      s = render(cam, i % scene.cams[cam].frames.length, 100 + i / 60)
+      if (query) gl.endQuery(T.TIME_ELAPSED_EXT)
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      gl.flush()
+      waiting.push({ i, query, sync, cpu: performance.now() - t })
+      if (i >= warm) { triangles += s.triangles; cast += s.cast; calls += s.calls }
+      if (waiting.length >= flight) await finish()
+    }
+    while (waiting.length) await finish()
+    check()
+    for (let k = 0; k < 200 && late.length; k++) { await rest(); if (gl.getQueryParameter(late[0].query, gl.QUERY_RESULT_AVAILABLE)) read() }
+    const at = (a, q) => a.length ? a[Math.min(a.length - 1, Math.floor(q * a.length))] : null
+    const three = a => { a = [...a].sort((x, y) => x - y); return [at(a, .5), at(a, .95), at(a, .99)] }
+    return { frame: three(spans), cpu: three(cpu), gpu: three(gpu), over: spans.filter(x => x > 16.67).length, frames: spans.length, disjoint,
+      triangles: Math.round(triangles / frames), cast: Math.round(cast / frames), calls: Math.round(calls / frames) }
   }
 }
 window.ready = true

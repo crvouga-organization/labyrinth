@@ -76,7 +76,7 @@ Light GetMainLight(float4 at)
 }
 float GetMainLightShadowFade(float3 p) { return smoothstep(cascadeReach.z * .82, cascadeReach.z * .98, length(p - viewEye.xyz)); }
 float2 GetNormalizedScreenSpaceUV(float4 screen) { return screen.xy; }
-uint GetAdditionalLightsCount() { return 8u; }
+uint GetAdditionalLightsCount() { return (uint)lampColor[0].w; }   // those that are lit
 Light GetAdditionalLight(uint i, float3 p)
 {
     Light l;
