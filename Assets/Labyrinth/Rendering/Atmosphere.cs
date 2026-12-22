@@ -110,9 +110,19 @@ namespace Labyrinth.Rendering
             litMist = -1;
         }
 
-        // Share of the sky under cloud. Snow and smoke come with a lid on.
-        public float Cover(Climate climate, float rain) => MathF.Min(.80f, .27f + .12f * climate.Humidity + .25f * rain +
-            .10f * Values[Land].X + .20f * Values[Land].Y + .06f * Values[Land].Z);
+        // A dry sky has so far stood at one cover all voyage. A fair one goes
+        // with the fronts: cloud gathers before rain, parts after it, and lies
+        // thicker over a damp island. Off until the creative director chooses.
+        public bool Fair;
+
+        // Share of the sky under cloud, low as Fronts has it. Snow and smoke
+        // come with a lid on.
+        public float Cover(Climate climate, float rain, float low)
+        {
+            float dry = Fair ? Fairest + Swing * Rules.Ease(.5f + .5f * low + .8f * (climate.Humidity - .65f)) : .27f + .12f * climate.Humidity;
+            return MathF.Min(.80f, dry + .25f * rain + .10f * Values[Land].X + .20f * Values[Land].Y + .06f * Values[Land].Z);
+        }
+        const float Fairest = .13f, Swing = .27f;
 
         // Height of the open swell in metres.
         public static float Sea(float rain) => Waters.Size(rain);

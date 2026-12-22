@@ -34,7 +34,7 @@ namespace Labyrinth.Rendering
         readonly Waters waters;
         readonly Climate climate;
         Renderer falling;
-        CloudDrift clouds;
+        readonly ulong seed;
         Point painted, painting;
         int strip = -1, shown;
         float soaked = -1;
@@ -48,6 +48,7 @@ namespace Labyrinth.Rendering
         public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null)
         {
             climate = island.Climate;
+            seed = island.Seed;
             for (int i = 0; i < names.Length; i++) names[i] = Shader.PropertyToID(FrameFacts.Names[i]);
             try
             {
@@ -231,9 +232,10 @@ namespace Labyrinth.Rendering
             soaked = soaked < 0 || seconds < last ? light.Rain :
                 Mathf.MoveTowards(soaked, light.Rain, past / (light.Rain > soaked ? 45 : 260));
             last = seconds;
-            Point drift = clouds.Advance(seconds, wind);
-            Facts.Weather(wind, (float)seconds, light.Rain, Mathf.Min(1, soaked * 1.3f), drift, Facts.Cover(climate, light.Rain));
-            Facts.Light(light.Sun, light.Rain, climate.Humidity, Facts.Cover(climate, light.Rain));
+            Point drift = CloudDrift.At(seed, seconds);
+            float cover = Facts.Cover(climate, light.Rain, Fronts.Low(seed, (ulong)(seconds * Rules.Hz), out _, out _));
+            Facts.Weather(wind, (float)seconds, light.Rain, Mathf.Min(1, soaked * 1.3f), drift, cover);
+            Facts.Light(light.Sun, light.Rain, climate.Humidity, cover);
             Vector3 eye = camera.transform.position;
             Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain),
                 FrameFacts.Under(waters, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));

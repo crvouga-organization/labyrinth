@@ -409,27 +409,24 @@ namespace Labyrinth.Checks
                     field.Cover[field.Cover.Length - 1] == 0, "ground shelter escaped its one-MiB border");
         }
 
+        // One sky for the whole crew, whenever each of them looked up first.
         static void Drift()
         {
-            var wind = new Point(5, -2);
-            var deck = new CloudDrift();
-            Point first = deck.Advance(4000, wind);
-            Point turn = new Point(0, 6);
-            Require(first.Equals(deck.Advance(4000, turn)), "wind teleported the cloud deck while paused");
-            Point second = deck.Advance(4001, turn);
-            Require(first.X == second.X && MathF.Abs(second.Z - first.Z - 6 * 0.71f * CloudDrift.TilesPerMetre) < 1e-6f,
-                    "crosswind applied to the whole voyage");
-            Require(deck.Advance(0, default).Equals(default), "rewind retained cloud travel");
-            var steady = deck.Advance(30, wind);
-            foreach (int hz in new[] { 30, 60, 120 })
+            const double hour = 3600;
+            Point early = default;
+            for (double t = 0; t <= hour; t += .25) early = CloudDrift.At(7, t);
+            Require(early.Equals(CloudDrift.At(7, hour)), "somebody who joined late sees other clouds");
+            Point past = CloudDrift.At(7, hour + 1);
+            float metres = FrameFacts.Travel(early, past).Length / 10 / CloudDrift.TilesPerMetre;
+            Require(metres > 1.5f && metres < 4, $"the deck went {metres:F1} m in a second");
+            Require(FrameFacts.Travel(CloudDrift.At(7, 0), CloudDrift.At(8, 0)).Length > .1f, "two islands share one sky");
+            for (double t = 0; t < 40 * hour; t += 977)
             {
-                deck = default;
-                Point at = default;
-                for (int i = 1; i <= 30 * hz; ++i) at = deck.Advance((double)i / hz, wind);
-                Require(at.Distance(steady) < 0.000001f, "frame rate changed steady cloud travel");
+                Point at = CloudDrift.At(7, t);
+                Require(at.X >= 0 && at.X <= 1 && at.Z >= 0 && at.Z <= 1, "clouds left their pattern");
             }
-            Reject(() => deck.Advance(double.NaN, wind), "invalid sky time");
-            Reject(() => deck.Advance(1, new Point(float.PositiveInfinity, 0)), "invalid wind");
+            Reject(() => CloudDrift.At(7, double.NaN), "invalid sky time");
+            Reject(() => CloudDrift.At(7, -1), "invalid sky time");
         }
     }
 }
