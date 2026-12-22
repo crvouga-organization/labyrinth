@@ -33,10 +33,7 @@ half3 CladNature(uint skin)
     return half3(.75, 1, .7);
 }
 
-// What each court of the maze was for. MazeStone.cs fills one texel a court:
-// the area, then its floor in metres over -16 in two parts.
-TEXTURE2D(_LabWorks);
-SAMPLER(sampler_LabWorks);
+// What each court of the maze was for: see _LabWorks in LabyrinthFrame.hlsl.
 #define WORKS_RUINS 3u
 #define WORKS_HALLS 5u
 #define WORKS_LIBRARY 7u

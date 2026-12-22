@@ -60,13 +60,44 @@ namespace Labyrinth.Rendering
             return beds;
         }
 
-        // Area, floor in metres over Low in two parts, and 128 more than the
-        // rock it was built of. Zero wherever nobody built a court.
+        // Which courts the survey left a roof on. 1 for a roof, 2 if the way
+        // under it runs along Z, and 4 and 8 where the day comes in at its low
+        // and its high end. Both sides are walls, or it would have come down.
+        static byte[] Roofs(RunPlan plan, IIsland island)
+        {
+            var maze = plan.Maze;
+            var roofs = new byte[maze.Bays.Count];
+            if (island is not ILayeredIsland layered) return roofs;
+            Point north = island.Frame.North;
+            foreach (var s in layered.Atlas.Ruins.Sites)
+            {
+                if (s.Kind != Feature.Roof) continue;
+                int bay = maze.Find(island.Frame.ToWorld(s.At));
+                Point way = north.Right * s.Direction.X + north * s.Direction.Z;
+                if (bay >= 0) roofs[bay] = (byte)(MathF.Abs(way.Z) > MathF.Abs(way.X) ? 3 : 1);
+            }
+            for (int i = 0; i < roofs.Length; i++)
+            {
+                if (roofs[i] == 0) continue;
+                int up = (roofs[i] & 2) != 0 ? 1 : 0;       // Maze.Ways: X, Z and back again
+                for (int end = 0; end < 2; end++)
+                {
+                    int d = end == 0 ? up + 2 : up, next = maze.Beside(i, d);
+                    if (maze.Open(i, d) && (next < 0 || (roofs[next] & 3) != (roofs[i] & 3))) roofs[i] |= (byte)(4 << end);
+                }
+            }
+            return roofs;
+        }
+
+        // Area, floor in metres over Low in two parts, then 128 and the rock it
+        // was built of, with the roof from the fourth bit on. Zero wherever
+        // nobody built a court.
         public static byte[] Map(RunPlan plan, IIsland island)
         {
             var map = new byte[Side * Side * 4];
             if (plan == null || plan.Edition < 2) return map;
             var beds = Beds(plan, island);
+            var roofs = Roofs(plan, island);
             for (int i = 0; i < plan.Maze.Bays.Count; i++)
             {
                 var bay = plan.Maze.Bays[i];
@@ -76,7 +107,7 @@ namespace Labyrinth.Rendering
                 map[at] = (byte)plan.AreaOf(i);
                 map[at + 1] = (byte)(high >> 8);
                 map[at + 2] = (byte)high;
-                map[at + 3] = (byte)(128 + (int)beds[map[at]]);
+                map[at + 3] = (byte)(128 + (int)beds[map[at]] + 8 * roofs[i]);
             }
             return map;
         }

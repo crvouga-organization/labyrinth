@@ -36,6 +36,11 @@ FRAME_END
 TEXTURE2D(_LabDome);
 SAMPLER(sampler_LabDome);
 
+// The courts of the maze. MazeStone.cs fills one texel a court: the area, its
+// floor in metres over -16 in two parts, then its rock and its roof.
+TEXTURE2D(_LabWorks);
+SAMPLER(sampler_LabWorks);
+
 float Hash12(float2 p)
 {
     float3 q = frac(float3(p.xyx) * .1031);
@@ -147,11 +152,42 @@ static half3 _Below = 1;
 // walls, boards and earth on its way.
 static half _Hidden = 0, _Room = 0, _Calm = 0;
 
+// How far this place lies under a roof of the maze. KeyShade sets it, since
+// whatever is lit asks for the sun first.
+static half _Roofed = 0;
+
+// A roof covers one court of twelve metres and lies on the walls to both
+// sides. The day comes in at its two ends, unless the next court is roofed as
+// well or a wall stands there.
+half RoofOver(float3 p, float3 n)
+{
+    float2 at = (p.xz + n.xz * .3) / 12 + .5;
+    float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(at) + 32.5) / 64, 0);
+    uint roof = (uint)(w.a * 255 + .5) >> 3u & 15u;
+    [branch] if (w.a < .4 || (roof & 1u) == 0u) return 0;
+    float above = p.y + 16 - floor(w.g * 255 + .5) - w.b * (255.0 / 256.0);
+    // Metres from each end, and how much of the sky before it is seen there.
+    float along = 12 * frac((roof & 2u) != 0u ? at.y : at.x);
+    float2 far = float2(along, 12 - along), seen = 1 - far / sqrt(far * far + 10);
+    half open = dot(seen, float2((roof & 4u) != 0u ? 1 : 0, (roof & 8u) != 0u ? 1 : 0));
+    // Walls go on above it. What looks down is the roof itself.
+    return saturate(1 - open) * (n.y < -.5 && above < 6 ? 1 : 1 - smoothstep(3.3, 4.3, above));
+}
+
+// The eye opens for the evening, and for what the low sun reaches. Under a
+// roof there is none of that, and it stays as dim as by day.
+half Indoors()
+{
+    half around = dot(_LabSide.rgb, half3(.2126, .7152, .0722));
+    return 1 - _Roofed * smoothstep(0, .15, _LabGlow.w) * (1 - min(1, .27 / max(.01, around)));
+}
+
 half3 AmbientLight(float3 n, half shelter)
 {
     half3 down = _LabDown.rgb * _Below, sky = n.y > 0 ? lerp(_LabSide.rgb, _LabUp.rgb, n.y) : lerp(_LabSide.rgb, down, -n.y);
     sky = max(sky * .35, sky + _LabGlow.rgb * dot(n.xz, _LabSun.xz));
     sky = lerp(sky, dot(sky, half3(.2126, .7152, .0722)) * half3(1.0, 1.01, .92), _Calm * saturate(.6 + (n.y > 0 ? .4 : .6) * n.y));
+    sky *= Indoors();
     // Light that has already met the neighbours comes back a little warmer.
     // What hides the sky stands in the same day, and sends some of it on.
     return (sky * lerp(half3(.14, .135, .105) + .86 * shelter, 1, shelter) + down * (1.6 * shelter * (1 - shelter))) * _Beside;
@@ -240,7 +276,7 @@ half3 Shine(Matter m, float3 eye, half shade)
     half3 seen = AmbientLight(back, 1);
     half gathered = smoothstep(.35, .70, m.rough);
     [branch] if (gathered < 1)
-        seen = lerp(Dome(back, 2 + 6 * m.rough) * saturate(1 + 2.2 * back.y) + _LabDown.rgb * saturate(-2 * back.y), seen, gathered);
+        seen = lerp(Dome(back, 2 + 6 * m.rough) * (saturate(1 + 2.2 * back.y) * Indoors()) + _LabDown.rgb * saturate(-2 * back.y), seen, gathered);
     // Between walls a floor mirrors them more than the sky.
     seen = lerp(seen, dot(seen, half3(.2126, .7152, .0722)) * half3(1.0, 1.01, .92), _Calm * _Hidden);
     // Loose foliage has no edge for the sky to glance off.
@@ -295,6 +331,7 @@ half ShadowEdge(float3 at, half cascade)
 // 0 for solid things, 1 for leaves and cloth. Beyond that nothing is looked up.
 half KeyShade(float3 p, float3 n, half past)
 {
+    _Roofed = RoofOver(p, n);
     half facing = dot(n, _LabSun.xyz);
     [branch] if (facing <= -past || !MainLightShadowsAvailable()) return facing <= -past ? 0 : 1;
     half fade = GetMainLightShadowFade(p);

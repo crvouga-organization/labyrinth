@@ -17,8 +17,6 @@ Shader "Labyrinth/Ground"
         // lie on the survey itself, as feet do. See HuntMazeFloors.cs. So that
         // the land never comes up through them, it gives way to whatever lies
         // this many metres deeper in the old works, or just beside them.
-        TEXTURE2D(_LabWorks);
-        SAMPLER(sampler_LabWorks);
         float Paved(float3 p)
         {
             float deep = 0;
