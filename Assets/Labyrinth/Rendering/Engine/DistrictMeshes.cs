@@ -242,6 +242,9 @@ namespace Labyrinth.Rendering
             return Complete(mesh, extent);
         }
 
+        // One that somebody else has filled.
+        public void Own(Mesh mesh) { owned.Add(mesh); Triangles += mesh.GetIndexCount(0) / 3; }
+
         Mesh Begin(string name, int vertices, int indices)
         {
             if (indices == 0 || indices % 3 != 0 || vertices < 3)

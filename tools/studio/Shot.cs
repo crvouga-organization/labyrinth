@@ -106,7 +106,7 @@ internal static partial class Shot {
     float y = h[0] == '=' ? float.Parse(h.Substring(1)) : h[0] == '~' ? Harbor.Deck + float.Parse(h.Substring(1)) : Math.Max(S.Sample(p).Y, Harbor.Sea) + float.Parse(h);
     return new V(p.X, y, p.Z);
   }
-  static RunPlan Run; static float Along; static List<Fittings.Bed> Beds; static readonly List<IslandPiece> Pools = new();
+  static RunPlan Run; static List<Fittings.Bed> Beds; static readonly List<IslandPiece> Pools = new();
   // The flattest dry 20 m in the open country beside the road.
   static (Point At, Point Side, float Yaw) Line() {
     float best = 1e9f; (Point, Point, float) found = default;
@@ -169,9 +169,8 @@ internal static partial class Shot {
     MazeLive(points, ids, rows, plan);
     var spire = plan.Maze.Spire;
     if (spire != null) { var tower = Fittings.Spire(spire, S.Seed); Console.WriteLine($"spire at {spire.At} height {spire.Height:F1} bearing {spire.Bearing - spire.Floor:F1}, {spire.Feet.Count} feet, {spire.At.Distance(w.Chest):F1} m from the coffer, {tower.Indices.Count / 3} triangles"); Part(tower, spire.At, spire.Floor); }
-    // A line of every creature and weapon, in the open, facing the viewer.
+    // A line of every weapon, in the open, facing the viewer. Look.Foes.cs stands creatures there.
     var stand = Line();
-    int nth = 0;
     if (Environment.GetEnvironmentVariable("LINE") == "island") {
       // Every place, then every thing an errand leaves about, each at its own footprint.
       void Row(Fittings shape, float along, float back) { var at = stand.At + stand.Side * along + Point.Forward(stand.Yaw) * -back; Part(shape, at, S.Sample(at).Y, stand.Yaw); }
@@ -180,21 +179,6 @@ internal static partial class Shot {
       for (int g = 1; g < (int)Ware.Count; g++) Row(Fittings.Pile((Ware)g), g * .62f, -8);
       return;
     }
-    void Foe(FoeKind kind, FoeState state, float progress, float gap) {
-      var at = stand.At + stand.Side * (nth++ * 0f + Along); Along += gap;
-      var parts = Fittings.Beast(kind); var pose = new M[FoeMotion.MostParts];
-      FoeMotion.Pose(kind, state, progress, 1.1f, state == FoeState.Chase ? 1 : 0, 2.2f, pose);
-      var place = M.CreateRotationY(stand.Yaw) * M.CreateTranslation(at.X, S.Sample(at).Y, at.Z);
-      for (int i = 0; i < parts.Length; i++) {
-        int first = points.Count; var m = pose[i] * place;
-        foreach (var v in parts[i].Vertices) points.Add(new DistrictCorner(v.Turned(m), rows));
-        foreach (int k in parts[i].Indices) ids.Add(k + first);
-      }
-    }
-    Foe(FoeKind.Rat, FoeState.Chase, 0, 1); Foe(FoeKind.Moth, FoeState.Chase, 0, 1.4f); Foe(FoeKind.Hound, FoeState.Chase, 0, 1.6f);
-    Foe(FoeKind.Hound, FoeState.Windup, .8f, 1.9f); Foe(FoeKind.Briar, FoeState.Rest, 0, 2); Foe(FoeKind.Briar, FoeState.Windup, .9f, 2.2f);
-    Foe(FoeKind.Sentinel, FoeState.Rest, 0, 2.2f); Foe(FoeKind.Sentinel, FoeState.Windup, .9f, 3.4f);
-    Foe(FoeKind.Warden, FoeState.Chase, 0, 4.2f); Foe(FoeKind.Warden, FoeState.Slam, .78f, 4.2f); Foe(FoeKind.Warden, FoeState.Sweep, .8f, 4.2f); Foe(FoeKind.Warden, FoeState.Exposed, .5f, 0);
     float along = 0;
     foreach (var good in new[] { Ware.Knife, Ware.Spear, Ware.Axe, Ware.Maul, Ware.Cutlass, Ware.Billhook, Ware.Count }) {
       var at = stand.At + stand.Side * (along + 3) + Point.Forward(stand.Yaw) * 3; along += .7f;
