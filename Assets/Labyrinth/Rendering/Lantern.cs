@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
+using Labyrinth.Art;
 
 namespace Labyrinth.Rendering
 {
@@ -20,6 +22,23 @@ namespace Labyrinth.Rendering
             low = Lit ? Vector3.Min(low, point) : point;
             high = Lit ? Vector3.Max(high, point) : point;
             Lit = true;
+        }
+
+        // Glass corners that follow each other are one lamp, until they part.
+        public static IEnumerable<Lantern> In(Vertex[] corners)
+        {
+            Lantern lamp = default;
+            for (int i = 0; i <= corners.Length; i++)
+            {
+                bool glass = i < corners.Length && corners[i].Material == 5;
+                Vector3 at = glass ? new Vector3(corners[i].X, corners[i].Y, corners[i].Z) : default;
+                if (lamp.Lit && (!glass || !lamp.Accepts(at)))
+                {
+                    if (lamp.Radius >= .04f) yield return lamp;
+                    lamp = default;
+                }
+                if (glass) lamp.Extend(at);
+            }
         }
     }
 }

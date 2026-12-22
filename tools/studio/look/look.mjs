@@ -2,7 +2,7 @@
 import http from 'node:http'
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { open, readFile, writeFile, mkdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +26,12 @@ const server = http.createServer(async (q, r) => {
 }).listen(0, '127.0.0.1')
 await new Promise(d => server.once('listening', d))
 await mkdir(out, { recursive: true })
+// {"share":true} lets several browsers draw one clip: whoever makes the file of a frame first draws it.
+const mine = async (name, i) => { try { await (await open(join(out, `${name}-${String(i).padStart(4, '0')}.jpg`), 'wx')).close(); return true } catch (e) { if (e.code === 'EEXIST') return false; throw e } }
+if (o.share) {
+  const only = o.only ? o.only.split(',') : null, cams = JSON.parse(await readFile(join(pack, 'scene.json'))).cams.filter(c => !only || only.includes(c.name))
+  if (cams.every(c => c.frames.every((_, i) => existsSync(join(out, `${c.name}-${String(i).padStart(4, '0')}.jpg`))))) { console.log('Nothing left to draw'); process.exit(0) }
+}
 const soft = ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'], metal = ['--use-angle=metal', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit']
 const browser = await chromium.launch({ headless: true, executablePath: o.chrome ?? found(), args: [...(o.metal ? metal : o.swift ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : soft), '--mute-audio', '--js-flags=--max-old-space-size=4096'] })
 try {
@@ -48,8 +54,9 @@ try {
     if (only && !only.has(name)) continue
     if (o.time) {
       // The game caps the pixels it draws and stretches them over the window.
+      const both = t => ({ ...o.with, ...t, without: [...(o.with?.without ?? []), ...(t.without ?? [])] })
       const set = t => {
-        t = { ...o.with, ...t }
+        t = both(t)
         const k = t.scale ?? Math.min(1, Math.sqrt((t.pixels ?? 5760000) / (w * h)))
         return page.evaluate(([t, w, h, n, wide, high]) => { look.tune(t); look.size(w, h, n, wide, high) }, [t, Math.round(w * k), Math.round(h * k), t.samples ?? o.samples ?? 4, w, h])
       }
@@ -76,18 +83,26 @@ try {
           two[side].push(got.frame[0]); if (side) r = got
         }
         const mid = a => { a = [...a].sort((x, y) => x - y); return (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 }, gains = two[0].map((x, i) => two[1][i] - x)
-        const off = t.set !== undefined || o.apart ? await page.evaluate(([c, a, b]) => look.apart(c, a, b), [cam, { ...o.with }, { ...o.with, ...t }]) : null
+        const off = t.set !== undefined || o.apart ? await page.evaluate(([c, a, b]) => look.apart(c, a, b), [cam, both({}), both(t)]) : null
         const label = t.name ?? (t.without ? 'no ' + t.without.join('+') : Object.entries(t).filter(e => e[0] !== 'name').map(e => e.join(' ')).join(' '))
         if (off) { await writeFile(join(out, `apart-${name}-${label.replace(/[^a-z0-9]+/gi, '-')}.png`), Buffer.from(off.png, 'base64')); delete off.png }
+        // {"whole":true} keeps every picture at full size, to cut the same place out of each.
+        if (o.whole) for (const [who, how] of [...(t === tries[0] ? [['plain', {}]] : []), [label, t]]) {
+          await set(how)
+          const r = await page.evaluate(c => look.shot(c, 0, 'image/png'), cam)
+          await writeFile(join(out, `whole-${name}-${who.replace(/[^a-z0-9]+/gi, '-')}.png`), Buffer.from(r.png, 'base64'))
+        }
         timed.push({ view: name, try: label, change: mid(gains), least: Math.min(...gains), most: Math.max(...gains), frame: mid(two[1]), triangles: r.triangles, calls: r.calls, apart: off })
         console.log(name.padEnd(10), label.padEnd(26), `${mid(gains) > 0 ? '+' : ''}${mid(gains).toFixed(1)} ms (${f([Math.min(...gains), Math.max(...gains)]).trim()})  ${mid(two[1]).toFixed(1)} against ${mid(two[0]).toFixed(1)}  ${(r.triangles / 1e6).toFixed(2)} M tris ${r.calls} draws${off ? `  apart ${off.mean.toFixed(2)} (${off.shift.toFixed(2)}), p99 ${off.p99}, most ${off.most}, ${(100 * off.over8).toFixed(2)}% over 8` : ''}`)
       }
       continue
     }
+    let drawn = 0
     for (let i = from; i < frames; i += every) {
+      if (o.share && !await mine(name, i)) continue
       const t = Date.now(), r = await page.evaluate(([c, i, type]) => look.shot(c, i, type, .95), [cam, i, frames > 1 ? 'image/jpeg' : 'image/png'])
       await writeFile(join(out, frames > 1 ? `${name}-${String(i).padStart(4, '0')}.jpg` : `${name}.png`), Buffer.from(r.png, 'base64'))
-      if (i === from) console.log(name, `${Date.now() - t} ms`, JSON.stringify(r.stats))
+      if (!drawn++) console.log(name, `${Date.now() - t} ms`, JSON.stringify(r.stats))
     }
   }
   if (o.time) await writeFile(join(out, 'timing.json'), JSON.stringify({ gpu: info.gpu, size: [w, h], samples: o.samples ?? 4, timed }, null, 1))
