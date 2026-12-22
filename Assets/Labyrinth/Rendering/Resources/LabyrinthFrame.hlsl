@@ -26,7 +26,7 @@ float4 _LabBed;     // world to height map: scale then offset
 float4 _LabDeck;    // cloud drift in tiles of 10 km, cover
 float4 _LabSlide;   // km the clouds have moved since the dome was drawn, halvings of its size, metres a dot covers at one metre
 float4 _LabShelterMap;   // world to shelter map: scale then offset
-float4 _LabLand;         // snow and ash lying on it, mist over it, ice on still water
+float4 _LabLand;         // snow and ash lying on it, how much of that falls now, ice on still water
 float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
 FRAME_END
 
