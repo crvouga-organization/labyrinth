@@ -12,7 +12,8 @@ namespace Labyrinth.Contracts
         None, Talk, Read, Search, Take, Full, Turn, Ring, Listen, Warm, Offer, Climb, NeedRope,
         NeedKey, NeedRunes, NeedBells, Sealed, Choose, Broke, Lacking, Empty,
         LetDown, DrawnUp, SwingOver, NeedTurn,
-        Errand, NeedThing, Cut, Burn, Tear, Bridge, NeedPlanks, Pull, Crowded, Refused, Count
+        Errand, NeedThing, Cut, Burn, Tear, Bridge, NeedPlanks, Pull, Crowded, Refused,
+        Work, NeedPuzzle, Bars, Count
     }
 
     // One hunter's body and belongings. Nothing here outlives the run.

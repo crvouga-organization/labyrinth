@@ -132,7 +132,7 @@ namespace Labyrinth.Contracts
                 Go("I'll find some.", Talk.None, bar: Mark.MoonwortJob, set: Mark.MoonwortJob),
                 Go("What kills people in there?", Talk.HealerWarn), Go("Back", Talk.Healer));
             p[(int)Talk.HealerThanks] = new Page(Person.Healer,
-                "Lovely. Two tonics. And a fact: the thing at the centre drowned long ago. It still flinches from {weak}.",
+                "Lovely. Two tonics. And a fact: {boss-past} It still flinches from {weak}.",
                 new Choice { Text = "That helps.", Set = Mark.Weakness });
             p[(int)Talk.HealerWarn] = new Page(Person.Healer,
                 "Mostly, not leaving. If it growls, dodge late, not early. If it is stone, don't blink.", Go("Back", Talk.Healer));
@@ -183,11 +183,11 @@ namespace Labyrinth.Contracts
             p[(int)Talk.Sedge] = new Page(Person.Sedge, "You're loud. Good. Quiet ones come here to steal the spoons.",
                 Go("What's at the centre?", Talk.SedgeAsk), Go("Do you sell anything?", Talk.SedgeShop), Bye("Just passing."));
             p[(int)Talk.SedgeAsk] = new Page(Person.Sedge,
-                "A man who promised a town he'd hold back the sea. He did. Then nobody came to say he could stop.",
-                new Choice { Text = "How do I stop him?", Cost = 4, Set = Mark.Weakness, Next = Talk.SedgeTell },
+                "{boss-tale}",
+                new Choice { Text = "How do I stop that?", Cost = 4, Set = Mark.Weakness, Next = Talk.SedgeTell },
                 Go("Back", Talk.Sedge));
             p[(int)Talk.SedgeTell] = new Page(Person.Sedge,
-                "With {weak}. When it touches him he remembers, and stands still. Hit him then. I'd say be kind, but be quick.",
+                "{boss-cure}",
                 Go("Back", Talk.Sedge));
             p[(int)Talk.SedgeShop] = new Page(Person.Sedge, "Everything has a use. Most of it isn't the use you think.",
                 Buy(Ware.Salt, 3, Talk.SedgeShop), Buy(Ware.Handbell, 5, Talk.SedgeShop), Buy(Ware.Bread, 1, Talk.SedgeShop),
@@ -233,7 +233,7 @@ namespace Labyrinth.Contracts
                 Buy(Ware.Bandage, 6, Talk.QuintSmall), Buy(Ware.Firepot, 7, Talk.QuintSmall), Buy(Ware.Salt, 6, Talk.QuintSmall),
                 Go("Back", Talk.Quint));
             p[(int)Talk.QuintTell] = new Page(Person.Quint,
-                "Him. Big fellow. I sold a man {weak} once and he came back out, so there's that. No refunds on the others.",
+                "{boss-seen} I sold a man {weak} once and he came back out, so there's that. No refunds on the others.",
                 Go("Back", Talk.Quint));
             for (int i = 1; i < (int)Talk.SmithTemper; i++)
                 if (p[i].Line == null) throw new InvalidOperationException("Unwritten page " + (Talk)i);
@@ -246,7 +246,7 @@ namespace Labyrinth.Contracts
         {
             ("Harbour board", "THE MAZE GATE SHUTS AT NIGHTFALL AND OPENS AT DAWN. The island grows worse each day. So does the maze.", Mark.None),
             ("Shrine mural", "Three pillars, painted in order: {runes}.", Mark.Runes),
-            ("Drowned mural", "A crowned man holds back the sea. Someone offers him {weak}. He has lowered his hands.", Mark.Weakness),
+            ("Heart mural", "{boss-mural}", Mark.Weakness),
             ("First tablet", "WE ASKED HIM TO HOLD THE GATE UNTIL THE TIDE TURNED. The rest is worn away.", Mark.Tablet1),
             ("Second tablet", "THE WALLS WERE BUILT TO KEEP THE SEA OUT. A later hand has added: and him in.", Mark.Tablet2),
             ("Third tablet", "WHOEVER LIFTS THE GLASS LIFTS THE PROMISE. IT WILL WANT KEEPING.", Mark.Tablet3),
@@ -278,6 +278,7 @@ namespace Labyrinth.Contracts
         public static string Fill(string text, RunPlan plan)
         {
             if (text.IndexOf('{') < 0) return text;
+            text = FoeStory.Fill(text, plan);
             const string green = "One paid me in wet, green coins and said the thing hates {good}. ";
             const string mother = "One swore on his mother's life that it hates {bad}. ";
             return text.Replace("{weak}", weakness[plan.Weakness])
