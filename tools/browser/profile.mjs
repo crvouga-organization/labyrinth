@@ -20,7 +20,7 @@ import { chapterOf, observeReview, prepareFlight, review } from "./flight.mjs";
 import { fieldbook } from "./fieldbook.mjs";
 import { isolate, omissions, block, compareShaders, compareTurns } from "./isolate.mjs";
 
-const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped, patchFile, crowd] = process.argv.slice(2);
+const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped, patchFile, crowd, minutes] = process.argv.slice(2);
 const dpr = Number(scale);
 const movie = mode === "movie";
 assert.ok(!omit || omissions.includes(omit), "Unknown omission");
@@ -100,6 +100,7 @@ try {
   // The wrapper installed last runs first. An omitted draw is never counted.
   if (omit) await context.addInitScript(isolate, omit);
   let versions;
+  const soak = [];
   const patches = patchFile ? JSON.parse(readFileSync(patchFile, "utf8")) : null;
   if (patches) await context.addInitScript(compareShaders, { patches, block });
   if (movie) {
@@ -107,6 +108,19 @@ try {
     await context.addInitScript(instrumentMix);
   }
   if (survey) await context.addInitScript(observeReview);
+  // Unity's own heap is a WebAssembly memory, which the page heap figures
+  // leave out.
+  if (+minutes) await context.addInitScript(() => {
+    for (const key of ["instantiate", "instantiateStreaming"]) {
+      const load = WebAssembly[key];
+      WebAssembly[key] = async (...args) => {
+        const result = await load.apply(WebAssembly, args);
+        for (const value of [...Object.values((result.instance ?? result).exports), ...Object.values(args[1]?.env ?? {})])
+          if (value instanceof WebAssembly.Memory) window.gameHeap = value;
+        return result;
+      };
+    }
+  });
   const page = game = await context.newPage();
   page.on("requestfailed", r => console.log("Request failed", r.resourceType(), r.failure()?.errorText));
   page.on("crash", () => console.error("Browser renderer crashed"));
@@ -210,6 +224,16 @@ try {
     if (market) await visitMarket(page, peer, mark, scenario === "watch");
     if (inland) await visitRuins(page, peer, mark);
     if (voyage) checkReturn = await bringHome(page, peer, mark);
+  } else if (scenario === "deck" && +minutes) {
+    // Walk the deck and look all round, noting memory once a minute.
+    for (let i = 0; i <= +minutes; ++i) {
+      await cdp.send("HeapProfiler.collectGarbage");
+      const heapBytes = await page.evaluate(() => window.gameHeap?.buffer.byteLength ?? null);
+      soak.push({ minute: i, ms: await clock(), gameHeapBytes: heapBytes, ...await memory() });
+      console.log("Memory", soak.at(-1));
+      for (const until = Date.now() + 60_000; i < +minutes && Date.now() < until;)
+        for (const key of ["w", "ArrowRight", "s", "ArrowRight"]) await page.keyboard.press(key, { delay: 900 });
+    }
   } else if (scenario === "deck") await delay(24_000);
   if (!survey || voyage) await delay(6000);
   checkReturn?.();
@@ -244,7 +268,7 @@ try {
   const { revision, content, generator, protocol, schema } = host.identity;
   report = { seed, scenario, revision, content, generator, protocol, schema,
     chart: saveSurvey(host.chart(), save), survey: host.survey, viewport, mode,
-    omit: omit || null, uncapped: uncapped === "1", crowd: crowd === "1", versions,
+    omit: omit || null, uncapped: uncapped === "1", crowd: crowd === "1", soak, versions,
     browser: viewer.version(), machine: readFileSync(join(work, "machine"), "utf8").trim().split("\n"), device,
     seats, finalTick, mix, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory, startMs, endMs, shots,
