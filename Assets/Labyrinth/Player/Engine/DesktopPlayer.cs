@@ -459,8 +459,8 @@ namespace Labyrinth.Player
                 if (assets != null && district == null)
                 {
                     double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
-                    ScanTextures.For(assets.Library).Step(share);
-                    TreeShelf.For(assets.Library).Step(share);
+                    ScanMeshes.For(assets.Library).Share(ScanTextures.For(assets.Library), share * 1.5);
+                    TreeShelf.For(assets.Library).Step(share * .5);
                 }
                 if (photos != null)
                     while (photos.Result(out bool saved)) ui.Notice(saved ? "Photograph saved" : "Couldn't save photograph");
