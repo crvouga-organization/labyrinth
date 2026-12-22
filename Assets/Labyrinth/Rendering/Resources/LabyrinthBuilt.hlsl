@@ -41,6 +41,7 @@ struct Clad
     float above;                // metres over the ground
     float away;
     uint skin, kind, cut;       // the scan, the piece and its saw or quarry cut
+    uint bond;                  // 0 one stone, 1 a wall of them, 2 a row, 3 a pile
     float3 world, normal;
     half3 dye;
 };
@@ -58,6 +59,47 @@ half Mossy(float wide, float fine, half height, half want)
     return smoothstep(.40, .72, want * (.45 + .9 * wide) + .30 * (fine - .5) + .22 * (.5 - height)) * saturate(want * 4);
 }
 
+// A wall too big for one stone was laid in courses. Nobody measured them:
+// two courses share .92 m between them as the quarry gave, and each stone
+// is as long as it came. Courses are level in the ground's own metres, so
+// they carry on round a corner and over the joins between panels.
+struct Bond
+{
+    float edge;         // metres to the nearest joint
+    float2 away;        // the way out over that joint
+    float key;          // 0 to 1, the same all over one stone
+};
+
+Bond Course(float2 p, uint laid)
+{
+    const float deep = .92;
+    Bond o;
+    float row = 0, bed = 1, up = 0;
+    if (laid != 2u)
+    {
+        float pair = floor(p.y / deep), at = p.y / deep - pair, split = .40 + .20 * Hash12(float2(pair, 3.7));
+        bool over = at > split;
+        float below = (at - (over ? split : 0)) * deep, above = ((over ? 1 : split) - at) * deep;
+        row = 2 * pair + (over ? 1 : 0);
+        bed = min(below, above); up = below < above ? -1 : 1;
+    }
+    float stone = 0, post = 1, along = 0;
+    if (laid != 3u)
+    {
+        float wide = .62 + .52 * Hash12(float2(row, 11.3)), run = p.x / wide + 9.1 * Hash12(float2(row, 5.9));
+        stone = floor(run);
+        // No two joints stand the same way apart.
+        float a = stone + .44 * (Hash12(float2(stone, row)) - .5), b = stone + 1 + .44 * (Hash12(float2(stone + 1, row)) - .5);
+        if (run < a) { b = a; stone -= 1; a = stone + .44 * (Hash12(float2(stone, row)) - .5); }
+        else if (run >= b) { a = b; stone += 1; b = stone + 1 + .44 * (Hash12(float2(stone + 1, row)) - .5); }
+        post = min(run - a, b - run) * wide; along = run - a < b - run ? -1 : 1;
+    }
+    o.edge = min(bed, post);
+    o.away = bed < post ? float2(0, up) : float2(along, 0);
+    o.key = Hash12(float2(stone + .5, row + 31.7));
+    return o;
+}
+
 Clothed Dress(Clad c, half3 turn)
 {
     Clothed o;
@@ -69,6 +111,16 @@ Clothed Dress(Clad c, half3 turn)
     bool stone = !wood && !lime && !iron && !cloth;
     float2 flip = 1;
     float grow = 1;
+    float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
+    [branch] if (c.away < 30) fine = lerp(Patch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
+    Bond bond = (Bond)0;
+    bool laid = block && c.bond != 0u;
+    [branch] if (laid)
+    {
+        // Joints wander by a finger's width.
+        bond = Course(uv + float2(.05, -.04) * (mid - .5) + float2(-.016, .022) * (fine - .5), c.bond);
+        c.cut = (uint)(bond.key * 31.99);
+    }
     if (piece && !lime && c.kind != 11u || tile)
     {
         // Every piece was cut from somewhere else.
@@ -97,8 +149,16 @@ Clothed Dress(Clad c, half3 turn)
     half height = a.a;
 
     // Metres to the nearest edge of the piece.
-    float edge = 1;
-    if (piece)
+    float edge = 1, least = 0;
+    if (laid)
+    {
+        edge = max(bond.edge, .35 * length(c.dx) - .01);
+        least = .5;
+        // A stone sits a little out of true and its arrises have gone.
+        half near = smoothstep(60, 25, c.away);
+        slope += (.13 * (float2(bond.key, frac(bond.key * 7.31)) - .5) + bond.away * (.55 * smoothstep(.050, .006, edge))) * near;
+    }
+    else if (piece)
     {
         float2 px = ddx(c.panel), py = ddy(c.panel);
         float turned = px.x * py.y - py.x * px.y;
@@ -110,8 +170,6 @@ Clothed Dress(Clad c, half3 turn)
         edge = max(edge, .35 * length(c.dx) - .01);
     }
 
-    float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
-    [branch] if (c.away < 30) fine = lerp(Patch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
     float upright = saturate(1.25 - 1.6 * abs(c.normal.y));
     half3 nature = CladNature(c.skin);
 
@@ -182,8 +240,11 @@ Clothed Dress(Clad c, half3 turn)
         // An open joint is a dark line with earth in it, broken where the
         // arris has gone.
         // Small dressed stones are set closer than quarry blocks.
-        float2 reach = 1 / max(1e-4, float2(length(float2(ddx(c.panel.x), ddy(c.panel.x))), length(float2(ddx(c.panel.y), ddy(c.panel.y)))));
-        float least = min(reach.x, reach.y) * length(c.dx);
+        if (!laid)
+        {
+            float2 reach = 1 / max(1e-4, float2(length(float2(ddx(c.panel.x), ddy(c.panel.x))), length(float2(ddx(c.panel.y), ddy(c.panel.y)))));
+            least = min(reach.x, reach.y) * length(c.dx);
+        }
         half joint = smoothstep(-.002, board ? .006 : tile ? .012 : clamp(least * .045, .006, .034) * (.6 + .8 * mid), edge);
         // Most of its length has silted up level with the face.
         joint = lerp(1, joint, block ? .30 + .70 * smoothstep(.30, .75, mid) : 1);

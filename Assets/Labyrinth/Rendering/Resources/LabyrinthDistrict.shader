@@ -200,7 +200,7 @@ Shader "Labyrinth/Tide and Timber"
                 o.rise = up;
                 o.side = across;
                 uint saw = (cut & 7u) | ((detail >> 6u) << 3u);
-                if (kind >= 12u) saw = (saw & 7u) | ((kind & 3u) << 3u);
+                if (kind >= 12u) saw = (saw & 7u) | ((kind & 3u) << 3u) | ((cut >> 6u) << 5u);
                 o.coating = family | (v.surface.z > 0 ? 8u : 0u) | (body << 4u) | (kind << 7u) | (skin << 11u) | (saw << 16u);
                 o.local = body != 0u ? float4(v.surface.xy, 0, 0) : float4(v.position.xyz, 0);
                 // Reuse the spare fourth components for distances to joints.
@@ -425,6 +425,7 @@ Shader "Labyrinth/Tide and Timber"
                 half3 lit = Shine(m, eye, shade) + LampLight(p, i.clip, n, m.albedo);
             #else
                 uint kind = (i.coating >> 7u) & 15u, skin = (i.coating >> 11u) & 31u, saw = (i.coating >> 16u) & 31u;
+                uint bond = (i.coating >> 21u) & 3u;
                 #if defined(_PLAIN)
                     uint body = 0u;
                 #else
@@ -460,7 +461,7 @@ Shader "Labyrinth/Tide and Timber"
                     c.panel = panel;
                     c.above = i.above;
                     c.away = away;
-                    c.skin = skin - 1u; c.kind = kind; c.cut = saw;
+                    c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond;
                     c.world = p; c.normal = n;
                     c.dye = baseColor;
                     Clothed o = Dress(c, half3(wheel, 0, 0));

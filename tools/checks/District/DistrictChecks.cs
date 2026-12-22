@@ -161,6 +161,7 @@ namespace Labyrinth.Checks
                     "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
             CheckGroundFolds(chunks);
+            Planted(island,chunks[3],p => island.Sample(p).Y,240);
             CheckWater(island,chunks[4]);
             CheckPollination(island,chunks);
             CheckSections(chunks,island,library);
@@ -291,7 +292,7 @@ namespace Labyrinth.Checks
             // second copy here would stand inside it.
             Require(!built.Any(c => c.Bark) && !Enumerable.Range(8,masonry-8).Any(i =>
                     Fitted(i,"bower","near-") || Fitted(i,"bower","far-")),"the wood is drawn twice");
-            Rooted(yard,built[3]);
+            Planted(yard,built[3],p => BedHeight(built[3],new V(p.X,0,p.Z)),8);
             foreach (string name in new[] { "casement","loft","awning","inn","fishmonger" })
                 Require(Fitted(6,"houses",name),"missing fitted " + name);
             var fronds = library.Load("leafage").Models;

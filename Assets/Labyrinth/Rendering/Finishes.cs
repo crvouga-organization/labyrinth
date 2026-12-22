@@ -82,6 +82,7 @@ namespace Labyrinth.Rendering
             int kind = detail & 60;
             uint seed = (uint)(BitConverter.SingleToInt32Bits(across.X + 3 * up.Y) >> 7 ^ BitConverter.SingleToInt32Bits(across.Z + 5 * up.Z) >> 5);
             byte cut = (byte)((seed ^ seed >> 3 ^ seed >> 6) & 7);
+            if (kind >= DistrictPanels.Stone) return (byte)(cut | Laid(normal, across, up));
             if (kind != DistrictPanels.Timber && kind != DistrictPanels.CrossGrain) return cut;
             Vector3 way = across.LengthSquared() > up.LengthSquared() ? across : up;
             Frame(normal, out var side, out var rise);
@@ -115,6 +116,18 @@ namespace Labyrinth.Rendering
             var size = Vector3.Abs(normal);
             return size.Y >= MathF.Max(size.X, size.Z) ? new Vector3(0, normal.Y < 0 ? -1 : 1, 0) :
                 size.X > size.Z ? new Vector3(normal.X < 0 ? -1 : 1, 0, 0) : new Vector3(0, 0, normal.Z < 0 ? -1 : 1);
+        }
+
+        // Nobody lifted a stone taller than a knee. A bigger face was laid: a
+        // wall in courses, a coping or a kerb in a row, a pier in a pile. The
+        // shader finds the stones, so a wall of them costs two triangles.
+        public static byte Laid(in Vector3 normal, in Vector3 across, in Vector3 up)
+        {
+            if (MathF.Abs(normal.Y) > .5f) return 0;
+            float wide = across.Length(), tall = up.Length();
+            if (MathF.Abs(across.Y) > MathF.Abs(up.Y)) (wide, tall) = (tall, wide);
+            if (wide > .72f && tall > .62f) return 64;
+            return wide > MathF.Max(.72f, 2 * tall) ? (byte)128 : tall > .62f ? (byte)192 : (byte)0;
         }
 
         // The same frame as the vertex shader builds: up the face, or north on a level one.
