@@ -89,7 +89,7 @@ namespace Labyrinth.Rendering
             var row = new[] { joint, joint + 1, joint + 2 };
             Vector3 foot = s[joint + 2];
             s.Tube(t => t < .94f ? s.Along(row, from + t / .94f * (1 - from)) : foot + V(0, -(t - .94f) / .06f * foot.Y * .45f, .012f * (t - .94f) / .06f), t => Sculptor.Held(row, Min(1, from + t * (1 - from))),
-                t => r * (1.25f - .45f * Step(0, .45f, t) + .28f * Exp(-Pow((t - (.5f - from) / (1 - from)) * 11, 2)) + .3f * Exp(-Pow((t - .95f) * 13, 2))), rings, sides, (t, a) => hoof == 0 ? Blend(high, dye, Step(.25f, .75f, t)) : Blend(dye, Shade(dye, .7f), t * t));
+                t => r * (1.25f - .45f * Step(0, .45f, t) + .28f * Exp(-Pow((t - (.5f - from) / (1 - from)) * 11, 2)) + .3f * Exp(-Pow((t - .95f) * 13, 2))), rings, sides, (t, a) => hoof == 0 ? Blend(high, dye, Step(.42f, .88f, t)) : Blend(dye, Shade(dye, .7f), t * t));
             if (hoof == 0)
             {
                 // Broad, round in front, and flat on the ground.
@@ -180,19 +180,19 @@ namespace Labyrinth.Rendering
                  new[] { V(.088f, .52f, .235f), V(.084f, .29f, .247f), V(.082f, .066f, .228f) },
                  new[] { V(.092f, .57f, -.285f), V(.09f, .33f, -.375f), V(.088f, .066f, -.32f) }, V(0, .735f, -.425f), V(.055f, 1.035f, .425f));
             s.Wear(Coat.Fur, 40); s.Dye = coat; s.Belly = belly; s.Mottle = .3f; s.Grain = 4.5f; s.Rough = .004f; s.RoughGrain = 11; s.Loose = .09f; s.Flow = V(0, -.75f, -.7f);
-            s.Lump(Beast.Chest, V(0, .62f, .18f), V(.128f, .19f, .19f));
-            s.Lump(Beast.Chest, V(0, .595f, .0f), V(.16f, .19f, .23f));
-            s.Lump(Beast.Hips, V(0, .60f, -.16f), V(.158f, .185f, .22f));
-            s.Lump(Beast.Hips, V(0, .645f, -.31f), V(.118f, .13f, .13f));
-            s.Limb(Beast.Hips, V(0, .775f, -.32f), V(0, .775f, -.05f), .032f, .03f, stripe);
-            s.Limb(Beast.Chest, V(0, .775f, -.05f), V(0, .79f, .2f), .03f, .04f, stripe);
-            s.Limb(Beast.Neck, V(0, .69f, .25f), V(0, .97f, .42f), .098f, .056f);
-            s.Limb(Beast.Tail, V(0, .735f, -.42f), V(0, .82f, -.5f), .03f, .014f, stripe);
+            s.Lump(Beast.Chest, V(0, .61f, .17f), V(.122f, .19f, .18f));
+            s.Lump(Beast.Chest, V(0, .60f, .0f), V(.155f, .185f, .22f));
+            s.Lump(Beast.Hips, V(0, .625f, -.16f), V(.145f, .150f, .20f));
+            s.Lump(Beast.Hips, V(0, .640f, -.30f), V(.105f, .115f, .125f));
+            s.Limb(Beast.Hips, V(0, .728f, -.36f), V(0, .765f, -.05f), .026f, .03f, stripe);
+            s.Limb(Beast.Chest, V(0, .765f, -.05f), V(0, .78f, .2f), .03f, .038f, stripe);
+            s.Limb(Beast.Neck, V(0, .68f, .24f), V(0, .962f, .425f), .094f, .046f);
+            s.Limb(Beast.Tail, V(0, .725f, -.405f), V(0, .80f, -.50f), .026f, .012f, stripe);
             foreach (int side in Sides)
             {
                 s.Limb(Front(side), V(side * .095f, .58f, .215f), V(side * .084f, .32f, .247f), .068f, .029f);
-                s.Lump(Hind(side), V(side * .088f, .56f, -.28f), V(.062f, .125f, .11f));
-                s.Limb(Hind(side), V(side * .092f, .50f, -.305f), V(side * .09f, .345f, -.366f), .06f, .029f);
+                s.Lump(Hind(side), V(side * .084f, .555f, -.295f), V(.058f, .125f, .095f));
+                s.Limb(Hind(side), V(side * .09f, .49f, -.315f), V(side * .09f, .345f, -.366f), .050f, .026f);
             }
             s.Grow(level == 0 ? .042f : level == 1 ? .068f : .115f, .022f, level == 0 ? .42f : level == 1 ? .4f : .46f);
 

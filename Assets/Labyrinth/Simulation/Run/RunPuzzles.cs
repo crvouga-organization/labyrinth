@@ -107,7 +107,8 @@ namespace Labyrinth.Simulation
         static bool Crossed(in Fall fall, Point a, Point b)
         {
             float x = (a - fall.At).Dot(fall.Normal), y = (b - fall.At).Dot(fall.Normal);
-            if (x * y > 0 && MathF.Min(MathF.Abs(x), MathF.Abs(y)) > Fall.Thick + .3f) return false;
+            // Whoever leans against it can still walk off, or along it.
+            if (x * y > 0 && (MathF.Abs(y) >= MathF.Abs(x) || MathF.Abs(y) > Fall.Thick + .3f)) return false;
             Point p = a + (b - a) * (x == y ? 0 : Rules.Clamp(x / (x - y), 0, 1));
             return MathF.Abs((p - fall.At).Dot(fall.Normal.Right)) < Fall.Half;
         }

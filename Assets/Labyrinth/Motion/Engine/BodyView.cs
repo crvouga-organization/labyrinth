@@ -160,7 +160,7 @@ namespace Labyrinth.Motion
                     float turn = pose.Tumble.Length();
                     spear.transform.RotateAround(V(pose.TumbleAbout), V(pose.Tumble / turn), turn * Mathf.Rad2Deg);
                 }
-                crowd.Write(row, rig.Bones, waterline, soaked, cut.Hide);
+                crowd.Write(row, rig.Bones, waterline, soaked, cut.Hide, cut.Shape.Height);
             }
             if (sees)
             {
@@ -176,7 +176,7 @@ namespace Labyrinth.Motion
                     inward = new N3(down.x, down.y, down.z);
                 }
                 rig.Sleeves(reach, lens, inward, cut.Cap);
-                crowd.Write(sleeveRow, reach, waterline, soaked, cut.Hide);
+                crowd.Write(sleeveRow, reach, waterline, soaked, cut.Hide, cut.Shape.Height);
             }
             if (!root.activeSelf) root.SetActive(true);
         }

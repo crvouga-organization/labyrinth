@@ -67,7 +67,7 @@ namespace Labyrinth.Rendering
                         Put(Shape(kind + spot.Arg, () => Fittings.Stall(who).Footed(IslandPieces.Fall(island, spot))));
                         if (who == Person.Smith) Fire(root.TransformPoint(new Vector3(.62f, 1.2f, .4f)), 5, 1.6f);
                         break;
-                    case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: break; // drawn with their puzzle
+                    case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: case SpotKind.Grave: break; // drawn with their puzzle, or their court
                     case SpotKind.Chest: case SpotKind.TurnCoffer: case SpotKind.KeyCoffer: case SpotKind.RuneCoffer: case SpotKind.BellCoffer: case SpotKind.Prize:
                         var box = spot.Kind;
                         Put(Shape(kind, () => Fittings.Casket(box, false)));

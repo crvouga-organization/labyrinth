@@ -34,9 +34,31 @@ namespace Labyrinth.Checks
             }
         }
 
+        // One corner that is not a number takes the whole yard with it. Returns
+        // the corners that face nowhere, which only sides without area have.
+        static int Sound(Fittings shape, string name)
+        {
+            int lost = 0;
+            foreach (var v in shape.Vertices)
+            {
+                Require(float.IsFinite(v.Position.LengthSquared()), $"{name} has a corner that lies nowhere");
+                if (!(MathF.Abs(v.Normal.LengthSquared() - 1) < .02f)) lost++;
+            }
+            Require(shape.Indices.All(i => i >= 0 && i < shape.Vertices.Count), $"{name} has a loose side");
+            return lost;
+        }
+
         static void CheckProps(IIsland island, int page)
         {
             var plan = RunPlan.For(island, 0);
+            int lost = 0;
+            foreach (Person who in Enum.GetValues(typeof(Person))) lost += Sound(Fittings.Stall(who), $"the stall of {who}");
+            foreach (Theme theme in Enum.GetValues(typeof(Theme))) for (int i = 0; i < 4; i++) lost += Sound(Fittings.Dressing(theme, i), $"the yard of {theme}");
+            foreach (GlowKind kind in Enum.GetValues(typeof(GlowKind))) lost += Sound(Fittings.Glow(kind), $"a {kind}");
+            Require(lost == 0, $"{lost} corners of the yards face nowhere");
+            foreach (var spot in plan.Spots.Where(s => s.Kind is SpotKind.Camp or SpotKind.Cairn)) lost += Sound(Fittings.Prop(spot.Kind, spot.Arg, plan), $"a {spot.Kind}");
+            foreach (var bed in new MazeDrawing(plan, island).Finish().Beds) lost += Sound(bed.Core, $"a court at {bed.At}") + Sound(bed.Fine, $"the small things of a court at {bed.At}");
+            Console.WriteLine($"every corner lies somewhere, {lost} in the maze face nowhere");
             var laid = Props.For(island, plan);
             Require(laid.SequenceEqual(Props.For(island, plan)), "the props were laid twice and differ");
             var yards = Props.Yards(laid);

@@ -70,14 +70,16 @@ namespace Labyrinth.Rendering
             if (Sheet.Used == 0) return;
             joints.SetPixelData(Sheet.Texels, 0);
             joints.Apply(false, false);
-            plain.worldBounds = shadeless.worldBounds = new Bounds(camera.transform.position, Vector3.one * 700);
             for (int i = 0; i < meshes.Length; i++)
             {
                 int count = Sheet.Count[i];
                 if (count == 0) continue;
                 var from = Sheet.Copies[i];
                 for (int k = 0; k < count; k++) { copies[k].m03 = from[k].X; copies[k].m13 = from[k].Y; copies[k].m23 = from[k].Z; }
-                Graphics.RenderMeshInstanced(AnimalSheet.Shaded((AnimalKind)(i / AnimalSheet.Levels)) ? plain : shadeless, meshes[i], 0, copies, count);
+                var look = AnimalSheet.Shaded((AnimalKind)(i / AnimalSheet.Levels)) ? plain : shadeless;
+                System.Numerics.Vector3 low = Sheet.Low[i], high = Sheet.High[i], middle = (low + high) / 2, size = high - low;
+                look.worldBounds = new Bounds(new Vector3(middle.X, middle.Y, middle.Z), new Vector3(size.X, size.Y, size.Z));
+                Graphics.RenderMeshInstanced(look, meshes[i], 0, copies, count);
             }
         }
 
