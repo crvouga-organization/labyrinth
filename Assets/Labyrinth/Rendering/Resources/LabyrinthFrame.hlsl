@@ -36,8 +36,9 @@ FRAME_END
 TEXTURE2D(_LabDome);
 SAMPLER(sampler_LabDome);
 
-// The courts of the maze. MazeStone.cs fills one texel a court: the area, its
-// floor in metres over -16 in two parts, then its rock and its roof.
+// The courts of the maze. MazeStone.cs fills one texel a court: the area and how
+// high its roof hangs, its floor in metres over -16 in two parts, then its rock
+// and its roof.
 TEXTURE2D(_LabWorks);
 SAMPLER(sampler_LabWorks);
 
@@ -170,8 +171,9 @@ half RoofOver(float3 p, float3 n)
     float along = 12 * frac((roof & 2u) != 0u ? at.y : at.x);
     float2 far = float2(along, 12 - along), seen = 1 - far / sqrt(far * far + 10);
     half open = dot(seen, float2((roof & 4u) != 0u ? 1 : 0, (roof & 8u) != 0u ? 1 : 0));
-    // Walls go on above it. What looks down is the roof itself.
-    return saturate(1 - open) * (n.y < -.5 && above < 6 ? 1 : 1 - smoothstep(3.3, 4.3, above));
+    // Walls go on above it, and it has a top of its own.
+    float hangs = 3.2 + .2 * floor((w.r * 255 + .5) / 16);
+    return saturate(1.3 - 1.3 * open) * (n.y > .5 && above > hangs ? 0 : 1 - smoothstep(hangs + .46, hangs + .70, above));
 }
 
 // Half of the sky's light finds its way in under a roof. The eye opens for the
