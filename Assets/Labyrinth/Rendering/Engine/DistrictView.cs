@@ -384,7 +384,7 @@ namespace Labyrinth.Rendering
             meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
                 Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));
             if (Levels.Spare(Time.unscaledDeltaTime, ref waited)) meshes.MakeLevels(.001);
-            meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
+            meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain), camera);
         }
 
         public float SillDepth(int index) => leaves[index].Depth;
