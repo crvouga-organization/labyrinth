@@ -169,7 +169,7 @@ half Beside(float3 p)
             float r = _LabStand[k].w, trail = saturate(-dot(d.xz, _LabSun.xz) / (2.6 * r));
             float2 off = d.xz + _LabSun.xz * (trail * 1.7 * r);
             float near = dot(off, off) / (r * r);
-            half held = (.48 - .20 * trail) * exp(-1.1 * near) + .24 * exp(-7 * near);
+            half held = (.54 - .20 * trail) * exp(-.85 * near) + .28 * exp(-5 * near);
             open *= 1 - held * saturate(d.y > 0 ? 1.3 - 2.2 * d.y : 1.1 + .75 * d.y);
         }
     return open;

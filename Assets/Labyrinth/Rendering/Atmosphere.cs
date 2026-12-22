@@ -231,8 +231,8 @@ namespace Labyrinth.Rendering
                 // The blue goes out of the shade. A low sun passes over the
                 // ground and lands on trunks, walls and crowns, and they throw
                 // some of it back.
-                Vector3 calm = Vector3.Lerp(Vector3.One, new Vector3(1.21f, 1.10f, .79f), gold);
-                Vector3 thrown = new Vector3(1.05f, .90f, .45f) * (Vector3.Dot(key, Weigh) * .045f * MathF.Sqrt(1 - sun.Y * sun.Y) * gold);
+                Vector3 calm = Vector3.Lerp(Vector3.One, new Vector3(1.15f, 1.05f, .90f), gold);
+                Vector3 thrown = new Vector3(1.05f, .90f, .55f) * (Vector3.Dot(key, Weigh) * .045f * MathF.Sqrt(1 - sun.Y * sun.Y) * gold);
                 up = up * calm + thrown;
                 side = side * calm + thrown * 1.4f;
             }
