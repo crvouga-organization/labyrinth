@@ -183,8 +183,10 @@ Clothed Dress(Clad c, half3 turn)
         float2 reach = 1 / max(1e-4, float2(length(float2(ddx(c.panel.x), ddy(c.panel.x))), length(float2(ddx(c.panel.y), ddy(c.panel.y)))));
         float least = min(reach.x, reach.y) * length(c.dx);
         half joint = smoothstep(-.002, board ? .006 : tile ? .012 : clamp(least * .045, .006, .034) * (.6 + .8 * mid), edge);
-        shelter *= .62 + .38 * joint;
-        if (block) albedo *= lerp(half3(.60, .55, .47), half3(1, 1, 1), joint);
+        // Most of its length has silted up level with the face.
+        joint = lerp(1, joint, block ? .30 + .70 * smoothstep(.30, .75, mid) : 1);
+        shelter *= block ? .80 + .20 * joint : .62 + .38 * joint;
+        if (block) albedo *= lerp(half3(.68, .63, .55), half3(1, 1, 1), joint);
         // Hands, boots and weather take the corners off first.
         half worn = smoothstep(.020, .003, edge + .022 * (mid - .5)) * joint * (iron ? 1 : .55);
         if (!painted && !tile) albedo = lerp(albedo, albedo * 1.45 + .012, worn);

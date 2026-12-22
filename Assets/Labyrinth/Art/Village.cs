@@ -70,7 +70,7 @@ namespace Labyrinth.Art
                 V a = At(head.Post(s),head.Base);
                 Beam(a,a+Y*Wellhead.PostTop,2*Wellhead.PostHalf,Teak);
                 Slab(well+X*(s*Wellhead.RoofX)+Y*Wellhead.RoofY,X*Wellhead.Run-Y*(s*Wellhead.Rise),
-                     Y*Wellhead.Thickness,Z*Wellhead.RoofDepth,Red);
+                     Y*Wellhead.Thickness,Z*Wellhead.RoofDepth,0x7a6a55,Shake);
             }
             V axle = well+Y*Wellhead.Axle, span = X*Wellhead.HalfSpan;
             Spar(axle-span,axle+span,Wellhead.Drum,Wellhead.Drum,Oak);
@@ -506,7 +506,7 @@ namespace Labyrinth.Art
                 }
                 float fall = Min(1,(root.Y-floor-2.18f)/-parts.Awning.Min.Y);
                 if (fall > .2f)
-                    Place(parts.Awning,root,u*(width/2.4f),Y*fall,n*(length/1.3f),paint:color);
+                    Place(parts.Awning,root,u*(width/2.4f),Y*fall,n*(length/1.3f),paint:Mix(color,0xb9a88a,.36f));
                 return;
             }
             // The boltrope holds the back tight. Each unsupported width
@@ -517,7 +517,7 @@ namespace Labyrinth.Art
             V Front(int k) => k%2 == 0 ? Edge(k/48f,1) : (Edge((k-1)/48f,1)+Edge((k+1)/48f,1))*.5f;
             for (int i = 0; i < 12; i++)
             {
-                int c = i%2 == 0 ? color : 0xf4d9a7;
+                int c = i%2 == 0 ? color : 0xcbbd9c;
                 foreach (int s in Sides)
                 {
                     for (int k = 0; k < 2; ++k)
@@ -563,7 +563,7 @@ namespace Labyrinth.Art
                 Slab(counter+Y*.897f+n*(row*.299f),u*2.488f,Y*.064f,n*.296f,Tint(Oak,1+.077f*row));
             V face = counter+n*.404f;
             for (int i = -6; i <= 6; i++)
-                Slab(face+u*(i*.17f)+Y*.438f,u*.163f,Y*.768f,n*.068f,i%3 == 0 ? 0x256a63 : Jade);
+                Slab(face+u*(i*.17f)+Y*.438f,u*.163f,Y*.768f,n*.068f,i%3 == 0 ? 0x4a5d52 : Jade);
             foreach (int s in Sides)
             {
                 Slab(face+Y*(.418f+s*.331f),u*2.344f,Y*.106f,n*.118f,Teak);

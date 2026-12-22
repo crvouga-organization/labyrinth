@@ -305,7 +305,7 @@ namespace Labyrinth.Art
             }
             for (int j = 0; j < 36; j++)
             {
-                int c = j < 2 || j > 33 ? Red : j%6 == 0 ? Hemp : 0xffe7af;
+                int c = j < 2 || j > 33 ? Red : j%6 == 0 ? Hemp : 0xddcda6;
                 for (int k = 0; k < 10; k++)
                     Panel(Fold(j,k),Fold(j,k+1),Fold(j+1,k+1),Fold(j+1,k),
                           Fold(j,k)-yard-X*(-.49f+j*.088f)-Y*.155f,c,Cloth,Tint(c,.92f));

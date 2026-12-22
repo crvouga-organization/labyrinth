@@ -44,6 +44,12 @@ namespace Labyrinth.Art
         }
     }
 
+    // How a mesh may be thinned or cut in pieces. Four corners in a row, drawn
+    // as (a, b, c) and (a, c, d), are one board, stone or pane: keep them
+    // together, because the grain and the joints are read from all four. Glass
+    // stays in one mesh with its lamp. In a built mesh, a quad whose shorter
+    // side is under 5 cm is trim. It is less than a pixel wide beyond 100 m
+    // and can go there, from the picture and from the far shadows.
     public sealed class Chunk
     {
         // 0 fixed world, 1 translate by Harbor.Boat(phase) in XZ only, 2 water,
