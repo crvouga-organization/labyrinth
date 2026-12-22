@@ -154,7 +154,7 @@ def heads(k: Head):
     for name, half in (('brow.fine', .0023), ('brow.full', .0034)):
         wide = half * np.interp(ax, [.0050, .009, .018, .030, .0400], [-.4, 1, 1.1, .7, -.4])
         f = np.where(p[:, 2] > .03, wide - np.abs(y - ridge), -.01)
-        out.append(k.cap(name, f, .0008 + .0011 * np.clip(f / half, 0, 1), (130, 44, 0), smooth=0, hem=.0015, uv=np.stack([y * 2, ax], 1), rim=np.maximum(.66, 1 - f / half)))
+        out.append(k.cap(name, f, .0008 + .0011 * np.clip(f / half, 0, 1), (130, 44, 0), smooth=0, hem=.0015, uv=np.stack([y * 2, ax], 1), rim=1 - 2 * f / half))
 
     line = k.hair_line(az) + .0016 * k.noise(9, 130, p)
     fr, sd, bk = bump(az / 1.0), bump((np.abs(az) - 1.5) / .8), ease((np.abs(az) - 1.4) / 1.2)

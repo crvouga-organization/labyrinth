@@ -65,7 +65,10 @@ def garments(k: Tailor):
                        tone=1 - .4 * np.maximum(bump(turn / .035), bump((np.abs(turn) - 1.62) / .05)) * k.bodyness))
     out.append(k.shell('mail', top(.535, high_neck - .004, .78), .0135 + .003 * bump((t - .6) / .4) * k.armness + k.body_folds(amount=.7), SLOT['metal'], KIND['mail'], (900, 230, 56), smooth=4, hem=.004, hang=.8))
     turnback = np.where(t > 1.58, .0045, 0) * k.armness
-    out.append(k.shell('coat', top(.594, high_neck, 1.88), .0140 - .0035 * upper + tight + turnback + k.body_folds(amount=.7) + k.sleeve_folds(1.5) * (1 - ease((t - 1.5) / .1)), coat, cloth, (1320, 340, 84), smooth=4, hem=.008, hang=.7,
+    # A collar lies on the neck, and leaves room in front for a chin that sinks.
+    stands = high_neck - .013 * front ** 3
+    lies = .0068 * ease((y - stands + .032) / .026) * k.bodyness
+    out.append(k.shell('coat', top(.594, stands, 1.88), .0140 - lies - .0035 * upper + tight + turnback + k.body_folds(amount=.7) + k.sleeve_folds(1.5) * (1 - ease((t - 1.5) / .1)), coat, cloth, (1320, 340, 84), smooth=4, hem=.008, hang=.7,
                        tone=1 - .45 * np.maximum(bump((t - 1.585) / .035) * k.armness, bump((turn - .10) / .03) * k.bodyness)))
     wool = KIND['wool']
     out.append(k.shell('jumper', top(.540, high_neck + .002, 1.90), wrist(.0090 - .0026 * upper + .0035 * bump((y - .555) / .02) * k.bodyness + k.body_folds(amount=.8) + k.sleeve_folds(1.2), .0056),
