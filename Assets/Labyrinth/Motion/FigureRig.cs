@@ -222,12 +222,13 @@ namespace Labyrinth.Motion
                 return;
             }
             var hinge = rest[(int)Joint.Head] - new Vector3(0, .004f * h, 0);
-            Put((int)Joint.Jaw, Then(About(Vector3.UnitX, .12f * pose.Mouth), head), hinge, Carry((int)Joint.Head, hinge));
+            Put((int)Joint.Jaw, Then(About(Vector3.UnitX, .075f * pose.Mouth), head), hinge, Carry((int)Joint.Head, hinge));
             float aside = BodyMotion.Delta(pose.EyeYaw - pose.HeadYaw), up = pose.EyePitch - pose.HeadPitch;
             aside = Math.Max(-.6f, Math.Min(.6f, aside));
             up = Math.Max(-.42f, Math.Min(.36f, up));
             // The upper lid rides on the eye and closes over it.
-            float lid = -.55f * up + (.62f + .55f * up) * pose.Blink;
+            // At rest it covers the top of the iris. Only fright shows the whole of it.
+            float lid = .09f - .55f * up + (.53f + .55f * up) * pose.Blink;
             for (int k = 0; k < 2; k++)
             {
                 int eye = (int)Joint.EyeL + k, cover = (int)Joint.LidL + k;

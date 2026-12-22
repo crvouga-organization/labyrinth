@@ -262,7 +262,7 @@ Shader "Labyrinth/People"
                 base *= 1 + half3(.10, .20, .22) * ((blotch - .5) * fade.x);
                 base *= 1 - .22 * fade.y * smoothstep(.34, .10, pore);
                 m.rough = .55 + .16 * (blotch - .5) * fade.x + .10 * (pore - .5) * fade.y;
-                m.shine = .028 * smoothstep(.08, .45, i.colour.a);   // nothing glances off the inside of a mouth
+                m.shine = .028 * smoothstep(.24, .50, i.colour.a);   // nothing glances off the inside of a mouth
             }
             else if (kind == EYE)
             {

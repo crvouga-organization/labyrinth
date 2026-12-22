@@ -189,6 +189,9 @@ half3 Shine(Matter m, float3 eye, half shade)
     float2 ab = float2(-1.04, 1.04) * a004 + r.zw;
     float3 back = reflect(-eye, n);
     half3 seen = Dome(back, 2 + 6 * m.rough) * saturate(1 + 2.2 * back.y) + _LabDown.rgb * saturate(-2 * back.y);
+    // The dome is finest at the horizon, so even its small copies draw a line
+    // there. A rough surface gathers half the sky at once.
+    seen = lerp(seen, AmbientLight(back, 1), smoothstep(.35, .70, m.rough));
     // Loose foliage has no edge for the sky to glance off.
     ab.y *= saturate(m.shine * 40);
     color += seen * ((m.shine * ab.x + ab.y) * m.shelter * lerp(1, .35, m.rough));

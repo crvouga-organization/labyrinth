@@ -20,6 +20,8 @@ def skin(k):
     for a in ('upper', 'lower'):
         d = np.linalg.norm(raw.target(f'mouth/mouth-{a}lip-volume-incr'), axis=1)[ids]
         lips = np.maximum(lips, ease((d / d.max() - .36) / .22) * (z > .07))
+    # The lower lip is a bow. What the target moves has two legs below it.
+    lips *= ease((y - (.8795 + .0095 * (ax / .0135) ** 2)) / .0022)
     ear = np.linalg.norm(raw.target('ears/l-ear-wing-incr') + raw.target('ears/r-ear-wing-incr'), axis=1)[ids]
     ear = np.clip(ear / ear.max() * 2, 0, 1)
     spot = lambda c, r: bump(np.linalg.norm((p - c) * [1, 1, .6], axis=1) / r)
@@ -66,7 +68,7 @@ def skin(k):
         pick = np.asarray(cut.argmax(1)).ravel()
         piece = Piece(name, lambda q_, cut=cut: cut @ q_[ids], f, cut @ w, slot[pick], KIND['skin'], np.zeros((cut.shape[0], 2)), budget, locks=lock, heavy=cut @ heavy)
         piece.flush, piece.shave = cut @ flush, cut @ shave
-        piece.tone = piece.tone * (1 - cut @ hollow) * np.where(slot[pick] == SLOT['mouth'], .12, 1)
+        piece.tone = piece.tone * (1 - cut @ hollow) * np.where(slot[pick] == SLOT['mouth'], .22, 1)
         piece.fine = lambda q_, cut=cut: cut @ normals(q_[ids], t)
         return piece
     limb = lambda on, a, b=9.: np.where(on, np.minimum(along - a, b - along), -.05)

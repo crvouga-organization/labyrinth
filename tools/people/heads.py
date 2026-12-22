@@ -29,7 +29,7 @@ class Head(Tailor):
         self.az = np.arctan2(d[:, 0], d[:, 2])
         self.el = np.arcsin(d[:, 1] / np.linalg.norm(d, axis=1))
 
-    def hair_line(self, az, front=.9770, temple=.962, ear=.930, nape=.882):
+    def hair_line(self, az, front=.9735, temple=.9605, ear=.930, nape=.882):
         from scipy.interpolate import PchipInterpolator
         a = np.abs(az)
         return PchipInterpolator([0, .45, .80, 1.05, 1.28, 1.50, 1.85, 2.25, np.pi], [front, front - .003, temple, ear + .010, ear - .012, ear + .010, ear - .012, nape + .012, nape])(a)
@@ -128,7 +128,8 @@ def heads(k: Head):
         from scipy.spatial import cKDTree
         d, near = cKDTree(mean[bi]).query(mean[li]); near = bi[near]
         t = fan(back[lash]); t = np.vstack([t, t[:, ::-1]])
-        out.append(Piece('lash.' + tag, lambda q, li=li, near=near: q[near] + (q[li] - q[near]) * .40, t, raw.weights[li] * 0 + raw.weights[near], SLOT['lash'], KIND['hair'], mean[li][:, :2], (90, 0, 0)))
+        long = .24 - .19 * ease((np.abs(mean[li][:, :1]) - .0205) / .005)   # shorter towards the temple, or they look painted on
+        out.append(Piece('lash.' + tag, lambda q, li=li, near=near, long=long: q[near] + (q[li] - q[near]) * long, t, raw.weights[li] * 0 + raw.weights[near], SLOT['lash'], KIND['hair'], mean[li][:, :2], (90, 0, 0)))
     # The upper teeth, seen when somebody speaks.
     bow = np.linspace(-.019, .019, 9)
 
@@ -139,13 +140,13 @@ def heads(k: Head):
     eye = {s: raw.joint(mean, s + '-eye') for s in 'lr'}
     ax = np.abs(p[:, 0])
     # Brows follow the ridge above the eye and thin out towards the temple.
-    ridge = np.interp(ax, [.005, .012, .020, .030, .040], [.9488, .9500, .9514, .9508, .9462])
+    ridge = np.interp(ax, [.005, .012, .020, .030, .040], [.9446, .9457, .9468, .9459, .9410])
     for name, half in (('brow.fine', .0023), ('brow.full', .0034)):
         wide = half * np.interp(ax, [.0050, .009, .018, .030, .0400], [-.4, 1, 1.1, .7, -.4])
         f = np.where(p[:, 2] > .03, wide - np.abs(y - ridge), -.01)
         out.append(k.cap(name, f, .0008 + .0011 * np.clip(f / half, 0, 1), (130, 44, 0), smooth=0, hem=.0015, uv=np.stack([y * 2, ax], 1), rim=np.maximum(.42, 1 - f / half)))
 
-    line = k.hair_line(az)
+    line = k.hair_line(az) + .0016 * k.noise(9, 130, p)
     fr, sd, bk = bump(az / 1.0), bump((np.abs(az) - 1.5) / .8), ease((np.abs(az) - 1.4) / 1.2)
     up = ease((y - .955) / .05)
     # Which way the strands lie: swept back, parted, or out from the crown.
@@ -287,7 +288,7 @@ def hats(k: Head):
             return np.array(res)
         m = make(mean)
         out.append(k.sheet(name, make, slot, kind, budget, w=k.rigid(m.shape[:2], bone), flip=flip, tone=None if tone is None else np.array(tone)[:, None],
-                           uv=np.stack([np.broadcast_to(np.arange(cols) * .018, m.shape[:2]), np.broadcast_to(np.cumsum([0] + [np.hypot(b[0] - a[0], b[1] - a[1]) + .06 * abs(b[2] - a[2]) for a, b in zip(rows_, rows_[1:])])[:, None], m.shape[:2])], 2)))
+                           uv=np.stack([np.broadcast_to(np.minimum(np.arange(cols), cols - np.arange(cols)) * .018, m.shape[:2]), np.broadcast_to(np.cumsum([0] + [np.hypot(b[0] - a[0], b[1] - a[1]) + .06 * abs(b[2] - a[2]) for a, b in zip(rows_, rows_[1:])])[:, None], m.shape[:2])], 2)))
     t = .012
     trim, wool, coat, linen = SLOT['trim'], SLOT['wool'], SLOT['coat'], SLOT['linen']
     lathe('hat.felt', [(0, .058, .02), (.004, .060, .5), (t - .002, .050, .82), (t, .030, .97), (t + .002, .006, 1), (t + .004, .001, 1), (.036, -.004, 1), (.058, -.002, 1), (.059, -.004, 1), (.034, -.008, 1), (t - .002, -.004, 1)],
@@ -315,7 +316,7 @@ def hats(k: Head):
         return np.array(res)
     out.append(k.sheet('scarf', scarf, trim, KIND['wool'], (300, 80, 20), tone=np.array([.5, .85, 1.05, .6, 1.05, 1, .5])[:, None], flip=True))
 
-    def cape(q, low=.700, wide=.010):
+    def cape(q, low=.700, wide=.006):
         s = k.sub @ q
         n = normals(s, k.tris)
         a = np.arange(56) * TAU / 56
@@ -328,7 +329,7 @@ def hats(k: Head):
         half = (sl[0] - sr[0]) / 2
         for f in np.linspace(.16, 1, 9):
             out_ = np.sin(np.pi / 2 * min(1, f * 1.7))
-            reach = np.sqrt(((half + .032) * np.sin(a)) ** 2 + (.098 * np.cos(a)) ** 2)
+            reach = np.sqrt(((half + .025) * np.sin(a)) ** 2 + (.098 * np.cos(a)) ** 2)
             r0 = np.linalg.norm((neck_ - neck_.mean(0)) * [1, 0, 1], axis=1)
             rad = r0 + (reach - r0) * out_
             pl = np.sin(9 * a + .7 * np.sin(2 * a)) * .0065 * f + np.sin(21 * a) * .002 * f
@@ -339,7 +340,7 @@ def hats(k: Head):
             res.append(x)
         x = res[-1].copy(); x[:, [0, 2]] *= .955; x[:, 1] += .002; res.append(x)
         res = np.array(res)
-        for _ in range(2): res[1:] = k.clear(q, res[1:], (res if ref is None else ref)[1:], .017)
+        for _ in range(2): res[1:] = k.clear(q, res[1:], (res if ref is None else ref)[1:], .0165)
         return res
     ref = None
     m = ref = cape(mean)
