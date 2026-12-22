@@ -68,6 +68,7 @@ namespace Labyrinth.Contracts
             var atlas = ((ILayeredIsland)island).Atlas;
             var frame = ((ILayeredIsland)island).Frame;
             var ground = new Pitches(island);
+            var woods = Woods.For(island);
             var harbor = new Harbor(island.Port.Landing);
             foreach (var spot in plan.Spots) ground.Keep(spot.At, spot.Solid + 2.4f);
             foreach (var den in plan.Lairs) ground.Keep(den.At, 2.4f);
@@ -88,7 +89,7 @@ namespace Labyrinth.Contracts
                     ulong key = Rules.Stream(island.Seed ^ 0x53544f4e45UL, (ulong)(2 * cell + n));
                     if (Rules.Unit(key, 1) >= chance) continue;
                     Point geo = SurveyGrid.At(cell) + new Point(Rules.Unit(key, 2) - .5f, Rules.Unit(key, 3) - .5f) * SurveyGrid.Step;
-                    Lay(island, plan, ground, frame.ToWorld(geo), key, site);
+                    Lay(island, plan, ground, woods, frame.ToWorld(geo), key, site);
                 }
             }
         }
@@ -123,7 +124,7 @@ namespace Labyrinth.Contracts
             return here.SoilCm < 30 && above > 2 ? .035f : above > 2 ? .006f : 0;
         }
 
-        void Lay(IIsland island, RunPlan plan, Pitches ground, Point at, ulong key, StoneSite site)
+        void Lay(IIsland island, RunPlan plan, Pitches ground, Woods woods, Point at, ulong key, StoneSite site)
         {
             var kind = site is StoneSite.Head or StoneSite.Surf && Scans.Of(ScanKind.CoastRock).Count > 0 ? ScanKind.CoastRock : ScanKind.Boulder;
             int part = Scans.Pick(kind, (uint)(Rules.Stream(key, 4) >> 32));
@@ -149,6 +150,8 @@ namespace Labyrinth.Contracts
             float seat = low * .6f + here.Y * .4f - .08f * size;
             if (seat + scan.Height * size < top + Knee) return;
             if (ground.RoadGap(at) < radius + 1.9f || !ground.Free(at, radius + .7f)) return;
+            // Leave a way past between a rock and a tree.
+            if (woods.Meets(at, at, radius + 1.1f, out _)) return;
             foreach (var trail in plan.Trails)
                 for (int i = 1; i < trail.Length; i++)
                 {

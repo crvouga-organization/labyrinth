@@ -158,6 +158,50 @@ namespace Labyrinth.Rendering
         }
     }
 
+    // LabyrinthLand.hlsl in C#: the patches the ground paints with, so that a
+    // meadow ends where its soil begins to show. Keep the two alike.
+    internal readonly struct LandMottle
+    {
+        public readonly float Wide, Mid, Fine, All;     // each 0 to 1
+
+        public LandMottle(Point p)
+        {
+            Wide = Patch(p.X * .043f, p.Z * .043f);
+            Mid = Patch(p.X * .21f + 7.3f, p.Z * .21f + 7.3f);
+            Fine = Patch(p.X * .9f + 3.1f, p.Z * .9f + 3.1f);
+            All = Wide * .5f + Mid * .33f + Fine * .17f;
+        }
+
+        static float Part(float x) => x - Floor(x);
+        static float Hash(float x, float z)
+        {
+            float a = Part(x * .1031f), b = Part(z * .1031f), c = a;
+            float d = a * (b + 33.33f) + b * (c + 33.33f) + c * (a + 33.33f);
+            return Part((a + d + b + d) * (c + d));
+        }
+
+        public static float Patch(float x, float z)
+        {
+            float i = Floor(x), j = Floor(z), u = x - i, v = z - j;
+            u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+            float low = Hash(i, j) * (1 - u) + Hash(i + 1, j) * u, high = Hash(i, j + 1) * (1 - u) + Hash(i + 1, j + 1) * u;
+            return low * (1 - v) + high * v;
+        }
+
+        static float Step(float from, float to, float x) => Rules.Ease((x - from) / (to - from));
+
+        public float Turf(in CoverSpot s, float slope)
+        {
+            float above = s.Height - Harbor.Sea;
+            float edge = s.Sand * Step(3.2f, 1.5f, above + 1.5f * (All - .5f) + .8f * (Fine - .5f));
+            float wear = s.Wear * (1 - .92f * Step(.36f, .12f, s.Lane + .22f * (Fine - .5f)) * Step(.40f, .62f, Wide * .6f + Mid * .4f));
+            float turf = Rules.Clamp(1.30f - 1.05f * s.Litter - 2.1f * wear - 1.35f * edge + .7f * (All - .5f), 0, 1);
+            return turf * Step(.62f, .40f, slope + .2f * (Mid - .5f));
+        }
+
+        public float Lush(float moist) => Rules.Clamp(moist * 1.15f + .10f + .85f * (Wide - .5f) + .30f * (Mid - .5f), 0, 1);
+    }
+
     // The same facts on a square of half metres that travels with the eye.
     // It wraps, so a step only reads the rows that come into view.
     internal sealed class CoverMap
@@ -167,7 +211,8 @@ namespace Labyrinth.Rendering
         // Height in two parts, so that a half float keeps the millimetres:
         // whole quarters, then the rest. Then the slope along x and z.
         public readonly ushort[] Lay = new ushort[4 * Side * Side];
-        public readonly byte[] Facts = new byte[4 * Side * Side];   // wear, sand, litter, moisture
+        // Share of closed turf, dry to lush, light patches, moisture.
+        public readonly byte[] Facts = new byte[4 * Side * Side];
         // Room, tall, strand and lane. Strand is marram above a half and rushes
         // below it. Lane is metres from the middle of a road, 2.55 at most.
         public readonly byte[] Sward = new byte[4 * Side * Side];
@@ -212,12 +257,18 @@ namespace Labyrinth.Rendering
             var s = survey.At(p);
             float east = survey.Level(p + new Point(Texel, 0)) - survey.Level(p - new Point(Texel, 0));
             float north = survey.Level(p + new Point(0, Texel)) - survey.Level(p - new Point(0, Texel));
+            east /= 2 * Texel; north /= 2 * Texel;
             float whole = Round(s.Height * 4) * .25f;
             int k = 4 * at;
+            var m = new LandMottle(p);
+            float clump = LandMottle.Patch(p.X * .61f + 19, p.Z * .61f + 19), slope = 1 - 1 / Sqrt(1 + east * east + north * north);
+            // Taller here, lower there, thin and short under crowns.
+            float tall = s.Tall * (.30f + .95f * clump) * (1 - .5f * Rules.Ease((s.Litter - .4f) * 2.2f));
+            float strand = s.Dune * Rules.Ease((clump - .28f) * 2.2f) - s.Reed * Rules.Ease((clump - .25f) * 2.2f);
             Lay[k] = Half(whole); Lay[k + 1] = Half(s.Height - whole);
-            Lay[k + 2] = Half(east / (2 * Texel)); Lay[k + 3] = Half(north / (2 * Texel));
-            Facts[k] = Byte(s.Wear); Facts[k + 1] = Byte(s.Sand); Facts[k + 2] = Byte(s.Litter); Facts[k + 3] = Byte(s.Moisture);
-            Sward[k] = Byte(s.Room); Sward[k + 1] = Byte(s.Tall); Sward[k + 2] = Byte(.5f + .5f * (s.Dune - s.Reed)); Sward[k + 3] = Byte(s.Lane / 2.55f);
+            Lay[k + 2] = Half(east); Lay[k + 3] = Half(north);
+            Facts[k] = Byte(m.Turf(s, slope)); Facts[k + 1] = Byte(m.Lush(s.Moisture)); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
+            Sward[k] = Byte(s.Room); Sward[k + 1] = Byte(tall); Sward[k + 2] = Byte(.5f + .5f * strand); Sward[k + 3] = Byte(s.Lane / 2.55f);
         }
 
         static byte Byte(float x) => (byte)(Rules.Clamp(x, 0, 1) * 255 + .5f);

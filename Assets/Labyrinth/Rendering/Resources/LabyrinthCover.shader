@@ -13,10 +13,11 @@ Shader "Labyrinth/Cover"
         #include "LabyrinthWind.hlsl"
 
         float4 _CoverView;          // metres a pixel covers at one metre
+        float4 _CoverGather;        // the circle all of them stand in: middle, reach
         float4 _CoverPress[8];      // who stands in the grass: place and reach
         TEXTURE2D(_LabLay);         // height in two parts, slope along x and z
         SAMPLER(sampler_LabLay);
-        TEXTURE2D(_LabFacts);       // wear, sand, litter, moisture
+        TEXTURE2D(_LabFacts);       // turf, dry to lush, light patches, moisture
         SAMPLER(sampler_LabFacts);
         TEXTURE2D(_LabSward);       // room, tall, strand, lane
         SAMPLER(sampler_LabSward);
@@ -36,16 +37,27 @@ Shader "Labyrinth/Cover"
             half3 normal : TEXCOORD1;
             half3 albedo : TEXCOORD2;
             half4 more : TEXCOORD3;     // sun, open sky, light let through, roughness
-            half4 veil : TEXCOORD4;     // air in front, share that gets through
+            half4 veil : TEXCOORD4;     // Air in front
         };
 
         // Shares of the blades still standing at a distance. The meshes end
         // where these say that nothing of theirs is left.
         float StandingAt(float away)
         {
-            float k = lerp(1, .455, smoothstep(4, 9.8, away));
-            k = lerp(k, .232, smoothstep(12, 21.8, away));
+            float k = lerp(1, .65, smoothstep(2, 5.1, away));
+            k = lerp(k, .333, smoothstep(5.5, 12.1, away));
+            k = lerp(k, .166, smoothstep(13, 24.1, away));
             return k * (1 - smoothstep(33, 46, away));
+        }
+
+        // One look at the shadow map. Blades are small enough to blur it.
+        half ShadeAt(float3 p)
+        {
+            [branch] if (!MainLightShadowsAvailable()) return 1;
+            half fade = GetMainLightShadowFade(p), cascade;
+            float3 at = ShadowPlace(p + _LabSun.xyz * .05, cascade);
+            half open_ = at.z <= 0 || at.z >= 1 ? 1 : ShadowTap(at.xy, at.z);
+            return lerp(1 - _MainLightShadowParams.x * (1 - open_), 1, fade);
         }
 
         half3 FlowerColor(float2 p, float own)
@@ -82,33 +94,28 @@ Shader "Labyrinth/Cover"
             float3 look = _WorldSpaceCameraPos - foot;
             float away = length(look);
             look /= away;
-            float above = foot.y - _LabHaze.w;
-            Mottle m = MottleAt(root);
-            float edge = ShoreEdge(soil.y, above, m);
-            float lane = sward.w > .98 ? 9 : sward.w * 2.55;
-            float turf = TurfShare(WornAt(soil.x, lane, m), 0, soil.z, edge, 1 - up.y, m);
-            float tuft = kin.z, clump = Patch(root * .61 + 19);
+            float turf = soil.x, lush = soil.y, tuft = kin.z, tall = sward.y;
+            Mottle m = (Mottle)0;
+            m.mid = soil.z;
 
-            // What grows here, and which of it this blade is.
-            // At the edge of the sod whole tufts stand or fail, never one blade.
+            // What grows here, and which of it this blade is. At the edge of
+            // the sod whole tufts stand or fail, never one blade.
             float sod = smoothstep(0, .10, turf - .34 - .30 * tuft * (1 - turf));
             float meadow = turf * sod * (.62 + .62 * tuft) * sward.x;
             float marram = saturate(sward.z * 2 - 1.02), rush = saturate(.98 - sward.z * 2);
-            float dune = marram * smoothstep(.52, .62, tuft * .55 + clump * .60) * sward.x;
-            float reed = rush * smoothstep(.40, .52, tuft * .22 + clump * .80) * sward.x;
-            float wood = smoothstep(.40, .85, soil.z);
+            float dune = marram * smoothstep(0, .15, marram - .55 * (1 - tuft)) * sward.x;
+            float reed = rush * smoothstep(0, .20, rush - .35 * (1 - tuft)) * sward.x;
             float all = max(1e-4, meadow + dune + reed), pick = own.z * all;
             float isReed = step(pick, reed), isDune = (1 - isReed) * step(pick, reed + dune);
-            float lush = Lushness(soil.w, m), standing = StandingAt(away);
-            float share = max(meadow, max(dune * .8, reed * .8));
+            float standing = StandingAt(away), share = max(meadow, max(dune * .8, reed * .8));
 
-            float tall = sward.y * (.30 + .95 * clump);
-            float high = lerp(.055, .56, saturate(tall)) * (.55 + .60 * own.x) * (.62 + .62 * tuft) * lerp(1, .72, wood);
+            float high = lerp(.055, .56, saturate(tall)) * (.55 + .60 * own.x) * (.62 + .62 * tuft);
             high = lerp(high, (.42 + .42 * own.x) * (.7 + .45 * tuft), isDune);
-            high = lerp(high, (.62 + .55 * own.x) * (.75 + .4 * clump), isReed);
+            high = lerp(high, (.62 + .55 * own.x) * (.75 + .4 * kin.x), isReed);
             float broad = lerp(lerp(.0042, .0068, own.w), lerp(.0030, .0070, isReed), max(isReed, isDune));
-            // Short grass spreads its blades and closes over the soil.
-            broad *= lerp(1.7, 1, saturate(max(tall * 3, max(isReed, isDune))));
+            // Short grass spreads its blades and closes over the soil. Fewer
+            // stand farther off, so each of those covers more.
+            broad *= lerp(1.7, 1, saturate(max(tall * 3, max(isReed, isDune)))) * lerp(1, 1.5, smoothstep(6, 24, away));
             float pixel = _CoverView.x * away;
 
             // Blades that lose their place sink instead of blinking out.
@@ -118,13 +125,20 @@ Shader "Labyrinth/Cover"
             if (flower)
             {
                 float patchy = Patch(root * .13 + 31) * .62 + Patch(root * .7 + 7) * .38;
-                float bed = smoothstep(.50, .72, patchy) * turf * sward.x * (1 - wood) * smoothstep(.02, .2, sward.y);
+                float bed = smoothstep(.50, .72, patchy) * turf * sod * sward.x * smoothstep(.02, .2, sward.y);
                 kept = saturate((bed * lerp(1, .33, smoothstep(14, 21, away)) * (1 - smoothstep(26, 42, away)) - rank) * 14);
                 high = high * .85 + .07 + .05 * own.x;
                 isReed = isDune = 0;
                 bloom = FlowerColor(root, own.w);
             }
             high *= kept;
+            // Nothing left of it: leave the screen, before the dear part.
+            [branch] if (kept <= 0 || away < .25)
+            {
+                o = (BladeVaryings)0;
+                o.clip = float4(0, 0, -9, 1);
+                return o;
+            }
 
             float turn = 6.2831853 * own.y;
             float2 facing = normalize(float2(sin(turn), cos(turn)) * .75 + out_ / (.3 * bunch) + .01);
@@ -135,13 +149,14 @@ Shader "Labyrinth/Cover"
             lean += Downwind() * (gust * (.16 + .92 * limp)) + facing.yx * (flutter * .10 * gust * (.3 + limp));
             // Whoever wades through pushes it aside and treads it down.
             float trodden = 0;
-            for (int k = 0; k < 8; k++)
-            {
-                float2 d = root - _CoverPress[k].xz;
-                float near = length(d), push = saturate(1.25 - near / max(.01, _CoverPress[k].w)) * step(abs(foot.y - _CoverPress[k].y), 1.2);
-                lean += d / max(.05, near) * push * 1.5;
-                trodden = max(trodden, push);
-            }
+            [branch] if (distance(foot, _CoverGather.xyz) < _CoverGather.w)
+                for (int k = 0; k < 8; k++)
+                {
+                    float2 d = root - _CoverPress[k].xz;
+                    float near = length(d), push = saturate(1.25 - near / max(.01, _CoverPress[k].w)) * step(abs(foot.y - _CoverPress[k].y), 1.2);
+                    lean += d / max(.05, near) * push * 1.5;
+                    trodden = max(trodden, push);
+                }
             high *= 1 - .45 * trodden;
             float bow = length(lean);
             lean *= min(1, 1.35 / max(.01, bow));
@@ -157,7 +172,7 @@ Shader "Labyrinth/Cover"
             // Hay carries a seed head in its last third.
             float hay = saturate(sward.y * 1.4 - .25) * step(own.w, .10 + .22 * (1 - lush)) * (1 - isDune) * (1 - isReed) * (flower ? 0 : 1);
             float taper = lerp((1 - t * t) * (1 - .25 * t), .28 + 1.6 * smoothstep(.45, .8, t) * smoothstep(1.02, .85, t), hay);
-            float half_ = max(broad, pixel * .62) * (kept > 0 ? 1 : 0) * saturate(kept * 3);
+            float half_ = max(broad, pixel * .62) * saturate(kept * 3);
             float3 normal = normalize(cross(side, tangent));
             normal *= dot(normal, look) < 0 ? -1 : 1;
 
@@ -165,12 +180,16 @@ Shader "Labyrinth/Cover"
             // over a tuft is the colour the turf is painted with.
             half3 ground = MeadowColor(saturate(lush + .34 * (kin.x - .5)), m);
             half3 base = ground * lerp(half3(.92, .95, .80), half3(1.62, 1.55, 1.30), t) * (.80 + .40 * own.x) * (.84 + .32 * kin.y);
-            half3 dead = half3(.30, .235, .115) * (.65 + .6 * t);
+            half3 dead = half3(.24, .185, .088) * (.65 + .6 * t);
             base = lerp(base, dead, step(1 - (.04 + .28 * (1 - lush)), own.y) * .85);
-            base = lerp(base, half3(.33, .25, .125), hay * smoothstep(.4, .7, t));
+            base = lerp(base, half3(.25, .19, .092), hay * smoothstep(.4, .7, t));
             base = lerp(base, lerp(half3(.10, .115, .05), half3(.27, .27, .135), t) * (.75 + .5 * own.w), isDune);
             base = lerp(base, lerp(half3(.035, .060, .018), half3(.115, .135, .045), t) * (.75 + .5 * own.x), isReed);
-            half through = .35 + .55 * t;
+            // Seen small, pale heads and dead blades lose themselves in the mean
+            // colour of the meadow. Otherwise a far bank looks frosted.
+            float merged = smoothstep(7, 30, away) * .85;
+            base = lerp(base, ground * lerp(.86, 1.22, t) * (.86 + .28 * kin.y), merged * (1 - max(isDune, isReed) * .6));
+            half through = (.35 + .55 * t) * (1 - .45 * merged);
             if (flower)
             {
                 float eyelet = step(v.trait.w, .8) * step(.5, v.trait.w), petal = step(.8, v.trait.w);
@@ -198,11 +217,8 @@ Shader "Labyrinth/Cover"
             o.clip = TransformWorldToHClip(p);
             o.normal = normal;
             o.albedo = base * lerp(1, .74, _LabWet.y);
-            o.more = half4(KeyShade(p + up * .03, up) * lerp(1, deep, .75), deep, through, lerp(.52, .28, _LabWet.y));
-            half3 none = Through(half3(0, 0, 0), p);
-            o.veil = half4(none, Through(half3(1, 1, 1), p).r - none.r);
-            // Nothing left of it: leave the screen.
-            if (kept <= 0 || dot(p - _WorldSpaceCameraPos, p - _WorldSpaceCameraPos) < .06) o.clip = float4(0, 0, -9, 1);
+            o.more = half4(ShadeAt(p) * lerp(1, deep, .75), deep, through, lerp(.52, .28, _LabWet.y));
+            o.veil = Air(p);
             return o;
         }
         ENDHLSL

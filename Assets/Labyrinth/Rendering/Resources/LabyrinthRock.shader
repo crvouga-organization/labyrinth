@@ -19,7 +19,7 @@ Shader "Labyrinth/Rock"
         #include "LabyrinthLand.hlsl"
 
         float4 _RockGrain;          // slice of the library for close up or -1, takes moss
-        TEXTURE2D(_LabFacts);       // wear, sand, litter, moisture: see CoverMap
+        TEXTURE2D(_LabFacts);       // w: moisture, see CoverMap
         SAMPLER(sampler_LabFacts);
 
         struct RockVertex

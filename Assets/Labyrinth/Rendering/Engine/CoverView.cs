@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -19,24 +20,37 @@ namespace Labyrinth.Rendering
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.UNorm16, 4),
             new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4)
         };
+        static readonly VertexAttributeDescriptor[] PlantLayout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.SNorm16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm16, 2)
+        };
         static readonly int Lay = Shader.PropertyToID("_LabLay"), Facts = Shader.PropertyToID("_LabFacts"), Sward = Shader.PropertyToID("_LabSward");
-        static readonly int Pixel = Shader.PropertyToID("_CoverView"), Press = Shader.PropertyToID("_CoverPress"), Grain = Shader.PropertyToID("_RockGrain");
+        static readonly int Pixel = Shader.PropertyToID("_CoverView"), Press = Shader.PropertyToID("_CoverPress"), Gather = Shader.PropertyToID("_CoverGather"), Grain = Shader.PropertyToID("_RockGrain");
         readonly CoverMap map;
         readonly CoverScatter scatter;
         readonly Texture2D lay, facts, sward;
-        readonly Material grass, stone, leaves;
+        readonly Material grass, stone, leaves, green;
         readonly Mesh[] blades = new Mesh[CoverBlades.Levels];
         readonly List<V>[] tiles = new List<V>[CoverBlades.Levels];
-        readonly List<Strewn>[] things = new List<Strewn>[3 * Scans.Count];
+        readonly Mesh[] plants = new Mesh[CoverPlants.Levels * CoverPlants.Count];
+        readonly List<Strewn>[] things = new List<Strewn>[3 * Strewn.Kinds];
         readonly MaterialPropertyBlock[] parts = new MaterialPropertyBlock[Scans.Count];
         readonly Matrix4x4[] places = new Matrix4x4[Batch];
         readonly Vector4[] presses = new Vector4[ContactShade.Most];
         readonly Plane[] frustum = new Plane[6];
         readonly Func<V, V, bool> box;
         readonly Func<V, float, bool> ball;
-        ScanMeshes scans;
+        readonly ScanMeshes scans;
+        bool described;
 
-        public CoverView(IIsland island, RunPlan plan)
+        // The scanned parts, for whoever else sets some of them down.
+        public ScanMeshes Models => scans;
+
+        public CoverView(IIsland island, RunPlan plan, IngredientLibrary ingredients)
         {
             var survey = new CoverSurvey(island);
             map = new CoverMap(survey);
@@ -57,7 +71,8 @@ namespace Labyrinth.Rendering
                 leaves.SetInt("_Cull", (int)CullMode.Off);
                 leaves.SetInt("_Mask", 1);
                 leaves.renderQueue = (int)RenderQueue.AlphaTest;
-                foreach (var material in new[] { grass, stone, leaves }) material.enableInstancing = true;
+                green = DistrictView.MakeMaterial("LabyrinthPlant");
+                foreach (var material in new[] { grass, stone, leaves, green }) material.enableInstancing = true;
                 lay = Map("Height round the eye", TextureFormat.RGBAHalf);
                 facts = Map("Soil round the eye", TextureFormat.RGBA32);
                 sward = Map("Sward round the eye", TextureFormat.RGBA32);
@@ -76,7 +91,18 @@ namespace Labyrinth.Rendering
                     mesh.UploadMeshData(true);
                     tiles[l] = new List<V>();
                 }
+                for (int i = 0; i < plants.Length; i++)
+                {
+                    CoverPlants.Build((PlantKind)(i / CoverPlants.Levels), i % CoverPlants.Levels, out var corners, out var faces);
+                    var mesh = plants[i] = new Mesh { name = (PlantKind)(i / CoverPlants.Levels) + " " + i % CoverPlants.Levels };
+                    mesh.SetVertexBufferParams(corners.Length, PlantLayout);
+                    mesh.SetVertexBufferData(corners, 0, 0, corners.Length);
+                    mesh.SetIndices(faces, MeshTopology.Triangles, 0, false);
+                    mesh.bounds = new Bounds(Vector3.up, Vector3.one * 6);
+                    mesh.UploadMeshData(true);
+                }
                 for (int i = 0; i < things.Length; i++) things[i] = new List<Strewn>();
+                scans = new ScanMeshes(new ScanPack(ingredients.Load("scans").Scans));
             }
             catch
             {
@@ -96,12 +122,10 @@ namespace Labyrinth.Rendering
             sward.SetPixelData(map.Sward, 0); sward.Apply(false);
         }
 
-        // The scans arrive after the land. Until then only grass grows.
-        public void Mount(ScanMeshes ready)
+        // The scans arrive after the land. Until then only leaves grow.
+        void Describe()
         {
-            scans = ready;
-            scans.Bind(stone);
-            scans.Bind(leaves);
+            described = true;
             for (int i = 0; i < parts.Length; i++)
             {
                 var (slice, moss) = CoverScatter.Grain(Scans.At(i).Kind);
@@ -129,7 +153,19 @@ namespace Labyrinth.Rendering
                 var p = i < contacts.Weights ? contacts.Loads[i] : new System.Numerics.Vector4(0, -999, 0, .5f);
                 presses[i] = new Vector4(p.X, p.Y, p.Z, p.W);
             }
-            grass.SetVectorArray(Press, presses);
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
+            for (int i = 0; i < Mathf.Min(presses.Length, contacts.Weights); i++)
+            {
+                Vector3 reach = Vector3.one * (1.3f * presses[i].w);
+                low = Vector3.Min(low, (Vector3)presses[i] - reach); high = Vector3.Max(high, (Vector3)presses[i] + reach);
+            }
+            Vector4 gather = contacts.Weights == 0 ? new Vector4(0, -999, 0, 0) : (low + high) / 2;
+            if (contacts.Weights > 0) gather.w = (high - low).magnitude / 2 + 1.2f;
+            foreach (var material in new[] { grass, green })
+            {
+                material.SetVector(Gather, gather);
+                material.SetVectorArray(Press, presses);
+            }
             var around = new Bounds(at, Vector3.one * 300);
             CoverBlades.Choose(eye, map, box, tiles);
             var draw = new RenderParams(grass) { worldBounds = around, receiveShadows = true, shadowCastingMode = ShadowCastingMode.Off };
@@ -143,17 +179,22 @@ namespace Labyrinth.Rendering
                 }
                 if (n > 0) Graphics.RenderMeshInstanced(draw, blades[l], 0, places, n);
             }
-            if (scans == null || !scans.Ready) return;
+            if (!scans.Complete) scans.Step(3);
+            if (scans.Ready && !described) Describe();
             scatter.Choose(eye, ball, things);
             for (int i = 0; i < things.Length; i++)
             {
                 if (things[i].Count == 0) continue;
-                ref readonly var scan = ref Scans.At(i / 3);
-                var mesh = scans.At(i / 3, i % 3);
-                var solid = new RenderParams(scan.Cutout ? leaves : stone)
+                int part = i / 3;
+                bool plant = part >= Scans.Count;
+                if (!plant && !described) continue;
+                bool cutout = !plant && Scans.At(part).Cutout;
+                bool casts = plant ? CoverPlants.At((PlantKind)(part - Scans.Count)).Casts : Scans.At(part).MaxY > .25f;
+                var mesh = plant ? plants[CoverPlants.Levels * (part - Scans.Count) + i % 3] : scans.At(part, i % 3);
+                var solid = new RenderParams(plant ? green : cutout ? leaves : stone)
                 {
-                    worldBounds = around, receiveShadows = true, matProps = parts[i / 3],
-                    shadowCastingMode = scan.MaxY > .25f ? ShadowCastingMode.On : ShadowCastingMode.Off
+                    worldBounds = around, receiveShadows = true, matProps = plant ? null : parts[part],
+                    shadowCastingMode = casts ? ShadowCastingMode.On : ShadowCastingMode.Off
                 };
                 int n = 0;
                 foreach (var t in things[i])
@@ -168,7 +209,9 @@ namespace Labyrinth.Rendering
         public void Dispose()
         {
             foreach (var mesh in blades) if (mesh) Object.Destroy(mesh);
-            foreach (var item in new Object[] { lay, facts, sward, grass, stone, leaves }) if (item) Object.Destroy(item);
+            foreach (var mesh in plants) if (mesh) Object.Destroy(mesh);
+            foreach (var item in new Object[] { lay, facts, sward, grass, stone, leaves, green }) if (item) Object.Destroy(item);
+            scans?.Dispose();
         }
     }
 }

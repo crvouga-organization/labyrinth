@@ -7,10 +7,15 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Rendering
 {
-    // One scanned thing that lies or grows on the land. Turned about the
-    // upright only, scaled evenly.
+    // One scanned thing that lies on the land or a small plant that grows
+    // there. Turned about the upright only, scaled evenly.
     internal readonly struct Strewn
     {
+        // Scans come first, then the kinds of CoverPlants.
+        public static int Kinds => Scans.Count + CoverPlants.Count;
+        public static int Of(PlantKind kind) => Scans.Count + (int)kind;
+        public bool Planted => Part >= Scans.Count;
+
         public readonly V At;
         public readonly float Yaw, Size;
         public readonly float Girth, Reach;     // metres round its middle, metres it is drawn from
@@ -18,8 +23,15 @@ namespace Labyrinth.Rendering
 
         internal Strewn(V at, float yaw, float size, int part)
         {
-            ref readonly var scan = ref Scans.At(part);
             At = at; Yaw = yaw; Size = size; Part = (short)part;
+            if (part >= Scans.Count)
+            {
+                ref readonly var plant = ref CoverPlants.At((PlantKind)(part - Scans.Count));
+                Girth = Max(plant.Radius, .5f * plant.Height) * 1.25f * size;
+                Reach = Rules.Clamp(16 + 58 * plant.Height * size, 22, 110);
+                return;
+            }
+            ref readonly var scan = ref Scans.At(part);
             float wide = Max(scan.MaxX - scan.MinX, scan.MaxZ - scan.MinZ) * size, tall = scan.MaxY * size;
             Girth = .5f * Sqrt(wide * wide + tall * tall);
             Reach = Rules.Clamp(14 + 62 * Max(tall, .42f * wide), 20, 130);
@@ -28,6 +40,7 @@ namespace Labyrinth.Rendering
         // Nearer parts keep more of the scan. Bigger ones keep it for longer.
         internal int Level(float away)
         {
+            if (Planted) return away > 6 + 13 * Girth ? 1 : 0;
             int levels = Scans.At(Part).Levels;
             if (levels < 3) return levels > 1 && away > 7 + 9 * Girth ? 1 : 0;
             return away < 7 + 10 * Girth ? 0 : away < 15 + 21 * Girth ? 1 : 2;
@@ -149,8 +162,7 @@ namespace Labyrinth.Rendering
                 if (Scans.At(i).Name.StartsWith(stem + "-", StringComparison.Ordinal)) found.Add(i);
             return found.ToArray();
         }
-        static readonly int[] Shrubs = Named("shrub"), Docks = Named("dock"), Nettles = Named("nettle"), Broad = Named("anthurium"),
-            Calatheas = Named("calathea"), Shingle = Named("shingle"), Loose = Named("stone");
+        static readonly int[] Shingle = Named("shingle"), Loose = Named("stone");
         static int From(int[] parts, ulong key) => parts.Length == 0 ? -1 : parts[(int)((key >> 32) % (ulong)parts.Length)];
 
         // Ferns and bushes stand where the survey grew them.
@@ -179,8 +191,13 @@ namespace Labyrinth.Rendering
                 ulong key = Rules.Stream(island.Seed ^ Salt, (ulong)(8 * plant.Sample + (int)plant.Tier));
                 Point root = island.Frame.ToWorld(plant.Site.At);
                 if (plant.Tier == PlantTier.Litter) { Fallen(bed, root, key, plant); continue; }
-                if (species.Form == GrowthForm.Fern) Ferns(bed, root, key, plant);
-                else if (species.Form == GrowthForm.Shrub) Bush(bed, root, key, plant);
+                switch (species.Form)
+                {
+                    case GrowthForm.Fern: Ferns(bed, root, key, plant); break;
+                    case GrowthForm.Shrub: Bush(bed, root, key, plant); break;
+                    case GrowthForm.Flower: case GrowthForm.Herb: Blossom(bed, root, key, plant); break;
+                    case GrowthForm.Reed: case GrowthForm.Sedge: Rushes(bed, root, key, plant, species.Form == GrowthForm.Reed); break;
+                }
             }
         }
 
@@ -190,43 +207,76 @@ namespace Labyrinth.Rendering
             return spot.Room > .25f && spot.Wear < .30f && spot.Lane > radius + 1.5f;
         }
 
+        // Sets a plant down so high, in metres. False where there is no room.
+        bool Plant(Bed bed, Point p, ulong key, PlantKind kind, float high, float steep = 1)
+        {
+            ref readonly var card = ref CoverPlants.At(kind);
+            float size = Rules.Clamp(high / card.Height, .45f, 2.2f);
+            // Nothing tall grows in the courts. It would hide what hunts there.
+            if (maze != null && maze.Contains(p)) size = Min(size, .55f / card.Height);
+            if (!Open(p, card.Radius * size * .6f, out _) || !Seat(p, .25f, steep, out var at)) return false;
+            Put(bed, at - new V(0, .02f, 0), 2 * PI * Rules.Unit(key, 61), size, Strewn.Of(kind));
+            return true;
+        }
+
+        // A stand of one kind: the frond differs from place to place.
         void Ferns(Bed bed, Point root, ulong key, in PlantObservation plant)
         {
-            if (!Any(ScanKind.Fern)) return;
-            // A stand of one kind: the frond differs from place to place.
-            int count = 1 + (int)(plant.Cover / 255f * 3.4f * (.5f + Rules.Unit(key, 1)));
+            var kind = plant.Site.Height > .85f || plant.Light > 150 ? PlantKind.Bracken : Rules.Unit(key, 9) < .55f ? PlantKind.Fern : PlantKind.Buckler;
+            Stand(bed, root, key, kind, 1 + (int)(plant.Cover / 255f * 3.4f * (.5f + Rules.Unit(key, 1))), Min(plant.Site.Height, kind == PlantKind.Bracken ? 1.15f : .75f));
+        }
+
+        void Stand(Bed bed, Point root, ulong key, PlantKind kind, int count, float high)
+        {
+            float girth = CoverPlants.At(kind).Radius * high / CoverPlants.At(kind).Height;
             for (int k = 0; k < count; k++)
             {
                 ulong id = Rules.Stream(key, (ulong)k + 11);
-                Point p = root + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (k == 0 ? .2f : .5f + 1.3f * Rules.Unit(id, 2));
-                if (!Open(p, .5f, out _) || !Seat(p, .3f, .9f, out var at)) continue;
-                int part = Scans.Pick(ScanKind.Fern, (uint)(Rules.Stream(id, 3) >> 32));
-                float tall = Min(plant.Site.Height, .85f) * (.62f + .6f * Rules.Unit(id, 4));
-                Put(bed, at, 2 * PI * Rules.Unit(id, 5), Rules.Clamp(tall / Scans.At(part).Height, .55f, 1.9f), part);
+                Point p = root + Point.Forward(k * 2.4f + 1.6f * Rules.Unit(id, 1)) * (k == 0 ? 0 : girth * (1.1f + .9f * Rules.Unit(id, 2)) * Sqrt(k));
+                Plant(bed, p, id, kind, high * (.68f + .55f * Rules.Unit(id, 4)));
             }
         }
 
         void Bush(Bed bed, Point root, ulong key, in PlantObservation plant)
         {
-            bool lush = plant.Site.Subtype == 24, low = plant.Site.Height < .75f;
-            bool other = Rules.Unit(key, 1) < .5f;
-            int part = From(lush ? other ? Broad : Calatheas : low ? other ? Docks : Nettles : Shrubs, key);
-            if (part < 0) return;
-            ref readonly var scan = ref Scans.At(part);
-            float size = Rules.Clamp(plant.Site.Height * (.8f + .4f * Rules.Unit(key, 2)) / scan.Height, .5f, 2.1f);
-            float girth = .5f * (scan.MaxX - scan.MinX) * size;
-            if (!Open(root, girth, out _) || !Seat(root, .3f, 1, out var at)) return;
-            // Herbs come in patches, a bush alone.
-            if (low && !lush)
-                for (int k = 0; k < 5; k++)
-                {
-                    ulong id = Rules.Stream(key, (ulong)k + 41);
-                    Point p = root + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (.18f + .5f * Rules.Unit(id, 2));
-                    if (Open(p, .2f, out _) && Seat(p, .1f, 1, out var by)) Put(bed, by, 2 * PI * Rules.Unit(id, 3), size * (.7f + .5f * Rules.Unit(id, 4)), part);
-                }
-            // Nothing tall grows in the courts. It would hide what hunts there.
-            if (maze != null && maze.Contains(root) && scan.Height * size > .7f) return;
-            Put(bed, at, 2 * PI * Rules.Unit(key, 3), size, part);
+            float high = plant.Site.Height * (.8f + .4f * Rules.Unit(key, 2));
+            var kind = plant.Site.Subtype switch
+            {
+                23 => PlantKind.Willow, 24 or 25 => PlantKind.Broadleaf, 18 or 19 or 20 or 21 or 22 => PlantKind.Berry,
+                _ => Rules.Unit(key, 1) < .5f ? PlantKind.Laurel : PlantKind.Broadleaf
+            };
+            if (!Plant(bed, root, key, kind, Min(high, 2.1f))) return;
+            // A grown bush has young ones about its skirt.
+            if (Rules.Unit(key, 3) < .45f)
+                Plant(bed, root + Point.Forward(2 * PI * Rules.Unit(key, 4)) * (high * .8f), Rules.Stream(key, 5), kind, high * (.4f + .25f * Rules.Unit(key, 6)));
+        }
+
+        // The same species wears the same flower all over the island. Insects
+        // visit the root the survey gave, so one plant always stands there.
+        void Blossom(Bed bed, Point root, ulong key, in PlantObservation plant)
+        {
+            int id = plant.Site.Subtype;
+            bool shade = plant.Light < 110, salt = layered.Atlas.Land[plant.Sample].Salt > 60, tall = plant.Site.Height > .55f;
+            var kind = tall ? id % 2 == 0 ? PlantKind.Nettle : PlantKind.Dock : salt ? PlantKind.Thrift :
+                       shade ? id % 2 == 0 ? PlantKind.Periwinkle : PlantKind.Sorrel :
+                       (id % 3) switch { 0 => PlantKind.Dandelion, 1 => PlantKind.Celandine, _ => PlantKind.Daisy };
+            Stand(bed, root, key, kind, 2 + (int)(plant.Cover / 255f * 5 * Rules.Unit(key, 1)), Rules.Clamp(plant.Site.Height, .16f, .9f));
+        }
+
+        // Taller stems among the blades that Cover draws at a bank.
+        void Rushes(Bed bed, Point root, ulong key, in PlantObservation plant, bool reed)
+        {
+            var kind = reed && plant.Site.Height > 1.1f ? PlantKind.Reed : PlantKind.Rush;
+            int count = 1 + (int)(plant.Cover / 255f * 3 * Rules.Unit(key, 1));
+            float high = Rules.Clamp(plant.Site.Height, .6f, 2.1f);
+            for (int k = 0; k < count; k++)
+            {
+                ulong id = Rules.Stream(key, (ulong)k + 11);
+                Point p = root + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (k * .45f);
+                var spot = survey.At(p);
+                if (spot.Wear > .3f || spot.Lane < 2 || !Seat(p, .2f, 1, out var at)) continue;
+                Put(bed, at, 2 * PI * Rules.Unit(id, 2), Rules.Clamp(high * (.7f + .45f * Rules.Unit(id, 3)) / CoverPlants.At(kind).Height, .4f, 1.4f), Strewn.Of(kind));
+            }
         }
 
         void Fallen(Bed bed, Point root, ulong key, in PlantObservation plant)
@@ -323,11 +373,34 @@ namespace Labyrinth.Rendering
                 return;
             }
             if (above < .2f) return;
+            if (Undergrown(bed, p, key, spot)) return;
             // Kicked aside on the road, weathered out of thin soil, or turned
             // up by nothing in particular in the meadow.
             float slope = .5f * (Abs(survey.Level(p + new Point(1, 0)) - survey.Level(p - new Point(1, 0))) + Abs(survey.Level(p + new Point(0, 1)) - survey.Level(p - new Point(0, 1))));
             float chance = spot.Lane > 1.25f && spot.Lane < 2.4f ? .16f : spot.Lane < 1.25f ? .015f : .012f + .38f * Rules.Ease((slope - .28f) * 3) + .05f * spot.Litter;
             if (draw < chance && Seat(p, .1f, 1.6f, out at)) Pebble(bed, at, key, spot.Lane < 2.4f ? .7f : 1);
+        }
+
+        // What comes up by itself: ferns where the crowns keep the ground damp,
+        // bracken at the edge of a wood, nettles and docks where people go.
+        bool Undergrown(Bed bed, Point p, ulong key, in CoverSpot spot)
+        {
+            if (spot.Room < .5f || spot.Wear > .28f || maze != null && maze.Contains(p)) return false;
+            float draw = Rules.Unit(key, 41), patchy = Rules.Unit(Rules.Stream(island.Seed ^ Salt, 77), 1) * 40;
+            float drift = .5f + .25f * (Sin(p.X * .19f + patchy + 1.3f * Sin(p.Z * .11f)) + Sin(p.Z * .23f - patchy + 1.1f * Sin(p.X * .13f)));
+            float damp = Rules.Ease((spot.Moisture - .22f) * 2.6f);
+            if (spot.Litter > .42f)
+            {
+                float ferns = .34f * Rules.Ease((drift - .38f) * 3) * damp;
+                if (draw < ferns) return Plant(bed, p, key, Rules.Unit(key, 42) < .6f ? PlantKind.Fern : PlantKind.Buckler, .38f + .34f * Rules.Unit(key, 43));
+                if (draw < ferns + .035f) return Plant(bed, p, key, Rules.Unit(key, 42) < .5f ? PlantKind.Laurel : PlantKind.Broadleaf, .5f + .8f * Rules.Unit(key, 43));
+                if (draw > .965f) return Plant(bed, p, key, PlantKind.Sorrel, .16f + .08f * Rules.Unit(key, 43));
+                return false;
+            }
+            if (spot.Litter > .10f && draw < .30f * Rules.Ease((drift - .45f) * 4)) return Plant(bed, p, key, PlantKind.Bracken, .7f + .5f * Rules.Unit(key, 43));
+            if (spot.Lane > 2.1f && spot.Lane < 4 && draw < .10f) return Plant(bed, p, key, Rules.Unit(key, 42) < .6f ? PlantKind.Dock : PlantKind.Nettle, .35f + .3f * Rules.Unit(key, 43));
+            if (spot.Tall > .3f && spot.Sand < .2f && draw < .012f + .05f * Rules.Ease((drift - .62f) * 5)) return Plant(bed, p, key, PlantKind.Berry, .55f + .75f * Rules.Unit(key, 43));
+            return false;
         }
 
         // Sorts what shows from here by part and level. near is the camera's

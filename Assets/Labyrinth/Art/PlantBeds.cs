@@ -147,8 +147,8 @@ namespace Labyrinth.Art
                 Epiphyte(plant);
                 return;
             }
-            // Blossoms and lily pads stay. Insects and frogs rest on them.
-            if (!Undergrowth && !(plant.Tier != PlantTier.Litter && species.Form is GrowthForm.Flower or GrowthForm.Herb or GrowthForm.Lily)) return;
+            // Lily pads stay. Frogs rest on them, and no other part draws them.
+            if (!Undergrowth && (plant.Tier == PlantTier.Litter || species.Form != GrowthForm.Lily)) return;
             if (plant.Tier == PlantTier.Litter)
             {
                 if (plant.Cover >= 60 && depth == 0 && FreeBed(at,site.Radius)) Duff(plant,foot,up,outward);

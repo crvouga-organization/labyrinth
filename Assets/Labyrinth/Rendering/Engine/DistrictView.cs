@@ -92,7 +92,7 @@ namespace Labyrinth.Rendering
                 {
                     Ground = nature.Ground, Stream = nature.Stream
                 };
-                cover = new CoverView(island, plan);
+                cover = new CoverView(island, plan, ingredients);
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
                 key.type = LightType.Directional;
                 key.shadows = LightShadows.Soft;
@@ -378,8 +378,8 @@ namespace Labyrinth.Rendering
             cover.Show(camera, Contacts);
         }
 
-        // Undergrowth, rocks and driftwood, once their scans are uploaded.
-        internal void Mount(ScanMeshes scans) => cover.Mount(scans);
+        // The scanned parts. They arrive over the first frames.
+        internal ScanMeshes Models => cover.Models;
 
         public void ShowBallast(Point at, float bottom, float yaw)
         {
