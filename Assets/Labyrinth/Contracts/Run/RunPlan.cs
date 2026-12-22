@@ -180,7 +180,19 @@ namespace Labyrinth.Contracts
             var land = new Pitches(island);
             SettleMaze(land, new Dice(Seed, 0x4d415a));
             SettleIsland(land, new Dice(Seed, 0x4c414e));
+            if (edition < 2) return;
+            GrowMaze(land, new Dice(Seed, 0x4d415a32));
+            GrowPuzzles(land, new Dice(Seed, 0x50555a32));
+            GrowFoes(land, new Dice(Seed, 0x464f4532));
+            GrowIsland(land, new Dice(Seed, 0x4c414e32));
         }
+
+        // What the second edition adds, each part in its own file and from
+        // its own dice, so a change to one leaves the others where they were.
+        partial void GrowMaze(Pitches land, Dice dice);
+        partial void GrowPuzzles(Pitches land, Dice dice);
+        partial void GrowFoes(Pitches land, Dice dice);
+        partial void GrowIsland(Pitches land, Dice dice);
 
         // A small, exact generator. The same on every host.
         internal sealed class Dice

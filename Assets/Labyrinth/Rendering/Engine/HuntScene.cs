@@ -10,7 +10,7 @@ namespace Labyrinth.Rendering
     // Draws one run over the district it takes place in. Fixed furniture is
     // placed once. Whatever moves is drawn from the authority's own state,
     // so nothing here decides or remembers an outcome.
-    public sealed class HuntScene
+    public sealed partial class HuntScene
     {
         const float FoeRange = 78, PropRange = 120;
 
@@ -178,7 +178,19 @@ namespace Labyrinth.Rendering
             }
             for (int i = 0; i < lamps.Length; i++) lamps[i] = Point("Crew lantern", new Color(1, .72f, .38f));
             glow = Point("Burning Tideglass", new Color(1, .8f, .42f));
+            if (plan.Edition < 2) return;
+            BuildMaze(island, meshes, parent);
+            BuildPuzzles(island, meshes, parent);
+            BuildIsland(island, meshes, parent);
         }
+
+        // What the second edition adds. Each part draws itself in its own file.
+        partial void BuildMaze(IIsland island, DistrictMeshes meshes, Transform parent);
+        partial void BuildPuzzles(IIsland island, DistrictMeshes meshes, Transform parent);
+        partial void BuildIsland(IIsland island, DistrictMeshes meshes, Transform parent);
+        partial void ShowMaze(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);
+        partial void ShowPuzzles(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);
+        partial void ShowIsland(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);
 
         static Vector3 At(Point at, float y) => new Vector3(at.X, y, at.Z);
         static Quaternion Turn(float radians) => Quaternion.AngleAxis(radians * Mathf.Rad2Deg, Vector3.up);
@@ -305,6 +317,10 @@ namespace Labyrinth.Rendering
                 float wide = flash.Size * Rules.Ease(age * 2.4f), thin = 1 - age * age;
                 Draw(puffs[flash.Kind], Matrix4x4.TRS(flash.At, Turn(i), new Vector3(wide, wide * thin, wide)));
             }
+            if (plan.Edition < 2) return;
+            ShowMaze(before, run, alpha, time, eye, dt);
+            ShowPuzzles(before, run, alpha, time, eye, dt);
+            ShowIsland(before, run, alpha, time, eye, dt);
         }
 
         void Show(int index, in Foe before, in Foe foe, float alpha, float time, Vector3 eye, float dt)

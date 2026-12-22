@@ -71,7 +71,7 @@ namespace Labyrinth.Contracts
 
     // The live half of a run. The authority owns it. The same bytes go into
     // the checkpoint and to every guest.
-    public sealed class RunState
+    public sealed partial class RunState
     {
         public const int MostFoes = 72, MostMissiles = 12, MostPiles = 24;
         public const byte Opened = 8, CoinsTaken = 16, Warmed = 32;
@@ -93,11 +93,27 @@ namespace Labyrinth.Contracts
         public readonly Missile[] Missiles = new Missile[MostMissiles];
         public readonly List<Pile> Piles = new List<Pile>(MostPiles);
 
+        readonly RunPlan plan;
+
         public RunState(RunPlan plan)
         {
+            this.plan = plan;
             Spots = new byte[plan.Spots.Count];
             for (int i = 0; i < Crew.Length; i++) Crew[i] = new Vital();
+            if (plan.Edition < 2) return;
+            BeginMaze(); BeginPuzzles(); BeginFoes(); BeginIsland();
         }
+
+        // Each part of the run keeps its own live state in its own file, and
+        // writes and checks it there. The first edition has none of it.
+        partial void BeginMaze();
+        partial void BeginPuzzles();
+        partial void BeginFoes();
+        partial void BeginIsland();
+        partial void ExchangeMaze(Pipe p);
+        partial void ExchangePuzzles(Pipe p);
+        partial void ExchangeFoes(Pipe p);
+        partial void ExchangeIsland(Pipe p);
 
         public int Threat => Math.Min(RunRules.MostThreat, Day + (Awake ? 1 : 0));
         public bool Knows(Mark mark) => (Marks & 1UL << (int)mark) != 0;
@@ -184,6 +200,8 @@ namespace Labyrinth.Contracts
                 Pipe.Check(Wares.Valid(pile.Ware) && pile.Count > 0);
                 if (p.Reading) Piles.Add(pile);
             }
+            if (plan.Edition < 2) return;
+            ExchangeMaze(p); ExchangePuzzles(p); ExchangeFoes(p); ExchangeIsland(p);
         }
 
         readonly struct Pipe

@@ -40,7 +40,7 @@ namespace Labyrinth.Checks.Run
 
     // One player with a map of the walls, legal inputs and no privileges in
     // the authority. It reads the same state that a screen would show.
-    internal sealed class HuntBot : IDisposable
+    internal sealed partial class HuntBot : IDisposable
     {
         sealed class RunOver : Exception { internal RunOver(string why) : base(why) { } }
         sealed class Blocked : Exception { internal Blocked(string why) : base(why) { } }

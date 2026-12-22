@@ -25,6 +25,11 @@ protocol 15 are the first edition and `./lab check run` pins what it makes.
 Everything new goes behind `Edition >= 2`. The next run in the same room starts
 on the latest edition.
 
+The maze, the puzzles, the foes and the island each add to a run in their own
+files, through the hooks in `RunPlan`, `RunState`, `Expedition` and `HuntScene`
+(`GrowMaze`, `ExchangeMaze`, `StepMaze`, `BuildMaze`, `ShowMaze` and so on).
+Each has its own dice, so changing one leaves the others where they were.
+
 ## Who owns what
 
 `RunPlan.For(island, run)` is worked out from the surveyed chart by every host

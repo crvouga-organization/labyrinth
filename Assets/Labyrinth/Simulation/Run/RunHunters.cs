@@ -77,7 +77,14 @@ namespace Labyrinth.Simulation
             }
             PlayChime();
             if (!run.Awake && Found) Wake();
+            if (plan.Edition < 2) return;
+            StepMaze(); StepPuzzles(); StepIsland();
         }
+
+        // Once a tick, before anybody acts. Foes step with the other foes.
+        partial void StepMaze();
+        partial void StepPuzzles();
+        partial void StepIsland();
 
         bool Attending(in Sailor p, Vital v)
         {

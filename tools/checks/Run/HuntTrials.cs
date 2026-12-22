@@ -10,7 +10,7 @@ namespace Labyrinth.Checks.Run
 {
     // One enemy, one hunter and open ground. Every attack has to land on
     // somebody who ignores it, and miss somebody who rolls in good time.
-    internal sealed class HuntTrials : IDisposable
+    internal sealed partial class HuntTrials : IDisposable
     {
         internal readonly struct Result
         {
