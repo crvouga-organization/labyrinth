@@ -37,7 +37,7 @@ if os.environ.get("BESIDE"):
 if os.environ.get("TRY"):
     names = list(json.load(open(os.environ["TRY"])))
     o["sets"] = {n: "sets/" + n for n in names}
-    o["tries"] = o.get("tries", []) + [{"set": n, "name": n} for n in names if n not in [t.get("set") for t in o.get("tries", [])]]
+    o["tries"] = o.get("tries", []) + [{"set": n, "name": n} for n in names if n not in [t.get("set") for t in o.get("tries", []) if set(t) <= {"set", "name"}]]
 print(json.dumps(o))
 P
 rm -rf "$O/sets"; mkdir -p "$O/sets"

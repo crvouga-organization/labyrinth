@@ -424,6 +424,17 @@ window.look = {
     programs = sets['']
     const blank = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, blank); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
     textures.blank = { target: gl.TEXTURE_2D, id: blank }
+    { // Hash12 of every whole cell, for sets that read their noise. Same sums as LabyrinthFrame.hlsl.
+      const n = 256, a = new Uint8Array(n * n), fr = v => v - Math.floor(v), id = gl.createTexture()
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        let q = [fr(x * .1031), fr(y * .1031), fr(x * .1031)]; const d = q[0] * (q[1] + 33.33) + q[1] * (q[2] + 33.33) + q[2] * (q[0] + 33.33)
+        q = q.map(v => v + d); a[y * n + x] = Math.min(255, Math.floor(fr((q[0] + q[1]) * q[2]) * 256))
+      }
+      gl.bindTexture(gl.TEXTURE_2D, id); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, n, n); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RED, gl.UNSIGNED_BYTE, a); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+      for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.LINEAR)
+      for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.REPEAT)
+      textures._LabHash = { target: gl.TEXTURE_2D, id }
+    }
     scene.textures.forEach(texture); scene.meshes.forEach(mesh); most = Math.max(0, ...scene.meshes.map(m => m.at?.[1] ?? 0)); setup()
     const info = gl.getExtension('WEBGL_debug_renderer_info')
     return { cams: scene.cams.map(c => [c.name, c.frames.length]), gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?', bytes: bin.byteLength, bptc: !!ext.bptc, samples: gl.getParameter(gl.MAX_SAMPLES) }
