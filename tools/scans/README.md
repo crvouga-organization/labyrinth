@@ -42,6 +42,34 @@ sits together on one temperate coast. Shape is never changed, only scaled.
 The far levels are approximations. Each level's error in the pack is the
 greatest distance the simplifier accepted, not a measured Hausdorff distance.
 
+## Reading the pack
+
+| Piece | Where |
+| --- | --- |
+| Index without an engine | `Contracts/Scans.cs`: `Scans.All`, `Find(name)`, `Of(kind)`, `Pick(kind, draw)`. Box, `Radius`, `Height`, `Levels`, `Triangles(level)` and `Cutout`, in metres |
+| Reader | `Art/Scans/ScanPack.cs`: `Part(i)` gives page and levels, `Open(map, page, limit)` a `SurfaceStream` |
+| Loader | `Rendering/Engine/ScanMeshes.cs`: step `Load(pack)` while the island loads, then `Bind(material)`, `Describe(part, block)` and `At(part, level)` for `Graphics.RenderMeshInstanced` |
+| Shader | `Rendering/Resources/LabyrinthScan.hlsl` |
+
+The order of the index changes with the catalogue, so look parts up by name or
+kind. A part has one to three levels. The origin lies on the ground under the
+middle. Everything below zero belongs in the ground.
+
+A corner takes 20 bytes: position as 16-bit shares of the box, octahedral
+normal and tangent in signed bytes, then wind response, open sky, sway phase
+and light let through, then the place on the page. `cross(b - a, c - a)` points
+out. The second tangent is `cross(normal, tangent)`. Only a mirrored instance
+needs its sign turned.
+
+The two texture arrays follow the ground materials: sRGB albedo with coverage
+in alpha, then normal X and Y, roughness and open sky. They are clamped, 1024
+texels a side with 7 mips, row 0 at the bottom. Cut leaves at 0.5. Use the
+corner's open sky far away or the map's close by, never both.
+
+A level is good while its error in metres times the pixels per metre stays
+below about 1.5. Close to a rock (100 to 300 texels per metre) lay a tiling
+ground material over it and fade that out by 8 m.
+
 ## Methods
 
 - Garland and Heckbert, "Surface Simplification Using Quadric Error Metrics", 1997.
