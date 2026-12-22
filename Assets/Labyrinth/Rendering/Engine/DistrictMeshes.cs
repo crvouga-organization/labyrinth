@@ -11,7 +11,7 @@ namespace Labyrinth.Rendering
     // One native renderer per spatial chunk. Unity culls its world bounds for
     // each camera and each shadow cascade, so a tree behind the camera can still
     // cast a shadow into view. Moving groups inherit the parent transform.
-    internal sealed class DistrictMeshes : IDisposable
+    internal sealed partial class DistrictMeshes : IDisposable
     {
         static readonly VertexAttributeDescriptor[] Layout =
         {
@@ -335,6 +335,7 @@ namespace Labyrinth.Rendering
             Finish();
             if (Foliage) Object.Destroy(Foliage);
             if (Plain) Object.Destroy(Plain);
+            DropGrowth();
             meadow.Clear();
             standing.Clear();
             foreach (var mesh in owned) if (mesh) Object.Destroy(mesh);

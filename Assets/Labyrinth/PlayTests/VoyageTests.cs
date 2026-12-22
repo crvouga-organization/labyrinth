@@ -31,7 +31,7 @@ namespace Labyrinth.PlayTests
             Assert.That(surface.IsKeywordEnabled("_FOLIAGE"), Is.False);
             foreach (var pass in new[] { "District", "Shadows", "Depth" })
                 Assert.That(surface.FindPass(pass), Is.GreaterThanOrEqualTo(0), pass);
-            foreach (var name in new[] { "Dome", "Ground", "Sea", "Stream" })
+            foreach (var name in new[] { "Dome", "Ground", "Sea", "Stream", "Mantle" })
             {
                 var part = Resources.Load<Material>("Labyrinth/Labyrinth" + name);
                 Assert.That(part, Is.Not.Null, name);

@@ -133,14 +133,12 @@ internal static partial class Shot {
       else Corners((chunk.Bark ? "trunk " : chunk.PlantDetail ? "plant " : cards ? "canopy " : "part ") + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
     }
     var points = new List<DistrictCorner>(); var ids = new List<int>();
-    Beds = Fittings.Hedges(Run = Labyrinth.Contracts.RunPlan.For(S, 0), S);
+    Run = Labyrinth.Contracts.RunPlan.For(S, 0);
     // THEME=Frozen shows this island under another fate.
     var fate = Enum.TryParse<Theme>(Environment.GetEnvironmentVariable("THEME"), out var other) ? other : Run.Theme; facts.Settle(Themes.Card(fate)); Console.WriteLine($"  {fate}");
     Fixtures(rows, points, ids);
     Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
-    var sprays = new List<DistrictCorner>(); var order = new List<int>();
-    foreach (var bed in Beds) { int first = sprays.Count; foreach (var v in bed.Leaves.Vertices) sprays.Add(new DistrictCorner(new Fittings.Vertex(v.Position + new V(bed.At.X, bed.Y, bed.At.Z), v.Normal, v.Color, v.Material, v.Detail, v.Lean), rows)); foreach (int i in bed.Leaves.Indices) order.Add(first + i); }
-    if (order.Count > 0) Corners("hedge", sprays.ToArray(), order.ToArray(), "District.District_FOLIAGE", "cutout", null, true);
+    AddMantle(pack);
     SeaGrid.Build(out var sea, out var seaFaces); pack.Mesh("sea", "point", sea, seaFaces, default, default, "Sea.Sea", "water", twosided: true, everywhere: true);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);

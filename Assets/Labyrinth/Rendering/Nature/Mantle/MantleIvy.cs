@@ -1,0 +1,252 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using Labyrinth.Contracts;
+using static System.MathF;
+
+namespace Labyrinth.Rendering
+{
+    // How climbers do in one kind of court.
+    internal struct IvyLook
+    {
+        public Vector3 Old, Young;     // dyes over the scanned leaf
+        public int Plants;             // that have found a foothold under one wall
+        public float Vigour;           // metres the strongest shoot can manage
+        public float Curtains;         // share of the top that growth hangs from
+        public float Bare, Lost;       // dead twigs among the leaves, leaves gone
+        public int Roots;              // of trees, that came over the wall
+    }
+
+    // One face of a wall and everything that keeps growth off it.
+    internal sealed class WallFace
+    {
+        public Vector3 Foot, Along, Out;   // foot in the plane of the box, at height zero
+        public float Half, Top;
+        public readonly float[] Ground = new float[13];
+        public readonly List<(float X0, float Y0, float X1, float Y1)> Keep = new List<(float, float, float, float)>();
+        // Whoever goes through the opening beside it brushes this end.
+        public bool PassLeft, PassRight;
+        public ulong Seed;
+
+        public float GroundAt(float x)
+        {
+            float t = Rules.Clamp((x / Half + 1) * .5f, 0, 1) * (Ground.Length - 1);
+            int i = Math.Min(Ground.Length - 2, (int)t);
+            return Ground[i] + (Ground[i + 1] - Ground[i]) * (t - i);
+        }
+
+        public Vector3 At(float x, float y, float z) => Foot + Along * x + Mantle.Up * y + Out * z;
+
+        public bool Free(float x, float y)
+        {
+            if (Abs(x) > Half) return false;
+            foreach (var k in Keep) if (x > k.X0 && x < k.X1 && y > k.Y0 && y < k.Y1) return false;
+            float high = y - GroundAt(x);
+            // Hands and shoulders polish the corner of a passage.
+            return !(high > .45f && high < 2 && (PassLeft && x < 1.1f - Half || PassRight && x > Half - 1.1f));
+        }
+    }
+
+    internal sealed partial class Mantle
+    {
+        // Stones stand up to ten centimetres behind the box and never before
+        // it. Old leaves lie in the joints, new ones stand off.
+        const float Joint = -.05f;
+        const float Grain = .3f;
+
+        struct Shoot { public float X, Y, Way, Left, Girth; public int Order; public bool Falls; }
+
+        static readonly Stack<Shoot> shoots = new Stack<Shoot>();
+        static readonly List<Vector3> stem = new List<Vector3>();
+        static byte[] crowd = new byte[0];
+        static bool[] laid = new bool[0];
+
+        // Climbers find their way up a face as they do outdoors: towards the
+        // light, round what is in the way and thinner the farther they get.
+        // They all begin in the ground.
+        internal static void Climb(Mantle solid, Mantle cards, Mantle fine, WallFace face, in IvyLook look)
+        {
+            var luck = new Luck(face.Seed);
+            float low = float.MaxValue;
+            foreach (float g in face.Ground) low = Min(low, g);
+            int wide = (int)Ceiling(2 * face.Half / Grain) + 1, tall = Math.Max(1, (int)Ceiling((face.Top + 1 - low) / Grain) + 1);
+            if (crowd.Length < wide * tall) crowd = new byte[wide * tall];
+            Array.Clear(crowd, 0, wide * tall);
+            if (laid.Length < wide * tall) laid = new bool[wide * tall];
+            Array.Clear(laid, 0, wide * tall);
+            shoots.Clear();
+            for (int k = 0; k < look.Plants; k++)
+            {
+                float x = (2 * luck.Roll() - 1) * (face.Half - .3f);
+                shoots.Push(new Shoot { X = x, Y = face.GroundAt(x) - .1f, Way = luck.Bell() * .5f, Left = look.Vigour * luck.Between(.55f, 1.15f), Girth = luck.Between(.014f, .034f) });
+            }
+            // What came over from the other side hangs down on this one.
+            for (float x = -face.Half; x < face.Half; x += .7f)
+                if (Field(new Vector3(x * .45f, 0, 3), (uint)face.Seed) < look.Curtains)
+                    shoots.Push(new Shoot { X = x + luck.Bell() * .4f, Y = face.Top + .02f, Way = PI, Left = luck.Between(.5f, 1) * luck.Between(.8f, 4.2f), Girth = .008f, Order = 2, Falls = true });
+
+            int turns = 0;
+            while (shoots.Count > 0 && turns < 4000)
+            {
+                var s = shoots.Pop();
+                stem.Clear();
+                bool trunk = s.Order == 0, bark = s.Girth > .009f && s.Order < 2;
+                float run = 0;
+                int knots = 0;
+                if (bark) stem.Add(face.At(s.X, s.Y, Joint + .02f));
+                while (s.Left > 0 && ++turns < 4000)
+                {
+                    if (s.Falls) s.Way += (PI - s.Way) * .35f + luck.Bell() * .35f;
+                    else s.Way += luck.Bell() * .55f - s.Way * .14f;
+                    float x = s.X + Sin(s.Way) * Grain, y = s.Y + Cos(s.Way) * Grain;
+                    if (!face.Free(x, y))
+                    {
+                        bool through = false;
+                        for (int k = 0; k < 4 && !through; k++)
+                        {
+                            float other = s.Way + (k % 2 == 0 ? 1 : -1) * (k < 2 ? .8f : 1.5f);
+                            float ox = s.X + Sin(other) * Grain, oy = s.Y + Cos(other) * Grain;
+                            if (!face.Free(ox, oy)) continue;
+                            x = ox; y = oy; s.Way = other; through = true;
+                        }
+                        if (!through) break;
+                    }
+                    if (!s.Falls && y > face.Top - .12f)
+                    {
+                        Crown(cards, fine, face, x, look, ref luck);
+                        break;
+                    }
+                    if (s.Falls && y < face.GroundAt(x) + .5f) break;
+                    s.X = x; s.Y = y; s.Left -= Grain; run += Grain;
+                    int column = Math.Min(wide - 1, (int)((x + face.Half) / Grain)), row = Math.Max(0, Math.Min(tall - 1, (int)((y - low) / Grain)));
+                    ref byte seen = ref crowd[column + wide * row];
+                    if (seen > 0) s.Left -= Grain * 1.5f;
+                    if (bark && run < 4.5f && (++knots & 1) == 0) stem.Add(face.At(x, y, Joint + .03f + .02f * luck.Roll()));
+                    // Old wood close to the root has dropped its leaves.
+                    bool leafy = !trunk || run > .7f || luck.Roll() < .3f;
+                    if (leafy && seen < 2)
+                    {
+                        // One broad spray covers two steps each way.
+                        ref bool under = ref laid[column / 2 + wide * (row / 2)];
+                        Cover(cards, fine, face, s, look, !under, ref luck);
+                        under = true; seen++;
+                    }
+                    if (s.Order < 3 && !s.Falls && luck.Roll() < (s.Order == 0 ? .36f : .2f))
+                        shoots.Push(new Shoot { X = x, Y = y, Way = s.Way + (luck.Roll() < .5f ? -1 : 1) * luck.Between(.5f, 1.35f), Left = s.Left * luck.Between(.35f, .7f), Girth = s.Girth * .55f, Order = s.Order + 1 });
+                }
+                if (stem.Count > 1)
+                    solid.Tube(stem, s.Girth * 1.25f, s.Girth * .4f, s.Girth > .02f ? 4 : 3, Skin.Oak, new Sprig(new Vector3(1.15f, .98f, .82f), .55f, luck.Roll()));
+            }
+        }
+
+        internal static Sprig Leafy(in IvyLook look, Vector3 at, float height, ref Luck luck, bool young)
+        {
+            float broad = Field(at * .5f, 71), t = Rules.Clamp(.15f + .5f * broad + (young ? .35f : 0) + .25f * luck.Bell(), 0, 1);
+            var s = new Sprig(Vector3.Lerp(look.Old, look.Young, t) * luck.Between(.85f, 1.12f), Rules.Clamp(.45f + .07f * height + (young ? .3f : .05f), 0, 1), luck.Roll());
+            s.Lost = look.Lost;
+            return s;
+        }
+
+        // Leaves along a third of a metre of shoot: a broad spray of old ones
+        // flat on the stone and, close to, young ones standing off it.
+        static void Cover(Mantle cards, Mantle fine, WallFace face, in Shoot s, in IvyLook look, bool bare, ref Luck luck)
+        {
+            float height = s.Y - face.GroundAt(s.X);
+            var (first, count) = Leaves.Of(LeafKind.Ivy);
+            void Put(Mantle to, float size, float lean, float off, float stray, bool young, ref Luck roll, in Shoot at, in IvyLook k)
+            {
+                float way = at.Way + stray, slip = at.Falls ? .05f : .12f;
+                var along = Vector3.Normalize(face.Along * Sin(way) + Up * Cos(way) + face.Out * lean);
+                var root = face.At(at.X + roll.Bell() * slip, at.Y + roll.Bell() * slip, off) - along * (.35f * size * .7f);
+                var across = Vector3.Normalize(Vector3.Cross(along, face.Out + face.Along * (.35f * roll.Bell())));
+                var facing = Vector3.Normalize(face.Out + Up * .28f + face.Along * (.35f * roll.Bell()) + along * .12f);
+                var leaf = Leafy(k, root, height, ref roll, young);
+                leaf.Sway = at.Falls ? .7f : young ? .35f : .12f;
+                bool dead = roll.Roll() < k.Bare;
+                if (young) leaf.Reach = roll.Between(20, 36);
+                if (dead) { leaf.Lost = 0; leaf.Dye = new Vector3(1.05f, 1, .95f) * roll.Between(.8f, 1.2f); }
+                to.Card(dead ? Leaves.Pick(LeafKind.Twig, (uint)to.Corners.Count) : first + roll.Pick(count), root, along, across, facing, dead ? size * .9f : size, young ? 0 : .07f * size, leaf);
+            }
+            if (bare) Put(cards, s.Falls ? luck.Between(.7f, 1f) : luck.Between(1f, 1.4f), s.Falls ? .10f : .07f, s.Falls ? .05f : Joint, luck.Bell() * .5f, false, ref luck, s, look);
+            // Nobody gets within arm's length of what grows higher up.
+            if (height > 5) return;
+            for (int k = luck.Roll() < .45f ? 1 : 0; k >= 0; k--)
+                Put(fine, luck.Between(.45f, .75f), luck.Between(.14f, .42f), luck.Between(-.01f, .05f), luck.Bell() * 1.1f, true, ref luck, s, look);
+        }
+
+        // Where a shoot reaches the top it finds light, bushes out along the
+        // coping and hides where the stones have broken away.
+        static void Crown(Mantle cards, Mantle fine, WallFace face, float x, in IvyLook look, ref Luck luck)
+        {
+            int n = 3 + luck.Pick(3);
+            var (first, count) = Leaves.Of(LeafKind.Ivy);
+            for (int k = 0; k < n; k++)
+            {
+                float turn = luck.Roll() * 2 * PI, at = x + luck.Bell() * .9f;
+                if (Abs(at) > face.Half) continue;
+                var root = face.At(at, face.Top - luck.Between(.12f, .4f), luck.Between(-.45f, .02f));
+                var along = Vector3.Normalize(Up * luck.Between(.35f, 1) + face.Along * Sin(turn) * .8f + face.Out * (.5f * Cos(turn) + .15f));
+                var across = Vector3.Normalize(Vector3.Cross(along, face.Out + Up * .3f));
+                var leaf = Leafy(look, root, 5, ref luck, true);
+                leaf.Sway = .5f;
+                cards.Card(luck.Roll() < look.Bare ? Leaves.Pick(LeafKind.Twig, (uint)k) : first + luck.Pick(count), root, along, across,
+                    Vector3.Normalize(Up + face.Out * .6f), luck.Between(.75f, 1.2f), .06f, leaf);
+            }
+            shoots.Push(new Shoot { X = x + luck.Bell() * .5f, Y = face.Top + .02f, Way = PI, Left = luck.Between(.6f, 2.2f), Girth = .006f, Order = 3, Falls = true });
+        }
+
+        // Roots of the wood outside. They come over the coping, feel their way
+        // down the joints and part wherever two of them meet.
+        internal static void Rooted(Mantle solid, WallFace face, int count, Vector3 dye)
+        {
+            var luck = new Luck(face.Seed ^ 0x526f6f74);
+            for (int k = 0; k < count; k++)
+            {
+                float x = (2 * luck.Roll() - 1) * (face.Half - .6f);
+                Strand(solid, face, x, face.Top, luck.Between(.045f, .105f), luck.Bell() * .3f, 0, dye, ref luck);
+            }
+        }
+
+        static void Strand(Mantle solid, WallFace face, float x, float y, float girth, float way, int order, Vector3 dye, ref Luck luck)
+        {
+            var path = new List<Vector3>();
+            if (order == 0) { path.Add(face.At(x - way, y - .1f, -.75f)); path.Add(face.At(x - way * .5f, y + .02f, -.35f)); path.Add(face.At(x, y - .12f, -.02f)); }
+            else path.Add(face.At(x, y, -.03f));
+            float reach = order == 0 ? 60 : luck.Between(1.2f, 4.5f), left = reach;
+            bool stopped = false;
+            while (left > 0 && path.Count < 60)
+            {
+                // Now and then along a joint, otherwise down.
+                way += luck.Bell() * .6f - way * .22f;
+                if (luck.Roll() < .13f) way = (luck.Roll() < .5f ? -1 : 1) * 1.35f;
+                float nx = x + Sin(way) * .34f, ny = y - Cos(way) * .34f;
+                if (!face.Free(nx, ny)) { way = -way * .8f; nx = x + Sin(way) * .34f; ny = y - Cos(way) * .34f; if (!face.Free(nx, ny)) { stopped = true; break; } }
+                x = nx; y = ny; left -= .34f;
+                float ground = face.GroundAt(x);
+                path.Add(face.At(x, y, -.035f + .03f * luck.Roll()));
+                if (y < ground) { path.Add(face.At(x + way * .1f, ground - .15f, .12f)); break; }
+                if (order < 2 && luck.Roll() < .17f)
+                    Strand(solid, face, x, y, girth * luck.Between(.4f, .65f), way + (luck.Roll() < .5f ? -1 : 1) * luck.Between(.5f, 1.1f), order + 1, dye, ref luck);
+            }
+            bool ends = order > 0 || stopped;
+            solid.Tube(path, girth, ends ? girth * .15f : girth * .5f, girth > .06f ? 6 : girth > .03f ? 4 : 3, Skin.Oak, new Sprig(dye * luck.Between(.85f, 1.15f), .6f, luck.Roll()));
+        }
+
+        // A plant that stands by itself: a few sprays round one root.
+        internal static void Clump(Mantle cards, LeafKind kind, Vector3 root, float size, int sprays, float spread, in Sprig s, ref Luck luck)
+        {
+            float turn = luck.Roll() * 2 * PI;
+            uint sort = (uint)(luck.Roll() * 4096);
+            for (int k = 0; k < sprays; k++)
+            {
+                float a = turn + k * 2 * PI / sprays + luck.Bell() * .4f;
+                var away = new Vector3(Sin(a), 0, Cos(a));
+                var along = Vector3.Normalize(Up + away * (spread * luck.Between(.5f, 1.2f)));
+                var across = Vector3.Normalize(Vector3.Cross(along, away));
+                var one = s;
+                one.Draw = luck.Roll(); one.Dye *= luck.Between(.88f, 1.14f);
+                cards.Card(Leaves.Pick(kind, sort), root + away * (.05f * size), along, across, Vector3.Normalize(Up * .7f + away), size * luck.Between(.8f, 1.15f), 0, one);
+            }
+        }
+    }
+}

@@ -344,10 +344,48 @@ namespace Labyrinth.Materials
             Part(root, Roll(-.08f, .08f), cell.Height * .86f, .0055f, 0, .8f);
         }
 
+        // The clipped face of a hedge, which meets itself on all sides. Old wood
+        // shows in the holes and the young growth of this year lies on top.
+        void Clipped(Sprite[] sprigs, float metres, Vector3 bark)
+        {
+            float size = 2 * cell.Wide;
+            Vector2 Any() => new Vector2(Roll(0, size), Roll(0, size));
+            // Metres between two places, over the seam if that is nearer.
+            float Far(Vector2 a, Vector2 b)
+            {
+                var d = Vector2.Abs(a - b);
+                d = Vector2.Min(d, new Vector2(size) - d);
+                return d.Length() / scale;
+            }
+            for (int k = 0; k < 70; k++)
+            {
+                float thick = Roll(.0012f, .0042f) * scale;
+                canvas.Limb(Run(Any(), Bell(.8f), cell.Height * Roll(.2f, .6f), Roll(-.6f, .6f)), thick, thick * .4f, bark * Roll(.5f, .9f), .16f, draw);
+            }
+            var holes = Enumerable.Range(0, 26).Select(_ => (at: Any(), wide: Roll(.012f, .036f))).ToArray();
+            const int count = 900;
+            for (int k = 0; k < count; k++)
+            {
+                float depth = (k + .5f) / count, angle = Bell(1.15f), length = metres * Roll(.62f, 1.05f);
+                var root = Any();
+                var middle = root + Way(angle) * length * .5f * scale;
+                // Clipping cuts the outermost shoots, so few lie over a hole.
+                if (holes.Any(h => Far(h.at, new Vector2((middle.X % size + size) % size, (middle.Y % size + size) % size)) < h.wide + length * .3f)) continue;
+                float light = .34f + .74f * MathF.Pow(depth, 1.2f), turn = Roll(-1, 1);
+                canvas.Put(Pick(sprigs), new Lay(root, angle, length * scale)
+                {
+                    Mirror = draw.Next(2) == 0, Bend = Roll(-.4f, .4f), Narrow = 1 - .35f * turn * turn,
+                    Tint = Vector3.Lerp(new Vector3(.86f, .95f, 1), new Vector3(1.22f, 1.1f, .82f), Roll(0, 1) * depth) * (Roll(.84f, 1.12f) * light),
+                    Tilt = new Vector2(turn * .55f, Roll(-.25f, .45f)) + Way(angle) * .15f,
+                    Open = .16f + .84f * depth, Through = .85f, Shade = .16f
+                });
+            }
+        }
+
         // One page with every cell on it. The same name always grows the same page.
         public Surface Page(int slice)
         {
-            canvas = new Canvas(2 * LeafCell.Page, false);
+            canvas = new Canvas(2 * LeafCell.Page, Leaves.Tiles(slice));
             foreach (var next in Leaves.All)
             {
                 if (next.Slice != slice) continue;
@@ -409,6 +447,9 @@ namespace Labyrinth.Materials
                     Spray(Take("LeafSet022", Up, .052f, .62f, new Vector3(.96f, 1, 1.02f), 1, 2, 4, 5), .062f, 13, 1.05f, .02f, Bark * 1.1f, 6);
                     break;
                 case LeafKind.Twig: Bare(); break;
+                case LeafKind.Clipped:
+                    Clipped(Take("LeafSet002", Up, .062f, .85f, 0, 1, 2, 3, 4, 5), .185f, Bark);
+                    break;
                 default: Fallen(); break;
             }
         }

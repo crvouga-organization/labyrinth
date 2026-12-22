@@ -10,6 +10,8 @@ namespace Labyrinth.Checks
         static void PresentationChecks(string[] args)
         {
             if (GuardianStudy(args)) return;
+            // The growth on the walls alone takes a second.
+            if (Array.IndexOf(args, "--growth") >= 0) { CheckMantle(); return; }
             CheckBodyMotion();
             CheckHandWork();
             CheckSleep();

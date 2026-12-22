@@ -50,11 +50,13 @@ namespace Studio { internal static partial class Shot {
       foreach (var v in shape.Vertices) points.Add(new DistrictCorner(v.Turned(m), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     }
-    foreach (var bed in beds) { Put(bed.Core, M.CreateTranslation(bed.At.X, bed.Y, bed.At.Z)); Beds.Add(bed); }
+    Beds = beds; foreach (var bed in beds) Put(bed.Core, M.CreateTranslation(bed.At.X, bed.Y, bed.At.Z));
     int seen = 0;
     foreach (var piece in live.Pieces) if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { Put(live.Shapes[shape], pose); seen++; }
     for (int i = Glows.Count - 1; i >= 0; i--) { if (!Glows[i].Burns(run, i)) { Glows.RemoveAt(i); continue; } Put(Fittings.Glow(Glows[i].Kind), M.CreateTranslation(Glows[i].At)); }
-    Console.WriteLine($"courts {beds.Count} beds, {beds.Sum(b => b.Core.Indices.Count / 3)} triangles, worst {beds.Max(b => b.Core.Indices.Count / 3)}, {beds.Sum(b => b.Leaves.Vertices.Count / 4)} sprays in {still:F0} ms, worst court {worst:F1}; {live.Pieces.Count} pieces of {live.Shapes.Count} shapes, {seen} showing; {Glows.Count} flames");
+    Console.WriteLine($"courts {beds.Count} beds, {beds.Sum(b => b.Core.Indices.Count / 3)} triangles, worst {beds.Max(b => b.Core.Indices.Count / 3)}, {beds.Sum(b => (b.Solid.Faces.Count + b.Cards.Faces.Count + b.Fine.Faces.Count) / 3)} of growth in {still:F0} ms, worst court {worst:F1}; {live.Pieces.Count} pieces of {live.Shapes.Count} shapes, {seen} showing; {Glows.Count} flames");
+    { long[] kinds = new long[4]; foreach (var b in beds) { foreach (var (part, at) in new[] { (b.Solid, 0), (b.Cards, 2), (b.Fine, 3) }) for (int i = 0; i < part.Faces.Count; i += 3) kinds[at + (at == 0 && part.Corners[part.Faces[i]].Wears >= Mantle.Scan ? 1 : 0)]++; }
+      Console.WriteLine($"growth on {plan.Maze.Bays.Count} courts: hedge {kinds[0]}, bark {kinds[1]}, leaves {kinds[2]}, close {kinds[3]} triangles; {beds.Sum(b => b.Solid.Corners.Count + b.Cards.Corners.Count + b.Fine.Corners.Count) * 28 / 1e6:F1} MB"); }
     Console.WriteLine("tally " + string.Join(", ", Fittings.Tally.Select((n, i) => (n, i)).Where(t => t.n > 0).OrderByDescending(t => t.n).Select(t => $"{(t.i >= (int)BuiltKind.Count ? t.i == (int)BuiltKind.Count ? "paving" : "walls" : ((BuiltKind)t.i).ToString())} {t.n}")));
   }
   // Where to stand to see each area for what it is.

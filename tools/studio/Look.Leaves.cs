@@ -16,8 +16,8 @@ internal static partial class Shot {
         foreach (bool ready in stream.Decode()) if (ready) { int m = stream.Level, bytes = 4 * (size >> m) * (size >> m); Array.Copy(stream.Texels, 0, to, starts[m] + i * bytes, bytes); }
       }
     });
-    pack.Texture("_LabPage", "array", "srgb8", size, size, count, leaf, "clamp", mips: levels, generate: false);
-    pack.Texture("_LabVein", "array", "rgba8", size, size, count, vein, "clamp", mips: levels, generate: false);
+    pack.Texture("_LabPage", "array", "srgb8", size, size, count, leaf, mips: levels, generate: false);
+    pack.Texture("_LabVein", "array", "rgba8", size, size, count, vein, mips: levels, generate: false);
     var (fields, marks) = Labyrinth.Baking.Macro.Draw();
     pack.Texture("_LabMacro", "2d", "rgba8", 512, 512, 1, fields); pack.Texture("_LabMarks", "2d", "rgba8", 512, 512, 1, marks);
   }
