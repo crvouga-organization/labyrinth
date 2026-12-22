@@ -92,12 +92,14 @@ namespace Labyrinth.Player
             news.Tick = view.Tick; news.Seconds = f.Seconds; news.Alpha = f.Alpha; news.Clock = f.Clock; news.Rain = f.Rain; news.Wind = f.Wind;
             news.Eye = new System.Numerics.Vector3(f.Eye.X, f.Height, f.Eye.Z);
             var island = view.Island;
-            news.Night = AnimalNews.Dark(new Daylight(f.Clock, island.Frame.North, island.Climate, f.Rain).Sun.Y);
+            news.Night = AnimalNews.Dark(f.Clock, island.Frame.North, island.Climate, f.Rain);
             news.Clear();
+            float time = (view.Tick - f.Previous.Tick) / (float)Rules.Hz;
             for (int i = 0; i < view.Crew.Count; i++)
             {
                 var who = view.Crew[i];
-                if (who.Active) news.Add(Presence.Crew, who.Position, who.Y, who.Velocity.Length);
+                float pace = time > 0 && i < f.Previous.Crew.Count ? (who.Position - f.Previous.Crew[i].Position).Length / time : 0;
+                if (who.Active) news.Add(Presence.Crew, who.Position, who.Y, pace);
             }
             for (int i = 0; i < view.Actors.Count; i++)
             {
