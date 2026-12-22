@@ -169,6 +169,9 @@ Shader "Labyrinth/Ground"
                 // keeps its stones, and a loose edge where the sod breaks off.
                 float rut = lane < 2 ? exp(-14 * (lane - .56 - .10 * (mid - .5)) * (lane - .56 - .10 * (mid - .5))) : 0;
                 float path = Eroded(1.35 * wear, grain);
+                // Trodden ground hides the step and the roots of what it buried.
+                roots *= 1 - path;
+                rise *= 1 - path;
                 float verge = saturate(4 * path * (1 - path) + smoothstep(.25, .5, wear) * smoothstep(.80, .55, wear));
                 float loose = saturate(.75 * verge + (lane < .4 ? .5 - lane : 0) + 1.5 * (mid - .62)) * (1 - rut);
                 // Stones weather out where thin soil lies steep. On gentle
