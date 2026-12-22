@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using Labyrinth.Checks.Run;
 using Labyrinth.Contracts;
+using Labyrinth.Rendering;
 using Labyrinth.World;
 
 namespace Labyrinth.Checks
@@ -16,7 +17,7 @@ namespace Labyrinth.Checks
             ulong first = 0;
             int count = 8;
             string charts = null, watch = null;
-            bool trials = false, reigns = false;
+            bool trials = false, reigns = false, reel = false;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
                 {
@@ -26,8 +27,9 @@ namespace Labyrinth.Checks
                     case "--trials": trials = true; break;
                     case "--bosses": reigns = true; break;
                     case "--bodies": CheckBodies(); return;
+                    case "--reel": reel = true; break;
                     case "--watch": watch = args[++i]; break;
-                    default: throw new ArgumentException("Use foes [--seed ID] [--count N] [--charts DIRECTORY] [--trials] [--bosses] [--bodies] [--watch KIND]");
+                    default: throw new ArgumentException("Use foes [--seed ID] [--count N] [--charts DIRECTORY] [--trials] [--bosses] [--bodies] [--reel] [--watch KIND]");
                 }
             Chart Load(ulong seed)
             {
@@ -38,6 +40,19 @@ namespace Labyrinth.Checks
             if (trials) { CheckBlows(Load(7)); return; }
             if (reigns) { using var court = new HuntTrials(Load(7)); CheckBosses(court); CheckHunter(court); return; }
             if (watch != null) { using var stage = new HuntTrials(Load(7)); stage.Watch(Enum.Parse<FoeKind>(watch, true)); return; }
+            if (reel)
+            {
+                // Each kind walks up to somebody in the sixth court and strikes, as it does in play.
+                using var stage = new HuntTrials(Load(7));
+                var (sailor, from) = stage.Court(6);
+                foreach (var kind in Enum.GetValues<FoeKind>().Where(k => k < FoeKind.Count && FoesForms.Has(k)))
+                {
+                    var moments = stage.Reel(kind, sailor, from, 14 * Rules.Hz);
+                    int cue = HuntTrials.Cue(moments, 60);
+                    Console.WriteLine(cue < 0 ? $"{kind,-12} never strikes" : HuntTrials.Judge(kind, moments, cue, 150));
+                }
+                return;
+            }
             var bosses = new int[(int)FoeKind.Count + 1];
             var lessers = new int[(int)FoeKind.Count + 1];
             for (int n = 0; n < count; n++)

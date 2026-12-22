@@ -54,8 +54,8 @@ namespace Labyrinth.Rendering
             g.Breathe(s, 5.5f, .035f);
             // Both hands go up beside its ears, trembling, and then out.
             Vector3 up = V(-.17f, .16f + .02f * chatter, .02f), grab = V(.02f, -.1f, .47f);
-            g.HandL = Vector3.Lerp(Vector3.Lerp(g.HandL, up, wind), grab, hit);
-            g.HandR = Vector3.Lerp(Vector3.Lerp(g.HandR, V(-up.X, up.Y - .02f * chatter, up.Z), wind), V(-grab.X, grab.Y, grab.Z), hit);
+            g.HandL = Vector3.Lerp(Vector3.Lerp(g.HandL, up, wind), grab, s.Throw);
+            g.HandR = Vector3.Lerp(Vector3.Lerp(g.HandR, V(-up.X, up.Y - .02f * chatter, up.Z), wind), V(-grab.X, grab.Y, grab.Z), s.Throw);
             g.Jaw = .08f + .25f * wind + .18f * wind * Abs(chatter) * 2 + .5f * hit;
             if (s.Is(FoeState.Flee)) { g.Look = .5f * Sin(s.Seconds * 4); g.HandL = V(.1f, .02f, -.12f); }
             if (s.Still) { g.Hip.Y -= .13f; g.Bend += .25f; g.Nod -= .1f; g.Look = .4f * Sin(s.Seconds * .9f); }
@@ -82,11 +82,11 @@ namespace Labyrinth.Rendering
             float sway = Sin(s.Seconds * .55f + s.Own * 6);
             g.Cock = (.34f * sway) * (1 - run) + .5f * heed; g.Look += .35f * Sin(s.Seconds * .4f + s.Own) * (1 - run);
             Vector3 rear = V(-.36f, .2f, -.24f), rake = V(.12f, -.32f, .86f);
-            g.HandL = Vector3.Lerp(Vector3.Lerp(g.HandL, rear, wind), rake, hit);
-            g.HandR = Vector3.Lerp(Vector3.Lerp(g.HandR, V(.4f, .46f, -.16f), wind), V(-.14f, -.24f, .92f), hit);
+            g.HandL = Vector3.Lerp(Vector3.Lerp(g.HandL, rear, wind), rake, s.Throw);
+            g.HandR = Vector3.Lerp(Vector3.Lerp(g.HandR, V(.4f, .46f, -.16f), wind), V(-.14f, -.24f, .92f), s.Throw);
             g.Turn += .22f * wind - .12f * hit;
             g.GripL = Q(-.7f * wind + .2f * hit); g.GripR = Q(-.9f * wind + .2f * hit);
-            g.FootL.Z += .1f * wind + .3f * hit; g.FootR.Z -= .16f * wind + .1f * hit;
+            g.FootL.Z += .1f * wind + .3f * s.Fore; g.FootR.Z -= .16f * wind + .1f * s.Aft;
             g.Jaw = .06f + .75f * hit + .2f * wind;
             g.Pose(f, b, s);
             float open = .1f * sway + .55f * heed + .35f * wind - .9f * hit - .15f * run;
@@ -111,14 +111,19 @@ namespace Labyrinth.Rendering
         static void Four(Flesh f, in Stance s, Bone[] b, Gait g)
         {
             var j = f.Joints;
-            float dead = s.Dead, go = Rules.Clamp(s.Pace / .6f, 0, 1), run = Rules.Clamp((s.Pace - 2) / 3, 0, 1), leg = j[Cat.Chest].Y;
-            float length = g.Stride * leg * (1.6f + 1.5f * run), duty = .62f - .26f * run, lift = leg * (.13f + .16f * run);
+            float dead = s.Dead, go = s.Set ? 0 : Rules.Clamp(s.Pace / .6f, 0, 1), run = Rules.Clamp((s.Pace - 2) / 3, 0, 1), leg = j[Cat.Chest].Y;
+            float length = g.Stride * leg * Stretch(s.Pace, true), duty = .62f - .26f * run, lift = leg * (.13f + .16f * run);
             // Walks with a leg at each corner in turn, runs with the pairs together.
             float pair = Mix(.5f, .1f, run * g.Bound), lead = Mix(.25f, .45f, run * g.Bound);
-            g.FrontL += Step(s.Walked, length, duty, 0, lift, out float a) * go;
-            g.FrontR += Step(s.Walked, length, duty, pair, lift, out float c) * go;
-            g.HindL += Step(s.Walked, length, duty, lead, lift, out float d) * go;
-            g.HindR += Step(s.Walked, length, duty, lead + pair, lift, out float e) * go;
+            g.FrontL += Along(Step(s.Walked, length, duty, 0, lift, out float a), s.Drift) * go;
+            g.FrontR += Along(Step(s.Walked, length, duty, pair, lift, out float c), s.Drift) * go;
+            g.HindL += Along(Step(s.Walked, length, duty, lead, lift, out float d), s.Drift) * go;
+            g.HindR += Along(Step(s.Walked, length, duty, lead + pair, lift, out float e), s.Drift) * go;
+            // Off the floor with all four, and down on the front pair first.
+            float heft = s.Heft, air = s.Air;
+            g.Shift += V(0, .3f * air, .16f * heft) * leg; g.Dive -= .27f * leg * heft; g.Drop -= .08f * leg * heft; g.Neck += .3f * heft; g.Nod += .12f * heft; g.Arch += .12f * heft;
+            g.FrontL.Y += leg * (.34f * air + .12f * s.Lifted(s.Fore)); g.FrontR.Y += leg * (.44f * air + .12f * s.Lifted(s.Aft));
+            g.HindL.Y += leg * (.3f * air + .12f * s.Lifted(s.Aft)); g.HindR.Y += leg * (.24f * air + .12f * s.Lifted(s.Fore));
             float t = s.Walked / length * 2 * PI, bound = run * g.Bound * go;
             g.Shift.Y += leg * (.045f * bound * Sin(t + 1) - .012f * go * Cos(2 * t));
             float rock = .13f * bound * Sin(t);
@@ -163,13 +168,13 @@ namespace Labyrinth.Rendering
             float wind = s.Wind, hit = s.Hit, alert = s.Is(FoeState.Notice) ? 1 : 0;
             var g = new Gait { Stride = 1, Bound = 1, Neck = .12f, Nod = .1f, Jaw = .12f, Tail = -.2f };
             // It drops its head and gathers its haunches. Then all of it goes at once.
-            g.Dive = -.2f * wind + .06f * hit; g.Drop = -.09f * wind + .12f * hit; g.Shift = V(0, .1f * hit, -.13f * wind + .12f * hit);
+            g.Dive = -.2f * wind + .06f * hit; g.Drop = -.09f * wind + .12f * hit; g.Shift = V(0, 0, -.13f * wind + .12f * hit);
             g.Arch = -.1f + .25f * wind - .3f * hit;
             g.Neck += .5f * wind - .35f * hit + .1f * Sin(s.Seconds * 2); g.Nod += -.45f * wind - .1f * hit - .15f * alert;
             g.Jaw += .25f * wind + .75f * hit + .06f * Sin(s.Seconds * 7);
             g.Tail += .5f * wind - .3f * alert; g.Look = .15f * Sin(s.Seconds * 23) * wind;
-            g.FrontL = V(0, .14f * hit, .1f * wind + .36f * hit); g.FrontR = V(0, .2f * hit, .16f * wind + .3f * hit);
-            g.HindL = V(0, 0, -.04f * wind - .26f * hit); g.HindR = V(0, 0, .02f * wind - .2f * hit);
+            g.FrontL = V(0, 0, .1f * wind + .36f * s.Fore); g.FrontR = V(0, 0, .16f * wind + .3f * s.Aft);
+            g.HindL = V(0, 0, -.04f * wind - .26f * s.Aft); g.HindR = V(0, 0, .02f * wind - .2f * s.Fore);
             if (s.Still)
             {
                 // Curled up, with one ear for the passage.

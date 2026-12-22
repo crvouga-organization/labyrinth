@@ -126,17 +126,17 @@ namespace Labyrinth.Rendering
             s.Rough = 0;
             s.Hide = Hide.Leather;
             for (int i = -3; i < 4; i++) s.Horn(Man.Head, head + V(i * .0125f, .054f, .126f - .003f * i * i * .3f), head + V(i * .0125f + .004f, .014f, .124f - .003f * i * i * .3f), .003f, .003f, 0x2c2118, 0, 3); // stitches
-            s.Ring(Man.Head, head + V(0, -.02f, .0f), .083f, .011f, Q(.15f), 0x4a3b26, 14, 5);
+            s.Ring(Man.Head, head + V(0, -.02f, .0f), .083f, .011f, Q(.15f), 0x4a3b26, 12, 4);
             // Iron.
             s.Hide = Hide.Metal;
             Vector3 neck = s[leash] + V(0, .035f, .13f);
-            s.Ring(Man.Chest, neck, .092f, .019f, Q(.2f), Iron, 14, 6);
-            s.Ring(Man.Chest, neck + V(0, -.02f, -.1f), .028f, .008f, Q(0, 0, PI / 2), Rust, 9, 4);
+            s.Ring(Man.Chest, neck, .092f, .019f, Q(.2f), Iron, 13, 5);
+            s.Ring(Man.Chest, neck + V(0, -.02f, -.1f), .028f, .008f, Q(0, 0, PI / 2), Rust, 8, 3);
             foreach (int side in Sides)
             {
                 int hand = L(Man.HandL, side);
-                s.Ring(hand - 1, Vector3.Lerp(s[hand - 1], s[hand], .86f), .043f, .014f, Hang(side), Iron, 10, 5);
-                s.Ring(L(Man.FootL, side) - 1, s[L(Man.FootL, side)] + V(0, .06f, -.01f), .05f, .013f, Quaternion.Identity, Rust, 10, 5);
+                s.Ring(hand - 1, Vector3.Lerp(s[hand - 1], s[hand], .86f), .043f, .014f, Hang(side), Iron, 9, 4);
+                s.Ring(L(Man.FootL, side) - 1, s[L(Man.FootL, side)] + V(0, .06f, -.01f), .05f, .013f, Quaternion.Identity, Rust, 9, 4);
             }
             Vector3 grip = s[Man.HandR] + V(.03f, -.09f, 0);
             s.Links(Man.HandR, grip + V(0, .02f, .03f), grip - V(0, .24f, 0), 4, .021f, Iron);
@@ -144,14 +144,14 @@ namespace Labyrinth.Rendering
             s.Hide = Hide.Rock;
             s.Ball(ball, s[ball] - V(0, .05f, 0), .085f, 0x504b45, 9, 6);
             s.Ring(ball, s[ball] - V(0, .05f, 0), .086f, .012f, Q(.2f), Rust, 12, 4);
-            Gown(s, Man.Pelvis, V(0, 1.06f, 0), .118f, .235f, .43f, 0x4b4335, 6, .1f, .42f, 0, 20, 5, flat: .92f);
+            Gown(s, Man.Pelvis, V(0, 1.06f, 0), .118f, .235f, .43f, 0x4b4335, 5, .1f, .42f, 0, 16, 4, flat: .92f);
             // A shirt that has only one shoulder left.
             s.Hide = Hide.Cloth;
             s.Sheet((u, v) =>
             {
                 float a = -.5f + u * 5.1f, w = .175f - .04f * v + .012f * Cos(a * 7), tear = 1 - .45f * (Sculptor.Noise(V(a * 5, 2, 7)) * .5f + .5f);
                 return V(Sin(a) * w * 1.03f, 1.475f - .035f * Abs(Sin(a)) - .16f * Max(0, Sin(a)) * (1 - v) - .4f * v * tear, Cos(a) * w * .83f - .012f);
-            }, (u, v) => (Man.Chest, Man.Pelvis, v < .5f ? 0 : v - .5f), 18, 5, (u, v) => Shade(0x574c3a, 1.05f - .25f * v + .14f * Cos((-.5f + u * 5.1f) * 7)), .005f);
+            }, (u, v) => (Man.Chest, Man.Pelvis, v < .5f ? 0 : v - .5f), 15, 4, (u, v) => Shade(0x574c3a, 1.05f - .25f * v + .14f * Cos((-.5f + u * 5.1f) * 7)), .005f);
         }
 
         // It has screamed so often that the jaw has come away from the skull.
@@ -187,7 +187,7 @@ namespace Labyrinth.Rendering
             foreach (int side in Sides) for (int i = 0; i < 3; i++)
             {
                 Vector3 a = head + V(side * (.048f - .006f * i), .018f, .036f + .02f * i), b = jaw + V(side * (.045f - .011f * i), -.012f - .014f * i, .004f + .02f * i);
-                s.Tube(t => Vector3.Lerp(a, b, t), t => t < .5f ? (Man.Head, Man.Jaw, t) : (Man.Jaw, Man.Head, 1 - t), t => .008f - .012f * t * (1 - t), 5, 5, (t, x) => Blend(skin, 0x8a5048, 4 * t * (1 - t)), 1.6f);
+                s.Tube(t => Vector3.Lerp(a, b, t), t => t < .5f ? (Man.Head, Man.Jaw, t) : (Man.Jaw, Man.Head, 1 - t), t => .008f - .012f * t * (1 - t), 4, 3, (t, x) => Blend(skin, 0x8a5048, 4 * t * (1 - t)), 1.6f);
             }
             Teeth(s, Man.Head, head + V(-.03f, .004f, .082f), head + V(.03f, .004f, .082f), V(0, 0, .018f), 8, .017f, .0045f, false);
             Teeth(s, Man.Jaw, jaw + V(-.02f, -.036f, .05f), jaw + V(.02f, -.036f, .05f), V(0, 0, .016f), 6, .015f, .004f, true);
@@ -203,13 +203,13 @@ namespace Labyrinth.Rendering
             }
             // The shroud, caught at the shoulders and open down the front of one arm.
             float top = s[Man.ArmR].Y;
-            Gown(s, Man.Pelvis, V(0, .99f, -.01f), .1f, .35f, .015f, shroud, 7, .13f, .1f, .26f, 26, 8, flat: .9f, waist: .03f);
+            Gown(s, Man.Pelvis, V(0, .99f, -.01f), .1f, .35f, .015f, shroud, 6, .13f, .1f, .26f, 22, 6, flat: .9f, waist: .03f);
             s.Hide = Hide.Cloth;
             s.Sheet((u, v) =>
             {
                 float a = u * 2 * PI, e = Rules.Ease(Min(1, v * 3.2f)), w = .062f + (.128f + .04f * Abs(Sin(a))) * e - .062f * Rules.Ease(Max(0, v * 1.5f - .5f)) + .009f * Cos(a * 8 + v * 5) * e;
                 return V(Sin(a) * w, top + .115f - .1f * e * Abs(Sin(a)) - v * .47f, .01f - .025f * e + Cos(a) * w * .84f);
-            }, (u, v) => (Man.Chest, Man.Pelvis, v < .5f ? 0 : v - .5f), 22, 8, (u, v) => Shade(shroud, 1.02f - .14f * v + .15f * Cos(u * 2 * PI * 8 + v * 3)), .006f);
+            }, (u, v) => (Man.Chest, Man.Pelvis, v < .5f ? 0 : v - .5f), 19, 6, (u, v) => Shade(shroud, 1.02f - .14f * v + .15f * Cos(u * 2 * PI * 8 + v * 3)), .006f);
             foreach (int side in Sides)
             {
                 // Sleeves torn off at the elbow.
@@ -270,9 +270,9 @@ namespace Labyrinth.Rendering
             // A plume of what is left of a banner.
             s.Hide = Hide.Cloth;
             s.Sheet((u, v) => head + V((u - .5f) * (.03f + .02f * v), .3f - .4f * v * v + .03f * Sin(u * 9), -.02f - .3f * v + .1f * v * v), (u, v) => (Man.Head, Man.Chest, .4f * v), 2, 6, (u, v) => Shade(cloth, 1.1f - .4f * v), .02f);
-            Gown(s, Man.Pelvis, V(0, 1.17f, .01f), .215f, .4f, .5f, cloth, 7, .09f, .32f, .04f, 24, 5, flat: .92f);
+            Gown(s, Man.Pelvis, V(0, 1.17f, .01f), .215f, .4f, .5f, cloth, 6, .09f, .32f, .04f, 19, 4, flat: .92f);
             s.Hide = Hide.Leather;
-            s.Ring(Man.Pelvis, V(0, 1.17f, .0f), .2f, .024f, Quaternion.Identity, 0x3a2a1e, 18, 5);
+            s.Ring(Man.Pelvis, V(0, 1.17f, .0f), .2f, .024f, Quaternion.Identity, 0x3a2a1e, 15, 4);
             // The door: planks, straps, a lock, and the hinges it was torn from.
             var f = new Fittings();
             for (int i = 0; i < 5; i++) f.Plank(V((i - 2) * .163f, 0, 0), .158f, 1.42f - .05f * Abs(i - 2), .055f, i % 2 == 0 ? 0x463627u : 0x524130u);
@@ -289,9 +289,9 @@ namespace Labyrinth.Rendering
             Vector3 k = s[key];
             s.Hide = Hide.Metal;
             s.Horn(key, k + V(0, .16f, 0), k - V(0, .98f, 0), .027f, .03f, edge, iron, 8);
-            foreach (float y in new[] { .1f, -.12f, -.72f, -.98f }) s.Ring(key, k + V(0, y, 0), .03f, .013f, Quaternion.Identity, edge, 9, 4);
-            foreach (int side in Sides) s.Ring(key, k + V(0, .25f, side * .058f), .058f, .019f, Q(0, 0, PI / 2), edge, 11, 5);
-            s.Ring(key, k + V(0, .33f, 0), .058f, .019f, Q(0, 0, PI / 2), edge, 11, 5);
+            foreach (float y in new[] { .1f, -.12f, -.72f, -.98f }) s.Ring(key, k + V(0, y, 0), .03f, .013f, Quaternion.Identity, edge, 8, 3);
+            foreach (int side in Sides) s.Ring(key, k + V(0, .25f, side * .058f), .058f, .019f, Q(0, 0, PI / 2), edge, 10, 4);
+            s.Ring(key, k + V(0, .33f, 0), .058f, .019f, Q(0, 0, PI / 2), edge, 10, 4);
             var bit = new Fittings();
             bit.Strip(V(0, -.8f, .13f), .05f, .1f, .24f, 0x5d625c); bit.Strip(V(0, -.93f, .15f), .05f, .08f, .28f, 0x5d625c); bit.Strip(V(0, -.865f, .22f), .05f, .1f, .07f, 0x5d625c);
             s.Graft(key, bit, k);
@@ -365,7 +365,7 @@ namespace Labyrinth.Rendering
                 float a = i * PI / 3, r = .24f + .04f * (i % 2), lean = .3f + .3f * (i % 3);
                 Quaternion turn = Q(lean, a);
                 Vector3 mid = V(0, .24f + .04f * (i % 3), 0);
-                s.Tube(t => mid + Vector3.Transform(V(Sin(t * 2 * PI) * r, .06f * Sin(t * 4 * PI + i), Cos(t * 2 * PI) * r), turn), t => (core, core, 0), t => .044f + .01f * Sin(t * 13 + i), 13, 5, (t, x) => Blend(bark, green, .3f + .3f * Sin(t * 9 + i)));
+                s.Tube(t => mid + Vector3.Transform(V(Sin(t * 2 * PI) * r, .06f * Sin(t * 4 * PI + i), Cos(t * 2 * PI) * r), turn), t => (core, core, 0), t => .044f + .01f * Sin(t * 13 + i), 12, 4, (t, x) => Blend(bark, green, .3f + .3f * Sin(t * 9 + i)));
             }
             for (int i = 0; i < 6; i++)
             {
@@ -374,12 +374,12 @@ namespace Labyrinth.Rendering
                 s.Horn(core, new[] { V(Sin(a) * .08f, .2f, Cos(a) * .08f), V(Sin(a) * .26f, .1f, Cos(a) * .26f), V(Sin(a + .2f) * far * .8f, .035f, Cos(a + .2f) * far * .8f), V(Sin(a + .5f) * far, -.03f, Cos(a + .5f) * far) }, .055f, .018f, bark, Shade(bark, .8f), 6);
             }
             s.Hide = Hide.Cloth;
-            for (int i = 0; i < 26; i++)
+            for (int i = 0; i < 20; i++)
             {
                 // A litter of leaves caught in it.
                 float a = i * 2.4f, high = .1f + .34f * (i % 7) / 6f, r = .25f + .05f * Sin(i * 1.7f), l = .14f + .04f * (i % 3);
                 Vector3 way = V(Sin(a), .35f - .5f * (i % 3 == 0 ? 1 : 0), Cos(a)), side = V(Cos(a), .2f * Sin(i), -Sin(a)), root = V(Sin(a) * r, high, Cos(a) * r);
-                s.Sheet((u, v) => root + way * (l * v) - Y * (.05f * v * v) + side * ((u - .5f) * .11f * Sin(PI * Min(1, .12f + v * .9f))) - Y * (.025f * Abs(u - .5f)), (u, v) => (core, core, 0), 2, 3,
+                s.Sheet((u, v) => root + way * (l * v) - Y * (.05f * v * v) + side * ((u - .5f) * .11f * Sin(PI * Min(1, .12f + v * .9f))) - Y * (.025f * Abs(u - .5f)), (u, v) => (core, core, 0), 2, 2,
                     (u, v) => Blend(i % 4 == 0 ? 0x74492au : green, i % 3 == 0 ? 0x8a6a34u : 0x6f7a3cu, v), .003f);
             }
             s.Hide = Hide.Leather;
@@ -388,23 +388,23 @@ namespace Labyrinth.Rendering
             {
                 int first = 2 + i * BriarBones;
                 var row = arms[i] = new[] { core, first, first + 1, first + 2, first + 3 };
-                s.Vine(row, .058f, .015f, 13, 6, bark, young, .008f);
+                s.Vine(row, .058f, .015f, 12, 5, bark, young, .008f);
                 // A second, thinner stem winds round the first.
                 float turn = i;
-                s.Tube(t => s.Along(row, t * .93f) + V(Sin(t * 17 + turn), Cos(t * 17 + turn), Cos(t * 17 + turn) * .4f) * (.066f - .034f * t), t => Sculptor.Held(row, t * .93f), t => .021f - .012f * t, 14, 3, (t, x) => Blend(green, young, t));
-                for (int k = 0; k < 15; k++)
+                s.Tube(t => s.Along(row, t * .93f) + V(Sin(t * 17 + turn), Cos(t * 17 + turn), Cos(t * 17 + turn) * .4f) * (.066f - .034f * t), t => Sculptor.Held(row, t * .93f), t => .021f - .012f * t, 13, 3, (t, x) => Blend(green, young, t));
+                for (int k = 0; k < 13; k++)
                 {
-                    float t = .1f + .88f * k / 14, a = k * 2.4f + i;
+                    float t = .1f + .88f * k / 12, a = k * 2.4f + i;
                     var (one, two, share) = Sculptor.Held(row, t);
                     Vector3 at = s.Along(row, t), next = s.Along(row, Min(1, t + .05f)), way = Vector3.Normalize(next - at + V(0, 1e-4f, 0)), out1 = Vector3.Normalize(Vector3.Cross(way, V(Sin(a), Cos(a), .3f)));
                     float size = .08f + .06f * t;
-                    s.Horn(one, at + out1 * .02f, at + out1 * (.02f + size) - way * size * .55f, .014f, .001f, thorn, 0xc9b184, 4);
+                    s.Horn(one, at + out1 * .02f, at + out1 * (.02f + size) - way * size * .55f, .015f, .001f, thorn, 0xc9b184, 3);
                     if (k % 3 != 1) continue;
                     // Leaves, already turning.
                     Vector3 leaf = at + out1 * .03f, side = Vector3.Cross(way, out1);
                     float l = .13f;
                     s.Hide = Hide.Cloth;
-                    s.Sheet((u, v) => leaf + out1 * (l * v) + Y * (.05f * Sin(v * 2.5f)) + side * ((u - .5f) * .1f * Sin(PI * Min(1, .12f + v * .9f))) + Y * (-.03f * Abs(u - .5f)), (u, v) => (one, one, 0), 2, 3, (u, v) => Blend(green, k % 2 == 0 ? 0x8a5a2cu : 0x6f7a3cu, v), .003f);
+                    s.Sheet((u, v) => leaf + out1 * (l * v) + Y * (.05f * Sin(v * 2.5f)) + side * ((u - .5f) * .1f * Sin(PI * Min(1, .12f + v * .9f))) + Y * (-.03f * Abs(u - .5f)), (u, v) => (one, one, 0), 2, 2, (u, v) => Blend(green, k % 2 == 0 ? 0x8a5a2cu : 0x6f7a3cu, v), .003f);
                     s.Hide = Hide.Leather;
                 }
                 // The hook that does the harm.
@@ -419,7 +419,7 @@ namespace Labyrinth.Rendering
                 float a = i * 2 * PI / 5 + ring * .63f, open = .38f + .42f * ring, size = .1f + .035f * ring;
                 Vector3 way = V(Sin(a), 0, Cos(a)), side = V(Cos(a), 0, -Sin(a));
                 s.Sheet((u, v) => heart + way * (size * v * Sin(open) * 1.6f + .012f) + Y * (size * v * Cos(open) - .05f * v * v * ring) + side * ((u - .5f) * size * 1.35f * Sin(PI * Min(1, .18f + v * .74f))) + way * (-.05f * Abs(u - .5f) * v),
-                    (u, v) => (bloom, bloom, 0), 3, 3, (u, v) => Blend(Shade(rose, .55f), Shade(rose, 1.25f), v), .004f);
+                    (u, v) => (bloom, bloom, 0), 3, 2, (u, v) => Blend(Shade(rose, .55f), Shade(rose, 1.25f), v), .004f);
             }
             s.Hide = Hide.Wet;
             s.Ball(bloom, heart + Y * .03f, .034f, 0x2a0a0c, 9, 6);

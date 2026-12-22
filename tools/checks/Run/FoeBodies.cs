@@ -29,7 +29,7 @@ namespace Labyrinth.Checks
                 Require(f.Corners.Length == twin.Corners.Length && f.Indices.SequenceEqual(twin.Indices) &&
                     Enumerable.Range(0, f.Corners.Length).All(i => f.Corners[i].At == twin.Corners[i].At && f.Corners[i].Dye == twin.Corners[i].Dye), $"{kind} did not grow the same way twice");
                 bool boss = Foes.Boss(kind);
-                int triangles = f.Indices.Length / 3, most = boss ? 14000 : 7600;
+                int triangles = f.Indices.Length / 3, most = boss || kind == FoeKind.Hunter ? 12000 : 4000;
                 whole += triangles;
                 Expect(triangles <= most && f.Corners.Length < 65536 && f.Joints.Length < 64, $"{kind} has {triangles} triangles and {f.Joints.Length} joints");
                 Require(f.Corners.All(c => c.One < f.Joints.Length && c.Two < f.Joints.Length && c.Share >= 0 && c.Share <= .5f && MathF.Abs(c.Normal.Length() - 1) < .01f), $"{kind} has a corner nobody holds");

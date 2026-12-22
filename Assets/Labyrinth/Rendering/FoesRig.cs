@@ -18,6 +18,7 @@ namespace Labyrinth.Rendering
         public float Pace;      // metres a second
         public float Seconds;   // of the island's clock, for breath and wind
         public float Lift;      // metres above the floor
+        public float Drift;     // which way it goes, radians from its nose
         public float Look;      // where whoever it has chosen is, radians from its nose
         public float Rise;      // and how far above its own eyes, radians
         public int Phase;       // of a boss, or scars on the Hunter
@@ -28,6 +29,19 @@ namespace Labyrinth.Rendering
         // How far a wind-up has come, how fresh a blow is, and what is left of it.
         public float Wind => State == FoeState.Windup ? Rules.Ease(Rules.Clamp(Progress * 1.35f, 0, 1)) : 0;
         public float Hit => State == FoeState.Strike ? Rules.Ease(Rules.Clamp(Progress * 3, 0, 1)) : State == FoeState.Recover ? 1 - Rules.Ease(Rules.Clamp(Progress * 1.5f, 0, 1)) : 0;
+        // A blow is led from the hips, and the hand comes last.
+        public float Throw => State == FoeState.Strike ? Rules.Ease(Rules.Clamp(Progress * 2.2f - .25f, 0, 1)) : Hit;
+        // Whoever leaps at you leaves the floor for it. Then all of the weight
+        // arrives, goes on past the feet and has to be lifted again.
+        public bool Leaps => State == FoeState.Strike && Foes.Card(Kind).Lunge >= 1;
+        // Drawing back, in the air or getting its weight back, it takes no steps.
+        public bool Set => Leaps || State is FoeState.Windup or FoeState.Recover;
+        public float Air => Leaps ? Sin(PI * Rules.Clamp(Progress, 0, 1)) : 0;
+        public float Heft => State != FoeState.Recover ? 0 : Progress < .14f ? Rules.Ease(Rules.Clamp(Progress / .14f, 0, 1)) : 1 - Rules.Ease(Rules.Clamp((Progress - .14f) / .5f, 0, 1));
+        // The feet come back under it one after the other, and not along the floor.
+        public float Fore => State == FoeState.Recover ? Rules.Ease(Rules.Clamp(2 * Hit - 1, 0, 1)) : Hit;
+        public float Aft => State == FoeState.Recover ? Rules.Ease(Rules.Clamp(2 * Hit, 0, 1)) : Hit;
+        public float Lifted(float share) => State is FoeState.Recover or FoeState.Windup ? 4 * share * (1 - share) : 0;
         public float Dizzy => State is FoeState.Stunned or FoeState.Exposed ? 1 : 0;
         public float Dead => State == FoeState.Dead ? Rules.Ease(Rules.Clamp(Progress * 5, 0, 1)) : 0;
         public float Sink => State == FoeState.Dead ? Rules.Ease(Rules.Clamp(Progress * 2.2f - 1.2f, 0, 1)) : 0;
@@ -94,6 +108,12 @@ namespace Labyrinth.Rendering
             air = Sin(PI * u);
             return new Vector3(0, lift * air, -half + 2 * half * e);
         }
+
+        // Feet go where the body goes, which is not always where it looks.
+        public static Vector3 Along(Vector3 step, float drift) => new Vector3(step.Z * Sin(drift), step.Y, step.Z * Cos(drift));
+
+        // How far a stride opens at this pace, for its size. Two legs, or four.
+        public static float Stretch(float pace, bool four) => four ? 1.6f + 1.5f * Rules.Clamp((pace - 2) / 3, 0, 1) : 1.5f + 1.1f * Rules.Clamp((pace - 1.2f) / 3.5f, 0, 1);
     }
 
     // Everything somebody on two legs can do with them. Hands are given from
@@ -110,6 +130,7 @@ namespace Labyrinth.Rendering
         public float ToeL, ToeR;
         public float Swell;                 // of the chest, a share
         public float Palm;                  // what hangs below a wrist, and stays off the floor
+        public bool Gown;                   // down to the floor, so its weight goes into its back and not its knees
 
         public static Gesture Rest(Flesh f)
         {
@@ -123,10 +144,10 @@ namespace Labyrinth.Rendering
         // Walks. Weight goes from foot to foot, and the shoulders answer the hips.
         public void Walk(Flesh f, in Stance s, float stride, float heavy, float swing)
         {
-            float leg = f.Joints[Man.ThighL].Y, run = Rules.Clamp((s.Pace - 1.2f) / 3.5f, 0, 1), go = Rules.Clamp(s.Pace / .7f, 0, 1);
-            float length = stride * leg * (1.5f + 1.1f * run), duty = .62f - .2f * run, lift = leg * (.1f + .13f * run);
-            FootL += Rig.Step(s.Walked, length, duty, 0, lift, out float up) * go;
-            FootR += Rig.Step(s.Walked, length, duty, .5f, lift, out float down) * go;
+            float leg = f.Joints[Man.ThighL].Y, run = Rules.Clamp((s.Pace - 1.2f) / 3.5f, 0, 1), go = s.Set ? 0 : Rules.Clamp(s.Pace / .7f, 0, 1);
+            float length = stride * leg * Rig.Stretch(s.Pace, false), duty = .62f - .2f * run, lift = leg * (.1f + .13f * run);
+            FootL += Rig.Along(Rig.Step(s.Walked, length, duty, 0, lift, out float up), s.Drift) * go;
+            FootR += Rig.Along(Rig.Step(s.Walked, length, duty, .5f, lift, out float down), s.Drift) * go;
             ToeL += .5f * up * go;
             ToeR += .5f * down * go;
             float t = (s.Walked / length + duty * .5f) * 2 * PI;
@@ -169,6 +190,12 @@ namespace Labyrinth.Rendering
                 FootL.Z -= .3f * j[Man.Pelvis].Y * dead; FootR.Z -= .42f * j[Man.Pelvis].Y * dead;
                 Hip.Y -= s.Sink * .5f;
             }
+            float high = j[Man.Pelvis].Y, heft = s.Heft, air = s.Air;
+            Hip += new Vector3(0, .12f * air - (Gown ? 0 : .13f * heft), .07f * heft) * high;
+            Bend += .2f * heft; Nod += .22f * heft; HandL.Y -= .08f * high * heft; HandR.Y -= .1f * high * heft;
+            FootL.Y += high * (.16f * air + .07f * s.Lifted(s.Is(FoeState.Windup) ? s.Wind : s.Fore));
+            FootR.Y += high * (.13f * air + .07f * s.Lifted(s.Is(FoeState.Windup) ? 0 : s.Aft));
+            ToeL -= .3f * air; ToeR += .5f * air;
             Vector3 hip = j[Man.Pelvis] + Hip;
             b[Man.Pelvis] = new Bone(hip, Rig.Q(Lean, Twist, Tilt));
             b[Man.Chest] = new Bone(b[Man.Pelvis].Out(j[Man.Chest] - j[Man.Pelvis]), b[Man.Pelvis].Turn * Rig.Q(Bend, Turn, Side)) { Size = new Vector3(1 + Swell, 1 + Swell * .3f, 1 + Swell * 1.4f) };
