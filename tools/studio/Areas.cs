@@ -44,6 +44,7 @@ namespace Studio { internal static partial class Shot {
     var at = new V(bed.At.X, bed.Y, bed.At.Z);
     Blocks.Add((shape.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + at, v.Normal, v.Color, v.Material, v.Detail, v.Lean), rows)).ToArray(), shape.Indices.ToArray(), casts));
   }
+  static readonly List<(WaterBrook.Piece Piece, V At)> Surges = new List<(WaterBrook.Piece, V)>();
   // The live half of the maze as it stands on one tick: TICK=, AWAKE= seconds.
   static void MazeLive(List<DistrictCorner> points, List<int> ids, PigmentRows rows, RunPlan plan) {
     int Read(string name, int other) => int.TryParse(Environment.GetEnvironmentVariable(name), out int n) ? n : other;
@@ -61,7 +62,7 @@ namespace Studio { internal static partial class Shot {
     }
     foreach (var bed in beds) { Block(bed, bed.Core, rows, true); Block(bed, bed.Fine, rows, false); Beds.Add(bed); }
     int seen = 0;
-    foreach (var piece in live.Pieces) if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { Put(live.Shapes[shape], pose); seen++; }
+    foreach (var piece in live.Pieces) if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { if (piece.Kind == PieceKind.Water) Surges.Add((live.Waters[shape], pose.Translation)); else Put(live.Shapes[shape], pose); seen++; }
     for (int i = Glows.Count - 1; i >= 0; i--) { if (!Glows[i].Burns(run, i)) { Glows.RemoveAt(i); continue; } Put(Fittings.Glow(Glows[i].Kind), M.CreateTranslation(Glows[i].At)); }
     Console.WriteLine($"courts {beds.Count} beds, {beds.Sum(b => b.Core.Indices.Count / 3)} triangles that cast, worst {beds.Max(b => b.Core.Indices.Count / 3)}, {beds.Sum(b => b.Fine.Indices.Count / 3)} that do not, worst {beds.Max(b => b.Fine.Indices.Count / 3)}, {beds.Sum(b => b.Leaves.Vertices.Count / 4)} sprays in {still:F0} ms, worst court {worst:F1}; {live.Pieces.Count} pieces of {live.Shapes.Count} shapes, {seen} showing; {Glows.Count} flames");
   }

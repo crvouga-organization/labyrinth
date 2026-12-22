@@ -67,6 +67,8 @@ namespace Labyrinth.Rendering
         public Material Plain { get; }
         // Land has a shader of its own.
         public Material Ground;
+        // Water that a run lets in. Let go of with the rest.
+        public Material Stream;
         readonly HashSet<Mesh> ground = new HashSet<Mesh>();
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
@@ -373,6 +375,7 @@ namespace Labyrinth.Rendering
             Finish();
             if (Foliage) Object.Destroy(Foliage);
             if (Plain) Object.Destroy(Plain);
+            if (Stream) Object.Destroy(Stream);
             meadow.Clear();
             standing.Clear();
             waiting.Clear();
