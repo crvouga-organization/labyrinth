@@ -245,7 +245,7 @@ const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tun
 const SPRIGS = 39
 const gone = m => m.name.startsWith('mantle sprigs') && [0, 1, 2].reduce((d, k) => d + Math.max(m.box[k] - view[64 + k], 0, view[64 + k] - m.box[k + 3]) ** 2, 0) >= SPRIGS * SPRIGS
 // Some things have a mesh of their own for every picture of a clip.
-function shown(m, cam) { return (m.cam === undefined || m.cam === cam) && (m.frame === undefined || m.frame === now.frame) && level(m) && !gone(m) && (!parts || parts.test(m.name)) }
+function shown(m, cam) { return (m.cam === undefined || m.cam === cam || m.cam.includes?.(cam)) && (m.frame === undefined || m.frame === now.frame) && level(m) && !gone(m) && (!parts || parts.test(m.name)) }
 // Leave out a pass, a shader, a mesh or everything whose name starts so.
 const skip = new Set()
 // What a quality step may change. "far" and "sky" count frames between redraws.

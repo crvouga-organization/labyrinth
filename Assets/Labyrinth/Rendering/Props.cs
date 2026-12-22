@@ -21,7 +21,11 @@ namespace Labyrinth.Rendering
             Quay(laid, island, plan);
             if (plan != null)
                 foreach (var spot in plan.Spots)
-                    if (spot.Kind == SpotKind.Barrel) Put(laid, "barrel-b", new V(spot.At.X, spot.Y, spot.At.Z), spot.Facing.Yaw, .88f);
+                    if (spot.Kind == SpotKind.Barrel)
+                    {
+                        Seat(island, spot.At, .3f, out float foot);
+                        Put(laid, "barrel-b", new V(spot.At.X, Max(foot, spot.Y - .2f), spot.At.Z), spot.Facing.Yaw, .88f);
+                    }
                     else if (spot.Kind == SpotKind.Person) Pitch(laid, island, spot, (Person)spot.Arg);
             for (int i = 0; i < island.Plots.Count; i++) Doorstep(laid, island, plan, i);
             return laid;
@@ -56,12 +60,18 @@ namespace Labyrinth.Rendering
             laid.Add(new Strewn(at, yaw, size, Scans.Find(name)));
         }
 
-        // Sits on the lowest ground under its rim, but never half buried.
-        static float Seat(IIsland island, Point p, float reach)
+        // Sits on the lowest ground under its rim, so that no side hangs in the
+        // air. False on a slope that would bury the other side too deep.
+        static bool Seat(IIsland island, Point p, float reach, out float low)
         {
-            float here = island.Sample(p).Y, low = here;
-            for (int k = 0; k < 4; k++) low = Min(low, island.Sample(p + Point.Forward(k * PI / 2) * reach).Y);
-            return Max(low, here - .06f);
+            low = island.Sample(p).Y;
+            float top = low;
+            for (int k = 0; k < 8; k++)
+            {
+                float y = island.Sample(p + Point.Forward(k * PI / 4) * reach).Y;
+                low = Min(low, y); top = Max(top, y);
+            }
+            return top - low < .2f;
         }
 
         static void Quay(List<Strewn> laid, IIsland island, RunPlan plan)
@@ -82,7 +92,8 @@ namespace Labyrinth.Rendering
                 Point p = landing + new Point((k % 2 == 0 ? -1 : 1) * (2.7f + .8f * (k / 2 % 3)), .4f + .9f * (k / 6));
                 var ground = island.Sample(p);
                 if (ground.Depth > 0 || ground.Y < Harbor.Sea + .35f || Abs(ground.Y - island.Sample(p + new Point(0, .6f)).Y) > .25f || !Free(island, plan, -1, p, .7f)) continue;
-                Put(laid, "net-a", new V(p.X, Seat(island, p, .4f), p.Z), .8f, 1);
+                if (!Seat(island, p, .4f, out float foot)) continue;
+                Put(laid, "net-a", new V(p.X, foot, p.Z), .8f, 1);
                 break;
             }
         }
@@ -135,19 +146,22 @@ namespace Labyrinth.Rendering
                 Point p = spot.At + spot.Facing.Right * (outside ? free * t.X : t.X) + spot.Facing * t.Z;
                 float reach = Scans.At(Scans.Find(t.Name)).Radius * t.Size;
                 // On the counter with the counter, on the ground with the ground.
-                Put(laid, t.Name, new V(p.X, t.Y > 0 ? spot.Y + t.Y : Seat(island, p, reach * .7f), p.Z), spot.Facing.Yaw + (outside ? free * t.Yaw : t.Yaw), t.Size);
+                float foot = spot.Y + t.Y;
+                if (t.Y == 0 && !Seat(island, p, reach * .85f, out foot)) continue;
+                Put(laid, t.Name, new V(p.X, foot, p.Z), spot.Facing.Yaw + (outside ? free * t.Yaw : t.Yaw), t.Size);
             }
         }
 
         // What waits by a door says who lives behind it. Whoever works at home
-        // keeps more of it about than others do.
+        // keeps more of it about than others do. They take turns at the two
+        // corners, so what is two apart in a list ends up side by side.
         static (string Name, float Size)[] Kept(Trade use) => use switch
         {
-            Trade.Fish => new[] { ("net-a", .8f), ("basket-b", 1), ("bucket-b", 1f), ("basket-b", .9f), ("rope-a", 1f), ("basket-a", 1.15f) },
-            Trade.Mill => new[] { ("crate-b", 1), ("basket-b", 1.1f), ("crate-a", .92f), ("basket-b", 1), ("bucket-b", 1f), ("crate-b", .95f) },
+            Trade.Fish => new[] { ("net-a", .8f), ("basket-b", 1), ("bucket-b", 1f), ("basket-a", 1.15f), ("basket-b", .9f), ("rope-a", 1f) },
+            Trade.Mill => new[] { ("crate-b", 1), ("basket-b", 1.1f), ("basket-b", 1), ("bucket-b", 1f), ("crate-a", .92f), ("crate-b", .95f) },
             Trade.Inn => new[] { ("crate-a", .92f), ("pot-b", 1), ("crate-b", 1), ("bucket-a", .8f) },
             Trade.Market => new[] { ("crate-b", 1), ("basket-a", 1.15f), ("basket-b", 1) },
-            Trade.Garden => new[] { ("pot-a", 1.25f), ("bucket-b", 1f), ("pot-a", 1f), ("basket-b", 1) },
+            Trade.Garden => new[] { ("pot-a", 1.25f), ("bucket-b", 1f), ("basket-b", 1), ("pot-a", 1f) },
             Trade.Grain => new[] { ("basket-b", 1.1f), ("bucket-b", 1f), ("crate-b", 1) },
             _ => new[] { ("basket-b", 1), ("bucket-a", .8f) }
         };
@@ -173,14 +187,16 @@ namespace Labyrinth.Rendering
                 // Its long side lies against the wall.
                 bool lengthwise = scan.MaxZ - scan.MinZ > scan.MaxX - scan.MinX;
                 float wide = .5f * size * (lengthwise ? scan.MaxZ - scan.MinZ : scan.MaxX - scan.MinX), deep = .5f * size * (lengthwise ? scan.MaxX - scan.MinX : scan.MaxZ - scan.MinZ);
-                int hand = i % 2 == 0 ? 1 : -1;
+                int hand = (i + index) % 2 == 0 ? 1 : -1;
                 float at = hand * (half - wide - (hand > 0 ? right : left));
                 if (hand * (at - door) < wide + .86f) continue;
                 Point p = wall.Center + front * (depth + deep + .16f) + along * at;
-                if (!Free(island, plan, index, p, Max(wide, deep))) continue;
+                if (!Free(island, plan, index, p, Max(wide, deep)) || !Seat(island, p, scan.Radius * size * .85f, out float foot)) continue;
                 if (hand > 0) right += 2 * wide + .16f; else left += 2 * wide + .16f;
-                float yaw = front.Yaw + (lengthwise ? PI / 2 : 0) + .12f * (hand + index % 3 - 1);
-                laid.Add(new Strewn(new V(p.X, Seat(island, p, deep), p.Z), yaw, size, part));
+                // The next one shows another side, a long one its other end.
+                bool even = Abs(wide - deep) < .15f * wide;
+                float yaw = front.Yaw + (lengthwise ? PI / 2 : 0) + (i / 2 + index) * (even ? PI / 2 : PI) + .09f * (hand + (i + index) % 3 - 1);
+                laid.Add(new Strewn(new V(p.X, foot, p.Z), yaw, size, part));
             }
         }
 
