@@ -67,6 +67,7 @@ namespace Labyrinth.Rendering
 
         readonly AnimalPlaces places;
         readonly IIsland island;
+        readonly Func<Point, float> ground;
         readonly ulong seed;
         readonly Hen[] hens;
         readonly Crab[] crabs;
@@ -88,7 +89,7 @@ namespace Labyrinth.Rendering
 
         public Yard(AnimalPlaces places, ulong seed)
         {
-            this.places = places; this.seed = seed; island = places.Island;
+            this.places = places; this.seed = seed; island = places.Island; ground = q => island.Sample(q).Y;
             hens = new Hen[places.Yards.Count];
             for (int i = 0; i < hens.Length; i++)
             {
@@ -266,7 +267,7 @@ namespace Labyrinth.Rendering
                 sheet.Put(new AnimalSight
                 {
                     Kind = AnimalKind.Dog, At = new Vector3(p.X, island.Sample(p).Y, p.Z), Yaw = yaw, Size = 1.05f, Tint = 0x808080, Own = .31f,
-                    Mood = new Mood { Seconds = s, Own = .31f, Stride = dog.StrideBetween(a), Go = go, Haste = haste, Slope = slope, Rest = lie, Sit = sit * (1 - lie), Heed = heed, Call = bark, Look = heed > .3f ? 0 : .7f * AnimalMotion.Glance(s, .31f, 2.4f) }
+                    Mood = new Mood { Seconds = s, Own = .31f, Stride = dog.StrideBetween(a), Go = go, Haste = haste, Slope = slope, Side = lie > .01f ? AnimalHerd.Bank(ground, p, yaw) : 0, Rest = lie, Sit = sit * (1 - lie), Heed = heed, Call = bark, Look = heed > .3f ? 0 : .7f * AnimalMotion.Glance(s, .31f, 2.4f) }
                 });
             }
         }

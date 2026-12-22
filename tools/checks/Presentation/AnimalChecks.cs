@@ -197,6 +197,22 @@ namespace Labyrinth.Checks
                         Require(one.Used == 1 && MathF.Abs(off) < .05f, $"a sheep that stands {(floor > 0 ? "on a floor" : "on a hillside")} and looks {yaw} has a foot {off:F2} m off it");
                     }
                 }
+            // One that lies on a hillside lies on it with both flanks, whichever way it looks.
+            foreach (float yaw in new[] { 0f, 1.57f, 2.6f, -1.2f })
+            {
+                float Hill(Point p) => .35f * (p.Z - 4) - 1;
+                var still = new[] { new ActorPose(64, ActorKind.Sheep, new PropPose(new Point(0, 4), -1, yaw), default, default, pose: 4, slope: 0) };
+                var one = new AnimalSheet();
+                one.Open(default, ahead);
+                new AnimalHerd(7, Hill).Show(still, still, 1, 5, one);
+                one.Close();
+                Point right = Point.Forward(yaw + MathF.PI / 2);
+                foreach (int side in new[] { -1, 1 })
+                {
+                    float off = AnimalBody.For(AnimalKind.Sheep).Cuts[0].Corners.Select(c => Placed(c, one.Texels, 0)).Where(p => side * (p.X * right.X + (p.Z - 4) * right.Z) > .06f).Min(p => p.Y - Hill(new Point(p.X, p.Z)));
+                    Require(off is > -.08f and < .03f, $"a sheep that lies on a hillside and looks {yaw} has its {(side < 0 ? "left" : "right")} flank {off:F2} m over it");
+                }
+            }
             // Far off it leaves no shadow anybody would see, and behind the eye it costs nothing.
             foreach (var (metres, used, casts) in new[] { (12f, 1, true), (70f, 1, false), (-9f, 0, false) })
             {
@@ -225,18 +241,19 @@ namespace Labyrinth.Checks
             }
             // A dog lies and sits on the ground there is: hocks and paws on it, tail along it, and its skin whole.
             foreach (float rise in new[] { -.3f, 0, .3f })
-                foreach (var mood in new[] { new Mood { Rest = 1, Slope = rise }, new Mood { Sit = 1, Slope = rise } })
+                foreach (var mood in new[] { new Mood { Rest = 1, Slope = rise }, new Mood { Rest = 1, Slope = rise, Side = .3f }, new Mood { Sit = 1, Slope = rise } })
                 {
                     var body = AnimalBody.For(AnimalKind.Dog);
-                    string who = $"a dog that {(mood.Sit > 0 ? "sits" : "lies")} on a slope of {rise}";
+                    string who = $"a dog that {(mood.Sit > 0 ? "sits" : "lies")} on a slope of {rise} and {mood.Side} across";
+                    var stand = AnimalMotion.Stand(0, mood);
                     AnimalMotion.Pose(AnimalKind.Dog, body.Joints, mood, bones);
-                    float Over(Vector3 p) => p.Y - rise * p.Z;
+                    float Over(Vector3 p) => p.Y - rise * p.Z - mood.Side * p.X;
                     foreach (int leg in mood.Sit > 0 ? new[] { Beast.HindL, Beast.HindR } : new[] { Beast.HindL, Beast.HindR, Beast.FrontL, Beast.FrontR })
                     {
-                        Vector3 hock = bones[leg + 1].Out(default), paw = bones[leg + 2].Out(default);
+                        Vector3 hock = Vector3.Transform(bones[leg + 1].Out(default), stand), paw = Vector3.Transform(bones[leg + 2].Out(default), stand);
                         Require(Over(hock) is > .02f and < .06f && Over(paw) is > .01f and < .04f && MathF.Abs(hock.X) < .14f && paw.Z > hock.Z + .1f, $"{who} has a hock at {hock} and a paw at {paw}");
                     }
-                    body.Write(bones, default, Quaternion.Identity, 1, sheet, 0);
+                    body.Write(bones, default, stand, 1, sheet, 0);
                     var skin = body.Cuts[0].Corners.Select(c => Placed(c, sheet, 0)).ToArray();
                     float under = skin.Min(Over), torn = 0, all = 0;
                     Require(under > -.05f, $"{who} is {-under:F2} m deep in the ground");

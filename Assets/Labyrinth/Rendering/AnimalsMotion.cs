@@ -15,6 +15,7 @@ namespace Labyrinth.Rendering
         public float Haste;     // from a walk to a run
         public float Seconds, Own;
         public float Slope;     // rise of the ground to the front, metres a metre
+        public float Side;      // and to the right, for one that lies on it
         public float Feed;      // mouth to the ground
         public float Rest;      // down on its belly
         public float Sit;
@@ -52,6 +53,13 @@ namespace Labyrinth.Rendering
                 case AnimalKind.Frog: Frog(j, m, b); break;
                 default: Bird(kind, j, m, b); break;
             }
+        }
+
+        // Which way the whole of it is turned. Whoever lies on a bank leans with it, whoever stands there does not.
+        public static Quaternion Stand(float yaw, in Mood m)
+        {
+            var turn = Quaternion.CreateFromAxisAngle(Y, yaw);
+            return m.Side * m.Rest == 0 ? turn : turn * Quaternion.CreateFromAxisAngle(Z, Atan(Rules.Clamp(m.Side, -.7f, .7f)) * Ease(m.Rest));
         }
 
         static float Mix(float a, float b, float t) => a + (b - a) * t;
@@ -191,11 +199,11 @@ namespace Labyrinth.Rendering
                     // From where they stand, elbow and hock go to their place on the ground and the paw ahead of them.
                     // The dog comes down between them, and what is left of the leg above is drawn up into it.
                     Vector3 paw = Reach(b, j, upper, lower, end, V(from.X, j[upper].Y + rise * from.Z, from.Z), foot, -Z, -Z), joint = b[lower].At;
-                    Vector3 fold = fore ? V(side * .072f, .042f, from.Z - .01f) : V(side * Mix(.110f, .085f, sit), .042f, from.Z - .13f);
+                    Vector3 fold = fore ? V(side * .072f, .042f, from.Z - .01f) : V(side * Mix(.110f, .085f, sit), .042f, from.Z - Mix(.13f, .12f, sit));
                     Vector3 ahead = V(side * (fore ? .080f : Mix(.115f, .100f, sit)), .023f, fold.Z + (fore ? .19f : .15f));
                     fold.Y += rise * fold.Z; ahead.Y += rise * ahead.Z;
                     joint = Vector3.Lerp(joint, fold, down_); paw = Vector3.Lerp(paw, ahead, down_);
-                    b[upper] = Press(from, joint, j[lower] - j[upper], -Z, fore ? 1 : Mix(1, 1.15f, down_), Mix(1, fore ? 1.05f : Mix(1.35f, 1.5f, sit), down_));
+                    b[upper] = Press(from, joint, j[lower] - j[upper], -Z, fore ? 1 : Mix(1, 1.4f - .05f * sit, down_), Mix(1, fore ? 1.05f : 1.35f + .05f * sit, down_));
                     b[lower] = Press(joint, paw, j[end] - j[lower], Vector3.Lerp(-Z, -Y, down_));
                     b[end] = new Bone(paw, Q(-Atan(rise)));
                     continue;

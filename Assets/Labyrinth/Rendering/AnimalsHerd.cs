@@ -36,6 +36,13 @@ namespace Labyrinth.Rendering
             return Abs(ground(at) - y) < .1f && Abs(slope) < .8f;
         }
 
+        // How much higher the land is on the right than on the left of somebody who looks that way.
+        internal static float Bank(Func<Point, float> ground, Point at, float yaw)
+        {
+            Point right = Point.Forward(yaw + PI / 2) * .16f;
+            return (ground(at + right) - ground(at - right)) / .32f;
+        }
+
         // How far round a sheep comes in a second, in radians, at so many of
         // its own metres a second. Running it has to be as quick as the village.
         internal static float Turning(float pace) => 1.7f + 1.1f * pace;
@@ -160,7 +167,7 @@ namespace Labyrinth.Rendering
                 Kind = sheep ? AnimalKind.Sheep : AnimalKind.Martin, At = new Vector3(at.X, y, at.Z), Yaw = yaw, Size = size, Tint = life.Tint, Own = life.Own,
                 Mood = new Mood
                 {
-                    Seconds = seconds, Own = life.Own, Stride = life.Stride, Go = life.Go, Haste = sheep ? Rules.Clamp(speed / size - 1, 0, 1) : 0, Slope = slope,
+                    Seconds = seconds, Own = life.Own, Stride = life.Stride, Go = life.Go, Haste = sheep ? Rules.Clamp(speed / size - 1, 0, 1) : 0, Slope = slope, Side = sheep && life.Rest > .01f ? Bank(ground, at, yaw) * life.Open : 0,
                     Feed = life.Feed, Rest = life.Rest, Heed = life.Heed, Call = life.Call, Look = life.Look, Fly = life.Fly, Beat = actor.Airborne ? phase : 0,
                     Power = life.Power, Bank = life.Bank, Climb = sheep ? 0 : Rules.Clamp(Atan2(actor.Climb, Max(speed, .9f)), -.9f, .9f)
                 }
