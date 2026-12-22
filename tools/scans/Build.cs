@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Labyrinth.Scanning
+{
+    enum Way { Solid, Plant }
+
+    // How one published model becomes one part of the pack.
+    sealed record Recipe(string Name, string Kind, string Asset, Way Way, int[] Triangles, int Width, int Height)
+    {
+        internal string Node;                // part of a set; null takes everything
+        internal float Turn, Tilt, Roll;     // degrees, about Y, then X, then Z
+        internal float Scale = 1;
+        internal float Sink = .12f;          // share of the height that lies under the ground
+        internal float Trim = 1;             // keep this share of the sunk part; 1 keeps all
+        internal float Shade = .35f;         // how far occlusion looks, as a share of the size
+        internal float Spread = .6f;         // least cosine between a chart and its faces
+        internal Vector3 Gain = Vector3.One; // colour grade, linear
+        internal float Saturation = 1;
+        internal float Wind;                 // response at the tip
+    }
+
+    sealed class Part
+    {
+        internal Recipe Recipe;
+        internal readonly List<Level> Levels = new();
+        internal readonly List<int> Paint = new();               // which canvas each level reads
+        internal readonly List<Canvas> Canvases = new();
+        internal Vector3 Min, Max;
+        internal float Radius;                                    // footprint where it meets the ground
+        internal string Log = "";
+    }
+
+    static class Build
+    {
+        internal static Part Make(string cache, Recipe r)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var model = Model.Load(cache, r.Asset);
+            var faces = r.Node == null ? Enumerable.Range(0, model.Triangles)
+                : model.Nodes.Where(n => r.Node.Split('+').Any(k => n.Name.EndsWith(k, StringComparison.Ordinal))).SelectMany(n => Enumerable.Range(n.First, n.Count));
+            float rad = MathF.PI / 180;
+            var turn = Matrix4x4.CreateScale(r.Scale) * Matrix4x4.CreateRotationY(r.Turn * rad) * Matrix4x4.CreateRotationX(r.Tilt * rad) * Matrix4x4.CreateRotationZ(r.Roll * rad);
+            var whole = model.Take(faces, turn);
+            if (whole.Triangles == 0) throw new InvalidOperationException("No triangles for " + r.Name);
+            var (lo, hi) = whole.Box();
+            float ground = lo.Y + r.Sink * (hi.Y - lo.Y);
+            var shift = Matrix4x4.CreateTranslation(-(lo.X + hi.X) / 2, -ground, -(lo.Z + hi.Z) / 2);
+            float floor = lo.Y + (1 - r.Trim) * (ground - lo.Y);
+            var kept = Enumerable.Range(0, whole.Triangles).Where(f => r.Trim >= 1 ||
+                MathF.Max(whole.P[whole.I[3 * f]].Y, MathF.Max(whole.P[whole.I[3 * f + 1]].Y, whole.P[whole.I[3 * f + 2]].Y)) > floor);
+            whole = whole.Take(kept, shift);
+            var part = new Part { Recipe = r };
+            var source = new Source(whole);
+            (lo, hi) = whole.Box();
+            float size = (hi - lo).Length();
+            if (r.Way == Way.Solid) Solid(part, whole, source, size);
+            else Plants.Make(part, whole, source, size);
+            Measure(part);
+            Pages.Round(part);
+            part.Log = $"{r.Name,-18} {whole.Triangles,8} -> {string.Join('/', part.Levels.Select(l => l.Triangles)),-14} vertices {string.Join('/', part.Levels.Select(l => l.P.Length)),-14} " +
+                $"error {string.Join('/', part.Levels.Select(l => (l.Error * 1000).ToString("0.0")))} mm, {clock.ElapsedMilliseconds / 1000f:0.0} s{part.Log}";
+            return part;
+        }
+
+        static void Solid(Part part, Model whole, Source source, float size)
+        {
+            var r = part.Recipe;
+            var bare = Shape.Of(whole);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            string Lap(string what) { string t = $" {what} {clock.ElapsedMilliseconds}"; clock.Restart(); return t; }
+            var full = Simplify.To(bare, r.Triangles[0], out float error);
+            string laps = Lap("simplify");
+            var first = Unwrap.Fit(full, r.Width, r.Height, 2, r.Spread, out float density, out int pieces);
+            first.Error = error;
+            laps += Lap("unwrap");
+            part.Log += $", {density:0} texels/m in {pieces} charts";
+            void Paints(Level l, int w, int h)
+            {
+                part.Canvases.Add(Grade(Projected(source, l, w, h, size, r), r));
+            }
+            Paints(first, r.Width, r.Height);
+            laps += Lap("paint");
+            part.Levels.Add(first); part.Paint.Add(0);
+            for (int i = 1; i < r.Triangles.Length; i++)
+            {
+                if (i == 1 && r.Triangles.Length > 2)
+                {
+                    part.Levels.Add(Reduce.To(first, r.Triangles[1])); part.Paint.Add(0);
+                    continue;
+                }
+                // The coarsest level gets a small painting of its own, so it
+                // is not held back by seams and never reads a neighbour's texel.
+                var coarse = Simplify.To(full, r.Triangles[i], out float more);
+                int w = r.Width / 4, h = r.Height / 4;
+                var last = Unwrap.Fit(coarse, w, h, 1, MathF.Min(r.Spread, .4f), out _, out _);
+                last.Error = error + more;
+                Paints(last, w, h);
+                part.Levels.Add(last); part.Paint.Add(part.Canvases.Count - 1);
+            }
+            laps += Lap("levels");
+            foreach (var l in part.Levels) Occlude(source, l, size);
+            part.Log += " (" + laps + Lap("open") + " ms)";
+        }
+
+        static Canvas Projected(Source source, Level l, int w, int h, float size, Recipe r) =>
+            Paint.Project(source, l, w, h, MathF.Max(size * .02f, l.Error * 6), r.Shade * size);
+
+        static Canvas Grade(Canvas c, Recipe r)
+        {
+            for (int i = 0; i < c.Colour.Length; i++)
+            {
+                var v = c.Colour[i];
+                float grey = Vector3.Dot(v, new Vector3(.2126f, .7152f, .0722f));
+                c.Colour[i] = Vector3.Max(Vector3.Zero, Vector3.Lerp(new Vector3(grey), v, r.Saturation)) * r.Gain;
+            }
+            return c;
+        }
+        internal static Canvas Graded(Canvas c, Recipe r) => Grade(c, r);
+
+        // Broad occlusion per vertex, for a renderer that skips the map far away.
+        static void Occlude(Source source, Level l, float size)
+        {
+            for (int i = 0; i < l.P.Length; i++)
+                l.C[i] = new Vector4(0, Paint.Open(source, l.P[i] + l.N[i] * size * .01f, l.N[i], size * .5f, 48, (uint)i * 7919), 0, 0);
+        }
+
+        static void Measure(Part part)
+        {
+            part.Min = new Vector3(float.MaxValue); part.Max = new Vector3(float.MinValue);
+            foreach (var l in part.Levels) foreach (var p in l.P) { part.Min = Vector3.Min(part.Min, p); part.Max = Vector3.Max(part.Max, p); }
+            float height = part.Max.Y, reach = 0;
+            foreach (var p in part.Levels[0].P) if (p.Y < MathF.Max(.05f, height * .5f)) reach = MathF.Max(reach, new Vector2(p.X, p.Z).Length());
+            part.Radius = reach;
+        }
+    }
+
+    // A finished level with its painting, for pictures and checks.
+    sealed class Finished : ISurface
+    {
+        readonly Level l; readonly Canvas c;
+        public Tree Tree { get; }
+        public bool Leaves { get; }
+        internal Finished(Level level, Canvas canvas) { l = level; c = canvas; Tree = new Tree(l.P, l.I); Leaves = c.Alpha.Any(a => a < .5f); }
+
+        (int X, int Y, float Fx, float Fy) Cell(int t, float u, float v)
+        {
+            var uv = l.T[l.I[3 * t]] * (1 - u - v) + l.T[l.I[3 * t + 1]] * u + l.T[l.I[3 * t + 2]] * v - new Vector2(.5f);
+            int x = (int)MathF.Floor(uv.X), y = (int)MathF.Floor(uv.Y);
+            return (x, y, uv.X - x, uv.Y - y);
+        }
+
+        T Blend<T>((int X, int Y, float Fx, float Fy) at, Func<int, T> pick, Func<T, T, float, T> mix)
+        {
+            int I(int x, int y) => Math.Clamp(y, 0, c.H - 1) * c.W + Math.Clamp(x, 0, c.W - 1);
+            return mix(mix(pick(I(at.X, at.Y)), pick(I(at.X + 1, at.Y)), at.Fx), mix(pick(I(at.X, at.Y + 1)), pick(I(at.X + 1, at.Y + 1)), at.Fx), at.Fy);
+        }
+        static float Mix(float a, float b, float t) => a + (b - a) * t;
+
+        public bool Solid(int t, float u, float v) => Blend(Cell(t, u, v), i => c.Alpha[i], Mix) >= .5f;
+        public Vector3 Flat(int t)
+        {
+            var a = l.P[l.I[3 * t]];
+            return Vector3.Normalize(Vector3.Cross(l.P[l.I[3 * t + 1]] - a, l.P[l.I[3 * t + 2]] - a));
+        }
+
+        public Sample At(int t, float u, float v)
+        {
+            var at = Cell(t, u, v);
+            int a = l.I[3 * t], b = l.I[3 * t + 1], d = l.I[3 * t + 2];
+            var n = Vector3.Normalize(l.N[a] * (1 - u - v) + l.N[b] * u + l.N[d] * v);
+            var g = l.G[a] * (1 - u - v) + l.G[b] * u + l.G[d] * v;
+            g = Vector3.Normalize(g - n * Vector3.Dot(n, g));
+            var m = Blend(at, i => c.Normal[i], Vector3.Lerp);
+            return new Sample {
+                Colour = Blend(at, i => c.Colour[i], Vector3.Lerp),
+                Normal = Vector3.Normalize(g * m.X + Vector3.Cross(n, g) * m.Y + n * m.Z),
+                Roughness = Blend(at, i => c.Rough[i], Mix), Shade = Blend(at, i => c.Shade[i], Mix), Alpha = 1
+            };
+        }
+    }
+}
