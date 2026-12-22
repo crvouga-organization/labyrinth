@@ -7,23 +7,28 @@ namespace Labyrinth.Contracts
     {
         // How hard old flocks and the wind keep each square of the survey
         // open, up to 255, and below zero how much a hollow helps the trees.
-        // The flocks walked the way inland, spread from there as far as the
-        // slope let them and lay on the high dry ground at night. Woods closed
-        // again in the hollows they passed through.
+        // The flocks walked the way inland and lay on its high windy shoulders,
+        // away from the flies. From there they grazed as far as slope and wind
+        // let them, on every side. They kept out of the dips, where wet ground
+        // rots a hoof. What is bitten off in the wind does not come back. In
+        // the lee the seedlings outgrew them, and the wood closed over the way.
         // Per cent of the way that was grazed, how far from it in decimetres of
         // level walking, and over how many of those the wood thins out.
-        const int Grazed = 27, Reach = 750, Edge = 60, Dale = 80;
+        const int Grazed = 36, Reach = 1300, Edge = 60, Dale = 100;
+        // Wind that keeps grazed ground open and water that makes it a bog, in
+        // the units of the survey.
+        const int Windy = 200, Boggy = 180;
         static short[] Pasture(IslandAtlas atlas, IReadOnlyList<int> way, int sea)
         {
             var land = atlas.Land;
             var close = new Relief(12, i => Math.Max((int)land[i].BedCm, sea), i => true);
             var broad = new Relief(24, i => Math.Max((int)land[i].BedCm, sea), i => true);
             // The old way inland, and how high each part of it lies above the
-            // rest of it nearby.
+            // rest of it nearby. A fresh wind is worth a metre of height.
             var trodden = new bool[SurveyGrid.Count];
             foreach (int i in way) trodden[i] = true;
             var crest = new Relief(24, i => land[i].BedCm, i => trodden[i]);
-            int Airy(int i) => crest[i] + broad[i] * 3 / 5;
+            int Airy(int i) => crest[i] + broad[i] * 3 / 5 + (land[i].Wind - 150) * 2;
             // There were only so many mouths. They took the airiest parts first.
             var airs = new List<int>(way.Count);
             foreach (int i in way) airs.Add(Airy(i));
@@ -41,7 +46,7 @@ namespace Labyrinth.Contracts
             {
                 effort[i] = int.MaxValue;
                 if (!trodden[i]) continue;
-                int late = Math.Max(0, (least - Airy(i)) * 10);
+                int late = Math.Max(0, (least - Airy(i)) * 20);
                 if (late >= Limit * 10) continue;
                 effort[i] = late;
                 open[late / 10].Add(i);
@@ -57,8 +62,12 @@ namespace Labyrinth.Contracts
                     if ((uint)u >= Side || (uint)v >= Side) continue;
                     int j = v * Side + u;
                     if (land[j].WaterCm > land[j].BedCm) continue;
-                    // A slope of one in three costs twice the steps.
-                    int step = effort[i] + (u == x || v == z ? 40 : 57) * (100 + land[j].Grade / 3) / 100;
+                    // A slope of one in three costs twice the steps. So does
+                    // a dip a metre below the way, and the scrub that thrives
+                    // where a third of the wind is gone.
+                    int rough = 100 + land[j].Grade / 3 + Math.Max(0, Windy - land[j].Wind) * 3 / 2
+                        + Math.Max(0, -crest[j]) + Math.Max(0, land[j].Moisture - Boggy);
+                    int step = effort[i] + (u == x || v == z ? 40 : 57) * rough / 100;
                     if (step >= effort[j] || step / 10 >= open.Length) continue;
                     effort[j] = step;
                     open[step / 10].Add(j);

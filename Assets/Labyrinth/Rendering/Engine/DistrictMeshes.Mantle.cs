@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -6,8 +7,8 @@ using Object = UnityEngine.Object;
 namespace Labyrinth.Rendering
 {
     // Hedges, climbers and roots on the graphics card: solid faces and bark in
-    // one mesh for each block of courts, leaves in the next, and the sprigs
-    // that only show from close by in a third.
+    // one mesh for each block of courts, leaves in the next, the sprigs that
+    // only show from close by in a third, and coarse hedges for all of it from afar.
     internal sealed partial class DistrictMeshes
     {
         static readonly VertexAttributeDescriptor[] GrownLayout =
@@ -21,8 +22,17 @@ namespace Labyrinth.Rendering
 
         // Metres. The shader has thinned the last sprig out by then.
         const float SprigReach = 39;
+        // Blocks of courts looked at again in one frame, and the step of the eye
+        // after which all of them are.
+        const int Looks = 3;
+        const float Leap = 3;
         Material grownSolid, grownLeaves;
-        readonly List<(MeshRenderer Renderer, Bounds Box)> sprigs = new List<(MeshRenderer, Bounds)>();
+        readonly List<(MeshRenderer Solid, MeshRenderer Leaves, MeshRenderer Sprigs, MeshRenderer Distant, Bounds Box)> grown =
+            new List<(MeshRenderer, MeshRenderer, MeshRenderer, MeshRenderer, Bounds)>();
+        MantleSight sight;
+        MantleSight.Part[] seen;
+        Vector3 lookedFrom;
+        int lookAt;
 
         public void Place(Fittings.Bed bed, Transform parent, Vector3 origin)
         {
@@ -38,24 +48,49 @@ namespace Labyrinth.Rendering
                 grownLeaves.SetInt("_Cull", (int)CullMode.Off);
                 grownLeaves.SetInt("_Coverage", 1);
             }
-            if (!bed.Solid.Empty) Node(Upload("Hedge and root", bed.Solid), parent, origin, grownSolid, true);
+            MeshRenderer Put(string name, Mantle part, Material material, bool casts) =>
+                part.Empty ? null : Node(Upload(name, part), parent, origin, material, casts);
+            var solid = Put("Hedge and root", bed.Solid, grownSolid, true);
             // The wall behind them already throws their shadow.
-            if (!bed.Cards.Empty) Node(Upload("Climbing leaves", bed.Cards), parent, origin, grownLeaves, false);
-            if (bed.Close.Empty) return;
-            var mesh = Upload("Sprigs", bed.Close);
-            var box = mesh.bounds;
-            box.center += origin;
-            sprigs.Add((Node(mesh, parent, origin, grownLeaves, false), box));
+            var leaves = Put("Climbing leaves", bed.Cards, grownLeaves, false);
+            var sprigs = Put("Sprigs", bed.Close, grownLeaves, false);
+            var distant = Put("Distant hedges", bed.Distant, grownSolid, false);
+            if (distant) distant.enabled = false;
+            grown.Add((solid, leaves, sprigs, distant, sprigs ? sprigs.bounds : default));
         }
 
-        // Before every picture. A block of courts out of reach costs nothing.
+        // The blocks in the order they were placed.
+        public void Watch(MantleSight sight)
+        {
+            this.sight = sight;
+            seen = new MantleSight.Part[grown.Count];
+            Array.Fill(seen, MantleSight.Part.Near);
+            lookedFrom = Vector3.positiveInfinity;
+        }
+
+        // Before every picture. A block of courts that nobody can see from here
+        // costs nothing, one far off little.
         public void ShowSprigs(Vector3 eye)
         {
-            foreach (var (renderer, box) in sprigs)
+            if (sight == null || grown.Count == 0) return;
+            bool all = !((eye - lookedFrom).sqrMagnitude < Leap * Leap);
+            lookedFrom = eye;
+            var from = new System.Numerics.Vector3(eye.x, eye.y, eye.z);
+            for (int i = all ? grown.Count : Math.Min(Looks, grown.Count); i > 0; i--)
             {
-                bool near = box.SqrDistance(eye) < SprigReach * SprigReach;
-                if (renderer.enabled != near) renderer.enabled = near;
+                lookAt = (lookAt + 1) % grown.Count;
+                seen[lookAt] = sight.At(lookAt, from, seen[lookAt]);
             }
+            for (int i = 0; i < grown.Count; i++)
+            {
+                var (solid, leaves, sprigs, distant, box) = grown[i];
+                bool near = seen[i] == MantleSight.Part.Near;
+                Show(solid, near);
+                Show(leaves, near);
+                Show(sprigs, near && box.SqrDistance(eye) < SprigReach * SprigReach);
+                Show(distant, seen[i] == MantleSight.Part.Far);
+            }
+            void Show(MeshRenderer part, bool on) { if (part && part.enabled != on) part.enabled = on; }
         }
 
         Mesh Upload(string name, Mantle grown)
@@ -85,7 +120,8 @@ namespace Labyrinth.Rendering
 
         void DropGrowth()
         {
-            sprigs.Clear();
+            grown.Clear();
+            sight = null;
             if (grownSolid) Object.Destroy(grownSolid);
             if (grownLeaves) Object.Destroy(grownLeaves);
         }

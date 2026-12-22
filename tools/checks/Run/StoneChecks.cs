@@ -1,0 +1,52 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Labyrinth.Contracts;
+using Labyrinth.Rendering;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // Each area of the maze has stone of its own. The shader finds it in a
+        // map, and whoever fights under the king has to find the wall where
+        // the rules put it.
+        static void CheckStone(IIsland island, RunPlan plan, IReadOnlyList<Labyrinth.Rendering.Fittings.Bed> beds)
+        {
+            byte[] map = MazeStone.Map(plan, island);
+            var rocks = MazeStone.Beds(plan, island);
+            int known = 0;
+            for (int i = 0; i < plan.Maze.Bays.Count; i++)
+            {
+                var bay = plan.Maze.Bays[i];
+                int at = 4 * ((int)MathF.Floor(bay.At.Z / Maze.Pitch + .5f + MazeStone.Side / 2) * MazeStone.Side + (int)MathF.Floor(bay.At.X / Maze.Pitch + .5f + MazeStone.Side / 2));
+                float floor = map[at + 1] + map[at + 2] / 256f - 16;
+                Require(map[at] == (byte)plan.AreaOf(i) && map[at + 3] == 128 + (int)rocks[map[at]] && MathF.Abs(floor - bay.Y) < .005f,
+                    $"seed {island.Seed} reads court {i} as {(AreaKind)map[at]} with its floor at {floor:F2} instead of {bay.Y:F2}");
+                known++;
+            }
+            Require(Enumerable.Range(0, map.Length / 4).Count(i => map[4 * i + 3] != 0) == known, $"seed {island.Seed} has stone where nobody built");
+            Require(rocks[(int)AreaKind.Halls] is Lithology.Limestone or Lithology.Sandstone or Lithology.Tuff, $"seed {island.Seed} sawed {rocks[(int)AreaKind.Halls]} for its halls");
+
+            // Up to six metres over the ground nothing in his court stands
+            // further out than a hand is wide, and his crown hangs over seven.
+            float reach = float.MaxValue, crown = float.MaxValue, relief = 0;
+            foreach (var bed in beds)
+            foreach (var f in new[] { bed.Core, bed.Fine })
+            foreach (var v in f.Vertices)
+            {
+                var at = new Point(v.Position.X + bed.At.X, v.Position.Z + bed.At.Z);
+                int i = plan.Maze.Find(at);
+                if (i < 0 || plan.AreaOf(i) != AreaKind.Heart) continue;
+                var off = at - plan.Maze.Bays[i].At;
+                float side = MathF.Max(MathF.Abs(off.X), MathF.Abs(off.Z)), over = v.Position.Y + bed.Y - island.Sample(at).Y;
+                if (over < 2.2f) continue;
+                if (side < 5.2f) reach = MathF.Min(reach, over);
+                if (side < 4) crown = MathF.Min(crown, over);
+                if (over > 3 && over < 6 && side < 5.34f) relief = MathF.Max(relief, 5.34f - side);
+            }
+            Require(reach >= 6 && relief <= .12f, $"seed {island.Seed} hangs stone {reach:F2} m over the king's court and cuts it {relief:F2} m deep below that");
+            Require(crown >= 7, $"seed {island.Seed} hangs the crown {crown:F2} m over the king's court");
+        }
+    }
+}

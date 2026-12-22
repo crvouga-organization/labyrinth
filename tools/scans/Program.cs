@@ -58,7 +58,7 @@ namespace Labyrinth.Scanning
                 {
                     // Parts are independent. Order never depends on which ends first.
                     var recipes = Catalogue.Shipped;
-                    Sources.Fetch(root, Sources.Pins(pins).Values);
+                    Sources.Fetch(root, Sources.Pins(pins).Values.Where(p => recipes.Any(r => r.Asset == p.Path.Split('/')[0])));
                     var parts = new Part[recipes.Length];
                     System.Threading.Tasks.Parallel.For(0, recipes.Length, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 },
                         i =>
@@ -74,6 +74,15 @@ namespace Labyrinth.Scanning
                     File.WriteAllBytes(Path.Combine(args[1], "scans.pack"), pack);
                     File.WriteAllText(Path.Combine(args[1], "ScansTable.cs"), Pages.Table(parts));
                     return 0;
+                }
+                case "list":
+                case "check":
+                {
+                    string now = Shipped.Read(File.ReadAllBytes(Shipped.Pack), Sources.Pins(pins).Values, File.ReadAllText(Path.Combine("tools", "scans", "README.md")));
+                    if (args[0] == "list") { File.WriteAllText(Shipped.List, now); return 0; }
+                    bool same = File.Exists(Shipped.List) && File.ReadAllText(Shipped.List) == now;
+                    Console.WriteLine(same ? $"{Labyrinth.Contracts.Scans.Count} parts, every one with its source" : "The pack holds something else than " + Shipped.List + " says");
+                    return same ? 0 : 1;
                 }
                 case "preview":
                 {
@@ -127,7 +136,7 @@ namespace Labyrinth.Scanning
                     return 0;
                 }
             }
-            Console.Error.WriteLine("scans pin ASSET... | prune | look DIR ASSET... | try DIR [PART...] | bake DIR | preview PACK DIR [PART...]");
+            Console.Error.WriteLine("scans pin ASSET... | prune | look DIR ASSET... | try DIR [PART...] | bake DIR | list | check | preview PACK DIR [PART...]");
             return 2;
         }
     }

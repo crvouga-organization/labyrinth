@@ -154,10 +154,12 @@ namespace Labyrinth.Checks
                     if (r.Stuck) stuck++;
                     if (log) foreach (string line in r.Log) Console.WriteLine("  " + line);
                     Console.WriteLine($"{(r.Stuck ? "STUCK" : r.Won ? "WON  " : "lost ")} seed {r.Seed} {r.Habit}: {r.End} in {r.Where}, " +
-                        $"{r.Minutes:F1} min, day {r.Day}, {r.Kills} kills, {r.Blows} blows, {r.Dodges} dodges, {r.Hurts} hurts, {r.Healed} heals, {r.Drops} drops" + (mates > 0 ? $", {r.Falls} falls, {r.Rescues} rescues" : ""));
+                        $"{r.Minutes:F1} min, day {r.Day}, {r.Kills} kills, {r.Blows} blows, {r.Dodges} dodges, {r.Hurts} hurts, {r.Healed} heals, {r.Drops} drops, {r.Falls} falls, {r.Rescues} rescues, " +
+                        (r.Clock < Rules.Dusk ? $"{(Rules.Dusk - r.Clock) * Rules.Seconds / 60:F1} min to dusk" : "after dusk"));
                     Console.WriteLine("      minutes " + string.Join(", ", r.Stage.Select(s => $"{s.Key} {s.Value * Rules.Seconds / 60:F1}")) +
                         "; harm " + string.Join(", ", r.Harm.OrderByDescending(h => h.Value).Select(h => $"{h.Key} {h.Value}")) +
                         "; lost " + string.Join(", ", r.Toll.Select(h => $"{h.Key} {h.Value}")) + (r.Arrival == "" ? "" : $"; met {r.Boss} with " + r.Arrival));
+                    Console.WriteLine("      areas " + string.Join(", ", r.Areas.Select(a => $"{a.Key} {a.Value.Ticks * Rules.Seconds / 60:F1} min in {a.Value.Seen.Count} courts, {a.Value.Still * 100 / a.Value.Ticks}% still, {a.Value.Blows} blows, {a.Value.Lost} lost, {a.Value.Finds} finds, {a.Value.Talks} talks, {a.Value.Climbs} climbs")));
                 }
             }
             foreach (var group in all.GroupBy(r => r.Habit))
