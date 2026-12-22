@@ -13,6 +13,13 @@ namespace Labyrinth.Checks.Run
         static Mark Of(Mark first, int i) => first + (byte)i;
         static Talk Of(Talk first, int i) => first + (byte)i;
 
+        string Wild(QuestPlan job)
+        {
+            string all = "";
+            for (int k = 0; k < job.Foes; k++) { var f = Run.Foes[job.FirstFoe + k]; all += $", {f.Kind} {f.State} {f.Health} at {f.At} home {f.Home}"; }
+            return all;
+        }
+
         // One errand, from the ship to the thanks.
         internal string Oblige(int i, bool log)
         {
@@ -23,7 +30,7 @@ namespace Labyrinth.Checks.Run
                 Aground();
                 Enter("Errand");
                 bool ok = Favour(i);
-                end = Run.Knows(Of(Mark.Paid0, i)) ? $"done in {report.Minutes:F1} min, now with {Kit()}" : "STUCK " + (ok ? "unpaid" : "not finished") + $" at {Here}, page {Me.Page}, hint {Me.Hint}";
+                end = Run.Knows(Of(Mark.Paid0, i)) ? $"done in {report.Minutes:F1} min, now with {Kit()}" : "STUCK " + (ok ? "unpaid" : "not finished") + $" at {Here}, page {Me.Page}, hint {Me.Hint}{Wild(job)}";
             }
             catch (RunOver e) { end = e.Message; }
             catch (Blocked e) { end = "STUCK " + e.Message; }
@@ -113,6 +120,7 @@ namespace Labyrinth.Checks.Run
                                     Tick(d.Length > 1.2f ? d.Unit * .6f : default, d, near ? Verb.Attack : Verb.None);
                                 }
                         }
+                    Tick(); // the last one is counted on the step after it falls
                     break;
                 case QuestKind.Stand:
                     for (int tries = 0; tries < 5 && !Run.Knows(Of(Mark.Ready0, i)); tries++)
