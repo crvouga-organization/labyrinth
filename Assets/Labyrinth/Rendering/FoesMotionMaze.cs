@@ -114,18 +114,23 @@ namespace Labyrinth.Rendering
             g.Hip = V(0, -.07f - .05f * wind - .2f * hit + .05f * stand, -.08f * wind + .16f * hit);
             g.Lean = .05f; g.Bend = .16f - .34f * wind + .75f * hit - .1f * stand; g.Nod = -.08f + .12f * wind - .35f * hit; g.Turn = .28f - .1f * stand + .5f * wind - .7f * hit;
             g.HandL = V(.14f, -.3f, .42f); g.HandR = V(.16f, -.48f, .12f);
-            g.PoleL = V(-1, -.3f, -.4f); g.PoleR = V(1, -.1f, -.8f);
+            g.PoleR = V(1, -.1f, -.8f);
             g.Walk(f, s, .82f, 2.1f, .05f);
             g.Breathe(s, 1.2f, .012f);
             g.HandR = To(To(g.HandR, V(.2f, .5f, -.16f), wind), V(-.1f, -.3f, .56f), hit);
             // He has to swing the door out of his own way.
-            g.HandL = To(To(g.HandL, V(-.3f, -.3f, .34f), wind), V(-.42f, -.36f, .08f), hit);
+            g.HandL = To(To(g.HandL, V(-.36f, -.3f, .42f), wind), V(-.42f, -.36f, .08f), hit);
             if (reel > 0) { g.HandL = V(-.34f, -.42f, .1f); g.HandR = V(.3f, -.5f, .05f); }
+            // The elbow stays on his side of it, whichever way it faces.
+            float yaw = Mix(Mix(.06f, -.55f, wind), -1.1f, hit), across = yaw - g.Turn;
+            g.PoleL = V(-Sin(across) - .25f, -.45f, -Cos(across));
             g.FootL.Z += .12f + .1f * hit; g.FootR.Z -= .1f + .12f * wind + .1f * hit;
             g.Pose(f, b, s);
-            Vector3 hold = b[Man.HandL].Out(V(0, -.06f, .02f));
-            float yaw = Mix(Mix(.06f, -.75f, wind), -1.1f, hit), low = Mix(.8f, .76f, wind);
-            b[16] = new Bone(V(hold.X + .02f, s.Dead > 0 ? Mix(low, .08f, s.Dead) - s.Sink * .3f : Max(low, hold.Y - .16f), hold.Z + .1f), Q(-.05f + .1f * go * Sin(s.Walked * 5) * .3f - 1.5f * s.Dead + .2f * reel * Sin(t * 5), yaw, .03f * Sin(t * 1.2f)));
+            // His fist lies along the bar at the back.
+            Vector3 hold = b[Man.HandL].At, face = V(Sin(yaw), 0, Cos(yaw)) * .115f;
+            b[Man.HandL].Turn = Q(0, yaw) * Q(0, 0, PI / 2);
+            float low = Mix(.8f, .76f, wind);
+            b[16] = new Bone(V(hold.X + face.X, s.Dead > 0 ? Mix(low, .08f, s.Dead) - s.Sink * .3f : Max(low, hold.Y - .16f), hold.Z + face.Z), Q(-.05f + .1f * go * Sin(s.Walked * 5) * .3f - 1.5f * s.Dead + .2f * reel * Sin(t * 5), yaw, .03f * Sin(t * 1.2f)));
             float key = Mix(Mix(-.35f, -4.05f, wind), -1.25f, hit);
             if (s.Is(FoeState.Strike)) key = Mix(-4.05f, -1.2f, Rules.Ease(Rules.Clamp(s.Progress * 3, 0, 1)));
             if (s.Is(FoeState.Recover)) key = Mix(-1.2f, -.35f, Rules.Ease(Rules.Clamp(s.Progress * 1.6f - .5f, 0, 1)));
