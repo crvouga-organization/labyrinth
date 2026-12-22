@@ -13,7 +13,7 @@ namespace Labyrinth.Art
         // The hunter supplies a body instead of a stride clock. Integrate the
         // resolved displacement, including a short step when turning in place.
         public void PoseHunter(Point position, float y, float yaw, Point velocity, float climb,
-                               Point gaze, float seconds)
+                               Point gaze, float seconds, float crouch = 0)
         {
             if (species != Species.Hunter) throw new InvalidOperationException("Expected a hunter skin.");
             float dt = seconds - lastPose;
@@ -51,8 +51,10 @@ namespace Labyrinth.Art
             float sway = stride * Sin(beat);
             float bob = stride * Cos(2 * beat);
             float height = .718f + .006f * breathing - (.009f + .018f * trot) * bob - .041f * trot;
+            // Gathered for a leap. The quarters stay up and the chest drops.
+            height -= .17f * crouch;
             float lean = -.014f * turnRate * Min(2, speed);
-            M body = Place(new V(.011f * sway, height, 0), -.016f + .028f * bob + .054f * trot,
+            M body = Place(new V(.011f * sway, height, 0), -.016f + .028f * bob + .054f * trot + .17f * crouch,
                            .044f * sway, lean - .032f * sway);
             joints[Body] = body;
             joints[Pelvis] = Place(HipJoint, -.054f * bob, -.103f * sway, .081f * sway) * body;
@@ -72,7 +74,7 @@ namespace Labyrinth.Art
             joints[Neck] = Place(shoulder, pitch, .49f * turnHead);
             V head = V.Transform(Z * .404f, joints[Neck]);
             joints[Head] = Place(head, .016f * breathing + .041f * bob + .067f * trot, turnHead, lean * .49f);
-            joints[Jaw] = Place(JawHinge, .015f + (.068f + .079f * Pulse(17 * seconds + offset)) * trot) * joints[Head];
+            joints[Jaw] = Place(JawHinge, .015f + (.068f + .079f * Pulse(17 * seconds + offset)) * trot + .3f * crouch) * joints[Head];
             foreach (int s in Sides)
             {
                 float twitch = Pow(Pulse(seconds * (s == 1 ? 1.82f : 2.09f) + offset), 24);

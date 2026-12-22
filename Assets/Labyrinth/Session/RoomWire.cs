@@ -7,7 +7,7 @@ namespace Labyrinth.Session
 {
     // Fixed-width little endian. The version word, denial, input, chart offer
     // prefix, transfer chunks and windows follow the Worker exchange.
-    // Protocol 14 binds the guest to the authority's complete chart and history.
+    // Protocol 15 carries a run. Protocol 14 bound the guest to the authority's complete chart and history.
     internal static class RoomWire
     {
         internal const uint Welcome = 0, Denied = 1, Chart = 2, Proposed = 3;
@@ -176,7 +176,7 @@ namespace Labyrinth.Session
             var walk = new Point(r.ReadSingle(), r.ReadSingle());
             float yaw = r.ReadSingle(), pitch = r.ReadSingle();
             uint action = r.ReadUInt32();
-            if (action > (uint)Verb.New) throw new InvalidDataException("Unknown player action.");
+            if (action > (uint)Verb.Lamp) throw new InvalidDataException("Unknown player action.");
             var command = new Command(sequence, walk, yaw, pitch, (Verb)action, r.ReadByte(), r.ReadByte());
             r.End();
             if (!command.Valid) throw new InvalidDataException("Invalid player input.");

@@ -17,7 +17,9 @@ namespace Labyrinth.Simulation
 
         public Crew(Harbor harbor) => Harbor = harbor;
 
-        public void Join(int seat)
+        public const float Ahead = .125f; // towards the launch and the port
+
+        public void Join(int seat, float yaw = Ahead)
         {
             ref var person = ref seats[seat];
             if (!person.Occupied)
@@ -25,7 +27,7 @@ namespace Labyrinth.Simulation
                 person = new Sailor
                 {
                     Occupied = true, Position = Harbor.Seat(seat), Y = Harbor.Deck + 0.02f,
-                    Yaw = 0.125f, Pitch = 0.008f, Purse = 5, Ack = person.Ack,
+                    Yaw = yaw, Pitch = 0.008f, Purse = 5, Ack = person.Ack,
                     Trophies = person.Trophies, Credit = person.Credit
                 };
             }

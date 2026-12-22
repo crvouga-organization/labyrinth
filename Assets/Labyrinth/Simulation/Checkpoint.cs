@@ -20,7 +20,11 @@ namespace Labyrinth.Simulation
         // VYP5 wraps the previous layout with an active wildlife
         // record after the reach. Keep its original validation intact.
         const uint EncounterMagic = 0x35505956;
+        // VYP6 puts a run in front of the layout it needs.
+        const uint HuntMagic = 0x36505956;
         const int DigestSize = 32;
+
+        static bool Hunted(byte[] saved) => saved.Length > 4 && BitConverter.ToUInt32(saved, 0) == HuntMagic;
 
         // The production session supplies the verified chart SHA-256. The geometry
         // fingerprint also binds stand-alone measured fixtures to the ordered sites.
@@ -79,6 +83,7 @@ namespace Labyrinth.Simulation
             using var data = new MemoryStream();
             using var w = new BinaryWriter(data);
             bool progress = ValidateProgress();
+            if (run != null) { w.Write(HuntMagic); w.Write(Run); run.Save(w); }
             if (!Encounters.IsEmpty) w.Write(EncounterMagic);
             w.Write(alternateFruitBed ? AlternateBedMagic : progress ? ProgressMagic : ReachingSeat < 0 ? Magic : ReachingMagic);
             w.Write(chartIdentity);
@@ -144,13 +149,24 @@ namespace Labyrinth.Simulation
             using var data = new MemoryStream(bytes, 0, size, false);
             using var r = new BinaryReader(data);
             uint magic = r.ReadUInt32();
+            if (magic == HuntMagic)
+            {
+                // Run parity picks the island, and the island sets the layout.
+                Run = r.ReadUInt32();
+                plan = RunPlan.For(Island, Run);
+                Valid(plan != null, "run without a maze");
+                BeginRun(RunState.Load(r, plan));
+                magic = r.ReadUInt32();
+            }
             bool disturbed = magic == EncounterMagic;
             if (disturbed) magic = r.ReadUInt32();
             Valid((magic == Magic || magic == ReachingMagic || magic == ProgressMagic || magic == AlternateBedMagic) &&
                   r.ReadBytes(DigestSize).AsSpan().SequenceEqual(chartIdentity),
                   "revision or chart");
             Valid(r.ReadSingle() == tuning.GrazerKg && r.ReadSingle() == tuning.BarrelKg, "body masses");
-            Run = r.ReadUInt32();
+            uint voyage = r.ReadUInt32();
+            Valid(run == null || voyage == Run, "run");
+            Run = voyage;
             Valid(r.ReadUInt64() == Island.Seed, "landfall");
             crew = new Crew(new Harbor(Island.Port.Landing));
             crew.Restore(r.ReadUInt64(), r.ReadInt32(), r.ReadInt32());
@@ -186,7 +202,7 @@ namespace Labyrinth.Simulation
                     p.Purse <= 5 && p.Provisions <= 120 && p.WorkTicks < Rules.Hz &&
                     (p.Provisions > 0 || p.WorkTicks == 0) && p.Trophies <= count &&
                     p.Items < 1 << Rules.Slots && (p.Items & (p.Items - 1)) == 0 &&
-                    (p.Life == Condition.Down ? bleed[i] > 0 && bleed[i] <= 20 * Rules.Hz : bleed[i] == 0), "crew");
+                    (p.Life == Condition.Down ? bleed[i] > 0 && bleed[i] <= (run == null ? 20 * Rules.Hz : RunRules.Bleed) : bleed[i] == 0), "crew");
                 if (p.Items != 0) apples++;
             }
             Valid(apples == 1 && (!Fruit.HasValue || ValidPoint(Fruit.Value)), "fruit ownership");
@@ -324,7 +340,7 @@ namespace Labyrinth.Simulation
             {
                 var id = (DoorId)i;
                 Shutter d = doors[i];
-                float top = Mechanics.Drive(id, Island.Works, d, Clock < Rules.Night, Caught, false).Maximum;
+                float top = Mechanics.Drive(id, Island.Works, d, GateOpen, Caught, false).Maximum;
                 Valid(d.Lift >= 0 && d.Lift <= top && MathF.Abs(d.Speed) <= 60 && d.Stop >= 0 &&
                     d.Stop <= d.Lift + Mechanics.Bevel + 0.0001f && d.Stop <= top &&
                     (id == DoorId.Lock ? d.Stop == 0 || Caught :

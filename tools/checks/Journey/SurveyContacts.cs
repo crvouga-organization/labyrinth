@@ -33,6 +33,11 @@ namespace Labyrinth.Checks.Journey
         Works works;
         Point boat, chestHalf;
 
+        readonly bool yielding;
+
+        // A recorded walk must never need a ledge. A fight can meet one.
+        public SurveyContacts(bool yielding = false) => this.yielding = yielding;
+
         public void Bind(IIsland island, MotionFrame start)
         {
             site = island;
@@ -550,6 +555,12 @@ namespace Labyrinth.Checks.Journey
                 Point velocity = (q - b.Position) * Rules.Hz;
                 if (y <= floor + 0.001f)
                 {
+                    if (floor - b.Y > 0.22f && yielding && id != BodyId.Ballast)
+                    {
+                        // Somebody thrown at a ledge stops at its face.
+                        q = b.Position;
+                        floor = Floor(id, q, b.Y, out surface);
+                    }
                     if (floor - b.Y > 0.22f)
                         throw new InvalidDataException($"Unsupported step for {id} at {q}: {floor - b.Y} m");
                     y = floor;

@@ -344,7 +344,7 @@ namespace Labyrinth.Checks
 
         static void CheckMixExport(string[] args, ContactTimbres timbres = null)
         {
-            const int duration = 16;
+            const int duration = 20;
             float[] Render(int block, out SoundMix mix)
             {
                 mix = new SoundMix(MixRate, ulong.MaxValue, timbres);
@@ -370,7 +370,7 @@ namespace Labyrinth.Checks
             float peak = 0;
             foreach (float x in first) peak = MathF.Max(peak, MathF.Abs(x));
             Require(peak > 0.07f && peak < 0.7f && mix.LimitedSamples == 0 && mix.Discarded == 0,
-                    "ordinary scene lacks headroom or sources");
+                    $"ordinary scene lacks headroom or sources, peak {peak:F2} at {Array.FindIndex(first, x => MathF.Abs(x) == peak) / 2f / MixRate:F2} s, {mix.LimitedSamples} limited, {mix.Discarded} discarded");
             using var stream = new MemoryStream();
             StereoWave.Write(stream, first, MixRate);
             var wav = stream.ToArray();

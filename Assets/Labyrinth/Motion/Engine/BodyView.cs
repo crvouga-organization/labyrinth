@@ -14,6 +14,7 @@ namespace Labyrinth.Motion
         readonly Transform[] joints = new Transform[(int)Bone.Count];
         readonly GameObject root;
         readonly GameObject spear;
+        MeshFilter held;
         readonly SkinnedMeshRenderer skin, arms;
         readonly Mesh mesh, sleeves;
         readonly float height;
@@ -44,16 +45,17 @@ namespace Labyrinth.Motion
                 }
                 mesh = new Mesh { name = "Traveller panels" };
                 skin = Bind(root, mesh, cut, material, bind);
+                if (spearMesh)
+                {
+                    spear = new GameObject("Spear");
+                    spear.SetActive(false);
+                    spear.transform.SetParent(joints[(int)Bone.HandR], false);
+                    held = spear.AddComponent<MeshFilter>();
+                    held.sharedMesh = spearMesh;
+                    spear.AddComponent<MeshRenderer>().sharedMaterial = material;
+                }
                 if (cut.IsCrew)
                 {
-                    if (spearMesh)
-                    {
-                        spear = new GameObject("Spear");
-                        spear.SetActive(false);
-                        spear.transform.SetParent(joints[(int)Bone.HandR], false);
-                        spear.AddComponent<MeshFilter>().sharedMesh = spearMesh;
-                        spear.AddComponent<MeshRenderer>().sharedMaterial = material;
-                    }
                     var child = new GameObject("Crew arms");
                     child.transform.SetParent(root.transform, false);
                     sleeves = new Mesh { name = "Sleeves and hands" };
@@ -163,6 +165,12 @@ namespace Labyrinth.Motion
             return renderer;
         }
 
+        // Whatever shares the spear's grip can take its place.
+        public void Hold(Mesh weapon)
+        {
+            if (held && weapon && held.sharedMesh != weapon) held.sharedMesh = weapon;
+        }
+
         public void FirstPerson(bool value)
         {
             if (firstPerson == value) return;
@@ -203,6 +211,12 @@ namespace Labyrinth.Motion
                 holdingSpear = armed;
                 skin.SetBlendShapeWeight(1, armed ? 100 : 0);
                 arms.SetBlendShapeWeight(1, armed ? 100 : 0);
+            }
+            else if (!arms && armed != holdingSpear)
+            {
+                // An islander has the one closed hand shape.
+                holdingSpear = armed;
+                skin.SetBlendShapeWeight(0, armed ? 100 : grip * 100);
             }
             float spread = Fingers.Opening(pose);
             if (arms && spread != opening)
@@ -295,6 +309,11 @@ namespace Labyrinth.Motion
             var sleeve = Quaternion.LookRotation(V(wrist.SleeveForward), V(wrist.Up));
             Place(arm + 1, V(pose.Elbow), sleeve);
             Place(arm + 2, V(pose.Hand), Quaternion.LookRotation(V(wrist.PalmForward), V(wrist.PalmUp)));
+        }
+
+        public void Hide()
+        {
+            if (root.activeSelf) root.SetActive(false);
         }
 
         public void Dispose()

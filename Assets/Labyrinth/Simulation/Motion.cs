@@ -18,7 +18,7 @@ namespace Labyrinth.Simulation
             frame.LidTo = Chest.LidAngle(Lid);
             for (int i = 0; i < doors.Length; i++)
                 frame.Guides[i] = Mechanics.Drive((DoorId)i, Island.Works, doors[i],
-                                                   Clock < Rules.Night, Caught, pump);
+                                                   GateOpen, Caught, pump);
             for (int seat = 0; seat < Rules.Crew; seat++)
             {
                 var id = (BodyId)seat;
@@ -33,6 +33,7 @@ namespace Labyrinth.Simulation
                 float pace = effort <= 1f ? 1f : 1f + (MathF.Min(effort, Walking.Sprint) - 1f) * burden;
                 float speed = (Holder == seat ? 2.35f : HeldBy(seat) ? me.Provisions > 0 ? 3.88f : 3.45f : 4f) * pace;
                 Point v = walk * speed;
+                if (run != null && me.Active && advance) v = Stride(seat, walk, v);
                 float rise = b.Vertical;
                 if (b.Active && advance)
                 {
@@ -40,6 +41,7 @@ namespace Labyrinth.Simulation
                     bool swimming = Float(b, ref v, ref rise, false);
                     v = AroundWalkers(id, b, v);
                     v = AroundGuardians(id, b, v);
+                    v = AroundRun(id, b, v);
                     if (!swimming) rise = WalkingRise(b, v);
                 }
                 frame.Bodies[seat] = new BodyDrive(b, Mass(id), Mechanics.SailorRadius, Mechanics.SailorHeight, v, rise);

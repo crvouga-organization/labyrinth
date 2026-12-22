@@ -48,7 +48,7 @@ namespace Labyrinth.Player
                 node.GetComponent<MeshRenderer>().sharedMaterial = surface;
             }
 
-            public void Show(ActorPose actor, PropPose pose, float phase, float seconds)
+            public void Show(ActorPose actor, PropPose pose, float phase, float seconds, float crouch = 0)
             {
                 Seen = true;
                 if (node.activeSelf != pose.Visible) node.SetActive(pose.Visible);
@@ -65,7 +65,7 @@ namespace Labyrinth.Player
                         break;
                     case ActorKind.Hunter:
                         skin.PoseHunter(pose.At, pose.Bottom, pose.Yaw, actor.Velocity, actor.Climb,
-                            actor.Attention, seconds);
+                            actor.Attention, seconds, crouch);
                         break;
                 }
 
@@ -136,7 +136,15 @@ namespace Labyrinth.Player
                     phase = from.Phase + (delta - MathF.Round(delta)) * frame.Alpha;
                     phase -= MathF.Floor(phase);
                 }
-                animal.Show(actor, pose, phase, (float)frame.Seconds);
+                float crouch = 0;
+                if (actor.Kind == ActorKind.Hunter && frame.Current.Hunt != null)
+                {
+                    // It gathers itself before it leaps. That is the warning.
+                    var cat = frame.Current.Hunt.Foes[0];
+                    if (cat.State == FoeState.Windup)
+                        crouch = Rules.Ease(1.5f * (1 - (cat.Timer + 1 - frame.Alpha) / Foes.Card(FoeKind.Hunter).Windup));
+                }
+                animal.Show(actor, pose, phase, (float)frame.Seconds, crouch);
                 if (!actor.Airborne) shade.Animal(actor.Kind, pose, actor.Slope);
             }
 

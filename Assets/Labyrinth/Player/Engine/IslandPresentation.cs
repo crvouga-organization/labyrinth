@@ -15,6 +15,8 @@ namespace Labyrinth.Player
         readonly Animals animals;
         readonly GuardianView[] guardians;
         readonly Soundscape sound;
+        readonly HuntFolk folk;
+        ulong hummed;
         readonly WheelMount wheel;
         readonly Harbor harbor;
         readonly GateSound[] gates = new GateSound[4];
@@ -41,8 +43,11 @@ namespace Labyrinth.Player
             harbor = new Harbor(Island.Port.Landing);
             try
             {
-                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, repeat);
-                people = new People(start, district.SurfaceMaterial, camera, district.SpearMesh);
+                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat);
+                people = new People(start, district.SurfaceMaterial, camera, district.SpearMesh, district.Hunt);
+                if (start.Plan != null)
+                    folk = new HuntFolk(start.Cast, start.Plan, Island, district.SurfaceMaterial,
+                                        district.Hunt.Weapon(Ware.Count), district.Hunt.Ember);
                 animals = new Animals(district.SurfaceMaterial, start.Wildlife, camera);
                 guardians = new GuardianView[start.Guardians.Length];
                 for (int i = 0; i < guardians.Length; ++i)
@@ -89,6 +94,7 @@ namespace Labyrinth.Player
             if (sound != null) Listen(f, contacts);
             people.Show(f, contacts, dt, district.Contacts);
             animals.Show(f, district.Contacts);
+            if (b.Hunt != null && district.Hunt != null) Hunt(f, contacts, dt);
             foreach (var guardian in guardians)
             {
                 guardian.Show(f, contacts, district.Contacts);
@@ -137,6 +143,7 @@ namespace Labyrinth.Player
                         continue;
                     }
                 }
+                if (e.Kind >= ContactKind.Hit) { Fight(e, view); continue; }
                 // The guardian's jaw and voice accept the same onset.
                 if (e.Kind == ContactKind.Voice && Guardians.KindOf(e.Source) != GuardianKind.None) continue;
                 Cue cue = e.Kind switch
@@ -167,6 +174,64 @@ namespace Labyrinth.Player
             }
             if (paddles.Observe(view.Tick, wheel.Center, wheel.Axle, wheel.Axis, wheel.Radius, wheel.Immersion,
                 wheel.Paddles, wheel.Angle(f.Seconds), wheel.Entry, out var contact)) Emit(contact);
+        }
+
+        void Hunt(in ViewFrame f, IReadOnlyList<PlayContact> contacts, float dt)
+        {
+            var view = f.Current;
+            var before = f.Previous.Hunt ?? view.Hunt;
+            for (int i = 0; i < contacts.Count; i++)
+            {
+                var e = contacts[i];
+                if (e.Kind == ContactKind.Burst)
+                {
+                    // The missile is gone by now. The last view still has it.
+                    int kind = 1;
+                    float near = 9;
+                    foreach (var m in before.Missiles)
+                        if (m.Kind != 0 && (m.At - e.At).Squared < near) { near = (m.At - e.At).Squared; kind = m.Kind; }
+                    district.Hunt.Burst(kind, e.At, e.Y, f.Seconds, kind == 1 ? .5f : 2.4f);
+                }
+                else if (e.Kind == ContactKind.Hit) district.Hunt.Burst(3, e.At, e.Y, f.Seconds, .4f);
+            }
+            district.Hunt.Show(before, view.Hunt, f.Alpha, f.Seconds, new Vector3(f.Eye.X, f.Height, f.Eye.Z));
+            folk.Show(f, dt, district.Contacts);
+            bool burning = view.Hunt.Awake && !view.Won && view.HuntPlan.Curse == Curse.Burning;
+            district.Hunt.Shine(burning, f.Cargo.At, f.Cargo.Bottom);
+            // It hums wherever it is, and everything in the maze can hear it.
+            if (sound == null || !view.Hunt.Awake || view.Won || view.HuntPlan.Curse != Curse.Singing || view.Tick < hummed) return;
+            hummed = view.Tick + 47;
+            Emit(new SoundContact(Cue.Chime, f.Cargo.At, f.Cargo.Bottom + .3f, .34f, view.Tick, tone: (byte)(view.Tick / 47 % 3 + 1)));
+        }
+
+        // Every blow, growl and click at the place it happened.
+        void Fight(PlayContact e, PlaySnapshot view)
+        {
+            void Say(Cue cue, float energy, byte tone = 0) => Emit(new SoundContact(cue, e.At, e.Y, energy, e.Sequence, tone: tone));
+            FoeKind Who(int i) => view.Hunt != null && (uint)i < (uint)view.Hunt.FoeCount ? view.Hunt.Foes[i].Kind : FoeKind.Rat;
+            static byte Chest(FoeKind kind) => kind switch
+            {
+                FoeKind.Warden => 3, FoeKind.Hunter => 2, FoeKind.Hound or FoeKind.Briar or FoeKind.Rival or FoeKind.Sentinel => 1, _ => 0
+            };
+            switch (e.Kind)
+            {
+                case ContactKind.Hit: Say(Cue.Hit, .5f + .6f * e.Loudness); break;
+                case ContactKind.Struck: Say(Cue.Hit, 1.4f); if (e.Loudness > .7f) Say(Cue.Growl, .35f, 1); break;
+                case ContactKind.Felled: Say(Cue.Hit, 1.1f); Say(Cue.Break, .35f); break;
+                case ContactKind.Growl: Say(Cue.Growl, .55f + .7f * e.Loudness, Chest(Who(e.Source))); break;
+                case ContactKind.Tell:
+                    if (Who(e.Source) is FoeKind.Sentinel) Say(Cue.Mechanism, .9f);
+                    else if (Who(e.Source) is FoeKind.Acolyte) Say(Cue.Burst, .3f);
+                    else Say(Cue.Growl, .4f + .5f * e.Loudness, Chest(Who(e.Source)));
+                    break;
+                case ContactKind.Burst: Say(Cue.Burst, .3f + e.Loudness); break;
+                case ContactKind.Chime: Say(Cue.Chime, .5f + .5f * e.Loudness, (byte)(e.Source >= 0 ? e.Source : 4)); break;
+                case ContactKind.Gain: Say(Cue.Latch, .5f); break;
+                case ContactKind.Break: Say(Cue.Break, 1.2f); break;
+                case ContactKind.Spikes: Say(Cue.Break, .8f); break;
+                case ContactKind.Click: Say(Cue.Latch, .8f); break;
+                case ContactKind.Wake: Say(Cue.Wake, 2); break;
+            }
         }
 
         void Knock(Portal portal, ulong tick, float strength)
@@ -229,6 +294,7 @@ namespace Labyrinth.Player
         {
             sound?.Dispose();
             if (guardians != null) foreach (var guardian in guardians) guardian?.Dispose();
+            folk?.Dispose();
             animals?.Dispose();
             people?.Dispose();
             district?.Dispose();

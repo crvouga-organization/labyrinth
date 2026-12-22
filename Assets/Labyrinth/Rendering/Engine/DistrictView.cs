@@ -59,13 +59,14 @@ namespace Labyrinth.Rendering
         public Material SurfaceMaterial { get; }
         public Mesh SpearMesh { get; }
         public WheelMount Wheel { get; }
+        public HuntScene Hunt { get; }      // null for a voyage from before runs
         public int MeshCount => meshes.Count;
         public int LampCount => meshes.Lamps;
         public Transform Root => root.transform;
         public long Triangles => meshes.Triangles;
 
         public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared,
-                            Func<Chunk, IEnumerable<Vector3>> repeat = null)
+                            RunPlan plan = null, Func<Chunk, IEnumerable<Vector3>> repeat = null)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             if (!camera) throw new ArgumentNullException(nameof(camera));
@@ -189,6 +190,7 @@ namespace Labyrinth.Rendering
                     gallery[i].gameObject.SetActive(false);
                     seals[i].gameObject.SetActive(false);
                 }
+                if (plan != null) Hunt = new HuntScene(plan, island, meshes, SurfaceMaterial, root.transform);
                 meshes.Finish();
 
                 camera.fieldOfView = VerticalFov * Mathf.Rad2Deg;

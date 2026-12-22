@@ -912,9 +912,11 @@ Shader "Labyrinth/Tide and Timber"
             {
                 // The same dusk and rain as the mounted point lights. The
                 // Tideglass is a separate fitting and keeps its own radiance.
-                if ((i.coating >> 13u) == 10u)
+                uint fitting = i.coating >> 13u;
+                if (fitting == 10u || fitting == 13u)
                 {
-                    half flame = 1 - day * (1 - 0.28 * _Weather.z);
+                    // An open flame burns by day. A lantern waits for dusk.
+                    half flame = fitting == 13u ? 1 : 1 - day * (1 - 0.28 * _Weather.z);
                     float3 ray = reflect(-eye, n);
                     half3 sky = Vault(ray.y, dot(ray, _SkySun.xyz));
                     lit *= 0.44;

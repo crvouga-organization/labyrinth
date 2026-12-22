@@ -225,6 +225,48 @@ namespace Labyrinth.Audio
                     d = new Mode(rate, 1320, 0.46f, 0.058f, 0.226f);
                     seconds = 4.6f; scrape = 0.051f; grit = 0.077f;
                     break;
+                case Cue.Hit: // A dull blow, with bone or stone behind it.
+                    a = new Mode(rate, 74 * tuning, 0.075f, 0.62f);
+                    b = new Mode(rate, 141 * tuning, 0.034f, 0.4f);
+                    c = new Mode(rate, (hit.Tone > 0 ? 1210 : 330) * tuning, 0.03f, hit.Tone > 0 ? 0.24f : 0.13f);
+                    seconds = 0.3f; scrape = 0.034f; grit = 0.6f; friction = hit.Tone > 0 ? 0.7f : 0.3f;
+                    break;
+                case Cue.Growl:
+                    // Tone is the size of the chest. Zero is a rat, three the Warden.
+                    pitch = (hit.Tone switch { 0 => 310f, 1 => 118f, 2 => 71f, _ => 39f }) * tuning;
+                    seconds = hit.Tone switch { 0 => 0.24f, 1 => 0.62f, 2 => 0.95f, _ => 1.7f };
+                    scrape = seconds; grit = 0; friction = 0.13f;
+                    attack = 1 / (0.03f * rate);
+                    amount = 0.4f * hit.Energy;
+                    break;
+                case Cue.Chime:
+                    float bell = hit.Tone switch { 0 => 392f, 1 => 523.25f, 2 => 659.26f, 3 => 880f, _ => 587.33f };
+                    a = new Mode(rate, bell * 0.5f, 0.9f, 0.1f);
+                    b = new Mode(rate, bell, 0.8f, 0.36f);
+                    c = new Mode(rate, bell * 2.41f, 0.42f, 0.17f);
+                    d = new Mode(rate, bell * 3.79f, 0.2f, 0.09f);
+                    seconds = 2.6f; scrape = 0.008f; grit = 0.2f;
+                    break;
+                case Cue.Burst:
+                    a = new Mode(rate, 47 * tuning, 0.16f, 0.75f);
+                    b = new Mode(rate, 96 * tuning, 0.09f, 0.4f);
+                    seconds = 1.2f; scrape = 0.24f; grit = 0.95f; friction = 0.22f; sparkle = 0.5f;
+                    break;
+                case Cue.Break:
+                    a = new Mode(rate, 611 * tuning, 0.06f, 0.3f);
+                    b = new Mode(rate, 1490 * tuning, 0.11f, 0.22f);
+                    c = new Mode(rate, 2310 * tuning, 0.07f, 0.13f, 0.05f);
+                    seconds = 0.6f; scrape = 0.05f; grit = 0.6f; friction = 0.7f;
+                    break;
+                case Cue.Wake: // The whole place takes a breath.
+                    a = new Mode(rate, 31, 1.9f, 0.6f);
+                    b = new Mode(rate, 46.2f, 1.6f, 0.42f, 0.3f);
+                    c = new Mode(rate, 92.7f, 1.3f, 0.2f, 0.8f);
+                    d = new Mode(rate, 138.1f, 1.1f, 0.13f, 1.3f);
+                    e = new Mode(rate, 233.1f, 0.9f, 0.08f, 1.7f);
+                    seconds = 6; scrape = 1.4f; grit = 0.5f; friction = 0.05f;
+                    attack = 1 / (0.25f * rate);
+                    break;
                 default: // Only a confirmed bank excites the wooden socket and the answering chord.
                     a = new Mode(rate, 73.42f, 0.25f, 0.54f);
                     b = new Mode(rate, 220, 0.82f, 0.22f, 0.09f);
@@ -278,6 +320,18 @@ namespace Labyrinth.Audio
             return CallShape.Envelope(u) * (s * 0.29f + formant + 0.033f * dry);
         }
 
+        // Folds of the throat, not a tone. Pressure wobbles and the breath rides on it.
+        float Growl()
+        {
+            float t = age / (float)frames;
+            float sag = 1 + 0.22f * MathF.Sin(MathF.PI * t) - 0.2f * t;
+            pressure += 2 * MathF.PI / rate * pitch * sag * (1 + 0.8f * dry);
+            if (pressure > 2 * MathF.PI) pressure -= 2 * MathF.PI;
+            float fold = MathF.Max(0, MathF.Sin(pressure));
+            float rough = 0.62f + 0.38f * MathF.Sin(2 * MathF.PI * 27 * age / rate);
+            return MathF.Sin(MathF.PI * MathF.Sqrt(t)) * rough * (fold * fold * 1.3f - 0.34f + 1.5f * dry * fold);
+        }
+
         float Sample()
         {
             float value = strike.At(age * stride);
@@ -306,7 +360,7 @@ namespace Labyrinth.Audio
             rattle = MathF.Max(rattle * 0.994f, MathF.Max(0, (MathF.Abs(n) - 0.996f) * 250));
             float value = grit * dry * envelope + sparkle * (n - dry) * rattle * envelope;
             envelope *= tail;
-            value += contact.Kind == Cue.Call || contact.Kind == Cue.Bird
+            value += contact.Kind == Cue.Growl ? Growl() : contact.Kind == Cue.Call || contact.Kind == Cue.Bird
                 ? Call() : a.Next() + b.Next() + c.Next() + d.Next() + e.Next();
             float fade = MathF.Min(1, MathF.Min(age * attack, (frames - age) * 140f / rate));
             return amount * value * fade;

@@ -143,7 +143,7 @@ namespace Labyrinth.Session
             try
             {
                 Room = RoomAuthority.Open(store, seed, _ => bytes, Verify,
-                    (chart, saved) => mounted = new VoyageGame(charts, chart.Digest.ToArray(), saved, runtime.Contacts, shared),
+                    (chart, saved) => mounted = new VoyageGame(charts, chart.Digest.ToArray(), saved, runtime.Contacts, shared, hunt: true),
                     _ => installed, runtime.Content, build: runtime.Build);
                 game = mounted;
             }

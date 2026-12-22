@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+
+namespace Labyrinth.Contracts
+{
+    public enum SpotKind : byte
+    {
+        Person, Board, Tablet, Mural, Chest, Barrel, Fallen, Herb, Shrine, Hearth, Hold,
+        Rune, RuneCoffer, KeyCoffer, Bell, Chime, BellCoffer, Camp, Hut, Wreck, HollowTree, Cairn
+    }
+
+    // One thing worth walking up to. Solid is the footprint that a person
+    // cannot walk through. Index is its bit in the state of the run.
+    public readonly struct Spot
+    {
+        public readonly SpotKind Kind;
+        public readonly Ring Ring;
+        public readonly Point At, Facing;
+        public readonly float Y, Solid;
+        public readonly byte Arg;
+        public readonly short Link;    // the far end of a climb
+        public readonly byte Coins;
+        public readonly Lot A, B, C;
+        public Spot(SpotKind kind, Ring ring, Point at, float y, Point facing, float solid, byte arg = 0,
+                    short link = -1, byte coins = 0, Lot a = default, Lot b = default, Lot c = default)
+        {
+            Kind = kind; Ring = ring; At = at; Y = y; Facing = facing; Solid = solid; Arg = arg; Link = link;
+            Coins = coins; A = a; B = b; C = c;
+        }
+        public Lot Lot(int i) => i == 0 ? A : i == 1 ? B : C;
+        public bool Holds => Kind is SpotKind.Chest or SpotKind.Barrel or SpotKind.Fallen or SpotKind.Herb or
+            SpotKind.RuneCoffer or SpotKind.KeyCoffer or SpotKind.BellCoffer or SpotKind.Wreck or
+            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp;
+    }
+
+    public readonly struct FoeDen
+    {
+        public readonly FoeKind Kind;
+        public readonly Point At;
+        public readonly short Bay;       // -1 on the island
+        public readonly byte Threat;     // asleep until the island is this dangerous
+        public readonly bool Woken;      // rises with the treasure
+        public FoeDen(FoeKind kind, Point at, int bay, int threat = 1, bool woken = false)
+        {
+            Kind = kind; At = at; Bay = (short)bay; Threat = (byte)threat; Woken = woken;
+        }
+    }
+
+    // A lane of iron spikes across a passage. It clicks, then rises.
+    public readonly struct Spikes
+    {
+        public const int Period = 84, Warn = 26, Up = 16; // ticks
+        public const float Half = 1.35f, Depth = .95f;    // metres
+        public readonly Point At, Across;
+        public readonly float Y;
+        public readonly byte Phase;
+        public Spikes(Point at, Point across, float y, int phase) { At = at; Across = across; Y = y; Phase = (byte)phase; }
+        public int Beat(ulong tick) => (int)((tick + Phase) % Period);
+        public bool Warning(ulong tick) => Beat(tick) >= Period - Up - Warn && !Raised(tick);
+        public bool Raised(ulong tick) => Beat(tick) >= Period - Up;
+        public bool Contains(Point p, float pad)
+        {
+            Point d = p - At;
+            return MathF.Abs(d.Dot(Across)) < Half + pad && MathF.Abs(d.Dot(Across.Right)) < Depth + pad;
+        }
+    }
+
+    // A wall that comes down when the maze wakes. There is always another way.
+    public readonly struct Fall
+    {
+        public const float Half = 5.4f, Thick = .5f;
+        public readonly Point At, Normal;
+        public readonly float Y;
+        public readonly short From, To;
+        public Fall(Point at, Point normal, float y, int from, int to)
+        {
+            At = at; Normal = normal; Y = y; From = (short)from; To = (short)to;
+        }
+    }
+
+    // Everything one seed decides about a run beyond the land itself. Every
+    // host derives the same plan from the chart, so nothing is sent or saved.
+    public sealed partial class RunPlan
+    {
+        sealed class Mounted { internal RunPlan Plan; internal uint Round; }
+        static readonly ConditionalWeakTable<IIsland, Mounted> charts = new ConditionalWeakTable<IIsland, Mounted>();
+
+        // A room holds two islands and visits them in turn. Each return is a
+        // new round, with its own theme, people, loot, puzzles and curse.
+        public static RunPlan For(IIsland island, uint run = 0)
+        {
+            if (!Maze.Raised(island)) return null;
+            var mounted = charts.GetOrCreateValue(island);
+            lock (mounted)
+            {
+                uint round = run >> 1;
+                if (mounted.Plan == null || mounted.Round != round)
+                {
+                    mounted.Plan = new RunPlan(island, round);
+                    mounted.Round = round;
+                }
+                return mounted.Plan;
+            }
+        }
+
+        readonly IIsland island;
+        readonly byte[] runes = new byte[3], chime = new byte[4];
+        readonly List<Spot> spots = new List<Spot>();
+        readonly List<FoeDen> lairs = new List<FoeDen>();
+        readonly List<Spikes> spikes = new List<Spikes>();
+        readonly List<Fall> falls = new List<Fall>();
+        readonly List<Point[]> trails = new List<Point[]>();
+
+        public Maze Maze { get; }
+        public Theme Theme { get; }
+        public Curse Curse { get; }
+        public byte Weakness { get; }
+        public byte Decoy { get; }
+        public bool TrueFirst { get; }
+        public Ware Bane => RunStory.Weaknesses[Weakness];
+        public int Rune(int i) => runes[i];
+        public int Chime(int i) => chime[i];
+        public IReadOnlyList<Spot> Spots { get; }
+        public IReadOnlyList<FoeDen> Lairs { get; }
+        public IReadOnlyList<Spikes> Spikes { get; }
+        public IReadOnlyList<Fall> Falls { get; }
+        public IReadOnlyList<Point[]> Trails { get; }   // faint paths off the road
+        public Point Arena { get; }                     // the court before the coffer
+        public IReadOnlyList<int> Way { get; }          // bays from the entrance to the heart by the locks
+
+        public ulong Seed { get; }                      // names this run
+
+        RunPlan(IIsland island, uint round)
+        {
+            this.island = island;
+            Seed = round == 0 ? island.Seed : Rules.Stream(island.Seed, round);
+            Maze = Maze.For(island);
+            Spots = spots.AsReadOnly(); Lairs = lairs.AsReadOnly(); Spikes = spikes.AsReadOnly();
+            Falls = falls.AsReadOnly(); Trails = trails.AsReadOnly();
+            var dice = new Dice(Seed, 0x52554e);
+            Theme = (Theme)dice.Below((int)Theme.Count);
+            Curse = (Curse)dice.Below((int)Curse.Count);
+            Weakness = (byte)dice.Below(3);
+            Decoy = (byte)((Weakness + 1 + dice.Below(2)) % 3);
+            TrueFirst = dice.Below(2) == 0;
+            for (int i = 0; i < runes.Length; i++) runes[i] = (byte)dice.Below(4);
+            for (int i = 0; i < chime.Length; i++)
+            {
+                chime[i] = (byte)dice.Below(4);
+                if (i > 0 && chime[i] == chime[i - 1]) chime[i] = (byte)((chime[i] + 1) % 4);
+            }
+            // A new pillar shows its first symbol. Never start already solved.
+            if (runes[0] + runes[1] + runes[2] == 0) runes[1] = 2;
+
+            Way = Route(Maze.Entry, Maze.Heart, shortcut: false);
+            // He waits in the court before the coffer, past the first corner
+            // where there is one. The corners between are places to breathe.
+            Arena = island.Works.Chest;
+            if (Way.Count > 0)
+            {
+                int last = Way.Count - 1, stand = last;
+                if (last > 1 && Maze.Bays[Way[last - 2]].Ring == Ring.Heart) stand = last - 1;
+                Arena = Maze.Bays[Way[stand]].At;
+                // Never standing in the coffer itself.
+                if (Arena.Distance(island.Works.Chest) < 3)
+                    foreach (var bay in Maze.Bays)
+                        if (bay.Ring == Ring.Heart && bay.At.Distance(island.Works.Sluice.Center) > 7 &&
+                            bay.At.Distance(island.Works.Chest) > MathF.Max(3, Arena.Distance(island.Works.Chest))) Arena = bay.At;
+            }
+
+            var land = new Pitches(island);
+            SettleMaze(land, new Dice(Seed, 0x4d415a));
+            SettleIsland(land, new Dice(Seed, 0x4c414e));
+        }
+
+        // A small, exact generator. The same on every host.
+        internal sealed class Dice
+        {
+            readonly ulong seed;
+            ulong n;
+            internal Dice(ulong seed, ulong tag) => this.seed = Rules.Stream(seed, tag);
+            internal int Below(int count) => (int)(Rules.Stream(seed, ++n) >> 33) % count;
+            internal bool Chance(int percent) => Below(100) < percent;
+            internal void Shuffle<T>(List<T> list)
+            {
+                for (int i = list.Count - 1; i > 0; i--)
+                {
+                    int j = Below(i + 1);
+                    (list[i], list[j]) = (list[j], list[i]);
+                }
+            }
+        }
+
+        // The bays walked from one to another. Fallen walls can be shut.
+        public int[] Route(int from, int to, bool shortcut = true, bool fallen = false, int without = -1)
+        {
+            if (from < 0 || to < 0) return Array.Empty<int>();
+            var bays = Maze.Bays;
+            Span<short> back = stackalloc short[bays.Count];
+            back.Fill(-1);
+            var queue = new int[bays.Count];
+            int tail = 1;
+            queue[0] = to;
+            back[to] = (short)to;
+            for (int head = 0; head < tail && back[from] < 0; head++)
+            {
+                int i = queue[head];
+                for (int d = 0; d < 4; d++)
+                {
+                    if (!Maze.Open(i, d)) continue;
+                    int n = Maze.Beside(i, d);
+                    if (back[n] >= 0 || !shortcut && Shortcut(i, d) || fallen && Fallen(i, n, without)) continue;
+                    back[n] = (short)i;
+                    queue[tail++] = n;
+                }
+            }
+            if (back[from] < 0) return Array.Empty<int>();
+            var path = new List<int> { from };
+            while (path[path.Count - 1] != to) path.Add(back[path[path.Count - 1]]);
+            return path.ToArray();
+        }
+
+        bool Shortcut(int bay, int way) =>
+            (Maze.Bays[bay].At + Maze.Ways[way] * (Maze.Pitch * .5f)).Distance(island.Works.Shortcut.Center) < 1;
+
+        public bool Fallen(int a, int b, int without = -1)
+        {
+            for (int i = 0; i < falls.Count; i++)
+                if (i != without && (falls[i].From == a && falls[i].To == b || falls[i].From == b && falls[i].To == a)) return true;
+            return false;
+        }
+
+        public Ware Held(int spot, int lot) => spots[spot].Lot(lot).Ware;
+    }
+}

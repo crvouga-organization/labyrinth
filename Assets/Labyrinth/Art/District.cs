@@ -93,6 +93,17 @@ namespace Labyrinth.Art
         // Fit a mounted chart on the loading thread. Resolve all district parts
         // before handing the first batch to the renderer.
         public static IEnumerable<Chunk> Build(IIsland island, IngredientLibrary ingredients, bool groupByStreet = false,
+                                               WildlifeRoutes wildlife = null, WildSupports supports = null) =>
+            Finished(Steps(island, ingredients, groupByStreet, wildlife, supports));
+
+        internal static IEnumerable<Chunk> Finished(IEnumerable<Chunk> steps)
+        {
+            foreach (var chunk in steps) if (chunk != null) yield return chunk;
+        }
+
+        // The same island for a host with one thread. Fitting the ground takes
+        // seconds in a browser, so a null marks each place to rest inside it.
+        public static IEnumerable<Chunk> Steps(IIsland island, IngredientLibrary ingredients, bool groupByStreet = false,
                                                WildlifeRoutes wildlife = null, WildSupports supports = null)
         {
             if (island == null) throw new System.ArgumentNullException(nameof(island));
@@ -105,7 +116,9 @@ namespace Labyrinth.Art
 
 #if !UNITY_5_3_OR_NEWER
         // Standalone geometry studies can compare the unfitted recipes.
-        public static IEnumerable<Chunk> Build(IIsland island)
+        public static IEnumerable<Chunk> Build(IIsland island) => Finished(Unfitted(island));
+
+        static IEnumerable<Chunk> Unfitted(IIsland island)
         {
             var art = new Workshop(island);
             art.Schooner();
@@ -120,7 +133,7 @@ namespace Labyrinth.Art
         {
             art.Quay();
             yield return art.Take();
-            foreach (var chunk in art.Landscape()) yield return chunk;
+            foreach (var chunk in art.LandscapeSteps()) yield return chunk;
             var mount = Wheel(island);
             foreach (var street in art.Village(mount, groupByStreet)) yield return street;
             art.Mill(mount);

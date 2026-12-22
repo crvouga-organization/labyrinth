@@ -21,6 +21,8 @@ namespace Labyrinth.Player
         public readonly GuardianActor[] Guardians;
         public readonly SpearSpace SpearSpace;
         public readonly IReadOnlyDictionary<int, Outfit> Residents;
+        public readonly RunPlan Plan;       // null outside a hunt
+        public readonly HuntCast Cast;
 
         public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token,
                            WildlifeRoutes routes = null, WildSupports supports = null)
@@ -29,6 +31,8 @@ namespace Labyrinth.Player
             Island = snapshot.Island;
             Run = snapshot.Run;
             Game = game;
+            Plan = snapshot.HuntPlan;
+            if (Plan != null) Cast = new HuntCast(Plan);
             var residents = new Dictionary<int, Outfit>();
             foreach (var actor in snapshot.Actors)
             {

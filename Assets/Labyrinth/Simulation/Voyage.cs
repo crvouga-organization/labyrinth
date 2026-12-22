@@ -68,7 +68,7 @@ namespace Labyrinth.Simulation
     public enum UseAction : byte
     {
         None, Ashore, Home, Recall, Buy, Rescue, TakeFruit, TakeBarrel, ReleaseBarrel,
-        Lever, Unseal, Lift, Reclaim, Pass, Stow, BuySpear, BuyWraps, Talk, Report, Strike, Guardian
+        Lever, Unseal, Lift, Reclaim, Pass, Stow, BuySpear, BuyWraps, Talk, Report, Strike, Guardian, Run
     }
 
     public enum OfferStatus : byte { None, Opening, SoldOut, Packed, TooDear, Lowering, Equipped, NeedCredit, Working }
@@ -86,7 +86,9 @@ namespace Labyrinth.Simulation
         PanChanged, PlateChanged, Caught, Pawl, Pump, Moving, Stopped, Unsealed, Opened,
         Lifted, Dropped, Passed, Claimed, Stowing, Recovered, Banked, Paid, Next,
         Dusk, Night, DawnWarning, Dawn, Asleep, Down, Rescued, Dead, Wipe, Feeding, Startled,
-        Foot, Splash, Impact, Voice, Thrust
+        Foot, Splash, Impact, Voice, Thrust,
+        // Runs only
+        Hit, Struck, Felled, Growl, Tell, Burst, Chimed, Gained, Used, Broke, Spiked, Clicked, Woke
     }
 
     public readonly struct VoyageEvent

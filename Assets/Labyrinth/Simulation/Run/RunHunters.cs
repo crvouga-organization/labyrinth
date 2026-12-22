@@ -1,0 +1,303 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Simulation
+{
+    // A hunt is one permadeath run on one island. Voyages saved before runs
+    // existed have no state here and keep the rules they were started with.
+    public sealed partial class Expedition
+    {
+        readonly bool hunting;
+        RunPlan plan;
+        RunState run;
+
+        public RunState Hunt => run;
+        public RunPlan HuntPlan => plan;
+        bool GateOpen => Clock < Rules.Night || run != null && run.Awake;
+
+        void BeginRun(RunState saved)
+        {
+            plan = null;
+            run = null;
+            if (!hunting) return;
+            plan = RunPlan.For(Island, Run) ?? throw new ArgumentException("A hunt needs a surveyed maze");
+            run = saved ?? new RunState(plan);
+            if (saved == null) Rouse();
+        }
+
+        Vital Of(int seat) => run.Crew[seat];
+
+        void Tell(VoyageEventKind kind, Point at, float y, int seat = -1, int target = -1, float value = 60)
+        {
+            // Never let a busy fight crowd out a mechanism or a rescue.
+            if (eventCount < 44) Notify(kind, at, seat, target, value, y);
+        }
+
+        // Timers that belong to a body, before anybody chooses what to do.
+        void BreatheRun()
+        {
+            run.Ticks++;
+            if (run.Awake) run.AwakeTicks++;
+            if (run.BellGlow > 0 && --run.BellGlow == 0) run.BellLit = 255;
+            for (int seat = 0; seat < Rules.Crew; seat++)
+            {
+                ref Sailor p = ref crew.Mutable(seat);
+                if (!p.Occupied) continue;
+                Vital v = Of(seat);
+                if (v.Mercy == RunRules.Returning)
+                {
+                    var will = crew.Intent(seat);
+                    if (p.Online && (will.Walk.Squared > .01f || will.Action != Verb.None)) v.Mercy = 60;
+                    continue;
+                }
+                if (v.Mercy > 0) v.Mercy--;
+                if (v.Dodge > 0) v.Dodge--;
+                if (v.DodgeWait > 0) v.DodgeWait--;
+                if (v.Ready > 0) v.Ready--;
+                v.Push = v.Push.Squared < .04f ? default : v.Push * .8f;
+                if (!p.Active) { v.Speaker = -1; v.Page = Talk.None; v.Climb = 0; continue; }
+                if (v.Lit)
+                {
+                    int burn = plan.Theme == Theme.Haunted && run.Ticks % 2 == 0 ? 2 : 1;
+                    v.Oil = (ushort)Math.Max(0, v.Oil - burn);
+                    if (v.Oil == 0) v.Lit = false;
+                }
+                if (v.Swing > 0 && --v.Swing == 0) Land(seat);
+                if (v.Climb > 0 && --v.Climb == 0) Climbed(seat);
+                if (v.Fever > 0 && run.Ticks % RunRules.PoisonBeat == 0)
+                {
+                    v.Fever--;
+                    Hurt(seat, 1, (byte)Harm.Fever, default, pierce: true);
+                }
+                if (HeldBy(seat) && plan.Curse == Curse.Thirsting && run.Ticks % RunRules.ThirstBeat == 0)
+                    Hurt(seat, 1, (byte)Harm.Thirst, default, pierce: true);
+                if (v.Speaker >= 0 && !Attending(p, v)) { v.Speaker = -1; v.Page = Talk.None; }
+                int bay = plan.Maze.Find(p.Position);
+                if (bay >= 0) run.Deepest = Math.Max(run.Deepest, (byte)plan.Maze.Bays[bay].Ring);
+            }
+            PlayChime();
+            if (!run.Awake && Found) Wake();
+        }
+
+        bool Attending(in Sailor p, Vital v)
+        {
+            Spot s = plan.Spots[v.Speaker];
+            float reach = s.Solid + 2.4f;
+            return (s.At - p.Position).Squared < reach * reach && MathF.Abs(s.Y - p.Y) < 2;
+        }
+
+        // Pace, momentum and knocks, before the contact solve.
+        Point Stride(int seat, Point walk, Point ordinary)
+        {
+            Vital v = Of(seat);
+            if (v.Climb > 0) return default;
+            if (v.Dodge > 0) return v.Dash * RunRules.DodgeSpeed;
+            float pace = 1;
+            if (v.Swing > 0) pace *= RunRules.SwingPace;
+            if (v.Armour == Ware.Mail) pace *= .95f;
+            if (HeldBy(seat) && plan.Curse == Curse.Leaden) pace *= RunRules.HeavyPace;
+            return ordinary * pace + v.Push;
+        }
+
+        void Dodge(int seat)
+        {
+            Vital v = Of(seat);
+            Sailor p = crew[seat];
+            if (v.DodgeWait > 0 || v.Climb > 0 || HeldBy(seat) || Holder == seat) return;
+            Point walk = crew.Intent(seat).Walk;
+            v.Dash = walk.Squared > .04f ? walk.Unit : Point.Forward(p.Yaw) * -1f;
+            v.Dodge = RunRules.DodgeTicks;
+            v.DodgeWait = RunRules.DodgeRest;
+            v.Swing = 0;
+            Tell(VoyageEventKind.Foot, p.Position, p.Y, seat, value: 4);
+        }
+
+        // Nothing sees, hunts or hurts somebody who has yet to move.
+        bool Quarry(int seat) => crew[seat].Active && Of(seat).Mercy != RunRules.Returning;
+
+        // Returns whether it landed. A dodge or a moment's mercy avoids it.
+        bool Hurt(int seat, int harm, byte cause, Point from, bool pierce = false)
+        {
+            ref Sailor p = ref crew.Mutable(seat);
+            Vital v = Of(seat);
+            if (p.Life != Condition.Awake || !p.Online || !pierce && (v.Mercy > 0 || v.Dodge > 0)) return false;
+            if (!pierce && v.Armour != Ware.None)
+            {
+                harm = Math.Max(1, harm - Wares.Card(v.Armour).Power);
+                if (++v.ArmourWear >= Wares.Card(v.Armour).Wear) { v.Armour = Ware.None; v.ArmourWear = 0; }
+            }
+            v.Health = (byte)Math.Max(0, v.Health - harm);
+            v.Felled = cause;
+            if (!pierce)
+            {
+                v.Mercy = RunRules.Mercy;
+                v.Swing = 0;
+                v.Speaker = -1;
+                v.Climb = 0;
+                if (from.Squared > 0) v.Push = (p.Position - from).Unit * (2 + harm);
+                if (harm >= 3 && (HeldBy(seat) || Holder == seat)) Release(seat);
+                if (plan.Theme == Theme.Plague && cause is (byte)FoeKind.Rat or (byte)FoeKind.Hound)
+                    v.Fever = (byte)Math.Max((int)v.Fever, 3);
+            }
+            Tell(VoyageEventKind.Struck, p.Position, p.Y + 1.1f, seat, cause, 40 + 12 * harm);
+            if (v.Health > 0) return true;
+            p.Life = Condition.Down;
+            bleed[seat] = RunRules.Bleed;
+            run.Killer = cause;
+            Release(seat);
+            v.Swing = v.Dodge = v.Climb = 0;
+            Notify(VoyageEventKind.Down, p.Position, seat, y: p.Y);
+            return true;
+        }
+
+        void Mend(int seat, int points)
+        {
+            Vital v = Of(seat);
+            v.Health = (byte)Math.Min(v.Most, v.Health + points);
+        }
+
+        void StandUp(int seat, int helper)
+        {
+            ref Sailor p = ref crew.Mutable(seat);
+            p.Life = Condition.Awake;
+            bleed[seat] = 0;
+            Vital v = Of(seat);
+            v.Health = 4;
+            v.Mercy = 60;
+            Notify(VoyageEventKind.Rescued, p.Position, helper, seat, y: p.Y);
+        }
+
+        // Everybody still here is dead and the living have gone away. The run
+        // waits for them, but the dead may choose not to.
+        public bool Deserted
+        {
+            get
+            {
+                if (run == null || Won || Wipe) return false;
+                int here = 0;
+                for (int i = 0; i < Rules.Crew; i++)
+                {
+                    if (!crew[i].Online) continue;
+                    if (crew[i].Life != Condition.Dead) return false;
+                    here++;
+                }
+                return here > 0;
+            }
+        }
+
+        // Nobody returns at dawn. A run ends when nobody can stand anyone up.
+        void SurviveRun(ReadOnlySpan<int> helpers)
+        {
+            int awake = 0, sleeping = 0, waiting = 0;
+            for (int i = 0; i < Rules.Crew; i++)
+            {
+                ref Sailor p = ref crew.Mutable(i);
+                if (!p.Occupied || p.Life == Condition.Dead) continue;
+                if (!p.Online) { waiting++; continue; }
+                if (p.Life == Condition.Down && helpers[i] >= 0) StandUp(i, helpers[i]);
+                if (p.Life == Condition.Asleep) sleeping++;
+                else if (p.Life == Condition.Awake) awake++;
+            }
+            bool porter = run.Aid && FindPorter(out int carrier) && run.Foes[carrier].Alive;
+            int down = 0;
+            for (int i = 0; i < Rules.Crew; i++)
+            {
+                ref Sailor p = ref crew.Mutable(i);
+                if (!p.Occupied || p.Life != Condition.Down) continue;
+                bool hope = awake + sleeping > 0 || porter;
+                if (hope && --bleed[i] > 0) { down++; continue; }
+                p.Life = Condition.Dead;
+                p.Moving = false;
+                bleed[i] = 0;
+                bodies[i] = default;
+                Notify(VoyageEventKind.Dead, p.Position, i, y: p.Y);
+                RefreshLoads();
+            }
+            if (!Won && awake + sleeping + down + waiting == 0)
+            {
+                Wipe = true;
+                NotifyBody(VoyageEventKind.Wipe, BodyId.Hunter);
+                return;
+            }
+            bool rested = awake + down == 0 && sleeping > 0;
+            if (Clock != 0 && !rested) return;
+            crew.Dawn();
+            if (run.Day < byte.MaxValue) run.Day++;
+            Notify(VoyageEventKind.Dawn, Harbor.Landing);
+            for (int i = 0; i < Rules.Crew; i++)
+            {
+                ref Sailor p = ref crew.Mutable(i);
+                if (p.Life != Condition.Asleep) continue;
+                p.Life = Condition.Awake;
+                Mend(i, RunRules.RestHealth);
+            }
+            Rouse();
+        }
+
+        // A lit fire keeps the maze out. Somewhere safe has to exist.
+        bool Sheltered(Point p, float pad = 0)
+        {
+            for (int i = 0; i < plan.Spots.Count; i++)
+            {
+                Spot s = plan.Spots[i];
+                if (s.Kind == SpotKind.Hearth && (s.At - p).Squared < (6.2f + pad) * (6.2f + pad)) return true;
+            }
+            return false;
+        }
+
+        bool CanCamp(int seat)
+        {
+            Sailor p = crew[seat];
+            if (!p.Active || HeldBy(seat) || Holder == seat || run.Awake) return false;
+            if (!Near(p, Harbor.Landing))
+            {
+                bool fire = false;
+                foreach (var s in plan.Spots) fire |= s.Kind == SpotKind.Hearth && Near(p, s.At, s.Y);
+                if (!fire) return false;
+            }
+            for (int i = 0; i < run.FoeCount; i++)
+                if (run.Foes[i].Alive && run.Foes[i].State >= FoeState.Chase && run.Foes[i].Kind != FoeKind.Porter &&
+                    run.Foes[i].At.Distance(p.Position) < 16) return false;
+            return true;
+        }
+
+        // Solid furniture and fallen walls. The contact solver never sees
+        // them, so the wish to walk is trimmed before it is solved.
+        Point AroundRun(BodyId id, Body body, Point velocity)
+        {
+            if (run == null || id >= BodyId.Barrel || id == BodyId.Tideglass && Grip == Grip.Free) return velocity;
+            float girth = id == BodyId.Tideglass ? Harbor.CargoRadius : Mechanics.SailorRadius;
+            for (int i = 0; i < plan.Spots.Count; i++)
+            {
+                Spot s = plan.Spots[i];
+                Point offset = body.Position - s.At;
+                if (s.Solid <= 0 || offset.Squared > 16 || MathF.Abs(body.Y - s.Y) > 1.6f) continue;
+                velocity = GuardianContacts.Slide(offset, velocity, s.Solid + girth, id < BodyId.Tideglass);
+            }
+            if (run.AwakeTicks < 45) return velocity;
+            foreach (var fall in plan.Falls)
+            {
+                Point d = body.Position - fall.At;
+                float gap = d.Dot(fall.Normal), side = d.Dot(fall.Normal.Right);
+                if (MathF.Abs(side) > Fall.Half + girth || MathF.Abs(gap) > 3 || MathF.Abs(body.Y - fall.Y) > 3) continue;
+                float closing = -velocity.Dot(fall.Normal) * MathF.Sign(gap), room = MathF.Abs(gap) - Fall.Thick - girth;
+                if (closing * Rules.Seconds <= room || closing <= 0) continue;
+                velocity += fall.Normal * (MathF.Sign(gap) * (closing - MathF.Max(0, room) * Rules.Hz));
+            }
+            return velocity;
+        }
+
+        bool Walled(Point a, Point b)
+        {
+            if (run.AwakeTicks < 45) return false;
+            foreach (var fall in plan.Falls)
+            {
+                float x = (a - fall.At).Dot(fall.Normal), y = (b - fall.At).Dot(fall.Normal);
+                if (x * y > 0 && MathF.Min(MathF.Abs(x), MathF.Abs(y)) > Fall.Thick + .3f) continue;
+                Point p = a + (b - a) * (x == y ? 0 : Rules.Clamp(x / (x - y), 0, 1));
+                if (MathF.Abs((p - fall.At).Dot(fall.Normal.Right)) < Fall.Half) return true;
+            }
+            return false;
+        }
+    }
+}

@@ -15,7 +15,7 @@ namespace Labyrinth.Session
             Span<OfferKind> kinds = stackalloc OfferKind[4];
             int n = 0;
             var hint = game.Hint(seat, out var status);
-            if (game.Won || game.Wipe) kinds[n++] = game.Won ? OfferKind.Next : OfferKind.Retry;
+            if (game.Won || game.Wipe || game.Deserted) kinds[n++] = game.Won ? OfferKind.Next : OfferKind.Retry;
             else if (status != OfferStatus.None)
                 kinds[n++] = status switch
                 {
@@ -26,7 +26,8 @@ namespace Labyrinth.Session
                     OfferStatus.Working => OfferKind.Working,
                     _ => throw new InvalidOperationException("Unknown voyage status.")
                 };
-            else if (hint.Action != UseAction.None)
+            // A run explains its own offers, in the hunter's Hint.
+            else if (hint.Action != UseAction.None && hint.Action != UseAction.Run)
                 kinds[n++] = hint.Action switch
                 {
                     UseAction.Ashore => OfferKind.Ashore, UseAction.Home => OfferKind.Home,
@@ -44,7 +45,8 @@ namespace Labyrinth.Session
                     _ => throw new InvalidOperationException("Unknown voyage interaction.")
                 };
 
-            if (game.CanDrop(seat) && game.Holder != seat)
+            if (game.CanDrop(seat) && game.Holder != seat && (game.ReachingSeat == seat || game.HeldBy(seat) ||
+                game.Hunt == null || !game.CanLay(seat)))
                 kinds[n++] = game.ReachingSeat == seat ? OfferKind.CancelReach :
                     game.HeldBy(seat) ? OfferKind.DropCargo : OfferKind.DropFruit;
             if (game.CanResetWeight(seat)) kinds[n++] = OfferKind.RecoverWeight;

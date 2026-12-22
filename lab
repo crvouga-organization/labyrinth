@@ -60,7 +60,7 @@ def verify(args):
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/player', '-t', 'tools')
     run('dotnet', 'run', '--project', 'tools/catalogue', '-c', 'Release', '--', 'test')
     check_ingredients()
-    for suite in ('world', 'foundations', 'life', 'voyage', 'journey', 'room', 'bridge', 'controls', 'presentation'):
+    for suite in ('world', 'foundations', 'life', 'voyage', 'run', 'journey', 'room', 'bridge', 'controls', 'presentation'):
         extra = ['--sweep'] if options.sweep and suite in ('world', 'life', 'journey', 'bridge') else []
         if options.sweep and suite == 'world':
             extra.append('--sight')
@@ -108,7 +108,7 @@ def main(argv):
   world --seed N [--stage coast|water|reserve|chart] [--study]
   ingredients batch DIRECTORY SEEDS [--variants N] [--grain N]
   content DIRECTORY [--version NAME] [--rebuild]
-  check contracts|world|foundations|life|voyage|journey|room|bridge|controls|presentation|ingredients [options]
+  check contracts|world|foundations|life|voyage|run|journey|room|bridge|controls|presentation|ingredients [options]
   verify [--contracts|--portable] [--sweep]
   doctor [--policy|--ci]
   build server|linux|web [--plan|--release]

@@ -81,6 +81,18 @@ mergeInto(LibraryManager.library, {
     } catch (_) {}
     return 0;
   },
+  // The journal of past runs. Words only, kept in this browser.
+  LabyrinthJournalRead: function (output, capacity) {
+    try {
+      var text = localStorage.getItem('labyrinth:journal') || '';
+      if (text.length > capacity || !/^[\x0a\x20-\x7e]*$/.test(text)) return 0;
+      for (var i = 0; i < text.length; i++) HEAPU8[output + i] = text.charCodeAt(i);
+      return text.length;
+    } catch (_) { return 0; }
+  },
+  LabyrinthJournalWrite: function (text) {
+    try { localStorage.setItem('labyrinth:journal', UTF8ToString(text)); return 1; } catch (_) { return 0; }
+  },
   // The invitation is this page. A search string is rejected by the Worker.
   LabyrinthAddress: function (text) {
     var id = UTF8ToString(text);

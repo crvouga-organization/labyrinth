@@ -33,6 +33,8 @@ namespace Labyrinth.Simulation
         public int Phase => crew.Phase;
         public int Lid { get; private set; }
         public byte Stock => life.Stock;
+        // Once the maze wakes, the town goes home and stays there.
+        int TownClock => run != null && run.Awake ? Math.Max(Clock, Rules.Dusk) : Clock;
         public byte HunterHealth { get; private set; } = Rules.HunterHealth;
         public byte HunterStun { get; private set; }
         public byte PaidMask { get; private set; }
@@ -167,13 +169,16 @@ namespace Labyrinth.Simulation
         public ExpeditionSnapshot Snapshot() => new ExpeditionSnapshot(this);
         public ReadOnlySpan<VoyageEvent> Events => events.AsSpan(0, eventCount);
 
+        // A hunt is one permadeath run. Without it the older voyage rules apply.
         public Expedition(IIsland first, IIsland second, IVoyageContacts contacts, IVoyageLife life,
-                          VoyageTuning? tuning = null, byte[] chartDigest = null)
-            : this(first, second, contacts, life, tuning, chartDigest, null, false) { }
+                          VoyageTuning? tuning = null, byte[] chartDigest = null, bool hunt = false)
+            : this(first, second, contacts, life, tuning, chartDigest, null, hunt) { }
 
         Expedition(IIsland first, IIsland second, IVoyageContacts contacts, IVoyageLife life,
-                   VoyageTuning? tuning, byte[] chartDigest, byte[] saved, bool restoring)
+                   VoyageTuning? tuning, byte[] chartDigest, byte[] saved, bool hunt)
         {
+            bool restoring = saved != null;
+            hunting = restoring ? Hunted(saved) : hunt;
             this.contacts = contacts ?? throw new ArgumentNullException(nameof(contacts));
             this.life = life ?? throw new ArgumentNullException(nameof(life));
             try
@@ -184,7 +189,7 @@ namespace Labyrinth.Simulation
                 this.tuning = tuning ?? VoyageTuning.Default;
                 if (!(this.tuning.BarrelKg > 0)) throw new ArgumentException("Missing barrel mass");
                 chartIdentity = ChartIdentity(first, second, chartDigest);
-                if (restoring) ReadCheckpoint(saved ?? throw new ArgumentNullException(nameof(saved)));
+                if (restoring) ReadCheckpoint(saved);
                 else Begin(null);
             }
             catch
@@ -210,8 +215,9 @@ namespace Labyrinth.Simulation
                     ref Sailor p = ref crew.Mutable(i);
                     p.Ack = previous[i].Ack;
                     p.Trophies = previous[i].Trophies;
-                    p.Credit = previous[i].Credit;
-                    if (previous[i].Online) crew.Join(i);
+                    // Nothing but knowledge carries over between runs.
+                    p.Credit = hunting ? (byte)0 : previous[i].Credit;
+                    if (previous[i].Online) crew.Join(i, Outlook(i));
                 }
             }
             PaidMask = 0; Holder = Carrier = -1; Grip = Grip.Free;
@@ -230,6 +236,7 @@ namespace Labyrinth.Simulation
             bodies[(int)BodyId.Tideglass] = new Body(w.Chest, Floor(w.Chest) + Chest.Rest + 0.015f);
             doors[(int)DoorId.Entrance] = new Shutter(Mechanics.EntranceTravel);
             life.Bind(Island, null);
+            BeginRun(null);
             Weather = Conditions();
             BindContacts();
         }
@@ -254,7 +261,7 @@ namespace Labyrinth.Simulation
 
         Air Conditions()
         {
-            var weather = life is IVoyageWeather climate ? climate.At(Run, Tick, Clock)
+            var weather = life is IVoyageWeather climate ? climate.At(Run, Tick, TownClock)
                                                         : new Air(Island.Climate.DaylightHours);
             if (!(weather.DaylightHours > 0)) throw new InvalidOperationException("Invalid daylight");
             return weather;
@@ -264,8 +271,15 @@ namespace Labyrinth.Simulation
         {
             CheckSeat(seat);
             eventCount = 0;
-            crew.Join(seat);
+            // Whoever comes back to a run finds it loading. It waits for their first step.
+            if (run != null && !crew[seat].Occupied) run.Crew[seat] = new Vital();
+            else if (run != null && !crew[seat].Online && crew[seat].Life == Condition.Awake) run.Crew[seat].Mercy = RunRules.Returning;
+            crew.Join(seat, Outlook(seat));
         }
+
+        // A treasure hunter wakes with the port and the tower both in view.
+        float Outlook(int seat) => hunting && Maze.For(Island)?.Spire is { } spire
+            ? (spire.At - Harbor.Seat(seat)).Yaw * .5f : Crew.Ahead;
 
         public void Leave(int seat)
         {
@@ -307,7 +321,7 @@ namespace Labyrinth.Simulation
                 if (crew[i].Voice > 0) speaking |= 1 << i;
             int quotes = GuardianQuotes(inputs);
             if (!crew.Observe(inputs)) return false;
-            if (Wipe || Won)
+            if (Wipe || Won || Deserted)
             {
                 for (int i = 0; i < Rules.Crew; i++)
                 {
@@ -329,6 +343,7 @@ namespace Labyrinth.Simulation
             pump = false;
             // All fresh commands and all poses are visible before resolving a contested action.
             RecoverStrikes();
+            if (run != null) BreatheRun();
             DecideAnimals(out Body grazer, out Body hunter);
             int receiving = ReachingSeat;
             Span<int> helpers = stackalloc int[Rules.Crew];
@@ -368,15 +383,17 @@ namespace Labyrinth.Simulation
             report.Begin();
             contacts.Solve(frame, report);
             CommitMotion();
+            if (run != null) StepFoes();
             Survive(helpers);
             AdvanceWalkers(oldClock);
             ResolveCargo();
             AdvanceReach();
             if (life is IVoyageCargoObserver observer)
                 observer.ObserveCargo(Lid == Harbor.Open && !Won ? this[BodyId.Tideglass] : default, Grip, Carrier);
-            life.Step(Tick, Clock, crew.Sailors, crew.Commands);
+            life.Step(Tick, TownClock, crew.Sailors, crew.Commands);
             Weather = Conditions();
-            ResidentClaim();
+            if (run == null) ResidentClaim();
+            else PublishHints();
             return true;
         }
 

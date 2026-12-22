@@ -100,7 +100,7 @@ namespace Labyrinth.Checks
                     Value("acknowledgeEveryChunks") == RoomLimits.Window &&
                     Rules.ParseSeed(host.GetProperty("maxGeneration").GetString()) == RoomLimits.LastGeneration,
                     "Worker contract drift");
-                Require(Rules.Protocol == 14 && Rules.Generator == 2 && Rules.Schema == 1, "unexpected v1 contract");
+                Require(Rules.Protocol == 15 && Rules.Generator == 2 && Rules.Schema == 1, "unexpected v1 contract");
                 foreach (string id in new[] { "original_7", new string('a', 32) })
                 {
                     string target = "wss://" + RoomLimits.Host + "/rooms/" + id + "/join";
@@ -285,9 +285,10 @@ namespace Labyrinth.Checks
             static RoomClient Join(RoomAuthority room, RoomServer server, Profile profile) =>
                 Drive(room, RoomClient.ConnectAsync(Address(server), profile.Guest));
 
-            // Wait on a real socket clock. Both browsers are silent for longer
-            // than an ordinary command deadline. Only the guest that has not
-            // sent an input yet is still drawing its first frame.
+            // Wait on a real socket clock. Every browser is silent for longer
+            // than an ordinary command deadline. One guest has not sent an input
+            // yet and is still drawing its first frame. In another room the
+            // guest was playing until a new expedition replaced its island.
             internal static void SlowMount(string root)
             {
                 var source = new Source(First);
@@ -299,19 +300,32 @@ namespace Labyrinth.Checks
                 using var loading = Join(room, server, new Profile(source));
                 var command = new Command(1, default, 0, action: Verb.Call);
                 Require(Drive(room, active.ExchangeAsync(command)).Ack == 1, "captain did not enter");
+                var again = new Source(Second);
+                using var shelf = new FileRoomStore(Path.Combine(root, "restart"));
+                using var ended = again.Open(shelf, Build);
+                using var host = Listen(ended);
+                using var restarting = Join(ended, host, new Profile(again));
+                Require(Drive(ended, restarting.ExchangeAsync(command)).Run == 0, "restarted before the wipe");
+                again.Game.Wipe = true;
+                Require(Drive(ended, restarting.ExchangeAsync(new Command(2, default, 0, action: Verb.New))).Run == 1,
+                    "a wiped crew did not restart");
                 var clock = Stopwatch.StartNew();
                 while (clock.Elapsed < TimeSpan.FromSeconds(RoomLimits.SilenceSeconds + 2))
                 {
                     room.Advance();
+                    ended.Advance();
                     Thread.Sleep(33);
                 }
+                Require(host.Connections == 1 && Drive(ended, restarting.ExchangeAsync(
+                    new Command(3, default, 0, action: Verb.Call))).Ack == 3, "restarting lost the seat while mounting");
                 Require(server.Connections == 1 && !source.Game.Player(active.Seat).Online &&
                     source.Game.Player(loading.Seat).Online, "mount grace must apply only before the first input");
                 Require(Drive(room, loading.ExchangeAsync(command)).Ack == 1, "lost the delayed first input");
                 using var returned = Join(room, server, captain);
                 Require(returned.Seat == active.Seat && returned.Frame.Ack == 1 && source.Game.Accepted == 2,
                     "failed to recover the idle seat");
-                Console.WriteLine("Delayed browser mount kept its seat. Idle play expired and rejoined exactly once.");
+                Console.WriteLine("Delayed first and restarted mounts kept their seats. " +
+                    "Idle play expired and rejoined exactly once.");
             }
 
             internal static void Solo(string root)

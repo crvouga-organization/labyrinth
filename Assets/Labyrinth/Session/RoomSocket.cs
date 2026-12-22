@@ -1,6 +1,7 @@
 #if !UNITY_WEBGL || UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -21,6 +22,9 @@ namespace Labyrinth.Session
         readonly WebSocket socket;
         readonly byte[] incoming;
         readonly int maxSend;
+        // The receive now waiting, and how long silence is excused.
+        CancellationTokenSource listening;
+        long excused;
 
         RoomSocket(Stream stream, bool server)
         {
@@ -140,18 +144,43 @@ namespace Labyrinth.Session
             catch { tcp.Dispose(); throw; }
         }
 
+        // The next frame shows this guest another island. Assembling it blocks
+        // a browser just as the first one did, so excuse the same interval,
+        // including for the receive that is already waiting.
+        internal void Mounting()
+        {
+            const int seconds = RoomLimits.FirstInputSeconds;
+            lock (incoming)
+            {
+                excused = Stopwatch.GetTimestamp() + seconds * Stopwatch.Frequency;
+                listening?.CancelAfter(TimeSpan.FromSeconds(seconds));
+            }
+        }
+
         internal async Task<byte[]> Receive(CancellationToken token, bool deferClose = false, bool mounting = false)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-            deadline.CancelAfter(TimeSpan.FromSeconds(mounting ? RoomLimits.FirstInputSeconds : RoomLimits.SilenceSeconds));
+            double silence = mounting ? RoomLimits.FirstInputSeconds : RoomLimits.SilenceSeconds;
+            lock (incoming)
+            {
+                double left = (excused - Stopwatch.GetTimestamp()) / (double)Stopwatch.Frequency;
+                deadline.CancelAfter(TimeSpan.FromSeconds(Math.Max(left, silence)));
+                listening = deadline;
+            }
+            try { return await Message(deadline.Token, deferClose).ConfigureAwait(false); }
+            finally { lock (incoming) listening = null; }
+        }
+
+        async Task<byte[]> Message(CancellationToken token, bool deferClose)
+        {
             int offset = 0;
             while (true)
             {
                 var into = new ArraySegment<byte>(incoming, offset, incoming.Length - offset);
-                var part = await socket.ReceiveAsync(into, deadline.Token).ConfigureAwait(false);
+                var part = await socket.ReceiveAsync(into, token).ConfigureAwait(false);
                 if (part.MessageType == WebSocketMessageType.Close)
                 {
-                    if (!deferClose) await Close(deadline.Token).ConfigureAwait(false);
+                    if (!deferClose) await Close(token).ConfigureAwait(false);
                     throw new EndOfStreamException("Room closed.");
                 }
                 if (part.MessageType != WebSocketMessageType.Binary || (offset += part.Count) >= incoming.Length)

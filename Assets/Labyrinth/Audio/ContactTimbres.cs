@@ -37,7 +37,8 @@ namespace Labyrinth.Audio
         }
 
         internal Strike Select(in SoundContact hit) =>
-            hit.Kind == Cue.Foot ? feet[(int)hit.Surface] : impacts[(int)hit.Kind];
+            hit.Kind == Cue.Foot ? feet[(int)hit.Surface] :
+            hit.Kind > Cue.Thrust ? null : impacts[(int)hit.Kind];
 
         internal sealed class Strike
         {

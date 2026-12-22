@@ -29,6 +29,8 @@ namespace Labyrinth.Player
 
         internal LaunchFlow Flow { get; private set; }
         internal Preferences Settings { get; private set; } = new Preferences();
+        internal Journal Journal { get; private set; } = new Journal();
+        internal PlaySnapshot Current => frame.Current;
         internal LauncherController Updates => installed?.Launcher;
         internal bool CanRecover => Updates?.Available == true && previous == null && retrying == null &&
             Flow?.Busy == false && Flow.Session == null && !closing;
@@ -52,6 +54,9 @@ namespace Labyrinth.Player
         PlayerAssets assets;
         Task<SceneAssets> assembling;
         CancellationTokenSource assemblyCancel;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        BrowserLand land;
+#endif
         ViewFrame frame;
         string launchProblem, profile;
         bool hosted, closing, shuttingDown, focus, presented, started, settingsChanged;
@@ -160,6 +165,7 @@ namespace Labyrinth.Player
 #endif
                 try { Settings = Preferences.Load(options.DataRoot); }
                 catch (Exception) { ui.Notice("Couldn't read settings. Using defaults."); }
+                Journal = DesktopInput.ReadJournal(options.DataRoot);
                 ApplySettings();
                 var request = options.TakeRequest();
                 installed = InstalledPlayer.Connect(launch, options);
@@ -266,38 +272,43 @@ namespace Labyrinth.Player
 
         async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
         {
-            // Every Task.Yield resumes on another Web player loop. Give the
-            // assembly half of the wall time: a fixed slice per frame makes
-            // the load grow with the frame time, and the room only waits so
-            // long for a first command. Keep the 5 ms floor for fast frames
-            // and a quarter second ceiling so socket callbacks get serviced.
-            static double Slice() => Math.Min(0.25, Math.Max(0.005, Time.unscaledDeltaTime * 0.5));
-            var chunks = new List<Chunk>();
-            await Task.Yield();
-            double resume = Time.realtimeSinceStartupAsDouble, slice = Slice();
-            async Task Breathe()
+            if (land == null || land.Island != snapshot.Island)
             {
-                if (Time.realtimeSinceStartupAsDouble - resume < slice) return;
-                await Task.Yield();
-                resume = Time.realtimeSinceStartupAsDouble;
-                slice = Slice();
+                land?.Dispose();
+                land = new BrowserLand(snapshot.Island, content.Library, Share);
             }
-            var routes = WildlifeRoutes.For(snapshot.Island, token);
-            var supports = new WildSupports();
-            await Breathe();
-            foreach (var batch in District.Build(snapshot.Island, content.Library, groupByStreet: true, wildlife: routes, supports: supports))
-            foreach (var chunk in District.VisibleSections(batch))
-            {
-                token.ThrowIfCancellationRequested();
-                chunks.Add(chunk);
-                await Breathe();
-            }
+            var shaped = land;
+            await shaped.Done;
+            token.ThrowIfCancellationRequested();
+            land = null;
 #if LABYRINTH_VALIDATION
-            flight = AtlasFlight.Prepare(snapshot.Island, routes, chunks);
+            flight = AtlasFlight.Prepare(snapshot.Island, shaped.Routes, shaped.Chunks);
             crowd = CrowdStudy.Prepare();
             if (crowd != null) snapshot = crowd.Fill(snapshot);
 #endif
-            return new SceneAssets(snapshot, content, chunks, token, routes, supports);
+            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports);
+        }
+
+        // How long the land may be worked in one frame, in seconds. Nothing
+        // moves on a loading page, so it takes nearly all of the time, and more
+        // of it when frames are slow: a browser that draws in software is still
+        // catching up on the last run. The one second ceiling keeps socket
+        // callbacks serviced. A lost run stands still behind its summary, but a
+        // crew that got away is still sailing.
+        double Share()
+        {
+            double last = Time.unscaledDeltaTime;
+            if (district == null) return Math.Min(1, Math.Max(0.1, last * 0.75));
+            return frame.Current.Wipe ? Math.Min(0.25, Math.Max(0.03, last * 0.5)) : 0.005;
+        }
+
+        // The next run is one key away once this one is over. Shape its island
+        // while the summary is read, so that starting again is quick.
+        void LookAhead()
+        {
+            var view = frame.Current;
+            if (land == null && view.Hunt != null && view.Next != null && (view.Won || view.Wipe))
+                land = new BrowserLand(view.Next, assets.Library, Share);
         }
 #endif
 
@@ -538,8 +549,13 @@ namespace Labyrinth.Player
             {
                 if (keys?.iKey.wasPressedThisFrame == true && (keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed))
                 {
-                    Release();
-                    ui.Inspect(lens, () => frame, hosted, district.Inspector);
+                    // The survey draws every wall. It opens once the run is over.
+                    if (Current?.Hunt != null && !Current.Won && !Current.Wipe) ui.Notice("The survey stays shut until the run is over.");
+                    else
+                    {
+                        Release();
+                        ui.Inspect(lens, () => frame, hosted, district.Inspector);
+                    }
                 }
                 else if (keys?.f1Key.wasPressedThisFrame == true)
                 {
@@ -595,6 +611,9 @@ namespace Labyrinth.Player
                 return;
             }
             Draw((float)elapsed);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            LookAhead();
+#endif
         }
 
         void Draw(float elapsed)
@@ -608,6 +627,8 @@ namespace Labyrinth.Player
             lens.transform.SetPositionAndRotation(new Vector3(view.Eye.X, view.Height, view.Eye.Z),
                 Quaternion.Euler(-view.Pitch * Mathf.Rad2Deg, view.Yaw * Mathf.Rad2Deg, view.Roll * Mathf.Rad2Deg));
             district.Show(view, voyage.Contacts, elapsed);
+            Journal.Observe(frame.Current);
+            if (Journal.Dirty) DesktopInput.WriteJournal(Journal, options.DataRoot);
             ui.Show(frame.Current, voyage.Controls.Slot);
             if (Keyboard.current?.f3Key.wasPressedThisFrame == true) ui.Meter.Toggle();
             if (ui.Meter.Shown) ui.Meter.Show(Time.unscaledDeltaTime, district.Count(view));
@@ -673,12 +694,21 @@ namespace Labyrinth.Player
                         TaskScheduler.Default);
                 assembling = null;
             }
+            Forget();
             district?.Dispose();
             district = null;
             mountedThisFrame = false;
             voyage = null;
             frame = default;
             Flow?.Leave(error);
+        }
+
+        void Forget()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            land?.Dispose();
+            land = null;
+#endif
         }
 
         void Failed(string message)
@@ -731,6 +761,7 @@ namespace Labyrinth.Player
             if (code != 0) exitCode = code;
             closing = true;
             assemblyCancel?.Cancel();
+            Forget();
             Flow?.Cancel();
             Release();
         }
