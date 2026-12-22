@@ -151,7 +151,10 @@ namespace Labyrinth.Checks.Run
                     int lost = Math.Max(0, health - Me.Health);
                     report.Harm[by] = report.Harm.GetValueOrDefault(by) + lost;
                     report.Toll[stage] = report.Toll.GetValueOrDefault(stage) + lost;
-                    Say($"hurt {lost} by {by}");
+                    int from = -1;
+                    for (int i = 0; i < Run.FoeCount; i++)
+                        if (Run.Foes[i].Alive && (byte)Run.Foes[i].Kind == e.Target && (from < 0 || Run.Foes[i].At.Distance(Here) < Run.Foes[from].At.Distance(Here))) from = i;
+                    Say($"hurt {lost} by {by}, at {Here} y {Self.Y:F1}" + (from < 0 ? "" : $" from {Run.Foes[from].At} y {Run.Foes[from].Y:F1} {Run.Foes[from].State}"));
                 }
                 if (e.Kind == VoyageEventKind.Hit && e.Seat == 0) report.Blows++;
                 if (e.Kind == VoyageEventKind.Felled && e.Seat == 0) Say($"felled {Foes.Card(Run.Foes[e.Target].Kind).Name}");
@@ -329,6 +332,7 @@ namespace Labyrinth.Checks.Run
                 try { way = Way(target); }
                 catch (Blocked) when (attempt < 6)
                 {
+                    if (StepDown()) continue;
                     // Hemmed in by people at a bridge end, say. Step aside and look again.
                     for (int i = 0; i < 20 + attempt * 10; i++)
                     {
@@ -531,6 +535,11 @@ namespace Labyrinth.Checks.Run
             Point d = f.At - Here;
             bool facing = d.Unit.Dot(Point.Forward(Self.Yaw)) > MathF.Max(.86f, arm.Arc);
             float strike = arm.Reach + card.Radius - .15f;
+            // Nothing has landed for a while, so there is a corner in the way.
+            // Go right up to it, and if that does not help either, leave it be.
+            int idle = Run.Ticks - since;
+            if (idle > 8 * Rules.Hz) strike = MathF.Min(strike, card.Radius + 1.1f);
+            if (idle > 30 * Rules.Hz && f.Kind != FoeKind.Warden) { ignored[i] = Run.Ticks + 20 * Rules.Hz; engaged = -1; }
 
             if (Foes.Boss(f.Kind) && Bane(f, i, gap, facing)) return;
             if (Manage(f, i, gap, strike, facing)) return;
@@ -555,7 +564,9 @@ namespace Labyrinth.Checks.Run
             bool opening = !Foes.Boss(f.Kind) || f.State == FoeState.Exposed || f.State == FoeState.Recover && f.Timer > arm.Windup;
             if (opening && gap < strike && facing && Me.Ready == 0 && Me.Swing == 0) { Tick(d.Unit * .3f, d, Verb.Attack); return; }
             Point goal = gap > strike - .3f ? d.Unit : gap < strike - 1 && Me.Ready > 6 ? Free(-d.Unit) : default;
-            if (gap > 7 || Foes.Boss(f.Kind) && plan.Maze.Find(f.At) != plan.Maze.Find(Here))
+            // Round whatever is built between the two, not into it.
+            bool round = gap > 1.6f && plan.Built.Crosses(Here, Self.Y + .5f, f.At, f.Y + .5f, Run, Run.Ticks, .3f);
+            if (gap > 7 || round || Foes.Boss(f.Kind) && plan.Maze.Find(f.At) != plan.Maze.Find(Here))
             {
                 var way = Steer(f.At);
                 goal = way.Unit;
@@ -843,6 +854,7 @@ namespace Labyrinth.Checks.Run
             if (habit.Explore) Wander(ring);
             foreach (int i in Nearest(s => s.Ring == ring && (s.Holds || s.Kind is SpotKind.Mural)).Take(wanted).ToList())
             {
+                Recover(ring);
                 Spot s = plan.Spots[i];
                 if (s.Kind == SpotKind.TurnCoffer || plan.Lofts.Any(l => l.Chest == i)) continue;
                 if (s.Kind == SpotKind.KeyCoffer && Me.Find(Ware.Key) < 0 || s.Kind == SpotKind.RuneCoffer && !Runes(ring) ||
@@ -923,10 +935,11 @@ namespace Labyrinth.Checks.Run
         }
 
         // Whatever is left in the purse has nowhere else to go.
-        void Spend()
+        void Spend(bool hurt = false)
         {
             if (Run.Coins < 8 || !Meet(Person.Quint)) return;
             int had = Run.Coins;
+            if (hurt && Turnto(Talk.QuintSmall)) { for (int i = 0; i < 3 && Run.Coins >= 5 && Buy(Ware.Bandage); i++) { } Turnto(Talk.Quint); }
             if (Me.Weapon == Ware.Knife || Me.WeaponWear > Wares.Card(Me.Weapon).Wear * .7f)
                 if (Turnto(Talk.QuintSteel)) { if (!Buy(Ware.Axe)) Buy(Ware.Spear); Turnto(Talk.Quint); }
             if (!Run.Knows(Mark.Weakness) && Reply(c => c.Set == Mark.Weakness)) Turnto(Talk.Quint);

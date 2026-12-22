@@ -174,7 +174,13 @@ Lifting the treasure wakes the maze. Two walls fall and up to four rise, always
 leaving a way from every court. Fires go out from the inside, blades and
 shutters quicken, the hand of the clock turns back, roots feel a walk, and
 `RunRules.Waves` times something new gets up ahead of the treasure. Only the
-fire in the heart, lit by the end of the Warden, burns on.
+fire in the heart, lit by the end of the Warden, burns on, and a coffer beside
+it holds what the way out will ask for.
+
+Whoever sits still by a burning fire in the maze gets their breath back, slowly
+and not all of it. It costs daylight, which is the price of everything else as
+well. Coins buy a meal from the gardener, binding from the librarian, and from
+the clockmender the end of every blade and hand, on the way out too.
 
 ## Checks
 

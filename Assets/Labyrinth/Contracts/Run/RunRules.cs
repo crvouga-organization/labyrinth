@@ -29,6 +29,12 @@ namespace Labyrinth.Contracts
         // The hunter that cannot be killed
         public const byte HunterResolve = 9;      // wounds before it withdraws
         public const int HunterAway = 55 * Hz, HunterAwayAwake = 22 * Hz;
+        public const int HunterAwayLate = 38 * Hz, HunterStart = 30 * Hz; // the same from the second edition
+
+        // Which of the woken lairs give something up, for a crew of this size,
+        // and one in how many of those comes looking for the treasure.
+        public static bool Rises(int lair, int crew) => (lair + 1) * (3 + crew) / 7 > lair * (3 + crew) / 7;
+        public static int Seekers(int crew) => crew > 2 ? 2 : crew == 2 ? 3 : 4;
         public const float HunterProwl = 2.1f, HunterChase = 4.35f, HunterAwake = 4.7f;
 
         // The boss

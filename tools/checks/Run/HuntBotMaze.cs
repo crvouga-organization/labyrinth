@@ -81,6 +81,20 @@ namespace Labyrinth.Checks.Run
             Say($"rested by the fire from {was} to {Me.Health}");
         }
 
+        // Hurt, with nothing left to put on it. Nobody goes looking for the
+        // next coffer like that while they have money and know of a fire.
+        int recovered;
+        void Recover(Ring ring)
+        {
+            if (!habit.Explore || Me.Health > Me.Most / 2 || Run.Ticks < recovered || Run.Awake) return;
+            if (Me.Find(Ware.Bread) >= 0 || Me.Find(Ware.Bandage) >= 0 || Me.Find(Ware.Tonic) >= 0) return;
+            recovered = Run.Ticks + 180 * Rules.Hz;
+            Say("is hurt and has nothing left for it");
+            try { Barter(ring); if (ring == Ring.Stone) Spend(true); }
+            catch (Blocked) { }
+            if (Me.Health <= Me.Most / 2) Breathe(ring);
+        }
+
         // Where running costs more than it saves.
         bool Softly()
         {
@@ -131,6 +145,25 @@ namespace Labyrinth.Checks.Run
             }
             finally { sheltering = false; }
             return true;
+        }
+
+        // Off a bank or its steps by the way that leads down, if that is where
+        // somebody was left standing.
+        bool StepDown()
+        {
+            int bay = plan.Maze.Find(Here);
+            foreach (var b in plan.Built.All)
+            {
+                if (b.Bay != bay || b.Kind is not (BuiltKind.Plinth or BuiltKind.Stairs) || b.Gap(Here) > .1f || Self.Y < b.Bottom + .3f) continue;
+                foreach (var stair in plan.Built.All)
+                {
+                    if (stair.Kind != BuiltKind.Stairs || stair.Bay != bay || stair.At.Distance(b.At) > 3.4f || plan.Lofts.Any(l => l.Bay == bay)) continue;
+                    float half = stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z;
+                    if (b.Kind == BuiltKind.Plinth) Walk(stair.At + stair.Rise.Unit * half * .9f, 60);
+                    if (Walk(stair.At, 60) && Walk(Foot(stair), 90)) return true;
+                }
+            }
+            return false;
         }
 
         static Point Foot(in Built stair) => stair.At - stair.Rise.Unit * ((stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z) + .45f);
@@ -254,6 +287,7 @@ namespace Labyrinth.Checks.Run
             foreach (var loft in plan.Lofts.Where(l => plan.Maze.Bays[l.Bay].Ring == ring).ToList())
             {
                 if (Run.Has(loft.Chest, RunState.Opened)) continue;
+                Recover(ring);
                 try { Ascend(loft); }
                 catch (Blocked e) { Say("no loft: " + e.Message); }
             }
