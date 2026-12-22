@@ -180,7 +180,8 @@ function shown(m, cam) { return (m.cam === undefined || m.cam === cam) }
 // Leave out a pass, a shader, a mesh or everything whose name starts so.
 const skip = new Set()
 // What a quality step may change. "far" and "sky" count frames between redraws.
-const tune = { far: 1, sky: 0, tick: 0 }
+// "casts" draws the shadow maps' geometry several times over, to find the price of a triangle.
+const tune = { far: 1, sky: 0, casts: 1, tick: 0 }
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0 }
@@ -217,7 +218,7 @@ function render(cam, index, seconds) {
       for (const m of meshes) {
         if (!m.shadow || !shown(m, cam) || left(m) || !visible(m.box, M, 1)) continue
         m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
-        draw(m, m.shadow)
+        for (let n = 0; n < tune.casts; n++) draw(m, m.shadow)
       }
     }
     textures._DepthMap = own; current = null
@@ -293,7 +294,7 @@ window.look = {
     if (atlas !== ATLAS) { ATLAS = atlas; cascades() }
     if (wide !== DW) { DW = wide; DH = wide * 3 / 8; sky() }
     chosen = to.set ?? ''; programs = sets[chosen] ?? fail('No shaders ' + chosen); current = null
-    tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.tick = 0
+    tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.tick = 0
     skip.clear(); for (const k of to.without ?? []) skip.add(k)
   },
   // Two frames in flight, the way a game loop runs. Each frame gives the time
@@ -303,6 +304,30 @@ window.look = {
   async time(cam, frames, warm = 20) {
     const paced = await look.run(cam, frames, warm, 2)
     return { ...paced, gpu: ext.timer ? (await look.run(cam, Math.min(40, frames), 4, 1)).gpu : [null, null, null] }
+  },
+  // The way a game shows it: one frame every sixtieth of a second for a while,
+  // so the machine settles at the clock and heat it would play at. Gives the
+  // GPU's time for each third of the run and the frames that missed their slot.
+  async hold(cam, seconds, rate = 60) {
+    const T = ext.timer ?? fail('No GPU clock'), channel = new MessageChannel(), rest = () => new Promise(r => { channel.port1.onmessage = r; channel.port2.postMessage(0) })
+    const open = [], all = [], slot = 1000 / rate, from = performance.now()
+    let late = 0, drawn = 0
+    const read = () => { while (open.length && gl.getQueryParameter(open[0].q, gl.QUERY_RESULT_AVAILABLE)) { const f = open.shift(); if (!gl.getParameter(T.GPU_DISJOINT_EXT)) all.push([f.at, gl.getQueryParameter(f.q, gl.QUERY_RESULT) / 1e6]); gl.deleteQuery(f.q) } }
+    for (let i = 0; i < seconds * rate; i++) {
+      while (performance.now() - from < i * slot) { read(); await rest() }
+      // A frame still in work when the next one is due stays on screen for
+      // another slot, the way a display shows it.
+      read()
+      if (open.length) { late++; continue }
+      const q = gl.createQuery(); gl.beginQuery(T.TIME_ELAPSED_EXT, q)
+      render(cam, i % scene.cams[cam].frames.length, 100 + i / rate); drawn++
+      gl.endQuery(T.TIME_ELAPSED_EXT); gl.flush(); open.push({ q, at: i / rate })
+    }
+    for (let k = 0; k < 400 && open.length; k++) { read(); await rest() }
+    check()
+    return { late, drawn, frames: seconds * rate, took: (performance.now() - from) / 1000, thirds: [0, 1, 2].map(k => {
+      const a = all.filter(x => x[0] >= k * seconds / 3 && x[0] < (k + 1) * seconds / 3).map(x => x[1]).sort((x, y) => x - y), at = q => a[Math.min(a.length - 1, Math.floor(q * a.length))]
+      return [at(.5), at(.95), at(.99)] }) }
   },
   async run(cam, frames, warm, flight) {
     const channel = new MessageChannel(), rest = () => new Promise(r => { channel.port1.onmessage = r; channel.port2.postMessage(0) })

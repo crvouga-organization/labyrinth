@@ -45,7 +45,13 @@ try {
     if (o.time) {
       const set = t => page.evaluate(([t, w, h, n]) => { look.tune(t); look.size(w, h, n) }, [t, Math.round(w * (t.scale ?? 1)), Math.round(h * (t.scale ?? 1)), t.samples ?? o.samples ?? 4])
       const f = (a, n = 1) => a.map(x => x === null ? '-' : x.toFixed(n).padStart(5)).join(' ')
-      await set({})
+      await set(o.hold ? o.tries?.[0] ?? {} : {})
+      if (o.hold) {
+        const r = await page.evaluate(([c, s]) => look.hold(c, s), [cam, o.hold])
+        timed.push({ view: name, ...r })
+        console.log(name.padEnd(10), `60 a second for ${r.took.toFixed(0)} s: gpu ${r.thirds.map(a => f(a)).join('  |')}  ${r.late}/${r.frames} missed`)
+        continue
+      }
       const plain = await page.evaluate(([c, n]) => look.time(c, n), [cam, o.time])
       timed.push({ view: name, ...plain })
       console.log(name.padEnd(10), `frame ${f(plain.frame)}  gpu ${f(plain.gpu)}  cpu ${f(plain.cpu)}  ${(plain.triangles / 1e6).toFixed(2)} M tris (${(plain.cast / 1e6).toFixed(2)} shadow) ${plain.calls} draws  ${plain.over}/${plain.frames} late${plain.disjoint ? ' disjoint ' + plain.disjoint : ''}`)

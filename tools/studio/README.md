@@ -44,7 +44,10 @@ BC7 blocks. `frame` is the time from one finished frame to the next with two
 in flight, `gpu` the GPU's own clock with one, `cpu` the time to hand a frame
 over. A fanless Mac slows as it warms, so every variant takes turns with the
 plain view and its line gives the change and its spread. Never compare two
-runs to judge a small change. `without` takes passes (`shadows`, `cutout`,
+runs to judge a small change. `{"hold":20}` draws 60 frames a second for 20 s
+instead and gives the GPU's time in each third, at the clock and heat a game
+would settle at. `TRY=lines.json` times cheaper shader lines beside the plain
+ones: `{"name": [["exact text", "cheaper text"]]}`. `without` takes passes (`shadows`, `cutout`,
 `water`), shaders (`ground`) or the start of a mesh's name (`part`).
 
 What the number is: this viewer with the game's shaders and meshes. It has no
