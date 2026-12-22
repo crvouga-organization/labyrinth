@@ -19,6 +19,16 @@ and after pictures. Cameras are placed by rule, so the same file works on
 every island. `@mouth` is the test place: where the brook that turns the mill
 reaches the beach, in metres along the shore and metres inland.
 
+The sky is the one the game has at that hour of the first day, by its own
+rule for fronts, and packing prints the cloud cover of every view. `FRONT=0`
+leaves the front out, for pairs that must share one sky. `COVER=.3` sets the
+clouds themselves.
+
+Materials are read as plain pixels from `tools/ingredients/Materials/Coded`,
+with the smaller sizes the game averages itself, so a CPU can draw them.
+`BLOCKS=1` takes the BC7 blocks in `.local/studio/surfaces/surfaces.raw`
+instead, as `air.sh` does.
+
 | File | Holds |
 | --- | --- |
 | `Shot.cs` | arguments, camera anchors, the fixtures of a run |
