@@ -13,19 +13,22 @@ import secrets
 import shlex
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "tools/headless"))
+import turns
 ISOLATE = """
 /usr/sbin/ip link set dev lo up
-uid=$1 gid=$2 scratch=$3 path=$4
-shift 4
+uid=$1 gid=$2 scratch=$3 path=$4 turn=$5
+shift 5
 exec /usr/bin/setpriv --reuid "$uid" --regid "$gid" --clear-groups --no-new-privs \
   --bounding-set=-all --inh-caps=-all --ambient-caps=-all /usr/bin/env -i \
   HOME="$scratch" PATH="$path" DOTNET_PROCESSOR_COUNT=2 PLAYWRIGHT_BROWSERS_PATH=0 \
-  DOTNET_CLI_TELEMETRY_OPTOUT=1 WRANGLER_SEND_METRICS=false node tools/browser/profile.mjs "$scratch" "$@"
+  DOTNET_CLI_TELEMETRY_OPTOUT=1 WRANGLER_SEND_METRICS=false LABYRINTH_TURN="$turn" node tools/browser/profile.mjs "$scratch" "$@"
 """
 
 CHROME = r"""
@@ -62,6 +65,7 @@ def run(args):
         (path / "machine").write_text(hardware, encoding="utf-8")
         launch = ["sudo", "-n", "/usr/bin/unshare", "--net", "--", "/bin/sh", "-eu", "-c", ISOLATE,
                   "sh", str(os.getuid()), str(os.getgid()), work, os.environ["PATH"],
+                  os.environ.get(turns.TOKEN, ""),
                   str(args.pair.resolve()), args.seed, args.route, str(args.output.resolve()),
                   str(args.crew), args.mode, str(args.width), str(args.height), str(args.dpr),
                   args.omit, "1" if args.uncapped else "",
@@ -122,4 +126,8 @@ if __name__ == "__main__":
     parser.add_argument("--quality", choices=("", "low", "medium", "high", "ultra"), default="",
                         help="choose the picture quality in Settings first")
     parser.add_argument("--patch", type=Path, help="JSON pairs of exact text to replace in translated shaders")
-    run(parser.parse_args())
+    options = parser.parse_args()
+    if turns.outside():
+        run(options)
+    else:
+        sys.exit(turns.run("render", f"{ROOT.name}, air", [sys.executable, "-B", __file__, *sys.argv[1:]]))

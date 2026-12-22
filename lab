@@ -40,6 +40,19 @@ def check_ingredients():
         run('dotnet', RUNNER, 'ingredients', project / 'Assets/StreamingAssets', staged['ingredients.index'])
 
 
+def turn(command, args):
+    """The kind of shared turn a command needs, or None when it is light enough to run at once."""
+    if {'-h', '--help'}.intersection(args):
+        return None
+    if command == 'content' or (command == 'verify' and '--contracts' not in args):
+        return 'verify'
+    if command == 'check' and {'--sweep', '--overnight', '--survey', '--recorded'}.intersection(args):
+        return 'verify'
+    if command == 'review' or (command == 'play' and '--offscreen' in args):
+        return 'render'
+    return None
+
+
 def verify(args):
     parser = argparse.ArgumentParser(prog='./lab verify', allow_abbrev=False,
                                      description='Run gameplay checks and both Unity test suites.')
@@ -81,6 +94,13 @@ def verify(args):
 
 def main(argv):
     command, *args = argv or ['help']
+    if (kind := turn(command, args)) or command == 'turn':
+        sys.path.insert(0, str(ROOT / 'tools/headless'))
+        import turns
+        if command == 'turn':
+            return turns.main(args)
+        if not turns.outside():
+            return turns.run(kind, f'{ROOT.name}, lab {command}', [sys.executable, ROOT / 'lab', *argv])
     if command == 'verify':
         verify(args)
     elif command in ('world', 'check'):
@@ -112,6 +132,7 @@ def main(argv):
   verify [--contracts|--portable] [--sweep]
   doctor [--policy|--ci]
   build server|linux|web [--plan|--release]
+  turn [unity|render|browser|verify] [--wait SECONDS] [-- COMMAND]
   build-pair  (private Linux server and Web player with the installed Headless Editor)
   test edit|play [--plan]''')
         return 0 if command in ('help', '-h', '--help') else 2

@@ -132,7 +132,10 @@ sign-in before starting a fresh run.
 Each build exports the current commit locally under
 `.local/pairs/<revision-prefix>-<unique>/Source` with no Git remote. If a pair
 of this commit is still there, the command checks its source and both packages
-byte for byte again and returns it without a build. Add `--rebuild` for a
+byte for byte again and returns it without a build. If another worktree of this
+repository has one, the command exports the source afresh, copies the products,
+receipts and logs and puts them through the same checks. Worktrees that ask for
+the same commit together share one build. Add `--rebuild` for a
 fresh pair. One
 content bake feeds two sequential, separate Unity project imports. The
 packaged server keeps the complete catalogue. After checking all 38 pages
@@ -182,13 +185,14 @@ that a run keeps:
 
 Pairs and tests are counted separately. Older copies are removed at the start
 and end of each run in that worktree. `python3 -IB tools/headless/native.py --clean`
-does only that. Copy a pair elsewhere to keep it longer.
+does only that. `--clean-all` applies the same rules in every worktree of this
+repository, for those whose last run was killed. Copy a pair elsewhere to keep it longer.
 
 A copy that another process uses is left alone. A copy with changed or extra
 files, or a commit that this checkout has not seen on GitHub, is never removed.
 Past the limit it loses its products and staging and keeps its source and logs.
-Push a commit to let its old copies go. No command here touches another
-worktree or clone.
+Push a commit to let its old copies go. Only `--clean-all` cleans another
+worktree. No command here touches another clone.
 
 `usage.json` beside `Source` gives the bytes each stage wrote and the space
 the copy holds. Git objects are links to the caller's, so they cost nothing
@@ -204,6 +208,50 @@ interrupted. The supervisor removes the one its own build made.
 
 Validation servers are compiled without native debug information, which was
 most of what a build wrote. Release servers keep it, in `server-debug`.
+
+### Share the computer
+
+Every worktree of one user on one computer takes turns with expensive work.
+These commands wait by themselves:
+
+| Kind | Commands | Counts as | At once |
+|---|---|---|---|
+| `unity` | `native.py` builds and tests | 4 processors, 12 GiB | 2 |
+| `render` | `./lab review`, `./lab play --offscreen`, `capture.sh`, `air.py` | 4 processors, 6 GiB | 1 |
+| `browser` | `./lab turn browser -- COMMAND` | 4 processors, 4 GiB | As room allows |
+| `verify` | `./lab verify` without `--contracts`, `./lab content`, and `./lab check` with `--sweep`, `--overnight`, `--survey` or `--recorded` | 2 processors, 4 GiB | As room allows |
+
+Everything else starts at once, including contracts, single suites and
+interactive play. Wrap other expensive commands in the kind that fits. `./lab turn`
+alone lists what is running and waiting.
+
+```sh
+./lab turn
+./lab turn browser -- node --test path/to/session.test.mjs
+./lab turn verify --wait 600 -- dotnet run --project tools/budget -c Release
+```
+
+[turns.py](turns.py) starts jobs in order while their counts fit the processors
+and 85% of the memory. A later job may pass an earlier one only when both fit.
+One job always fits. A new job also waits for 10 seconds after the last start,
+while too little memory is free, or while Linux reports that work was held up
+in the last 10 seconds for more than 60% of the time by processors, 25% by
+storage or 5% by memory. Without those reports it uses the load average. It looks
+again after half a second at first and ten at most. These numbers are estimates
+to revise when a measured peak disagrees.
+
+A job is a file in `~/.local/share/labyrinth/turns/` that its process keeps
+locked. The kernel drops the lock when that process ends in any way. The next job to
+look then stops what the lost one left running. It recognizes those processes only by the
+job's random token in their environment, never by name. Interrupting a job
+passes the signal on, gives the command 45 seconds to save and then stops the
+rest. A waiting job that is interrupted just leaves. `--wait SECONDS` gives up
+with status 75. Nothing ever stops a live job of another worktree.
+
+Hosted runners never wait. A command inside a turn uses that turn. Set
+`LABYRINTH_TURN=off` to skip the wait when the computer is yours alone. A release
+build under the runner's own account takes no turn, but its load holds others back.
+Containers and other users keep separate lists.
 
 ### Building in memory
 
