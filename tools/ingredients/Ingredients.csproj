@@ -15,7 +15,6 @@
     <Runtime Include="$(Game)/Contracts/*.cs" Area="Contracts" />
     <Runtime Include="$(Game)/Art/*.cs" Area="Art" />
     <Runtime Include="$(Game)/Art/Ingredients/*.cs" Area="Art/Ingredients" />
-    <Runtime Include="$(Game)/Motion/*.cs" Area="Motion" />
     <Runtime Include="$(Game)/Audio/*.cs" Area="Audio" />
     <Compile Include="@(Recipes);@(Runtime)" />
     <!-- Hash the code that this offline executable was actually built from. -->

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Labyrinth.Art;
 using Labyrinth.Audio;
 using Labyrinth.Contracts;
+using Labyrinth.Motion;
 using Labyrinth.Rendering;
 using UnityEngine;
 
@@ -11,6 +12,7 @@ namespace Labyrinth.Player
     internal sealed class IslandPresentation : IDisposable
     {
         readonly DistrictView district;
+        readonly Crowd crowd;
         readonly People people;
         readonly Animals animals;
         readonly GuardianView[] guardians;
@@ -44,9 +46,10 @@ namespace Labyrinth.Player
             try
             {
                 district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat);
-                people = new People(start, district.SurfaceMaterial, camera, district.SpearMesh, district.Hunt);
+                crowd = new Crowd(district.SurfaceMaterial);
+                people = new People(start, crowd, district.SurfaceMaterial, camera, district.SpearMesh, district.Hunt);
                 if (start.Plan != null)
-                    folk = new HuntFolk(start.Cast, start.Plan, Island, district.SurfaceMaterial,
+                    folk = new HuntFolk(start.Cast, start.Plan, Island, crowd, district.SurfaceMaterial,
                                         district.Hunt.Weapon(Ware.Count), district.Hunt.Ember);
                 animals = new Animals(district.SurfaceMaterial, start.Wildlife, camera);
                 guardians = new GuardianView[start.Guardians.Length];
@@ -103,6 +106,7 @@ namespace Labyrinth.Player
                     Emit(new SoundContact(Cue.Call, hit.At, hit.Y, hit.Loudness, hit.Sequence,
                         guardian: Guardians.KindOf(hit.Source)));
             }
+            crowd.Upload();
             district.ShowContacts();
         }
 
@@ -297,6 +301,7 @@ namespace Labyrinth.Player
             folk?.Dispose();
             animals?.Dispose();
             people?.Dispose();
+            crowd?.Dispose();
             district?.Dispose();
         }
     }

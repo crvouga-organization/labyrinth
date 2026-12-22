@@ -85,10 +85,6 @@ namespace Labyrinth.Baking
             string At(string name) => Path.Combine(work, name);
             var recipes = Recipe.All();
             var edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
-            edits["Game/Motion/BodyMotion.cs"] = new string('0', 64);
-            foreach (var recipe in recipes)
-                Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "people"));
-            edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
             edits["Recipes/Produce.cs"] = new string('2', 64);
             foreach (var recipe in recipes)
                 Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "houses"));

@@ -35,8 +35,9 @@ internal static partial class Shot {
     Phase = 0;
     var timer = System.Diagnostics.Stopwatch.StartNew();
     var lib = Library();
-    var chunks = District.Build(S, lib, groupByStreet: true, wildlife: new WildlifeRoutes(S)).ToArray();
+    var chunks = Bare ? Stage() : District.Build(S, lib, groupByStreet: true, wildlife: new WildlifeRoutes(S)).ToArray();
     Console.WriteLine($"district {timer.ElapsedMilliseconds} ms, {chunks.Length} chunks, {chunks.Sum(c => (long)c.Vertices.Length)} vertices, {chunks.Sum(c => (long)c.Indices.Length / 3)} triangles");
+    if (Environment.GetEnvironmentVariable("FOLK") is string folk) Folk(a[0], folk, cams.Select(c => Spot(c[1], c[2])).ToArray());
     Export(a[0], chunks, lib, cams);
     File.WriteAllLines(Path.Combine(a[0], "names.txt"), cams.Select(c => c[0]));
   }
@@ -102,9 +103,11 @@ internal static partial class Shot {
     var bank = DistrictCoast.Fit(chunks); f.Write(bank.Rgba);
     var lamps = new List<Lantern>();
     var points = new List<DistrictCorner>(); var ids = new List<int>();
-    Beds = Fittings.Hedges(Run = Labyrinth.Contracts.RunPlan.For(S, 0), S);
+    Beds = Bare ? new List<Fittings.Bed>() : Fittings.Hedges(Run = Labyrinth.Contracts.RunPlan.For(S, 0), S);
+    if (!Bare)
     Console.WriteLine($"hedges {Beds.Count} beds, core {Beds.Sum(b => b.Core.Indices.Count / 3)} triangles, {Beds.Sum(b => b.Leaves.Vertices.Count / 4)} sprays, bays {Run.Maze.Bays.Count(b => b.Ring == Ring.Hedge)}");
-    Fixtures(rows, points, ids);
+    if (!Bare) Fixtures(rows, points, ids);
+    if (Environment.GetEnvironmentVariable("FOLK") is string held) Loads(held, (shape, at, y, yaw) => { var m = System.Numerics.Matrix4x4.CreateRotationY(yaw) * System.Numerics.Matrix4x4.CreateTranslation(at.X, y, at.Z); int first = points.Count; foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows)); foreach (int i in shape.Indices) ids.Add(first + i); });
     f.Write(chunks.Length + 2);
     foreach (var chunk in chunks) {
       f.Write((chunk.LeafCorners.Length > 0 ? 1 : 0) + (!chunk.CastsShadow || chunk.Group == 2 ? 2 : 0));

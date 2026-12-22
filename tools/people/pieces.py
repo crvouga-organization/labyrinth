@@ -272,6 +272,10 @@ class Tailor(Shop):
         self.armness, self.legness = ease((self.arms - .25) / .5), ease((self.legs - .25) / .5)
         self.bodyness = 1 - np.maximum(self.armness, self.legness)
         self.softer = self.umbrella(self.quads, len(self.p), .6)
+        # Cloth bridges the armpit, so its hold on the arm fades in more slowly than skin's.
+        pit = (bump((self.y - .70) / .13) * (np.where(self.isarm, self.along, 0) < .45))[:, None]
+        for _ in range(8): self.w = self.w + pit * .8 * (self.softer @ self.w - self.w)
+        self.w /= self.w.sum(1, keepdims=True)
         self.tree = cKDTree(self.p)
 
     def near(self, points, k=6):

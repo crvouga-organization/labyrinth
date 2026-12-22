@@ -208,12 +208,14 @@ namespace Labyrinth.Player
                 var pin = Resources.Load<TextAsset>("Labyrinth/Ingredients");
                 string digest = pin ? pin.text : null;
                 string folder = Application.streamingAssetsPath;
+                var body = Resources.Load<TextAsset>("LabyrinthFigure");
+                byte[] figure = body ? body.bytes : null;
                 try
                 {
 #if UNITY_WEBGL && !UNITY_EDITOR
-                    assets = await BrowserAssets(folder, digest, token);
+                    assets = await BrowserAssets(folder, digest, figure, token);
 #else
-                    assets = await Task.Run(() => PlayerAssets.Load(folder, digest, token), token);
+                    assets = await Task.Run(() => PlayerAssets.Load(folder, digest, figure, token), token);
 #endif
                 }
                 catch (OperationCanceledException) { throw; }
@@ -240,7 +242,7 @@ namespace Labyrinth.Player
 #if UNITY_WEBGL && !UNITY_EDITOR
         // Web StreamingAssets are served over HTTPS. Read only the entries in
         // the pinned index. IngredientLibrary also verifies each payload digest.
-        static async Task<PlayerAssets> BrowserAssets(string root, string digest, CancellationToken token)
+        static async Task<PlayerAssets> BrowserAssets(string root, string digest, byte[] figure, CancellationToken token)
         {
             var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             async Task Fetch(string relative, int bound)
@@ -265,7 +267,7 @@ namespace Labyrinth.Player
             var loads = new List<Task>();
             foreach (var entry in library.Entries) loads.Add(Fetch(entry.Path, entry.Bytes));
             await Task.WhenAll(loads);
-            var playerAssets = PlayerAssets.Preload(library, token);
+            var playerAssets = PlayerAssets.Preload(library, figure, token);
             files.Clear();
             return playerAssets;
         }
@@ -286,7 +288,15 @@ namespace Labyrinth.Player
             crowd = CrowdStudy.Prepare();
             if (crowd != null) snapshot = crowd.Fill(snapshot);
 #endif
-            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports);
+            var dressed = new Dressing(snapshot, content);
+            for (double until = Time.realtimeSinceStartupAsDouble + Share(); dressed.Step();)
+            {
+                if (Time.realtimeSinceStartupAsDouble < until) continue;
+                await Task.Yield();
+                token.ThrowIfCancellationRequested();
+                until = Time.realtimeSinceStartupAsDouble + Share();
+            }
+            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, dressed);
         }
 
         // How long the land may be worked in one frame, in seconds. Nothing

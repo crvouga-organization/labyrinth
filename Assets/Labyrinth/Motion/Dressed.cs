@@ -23,8 +23,13 @@ namespace Labyrinth.Motion
         public readonly FigureCorner[] Corners;
         public readonly ushort[][] Faces = new ushort[Figure.Levels][];
         // Bare hands, sleeves and forearms alone, for the owner's own eyes.
-        public readonly ushort[] Arms;
+        internal readonly ushort[] Arms;
         internal readonly Vector3[] Marks;
+        // Hair, a wide brim, a cloak, a hood and a skirt give way under somebody.
+        // Corners of these pieces are left out of what a sleeper lies on.
+        readonly List<(int First, int End)> soft = new List<(int First, int End)>();
+        // Bottom of the left and the right boot, standing.
+        internal readonly float LeftSole = 1, RightSole = 1;
         public readonly float Height;
 
         public Dressed(Figure figure, BodyShape shape, Look look)
@@ -51,6 +56,9 @@ namespace Labyrinth.Motion
             foreach (var piece in worn)
             {
                 Fit(piece, look, age, first);
+                if (piece.Name == "hat.felt" || piece.Name == "hat.straw" || piece.Name == "mantle" || piece.Name == "hooddown" ||
+                    piece.Name == "apron" || piece.Name.EndsWith("skirt", StringComparison.Ordinal))
+                    soft.Add((first, first + piece.Count));
                 for (int l = 0; l < faces.Length; l++)
                     foreach (ushort f in piece.Faces[l]) Faces[l][next[l]++] = (ushort)(first + f);
                 var near = piece.Faces[0];
@@ -60,6 +68,12 @@ namespace Labyrinth.Motion
                 first += piece.Count;
             }
             Arms = arms.ToArray();
+            foreach (ref readonly var v in Corners.AsSpan())
+            {
+                var bone = (Joint)(v.Bones & 255);
+                if (bone == Joint.FootL || bone == Joint.ToeL) LeftSole = Math.Min(LeftSole, v.At.Y);
+                if (bone == Joint.FootR || bone == Joint.ToeR) RightSole = Math.Min(RightSole, v.At.Y);
+            }
         }
 
         internal static bool Limb(uint bone) =>
@@ -122,10 +136,15 @@ namespace Labyrinth.Motion
         internal static Vector3 Unpack(uint n) =>
             new Vector3(unchecked((sbyte)n), unchecked((sbyte)(n >> 8)), unchecked((sbyte)(n >> 16))) / 127;
 
-        // The shader's own sum, for the offline studio, the bed and the tests.
-        public void Skin(FigureRig rig, int i, out Vector3 at, out Vector3 normal)
+        internal bool Yields(int corner)
         {
-            ref readonly var v = ref Corners[i];
+            foreach (var (from, end) in soft) if (corner >= from && corner < end) return true;
+            return (Corners[corner].Kind >> 8 & 255) == (uint)Stuff.Hair;
+        }
+
+        // The shader's own sum, for the offline studio, the bed and the tests.
+        public static void Skin(FigureRig rig, in FigureCorner v, out Vector3 at, out Vector3 normal)
+        {
             var turned = Unpack(v.Normal);
             at = normal = default;
             for (int k = 0; k < 4; k++)

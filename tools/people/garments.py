@@ -68,10 +68,10 @@ def garments(k: Tailor):
     heel = {s: k.j(f'{s}-ankle') for s in 'lr'}
     sole = -.0072
 
-    def last(o, p):
-        """Flatten the bottom, square the toe and give the sole a lip."""
+    def last(o, p, under):
+        """Flatten the bottom, square the toe and give the sole a lip. What counts as
+        bottom is settled once, or mixing several builds would tear it."""
         o = o.copy()
-        low = ease((.020 - o[:, 1]) / .02) * (foot > .3)
         for i, s in enumerate('lr'):
             on = (foot > .3) & (k.side == i)
             c = k.raw.joint(p, s + '-ankle')
@@ -84,7 +84,7 @@ def garments(k: Tailor):
             keep = np.clip(off, -wide, wide * 1.0)
             o[on] += (keep - off)[:, None] * over * .9
             o[on, 1] = np.where(along > .55, np.minimum(o[on, 1], .036 - .010 * ease((along - .55) / .6)), o[on, 1])
-        o[:, 1] = np.where(foot > .3, np.where(o[:, 1] < .0115, sole, o[:, 1]), o[:, 1])
+        o[:, 1] += (sole - o[:, 1]) * under
         return o
 
     def footwear(name, high, budget, cuff, slack):
@@ -94,7 +94,11 @@ def garments(k: Tailor):
         crease = .0022 * np.sin(t * 70 + 1.2 * np.sin(turn)) * bump((t - 1.88) / .16) * (1 - foot * .4)
         low = foot * ease((.013 - y) / .004)
         slot = SLOT['leather']
-        return k.shell(name, f, away + ring + crease, slot, KIND['leather'], budget, smooth=5, hem=.004, move=last,
+        out_ = away + ring + crease
+        s = k.sub @ k.builds.mean
+        for _ in range(5): s = k.softer @ s
+        under = ease((.0150 - (s + normals(s, k.tris) * out_[:, None])[:, 1]) / .0060) * (foot > .3)
+        return k.shell(name, f, out_, slot, KIND['leather'], budget, smooth=5, hem=.004, move=lambda o, p: last(o, p, under),
                        tone=1 - .35 * bump((t - high - .115) / .02) * (cuff > 0) - .55 * low)
     out.append(footwear('boots', 1.33, (860, 220, 60), .0070, .0070))
     out.append(footwear('shoes', 1.885, (560, 150, 44), 0, 0))

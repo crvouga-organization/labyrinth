@@ -16,17 +16,19 @@ namespace Labyrinth.Player
             public SpearObservation Spear;
             public VoiceObservation Voice;
             public HuntHands Hands;
+            public Drench Drench;
             public bool Seen;
 
-            public Person(Outfit outfit, Material surface, Mesh spear = null)
+            public Person(Outfit outfit, Crowd crowd, Material tools, Mesh spear = null)
             {
                 Motion = new BodyMotion(outfit);
-                View = new BodyView(outfit, surface, spear);
+                View = new BodyView(outfit, crowd, tools, spear);
             }
 
             public void Show(BodyInput input, Camera eye, bool carrying, in ViewFrame frame, float dt,
                              ContactShade shade)
             {
+                var viewer = new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z);
                 if (carrying && frame.Cargo.Visible)
                 {
                     input.LoadKg = Harbor.CargoKg;
@@ -36,7 +38,9 @@ namespace Labyrinth.Player
                 input.Rain = frame.Rain;
                 View.FirstPerson(eye != null);
                 BodyPose pose = Motion.Step(input, dt);
-                View.Show(pose, eye);
+                Drench.Observe(frame.Current.Island.Sample(input.Position).Water, input.Bottom, dt);
+                View.Wet(Drench.Line, Drench.Amount);
+                View.Show(pose, viewer, eye);
                 void Foot(in FootPose boot) => shade.Foot(boot.Sole, boot.Forward, boot.Normal, boot.Pressure);
                 Foot(pose.LeftFoot);
                 Foot(pose.RightFoot);
@@ -44,25 +48,27 @@ namespace Labyrinth.Player
             }
         }
 
+        readonly Crowd crowd;
         readonly Material surface;
         readonly Mesh spearMesh;
         readonly HuntScene hunt;
         readonly SpearSpace space;
         readonly Camera camera;
         readonly Harbor harbor;
-        readonly Outfit[] crewOutfits;
+        readonly PlayerAssets game;
         readonly IReadOnlyDictionary<int, Outfit> residentOutfits;
         readonly Person[] crew = new Person[Rules.Crew];
         readonly Dictionary<int, Person> residents = new Dictionary<int, Person>();
         readonly List<int> absent = new List<int>();
 
-        public People(SceneAssets assets, Material surface, Camera camera, Mesh spearMesh,
+        public People(SceneAssets assets, Crowd crowd, Material surface, Camera camera, Mesh spearMesh,
                       HuntScene hunt = null)
         {
             this.hunt = hunt;
             harbor = new Harbor(assets.Island.Port.Landing);
             space = assets.SpearSpace;
-            crewOutfits = assets.Game.Crew;
+            game = assets.Game;
+            this.crowd = crowd;
             residentOutfits = assets.Residents;
             this.surface = surface;
             this.camera = camera;
@@ -83,7 +89,7 @@ namespace Labyrinth.Player
                     continue;
                 }
                 // Crew appearance stays with the same seat across landfalls.
-                var person = crew[i] ??= new Person(crewOutfits[i], surface, spearMesh);
+                var person = crew[i] ??= new Person(game.Crew(i), crowd, surface, spearMesh);
                 Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
                 var input = BodyInput.Crew(sailor, velocity, left, right);
                 if (hunt == null || current.Hunt == null)
@@ -92,6 +98,7 @@ namespace Labyrinth.Player
                 {
                     var vital = current.Hunt.Crew[i];
                     person.View.Hold(hunt.Weapon(vital.Weapon));
+                    person.View.Wear(game.Crew(i, vital.Armour));
                     input.Spear = person.Hands.Observe(current, i, frame.Alpha, space.Around(frame, i, sailor.Position));
                     hunt.Lantern(i, vital.Lit && sailor.Active, sailor.Position, sailor.Y, sailor.Yaw, frame.Seconds, i == frame.EyeSeat);
                 }
@@ -115,7 +122,7 @@ namespace Labyrinth.Player
                     ? ViewFrame.Interpolate(before[prior].Body, actor.Body, frame.Alpha) : actor.Body;
                 if (!residents.TryGetValue(actor.Id, out var person))
                 {
-                    person = new Person(residentOutfits[actor.Id], surface);
+                    person = new Person(residentOutfits[actor.Id], crowd, surface);
                     residents.Add(actor.Id, person);
                 }
                 Supports(frame, pose.At, pose.Bottom, pose.Yaw, out var left, out var right);
