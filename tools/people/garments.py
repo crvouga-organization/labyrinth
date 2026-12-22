@@ -214,7 +214,7 @@ def garments(k: Tailor):
         left = ease(.5 + m[i, :, 0] / .12); hip = .72 * ease(f * 1.4)
         w[i] = 0; w[i, :, BONE['pelvis']] = 1 - hip; w[i, :, BONE['thigh.L']] = hip * left; w[i, :, BONE['thigh.R']] = hip * (1 - left)
     tone = np.ones(m.shape[:2]); tone[0] = .7; tone[-1] = .72; tone[5] = .6; tone[:, [0, -1]] *= .75
-    out.append(k.sheet('apron', apron, SLOT['trim'], cloth, (330, 96, 26), closed=False, w=w, tone=tone))
+    out.append(k.sheet('apron', apron, SLOT['trim'], cloth, (330, 96, 26), closed=False, w=w, tone=tone, lift=2))
 
     # Belts and straps lie on whatever is worn, so they come in two sizes.
     def band(name, height, half, away, slot, kind, budget, thick=.0045, sag=.006, wave=0.):
