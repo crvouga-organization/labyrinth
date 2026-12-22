@@ -30,7 +30,8 @@ namespace Labyrinth.Contracts
                 if (id == 0) continue;
                 var habit = Habits[id];
                 int height = (int)Math.Round((double)t.Height * 100);
-                if (!t.Young) height = Math.Min(habit.Most * 11 / 10, Tall(t, habit));
+                // What wind and flocks have pressed to a shrub gets no lower.
+                if (!t.Young) height = Math.Min(habit.Most * 11 / 10, Math.Max(Tall(t, habit), Math.Min(height, 100)));
                 all[i] = new Trunk(t.At, height * .01f, t.Radius, height * (habit.Crown + (t.Young ? 4 : 0)) * 1e-4f, habit.Kind, (byte)id,
                     t.Turn, t.Draw, t.Closed, t.Young, t.Surveyed);
             }
@@ -49,7 +50,7 @@ namespace Labyrinth.Contracts
             var land = atlas.Land[cell];
             var plant = atlas.Regrowth[cell];
             int donor = plant.Source >= 0 && plant.Source < SurveyGrid.Count ? atlas.Regrowth[plant.Source].Tree : 0;
-            if (frost) land.Temperature10 = Math.Min(land.Temperature10, (short)Frost);
+            if (frost) land.Temperature10 = Math.Max((short)0, Math.Min(land.Temperature10, (short)Frost));
             int best = int.MaxValue, id = 0;
             for (int s = 1; s <= Inland; s++)
             {

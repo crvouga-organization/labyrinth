@@ -209,7 +209,7 @@ Shader "Labyrinth/Tree"
                     // Leaves in front keep the sun off those behind.
                     half shade = LeafShade(p, n) * lit;
                     [branch] if (_LabLand.x + _LabLand.y > 0)
-                        _Swept = Shaken(i.facts.x, i.uv * (i.leaf >= TREE_BOUGH ? .7 : .3) + i.facts.w * 5.7 + i.facts.z * 2.3, LeafLevel(du, dv) - (i.leaf >= TREE_BOUGH ? 1.5 : 2.7));
+                        _Swept = Shaken(.65, i.facts.x, i.uv * (i.leaf >= TREE_BOUGH ? .7 : .3) + i.facts.w * 5.7 + i.facts.z * 2.3, LeafLevel(du, dv) - (i.leaf >= TREE_BOUGH ? 1.5 : 2.7));
                     color = LeafLight(m, eye, shade, away, i.mirror);
                     #if _CLUSTER_LIGHT_LOOP
                         color += LampLight(p, i.clip, m.normal, m.albedo);

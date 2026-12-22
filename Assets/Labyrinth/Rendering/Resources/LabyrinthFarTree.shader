@@ -144,7 +144,7 @@ Shader "Labyrinth/FarTree"
                 half sunny = lerp(1, smoothstep(.95 - deep - .30, .95 - deep + .10, i.stand.x), past * smoothstep(.35, .85, i.stand.y));
                 half shade = KeyShade(p, m.normal) * sunny * lerp(.35, 1, smoothstep(.12, .62, lie.a));
                 [branch] if (_LabLand.x + _LabLand.y > 0)
-                    _Swept = Shaken(smoothstep(.40, .95, i.stand.x), i.uv.xy * 12 + i.extra.w * 7.1, LeafLevel(ddx(i.uv.xy), ddy(i.uv.xy)) + 2.6);
+                    _Swept = Shaken(.82, smoothstep(.40, .95, i.stand.x), i.uv.xy * 12 + i.extra.w * 7.1, LeafLevel(ddx(i.uv.xy), ddy(i.uv.xy)) + 2.6);
                 half3 color = LeafLight(m, eye, shade, 1e3, i.mirror);
                 return half4(Develop(LeafAir(color, i.air, p)), cover);
             }
