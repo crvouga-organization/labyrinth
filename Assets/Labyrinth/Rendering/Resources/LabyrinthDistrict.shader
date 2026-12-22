@@ -469,11 +469,13 @@ Shader "Labyrinth/Tide and Timber"
                     [branch] if (kind == 3u && family == 0u)
                         return half4(Develop(Through(Opening(c, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
                     Clothed o = Dress(c, half3(wheel, 0, 0));
-                    m.albedo = o.albedo * (1 - .8 * o.metal);
+                    // A coloured metal keeps its colour, where iron only mirrors the sky.
+                    half most = max(o.albedo.r, max(o.albedo.g, o.albedo.b)), hue = saturate(1.6 - 1.6 * min(o.albedo.r, min(o.albedo.g, o.albedo.b)) / max(most, 1e-3) - .3);
+                    m.albedo = o.albedo * (1 - .8 * o.metal * (1 - .6 * hue));
                     m.rough = o.rough;
                     m.normal = o.normal;
                     m.shelter = o.shelter;
-                    m.shine = lerp(lerp(.035, .025, o.soak), .10 + 1.6 * max(o.albedo.r, max(o.albedo.g, o.albedo.b)), o.metal);
+                    m.shine = lerp(lerp(.035, .025, o.soak), (.10 + 1.6 * most) * (1 - .55 * hue), o.metal);
                     m.through = family == 3u ? .42 : 0;
                     n = o.normal;
                 }
