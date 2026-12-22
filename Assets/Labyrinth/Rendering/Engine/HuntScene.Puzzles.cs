@@ -36,8 +36,8 @@ namespace Labyrinth.Rendering
                 var stage = courts[i] = new PuzzleStage(plan, i, island);
                 var at = new Vector3(stage.Origin.X, stage.Origin.Y, stage.Origin.Z);
                 string name = stage.Puzzle.Kind + " court";
-                meshes.Place(meshes.Upload(name, stage.Still), parent, at);
-                if (stage.Puzzle.Lamps.Length > 0) meshes.Place(meshes.Upload(name + " milestones", stage.Milestones(island)), parent, at);
+                meshes.Still(meshes.Place(meshes.Upload(name, stage.Still), parent, at));
+                if (stage.Puzzle.Lamps.Length > 0) meshes.Still(meshes.Place(meshes.Upload(name + " milestones", stage.Milestones(island)), parent, at));
                 foreach (var (mesh, kind) in stage.Shapes())
                 {
                     while (puzzleShapes.Count <= (int)mesh) puzzleShapes.Add(null);
@@ -51,9 +51,9 @@ namespace Labyrinth.Rendering
             {
                 var spot = plan.Spots[i];
                 if (spot.Kind == SpotKind.Riddle && spot.Arg == 1)
-                    meshes.Place(meshes.Upload("Told on stone", Fittings.Slab(plan.Puzzles[spot.Link], 1)), parent, At(spot.At, spot.Y)).localRotation = Turn(spot.Facing.Yaw);
+                    meshes.Still(meshes.Place(meshes.Upload("Told on stone", Fittings.Slab(plan.Puzzles[spot.Link], 1)), parent, At(spot.At, spot.Y))).localRotation = Turn(spot.Facing.Yaw);
                 if (spot.Kind != SpotKind.Brazier) continue;
-                meshes.Place(cold ??= meshes.Upload("Brazier", Fittings.Brazier()), parent, At(spot.At, spot.Y));
+                meshes.Still(meshes.Place(cold ??= meshes.Upload("Brazier", Fittings.Brazier()), parent, At(spot.At, spot.Y)));
                 var light = new GameObject("Brazier").AddComponent<Light>();
                 light.transform.SetParent(parent, false);
                 light.transform.position = At(spot.At, spot.Y + 1.3f);
@@ -71,7 +71,7 @@ namespace Labyrinth.Rendering
             {
                 var bar = plan.Bars[i];
                 barsUp[i] = At(bar.Wall.At, bar.Wall.Y);
-                meshes.Place(meshes.Upload("Bar jambs", Fittings.BarFrame(bar.Wall, island, plan.Puzzles[bar.Puzzle])), parent, barsUp[i]);
+                meshes.Still(meshes.Place(meshes.Upload("Bar jambs", Fittings.BarFrame(bar.Wall, island, plan.Puzzles[bar.Puzzle])), parent, barsUp[i]));
                 bars[i] = meshes.Place(meshes.Upload("Bars", Fittings.Bars(bar.Wall, island)), parent, barsUp[i]);
                 yield return null;
             }

@@ -73,7 +73,7 @@ internal static partial class Shot {
     pack.Texture("_LabGrain", "array", "rgba8", size, size, count, grain, mips: levels, generate: false, aniso: Scan);
   }
   // Where each camera stands and looks, for parts that surround the eye.
-  static (V Eye, V Look)[] Views; static string[] Names;
+  static Skyline Land; static (V Eye, V Look)[] Views; static string[] Names;
   static bool Wanted(int cam) { var only = Environment.GetEnvironmentVariable("ONLY"); return only == null || only.Split(',').Contains(Names[cam]); }
   // What each part of the overhaul adds to the picture, in files of its own.
   static partial void AddForest(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
@@ -113,6 +113,7 @@ internal static partial class Shot {
     Lap("swell");
     var heights = GroundHeights.Fit(chunks); pack.Texture("_LabGround", "2d", "r16f", GroundHeights.Size, GroundHeights.Size, 1, Bytes(heights.Metres), "clamp", generate: false);
     facts.Values[FrameFacts.Bed] = new Vector4(heights.Scale.X, heights.Scale.Z, heights.Offset.X, heights.Offset.Z);
+    Land = new Skyline(heights);
     var shelter = DistrictShade.Fit(S, chunks, (Run ??= ThisRun()).Woods); pack.Texture("_LabShelter", "2d", "r8", DistrictShade.Size, DistrictShade.Size, 1, shelter.Cover, "clamp");
     pack.Texture("_LabWorks", "2d", "rgba8", MazeStone.Side, MazeStone.Side, 1, MazeStone.Map(Run, S), "clamp", generate: false);
     facts.Values[FrameFacts.Shelter] = new Vector4(shelter.Scale.X, shelter.Scale.Z, shelter.Offset.X, shelter.Offset.Z);
@@ -191,7 +192,12 @@ internal static partial class Shot {
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
         float t = count > 1 ? k / (count - 1f) : 0, ease = t * t * (3 - 2 * t);
         var at = Along(ease, x => x.Eye); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
-        var (seen, facts1) = Frame(at, Along(ease, x => x.Look), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell); return (seen, facts1, shown.Select(x => (byte)x).ToArray());
+        var (seen, facts1) = Frame(at, Along(ease, x => x.Look), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell);
+        // What the hills hide is left out as in the game: 128 is gone, 64 throws its shadow only.
+        var land = Land; land.Look(new V(1e9f)); land.Look(at); var sun = new V(facts1[0], facts1[1], facts1[2]);
+        var marked = new byte[shown.Length]; for (int i = 0; i < marked.Length; i++) marked[i] = (byte)(shown[i] | (!land.Hides(surfaces[i].Low, surfaces[i].High) ? 0 : land.Shades(surfaces[i].Low, surfaces[i].High, sun, 170) ? 64 : 128));
+        if (k == 0) Console.WriteLine($"  hills hide {marked.Count(m => m > 63)} of {marked.Length} surfaces from {c[0]}, {marked.Count(m => m > 63 && m < 128)} still throw a shadow");
+        return (seen, facts1, marked);
       }));
     }
     SeeForest(pack); pack.Finish(); Lap("written");
