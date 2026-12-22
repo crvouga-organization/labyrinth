@@ -169,8 +169,43 @@ namespace Labyrinth.Simulation
             v.Health = (byte)Math.Min(v.Most, v.Health + points);
         }
 
-        void StandUp(int seat, int helper)
+        // Whether somebody there, with their feet at this height, is on stakes.
+        bool Staked(Point at, float y)
         {
+            for (int i = 0; i < plan.Stakes.Count; i++)
+            {
+                var (mid, half, floor) = plan.Stakes[i];
+                if (MathF.Abs(at.X - mid.X) <= half.X && MathF.Abs(at.Z - mid.Z) <= half.Z && y <= floor + 1.7f) return true;
+            }
+            return false;
+        }
+
+        // Nobody can get up on stakes. Whoever is helped off them is pulled
+        // over the edge, to the side of whoever does it: the first free place
+        // on the same floor, looking away from the stakes first, and in the
+        // helper's own steps where there is none.
+        void PullClear(int seat, Point by, float y)
+        {
+            ref Sailor p = ref crew.Mutable(seat);
+            if (!Staked(p.Position, p.Y)) return;
+            float away = (by - p.Position).Yaw;
+            for (int k = 0; k <= 12; k++)
+            {
+                Point at = k == 12 ? by : by + Point.Forward(away + (k + 1) / 2 * (k % 2 == 0 ? 1 : -1) * (MathF.PI / 6)) * .75f;
+                float floor = MathF.Max(Floor(at), plan.Built.Footing(at, y, run, run.Ticks, out _));
+                if (Staked(at, floor) || k < 12 && (MathF.Abs(floor - y) > Buildings.Step || !contacts.Clear(by, y + .8f, at, floor + .8f, .3f) ||
+                    plan.Built.Inside(at, floor, floor + Mechanics.SailorHeight, Mechanics.SailorRadius, run, run.Ticks) ||
+                    Stones.For(Island, plan).Blocked(at, floor, Mechanics.SailorRadius))) continue;
+                bodies[seat] = new Body(at, floor + .02f, p.Yaw, support: Support.Ground);
+                p.Position = at;
+                p.Y = floor + .02f;
+                return;
+            }
+        }
+
+        void StandUp(int seat, int helper, Point by, float y)
+        {
+            PullClear(seat, by, y);
             ref Sailor p = ref crew.Mutable(seat);
             p.Life = Condition.Awake;
             bleed[seat] = 0;
@@ -207,7 +242,7 @@ namespace Labyrinth.Simulation
                 ref Sailor p = ref crew.Mutable(i);
                 if (!p.Occupied || p.Life == Condition.Dead) continue;
                 if (!p.Online) { waiting++; continue; }
-                if (p.Life == Condition.Down && helpers[i] >= 0) StandUp(i, helpers[i]);
+                if (p.Life == Condition.Down && helpers[i] >= 0) StandUp(i, helpers[i], crew[helpers[i]].Position, crew[helpers[i]].Y);
                 if (p.Life == Condition.Asleep) sleeping++;
                 else if (p.Life == Condition.Awake) awake++;
             }
