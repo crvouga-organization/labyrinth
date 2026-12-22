@@ -117,7 +117,8 @@ Shader "Labyrinth/Dome"
                 float3 sky = ClearSky(normalize(float3(ray.x, max(.004, ray.y), ray.z)), sun, mist) * power;
                 sky += float3(.0011, .0017, .0029) * night * _LabWet.z;
                 float3 even = _LabUp.rgb * .92;
-                sky = lerp(sky, even * lerp(.82, 1.12, saturate(ray.y * 2)), .96 * rain);
+                // Under rain the light comes from overhead and the horizon is dim.
+                sky = lerp(sky, even * lerp(.62, 1.0, saturate(ray.y * 2)), .96 * rain);
                 if (_LabSun.w > .5)
                     sky += _LabKey.rgb * (.012 * pow(saturate(dot(ray, _LabSun.xyz)), 90) + .05 * pow(saturate(dot(ray, _LabSun.xyz)), 900));
                 float cut = 1;
@@ -158,6 +159,14 @@ Shader "Labyrinth/Dome"
                     light = lerp(light, sky * (1 - cut), saturate(veil));
                 }
                 float3 color = sky * cut + light;
+                if (ray.y > .004 && rain > 0)
+                {
+                    // Torn bellies under a closed deck, seen by their thickness.
+                    float2 low = ray.xz * (1.2 / (ray.y + .06)) - _LabDeck.xy * 10;
+                    float torn = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(low.x * .2, .63, low.y * .2), 0).r * .62
+                               + SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(low.x * .7, .27, low.y * .7), 0).r * .38;
+                    color *= lerp(1, .42 + 1.16 * torn, rain * smoothstep(.0, .22, ray.y));
+                }
                 if (ray.y < 0) color = lerp(color, _LabDown.rgb, saturate(-ray.y * 4));
                 return half4(color, cut);
             }
