@@ -248,7 +248,7 @@ Shader "Labyrinth/Ground"
                 // Between blades there is mostly shade to reflect.
                 m.shine = lerp(.035 * (1 - .92 * sward), .022, soak * (1 - .6 * sward));
                 m.through = 0;
-                half shade = KeyShade(p, n);
+                half shade = KeyShade(p, n, 0);
                 half3 color;
                 [branch] if (drowned > .02)
                 {

@@ -64,7 +64,7 @@ internal static partial class Shot {
         var placed = sorted[k].SelectMany(t => new[] { t.At.X, t.At.Y, t.At.Z, t.Size, MathF.Sin(t.Yaw), MathF.Cos(t.Yaw), 0, 0 }).ToArray(); things += sorted[k].Count;
         if (k / 3 >= Scans.Count) {
           var kind = (PlantKind)(k / 3 - Scans.Count); CoverPlants.Build(kind, k % 3, out var c, out var f); green += sorted[k].Count * (long)f.Length / 3; draws++;
-          pack.Mesh(kind + " " + k % 3, "plant", c, f.Select(x => (int)x).ToArray(), default, default, "Plant.Plant", "cutout", CoverPlants.At(kind).Casts ? "Plant.Shadows" : null, true, placed: placed, everywhere: true, cam: cam, extra: extra.Skip(4).ToArray());
+          pack.Mesh(kind + " " + k % 3, "plant", c, f.Select(x => (int)x).ToArray(), default, default, "Plant.Plant", "cutout", CoverPlants.At(kind).Casts ? "Plant.Shadows" : null, true, placed: placed, everywhere: true, cam: cam, extra: extra.Skip(4).Concat(new float[4]).ToArray());
           continue;
         }
         if (parts == null) continue;

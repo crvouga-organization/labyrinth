@@ -160,7 +160,12 @@ Shader "Labyrinth/Rock"
                 #endif
                 m.albedo *= lerp(1, .58, wet);
                 m.rough = lerp(m.rough, .28, wet * .8);
-                half3 color = Shine(m, eye, KeyShade(p, n)) + LampLight(p, i.clip, m.normal, m.albedo);
+                #if defined(_LEAVES)
+                    half shade = KeyShade(p, n);
+                #else
+                    half shade = KeyShade(p, n, 0);
+                #endif
+                half3 color = Shine(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
                 return half4(Develop(Through(color, p)), cover);
             }
             ENDHLSL

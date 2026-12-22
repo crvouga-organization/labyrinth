@@ -47,9 +47,6 @@ namespace Labyrinth.Rendering
         readonly ScanMeshes scans;
         bool described;
 
-        // The scanned parts, for whoever else sets some of them down.
-        public ScanMeshes Models => scans;
-
         public CoverView(IIsland island, RunPlan plan, IngredientLibrary ingredients)
         {
             var survey = new CoverSurvey(island);

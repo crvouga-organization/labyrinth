@@ -378,9 +378,6 @@ namespace Labyrinth.Rendering
             cover.Show(camera, Contacts);
         }
 
-        // The scanned parts. They arrive over the first frames.
-        internal ScanMeshes Models => cover.Models;
-
         public void ShowBallast(Point at, float bottom, float yaw)
         {
             ballast.SetPositionAndRotation(At(at, bottom), runnerYaw * Yaw(yaw));
