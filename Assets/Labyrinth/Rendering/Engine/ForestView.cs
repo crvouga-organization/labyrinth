@@ -18,7 +18,7 @@ namespace Labyrinth.Rendering
         readonly Forest forest;
         readonly ForestPicker picker;
         readonly TreeShelf shelf;
-        readonly Material trees, plates;
+        readonly Material trees, solid, plates;
         readonly Mesh far;
         readonly int farTriangles;
         readonly MaterialPropertyBlock[] blocks = new MaterialPropertyBlock[ForestPicker.Lists];
@@ -41,6 +41,8 @@ namespace Labyrinth.Rendering
             plates = DistrictView.MakeMaterial("LabyrinthFarTree");
             trees.SetTexture("_LabBough", shelf.Bough);
             trees.SetTexture("_LabBoughLie", shelf.BoughLie);
+            solid = new Material(trees) { name = "Solid casters" };
+            solid.EnableKeyword("_SOLID");
             plates.SetTexture("_LabPlate", shelf.Plate);
             plates.SetTexture("_LabPlateLie", shelf.PlateLie);
             var corners = forest.Plates(out int[] faces);
@@ -96,6 +98,7 @@ namespace Labyrinth.Rendering
             {
                 bool cast = d.List >= 3;
                 look.matProps = blocks[d.List];
+                look.material = cast && d.Level == 2 ? solid : trees;
                 look.shadowCastingMode = cast ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off;
                 // Near trees go first and hide what stands behind them.
                 look.worldBounds = new Bounds(at + on * (cast ? 0 : d.Level == 0 ? 6 : d.Level == 1 ? 32 : 80), Vector3.one * 800);
@@ -133,6 +136,7 @@ namespace Labyrinth.Rendering
         public void Dispose()
         {
             if (trees) Object.Destroy(trees);
+            if (solid) Object.Destroy(solid);
             if (plates) Object.Destroy(plates);
             if (far) Object.Destroy(far);
         }

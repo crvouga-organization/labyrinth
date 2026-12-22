@@ -79,7 +79,7 @@ internal static partial class Shot {
     if (specimens) for (int b = 0; b < n; b++) if (Trees.Stock[b] != null) for (int l = 0; l < 3; l++) { var to = placed[b, l]; int from = to.Count / 8; to.AddRange(new[] { row / 3 * 14f, 300 + l * 60, 0, 1, 0, 1, -1, .5f }); row++; foreach (var c in lists[b, l]) foreach (var f in c) for (int k = 0; k < 4; k++) { f[2 * k] = from; f[2 * k + 1] = 1; } }
     for (int i = 0; i < n; i++) if (Trees.Stock[i] is { } b) for (int l = 0; l < 3; l++) {
       var p = placed[i, l]; if (p.Count == 0) continue; var s = b.Levels[l];
-      pack.Listed($"{b.Habit.Kind} {i % 4} {l}", "tree", s.Corners.ToArray(), s.Faces.ToArray(), p.ToArray(), "[" + string.Join(",", lists[i, l].Select(c => "[" + string.Join(",", c.Select(f => "[" + string.Join(",", f) + "]")) + "]")) + "]", "Tree.Tree", "cutout", "Tree.Shadows", 3);
+      pack.Listed($"{b.Habit.Kind} {i % 4} {l}", "tree", s.Corners.ToArray(), s.Faces.ToArray(), p.ToArray(), "[" + string.Join(",", lists[i, l].Select(c => "[" + string.Join(",", c.Select(f => "[" + string.Join(",", f) + "]")) + "]")) + "]", "Tree.Tree", "cutout", l == 2 ? "Tree.Shadows_SOLID" : "Tree.Shadows", 3);
     }
     var plates = Trees.Plates(out var faces); pack.Listed("far trees", "plate", plates, faces, new float[0], null, "FarTree.Tree", "cutout", "FarTree.Shadows", 7);
   }

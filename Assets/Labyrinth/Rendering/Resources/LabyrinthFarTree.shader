@@ -120,6 +120,10 @@ Shader "Labyrinth/FarTree"
                 [branch] if (TreeMapReach() < 90 && distance(v.position.xyz, _WorldSpaceCameraPos) < TreeReach.y) { PlateVaryings none = (PlateVaryings)0; none.clip = float4(0, 0, -2, 1); return none; }
                 float3 sun = _LabSun.xyz;
                 PlateVaryings o = Plated(v.position, v.facts, v.more, float3(sun.x, 0, sun.z), 1, sun.y / max(.2, length(sun.xz)));
+                // Behind the crown, seen from the sun, so that the tree it stands
+                // for is not cut in two by its own shadow.
+                o.world -= sun * (v.more.x * 28 * v.position.w);
+                o.clip = TransformWorldToHClip(o.world);
                 #if UNITY_REVERSED_Z
                     o.clip.z = min(o.clip.z, o.clip.w * UNITY_NEAR_CLIP_VALUE);
                 #else
