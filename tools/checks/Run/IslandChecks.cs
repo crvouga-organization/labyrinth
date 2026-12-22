@@ -84,6 +84,13 @@ namespace Labyrinth.Checks
             foreach (var job in plan.Jobs)
                 Require(job.Card.Kind != QuestKind.Clear || job.Foes > 0 && job.FirstFoe + job.Foes <= plan.Lairs.Count(l => !l.Woken) + 2, $"{at}: nothing to clear for {job.Quest}");
 
+            // The card on arrival, the one at dawn and the board, on every day a run could see.
+            Require(Rows(HuntWords.Start(plan), 50) <= 15, $"{at}: the arrival card is {Rows(HuntWords.Start(plan), 50)} lines tall");
+            var run = new RunState(plan);
+            for (run.Day = 1; run.Day <= 7; run.Day++)
+                foreach (string text in new[] { HuntWords.Board(plan, run), HuntWords.DawnCard(plan, run) })
+                    Require(Rows(text, 50) <= 12 && text.IndexOf('{') < 0, $"{at}: {Rows(text, 50)} lines on day {run.Day}: {text}");
+
             // Two signs for the liar. No more than one for anybody honest.
             for (var who = MateKind.Issa; who <= MateKind.Wren; who++)
             {

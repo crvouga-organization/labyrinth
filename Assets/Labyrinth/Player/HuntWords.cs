@@ -194,7 +194,8 @@ namespace Labyrinth.Player
         };
 
         // The first moments of a run. Everything a newcomer has to know.
-        public static string Start(PlaySnapshot view) => Opening(view.HuntPlan) +
+        public static string Start(PlaySnapshot view) => Start(view.HuntPlan);
+        public static string Start(RunPlan plan) => Opening(plan) +
             "\n\nThe Tideglass lies under the horned tower, at the heart of the maze.\nBring it back to this ship. If you die, the run is over.\nThe maze gate shuts at nightfall.";
 
         public static string Stolen(RunPlan plan)
@@ -242,7 +243,7 @@ namespace Labyrinth.Player
             if (v.Page == Talk.None && view.HuntPlan.Edition > 1)
             {
                 if (spot.Kind == SpotKind.Lore) return Lore.Read(spot.Arg);
-                if (spot.Kind == SpotKind.Board) return Board(view);
+                if (spot.Kind == SpotKind.Board) return Board(view.HuntPlan, view.Hunt);
             }
             return RunStory.Fill(v.Page == Talk.None ? RunStory.Stone(spot.Arg).Text : view.HuntPlan.Read(v.Page).Line, view.HuntPlan);
         }
