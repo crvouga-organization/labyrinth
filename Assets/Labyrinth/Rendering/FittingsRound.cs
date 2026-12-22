@@ -189,10 +189,10 @@ namespace Labyrinth.Rendering
                 one.Turned(default, 12, Oak, Wood, (0, 0), (.049f, 0), (.0515f, .004f), (.0485f, .06f), (.0475f, .126f), (.0465f, .13f), (.042f, .13f), (.041f, .104f));
                 one.Strap(Y * .018f, .0535f, .013f, .004f, Wrought, 12); one.Strap(Y * .095f, .0510f, .012f, .004f, Wrought, 12);
             }
-            else one.Turned(default, 12, 0x8d8f8c, Metal, (0, 0), (.048f, 0), (.0515f, .005f), (.051f, .012f), (.0445f, .022f), (.044f, .085f), (.049f, .118f), (.052f, .13f), (.0485f, .13f), (.042f, .104f));
+            else one.Turned(default, 12, 0x9a7f58, Fired, (0, 0), (.048f, 0), (.0515f, .005f), (.051f, .012f), (.0445f, .022f), (.044f, .085f), (.049f, .118f), (.052f, .13f), (.0485f, .13f), (.042f, .104f));
             one.Turned(default, 12, drink, Matte, (.042f, .104f), (0, .1045f));
-            uint grip = wood ? Oak : 0x7c7e7b;
-            one.Bent(grip, wood ? Wood : Metal, 5, .0075f, .0062f, new Vector3(.043f, .108f, 0), new Vector3(.064f, .112f, 0), new Vector3(.081f, .094f, 0),
+            uint grip = wood ? Oak : 0x8a6f4a;
+            one.Bent(grip, wood ? Wood : Fired, 5, .0075f, .0062f, new Vector3(.043f, .108f, 0), new Vector3(.064f, .112f, 0), new Vector3(.081f, .094f, 0),
                 new Vector3(.083f, .064f, 0), new Vector3(.068f, .036f, 0), new Vector3(.045f, .030f, 0));
             Add(one, at, yaw);
         }
@@ -290,10 +290,11 @@ namespace Labyrinth.Rendering
 
         // Bone, by its own measure: a brow over two hollows, a nose, cheeks and
         // teeth. There are more columns in front than behind, where nothing
-        // happens. A plain one will do out of reach.
+        // happens. A plain one will do out of reach
+        // on a wall.
         void Skull(Vector3 at, float yaw, float size, uint bone, bool plain = false)
         {
-            int around = plain ? 10 : 16, along = plain ? 8 : 12;
+            int around = plain ? 12 : 16, along = plain ? 8 : 12, first = Indices.Count;
             static float Gap(Vector3 d, float x, float y, float z) => (d - Vector3.Normalize(new Vector3(x, y, z))).LengthSquared();
             static float Pit(Vector3 d, float x, float y, float z, float wide) => Rules.Clamp((wide - Gap(d, x, y, z)) / (.55f * wide), 0, 1);
             static float Bump(Vector3 d, float x, float y, float z, float wide) => Exp(-Gap(d, x, y, z) / wide);
@@ -318,6 +319,14 @@ namespace Labyrinth.Rendering
                 return Dye(bone, 0x15110d, Max(dark, .35f * Rules.Clamp(-1.2f * d.Y - .1f, 0, 1)));
             }
             Skin(around, along, On, Tone, Fired);
+            // The back of it lies against a wall.
+            var face = new Vector3(Sin(yaw), 0, Cos(yaw));
+            for (int i = Indices.Count - 3; plain && i >= first; i -= 3)
+            {
+                bool behind = true;
+                for (int k = 0; k < 3; k++) behind &= Vector3.Dot(Vertices[Indices[i + k]].Position - at, face) < -.4f * size;
+                if (behind) Indices.RemoveRange(i, 3);
+            }
         }
 
         // A long bone with its two knuckles at either end.
@@ -349,71 +358,80 @@ namespace Labyrinth.Rendering
             Hoop(Y * 1.06f, .205f, .022f, Dye(stone, 0x4a4b42, .25f), Matte, 18, 5);
         }
 
-        // Whoever lies here, in stone: a long gown with folds down to the feet,
-        // hands laid together and the head under a veil on a cushion. Z runs to
-        // the head.
-        void Effigy(uint stone)
+        // A cross raised out of the lid of a tomb, on two steps, as masons cut
+        // it for whoever had no statue. Some have the ring. Z runs to the head.
+        void Cross(uint stone, bool ringed)
         {
-            const uint deep = 0x2c2b31;
-            const int around = 24;
-            static Vector3 Row((float At, Vector3 Is)[] rows, float v, out float at)
-            {
-                float t = Rules.Clamp(v, 0, 1) * (rows.Length - 1); int k = Math.Min((int)t, rows.Length - 2); t -= k;
-                at = rows[k].At + (rows[k + 1].At - rows[k].At) * t; return Vector3.Lerp(rows[k].Is, rows[k + 1].Is, t);
-            }
-            static float Blunt(float v, float e) => Sign(v) * Pow(Abs(v), e);
-            // Half width, height and how deep the folds are, from the hem up.
-            var gown = new (float, Vector3)[]
-            {
-                (-.765f, default), (-.76f, new Vector3(.150f, .100f, .16f)), (-.70f, new Vector3(.215f, .140f, .19f)), (-.52f, new Vector3(.200f, .125f, .17f)), (-.32f, new Vector3(.180f, .118f, .14f)), (-.12f, new Vector3(.165f, .122f, .09f)),
-                (.03f, new Vector3(.155f, .130f, .03f)), (.22f, new Vector3(.180f, .155f, .01f)), (.36f, new Vector3(.215f, .165f, 0)), (.46f, new Vector3(.228f, .140f, 0)), (.55f, new Vector3(.13f, .105f, 0)), (.58f, new Vector3(0, .06f, 0))
-            };
-            static float Fold(float u) => Sin(2 * PI * u * (around / 3) + .6f);
-            Skin(around, gown.Length - 1, (u, v) =>
-            {
-                var row = Row(gown, v, out float at); float a = 2 * PI * u, r = 1 + row.Z * Fold(u);
-                // Flat underneath, where it was never cut free of the slab.
-                return new Vector3(-Sin(a) * row.X * r, Max(-.03f, Cos(a) * row.Y * r), at);
-            }, (u, v) => Dye(stone, deep, Max(3.4f * Row(gown, v, out _).Z * Max(0, -Fold(u)), Cos(2 * PI * u) < .1f ? .45f : 0)), Fired);
+            const float at = .42f;
+            Masonry(new Vector3(0, .025f, -.80f), .54f, .09f, .14f, stone, .012f, .06f);
+            Masonry(new Vector3(0, .028f, -.68f), .35f, .10f, .12f, stone, .012f, .06f);
+            Masonry(new Vector3(0, .030f, .10f), .12f, .10f, 1.46f, stone, .012f, .05f);
+            Masonry(new Vector3(0, .034f, .855f), .20f, .10f, .07f, stone, .012f, .06f);
             foreach (int s in Sides)
             {
-                // Shoulder, elbow and wrist, then the hand.
-                Bent(stone, Fired, 8, .066f, .046f, new Vector3(s * .180f, .10f, .45f), new Vector3(s * .222f, .095f, .32f), new Vector3(s * .226f, .105f, .20f), new Vector3(s * .185f, .140f, .13f), new Vector3(s * .11f, .178f, .15f), new Vector3(s * .045f, .200f, .215f));
-                Lump(new Vector3(s * .017f, .215f, .275f), new Vector3(.017f, .024f, .070f), stone, Fired, 8, 5);
-                // Two shoes stand up out of the hem.
-                Lump(new Vector3(s * .065f, .080f, -.780f), new Vector3(.042f, .080f, .040f), Dye(stone, deep, .3f), Fired, 8, 5);
+                Masonry(new Vector3(s * .19f, .027f, at), .28f, .10f, .12f, stone, .012f, .05f);
+                Masonry(new Vector3(s * .355f, .034f, at), .07f, .10f, .20f, stone, .012f, .06f);
             }
-            // The cushion, drawn out to its corners and pressed down in the middle.
-            Skin(20, 8, (u, v) =>
+            for (int i = 0; ringed && i < 12; i++)
             {
-                float a = 2 * PI * u, b = PI * v, x = Blunt(Sin(b), .55f) * Blunt(Sin(a), .6f), z = Blunt(Sin(b), .55f) * Blunt(Cos(a), .6f), corner = x * x * z * z, rim = Max(Abs(x), Abs(z));
-                return new Vector3(x * .235f * (1 + .10f * corner), .045f + .050f * Blunt(-Cos(b), .8f) * (1 - .45f * rim * rim * rim), .70f + z * .150f * (1 + .12f * corner));
-            }, (_, v) => Dye(stone, deep, .18f + .12f * Max(0, Cos(PI * v))), Fired);
-            // The veil, from the shoulders over the crown of the head.
-            var veil = new (float, Vector3)[]
-            {
-                (.47f, new Vector3(.20f, .075f, 0)), (.525f, new Vector3(.150f, .110f, 0)), (.575f, new Vector3(.098f, .125f, 0)), (.625f, new Vector3(.092f, .140f, 0)), (.69f, new Vector3(.108f, .170f, 0)),
-                (.745f, new Vector3(.112f, .182f, 0)), (.80f, new Vector3(.098f, .160f, 0)), (.835f, new Vector3(.055f, .115f, 0)), (.845f, new Vector3(0, .08f, 0))
-            };
-            Skin(16, veil.Length - 1, (u, v) =>
-            {
-                var row = Row(veil, v, out float at); float a = 2 * PI * u;
-                return new Vector3(-Sin(a) * row.X, .045f + Cos(a) * (Cos(a) > 0 ? row.Y - .045f : .05f), at);
-            }, (u, _) => Dye(stone, deep, .22f + .10f * Max(0, -Cos(2 * PI * u))), Fired);
-            // The face, its chin toward the feet: a nose, closed eyes and a mouth.
+                float a = PI / 4 + PI / 2 * (i / 3) + .37f * (i % 3 - 1);
+                var part = new Fittings(); part.Masonry(default, .092f, .09f, .055f, stone, .006f, .06f);
+                Add(part, new Vector3(.225f * Sin(a), .025f, at + .225f * Cos(a)), a);
+            }
+        }
+
+        // A face lying on its back, its chin toward -Z: a nose, closed eyes and
+        // a mouth.
+        void Visage(uint stone, uint deep, Vector3 at, int around = 16, int along = 11)
+        {
             static float Near(Vector3 d, float x, float y, float z, float wide) => Exp(-(d - Vector3.Normalize(new Vector3(x, y, z))).LengthSquared() / wide);
             static Vector3 Way(float u, float v) => new Vector3(-Sin(PI * v) * Sin(2 * PI * u), Sin(PI * v) * Cos(2 * PI * u), -Cos(PI * v));
-            Skin(16, 11, (u, v) =>
+            Skin(around, along, (u, v) =>
             {
                 var d = Way(u, v); var h = new Vector3(Abs(d.X), d.Y, d.Z);
                 float r = 1 + .17f * Near(h, 0, .96f, -.10f, .012f) + .07f * Near(h, 0, .97f, .12f, .010f) - .10f * Near(h, .30f, .93f, .16f, .020f)
                     + .05f * Near(h, .30f, .86f, .40f, .03f) + .05f * Near(h, .12f, .86f, -.45f, .012f) - .05f * Near(h, 0, .88f, -.62f, .01f);
-                return new Vector3(d.X * .070f * r * (d.Z < 0 ? 1 - .22f * d.Z * d.Z : 1), .150f + d.Y * .060f * r, .690f + d.Z * .098f);
+                return at + new Vector3(d.X * .070f * r * (d.Z < 0 ? 1 - .22f * d.Z * d.Z : 1), d.Y * .060f * r, d.Z * .098f);
             }, (u, v) =>
             {
                 var d = Way(u, v); d.X = Abs(d.X);
                 return Dye(stone, deep, .55f * Near(d, .30f, .93f, .13f, .012f) + .45f * Near(d, .06f, .88f, -.52f, .006f));
             }, Fired);
+        }
+
+        // The same face, upright. Z is the way it looks.
+        void Hooded(uint stone)
+        {
+            const uint deep = 0x2c2b27;
+            var face = new Fittings();
+            face.Visage(Dye(stone, deep, .16f), deep, default);
+            Add(face, new Matrix4x4(-1.16f, 0, 0, 0, 0, 0, 1.16f, 0, 0, 1.16f, 0, 0, 0, 1.700f, .092f, 1));
+        }
+
+        // The hood it looks out of: from the dark behind the face to the brow,
+        // over the brow to the back of the head, and down on the shoulders. A
+        // broken one ends at the neck.
+        void Cowl(uint stone, bool broken)
+        {
+            const uint deep = 0x2c2b27;
+            const float middle = 1.68f;
+            var rows = new[]
+            {
+                // How far forward it is, half its width, its top and its bottom.
+                new Vector4(.030f, 0, 1.70f, 1.70f), new Vector4(.070f, .080f, 1.832f, 1.605f), new Vector4(.150f, .092f, 1.862f, 1.580f), new Vector4(.196f, .102f, 1.885f, 1.545f),
+                new Vector4(.194f, .122f, 1.912f, 1.515f), new Vector4(.135f, .146f, 1.936f, 1.47f), new Vector4(.045f, .158f, 1.934f, 1.43f), new Vector4(-.045f, .152f, 1.896f, 1.43f),
+                new Vector4(-.120f, .124f, 1.822f, 1.43f), new Vector4(-.165f, .078f, 1.715f, 1.44f), new Vector4(-.185f, 0, 1.56f, 1.56f)
+            };
+            Skin(18, rows.Length - 1, (u, v) =>
+            {
+                float k = Rules.Clamp(v, 0, 1) * (rows.Length - 1); int j = Math.Min((int)k, rows.Length - 2);
+                var row = Vector4.Lerp(rows[j], rows[j + 1], k - j); float z = row.X, a = 2 * PI * u - PI, c = Cos(a), up = Max(0, c), down = Max(0, -c), cloth = Rules.Clamp((v - .4f) / .2f, 0, 1);
+                float x = row.Y * Sin(a) * (1 - .10f * up * up * up) * (1 + (.10f + 1.05f * cloth) * down * (1.4f - down)) * (1 + .035f * cloth * Sin(9 * a) * Max(0, .6f - c));
+                float y = middle + (c > 0 ? row.Z - middle : middle - row.W) * c;
+                if (z > .03f) z -= .045f * down * down;
+                if (broken) y = Min(y, 1.625f + .028f * Sin(23 * x + 1) * Cos(19 * z) + .12f * z);
+                return new Vector3(x, y, z);
+            }, (u, v) => Dye(stone, deep, Max(0, .66f - .20f * v * (rows.Length - 1)) + (v > .35f ? .10f * Max(0, Cos(2 * PI * u)) : 0)), Matte);
         }
     }
 }

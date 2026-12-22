@@ -64,11 +64,12 @@ Shader "Labyrinth/Cover"
         }
 
         // Snow lies in lumps over the upper half of a tuft, and the more of it
-        // the farther that leans. The foot stands dark in the shelter of the
+        // the farther that leans. About half of the tips stay bare, or tall
+        // grass would be a bundle of white spikes. The foot stands dark in the shelter of the
         // rest. Ash is dust and clings to all of it. "lump" is 0 to 1.
         half3 Laid(half3 albedo, float t, float bow, half lump)
         {
-            half snow = smoothstep(.42, .68, smoothstep(.22, .80, t) * saturate(.42 + .75 * bow) + .9 * (lump - .5)) * _LabLand.x;
+            half snow = smoothstep(.52, .76, smoothstep(.22, .80, t) * saturate(.30 + .45 * bow) + 1.4 * (lump - .5)) * _LabLand.x;
             half ash = saturate(.42 + .50 * t) * lerp(.55, 1, lump) * .85 * _LabLand.y;
             return lerp(lerp(albedo, half3(.17, .163, .155), ash), half3(.70, .72, .75), snow);
         }
@@ -280,15 +281,8 @@ Shader "Labyrinth/Cover"
 
         // Cards of a whole tuft each, close to the eye. The blades stand among
         // them. A tuft roots, bends and fades by the same facts.
-        #if defined(LABYRINTH_STUDIO)
-            #define _LabLeaf _LabPage
-            #define sampler_LabLeaf sampler_LabPage
-            TEXTURE2D_ARRAY(_LabPage);
-            SAMPLER(sampler_LabPage);
-        #else
-            TEXTURE2D_ARRAY(_LabLeaf);
-            SAMPLER(sampler_LabLeaf);
-        #endif
+        TEXTURE2D_ARRAY(_LabPage);
+        SAMPLER(sampler_LabPage);
         #define GRASS_PAGE 7.0
 
         struct TuftVaryings
@@ -449,7 +443,7 @@ Shader "Labyrinth/Cover"
 
             half4 TuftFragment(TuftVaryings i)
             {
-                half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv, GRASS_PAGE);
+                half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabPage, sampler_LabPage, i.uv, GRASS_PAGE);
                 half tone, up, cover = Pointed(i.sheaf, tone, up);
                 if (i.sheaf.z < .5) { cover = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5); tone = 1; up = i.sheaf.y; }
                 clip(cover - .02);

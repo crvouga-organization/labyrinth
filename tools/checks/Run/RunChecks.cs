@@ -40,10 +40,27 @@ namespace Labyrinth.Checks
             CheckJournal();
             CheckErrands();
             var wrapped = Surveyor.Create(ulong.MaxValue, null, CancellationToken.None);
-            foreach (ulong seed in new ulong[] { 0, 7, 32 }) CheckPlans(Surveyor.Create(seed, null, CancellationToken.None));
+            foreach (ulong seed in new ulong[] { 0, 7, 32 })
+            {
+                var chart = Surveyor.Create(seed, null, CancellationToken.None);
+                CheckClimate(chart);
+                CheckPlans(chart);
+            }
             CheckPlans(wrapped);
             CheckBlows(Surveyor.Create(7, null, CancellationToken.None));
             CheckEndings(Surveyor.Create(7, null, CancellationToken.None));
+            CheckLifts(Surveyor.Create(12, null, CancellationToken.None));
+        }
+
+        // Whoever lets go of the treasure can take it up again. One place that
+        // refuses costs somebody the whole voyage. Every place: check maze --only loads.
+        static void CheckLifts(Chart chart)
+        {
+            using var bot = new HuntBot(chart, false, Players[0]);
+            var tried = bot.TryLifts(60).ToList();
+            foreach (var (what, _, note) in tried.Where(t => !t.Good)) Console.WriteLine($"{what}: {note}");
+            Require(tried.Count > 60 && tried.All(t => t.Good), "the treasure cannot be taken up again where it was let go");
+            Console.WriteLine($"the treasure let go of and taken up again in {tried.Count(t => t.What == "treasure lifted")} places");
         }
 
         // Fair means that a blow lands on whoever ignores it, and that whoever
@@ -117,7 +134,7 @@ namespace Labyrinth.Checks
             CheckSight(island, plan, beds, maze.Sight);
         }
 
-        // Growth behind walls is not drawn. Lines from many places to its
+        // What lies behind walls is not drawn. Lines from many places to its
         // corners, past the walls as they were built, tell whether that is so.
         static void CheckSight(IIsland island, RunPlan plan, List<Labyrinth.Rendering.Fittings.Bed> beds, Labyrinth.Rendering.MantleSight sight)
         {
@@ -134,6 +151,7 @@ namespace Labyrinth.Checks
             }
             // The same corners for every eye, one in forty.
             var corners = beds.Select(b => b.Solid.Corners.Concat(b.Cards.Corners).Where((_, i) => i % 40 == 0).Select(c => b.Origin + c.Position).ToArray()).ToArray();
+            var stones = beds.Select(b => b.Core.Vertices.Concat(b.Fine.Vertices).Where((_, i) => i % 200 == 0).Select(c => b.Origin + c.Position).ToArray()).ToArray();
             bool Past(System.Numerics.Vector3 a, System.Numerics.Vector3 b)
             {
                 foreach (var wall in island.Walls)
@@ -152,20 +170,29 @@ namespace Labyrinth.Checks
                 }
                 return true;
             }
-            long asked = 0, wrong = 0, whole = beds.Sum(b => (long)(b.Solid.Faces.Count + b.Cards.Faces.Count) / 3);
+            long asked = 0, wrong = 0, sought = 0, missed = 0, built = beds.Sum(b => (long)(b.Core.Indices.Count + b.Fine.Indices.Count) / 3), whole = beds.Sum(b => (long)(b.Solid.Faces.Count + b.Cards.Faces.Count) / 3);
             var drawn = new[] { new List<long>(), new List<long>() };
+            var stood = new[] { new List<long>(), new List<long>() };
+            var most = new long[2];
             foreach (var (eye, outside) in eyes)
             {
-                long sum = 0;
+                long sum = 0, stone = 0, shown = 0;
                 for (int b = 0; b < beds.Count; b++)
                 {
+                    if (sight.Stands(b, eye)) { shown++; stone += (beds[b].Core.Indices.Count + beds[b].Fine.Indices.Count) / 3; }
+                    else foreach (var corner in stones[b]) { sought++; if (Past(eye, corner)) missed++; }
                     var part = sight.At(b, eye, Labyrinth.Rendering.MantleSight.Part.Near);
                     sum += part == Labyrinth.Rendering.MantleSight.Part.Near ? (beds[b].Solid.Faces.Count + beds[b].Cards.Faces.Count) / 3 : part == Labyrinth.Rendering.MantleSight.Part.Far ? beds[b].Distant.Faces.Count / 3 : 0;
                     if (part != Labyrinth.Rendering.MantleSight.Part.Nothing) continue;
                     foreach (var corner in corners[b]) { asked++; if (Past(eye, corner)) wrong++; }
                 }
                 drawn[outside ? 1 : 0].Add(sum);
+                stood[outside ? 1 : 0].Add(stone);
+                most[outside ? 1 : 0] = Math.Max(most[outside ? 1 : 0], shown);
             }
+            stood[0].Sort(); stood[1].Sort();
+            Console.WriteLine($"  of {built} triangles of the courts {stood[0].Average():F0} are drawn from a court, at most {stood[0][^1]}, and {stood[1].Average():F0} from outside, at most {stood[1][^1]}; at most {most[0]} and {most[1]} of {beds.Count} blocks, {Enumerable.Range(0, beds.Count).Count(sight.Throws)} rise over their walls; {missed} of {sought} corners left out could be seen");
+            Require(missed <= sought / 500, $"seed {island.Seed} leaves out stone that can be seen, {missed} of {sought} corners");
             drawn[0].Sort(); drawn[1].Sort();
             Console.WriteLine($"  of {whole} triangles {drawn[0].Average():F0} are drawn from a court, at most {drawn[0][^1]}, and {drawn[1].Average():F0} from outside, at most {drawn[1][^1]}; {beds.Sum(b => b.Distant.Faces.Count / 3)} far; {wrong} of {asked} corners left out could be seen");
             Require(wrong <= asked / 500, $"seed {island.Seed} leaves out growth that can be seen, {wrong} of {asked} corners");

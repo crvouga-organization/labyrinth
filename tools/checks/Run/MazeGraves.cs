@@ -23,7 +23,7 @@ namespace Labyrinth.Checks.Run
             if (Run.Awake || odds > (wary ? fit ? 50 : 0 : fit ? 80 : 30)) { Passed++; return false; }
             if (!Approach(i) || Me.Hint != RunHint.Pry) return false;
             Tick(verb: Verb.Use);
-            for (int n = 0; n < 2 * RunRules.PryTicks && Run.Prying[0] >= 0; n++)
+            for (int n = 0; n < 2 * RunRules.PryTicks && Run.Prying[seat] >= 0; n++)
             {
                 if (Run.Stirring(plan.Spots[i].Arg) && wary && Me.Health * 2 < Me.Most) { Say($"left a tomb alone that stirred ({grave.Sign})"); Go(plan.Maze.Bays[grave.Bay].At, .8f); return false; }
                 if (!Defend()) Tick();
@@ -33,7 +33,7 @@ namespace Labyrinth.Checks.Run
             bool up = Run.Foes.Take(Run.FoeCount).Any(f => f.Alive && f.Kind == grave.Owner && f.State == FoeState.Notice && f.At.Distance(plan.Spots[i].At) < 4);
             if (up) Risen++;
             Say($"opened a tomb ({grave.Sign}){(up ? $" and the {grave.Owner} in it got up" : "")}");
-            for (int n = 0; up && n < 40 * Rules.Hz && Run.Foes.Take(Run.FoeCount).Any(f => f.Alive && f.Target == 0 && f.At.Distance(Here) < 9); n++) if (!Defend()) Tick();
+            for (int n = 0; up && n < 40 * Rules.Hz && Run.Foes.Take(Run.FoeCount).Any(f => f.Alive && f.Target == seat && f.At.Distance(Here) < 9); n++) if (!Defend()) Tick();
             return true;
         }
 

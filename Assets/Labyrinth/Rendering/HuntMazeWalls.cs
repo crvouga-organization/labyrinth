@@ -145,6 +145,16 @@ namespace Labyrinth.Rendering
                         Wedge(m, Put(a), Put(c + way * lean), Put(c + r * (tall * lower) - way * lean), Put(a + p * tall), k == 0 ? side * near : side * (split - .02f), k == 0 ? side * -(split + .02f) : side * far, shade, Matte, true, true, Courses(i + k));
                     }
                 }
+                // The lime the stones are set in, a little in from every face.
+                // Without it the sky would shine through the joints.
+                float over = broken ? Joint(stands - 1) : .5f, was = 0;
+                for (int i = 2; was < over; i += 2)
+                {
+                    float next = i < (broken ? stands - 1 : n) ? Joint(i) : over;
+                    Vector2 a = On(was), b = On(next), p = Out(was), q = Out(next);
+                    Wedge(m, Put(a + p * .08f), Put(b + q * .08f), Put(b + q * (thick - .08f)), Put(a + p * (thick - .08f)), side * .8f, side * .8f, Dye(color, 0x3f3b33, .6f), Matte, false, false);
+                    was = next;
+                }
                 // The wall made up behind the lowest stones, in level beds.
                 float reach = Min(top - .12f, On(Joint(stands < n ? stands : n)).Y + .1f), y = from;
                 for (int row = 0; row < 7 && y + .3f < reach; row++)
@@ -305,7 +315,12 @@ namespace Labyrinth.Rendering
                 }
                 case AreaKind.Ruins:
                     if (m.Roll() < .75f) Arch(m, at, along, ground, ground + 4.2f, ground + 6.4f, 2, .5f, 1.05f, 0x857866, true);
-                    else m.F.Rod(On(-5.4f, 5.6f), On(2.6f, 4.1f), .15f, .1f, 0x2e2823, Wood, 6);
+                    else
+                    {
+                        // One tie beam is still up, wherever both walls carry it.
+                        float y = Min(ground + 5.2f, Min(m.Plan.Crest(at - along * 5.8f, along), m.Plan.Crest(at + along * 5.8f, along)) - .4f);
+                        if (y > ground + 3) m.F.Block(m.Put(at, y), Abs(along.X) > .5f ? 11 : .24f, .28f, Abs(along.X) > .5f ? .24f : 11, 0x4b3f34, Wood, .02f);
+                    }
                     break;
                 case AreaKind.Garden:
                     for (int e = -1; e <= 1; e += 2) m.F.Block(On(0, 4.2f) + new Vector3(-along.Z, 0, along.X) * (e * .5f), Abs(along.X) > .5f ? 10.8f : .12f, .16f, Abs(along.X) > .5f ? .12f : 10.8f, 0x7d6a4c, Wood);
@@ -369,17 +384,17 @@ namespace Labyrinth.Rendering
                         }
                         f.Panel(s, x - w / 2, y - tall / 2, x + w / 2, y + tall / 2, .012f, 0xa8a290, Matte, DistrictPanels.Niche);
                         f.Board(s, x, y - tall / 2 - .04f, .03f, w + .12f, .08f, .08f, 0xa8a290, Matte);
-                        if (luck < .50f) f.Skull(s.At(x - w * .36f, y - tall / 2 + .082f, .03f), facing + 1.2f * (m.Roll() - .5f), .105f, Dye(Bone, 0x6a6350, .5f), true);
+                        if (luck < .50f) m.Fine.Skull(s.At(x - w * .36f, y - tall / 2 + .082f, .03f), facing + 1.2f * (m.Roll() - .5f), .105f, Dye(Bone, 0x4f4838, .62f));
                         if (luck > .88f) { m.Candle(s.At(x + w * .3f, y - tall / 2 + .005f, .05f), .12f); m.Candle(s.At(x + w * .3f - .09f, y - tall / 2 + .005f, .04f), .07f); }
                     }
                     for (int i = 0; i < 4; i++)
                     {
                         // Skulls on a ledge, all looking the same way.
                         float x = (i - 1.5f) * 2.5f;
-                        for (int k = 0; k < 4; k++) if (m.Roll() < .45f) f.Skull(s.At(x + (k - 1.5f) * .3f, Min(h, 4.9f) + .235f, .11f), facing, .11f, Dye(Bone, 0x6a6350, .3f + .4f * m.Roll()), true);
+                        for (int k = 0; k < 4; k++) if (m.Roll() < .45f) m.Fine.Skull(s.At(x + (k - 1.5f) * .3f, Min(h, 4.9f) + .235f, .11f), facing, .11f, Dye(Bone, 0x4f4838, .48f + .28f * m.Roll()));
                     }
                     if (h > 6.8f)
-                        foreach (int e in Sides) { f.Panel(s, e * 2.6f - .14f, 5.6f, e * 2.6f + .14f, 7.4f, .02f, 0x101114, Matte); f.Panel(s, e * 2.6f - .5f, 6.6f, e * 2.6f + .5f, 6.86f, .025f, 0x101114, Matte); }
+                        foreach (int e in Sides) Cross(m.Fine, s, e * 2.6f, 6.5f);
                     break;
                 case AreaKind.Library:
                     if (pick < .62f) { Books(m, s, 3.4f, Min(h, 7.6f)); m.Keep(s, d, 0, (3.4f + Min(h, 7.6f)) / 2, 10.4f, Min(h, 7.6f) - 3.3f); }
@@ -422,9 +437,9 @@ namespace Labyrinth.Rendering
                     else
                     {
                         float r = 1.1f + .6f * m.Roll(), x = 3 * (m.Roll() - .5f), y = Min(h - r - .3f, 5.2f);
-                        f.Gear(s, x, y, .08f, r, 18, 0x8f6a36, m.Roll());
-                        f.Gear(s, x + r * 1.34f, y + r * .7f, .12f, r * .55f, 10, 0x767c7e, m.Roll());
-                        f.Gear(s, x - r * 1.2f, y - r * .72f, .12f, r * .45f, 9, 0xa87e42, m.Roll());
+                        f.Gear(s, x, y, .08f, r, 18, 0x8f6a36, m.Roll(), m.Fine);
+                        f.Gear(s, x + r * 1.34f, y + r * .7f, .12f, r * .55f, 10, 0x767c7e, m.Roll(), m.Fine);
+                        f.Gear(s, x - r * 1.2f, y - r * .72f, .12f, r * .45f, 9, 0xa87e42, m.Roll(), m.Fine);
                     }
                     for (int i = 0; i < 3; i++) f.Rod(s.At(-5.2f, 2.9f + i * .22f, .12f), s.At(5.2f, 2.9f + i * .22f, .12f), .06f, .06f, i == 1 ? 0x8a5a34u : 0x6f6a62u, Metal, 6, false, false);
                     break;
@@ -472,7 +487,8 @@ namespace Labyrinth.Rendering
                             foreach (float k in new[] { -.36f, .32f }) Plank(m, s, hinge + e * .02f - lean * k, y + k, hinge + e * .5f - lean * k, y + k - .5f * Abs(lean), .16f, .11f, .03f, 0x5f5140);
                         }
                     }
-                    foreach (int e in Sides) f.Rod(s.At(e * 3.4f, 5.2f, 0), s.At(e * 3.4f + .3f, 5.0f, 1.3f + m.Roll()), .12f, .1f, 0x2a2521, Wood, 5);
+                    // The ends of two joists, sawn or rotted off near the wall.
+                    foreach (int e in Sides) { float far = .35f + .45f * m.Roll(); f.Board(s, e * 3.4f, 5.1f, far / 2, .17f, .21f, far, 0x4b3f34, Wood, .015f); }
                     break;
                 case AreaKind.Garden:
                     for (int i = 0; i <= 12; i++) f.Board(s, (i / 12f - .5f) * 9.6f, 2.2f, .05f, .05f, 3.9f, .05f, 0x7d6a4c);
@@ -508,6 +524,39 @@ namespace Labyrinth.Rendering
             m.F.Rod(s.At(x, y - .03f, .03f), s.At(x, y - .01f, .5f), .018f, .018f, Wrought, Metal, 6, false, false);
             m.F.Grate(s.At(x, 0, .5f), y, y + .24f, .17f, .3f, 10);
             m.Glow(s.At(x, y + .2f, .5f), GlowKind.Fire);
+        }
+
+        // A cross let into the wall, with a rim of dressed stone that slopes
+        // down into it, so that one side of every arm catches the light.
+        static void Cross(Fittings f, Side s, float x, float y)
+        {
+            const float half = .13f, arm = .50f, foot = .90f, head = .90f, low = .10f, high = .36f;
+            var at = new (float X, float Y)[]
+            {
+                (-half, -foot), (half, -foot), (half, low), (arm, low), (arm, high), (half, high), (half, head), (-half, head), (-half, high), (-arm, high), (-arm, low), (-half, low)
+            };
+            int n = at.Length;
+            // The outline moved out by so much, and so far in front of the wall.
+            Vector3 On(int i, float wider, float z)
+            {
+                var p = at[i]; var last = at[(i + n - 1) % n]; var next = at[(i + 1) % n];
+                float right = Sign(p.Y - last.Y) + Sign(next.Y - p.Y), up = -Sign(p.X - last.X) - Sign(next.X - p.X);
+                return s.At(x + p.X + wider * right, y + p.Y + wider * up, z);
+            }
+            const uint stone = 0xa8a290, dark = 0x1b1a1d;
+            f.Panel(s, x - half, y - foot, x + half, y + head, .014f, dark, Matte);
+            foreach (int e in Sides) f.Panel(s, x + (e < 0 ? -arm : half), y + low, x + (e < 0 ? -half : arm), y + high, .014f, dark, Matte);
+            for (int i = 0; i < n; i++)
+            {
+                int k = (i + 1) % n;
+                Band(On(i, .13f, .0f), On(k, .13f, .0f), On(k, .10f, .07f), On(i, .10f, .07f), stone);
+                Band(On(i, .10f, .07f), On(k, .10f, .07f), On(k, .065f, .07f), On(i, .065f, .07f), stone);
+                Band(On(i, .065f, .07f), On(k, .065f, .07f), On(k, 0, .013f), On(i, 0, .013f), Dye(stone, dark, .25f));
+            }
+            void Band(Vector3 a, Vector3 b, Vector3 c, Vector3 d, uint tone)
+            {
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), s.Out) >= 0) f.Face(a, b, c, tone, Matte, d); else f.Face(b, a, d, tone, Matte, c);
+            }
         }
 
         // Shelves far too high to reach, with the ladder long gone.

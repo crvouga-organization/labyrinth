@@ -7,40 +7,46 @@ namespace Labyrinth.Contracts
     {
         // What a page of the field guide looks like as a standing tree:
         // full height in cm, crown radius in percent of it and bole radius
-        // in thousandths of it.
+        // in thousandths of it. Then the climate that a wood of it belongs to,
+        // in degrees. The guide is wider, since a lone seed will take in a warm
+        // corner that no wood of its kind has ever reached.
         readonly struct Habit
         {
             public readonly Timber Kind;
-            public readonly int Least, Most, Crown, Bole;
-            public Habit(Timber kind, int least, int most, int crown, int bole)
+            public readonly int Least, Most, Crown, Bole, Cool, Warm;
+            public readonly bool Needles;                 // green under snow
+            public Habit(Timber kind, int least, int most, int crown, int bole, int cool, int warm, bool needles = false)
             {
-                Kind = kind; Least = least; Most = most; Crown = crown; Bole = bole;
+                Kind = kind; Least = least; Most = most; Crown = crown; Bole = bole; Cool = cool; Warm = warm; Needles = needles;
             }
         }
 
         static readonly Habit[] Habits =
         {
             default,
-            new Habit(Timber.Alder, 1250, 1750, 25, 14),   // Silverbank alder
-            new Habit(Timber.Oak, 1450, 1950, 34, 22),     // Cask oak
-            new Habit(Timber.Oak, 800, 1100, 40, 20),      // Red pear
-            new Habit(Timber.Holm, 860, 1280, 41, 24),     // Flint olive
-            new Habit(Timber.Beech, 1350, 1850, 29, 18),   // Black laurel
-            new Habit(Timber.Oak, 1350, 1850, 38, 24),     // Button fig
-            new Habit(Timber.Beech, 1900, 2500, 26, 20),   // Copper buttress
-            new Habit(Timber.Alder, 1000, 1350, 29, 15),   // Rain plum
-            new Habit(Timber.Pine, 1300, 1900, 26, 17),    // Pitch pine
-            new Habit(Timber.Fir, 1450, 2200, 18, 16),     // Fog fir
-            new Habit(Timber.Holm, 340, 520, 46, 26),      // Knee pine
-            new Habit(Timber.Fir, 560, 880, 25, 18),       // Blue juniper
-            new Habit(Timber.Palm, 850, 1250, 26, 15),     // Raft nut palm
-            new Habit(Timber.Palm, 700, 1000, 27, 17),     // Wine fan palm
-            new Habit(Timber.Palm, 380, 560, 42, 22),      // Pleated rain palm
-            new Habit(Timber.Alder, 650, 900, 34, 17),     // Stilt mangrove
-            new Habit(Timber.Alder, 450, 620, 40, 18),     // Honey mangrove
+            new Habit(Timber.Alder, 1250, 1750, 25, 14, 5, 23),     // Silverbank alder
+            new Habit(Timber.Oak, 1450, 1950, 34, 22, 7, 22),       // Cask oak
+            new Habit(Timber.Oak, 800, 1100, 40, 20, 10, 25),       // Red pear
+            new Habit(Timber.Holm, 860, 1280, 41, 24, 13, 34),      // Flint olive
+            new Habit(Timber.Beech, 1350, 1850, 29, 18, 12, 28),    // Black laurel
+            new Habit(Timber.Oak, 1350, 1850, 38, 24, 20, 35),      // Button fig
+            new Habit(Timber.Beech, 1900, 2500, 26, 20, 21, 35),    // Copper buttress
+            new Habit(Timber.Alder, 1000, 1350, 29, 15, 20, 34),    // Rain plum
+            new Habit(Timber.Pine, 1300, 1900, 26, 17, 6, 27, true),   // Pitch pine
+            new Habit(Timber.Fir, 1450, 2200, 18, 16, 0, 19, true),    // Fog fir
+            new Habit(Timber.Holm, 340, 520, 46, 26, 0, 22, true),     // Knee pine
+            new Habit(Timber.Fir, 560, 880, 25, 18, 0, 23, true),      // Blue juniper
+            new Habit(Timber.Palm, 850, 1250, 26, 15, 21, 36),      // Raft nut palm
+            new Habit(Timber.Palm, 700, 1000, 27, 17, 21, 36),      // Wine fan palm
+            new Habit(Timber.Palm, 380, 560, 42, 22, 21, 36),       // Pleated rain palm
+            new Habit(Timber.Alder, 650, 900, 34, 17, 0, 40),       // Stilt mangrove
+            new Habit(Timber.Alder, 450, 620, 40, 18, 0, 40),       // Honey mangrove
         };
         // Mangroves root in the tide. Only the survey places those.
         const int Inland = 15;
+        // How far from its climate a tree still stands, in tenths of a degree,
+        // and what a run under frost feels like, whatever the survey measured.
+        const int Hardy = 15, Frost = 60;
 
         // Where each species is at home, in the units of the chart.
         readonly struct Niche
@@ -376,7 +382,7 @@ namespace Labyrinth.Contracts
                     }
                 all[n] = all[n].Among((byte)Math.Min(255, cover * 255 / 700));
             }
-            return all;
+            return AtHome(island, all, false);
         }
 
         // The share of its height that the wind lets a tree reach, in thousandths.

@@ -62,7 +62,9 @@ Shader "Labyrinth/Animal"
             }
             float4 q = float4(v.position, 1);
             p = float3(dot(x, q), dot(y, q), dot(z, q));
-            n = float3(dot(x.xyz, v.normal.xyz), dot(y.xyz, v.normal.xyz), dot(z.xyz, v.normal.xyz));
+            // A skin that is pressed flat one way faces that way more, not less.
+            float3 facing = v.normal.xyz / max(1e-6, x.xyz * x.xyz + y.xyz * y.xyz + z.xyz * z.xyz);
+            n = float3(dot(x.xyz, facing), dot(y.xyz, facing), dot(z.xyz, facing));
             n *= rsqrt(max(1e-12, dot(n, n)));
         }
 
@@ -312,7 +314,6 @@ Shader "Labyrinth/Animal"
             #pragma vertex BeastVertex
             #pragma fragment BeastFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             ENDHLSL

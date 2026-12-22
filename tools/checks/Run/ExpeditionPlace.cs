@@ -17,12 +17,11 @@ namespace Labyrinth.Simulation
             Mend(seat);
         }
 
-        internal void Mend(int seat)
-        {
-            for (int i = 0; i < run.FoeCount; i++) run.Foes[i].State = FoeState.Dead;
-            run.Crew[seat].Health = run.Crew[seat].Most;
-            run.Crew[seat].Fever = 0;
-        }
+        // A trial is about one thing, and days of play go by in it. Whatever
+        // is not that thing keeps out: foes, harm, or both of them.
+        internal void Calm() { for (int i = 0; i < run.FoeCount; i++) run.Foes[i].State = FoeState.Dead; }
+        internal void Nurse(int seat) { run.Crew[seat].Health = run.Crew[seat].Most; run.Crew[seat].Fever = 0; }
+        internal void Mend(int seat) { Calm(); Nurse(seat); }
 
         // What becomes of a wish to walk, rule by rule. Says who holds somebody.
         internal string Trace(int seat, Point v)
@@ -57,6 +56,8 @@ namespace Labyrinth.Simulation
             return $"facing {who.Yaw:F2}, the treasure at {item.Position} y {item.Y:F2} on {item.Support}, {item.Position.Distance(who.Position):F2} m off, clear {contacts.Clear(who.Position, who.Y + .8f, item.Position, item.Y + Harbor.CargoHalfHeight)}, " +
                    $"in reach {Reach(who, item, Harbor.Reach + .16f)}, to grip {CanGrip(seat, who, item)}, {Grip} by {Carrier}, health {run.Crew[seat].Health}";
         }
+
+        internal bool Within(int seat) => Reach(bodies[seat], this[BodyId.Tideglass], 1.5f) && bodies[seat].Position.Distance(this[BodyId.Tideglass].Position) < Grasp;
 
         // Whether a body as narrow as a leap has room there.
         internal bool Room(Point at)
@@ -165,15 +166,6 @@ namespace Labyrinth.Simulation
         }
 
         // Puts the treasure into somebody's hands, or back into its chest.
-        // The treasure lying where somebody let go of it.
-        internal void Lay(Point at)
-        {
-            Lid = Harbor.Open;
-            Found = true;
-            Grip = Grip.Free;
-            Carrier = -1;
-            bodies[(int)BodyId.Tideglass] = new Body(at, Floor(at) + .02f);
-        }
         // Somebody set down on both feet, looking that way, if there is room.
         internal bool Stands(int seat, Point at, float y, Point look)
         {

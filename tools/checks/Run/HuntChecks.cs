@@ -54,7 +54,7 @@ namespace Labyrinth.Checks
         }
 
         // Every boss against everybody, with the same fair kit and nothing before it.
-        static void Duels(ulong first, int count, string charts, Habits[] players, int mates, string boss, bool log)
+        static void Duels(ulong first, int count, string charts, Habits[] players, int mates, bool able, string boss, bool log)
         {
             var found = new System.Collections.Concurrent.ConcurrentBag<(FoeKind Boss, HuntReport Report)>();
             Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, n =>
@@ -68,7 +68,7 @@ namespace Labyrinth.Checks
                     if (boss != null && !kind.ToString().Equals(boss, StringComparison.OrdinalIgnoreCase)) continue;
                     foreach (var player in players)
                     {
-                        using var bot = new HuntBot(chart, second, player, mates) { Duelling = true };
+                        using var bot = new HuntBot(chart, second, player, mates, able: able) { Duelling = true };
                         found.Add((kind, bot.Play()));
                     }
                 }
@@ -98,7 +98,10 @@ namespace Labyrinth.Checks
             int count = 1;
             string habit = null, charts = null, keep = null, boss = null;
             bool log = false, ways = false, rooms = false, duel = false;
-            int mates = 0;
+            bool falls = false, able = true;
+            int mates = 0, tries = 1, jobs = 4;
+            int[] crews = null;
+            ulong[] seeds = null;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
                 {
@@ -106,7 +109,12 @@ namespace Labyrinth.Checks
                     case "--count": count = int.Parse(args[++i]); break;
                     case "--player": habit = args[++i]; break;
                     case "--charts": charts = args[++i]; break;
-                    case "--crew": mates = int.Parse(args[++i]) - 1; break;
+                    case "--seeds": seeds = args[++i].Split(',').Select(Rules.ParseSeed).ToArray(); break;
+                    case "--crew": crews = args[++i].Split(',').Select(int.Parse).ToArray(); mates = crews[0] - 1; break;
+                    case "--tries": tries = int.Parse(args[++i]); break;
+                    case "--jobs": jobs = int.Parse(args[++i]); break;
+                    case "--falls": falls = true; break;
+                    case "--trailing": able = false; break;
                     case "--keep": keep = args[++i]; break;
                     case "--log": log = true; break;
                     case "--ways": ways = true; break;
@@ -114,18 +122,22 @@ namespace Labyrinth.Checks
                     case "--boss": duel = true; boss = args[++i]; break;
                     case "--room": rooms = true; break;
                     case "--trace": log = HuntBot.trace = true; break;
-                    default: throw new ArgumentException("Use hunt [--seed ID] [--count N] [--player NAME] [--crew N] [--charts DIRECTORY] [--keep DIRECTORY] [--log] [--trace] [--ways] [--room] [--duel] [--boss KIND]");
+                    default: throw new ArgumentException("Use hunt [--seed ID] [--count N] [--seeds A,B] [--player NAME] [--crew N,M] [--tries N] [--jobs N] [--falls] [--trailing] [--charts DIRECTORY] [--keep DIRECTORY] [--log] [--trace] [--ways] [--room] [--duel] [--boss KIND]");
                 }
             var players = habit == null ? Players : Players.Where(p => p.Name == habit).ToArray();
             Require(players.Length > 0 && count > 0, "no such player");
             // Only the fight at the heart, for tuning it.
             if (duel) players = players.Where(p => p.Name != "rushing").Select(p => new Habits(p.Name, p.Nerve, false, false)).ToArray();
-            if (duel) { Duels(first, count, charts, players, mates, boss, log); return; }
+            if (duel) { Duels(first, count, charts, players, mates, able, boss, log); return; }
             int stuck = 0, won = 0, played = 0;
             var all = new List<HuntReport>();
-            for (int n = 0; n < count; n++)
+            seeds ??= Enumerable.Range(0, count).Select(n => unchecked(first + (ulong)n)).ToArray();
+            crews ??= new[] { 1 };
+            Require(crews.All(c => c is > 0 and <= Rules.Crew) && tries > 0 && jobs > 0, "no such crew");
+            // Everybody who plays an island: each habit in each crew, on so many days.
+            var casts = (from crew in crews from player in players from attempt in Enumerable.Range(0, tries) select (player, mates: crew - 1, attempt)).ToArray();
+            foreach (ulong seed in seeds)
             {
-                ulong seed = unchecked(first + (ulong)n);
                 Chart chart;
                 string saved = charts == null ? null : Path.Combine(charts, seed + ".chart");
                 if (saved != null && File.Exists(saved)) chart = Surveyor.Read(File.ReadAllBytes(saved), seed);
@@ -136,12 +148,13 @@ namespace Labyrinth.Checks
                 }
                 int courts = CheckWays(chart.First) + CheckWays(chart.Second);
                 if (ways) { CheckCastaway(chart, false); CheckCastaway(chart, true); Console.WriteLine($"seed {seed}: {courts} courts can be walked to, asleep and awake, with and without the treasure"); continue; }
-                var results = new HuntReport[players.Length];
-                Parallel.For(0, players.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+                var results = new HuntReport[casts.Length];
+                Parallel.For(0, casts.Length, new ParallelOptions { MaxDegreeOfParallelism = jobs }, i =>
                 {
-                    using var bot = new HuntBot(chart, false, players[i], mates);
-                    if (keep != null) bot.Keep = Path.Combine(keep, $"{seed}-{players[i].Name}");
-                    using var room = rooms ? new RoomMirror(chart, mates) : null;
+                    var (player, company, attempt) = casts[i];
+                    using var bot = new HuntBot(chart, false, player, company, attempt, able);
+                    if (keep != null) bot.Keep = Path.Combine(keep, $"{seed}-{player.Name}" + (casts.Length > players.Length ? $"-{company + 1}-{attempt}" : ""));
+                    using var room = rooms ? new RoomMirror(chart, company) : null;
                     if (rooms) bot.Watch = (game, life) => room.Follow(bot.Input);
                     results[i] = bot.Play();
                     if (rooms && !results[i].Stuck) room.Finish(bot.Game.Checkpoint());
@@ -153,15 +166,29 @@ namespace Labyrinth.Checks
                     if (r.Won) won++;
                     if (r.Stuck) stuck++;
                     if (log) foreach (string line in r.Log) Console.WriteLine("  " + line);
-                    Console.WriteLine($"{(r.Stuck ? "STUCK" : r.Won ? "WON  " : "lost ")} seed {r.Seed} {r.Habit}: {r.End} in {r.Where}, " +
+                    Console.WriteLine($"{(r.Stuck ? "STUCK" : r.Won ? "WON  " : "lost ")} seed {r.Seed} {r.Habit}{(casts.Length > players.Length ? $" crew {r.Crew} try {r.Attempt}" : "")}: {r.End} in {r.Where}, " +
                         $"{r.Minutes:F1} min, day {r.Day}, {r.Kills} kills, {r.Blows} blows, {r.Dodges} dodges, {r.Hurts} hurts, {r.Healed} heals, {r.Drops} drops, {r.Falls} falls, {r.Rescues} rescues, " +
                         (r.Clock < Rules.Dusk ? $"{(Rules.Dusk - r.Clock) * Rules.Seconds / 60:F1} min to dusk" : "after dusk"));
                     Console.WriteLine("      minutes " + string.Join(", ", r.Stage.Select(s => $"{s.Key} {s.Value * Rules.Seconds / 60:F1}")) +
                         "; harm " + string.Join(", ", r.Harm.OrderByDescending(h => h.Value).Select(h => $"{h.Key} {h.Value}")) +
                         "; lost " + string.Join(", ", r.Toll.Select(h => $"{h.Key} {h.Value}")) + (r.Arrival == "" ? "" : $"; met {r.Boss} with " + r.Arrival));
+                    if (falls)
+                    {
+                        foreach (var f in r.Down) Console.WriteLine("      fell " + f);
+                        Console.WriteLine("      left " + r.Left);
+                        Console.WriteLine("      on their feet " + string.Join(", ", r.Standing.Select((t, k) => (t, k)).Where(x => x.t > 0).Select(x => $"{x.k} for {x.t * Rules.Seconds / 60:F1} min")) +
+                            "; leader lost " + string.Join(", ", r.Led.OrderByDescending(h => h.Value).Select(h => $"{h.Key} {h.Value}")) +
+                            "; mates lost " + string.Join(", ", r.Mates.OrderByDescending(h => h.Value).Select(h => $"{h.Key} {h.Value}")));
+                    }
                     Console.WriteLine("      areas " + string.Join(", ", r.Areas.Select(a => $"{a.Key} {a.Value.Ticks * Rules.Seconds / 60:F1} min in {a.Value.Seen.Count} courts, {a.Value.Still * 100 / a.Value.Ticks}% still, {a.Value.Blows} blows, {a.Value.Lost} lost, {a.Value.Finds} finds, {a.Value.Talks} talks, {a.Value.Climbs} climbs")));
                 }
             }
+            if (crews.Length > 1 || tries > 1)
+                foreach (var group in all.GroupBy(r => (r.Crew, r.Habit)))
+                    Console.WriteLine($"crew of {group.Key.Crew}, {group.Key.Habit}: won {group.Count(r => r.Won)} of {group.Count()} (" +
+                        string.Join(", ", group.GroupBy(r => r.Seed).Select(s => $"seed {s.Key} {s.Count(r => r.Won)} of {s.Count()}")) +
+                        $"), {group.Average(r => r.Minutes):F1} min, {group.Average(r => r.Down.Count):F1} went down, {group.Average(r => r.Down.Count(f => f.Up >= 0)):F1} got up, {group.Average(r => r.Down.Count(f => f.Dead >= 0)):F1} died; ended in " +
+                        string.Join(", ", group.Where(r => !r.Won).GroupBy(r => r.Where).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}")));
             foreach (var group in all.GroupBy(r => r.Habit))
             {
                 Console.WriteLine($"{group.Key}: won {group.Count(r => r.Won)} of {group.Count()}, {group.Average(r => r.Minutes):F1} min on average");

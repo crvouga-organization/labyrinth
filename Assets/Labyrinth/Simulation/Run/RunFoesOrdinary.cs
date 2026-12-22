@@ -100,12 +100,15 @@ namespace Labyrinth.Simulation
             return room;
         }
 
-        static float Touch(in FoeCard card) => card.Radius + Mechanics.SailorRadius + .15f;
+        // From the middle of a foe to the middle of whoever it stops in front of.
+        // Some have a long neck or thorns between the two.
+        static float Touch(FoeKind kind) => Foes.Card(kind).Radius + Mechanics.SailorRadius + .15f +
+            kind switch { FoeKind.Hunter => .25f, FoeKind.Briar => .1f, _ => 0 };
 
         void Lunge(ref Foe f, in FoeCard card)
         {
             Point way = Point.Forward(f.Yaw);
-            float room = Room(f.At, f.Y, way, Touch(card));
+            float room = Room(f.At, f.Y, way, Touch(f.Kind));
             if (room > .1f) Pace(ref f, f.At + way * room, card.Lunge * Rules.Hz / card.Strike, true);
         }
 
@@ -420,7 +423,7 @@ namespace Labyrinth.Simulation
                     return;
                 case FoeState.Windup when f.Y > Floor(f.At) + 1:
                     if (f.Timer > 0) return;
-                    mind.Aim = f.Target >= 0 ? Short(f.At, crew[f.Target].Position, Touch(card)) : f.At + Point.Forward(f.Yaw) * 2;
+                    mind.Aim = f.Target >= 0 ? Short(f.At, crew[f.Target].Position, Touch(f.Kind)) : f.At + Point.Forward(f.Yaw) * 2;
                     Point d = mind.Aim - f.At;
                     if (d.Length > card.Reach + 1) mind.Aim = f.At + d.Unit * (card.Reach + 1);
                     Enter(ref f, FoeState.Leap, 11);

@@ -61,9 +61,20 @@ try {
   if (o.with && !o.time) await page.evaluate(w => look.tune(w), o.with)
   // {"every":4,"from":1} draws frames 1, 5, 9 of a clip, so that several browsers can share one.
   const every = o.every ?? 1, from = o.from ?? 0
-  for (let cam = 0; cam < info.cams.length; cam++) {
+  // {"worst":3,"keep":"spire"} times every view as it is, then tries the ways
+  // only on the slowest ones and on those to keep, until there are so many.
+  let views = info.cams.keys().filter(cam => !only || only.has(info.cams[cam][0])).toArray(), first = o.worst && o.time
+  if (first) views = [...views, null]
+  for (let cam of views) {
+    if (cam === null) {
+      first = false
+      const slow = timed.toSorted((a, b) => b.quick - a.quick).map(t => t.view), keep = (o.keep ?? '').split(',').filter(k => slow.includes(k))
+      const chosen = [...new Set([...keep, ...slow])].slice(0, o.worst)
+      console.log('slowest first:', slow.join(' ')); console.log('to be taken apart:', chosen.join(' '))
+      views.push(...chosen.map(n => info.cams.findIndex(c => c[0] === n)))
+      continue
+    }
     const [name, frames] = info.cams[cam]
-    if (only && !only.has(name)) continue
     if (o.time) {
       // The game caps the pixels it draws and stretches them over the window.
       const both = t => ({ ...o.with, ...t, without: [...(o.with?.without ?? []), ...(t.without ?? [])] })
@@ -113,6 +124,7 @@ try {
       console.log(name.padEnd(10), `frame ${f(plain.frame)}  gpu ${f(plain.gpu)}  cpu ${f(plain.cpu)}  quick ${f([plain.quick])}  ${(plain.triangles / 1e6).toFixed(2)} M tris (${(plain.cast / 1e6).toFixed(2)} shadow) ${plain.calls} draws  ${plain.over}/${plain.frames} late${plain.disjoint ? ' disjoint ' + plain.disjoint : ''}`)
       // Each other way of drawing it, turn and turn about with the view as it
       // is, because a machine without a fan slows down as it warms.
+      if (first) continue
       const tries = [...(o.without ?? '').split(',').filter(Boolean).map(w => ({ without: w.split('+') })), ...(o.tries ?? [])]
       for (const t of tries) {
         // Quick is the frame that a fifth of them beat. Other work on the machine only ever adds, so it moves least.

@@ -10,6 +10,8 @@ TEXTURE2D(_LabBough);           // whole boughs made of the same leaves
 SAMPLER(sampler_LabBough);
 TEXTURE2D(_LabBoughLie);
 SAMPLER(sampler_LabBoughLie);
+TEXTURE2D(_LabMarks);           // a: small ragged patches, see ScanTextures.cs
+SAMPLER(sampler_LabMarks);
 #define TREE_BOUGH 64
 
 // The level of a page or of the boughs, both 1024 dots wide, that a dot of the
@@ -119,6 +121,15 @@ float3 Blown(float3 p, float3 n, float3 root, float phase, float limb, float lea
     move += n * (shake * .030 * sin(t * 7.3 + turn * 3 + p.y * 2)) + float3(shake * .022 * sin(t * 9.1 + turn * 5 + p.x * 3), 0, 0);
     move.y -= dot(move.xz, move.xz) / max(1, p.y) * .5;
     return move;
+}
+
+// Snow and ash stay on the top of a crown and lie there in lumps with leaves
+// between them. What hangs lower has shaken them off. high is 0 at the foot
+// of the crown and 1 at the top. For _Swept, before the light.
+half Shaken(half bare, half high, float2 at, float level)
+{
+    half lump = SAMPLE_TEXTURE2D_LOD(_LabMarks, sampler_LabMarks, at, level).a;
+    return saturate(bare - .75 * high + 1.2 * (.5 - lump));
 }
 
 // What a leaf mirrors of the sky. The normals of a crown turn slowly, so this

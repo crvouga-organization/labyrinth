@@ -185,7 +185,7 @@ function visible(b, M, pad = 0) {
   return true
 }
 // 72 numbers, then eight for a lamp. The shaders read 32 lamps, a second set of them may read 256.
-const view = new Float32Array(72 + 8 * 32), ROOM = 4 * (72 + 8 * 256), frame = new Float32Array(188)
+const view = new Float32Array(72 + 8 * 32), ROOM = 4 * (72 + 8 * 256), frame = new Float32Array(232)
 // The lamps that reach the picture, and the lists that draws have asked for. As in
 // the game a draw gets up to eight lamps whose light touches it, the strongest there
 // first. {"lamps":256} gives every draw every lamp, to show what the lists leave out.
@@ -281,13 +281,16 @@ function paint(m) {
 }
 // "shadows:tree" leaves only the shadows of such things out.
 // "solid:tree" leaves out the depth that such things lay down ahead of their colour.
+// "colour:part wall" leaves out only the colour of solid things. Their depth
+// stays, so nothing that stood behind them comes into the picture and the price.
+// "*prop" is whatever has that anywhere in its name.
+const named = (m, k) => k[0] === '*' ? m.name.includes(k.slice(1)) : m.name.startsWith(k)
+const blank = m => tune.solid && [...skip].some(k => k.startsWith('colour:') && (named(m, k.slice(7)) || m.program.toLowerCase().startsWith(k.slice(7) + '.')) && programs[m.program.replace(/\..*/, '.Solid')])
 const bare = m => [...skip].some(k => k.startsWith('solid:') && m.program.toLowerCase().startsWith(k.slice(6) + '.'))
-// "colour:tree" lays such things' depth down and leaves their dots black.
-const dark = m => [...skip].some(k => k.startsWith('colour:') && m.program.toLowerCase().startsWith(k.slice(7) + '.'))
-const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (m.name.startsWith(k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
+const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (named(m, k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
 // "cascade:0" draws nothing into that shadow map.
 // "level:0" leaves out the near trees that stand in that build.
-const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.layout === 'tree' && k === 'level:' + m.name.slice(-1) || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
+const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.layout === 'tree' && k === 'level:' + m.name.slice(-1) || named(m, k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }; around(cam)
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
@@ -371,7 +374,7 @@ function render(cam, index, seconds) {
     if (skip.has(pass)) continue
     if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     for (const m of meshes) {
-      if (m.pass !== pass || !shown(m, cam) || left(m) || dark(m) || m.box && !visible(m.box, V, .5)) continue
+      if (m.pass !== pass || !shown(m, cam) || left(m) || blank(m) || m.box && !visible(m.box, V, .5)) continue
       if (tune.cards && pass === 'cutout') m.layout === 'tree' ? gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE) : gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
       const same = tune.equal && m.layout === 'tree' || laid(m)
