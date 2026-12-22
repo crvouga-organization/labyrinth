@@ -129,8 +129,11 @@ the same verified installation under the runner account. If Package Manager
 reports `ERR_UPM_UNAUTHORIZED`, refresh that account's standalone Unity
 sign-in before starting a fresh run.
 
-Each run exports the current commit locally under
-`.local/pairs/<revision-prefix>-<unique>/Source` with no Git remote. One
+Each build exports the current commit locally under
+`.local/pairs/<revision-prefix>-<unique>/Source` with no Git remote. If a pair
+of this commit is still there, the command checks its source and both packages
+byte for byte again and returns it without a build. Add `--rebuild` for a
+fresh pair. One
 content bake feeds two sequential, separate Unity project imports. The
 packaged server keeps the complete catalogue. After checking all 38 pages
 against the index, the Web player keeps the index and obtains its chart
@@ -145,6 +148,64 @@ Editor logs. A failed run leaves no verified pair. The command never starts
 a room or replaces a running session. See the
 [private browser session instructions](../../platform/cloudflare/README.md#private-browser-session)
 for using the matching pair with the locked Node dependencies.
+
+### Build without another clone
+
+Never clone the repository to build it. Commit, then run the command in your
+own worktree. Every run already makes its own private copy of that commit.
+
+`--server-only`, `--finish-web` and `--test` need the worktree to stay clean
+and at the same commit until they end. To keep editing meanwhile, use **one**
+extra worktree and move it to each commit you want to build:
+
+```sh
+git worktree add --detach .local/builder HEAD                 # once
+git -C .local/builder checkout --detach "$(git rev-parse HEAD)"  # each new commit
+(cd .local/builder && python3 -IB tools/headless/native.py)
+git worktree remove .local/builder                            # when finished
+```
+
+Before the last step copy out any result you want to keep. Reusing the same
+builder matters, since the limits below apply to each worktree.
+
+### What stays on disk
+
+Each target's Unity project, import cache and debug output go as soon as its
+product is verified. The content bake goes once nothing else needs it. After
+that a run keeps:
+
+| Run | Newest kept | Contents |
+|---|---|---|
+| Verified pair or passing test | 3 | Source, `Builds/`, receipts, test results and logs |
+| Server waiting for `--finish-web` | 2, and all under a day old | The same, with the content bake |
+| Failed | 2 | Source, logs, receipts and the staged project without its import cache |
+
+Pairs and tests are counted separately. Older copies are removed at the start
+and end of each run in that worktree. `python3 -IB tools/headless/native.py --clean`
+does only that. Copy a pair elsewhere to keep it longer.
+
+A copy that another process uses is left alone. A copy with changed or extra
+files, or a commit that this checkout has not seen on GitHub, is never removed.
+Past the limit it loses its products and staging and keeps its source and logs.
+Push a commit to let its old copies go. No command here touches another
+worktree or clone.
+
+`usage.json` beside `Source` gives the bytes each stage wrote and the space
+the copy holds. Git objects are links to the caller's, so they cost nothing
+while the caller keeps the same pack. `du` counts them again in every copy.
+
+[supervise.py](supervise.py) runs each command and stops everything it started
+before the next step, on success, failure or interruption, and also when the
+runner itself is killed. Unity's licensing client and compiler server answer
+every Editor of the same user. They stay while another build runs, and the last
+build stops them.
+
+Validation servers are compiled without native debug information, which was
+most of what a build wrote. Release servers keep it, in `server-debug`.
+
+Unity's `Library` is never carried from one run or target to another. Doing so
+would save the package extraction and part of the compilation, but a passing
+build would no longer prove that its commit builds from a cold import.
 
 ## Authorized runner
 

@@ -7,12 +7,14 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / name) for name in ("tools/headless", "platform/cloudflare", "tools")]
+import retention
 import run
 from player import build
 from player.build import Checkout, NATIVE_EDITOR, WEB_MODULE, local, read_json, require
@@ -77,16 +79,28 @@ def installation(runner, home):
 
 
 def invoke(command, cwd, env, log):
+    # The supervisor stops everything the command started before it returns.
+    # Ask it to finish on an interruption. Killing it would strand the Editor.
     host()
+    supervisor = [sys.executable, "-IB", Path(__file__).with_name("supervise.py"), str(os.getpid())]
     with log.open("xb") as output:
-        subprocess.run(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=output,
-                       stderr=subprocess.STDOUT, check=True)
+        process = subprocess.Popen(supervisor + list(command), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                   stdout=output, stderr=subprocess.STDOUT)
+        try:
+            code = process.wait()
+        except BaseException:
+            process.terminate()
+            process.wait()
+            raise
+    if code:
+        raise subprocess.CalledProcessError(code, command)
 
 
 def bake(source, work, runner):
     directory = work / "content"
     env = dict(environment(), DOTNET_CLI_HOME=str(work / "dotnet"), DOTNET_CLI_TELEMETRY_OPTOUT="1",
-               DOTNET_NOLOGO="1", DOTNET_PROCESSOR_COUNT="2", DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER="1")
+               DOTNET_NOLOGO="1", DOTNET_PROCESSOR_COUNT="2", DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER="1",
+               MSBUILDDISABLENODEREUSE="1", UseSharedCompilation="false")
     invoke([sys.executable, "-BEs", source.root / "tools/headless/streaming.py", directory],
            source.root, env, work / "content.log")
     return check_bake(source, work, runner)
@@ -169,7 +183,9 @@ def compile_target(source, job, work, record, runner, check=unchanged, *, reserv
     runner.stage_project(project)
     evidence.mkdir()
     stream = project / "Assets/StreamingAssets"
-    shutil.copytree(work / "content/StreamingAssets", stream, symlinks=True)
+    # Links to this run's own bake. The Editor only reads them, and the check
+    # below hashes every file again after each launch.
+    shutil.copytree(work / "content/StreamingAssets", stream, symlinks=True, copy_function=os.link)
     recipe = record["contentInputs"]
     art, islands = recipe["reusable"], recipe["islands.index"]
     inputs = dict(expected, ingredients=art, islands=islands)
@@ -213,7 +229,7 @@ def compile_target(source, job, work, record, runner, check=unchanged, *, reserv
                       packagesSha256=source.packages)
         if job == "play":
             result["preparedIdentity"] = identity
-        shutil.rmtree(project / "Library")
+        shutil.rmtree(project)
         return result
     receipt = dict(job=job, revision=source.revision, release=release, packagesSha256=source.packages,
                    contentInputs=recipe, identity=identity,
@@ -229,8 +245,11 @@ def compile_target(source, job, work, record, runner, check=unchanged, *, reserv
         build.check_report(source, job, receipt, local_server=True, local_web=True)
     runner.check_catalogue(project / "Builds", job, record["Labyrinth"], record["Ingredients"])
     runner.install_build(stage, job, receipt)
-    # Each target starts cold. Discard only this disposable project's import cache.
-    shutil.rmtree(project / "Library")
+    # Each target starts cold, so nothing reads this disposable project again.
+    # A release keeps the symbols of the server it ships.
+    shutil.rmtree(project)
+    if not release:
+        shutil.rmtree(stage / "server-debug", ignore_errors=True)
     return receipt
 
 
@@ -339,22 +358,88 @@ def publish(path, result):
     return result
 
 
-def pair(*, server_only=False, finish_web=None, test=None):
+def reuse(initial, base):
+    """An earlier pair of this commit, verified again byte for byte, or None."""
+    for path in sorted(base.glob(initial.revision[:12] + "-*/verified.json"), reverse=True):
+        handle = None
+        try:
+            source = private_source(initial, path.parent / "Source")
+            handle = retention.lock(path.parent)
+            if handle is None:
+                continue
+            pristine(source)
+            server, web = [read_json(build.receipt_path(source.root, job)) for job in ("server", "web")]
+            result = verify_pair(source, server, web, pristine)
+            if result == read_json(path):
+                return result
+        except (ValueError, OSError, KeyError, TypeError, run.Blocked):
+            continue
+        finally:
+            if handle is not None:
+                os.close(handle)
+    return None
+
+
+def pair(*, server_only=False, finish_web=None, test=None, rebuild=False):
     host()
     initial = Checkout.inspect(ROOT)
     require(not initial.dirty and Path.cwd() == ROOT, "Run from a clean project root")
     require((test is None or test in MODES) and sum((server_only, finish_web is not None, test is not None)) <= 1,
             "Choose one local validation job")
+    base = local(ROOT / (".local/tests" if test else ".local/pairs"))
+    base.mkdir(mode=0o700, parents=True, exist_ok=True)
+    usage = retention.Usage()
     if finish_web is None:
-        base = local(ROOT / (".local/tests" if test else ".local/pairs"))
-        base.mkdir(mode=0o700, parents=True, exist_ok=True)
-        directory = Path(tempfile.mkdtemp(dir=base, prefix=initial.revision[:12] + "-"))
-        print(f"Preparing private build in {directory.relative_to(ROOT)}", file=sys.stderr, flush=True)
-        source = export(initial, directory / "Source")
+        retention.sweep(ROOT, base)
+        if not (server_only or test or rebuild) and (result := reuse(initial, base)):
+            retention.say("This commit is already built and still verifies. Use --rebuild for a fresh pair.")
+            return result
+        with retention.guard(base):
+            directory = Path(tempfile.mkdtemp(dir=base, prefix=initial.revision[:12] + "-"))
+            handle = retention.lock(directory)
     else:
-        source = private_source(initial, finish_web)
-        directory = source.root.parent
+        directory = private_source(initial, finish_web).root.parent
+        handle = retention.lock(directory)
+        require(handle is not None, "Another run is using this private build")
+    done = False
+    try:
+        result = assemble(initial, directory, usage, server_only, finish_web is not None, test)
+        done = True
+        return result
+    finally:
+        try:
+            # A refused --finish-web leaves the waiting server as it was.
+            retention.trim(directory)
+            usage.begin(None)
+            record_usage(directory, usage)
+        except OSError:
+            retention.say("Could not clean the private build")
+        os.close(handle)
+        if not done and retention.state(directory) == "failed":
+            retention.say(f"Kept the logs of this failed run in {directory.relative_to(ROOT)}")
+        retention.sweep(ROOT, base)
+
+
+def record_usage(directory, usage):
+    path = directory / "usage.json"
+    record = read_json(path) if path.exists() else dict(written={})
+    for stage, size in usage.stages.items():
+        record["written"][stage] = record["written"].get(stage, 0) + size
+    record["held"] = retention.held(directory)
+    path.write_text(json.dumps(record, sort_keys=True) + "\n")
+    retention.say(f"Wrote {sum(usage.stages.values()) / 1e9:.2f} GB, the private copy now holds "
+                  f"{record['held'] / 1e9:.2f} GB")
+
+
+def assemble(initial, directory, usage, server_only, finish_web, test):
+    if finish_web:
+        usage.begin("web")
+        source = replace(initial, root=directory / "Source")
         pristine(source)
+    else:
+        print(f"Preparing private build in {directory.relative_to(ROOT)}", file=sys.stderr, flush=True)
+        usage.begin("export")
+        source = export(initial, directory / "Source")
     # All tools (including the Worker validators) come from the caller. Change
     # only the root used to stage and install the isolated Unity products.
     previous = run.doctor.PROJECT
@@ -363,7 +448,7 @@ def pair(*, server_only=False, finish_web=None, test=None):
         run.doctor.project_lock(source.root)
         work = local(source.root / ".local/headless")
         marker = directory / "server-only.json"
-        if finish_web is not None:
+        if finish_web:
             require(not any(os.path.lexists(p) for p in (directory / "verified.json", work / "web",
                     work / "web.json", source.root / "Builds/Web")), "Web build already attempted")
             saved = read_json(marker)
@@ -375,12 +460,15 @@ def pair(*, server_only=False, finish_web=None, test=None):
             installation(run, Path.home())
             work.mkdir(mode=0o700, parents=True)
             print("Baking shared content", file=sys.stderr, flush=True)
+            usage.begin("bake")
             record = bake(source, work, run)
             if test:
                 print(f"Running {MODES[test]} tests offscreen", file=sys.stderr, flush=True)
+                usage.begin(test)
                 result = compile_target(source, test, work, record, run, pristine)
                 return publish(directory / "tests.json", result)
             print("Building the Linux server", file=sys.stderr, flush=True)
+            usage.begin("server")
             server = compile_target(source, "server", work, record, run)
             if server_only:
                 pristine(source)
@@ -389,6 +477,7 @@ def pair(*, server_only=False, finish_web=None, test=None):
             check = unchanged
         installation(run, Path.home())
         print("Building the Web player", file=sys.stderr, flush=True)
+        usage.begin("web")
         web = compile_target(source, "web", work, record, run, check)
         result = verify_pair(source, server, web, check)
         return publish(directory / "verified.json", result)
@@ -399,6 +488,13 @@ def pair(*, server_only=False, finish_web=None, test=None):
 def command(args):
     if not args:
         return pair()
+    if args == ["--rebuild"]:
+        return pair(rebuild=True)
+    if args == ["--clean"]:
+        host()
+        for name in ("pairs", "tests"):
+            retention.sweep(ROOT, ROOT / ".local" / name)
+        return dict(cleaned=str(ROOT / ".local"))
     if args == ["--server-only"]:
         return pair(server_only=True)
     if len(args) == 2 and args[0] == "--test" and args[1] in MODES:
@@ -414,11 +510,13 @@ def command(args):
                 del os.environ["PATH"]
             else:
                 os.environ["PATH"] = previous
-    raise SystemExit("Usage: python3 -IB tools/headless/native.py [--server-only | --finish-web SOURCE | --test edit|play]")
+    raise SystemExit("Usage: python3 -IB tools/headless/native.py [--rebuild | --clean | --server-only | --finish-web SOURCE | --test edit|play]")
 
 
 if __name__ == "__main__":
     os.umask(0o077)
+    # Let a stopped run clean up like a failed one.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         print(json.dumps(command(sys.argv[1:]), sort_keys=True))
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError):

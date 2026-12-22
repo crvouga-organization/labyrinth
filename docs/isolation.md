@@ -7,7 +7,7 @@ and start a second worktree without changing another expedition.
 | Owner | Local paths | Lifetime |
 |---|---|---|
 | Unity | `Library/`, `Temp/`, `Logs/`, `UserSettings/` | Per checkout |
-| [Build runner](../tools/headless/README.md) | `.local/headless/`, `Builds/` | Verified project copies, evidence and native products |
+| [Build runner](../tools/headless/README.md) | `.local/headless/`, `Builds/` | Native products and evidence. [A bounded number of copies](../tools/headless/README.md#what-stays-on-disk) |
 | [Workshop](../tools/ingredients/README.md) | `.local/ingredients/` | Immutable entries by recipe and platform |
 | [Player](../tools/player/README.md) | `.local/player/` | One active session, private history and clean recovery copies |
 | [Checks](../tools/checks/README.md) | `.local/review/`, `.local/survey/` | Recordings, measurements and charts |
@@ -15,7 +15,10 @@ and start a second worktree without changing another expedition.
 The build runner copies the committed project into private staging. The
 Editor generates the scene, pipeline, material templates and identity
 there. Verify the project version and package lock before import and keep
-source bytes unchanged afterwards. Never share a writable Unity Library,
+source bytes unchanged afterwards. It removes its old copies by itself and
+stops the Unity processes it started. Never clone the repository to build it.
+[Build in your worktree or in one reused builder](../tools/headless/README.md#build-without-another-clone).
+Never share a writable Unity Library,
 a profile folder or a review stop file between worktrees.
 
 The player verifies the commit, build report, archive contents, modes and
