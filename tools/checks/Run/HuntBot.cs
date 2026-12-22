@@ -34,6 +34,7 @@ namespace Labyrinth.Checks.Run
         internal readonly Dictionary<string, int> Stage = new Dictionary<string, int>();
         internal readonly Dictionary<string, int> Harm = new Dictionary<string, int>();
         internal readonly Dictionary<string, int> Toll = new Dictionary<string, int>(); // health lost in each stage
+        internal readonly SortedDictionary<AreaKind, Spell> Areas = new SortedDictionary<AreaKind, Spell>(); // what it did where
         internal string Boss = "";
         internal int Stalked, Chased, Driven;   // what the Hunter did: followed unseen, ran in, was made to leave
         internal float Leap;                    // the furthest it went in one tick, metres
@@ -115,8 +116,12 @@ namespace Labyrinth.Checks.Run
             return report;
         }
 
-        void Say(string line) => report.Log.Add(
-            $"{game.Tick / (float)Rules.Hz / 60,5:F1} day {Run.Day} hp {Me.Health,2}/{Me.Most} coins {Run.Coins,3} {stage}: {line}");
+        // A trace is read while it runs: a bot that never ends has no log to print.
+        void Say(string line)
+        {
+            report.Log.Add($"{game.Tick / (float)Rules.Hz / 60,5:F1} day {Run.Day} hp {Me.Health,2}/{Me.Most} coins {Run.Coins,3} {stage}: {line}");
+            if (trace) Console.Error.WriteLine($"{habit.Name} {report.Log[^1]}");
+        }
 
         void Enter(string name) { stage = name; Say($"at {Here.X:F0},{Here.Z:F0} with {Kit()}"); }
 
@@ -165,6 +170,7 @@ namespace Labyrinth.Checks.Run
                 if (e.Kind == VoyageEventKind.Broke) { Say("something broke"); Wrongs++; }
                 if (e.Kind == VoyageEventKind.Chimed) chimes.Add(e.Target);
             }
+            Dwell(Math.Max(0, health - Me.Health));
             health = Me.Health;
             Trail();
             for (int i = 0; i < input.Length; i++)
@@ -570,7 +576,7 @@ namespace Labyrinth.Checks.Run
             return true;
         }
 
-        readonly Dictionary<int, int> forsaken = new Dictionary<int, int>();
+        readonly Dictionary<int, int> forsaken = new Dictionary<int, int>(), spent = new Dictionary<int, int>();
         void Fight(int i, float gap)
         {
             Foe f = Run.Foes[i];
@@ -587,6 +593,17 @@ namespace Labyrinth.Checks.Run
                 quiet = Run.Ticks; engaged = -1;
             }
             if (++fighting % 900 == 0) Say($"still fighting {f.Kind} {f.State} {f.Timer} hp {f.Health} at {f.At} gap {gap:F1}, from {Here}, ready {Me.Ready} bay {plan.Maze.Find(Here)} its {plan.Maze.Find(f.At)}");
+            // Two on one chain behind bars pick each other up for as long as
+            // somebody knocks them down. A minute of that is enough.
+            spent[i] = spent.GetValueOrDefault(i) + 1;
+            if (spent[i] > 60 * Rules.Hz && !Foes.Boss(f.Kind))
+            {
+                spent[i] = 0;
+                forsaken[i] = forsaken.GetValueOrDefault(i) + 1;
+                ignored[i] = Run.Ticks + (20 << Math.Min(4, forsaken[i])) * Rules.Hz;
+                engaged = -1;
+                Say($"leaves the {f.Kind} at {f.At} alone");
+            }
             var card = Foes.Card(f.Kind);
             var arm = Wares.Card(Me.Weapon);
             Point d = f.At - Here;
@@ -639,10 +656,14 @@ namespace Labyrinth.Checks.Run
             Tick(goal * (gap > 4 ? Walking.Sprint : 1), d);
         }
 
+        // Finding out that there is no way takes a search of the whole island,
+        // so remember it until one of the two has moved or two seconds are gone.
+        (Point From, Point To, int Until) shut;
         Point Steer(Point to)
         {
+            if (Run.Ticks < shut.Until && shut.From.Distance(Here) < .5f && shut.To.Distance(to) < .5f) return to - Here;
             try { foreach (var p in Way(to)) if (p.Distance(Here) > .4f) return p - Here; }
-            catch (Blocked) { }
+            catch (Blocked) { shut = (Here, to, Run.Ticks + 2 * Rules.Hz); }
             return to - Here;
         }
 

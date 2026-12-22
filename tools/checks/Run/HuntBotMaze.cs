@@ -6,10 +6,39 @@ using Labyrinth.Simulation;
 
 namespace Labyrinth.Checks.Run
 {
+    // How a player spent their time in one area.
+    internal sealed class Spell
+    {
+        internal int Ticks, Blows, Lost, Climbs, Finds, Talks, Still;
+        internal readonly HashSet<int> Seen = new HashSet<int>();
+    }
+
     // What a player learns about the maze: watch before stepping, tread
     // softly where it says so, get up when it roars, and take the stairs.
     internal sealed partial class HuntBot
     {
+        int bags, climbing;
+        Talk page;
+
+        void Dwell(int lost)
+        {
+            var kind = plan.AreaAt(Here);
+            int now = Run.Coins + Enumerable.Range(0, Me.Pocket.Length).Sum(i => Me.Count[i] * 100);
+            if (kind != AreaKind.None)
+            {
+                if (!report.Areas.TryGetValue(kind, out var spell)) report.Areas.Add(kind, spell = new Spell());
+                spell.Ticks++;
+                spell.Seen.Add(plan.Maze.Find(Here));
+                spell.Lost += lost;
+                foreach (var e in game.Events) if (e.Kind == VoyageEventKind.Hit && e.Seat == 0) spell.Blows++;
+                if (Me.Climb > 0 && climbing == 0) spell.Climbs++;
+                if (now > bags) spell.Finds++;
+                if (Me.Page != Talk.None && page == Talk.None) spell.Talks++;
+                if (!Self.Moving) spell.Still++;
+            }
+            bags = now; climbing = Me.Climb; page = Me.Page;
+        }
+
         internal int Shelters, Waits, Lofts, Laddered, Turns;
         bool Held => Run.Snared(0) || Me.Climb > 0;
         AreaKind AreaHere => plan.AreaAt(Here);
