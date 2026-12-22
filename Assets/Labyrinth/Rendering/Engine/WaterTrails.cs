@@ -27,6 +27,7 @@ namespace Labyrinth.Rendering
             var spray = DistrictView.MakeMaterial("LabyrinthSpray");
             owned.Add(spray);
             Marks = new WaterMarks(Waters.For(island), drawing.Cold);
+            drawing.Lay(Marks);
             Place("Foam and spray", drawing.Hems, drawing.HemFaces, root, spray, owned);
             var corners = new List<MarkCorner>();
             var faces = new List<int>();

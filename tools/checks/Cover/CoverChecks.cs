@@ -70,7 +70,7 @@ namespace Labyrinth.Checks
                 float strip = shader.Of("Strip", spot.Lane), hump = shader.Of("HumpAt", spot.Lane, m), full = mottle.Turf(spot, 0);
                 if (full <= 0 || full >= 1) continue;
                 float stands = Math.Clamp(full - strip * (1 - hump), 0, 1);
-                float painted = shader.Of("TurfShare", shader.Of("WornAt", spot.Wear, spot.Lane, m), 0f, spot.Litter, 0f, 0f, m);
+                float painted = shader.Of("TurfShare", shader.Of("WornAt", spot.Wear, spot.Lane, m), 0f, spot.Litter, shader.Of("ShoreEdge", 0f, above, m), 0f, m);
                 widest = MathF.Max(widest, MathF.Abs(stands - painted)); strips++;
             }
             Require(strips > 2000 && widest < .12f, $"blades and ground disagree by {widest:F2} on the strip between the wheels, in {strips} places");

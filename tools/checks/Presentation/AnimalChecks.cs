@@ -196,6 +196,26 @@ namespace Labyrinth.Checks
                         Require(one.Used == 1 && MathF.Abs(off) < .05f, $"a sheep that stands {(floor > 0 ? "on a floor" : "on a hillside")} and looks {yaw} has a foot {off:F2} m off it");
                     }
                 }
+            // Told to turn about at once, as the village does, it leads with the head and comes round no quicker than
+            // so heavy an animal can. It gets there in good time and never swings past.
+            foreach (float pace in new[] { 0f, .7f, 2.4f })
+                foreach (float about in new[] { 1f, -2.6f })
+                {
+                    var herd = new AnimalHerd(7, _ => -1);
+                    float was = 0, side = MathF.Sign(about);
+                    for (int frame = 0; frame <= 150; frame++)
+                    {
+                        var pose = new[] { new ActorPose(64, ActorKind.Sheep, new PropPose(new Point(0, 4), -1, frame < 10 ? 0 : about), Point.Forward(about) * pace, default, slope: 0) };
+                        var one = new AnimalSheet();
+                        one.Open(default, ahead);
+                        herd.Show(pose, pose, 1, 5 + frame / 60f, one);
+                        one.Close();
+                        float now = herd.Facing, step = MathF.IEEERemainder(now - was, 2 * MathF.PI) * side;
+                        was = now;
+                        Require(step > -.0001f && step * 60 < AnimalHerd.Turning(pace) + .01f, $"a sheep at {pace} m/s told to turn by {about} swings round at {step * 60:F2} radians a second");
+                        Require(frame < 135 || MathF.Abs(MathF.IEEERemainder(now - about, 2 * MathF.PI)) < .04f, $"a sheep at {pace} m/s told to turn by {about} still looks {now:F2} after two seconds");
+                    }
+                }
             // Large animals close by never cost a small one its toes.
             var crowd = new AnimalSheet();
             crowd.Open(default, ahead);
