@@ -1,0 +1,3 @@
+deck-000 @ship+1.6,7 ~1.7 @landing+0,30 6 .0
+deck-003 @ship+1.6,7 ~1.7 @landing+0,30 6 .03
+deck-010 @ship+1.6,7 ~1.7 @landing+0,30 6 .10
