@@ -55,7 +55,7 @@ Shader "Labyrinth/Tree"
             // Under a closed roof of leaves the low boughs stand in dusk.
             half roof = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, o.world.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
             o.normal = float4(n, Handover(treePlace.xyz, treeTurn.z));
-            o.facts = half4(v.facts.x * lerp(1 - .72 * roof, 1, saturate(tall * .052 - .15)), saturate(tall / 16), treeTurn.w, v.position.w);
+            o.facts = half4((slice < 0 ? v.facts.x : LeafDepth(v.facts.x)) * lerp(1 - .72 * roof, 1, saturate(tall * .052 - .15)), saturate(tall / 16), treeTurn.w, v.position.w);
             o.uv = slice < 0 ? v.uv * 16 : v.uv;
             o.leaf = slice < 0 ? -1 - round(v.facts.w * 255) : slice;
             o.tint = TreeTint[slice < 0 ? 0 : (int)(v.facts.w * 255 + .5)];
@@ -128,15 +128,16 @@ Shader "Labyrinth/Tree"
                 {
                     half4 leaf, lie;
                     bool bough = i.leaf >= TREE_BOUGH;
+                    float level = LeafLevel(du, dv);
                     [branch] if (bough)
                     {
-                        leaf = SAMPLE_TEXTURE2D_GRAD(_LabBough, sampler_LabBough, i.uv, du, dv);
-                        lie = SAMPLE_TEXTURE2D_GRAD(_LabBoughLie, sampler_LabBoughLie, i.uv, du, dv);
+                        leaf = SAMPLE_TEXTURE2D_LOD(_LabBough, sampler_LabBough, i.uv, level);
+                        lie = SAMPLE_TEXTURE2D_LOD(_LabBoughLie, sampler_LabBoughLie, i.uv, level);
                     }
                     else
                     {
-                        leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.leaf, du, dv);
-                        lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.leaf, du, dv);
+                        leaf = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabPage, sampler_LabPage, i.uv, i.leaf, level);
+                        lie = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabVein, sampler_LabVein, i.uv, i.leaf, level);
                     }
                     cover = LeafCover(i, leaf.a, du, dv);
                     clip(cover - .02);
@@ -225,8 +226,9 @@ Shader "Labyrinth/Tree"
                 half cover = Barked(i.normal.w);
                 [branch] if (i.leaf >= 0)
                 {
-                    [branch] if (i.leaf >= TREE_BOUGH) cover = SAMPLE_TEXTURE2D_GRAD(_LabBough, sampler_LabBough, i.uv, du, dv).a;
-                    else cover = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.leaf, du, dv).a;
+                    float level = LeafLevel(du, dv);
+                    [branch] if (i.leaf >= TREE_BOUGH) cover = SAMPLE_TEXTURE2D_LOD(_LabBough, sampler_LabBough, i.uv, level).a;
+                    else cover = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabPage, sampler_LabPage, i.uv, i.leaf, level).a;
                     cover = LeafCover(i, cover, du, dv);
                 }
                 clip(cover - .02);
