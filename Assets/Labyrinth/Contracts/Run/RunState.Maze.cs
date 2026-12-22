@@ -45,8 +45,8 @@ namespace Labyrinth.Contracts
             return Awake || s.Arg == (byte)Person.Halvard && Knows(Mark.HalvardFed) || s.Arg == (byte)Person.Maren && Knows(Mark.MarenDoubts);
         }
 
-        // A spanner in the works, for as long as the maze sleeps.
-        public bool Still(HazardKind kind) => kind is HazardKind.Axe or HazardKind.Hand && !Awake && Knows(Mark.WorksHeld);
+        // A spanner in the works.
+        public bool Still(HazardKind kind) => kind is HazardKind.Axe or HazardKind.Hand && Knows(Mark.WorksHeld);
 
         // Whether a thing that can come and go is there now.
         public bool Stands(in Built b) => b.Kind switch
@@ -72,6 +72,16 @@ namespace Labyrinth.Contracts
         // The one in the heart is lit by the end of the Warden, and stays.
         public bool Burning(int spot) => plan.Edition < 2 || plan.Spots[spot].Ring == Ring.Heart ? plan.Edition < 2 || Knows(Mark.WardenDown) : !Awake ||
             AwakeTicks < Rules.Hz * (plan.Spots[spot].Ring == Ring.Stone ? RunRules.InnerFires : plan.Spots[spot].Ring == Ring.Hedge ? RunRules.OuterFires : int.MaxValue / 64);
+
+        // Whether somebody here is getting their breath back.
+        public bool Mending(int seat, Point at, bool moving)
+        {
+            var v = Crew[seat];
+            if (moving || plan.Edition < 2 || v.Health == 0 || v.Health >= v.Most * 3 / 4) return false;
+            for (int i = 0; i < plan.Spots.Count; i++)
+                if (plan.Spots[i].Kind == SpotKind.Hearth && plan.Spots[i].Ring != Ring.None && plan.Spots[i].At.Distance(at) < RunRules.FireReach && Burning(i)) return true;
+            return false;
+        }
 
         // The flood under the undercroft keeps its own time. Below zero there
         // is only the roar of it coming.

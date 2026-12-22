@@ -31,7 +31,7 @@ namespace Labyrinth.Contracts
         {
             // Trade, at the price of being somewhere nobody else will go.
             p[(int)Talk.Una] = new Page(Person.Una, "Mind the lettuces. They are the only things in here I trust.",
-                Buy(Ware.Bread, 2, Talk.Una), Buy(Ware.Flask, 4, Talk.Una),
+                new Choice { Text = "Sit down and eat with them", Cost = 4, Deed = Deed.Meal, Next = Talk.Una }, Buy(Ware.Flask, 4, Talk.Una),
                 new Choice { Text = "Trade moonwort for lamp oil", Take = Ware.Moonwort, Give = Ware.Flask, Count = 3, Next = Talk.Una },
                 Go("How do you live in here?", Talk.UnaLive));
             p[(int)Talk.UnaLive] = new Page(Person.Una,
@@ -98,7 +98,8 @@ namespace Labyrinth.Contracts
             p[(int)Talk.Ibb] = new Page(Person.Ibb, "Sh. Whisper. Quieter. Lovely. We lend to anybody who brings their own oil.",
                 new Choice { Text = "Oil, for a book about him.", Take = Ware.Flask, Bar = Mark.Weakness, Set = Mark.Weakness, Next = Talk.IbbRead },
                 new Choice { Text = "Oil, for one about pillars.", Take = Ware.Flask, Bar = Mark.Runes, Set = Mark.Runes, Next = Talk.IbbPillars },
-                Go("What if the books wake?", Talk.IbbWake), Bye("(Leave quietly.)"));
+                new Choice { Text = "Could you bind this wound?", Cost = 8, Deed = Deed.Heal, Next = Talk.Ibb },
+                Go("What if the books wake?", Talk.IbbWake));
             p[(int)Talk.IbbRead] = new Page(Person.Ibb,
                 "Shelf nine, under Promises. \u201cHe could be reached by {weak}, and by nothing else.\u201d Somebody has cried on this page.",
                 Go("Back", Talk.Ibb));
@@ -108,10 +109,10 @@ namespace Labyrinth.Contracts
 
             p[(int)Talk.Esker] = new Page(Person.Esker,
                 "Hold this. Don't turn it. ...You turned it. That's all right, it was wrong anyway.",
-                new Choice { Text = "Can you stop the blades?", Cost = 6, Bar = Mark.WorksHeld, Set = Mark.WorksHeld, Next = Talk.EskerHold },
+                new Choice { Text = "Can you stop the blades?", Cost = 12, Bar = Mark.WorksHeld, Set = Mark.WorksHeld, Next = Talk.EskerHold },
                 Go("What is all this for?", Talk.EskerWhy), Bye());
             p[(int)Talk.EskerHold] = new Page(Person.Esker,
-                "There. A spanner in it. Axes and hands alike. It holds until he wakes, and after that I don't know anything that would.",
+                "There. A spanner in it. Axes and hands alike. It will hold, waking or not. It's the one thing in here I ever did properly.",
                 Bye("Thank you."));
             p[(int)Talk.EskerWhy] = new Page(Person.Esker,
                 "He promised to hold the gate until the tide turned. Somebody had to tell him how long that was. It has been a while.",

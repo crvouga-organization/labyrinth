@@ -465,7 +465,7 @@ namespace Labyrinth.Checks.Run
             if (Me.Lit != (night && Me.Oil > 0 && !game.Quenched(0))) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
             // Nothing can follow a boat, and nobody should step out of one.
             if (game.Phase % Harbor.Journey != 0 && Harbor.OnBoat(Here, game.Phase)) return false;
-            if (Clear()) return true;
+            if (Clear() || Shelter() || Statue()) return true;
             int best = -1;
             float range = float.MaxValue;
             for (int i = 0; i < Run.FoeCount; i++)
@@ -843,6 +843,7 @@ namespace Labyrinth.Checks.Run
                 Tick(verb: Verb.Use);
                 Say("warmed up");
             }
+            if (habit.Explore) Breathe(ring);
         }
 
         bool Runes(Ring ring)
@@ -880,6 +881,7 @@ namespace Labyrinth.Checks.Run
         {
             Enter("Hedge");
             Loot(Ring.Hedge);
+            if (habit.Explore) Barter(Ring.Hedge);
             Enter("Sledge");
             var w = site.Works;
             Point axis = (w.Pan - w.Ballast).Unit;
@@ -924,7 +926,7 @@ namespace Labyrinth.Checks.Run
         {
             Enter("Stone");
             Loot(Ring.Stone);
-            if (habit.Explore) Spend();
+            if (habit.Explore) { Barter(Ring.Stone); Spend(); Breathe(Ring.Stone); }
             Enter("Sluice");
             Barrel();
             Say("opened the sluice");

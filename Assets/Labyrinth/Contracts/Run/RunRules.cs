@@ -55,9 +55,11 @@ namespace Labyrinth.Contracts
         public const int HushMost = 900, HushRun = 7, HushEase = 2, FlyTicks = 7 * Hz, FlyWarn = 40, FlyAwake = 12 * Hz;
         public const int SurgeBeat = 75, PageBeat = 40; // from one hurt to the next, in the water and among the books
         public const float SurgeDeep = .85f;
+        public const int FireBeat = 11 * Hz;      // sitting still beside a fire for half a heart, up to three quarters
+        public const float FireReach = 3.4f;
         public const byte Embers = 6;             // mended by the fire that burns where the Warden stood
         public const byte LeastHealth = 6;        // however much of it was promised away
-        public const int WaveFirst = 40 * Hz, WaveEvery = 45 * Hz, Waves = 5, WaveCrowd = 4; // what gets up on the way out, and how many near by are enough
+        public const int WaveFirst = 50 * Hz, WaveEvery = 60 * Hz, Waves = 4, WaveCrowd = 3; // what gets up on the way out, and how many near by are enough
         public const int InnerFires = 75, OuterFires = 210; // seconds after the treasure moves
     }
 }

@@ -41,6 +41,7 @@ namespace Labyrinth.Simulation
             for (int seat = 0; seat < Rules.Crew; seat++)
             {
                 if (run.Snare[seat] > 0) run.Snare[seat]--;
+                if ((run.Ticks + seat) % RunRules.FireBeat == 0 && crew[seat].Active && run.Mending(seat, crew[seat].Position, crew[seat].Moving)) Mend(seat, 1);
                 if (!InMaze(seat, out int bay)) { run.Doze[seat] = 0; continue; }
                 foreach (var s in plan.Stakes)
                 {
