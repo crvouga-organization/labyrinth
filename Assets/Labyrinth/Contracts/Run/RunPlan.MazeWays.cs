@@ -169,6 +169,27 @@ namespace Labyrinth.Contracts
                 foreach (var h in hazards) if (h.At.Distance(at) < reach + h.Reach + 1) return false;
                 return true;
             }
+            // A court with nobody in it, nothing to find, to read or to climb.
+            bool Idle(int bay)
+            {
+                foreach (var s in spots) if (Maze.Find(s.At) == bay) return false;
+                foreach (var s in spikes) if (s.At.Distance(bays[bay].At) < 7) return false;
+                return true;
+            }
+            // How far the way across is free to both sides, at the height of the blade.
+            float Clear(int bay, Point at, Point side, float y)
+            {
+                float free = 5.3f;
+                bool x = MathF.Abs(side.X) > .5f;
+                foreach (var b in Built.All)
+                {
+                    if (b.Bay != bay || b.Top < y + .4f || b.Bottom > y + 2.6f) continue;
+                    Point off = b.At - at;
+                    if (MathF.Abs(off.Dot(side.Right)) - (x ? b.Half.Z : b.Half.X) > .3f) continue;
+                    free = MathF.Min(free, MathF.Abs(off.Dot(side)) - (x ? b.Half.X : b.Half.Z));
+                }
+                return free;
+            }
             void Lay(HazardKind kind, int bay, Point at, Point along, float reach, float phase) =>
                 hazards.Add(new Hazard(kind, AreaOf(bay), bay, at, along, island.Sample(at).Y, reach, (int)(phase * Hazard.Period(kind, false))));
             foreach (var area in areas)
@@ -184,9 +205,11 @@ namespace Labyrinth.Contracts
                     int hand = dice.Below(2) * 2 - 1;
                     bool some = dice.Below(100) < 58 || turn++ == 0;
                     float phase = dice.Below(100) / 100f;
-                    // A chimney, the arm of an axe and a pot on an upper sill
-                    // are higher than a roof the survey left.
-                    if (area.Kind is AreaKind.Ruins or AreaKind.Alleys or AreaKind.Halls or AreaKind.Clock && new Pitches.Court(land, c).Ceiling < float.MaxValue) continue;
+                    // A chimney and a pot on an upper sill are higher than a
+                    // roof the survey left. An axe hangs from the roof.
+                    float ceiling = area.Kind is AreaKind.Ruins or AreaKind.Alleys or AreaKind.Halls or AreaKind.Clock ? new Pitches.Court(land, c).Ceiling : float.MaxValue;
+                    if (ceiling < float.MaxValue && area.Kind is AreaKind.Ruins or AreaKind.Alleys) continue;
+                    if (area.Kind == AreaKind.Halls) some |= Idle(bay);
                     if (area.Kind == AreaKind.Alleys)
                     {
                         // These belong to a house that is really there.
@@ -233,9 +256,23 @@ namespace Labyrinth.Contracts
                         case AreaKind.Halls:
                         case AreaKind.Clock:
                         {
-                            Point at = c + d * 3.4f;
-                            float l = island.Sample(at - side * 2.6f).Y, m = island.Sample(at).Y, r = island.Sample(at + side * 2.6f).Y;
-                            if (MathF.Abs(l - m) < .55f && MathF.Abs(r - m) < .55f && Quiet(at, 1.6f)) Lay(HazardKind.Axe, bay, at, side, 1.2f, phase);
+                            // Across the first way out that has a level floor
+                            // and room for the axe between what stands there.
+                            for (int k = 0; k < 4; k++)
+                            {
+                                int w = (way + k) & 3;
+                                if (!Maze.Open(bay, w) || Bar(bay, Maze.Beside(bay, w)) >= 0) continue;
+                                d = Maze.Ways[w]; side = d.Right;
+                                Point at = c + d * 3.4f;
+                                float l = island.Sample(at - side * 2.6f).Y, m = island.Sample(at).Y, r = island.Sample(at + side * 2.6f).Y;
+                                if (MathF.Abs(l - m) >= .55f || MathF.Abs(r - m) >= .55f || !Quiet(at, 1.6f)) continue;
+                                // In steps, so that axes of one length are one mesh.
+                                float hang = MathF.Min(Hazard.Gantry, MathF.Floor((ceiling - m - .25f) * 5) / 5);
+                                float swing = MathF.Min(Hazard.Widest(hang), Clear(bay, at, side, m) - Hazard.AxeHalf - .1f);
+                                if (hang < 2.6f || swing < 1.2f) continue;
+                                hazards.Add(new Hazard(HazardKind.Axe, area.Kind, bay, at, side, m, 1.2f, (int)(phase * Hazard.Period(HazardKind.Axe, false)), hang, swing));
+                                break;
+                            }
                             break;
                         }
                     }
