@@ -192,14 +192,18 @@ Shader "Labyrinth/Animal"
             else if (sort == FEATHER)
             {
                 float near = 1 - smoothstep(grain * .10, grain * .45, width);
-                float4 plume = Plumes(uv, grain);
+                // They never lie quite straight.
+                float2 ruffled = uv + (float2(Speck(uv / grain * 1.3), Speck(uv / grain * 1.3 + 17)) - .5) * grain * .42;
+                float4 plume = Plumes(ruffled, grain);
                 float barbs = Speck(float2(uv.x * 700 + uv.y * 500, uv.y * 60)) - .5;
                 // No two are quite the same colour, nor any two patches of them.
                 float patch = Speck(uv / (grain * float2(2.3, 3.4)) + 5) - .5;
                 slope = float2(barbs * .2 * (1 - smoothstep(.0005, .0025, width)), -.30 * near);
-                float rim = smoothstep(.0, .30, plume.y) * (.45 + .55 * plume.w);
-                base *= lerp(1, (.50 + .56 * rim) * (.84 + .32 * plume.z) + .14 * barbs, near) * (1 + .26 * patch);
-                gap = lerp(1, .72 + .28 * rim, near);
+                // An edge is a little light and shade, more of it on a coloured coat than on a white one.
+                float rim = smoothstep(-.1, .55, plume.y) * (.35 + .65 * plume.w);
+                float lace = lerp(.30, .10, smoothstep(.05, .45, dot(base, half3(.3, .6, .1))));
+                base *= lerp(1, (1 - lace + 1.3 * lace * rim) * (1 + 1.1 * lace * (plume.z - .5)) + .14 * barbs, near) * (1 + .9 * lace * patch);
+                gap = lerp(1, 1 - .8 * lace * (1 - rim), near);
                 half pale = dot(base, half3(.3, .6, .1));
                 m.rough = lerp(.42, .80, smoothstep(.015, .07, pale)); m.shine = .045; m.through = .12; fringe = .25;
                 gloss = 1 - smoothstep(.012, .045, pale);

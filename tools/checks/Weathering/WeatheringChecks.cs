@@ -21,6 +21,7 @@ namespace Labyrinth.Checks
             var ship = library.Load("flagship").Model("schooner").Geometry;
             var frond = library.Load("bower").Model("frond-0").Geometry;
             Upload(dyes, ship, frond);
+            Cords(dyes, ship);
             Currents(dyes);
             Hoists(library, dyes);
             Lamp(dyes, ship);
@@ -203,6 +204,29 @@ namespace Labyrinth.Checks
             }
             var rotating = new DistrictCorner(ship.Vertices[0], dyes, 0, true);
             Require(rotating.Wheel == 255 && rotating.LeafFlex == 0, "wheel lost the local water level");
+        }
+
+        // The shader widens a cord that is thinner than a dot along the way its
+        // corners face. Sides that share a corner have to agree on it, or the
+        // cord opens along its seams. It bends a little from length to length.
+        static void Cords(PigmentRows dyes, Chunk ship)
+        {
+            var corners = new ChunkCorners(ship, dyes, default, null);
+            var seen = new System.Collections.Generic.Dictionary<V, V>();
+            int sides = 0;
+            for (int i = 0; i < corners.Length; i++)
+            {
+                if (ship.Vertices[i].Material != Finishes.RopeClad) continue;
+                var corner = corners[i];
+                Require(corner.Material == 3 && corner.Detail == Finishes.Lay && corner.Wheel == 0 && corner.LeafFlex == 0,
+                    "the shader does not know a cord");
+                Require(Math.Abs(corner.Normal.Length() - 1) < 1e-3f, "a cord's corner faces nowhere");
+                if (seen.TryGetValue(corner.Position, out var other))
+                    Require(V.Dot(corner.Normal, other) > .97f, "a widened cord would open along a seam");
+                else seen[corner.Position] = corner.Normal;
+                sides++;
+            }
+            Require(sides > 1000 && seen.Count < sides * .7f, $"{sides} corners of cords in {seen.Count} places");
         }
 
         static void Lamp(PigmentRows dyes, Chunk ship)
