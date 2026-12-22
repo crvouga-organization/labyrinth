@@ -513,7 +513,7 @@ Shader "Labyrinth/Tide and Timber"
                 if (body == 0u && family <= 2u)
                 {
                     ContactShadow(p, i.normal.y, m.shelter, direct);
-                    if (i.normal.y > .4) m.shelter *= Beside(p);
+                    if (i.normal.y > .4) _Beside = Beside(p);
                 }
                 // Only cloth, leaves and skin still show light from behind them.
                 direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);

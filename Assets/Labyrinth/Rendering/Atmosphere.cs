@@ -130,7 +130,14 @@ namespace Labyrinth.Rendering
         // Smoke in the air, and the mist that hangs with it. A little of the
         // smoke always stays about. Mist gathers before rain and thins after.
         float Smoke => Values[Land].Y * Values[Land].Z;
-        float Mist => murk * hangs * (1 - .75f * (Values[Land].Y - Smoke));
+        float Mist => Hung(0);
+        float Hung(float low) => MathF.Max(murk * MathF.Max(hangs, low), Dew * low) * (1 - .75f * (Values[Land].Y - Smoke));
+
+        // How far the sun has come down to the hour of long shadows: 0 all
+        // through the day, 1 as it touches the sea, and gone again by night.
+        // Mist then gathers in the hollows, on a clear day too.
+        const float Dew = .20f;
+        static float Low(float rise) => (1 - Rules.Ease((rise - .06f) / .36f)) * Rules.Ease((rise + .16f) / .16f);
 
         // The sky goes with the fronts: cloud gathers before rain, parts after
         // it, and lies thicker over a damp island. Set to false, a dry sky
@@ -160,7 +167,7 @@ namespace Labyrinth.Rendering
 
         public void Light(Vector3 sun, float rain, float humidity, float cover)
         {
-            float hung = Mist, mist = 1 + 1.4f * humidity + 5 * rain + 3.5f * hung + 5 * Smoke;
+            float hung = Hung(Low(sun.Y)), mist = 1 + 1.4f * humidity + 5 * rain + 3.5f * hung + 5 * Smoke;
             if (litMist < 0 || Vector3.DistanceSquared(sun, litFrom) > 4e-6f || MathF.Abs(rain - litRain) > .004f ||
                 MathF.Abs(mist - litMist) > MathF.Max(.01f, .005f * mist)) Survey(sun, rain, mist, cover);
             // Mist lies low and thick. Smoke and rain stand higher.
@@ -212,6 +219,9 @@ namespace Labyrinth.Rendering
             side = Vector3.Lerp(side, even * .62f, veil);
             bool day = sun.Y >= -.012f;
             Vector3 key = (day ? direct : moon) * (1 - veil);
+            // The hour of the low sun is golden, and the eye opens for it.
+            float gold = Low(sun.Y) * (1 - veil);
+            if (day) key *= Vector3.Lerp(Vector3.One, new Vector3(1.35f, .95f, .46f), gold);
             // One side of an evening sky is far brighter than the other. What
             // looks that way is lit by it, also where no sun comes any more.
             lean *= hidden * (1 - veil) * (1 - Rules.Ease(sun.Y / .5f)) * Rules.Ease((sun.Y + .16f) / .12f);
@@ -236,12 +246,13 @@ namespace Labyrinth.Rendering
             const float noon = 6.2f;
             float expose = MathF.Min(6.2f, 1.5f / MathF.Pow(MathF.Max(1e-4f, card), .72f) / MathF.Pow(noon, .28f));
             // A storm should feel dark, not like a grey noon.
+            expose *= 1 + .42f * gold;
             expose *= (1 - .30f * rain) * (1 - .22f * smoke) * (1 - .14f * snow);
             Values[Sun] = new Vector4(toward, day ? 1 : 0);
             Values[Key] = new Vector4(key * expose, Rules.Clamp(.35f * cover + .2f, 0, 1) * (1 - rain));
             Values[Up] = new Vector4(up * expose, SunPower * expose);
             Values[Side] = new Vector4(side * expose, mist);
-            Values[Glow] = new Vector4(lean * expose, 0);
+            Values[Glow] = new Vector4(lean * expose, gold);
             Values[Down] = new Vector4(down * expose, MathF.Asin(Rules.Clamp(sun.Y, -1, 1)));
             Values[Wet].Z = expose;
             Values[Wet].W = dark;
@@ -258,8 +269,8 @@ namespace Labyrinth.Rendering
                 Vector4 load = here ? contacts.Loads[i] : new Vector4(0, -999, 0, .5f);
                 Values[Stand + i] = load;
                 if (!here) continue;
-                low = Vector3.Min(low, new Vector3(load.X, load.Y, load.Z) - new Vector3(3 * load.W));
-                high = Vector3.Max(high, new Vector3(load.X, load.Y, load.Z) + new Vector3(3 * load.W));
+                low = Vector3.Min(low, new Vector3(load.X, load.Y, load.Z) - new Vector3(4 * load.W));
+                high = Vector3.Max(high, new Vector3(load.X, load.Y, load.Z) + new Vector3(4 * load.W));
             }
             Values[Gather] = contacts.Weights == 0 ? new Vector4(0, -999, 0, 0) : new Vector4((low + high) / 2, (high - low).Length() / 2);
         }
