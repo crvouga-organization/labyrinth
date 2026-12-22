@@ -71,14 +71,7 @@ namespace Labyrinth.Rendering
             {
                 if (builds[i] != null) continue;
                 var b = new Build { Index = i, Habit = TreeSpecies.Habit(i), Levels = new[] { new TreeShape(), new TreeShape(), new TreeShape() } };
-                ulong seed = Rules.Stream(0x54524545, (ulong)i);
-                var wood = new TreeWood(b.Habit);
-                foreach (bool _ in wood.Grow(seed)) yield return -1;
-                var carver = new TreeCarver(wood, seed, Trim);
-                foreach (bool _ in carver.Settle()) yield return -1;
-                foreach (bool _ in carver.Near(b.Levels[0], seed)) yield return -1;
-                foreach (bool _ in carver.Middle(b.Levels[1])) yield return -1;
-                foreach (bool _ in carver.Far(b.Levels[2])) yield return -1;
+                foreach (bool _ in Carve(b, Trim)) yield return -1;
                 float wide = 0, tall = 0;
                 foreach (var c in b.Levels[1].Corners) { V p = c.Position; wide = MathF.Max(wide, MathF.Sqrt(p.X * p.X + p.Z * p.Z)); tall = MathF.Max(tall, p.Y); }
                 b.Wide = wide * 1.02f; b.Tall = tall * 1.01f; b.Low = -.3f;
@@ -89,6 +82,19 @@ namespace Labyrinth.Rendering
                 builds[i] = b;
                 yield return i;
             }
+        }
+
+        // The wood of a build and its three levels.
+        internal static IEnumerable<bool> Carve(Build b, TreeCarver.Trim trim)
+        {
+            ulong seed = Rules.Stream(0x54524545, (ulong)b.Index);
+            var wood = new TreeWood(b.Habit);
+            foreach (bool _ in wood.Grow(seed)) yield return false;
+            var carver = new TreeCarver(wood, seed, trim);
+            foreach (bool _ in carver.Settle()) yield return false;
+            foreach (bool _ in carver.Near(b.Levels[0], seed)) yield return false;
+            foreach (bool _ in carver.Middle(b.Levels[1])) yield return false;
+            foreach (bool _ in carver.Far(b.Levels[2])) yield return false;
         }
 
         // A bough of a species, seen from above, made of its own sprays.
