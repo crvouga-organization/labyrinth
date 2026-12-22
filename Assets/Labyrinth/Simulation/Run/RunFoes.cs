@@ -251,17 +251,43 @@ namespace Labyrinth.Simulation
         {
             Point d = goal - f.At;
             if (d.Squared < .01f) return true;
+            Point led = lunging ? goal : Lead(f.At, goal);
+            d = led - f.At;
             var card = Foes.Card(f.Kind);
             float heading = d.Yaw, step = MathF.Min(speed * Ford(f.At, card.Height) * Rules.Seconds, d.Length);
+            // There is room as far as that, if it draws its shoulders in.
+            if (!led.Equals(goal) && Tread(ref f, card, Point.Forward(heading), step, .35f, false)) return true;
             foreach (float turn in lunging ? Straight : Turns)
                 if (Tread(ref f, card, Point.Forward(heading + turn), step, card.Radius + .15f, lunging)) return true;
             // A leap can end where its shoulders have no room to turn. It
             // backs out towards the middle of the court, narrow as a body.
             int bay = lunging || plan.Edition < 2 ? -1 : plan.Maze.Find(f.At);
             Point middle = bay < 0 ? default : plan.Maze.Bays[bay].At - f.At;
-            if (bay < 0 || middle.Squared < 1) return false;
+            if (bay < 0) return false;
             foreach (float turn in Turns)
-                if (Tread(ref f, card, Point.Forward(middle.Yaw + turn), step, .35f, false)) return true;
+                if (middle.Squared > 1 && Tread(ref f, card, Point.Forward(middle.Yaw + turn), step, .35f, false)) return true;
+            return Shift(ref f, card, step);
+        }
+
+        // One that swoops down on the chest, or rises out of the slime beside
+        // it, touches it already, and then every way counts as shut. It
+        // steps off to the nearest place with room for it.
+        bool Shift(ref Foe f, in FoeCard card, float step)
+        {
+            float knee = MathF.Min(.7f, card.Height * .6f), girth = MathF.Min(card.Radius * .6f, .3f);
+            Point hair = new Point(.01f, 0);
+            if (contacts.Clear(f.At, f.Y + knee, f.At + hair, f.Y + knee, girth)) return false;
+            for (int i = 0; i < 32; i++)
+            {
+                Point way = Point.Forward(i * MathF.PI / 4), to = f.At + way * ((i / 8 + 1) * .4f);
+                float y = Floor(to);
+                if (MathF.Abs(y - f.Y) > .7f || !contacts.Clear(to, y + knee, to + hair, y + knee, girth) ||
+                    i >= 16 && !contacts.Clear(f.At, f.Y + 1.5f, to, y + 1.5f)) continue; // no wall is thin enough to be crossed in less
+                f.At += way * step;
+                f.Y = Floor(f.At);
+                Face(ref f, to, 9);
+                return true;
+            }
             return false;
         }
 
