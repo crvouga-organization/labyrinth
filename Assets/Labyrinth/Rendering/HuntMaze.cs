@@ -611,7 +611,7 @@ namespace Labyrinth.Rendering
             {
                 // Whoever lies here, in stone, with the hands folded.
                 var body = new Fittings(); var small = new Fittings();
-                body.Effigy(0xa8a49a, small);
+                body.Effigy(0xbab4a4, small);
                 f.Add(body, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
                 m.Fine.Add(small, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
             }
