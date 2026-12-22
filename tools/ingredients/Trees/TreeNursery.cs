@@ -82,7 +82,8 @@ namespace Labyrinth.Baking
                 for (int i = 0; i < TreeSpecies.Count; i++)
                 {
                     float wide = 0, tall = 0;
-                    foreach (var c in stock[i].Levels[1].Corners) { V p = c.Position; wide = MathF.Max(wide, MathF.Sqrt(p.X * p.X + p.Z * p.Z)); tall = MathF.Max(tall, p.Y); }
+                    // A snag keeps its longest limb only where it is seen from near.
+                    foreach (var c in stock[i].Levels.SelectMany(l => l.Corners)) { V p = c.Position; wide = MathF.Max(wide, MathF.Sqrt(p.X * p.X + p.Z * p.Z)); tall = MathF.Max(tall, p.Y); }
                     facts[i * TreeStock.Facts] = (int)(wide * 1020); facts[i * TreeStock.Facts + 1] = (int)(tall * 1010); facts[i * TreeStock.Facts + 2] = -300;
                 }
             }
