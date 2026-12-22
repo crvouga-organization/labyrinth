@@ -23,7 +23,7 @@ Shader "Labyrinth/Dust"
             #include "LabyrinthSurf.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _Burst;              // seconds since it began, how strong, how large
+                float4 _Burst;              // seconds since it began, how strong, how large, 1 for pollen
             CBUFFER_END
 
             struct DustIn
@@ -186,6 +186,7 @@ Shader "Labyrinth/Dust"
                 clip(cover - .004);
                 half3 light = DayLight(i.world);
                 half3 tint = kind == 3 ? half3(.80, .84, .85) : lerp(half3(.56, .48, .36), half3(.72, .64, .52), cloud);
+                tint = lerp(tint, lerp(half3(.50, .50, .13), half3(.78, .72, .26), cloud), _Burst.w);
                 return half4(Develop(Through(tint * light, i.world)) * cover, cover);
             }
             ENDHLSL

@@ -9,7 +9,7 @@ namespace Labyrinth.Rendering
     // of cards about a metre wide, written once. LabyrinthDust.shader moves
     // them from the seconds since it began, so nothing is made during play.
     // A fire and a jet of water never end: their cards go round and round.
-    internal enum AirKind { Roll, Fall, Spark, Plume, Fire, Jet, Candle, Afar, Count }
+    internal enum AirKind { Roll, Fall, Spark, Plume, Fire, Jet, Candle, Afar, Pollen, Count }
 
     internal static class PuzzleAir
     {
@@ -18,6 +18,8 @@ namespace Labyrinth.Rendering
 
         // The light of a fire so many metres wide. It comes from the middle of the flames.
         public const float Middle = .35f;
+        // How yellow and green the dust is.
+        public static float Green(AirKind kind) => kind == AirKind.Pollen ? 1 : 0;
         public static (float Range, float Power) Light(float size) => (3.2f + 4 * size, 2.4f * size);
 
         public static void Write(AirKind kind, List<MarkCorner> corners, List<int> faces)
@@ -111,6 +113,21 @@ namespace Labyrinth.Rendering
                         float a = i * 2.4f, r = .03f + .16f * Die(), far = .03f + .07f * Die();
                         Card(Drop, new Vector3(Sin(a) * r, 0, Cos(a) * r), new Vector3(Sin(a) * far, .04f + .10f * Die(), Cos(a) * far),
                             .004f + .004f * Die(), .008f + .006f * Die(), Die(), .28f + .2f * Die(), .55f);
+                    }
+                    break;
+                case AirKind.Pollen:
+                    // Breathed out by flowers in a ring, as wide as it reaches: a haze, and the grains in it.
+                    for (int i = 0; i < 22; i++)
+                    {
+                        float a = i * 2.4f, r = .18f + .22f * Die(), far = .62f * Sqrt((i + .5f) / 22);
+                        Card(Dust, new Vector3(Sin(a) * r, .55f + .5f * Die(), Cos(a) * r), new Vector3(Sin(a) * far, -.35f + .75f * Die(), Cos(a) * far),
+                            .16f, .50f + .28f * Die(), .30f * Die(), 2.9f + .8f * Die(), .30f + .16f * Die());
+                    }
+                    for (int i = 0; i < 90; i++)
+                    {
+                        float a = i * 2.4f, r = .15f + .2f * Die(), far = .85f * Sqrt((i + .5f) / 90);
+                        Card(Dust, new Vector3(Sin(a) * r, .5f + .6f * Die(), Cos(a) * r), new Vector3(Sin(a) * far, -.5f + 1.05f * Die(), Cos(a) * far),
+                            .010f, .009f + .009f * Die(), .5f * Die(), 2.7f + .9f * Die(), .9f);
                     }
                     break;
                 default:

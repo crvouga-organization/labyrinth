@@ -121,7 +121,7 @@ namespace Labyrinth.Rendering
                         break;
                     case HazardKind.Bells:
                         Pieces.Add(new Piece(PieceKind.Bells, Shared(PieceKind.Bells, Fittings.TrumpetFlowers), i, at, h.Phase, 50));
-                        Pieces.Add(new Piece(PieceKind.Spores, Shared(PieceKind.Spores, Fittings.Spores), i, at, 0, 40));
+                        Pieces.Add(new Piece(PieceKind.Spores, 0, i, at, h.Phase, 40)); // drawn as air, see Cloud
                         break;
                     case HazardKind.Chimney: Pieces.Add(new Piece(PieceKind.Bricks, Shared(PieceKind.Bricks, Fittings.FallingBricks), i, at, h.Along.Yaw, 40)); break;
                     case HazardKind.Hand: Pieces.Add(new Piece(PieceKind.Sweep, Shared(PieceKind.Sweep, Fittings.ClockHand), i, at + Vector3.UnitY * Hazard.HandHeight, 0, 60)); break;
@@ -154,6 +154,15 @@ namespace Labyrinth.Rendering
 
         static float Pried(int grave, RunState before, RunState run, float alpha) =>
             Rules.Clamp((before.Lids[grave] + (run.Lids[grave] - before.Lids[grave]) * alpha) / RunRules.PryTicks, 0, 1);
+
+        // For how many seconds the flowers have been breathing, and how thick
+        // it hangs. It is gone when it does no more harm.
+        public (float Age, float Strength) Cloud(in Piece p, RunState run, float alpha)
+        {
+            var h = plan.Hazards[p.Index];
+            float breath = h.Beat(run.Ticks, run.Awake) - 1 + alpha - (Hazard.Period(h.Kind, run.Awake) - Hazard.Breath);
+            return (Max(0, breath) * Rules.Seconds, 1 - Rules.Clamp((breath - Hazard.Breath + 16) / 16, 0, 1));
+        }
 
         // False when there is nothing of it to see.
         public bool Pose(in Piece p, RunState before, RunState run, float alpha, float time, out int shape, out Matrix4x4 pose)
@@ -265,10 +274,8 @@ namespace Labyrinth.Rendering
                         break;
                     }
                     if (breath < 0) return false;
-                    float open = Rules.Ease(Rules.Clamp(breath / 12, 0, 1)), gone = Rules.Clamp((breath - Hazard.Breath + 16) / 16, 0, 1);
-                    scale = new Vector3(h.Reach * open, 1.5f * open * (1 - .7f * gone), h.Reach * open);
-                    turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, time * .5f);
-                    at.Y += .1f - .3f * gone;
+                    float open = Rules.Ease(Rules.Clamp(breath / 12, 0, 1));
+                    scale = new Vector3(h.Reach * (.3f + .7f * open), 1, h.Reach * (.3f + .7f * open));
                     break;
                 }
                 case PieceKind.Bricks:
@@ -571,18 +578,6 @@ namespace Labyrinth.Rendering
                 f.Skinned(skin, new[] { 0x7f9150u, On(.35f, 0x7f9150), On(.7f, 0x7f9150), On(.9f, 0x7f9150), petal, petal, On(.8f, deep) }, Weave, false);
                 f.Skinned(lining, new[] { deep, deep, On(.15f, deep), On(.4f, deep), On(.75f, deep), petal, On(.8f, deep) }, Weave, true);
                 f.Rod(neck + line * .1f * size, neck + line * .33f * size + rise * .02f, .008f, .014f, 0xd8b858, Weave, 5);
-            }
-            return f;
-        }
-
-        // One metre across and one high, scaled as it spreads.
-        internal static Fittings Spores()
-        {
-            var f = new Fittings();
-            for (int i = 0; i < 60; i++)
-            {
-                float a = i * 2.4f, r = Sqrt(Rules.Unit(8, (ulong)i)), y = Rules.Unit(9, (ulong)i);
-                f.Lump(new Vector3(Sin(a) * r, y, Cos(a) * r), new Vector3(.02f, .03f, .02f) * (1 + Rules.Unit(10, (ulong)i)), i % 3 == 0 ? 0xf0dc8au : 0xd9c37au, i % 3 == 0 ? Glass : Matte, 5, 3);
             }
             return f;
         }

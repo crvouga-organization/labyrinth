@@ -60,7 +60,7 @@ internal static partial class Shot {
       var corners = new List<MarkCorner>(); var faces = new List<int>(); PuzzleAir.Write(kind, corners, faces);
       var moved = corners.ToArray();
       for (int i = 0; i < moved.Length; i++) { var c = moved[i]; var drift = System.Numerics.Vector3.TransformNormal(new System.Numerics.Vector3(c.Motion.X, c.Motion.Y, c.Motion.Z), at); c.Position = System.Numerics.Vector3.Transform(c.Position, at); c.Motion = new System.Numerics.Vector4(drift, c.Motion.W); moved[i] = c; }
-      pack.Mesh("air " + kind, "mark", moved, faces.ToArray(), default, default, "Dust.Dust", "water", twosided: true, writes: false, everywhere: true, extra: new[] { age, strength, size, 0 });
+      pack.Mesh("air " + kind, "mark", moved, faces.ToArray(), default, default, "Dust.Dust", "water", twosided: true, writes: false, everywhere: true, extra: new[] { age, strength, size, PuzzleAir.Green(kind) });
     }
   }
 
