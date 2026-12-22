@@ -56,7 +56,8 @@ namespace Labyrinth.Checks
                 var at = new Point(v.Position.X + bed.At.X, v.Position.Z + bed.At.Z);
                 int i = plan.Maze.Find(at);
                 if (i < 0 || plan.AreaOf(i) != AreaKind.Heart) continue;
-                // The gear of his gate hangs on the piers that carry it.
+                // The gear of his gate hangs on the piers that carry it, and a lamp over its lever.
+                if (at.Distance(island.Works.Latch) < .8f) continue;
                 var gate = at - island.Works.Sluice.Center;
                 if (gate.Dot(island.Works.Sluice.Outward) < 1.8f && MathF.Abs(gate.Dot(island.Works.Sluice.Outward.Right)) < 2.7f) continue;
                 var off = at - plan.Maze.Bays[i].At;

@@ -12,6 +12,7 @@ namespace Labyrinth.Checks.Run
     {
         internal IEnumerable<(string What, bool Good, string Note)> TryFloors(bool two)
         {
+            watch = game.Calm;
             foreach (var b in plan.Built.All.Where(b => b.Kind == BuiltKind.Trap).ToList())
             {
                 string where = $"{(b.Firm ? "firm" : "rotten")} boards at {b.At} in the {b.Area}, {b.Top - site.Sample(b.At).Y:F2} m up";
@@ -66,6 +67,7 @@ namespace Labyrinth.Checks.Run
                 yield return (b.Firm ? "floor under the treasure" : "rotten floor", fine && n >= RunState.BoardGives, how);
                 Mend();
             }
+            watch = null;
         }
     }
 }

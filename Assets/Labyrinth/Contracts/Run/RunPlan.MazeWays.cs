@@ -203,13 +203,15 @@ namespace Labyrinth.Contracts
                     for (int i = 0; i < 4 && !Maze.Open(bay, way); i++) way = (way + 1) & 3;
                     Point d = Maze.Ways[way], side = d.Right;
                     int hand = dice.Below(2) * 2 - 1;
-                    bool some = dice.Below(100) < 58 || turn++ == 0;
+                    int roll = dice.Below(100);
+                    bool some = roll < 58 || turn++ == 0;
                     float phase = dice.Below(100) / 100f;
                     // A chimney and a pot on an upper sill are higher than a
                     // roof the survey left. An axe hangs from the roof.
                     float ceiling = area.Kind is AreaKind.Ruins or AreaKind.Alleys or AreaKind.Halls or AreaKind.Clock ? new Pitches.Court(land, c).Ceiling : float.MaxValue;
                     if (ceiling < float.MaxValue && area.Kind is AreaKind.Ruins or AreaKind.Alleys) continue;
-                    if (area.Kind == AreaKind.Halls) some |= Idle(bay);
+                    // In most halls that have nothing else, and in few that do.
+                    if (area.Kind == AreaKind.Halls) some = roll < (Idle(bay) ? 75 : 10);
                     if (area.Kind == AreaKind.Alleys)
                     {
                         // These belong to a house that is really there.
