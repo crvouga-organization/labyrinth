@@ -14,6 +14,12 @@ start one. Voyages saved before that keep the rules they began with.
 | What the island holds and where | [RunPlan.Island.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Island.cs) |
 | What the maze holds, who guards it, what falls | [RunPlan.Maze.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Maze.cs) |
 | The tower over the heart | [Spire.cs](../Assets/Labyrinth/Contracts/Run/Spire.cs) for its height, [HuntSpire.cs](../Assets/Labyrinth/Rendering/HuntSpire.cs) for its look |
+| What kind of trouble an island is in | a row in [Themes.cs](../Assets/Labyrinth/Contracts/Run/Themes.cs) |
+| An errand, or a place worth a walk | a row in [Errands.cs](../Assets/Labyrinth/Contracts/Run/Errands.cs) |
+| A companion, a sign of a liar, what a night does | [Mates.cs](../Assets/Labyrinth/Contracts/Run/Mates.cs) |
+| The story on the old stones | [Lore.cs](../Assets/Labyrinth/Contracts/Run/Lore.cs) |
+| Where an island puts all that, and what people say about it | [RunPlan.IslandGrowth.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.IslandGrowth.cs), [RunPlan.IslandPages.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.IslandPages.cs) |
+| How any of it looks | [HuntIslandFittings.cs](../Assets/Labyrinth/Rendering/HuntIslandFittings.cs), placed by [HuntIslandPieces.cs](../Assets/Labyrinth/Rendering/HuntIslandPieces.cs) |
 | The planting of the outer ring | [HuntHedges.cs](../Assets/Labyrinth/Rendering/HuntHedges.cs) |
 | Enemy behaviour, the Hunter and the Warden | [Simulation/Run](../Assets/Labyrinth/Simulation/Run) |
 | How a puzzle works | [Puzzles.cs](../Assets/Labyrinth/Contracts/Run/Puzzles.cs) |
@@ -105,6 +111,36 @@ The other island of the pair is shaped while the summary is on screen, so that
 a new run starts sooner. After a restart each browser has a minute to finish it
 before the room counts it as gone, the same as when it first joined.
 
+## The island
+
+The second edition gives each island one of eight themes. A `ThemeCard` holds
+everything a theme changes: what is plentiful and what is scarce, prices, who
+walks by day and after dusk, how far things see and hear, how fast lamps burn,
+and one rule of its own. The rules read the card, the arrival notice and the
+board quote it, and whoever draws the island reads `Rain`, `Mist`, `Snow` and
+`Ash` from the same card.
+
+Four errands come up in a run, from the people who are there to give them. An
+errand is kept only if every place it needs could be put down. Thanks are goods
+the maze asks for. Two riddles can only be answered from the old stones, on
+this island or an earlier one.
+
+Three people can be hired. One of them means to take the treasure. The liar
+shows two of three signs (works for nothing, hides a cuff, swears by a mother)
+and an honest one never shows more than one.
+
+`Dawn` lists what a night can do to an island. The plan draws them in order, so
+the board can say what the last night did and what the next one will do, and so
+can the offer to sleep. Prices and threat rise as well.
+
+Four blinds stand along the road before anybody waits in them. Pulled apart on
+the way in, they stay empty on the way out. When the treasure moves the town
+shuts, packs leave the gate at a steady beat, and whoever the crew has earned
+stands at the quay.
+
+What a run was like ends with it. The journal keeps words: stones read, foes
+met and their tells, deaths, and curses brought home.
+
 ## Checks
 
 ```sh
@@ -114,6 +150,8 @@ before the room counts it as gone, the same as when it first joined.
 ./lab check hunt --seed 12 --count 30            # a sweep, with health lost and runs ended by stage
 ./lab check hunt --seed 12 --count 12 --crew 2   # the same with company
 ./lab check hunt --seed 0 --count 60 --ways      # only that every court and every find can be walked to
+./lab check island --seed 0 --count 50          # what fifty islands offer, every page's height, every sign
+./lab check island --seed 0 --count 6 --play     # somebody goes on every errand there is
 ./lab check hunt --seed 7 --keep DIRECTORY       # leaves a checkpoint of every new moment
 ./lab check hunt --seed 12 --count 6 --room      # a room plays along, and every frame has to open in a browser
 ```

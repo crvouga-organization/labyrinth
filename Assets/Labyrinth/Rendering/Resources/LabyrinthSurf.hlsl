@@ -1,0 +1,154 @@
+#ifndef LABYRINTH_SURF_INCLUDED
+#define LABYRINTH_SURF_INCLUDED
+// The picture's half of Contracts/Sea/Swell.cs. The authority floats boats on
+// the same numbers: between the two marks the text of both files is the same,
+// and `lab check water` compares it.
+TEXTURE2D(_LabCoast);           // seconds late, depth, share of the swell, metres to the shore
+SAMPLER(sampler_LabCoast);
+TEXTURE2D(_LabRipple);          // foam: web, bubbles, clouds. Light gathered by ripples
+SAMPLER(sampler_LabRipple);
+TEXTURE3D(_LabWaves);           // a wind sea over time: slope along and across the wind, height, crests that fold
+SAMPLER(sampler_LabWaves);
+TEXTURE2D(_LabGround);          // metres of ground above the sea, from the fitted mesh
+SAMPLER(sampler_LabGround);
+
+#define SWELL_PERIOD 7.6
+#define SWELL_SPEED 11.866
+
+// <twin>
+// The crest of one wave as it passes a place. Lengths in metres, part in
+// cycles from the crest, negative while it is still on its way.
+struct Wave { float part, order, tall, high, sharp, lean, pitch, broken, wash; };
+
+// Crests are neither straight nor evenly spaced. In cycles, and slow.
+float SwellWander(float x, float z, float t)
+{
+    return .095f * sin(x * .047f + z * .031f + t * .053f + 1.7f * sin(z * .023f - t * .031f)) +
+           .050f * sin(z * .103f - x * .087f - t * .083f + 1.3f * sin(x * .041f + .9f));
+}
+
+Wave SwellWave(float x, float z, float t, float arrival, float depth, float open, float size)
+{
+    Wave w;
+    float cycles = (t - arrival) / 7.6f + SwellWander(x, z, t);
+    float n = floor(cycles);
+    w.order = n;
+    w.part = cycles - n - .5f;
+    // Waves come in sets, and none is as tall all the way along.
+    float set = .66f + .34f * sin(n * 1.27f) * sin(n * .37f + 1);
+    float u = x * .058f + n * 2.39f, v = z * .058f + n * 1.71f;
+    float along = .5f + .27f * sin(u * 1.7f + 1.3f * sin(v * 1.1f)) + .23f * sin(v * 1.9f + 1.7f * sin(u * .9f + 2));
+    float d = max(depth, .05f);
+    w.tall = size * open * set * (.46f + .92f * along) * min(1.75f, pow(12 / max(d, .6f), .25f));
+    // It breaks where it is about as tall as the water is deep, and
+    // goes on as a lower roller.
+    float ratio = w.tall / (.78f * d);
+    w.high = min(w.tall, .78f * d * lerp(1, .64f, smoothstep(1, 2.4f, ratio)));
+    w.lean = smoothstep(.45f, 1, ratio);
+    w.pitch = smoothstep(.78f, .98f, ratio) * (1 - smoothstep(1.12f, 1.75f, ratio));
+    w.broken = smoothstep(.93f, 1.3f, ratio);
+    // Over a shoal crests draw together and troughs lie flat, as in a
+    // solitary wave of the same height.
+    float run = 7.6f * sqrt(9.81f * clamp(d, .3f, 14.7f));
+    w.sharp = clamp(.2f * run * sqrt(w.high / (d * d * d)), 1.5f, 8.5f);
+    w.wash = 1 - smoothstep(0, .45f, depth);
+    return w;
+}
+
+// 1 at the crest and 0 half a cycle away on either side.
+float SwellCrest(float part, float sharp, float lean)
+{
+    float a = sharp * (part < 0 ? 1 + 1.7f * lean : 1 - .40f * lean);
+    float s = a * sin(3.14159265f * part), q = 1 + s * s, m = 1 + a * a;
+    q = 1 / (q * q);
+    m = 1 / (m * m);
+    return (q - m) / (1 - m);
+}
+
+// What is left of it climbs the sand quickly and slides back slowly.
+float SwellRush(float part)
+{
+    float x = pow(saturate((part + .17f) / .67f), .56f);
+    return 4 * x * (1 - x);
+}
+
+// Metres above still water.
+float SwellLevel(Wave w, float part, float depth, float open, float size)
+{
+    float level = w.high * SwellCrest(part, w.sharp, w.lean) - min(.20f * size * open, .12f * max(depth, 0));
+    float climb = .46f * w.tall * SwellRush(part) - .05f;
+    return lerp(level, climb, w.wash);
+}
+// </twin>
+
+float2 SwellHeading() { return _LabSwell.xy; }
+float SwellSize() { return _LabSwell.z; }
+
+float4 CoastAt(float2 p)
+{
+    float2 uv = float2(dot(p, _LabField.xy), dot(p, _LabField.zw)) + _LabFieldTo.xy;
+    float4 c = SAMPLE_TEXTURE2D_LOD(_LabCoast, sampler_LabCoast, uv, 0);
+    // Beyond the chart the sea is deep and open.
+    float2 off = max(0, abs(uv - .5) - .496);
+    float past = saturate(400 * max(off.x, off.y));
+    c = lerp(c, float4(0, 24, 1, 200), past);
+    c.x += dot(p, SwellHeading()) / SWELL_SPEED;
+    return c;
+}
+
+float GroundAt(float2 p)
+{
+    float2 uv = p * _LabBed.xy + _LabBed.zw;
+    float h = SAMPLE_TEXTURE2D_LOD(_LabGround, sampler_LabGround, uv, 0).r;
+    float2 off = max(0, abs(uv - .5) - .49);
+    return lerp(h, -24, saturate(200 * max(off.x, off.y)));
+}
+
+Wave WaveAt(float4 coast, float2 p, float seconds)
+{
+    return SwellWave(p.x, p.y, seconds, coast.x, coast.y, coast.z, SwellSize());
+}
+
+// Height of the last run up the sand here, and the share of its water that
+// the sand still holds. For the ground.
+float2 Washed(float4 coast, float2 p, float seconds)
+{
+    Wave w = WaveAt(coast, p, seconds);
+    float now = SwellLevel(w, w.part, coast.y, coast.z, SwellSize());
+    float most = .46 * w.tall - .05, since = saturate((w.part - .03) / .47);
+    float held = w.part < .03 ? lerp(most * .6, now, smoothstep(-.17, .03, w.part)) : most * (1 - .4 * since);
+    return float2(now, max(now, held * w.wash));
+}
+
+// The wind sea at one size of tile, already turned to the wind. Longer tiles
+// roll slower. xy slope, z height in tiles / 100, w folding crests.
+float4 WindTile(float2 p, float tile, float seconds, float lod)
+{
+    float beat = seconds / (4 * sqrt(.6405 * tile));
+    return SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(p / tile, beat), lod) - float4(.5, .5, .5, 0);
+}
+
+float2 Downwind() { return normalize(_LabWind.xy + 1e-3); }
+
+// Sunlight gathered by the surface onto the bed below.
+half Caustic(float2 p, float seconds, float2 dx, float2 dy)
+{
+    float2 u = p * .31 + float2(.021, .034) * seconds, v = float2(.6 * p.x - .8 * p.y, .8 * p.x + .6 * p.y) * .37 - float2(.027, .019) * seconds;
+    half a = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, u, dx * .31, dy * .31).a;
+    half b = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, v, dx * .37, dy * .37).a;
+    return min(a, b);
+}
+
+// How much light is left after a path through water, by colour.
+half3 WaterClear(float metres, float murk)
+{
+    return exp(-metres * lerp(float3(.42, .085, .062), float3(.95, .52, .62), murk));
+}
+
+// Foam that thins into a web and then into threads. Amount 0 to 1, thick
+// from the texture.
+float Froth(float amount, float thick, float soft)
+{
+    return smoothstep(1 - amount - soft, 1 - amount + soft, thick) * saturate(amount * 12);
+}
+#endif

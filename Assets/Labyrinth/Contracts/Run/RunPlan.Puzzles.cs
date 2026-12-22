@@ -37,6 +37,13 @@ namespace Labyrinth.Contracts
             }
         }
 
+        // Whether a puzzle has this court to itself.
+        bool Puzzling(int bay)
+        {
+            foreach (var p in puzzles) if (p.Bay == bay) return true;
+            return false;
+        }
+
         // The bar between two courts, or -1.
         public int Bar(int a, int b)
         {
@@ -90,7 +97,7 @@ namespace Labyrinth.Contracts
         {
             for (way = 0; way < 4; way++) if (Maze.Beside(a, way) == b) break;
             var bays = Maze.Bays;
-            if (way == 4 || bays[a].Ring != ring || bays[b].Ring != ring || (bays[a].Gates & 1 << way) != 0 || Fallen(a, b)) return false;
+            if (way == 4 || bays[a].Ring != ring || bays[b].Ring != ring || (bays[a].Gates & 1 << way) != 0 || Fallen(a, b) || Rises(a, b)) return false;
             Point edge = (bays[a].At + bays[b].At) * .5f, side = Maze.Ways[way].Right;
             foreach (var s in spikes) if (s.At.Distance(edge) < 6) return false;
             // Each bar stands on its own ground, but not over a ledge.
@@ -249,15 +256,6 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < bays.Count; i++)
                 if (bays[i].Ring == ring && !taken.Contains(i) && (near == null || near[i])) open.Add(i);
             dice.Shuffle(open);
-            // What has to be solved stands where nothing sleeps, if it can.
-            if (gift is PuzzleGift.Gate or PuzzleGift.Fire)
-            {
-                var lived = new HashSet<int>();
-                foreach (var den in lairs) if (!den.Woken) lived.Add(den.Bay);
-                var calm = open.FindAll(b => !lived.Contains(b));
-                calm.AddRange(open.FindAll(lived.Contains));
-                open = calm;
-            }
             // Blind courts first. They are where a crew goes looking.
             for (int pass = 0; pass < 2; pass++)
                 foreach (int bay in open)

@@ -10,8 +10,9 @@ namespace Labyrinth.Art
     {
         internal static IngredientFamily Read(BinaryReader input)
         {
-            int meshes = input.ReadByte(), images = input.ReadByte(), clips = input.ReadByte();
-            Check(meshes + images + clips > 0 && meshes + images + clips <= 64);
+            int meshes = input.ReadByte(), images = input.ReadByte(), clips = input.ReadByte(), slices = input.ReadByte();
+            int parts = meshes + images + clips + slices;
+            Check(parts > 0 && parts <= 64);
             var models = new IngredientModel[meshes];
             var tiles = new IngredientTile[images];
             var sounds = new IngredientSound[clips];
@@ -46,8 +47,22 @@ namespace Labyrinth.Art
                 Check(peak > 0 && peak < short.MaxValue);
                 sounds[i] = new IngredientSound(name, rate, pcm);
             }
-            return new IngredientFamily(models, tiles, sounds);
+            var surfaces = new IngredientSurface[slices];
+            for (int i = 0; i < slices; i++)
+            {
+                string name = Key();
+                float metres = input.ReadSingle();
+                var mean = Point(input);
+                int colour = input.ReadInt32(), relief = input.ReadInt32();
+                Check(metres >= 0 && metres <= 16 && mean.X > 0 && mean.Y > 0 && mean.Z > 0 &&
+                      mean.X < 1 && mean.Y < 1 && mean.Z < 1);
+                Check(colour >= 64 && colour <= SurfaceLimit && relief >= 64 && relief <= SurfaceLimit);
+                surfaces[i] = new IngredientSurface(name, metres, mean, Exact(input, colour), Exact(input, relief));
+            }
+            return new IngredientFamily(models, tiles, sounds, surfaces);
         }
+
+        const int SurfaceLimit = 2 << 20;
 
         static Vector3 Point(BinaryReader input) =>
             new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());

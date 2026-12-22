@@ -225,7 +225,7 @@ namespace Labyrinth.Checks.Run
             {
                 Foe f = Run.Foes[i];
                 Point d = f.At - p.Position;
-                if (!f.Alive || f.Kind == FoeKind.Porter || f.State is FoeState.Rest or FoeState.Prowl || d.Length > 2.4f) continue;
+                if (!f.Alive || f.Kind == FoeKind.Porter || f.State is FoeState.Rest or FoeState.Prowl || Foes.Hidden(f) || d.Length > 2.4f) continue;
                 look = d;
                 if (v.Ready == 0 && v.Swing == 0 && verb == Verb.None) verb = Verb.Attack;
             }
@@ -308,11 +308,13 @@ namespace Labyrinth.Checks.Run
             }
             foreach (var r in life.Village.Residents)
                 if (r.Position.Distance(Here) < 5 && r.Position.Distance(Here) > 1) seen.Add((r.Position, .4f));
+            Shunned(seen);
             return seen;
         }
 
         void Go(Point target, float near = .15f, Func<bool> until = null)
         {
+            Thaw();
             for (int attempt = 0; attempt < 14; attempt++)
             {
                 if (Here.Distance(target) <= near) return;
@@ -323,7 +325,11 @@ namespace Labyrinth.Checks.Run
                 {
                     // Hemmed in by people at a bridge end, say. Step aside and look again.
                     for (int i = 0; i < 20 + attempt * 10; i++)
-                        if (!Defend()) Tick(Point.Forward(Self.Yaw + attempt * 2.4f) * .6f);
+                    {
+                        int bay = plan.Maze.Find(Here);
+                        Point aside = bay >= 0 && attempt % 2 == 0 ? (plan.Maze.Bays[bay].At - Here).Unit : Point.Forward(Self.Yaw + attempt * 2.4f);
+                        if (!Defend()) Tick(aside * .6f);
+                    }
                     continue;
                 }
                 foreach (var p in way)
@@ -334,13 +340,16 @@ namespace Labyrinth.Checks.Run
                     while (Here.Distance(p) > (final ? near : .3f))
                     {
                         if (until != null && until()) return;
+                        if (Held) { Tick(); stall = 0; continue; }
+                        if (Shelter()) { again = true; break; }
                         if (Defend()) { if (Here.Distance(p) > best + 1.5f) { again = true; break; } continue; }
                         Point d = p - Here;
                         if (d.Length < best - .02f) { best = d.Length; stall = 0; }
                         else if (++stall > Rules.Hz * 5 / 4) { Say($"held up at {Here} y {Self.Y:F2} before {p}, item {game[BodyId.Tideglass].Position} loaded {Loaded}{Beside()}"); Shoo(); again = true; break; }
                         float pace = d.Length < .9f || Loaded && stage != "Escape" ? 1 : Walking.Sprint;
+                        if (Softly() || Hush()) pace = 1;
                         Point walk = d.Unit * MathF.Min(pace, MathF.Max(.12f, d.Length * 6));
-                        if (Halt(walk)) { Tick(look: d); stall = 0; continue; }
+                        if (Halt(walk) || Beware(walk)) { Tick(look: d); stall = 0; continue; }
                         Tick(walk, d);
                     }
                     if (again) break;
@@ -442,6 +451,8 @@ namespace Labyrinth.Checks.Run
             float reach = card.Radius + Mechanics.SailorRadius + 1.1f + card.Lunge;
             switch (f.State)
             {
+                case FoeState.Windup when f.Kind is FoeKind.Crier or FoeKind.Crawler or FoeKind.FeverSac: return f.Kind == FoeKind.FeverSac && f.Timer <= 2 && gap < 2.8f;
+                case FoeState.Leap: return f.Timer <= 6 && gap < 3.4f;
                 case FoeState.Windup: return f.Kind != FoeKind.Acolyte && f.Timer <= 2 && gap < reach;
                 case FoeState.Strike: return gap < reach;
                 case FoeState.Sweep: return f.Timer is <= 7 and >= 3 && gap < 4.9f;
@@ -455,15 +466,16 @@ namespace Labyrinth.Checks.Run
         {
             if (Self.Life != Condition.Awake) return false;
             bool night = game.Clock >= Rules.Dusk;
-            if (Me.Lit != (night && Me.Oil > 0)) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
+            if (Me.Lit != (night && Me.Oil > 0 && !game.Quenched(0))) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
             // Nothing can follow a boat, and nobody should step out of one.
             if (game.Phase % Harbor.Journey != 0 && Harbor.OnBoat(Here, game.Phase)) return false;
+            if (Clear()) return true;
             int best = -1;
             float range = float.MaxValue;
             for (int i = 0; i < Run.FoeCount; i++)
             {
                 ref Foe f = ref Run.Foes[i];
-                if (!f.Alive || f.Kind == FoeKind.Porter || f.State is FoeState.Rest or FoeState.Prowl or FoeState.Flee) continue;
+                if (!f.Alive || f.Kind == FoeKind.Porter || f.State is FoeState.Rest or FoeState.Prowl or FoeState.Flee || Foes.Hidden(f)) continue;
                 float gap = f.At.Distance(Here);
                 if (gap > 13 || MathF.Abs(f.Y - Self.Y) > 2.4f) continue;
                 if (Landing(f, gap))
@@ -482,7 +494,7 @@ namespace Labyrinth.Checks.Run
                 }
                 if (ignored.TryGetValue(i, out int until) && Run.Ticks < until) continue;
                 if (f.Kind != FoeKind.Warden && gap > 9 && f.State != FoeState.Chase) continue;
-                if (f.Kind == FoeKind.Moth && gap > 3.5f || f.Kind == FoeKind.Sentinel && gap > 4.5f) continue;
+                if (f.Kind == FoeKind.Moth && gap > 3.5f || f.Kind == FoeKind.Sentinel && gap > 4.5f || !Worth(f, gap)) continue;
                 if (gap < range) { range = gap; best = i; }
             }
             if (Heal(range) || Aid(range)) return true;
@@ -513,6 +525,7 @@ namespace Labyrinth.Checks.Run
             float strike = arm.Reach + card.Radius - .15f;
 
             if (f.Kind == FoeKind.Warden && Bane(f, gap, facing)) return;
+            if (Manage(f, gap, strike, facing)) return;
             // It is stone while it is watched. Turn away, listen and roll.
             if (f.Kind == FoeKind.Sentinel && Me.Weapon != Ware.Maul && f.State is FoeState.Notice or FoeState.Chase or FoeState.Windup or FoeState.Strike && gap < 5)
             {
@@ -618,6 +631,7 @@ namespace Labyrinth.Checks.Run
         void Search(int i)
         {
             if (!Approach(i)) return;
+            if (Me.Hint is RunHint.Cut or RunHint.Burn || Me.Hint == RunHint.Tear && Me.Health > 6) { Tick(verb: Verb.Use); Wait(6); Face(plan.Spots[i].At); }
             for (int n = 0; n < 5 && Me.HintArg == i && Me.Hint == RunHint.Search; n++)
             {
                 Tick(verb: Verb.Use);
@@ -650,7 +664,7 @@ namespace Labyrinth.Checks.Run
             {
                 int at = Run.Reply(Me.Page, n);
                 if (at < 0) return false;
-                if (!wanted(RunStory.Read(Me.Page).Choices[at])) continue;
+                if (!wanted(plan.Read(Me.Page).Choices[at])) continue;
                 Tick(slot: n);
                 if (Me.Hint != RunHint.Choose) return false;
                 Tick(verb: Verb.Use, slot: n);
@@ -680,7 +694,8 @@ namespace Labyrinth.Checks.Run
             Press(UseAction.Ashore);
             Until(() => game.Phase == Harbor.Journey, 2 * Harbor.Journey, "launch");
             Straight(Harbor.Landing);
-            if (habit.Prepare) Prepare();
+            if (habit.Prepare) { Toll(); Prepare(); }
+            if (habit.Explore && plan.Edition > 1) { Favours(); Company(); Thaw(200 * Rules.Hz); }
             Enter("March");
             if (game.Clock > Rules.Dusk - 60 * Rules.Hz) Camp();
             var door = site.Works.Entrance;
@@ -813,9 +828,11 @@ namespace Labyrinth.Checks.Run
         void Loot(Ring ring)
         {
             var wanted = habit.Explore ? 99 : 0;
+            if (habit.Explore) Wander(ring);
             foreach (int i in Nearest(s => s.Ring == ring && (s.Holds || s.Kind is SpotKind.Mural)).Take(wanted).ToList())
             {
                 Spot s = plan.Spots[i];
+                if (s.Kind == SpotKind.TurnCoffer || plan.Lofts.Any(l => l.Chest == i)) continue;
                 if (s.Kind == SpotKind.KeyCoffer && Me.Find(Ware.Key) < 0 || s.Kind == SpotKind.RuneCoffer && !Runes(ring) ||
                     s.Kind == SpotKind.BellCoffer && !Bells(ring) || s.Kind == SpotKind.Prize && !Solve(s.Link)) continue;
                 if (s.Kind == SpotKind.Mural) Read(i); else Search(i);

@@ -136,8 +136,11 @@ namespace Labyrinth.Checks
             ["voyage"] = VoyageChecks,
             ["journey"] = JourneyChecks,
             ["hunt"] = HuntChecks,
+            ["island"] = IslandChecks,
             ["run"] = RunChecks,
             ["puzzles"] = PuzzleChecks,
+            ["foes"] = FoeChecks,
+            ["maze"] = MazeChecks,
             ["ingredients"] = IngredientChecks,
             ["scene"] = SceneCensus
         };

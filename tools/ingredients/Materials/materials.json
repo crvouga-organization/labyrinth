@@ -1,0 +1,1044 @@
+[
+ {
+  "name": "sand",
+  "source": "ambientcg",
+  "asset": "Ground054",
+  "metres": 3.5,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Ground054",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Ground054_2K-JPG.zip",
+    "sha256": "643e7c8689bac041f17c660eff6a5459bfe0535d4466737beb0e64902b23235a"
+   }
+  ],
+  "version": "2022-05-15",
+  "measured": 3.5,
+  "mean": 0.33,
+  "saturation": 0.85,
+  "flatten": 0.8,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   1.03,
+   1,
+   0.95
+  ],
+  "kilobytes": 365
+ },
+ {
+  "name": "ripples",
+  "source": "ambientcg",
+  "asset": "Ground055S",
+  "metres": 1.5,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Ground055S",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Ground055S_2K-JPG.zip",
+    "sha256": "1ae986d45366b2b96bcd9b0e166fd14362567f5ba7ce42934d638e60e32aa9b3"
+   }
+  ],
+  "version": "2022-10-02",
+  "measured": 1.5,
+  "mean": 0.21,
+  "saturation": 0.9,
+  "flatten": 0.8,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 315
+ },
+ {
+  "name": "shingle",
+  "source": "ambientcg",
+  "asset": "Gravel022",
+  "metres": 1.5,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Gravel022",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Gravel022_2K-JPG.zip",
+    "sha256": "2ed452c2f2f74b8f6c90f80d681c5b01f1007f23c0865962f82cf7964d7d8ff5"
+   }
+  ],
+  "version": "2021-07-04",
+  "measured": 1.5,
+  "mean": 0.2,
+  "saturation": 0.75,
+  "flatten": 0.7,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 350
+ },
+ {
+  "name": "stones",
+  "source": "polyhaven",
+  "asset": "ganges_river_pebbles",
+  "metres": 2.16,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "page": "https://polyhaven.com/a/ganges_river_pebbles",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ganges_river_pebbles/ganges_river_pebbles_diff_2k.jpg",
+    "sha256": "4284c19b6a546c8536a2d5383e5dcdbbae83ab6c2c337c7a0fb25284b0bea419"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ganges_river_pebbles/ganges_river_pebbles_nor_gl_2k.jpg",
+    "sha256": "c73e2ea059f50f25d7f8dd719048d26bc0ca355d3009b0ef806898531231d03b"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ganges_river_pebbles/ganges_river_pebbles_rough_2k.jpg",
+    "sha256": "b8ba7e5c7ed6f9c52d537a945d044b0d9e547459087c62829cef56d7fac11fce"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ganges_river_pebbles/ganges_river_pebbles_ao_2k.jpg",
+    "sha256": "83d3385fb4aa00d85c9b3a91e45d9ce52cce659b2c2d3036c78e17b232a6913a"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ganges_river_pebbles/ganges_river_pebbles_disp_2k.jpg",
+    "sha256": "b94d0412ba92f1dba019a73f915b2aaffd2737111c605dd9a6ff166f3cb3b536"
+   }
+  ],
+  "version": "1689033600",
+  "measured": 2.16,
+  "mean": 0.17,
+  "saturation": 0.85,
+  "flatten": 0.5,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 365
+ },
+ {
+  "name": "leaves",
+  "source": "polyhaven",
+  "asset": "dry_decay_leaves",
+  "metres": 2.0,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "page": "https://polyhaven.com/a/dry_decay_leaves",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dry_decay_leaves/dry_decay_leaves_diff_2k.jpg",
+    "sha256": "4dc7dde86f3db0df3566ca0ae77390000e979db31fbdc861796d2e516e6ad04e"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dry_decay_leaves/dry_decay_leaves_nor_gl_2k.jpg",
+    "sha256": "76cbbca571145f9facf93db819cb909282df6bde8b81f82b5708be912611c5e1"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dry_decay_leaves/dry_decay_leaves_rough_2k.jpg",
+    "sha256": "13024199e2f90d1a43733a1a599386b4a4a7778a0affcc310430629de6a623e7"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dry_decay_leaves/dry_decay_leaves_ao_2k.jpg",
+    "sha256": "516e66fa6038b91d4a8bb41b11b4a35469d47c6f57265820d00c64fbf26a212b"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dry_decay_leaves/dry_decay_leaves_disp_2k.jpg",
+    "sha256": "cd2461f31eeeb6b360bc9dcdcb745d56b3cb489992c344b7142ef9e672e8ecbb"
+   }
+  ],
+  "version": "1755129600",
+  "measured": 2.0,
+  "mean": 0.085,
+  "saturation": 0.55,
+  "flatten": 0.4,
+  "relief": 1.1,
+  "contrast": 1.1,
+  "tint": [
+   0.95,
+   1,
+   0.93
+  ],
+  "kilobytes": 330
+ },
+ {
+  "name": "cliff",
+  "source": "ambientcg",
+  "asset": "Rock030",
+  "metres": 2.4,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Rock030",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Rock030_2K-JPG.zip",
+    "sha256": "18992ddc09f8f0cc60eceb875243c0c2449666c662ab7fedbd8bdea4b3d15a99"
+   }
+  ],
+  "version": "2020-03-29",
+  "measured": 0.0,
+  "mean": 0.17,
+  "saturation": 0.75,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 365
+ },
+ {
+  "name": "oak",
+  "source": "ambientcg",
+  "asset": "Bark001",
+  "metres": 0.8,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Bark001",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Bark001_2K-JPG.zip",
+    "sha256": "bb7b274ed01fa4ec0a5df3d6ce6aa2bd613831f88fe6a747c54f7f3f9a92cc85"
+   }
+  ],
+  "version": "2018-01-15",
+  "measured": 0.0,
+  "mean": 0.11,
+  "saturation": 1,
+  "flatten": 0.5,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   1.05,
+   1,
+   0.88
+  ],
+  "kilobytes": 330
+ },
+ {
+  "name": "turf",
+  "source": "ambientcg",
+  "asset": "Grass004",
+  "metres": 1.4,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Grass004",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Grass004_2K-JPG.zip",
+    "sha256": "d7d3f08e8bb1e59aed0c3dbb85ea0b46d5308481f89b6a3fd62c0ec9e862245b"
+   }
+  ],
+  "version": "2021-03-28",
+  "measured": 1.4,
+  "mean": 0.085,
+  "saturation": 0.85,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 450
+ },
+ {
+  "name": "gravel",
+  "source": "polyhaven",
+  "asset": "river_small_rocks",
+  "metres": 2.9,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Rico Cilliers",
+  "page": "https://polyhaven.com/a/river_small_rocks",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/river_small_rocks/river_small_rocks_diff_2k.jpg",
+    "sha256": "656a20860f5960cc0f442dd425bfe4607052ab1749efdde35d60c5df9639beac"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/river_small_rocks/river_small_rocks_nor_gl_2k.jpg",
+    "sha256": "4468fc6354767fd959b74e4cb7095d061e533268189c2336e03cb0be1bddc250"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/river_small_rocks/river_small_rocks_rough_2k.jpg",
+    "sha256": "8f9f6104716d3a3af9330dc32905e7f1d5ee3183a7204e2cedecb0b8e3902b42"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/river_small_rocks/river_small_rocks_ao_2k.jpg",
+    "sha256": "38e555e168e15eae5416ff279e00f6ab43658bf1d7504b1b9e446bc33edbae36"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/river_small_rocks/river_small_rocks_disp_2k.jpg",
+    "sha256": "1291b6956b5c58ed094e094a8b9ed1ae4badd0cd7fc0fbe5ed2e64b138c6c332"
+   }
+  ],
+  "version": "1648684800",
+  "measured": 2.9,
+  "mean": 0.17,
+  "saturation": 0.8,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   1.02,
+   1,
+   0.95
+  ],
+  "kilobytes": 315
+ },
+ {
+  "name": "mud",
+  "source": "polyhaven",
+  "asset": "brown_mud_03",
+  "metres": 1.3,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "page": "https://polyhaven.com/a/brown_mud_03",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_03/brown_mud_03_diff_2k.jpg",
+    "sha256": "57a87dae26769677578ab53b8829fe9b1e4dfec1ae1726f2942ce99fc73f400b"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_03/brown_mud_03_nor_gl_2k.jpg",
+    "sha256": "4d9ea1c9321618dbde7bdb2287fae85b646e4bd7b27c294a3475096d30b33880"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_03/brown_mud_03_rough_2k.jpg",
+    "sha256": "d4beda6f00e1d0bd431360037569cb7807c38a4f3a5102c256f3c24a4bc0e860"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_03/brown_mud_03_ao_2k.jpg",
+    "sha256": "4ac0ed146a261a00fb6007844841395962304b7382e37c7ed2ca90d1b184d4a4"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_03/brown_mud_03_disp_2k.jpg",
+    "sha256": "295bc090d6c436a84fa2e3402f37b8637ea5c6478b71f6fe892d237ab33cd2f4"
+   }
+  ],
+  "version": "1529359200",
+  "measured": 1.3,
+  "mean": 0.075,
+  "saturation": 0.9,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   1.02,
+   1,
+   0.93
+  ],
+  "kilobytes": 315
+ },
+ {
+  "name": "moss",
+  "source": "polyhaven",
+  "asset": "forest_leaves_02",
+  "metres": 3.0,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "page": "https://polyhaven.com/a/forest_leaves_02",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_leaves_02/forest_leaves_02_diffuse_2k.jpg",
+    "sha256": "9c38b2b151a0415457a6914966422cfca5a546c94674442e5395e0b1e908a196"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_leaves_02/forest_leaves_02_nor_gl_2k.jpg",
+    "sha256": "af0346114834c347a8d6a138f6ea16a97b0bec8d6e4db32c24f1c7e482163235"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_leaves_02/forest_leaves_02_rough_2k.jpg",
+    "sha256": "ed2dd60a10242640b1738760015cfae85c8526a79dbf5da563fdffdf30828eae"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_leaves_02/forest_leaves_02_ao_2k.jpg",
+    "sha256": "515e0e6dfc4ebf34d90def7455531cf99dfddef52870d45b8d2c08886b0f0312"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_leaves_02/forest_leaves_02_disp_2k.jpg",
+    "sha256": "0e3e244b3e3cfd4910762515e7d723b50abe1c7b72b456b3e39e9029eeb5defe"
+   }
+  ],
+  "version": "1624445026",
+  "measured": 3.0,
+  "mean": 0.085,
+  "saturation": 0.75,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   0.94,
+   1,
+   0.88
+  ],
+  "kilobytes": 350
+ },
+ {
+  "name": "soil",
+  "source": "polyhaven",
+  "asset": "brown_mud_dry",
+  "metres": 1.3,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "page": "https://polyhaven.com/a/brown_mud_dry",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_dry/brown_mud_dry_diff_2k.jpg",
+    "sha256": "5f567f61a7e139101441a1209e9c174a4f92dce489b28bb168f6bfd0ca07e411"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_dry/brown_mud_dry_nor_gl_2k.jpg",
+    "sha256": "b2cc46b8497f1c4a1e9cd51883175b1ae1c4eb8862c553573efb41ca0a4088bc"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_dry/brown_mud_dry_rough_2k.jpg",
+    "sha256": "f4038e84a4b3b9b7efa95d63d66bbdca27edddb2de9b496084cf140b18d75923"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_dry/brown_mud_dry_ao_2k.jpg",
+    "sha256": "288b72bd1b791de9c18470e449daf881804421c9455f761317648cb79aa3e274"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_dry/brown_mud_dry_disp_2k.jpg",
+    "sha256": "2605b77d118300ca1529c8465cf999edb75f7de5a73fe873842cce7cd60c5c9a"
+   }
+  ],
+  "version": "1530836328",
+  "measured": 1.3,
+  "mean": 0.1,
+  "saturation": 0.8,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   1,
+   1,
+   0.92
+  ],
+  "kilobytes": 315
+ },
+ {
+  "name": "path",
+  "source": "ambientcg",
+  "asset": "Ground079S",
+  "metres": 1.8,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Ground079S",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Ground079S_2K-JPG.zip",
+    "sha256": "6d7f7f6c4582bc9696899dcd44d055fc2ce54aab50d94143e35cbac0b52da6b0"
+   }
+  ],
+  "version": "2024-08-18",
+  "measured": 0.0,
+  "mean": 0.21,
+  "saturation": 0.72,
+  "flatten": 0.7,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 315
+ },
+ {
+  "name": "hay",
+  "source": "polyhaven",
+  "asset": "withered_grass",
+  "metres": 2.0,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "page": "https://polyhaven.com/a/withered_grass",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/withered_grass/withered_grass_diff_2k.jpg",
+    "sha256": "0cf0fca68cbf4277199a2b9b7b3a8013357e4087247b1367f86d4a53b4fafa7e"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/withered_grass/withered_grass_nor_gl_2k.jpg",
+    "sha256": "5fd42baf06224086cb9afcb2f7a3b9f26feddd719bf1f9aed65ec49c586e7ff9"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/withered_grass/withered_grass_rough_2k.jpg",
+    "sha256": "86adb8d6f24d0a38eb96c6b625f2dd027b805f59af46fe2a05ffe29f633e33c8"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/withered_grass/withered_grass_ao_2k.jpg",
+    "sha256": "b91ec4cab6fdd8034c928647a4ad9a09a5b99744db8d18c0743ead407c8d1b93"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/withered_grass/withered_grass_disp_2k.jpg",
+    "sha256": "2e9ade0a66c6d6b9990ce19ead20b155e1aed7969e4e86f8210fc7595dd2983d"
+   }
+  ],
+  "version": "1694044800",
+  "measured": 2.0,
+  "mean": 0.23,
+  "saturation": 0.9,
+  "flatten": 0.7,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   0.98,
+   1,
+   0.8
+  ],
+  "kilobytes": 315
+ },
+ {
+  "name": "strata",
+  "source": "ambientcg",
+  "asset": "Rock023",
+  "metres": 2.4,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Rock023",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Rock023_2K-JPG.zip",
+    "sha256": "00fccc07eda464a2c22cf7d8b684272f3127e56ae97fb44868d7cea866ea9d09"
+   }
+  ],
+  "version": "2019-09-29",
+  "measured": 0.0,
+  "mean": 0.2,
+  "saturation": 0.9,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   1.05,
+   1,
+   0.92
+  ],
+  "kilobytes": 315
+ },
+ {
+  "name": "mossrock",
+  "source": "ambientcg",
+  "asset": "Rock063",
+  "metres": 2.0,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Rock063",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Rock063_2K-JPG.zip",
+    "sha256": "c510afdcf7ba0bddf8603ecebfd817d660e8ba5df2f2750e9e8faa884a5b88d2"
+   }
+  ],
+  "version": "2026-02-22",
+  "measured": 0.0,
+  "mean": 0.11,
+  "saturation": 0.7,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 315
+ },
+ {
+  "name": "granite",
+  "source": "ambientcg",
+  "asset": "Rock046L",
+  "metres": 2.0,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Rock046L",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Rock046L_2K-JPG.zip",
+    "sha256": "1ac50831ce2bbcdcc0184e9d3743eee8146d26526edcce69bf4d67cbd9aae354"
+   }
+  ],
+  "version": "2021-10-31",
+  "measured": 2.0,
+  "mean": 0.22,
+  "saturation": 0.75,
+  "flatten": 0.5,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   1.03,
+   1,
+   0.94
+  ],
+  "kilobytes": 315
+ },
+ {
+  "name": "masonry",
+  "source": "polyhaven",
+  "asset": "castle_wall_slates",
+  "metres": 2.5,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "page": "https://polyhaven.com/a/castle_wall_slates",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/castle_wall_slates/castle_wall_slates_diff_2k.jpg",
+    "sha256": "89e1dce61cf53decf586bd123b9280365e447019ebedaf3b8e48663ab37eab30"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/castle_wall_slates/castle_wall_slates_nor_gl_2k.jpg",
+    "sha256": "ea6042cdb95576d9c2d67c7fa26e3648cca09d8d2fcaf4dfe7d6052a970d7b28"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/castle_wall_slates/castle_wall_slates_rough_2k.jpg",
+    "sha256": "84fe81f77d25e4dc37be41174b0a1fa85e8aece244eabe54ed48c542cb5bed08"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/castle_wall_slates/castle_wall_slates_ao_2k.jpg",
+    "sha256": "dee95cf4b7f88c7a214e3a55163553c7552d804cdb3d11ec3ebc1079a71c6106"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/castle_wall_slates/castle_wall_slates_disp_2k.jpg",
+    "sha256": "8200b67c07bbf0a1cc8ad29032832da46b1f0b8d904985ab133205f7020d35d2"
+   }
+  ],
+  "version": "1568855551",
+  "measured": 2.5,
+  "mean": 0.21,
+  "saturation": 0.8,
+  "flatten": 0.5,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 315
+ },
+ {
+  "name": "cobbles",
+  "source": "polyhaven",
+  "asset": "mossy_cobblestone",
+  "metres": 2.0,
+  "licence": "CC0-1.0",
+  "author": "Sơn Nguyễn",
+  "page": "https://polyhaven.com/a/mossy_cobblestone",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_cobblestone/mossy_cobblestone_diff_2k.jpg",
+    "sha256": "4acb993f218c8af7ca79b20a0709e1ac31818a5cad88fd5fc2ef4cadfb9cf89e"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_cobblestone/mossy_cobblestone_nor_gl_2k.jpg",
+    "sha256": "a0013bad4966f6b770acbc95b1beb41624ec3daeca7b3531fbbb9a45d09cc918"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_cobblestone/mossy_cobblestone_rough_2k.jpg",
+    "sha256": "82ca42546c05a9a63d9d07fa7a8ad571d07b676cab6c9de3224dceb659381106"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_cobblestone/mossy_cobblestone_ao_2k.jpg",
+    "sha256": "1272955b71d07f59f3968953de162797307432f3bbd23dfb8cdbdee14062ca78"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_cobblestone/mossy_cobblestone_disp_2k.jpg",
+    "sha256": "1b0cc25773532039a1fe0f096415081c00b51f31be8eac2c46c5a57263257ead"
+   }
+  ],
+  "version": "1687564800",
+  "measured": 2.0,
+  "mean": 0.17,
+  "saturation": 0.75,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 315
+ },
+ {
+  "name": "plaster",
+  "source": "ambientcg",
+  "asset": "PaintedPlaster006",
+  "metres": 2.78,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/PaintedPlaster006",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=PaintedPlaster006_2K-JPG.zip",
+    "sha256": "d0611e8bffe77cb7f9cc37ddbefa13797e4c23038da586af443b3407ce4133f8"
+   }
+  ],
+  "version": "2019-09-27",
+  "measured": 0.0,
+  "mean": 0.52,
+  "saturation": 0.9,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   1.05,
+   1,
+   0.89
+  ],
+  "kilobytes": 295
+ },
+ {
+  "name": "planks",
+  "source": "polyhaven",
+  "asset": "old_planks_02",
+  "metres": 2.0,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "page": "https://polyhaven.com/a/old_planks_02",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/old_planks_02/old_planks_02_diff_2k.jpg",
+    "sha256": "04191d71093db79b378b6b16d0f7c51560294cfd8b7c15d20456d154eb5811d7"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/old_planks_02/old_planks_02_nor_gl_2k.jpg",
+    "sha256": "4a18fab38628fa7a800f3d3f6aa29bdaea4c01711738718ec6286fb392a1aa1f"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/old_planks_02/old_planks_02_rough_2k.jpg",
+    "sha256": "dee95674281f907175030c1ba90afbf2f6d2a7a429453bcf295f7fd1bbd93374"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/old_planks_02/old_planks_02_ao_2k.jpg",
+    "sha256": "2a3e48b66397dca1a239179c93f29fcb7cb94e56bfa0966f0ffae4c5b1f151cd"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/old_planks_02/old_planks_02_disp_2k.jpg",
+    "sha256": "d9e03b179ef44bcecb22eef9f8cebfcdf01177cc67b0b7b6d48ebecefad7225e"
+   }
+  ],
+  "version": "1542430703",
+  "measured": 2.0,
+  "mean": 0.13,
+  "saturation": 0.9,
+  "flatten": 0.5,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 315
+ },
+ {
+  "name": "paint",
+  "source": "polyhaven",
+  "asset": "blue_painted_planks",
+  "metres": 1.0,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "page": "https://polyhaven.com/a/blue_painted_planks",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/blue_painted_planks/blue_painted_planks_diff_2k.jpg",
+    "sha256": "9119f96962f9ebf7fc0b3b8bbdb95aef8422fcb92434331fb17bb56cf1847785"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/blue_painted_planks/blue_painted_planks_nor_gl_2k.jpg",
+    "sha256": "89d6e8524189e29e9323bb5a8f25a2acf431e809f52e5559bdc4ddf4a88aea73"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/blue_painted_planks/blue_painted_planks_rough_2k.jpg",
+    "sha256": "fd0a9eb9c7d94723ba8890b23d0b527ef2a5fdc171b5fd980c93ea25e10a2f12"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/blue_painted_planks/blue_painted_planks_ao_2k.jpg",
+    "sha256": "728c4a524eb00953c2832f618fbd529931d3e03a521f7ea9e9b64718509edd52"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/blue_painted_planks/blue_painted_planks_disp_2k.jpg",
+    "sha256": "68a75e18bc59d53c703880751f59c7059fd8e0097dd4ea758634b968c70c0a1d"
+   }
+  ],
+  "version": "1532063966",
+  "measured": 1.0,
+  "mean": 0.17,
+  "saturation": 0.9,
+  "flatten": 0.4,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 280
+ },
+ {
+  "name": "thatch",
+  "source": "ambientcg",
+  "asset": "ThatchedRoof001A",
+  "metres": 2.0,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/ThatchedRoof001A",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=ThatchedRoof001A_2K-JPG.zip",
+    "sha256": "05631e8dcf50fc6969638ac2c2ba9a5066ea0ed26ae05c15b3f7950857b382eb"
+   }
+  ],
+  "version": "2023-03-23",
+  "measured": 0.0,
+  "mean": 0.17,
+  "saturation": 1,
+  "flatten": 0.8,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 260
+ },
+ {
+  "name": "shakes",
+  "source": "polyhaven",
+  "asset": "roof_slates_02",
+  "metres": 3.0,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "page": "https://polyhaven.com/a/roof_slates_02",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_02/roof_slates_02_diff_2k.jpg",
+    "sha256": "5be7e739997e9f5560b07ee42f335d7ad70213359d48cbffc9c04ad129e9a2c4"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_02/roof_slates_02_nor_gl_2k.jpg",
+    "sha256": "4ff2618aa5f2eac52f728b8b4f7e715d87c410719effc66eb6f528378ef9f49e"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_02/roof_slates_02_rough_2k.jpg",
+    "sha256": "641b51370745e7e990c93542716bf46219e7415808a4cea999bb3f0683ec01bf"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_02/roof_slates_02_ao_2k.jpg",
+    "sha256": "45f4853c971b3ac9c9a8a66d11461c382b2e78c2a5da8d270eeb947080024f27"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_02/roof_slates_02_disp_2k.jpg",
+    "sha256": "d52ed3632a3336fe18c6b55807bc7fbecb4472ff9afeff98f9f1a4a37eb5fe17"
+   }
+  ],
+  "version": "1563492542",
+  "measured": 3.0,
+  "mean": 0.17,
+  "saturation": 0.9,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 315
+ },
+ {
+  "name": "pine",
+  "source": "polyhaven",
+  "asset": "pine_bark",
+  "metres": 2.0,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "page": "https://polyhaven.com/a/pine_bark",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_diff_2k.jpg",
+    "sha256": "741f333ab9f8a0996d8a53905b5ac792fab77d7ccb8cac5fbaed8c99b9f6abd5"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_nor_gl_2k.jpg",
+    "sha256": "e91d024441a698523472ef2001be2eade2f73005d798466c7acd3ec5d585667f"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_rough_2k.jpg",
+    "sha256": "a86618f6358a97410b15d226d0b3d52bb203aed8d9a29cfa355769b95df94d03"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_ao_2k.jpg",
+    "sha256": "c76f03e24de9f5bb826676b0c34bfa49e5d1ca240166a2811d2d3874d47d21bd"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_disp_2k.jpg",
+    "sha256": "066b021e6192eb49019bde474bf55323d7f0f13706f32c308d96ac1dbcba7c3c"
+   }
+  ],
+  "version": "1693872000",
+  "measured": 2.0,
+  "mean": 0.095,
+  "saturation": 0.75,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   1,
+   1,
+   0.9
+  ],
+  "kilobytes": 315
+ },
+ {
+  "name": "beech",
+  "source": "polyhaven",
+  "asset": "chinese_hackberry_bark",
+  "metres": 1.8,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "page": "https://polyhaven.com/a/chinese_hackberry_bark",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/chinese_hackberry_bark/chinese_hackberry_bark_diff_2k.jpg",
+    "sha256": "cd2480dfb768cde70a480b93f13a0b94913ca452cc93ac41d04fc253a3af52be"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/chinese_hackberry_bark/chinese_hackberry_bark_nor_gl_2k.jpg",
+    "sha256": "43cac4758cea838b054daac646306c1dfaddf01a76fe6219761b27b3354d628a"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/chinese_hackberry_bark/chinese_hackberry_bark_rough_2k.jpg",
+    "sha256": "a1e0cc8bee597c4f4e3577804d2489aca7ec312a0be1322fe37f8177ab5a1208"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/chinese_hackberry_bark/chinese_hackberry_bark_ao_2k.jpg",
+    "sha256": "263e7f2da26b2200b9e0907c005952cbf12005f627f76baa221538af345e6d0e"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/chinese_hackberry_bark/chinese_hackberry_bark_disp_2k.jpg",
+    "sha256": "8dc49a57a86f5f354f8a0c98d9e1b23a3c882c5c9269716b68b134116912b6f7"
+   }
+  ],
+  "version": "1752537600",
+  "measured": 1.8,
+  "mean": 0.17,
+  "saturation": 0.7,
+  "flatten": 0.6,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   0.99,
+   1,
+   0.98
+  ],
+  "kilobytes": 260
+ },
+ {
+  "name": "cloth",
+  "source": "polyhaven",
+  "asset": "hessian_380",
+  "metres": 0.3,
+  "licence": "CC0-1.0",
+  "author": "colormass, Rico Cilliers",
+  "page": "https://polyhaven.com/a/hessian_380",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/hessian_380/hessian_380_diff_2k.jpg",
+    "sha256": "14a21d84cdd20cb3c64457b070d1ce220496e25652de063709ceed2ab453ee09"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/hessian_380/hessian_380_nor_gl_2k.jpg",
+    "sha256": "822d1e1df6b9d9cf362db09ddc6b99eb31f56215e32dc1afe1a983979e3db982"
+   },
+   {
+    "map": "rough",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/hessian_380/hessian_380_rough_2k.jpg",
+    "sha256": "a881d7b583bd582dde151eab55cf4476a6103b7019fe6d82941905149e39073c"
+   },
+   {
+    "map": "ao",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/hessian_380/hessian_380_ao_2k.jpg",
+    "sha256": "dd7a6445b824c286266230c28770370f2422d2bffeb3fdec8af9daa8ed782561"
+   },
+   {
+    "map": "height",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/hessian_380/hessian_380_disp_2k.jpg",
+    "sha256": "3270caea1aef8061336d3dee591f1d58a8792cd1cc5f73d02f610b473960cf4e"
+   }
+  ],
+  "version": "1757078158",
+  "measured": 0.27,
+  "mean": 0.33,
+  "saturation": 0.8,
+  "flatten": 0.7,
+  "relief": 1,
+  "contrast": 1,
+  "kilobytes": 210
+ },
+ {
+  "name": "iron",
+  "source": "ambientcg",
+  "asset": "Rust004",
+  "metres": 1.0,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Rust004",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Rust004_2K-JPG.zip",
+    "sha256": "ace5db0dfa826ff22ae2c35d735bfd78620c4773f5d92bebb6f2ecf6f81486e3"
+   }
+  ],
+  "version": "2019-01-30",
+  "measured": 0.0,
+  "mean": 0.055,
+  "saturation": 0.22,
+  "flatten": 0.5,
+  "relief": 1,
+  "contrast": 1,
+  "tint": [
+   1.06,
+   1,
+   0.9
+  ],
+  "kilobytes": 225
+ }
+]

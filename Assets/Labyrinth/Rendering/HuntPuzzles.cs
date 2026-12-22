@@ -466,7 +466,7 @@ namespace Labyrinth.Rendering
 
     internal sealed partial class Fittings
     {
-        const uint Lit = 0xffd98a, Cold = 0x9fd8ee, Gold = 0xd9a441, Rust = 0xb0532c, Paint = 0x8e3b2a, Pool = 0x3f8fa0, Stream = 0x23607a, Basalt = 0x454c50;
+        const uint Lit = 0xffd98a, Cold = 0x9fd8ee, Gold = 0xd9a441, Ochre = 0xb0532c, Paint = 0x8e3b2a, Pool = 0x3f8fa0, Stream = 0x23607a, Basalt = 0x454c50;
 
         public static Fittings PuzzlePart(PuzzleMesh mesh, int kind)
         {
@@ -500,15 +500,15 @@ namespace Labyrinth.Rendering
                 }
                 case PuzzleMesh.Water: f.Rod(-Y * .02f, default, 1.02f, 1.02f, Pool, Metal, 24); break;
                 case PuzzleMesh.Valve:
-                    f.Hoop(default, .21f, .024f, Rust);
-                    for (int i = 0; i < 3; i++) { float a = i * PI / 3; var d = new Vector3(Cos(a), Sin(a), 0) * .2f; f.Rod(-d, d, .014f, .014f, Rust, Metal, 5); }
+                    f.Hoop(default, .21f, .024f, Ochre);
+                    for (int i = 0; i < 3; i++) { float a = i * PI / 3; var d = new Vector3(Cos(a), Sin(a), 0) * .2f; f.Rod(-d, d, .014f, .014f, Ochre, Metal, 5); }
                     f.Rod(-Z * .1f, Z * .05f, .035f, .045f, Iron, Metal, 8);
                     break;
                 case PuzzleMesh.Tile: f.Plate(.6f, Lit); break;
                 case PuzzleMesh.Embers: f.Plate(.6f, 0xc2381a); break;
                 case PuzzleMesh.Lever:
                     f.Rod(default, Y * .62f, .03f, .024f, Iron, Metal, 7);
-                    f.Lump(Y * .66f, new Vector3(.06f, .07f, .06f), Rust, Metal, 8, 6);
+                    f.Lump(Y * .66f, new Vector3(.06f, .07f, .06f), Ochre, Metal, 8, 6);
                     break;
                 case PuzzleMesh.Lantern:
                     f.Block(Y * .74f, .3f, .06f, .26f, Oak, Wood);
@@ -780,7 +780,7 @@ namespace Labyrinth.Rendering
             f.Masonry(Y * .06f, .56f, .24f, .5f, Shade, .05f);
             f.Masonry(Y * .5f, .34f, .72f, .3f, Pale, .04f, .06f);
             f.Masonry(new Vector3(0, .98f, -.13f), .4f, .5f, .1f, Pale, .03f);
-            uint color = pour > 0 ? 0x2f7f9cu : Rust;
+            uint color = pour > 0 ? 0x2f7f9cu : Ochre;
             // An arrow in or out over as many notches as it moves.
             f.Rod(new Vector3(0, pour > 0 ? 1.44f : 1.3f, -.13f), new Vector3(0, pour > 0 ? 1.3f : 1.44f, -.13f), .09f, .005f, color, Metal, 4);
             int count = Math.Abs(pour);

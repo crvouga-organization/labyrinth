@@ -114,14 +114,23 @@ namespace Labyrinth.Checks
         {
             var plan = RunPlan.For(island);
             var fresh = new RunState(plan);
-            using var stream = new MemoryStream();
-            using (var w = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) fresh.Save(w);
-            byte[] kept = stream.ToArray();
+            byte[] Kept()
+            {
+                using var stream = new MemoryStream();
+                using (var w = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) fresh.Save(w);
+                return stream.ToArray();
+            }
+            byte[] kept = Kept();
+            // The second byte of the first puzzle says whether its slab was read.
+            fresh.Puzzles[0].Read = true;
+            byte[] read = Kept();
+            fresh.Puzzles[0].Read = false;
+            int start = Enumerable.Range(0, kept.Length).First(i => kept[i] != read[i]) - 1;
             int size = plan.Puzzles.Count * 8 + fresh.Puzzles.Sum(p => p.Cells.Length), tried = 0, refused = 0;
             Require(size < 200, $"puzzles take {size} bytes");
             var cues = new List<PuzzleCue>();
             var near = new Walker[2];
-            for (int at = kept.Length - size; at < kept.Length; at++)
+            for (int at = start; at < start + size; at++)
                 foreach (byte value in new byte[] { 1, 2, 5, 17, 64, 200, 255 })
                 {
                     if (kept[at] == value) continue;
@@ -167,8 +176,6 @@ namespace Labyrinth.Checks.Run
 
     internal sealed partial class HuntBot
     {
-        internal IEnumerable<string> Lines => report.Log;
-
         // Set down in one court after another, with the foes asleep for good.
         internal List<Rehearsal> Rehearse(string only, Action<string> told)
         {

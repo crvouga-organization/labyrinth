@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Labyrinth.Scanning</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <TieredPGO>false</TieredPGO>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Game>../../Assets/Labyrinth</Game>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <!-- The game's own index, reader and texture packer, and the workshop's coder. -->
+    <Compile Include="$(Game)/Contracts/Scans*.cs;$(Game)/Art/Scans/*.cs" />
+    <Compile Include="$(Game)/Art/Ingredients/SurfaceBlocks.cs;$(Game)/Art/Ingredients/SurfaceStream.cs;../ingredients/Materials/SurfaceWriter.cs" />
+  </ItemGroup>
+</Project>
