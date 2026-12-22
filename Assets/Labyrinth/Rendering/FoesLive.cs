@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using Labyrinth.Contracts;
+using static System.MathF;
+using Bone = Labyrinth.Rendering.Flesh.Bone;
+
+namespace Labyrinth.Rendering
+{
+    public static class FoeMotion
+    {
+        // How long a fallen foe is still worth drawing, in ticks.
+        public const int Remains = 150;
+    }
+
+    internal static partial class FoesForms
+    {
+        static readonly Flesh[] grown = new Flesh[(int)FoeKind.Count];
+
+        // One body for each kind, for as long as the game runs.
+        public static Flesh Grown(FoeKind kind) => Has(kind) ? grown[(int)kind] ??= Make(kind) : null;
+
+        // Whatever may turn up in this run.
+        public static IEnumerable<FoeKind> Cast(RunPlan plan)
+        {
+            var seen = new bool[(int)FoeKind.Count];
+            void See(FoeKind kind)
+            {
+                if (seen[(int)kind]) return;
+                seen[(int)kind] = true;
+                // What a keeper calls to its side.
+                if (kind == FoeKind.Rootmother) See(FoeKind.Briar);
+                if (kind == FoeKind.PaleMother) See(FoeKind.FeverSac);
+            }
+            See(FoeKind.Rat); See(FoeKind.Hound);
+            See(plan.Edition < 2 ? FoeKind.Warden : FoeKind.Hunter);
+            foreach (var den in plan.Lairs) See(den.Kind);
+            if (plan.Edition > 1) foreach (var den in plan.Walkers) See(den.Kind);
+            for (int i = 0; i < seen.Length; i++) if (seen[i] && Has((FoeKind)i)) yield return (FoeKind)i;
+        }
+
+        // Grows them while the island loads, one body at a time.
+        public static IEnumerable<object> Grow(RunPlan plan)
+        {
+            foreach (var kind in Cast(plan))
+            {
+                if (grown[(int)kind] != null) continue;
+                Grown(kind);
+                yield return null;
+            }
+        }
+    }
+
+    // One foe between two of the authority's ticks: its place, its pose, the
+    // way from the last pose into the next, and the jolt of a blow that landed.
+    internal sealed class FoeActor
+    {
+        public Flesh Flesh { get; private set; }
+        public Bone[] Bones { get; private set; } = Array.Empty<Bone>();
+        public Vector3 At { get; private set; }
+        public Quaternion Turn { get; private set; }
+        FoeKind kind;
+        FoeState state;
+        Bone[] from = Array.Empty<Bone>();
+        int began, health;
+        float mixed, walked, pace, jolt;
+        Vector3 last;
+        bool known;
+
+        // How long each pose takes to give way to the next, in seconds.
+        static float Blend(FoeState to) => to switch
+        {
+            FoeState.Strike => .05f, FoeState.Stunned => .08f, FoeState.Dead => .1f, FoeState.Rest or FoeState.Prowl => .3f, _ => .14f
+        };
+
+        public void Forget() => known = false;
+
+        // False if there is nothing left of it to draw.
+        public bool Show(int index, in Foe before, in Foe foe, in Mind mind, float ground, float alpha, float time, float dt, Vector3? prey)
+        {
+            if (!foe.Alive && foe.Timer >= FoeMotion.Remains) { known = false; return false; }
+            bool steady = before.Kind == foe.Kind && before.At.Distance(foe.At) < 2;
+            Vector3 at = Lift(foe);
+            if (steady) at = Vector3.Lerp(Lift(before), at, alpha);
+            bool fresh = !known || kind != foe.Kind;
+            if (fresh)
+            {
+                Flesh = FoesForms.Grown(foe.Kind);
+                if (Flesh == null) return false;
+                kind = foe.Kind; state = foe.State; began = foe.Timer; health = foe.Health;
+                known = true; last = at; walked = index * 1.7f; pace = jolt = 0; mixed = 1;
+                Bones = new Bone[Flesh.Joints.Length]; from = new Bone[Bones.Length];
+            }
+            else if (foe.State != state)
+            {
+                state = foe.State; began = foe.Timer + 1;
+                Array.Copy(Bones, from, Bones.Length);
+                mixed = 0;
+            }
+            if (foe.Timer > began) began = foe.Timer;
+            if (foe.Health < health && foe.Alive) jolt = Foes.Boss(kind) ? .3f : 1;
+            health = foe.Health;
+
+            var step = at - last;
+            last = at; step.Y = 0;
+            float moved = step.Length();
+            if (moved < 2 && dt > 0)
+            {
+                walked = (walked + moved) % 1000;
+                pace += (moved / dt - pace) * (1 - Exp(-12 * dt));
+            }
+
+            // The card knows a common foe's timing, even for somebody who has just joined.
+            var card = Foes.Card(kind);
+            int span = began;
+            if (!Foes.Boss(kind))
+            {
+                int due = state switch { FoeState.Windup => card.Windup, FoeState.Strike => card.Strike, FoeState.Recover => card.Recover, _ => 0 };
+                if (due > 0 && (fresh || Math.Abs(due - began) < 5)) span = Math.Max(due, foe.Timer);
+            }
+            bool count = foe.Timer < 0; // a charge under way counts up to nothing
+            float ticks = count ? foe.Timer - 1 + alpha : foe.Timer + 1 - alpha;
+            float yaw = foe.Yaw;
+            if (steady) yaw = before.Yaw + Angle(foe.Yaw - before.Yaw) * alpha;
+            var stance = new Stance
+            {
+                Kind = kind, State = state, Ticks = ticks, Walked = walked, Pace = pace, Seconds = time,
+                Progress = !foe.Alive ? (foe.Timer + alpha) / FoeMotion.Remains : count ? Rules.Clamp(1 + ticks / 26, 0, 1) : Rules.Clamp(1 - ticks / Math.Max(1, span), 0, 1),
+                Phase = mind.Phase, Own = index * .618034f % 1, Lift = at.Y - ground < .3f ? 0 : at.Y - ground
+            };
+            if (prey is Vector3 p && foe.Alive)
+            {
+                Vector3 d = p - at;
+                float flat = Sqrt(d.X * d.X + d.Z * d.Z);
+                if (flat > .3f)
+                {
+                    stance.Look = Rules.Clamp(Angle(Atan2(d.X, d.Z) - yaw), -1.1f, 1.1f);
+                    stance.Rise = Rules.Clamp(Atan2(d.Y - card.Height * .85f, flat), -.7f, .7f);
+                }
+            }
+            FoesMotion.Pose(Flesh, stance, Bones);
+            if (mixed < 1)
+            {
+                mixed = Min(1, mixed + dt / Blend(state));
+                float share = Rules.Ease(mixed);
+                for (int i = 0; i < Bones.Length; i++)
+                {
+                    ref var to = ref Bones[i];
+                    to.At = Vector3.Lerp(from[i].At, to.At, share);
+                    to.Turn = Quaternion.Slerp(from[i].Turn, to.Turn, share);
+                    to.Size = Vector3.Lerp(from[i].Size, to.Size, share);
+                }
+            }
+            jolt = Max(0, jolt - dt * 5);
+            float back = Rules.Ease(jolt);
+            Turn = Quaternion.CreateFromYawPitchRoll(yaw, -.2f * back, .06f * back * (index % 2 == 0 ? 1 : -1));
+            At = at - new Vector3(Sin(yaw), 0, Cos(yaw)) * (.07f * back);
+            return true;
+        }
+
+        // Where one of its joints is now, in the world.
+        public Vector3 Joint(int joint) => At + Vector3.Transform(Bones[joint].At, Turn);
+
+        static Vector3 Lift(in Foe f) => new Vector3(f.At.X, f.Y, f.At.Z);
+        static float Angle(float a) => a - 2 * PI * Round(a / (2 * PI));
+    }
+}
