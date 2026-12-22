@@ -16,6 +16,9 @@ namespace Labyrinth.Rendering
     {
         const int Strips = 32;
         static readonly int Skins = Shader.PropertyToID("_LabSkinRate");
+        static readonly int Glow = Shader.PropertyToID("_LabGlow");
+        static readonly int Gather = Shader.PropertyToID("_LabGather");
+        static readonly int Stand = Shader.PropertyToID("_LabStand");
         static readonly int DomeMap = Shader.PropertyToID("_LabDome");
         static readonly int Coast = Shader.PropertyToID("_LabCoast");
         static readonly int Ripple = Shader.PropertyToID("_LabRipple");
@@ -24,6 +27,7 @@ namespace Labyrinth.Rendering
         static readonly int Shade = Shader.PropertyToID("_LabShelter");
         readonly int[] names = new int[FrameFacts.Rates];
         readonly Vector4[] rates = new Vector4[FrameFacts.Scans];
+        readonly Vector4[] stands = new Vector4[ContactShade.Most];
         readonly CommandBuffer paint = new CommandBuffer { name = "Sky" };
         readonly Material dome;
         Material sea;
@@ -256,9 +260,19 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < names.Length; i++) Shader.SetGlobalVector(names[i], Read(Facts.Values[i]));
             for (int i = 0; i < rates.Length; i++) rates[i] = Read(Facts.Values[FrameFacts.Rates + i]);
             Shader.SetGlobalVectorArray(Skins, rates);
+            Shader.SetGlobalVector(Glow, Read(Facts.Values[FrameFacts.Glow]));
             var land = Facts.Values[FrameFacts.Land];
             falling.enabled = light.Rain > 0 || land.X * land.Z > 0 || land.Y * land.Z > 0;
             Paint(drift);
+        }
+
+        // After everybody has taken their place for this frame.
+        public void Standing(ContactShade contacts)
+        {
+            Facts.Standing(contacts);
+            Shader.SetGlobalVector(Gather, Read(Facts.Values[FrameFacts.Gather]));
+            for (int i = 0; i < stands.Length; i++) stands[i] = Read(Facts.Values[FrameFacts.Stand + i]);
+            Shader.SetGlobalVectorArray(Stand, stands);
         }
 
         // The sky costs too much for one frame. Draw it a strip at a time

@@ -198,6 +198,9 @@ internal static partial class Shot {
         var bytes = MemoryMarshal.AsBytes(now.AsSpan()); for (int i = 0; i < now.Length; i++) { var both = MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 24)); both[0] = axle + V.Transform(both[0] - axle, turn); both[1] = V.Transform(both[1], turn); low = V.Min(low, both[0]); high = V.Max(high, both[0]); }
         pack.Mesh("wheel", "corner", now, faces, low, high, "District.District", "opaque", shadow, cam: cam, frame: pictures > 1 ? k : -1); } }
   }
+  // Who stands where in every picture, so that the ground beside them is shaded as in the game.
+  static readonly Dictionary<(int Cam, int Picture), List<(V At, float Reach)>> Standing = new();
+  static void Stands(int cam, int picture, V at, float reach) { if (!Standing.TryGetValue((cam, picture), out var all)) Standing[(cam, picture)] = all = new(); all.Add((at, reach)); }
   static readonly LampPick Pick = new LampPick();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
@@ -206,6 +209,8 @@ internal static partial class Shot {
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
     facts.Light(s.Sun, rain, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
     facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
+    var contacts = new ContactShade(); contacts.Begin(eye); if (Standing.TryGetValue((Seen.Count - 1, Seen[^1].Count), out var bodies)) foreach (var (at, wide) in bodies) contacts.Body(at, wide);
+    facts.Standing(contacts);
     V ahead = V.Normalize(look - eye), key = new V(facts.Values[0].X, facts.Values[0].Y, facts.Values[0].Z);
     var view = M.CreateLookAtLeftHanded(eye, look, V.UnitY) * M.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000);
     float[] reach = { 15, 48, 170 }; int map = SceneQuality.At(SceneQuality.Default).ShadowSide(key.Y, 0); var casts = new M[3];
