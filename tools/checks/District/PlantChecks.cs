@@ -272,6 +272,7 @@ namespace Labyrinth.Checks
             if (!(island is ILayeredIsland layer) || layer.Atlas?.Wildlife == null) return;
             var atlas = layer.Atlas;
             var contacts = new Dictionary<V,SiteRecord>();
+            float lowered = 0, tallest = 0;
             foreach (var home in atlas.Wildlife.Homes)
             {
                 if (FieldGuide.Animal(home.Species).Activity != Behaviour.Pollinate ||
@@ -279,6 +280,13 @@ namespace Labyrinth.Checks
                 PlantSupport.Bloom(blossom,out var tip,out float height);
                 Point rest = island.Frame.ToWorld(tip);
                 contacts[new V(rest.X,height,rest.Z)] = blossom;
+                // On the ground as it stands, not as it was surveyed.
+                float above = height-island.Sample(island.Frame.ToWorld(blossom.At)).Y;
+                Require(above < blossom.Height+.002f,
+                        $"an insect rests {above:F2} m over the ground on a flower of {blossom.Height:F2} m at {home.Food} on {island.Seed}");
+                tallest = MathF.Max(tallest,above);
+                if (PlantSupport.Flower(atlas,home.Food,out var surveyed) && surveyed.At.Equals(blossom.At))
+                    lowered = MathF.Max(lowered,surveyed.Y-blossom.Y);
             }
             var plan = RunPlan.For(island,0);
             var survey = new CoverSurvey(island,plan);
@@ -325,7 +333,8 @@ namespace Labyrinth.Checks
             }
             Require(bare == 0,$"{bare}/{contacts.Count} exposed pollination contacts have no flower");
             Console.WriteLine($"Surveyed {contacts.Count} distinct pollination contacts on open flowers, the farthest head {1000*widest:F1} mm off, "+
-                              $"feet up to {100*stray:F0} cm from the root, {least:F2} to {most:F2} of their size, {climbing} up through a bush.");
+                              $"feet up to {100*stray:F0} cm from the root, {least:F2} to {most:F2} of their size, {climbing} up through a bush. "+
+                              $"None rests over {tallest:F2} m from the ground, which went down by up to {lowered:F2} m after the survey.");
         }
 
         // How far off the largest visitor is still drawn, by either renderer.
