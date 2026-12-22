@@ -18,7 +18,7 @@ namespace Labyrinth.Rendering
     internal static class Levels
     {
         // Metres each reduced level may stand from the surface itself.
-        public static readonly float[] Errors = { .02f, .07f, .24f };
+        public static readonly float[] Errors = { .07f, .24f };
         // That distance may cover this many pixels of the picture.
         const float Pixels = 1.25f;
         // Come back to the nearer level a little earlier than it was left.
