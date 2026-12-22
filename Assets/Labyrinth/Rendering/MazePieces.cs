@@ -502,16 +502,16 @@ namespace Labyrinth.Rendering
             for (int x = 0; x < n; x++)
             for (int z = 0; z < n; z++)
                 f.Flat(On(x, z), On(x + 1, z), On(x + 1, z + 1), On(x, z + 1), Dye(0x24423f, 0x40605a, Rules.Unit((ulong)(c.X * 3 + 900), (ulong)(x * 9 + z))), Metal);
-            for (int i = 0; i < 46; i++)
+            for (int i = 0; i < 80; i++)
             {
                 // Foam, drawn out along the fall of the ground.
                 float u = Rules.Unit((ulong)(c.Z * 3 + 900), (ulong)i) - .5f, v = Rules.Unit((ulong)(c.Z * 3 + 901), (ulong)i) - .5f;
                 Point p = c + new Point(u, v) * (Maze.Pitch - 1);
                 Point down = new Point(island.Sample(p - new Point(.6f, 0)).Y - island.Sample(p + new Point(.6f, 0)).Y, island.Sample(p - new Point(0, .6f)).Y - island.Sample(p + new Point(0, .6f)).Y);
                 down = down.Squared < .0004f ? new Point(1, 0) : down.Unit;
-                Point l = down * (.25f + .5f * Rules.Unit(4, (ulong)i)), s = down.Right * .035f;
+                Point l = down * (.2f + .5f * Rules.Unit(4, (ulong)i)), s = down.Right * (.02f + .05f * Rules.Unit(5, (ulong)i)), o = down * (.3f * (Rules.Unit(6, (ulong)i) - .5f));
                 Vector3 On2(Point q) => new Vector3(q.X - c.X, island.Sample(q).Y - y + .012f, q.Z - c.Z);
-                f.Flat(On2(p - l - s), On2(p + l - s), On2(p + l + s), On2(p - l + s), 0xb9c8bf, Weave);
+                f.Flat(On2(p - l), On2(p + o - s), On2(p + l), On2(p + o + s), Dye(0x5d7d76, 0xa9bbb2, Rules.Unit(7, (ulong)i)), Weave);
             }
             return f;
         }
