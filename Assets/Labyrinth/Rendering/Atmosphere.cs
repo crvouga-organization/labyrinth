@@ -96,7 +96,7 @@ namespace Labyrinth.Rendering
         public readonly Vector4[] Values = new Vector4[48];
 
         // The sun is drawn a little larger and dimmer than it is.
-        const float SunPower = 20, MoonPower = .052f;
+        const float SunPower = 20, MoonPower = .052f, Tipped = .38f;
         static readonly Vector3 Weigh = new Vector3(.2126f, .7152f, .0722f);
         Vector3 litFrom;
         float litMist = -1, litRain, blownAt = float.MinValue, murk, hangs = 1;
@@ -208,13 +208,23 @@ namespace Labyrinth.Rendering
             bool day = sun.Y >= -.012f;
             Vector3 key = (day ? direct : moon) * (1 - veil);
             Vector3 toward = day ? sun : -sun;
+            if (day)
+            {
+                // A low sun passes over the ground and lands on trunks, walls
+                // and crowns. They throw some of it back into the shade.
+                Vector3 thrown = key * new Vector3(.30f, .21f, .11f) * (.11f * MathF.Sqrt(1 - sun.Y * sun.Y) * (1 - Rules.Ease(sun.Y / Tipped)));
+                up += thrown;
+                side += thrown * 1.4f;
+            }
             Vector3 fall = up + key * MathF.Max(0, toward.Y);
             // The colour of the ground comes back up. Snow lights a face from below.
             Vector3 down = fall * Vector3.Lerp(Vector3.Lerp(new Vector3(.19f, .165f, .125f), new Vector3(.15f, .145f, .14f), Values[Land].Y), new Vector3(.58f, .61f, .66f), snow);
 
             // Expose for a grey card lying on the ground. The eye follows
             // the light most of the way down, so dusk is dim and night is dark.
-            float card = Vector3.Dot(fall, Weigh);
+            // Under a low sun the card is tipped towards it. Lying flat it saw
+            // only shade, and the shade of evening came out as bright as noon.
+            float card = Vector3.Dot(up + key * MathF.Max(day ? Tipped : 0, toward.Y), Weigh);
             const float noon = 6.2f;
             float expose = MathF.Min(6.2f, 1.5f / MathF.Pow(MathF.Max(1e-4f, card), .72f) / MathF.Pow(noon, .28f));
             // A storm should feel dark, not like a grey noon.
