@@ -37,6 +37,8 @@ namespace Labyrinth.Rendering
         // Drawing back, in the air or getting its weight back, it takes no steps.
         public bool Set => Leaps || State is FoeState.Windup or FoeState.Recover;
         public float Air => Leaps ? Sin(PI * Rules.Clamp(Progress, 0, 1)) : 0;
+        // Nose up as it goes, nose down as it comes.
+        public float Tip => Leaps ? Cos(PI * Rules.Clamp(Progress, 0, 1)) * Rules.Ease(Rules.Clamp(Progress * 5, 0, 1)) : 0;
         public float Heft => State != FoeState.Recover ? 0 : Progress < .14f ? Rules.Ease(Rules.Clamp(Progress / .14f, 0, 1)) : 1 - Rules.Ease(Rules.Clamp((Progress - .14f) / .5f, 0, 1));
         // The feet come back under it one after the other, and not along the floor.
         public float Fore => State == FoeState.Recover ? Rules.Ease(Rules.Clamp(2 * Hit - 1, 0, 1)) : Hit;

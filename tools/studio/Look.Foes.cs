@@ -13,7 +13,7 @@ internal static partial class Shot {
   // In a clip each lives on from there: its state goes round, and whoever has a pace walks ahead at it.
   // "Fight:Hound" stands a sailor at the first anchor and lets a hound come from the second, moved and
   // timed by the game's own authority from two seconds before it draws back:
-  //   hound @bay6/0/-1 @bay6/.55/-.5 Fight:Hound        or Fight:Weaver:Windup, to wait for her leap
+  //   hound @bay6/0/-1 @bay6/.55/-.5 Fight:Hound        or Fight:Weaver:Windup:1.3:guard, to wait for her leap, begin 1.3 seconds before it and stand on guard
   // kind : state : how far through : metres to the right, as they are seen : metres ahead : degrees turned : phase
   static partial void AddFoes(Pack pack) {
     if (Environment.GetEnvironmentVariable("FOES") is not string file || file.Length == 0) return;
@@ -30,7 +30,7 @@ internal static partial class Shot {
   static (List<Labyrinth.Checks.Run.HuntTrials.Moment> Reel, int Cue) Met(int cam, Point sailor, Point from, string what) {
     if (fights.TryGetValue(cam, out var met)) return met;
     var say = what.Split(':'); var kind = Enum.Parse<FoeKind>(say[1], true); trials ??= new Labyrinth.Checks.Run.HuntTrials(Both);
-    var reel = trials.Reel(kind, sailor, from, 20 * Rules.Hz); int cue = Labyrinth.Checks.Run.HuntTrials.Cue(reel, 2 * Rules.Hz, say.Length > 2 ? Enum.Parse<FoeState>(say[2], true) : null); if (cue < 0) throw new Exception(kind + " never strikes there");
+    var reel = trials.Reel(kind, sailor, from, 20 * Rules.Hz); int cue = Labyrinth.Checks.Run.HuntTrials.Cue(reel, (int)((say.Length > 3 && say[3].Length > 0 ? float.Parse(say[3]) : 2) * Rules.Hz), say.Length > 2 && say[2].Length > 0 ? Enum.Parse<FoeState>(say[2], true) : null); if (cue < 0) throw new Exception(kind + " never strikes there");
     Console.WriteLine("  " + Names[cam] + ": " + Labyrinth.Checks.Run.HuntTrials.Judge(kind, reel, cue, Film(cam).Pictures));
     return fights[cam] = (reel, cue);
   }
@@ -78,8 +78,11 @@ internal static partial class Shot {
       var part = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); if (part.Length < 4 || part[0] != Names[cam]) continue;
       var middle = Anchor(part[1]); float facing = (Anchor(part[2]) - middle).Yaw; var way = Point.Forward(facing); int seat = 0;
       if (part[3].StartsWith("Fight:")) {
-        var (reel, cue) = Met(cam, middle, Anchor(part[2]), part[3]); var struck = Dress(Outfit.Crew(Bodies, 0, Ware.None), "sailor"); struck.At = struck.Start = middle; struck.Doing = "stand"; struck.Facing = way;
-        struck.Blow = t => { int now = cue + (int)MathF.Floor((t - 3) * Rules.Hz); for (int k = 0; k < 15; k++) if (now - k >= 0 && now - k < reel.Count && reel[now - k].Struck) { var from = reel[now - k]; float past = k / (float)Rules.Hz + (t * Rules.Hz % 1) / Rules.Hz; return (middle - from.Foe.At).Unit * (.8f * Rules.Ease(MathF.Min(1, past / .05f)) * MathF.Exp(-7 * past)); } return default; };
+        var (reel, cue) = Met(cam, middle, Anchor(part[2]), part[3]); var say = part[3].Split(':'); var struck = Dress(Outfit.Crew(Bodies, 0, Ware.None), "sailor"); struck.At = struck.Start = middle; struck.Doing = say.Length > 4 ? say[4] : "stand"; struck.Facing = way;
+        struck.Act = (b, t) => { // where the authority has them, turned towards what comes, and reeling from the last blow
+          float when = Math.Clamp(cue + (t - 3) * Rules.Hz, 1, reel.Count - 1); int now = (int)when; var was = reel[now - 1].Sailor; var here = V.Lerp(was, reel[now].Sailor, when - now); b.Start = new Point(here.X, here.Z); b.Blow = default;
+          var foe = reel[Math.Max(0, now - 6)].Foe.At - b.Start; if (foe.Length > .5f) b.Facing = (b.Facing + foe.Unit * .12f).Unit;
+          for (int k = 0; k < 15; k++) if (now - k >= 0 && reel[now - k].Struck) { float past = (k + when - now) / Rules.Hz; b.Blow = (b.Start - reel[now - k].Foe.At).Unit * (.8f * Rules.Ease(MathF.Min(1, past / .05f)) * MathF.Exp(-7 * past)); break; } };
         yield return struck; continue;
       }
       foreach (var f in part[3].Split(';').Select(one => one.Split(':')).Where(f => f[0] == "Person")) {

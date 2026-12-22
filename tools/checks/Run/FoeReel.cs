@@ -76,6 +76,8 @@ namespace Labyrinth.Checks.Run
             return blow < 0 ? -1 : Math.Max(1, blow - before);
         }
 
+        internal static float Nearest(List<Moment> reel) => reel.Min(m => new Vector2(m.Sailor.X - m.Foe.At.X, m.Sailor.Z - m.Foe.At.Z).Length());
+
         // What an eye would object to: feet that slip, a back that never bends
         // and a blow that arrives no faster than it was drawn back.
         internal static string Judge(FoeKind kind, List<Moment> reel, int from, int ticks)
@@ -127,7 +129,7 @@ namespace Labyrinth.Checks.Run
                 }
                 last = now;
             }
-            return $"{kind,-12} walks {walked,4:F1} m, {(walking == 0 ? "no feet to judge" : $"slips {100 * slip / MathF.Max(.01f, gone),3:F0} cm in a metre")}, back bends through {(high - low) * 57.3f,3:F0} degrees, draws back at {drawn,4:F1} m/s and strikes at {struck,4:F1}, rises {100 * up1:F0} and sinks {100 * down1:F0} cm, drags its feet {100 * drag:F0}:{states}";
+            return $"{kind,-12} walks {walked,4:F1} m, {(walking == 0 ? "no feet to judge" : $"slips {100 * slip / MathF.Max(.01f, gone),3:F0} cm in a metre")}, back bends through {(high - low) * 57.3f,3:F0} degrees, draws back at {drawn,4:F1} m/s and strikes at {struck,4:F1}, rises {100 * up1:F0} and sinks {100 * down1:F0} cm, drags its feet {100 * drag:F0}, comes within {Nearest(reel):F2} m:{states}";
         }
     }
 }

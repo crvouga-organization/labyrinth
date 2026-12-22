@@ -45,12 +45,17 @@ namespace Labyrinth.Checks
                 // Each kind walks up to somebody in the sixth court and strikes, as it does in play.
                 using var stage = new HuntTrials(Load(7));
                 var (sailor, from) = stage.Court(6);
+                string through = "";
                 foreach (var kind in Enum.GetValues<FoeKind>().Where(k => k < FoeKind.Count && FoesForms.Has(k)))
                 {
                     var moments = stage.Reel(kind, sailor, from, 14 * Rules.Hz);
                     int cue = HuntTrials.Cue(moments, 60);
                     Console.WriteLine(cue < 0 ? $"{kind,-12} never strikes" : HuntTrials.Judge(kind, moments, cue, 150));
+                    // Nobody who leaps may end up inside the person they leapt at.
+                    float near = HuntTrials.Nearest(moments), least = Foes.Card(kind).Radius + .2f;
+                    if (Foes.Card(kind).Lunge > 0 && near < least) through += $"{kind} comes within {near:F2} m, and its own half is {least:F2}; ";
                 }
+                if (through != "") throw new System.IO.InvalidDataException(through);
                 return;
             }
             var bosses = new int[(int)FoeKind.Count + 1];

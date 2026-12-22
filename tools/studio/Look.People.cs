@@ -13,7 +13,7 @@ namespace Studio {
 internal static partial class Shot {
   sealed class Being {
     public string Who = "", Doing = ""; public Outfit Wears, Day; public BodyMotion Motion; public FigureRig Rig; public BodyPose Pose; public Point At;
-    public Point Start, Facing; public float Speed, Phase; public Func<float, Point> Blow; public ActorPose Before; public BodyInput Last; public Fittings Holds;
+    public Point Start, Facing; public float Speed, Phase; public Action<Being, float> Act; public Point Blow; public ActorPose Before; public BodyInput Last; public Fittings Holds;
   }
   static Figure bodies; static Figure Bodies => bodies ??= Figure.Read(File.ReadAllBytes("Assets/Labyrinth/Motion/Resources/LabyrinthFigure.bytes"));
   static Being Dress(Outfit wears, string who = "") => new Being { Who = who, Wears = wears, Day = wears, Motion = new BodyMotion(wears), Rig = new FigureRig(wears.Figure, wears.Body) };
@@ -45,7 +45,7 @@ internal static partial class Shot {
   static float Floor(Point at) => H.OnBoat(at, Phase) || H.OnShip(at) || H.OnPier(at) ? Harbor.Deck : S.Sample(at).Y;
 
   static void Extra(Being b, float t, float dt) {
-    var at = b.At = b.Start + b.Facing * (b.Speed * (t - 3)); float y = Floor(at); Footing(at, y, b.Facing.Yaw, out var left, out var right);
+    b.Act?.Invoke(b, t); var at = b.At = b.Start + b.Facing * (b.Speed * (t - 3)); float y = Floor(at); Footing(at, y, b.Facing.Yaw, out var left, out var right);
     var input = new BodyInput(at, y, b.Facing.Yaw, b.Facing * b.Speed, left, right);
     if (b.Speed > 0) { b.Phase += dt * b.Speed / (2 * Walking.StepLength(b.Wears.Shape.Height, b.Speed, 0, 0, 0, 0)); b.Phase -= MathF.Floor(b.Phase); input.WalkCycle = b.Phase; }
     if (Enum.TryParse<Stint>(b.Doing, true, out var stint)) input.Stint = stint; if (b.Doing == "basket") input.LoadKg = 6;
@@ -58,7 +58,7 @@ internal static partial class Shot {
     float beat = (t - 3) % 2.4f; if (beat < 0) beat += 2.4f; // acted over and over, from the first picture on
     if (b.Doing == "dodge" && beat < .5f) { input.Dodge = MathF.Max(.001f, beat / .5f); input.Dash = b.Facing; }
     if (b.Doing == "hit" && beat < .5f) input.Blow = b.Facing * (-.8f * Rules.Ease(beat / .05f) * MathF.Exp(-7 * beat));
-    if (b.Doing == "fall" && beat < 1.3f && t > 3) input.Life = Condition.Down; if (b.Blow != null) input.Blow = b.Blow(t);
+    if (b.Doing == "fall" && beat < 1.3f && t > 3) input.Life = Condition.Down; if (b.Act != null) input.Blow = b.Blow;
     b.Pose = b.Motion.Step(input, dt); b.Last = input;
   }
   // The same reading of a resident that Player/Engine/People.cs makes.

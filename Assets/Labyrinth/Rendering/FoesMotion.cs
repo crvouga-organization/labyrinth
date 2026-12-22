@@ -121,9 +121,9 @@ namespace Labyrinth.Rendering
             g.HindR += Along(Step(s.Walked, length, duty, lead + pair, lift, out float e), s.Drift) * go;
             // Off the floor with all four, and down on the front pair first.
             float heft = s.Heft, air = s.Air;
-            g.Shift += V(0, .3f * air, .16f * heft) * leg; g.Dive -= .27f * leg * heft; g.Drop -= .08f * leg * heft; g.Neck += .3f * heft; g.Nod += .12f * heft; g.Arch += .12f * heft;
-            g.FrontL.Y += leg * (.34f * air + .12f * s.Lifted(s.Fore)); g.FrontR.Y += leg * (.44f * air + .12f * s.Lifted(s.Aft));
-            g.HindL.Y += leg * (.3f * air + .12f * s.Lifted(s.Aft)); g.HindR.Y += leg * (.24f * air + .12f * s.Lifted(s.Fore));
+            g.Shift += V(0, .3f * air, .16f * heft) * leg; g.Dive += (.2f * s.Tip - .27f * heft) * leg; g.Drop -= (.14f * s.Tip + .08f * heft) * leg; g.Neck += .3f * heft; g.Nod += .12f * heft; g.Arch += .12f * heft;
+            g.FrontL += V(0, .5f * air + .12f * s.Lifted(s.Fore), .4f * air) * leg; g.FrontR += V(0, .62f * air + .12f * s.Lifted(s.Aft), .3f * air) * leg;
+            g.HindL += V(0, .4f * air + .12f * s.Lifted(s.Aft), -.5f * air) * leg; g.HindR += V(0, .3f * air + .12f * s.Lifted(s.Fore), -.62f * air) * leg;
             float t = s.Walked / length * 2 * PI, bound = run * g.Bound * go;
             g.Shift.Y += leg * (.045f * bound * Sin(t + 1) - .012f * go * Cos(2 * t));
             float rock = .13f * bound * Sin(t);

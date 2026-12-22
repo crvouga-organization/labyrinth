@@ -238,6 +238,8 @@ namespace Labyrinth.Simulation
                 case FoeState.Windup:
                     if (f.Timer > 9) { Face(ref f, prey, 6); mind.Aim = prey; }
                     if (f.Timer > 0) return;
+                    // Her forelegs come down either side of them, not all of her on top.
+                    mind.Aim = Short(f.At, mind.Aim, Touch(card));
                     Point d = mind.Aim - f.At;
                     if (d.Length > card.Lunge) mind.Aim = f.At + d.Unit * card.Lunge;
                     Enter(ref f, FoeState.Leap, 12);
