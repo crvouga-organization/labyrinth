@@ -34,6 +34,10 @@ import json, os, subprocess, sys
 jobs = []
 for name, change in json.load(open(sys.argv[1])).items():
     env = {**os.environ, "LOOK_OUT": f"{sys.argv[2]}/{name}"}
+    # A ref, a list of changed lines, or both: {"from": ref, "lines": [...]}
+    if isinstance(change, dict):
+        change, lines = change["from"], change.get("lines", [])
+        env["LOOK_PATCH"] = json.dumps(lines)
     if isinstance(change, str):
         env["LOOK_FROM"] = f"{sys.argv[2]}/../from-{name}"
         subprocess.run(["bash", "-euo", "pipefail", "-c", 'rm -rf "$1"; mkdir -p "$1"; git archive "$2" Assets/Labyrinth/Rendering/Resources tools/studio/look | tar -x -C "$1"', "-", env["LOOK_FROM"], change], check=True)
@@ -55,5 +59,5 @@ R
 { echo 'set -eu; cd "$1"; export TMPDIR=$1 PATH=/opt/homebrew/bin:$HOME/.local/share/mise/shims:$PATH'; note
   echo 'PLAYWRIGHT=$1/node/package.json node run/look.mjs scene look out "$(cat options.json)" 2>&1'; note; } |
   "${ssh[@]}" /bin/bash -s "$there" | tee "$O/air.txt"
-rm -f "$O"/apart-*.png
-"${ssh[@]}" "tar -cf - -C '$there/out' ." | tar -xf - -C "$O"
+rm -f "$O"/apart-*.png "$O"/whole-*.png
+"${ssh[@]}" "tar -cf - -C '$there/out' ." | tar --warning=no-unknown-keyword -xf - -C "$O"
