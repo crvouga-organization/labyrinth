@@ -110,7 +110,7 @@ internal static partial class Shot {
     float y = h[0] == '=' ? float.Parse(h.Substring(1)) : h[0] == '~' ? Harbor.Deck + float.Parse(h.Substring(1)) : Math.Max(S.Sample(p).Y, Harbor.Sea) + float.Parse(h);
     return new V(p.X, y, p.Z);
   }
-  static RunPlan Run; static List<Fittings.Bed> Beds;
+  static RunPlan Run; static List<Fittings.Bed> Beds = new List<Fittings.Bed>();
   // The flattest dry 20 m in the open country beside the road.
   static (Point At, Point Side, float Yaw) Line() {
     float best = 1e9f; (Point, Point, float) found = default;
@@ -168,7 +168,7 @@ internal static partial class Shot {
     }
     foreach (var piece in IslandPieces.For(plan, S))
       if (piece.When == null || piece.When(run)) Part(piece.Shape(), piece.At, piece.Y, piece.Yaw, wide: piece.Wide, tall: piece.Tall);
-    Blocks.Clear(); foreach (var bed in Beds) Block(bed, bed.Core, rows, false);
+    Blocks.Clear(); Beds.Clear();
     MazeLive(points, ids, rows, plan);
     var spire = plan.Maze.Spire;
     if (spire != null) { var tower = Fittings.Spire(spire, S.Seed); Console.WriteLine($"spire at {spire.At} height {spire.Height:F1} bearing {spire.Bearing - spire.Floor:F1}, {spire.Feet.Count} feet, {spire.At.Distance(w.Chest):F1} m from the coffer, {tower.Indices.Count / 3} triangles"); Part(tower, spire.At, spire.Floor); }

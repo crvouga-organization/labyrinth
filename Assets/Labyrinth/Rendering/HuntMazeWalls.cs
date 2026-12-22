@@ -192,14 +192,8 @@ namespace Labyrinth.Rendering
                     for (int i = -7; i <= 7; i++)
                     {
                         m.F.Block(On(i * .72f, 4.33f), Abs(along.X) > .5f ? .09f : 1.7f, .1f, Abs(along.X) > .5f ? 1.7f : .09f, 0x74624a, Wood);
-                        for (int k = 0; k < 3; k++)
-                        {
-                            float a = m.Roll() * 6.28f, size = .7f + .5f * m.Roll();
-                            var up = Vector3.Normalize(new Vector3(Sin(a), .25f - 1.1f * m.Roll(), Cos(a)));
-                            m.Leaves.Spray(On(i * .72f + m.Roll() * .5f, 4.42f), Vector3.Normalize(Vector3.Cross(up, Y)) * size, up * size, Vector3.Normalize(Y + up * .4f), Dye(0x456a30, 0x9cb45c, m.Roll()), LeafCards.Ivy);
-                            if (m.Roll() < .35f) m.F.Lump(On(i * .72f + m.Roll() * .5f, 4.2f - .4f * m.Roll()) + new Vector3(m.Roll() - .5f, 0, m.Roll() - .5f), new Vector3(.07f, .06f, .07f), Dye(0xc05a72, 0xf0e2d8, m.Roll()), Weave, 6, 4);
-                        }
                     }
+                    MantleGrowth.Arbour(m.Bed, m.Plan.Theme, On(0, 4.4f), new Vector3(along.X, 0, along.Z), 5.2f, .85f, Rules.Stream(m.Seed, 0x4172626fUL + (ulong)d));
                     break;
             }
         }
@@ -223,6 +217,7 @@ namespace Labyrinth.Rendering
                         if (m.Roll() < .35f) continue;
                         // The same device on each: his crown, over the water.
                         float x = e * 2.45f, top = h * .84f, drop = Min(4.6f, top - 2.4f), w = 1.5f;
+                        m.Keep(s, d, x, top - drop / 2, w + .2f, drop + .4f);
                         uint cloth = m.Plan.Theme == Theme.Haunted ? 0x33495cu : m.Plan.Theme == Theme.Plague ? 0x5c5a2cu : 0x6c2a28u;
                         Hanging(m, s, x, top, drop, w, cloth);
                         f.Rod(s.At(x - w * .56f, top, .12f), s.At(x + w * .56f, top, .12f), .035f, .035f, Bronze, Metal, 6);
@@ -242,13 +237,14 @@ namespace Labyrinth.Rendering
                         foreach (int e in Sides) { f.Panel(s, e * 2.6f - .14f, 5.6f, e * 2.6f + .14f, 7.4f, .02f, 0x101114, Matte); f.Panel(s, e * 2.6f - .5f, 6.6f, e * 2.6f + .5f, 6.86f, .025f, 0x101114, Matte); }
                     break;
                 case AreaKind.Library:
-                    if (pick < .62f) Books(m, s, 3.4f, Min(h, 7.6f));
+                    if (pick < .62f) { Books(m, s, 3.4f, Min(h, 7.6f)); m.Keep(s, d, 0, (3.4f + Min(h, 7.6f)) / 2, 10.4f, Min(h, 7.6f) - 3.3f); }
                     else
                     {
                         // A tall window with the night behind it, and heavy curtains.
                         foreach (int e in Sides)
                         {
                             float x = e * 2.5f, top = Min(h, 7.8f);
+                            m.Keep(s, d, x, (3.3f + top) / 2, 2.6f, top - 3.2f);
                             f.Panel(s, x - .75f, 3.3f, x + .75f, top - .5f, .02f, 0x24333c, Matte, DistrictPanels.DarkPane);
                             for (int i = -1; i <= 1; i++) f.Board(s, x + i * .74f, (3.3f + top) / 2 - .2f, .06f, .09f, top - 3.6f, .1f, 0x5b3f2b);
                             for (int i = 0; i < 4; i++) f.Board(s, x, 3.3f + i * (top - 3.8f) / 3, .05f, 1.5f, .07f, .08f, 0x5b3f2b);
@@ -263,6 +259,7 @@ namespace Labyrinth.Rendering
                     {
                         // A dial that has lost the hour but kept the hand.
                         float r = Min(2.3f, h * .28f), y = h - r - .4f;
+                        m.Keep(s, d, 0, y, 2.2f * r, 2.2f * r);
                         const int n = 20;
                         for (int i = 0; i < n; i++)
                         {
@@ -291,6 +288,7 @@ namespace Labyrinth.Rendering
                     // More of the town, up and up, with nobody at the windows.
                     uint plaster = Plasters[(int)(pick * 5.99f)], paint = Paints[(int)(m.Roll() * 4.99f)];
                     float top = Min(h, 8.6f);
+                    m.Keep(s, d, 0, (2.9f + top) / 2, 10.2f, top - 2.9f);
                     f.Panel(s, -5.2f, 2.6f, 5.2f, top, .04f, plaster, Matte, DistrictPanels.Plaster);
                     for (float y = 2.7f; y < top; y += 2.45f) f.Board(s, 0, y, .1f, 10.4f, .2f, .16f, Oak);
                     for (int i = 0; i <= 5; i++) f.Board(s, (i - 2.5f) * 2.05f, (top + 2.7f) / 2, .08f, .16f, top - 2.7f, .12f, Oak);
@@ -304,6 +302,7 @@ namespace Labyrinth.Rendering
                     {
                         float x = (i - 1) * 3.1f + m.Roll(), y = 3.3f + 1.6f * m.Roll(), luck = m.Roll();
                         if (y + 1.2f > h) continue;
+                        m.Keep(s, d, x, y, luck < .52f ? 1.9f : 1.6f, 2.1f);
                         const uint Dressed = 0x948a76;
                         f.Panel(s, x - .5f, y - .75f, x + .5f, y + .75f, .03f, 0x8a7d6c, Matte, DistrictPanels.Opening);
                         f.Board(s, x, y + .87f, .07f, 1.5f, .24f, .18f, Dressed, Matte, .04f);
@@ -327,12 +326,6 @@ namespace Labyrinth.Rendering
                             }
                             foreach (float k in new[] { -.36f, .32f }) Plank(m, s, hinge + e * .02f - lean * k, y + k, hinge + e * .5f - lean * k, y + k - .5f * Abs(lean), .16f, .11f, .03f, 0x5f5140);
                         }
-                    }
-                    for (int i = 0; i < 70; i++)
-                    {
-                        float x = (m.Roll() - .5f) * 10, y = h * (1 - m.Roll() * m.Roll() * .9f), size = .5f + .5f * m.Roll();
-                        if (Sin(x * 1.3f + d) * .5f + .5f < 1 - y / h) continue;
-                        m.Leaves.Spray(s.At(x, y, .05f), s.Along * size, (-Y + s.Along * (m.Roll() - .5f)) * size, Vector3.Normalize(s.Out + Y * .3f), Dye(0x3a5a2c, 0x86a04c, m.Roll()), LeafCards.Ivy);
                     }
                     foreach (int e in Sides) f.Rod(s.At(e * 3.4f, 5.2f, 0), s.At(e * 3.4f + .3f, 5.0f, 1.3f + m.Roll()), .12f, .1f, 0x2a2521, Wood, 5);
                     break;

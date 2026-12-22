@@ -108,8 +108,7 @@ namespace Labyrinth.Checks
                         a.Y == b.Y && a.Y == source.Y && a.Material == b.Material &&
                         a.R == source.R && a.G == source.G && a.B == source.B, "move only the surveyed berth");
             }
-            Require(library.Load("glazes").Tile("timber").Linear &&
-                    !library.Load("pigments").Tile("wetness").Linear, "correct colour spaces");
+            Require(!library.Load("pigments").Tile("wetness").Linear, "correct colour spaces");
             Require(library.Load("timbres").Sound("bell").Mono.Length > 4 * 48000, "preserve the ship bell tail");
             CheckContactTimbres(library.Load("timbres"));
             Reject(() => IngredientLibrary.Open(Read, new string('0', 64)), "mismatched ingredient identity");

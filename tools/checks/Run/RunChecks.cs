@@ -98,10 +98,10 @@ namespace Labyrinth.Checks
             foreach (var island in new[] { chart.First, chart.Second })
             {
                 var plan = RunPlan.For(island);
-                var beds = Labyrinth.Rendering.Fittings.Hedges(plan, island);
-                int sprays = beds.Sum(b => b.Leaves.Vertices.Count / 4), core = beds.Sum(b => b.Core.Indices.Count / 3);
-                Require(beds.Count > 4 && sprays > 2000 && sprays < 36000 && core < 50000 && beds.All(b => b.Leaves.Vertices.Count < 65536),
-                    $"seed {island.Seed} has {beds.Count} beds of hedge, {sprays} sprays and {core} triangles");
+                var beds = new Labyrinth.Rendering.MazeDrawing(plan, island).Finish().Beds;
+                int solid = beds.Sum(b => b.Solid.Faces.Count / 3), leaves = beds.Sum(b => b.Cards.Faces.Count / 3), close = beds.Sum(b => b.Close.Faces.Count / 3);
+                Require(beds.Count(b => !b.Cards.Empty) > 4 && leaves > 20000 && solid + leaves < 420000 && close < 900000,
+                    $"seed {island.Seed} has {beds.Count} beds, {solid} triangles of hedge and wood, {leaves} of leaves and {close} close by");
                 // Whoever sails in has to be able to see what they have come for.
                 var spire = plan.Maze.Spire;
                 Require(spire != null && spire.Feet.Count >= 6, $"seed {island.Seed} has no tower over the heart");
@@ -116,7 +116,7 @@ namespace Labyrinth.Checks
                     Require(port < .66f && tower < .66f, $"seed {island.Seed} wakes its crew facing away from the port by {port:F2} and the tower by {tower:F2}");
                 }
                 Console.WriteLine($"seed {island.Seed}: a tower {spire.Height:F0} m high, {ship.Distance(spire.At):F0} m from the ship and {clear * 57.3f:F1} degrees clear of the trees");
-                Console.WriteLine($"seed {island.Seed}: hedges in {beds.Count} beds, {sprays} sprays over {core} triangles");
+                Console.WriteLine($"seed {island.Seed}: growth in {beds.Count} beds, {solid} triangles of hedge and wood, {leaves} of leaves, {close} close by");
             }
             foreach (var island in new[] { chart.First, chart.Second })
             {

@@ -143,22 +143,5 @@ namespace Labyrinth.Rendering
                         into, radius * (.62f - .4f * t), Rules.Stream(key, (ulong)(40 + i)), forks - 1);
             }
         }
-
-        // Leaves hanging down a face from `top`. Cards from the shared page, so
-        // put them in a set that is drawn with the leaves, like Bed.Leaves.
-        internal void Creeper(Vector3 top, Vector3 along, Vector3 outward, float width, float drop, uint leaf, uint tip, ulong key)
-        {
-            int count = (int)Rules.Clamp(width * drop * 9, 6, 160);
-            for (int i = 0; i < count; i++)
-            {
-                ulong id = Rules.Stream(key, (ulong)i);
-                float x = Rules.Unit(id, 1) - .5f, strand = .45f + .55f * Rules.Unit(key, (ulong)(500 + (int)((x + .5f) * 7)));
-                float fall = drop * strand * Pow(Rules.Unit(id, 2), .8f), size = .42f + .3f * Rules.Unit(id, 3);
-                Vector3 at = top + along * (x * width) - Y * fall + outward * (.03f + .07f * Rules.Unit(id, 4));
-                Vector3 up = Vector3.Normalize(-Y + along * (.9f * (Rules.Unit(id, 5) - .5f)) + outward * (.12f + .3f * Rules.Unit(id, 6)));
-                Vector3 side = Vector3.Normalize(Vector3.Cross(up, outward));
-                Spray(at, side * size, up * size, Vector3.Normalize(outward + Y * .3f), Dye(leaf, tip, .5f * fall / drop + .3f * Rules.Unit(id, 7)), LeafCards.Ivy);
-            }
-        }
     }
 }

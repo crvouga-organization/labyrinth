@@ -24,7 +24,7 @@ namespace Studio { internal static partial class Shot {
       from = Worked();
     }
     Run("sea swell", () => Swell.For(island)); Run("ground heights", () => GroundHeights.Fit(chunks)); Run("ground shelter", () => DistrictShade.Fit(island, chunks));
-    RunPlan plan = null; Run("run plan", () => plan = RunPlan.For(island)); var maze = new MazeDrawing(plan, island); Steps("maze", maze.Steps()); Run("hedges", () => Fittings.Hedges(plan, island));
+    RunPlan plan = null; Run("run plan", () => plan = RunPlan.For(island)); var maze = new MazeDrawing(plan, island); Steps("maze", maze.Steps());
     Steps("puzzles", Enumerable.Range(0, plan.Puzzles.Count).Select(i => new PuzzleStage(plan, i, island)));
     var models = new DistrictModels(island, library); foreach (var c in chunks) Steps("cut in pieces", models.Steps(c)); Steps("cut in pieces", models.Steps(maze));
     var grown = library.Load("trees"); var stock = new TreeStock(run => grown.Runs[run]);

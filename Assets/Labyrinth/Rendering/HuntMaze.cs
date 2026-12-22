@@ -67,7 +67,10 @@ namespace Labyrinth.Rendering
         // The masses of one court, on the origin of the bed they belong to.
         sealed class Mason
         {
-            public Fittings F, Leaves, Fine;
+            public Fittings F, Fine;
+            public Bed Bed;
+            public int Index;
+            public List<FaceOpening> Openings;
             public RunPlan Plan;
             public IIsland Island;
             public Vector3 Origin;
@@ -77,6 +80,12 @@ namespace Labyrinth.Rendering
             ulong n;
             public List<MazeGlow> Glows;
             public float Roll() => Rules.Unit(Seed, ++n);
+            // Nothing may grow over this part of the wall.
+            public void Keep(in Side s, int way, float x, float y, float wide, float high)
+            {
+                float mid = s.At(x, y).Y + Origin.Y;
+                Openings?.Add(new FaceOpening(Index * 4 + way, x - wide / 2, mid - high / 2, x + wide / 2, mid + high / 2));
+            }
             // Wax or iron stays with the court. The light goes out with the maze.
             public void Glow(Vector3 at, GlowKind kind) => Glows.Add(new MazeGlow(at + Origin, kind, Area));
             public void Candle(Vector3 at, float height)
@@ -95,7 +104,7 @@ namespace Labyrinth.Rendering
 
         // Everything still, for each block of courts that the hedges use too.
         // One step for each court, so that a browser can breathe in between.
-        internal static IEnumerable<int> Courts(RunPlan plan, IIsland island, List<Bed> order, List<MazeGlow> glows)
+        internal static IEnumerable<int> Courts(RunPlan plan, IIsland island, List<Bed> order, List<MazeGlow> glows, List<FaceOpening> openings)
         {
             var beds = new Dictionary<(int, int), Bed>();
             var byBay = new Dictionary<int, List<Built>>();
@@ -113,7 +122,7 @@ namespace Labyrinth.Rendering
                 if (!beds.TryGetValue(key, out var bed)) { beds.Add(key, bed = new Bed { At = bay.At, Y = bay.Y }); order.Add(bed); }
                 var m = new Mason
                 {
-                    F = bed.Core, Leaves = bed.Leaves, Fine = bed.Fine, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
+                    F = bed.Core, Fine = bed.Fine, Bed = bed, Index = i, Openings = openings, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
                     Bay = bay, Area = kind, Seed = Seeded(plan, i)
                 };
                 Lightly(m, () => Pave(m));
@@ -125,7 +134,7 @@ namespace Labyrinth.Rendering
             {
                 var bay = plan.Maze.Bays[h.Bay];
                 var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
-                Warn(new Mason { F = bed.Fine, Leaves = bed.Leaves, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
+                Warn(new Mason { F = bed.Fine, Fine = bed.Fine, Bed = bed, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
                     Bay = bay, Area = h.Area, Seed = Rules.Stream(plan.Seed, 0x486178 + (ulong)(h.Bay * 7 + (int)h.Kind)) }, h);
             }
             foreach (var (at, half, y) in plan.Stakes)
@@ -317,7 +326,7 @@ namespace Labyrinth.Rendering
             switch (b.Kind)
             {
                 case BuiltKind.House: if (b.Area == AreaKind.Crypt) Vault(m, b, Of); else House(m, b, Of); break;
-                case BuiltKind.Hedge: Yew(m, b, Of); break;
+                case BuiltKind.Hedge: MantleGrowth.Yew(m.Bed, m.Plan, m.Put(b.At, low), b.Half.X, b.Half.Z, b.Top - low, Rules.Stream(m.Seed, (ulong)(long)Round(b.At.X * 8 + b.At.Z * 4096))); break;
                 case BuiltKind.Shelf: Stack(m, b, Of); break;
                 case BuiltKind.Tomb: Tomb(m, b, low); break;
                 case BuiltKind.Column: Column(m, b, low); break;
@@ -479,46 +488,6 @@ namespace Labyrinth.Rendering
                     if (r < .3f) m.F.Rod(s.At(x, y - .22f, .06f), s.At(x + w * .4f, y - .21f, .05f), .022f, .02f, Bone, Matte, 5);
                     if (r > .86f) m.Candle(s.At(x + w * .3f, y - .255f, .07f), .11f);
                 }
-            }
-        }
-
-        static void Yew(Mason m, Built b, Sides4 of)
-        {
-            (uint shade, uint leaf, uint tip) = m.Plan.Theme switch
-            {
-                Theme.Plague => (0x2c3018u, 0x656a32u, 0x9a8e50u), Theme.Haunted => (0x1b2b28u, 0x44685au, 0x82a08au), _ => (0x1d3018u, 0x48702fu, 0x8aa648u)
-            };
-            const float inset = .1f;
-            for (int d = 0; d < 4; d++)
-            {
-                var s = of(d, b.Top);
-                if (!s.Seen && (m.Bay.At - b.At).Dot(Maze.Ways[d]) < 0) continue;
-                int nx = Max1((int)Round(s.Width / .85f)), ny = Max1((int)Round(s.Height / .8f));
-                for (int i = 0; i < nx; i++)
-                for (int j = 0; j < ny; j++)
-                {
-                    float x0 = s.Width * ((float)i / nx - .5f), x1 = s.Width * ((i + 1f) / nx - .5f), y0 = s.Height * j / ny, y1 = s.Height * (j + 1) / ny;
-                    float B(int a, int c) => -inset + .13f * (Rules.Unit(m.Seed + (ulong)d, (ulong)(b.Key + 9 + a * 31 + c * 7 + (int)(b.At.X * 3))) - .5f);
-                    m.F.Leafed(s.At(x0, y0, B(i, j)), s.At(x1, y0, B(i + 1, j)), s.At(x1, y1, B(i + 1, j + 1)), s.At(x0, y1, B(i, j + 1)), s.Out,
-                        Dye(shade, leaf, .06f + .2f * j / ny + .12f * m.Roll()));
-                    for (int k = 0; k < (s.Seen ? 3 : 1); k++)
-                    {
-                        float u = m.Roll(), v = m.Roll(), size = .62f + .4f * m.Roll(), lean = 1.2f * (m.Roll() - .5f);
-                        var up = Vector3.Normalize(Y + s.Along * lean + s.Out * (.15f + .3f * m.Roll()));
-                        var side = Vector3.Normalize(Vector3.Cross(up, s.Out + s.Along * (.3f * (m.Roll() - .5f))));
-                        m.Leaves.Spray(s.At(x0 + (x1 - x0) * u, y0 + (y1 - y0) * v - .25f, -inset * .6f), side * (size * 1.1f), up * size,
-                            Vector3.Normalize(s.Out + Y * .35f), Dye(leaf, tip, .08f + .5f * (j + v) / ny + .3f * (m.Roll() - .5f)));
-                    }
-                }
-            }
-            var h = b.Half;
-            m.F.Leafed(m.Put(b.At + new Point(-h.X, -h.Z), b.Top - .08f), m.Put(b.At + new Point(h.X, -h.Z), b.Top - .08f), m.Put(b.At + h, b.Top - .08f), m.Put(b.At + new Point(-h.X, h.Z), b.Top - .08f), Y, Dye(shade, leaf, .4f));
-            int tufts = (int)(h.X * h.Z * 5) + 4;
-            for (int k = 0; k < tufts; k++)
-            {
-                var at = m.Put(b.At + new Point((m.Roll() * 2 - 1) * h.X, (m.Roll() * 2 - 1) * h.Z), b.Top - .3f);
-                float a = m.Roll() * 6.28f, size = .5f + .4f * m.Roll();
-                m.Leaves.Spray(at, new Vector3(Sin(a), 0, Cos(a)) * size, Vector3.Normalize(Y + new Vector3(Cos(a), 0, Sin(a)) * .3f) * size, Y, Dye(leaf, tip, .35f + .5f * m.Roll()));
             }
         }
 
@@ -693,24 +662,17 @@ namespace Labyrinth.Rendering
             var h = b.Half;
             for (int d = 0; d < 4; d++) { var s = of(d, b.Top); m.F.Board(s, 0, s.Height - .06f, -.08f, s.Width, .13f, .2f, 0xa89a7c, Matte, .03f); }
             m.F.Flat(m.Put(b.At + new Point(-h.X, -h.Z), b.Top - .08f), m.Put(b.At + new Point(h.X, -h.Z), b.Top - .08f), m.Put(b.At + h, b.Top - .08f), m.Put(b.At + new Point(-h.X, h.Z), b.Top - .08f), 0x3f3326, Matte);
-            uint flower = new[] { 0xb8476au, 0xd8b04au, 0x7a62b0u, 0xd9d6c6u }[b.Face];
-            int plants = (int)(h.X * h.Z * 7) + 3;
+            // Nobody has weeded here. One sort has the upper hand in each bed.
+            var luck = new Luck(Rules.Stream(m.Seed, (ulong)(long)Round(b.At.X * 8 + b.At.Z * 4096) ^ 0x426564));
+            var sound = HedgeLook.Of(m.Plan.Theme);
+            int plants = (int)(h.X * h.Z * 9) + 3;
             for (int k = 0; k < plants; k++)
             {
-                var p = b.At + new Point((m.Roll() * 2 - 1) * (h.X - .22f), (m.Roll() * 2 - 1) * (h.Z - .22f));
-                float size = .5f + .55f * m.Roll();
-                var foot = m.Put(p, b.Top - .12f);
-                for (int c = 0; c < 3; c++)
-                {
-                    float a = m.Roll() * 6.28f;
-                    m.Leaves.Spray(foot, new Vector3(Sin(a), 0, Cos(a)) * size, Vector3.Normalize(Y + new Vector3(Cos(a), 0, -Sin(a)) * .35f) * size, Vector3.Normalize(Y + new Vector3(Cos(a), 0, -Sin(a)) * .5f), Dye(0x466a30, 0x9ab058, .2f + .6f * m.Roll()), LeafCards.Shrub);
-                }
-                for (int c = 0; c < 2; c++)
-                    if (m.Roll() < .6f)
-                    {
-                        var head = foot + new Vector3((m.Roll() - .5f) * size * .7f, size * (.6f + .4f * m.Roll()), (m.Roll() - .5f) * size * .7f);
-                        m.F.Lump(head, new Vector3(.06f, .045f, .06f), Dye(flower, 0xffffff, .3f * m.Roll()), Weave, 6, 4);
-                    }
+                var p = b.At + new Point((luck.Roll() * 2 - 1) * (h.X - .2f), (luck.Roll() * 2 - 1) * (h.Z - .2f));
+                var sprig = new Sprig(Vector3.Lerp(sound.Sound, sound.Sick, luck.Roll() * sound.Share) * 1.15f, luck.Between(.6f, .95f), 0) { Sway = .5f };
+                float tall = luck.Between(.8f, 1.35f);
+                var kind = luck.Roll() < sound.Bare ? LeafKind.Twig : luck.Roll() < .62f ? LeafKind.Flower : luck.Roll() < .5f ? LeafKind.Shrub : LeafKind.Fern;
+                Mantle.Clump(m.Bed.Cards, kind, m.Put(p, b.Top - .13f), kind == LeafKind.Flower ? tall * 1.35f : tall * .8f, kind == LeafKind.Flower ? 4 : 3, .5f, sprig, ref luck);
             }
         }
 
@@ -806,12 +768,20 @@ namespace Labyrinth.Rendering
             var end = new Point(alongX ? length / 2 : 0, alongX ? 0 : length / 2);
             ulong key = Rules.Stream(m.Seed, (ulong)(long)Round(b.At.X * 8 + b.At.Z * 4096));
             m.F.BrokenTop(m.Put(b.At - end, tall), m.Put(b.At + end, tall), thick, b.Face == 3 ? .4f : .62f, stone, key);
-            for (float t = .3f; t < length; t += .62f)
-                if (m.Roll() < .3f)
-                {
-                    float a = m.Roll() * 6.28f;
-                    m.Leaves.Spray(m.Put(b.At + end * (2 * t / length - 1), tall - .5f), new Vector3(Sin(a), 0, Cos(a)) * .8f, Y * .75f, Vector3.Normalize(Y + new Vector3(Cos(a), 0, Sin(a))), Dye(0x3f5f2e, 0x86a04c, m.Roll()), LeafCards.Shrub);
-                }
+            var luck = new Luck(key ^ 0x546f70);
+            var sound = HedgeLook.Of(m.Plan.Theme);
+            for (float t = .3f; t < length; t += .5f)
+                if (luck.Roll() < .42f)
+                    Mantle.Clump(m.Bed.Cards, luck.Roll() < sound.Bare ? LeafKind.Twig : luck.Roll() < .4f ? LeafKind.Fern : luck.Roll() < .5f ? LeafKind.Grass : LeafKind.Flower,
+                        m.Put(b.At + end * (2 * t / length - 1), tall - .22f), luck.Between(.6f, 1), 3, .6f,
+                        new Sprig(Vector3.Lerp(sound.Sound, sound.Sick, luck.Roll() * sound.Share), .9f, 0) { Sway = .6f }, ref luck);
+            // Ivy has the wall from both sides, and leaves the window alone.
+            for (int d = 0; d < 4; d++)
+            {
+                var s = of(d, tall);
+                if (s.Width < 1.6f || tall - m.Ground(b.At) < 1.2f) continue;
+                MantleGrowth.Over(m.Bed, m.Plan.Theme, s.At(0, 0, batter / 2), s.Along, s.Out, s.Width / 2, s.Height, window, key + (ulong)d);
+            }
             // What fell lies under the gap it left, close in against the wall.
             if (torn >= 0 && hurt > .6f) Heap(m, of(torn, tall), worst, 4 + (int)(m.Roll() * 4), stone, Rules.Stream(key, 77));
         }
@@ -989,11 +959,10 @@ namespace Labyrinth.Rendering
                     break;
                 case HazardKind.Bells:
                 {
-                    for (int i = 0; i < 8; i++)
-                    {
-                        float a = m.Roll() * 6.28f;
-                        m.Leaves.Spray(at - Y * .06f, new Vector3(Cos(a), 0, -Sin(a)) * .7f, Vector3.Normalize(new Vector3(Sin(a), .8f, Cos(a))) * .8f, Y, Dye(0x3f6a34, 0x90b060, m.Roll()), LeafCards.Shrub);
-                    }
+                    var luck = new Luck(Rules.Stream(m.Seed, 0x42656c6c));
+                    var sound = HedgeLook.Of(m.Plan.Theme);
+                    for (int i = 0; i < 3; i++)
+                        Mantle.Clump(m.Bed.Cards, i == 0 ? LeafKind.Shrub : LeafKind.Flower, at - Y * .08f, i == 0 ? 1.1f : 1.5f, 5, .9f, new Sprig(sound.Sound * 1.1f, .9f, 0) { Sway = .5f }, ref luck);
                     break;
                 }
                 case HazardKind.Chimney:
