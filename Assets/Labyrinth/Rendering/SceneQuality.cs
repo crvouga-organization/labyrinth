@@ -14,9 +14,9 @@ namespace Labyrinth.Rendering
         public readonly float ShadowMetres;
         public readonly int ShadowMap;
         // Points of a pixel that an edge is tested at. Laid side by side in motion
-        // at the reference Mac's own size, 2 hold ropes, planks and leaves as still
-        // as 4 do, for 2.6 ms less in the wood. Only a tree that changes its level
-        // shows a coarser grain.
+        // at the reference Mac's own size, 2 hold planks and leaves about as still
+        // as 4 do, for 2.6 ms less in the wood, and cords too since they widen
+        // with distance. Shingles, and a tree that changes its level, are coarser.
         public readonly int Samples;
         // Memory: texels along a scanned material, and round the drawn sky.
         public readonly int Scan, Sky;
@@ -48,7 +48,7 @@ namespace Labyrinth.Rendering
             0 => new SceneQuality(1600 * 900, 90, 2048, 2, 512, 1024),
             1 => new SceneQuality(2240 * 1260, 120, 2048, 2, 512, 1024),
             3 => new SceneQuality(3840 * 2160, 220, 4096),
-            _ => new SceneQuality(SceneResolution.PixelBudget, 170, 4096, 2)
+            _ => new SceneQuality(SceneResolution.PixelBudget, 170, 2048, 2)
         };
     }
 }

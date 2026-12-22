@@ -455,7 +455,7 @@ namespace Labyrinth.Checks
                         (w != 5120 || scale == .625f), "dense scene resolution");
             }
             var usual = SceneQuality.At(SceneQuality.Default);
-            Require(usual.Pixels == SceneResolution.PixelBudget && usual.ShadowMetres == 170 && usual.ShadowMap == 4096 &&
+            Require(usual.Pixels == SceneResolution.PixelBudget && usual.ShadowMetres == 170 && usual.ShadowMap == 2048 &&
                     usual.Samples == 2 && usual.Scan == 1024 && usual.Sky == 2048,
                     "the default quality changed the picture");
             for (int i = 1; i < SceneQuality.Names.Length; ++i)
