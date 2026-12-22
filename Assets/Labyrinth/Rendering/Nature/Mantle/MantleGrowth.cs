@@ -203,9 +203,10 @@ namespace Labyrinth.Rendering
         }
 
         // A low wall that stands in the open, already on the origin of its bed.
-        internal static void Over(Fittings.Bed bed, Theme theme, Vector3 foot, Vector3 along, Vector3 outward, float half, float tall, bool window, ulong seed)
+        // It is thicker at the foot by its batter, and what climbs it follows.
+        internal static void Over(Fittings.Bed bed, Theme theme, Vector3 foot, Vector3 along, Vector3 outward, float half, float tall, bool window, ulong seed, float batter = 0)
         {
-            var face = new WallFace { Foot = new Vector3(foot.X, 0, foot.Z), Along = along, Out = outward, Half = half, Top = foot.Y + tall, Seed = seed };
+            var face = new WallFace { Foot = new Vector3(foot.X, 0, foot.Z), Along = along, Out = outward, Half = half, Top = foot.Y + tall, Lean = batter, Seed = seed };
             for (int k = 0; k < face.Ground.Length; k++) face.Ground[k] = foot.Y;
             if (window) face.Keep.Add((-.5f, foot.Y + .8f, .5f, foot.Y + 2));
             var look = Fate(new IvyLook { Plants = Rules.Unit(seed, 1) < .7f ? 2 : 0, Vigour = 1.6f * tall, Curtains = .34f }, theme, .5f, .9f);

@@ -38,6 +38,21 @@ namespace Labyrinth.Checks
                     Require(MathF.Abs(c.Facing.Length() - 1) < .02f && c.Position.Z > -1.2f && c.Position.Z < 1 && c.Position.Y > -.8f && c.Position.Y < 8.6f &&
                             (c.Wears < Leaves.Pages.Length || c.Wears >= Mantle.Scan && c.Wears < Mantle.Scan + (int)Skin.Count), "growth left its wall");
 
+            // Growth follows a wall that leans back, all the way up it.
+            var leaning = Wall(); leaning.Lean = .09f;
+            var leant = Grown(leaning, plain);
+            foreach (var (upright, tilted) in new[] { (first.Solid, leant.Solid), (first.Cards, leant.Cards), (first.Fine, leant.Fine) })
+            {
+                Require(upright.Corners.Count == tilted.Corners.Count, "a lean changed what grows");
+                for (int i = 0; i < upright.Corners.Count; i++)
+                {
+                    Vector3 p = upright.Corners[i].Position, gone = tilted.Corners[i].Position - p;
+                    // A leaf keeps its shape and goes with the point it is rooted in.
+                    float ground = leaning.GroundAt(p.X), wall = .09f * Math.Clamp((7 - p.Y) / (7 - ground), 0, 1);
+                    Require(MathF.Abs(gone.Z - wall) < .025f && MathF.Abs(gone.X) + MathF.Abs(gone.Y) < .02f, $"growth {p.Y:0.0} m up a leaning wall is {gone.Z - wall:0.000} m off it");
+                }
+            }
+
             // A window stays open. The middle of a leaf spray may touch its frame, no more.
             static int Inside(Mantle part, float x0, float y0, float x1, float y1)
             {

@@ -23,6 +23,7 @@ namespace Labyrinth.Rendering
     {
         public Vector3 Foot, Along, Out;   // foot in the plane of the box, at height zero
         public float Half, Top;
+        public float Lean;                 // how much farther out it stands at the ground than at the top
         public readonly float[] Ground = new float[13];
         public readonly List<(float X0, float Y0, float X1, float Y1)> Keep = new List<(float, float, float, float)>();
         // Whoever goes through the opening beside it brushes this end.
@@ -36,7 +37,14 @@ namespace Labyrinth.Rendering
             return Ground[i] + (Ground[i + 1] - Ground[i]) * (t - i);
         }
 
-        public Vector3 At(float x, float y, float z) => Foot + Along * x + Mantle.Up * y + Out * z;
+        public Vector3 At(float x, float y, float z) => Foot + Along * x + Mantle.Up * y + Out * (z + Leans(x, y));
+
+        float Leans(float x, float y)
+        {
+            if (Lean == 0) return 0;
+            float ground = GroundAt(x);
+            return Lean * Rules.Clamp((Top - y) / Max(.01f, Top - ground), 0, 1);
+        }
 
         public bool Free(float x, float y)
         {
