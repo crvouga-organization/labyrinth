@@ -110,7 +110,7 @@ internal static partial class Shot {
     foreach (var _ in AnimalSheet.Prepare()) { } double grown = clock.Elapsed.TotalMilliseconds; clock.Restart();
     var routes = WildlifeRoutes.For(S, default); double walked = clock.Elapsed.TotalMilliseconds; clock.Restart();
     // The processor time of this thread, so that a busy machine does not count. Once cold, then warm.
-    static double Mine(Action work) { [DllImport("libc")] static extern int clock_gettime(int which, out (long S, long Ns) at); clock_gettime(3, out var from); work(); clock_gettime(3, out var to); return (to.S - from.S) * 1e3 + (to.Ns - from.Ns) / 1e6; }
+    static double Mine(Action work) { double from = Worked(); work(); return Worked() - from; }
     double stones = Mine(() => Stones.For(S, Run)), cold = 0, warm = 1e9, sites = 1e9, bodies = 1e9; AnimalField f = null;
     cold = Mine(() => f = new AnimalField(S, Run, routes, null, null)); for (int k = 0; k < 4; k++) { warm = Math.Min(warm, Mine(() => new AnimalField(S, Run, routes, null, null))); sites = Math.Min(sites, Mine(() => new AnimalPlaces(S, Run))); }
     for (int k = 0; k < 3; k++) { AnimalSheet.Forget(); bodies = Math.Min(bodies, Mine(() => { foreach (var _ in AnimalSheet.Prepare()) { } })); }
