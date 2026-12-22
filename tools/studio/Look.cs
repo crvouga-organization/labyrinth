@@ -104,7 +104,7 @@ internal static partial class Shot {
     var shelter = DistrictShade.Fit(S, chunks); pack.Texture("_LabShelter", "2d", "r8", DistrictShade.Size, DistrictShade.Size, 1, shelter.Cover, "clamp");
     facts.Values[FrameFacts.Shelter] = new Vector4(shelter.Scale.X, shelter.Scale.Z, shelter.Offset.X, shelter.Offset.Z);
     Lap("maps");
-    var reducer = new Reducer(); var surfaces = new List<(V Low, V High)>(); var saved = new long[4]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
+    var reducer = new Reducer(); var surfaces = new List<(V Low, V High)>(); var saved = new long[1 + Levels.Errors.Length]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
     var lamps = new List<Lantern>(); var wheel = District.Wheel(S);
     void Corners(string name, DistrictCorner[] corners, int[] faces, string program, string pass, string shadow, bool twosided = false, bool writes = true) {
       V low = new V(1e9f), high = new V(-1e9f); foreach (var c in corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
@@ -113,8 +113,8 @@ internal static partial class Shot {
       if (lamp.Lit && lamp.Radius >= .04f) lamps.Add(lamp);
       int cuts = 0; reduction.Start();
       bool grown = twosided || name.StartsWith("plant"); foreach (var cut in grown ? new[] { new Shape(corners, faces) } : Levels.Cut(new Shape(corners, faces), reducer)) {
-        var levels = grown ? new[] { cut, cut, cut, cut } : Levels.Of(cut, reducer); low = new V(1e9f); high = new V(-1e9f); foreach (var c in cut.Corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
-        for (int i = 0; i < levels.Length; i++) { if (i < 3) saved[i] += levels[i].Faces.Length / 3; else saved[3] += levels[i].Faces.Length / 3; if (i > 0 && levels[i] == levels[i - 1]) continue;
+        var levels = grown ? Enumerable.Repeat(cut, saved.Length).ToArray() : Levels.Of(cut, reducer); low = new V(1e9f); high = new V(-1e9f); foreach (var c in cut.Corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
+        for (int i = 0; i < levels.Length; i++) { saved[i] += levels[i].Faces.Length / 3; if (i > 0 && levels[i] == levels[i - 1]) continue;
           int end = i; while (end + 1 < levels.Length && levels[end + 1] == levels[i]) end++;
           extra += i == 0 ? 0 : levels[i].Corners.Length * 32L + levels[i].Faces.Length * 2;
           reduction.Stop(); pack.Mesh(cuts == 0 ? name : name + " cut " + cuts, "corner", levels[i].Corners, levels[i].Faces, low, high, program, pass, shadow, twosided, writes: writes, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]"); reduction.Start(); }

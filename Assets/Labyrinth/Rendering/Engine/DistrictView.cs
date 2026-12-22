@@ -351,6 +351,7 @@ namespace Labyrinth.Rendering
             meshes.ShowMeadow(eye);
             meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
                 Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));
+            meshes.MakeLevels(.001);
             meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
         }
 
