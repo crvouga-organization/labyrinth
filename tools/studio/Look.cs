@@ -193,7 +193,13 @@ internal static partial class Shot {
     }
     Seen[^1].Add((eye, view, ahead, key)); var data = new List<float>(); data.AddRange(Floats(view * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1))); data.AddRange(Floats(casts));
     data.AddRange(new[] { eye.X, eye.Y, eye.Z, 0, reach[0], reach[1], reach[2], 1f / map });
-    var near = lamps.OrderBy(x => V.DistanceSquared(x.Center, eye + ahead * 2) / (x.Range * x.Range)).Take(8).ToArray();
+    // The game's pipeline never sees a lamp whose light stays out of the picture.
+    bool Reaches(Lantern x) {
+      foreach (int side in new[] { -1, 1 }) foreach (var (n, d) in new[] { (new V(view.M14 + side * view.M11, view.M24 + side * view.M21, view.M34 + side * view.M31), view.M44 + side * view.M41), (new V(view.M14 + side * view.M12, view.M24 + side * view.M22, view.M34 + side * view.M32), view.M44 + side * view.M42) })
+        if (V.Dot(n, x.Center) + d < -x.Range * n.Length()) return false;
+      return true;
+    }
+    var near = lamps.Where(Reaches).OrderBy(x => V.DistanceSquared(x.Center, eye + ahead * 2) / (x.Range * x.Range)).Take(8).ToArray();
     float dusk = Math.Clamp((.16f - s.Sun.Y) * 4, 0, 1), amount = MathF.Max(dusk, .5f * rain);
     for (int i = 0; i < 8; i++) data.AddRange(i < near.Length ? new[] { near[i].Center.X, near[i].Center.Y, near[i].Center.Z, 1 / (near[i].Range * near[i].Range) } : new float[] { 0, -999, 0, 1 });
     for (int i = 0; i < 8; i++) { float p = i < near.Length ? near[i].Strength * amount : 0; data.AddRange(new[] { p, p * .434f, p * .084f, i == 0 && amount > .005f ? near.Length : 0 }); }
