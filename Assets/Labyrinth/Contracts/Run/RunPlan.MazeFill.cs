@@ -349,7 +349,7 @@ namespace Labyrinth.Contracts
                 for (int i = 0; i < stone.Length; i++)
                 {
                     Point d = Cell(i) - n.At;
-                    if (MathF.Abs(d.X) > n.Lane || MathF.Abs(d.Z) > n.Lane || !before[i] || shut[i] || reach[i] || ++lost < 8) continue;
+                    if (MathF.Abs(d.X) > n.Lane || MathF.Abs(d.Z) > n.Lane || !before[i] || shut[i] || reach[i] || ++lost < 4) continue;
                     where = Cell(i);
                     return true;
                 }
