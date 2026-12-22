@@ -121,7 +121,7 @@ internal static partial class Shot {
     var w = S.Works;
     void Part(Fittings shape, Point at, float y, float yaw = 0, float pitch = 0, float wide = 1, float tall = 1) {
       int first = points.Count; M m = M.CreateScale(wide, tall, wide) * M.CreateRotationX(pitch) * M.CreateRotationY(yaw) * M.CreateTranslation(at.X, y, at.Z);
-      foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
+      foreach (var v in shape.Vertices) points.Add(new DistrictCorner(v.Turned(m), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     }
     void Door(Portal p, GateSize size) { var h = new Hoist(S, p, size); Part(Fittings.Bearings(h), p.Center, p.Base, p.Outward.Yaw); Part(Fittings.Leaf(h), p.Center, p.Base, p.Outward.Yaw); }
@@ -177,7 +177,7 @@ internal static partial class Shot {
       var place = M.CreateRotationY(stand.Yaw) * M.CreateTranslation(at.X, S.Sample(at).Y, at.Z);
       for (int i = 0; i < parts.Length; i++) {
         int first = points.Count; var m = pose[i] * place;
-        foreach (var v in parts[i].Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
+        foreach (var v in parts[i].Vertices) points.Add(new DistrictCorner(v.Turned(m), rows));
         foreach (int k in parts[i].Indices) ids.Add(k + first);
       }
     }

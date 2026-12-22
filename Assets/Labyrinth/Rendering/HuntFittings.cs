@@ -17,9 +17,7 @@ namespace Labyrinth.Rendering
         void Add(Fittings part, Matrix4x4 m)
         {
             int first = Vertices.Count;
-            foreach (var v in part.Vertices)
-                Vertices.Add(new Vertex(Vector3.Transform(v.Position, m), Vector3.Normalize(Vector3.TransformNormal(v.Normal, m)),
-                    v.Color, v.Material, v.Detail));
+            foreach (var v in part.Vertices) Vertices.Add(v.Turned(m));
             foreach (int i in part.Indices) Indices.Add(first + i);
         }
 
