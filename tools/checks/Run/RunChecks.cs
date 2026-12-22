@@ -129,7 +129,7 @@ namespace Labyrinth.Checks
             CheckSight(island, plan, beds, maze.Sight);
         }
 
-        // Growth behind walls is not drawn. Lines from many places to its
+        // What lies behind walls is not drawn. Lines from many places to its
         // corners, past the walls as they were built, tell whether that is so.
         static void CheckSight(IIsland island, RunPlan plan, List<Labyrinth.Rendering.Fittings.Bed> beds, Labyrinth.Rendering.MantleSight sight)
         {
@@ -146,6 +146,7 @@ namespace Labyrinth.Checks
             }
             // The same corners for every eye, one in forty.
             var corners = beds.Select(b => b.Solid.Corners.Concat(b.Cards.Corners).Where((_, i) => i % 40 == 0).Select(c => b.Origin + c.Position).ToArray()).ToArray();
+            var stones = beds.Select(b => b.Core.Vertices.Concat(b.Fine.Vertices).Where((_, i) => i % 40 == 0).Select(c => b.Origin + c.Position).ToArray()).ToArray();
             bool Past(System.Numerics.Vector3 a, System.Numerics.Vector3 b)
             {
                 foreach (var wall in island.Walls)
@@ -164,20 +165,27 @@ namespace Labyrinth.Checks
                 }
                 return true;
             }
-            long asked = 0, wrong = 0, whole = beds.Sum(b => (long)(b.Solid.Faces.Count + b.Cards.Faces.Count) / 3);
+            long asked = 0, wrong = 0, sought = 0, missed = 0, built = beds.Sum(b => (long)(b.Core.Indices.Count + b.Fine.Indices.Count) / 3), whole = beds.Sum(b => (long)(b.Solid.Faces.Count + b.Cards.Faces.Count) / 3);
             var drawn = new[] { new List<long>(), new List<long>() };
+            var stood = new[] { new List<long>(), new List<long>() };
             foreach (var (eye, outside) in eyes)
             {
-                long sum = 0;
+                long sum = 0, stone = 0;
                 for (int b = 0; b < beds.Count; b++)
                 {
+                    if (sight.Stands(b, eye)) stone += (beds[b].Core.Indices.Count + beds[b].Fine.Indices.Count) / 3;
+                    else foreach (var corner in stones[b]) { sought++; if (Past(eye, corner)) missed++; }
                     var part = sight.At(b, eye, Labyrinth.Rendering.MantleSight.Part.Near);
                     sum += part == Labyrinth.Rendering.MantleSight.Part.Near ? (beds[b].Solid.Faces.Count + beds[b].Cards.Faces.Count) / 3 : part == Labyrinth.Rendering.MantleSight.Part.Far ? beds[b].Distant.Faces.Count / 3 : 0;
                     if (part != Labyrinth.Rendering.MantleSight.Part.Nothing) continue;
                     foreach (var corner in corners[b]) { asked++; if (Past(eye, corner)) wrong++; }
                 }
                 drawn[outside ? 1 : 0].Add(sum);
+                stood[outside ? 1 : 0].Add(stone);
             }
+            stood[0].Sort(); stood[1].Sort();
+            Console.WriteLine($"  of {built} triangles of the courts {stood[0].Average():F0} are drawn from a court, at most {stood[0][^1]}, and {stood[1].Average():F0} from outside, at most {stood[1][^1]}; {Enumerable.Range(0, beds.Count).Count(sight.Throws)} of {beds.Count} blocks rise over their walls; {missed} of {sought} corners left out could be seen");
+            Require(missed <= sought / 500, $"seed {island.Seed} leaves out stone that can be seen, {missed} of {sought} corners");
             drawn[0].Sort(); drawn[1].Sort();
             Console.WriteLine($"  of {whole} triangles {drawn[0].Average():F0} are drawn from a court, at most {drawn[0][^1]}, and {drawn[1].Average():F0} from outside, at most {drawn[1][^1]}; {beds.Sum(b => b.Distant.Faces.Count / 3)} far; {wrong} of {asked} corners left out could be seen");
             Require(wrong <= asked / 500, $"seed {island.Seed} leaves out growth that can be seen, {wrong} of {asked} corners");

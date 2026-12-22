@@ -122,7 +122,7 @@ namespace Labyrinth.Rendering
                 var kind = plan.AreaOf(i);
                 if (kind == AreaKind.None) continue;
                 var bay = plan.Maze.Bays[i];
-                var key = ((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)));
+                var key = Bed.Key(bay.At);
                 if (!beds.TryGetValue(key, out var bed)) { beds.Add(key, bed = new Bed { At = bay.At, Y = bay.Y }); order.Add(bed); }
                 var m = new Mason
                 {
@@ -138,13 +138,13 @@ namespace Labyrinth.Rendering
             foreach (var h in plan.Hazards)
             {
                 var bay = plan.Maze.Bays[h.Bay];
-                var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
+                var bed = beds[Bed.Key(bay.At)];
                 Warn(new Mason { F = bed.Fine, Fine = bed.Fine, Bed = bed, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
                     Bay = bay, Area = h.Area, Seed = Rules.Stream(plan.Seed, 0x486178 + (ulong)(h.Bay * 7 + (int)h.Kind)) }, h);
             }
             foreach (var (at, half, y) in plan.Stakes)
             {
-                var bed = beds[((int)Floor(plan.Maze.Bays[plan.Maze.Find(at)].At.X / (Maze.Pitch * 3)), (int)Floor(plan.Maze.Bays[plan.Maze.Find(at)].At.Z / (Maze.Pitch * 3)))];
+                var bed = beds[Bed.Key(plan.Maze.Bays[plan.Maze.Find(at)].At)];
                 var origin = new Vector3(bed.At.X, bed.Y, bed.At.Z);
                 for (float x = -half.X + .2f; x < half.X; x += .42f)
                 for (float z = -half.Z + .2f; z < half.Z; z += .42f)
@@ -160,7 +160,7 @@ namespace Labyrinth.Rendering
             {
                 if (loft.Gap is not (GapKind.Rope or GapKind.Raft)) continue;
                 var bay = plan.Maze.Bays[loft.Bay];
-                var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
+                var bed = beds[Bed.Key(bay.At)];
                 Gallows(bed, loft, bay.At);
             }
             order.RemoveAll(b => b.Core.Indices.Count + b.Fine.Indices.Count == 0);
