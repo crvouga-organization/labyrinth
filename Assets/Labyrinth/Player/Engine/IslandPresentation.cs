@@ -11,16 +11,19 @@ namespace Labyrinth.Player
 {
     internal sealed class IslandPresentation : IDisposable
     {
-        readonly DistrictView district;
-        readonly Crowd crowd;
-        readonly People people;
-        readonly Animals animals;
-        readonly GuardianView[] guardians;
-        readonly Soundscape sound;
-        readonly HuntFolk folk;
+        DistrictView district;
+        Crowd crowd;
+        People people;
+        Animals animals;
+        GuardianView[] guardians;
+        Soundscape sound;
+        HuntFolk folk;
+        IEnumerator<object> building;                   // null once the island stands
+        readonly List<(double Took, string Part)> pace = new List<(double, string)>();
+        int frames, seen;
         ulong hummed;
         int[] given; // ticks of each puzzle's giving way that have been heard
-        readonly WheelMount wheel;
+        WheelMount wheel;
         readonly Harbor harbor;
         readonly GateSound[] gates = new GateSound[4];
         readonly Footing[] sole = new Footing[Rules.Crew];
@@ -44,31 +47,63 @@ namespace Labyrinth.Player
             Inspector = start.Inspector;
             Run = start.Run;
             harbor = new Harbor(Island.Port.Landing);
-            try
+            building = Build(start, camera, silent, repeat).GetEnumerator();
+        }
+
+        // Work on the next part. True once the island stands and is in sight.
+        // Nothing of it shows before that. Whoever holds this disposes of it,
+        // also when a step fails.
+        public bool Step()
+        {
+            if (building == null) return true;
+            if (seen != Time.frameCount) { seen = Time.frameCount; frames++; }
+            double began = Time.realtimeSinceStartupAsDouble;
+            bool more = building.MoveNext();
+            pace.Add((Time.realtimeSinceStartupAsDouble - began, more ? building.Current as string : "opening"));
+            if (more) return false;
+            building = null;
+            double all = 0;
+            foreach (var step in pace) all += step.Took;
+            pace.Sort((x, y) => y.Took.CompareTo(x.Took));
+            var words = new System.Text.StringBuilder("Island opened: ").Append((int)(1000 * all)).Append(" ms of work in ")
+                .Append(frames).Append(" frames. Longest steps:");
+            for (int i = 0; i < pace.Count && i < 6; i++) words.Append(' ').Append(pace[i].Part).Append(' ').Append((int)(1000 * pace[i].Took)).Append(';');
+            Debug.Log(words.ToString());
+            pace.Clear();
+            return true;
+        }
+
+        IEnumerable<object> Build(SceneAssets start, Camera camera, bool silent, Func<Chunk, IEnumerable<Vector3>> repeat)
+        {
+            district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze, start.Models, start.Water);
+            foreach (object part in district.Steps()) yield return part;
+            yield return "pages let go";
+            crowd = new Crowd();
+            people = new People(start, crowd, district.SurfaceMaterial, camera, district.SpearMesh, district.Chattels, district.Hunt);
+            if (start.Plan != null)
+                folk = new HuntFolk(start.Cast, start.Plan, Island, crowd, district.SurfaceMaterial,
+                                    district.Hunt.Weapon(Ware.Count), district.Hunt.Ember);
+            yield return "people";
+            animals = new Animals(district.SurfaceMaterial, start.Wildlife, start.Animals, camera);
+            yield return "animals";
+            guardians = new GuardianView[start.Guardians.Length];
+            for (int i = 0; i < guardians.Length; ++i)
             {
-                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze, start.Models, start.Water);
-                crowd = new Crowd();
-                people = new People(start, crowd, district.SurfaceMaterial, camera, district.SpearMesh, district.Chattels, district.Hunt);
-                if (start.Plan != null)
-                    folk = new HuntFolk(start.Cast, start.Plan, Island, crowd, district.SurfaceMaterial,
-                                        district.Hunt.Weapon(Ware.Count), district.Hunt.Ember);
-                animals = new Animals(district.SurfaceMaterial, start.Wildlife, start.Animals, camera);
-                guardians = new GuardianView[start.Guardians.Length];
-                for (int i = 0; i < guardians.Length; ++i)
-                    guardians[i] = new GuardianView(start.Guardians[i], district.SurfaceMaterial, camera);
-                if (!silent)
-                {
-                    wheel = district.Wheel;
-                    Works w = Island.Works;
-                    for (int i = 0; i < gates.Length; i++)
-                        gates[i] = new GateSound(District.LiftDrum, District.LowerTie, district.SillDepth(i));
-                    float length = Foundations.RunnerLength(w.Pan.Distance(w.Ballast));
-                    bearings = new BearingSound(w, Island.Sample(w.Plate).Y,
-                        Island.Sample(w.Latch).Y + District.LeverPivot, District.Sleepers(length));
-                    sound = Soundscape.Attach(camera, Island.Seed, timbres: start.Game.Timbres);
-                }
+                guardians[i] = new GuardianView(start.Guardians[i], district.SurfaceMaterial, camera);
+                yield return "guardians";
             }
-            catch { Dispose(); throw; }
+            if (!silent)
+            {
+                wheel = district.Wheel;
+                Works w = Island.Works;
+                for (int i = 0; i < gates.Length; i++)
+                    gates[i] = new GateSound(District.LiftDrum, District.LowerTie, district.SillDepth(i));
+                float length = Foundations.RunnerLength(w.Pan.Distance(w.Ballast));
+                bearings = new BearingSound(w, Island.Sample(w.Plate).Y,
+                    Island.Sample(w.Latch).Y + District.LeverPivot, District.Sleepers(length));
+                sound = Soundscape.Attach(camera, Island.Seed, timbres: start.Game.Timbres);
+            }
+            district.Open();
         }
 
         // Walks the renderers, so only the open frame meter may ask.

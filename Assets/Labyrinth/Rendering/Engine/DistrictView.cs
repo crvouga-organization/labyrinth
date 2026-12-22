@@ -18,51 +18,51 @@ namespace Labyrinth.Rendering
         static readonly int MillWater = Shader.PropertyToID("_MillWater");
         readonly GameObject root;
         readonly Camera camera;
-        readonly UniversalRenderPipelineAsset webPipeline;
-        readonly float savedScale;
-        readonly int savedSamples;
-        readonly int savedShadowMap;
+        UniversalRenderPipelineAsset webPipeline;
+        float savedScale;
+        int savedSamples, savedShadowMap;
         SceneQuality quality = SceneQuality.At(SceneQuality.Default);
-        readonly SceneDepth depth;
+        SceneDepth depth;
         int sceneWidth, sceneHeight, shadowSide, waited;
         readonly float savedFov, savedNear, savedFar;
         readonly CameraClearFlags savedClear;
         readonly Material savedSky;
-        readonly SeaAndSky nature;
-        readonly CoverView cover;
-        readonly PropView props;
-        readonly ScanTextures scans;
-        readonly ForestView forest;
-        readonly ScanMeshes parts;
-        readonly Light savedSun, key;
-        readonly DistrictTextures textures;
-        readonly DistrictMeshes meshes;
+        readonly Light savedSun;
+        SeaAndSky nature;
+        CoverView cover;
+        PropView props;
+        ScanTextures scans;
+        ForestView forest;
+        ScanMeshes parts;
+        Light key;
+        DistrictTextures textures;
+        DistrictMeshes meshes;
         public readonly ContactShade Contacts = new ContactShade();
-        readonly float chestFloor;
+        float chestFloor;
         readonly Harbor harbor;
         readonly Works works;
         readonly Climate climate;
         readonly Point north;
-        readonly Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate, slides, fruit, lever, drawbar;
+        Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate, slides, fruit, lever, drawbar;
         readonly Lift[] leaves = new Lift[4];
-        readonly Quaternion runnerYaw;
+        Quaternion runnerYaw, cofferYaw;
         readonly Transform[] gallery = new Transform[Fittings.Mounts];
         readonly Mesh[] marks = new Mesh[Fittings.Marks];
         readonly MeshFilter[] seals = new MeshFilter[Fittings.Mounts];
         readonly ulong?[] displayed = new ulong?[Fittings.Mounts];
-        readonly Vector3 axis;
-        readonly Quaternion cofferYaw;
-        readonly float plateY;
+        Vector3 axis;
+        float plateY;
         PropPose lastFruit;
         LeverMotion handle;
         float leverDegrees = float.NaN, slideLift = float.NaN;
         bool disposed;
+        IEnumerable<object> building;       // let go of once it runs, with all it was made from
 
-        public Material SurfaceMaterial { get; }
-        public Mesh SpearMesh { get; }
+        public Material SurfaceMaterial { get; private set; }
+        public Mesh SpearMesh { get; private set; }
         public Mesh[] Chattels { get; } = new Mesh[(int)Chattel.Count];
-        public WheelMount Wheel { get; }
-        public HuntScene Hunt { get; }      // null for a voyage from before runs
+        public WheelMount Wheel { get; private set; }
+        public HuntScene Hunt { get; private set; }     // null for a voyage from before runs
         public int MeshCount => meshes.Count;
         public int LampCount => meshes.Lamps;
         // Marks on the water: a foot or a fall, something in it, the launch.
@@ -77,6 +77,8 @@ namespace Labyrinth.Rendering
         public Transform Root => root.transform;
         public long Triangles => meshes.Triangles;
 
+        // Empty and out of sight. A browser has one thread, so it takes the
+        // Steps over several frames and then Opens. Anyone else can Finish.
         public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared,
                             RunPlan plan = null, Func<Chunk, IEnumerable<Vector3>> repeat = null, MazeDrawing maze = null,
                             DistrictModels models = null, WaterDrawing water = null)
@@ -86,7 +88,6 @@ namespace Labyrinth.Rendering
             if (ingredients == null) throw new ArgumentNullException(nameof(ingredients));
             if (prepared == null) throw new ArgumentNullException(nameof(prepared));
             if (prepared.Count == 0) throw new ArgumentException("Missing district geometry", nameof(prepared));
-            var tiles = new DistrictTiles(ingredients);
             this.camera = camera;
             savedFov = camera.fieldOfView; savedNear = camera.nearClipPlane;
             savedFar = camera.farClipPlane; savedClear = camera.clearFlags;
@@ -97,154 +98,209 @@ namespace Labyrinth.Rendering
             north = island.Frame.North;
             root = new GameObject("District " + island.Seed);
             root.SetActive(false);
+            building = Build(island, ingredients, prepared, plan, repeat, maze, models, water);
+        }
+
+        // Each names the part just done.
+        public IEnumerable<object> Steps()
+        {
+            var left = building;
+            building = null;
+            return left ?? Array.Empty<object>();
+        }
+
+        // All at once.
+        public DistrictView Finish()
+        {
             try
             {
-                SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
-                textures = new DistrictTextures(SurfaceMaterial);
-                scans = ScanTextures.For(ingredients);
-                scans.Need();
-                parts = ScanMeshes.For(ingredients);
-                water = (water ?? new WaterDrawing(island, plan)).Finish();
-                nature = new SeaAndSky(island, prepared, root.transform, ingredients, water, plan?.Woods ?? Woods.Old(island));
-                if (plan != null) nature.Facts.Settle(Themes.Card(plan.Theme));
-                meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
-                {
-                    Ground = nature.Ground, Models = models
-                };
-                cover = new CoverView(island, plan, ingredients);
-                props = new PropView(island, plan);
-                key = Group("Sun and moon").gameObject.AddComponent<Light>();
-                key.type = LightType.Directional;
-                key.shadows = LightShadows.Soft;
-                key.shadowStrength = 0.91f;
-                key.shadowBias = 0.035f;
-                key.shadowNormalBias = 0.34f;
-                key.gameObject.AddComponent<UniversalAdditionalLightData>().softShadowQuality = SoftShadowQuality.Medium;
-                if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
-                {
-                    pipeline.shadowDistance = quality.ShadowMetres;
-                    // Sharp at the feet, whole trees across the village.
-                    pipeline.shadowCascadeCount = 3;
-                    pipeline.cascade3Split = new Vector2(NearShadow, MiddleShadow);
-                    if (Application.platform == RuntimePlatform.WebGLPlayer)
-                    {
-                        webPipeline = pipeline;
-                        savedScale = pipeline.renderScale;
-                        savedSamples = pipeline.msaaSampleCount;
-                        savedShadowMap = pipeline.mainLightShadowmapResolution;
-                        FitViewport();
-                        depth = new SceneDepth(camera);
-                    }
-                }
-
-                SurfaceMaterial.SetVector(GlassDimensions, new Vector4(1 / (2 * Harbor.CargoHalfHeight),
-                    Fittings.ElbowRadius, Harbor.RailRadius, Harbor.RailThickness));
-                Wheel = District.Wheel(island);
-                SurfaceMaterial.SetVector(MillWater, new Vector4(Wheel.Axle - Wheel.Radius + Wheel.Immersion,
-                    Wheel.Immersion, Wheel.Radius, Wheel.Axle));
-                axis = At(Wheel.Axis);
-                var axle = At(Wheel.Center, Wheel.Axle);
-                wheel = Group("Wheel");
-                wheel.localPosition = axle;
-                boat = Group("Landing boat");
-                nature.Follow(island, water, root.transform, boat);
-                for (int i = 0; i < prepared.Count; ++i)
-                {
-                    var chunk = prepared[i] ?? throw new ArgumentException("Missing district mesh", nameof(prepared));
-                    if (chunk.Group == 2) continue; // SeaAndSky draws all water.
-                    if (chunk.Group > 3) throw new ArgumentException("Unknown district motion group");
-                    Transform parent = chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
-                    // The launch vertices have global Y. The wheel arrives in
-                    // absolute coordinates, translated back under its own axle.
-                    Vector3 offset = chunk.Group == 3 ? -axle : Vector3.zero;
-                    int lamps = meshes.Lamps;
-                    var levels = models?.Take(chunk);
-                    var pieces = levels == null ? null : meshes.Upload("Land " + i, levels);
-                    if (pieces != null) meshes.PlaceLights(chunk, parent, offset);
-                    var mesh = pieces == null ? meshes.Upload(chunk, parent, offset) : null;
-                    void Place(Vector3 at)
-                    {
-                        if (pieces != null) meshes.Place(pieces, parent, at, chunk.CastsShadow);
-                        else meshes.Place(mesh, parent, at, chunk.CastsShadow);
-                    }
-                    Place(offset);
-                    if (repeat == null) continue;
-                    int lit = meshes.Lamps;
-                    foreach (var shift in repeat(chunk))
-                    {
-                        Place(offset + shift);
-                        meshes.RepeatLamps(lamps, lit, parent, shift);
-                    }
-                }
-
-                leaves[0] = new Lift(this, island, "Outer shutter", works.Entrance, GateSize.Outer);
-                var transfer = District.HasGuideSockets(island) ?
-                    meshes.Upload("Transfer wheels", Fittings.TransferWheel()) : null;
-                leaves[1] = new Lift(this, island, "Lock", works.Lock, GateSize.Grille, transfer);
-                leaves[2] = new Lift(this, island, "Return grille", works.Shortcut, GateSize.Grille, transfer);
-                leaves[3] = new Lift(this, island, "Waterworks", works.Sluice, GateSize.Sluice);
-                ballast = Part("Ballast", Fittings.Ballast(island.Sample(works.Ballast).Moisture), default);
-                barrel = Part("Cask", Fittings.Barrel(), default);
-                fruit = Part("Apple", Fittings.Apple(), default);
-                fruit.gameObject.SetActive(false);
-                var bed = island.Sample(works.Plate);
-                pan = Part("Ballast pan", Fittings.Pan(true, island.Sample(works.Pan).Moisture), default);
-                plate = Part("Scale", Fittings.Pan(false, bed.Moisture), default);
-                runnerYaw = Yaw((works.Pan - works.Ballast).Yaw);
-                pan.localRotation = runnerYaw;
-                plate.localRotation = Yaw(works.Sluice.Outward.Yaw);
-                slides = meshes.Place(meshes.Upload("Scale draw irons", Fittings.DrawIrons()), plate, default);
-                plateY = bed.Y;
-                lever = Part("Return lever", Fittings.Lever(),
-                             At(works.Latch, island.Sample(works.Latch).Y + District.LeverPivot));
-                drawbar = Part("Return lever", Fittings.Drawbar(), lever.localPosition);
-                drawbar.localRotation = Yaw(works.Sluice.Outward.Yaw);
-                ShowLever(0, Array.Empty<PlayContact>());
-                ShowPlates(0, 0);
-                ShowBallast(works.Ballast, works.Lock.Base + Fittings.PanTop, 0);
-                ShowBarrel(works.Barrel, island.Sample(works.Barrel).Y, 0);
-
-                chestFloor = island.Sample(works.Chest).Y;
-                var basePoint = At(works.Chest, chestFloor);
-                cofferYaw = Yaw(works.Sluice.Outward.Yaw);
-                Part("Coffer", Fittings.Coffer(false), basePoint).localRotation = cofferYaw;
-                Point hinge = Chest.Hinge(works);
-                lid = Part("Hinged hood", Fittings.Coffer(true), At(hinge, basePoint.y + Chest.Rim));
-                ShowChest(0);
-                SpearMesh = meshes.Upload("Hired spear", Fittings.Spear());
-                for (int i = 0; i < Chattels.Length; i++) Chattels[i] = meshes.Upload("Chattel " + (Chattel)i, Fittings.Daily((Chattel)i));
-                var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
-                cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Chest.Rest);
-                for (int i = 0; i < marks.Length; ++i)
-                    marks[i] = meshes.Upload("Maker's seal " + i, Fittings.Seal(i));
-                for (int i = 0; i < gallery.Length; ++i)
-                {
-                    Point rack = harbor.Ship + Fittings.Mount(i);
-                    gallery[i] = meshes.Place(glass, root.transform, At(rack, Harbor.Deck + Fittings.Shelf));
-                    seals[i] = meshes.Place(marks[0], root.transform,
-                        At(rack + new Point(0.37f, 0), Harbor.Deck + 0.403f)).GetComponent<MeshFilter>();
-                    gallery[i].gameObject.SetActive(false);
-                    seals[i].gameObject.SetActive(false);
-                }
-                forest = new ForestView(island, plan?.Woods ?? Woods.Old(island), ingredients, depth != null);
-                MazeStoneMap.Show(plan, island);
-                if (plan != null) Hunt = new HuntScene(plan, island, meshes, SurfaceMaterial, root.transform, maze);
-                meshes.Finish();
-
-                camera.fieldOfView = VerticalFov * Mathf.Rad2Deg;
-                camera.nearClipPlane = 0.052f;
-                camera.farClipPlane = Mathf.Max(savedFar, 6000);
-                camera.clearFlags = CameraClearFlags.Skybox;
-                RenderSettings.skybox = nature.Sky;
-                RenderSettings.sun = key;
-                Show(0, 0, 0, default, 0);
-                root.SetActive(true);
+                foreach (object _ in Steps()) { }
+                Open();
+                return this;
             }
             catch
             {
                 Dispose();
                 throw;
             }
+        }
+
+        // Into sight, once every step is done.
+        public void Open()
+        {
+            camera.fieldOfView = VerticalFov * Mathf.Rad2Deg;
+            camera.nearClipPlane = 0.052f;
+            camera.farClipPlane = Mathf.Max(savedFar, 6000);
+            camera.clearFlags = CameraClearFlags.Skybox;
+            RenderSettings.skybox = nature.Sky;
+            RenderSettings.sun = key;
+            Show(0, 0, 0, default, 0);
+            root.SetActive(true);
+        }
+
+        IEnumerable<object> Build(IIsland island, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared, RunPlan plan,
+                                  Func<Chunk, IEnumerable<Vector3>> repeat, MazeDrawing maze, DistrictModels models, WaterDrawing water)
+        {
+            var tiles = new DistrictTiles(ingredients);
+            SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
+            textures = new DistrictTextures(SurfaceMaterial);
+            yield return "surface";
+            scans = ScanTextures.For(ingredients);
+            foreach (bool _ in scans.Need()) yield return "scans";
+            parts = ScanMeshes.For(ingredients);
+            yield return "scans";
+            water ??= new WaterDrawing(island, plan);
+            foreach (object _ in water.Steps()) yield return "water";
+            var woods = plan?.Woods ?? Woods.Old(island);
+            nature = new SeaAndSky(island);
+            foreach (object part in nature.Steps(island, prepared, root.transform, ingredients, water, woods)) yield return part;
+            if (plan != null) nature.Facts.Settle(Themes.Card(plan.Theme));
+            meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
+            {
+                Ground = nature.Ground, Models = models
+            };
+            yield return "pages";
+            Stones.For(island, plan);
+            yield return "stones";
+            cover = new CoverView(island, plan, ingredients);
+            yield return "cover";
+            foreach (object part in cover.Steps()) yield return part;
+            props = new PropView(island, plan);
+            yield return "props";
+            key = Group("Sun and moon").gameObject.AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.shadows = LightShadows.Soft;
+            key.shadowStrength = 0.91f;
+            key.shadowBias = 0.035f;
+            key.shadowNormalBias = 0.34f;
+            key.gameObject.AddComponent<UniversalAdditionalLightData>().softShadowQuality = SoftShadowQuality.Medium;
+            if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
+            {
+                pipeline.shadowDistance = quality.ShadowMetres;
+                // Sharp at the feet, whole trees across the village.
+                pipeline.shadowCascadeCount = 3;
+                pipeline.cascade3Split = new Vector2(NearShadow, MiddleShadow);
+                if (Application.platform == RuntimePlatform.WebGLPlayer)
+                {
+                    webPipeline = pipeline;
+                    savedScale = pipeline.renderScale;
+                    savedSamples = pipeline.msaaSampleCount;
+                    savedShadowMap = pipeline.mainLightShadowmapResolution;
+                    FitViewport();
+                    depth = new SceneDepth(camera);
+                }
+            }
+
+            SurfaceMaterial.SetVector(GlassDimensions, new Vector4(1 / (2 * Harbor.CargoHalfHeight),
+                Fittings.ElbowRadius, Harbor.RailRadius, Harbor.RailThickness));
+            Wheel = District.Wheel(island);
+            SurfaceMaterial.SetVector(MillWater, new Vector4(Wheel.Axle - Wheel.Radius + Wheel.Immersion,
+                Wheel.Immersion, Wheel.Radius, Wheel.Axle));
+            axis = At(Wheel.Axis);
+            var axle = At(Wheel.Center, Wheel.Axle);
+            wheel = Group("Wheel");
+            wheel.localPosition = axle;
+            boat = Group("Landing boat");
+            nature.Follow(island, water, root.transform, boat);
+            for (int i = 0; i < prepared.Count; ++i)
+            {
+                var chunk = prepared[i] ?? throw new ArgumentException("Missing district mesh", nameof(prepared));
+                if (chunk.Group == 2) continue; // SeaAndSky draws all water.
+                yield return "land";
+                if (chunk.Group > 3) throw new ArgumentException("Unknown district motion group");
+                Transform parent = chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
+                // The launch vertices have global Y. The wheel arrives in
+                // absolute coordinates, translated back under its own axle.
+                Vector3 offset = chunk.Group == 3 ? -axle : Vector3.zero;
+                int lamps = meshes.Lamps;
+                var levels = models?.Take(chunk);
+                var pieces = levels == null ? null : meshes.Upload("Land " + i, levels);
+                if (pieces != null) meshes.PlaceLights(chunk, parent, offset);
+                var mesh = pieces == null ? meshes.Upload(chunk, parent, offset) : null;
+                void Place(Vector3 at)
+                {
+                    if (pieces != null) meshes.Place(pieces, parent, at, chunk.CastsShadow);
+                    else meshes.Place(mesh, parent, at, chunk.CastsShadow);
+                }
+                Place(offset);
+                if (repeat == null) continue;
+                int lit = meshes.Lamps;
+                foreach (var shift in repeat(chunk))
+                {
+                    Place(offset + shift);
+                    meshes.RepeatLamps(lamps, lit, parent, shift);
+                }
+            }
+
+            yield return "land";
+            leaves[0] = new Lift(this, island, "Outer shutter", works.Entrance, GateSize.Outer);
+            var transfer = District.HasGuideSockets(island) ?
+                meshes.Upload("Transfer wheels", Fittings.TransferWheel()) : null;
+            leaves[1] = new Lift(this, island, "Lock", works.Lock, GateSize.Grille, transfer);
+            leaves[2] = new Lift(this, island, "Return grille", works.Shortcut, GateSize.Grille, transfer);
+            leaves[3] = new Lift(this, island, "Waterworks", works.Sluice, GateSize.Sluice);
+            yield return "gates";
+            ballast = Part("Ballast", Fittings.Ballast(island.Sample(works.Ballast).Moisture), default);
+            barrel = Part("Cask", Fittings.Barrel(), default);
+            fruit = Part("Apple", Fittings.Apple(), default);
+            fruit.gameObject.SetActive(false);
+            var bed = island.Sample(works.Plate);
+            pan = Part("Ballast pan", Fittings.Pan(true, island.Sample(works.Pan).Moisture), default);
+            plate = Part("Scale", Fittings.Pan(false, bed.Moisture), default);
+            runnerYaw = Yaw((works.Pan - works.Ballast).Yaw);
+            pan.localRotation = runnerYaw;
+            plate.localRotation = Yaw(works.Sluice.Outward.Yaw);
+            slides = meshes.Place(meshes.Upload("Scale draw irons", Fittings.DrawIrons()), plate, default);
+            plateY = bed.Y;
+            lever = Part("Return lever", Fittings.Lever(),
+                         At(works.Latch, island.Sample(works.Latch).Y + District.LeverPivot));
+            drawbar = Part("Return lever", Fittings.Drawbar(), lever.localPosition);
+            drawbar.localRotation = Yaw(works.Sluice.Outward.Yaw);
+            ShowLever(0, Array.Empty<PlayContact>());
+            ShowPlates(0, 0);
+            ShowBallast(works.Ballast, works.Lock.Base + Fittings.PanTop, 0);
+            ShowBarrel(works.Barrel, island.Sample(works.Barrel).Y, 0);
+
+            yield return "works";
+            chestFloor = island.Sample(works.Chest).Y;
+            var basePoint = At(works.Chest, chestFloor);
+            cofferYaw = Yaw(works.Sluice.Outward.Yaw);
+            Part("Coffer", Fittings.Coffer(false), basePoint).localRotation = cofferYaw;
+            Point hinge = Chest.Hinge(works);
+            lid = Part("Hinged hood", Fittings.Coffer(true), At(hinge, basePoint.y + Chest.Rim));
+            ShowChest(0);
+            SpearMesh = meshes.Upload("Hired spear", Fittings.Spear());
+            yield return "works";
+            for (int i = 0; i < Chattels.Length; i++)
+            {
+                Chattels[i] = meshes.Upload("Chattel " + (Chattel)i, Fittings.Daily((Chattel)i));
+                yield return "chattels";
+            }
+            var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
+            cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Chest.Rest);
+            for (int i = 0; i < marks.Length; ++i)
+                marks[i] = meshes.Upload("Maker's seal " + i, Fittings.Seal(i));
+            for (int i = 0; i < gallery.Length; ++i)
+            {
+                Point rack = harbor.Ship + Fittings.Mount(i);
+                gallery[i] = meshes.Place(glass, root.transform, At(rack, Harbor.Deck + Fittings.Shelf));
+                seals[i] = meshes.Place(marks[0], root.transform,
+                    At(rack + new Point(0.37f, 0), Harbor.Deck + 0.403f)).GetComponent<MeshFilter>();
+                gallery[i].gameObject.SetActive(false);
+                seals[i].gameObject.SetActive(false);
+            }
+            yield return "trophies";
+            foreach (bool _ in TreeShelf.For(ingredients).Need(woods)) yield return "trees";
+            forest = new ForestView(island, woods, ingredients, depth != null);
+            yield return "forest";
+            MazeStoneMap.Show(plan, island);
+            yield return "maze stone";
+            if (plan != null)
+            {
+                Hunt = new HuntScene(plan, SurfaceMaterial);
+                foreach (object part in Hunt.Steps(island, meshes, root.transform, maze)) yield return part;
+            }
+            meshes.Finish();
         }
 
         internal static Material MakeMaterial(string resource)

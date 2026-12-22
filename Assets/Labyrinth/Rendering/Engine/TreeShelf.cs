@@ -70,10 +70,10 @@ namespace Labyrinth.Rendering
 
         // An island may not open without the builds that stand on it and small
         // sheets. Usually there is nothing left to do here.
-        internal void Need(Woods woods)
+        internal IEnumerable<bool> Need(Woods woods)
         {
-            while (!Plate) work.MoveNext();
-            foreach (bool _ in Build(Forest.Wanted(woods))) { }
+            while (!Plate) { work.MoveNext(); yield return false; }
+            foreach (bool _ in Build(Forest.Wanted(woods))) yield return false;
         }
 
         IEnumerable<bool> Fill()

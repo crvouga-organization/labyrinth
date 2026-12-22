@@ -298,6 +298,14 @@ namespace Labyrinth.Rendering
 
         public Mesh Upload(string name, Fittings part, bool leaves = false)
         {
+            // A part without a surface costs the player that part, never the voyage.
+            if (part.Indices.Count == 0)
+            {
+                Debug.LogWarning("Nothing to draw for " + name);
+                var none = new Mesh { name = name };
+                owned.Add(none);
+                return none;
+            }
             var mesh = Begin(name, part.Vertices.Count, part.Indices.Count);
             if (leaves) cutouts.Add(mesh);
             var extent = new DistrictExtent();

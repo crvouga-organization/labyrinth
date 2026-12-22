@@ -2,7 +2,8 @@ Shader "Labyrinth/Dust"
 {
     // What hangs in the air for a few seconds when a great stone moves: dust,
     // steam, sparks and a shaft of light. PuzzleAir writes the cards once.
-    // One draw says how long ago it began.
+    // One draw says how long ago it began. From the fifth kind on the cards
+    // start again when they are done: tongues of fire, a stem of water, drops.
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent+20" }
@@ -45,10 +46,17 @@ Shader "Labyrinth/Dust"
                 DustVaryings o;
                 float kind = floor(v.facts.x * 255 + .5), die = v.facts.z;
                 float age = (_Burst.x - v.flow.w) / max(.02, v.facts.w * 5.1), live = saturate(age);
+                bool stays = kind > 4.5;
+                if (stays) live = frac(age);
+                float up = v.more.y * .5 + .5;
                 float eased = 1 - (1 - live) * (1 - live);
                 // Dust slows down in the air, what falls speeds up, a spark wanders.
                 float gone = kind == 1 ? live * live : kind == 2 ? live : eased;
                 float3 at = v.position.xyz + v.flow.xyz * gone;
+                // A tongue stretches as it leaves the coals. A drop goes up and comes down.
+                if (kind == 5) at = v.position.xyz + v.flow.xyz * lerp(.5 * live * live, .62 + .75 * live, up);
+                else if (kind == 6) at = v.position.xyz + v.flow.xyz * up;
+                else if (kind == 7) at = v.position.xyz + v.flow.xyz * float3(live, 4 * live * (1 - live), live);
                 if (kind == 2) at.xz += float2(sin(live * 9 + die * 40), cos(live * 7 + die * 31)) * .09;
                 at = TransformObjectToWorld(at);
                 float3 to = _WorldSpaceCameraPos - at;
@@ -60,6 +68,12 @@ Shader "Labyrinth/Dust"
                     at += side * (v.more.x * v.more.z * _Burst.z);
                     at.y += (v.more.y * .5 + .5) * v.more.w * _Burst.z;
                 }
+                else if (stays)
+                {
+                    float size = lerp(v.more.z, v.more.w, kind == 6 ? up : live) * _Burst.z;
+                    at += side * (v.more.x * size);
+                    if (kind == 7) at.y += v.more.y * size * (1 + 3.5 * abs(1 - 2 * live));
+                }
                 else
                 {
                     float size = lerp(v.more.z, v.more.w, kind == 2 ? 0 : eased) * _Burst.z;
@@ -70,14 +84,61 @@ Shader "Labyrinth/Dust"
                 // Nobody has a card pressed against their eye.
                 o.facts = float4(kind, v.facts.y * _Burst.y * smoothstep(.35, 1.4, gap), die, live);
                 o.clip = TransformWorldToHClip(at);
-                if (age <= 0 || age >= 1) o.clip = float4(2, 2, 2, 1);
+                if (!stays && (age <= 0 || age >= 1)) o.clip = float4(2, 2, 2, 1);
                 return o;
+            }
+
+            half3 DayLight(float3 p)
+            {
+                return _LabKey.rgb * KeyShade(p, float3(0, 1, 0)) * (.26 + .50 * saturate(_LabSun.y)) + AmbientLight(float3(0, 1, 0), .85);
+            }
+
+            half Cloud(float2 u) { return SAMPLE_TEXTURE2D_LOD(_LabRipple, sampler_LabRipple, u, 0).b; }
+
+            half4 Burning(float2 c, float die, float age, float strength, float3 p)
+            {
+                float up = c.y * .5 + .5;
+                float sway = Cloud(float2(c.x * .07 + die * 7.1, up * .16 - age * .30 + die * 3.7));
+                float torn = Cloud(float2(c.x * .17 + die * 3.3, up * .30 - age * .55 + die * 5.9));
+                float wide = 1.3 * sqrt(up + .002) * pow(max(1e-3, 1 - up), .8) + .001;
+                float body = saturate(1 - abs(c.x + (sway - .5) * 1.3 * up) / wide - .8 * (1 - torn) * (.25 + .75 * up));
+                float whole = smoothstep(0, .2, age) * (1 - smoothstep(.5, 1, age));
+                float heat = saturate(body * 1.25 * (1.1 - .65 * up) * (.45 + .55 * whole));
+                float cover = smoothstep(.02, .6, body) * smoothstep(0, .28, up) * whole * strength;
+                clip(cover - .004);
+                half3 glow = lerp(half3(.55, .05, .004), half3(1, .30, .035), smoothstep(.03, .36, heat));
+                glow = lerp(glow, half3(1, .66, .22), smoothstep(.38, .95, heat)) * (.7 + 5 * heat * heat);
+                glow *= (.35 + .65 * _LabWet.w) * max(1, _LabWet.z);
+                return half4(Develop(Through(glow, p)) * (cover * .85), cover * .5);
+            }
+
+            half4 Leaping(float2 c, float die, float age, float strength, float3 p, bool stem)
+            {
+                float cover, pale = 1;
+                if (stem)
+                {
+                    float up = c.y * .5 + .5, across = saturate(1 - c.x * c.x);
+                    float coarse = Cloud(float2(c.x * .10 + die * 7, up * .42 - age)), fine = Cloud(float2(c.x * .21 + die * 3, up * .7 - age));
+                    cover = across * sqrt(across) * (.35 + .65 * smoothstep(.25 + .35 * up, .85, coarse * .6 + fine * .4 + .2 * (1 - up)));
+                    cover *= .85 * smoothstep(0, .04, up) * (1 - smoothstep(.72, 1, up));
+                    pale = .72 + .4 * fine;
+                }
+                else
+                {
+                    float body = saturate(1 - dot(c, c));
+                    cover = body * body * smoothstep(0, .05, age) * (1 - smoothstep(.9, 1, age));
+                }
+                cover *= strength;
+                clip(cover - .004);
+                return half4(Develop(Through(half3(.82, .88, .89) * DayLight(p) * pale, p)) * cover, cover);
             }
 
             half4 DustFragment(DustVaryings i) : SV_Target
             {
                 float kind = floor(i.facts.x + .5), strength = i.facts.y, die = i.facts.z, age = i.facts.w;
                 float2 c = i.corner;
+                if (kind == 5) return Burning(c, die, age, strength, i.world);
+                if (kind > 5) return Leaping(c, die, age, strength, i.world, kind == 6);
                 float r = length(c);
                 if (kind == 2 || kind == 4)
                 {
@@ -101,7 +162,7 @@ Shader "Labyrinth/Dust"
                 float body = saturate(1.05 - r - .55 * (1 - cloud) * saturate(r * 2));
                 float cover = min(.9, body * body * (3 - 2 * body) * strength * smoothstep(0, .07, age) * (1 - age) * (.9 + cloud));
                 clip(cover - .004);
-                half3 light = _LabKey.rgb * KeyShade(i.world, float3(0, 1, 0)) * (.26 + .50 * saturate(_LabSun.y)) + AmbientLight(float3(0, 1, 0), .85);
+                half3 light = DayLight(i.world);
                 half3 tint = kind == 3 ? half3(.80, .84, .85) : lerp(half3(.56, .48, .36), half3(.72, .64, .52), cloud);
                 return half4(Develop(Through(tint * light, i.world)) * cover, cover);
             }

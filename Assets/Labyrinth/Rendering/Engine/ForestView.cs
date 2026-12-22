@@ -35,7 +35,7 @@ namespace Labyrinth.Rendering
         public ForestView(IIsland island, Woods woods, IngredientLibrary library, bool laid)
         {
             shelf = TreeShelf.For(library);
-            shelf.Need(woods);
+            foreach (bool _ in shelf.Need(woods)) { }
             forest = new Forest(woods, shelf.Stock, p => island.Sample(p).Y);
             picker = new ForestPicker(forest);
             for (int i = 0; i < blocks.Length; i++) blocks[i] = new MaterialPropertyBlock();

@@ -18,12 +18,16 @@ namespace Labyrinth.Rendering
         float tollLean = 38;
         Mesh noose, billow, songbird;
 
-        partial void BuildIsland(IIsland island, DistrictMeshes meshes, Transform parent)
+        IEnumerable<object> BuildIsland(IIsland island, DistrictMeshes meshes, Transform parent)
         {
             var shapes = new Dictionary<string, Mesh>();
             foreach (var piece in IslandPieces.For(plan, island))
             {
-                if (!shapes.TryGetValue(piece.Key, out var mesh)) shapes.Add(piece.Key, mesh = meshes.Upload(piece.Key, piece.Shape()));
+                if (!shapes.TryGetValue(piece.Key, out var mesh))
+                {
+                    yield return null;
+                    shapes.Add(piece.Key, mesh = meshes.Upload(piece.Key, piece.Shape()));
+                }
                 var placed = meshes.Still(meshes.Place(mesh, parent, At(piece.At, piece.Y), !piece.Flat));
                 placed.localRotation = Turn(piece.Yaw);
                 placed.localScale = new Vector3(piece.Wide, piece.Tall, piece.Wide);
@@ -31,6 +35,7 @@ namespace Labyrinth.Rendering
                 placed.gameObject.SetActive(false);
                 changes.Add(new Change { Piece = placed.gameObject, When = piece.When });
             }
+            yield return null;
             beacons = IslandPieces.Beacons(plan);
             if (plan.Tolled)
                 tollPole = meshes.Place(meshes.Upload("Toll pole", Fittings.TollPole()), parent, At(plan.Gate, island.Sample(plan.Gate).Y) +

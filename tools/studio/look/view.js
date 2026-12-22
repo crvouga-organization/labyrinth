@@ -269,9 +269,14 @@ function paint(m) {
 }
 // "shadows:tree" leaves only the shadows of such things out.
 // "solid:tree" leaves out the depth that such things lay down ahead of their colour.
+// "colour:part wall" leaves out only the colour of solid things. Their depth
+// stays, so nothing that stood behind them comes into the picture and the price.
+// "*prop" is whatever has that anywhere in its name.
+const named = (m, k) => k[0] === '*' ? m.name.includes(k.slice(1)) : m.name.startsWith(k)
+const blank = m => tune.solid && [...skip].some(k => k.startsWith('colour:') && named(m, k.slice(7)) && programs[m.program.replace(/\..*/, '.Solid')])
 const bare = m => [...skip].some(k => k.startsWith('solid:') && m.program.toLowerCase().startsWith(k.slice(6) + '.'))
-const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (m.name.startsWith(k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
-const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
+const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (named(m, k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
+const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || named(m, k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }; around(cam)
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
@@ -353,7 +358,7 @@ function render(cam, index, seconds) {
     if (skip.has(pass)) continue
     if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     for (const m of meshes) {
-      if (m.pass !== pass || !shown(m, cam) || left(m) || m.box && !visible(m.box, V, .5)) continue
+      if (m.pass !== pass || !shown(m, cam) || left(m) || pass === 'opaque' && blank(m) || m.box && !visible(m.box, V, .5)) continue
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
       paint(m)
     }
