@@ -72,7 +72,7 @@ namespace Labyrinth.Motion
 
         internal void Return(int row) => free.Push(row);
 
-        internal void Write(int row, float[] bones, float waterline, float soaked)
+        internal void Write(int row, float[] bones, float waterline, float soaked, float hide)
         {
             var to = sheet.GetRawTextureData<float>();
             int at = row * Wide * 4;
@@ -80,6 +80,7 @@ namespace Labyrinth.Motion
             at += bones.Length;
             to[at] = waterline;
             to[at + 1] = soaked;
+            to[at + 2] = hide;
             written = true;
         }
 

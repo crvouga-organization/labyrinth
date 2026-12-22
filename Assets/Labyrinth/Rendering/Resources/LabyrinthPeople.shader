@@ -77,6 +77,7 @@ Shader "Labyrinth/People"
             // A number, not an integer. See the note on coatings in the
             // district shader about small integers lost in translation.
             nointerpolation float kind : TEXCOORD4;
+            half4 scalp : TEXCOORD5;        // the owner's skin, and how near a hair is to where it ends
         };
 
         Seen PeopleVertex(Corner v)
@@ -90,6 +91,10 @@ Shader "Labyrinth/People"
             float line_ = saturate((state.x - o.world.y) * 9);
             o.weave = float3(v.weave, line_ * state.y);
             o.kind = floor(v.kind.y * 255 + .5);
+            // Skin has no cloth to measure. Where it is on the body will do.
+            if (o.kind < .5) o.weave.xy = v.position.xy + v.position.z * float2(.71, .43);
+            half3 hide = half3(fmod(state.z, 256), fmod(floor(state.z / 256), 256), floor(state.z / 65536)) / 255;
+            o.scalp = half4(hide * (hide * (hide * .305306 + .682171) + .012523), v.kind.z);
             o.clip = TransformWorldToHClip(o.world);
             return o;
         }
@@ -138,7 +143,7 @@ Shader "Labyrinth/People"
             tint = 1;
             gap = 1;
             const float TURN = 6.2831853;
-            float soft = kind == CLOTH ? 1 : kind == WOOL ? .55 : kind == LEATHER ? .7 : 0;
+            float soft = kind == CLOTH ? 1 : kind == WOOL ? .55 : kind == LEATHER || kind == MAIL ? .7 : 0;
             soft *= 1 - smoothstep(.006, .022, width);
             if (soft > .01)
             {
@@ -187,15 +192,25 @@ Shader "Labyrinth/People"
                 float ring = length(f * float2(1, 1.15));
                 float wire = 1 - smoothstep(.05, .17, abs(ring - .36));
                 slope = f / max(.05, ring) * (.36 - ring) * 3.4 * near * wire;
-                gap = lerp(.62, .22 + .78 * wire, near);
-                tint = lerp(.80, .55 + .6 * wire, near);
+                // From afar the rings are gone. What is left is how they
+                // hang, in rows that sag, and a glint here and there.
+                float links = Mottle(uv * float2(46, 71)), sag = Mottle(uv * float2(9, 27) + 5);
+                float far = (1 - near) * (1 - smoothstep(.02, .08, width));
+                slope += float2(links - .5, sag - .5) * float2(1.5, 1.1) * far;
+                gap = lerp(.40 + .44 * sag, .22 + .78 * wire, near);
+                tint = lerp(.50 + .75 * links * links + .22 * sag, .55 + .6 * wire, near);
             }
             else if (kind == HAIR)
             {
-                float near = 1 - smoothstep(.0012, .010, width);
-                float strand = Mottle(float2(uv.x * 1500, uv.y * 14)) * .6 + Mottle(float2(uv.x * 430, uv.y * 9)) * .4;
-                tint = 1 + (strand - .5) * (.34 + .50 * near);
-                slope = float2(strand - .5, 0) * .85 * near;
+                // Locks a finger wide, strands within them and then single
+                // hairs. It is dark between two locks.
+                float3 near = 1 - smoothstep(float3(.012, .0032, .0008), float3(.050, .013, .0034), width);
+                float lock_ = Mottle(float2(uv.x * 92 + 1.6 * Mottle(uv * 23), uv.y * 8));
+                float strand = Mottle(float2(uv.x * 370, uv.y * 11)), single = Mottle(float2(uv.x * 1500, uv.y * 15));
+                float3 apart = (float3(lock_, strand, single) - .5) * near;
+                tint = 1 + dot(apart, float3(.62, .62, .46));
+                gap = 1 - .50 * near.x * smoothstep(.40, .10, lock_);
+                slope = float2(dot(apart, float3(1.1, 1.0, .6)), 0);
             }
             slope += bend;
             tint *= hollow;
@@ -237,12 +252,17 @@ Shader "Labyrinth/People"
             m.rough = .82;
             m.shine = .030;
             m.through = 0;
-            half gloss = 0;
+            half gloss = 0, bare = 0, streak = 0;
             float2 slope = 0;
             half gap = 1;
             if (kind == SKIN)
             {
-                m.rough = .50;
+                // Never one colour. Blotches as wide as a finger, and pores.
+                float2 fade = 1 - smoothstep(float2(.004, .0008), float2(.016, .0028), width);
+                float blotch = Mottle(uv * 115) * .6 + Mottle(uv * 260 + 7) * .4, pore = Mottle(uv * 950);
+                base *= 1 + half3(.10, .26, .28) * ((blotch - .5) * fade.x);
+                base *= 1 - .22 * fade.y * smoothstep(.34, .10, pore);
+                m.rough = .50 + .16 * (blotch - .5) * fade.x + .10 * (pore - .5) * fade.y;
                 m.shine = .028;
             }
             else if (kind == EYE)
@@ -256,7 +276,20 @@ Shader "Labyrinth/People"
                 half tint;
                 Woven(kind, uv, width, slope, tint, gap);
                 base *= tint;
-                if (kind == HAIR) { m.rough = .60; m.shine = .02; }
+                if (kind == HAIR)
+                {
+                    // At its edge hair grows thinner and lets the skin through,
+                    // strand by strand. It is darkest where it leaves the skin.
+                    float ragged = Mottle(float2(uv.x * 560, uv.y * 26)) * .6 + Mottle(float2(uv.x * 170, uv.y * 12)) * .4;
+                    half ends = i.scalp.w;
+                    bare = smoothstep(-.17, .17, ends * 1.22 - .14 - ragged);
+                    base = lerp(base * (1 - .38 * smoothstep(.15, .75, ends)), i.scalp.rgb * (.80 + .12 * ragged), bare);
+                    streak = (tint - 1) * (1 - bare);
+                    slope *= 1 - bare;
+                    gap = lerp(gap, 1, bare);
+                    m.rough = lerp(.58, .50, bare);
+                    m.shine = lerp(.022, .028, bare);
+                }
                 else if (kind == LEATHER) { m.rough = .54; m.shine = .036; }
                 else if (kind == METAL || kind == MAIL)
                 {
@@ -313,12 +346,17 @@ Shader "Labyrinth/People"
                 float3 strand = dx * dv.x - dy * du.x;
                 strand = strand * rsqrt(max(1e-20, dot(strand, strand)));
                 float3 h = SafeNormalize(toward + eye);
-                float first = dot(normalize(strand + n * .12), h), second = dot(normalize(strand - n * .16), h);
+                // Every strand catches it a little higher or lower.
+                float first = dot(normalize(strand + n * (.12 + .55 * streak)), h), second = dot(normalize(strand - n * (.16 - .55 * streak)), h);
                 first = saturate(1 - first * first); second = saturate(1 - second * second);
                 first = pow(first, 46 + 40 * wet); second = pow(second, 13);
-                sheen += _LabKey.rgb * ((.035 + .07 * wet) * first + base * (.40 * second)) *
-                         (saturate(facing * .7 + .3) * shade * open);
+                half3 along = _LabKey.rgb * ((.050 + .07 * wet) * first + base * (.62 * second)) * (saturate(facing * .7 + .3) * shade * open);
+                // The sky lies on it as a band as well.
+                float sky = dot(strand, normalize(float3(0, 1, 0) + eye));
+                along += above * (base * .55 + .02) * pow(saturate(1 - sky * sky), 9);
+                sheen += along * ((1 - bare) * gap * (1 + 1.6 * streak));
             }
+            _Swept = 1; // whoever is warm and moving keeps no snow
             half3 lit = Shine(m, eye, shade) + sheen;
             half3 lamps = LampLight(p, i.clip, n, 1);
             lit += m.albedo * lamps * (.35 + .65 * open);

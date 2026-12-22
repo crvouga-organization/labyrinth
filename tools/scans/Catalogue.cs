@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Numerics;
 
 namespace Labyrinth.Scanning
@@ -94,5 +95,15 @@ namespace Labyrinth.Scanning
             Solid("oar-a", "Fitting", "made:oar", new[] { 360, 90 }, 512, 64) with { Sink = 0 },
             Solid("grapnel-a", "Fitting", "made:grapnel", Prop, 256, 128) with { Sink = .04f },
         };
+
+        // Nobody draws these yet, so they stay out of the pack and out of
+        // everybody's download. Take a name off the list and bake to ship it.
+        static readonly string[] Idle =
+        {
+            "cliff-a", "cliff-b", "cliff-c", "roots-a", "fern-a", "fern-b", "fern-c", "shrub-a", "shrub-b", "nettle-a", "nettle-b", "dock-a", "dock-b",
+            "anthurium-a", "anthurium-b", "calathea-a", "grass-a", "grass-b", "grass-c", "grass-d", "celandine-a", "celandine-b", "dandelion-a",
+            "tree-a", "tree-b", "tree-c", "fir-a", "fir-b", "kelp-a", "kelp-b", "wrack-a", "wrack-b", "chest-a"
+        };
+        internal static readonly Recipe[] Shipped = All.Where(r => !Idle.Contains(r.Name)).ToArray();
     }
 }

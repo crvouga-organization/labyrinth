@@ -13,7 +13,7 @@ namespace Labyrinth.Checks
             // Name some of the parts to run only those, or run two sets side by side.
             var parts = new (string Name, Action Run)[]
             {
-                ("people", CheckPeople), ("motion", CheckBodyMotion), ("work", CheckHandWork), ("sleep", CheckSleep),
+                ("people", CheckPeople), ("motion", CheckBodyMotion), ("work", CheckHandWork), ("day", CheckDayLife), ("sleep", CheckSleep),
                 ("hands", CheckHands), ("fittings", CheckFittings), ("levels", CheckLevels), ("apple", CheckApple), ("audio", () => CheckAudio(args)),
                 ("guardian", GuardianChecks), ("guardian-sound", CheckGuardianSound)
             };
