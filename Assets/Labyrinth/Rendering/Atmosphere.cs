@@ -36,9 +36,10 @@ namespace Labyrinth.Rendering
             // A low sun is cut by the horizon, softly.
             float dip = Rules.Clamp((rise + .02f) / .045f, 0, 1);
             if (dip <= 0) return default;
-            float reach = Reach(height, rise), step = reach / 24;
+            const int steps = 12;
+            float reach = Reach(height, rise), step = reach / steps;
             Vector3 thick = default;
-            for (int i = 0; i < 24; i++)
+            for (int i = 0; i < steps; i++)
             {
                 float t = (i + .5f) * step;
                 float h = MathF.Sqrt(height * height + t * t + 2 * height * t * rise) - Ground;
@@ -50,7 +51,7 @@ namespace Labyrinth.Rendering
         // Radiance of clear sky for a sun of unit irradiance.
         public static Vector3 Sky(Vector3 ray, Vector3 sun, float mist)
         {
-            const int steps = 14;
+            const int steps = 10;
             float rise = MathF.Max(.004f, ray.Y), height = Ground + .02f;
             float reach = MathF.Min(Reach(height, rise), 260), facing = Vector3.Dot(ray, sun);
             float round = .0596831f * (1 + facing * facing);
@@ -84,10 +85,10 @@ namespace Labyrinth.Rendering
         public static readonly string[] Names =
         {
             "_LabSun", "_LabKey", "_LabUp", "_LabSide", "_LabDown", "_LabHaze", "_LabWind", "_LabWet",
-            "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabTorch", "_LabShelterMap", "_LabSkinRate"
+            "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabSlide", "_LabShelterMap", "_LabSkinRate"
         };
         public const int Sun = 0, Key = 1, Up = 2, Side = 3, Down = 4, Haze = 5, Wind = 6, Wet = 7,
-            Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Torch = 13, Shelter = 14, Rates = 15, Scans = 32;
+            Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Slide = 13, Shelter = 14, Rates = 15, Scans = 32;
         public readonly Vector4[] Values = new Vector4[47];
 
         // The sun is drawn a little larger and dimmer than it is.
@@ -96,12 +97,26 @@ namespace Labyrinth.Rendering
         Vector3 litFrom;
         float litMist = -1, litRain;
 
+        // Share of the sky under cloud.
+        public static float Cover(Climate climate, float rain) => .27f + .12f * climate.Humidity + .25f * rain;
+
+        // Height of the open swell in metres.
+        public static float Sea(float rain) => .85f + .7f * rain;
+
+        // Clouds wander over a pattern that repeats every ten kilometres.
+        // The shorter way round from one place on it to another, in km.
+        public static Point Travel(Point from, Point to)
+        {
+            Point d = to - from;
+            return new Point(d.X - MathF.Round(d.X), d.Z - MathF.Round(d.Z)) * 10;
+        }
+
         public void Light(Vector3 sun, float rain, float humidity, float cover)
         {
             float mist = 1 + 1.4f * humidity + 5 * rain;
             if (litMist < 0 || Vector3.DistanceSquared(sun, litFrom) > 4e-6f || MathF.Abs(rain - litRain) > .004f ||
                 MathF.Abs(mist - litMist) > .01f) Survey(sun, rain, mist, cover);
-            Values[Haze] = new Vector4(.00016f + .00022f * humidity + .0032f * rain, .012f, .35f, Harbor.Sea);
+            Values[Haze] = new Vector4(.00016f + .00022f * humidity + .0021f * rain, .012f, .35f, Harbor.Sea);
         }
 
         void Survey(Vector3 sun, float rain, float mist, float cover)
@@ -109,7 +124,7 @@ namespace Labyrinth.Rendering
             litFrom = sun; litMist = mist; litRain = rain;
             Vector3 up = default, side = default;
             // A few rays over the dome, weighted by solid angle.
-            const int rings = 5, spokes = 8;
+            const int rings = 4, spokes = 7;
             for (int r = 0; r < rings; r++)
             {
                 float rise = (r + .5f) / rings, flat = MathF.Sqrt(1 - rise * rise);
@@ -151,7 +166,9 @@ namespace Labyrinth.Rendering
             // the light most of the way down, so dusk is dim and night is dark.
             float card = Vector3.Dot(fall, Weigh);
             const float noon = 6.2f;
-            float expose = 1.5f / MathF.Pow(MathF.Max(1e-4f, card), .82f) / MathF.Pow(noon, .18f);
+            float expose = MathF.Min(6.2f, 1.5f / MathF.Pow(MathF.Max(1e-4f, card), .72f) / MathF.Pow(noon, .28f));
+            // A storm should feel dark, not like a grey noon.
+            expose *= 1 - .30f * rain;
             Values[Sun] = new Vector4(toward, day ? 1 : 0);
             Values[Key] = new Vector4(key * expose, Rules.Clamp(.35f * cover + .2f, 0, 1) * (1 - rain));
             Values[Up] = new Vector4(up * expose, SunPower * expose);
