@@ -33,6 +33,7 @@ namespace Labyrinth.Checks
             Swatches(dyes, palette);
             Require(IngredientLibrary.Digest(palette) == digest, "upload changed the mounted pigments");
             Drift();
+            Spells();
             Console.WriteLine($"Weathering checked {DistrictTiles.Rows} dyes, " +
                 $"{ship.Vertices.Length} ship vertices, all leaf weights and a turning wind.");
         }
@@ -451,6 +452,40 @@ namespace Labyrinth.Checks
             }
             Reject(() => CloudDrift.At(7, double.NaN), "invalid sky time");
             Reject(() => CloudDrift.At(7, -1), "invalid sky time");
+        }
+
+        // What falls comes and goes, and what lies stays. Switched off, it
+        // never stops. Everybody's sky agrees, whenever they came.
+        static void Spells()
+        {
+            foreach (var theme in new[] { Theme.Frozen, Theme.Ashen })
+                for (ulong seed = 0; seed < 6; seed++)
+                {
+                    var card = Themes.Card(theme);
+                    var always = new FrameFacts();
+                    var facts = new FrameFacts { Spells = true };
+                    always.Settle(card);
+                    facts.Settle(card);
+                    int falls = 0, stops = 0, turns = 0, end = 10 * (Rules.Day / Rules.Hz);
+                    float last = -1;
+                    for (int t = 0; t < end; t++)
+                    {
+                        float low = Fronts.Low(seed, (ulong)t * Rules.Hz, out _, out _), rain = Rules.Clamp(low - .5f, 0, 1);
+                        always.Pass(rain, low);
+                        facts.Pass(rain, low);
+                        var land = facts.Values[FrameFacts.Land];
+                        Require(always.Values[FrameFacts.Land].Z == 1, "it let up before anybody chose that");
+                        Require(land.X == card.Snow && land.Y == card.Ash && land.W == (card.Cold ? 1 : 0), "a bright spell cleared the ground");
+                        Require(land.Z >= 0 && land.Z <= 1 && (rain < .25f || land.Z == 1), "it rained out of a bright spell");
+                        Require(last < 0 || MathF.Abs(land.Z - last) < .25f, "the weather jumped");
+                        if (last >= 0 && last < .5f != land.Z < .5f) turns++;
+                        last = land.Z;
+                        if (land.Z > .9f) falls++;
+                        if (land.Z < .1f) stops++;
+                    }
+                    Require(falls > .2f * end && stops > .2f * end, $"{theme} {seed}: it fell for {falls} of {end} s and let up for {stops}");
+                    Require(turns is >= 20 and <= 120, $"{theme} {seed}: it turned {turns} times in ten days");
+                }
         }
     }
 }
