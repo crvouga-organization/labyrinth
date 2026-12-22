@@ -91,7 +91,7 @@ namespace Labyrinth.Rendering
                     low = Min(low, over); high = Max(high, over);
                 }
                 float bend = high - low, size = Max(a1 - a0, b1 - b0);
-                if (bend > Bend && size >= 2 * Least || bend > Sharp && size >= 2 * Small)
+                if (bend > Bend && size >= 2 * Least || bend > Sharp && size >= 2 * Small || boards && bend > .030f && size >= Small)
                 {
                     float at = .5f + .12f * (Rules.Unit(key, 1) - .5f);
                     bool along = a1 - a0 > b1 - b0;
@@ -100,8 +100,9 @@ namespace Labyrinth.Rendering
                     if (along) Cut(a, a1, b0, b1, Rules.Stream(key, 3)); else Cut(a0, a1, b, b1, Rules.Stream(key, 3));
                     return;
                 }
-                // Over a real edge in the ground no stone ever lay fast.
-                if (bend > .030f) return;
+                // Over a real edge in the ground no stone ever lay fast. A board
+                // is let in there, a finger into the high side.
+                if (bend > (boards ? .055f : .030f)) return;
                 // It has to clear the ground under it, and there is this much
                 // left to its highest point.
                 float bed = high + .003f, room = Lip - .005f - bend, luck = Rules.Unit(key, 4), lip = Min(room, .003f + .012f * Rules.Unit(key, 5));
