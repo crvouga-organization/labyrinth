@@ -63,6 +63,18 @@ instead and gives the GPU's time in each third, at the clock and heat a game
 would settle at. `TRY=lines.json` times cheaper shader lines beside the plain
 ones: `{"name": [["exact text", "cheaper text"]]}`. `without` takes passes (`shadows`, `cutout`,
 `water`), shaders (`ground`) or the start of a mesh's name (`part`).
+`shadows:court` leaves out only the shadows of such things, `solid:court` only
+the depth laid down first and `colour:court` only the colour. Use the last for
+walls: without them everything behind comes into the picture and the price.
+`*prop` is any name that contains it.
+
+The maze has its own views and list. This times every view, then takes apart
+the spire and the slowest others until it has three:
+
+```sh
+MAC=ssh-alias tools/studio/air.sh 7 tools/studio/maze7.cams "$(cat tools/studio/maze.json)"
+MAC=ssh-alias tools/studio/air.sh 40 tools/studio/maze40.cams "$(cat tools/studio/maze.json)"
+```
 
 What the number is: this viewer with the game's shaders and meshes. It has no
 simulation, Unity, interface, sound or display, so it is a floor for the game.

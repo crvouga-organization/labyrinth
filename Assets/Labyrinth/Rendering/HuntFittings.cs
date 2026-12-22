@@ -286,7 +286,7 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 4; i++)
                     {
                         var at = new Vector3(-.55f + i * .26f, .875f, .7f - .1f * (i % 2));
-                        f.Mug(at, i % 2 == 1, 1.1f + 1.7f * i);
+                        f.Mug(at, i % 2 == 1, i switch { 0 => 2.6f, 1 => .4f, 2 => 5.9f, _ => 3.4f });
                     }
                     // A board and a knife. The bread on it is a scan, see Props.
                     f.Block(new Vector3(.52f, .885f, .54f), .42f, .02f, .30f, Ash, Wood, .005f);

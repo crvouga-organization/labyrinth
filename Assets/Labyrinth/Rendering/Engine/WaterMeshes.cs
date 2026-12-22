@@ -39,7 +39,7 @@ namespace Labyrinth.Rendering
             return loop;
         }
 
-        public static void Open(WaterDrawing drawing, Transform root, Material stream, Material cobble, List<Object> owned)
+        public static IEnumerable<object> Open(WaterDrawing drawing, Transform root, Material stream, Material cobble, List<Object> owned)
         {
             if (drawing.Waves != null)
             {
@@ -47,12 +47,14 @@ namespace Labyrinth.Rendering
                 if (heaves) Object.Destroy(heaves);
                 // Kept for the next island, which has the same wind.
                 waves = Loop("Wind sea", drawing.Waves);
+                yield return null;
                 heaves = Loop("Wind sea heights", drawing.Heaves);
                 WaterDrawing.Kept = true;
             }
             if (!waves || !heaves) throw new InvalidOperationException("Missing wind sea.");
             Shader.SetGlobalTexture(Waves, waves);
             Shader.SetGlobalTexture(Heaves, heaves);
+            yield return null;
             var node = new GameObject("Brooks").transform;
             node.SetParent(root, false);
             for (int i = 0; i < drawing.Pieces.Count; i++)
@@ -63,6 +65,7 @@ namespace Labyrinth.Rendering
                 box.SetMinMax(new Vector3(piece.Low.X, piece.Low.Y - .1f, piece.Low.Z), new Vector3(piece.High.X, piece.High.Y + .1f, piece.High.Z));
                 if (piece.Faces.Length != 0) Place("Brook " + i, piece.Corners, piece.Faces, Water, box, node, stream, owned);
                 if (piece.CobbleFaces.Length != 0) Place("Stones " + i, piece.Cobbles, piece.CobbleFaces, Stone, box, node, cobble, owned, ShadowCastingMode.On);
+                yield return null;
             }
         }
 

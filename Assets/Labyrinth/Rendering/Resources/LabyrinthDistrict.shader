@@ -652,7 +652,15 @@ Shader "Labyrinth/Tide and Timber"
                 #else
                     float3 light = _LightDirection;
                 #endif
-                float4 projected = TransformWorldToHClip(ApplyShadowBias(p, n, light));
+                #if !defined(_FOLIAGE)
+                    // The bias shifts each face along its own normal, and two that
+                    // meet at an angle part. The sun came through walls in rows of
+                    // sparks. Along the light the same clearance opens nothing.
+                    p += light * (dot(ApplyShadowBias(p, n, light) - p, n) / max(dot(light, n), .15));
+                #else
+                    p = ApplyShadowBias(p, n, light);
+                #endif
+                float4 projected = TransformWorldToHClip(p);
                 #if UNITY_REVERSED_Z
                     projected.z = min(projected.z, projected.w * UNITY_NEAR_CLIP_VALUE);
                 #else

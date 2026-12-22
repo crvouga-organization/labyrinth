@@ -323,7 +323,11 @@ half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
     LIGHT_LOOP_BEGIN(count)
         Light lamp = GetAdditionalLight(lightIndex, p);
         half wrap = saturate(.85 * dot(n, lamp.direction) + .15);
-        sum += lamp.color * (min(12, lamp.distanceAttenuation) * wrap);
+        // The closer the flame, the less each step adds, as the eye gives way
+        // to it. A lamp in the hand leaves skin its colour, and one two metres
+        // off is as bright as it was.
+        float near = lamp.distanceAttenuation;
+        sum += lamp.color * (near / (1 + .2 * near) * wrap);
     LIGHT_LOOP_END
     return albedo * sum * seen;
 }
