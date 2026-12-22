@@ -199,7 +199,7 @@ namespace Labyrinth.Contracts
             var atlas = (island as ILayeredIsland)?.Atlas;
             if (atlas?.Regrowth == null || atlas.Land == null)
             {
-                foreach (var stem in island.Trees) grown.Add(Standing(stem, default));
+                foreach (var stem in island.Trees) grown.Add(Standing(stem, default, 0));
                 return grown.ToArray();
             }
             var land = atlas.Land;
@@ -235,18 +235,19 @@ namespace Labyrinth.Contracts
                 return true;
             }
 
+            int sea = (int)Math.Round((double)Harbor.Sea * 100);
+            var pasture = Pasture(atlas, sea);
             foreach (var stem in island.Trees)
             {
                 var (x, z) = open.Cm(stem.At);
                 if ((uint)x >= Span * 200 || (uint)z >= Span * 200) continue;
-                Stand(Standing(stem, land[Cell(x, z)]), x, z);
+                Stand(Standing(stem, land[Cell(x, z)], pasture[Cell(x, z)]), x, z);
             }
 
             // What would grow in each square, and how gladly.
             var species = new byte[SurveyGrid.Count];
             var hard = new byte[SurveyGrid.Count];
             var order = new List<(ulong Key, int X, int Z)>(65536);
-            int sea = (int)Math.Round((double)Harbor.Sea * 100);
             for (int i = 0; i < SurveyGrid.Count; i++)
             {
                 var c = land[i];
@@ -292,11 +293,11 @@ namespace Labyrinth.Contracts
                 int glade = (2 * Lie(key ^ 0x61, x, z, 5300) + Lie(key ^ 0x62, x, z, 2100)) / 3;
                 // Woods close where the survey already found crowns, and
                 // open out on thin soil and in the wind.
-                int edge = 200 + atlas.Regrowth[i].Canopy / 5 - hard[i] / 2 - Math.Max(0, c.Wind - 190) / 3 - glade;
+                int edge = 200 + atlas.Regrowth[i].Canopy / 5 - hard[i] / 2 - Math.Max(0, c.Wind - 190) / 3 - glade - pasture[i];
                 ulong draw = Rules.Stream(dart, 11);
                 int a = (int)(draw & 255), b = (int)(draw >> 8 & 255), d = (int)(draw >> 16 & 255);
                 // Where the wind is strong nothing grows tall.
-                int lee = 1000 - Math.Max(0, c.Wind - 140) * 2 - hard[i] * 2;
+                int lee = 1000 - Math.Max(0, c.Wind - 140) * 2 - hard[i] * 2 - Math.Max(0, (int)pasture[i]);
                 if (pass == 0)
                 {
                     if (edge < 0) continue;
@@ -311,7 +312,8 @@ namespace Labyrinth.Contracts
                 else
                 {
                     // The next generation waits in gaps and along the edges.
-                    int chance = edge < -34 ? 3 : edge < 22 ? 58 : 26;
+                    // Flocks eat the seedlings first.
+                    int chance = edge < -34 ? 3 : edge < 22 ? 58 - Math.Max(0, (int)pasture[i]) / 6 : 26;
                     if (d >= chance || habit.Kind == Timber.Palm) continue;
                     int height = (230 + (a + b) * 3 / 4) * lee / 1000;
                     if (height < 150) continue;
@@ -342,16 +344,19 @@ namespace Labyrinth.Contracts
             return all;
         }
 
+        public static int Low = 330;
         static int Cell(int x, int z) => (z + 200) / 400 * Side + (x + 200) / 400;
 
         // A surveyed stem keeps its root and its species and becomes a full tree.
-        static Trunk Standing(Stem stem, LandCell c)
+        static Trunk Standing(Stem stem, LandCell c, int pasture)
         {
             byte id = (byte)(stem.Identity & 255);
             if (id == 0 || id >= Habits.Length) id = 2;
             var habit = Habits[id];
+            // In the open it stays a low broad tree, pruned by wind and teeth.
             int lee = 1000 - Math.Max(0, c.Wind - 140) * 2;
             int height = Math.Max((int)Math.Round((double)stem.Height * 128), (habit.Least + (habit.Most - habit.Least) * (int)(stem.Identity >> 8 & 63) / 64) * lee / 1000);
+            height = Math.Max(Math.Min(height, 320), height * (1000 - Math.Max(0, pasture) * Low / 100) / 1000);
             ulong draw = Rules.Stream(stem.Identity, 0x5354414eUL);
             return new Trunk(stem.At, height * .01f, height * habit.Bole * 1e-5f, height * habit.Crown * 1e-4f, habit.Kind, id,
                 (byte)(draw >> 24), (byte)(draw >> 32), 0, false, true);
