@@ -197,6 +197,15 @@ namespace Labyrinth.Checks
                         Require(one.Used == 1 && MathF.Abs(off) < .05f, $"a sheep that stands {(floor > 0 ? "on a floor" : "on a hillside")} and looks {yaw} has a foot {off:F2} m off it");
                     }
                 }
+            // Far off it leaves no shadow anybody would see, and behind the eye it costs nothing.
+            foreach (var (metres, used, casts) in new[] { (12f, 1, true), (70f, 1, false), (-9f, 0, false) })
+            {
+                var one = new AnimalSheet();
+                one.Open(default, ahead);
+                one.Put(new AnimalSight { Kind = AnimalKind.Gull, At = new Vector3(0, 0, metres), Size = 1, Tint = 0x808080 });
+                one.Close();
+                Require(one.Used == used && Enumerable.Range(0, one.Count.Length).Any(l => one.Count[l] > 0 && one.Casts(l)) == casts, $"a gull {metres} m ahead is {(one.Used == 0 ? "left out" : "drawn")} with {(casts ? "no" : "a")} shadow");
+            }
             // One that lies down kneels: the knee in front on the ground, the hoof behind it under the breast.
             foreach (var kind in new[] { AnimalKind.Sheep, AnimalKind.Goat })
             {
