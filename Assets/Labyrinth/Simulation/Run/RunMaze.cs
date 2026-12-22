@@ -344,7 +344,7 @@ namespace Labyrinth.Simulation
                 {
                     if (load == 0) continue;
                     state = 1;
-                    Tell(VoyageEventKind.Clicked, b.At, b.Top, last, value: 55);
+                    Tell(VoyageEventKind.Moving, b.At, b.Top, last, value: 55); // a groan, no click
                 }
                 // It comes back up behind whoever was light enough.
                 else if (b.Firm && state < RunState.BoardGives && load < 2 && !heavy) state = (byte)(load == 0 ? 0 : 1);
