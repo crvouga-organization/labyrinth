@@ -7,11 +7,11 @@ internal static partial class Shot {
   [StructLayout(LayoutKind.Sequential)] struct ActorCorner { public V At, Normal; public uint Dye; public V4 Surface; }
   static uint Dyed(uint rgb, int family) => (rgb >> 16 & 255) | (rgb & 0xff00) | (rgb & 255) << 16 | (uint)family << 24;
   // Stands foes about an anchor, each in any pose, with a person for scale:
-  //   FOES='Person:0:0;Warden:Rest:.5:2.4:0;Warden:Slam:.7:6:1:20' FOEAT=@line0/0
-  // kind : state : how far through : metres to the side : metres ahead : degrees turned : phase
+  //   FOES='Person:-2;Warden:Rest:.5:0;Warden:Slam:.7:4:1:20' FOEAT=@bay4/.5/0 FOEFACE=@bay4/-.2/0
+  // kind : state : how far through : metres to the right, as they are seen : metres ahead : degrees turned : phase
   static partial void AddFoes(Pack pack) {
     if (Environment.GetEnvironmentVariable("FOES") is not string list || list.Length == 0) return;
-    string where = Environment.GetEnvironmentVariable("FOEAT") ?? "@line0/0"; var middle = Anchor(where); float facing = where.StartsWith("@line") ? Line().Yaw : float.Parse(Environment.GetEnvironmentVariable("FOEYAW") ?? "0") * MathF.PI / 180;
+    string where = Environment.GetEnvironmentVariable("FOEAT") ?? "@line0/0"; var middle = Anchor(where); float facing = Environment.GetEnvironmentVariable("FOEFACE") is string face ? (Anchor(face) - middle).Yaw : Line().Yaw;
     pack.Layout("actor", Marshal.SizeOf<ActorCorner>(), "\"position\":[3,\"FLOAT\",false,0],\"normal\":[3,\"FLOAT\",false,12],\"tint\":[4,\"UNSIGNED_BYTE\",true,24],\"surface\":[4,\"FLOAT\",false,28]");
     int n = 0; long all = 0;
     foreach (var one in list.Split(';', StringSplitOptions.RemoveEmptyEntries)) {
