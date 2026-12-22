@@ -451,12 +451,13 @@ half3 Opening(Clad c, float3 eye, half key, half3 lamps)
         half fallen = step(.22, luck.z);
         if (face.z < -.5)
         {
-            // Whole stones have dropped out of each course, so its edge is
-            // a flight of steps. The nearest other course softens the step.
+            // Whole stones have dropped out of each course, more of them the
+            // higher it lies, so its edge is a flight of steps. The nearest other course softens the step.
             const float bed = .21;
             float blur = max(.005, length(c.dx) * 1.3), course = hit.y / bed + luck.x, row = floor(course), t = course - row;
             float2 rows = float2(row, t > .5 ? row + 1 : row - 1);
-            float2 middle = gap.x + .22 * (frac(rows * .618 + luck.y) - .5), spread = torn.x * (.45 + .95 * frac(rows * .755 + luck.z));
+            float2 rise = saturate(((rows + .5 - luck.x) * bed - gap.y) / (2 * torn.y) + .5);
+            float2 middle = gap.x + .10 * (frac(rows * .618 + luck.y) - .5), spread = torn.x * (.25 + 1.05 * rise + .34 * (frac(rows * .755 + luck.z) - .5));
             float2 gone = saturate(.5 - (abs(hit.x - middle) - spread) / blur) * step(abs((rows + .5 - luck.x) * bed - gap.y), torn.y);
             beyond = fallen * lerp(gone.x, gone.y, saturate(.5 - min(t, 1 - t) * bed / blur));
             // The broken edge of the wall catches the light it lets by.
@@ -486,7 +487,7 @@ half3 Opening(Clad c, float3 eye, half key, half3 lamps)
     // Sky in haze, and the dark tops of whatever stands on the far side.
     float2 bearing = way.xy / way.z;
     half sky = smoothstep(-.01, .03, bearing.y - .10 - .22 * Patch(float2(bearing.x * 9 + c.cut * 3.1, 2.7)));
-    half3 air = AmbientLight(normalize(float3(0, .45, 0) - c.normal), 1) * lerp(half3(.16, .19, .13), half3(.82, .82, .82), sky);
+    half3 air = AmbientLight(normalize(float3(0, .45, 0) - c.normal), 1) * lerp(half3(.24, .27, .23) * (.72 + .56 * Patch(bearing * 21 + c.cut)), half3(.82, .82, .82), sky);
     return lerp(seen, air, beyond);
 }
 
