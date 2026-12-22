@@ -380,9 +380,44 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // The same body for somebody who stands well away from it.
+        public static Flesh Far(Flesh near, float keep)
+        {
+            // Corners that a seam of the cloth has parted are one again.
+            var seat = new Dictionary<(Vector3, byte), int>();
+            var one = new int[near.Corners.Length];
+            var skin = new List<Flesh.Corner>();
+            for (int i = 0; i < one.Length; i++)
+            {
+                ref readonly var c = ref near.Corners[i];
+                if (seat.TryGetValue((c.At, (byte)c.Hide), out one[i])) { var was = skin[one[i]]; was.Normal += c.Normal; skin[one[i]] = was; continue; }
+                seat[(c.At, (byte)c.Hide)] = one[i] = skin.Count;
+                skin.Add(c);
+            }
+            var mesh = new List<int>();
+            for (int i = 0; i < near.Indices.Length; i += 3)
+            {
+                int a = one[near.Indices[i]], b = one[near.Indices[i + 1]], c = one[near.Indices[i + 2]];
+                if (a != b && b != c && c != a) { mesh.Add(a); mesh.Add(b); mesh.Add(c); }
+            }
+            var all = skin.ToArray();
+            for (int i = 0; i < all.Length; i++) all[i].Normal = all[i].Normal.LengthSquared() > 1e-8f ? Vector3.Normalize(all[i].Normal) : Vector3.UnitY;
+            var left = Thin(all, mesh.ToArray(), keep, 1.7f);
+            var kept = new int[all.Length];
+            var corners = new List<Flesh.Corner>();
+            var indices = new List<int>();
+            foreach (int i in left)
+            {
+                if (i < 0) continue;
+                if (kept[i] == 0) { corners.Add(all[i]); kept[i] = corners.Count; }
+                indices.Add(kept[i] - 1);
+            }
+            return new Flesh(near.Joints, corners.ToArray(), indices.ToArray());
+        }
+
         // Folds corners into a neighbour, the flattest places first. The slopes
         // are the field's own, so the light still falls on the full shape.
-        static int[] Thin(Flesh.Corner[] skin, int[] mesh, float keep)
+        static int[] Thin(Flesh.Corner[] skin, int[] mesh, float keep, float quick = 1.45f)
         {
             int live = mesh.Length / 3, goal = (int)(live * keep);
             if (keep >= 1 || live == 0) return mesh;
@@ -393,7 +428,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < Math.Min(mesh.Length, 300); i += 3) size += (skin[mesh[i]].At - skin[mesh[i + 1]].At).Length() / Math.Min(mesh.Length / 3, 100);
             float limit = size * .004f;
             var mine = new HashSet<int>();
-            for (int pass = 1; pass < 40 && live > goal; pass++, limit *= 1.45f)
+            for (int pass = 1; pass < 40 && live > goal; pass++, limit *= quick)
                 for (int v = 0; v < skin.Length && live > goal; v++)
                 {
                     var around = ring[v];

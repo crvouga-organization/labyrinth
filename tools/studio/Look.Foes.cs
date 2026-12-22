@@ -6,13 +6,21 @@ internal static partial class Shot {
   // What the game's actor meshes hold, already posed. HuntScene.Foes.cs cuts the same.
   [StructLayout(LayoutKind.Sequential)] struct ActorCorner { public V At, Normal; public uint Dye; public V4 Surface; }
   static uint Dyed(uint rgb, int family) => (rgb >> 16 & 255) | (rgb & 0xff00) | (rgb & 255) << 16 | (uint)family << 24;
-  // Stands foes about an anchor, each in any pose, with a person for scale:
-  //   FOES='Person:-2;Warden:Rest:.5:0;Warden:Slam:.7:4:1:20' FOEAT=@bay4/.5/0 FOEFACE=@bay4/-.2/0
+  // Stands foes about an anchor, each in any pose, with a person for scale.
+  // FOES names a file. Each line gives a camera, where they stand, what they
+  // face and who they are, so that one packed scene holds many pictures:
+  //   warden @bay6/.05/0 @bay6/-.3/0 Person:-2;Warden:Rest:.5:0;Warden:Slam:.7:4:1:20
   // kind : state : how far through : metres to the right, as they are seen : metres ahead : degrees turned : phase
   static partial void AddFoes(Pack pack) {
-    if (Environment.GetEnvironmentVariable("FOES") is not string list || list.Length == 0) return;
-    string where = Environment.GetEnvironmentVariable("FOEAT") ?? "@line0/0"; var middle = Anchor(where); float facing = Environment.GetEnvironmentVariable("FOEFACE") is string face ? (Anchor(face) - middle).Yaw : Line().Yaw;
+    if (Environment.GetEnvironmentVariable("FOES") is not string file || file.Length == 0) return;
     pack.Layout("actor", Marshal.SizeOf<ActorCorner>(), "\"position\":[3,\"FLOAT\",false,0],\"normal\":[3,\"FLOAT\",false,12],\"tint\":[4,\"UNSIGNED_BYTE\",true,24],\"surface\":[4,\"FLOAT\",false,28]");
+    foreach (var line in System.IO.File.ReadAllLines(file)) {
+      var part = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); if (part.Length < 4 || part[0][0] == '#') continue;
+      int cam = Array.IndexOf(Names, part[0]); if (cam < 0 || !Wanted(cam)) continue;
+      var at = Anchor(part[1]); Troupe(pack, cam, at, (Anchor(part[2]) - at).Yaw, part[3]);
+    }
+  }
+  static void Troupe(Pack pack, int cam, Point middle, float facing, string list) {
     int n = 0; long all = 0;
     foreach (var one in list.Split(';', StringSplitOptions.RemoveEmptyEntries)) {
       var f = one.Split(':'); bool person = f[0] == "Person"; float F(int i, float or) => i < f.Length && f[i].Length > 0 ? float.Parse(f[i]) : or;
@@ -32,9 +40,9 @@ internal static partial class Shot {
           corners[i] = new ActorCorner { At = V.Transform(Flesh.Place(c, flesh.Joints, bones), place), Normal = V.Normalize(V.TransformNormal(Flesh.Place(c, flesh.Joints, bones, true), place)), Dye = Dyed(c.Dye, (int)c.Hide & 7), Surface = body == 0 ? new V4(0, 0, 0, 52f / 255) : new V4(c.Cloth.X, c.Cloth.Y, -body, 0) }; }
       }
       V low = corners.Aggregate(new V(1e9f), (a, c) => V.Min(a, c.At)), high = corners.Aggregate(new V(-1e9f), (a, c) => V.Max(a, c.At));
-      pack.Mesh("actor " + n++, "actor", corners, faces, low, high, "District.District", "opaque", "District.Shadows"); all += faces.Length / 3;
+      pack.Mesh("actor " + n++, "actor", corners, faces, low, high, "District.District", "opaque", "District.Shadows", cam: cam); all += faces.Length / 3;
     }
-    Console.WriteLine($"  {n} actors at {middle}, {all} triangles");
+    Console.WriteLine($"  {Names[cam]}: {n} actors at {middle}, {all} triangles");
   }
   // Somebody at rest, as BodyView.cs stands them.
   static M[] Standing(BodyShape shape) {
