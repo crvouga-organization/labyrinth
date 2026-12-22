@@ -40,6 +40,9 @@ namespace Labyrinth.Rendering
         Renderer falling;
         readonly ulong seed;
         Point painted, painting;
+        // What the drawing of the sky reads, as it was when the drawing began.
+        static readonly int[] Lit = { FrameFacts.Sun, FrameFacts.Key, FrameFacts.Up, FrameFacts.Side, FrameFacts.Down, FrameFacts.Wet, FrameFacts.Deck };
+        readonly Vector4[] held = new Vector4[Lit.Length];
         int strip = -1, shown;
         float soaked = -1;
         double last;
@@ -301,22 +304,27 @@ namespace Labyrinth.Rendering
         {
             bool first = strip < 0;
             if (first) strip = 0;
-            if (strip == 0) painting = drift;
+            if (strip == 0)
+            {
+                painting = drift;
+                for (int i = 0; i < Lit.Length; i++) held[i] = Read(Facts.Values[Lit[i]]);
+            }
             var target = skies[1 - shown];
             paint.Clear();
             paint.SetRenderTarget(target);
             if (!first)
             {
                 paint.EnableScissorRect(new Rect(strip * (target.width / Strips), 0, target.width / Strips, target.height));
-                // Every strip belongs to the same moment of the clouds.
-                var facts = Facts.Values[FrameFacts.Deck];
-                paint.SetGlobalVector(names[FrameFacts.Deck], new Vector4(painting.X, painting.Z, facts.Z, facts.W));
+                // Every strip belongs to the same moment of the clouds and of the
+                // light. The last one meets the first again, and a change between
+                // the two would stand in the sky as a seam.
+                for (int i = 0; i < Lit.Length; i++) paint.SetGlobalVector(names[Lit[i]], held[i]);
             }
             paint.DrawProcedural(Matrix4x4.identity, dome, 0, MeshTopology.Triangles, 3);
             if (!first)
             {
                 paint.DisableScissorRect();
-                paint.SetGlobalVector(names[FrameFacts.Deck], Read(Facts.Values[FrameFacts.Deck]));
+                foreach (int fact in Lit) paint.SetGlobalVector(names[fact], Read(Facts.Values[fact]));
             }
             Graphics.ExecuteCommandBuffer(paint);
             strip = first ? 0 : strip + 1;
