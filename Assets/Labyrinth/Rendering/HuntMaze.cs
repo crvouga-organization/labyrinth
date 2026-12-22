@@ -257,14 +257,15 @@ namespace Labyrinth.Rendering
                 return .55f * patch + .45f * Rules.Unit(Id(i, j), 1) <= keep;
             }
 
-            internal bool Under(Point off)
+            internal bool Under(Point off) => Find(off, out int i, out int j) && Lies(i, j);
+            internal bool Find(Point off, out int i, out int j)
             {
-                int i = (int)Floor(off.X / size), j = (int)Floor(off.Z / size);
+                i = (int)Floor(off.X / size); j = (int)Floor(off.Z / size);
                 for (int v = Math.Max(-N, j - 1); v <= Math.Min(N - 1, j + 1); v++)
                 for (int u = Math.Max(-N, i - 1); u <= Math.Min(N - 1, i + 1); u++)
                 {
                     Point near = Near(u, v), far = Far(u, v);
-                    if (off.X >= near.X && off.X < far.X && off.Z >= near.Z && off.Z < far.Z) return Lies(u, v);
+                    if (off.X >= near.X && off.X < far.X && off.Z >= near.Z && off.Z < far.Z) { i = u; j = v; return true; }
                 }
                 return false;
             }
@@ -273,6 +274,46 @@ namespace Labyrinth.Rendering
         // Whether a slab lies at a place in a court, for whatever would grow there.
         internal static bool Laid(RunPlan plan, int bay, Point p) =>
             new Slabs(plan.AreaOf(bay), Seeded(plan, bay), plan.Maze.Bays[bay].Links).Under(p - plan.Maze.Bays[bay].At);
+
+        // How high the paving lies at a place in a court. Not a number where
+        // there is none. Corners that have sunk count as if they had not.
+        internal static float PavedAt(RunPlan plan, IIsland island, int bay, Point p)
+        {
+            var slabs = new Slabs(plan.AreaOf(bay), Seeded(plan, bay), plan.Maze.Bays[bay].Links);
+            Point c = plan.Maze.Bays[bay].At, off = p - c;
+            if (!slabs.Find(off, out int i, out int j) || !slabs.Lies(i, j)) return float.NaN;
+            Point near = c + slabs.Near(i, j), far = c + slabs.Far(i, j);
+            float swell;
+            for (int broken = 0; ; broken++)
+            {
+                swell = Swell(island, near, far);
+                if (swell <= Stiff || broken == 2) break;
+                Point mid = (near + far) * .5f;
+                (near, far) = (new Point(p.X < mid.X ? near.X : mid.X, p.Z < mid.Z ? near.Z : mid.Z), new Point(p.X < mid.X ? mid.X : far.X, p.Z < mid.Z ? mid.Z : far.Z));
+            }
+            float u = (p.X - near.X) / (far.X - near.X), v = (p.Z - near.Z) / (far.Z - near.Z);
+            float a = island.Sample(near).Y, b = island.Sample(new Point(far.X, near.Z)).Y, e = island.Sample(far).Y, f = island.Sample(new Point(near.X, far.Z)).Y;
+            return .026f + swell + (u > v ? a + u * (b - a) + v * (e - b) : a + v * (f - a) + u * (e - f));
+        }
+
+        // A slab is flat and the ground is not. How far that rises above the
+        // corners of a slab, so that whoever laid it had to raise it. One that
+        // rides higher than Stiff has broken in four over the ridge.
+        const float Stiff = .05f;
+        static float Swell(IIsland island, Point near, Point far)
+        {
+            float Y(float u, float v) => island.Sample(new Point(near.X + u * (far.X - near.X), near.Z + v * (far.Z - near.Z))).Y;
+            float a = Y(0, 0), b = Y(1, 0), e = Y(1, 1), f = Y(0, 1), most = Y(.5f, .5f) - .5f * (a + e);
+            // Most lie within one facet of the survey.
+            if (Abs(a + e - b - f) < .004f && Abs(most) < .002f) return Max(0, most);
+            for (int i = 0; i <= 4; i++)
+            for (int j = i & 1; j <= 4; j += 2)
+            {
+                float u = i * .25f, v = j * .25f;
+                most = Max(most, Y(u, v) - (u > v ? a + u * (b - a) + v * (e - b) : a + v * (f - a) + u * (e - f)));
+            }
+            return Rules.Clamp(most, 0, .10f);
+        }
 
         // Paving laid on the measured ground. Whatever lies beside a hole has
         // sunk into the soil at that corner.
@@ -294,22 +335,33 @@ namespace Labyrinth.Rendering
                 if (!there[i, j]) continue;
                 int u = i - n, v = j - n;
                 ulong id = slabs.Id(u, v);
-                Point near = c + slabs.Near(u, v), far = c + slabs.Far(u, v), p = (near + far) * .5f;
-                float gap = kind == Wood ? .004f : .013f, trodden = slabs.Trodden(p - c);
-                Point half = (far - near) * .5f - new Point(gap, gap);
-                int sunk = 0;
-                Vector3 On(int x, int z)
+                Lay(c + slabs.Near(u, v), c + slabs.Far(u, v), 0);
+
+                void Lay(Point near, Point far, int broken)
                 {
-                    Point q = p + new Point(x * half.X, z * half.Z);
-                    float lift = .026f + (kind == Wood ? 0 : .008f * Rules.Unit(id, (ulong)(5 + x + 3 * z)));
-                    if (kind != Wood && !(Whole(i + x, j) && Whole(i, j + z) && Whole(i + x, j + z))) { sunk++; lift = -.012f - .034f * Rules.Unit(id, (ulong)(15 + x + 3 * z)); }
-                    return m.Put(q, m.Ground(q) + lift);
+                    Point p = (near + far) * .5f;
+                    float gap = kind == Wood ? .004f : .013f, trodden = slabs.Trodden(p - c), swell = Swell(m.Island, near, far);
+                    if (swell > Stiff && broken < 2)
+                    {
+                        Lay(near, p, broken + 1); Lay(new Point(p.X, near.Z), new Point(far.X, p.Z), broken + 1);
+                        Lay(new Point(near.X, p.Z), new Point(p.X, far.Z), broken + 1); Lay(p, far, broken + 1);
+                        return;
+                    }
+                    Point half = (far - near) * .5f - new Point(gap, gap);
+                    int sunk = 0;
+                    Vector3 On(int x, int z)
+                    {
+                        Point q = p + new Point(x * half.X, z * half.Z);
+                        float lift = .026f + (kind == Wood ? 0 : .008f * Rules.Unit(id, (ulong)(5 + x + 3 * z)));
+                        if (kind != Wood && broken == 0 && !(Whole(i + x, j) && Whole(i, j + z) && Whole(i + x, j + z))) { sunk++; lift = -.012f - .034f * Rules.Unit(id, (ulong)(15 + x + 3 * z)); }
+                        return m.Put(q, m.Ground(q) + lift + swell);
+                    }
+                    Vector3 a = On(-1, -1), b = On(1, -1), e = On(1, 1), f = On(-1, 1);
+                    uint tone = Dye(slabs.Stone, slabs.Other, Rules.Unit(id, 3));
+                    // Boots keep a slab pale. Moss takes the ones they miss.
+                    if (kind != Wood) tone = Dye(Dye(tone, 0xa89f8c, .30f * trodden), 0x5d6446, .11f * sunk * (1 - .7f * trodden));
+                    m.F.Flat(a, b, e, f, tone, kind, kind == Wood ? (byte)(((u + v) & 3) << 6 | DistrictPanels.Timber) : Courses((int)(id & 3)));
                 }
-                Vector3 a = On(-1, -1), b = On(1, -1), e = On(1, 1), f = On(-1, 1);
-                uint tone = Dye(slabs.Stone, slabs.Other, Rules.Unit(id, 3));
-                // Boots keep a slab pale. Moss takes the ones they miss.
-                if (kind != Wood) tone = Dye(Dye(tone, 0xa89f8c, .30f * trodden), 0x5d6446, .11f * sunk * (1 - .7f * trodden));
-                m.F.Flat(a, b, e, f, tone, kind, kind == Wood ? (byte)(((u + v) & 3) << 6 | DistrictPanels.Timber) : Courses((int)(id & 3)));
             }
         }
 
