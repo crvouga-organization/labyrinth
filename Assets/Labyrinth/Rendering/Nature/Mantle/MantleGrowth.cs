@@ -85,7 +85,7 @@ namespace Labyrinth.Rendering
         // Metres of wall that a hedge can grow over.
         const float Swallowed = 6.4f;
 
-        static (int, int) Key(Point at) => ((int)Floor(at.X / (Maze.Pitch * 3)), (int)Floor(at.Z / (Maze.Pitch * 3)));
+        static (int, int) Key(Point at) => Fittings.Bed.Key(at);
 
         // The same draw for a wall from either of its courts.
         static ulong Edge(Maze maze, int bay, int way)

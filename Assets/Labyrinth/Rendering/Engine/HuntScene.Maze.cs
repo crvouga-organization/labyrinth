@@ -20,11 +20,7 @@ namespace Labyrinth.Rendering
 
         partial void BuildMaze(IIsland island, DistrictMeshes meshes, Transform parent)
         {
-            foreach (var bed in maze.Beds)
-            {
-                if (bed.Core.Indices.Count > 0) meshes.Place("Maze court", bed.Core, parent, At(bed.At, bed.Y));
-                if (bed.Fine.Indices.Count > 0) meshes.Place("Maze detail", bed.Fine, parent, At(bed.At, bed.Y), shadows: false);
-            }
+            foreach (var bed in maze.Beds) meshes.PlaceCourt(bed, parent, At(bed.At, bed.Y));
             var shapes = maze.Live.Shapes;
             mazeShapes = new Mesh[shapes.Count];
             for (int i = 0; i < mazeShapes.Length; i++) mazeShapes[i] = meshes.Upload("Maze piece " + i, shapes[i]);

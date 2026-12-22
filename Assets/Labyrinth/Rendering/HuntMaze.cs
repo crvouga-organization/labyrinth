@@ -122,7 +122,7 @@ namespace Labyrinth.Rendering
                 var kind = plan.AreaOf(i);
                 if (kind == AreaKind.None) continue;
                 var bay = plan.Maze.Bays[i];
-                var key = ((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)));
+                var key = Bed.Key(bay.At);
                 if (!beds.TryGetValue(key, out var bed)) { beds.Add(key, bed = new Bed { At = bay.At, Y = bay.Y }); order.Add(bed); }
                 var m = new Mason
                 {
@@ -142,13 +142,13 @@ namespace Labyrinth.Rendering
             foreach (var h in plan.Hazards)
             {
                 var bay = plan.Maze.Bays[h.Bay];
-                var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
+                var bed = beds[Bed.Key(bay.At)];
                 Warn(new Mason { F = bed.Fine, Fine = bed.Fine, Bed = bed, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
                     Bay = bay, Area = h.Area, Seed = Rules.Stream(plan.Seed, 0x486178 + (ulong)(h.Bay * 7 + (int)h.Kind)) }, h);
             }
             foreach (var (at, half, y) in plan.Stakes)
             {
-                var bed = beds[((int)Floor(plan.Maze.Bays[plan.Maze.Find(at)].At.X / (Maze.Pitch * 3)), (int)Floor(plan.Maze.Bays[plan.Maze.Find(at)].At.Z / (Maze.Pitch * 3)))];
+                var bed = beds[Bed.Key(plan.Maze.Bays[plan.Maze.Find(at)].At)];
                 var origin = new Vector3(bed.At.X, bed.Y, bed.At.Z);
                 for (float x = -half.X + .2f; x < half.X; x += .42f)
                 for (float z = -half.Z + .2f; z < half.Z; z += .42f)
@@ -164,7 +164,7 @@ namespace Labyrinth.Rendering
             {
                 if (loft.Gap is not (GapKind.Rope or GapKind.Raft)) continue;
                 var bay = plan.Maze.Bays[loft.Bay];
-                var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
+                var bed = beds[Bed.Key(bay.At)];
                 Gallows(bed, loft, bay.At);
             }
             order.RemoveAll(b => b.Core.Indices.Count + b.Fine.Indices.Count == 0);
@@ -638,8 +638,10 @@ namespace Labyrinth.Rendering
             float r = b.Half.X, h = b.Top - low;
             if (r < .2f) { f.Block(m.Put(b.At, (low + b.Top) / 2), r * 2, h, r * 2, Oak, Wood, .02f); return; }
             bool iron = b.Area == AreaKind.Clock;
-            uint stone = iron ? 0x4a4f52u : b.Area == AreaKind.Halls ? MazeStone.Fresh(m.Rock) : 0x8d897du;
-            byte kind = iron ? Metal : Matte;
+            // In the halls they are turned and rubbed smooth, paler than the wall.
+            bool rubbed = b.Area == AreaKind.Halls;
+            uint stone = iron ? 0x4a4f52u : rubbed ? Marble(m) : 0x8d897du;
+            byte kind = iron ? Metal : rubbed ? Fired : Matte;
             f.Masonry(m.Put(b.At, low + .22f), r * 2, .5f, r * 2, iron ? 0x5b574fu : 0x7b786du, .05f);
             f.Rod(m.Put(b.At, low + .46f), m.Put(b.At, low + .62f), r * .96f, r * .82f, stone, kind, 14, false);
             int drums = Max1((int)(h / 1.5f));
@@ -658,6 +660,9 @@ namespace Labyrinth.Rendering
             f.Masonry(m.Put(b.At, b.Top - .16f), r * 2, .3f, r * 2, stone, .04f);
         }
 
+        // What they had for figures and columns, out of the same ground.
+        static uint Marble(Mason m) => Dye(MazeStone.Fresh(m.Rock), 0xe2d6bc, .45f);
+
         static void Statue(Mason m, in Built b, float low)
         {
             var f = m.F;
@@ -666,7 +671,7 @@ namespace Labyrinth.Rendering
             f.Masonry(m.Put(b.At, low + foot + .04f), r * 1.8f, .12f, r * 1.8f, 0x8f8c7f, .03f);
             float s = (h - foot) / 2.05f, base_ = foot + .1f;
             var one = new Fittings(); var small = new Fittings();
-            uint stone = b.Area == AreaKind.Hedges || b.Area == AreaKind.Garden ? 0x868b74u : b.Area == AreaKind.Halls ? MazeStone.Fresh(m.Rock) : 0x8b887eu;
+            uint stone = b.Area == AreaKind.Hedges || b.Area == AreaKind.Garden ? 0x868b74u : b.Area == AreaKind.Halls ? Marble(m) : 0x8b887eu;
             // A long robe with folds in it, bent shoulders and a hood.
             one.Robe(stone);
             if (b.Face != 2)
@@ -684,6 +689,10 @@ namespace Labyrinth.Rendering
                 small.Lump(hand, new Vector3(.036f, .046f, .040f), stone, Matte, 8, 6);
             }
             if (b.Face == 0) one.Turned(new Vector3(.34f, 1.97f, .22f), 12, Bronze, Metal, (0, 0), (.05f, 0), (.09f, .03f), (.128f, .085f), (.118f, .088f), (.07f, .045f), (0, .035f));
+            // Rubbed smooth in the halls, so that it stands out from a sawn wall.
+            if (b.Area == AreaKind.Halls)
+                foreach (var part in new[] { one, small })
+                    for (int i = 0; i < part.Vertices.Count; i++) if (part.Vertices[i] is { Material: Matte } v) part.Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, Fired);
             Point see = m.Bay.At - b.At;
             var stands = Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + (b.Face == 3 ? 2.6f : 0)) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_));
             f.Add(one, stands);
