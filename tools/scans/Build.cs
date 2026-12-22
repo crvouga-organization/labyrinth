@@ -20,6 +20,7 @@ namespace Labyrinth.Scanning
         internal bool Rest;                  // roll to where its middle lies lowest
         internal float Sink = .12f;          // share of the height that lies under the ground
         internal float Trim = 1;             // keep this share of the sunk part; 1 keeps all
+        internal float Rim;                  // metres that hoops stand out; what they cover is never painted
         internal float Shade = .35f;         // how far occlusion looks, as a share of the size
         internal float Spread = .6f;         // least cosine between a chart and its faces
         internal Vector3 Gain = Vector3.One; // colour grade, linear
@@ -248,7 +249,7 @@ namespace Labyrinth.Scanning
         }
 
         static Canvas Projected(Source source, Level l, int w, int h, float size, Recipe r) =>
-            Paint.Project(source, l, w, h, MathF.Max(size * .02f, l.Error * 6), r.Shade * size);
+            Paint.Project(source, l, w, h, MathF.Max(size * .02f, l.Error * 6), r.Shade * size, r.Rim);
 
         static Canvas Grade(Canvas c, Recipe r)
         {

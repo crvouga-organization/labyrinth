@@ -85,6 +85,18 @@ Shader "Labyrinth/Dome"
                 return light;
             }
 
+            // The picture is exposed for the ground, and an eye that looks up
+            // opens again for the sky. Clear blue is lifted by that much: most
+            // near the skyline, under a high sun. A low sun has already lit
+            // that part, and smoke, fog or rain keep it shut. Only what is
+            // seen is lifted. The light on the land is Atmosphere.cs.
+            float3 Opened(float rise, float sun, float mist)
+            {
+                float open = smoothstep(.10, .55, sun) * (1 - smoothstep(2.4, 4, mist));
+                float low = 1 - smoothstep(.12, 1, rise);
+                return (1 + open * (.35 + .85 * low)) * (1 + open * float3(-.05, 0, .05));
+            }
+
             // Kilometres above the ground, in a layer from 1.1 to 2.7.
             float Mass(float3 p, float cover, bool fine)
             {
@@ -114,7 +126,7 @@ Shader "Labyrinth/Dome"
                 float mist = _LabSide.w, rain = _LabWet.x, night = _LabWet.w;
                 float3 sun = float3(_LabSun.xyz) * (_LabSun.w > .5 ? 1 : -1);
                 float power = _LabUp.w;
-                float3 sky = ClearSky(normalize(float3(ray.x, max(.004, ray.y), ray.z)), sun, mist) * power;
+                float3 sky = ClearSky(normalize(float3(ray.x, max(.004, ray.y), ray.z)), sun, mist) * power * Opened(ray.y, sun.y, mist);
                 sky += float3(.0011, .0017, .0029) * night * _LabWet.z;
                 float3 even = _LabUp.rgb * .92;
                 // Under rain the light comes from overhead and the horizon is dim.

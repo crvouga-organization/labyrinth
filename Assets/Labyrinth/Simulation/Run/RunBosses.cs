@@ -125,7 +125,10 @@ namespace Labyrinth.Simulation
             foreach (float turn in Turns)
             {
                 Point at = cat.Position + Point.Forward(d.Yaw + turn) * reach;
-                if (Walled(cat.Position, at) || Barring(cat.Position, at) || !contacts.Clear(cat.Position, cat.Y + .6f, at, Floor(at) + .6f, .34f)) continue;
+                // Straight on asks for no more room than the way round was
+                // found with, or it would turn from the corner it was led past.
+                float shoulder = turn == 0 && plan.Edition > 1 ? .28f : .34f;
+                if (Walled(cat.Position, at) || Barring(cat.Position, at) || !contacts.Clear(cat.Position, cat.Y + .6f, at, Floor(at) + .6f, shoulder)) continue;
                 return turn == 0 ? goal : at;
             }
             return goal;
