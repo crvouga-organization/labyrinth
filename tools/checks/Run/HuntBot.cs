@@ -301,8 +301,8 @@ namespace Labyrinth.Checks.Run
                     int delay = 0;
                     foreach (var w in game.Encounters) if (w.Range == range.Index && w.Slot == slot) delay = w.Delay;
                     if (range.ObserveSlot(WildEncounter.Clock(game.Clock, delay), slot, out _, out var pose) &&
-                        pose.At.Distance(Here) < 9 && pose.At.Distance(Here) > .5f)
-                        seen.Add((pose.At, MathF.Min(.65f * range.Species.Length, pose.At.Distance(Here) - .4f)));
+                        pose.At.Distance(Here) < (wary > 0 ? 20 : 9) && pose.At.Distance(Here) > .5f)
+                        seen.Add((pose.At, MathF.Min(.65f * range.Species.Length + wary, pose.At.Distance(Here) - .4f)));
                 }
             }
             foreach (var r in life.Village.Residents)
@@ -311,12 +311,15 @@ namespace Labyrinth.Checks.Run
             return seen;
         }
 
+        // Room left round each animal, more after walking into the middle of a flock.
+        float wary;
+
         void Go(Point target, float near = .15f, Func<bool> until = null)
         {
             Thaw();
             for (int attempt = 0; attempt < 14; attempt++)
             {
-                if (Here.Distance(target) <= near) return;
+                if (Here.Distance(target) <= near) { wary = 0; return; }
                 bool again = false;
                 List<Point> way;
                 try { way = Way(target); }
@@ -354,6 +357,18 @@ namespace Labyrinth.Checks.Run
                     if (again) break;
                 }
                 if (Here.Distance(target) <= near + .1f) return;
+                wary = 0;
+                Point flock = default;
+                int beasts = 0;
+                foreach (var (where, _) in Creatures()) if (where.Distance(Here) < 4) { flock += where; beasts++; }
+                if (beasts > 1)
+                {
+                    // They wait for whoever stands among them. Back out and go round.
+                    Point off = Here - flock * (1f / beasts);
+                    for (int i = 0; i < 70; i++) if (!Defend()) Tick(off.Unit.Squared > .5f ? off.Unit : Point.Forward(Self.Yaw) * -1);
+                    wary = .3f * (attempt + 1);
+                    continue;
+                }
                 // Something soft is in the way. Give it a moment and look again.
                 if (Loaded && attempt % 4 == 3) { Tick(verb: Verb.Drop); return; }
                 for (int i = 0; i < 12 + attempt * 6; i++)
@@ -377,6 +392,8 @@ namespace Labyrinth.Checks.Run
             foreach (var w in site.Walls) if (w.Contains(at, 1.5f)) near.Add($"wall {w.Center} {w.Half} top {w.Top:F1}");
             foreach (var w in IslandRelief.For(site).Masonry) if (MathF.Abs(w.Center.X - at.X) < w.Bounds.X + 1.5f && MathF.Abs(w.Center.Z - at.Z) < w.Bounds.Z + 1.5f) near.Add($"slab {w.Center} {w.Bounds}");
             foreach (var pl in site.Plots) if (pl.Walls.Contains(at, 1.5f)) near.Add($"house {pl.Walls.Center}");
+            foreach (var (where, room) in Creatures()) if (where.Distance(at) < 5) near.Add($"animal {where} {room:F2}");
+            foreach (var stone in Stones.For(site, plan).All) if (stone.At.Distance(at) < stone.Radius + 1.5f) near.Add($"stone {stone.At} {stone.Radius:F2}");
             var probe = new List<string>();
             for (int k = 0; k < 8; k++) { Point q = at + Point.Forward(k * MathF.PI / 4) * .13f; probe.Add($"{site.Sample(q).Y - Self.Y:F2}"); }
             near.Add("rise " + string.Join(" ", probe));

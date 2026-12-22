@@ -88,7 +88,10 @@ namespace Labyrinth.Checks.Run
             var card = job.Card;
             if (!Run.Knows(Of(Mark.Asked0, i)))
             {
-                if (!Meet(card.Giver) || !Turnto(NeedPage(card.Giver)) || !Turnto(Of(Talk.Ask0, i))) { Leave(); return false; }
+                bool met = Meet(card.Giver);
+                // A pack that lies by the road may be dead before anybody has asked.
+                if (met && Run.Knows(Of(Mark.Ready0, i))) { Leave(); return Favour(i); }
+                if (!met || !Turnto(NeedPage(card.Giver)) || !Turnto(Of(Talk.Ask0, i))) { Leave(); return false; }
                 if (card.Kind == QuestKind.Riddle)
                 {
                     bool right = Reply(c => c.Set == Of(Mark.Ready0, i));
@@ -120,7 +123,6 @@ namespace Labyrinth.Checks.Run
                                     Tick(d.Length > 1.2f ? d.Unit * .6f : default, d, near ? Verb.Attack : Verb.None);
                                 }
                         }
-                    Tick(); // the last one is counted on the step after it falls
                     break;
                 case QuestKind.Stand:
                     for (int tries = 0; tries < 5 && !Run.Knows(Of(Mark.Ready0, i)); tries++)

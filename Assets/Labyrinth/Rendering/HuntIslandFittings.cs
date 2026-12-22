@@ -52,6 +52,19 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // Something with a light inside it, which shows from dusk. A flame of
+        // its own burns by day as well.
+        void Lantern(Vector3 at, Vector3 size, uint paper)
+        {
+            int first = Vertices.Count;
+            Lump(at, size, paper, Glass, 12, 7);
+            for (int i = first; i < Vertices.Count; i++)
+            {
+                var v = Vertices[i];
+                Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, v.Material, (byte)(DistrictPanels.Lamp | v.Detail & 3));
+            }
+        }
+
         // The same closed form, turned to face outward.
         void Lump(Vector3 at, Vector3 size, uint color, byte kind, int sides, int rings, float rough, ulong seed, float taper, float yaw)
         {
@@ -252,14 +265,24 @@ namespace Labyrinth.Rendering
                         float a = 2 * PI * i / 6 + .3f;
                         Vector3 elbow = fork + f.Out(a, .55f, .45f + .1f * (i % 2)), end = fork + f.Out(a + .25f, 1.15f, .95f + .2f * (i % 3));
                         f.Rod(fork, elbow, .1f, .06f, 0x5a4a3a, Wood, 7); f.Rod(elbow, end, .06f, .025f, 0x5a4a3a, Wood, 6);
-                        f.Lump(end + Y * .1f, new Vector3(.62f, .42f, .6f), i % 2 == 0 ? 0x55702fu : 0x63803au, Weave, 11, 7, .5f, (ulong)i + 40);
+                        // Twigs in leaf all round the end of the bough.
+                        for (int k = 0; k < 7; k++)
+                        {
+                            float b = k * 2.4f + i, luck = Rules.Unit(41, (ulong)(i * 9 + k)); var from = Vector3.Lerp(elbow, end, .35f + .65f * luck);
+                            f.Branch(from, from + f.Out(b, .55f + .2f * luck, .34f - .42f * (k % 3) / 2f), .125f, 9, k % 2 == 0 ? 0x55702fu : 0x637a3au, (ulong)(i * 9 + k), .35f);
+                        }
                         for (int k = 0; k < 4; k++)
                         {
                             float b = a + k * 1.7f;
                             f.Lump(end + f.Out(b, .52f, -.18f + .13f * (k % 3)), new Vector3(.055f, .055f, .055f), k % 2 == 0 ? 0xb03a2au : 0xc9702eu, Matte, 7, 5);
                         }
                     }
-                    f.Lump(fork + Y * 1.35f, new Vector3(.75f, .5f, .7f), 0x6d8a40, Weave, 12, 7, .5f, 77);
+                    for (int k = 0; k < 12; k++)
+                    {
+                        float b = k * 2.4f, luck = Rules.Unit(42, (ulong)k); var from = fork + f.Out(b, .25f + .3f * luck, .55f + .5f * luck);
+                        f.Rod(fork, from, .035f, .016f, 0x5a4a3a, Wood, 5, false, false);
+                        f.Branch(from, from + f.Out(b + .4f, .45f, .45f + .3f * luck), .13f, 9, k % 2 == 0 ? 0x637a3au : 0x6d8a40u, (ulong)k + 90, .2f);
+                    }
                     for (int i = 0; i < 9; i++) f.Lump(f.Out(i * 2.4f, .4f + .07f * i, .05f), new Vector3(.05f, .05f, .05f), i % 3 == 0 ? 0x8a5a30u : 0xb03a2au, Matte, 7, 5);
                     foreach (int s in Sides) f.Rod(new Vector3(.28f + s * .17f, 0, .72f), new Vector3(.18f + s * .12f, 2.1f, .16f), .022f, .02f, Ash, Wood, 6);
                     for (int i = 0; i < 6; i++) { float t = .12f + i * .15f; f.Rod(new Vector3(.11f - .06f * t, 2.1f * t, .72f - .56f * t), new Vector3(.45f - .14f * t, 2.1f * t, .72f - .56f * t), .016f, .016f, Ash, Wood, 5); }
@@ -667,7 +690,7 @@ namespace Labyrinth.Rendering
             {
                 f.Sheer(new Vector3(s * .045f, .12f, .04f), new Vector3(s * .05f, .1f, -.06f), new Vector3(s * .15f, .2f, -.05f), Jade, Metal);
                 f.Rod(new Vector3(s * .022f, .055f, .01f), new Vector3(s * .024f, 0, .02f), .006f, .006f, Iron, Metal, 4);
-                f.Lump(new Vector3(s * .028f, .175f, .075f), new Vector3(.007f, .007f, .007f), 0x7a1f3a, Glass, 5, 4);
+                f.Lump(new Vector3(s * .028f, .175f, .075f), new Vector3(.007f, .007f, .007f), 0x7a1f3a, Metal, 5, 4);
             }
             f.Sheer(new Vector3(-.03f, .1f, -.07f), new Vector3(.03f, .1f, -.07f), new Vector3(0, .15f, -.18f), Jade, Metal);
             f.Rod(new Vector3(.05f, .1f, -.02f), new Vector3(.1f, .1f, -.02f), .008f, .008f, Iron, Metal, 5); f.Lump(new Vector3(.11f, .1f, -.02f), new Vector3(.012f, .028f, .028f), Iron, Metal, 7, 4);
@@ -736,7 +759,7 @@ namespace Labyrinth.Rendering
                         float u = (i + 1) / 5f; var next = new Vector3(x * (1 - 2 * u), 2.62f - .5f * Sin(PI * u), .4f + .55f * Sin(PI * u));
                         if (i < 5) f.Rod(at, next, .006f, .006f, Rope, Wood, 4, false, false);
                         uint paper = i % 3 == 0 ? 0xff8a4au : i % 3 == 1 ? 0xffd27au : 0x8fd0b0u;
-                        f.Lump(at - Y * .14f, new Vector3(.1f, .12f, .1f), paper, Glass, 10, 6); f.Rod(at - Y * .03f, at, .03f, .03f, Dark, Wood, 7);
+                        f.Lantern(at - Y * .14f, new Vector3(.1f, .12f, .1f), paper); f.Rod(at - Y * .03f, at, .03f, .03f, Dark, Wood, 7);
                     }
                     for (int i = 0; i < 3; i++)
                     {

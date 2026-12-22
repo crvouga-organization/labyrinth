@@ -29,6 +29,7 @@ namespace Labyrinth.Rendering
         {
             var list = new List<IslandPiece>();
             if (plan.Edition < 2) return list;
+            var woods = Woods.For(island, plan);
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var spot = plan.Spots[i];
@@ -87,7 +88,7 @@ namespace Labyrinth.Rendering
                     var here = island.Sample(p);
                     bool clear = here.Depth <= 0;
                     foreach (var s in plan.Spots) clear &= s.At.Distance(p) > s.Solid + 1.6f;
-                    foreach (var tree in island.Trees) clear &= tree.At.Distance(p) > 2.2f;
+                    clear &= !woods.Meets(p, p, 1.6f, out _);
                     float step = MathF.Abs(here.Y - level);
                     if (clear && step < best - .1f) { best = step; at = p; }
                 }
