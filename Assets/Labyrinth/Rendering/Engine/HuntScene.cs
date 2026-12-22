@@ -44,9 +44,10 @@ namespace Labyrinth.Rendering
         readonly List<Flash> flashes = new List<Flash>();
         RenderParams solid;
 
-        internal HuntScene(RunPlan plan, IIsland island, DistrictMeshes meshes, Material material, Transform parent)
+        internal HuntScene(RunPlan plan, IIsland island, DistrictMeshes meshes, Material material, Transform parent, MazeDrawing maze = null)
         {
             this.plan = plan;
+            this.maze = maze;
             this.material = material;
             solid = new RenderParams(material)
             {
@@ -79,7 +80,7 @@ namespace Labyrinth.Rendering
                         Put(Shape(kind + spot.Arg, () => Fittings.Stall(who)));
                         if (who == Person.Smith) Fire(root.TransformPoint(new Vector3(.62f, 1.2f, .4f)), 5, 1.6f);
                         break;
-                    case SpotKind.Chest: case SpotKind.KeyCoffer: case SpotKind.RuneCoffer: case SpotKind.BellCoffer:
+                    case SpotKind.Chest: case SpotKind.TurnCoffer: case SpotKind.KeyCoffer: case SpotKind.RuneCoffer: case SpotKind.BellCoffer:
                         var box = spot.Kind;
                         Put(Shape(kind, () => Fittings.Casket(box, false)));
                         lids[i] = Put(Shape(kind + 1, () => Fittings.Casket(box, true)), new Vector3(0, Fittings.CasketRim, Fittings.CasketBack));

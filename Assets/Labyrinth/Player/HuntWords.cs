@@ -5,7 +5,7 @@ namespace Labyrinth.Player
 {
     // Everything a run says on screen. It reads the hunter's own hint and
     // never works out range, price or permission for itself.
-    public static class HuntWords
+    public static partial class HuntWords
     {
         static readonly string[] Rings = { "the island", "the hedge ring", "the stone ring", "the heart of the maze" };
 
@@ -29,7 +29,7 @@ namespace Labyrinth.Player
             SpotKind.Herb => "the herbs", SpotKind.RuneCoffer => "the carved coffer", SpotKind.KeyCoffer => "the iron coffer",
             SpotKind.BellCoffer => "the bronze coffer", SpotKind.Wreck => "the wreck", SpotKind.HollowTree => "the hollow tree",
             SpotKind.Cairn => "the cairn", SpotKind.Camp => "the camp", SpotKind.Board => "the notice board",
-            SpotKind.Tablet => "the tablet", SpotKind.Mural => "the painted stone", _ => "it"
+            SpotKind.Tablet => "the tablet", SpotKind.Mural => "the painted stone", SpotKind.TurnCoffer => "the coffer behind the door", _ => "it"
         };
 
         static string Many(Ware ware, int count) => count > 1 ? count + " " + Wares.Card(ware).Name : Wares.Card(ware).Name;
@@ -53,7 +53,7 @@ namespace Labyrinth.Player
                 case RunHint.Listen: return "E   Wind the chime and listen";
                 case RunHint.Warm: return "E   Warm your hands   /   Nothing hunts beside a fire";
                 case RunHint.Offer: return "E   Leave 3 coins   /   One more heart for everybody";
-                case RunHint.Climb: return run.Has(i, RunState.Opened) ? "E   Climb the rope" : "E   Hang your rope and climb";
+                case RunHint.Climb: return spot.Kind == SpotKind.Ladder ? "E   Climb the ladder" : run.Has(i, RunState.Opened) ? "E   Climb the rope" : "E   Hang your rope and climb";
                 case RunHint.NeedRope: return "Iron staples in the wall   /   A rope and hook would hold here";
                 case RunHint.NeedKey: return "Locked   /   It wants an iron key";
                 case RunHint.NeedRunes: return "Sealed   /   Three pillars, and an order";
@@ -63,7 +63,7 @@ namespace Labyrinth.Player
                 case RunHint.Broke: return v.Speaker >= 0 ? "Not enough coins   /   You have " + run.Coins : "The bowl asks for 3 coins";
                 case RunHint.Lacking: return "You are not carrying that";
                 case RunHint.Empty: return "1 to 4 to choose";
-                default: return "";
+                default: return MazeUse(view, spot, i);
             }
         }
 
@@ -175,7 +175,7 @@ namespace Labyrinth.Player
             return (Harm)killer switch
             {
                 Harm.Spikes => "Caught by the spikes", Harm.Fever => "Taken by fever",
-                Harm.Thirst => "Drunk dry by the Tideglass", _ => "Lost on the island"
+                Harm.Thirst => "Drunk dry by the Tideglass", _ => MazeCause(killer)
             };
         }
 
@@ -187,7 +187,7 @@ namespace Labyrinth.Player
         } : (Harm)killer switch
         {
             Harm.Spikes => "They click before they rise.", Harm.Fever => "A tonic or a warm fire breaks a fever.",
-            Harm.Thirst => "Put it down between sips.", _ => ""
+            Harm.Thirst => "Put it down between sips.", _ => MazeLesson(killer)
         };
 
         // The first moments of a run. Everything a newcomer has to know.
@@ -216,6 +216,8 @@ namespace Labyrinth.Player
                     if (f.Kind == FoeKind.Sentinel && f.State is FoeState.Chase or FoeState.Windup && f.At.Distance(p.Position) < 4.5f)
                         return "It is stone while you look at it   /   Only a maul breaks stone";
                 }
+            string maze = MazeStatus(view);
+            if (maze.Length > 0) return maze;
             if (v.Fever > 0) return "Fever   /   A tonic or a fire will break it";
             if (v.Oil == 0) return "The lantern is dry";
             return v.Oil < 30 * Rules.Hz && v.Lit ? "The lantern is nearly dry" : "";

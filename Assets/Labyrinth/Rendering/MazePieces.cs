@@ -338,7 +338,7 @@ namespace Labyrinth.Rendering
             f.Block(Y * (h / 2), w, h, .18f, 0x8a857c, Matte, .01f);
             float z = .1f;
             void Flat(float x0, float y0, float x1, float y1, uint c, float o) =>
-                f.Face(new Vector3(x1, y0, z + o), new Vector3(x0, y0, z + o), new Vector3(x0, y1, z + o), c, Matte, new Vector3(x1, y1, z + o));
+                f.Face(new Vector3(x0, y0, z + o), new Vector3(x1, y0, z + o), new Vector3(x1, y1, z + o), c, Matte, new Vector3(x0, y1, z + o));
             Flat(-.62f, 0, .62f, 2.12f, 0x3d5a63, .002f);
             Flat(-.54f, .02f, .54f, 2.04f, 0x5b3324, .004f);
             float gap = laps * .3f;
@@ -418,7 +418,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < 14; i++)
             {
                 float a = 2 * PI * i / 14, b = 2 * PI * (i + 1) / 14;
-                f.Face(default, new Vector3(Sin(a), 0, Cos(a)), new Vector3(Sin(b), 0, Cos(b)), 0x15130f, Matte);
+                f.Face(default, new Vector3(Sin(a), 0, Cos(a)), new Vector3(Sin(b), 0, Cos(b)), 0x34322e, Matte);
             }
             return f;
         }

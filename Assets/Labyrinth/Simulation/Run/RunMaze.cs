@@ -21,7 +21,7 @@ namespace Labyrinth.Simulation
                 (game.run == null || !game.plan.Built.Crosses(a, yA, b, yB, game.run, game.run.Ticks, radius));
         }
 
-        const int SnareRest = 45;
+        const int SnareRest = RunRules.SnareRest;
         bool Snared(int seat) => plan.Edition > 1 && run.Snare[seat] > SnareRest;
 
         bool InMaze(int seat, out int bay)

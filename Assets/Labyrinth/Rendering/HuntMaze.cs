@@ -42,9 +42,24 @@ namespace Labyrinth.Rendering
             else Face(b, a, d, color, kind, c, panel);
         }
 
-        // A plain beam or board lying along one side.
-        void Board(in Side s, float x, float y, float z, float w, float h, float d, uint color, byte kind = Wood, float chamfer = .012f) =>
-            Block(s.At(x, y, z), s.Way % 2 == 0 ? d : w, h, s.Way % 2 == 0 ? w : d, color, kind, chamfer);
+        // A plain beam or board lying against one side, so nobody ever sees
+        // its back. An eye below it never sees its top.
+        void Board(in Side s, float x, float y, float z, float w, float h, float d, uint color, byte kind = Wood, float batter = 0)
+        {
+            float x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, near = z + d / 2, far = z - d / 2, cut = batter > 0 ? Min(batter, Min(w, h) * .3f) : 0;
+            byte panel = kind == Wood ? (byte)(((int)Abs(x * 71 + y * 83) & 3) << 6 | (h > w ? DistrictPanels.CrossGrain : DistrictPanels.Timber)) :
+                kind == Matte && Max(w, h) > .5f && Min(w, h) > .12f ? Courses((int)Abs(x * 7 + y * 5)) : (byte)0;
+            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 e, Vector3 toward)
+            {
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), toward) >= 0) Face(a, b, c, color, kind, e, panel); else Face(b, a, e, color, kind, c, panel);
+            }
+            Vector3 A(in Side t, float u, float v, float o) => t.At(u, v, o);
+            Quad(A(s, x0 + cut, y0 + cut, near), A(s, x1 - cut, y0 + cut, near), A(s, x1 - cut, y1 - cut, near), A(s, x0 + cut, y1 - cut, near), s.Out);
+            Quad(A(s, x0, y0, far), A(s, x0 + cut, y0 + cut, near), A(s, x0 + cut, y1 - cut, near), A(s, x0, y1, far), -s.Along);
+            Quad(A(s, x1, y0, far), A(s, x1 - cut, y0 + cut, near), A(s, x1 - cut, y1 - cut, near), A(s, x1, y1, far), s.Along);
+            if (y1 < 5.5f) Quad(A(s, x0, y1, far), A(s, x1, y1, far), A(s, x1 - cut, y1 - cut, near), A(s, x0 + cut, y1 - cut, near), Y);
+            if (y0 > .15f) Quad(A(s, x0, y0, far), A(s, x1, y0, far), A(s, x1 - cut, y0 + cut, near), A(s, x0 + cut, y0 + cut, near), -Y);
+        }
 
         static byte Courses(int cut) => (byte)(DistrictPanels.Stone | (cut & 3) << 2);
 
@@ -78,10 +93,10 @@ namespace Labyrinth.Rendering
         static readonly uint[] Spines = { 0x6b2f2a, 0x2f4a42, 0x7a5a2c, 0x38405c, 0x8a7a58, 0x4a2f48, 0x24332a, 0x9a8c6c, 0x5a3a24 };
 
         // Everything still, for each block of courts that the hedges use too.
-        public static List<Bed> Courts(RunPlan plan, IIsland island, List<MazeGlow> glows)
+        // One step for each court, so that a browser can breathe in between.
+        internal static IEnumerable<int> Courts(RunPlan plan, IIsland island, List<Bed> order, List<MazeGlow> glows)
         {
             var beds = new Dictionary<(int, int), Bed>();
-            var order = new List<Bed>();
             var byBay = new Dictionary<int, List<Built>>();
             foreach (var b in plan.Built.All)
             {
@@ -100,9 +115,10 @@ namespace Labyrinth.Rendering
                     F = bed.Core, Leaves = bed.Leaves, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
                     Bay = bay, Area = kind, Seed = Rules.Stream(plan.Seed, 0x4d6153 + (ulong)i)
                 };
-                Pave(m);
-                Dress(m, i);
+                int t0 = m.F.Indices.Count; Pave(m); int t1 = m.F.Indices.Count; Dress(m, i);
+                Tally[(int)BuiltKind.Count] += (t1 - t0) / 3; Tally[(int)BuiltKind.Count + 1] += (m.F.Indices.Count - t1) / 3;
                 if (byBay.TryGetValue(i, out var built)) foreach (var b in built) if (!Moves(b.Kind)) Raise(m, b);
+                yield return i;
             }
             foreach (var h in plan.Hazards)
             {
@@ -124,8 +140,35 @@ namespace Labyrinth.Rendering
                     if (r > .93f) bed.Core.Lump(foot + Fittings.Y * .7f, new Vector3(.12f, .14f, .13f), Bone, Matte, 7, 5, .1f);
                 }
             }
+            // The jib and the rail that a rope or a raft hangs from.
+            foreach (var loft in plan.Lofts)
+            {
+                if (loft.Gap is not (GapKind.Rope or GapKind.Raft)) continue;
+                var bay = plan.Maze.Bays[loft.Bay];
+                var bed = beds[((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)))];
+                Gallows(bed, loft, bay.At);
+            }
             order.RemoveAll(b => b.Core.Indices.Count == 0);
-            return order;
+        }
+
+        static void Gallows(Bed bed, Loft loft, Point court)
+        {
+            Point mid = (loft.Near + loft.Far) * .5f, along = (loft.Far - loft.Near).Unit, back = (mid - court).Unit;
+            Vector3 On(float x, float z, float y) { Point p = mid + along * x + back * z; return new Vector3(p.X - bed.At.X, loft.Deck + y - bed.Y, p.Z - bed.At.Z); }
+            void Beam(Vector3 a, Vector3 b, float r) => bed.Core.Rod(a, b, r, r, 0x54402d, Wood, 6);
+            if (loft.Gap == GapKind.Rope)
+            {
+                foreach (int s in Sides) { Beam(On(s * 2.5f, 1.26f, -.1f), On(s * 2.5f, 1.26f, JibHeight + .2f), .1f); Beam(On(s * 2.5f, 1.26f, JibHeight - .7f), On(s * 1.6f, 1.26f, JibHeight), .06f); }
+                Beam(On(-2.7f, 1.26f, JibHeight), On(2.7f, 1.26f, JibHeight), .11f);
+                Beam(On(0, 1.5f, JibHeight + .13f), On(0, -.35f, JibHeight + .13f), .1f);
+                bed.Core.Rod(On(0, 0, JibHeight + .15f), On(0, 0, JibHeight - .08f), .07f, .07f, Iron, Metal, 7);
+                return;
+            }
+            foreach (int s in Sides)
+            {
+                foreach (int z in Sides) Beam(On(s * 2.6f, z * 1.2f, -.1f), On(s * 2.6f, z * .2f, RaftHang + .55f), .08f);
+                bed.Core.Rod(On(-2.9f, s * .2f, RaftHang + .16f), On(2.9f, s * .2f, RaftHang + .16f), .045f, .045f, 0x5f5a54, Metal, 6);
+            }
         }
 
         static bool Moves(BuiltKind kind) => kind is BuiltKind.Trap or BuiltKind.Raft or BuiltKind.Riser or BuiltKind.Door;
@@ -165,7 +208,14 @@ namespace Labyrinth.Rendering
 
         // ------------------------------------------------------------ masses
 
+        internal static readonly int[] Tally = new int[(int)BuiltKind.Count + 3];
         static void Raise(Mason m, Built b)
+        {
+            int before = m.F.Indices.Count;
+            Raised(m, b);
+            Tally[(int)b.Kind] += (m.F.Indices.Count - before) / 3;
+        }
+        static void Raised(Mason m, Built b)
         {
             float low = float.MaxValue;
             for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) low = Min(low, m.Ground(b.At + new Point(x * b.Half.X, z * b.Half.Z)));
@@ -381,7 +431,8 @@ namespace Labyrinth.Rendering
             {
                 var s = of(d, top);
                 bool broad = s.Width > 1.2f;
-                bool inside = (m.Bay.At - b.At).Dot(Maze.Ways[d]) > -.8f;
+                Point out_ = b.At + Maze.Ways[d] * ((d % 2 == 0 ? b.Half.X : b.Half.Z) + .8f) - m.Bay.At;
+                bool inside = Max(Abs(out_.X), Abs(out_.Z)) < 5.6f;
                 if (!broad || !inside) { if (inside) m.F.Board(s, 0, s.Height - .3f, .03f, s.Width * .7f, .3f, .04f, 0x8a6a34, Metal); continue; }
                 const float shelf = .43f;
                 int rows = (int)((s.Height - .3f) / shelf), cases = Max1((int)Round(s.Width / 1.5f));
@@ -393,13 +444,13 @@ namespace Labyrinth.Rendering
                     m.F.Board(s, 0, y, .07f, s.Width, .035f, .15f, 0x6a4a30);
                     for (float x = -s.Width / 2 + .08f; x < s.Width / 2 - .12f;)
                     {
-                        float w = .08f + .2f * m.Roll(), tall = .2f + .15f * m.Roll(), r = m.Roll();
+                        float w = .09f + .24f * m.Roll(), tall = .2f + .15f * m.Roll(), r = m.Roll();
                         if (r > .1f)
                         {
                             uint spine = Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .3f * m.Roll());
                             float z = .1f + .03f * m.Roll();
                             m.F.Panel(s, x, y + .02f, x + w - .012f, y + .02f + tall, z, spine, Weave);
-                            m.F.Flat(s.At(x, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, 0), s.At(x, y + .02f + tall, 0), 0xb9ab8a, Weave);
+                            if (y + tall < 1.7f) m.F.Flat(s.At(x, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, 0), s.At(x, y + .02f + tall, 0), 0xb9ab8a, Weave);
                         }
                         x += w;
                     }
@@ -744,19 +795,6 @@ namespace Labyrinth.Rendering
                     break;
                 case HazardKind.Bells:
                 {
-                    // A pale trumpet as tall as a child, with its mouth to the path.
-                    var plant = new Fittings();
-                    for (int i = 0; i < 5; i++)
-                    {
-                        float a = 2 * PI * i / 5 + m.Roll(), high = .7f + .55f * m.Roll();
-                        var foot = new Vector3(Sin(a) * .22f, -.05f, Cos(a) * .22f);
-                        var neck = foot + new Vector3(Sin(a) * .16f, high, Cos(a) * .16f);
-                        var mouth = neck + new Vector3(Sin(a) * .34f, -.02f, Cos(a) * .34f);
-                        plant.Rod(foot, neck, .035f, .03f, 0x5a7a40, Weave, 6, false, false);
-                        plant.Rod(neck, mouth, .05f, .19f, i % 2 == 0 ? 0xd8c8a4u : 0xc99a8au, Weave, 9, true, false);
-                        plant.Lump(mouth, new Vector3(.09f, .09f, .09f), 0xd0a83a, Weave, 7, 5);
-                    }
-                    f.Add(plant, at);
                     for (int i = 0; i < 8; i++)
                     {
                         float a = m.Roll() * 6.28f;

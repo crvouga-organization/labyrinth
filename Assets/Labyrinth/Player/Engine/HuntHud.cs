@@ -8,6 +8,7 @@ namespace Labyrinth.Player
     // moments a run stops to say something. Nothing here marks the world.
     internal sealed class HuntHud
     {
+        readonly MazeSigns signs = new MazeSigns();
 
         readonly VisualElement group, body, boss, bossBar, talk, card, ending, flash;
         readonly Label peril, day, gear, coins, status, prompt, bossName, speaker, how, speech, cardText, cardKeys, endTitle, endText, endKey;
@@ -191,7 +192,8 @@ namespace Labyrinth.Player
                 pockets[i].text = HuntWords.Slot(next, i);
                 pockets[i].EnableInClassList("lab-chosen", i == selected);
             }
-            string message = HuntWords.Status(next);
+            string message = HuntWords.Status(next), here = signs.Read(next);
+            if (message.Length == 0) message = here;
 #if UNITY_WEBGL && !UNITY_EDITOR
             if (prompts && !DesktopInput.Pointing && message.Length == 0)
                 message = "Click to look around     WASD to move     Shift to run";
