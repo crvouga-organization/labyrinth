@@ -139,6 +139,7 @@ URLs, sizes and digests are in `pins.tsv`.
 | [Grass Bermuda 01](https://polyhaven.com/a/grass_bermuda_01) | Rico Cilliers | kelp-a, kelp-b |
 | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel, Rico Cilliers | grass-c, grass-d |
 | [Grass Medium 02](https://polyhaven.com/a/grass_medium_02) | Rico Cilliers | grass-a, grass-b |
+| [Hamburger Buns](https://polyhaven.com/a/hamburger_buns) | Alexander Shulha | bread-a |
 | [Island Tree 01](https://polyhaven.com/a/island_tree_01) | Rob Tuytel, Rico Cilliers | tree-b |
 | [Island Tree 02](https://polyhaven.com/a/island_tree_02) | Rob Tuytel, Rico Cilliers | tree-c |
 | [Lambis Shell](https://polyhaven.com/a/lambis_shell) | Kuutti Siitonen | conch-a |

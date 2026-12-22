@@ -239,7 +239,12 @@ namespace Labyrinth.Rendering
                         var at = new Vector3(-.55f + i * .26f, .875f, .7f - .1f * (i % 2));
                         f.Mug(at, i % 2 == 1, 1.1f + 1.7f * i);
                     }
-                    // The bread beside them is a scan, see Props.
+                    // A board and a knife. The bread on it is a scan, see Props.
+                    f.Block(new Vector3(.52f, .885f, .54f), .42f, .02f, .30f, Ash, Wood, .005f);
+                    var knife = new Fittings();
+                    knife.Rod(new Vector3(-.11f, 0, 0), default, .011f, .009f, Oak, Wood, 6);
+                    knife.Block(new Vector3(.075f, -.002f, 0), .15f, .003f, .024f, Bright, Metal, 0);
+                    f.Add(knife, new Vector3(.43f, .906f, .435f), .24f);
                     f.Saucer(new Vector3(.05f, .875f, .46f));
                     f.Candle(new Vector3(.05f, .883f, .46f), .152f);
                     // The sign of the house: two boards in a frame, and a mug of brass.
