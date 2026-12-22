@@ -142,6 +142,8 @@ namespace Labyrinth.Motion
             }
         }
 
+        internal Vector3 Resting(int mark) => rest[mark];
+
         // World position of a resting point carried by a bone.
         internal Vector3 Carry(int bone, Vector3 p)
         {
@@ -165,14 +167,14 @@ namespace Labyrinth.Motion
         {
             Origin = pose.Pelvis;
             var spine = pose.Chest - pose.Pelvis;
-            bool lying = pose.Life != Condition.Awake;
-            var hipForward = lying ? Vector3.UnitY : Vector3.Lerp(Flat(pose.HipYaw), Vector3.UnitY, pose.Recline);
-            var chestForward = lying ? Vector3.UnitY : Vector3.Lerp(Flat(pose.ChestYaw), Vector3.UnitY, pose.Recline);
+            var hipForward = Vector3.Lerp(Flat(pose.HipYaw), Vector3.UnitY, pose.Recline);
+            var chestForward = Vector3.Lerp(Flat(pose.ChestYaw), Vector3.UnitY, pose.Recline);
             var torso = Frame(chestForward, spine);
             // The hips lead a lean by less than the ribs do, so the back curves.
             var upright = Vector3.Normalize(spine);
-            if (!lying && pose.Recline == 0) upright = Vector3.Normalize(upright + Vector3.UnitY * .55f);
+            if (pose.Recline == 0) upright = Vector3.Normalize(upright + Vector3.UnitY * .55f);
             var basin = Frame(hipForward, upright);
+            if (pose.List != 0) basin = Then(About(Vector3.UnitZ, pose.List), basin);
             Put((int)Joint.Pelvis, basin, hips, pose.Pelvis);
             Put((int)Joint.Chest, torso, shoulders, pose.Chest);
             var middle = rest[(int)Joint.Waist];
@@ -191,7 +193,27 @@ namespace Labyrinth.Motion
             var across = Vector3.Transform(Vector3.UnitX, basin);
             Leg(left, pose.LeftFoot, across);
             Leg(right, pose.RightFoot, across);
+            if (pose.Tumble != default) Roll(pose.Tumble, pose.TumbleAbout - Origin);
         }
+
+        // Turns everything at once, for a body that goes over.
+        void Roll(Vector3 axis, Vector3 about)
+        {
+            float angle = axis.Length();
+            var q = About(axis / angle, angle);
+            Vector3 x = Vector3.Transform(Vector3.UnitX, q), y = Vector3.Transform(Vector3.UnitY, q), z = Vector3.Transform(Vector3.UnitZ, q);
+            var move = about - Vector3.Transform(about, q);
+            whole[0] = x.X; whole[1] = y.X; whole[2] = z.X; whole[3] = move.X;
+            whole[4] = x.Y; whole[5] = y.Y; whole[6] = z.Y; whole[7] = move.Y;
+            whole[8] = x.Z; whole[9] = y.Z; whole[10] = z.Z; whole[11] = move.Z;
+            for (int i = 0; i < Figure.Bones; i++)
+            {
+                Array.Copy(Bones, i * Stride, part, 0, Stride);
+                Compose(whole, 0, part, 0, Bones, i * Stride);
+            }
+        }
+
+        readonly float[] whole = new float[Stride], part = new float[Stride];
 
         void Face(in BodyPose pose, Quaternion head, bool far)
         {
@@ -219,12 +241,12 @@ namespace Labyrinth.Motion
         void Cloth(in BodyPose pose, Quaternion torso, Quaternion head)
         {
             var hang = Then(About(Vector3.UnitX, pose.Trail.Z), About(Vector3.UnitZ, -pose.Trail.X));
-            bool loose = pose.Recline == 0 && pose.Life == Condition.Awake;
+            float loose = 1 - pose.Recline;
             var plumb = Then(hang, Frame(Vector3.Transform(Vector3.UnitZ, torso), Vector3.UnitY));
             var nape = rest[(int)Joint.Cape];
-            Put((int)Joint.Cape, loose ? Quaternion.Slerp(torso, plumb, .7f) : torso, nape, Carry((int)Joint.Chest, nape));
+            Put((int)Joint.Cape, Quaternion.Slerp(torso, plumb, .7f * loose), nape, Carry((int)Joint.Chest, nape));
             var knot = rest[(int)Joint.Tail];
-            var follow = Quaternion.Slerp(Quaternion.Slerp(head, torso, .75f), plumb, loose ? .35f : 0);
+            var follow = Quaternion.Slerp(Quaternion.Slerp(head, torso, .75f), plumb, .35f * loose);
             Put((int)Joint.Tail, follow, knot, Carry((int)Joint.Head, knot));
         }
 
@@ -463,10 +485,10 @@ namespace Labyrinth.Motion
             var sole = Frame(foot.Forward, foot.Normal);
             // Whatever the build or the boot, its sole meets the ground.
             var ankle = rest[side.Foot];
-            ankle.Y = side.Sole + Vector3.Distance(foot.Ankle, foot.Sole);
+            ankle.Y = side.Sole + .048f * h;
             Put(side.Foot, sole, ankle, foot.Ankle);
             // A rolling foot leaves its toes on the ground.
-            float dip = foot.Planted ? 0 : Math.Max(0, Math.Min(.7f, -Asin(Math.Max(-1, Math.Min(1, foot.Forward.Y)))));
+            float dip = Math.Max(0, Math.Min(1.15f, foot.Roll));
             var ball = rest[side.Toe];
             Put(side.Toe, Then(About(Vector3.UnitX, -dip), sole), ball, Carry(side.Foot, ball));
         }

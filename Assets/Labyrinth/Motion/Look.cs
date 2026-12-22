@@ -121,7 +121,7 @@ namespace Labyrinth.Motion
             this[Dye.Sole] = 0x1d1713;
             this[Dye.Wool] = Wardrobe.Mix(worn.Sash, 0x6b6458, .35f + .3f * Unit(63));
             this[Dye.Metal] = 0x8d949a;
-            fast = .56f + .22f * Unit(65);
+            fast = .46f + .22f * Unit(65);
             this[Dye.Mouth] = 0x4a1c1c;
             // Pale eyes go with pale people more often than not.
             float light = ((worn.Skin >> 8) & 255) / 255f;
@@ -163,7 +163,7 @@ namespace Labyrinth.Motion
                     if (Wears.Contains("jumper")) rolled = false; else Wear(rolled ? "underrolled" : "undershirt");
                     break;
                 case Garment.Apron when !gown:
-                    Wear(rolled ? "rolled" : "shirt", "apron"); break;
+                    Wear(rolled ? "rolled" : "shirt", "apron", Unit(75) < .5f ? "belt" : "sash"); break;
                 default:
                     Wear(rolled ? "underrolled" : "undershirt", gown ? "bodice" : "vest", gown ? null : Unit(75) < .5f ? "belt" : "sash");
                     if (worn.Cut == Garment.Apron) Wear("apron");
@@ -240,12 +240,12 @@ namespace Labyrinth.Motion
                 else Wear("jerkin", "jerkinskirt", "undershirt", "belt.wide");
             }
             grime = .45f;
-            fast = .97f;
+            fast = .80f;
             switch (seat)
             {
                 case 0: // The bosun: a broad blue jumper, a red cap and a full beard.
                     Shape("male", 1); Shape("strong", .55f); Shape("heavy", .35f); Shape("chin-width", .5f); Shape("nose-width1", .5f); Shape("smile", .3f);
-                    Colours(0xdba279, 0x6b3a1e, 0x25405f, 0xd9cfb4, 0x3b3630, 0x3f2718, 0xb3372a, 0xb3372a, 0x4f7186);
+                    Colours(0xdba279, 0x6b3a1e, 0x25466e, 0xd9cfb4, 0x34302c, 0x3f2718, 0xb3372a, 0xb3372a, 0x4f7186);
                     this[Dye.Trim] = 0x27466b;
                     Hair("crop", "hat.knit");
                     Wear("hat.knit", "brow.full", "beard.full", "beard.lip");
@@ -266,9 +266,9 @@ namespace Labyrinth.Motion
                     if (plated) Over(); else Wear("undershirt", "vest", "sash");
                     Wear("skin.hands", "breeches", "stockings", "shoes", "strap", "satchel");
                     break;
-                default: // The forager: a green cape over rolled sleeves and a cloud of red hair.
+                default: // The forager: a moss green cape over madder wool and a cloud of red hair.
                     Shape("male", -.75f); Shape("heavy", .3f); Shape("hips", .4f); Shape("head-round", .5f); Shape("nose-point-up", .5f); Shape("smile", .4f);
-                    Colours(0xefc3a0, 0xa8481c, 0x2f6b3f, 0xdccfa9, 0x5b4636, 0x6a4226, 0x7d2f45, 0x7d2f45, 0x4e7a52);
+                    Colours(0xefc3a0, 0xa8481c, 0x64864a, 0xdccfa9, 0x6b5440, 0x6a4226, 0x93402f, 0x93402f, 0x4e7a52);
                     Hair("round", null);
                     Wear("brow.fine", "mantle", "hooddown");
                     if (plated) Over(); else Wear("jumper", "belt");

@@ -151,6 +151,12 @@ namespace Labyrinth.Motion
             {
                 posed = true;
                 rig.Solve(pose, level == 2);
+                if (spear && armed && pose.Tumble != default)
+                {
+                    // What is in the hand goes over with the body.
+                    float turn = pose.Tumble.Length();
+                    spear.transform.RotateAround(V(pose.TumbleAbout), V(pose.Tumble / turn), turn * Mathf.Rad2Deg);
+                }
                 crowd.Write(row, rig.Bones, waterline, soaked);
             }
             if (sees)

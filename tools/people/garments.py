@@ -27,9 +27,11 @@ def garments(k: Tailor):
     cloth, linen, coat = KIND['cloth'], SLOT['linen'], SLOT['coat']
     loose = .0054 + .0035 * bump((y - .70) / .12) * k.bodyness
     sleeve = .0012 + .0052 * bump((t - 1.62) / .5) + .003 * bump((t - .6) / .5)
-    out.append(k.shell('shirt', top(.545, open_neck, 1.92), loose + sleeve * k.armness + k.body_folds() + k.sleeve_folds(1.3), linen, cloth, (1240, 330, 80)))
+    # The tail of a shirt goes inside the waistband, not through it.
+    tail = np.where(y < .7, ease((y - .592) / .020), 1.) * (1 - k.armness) + k.armness
+    out.append(k.shell('shirt', top(.572, open_neck, 1.92), (loose + sleeve * k.armness + k.body_folds() + k.sleeve_folds(1.3)) * tail + .0012 * (1 - tail), linen, cloth, (1240, 330, 80)))
     roll = bump((t - 1.12) / .10) * k.armness
-    out.append(k.shell('rolled', top(.545, open_neck, 1.19), loose + k.armness * (.002 + .004 * bump((t - .8) / .5)) + k.body_folds() + k.sleeve_folds(1.1) + roll * (.0072 + .0015 * np.sin(t * 190)),
+    out.append(k.shell('rolled', top(.572, open_neck, 1.19), (loose + k.armness * (.002 + .004 * bump((t - .8) / .5)) + k.body_folds() + k.sleeve_folds(1.1) + roll * (.0060 + .0015 * np.sin(t * 190))) * tail + .0012 * (1 - tail),
                        linen, cloth, (1080, 290, 72), tone=1 - .25 * bump((t - 1.0) / .03) * k.armness))
     deep = .80 + .045 * (1 - front) - .105 * bump(turn / .62)
     # Under a vest or a jerkin only the arms and the open neck are ever seen.

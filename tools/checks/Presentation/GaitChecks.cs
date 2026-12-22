@@ -14,6 +14,7 @@ namespace Labyrinth.Checks
             CheckObservedTurn();
             CheckAnimalSkins();
             CheckFastTravel();
+            CheckHuntBody();
             CheckRestingPosture();
             CheckResolvedFootfalls();
             var shape = new BodyShape(61, 1.73f);
@@ -72,7 +73,27 @@ namespace Labyrinth.Checks
                     Vector3.Distance(reach.Shoulder, reach.Hand) <= shape.Arm + shape.Forearm,
                     "unreachable handoff stretched arm");
             var down = laden; down.Life = Condition.Down;
+            // It takes half a second to fall, and nothing jumps on the way.
             var fallen = b.Step(down, Rules.Seconds);
+            float jolt = 0;
+            for (int i = 0; i < 30; ++i)
+            {
+                var next = b.Step(down, Rules.Seconds);
+                jolt = MathF.Max(jolt, MathF.Max(Vector3.Distance(next.Head, fallen.Head), Vector3.Distance(next.Pelvis, fallen.Pelvis)));
+                fallen = next;
+            }
+            Require(jolt > .02f && jolt < .3f, $"fell {jolt:F2} m in a thirtieth of a second");
+            var restored = new BodyMotion(shape).Step(down, Rules.Seconds);
+            Require(Vector3.Distance(restored.Head - restored.Pelvis, fallen.Head - fallen.Pelvis) < .001f, "a fallen body came back in another place");
+            float rose = 0;
+            BodyPose risen = fallen;
+            for (int i = 0; i < 45; ++i)
+            {
+                var next = b.Step(level, Rules.Seconds);
+                rose = MathF.Max(rose, Vector3.Distance(next.Head, risen.Head));
+                risen = next;
+            }
+            Require(rose < .3f && risen.Head.Y > 1.5f && risen.Recline == 0, $"got up {rose:F2} m in a thirtieth of a second");
             Require(fallen.Head.Y < 0.3f && !fallen.LeftFoot.Landed && fallen.Effort == 0, "fallen carrier");
 
             float slide = 0, soleError = 0, elbow = 0;

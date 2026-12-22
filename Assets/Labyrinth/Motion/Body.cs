@@ -116,6 +116,11 @@ namespace Labyrinth.Motion
     {
         public Point Position, Velocity, Gaze, Wind; // m/s relative to support, gaze direction, m/s
         public float Bottom, Yaw, Pitch, LoadKg, Rain, Fatigue, Speaking;
+        public float Hurt;                 // 0 whole, 1 hardly standing
+        public Point Blow;                 // the way a hit throws the body, 1 as it lands and then dying away
+        public Point Dash;                 // the way of a dodge
+        public float Dodge;                // 0 to 1 through a dodge, 0 outside one
+        public float Kneel;                // height above the ground of what the hands tend, 0 when upright
         // A supported walk follows the same resolved phase as the sound
         // stream. Local turns and settling still choose their own stance.
         public float? WalkCycle;
@@ -145,12 +150,14 @@ namespace Labyrinth.Motion
     {
         public readonly Vector3 Hip, Knee, Ankle, Sole, Normal, Forward;
         public readonly float Pressure;
+        internal readonly float Roll;       // radians, positive with the heel up and the toes still down
         public readonly bool Planted, Landed;
         internal FootPose(Vector3 hip, Vector3 knee, Vector3 ankle, Vector3 sole,
-                          Vector3 normal, Vector3 forward, float pressure, bool planted, bool landed)
+                          Vector3 normal, Vector3 forward, float pressure, bool planted, bool landed, float roll = 0)
         {
             Hip = hip; Knee = knee; Ankle = ankle; Sole = sole;
             Normal = normal; Forward = forward; Pressure = pressure; Planted = planted; Landed = landed;
+            Roll = roll;
         }
     }
 
@@ -171,6 +178,8 @@ namespace Labyrinth.Motion
         // How far loose cloth and long hair hang from plumb. Radians, in the body's own frame.
         public Vector3 Trail;
         internal Point RailForward;
+        internal float List;                // radians, positive with the right hip high
+        internal Vector3 Tumble, TumbleAbout; // the whole body turned, axis times radians, and the point it turns about
         public float Recline;
         public float HipYaw, ChestYaw, HeadYaw, HeadPitch, EyeYaw, EyePitch, Blink, Mouth, Effort, Grip;
         public FootPose LeftFoot, RightFoot;

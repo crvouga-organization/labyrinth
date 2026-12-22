@@ -7,8 +7,9 @@ namespace Studio {
 // the game's own solver. NOLIFE=1 leaves them out. FOLK names a file that adds
 // more, a line for each: who at yaw doing [metres a second].
 //   who    sailor0 to sailor3, with +jerkin or +mail, or islander and any number
-//   yaw    degrees, or an anchor to face
-//   doing  stand, walk, talk, carry, work-Fisher and so on, thrust, swing, down
+//   yaw    degrees, or an anchor or @x,z to face
+//   doing  stand, walk, limp, talk, carry, kneel, work-Fisher and so on, thrust,
+//          swing, hit, dodge, fall, down
 internal static partial class Shot {
   sealed class Being {
     public string Who = "", Doing = ""; public Outfit Wears; public BodyMotion Motion; public FigureRig Rig; public BodyPose Pose; public Point At;
@@ -24,8 +25,8 @@ internal static partial class Shot {
       Outfit wears;
       if (f[0].StartsWith("sailor")) wears = Outfit.Crew(Bodies, f[0][6] - '0', f[0].EndsWith("mail") ? Ware.Mail : f[0].EndsWith("jerkin") ? Ware.Jerkin : Ware.None);
       else { ulong id = ulong.Parse(f[0].Substring(8)), face = Rules.Stream(id, 77); wears = new Outfit(Bodies, BodyShape.Resident(face, 1.52f + .36f * Rules.Unit(face, 5)), Wardrobe.For(face, 12345, 18 + (int)(60 * Rules.Unit(face, 6)), Rules.Unit(face, 8), (Trade)(id % 6))); }
-      var b = Dress(wears, f[0]); b.At = b.Start = Anchor(f[1]); b.Doing = f[3]; b.Speed = f.Length > 4 ? float.Parse(f[4]) : f[3] == "walk" ? 1.4f : 0;
-      b.Facing = f[2][0] == '@' ? (Anchor(f[2]) - b.At).Unit : Point.Forward(float.Parse(f[2]) * MathF.PI / 180);
+      var b = Dress(wears, f[0]); b.At = b.Start = Anchor(f[1]); b.Doing = f[3]; b.Speed = f.Length > 4 ? float.Parse(f[4]) : f[3] == "walk" ? 1.4f : f[3] == "limp" ? 1.1f : 0;
+      b.Facing = f[2][0] == '@' ? (Anchor(f[2].Length > 1 && (char.IsDigit(f[2][1]) || f[2][1] == '-') ? f[2].Substring(1) : f[2]) - b.At).Unit : Point.Forward(float.Parse(f[2]) * MathF.PI / 180);
       if (b.Doing == "carry") b.Holds = Fittings.Tideglass();
       cast.Add(b);
     }
@@ -51,7 +52,11 @@ internal static partial class Shot {
     if (b.Doing.StartsWith("work-")) input.Work = new HandWork(Enum.Parse<MarketRole>(b.Doing.Substring(5)), t * .4f % 1, false);
     if (b.Doing == "guard") input.Spear = new SpearMotion(true); if (b.Doing == "thrust") input.Spear = new SpearMotion(true, .9f);
     if (b.Doing == "wind") input.Spear = SpearMotion.Swing(1, 0); if (b.Doing == "swing") input.Spear = SpearMotion.Swing(1, .55f);
-    if (b.Doing == "down") input.Life = Condition.Down;
+    if (b.Doing == "down") input.Life = Condition.Down; if (b.Doing == "limp") input.Hurt = .9f; if (b.Doing == "kneel") input.Kneel = .22f;
+    float beat = (t - 3) % 2.4f; if (beat < 0) beat += 2.4f; // acted over and over, from the first picture on
+    if (b.Doing == "dodge" && beat < .5f) { input.Dodge = MathF.Max(.001f, beat / .5f); input.Dash = b.Facing; }
+    if (b.Doing == "hit" && beat < .5f) input.Blow = b.Facing * (-.8f * Rules.Ease(beat / .05f) * MathF.Exp(-7 * beat));
+    if (b.Doing == "fall" && beat < 1.3f && t > 3) input.Life = Condition.Down;
     b.Pose = b.Motion.Step(input, dt);
   }
   // The same reading of a resident that Player/Engine/People.cs makes.

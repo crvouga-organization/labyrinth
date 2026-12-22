@@ -16,6 +16,7 @@ namespace Labyrinth.Player
             public SpearObservation Spear;
             public VoiceObservation Voice;
             public HuntHands Hands;
+            public HuntBody Body;
             public Drench Drench;
             public bool Seen;
 
@@ -100,6 +101,7 @@ namespace Labyrinth.Player
                     person.View.Hold(hunt.Weapon(vital.Weapon));
                     person.View.Wear(game.Crew(i, vital.Armour));
                     input.Spear = person.Hands.Observe(current, i, frame.Alpha, space.Around(frame, i, sailor.Position));
+                    person.Body.Observe(current.Crew, i, vital, frame.Alpha, dt, ref input);
                     hunt.Lantern(i, vital.Lit && sailor.Active, sailor.Position, sailor.Y, sailor.Yaw, frame.Seconds, i == frame.EyeSeat);
                 }
                 input.WalkCycle = frame.CrewCycle(i);
