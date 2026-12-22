@@ -686,8 +686,7 @@ namespace Labyrinth.Rendering
             if (holds)
             {
                 one.Bent(stone, Matte, 9, .090f, .058f, new Vector3(.09f, 1.46f, 0), new Vector3(.195f, 1.495f, .015f), new Vector3(.275f, 1.59f, .055f), new Vector3(.318f, 1.73f, .115f), new Vector3(.338f, 1.89f, .19f));
-                small.Lump(new Vector3(.340f, 1.905f, .200f), new Vector3(.034f, .085f, .036f), stone, Matte, 8, 6);
-                small.Lump(new Vector3(-.045f, 1.128f, .275f), new Vector3(.058f, .036f, .036f), stone, Matte, 8, 6);
+                small.Hands(stone);
             }
             foreach (int e in Sides)
             {
