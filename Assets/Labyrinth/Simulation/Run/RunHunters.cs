@@ -102,6 +102,7 @@ namespace Labyrinth.Simulation
             float pace = 1;
             if (v.Swing > 0) pace *= RunRules.SwingPace;
             if (v.Armour == Ware.Mail) pace *= .95f;
+            pace *= Mired(crew[seat].Position, crew[seat].Y);
             if (HeldBy(seat) && plan.Curse == Curse.Leaden) pace *= RunRules.HeavyPace;
             return ordinary * pace + v.Push;
         }

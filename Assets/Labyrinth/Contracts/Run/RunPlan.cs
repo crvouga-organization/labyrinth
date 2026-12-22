@@ -41,9 +41,10 @@ namespace Labyrinth.Contracts
         public readonly short Bay;       // -1 on the island
         public readonly byte Threat;     // asleep until the island is this dangerous
         public readonly bool Woken;      // rises with the treasure
-        public FoeDen(FoeKind kind, Point at, int bay, int threat = 1, bool woken = false)
+        public readonly float Yaw;       // where it looks, or not a number when it does not matter
+        public FoeDen(FoeKind kind, Point at, int bay, int threat = 1, bool woken = false, float yaw = float.NaN)
         {
-            Kind = kind; At = at; Bay = (short)bay; Threat = (byte)threat; Woken = woken;
+            Kind = kind; At = at; Bay = (short)bay; Threat = (byte)threat; Woken = woken; Yaw = yaw;
         }
     }
 
