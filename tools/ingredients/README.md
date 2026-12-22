@@ -80,21 +80,23 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | --- | --- |
 | ashlar | `block-N` has a flat 0.295 m course, a centred bed and chipped arrises. Fit between surveyed joints. |
 | bower | `near-N` and `far-N` share the same three primary shoots, basal pivot and top. The nearer tier adds three spreading shoots. Fit height and spread separately inside the stem's clearance. |
-| cumulus | `clouds` holds a periodic 512² cloud bank, coarse cover and two signed mass differences in linear RGBA. One moving deck supplies cast shade, water and sky. The sky uses the mass differences to light the rims facing the sun. |
 | flagship | `schooner` group 0 moves to the surveyed berth. `launch` group 1 stays in boat space. Both retain the authority's absolute deck height. |
+| foliage | Twelve coded 1024² pages of leaves, fronds, tufts and flowers. `Contracts/Leaves.cs` lists the cells and their size in life. See [Materials](Materials/README.md). |
 | glazes | `stone`, `timber`, `linen`, `grass`, `soil`, `bark` and `moss` pair tangent normals and roughness with a `-dye` tile for colour and sky visibility. `ripples` carries a wind-aligned slope spectrum. `plaster` packs normal XY, shaded luminance and roughness in one layer. All tiles are 256² linear RGBA. |
 | houses | `casement`, `shutter` and `loft` pivot at window centres. `awning`, `fishmonger` and `inn` hang from wall brackets. Local +Z faces out. `russets`, `pears` and `greens` rest on the base of a 626 × 479 mm crate in an occupied market. |
 | leafage | `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. `cutouts` packs original twig, seed grass, flower and fern silhouette coverage into the four linear channels of a 512 × 512 tile. |
 | pigments | `wetness` has 32 dry-to-wet samples per sRGB row. Rows follow tar, iron, pine, jade, gold, brass, copper, red, linen, hemp, teak, oak, pitch, umber and glow. |
 | skerries | `outcrop-N` crosses local water level. The buried foot, undercut and crest share the same strike and bedding. |
+| surfaces | The scanned materials, coded, in the order of `Contracts/Surfaces.cs`, each with metres per repeat and mean colour. See [Materials](Materials/README.md). |
 | timbres | Twelve 48 kHz mono strikes cover five footings, bell, wheel, mechanism, latch, lift, discovery and banking. Live contacts still own timing, pressure, acoustics and selection. |
+| weather | One coded pair worked out by `NatureTiles`: the rippled sea with foam and gathered light, and the billows of the clouds with their 64 layers side by side. |
 
 Coordinates are metres in X, Y up and Z. Vertex colour is sRGB. Textures
 contain bottom-row-first RGBA bytes. PCM is signed 16-bit. Numeric fields
 are little endian. The reader bounds allocations, rejects invalid indices,
 bad normals, silent or clipped clips and unexpected trailing bytes. The bake
 also checks both deck spans, mesh and colour-space budgets, posed garment
-seams, crown tiers and cloud wrapping. These tests cover the reusable parts.
+seams, crown tiers and every coded slice. These tests cover the reusable parts.
 Placement, occupation, collision, animation and artistic review belong to the
 assembled game.
 

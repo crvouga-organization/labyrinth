@@ -23,10 +23,10 @@ namespace Labyrinth.Rendering
 
         public static SceneQuality At(int level) => level switch
         {
-            0 => new SceneQuality(1600 * 900, 40, 1024),
-            1 => new SceneQuality(2240 * 1260, 55, 1024),
-            3 => new SceneQuality(3840 * 2160, 90, 2048),
-            _ => new SceneQuality(SceneResolution.PixelBudget, 70, 1024)
+            0 => new SceneQuality(1600 * 900, 90, 2048),
+            1 => new SceneQuality(2240 * 1260, 120, 2048),
+            3 => new SceneQuality(3840 * 2160, 220, 4096),
+            _ => new SceneQuality(SceneResolution.PixelBudget, 170, 4096)
         };
     }
 }

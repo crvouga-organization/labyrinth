@@ -214,6 +214,7 @@ namespace Labyrinth.Rendering
                     f.Candle(new Vector3(.5f, 0, .1f), .2f);
                     f.Candle(new Vector3(-.45f, 0, .2f), .24f);
                     break;
+                default: f.Stand(who); break;
             }
             return f;
         }
@@ -722,6 +723,7 @@ namespace Labyrinth.Rendering
                     f.Rod(Z * .3f, Z * .56f, .026f, .05f, Oak, Wood);
                     f.Rod(Z * .46f, Z * .5f, .052f, .054f, Iron, Metal);
                     break;
+                case Ware.Cutlass: case Ware.Billhook: f.Hooked(ware); break;
                 default:
                     f.Rod(-Z * .07f, Z * .06f, .02f, .019f, Dark, Wood);
                     f.Rod(Z * .06f, Z * .075f, .032f, .03f, Brass, Metal);
@@ -759,7 +761,7 @@ namespace Labyrinth.Rendering
                 case Ware.Handbell: f.Rod(default, Y * .1f, .07f, .035f, Bronze, Metal, 12); f.Rod(Y * .1f, Y * .2f, .014f, .018f, Dark, Wood, 6); break;
                 case Ware.Rope: f.Coil(Y * .02f, .14f, 3); break;
                 case Ware.Jerkin: case Ware.Mail: f.Lump(Y * .1f, new Vector3(.26f, .11f, .22f), ware == Ware.Mail ? 0x7a868au : 0x6b4a30u, ware == Ware.Mail ? Metal : Weave, 9, 5, .2f); break;
-                default: f.Sack(default, .15f, Canvas); break;
+                default: if (!f.Keepsake(ware)) f.Sack(default, .15f, Canvas); break;
             }
             return f;
         }
@@ -769,6 +771,7 @@ namespace Labyrinth.Rendering
             var f = new Fittings();
             if (kind == 1) { f.Lump(default, new Vector3(.09f, .09f, .09f), 0xffb04a, Glass, 8, 6, .3f); f.Fire(-Z * .02f, .2f, 4, .05f); }
             else if (kind == 2) { f.Jar(-Y * .09f, .2f, 0x9a4a2c, Char); f.Fire(Y * .12f, .12f, 4, .02f); }
+            else if (kind == 4) f.Jar(-Y * .09f, .19f, 0x4b5458, 0xb9b6a8);
             else f.Sack(-Y * .08f, .1f, 0xe2dcc6);
             return f;
         }
@@ -779,8 +782,8 @@ namespace Labyrinth.Rendering
         public static Fittings Puff(int kind)
         {
             var f = new Fittings();
-            uint hot = kind == 3 ? 0xf0ead8u : Flame, cool = kind == 3 ? 0xd2cbb6u : Ember;
-            byte make = kind == 3 ? Matte : Glass;
+            uint hot = kind == 3 ? 0xf0ead8u : kind == 4 ? 0x9ba3a2u : Flame, cool = kind == 3 ? 0xd2cbb6u : kind == 4 ? 0x7b8584u : Ember;
+            byte make = kind >= 3 ? Matte : Glass;
             for (int i = 0; i < 14; i++)
             {
                 float a = i * 2.4f, h = Rules.Unit(11, (ulong)i);

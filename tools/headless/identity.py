@@ -13,8 +13,8 @@ DEPLOY = "crvouga-organization/labyrinth/.github/workflows/deploy.yml@refs/heads
 TREES = ("Assets", "Packages", "ProjectSettings")
 CATALOGUE = "tools/catalogue"
 INGREDIENTS = "tools/ingredients"
-FAMILIES = ("ashlar", "bower", "cumulus", "flagship", "glazes", "houses", "leafage",
-            "pigments", "skerries", "timbres")
+FAMILIES = ("ashlar", "bower", "flagship", "foliage", "glazes", "houses", "leafage",
+            "pigments", "skerries", "surfaces", "timbres", "weather")
 MISSING = "validation-only:missing"
 
 

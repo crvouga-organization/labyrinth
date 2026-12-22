@@ -5,6 +5,7 @@ using System.Threading;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
+using Labyrinth.Rendering;
 
 namespace Labyrinth.Player
 {
@@ -51,9 +52,10 @@ namespace Labyrinth.Player
         public readonly IReadOnlyDictionary<int, Outfit> Residents;
         public readonly RunPlan Plan;       // null outside a hunt
         public readonly HuntCast Cast;
+        public readonly MazeDrawing Maze;  // null outside a hunt
 
         public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token,
-                           WildlifeRoutes routes = null, WildSupports supports = null, Dressing dressed = null)
+                           WildlifeRoutes routes = null, WildSupports supports = null, MazeDrawing maze = null, Dressing dressed = null)
         {
             token.ThrowIfCancellationRequested();
             Island = snapshot.Island;
@@ -63,6 +65,7 @@ namespace Labyrinth.Player
             dressed ??= new Dressing(snapshot, game);
             while (dressed.Step()) token.ThrowIfCancellationRequested();
             Cast = dressed.Cast;
+            if (Plan != null) Maze = (maze ?? new MazeDrawing(Plan, Island)).Finish();
             var chunks = new List<Chunk>();
             foreach (var chunk in district)
             {

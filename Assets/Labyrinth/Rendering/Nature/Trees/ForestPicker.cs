@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using V = System.Numerics.Vector3;
+using V4 = System.Numerics.Vector4;
+
+namespace Labyrinth.Rendering
+{
+    // Which trees to draw this frame and with how much care. Works on squares
+    // of 32 metres first, then on single trees. Never allocates once warm.
+    internal sealed class ForestPicker
+    {
+        const int Tile = 32;
+        struct Square { public int From, To; public V Low, High; }
+        readonly Forest forest;
+        readonly Square[] squares;
+        readonly int[] order;
+        readonly V4[] where;                 // root and scale
+        readonly V4[] turned;                // sine, cosine, unused, draw
+        readonly byte[] room;
+        readonly float[] tall, wide;
+        // Levels: 0 near, 1 middle, 2 far for the eye; 3 and 4 the two nearest shadow maps.
+        public const int Lists = 5;
+        readonly List<int>[,] lists;
+        public float[] Placed = new float[8 * 1024];
+        public readonly struct Draw
+        {
+            public readonly int Build, Level, List, From, Count;
+            public Draw(int build, int level, int list, int from, int count) { Build = build; Level = level; List = list; From = from; Count = count; }
+        }
+        public readonly List<Draw> Draws = new List<Draw>();
+        public int Trees { get; private set; }
+
+        public ForestPicker(Forest forest)
+        {
+            this.forest = forest;
+            var woods = forest.Woods;
+            int n = woods.Count;
+            where = new V4[n]; turned = new V4[n]; room = new byte[n]; tall = new float[n]; wide = new float[n];
+            order = new int[n];
+            var keys = new long[n];
+            for (int i = 0; i < n; i++)
+            {
+                var t = woods[i]; var b = forest.Of(t);
+                float size = forest.Scale(t), a = t.Turn * (6.2831853f / 255);
+                where[i] = new V4(t.At.X, forest.Heights[i], t.At.Z, size);
+                turned[i] = new V4(MathF.Sin(a), MathF.Cos(a), 0, t.Draw / 255f);
+                room[i] = (byte)b.Room; tall[i] = b.Tall * size; wide[i] = b.Wide * size + .4f;
+                order[i] = i;
+                keys[i] = ((long)(MathF.Floor(t.At.Z / Tile) + 4096) << 40) + ((long)(MathF.Floor(t.At.X / Tile) + 4096) << 20);
+            }
+            Array.Sort(keys, order);
+            var all = new List<Square>();
+            for (int i = 0; i < n;)
+            {
+                int j = i; V low = new V(1e9f), high = new V(-1e9f);
+                for (; j < n && keys[j] == keys[i]; j++)
+                {
+                    int t = order[j]; V p = new V(where[t].X, where[t].Y, where[t].Z);
+                    low = V.Min(low, p - new V(wide[t], 1, wide[t])); high = V.Max(high, p + new V(wide[t], tall[t], wide[t]));
+                }
+                all.Add(new Square { From = i, To = j, Low = low, High = high });
+                i = j;
+            }
+            squares = all.ToArray();
+            lists = new List<int>[Lists, forest.Builds.Count];
+            for (int l = 0; l < Lists; l++) for (int b = 0; b < forest.Builds.Count; b++) lists[l, b] = new List<int>(64);
+        }
+
+        // Clip planes of a view, pointing inwards. Row vectors, as System.Numerics has them.
+        public static void Planes(in System.Numerics.Matrix4x4 m, Span<V4> planes)
+        {
+            V4 x = new V4(m.M11, m.M21, m.M31, m.M41), y = new V4(m.M12, m.M22, m.M32, m.M42), w = new V4(m.M14, m.M24, m.M34, m.M44);
+            planes[0] = w + x; planes[1] = w - x; planes[2] = w + y; planes[3] = w - y;
+            for (int i = 0; i < 4; i++) planes[i] /= MathF.Sqrt(planes[i].X * planes[i].X + planes[i].Y * planes[i].Y + planes[i].Z * planes[i].Z);
+        }
+
+        static bool Meets(ReadOnlySpan<V4> planes, V low, V high)
+        {
+            foreach (V4 p in planes)
+                if ((p.X > 0 ? high.X : low.X) * p.X + (p.Y > 0 ? high.Y : low.Y) * p.Y + (p.Z > 0 ? high.Z : low.Z) * p.Z + p.W < 0) return false;
+            return true;
+        }
+
+        public void Begin()
+        {
+            foreach (var l in lists) l.Clear();
+            Draws.Clear(); Trees = 0;
+        }
+
+        public void See(V eye, ReadOnlySpan<V4> planes)
+        {
+            foreach (var s in squares)
+            {
+                V near = V.Clamp(eye, s.Low, s.High);
+                if ((near - eye).LengthSquared() > Forest.Far * Forest.Far || !Meets(planes, s.Low, s.High)) continue;
+                for (int k = s.From; k < s.To; k++)
+                {
+                    int i = order[k];
+                    V root = new V(where[i].X, where[i].Y, where[i].Z);
+                    float away = V.Distance(root, eye);
+                    if (away >= Forest.Far || !Meets(planes, root - new V(wide[i], 1, wide[i]), root + new V(wide[i], tall[i], wide[i]))) continue;
+                    if (away < Forest.Close) lists[0, room[i]].Add(i);
+                    if (away < Forest.Mid && away > Forest.Close * (1 - Forest.Blend)) lists[1, room[i]].Add(i);
+                    if (away > Forest.Mid * (1 - Forest.Blend)) lists[2, room[i]].Add(i);
+                    Trees++;
+                }
+            }
+        }
+
+        // The nearest map takes the middle level, the next one the far level.
+        // The last draws the plates.
+        public void Cast(int map, ReadOnlySpan<V4> planes)
+        {
+            foreach (var s in squares)
+            {
+                if (!Meets(planes, s.Low, s.High)) continue;
+                for (int k = s.From; k < s.To; k++)
+                {
+                    int i = order[k];
+                    V root = new V(where[i].X, where[i].Y, where[i].Z);
+                    if (Meets(planes, root - new V(wide[i], 1, wide[i]), root + new V(wide[i], tall[i], wide[i]))) lists[3 + map, room[i]].Add(i);
+                }
+            }
+        }
+
+        // One run of placements, a draw for each build and level in use.
+        public int End()
+        {
+            int n = 0;
+            for (int l = 0; l < Lists; l++)
+                for (int b = 0; b < forest.Builds.Count; b++)
+                {
+                    var list = lists[l, b];
+                    if (list.Count == 0) continue;
+                    Draws.Add(new Draw(b, l < 3 ? l : l - 2, l, n, list.Count));
+                    if (Placed.Length < 8 * (n + list.Count)) Array.Resize(ref Placed, Math.Max(2 * Placed.Length, 8 * (n + list.Count)));
+                    foreach (int i in list)
+                    {
+                        int at = 8 * n++;
+                        Placed[at] = where[i].X; Placed[at + 1] = where[i].Y; Placed[at + 2] = where[i].Z; Placed[at + 3] = where[i].W;
+                        Placed[at + 4] = turned[i].X; Placed[at + 5] = turned[i].Y; Placed[at + 6] = l < 3 ? l : -1; Placed[at + 7] = turned[i].W;
+                    }
+                }
+            return n;
+        }
+    }
+}

@@ -2,14 +2,22 @@ using System;
 
 namespace Labyrinth.Contracts
 {
-    public enum FoeKind : byte { Briar, Moth, Rat, Sentinel, Acolyte, Hound, Rival, Hunter, Warden, Porter, Count }
+    public enum FoeKind : byte
+    {
+        Briar, Moth, Rat, Sentinel, Acolyte, Hound, Rival, Hunter, Warden, Porter,
+        Pilferer, Tethered, Listener, Lurker, Crawler, Crier, Doorward, FeverSac, FalseCoffer,
+        Count // a death also names its cause with this, so it stays under Harm.None
+    }
 
     // Rest is asleep at home. Every blow passes through Windup, which the
     // crew can see and hear, and then through Recover, which they can use.
     public enum FoeState : byte
     {
         Rest, Prowl, Notice, Chase, Windup, Strike, Recover, Stunned, Flee, Dead,
-        Sweep, Slam, Charge, Summon, Exposed, Count
+        Sweep, Slam, Charge, Summon, Exposed,
+        // Out of reach on a wall, in the air, under the water, and lying
+        // where a friend may still raise it.
+        Cling, Leap, Sunk, Fallen, Raise, Count
     }
 
     public readonly struct FoeCard
@@ -40,14 +48,30 @@ namespace Labyrinth.Contracts
             new FoeCard("the Hunter", "It growls, crouches, then pounces.", RunRules.HunterResolve, 4, RunRules.HunterChase, 24, 2.9f, 3.4f, 21, 8, 40, .45f, 1.36f, 0),
             new FoeCard("the Drowned Warden", "", RunRules.WardenHealth, 4, 2.7f, 40, 4.0f, 0, 26, 6, 34, 1.0f, 3.3f, 20),
             new FoeCard("Bram the porter", "", 14, 2, 4.4f, 9, 1.8f, 0, 12, 4, 20, .33f, 1.82f, 0),
+            new FoeCard("pilferer", "It chatters before it snatches. Hurt it and it drops what it took.", 3, 1, 4.9f, 14, 1.5f, 1.3f, 15, 5, 22, .3f, 1.0f, 1),
+            new FoeCard("tethered", "Two on one chain. Each will raise the other, so fell them close together.", 6, 2, 3.3f, 17, 2.4f, 1.3f, 19, 6, 34, .4f, 1.9f, 2),
+            new FoeCard("listener", "It is blind. Walk, do not run, and it will pass you by.", 12, 4, 4.7f, 0, 2.7f, 2.4f, 21, 7, 42, .5f, 2.3f, 3),
+            new FoeCard("sump eel", "The water swells before it strikes. Keep to the wall.", 8, 3, 1.7f, 0, 2.9f, 2.4f, 21, 8, 46, .42f, .9f, 2),
+            new FoeCard("wall crawler", "Dust falls before it does. Look up.", 5, 2, 4.2f, 9, 3.0f, 2.8f, 18, 8, 32, .42f, .7f, 1),
+            new FoeCard("crier", "It draws a long breath, then calls the rest. Stop it before it does.", 3, 0, 3.4f, 17, 15, 0, 54, 4, 40, .35f, 1.7f, 2),
+            new FoeCard("doorward", "Its shield covers its front and it never leaves its door. Get behind it, or go away.", 14, 4, 2.2f, 9, 2.7f, .9f, 27, 7, 50, .6f, 2.3f, 4),
+            new FoeCard("fever sac", "It swells before it bursts. Keep away, or burst it from afar.", 3, 2, 2.3f, 13, 1.9f, 0, 34, 4, 60, .45f, 1.1f, 0),
+            new FoeCard("false coffer", "A real coffer does not breathe.", 9, 3, 2.5f, 0, 2.0f, 1.9f, 16, 6, 38, .55f, .9f, 6),
         };
 
         public static FoeCard Card(FoeKind kind) => cards[(int)kind];
         public static bool Folk(FoeKind kind) => kind is FoeKind.Acolyte or FoeKind.Rival or FoeKind.Porter;
 
+        // Too heavy, or too single-minded, for one hard blow to break off an attack.
+        public static bool Stubborn(FoeKind kind) => kind is FoeKind.Warden or FoeKind.Sentinel or FoeKind.Hunter or
+            FoeKind.Doorward or FoeKind.Listener;
+
+        // Out of a weapon's way whatever its reach.
+        public static bool Hidden(in Foe f) => f.State == FoeState.Sunk || f.State == FoeState.Fallen;
+
         static Foes()
         {
-            if (cards.Length != (int)FoeKind.Count) throw new InvalidOperationException("Missing foe card");
+            if (cards.Length != (int)FoeKind.Count || FoeKind.Count > (FoeKind)Harm.None) throw new InvalidOperationException("Missing foe card");
         }
     }
 

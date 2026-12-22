@@ -45,8 +45,8 @@ namespace Labyrinth.Player
             harbor = new Harbor(Island.Port.Landing);
             try
             {
-                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat);
-                crowd = new Crowd(district.SurfaceMaterial);
+                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze);
+                crowd = new Crowd();
                 people = new People(start, crowd, district.SurfaceMaterial, camera, district.SpearMesh, district.Hunt);
                 if (start.Plan != null)
                     folk = new HuntFolk(start.Cast, start.Plan, Island, crowd, district.SurfaceMaterial,
@@ -120,7 +120,8 @@ namespace Labyrinth.Player
                 if (walls.Contains(f.Eye) && f.Height < walls.Top) { shelter = 1; break; }
             }
             scene = AcousticScene.Observe(Island, f.Eye, f.Height, f.Yaw, f.Wind, f.Rain,
-                view.Grip != Grip.Free || view.Won, shelter);
+                view.Grip != Grip.Free || view.Won, shelter,
+                HuntWords.Around(view, f.Eye), HuntWords.Surge(view));
             sound.SetScene(scene);
             var works = Island.Works;
             for (int i = 0; i < contacts.Count; ++i)
@@ -194,7 +195,7 @@ namespace Labyrinth.Player
                     float near = 9;
                     foreach (var m in before.Missiles)
                         if (m.Kind != 0 && (m.At - e.At).Squared < near) { near = (m.At - e.At).Squared; kind = m.Kind; }
-                    district.Hunt.Burst(kind, e.At, e.Y, f.Seconds, kind == 1 ? .5f : 2.4f);
+                    district.Hunt.Burst(kind, e.At, e.Y, f.Seconds, kind == 1 ? .5f : kind == 4 ? 3.2f : 2.4f);
                 }
                 else if (e.Kind == ContactKind.Hit) district.Hunt.Burst(3, e.At, e.Y, f.Seconds, .4f);
             }

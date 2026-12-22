@@ -32,6 +32,9 @@ namespace Labyrinth.Rendering
             new List<(MeshRenderer, Vector3, Vector3, bool)>();
         public Material Foliage { get; }
         public Material Plain { get; }
+        // Land and running water have shaders of their own.
+        public Material Ground, Stream;
+        readonly HashSet<Mesh> ground = new HashSet<Mesh>();
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
         PigmentRows pigments;
@@ -54,6 +57,7 @@ namespace Labyrinth.Rendering
                 Foliage = new Material(material) { name = "Leaves and seed heads" };
                 Foliage.EnableKeyword("_FOLIAGE");
                 Foliage.SetInt("_Cull", (int)CullMode.Off);
+                Foliage.SetInt("_Coverage", 1);
                 Foliage.SetShaderPassEnabled(SceneDepth.Tag, false);
                 Plain = new Material(material) { name = "Ground, stone and timber" };
                 Plain.EnableKeyword("_PLAIN");
@@ -71,6 +75,7 @@ namespace Labyrinth.Rendering
             var panels = DistrictPanels.Fit(chunk);
             if (corners.Length != 0) cutouts.Add(mesh);
             if (chunk.PlantDetail) detail.Add(mesh);
+            if (chunk.Vertices[0].Material == 7) ground.Add(mesh);
             var extent = new DistrictExtent();
             bool simple = true;
             Lantern lamp = default;
@@ -203,7 +208,7 @@ namespace Labyrinth.Rendering
             node.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = node.AddComponent<MeshRenderer>();
             bool leaves = cutouts.Contains(mesh);
-            renderer.sharedMaterial = leaves ? Foliage : plain.Contains(mesh) ? Plain : material;
+            renderer.sharedMaterial = water && Stream ? Stream : Ground && ground.Contains(mesh) ? Ground : leaves ? Foliage : plain.Contains(mesh) ? Plain : material;
             renderer.shadowCastingMode = water || !shadows ? ShadowCastingMode.Off : ShadowCastingMode.On;
             renderer.receiveShadows = true;
             renderer.lightProbeUsage = LightProbeUsage.Off;
@@ -239,6 +244,7 @@ namespace Labyrinth.Rendering
             cutouts.Clear();
             plain.Clear();
             detail.Clear();
+            ground.Clear();
             page = null;
             pigments = null;
         }

@@ -11,11 +11,13 @@
     <Game>../../Assets/Labyrinth</Game>
   </PropertyGroup>
   <ItemGroup>
-    <Recipes Include="*.cs;Recipes/*.cs" />
+    <Recipes Include="*.cs;Recipes/*.cs;Materials/SurfaceWriter.cs" />
     <Runtime Include="$(Game)/Contracts/*.cs" Area="Contracts" />
     <Runtime Include="$(Game)/Art/*.cs" Area="Art" />
     <Runtime Include="$(Game)/Art/Ingredients/*.cs" Area="Art/Ingredients" />
     <Runtime Include="$(Game)/Audio/*.cs" Area="Audio" />
+    <Runtime Include="$(Game)/Rendering/Nature/NatureTiles.cs" Area="Rendering" />
+    <Runtime Include="$(Game)/Rendering/Nature/WaterTiles.cs" Area="Rendering" />
     <Compile Include="@(Recipes);@(Runtime)" />
     <!-- Hash the code that this offline executable was actually built from. -->
     <EmbeddedResource Include="@(Recipes)">
@@ -28,6 +30,11 @@
     <EmbeddedResource Include="Swatches/*.swatch">
       <LogicalName>Swatches/%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="$(Game)/Rendering/Resources/LabyrinthLight.hlsl" LogicalName="Game/Rendering/LabyrinthLight.hlsl" />
+    <EmbeddedResource Include="Materials/Coded/*.surface">
+      <LogicalName>Materials/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Materials/Foliage/*.surface">
+      <LogicalName>Foliage/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 </Project>

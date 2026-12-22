@@ -40,6 +40,7 @@ namespace Labyrinth.Baking
             output.Write(checked((byte)family.Models.Count));
             output.Write(checked((byte)family.Tiles.Count));
             output.Write(checked((byte)family.Sounds.Count));
+            output.Write(checked((byte)family.Surfaces.Count));
             foreach (var model in family.Models) Model(output, model);
             foreach (var tile in family.Tiles)
             {
@@ -55,6 +56,16 @@ namespace Labyrinth.Baking
                 output.Write(clip.Rate);
                 output.Write(clip.Mono.Length);
                 foreach (short sample in clip.Mono) output.Write(sample);
+            }
+            foreach (var slice in family.Surfaces)
+            {
+                Name(output, slice.Name);
+                output.Write(slice.Metres);
+                output.Write(slice.Mean.X); output.Write(slice.Mean.Y); output.Write(slice.Mean.Z);
+                output.Write(slice.Colour.Length);
+                output.Write(slice.Relief.Length);
+                output.Write(slice.Colour);
+                output.Write(slice.Relief);
             }
             return buffer.ToArray();
         }

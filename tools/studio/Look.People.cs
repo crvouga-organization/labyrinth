@@ -1,0 +1,138 @@
+using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Runtime.InteropServices;
+using Labyrinth.Art; using Labyrinth.Contracts; using Labyrinth.Life; using Labyrinth.Motion; using Labyrinth.Player; using Labyrinth.Rendering; using Labyrinth.Simulation;
+using V = System.Numerics.Vector3;
+namespace Studio {
+// Everybody who is about. The village lives through the day until the hour of
+// each picture, so the pictures show what its people were doing then, posed by
+// the game's own solver. NOLIFE=1 leaves them out. FOLK names a file that adds
+// more, a line for each: who at yaw doing [metres a second].
+//   who    sailor0 to sailor3, with +jerkin or +mail, or islander and any number
+//   yaw    degrees, or an anchor to face
+//   doing  stand, walk, talk, carry, work-Fisher and so on, thrust, swing, down
+internal static partial class Shot {
+  sealed class Being {
+    public string Who = "", Doing = ""; public Outfit Wears; public BodyMotion Motion; public FigureRig Rig; public BodyPose Pose; public Point At;
+    public Point Start, Facing; public float Speed, Phase; public ActorPose Before; public Fittings Holds;
+  }
+  static Figure bodies; static Figure Bodies => bodies ??= Figure.Read(File.ReadAllBytes("Assets/Labyrinth/Motion/Resources/LabyrinthFigure.bytes"));
+  static Being Dress(Outfit wears, string who = "") => new Being { Who = who, Wears = wears, Motion = new BodyMotion(wears), Rig = new FigureRig(wears.Figure, wears.Body) };
+
+  static List<Being> Extras(string file) {
+    var cast = new List<Being>();
+    foreach (var line in File.ReadAllLines(file)) {
+      var f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); if (f.Length < 4 || f[0][0] == '#') continue;
+      Outfit wears;
+      if (f[0].StartsWith("sailor")) wears = Outfit.Crew(Bodies, f[0][6] - '0', f[0].EndsWith("mail") ? Ware.Mail : f[0].EndsWith("jerkin") ? Ware.Jerkin : Ware.None);
+      else { ulong id = ulong.Parse(f[0].Substring(8)), face = Rules.Stream(id, 77); wears = new Outfit(Bodies, BodyShape.Resident(face, 1.52f + .36f * Rules.Unit(face, 5)), Wardrobe.For(face, 12345, 18 + (int)(60 * Rules.Unit(face, 6)), Rules.Unit(face, 8), (Trade)(id % 6))); }
+      var b = Dress(wears, f[0]); b.At = b.Start = Anchor(f[1]); b.Doing = f[3]; b.Speed = f.Length > 4 ? float.Parse(f[4]) : f[3] == "walk" ? 1.4f : 0;
+      b.Facing = f[2][0] == '@' ? (Anchor(f[2]) - b.At).Unit : Point.Forward(float.Parse(f[2]) * MathF.PI / 180);
+      if (b.Doing == "carry") b.Holds = Fittings.Tideglass();
+      cast.Add(b);
+    }
+    return cast;
+  }
+  // Where the feet find something to stand on, as People.Supports decides it in the game.
+  static void Footing(Point at, float bottom, float yaw, out FootSupport left, out FootSupport right) {
+    if (MathF.Abs(bottom - Harbor.Deck) < .32f) {
+      if (H.OnBoat(at, Phase)) { left = right = FootSupport.Deck(H.Boat(Phase)); return; }
+      if (H.OnShip(at) || H.OnPier(at)) { left = right = FootSupport.Deck(H.Ship, 2); return; }
+    }
+    if (S.Port.Bridge.Contains(at) || MathF.Abs(S.Sample(at).Y - bottom) > .18f) { left = right = new FootSupport(at, bottom); return; }
+    var across = Point.Forward(yaw).Right * .105f; left = FootSupport.Ground(S, at - across); right = FootSupport.Ground(S, at + across);
+  }
+  static float Floor(Point at) => H.OnBoat(at, Phase) || H.OnShip(at) || H.OnPier(at) ? Harbor.Deck : S.Sample(at).Y;
+
+  static void Extra(Being b, float t, float dt) {
+    var at = b.At = b.Start + b.Facing * (b.Speed * (t - 3)); float y = Floor(at); Footing(at, y, b.Facing.Yaw, out var left, out var right);
+    var input = new BodyInput(at, y, b.Facing.Yaw, b.Facing * b.Speed, left, right);
+    if (b.Speed > 0) { b.Phase += dt * b.Speed / (2 * Walking.StepLength(b.Wears.Shape.Height, b.Speed, 0, 0, 0, 0)); b.Phase -= MathF.Floor(b.Phase); input.WalkCycle = b.Phase; }
+    if (b.Doing == "talk") input.Speaking = .5f + .5f * MathF.Sin(t * 9) * MathF.Sin(t * 2.3f);
+    if (b.Doing == "carry") { input.Handles = Handholds.Tideglass(at + b.Facing * .52f, y + .6f, b.Facing.Yaw); input.LoadKg = Harbor.CargoKg; }
+    if (b.Doing.StartsWith("work-")) input.Work = new HandWork(Enum.Parse<MarketRole>(b.Doing.Substring(5)), t * .4f % 1, false);
+    if (b.Doing == "guard") input.Spear = new SpearMotion(true); if (b.Doing == "thrust") input.Spear = new SpearMotion(true, .9f);
+    if (b.Doing == "wind") input.Spear = SpearMotion.Swing(1, 0); if (b.Doing == "swing") input.Spear = SpearMotion.Swing(1, .55f);
+    if (b.Doing == "down") input.Life = Condition.Down;
+    b.Pose = b.Motion.Step(input, dt);
+  }
+  // The same reading of a resident that Player/Engine/People.cs makes.
+  static void Living(Being b, in Resident r, float alpha, float dt) {
+    var now = new ActorPose(r.Id, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw), r.Velocity, r.Gaze, r.LoadKg, r.Phase, r.Slope, pose: (byte)r.Job);
+    var before = b.Before.Body.Visible ? b.Before : now; var body = ViewFrame.Interpolate(before.Body, now.Body, alpha);
+    Footing(b.At = body.At, body.Bottom, body.Yaw, out var left, out var right);
+    var input = new BodyInput(body.At, body.Bottom, body.Yaw, now.Velocity, left, right) { Gaze = now.Attention - body.At, LoadKg = now.LoadKg };
+    WorkObservation.Bedroom(S, now, ref input);
+    if (now.Velocity.Squared > 0) input.WalkCycle = before.Velocity.Squared > 0 ? Walking.Blend(before.Phase, now.Phase, alpha) : now.Phase % 1;
+    else input.Work = WorkObservation.Observe(S, now, before, alpha);
+    b.Pose = b.Motion.Step(input, dt); if (alpha >= 1) b.Before = now;
+  }
+  // Whoever a run adds waits at a stall or a landing.
+  static void Waiting(Being b, Spot spot, float dt) {
+    var who = (Person)spot.Arg; var at = b.At = spot.At + spot.Facing * (who <= Person.Keeper ? -.12f : 0) + spot.Facing.Right * (who is Person.Peddler or Person.Quint ? -.25f : 0);
+    Footing(at, spot.Y, spot.Facing.Yaw, out var left, out var right);
+    b.Pose = b.Motion.Step(new BodyInput(at, spot.Y, spot.Facing.Yaw, default, left, right) { Life = Condition.Awake, Gaze = spot.Facing * 4 }, dt);
+  }
+
+  static partial void AddPeople(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
+    if (Environment.GetEnvironmentVariable("NOLIFE") == "1" && Environment.GetEnvironmentVariable("FOLK") == null) return;
+    const int wide = Figure.Bones * 3 + 1, warm = 90; const float dt = .5f / Rules.Hz;
+    pack.Layout("person", Marshal.SizeOf<FigureCorner>(), "\"position\":[3,\"FLOAT\",false,0],\"normal\":[4,\"BYTE\",true,12],\"colour\":[4,\"UNSIGNED_BYTE\",true,16],\"weave\":[2,\"FLOAT\",false,20],\"bones\":[4,\"UNSIGNED_BYTE\",true,28],\"weights\":[4,\"UNSIGNED_BYTE\",true,32],\"kind\":[4,\"UNSIGNED_BYTE\",true,36]");
+    var extras = Environment.GetEnvironmentVariable("FOLK"); var clock = System.Diagnostics.Stopwatch.StartNew();
+    Village village = null; Being[] residents = Array.Empty<Being>(); var stalls = new List<(Being Who, Spot At)>(); ulong tick = 1; var crew = new Sailor[Rules.Crew];
+    if (Environment.GetEnvironmentVariable("NOLIFE") != "1") {
+      village = new Village(S);
+      residents = village.Residents.ToArray().Select(r => Dress(new Outfit(Bodies, BodyShape.Resident(r.Identity.Face, r.Identity.Height), Wardrobe.For(r.Identity.Face, r.Identity.People, r.Identity.Age, r.Identity.Complexion, r.Occupation)), r.Occupation.ToString())).ToArray();
+      var plan = Run ??= RunPlan.For(S, 0); var cast = new HuntCast(plan, Bodies); while (cast.Step()) { }
+      foreach (var spot in plan.Spots) if (spot.Kind == SpotKind.Person && cast.People[spot.Arg] != null) stalls.Add((Dress(cast.People[spot.Arg], ((Person)spot.Arg).ToString()), spot));
+    }
+    foreach (var (cam, day) in Plans.Select((c, i) => (Cam: i, Day: c.Length > 5 ? float.Parse(c[5]) : .25f)).OrderBy(c => c.Day)) {
+      if (!Wanted(cam)) continue;
+      string clip = Plans[cam].Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); float rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
+      int pictures = clip == null ? 1 : Math.Max(1, (int)(float.Parse(clip.Substring(5).Split('@')[0]) * rate)); var added = extras == null ? new List<Being>() : Extras(extras);
+      int from = (int)(day * Rules.Day); if (village != null) while (village.Clock < from - warm) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
+      foreach (var b in residents) { b.Motion = new BodyMotion(b.Wears); b.Before = default; }
+      var (eye, look) = Views[cam]; List<Being> seen = null; var sheets = new List<float>(); int stepped = 0; long triangles = 0;
+      for (int k = 0; k < pictures; k++) {
+        for (int until = warm + (int)MathF.Round(k * Rules.Hz / rate); stepped < until; stepped++) {
+          if (village != null) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
+          for (int half = 1; half <= 2; half++) {
+            for (int i = 0; i < residents.Length; i++) Living(residents[i], village.Residents[i], half * .5f, dt);
+            foreach (var (b, spot) in stalls) Waiting(b, spot, dt);
+            foreach (var b in added) Extra(b, (stepped + half * .5f) / Rules.Hz, dt);
+          }
+        }
+        if (seen == null) {
+          var front = InFront(eye, look); bool Near(Being b) => V.Distance(b.Pose.Chest, eye) < 130 && (pictures > 1 || front(b.Pose.Chest - new V(2), b.Pose.Chest + new V(2)));
+          seen = residents.Concat(stalls.Select(s => s.Who)).Concat(added).Where(Near).OrderBy(b => V.Distance(b.Pose.Chest, eye)).Take(Math.Min(250, 8000 / pictures)).ToList(); if (seen.Count == 0) break;
+          var corners = new List<FigureCorner>(); var faces = new List<int>();
+          for (int i = 0; i < seen.Count; i++) {
+            float far = V.Distance(seen[i].Pose.Chest, eye); var cut = seen[i].Wears.Levels[int.Parse(Environment.GetEnvironmentVariable("FOLKLEVEL") ?? (far < 8 ? "0" : far < 24 ? "1" : "2"))];
+            foreach (ushort f in cut.Faces) faces.Add(corners.Count + f); foreach (var c in cut.Corners) { var v = c; v.Kind |= (uint)i; corners.Add(v); }
+          }
+          triangles = faces.Count / 3;
+          pack.Mesh("people", "person", corners.ToArray(), faces.ToArray(), default, default, "People.People", "opaque", "People.Shadows", twosided: true, everywhere: true, cam: cam,
+            extra: new[] { seen.Count, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), rate, pictures - 1 });
+        }
+        foreach (var b in seen) {
+          b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, 0, 0 });
+          for (int bone = 0; bone < Figure.Bones; bone++) { sheets[at + bone * 12 + 3] += b.Rig.Origin.X; sheets[at + bone * 12 + 7] += b.Rig.Origin.Y; sheets[at + bone * 12 + 11] += b.Rig.Origin.Z; }
+        }
+      }
+      if (seen.Count == 0) continue;
+      pack.Texture("_Bones", "2d", "rgba32f", wide, seen.Count * pictures, 1, Bytes(sheets.ToArray()), "clamp", generate: false, cam: cam);
+      Held(pack, rows, seen, cam);
+      Console.WriteLine($"  people for camera {cam}: {seen.Count}, {triangles} triangles, {clock.ElapsedMilliseconds} ms: " + string.Join(", ", seen.Take(24).Select(b => $"{b.Who} {V.Distance(b.Pose.Chest, eye):F0} m at {b.At.X:F1},{b.At.Z:F1}")));
+      clock.Restart();
+    }
+  }
+  // What is in somebody's hands, so that a grip can be judged.
+  static void Held(Pack pack, PigmentRows rows, List<Being> seen, int cam) {
+    var points = new List<DistrictCorner>(); var ids = new List<int>();
+    void Part(Fittings shape, System.Numerics.Matrix4x4 m) {
+      int first = points.Count; foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
+      foreach (int i in shape.Indices) ids.Add(i + first);
+    }
+    foreach (var b in seen) if (b.Holds != null) Part(b.Holds, System.Numerics.Matrix4x4.CreateRotationY(b.Facing.Yaw) * System.Numerics.Matrix4x4.CreateTranslation(b.At.X + b.Facing.X * .52f, Floor(b.At) + .6f, b.At.Z + b.Facing.Z * .52f));
+    if (ids.Count > 0) pack.Mesh("held", "corner", points.ToArray(), ids.ToArray(), default, default, "District.District", "opaque", "District.Shadows", everywhere: true, cam: cam);
+  }
+  static string[][] Plans;
+}}

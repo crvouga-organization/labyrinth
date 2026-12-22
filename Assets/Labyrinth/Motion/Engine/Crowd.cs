@@ -15,12 +15,7 @@ namespace Labyrinth.Motion
     {
         // Three texels a bone and one for the state of the clothes.
         const int Wide = Figure.Bones * 3 + 1, First = 64, Most = 256;
-        static readonly int Bones = Shader.PropertyToID("_Bones"), Clouds = Shader.PropertyToID("_Clouds");
-        static readonly int Horizon = Shader.PropertyToID("_HorizonFade");
-        static readonly int[] Sky =
-        {
-            Shader.PropertyToID("_SkySun"), Shader.PropertyToID("_Weather"), Shader.PropertyToID("_Air"), Shader.PropertyToID("_CloudDeck")
-        };
+        static readonly int Bones = Shader.PropertyToID("_Bones");
 
         internal static readonly VertexAttributeDescriptor[] Layout =
         {
@@ -34,20 +29,17 @@ namespace Labyrinth.Motion
         };
 
         internal readonly Material Material;
-        readonly Material light;
         readonly Stack<int> free = new Stack<int>();
         Texture2D sheet;
         int rows, next;
         bool written;
 
-        // `light` is any surface of the island. People stand in the same day.
-        public Crowd(Material light)
+        // Light, air and rain are the frame's own. See LabyrinthFrame.hlsl.
+        public Crowd()
         {
             var shader = Resources.Load<Shader>("LabyrinthPeople");
             if (!shader || !shader.isSupported) throw new InvalidOperationException("The shader for people is missing.");
-            this.light = light ? light : throw new ArgumentNullException(nameof(light));
             Material = new Material(shader) { name = "People", hideFlags = HideFlags.DontSave };
-            Material.SetTexture(Clouds, light.GetTexture(Clouds));
             Sheet(First);
         }
 
@@ -88,14 +80,12 @@ namespace Labyrinth.Motion
             at += bones.Length;
             to[at] = waterline;
             to[at + 1] = soaked;
-            to[at + 2] = light.GetFloat(Horizon);
             written = true;
         }
 
         // Once a frame, after everybody has moved.
         public void Upload()
         {
-            foreach (int id in Sky) Material.SetVector(id, light.GetVector(id));
             if (!written) return;
             written = false;
             sheet.Apply(false, false);

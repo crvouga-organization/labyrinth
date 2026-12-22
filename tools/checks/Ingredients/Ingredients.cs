@@ -65,7 +65,7 @@ namespace Labyrinth.Checks
                 return File.ReadAllBytes(file.FullName);
             }
             var library = IngredientLibrary.Open(Read, args[2]);
-            Require(reads == 1 && library.Entries.Count == 10, "mount only the ingredient index");
+            Require(reads == 1 && library.Entries.Count == 12, "mount only the ingredient index");
             foreach (var info in library.Entries)
                 Require(ReferenceEquals(library.Load(info.Family), library.Load(info.Family)), "reuse the decoded parts");
             Require(reads == 1 + library.Entries.Count, "one read per family");
@@ -108,8 +108,7 @@ namespace Labyrinth.Checks
                         a.Y == b.Y && a.Y == source.Y && a.Material == b.Material &&
                         a.R == source.R && a.G == source.G && a.B == source.B, "move only the surveyed berth");
             }
-            Require(library.Load("cumulus").Tile("clouds").Linear &&
-                    library.Load("glazes").Tile("timber").Linear &&
+            Require(library.Load("glazes").Tile("timber").Linear &&
                     !library.Load("pigments").Tile("wetness").Linear, "correct colour spaces");
             Require(library.Load("timbres").Sound("bell").Mono.Length > 4 * 48000, "preserve the ship bell tail");
             CheckContactTimbres(library.Load("timbres"));

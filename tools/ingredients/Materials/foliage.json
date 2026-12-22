@@ -1,0 +1,637 @@
+[
+ {
+  "source": "ambientcg",
+  "asset": "LeafSet002",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/LeafSet002",
+  "version": "2018-06-26",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=LeafSet002_2K-JPG.zip",
+    "sha256": "70e4803679df2f74803feb23be1f8777f0cc590cce64f5aeddbf4c9376a3a223"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "LeafSet008",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/LeafSet008",
+  "version": "2018-12-23",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=LeafSet008_2K-JPG.zip",
+    "sha256": "07f145399b051016897498b61e5809bc4dfb34156f08dae1560835356dc4fdee"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "LeafSet009",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/LeafSet009",
+  "version": "2019-07-24",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=LeafSet009_2K-JPG.zip",
+    "sha256": "10768ea431448f81285e6e0348c8e95cb3c22ddc3c1d1439b3ae29b0e54217cc"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "LeafSet011",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/LeafSet011",
+  "version": "2019-10-23",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=LeafSet011_2K-JPG.zip",
+    "sha256": "aeb207d0392dfd822e6fbddf936bd30db238a003c84d057895b89c22f6a56341"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "LeafSet012",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/LeafSet012",
+  "version": "2019-11-09",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=LeafSet012_2K-JPG.zip",
+    "sha256": "83179b63a6fd18a4a8b0d75b265649be15ead9c05515eb06574699ca4c49a1eb"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "LeafSet016",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/LeafSet016",
+  "version": "2020-05-10",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=LeafSet016_2K-JPG.zip",
+    "sha256": "70993c9ff7a002ec78cab759fe153d37f2918463c3c320c3b963e524cee877b3"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "LeafSet017",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/LeafSet017",
+  "version": "2020-05-10",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=LeafSet017_2K-JPG.zip",
+    "sha256": "33a80b2ea270fa14db3b423c59cb339eb1d52b76e889d707d5f1bfa887650f4b"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "LeafSet022",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/LeafSet022",
+  "version": "2021-06-06",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=LeafSet022_2K-JPG.zip",
+    "sha256": "2af6b5d525c16b32dd8574ae07f37a78a42b198327500777a6512e041644f9c7"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "LeafSet024",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/LeafSet024",
+  "version": "2021-12-19",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=LeafSet024_2K-JPG.zip",
+    "sha256": "5e750c97b02717b94284128704039563acdd40e3b01a2b4a852c08eff61f5621"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "LeafSet030",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/LeafSet030",
+  "version": "2025-12-09",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=LeafSet030_2K-JPG.zip",
+    "sha256": "76eac4cc672053d17c0f4c49deaaff096709af01528012a513ef890fe722962f"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "Foliage001",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Foliage001",
+  "version": "2019-01-03",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Foliage001_2K-JPG.zip",
+    "sha256": "3a617bfe6abd5bcb4add69fad928e48371d02b9717802ddffbd95a9c44001c7d"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "Foliage002",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Foliage002",
+  "version": "2019-07-06",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Foliage002_2K-JPG.zip",
+    "sha256": "e339b04bff17b7c22bd932850aa8c4601331b40443b6da1683e067c4d1cf524b"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "Foliage003",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Foliage003",
+  "version": "2019-08-27",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Foliage003_2K-JPG.zip",
+    "sha256": "1b555f5d1fae7ed49beedcf25058a4c9f5f2fb7fda1337829584c1bd2ede4b0f"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "Foliage006",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/Foliage006",
+  "version": "2020-10-18",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=Foliage006_2K-JPG.zip",
+    "sha256": "f96912a8771bda660ad626b1b37bdf8920c508c9cc6bea51fcd814603baf8f24"
+   }
+  ]
+ },
+ {
+  "source": "ambientcg",
+  "asset": "PineNeedles001",
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes",
+  "page": "https://ambientcg.com/a/PineNeedles001",
+  "version": "2019-01-27",
+  "files": [
+   {
+    "map": "zip",
+    "url": "https://ambientcg.com/get?file=PineNeedles001_2K-JPG.zip",
+    "sha256": "5d473887e07c8e9a25b4780843d737ccaebd6989e23c8438939a3dc774b06c6d"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "fern_02",
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Rico Cilliers",
+  "page": "https://polyhaven.com/a/fern_02",
+  "version": "2022-05-27",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fern_02/fern_02_diff_2k.jpg",
+    "sha256": "9ee18172170728050871772e2cd6d8d37b52f9138e61b49b04486623f9caf84b"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fern_02/fern_02_nor_gl_2k.jpg",
+    "sha256": "dfe1ac4a428d21f7c134411500177d66b8dd800c8fec6f0040c50f44414a777b"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fern_02/fern_02_alpha_2k.jpg",
+    "sha256": "9882f62a38def23a8707584e413a9ef210bb5819d9c60179a003a250b3d06279"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "fir_tree_01",
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Rico Cilliers",
+  "page": "https://polyhaven.com/a/fir_tree_01",
+  "version": "2023-06-16",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fir_tree_01/fir_tree_01_twig_diff_2k.jpg",
+    "sha256": "5504646d484a08649a9cd14402860063e69fd10072238f5afe72214e6bf478be"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fir_tree_01/fir_tree_01_twig_nor_gl_2k.jpg",
+    "sha256": "874596561e6fa69ae6fc381e77180298441bd469b3918bb493436ea829ccd815"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fir_tree_01/fir_tree_01_twig_alpha_2k.jpg",
+    "sha256": "69c1a0ab17e57ef3b74913ba883b853e1c7a9409a9a43743cce1dd756a7adfee"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "pine_tree_01",
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Rico Cilliers",
+  "page": "https://polyhaven.com/a/pine_tree_01",
+  "version": "2023-06-23",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/pine_tree_01/pine_tree_01_twig_diff_2k.jpg",
+    "sha256": "288f8752514dfcfb78e5d6bc927b585605a13b050a1a79de78044f7c0574c0fc"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/pine_tree_01/pine_tree_01_twig_nor_gl_2k.jpg",
+    "sha256": "d1275b97c77199d22aa523bb408389d1c661517fee1a73961b2f64d0697819c2"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/pine_tree_01/pine_tree_01_twig_alpha_2k.jpg",
+    "sha256": "f5ed442eb05363114c79901136feddbf500b7c089ae991e7e4b9ff250ea47195"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "jacaranda_tree",
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Rico Cilliers",
+  "page": "https://polyhaven.com/a/jacaranda_tree",
+  "version": "2022-10-12",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/jacaranda_tree/jacaranda_tree_leaves_diff_2k.jpg",
+    "sha256": "8915643cdd8b4eb8abb3020bc3a3c2c239daccee0d4adbe3194935439f693d8e"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/jacaranda_tree/jacaranda_tree_leaves_nor_gl_2k.jpg",
+    "sha256": "b5515c611ae7faa6245a0f1a056d50905118366e7ebf1aacb9e220160c7b989f"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/jacaranda_tree/jacaranda_tree_leaves_alpha_2k.jpg",
+    "sha256": "b1b65d8697b01c16a22950a3644807dcaed24128d24038fe38bbc14e0d505321"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "grass_medium_02",
+  "licence": "CC0-1.0",
+  "author": "Rico Cilliers",
+  "page": "https://polyhaven.com/a/grass_medium_02",
+  "version": "2024-02-06",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/grass_medium_02/grass_medium_02_diff_2k.jpg",
+    "sha256": "70c0e294fd94b980d01ed91bde30ab19fe7eeed1f2717088cc88ab20bb115c87"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/grass_medium_02/grass_medium_02_nor_gl_2k.jpg",
+    "sha256": "98ab154f35798b1e28660c28016e9a9f768859efbe86dbcb2c5bff1aebcd6318"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/grass_medium_02/grass_medium_02_alpha_2k.jpg",
+    "sha256": "a6b5ba181d62341c420526fbc87f6a709b9c78faca644723614396cb328c302a"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "dandelion_01",
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Rico Cilliers",
+  "page": "https://polyhaven.com/a/dandelion_01",
+  "version": "2022-08-03",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dandelion_01/dandelion_01_diff_2k.jpg",
+    "sha256": "565a926562a7a2e7b4af99b85da2a7aabff70d7e2238511245a601901fab182f"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dandelion_01/dandelion_01_nor_gl_2k.jpg",
+    "sha256": "d709fa1f58abc1d3e6c3b5b023122a06bf10f7b3e32f6ea547dd7e2e1c155f96"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dandelion_01/dandelion_01_alpha_2k.jpg",
+    "sha256": "a2c1a90ab0343a0992059bc00623cf2fb038df670922629739e3df1ac4c92337"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "celandine_01",
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Rico Cilliers",
+  "page": "https://polyhaven.com/a/celandine_01",
+  "version": "2022-10-07",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/celandine_01/celandine_01_diff_2k.jpg",
+    "sha256": "2f602608fcc2d00da1ba65043c6c125f93db226b952db22add1e9396fde3c60e"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/celandine_01/celandine_01_nor_gl_2k.jpg",
+    "sha256": "4d28da6f9939d55ddc1ed03bf8e3188014ff09a2f6feda9c1452e1cf370afe24"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/celandine_01/celandine_01_alpha_2k.jpg",
+    "sha256": "8f13b349b61424e79a0b016cc22c09288055d0b6fc8efa7e622ae07291d80f77"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "periwinkle_plant",
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "page": "https://polyhaven.com/a/periwinkle_plant",
+  "version": "2025-08-06",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/periwinkle_plant/periwinkle_plant_diff_2k.jpg",
+    "sha256": "015ae7b001fa72a2be9a4297590e30d9e29ec4d686ca1f19d8a313671ac3d137"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/periwinkle_plant/periwinkle_plant_nor_gl_2k.jpg",
+    "sha256": "79de7d76a4c25fc2676fb831abe850420c10834539557da895fa9299a237df05"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/periwinkle_plant/periwinkle_plant_opacity_2k.jpg",
+    "sha256": "f95fc74df6495818d89e3183d79eaca612174482a4365a0f3a75d8fe0535f37d"
+   },
+   {
+    "map": "through",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/periwinkle_plant/periwinkle_plant_translucency_2k.jpg",
+    "sha256": "58f4aaee9579a539a0095b08dd64994b579b2ae94770422c0e8a93cd10cc41d7"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "nettle_plant",
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Rico Cilliers",
+  "page": "https://polyhaven.com/a/nettle_plant",
+  "version": "2022-09-28",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/nettle_plant/nettle_plant_diff_2k.jpg",
+    "sha256": "7baf0c5bf0695ddbba590baba686e284803244703959092526eb2bc226724351"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/nettle_plant/nettle_plant_nor_gl_2k.jpg",
+    "sha256": "90d75c7ac70df26d6abb938e14676b0ecc08e35a596034a47f54865a5ab283a2"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/nettle_plant/nettle_plant_alpha_2k.jpg",
+    "sha256": "b606b6140f7291f7aaf62289d99b7ffc9f9aa4f50effa07d001e4594055555cc"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "shrub_sorrel_01",
+  "licence": "CC0-1.0",
+  "author": "Rico Cilliers",
+  "page": "https://polyhaven.com/a/shrub_sorrel_01",
+  "version": "2022-04-08",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_sorrel_01/shrub_sorrel_01_diff_2k.jpg",
+    "sha256": "956ea2f96f3d8a1156233b773293fdef8d255ff0e076e69ddb05ff66695e7d4c"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_sorrel_01/shrub_sorrel_01_nor_gl_2k.jpg",
+    "sha256": "de0374dcb0c346d1fc9ac4a9babb60b9aa70fc8f55db991f89683dbc949e98a1"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_sorrel_01/shrub_sorrel_01_alpha_2k.jpg",
+    "sha256": "12c94409570c3315dd6956d9e871aff939d9e1a91705f0c6b66c2632a208c24b"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "weed_plant_02",
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Rico Cilliers",
+  "page": "https://polyhaven.com/a/weed_plant_02",
+  "version": "2022-09-23",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/weed_plant_02/weed_plant_02_diff_2k.jpg",
+    "sha256": "25e4190cddce367d0e161b24de44873425c2179862faf7878aea49cbdc72c0e7"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/weed_plant_02/weed_plant_02_nor_gl_2k.jpg",
+    "sha256": "ff3d8b27e6c5a342c7f6d78175f8a6b664493229ba3f92cdbcec8a6a51c176f9"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/weed_plant_02/weed_plant_02_alpha_2k.jpg",
+    "sha256": "59d552e6e985809a564ff73630b76d39c662621b09dd56f356979431d1dd8fd6"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "pachira_aquatica_01",
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Rico Cilliers",
+  "page": "https://polyhaven.com/a/pachira_aquatica_01",
+  "version": "2022-05-20",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/pachira_aquatica_01/pachira_aquatica_01_leaves_diff_2k.jpg",
+    "sha256": "2aba98e7553d9bb3186750df320b3543ddd4b26d6932e4d452eef64d6d1c7b37"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/pachira_aquatica_01/pachira_aquatica_01_leaves_nor_gl_2k.jpg",
+    "sha256": "d6593780f816dd901d0bf555c417d074067ea3c4a91be8f1171a504d7789e01d"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/pachira_aquatica_01/pachira_aquatica_01_leaves_alpha_2k.jpg",
+    "sha256": "0bb95b68025abe2241d768a7087f2de3dd6ab88ee724b45da74e09b8a96314fc"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "searsia_lucida",
+  "licence": "CC0-1.0",
+  "author": "James Ray Cock, Jenelle van Heerden",
+  "page": "https://polyhaven.com/a/searsia_lucida",
+  "version": "2024-10-08",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/searsia_lucida/searsia_lucida_diff_2k.jpg",
+    "sha256": "16eebc961b456192da906aa1385c6ab805ec9797fd600a15b3a2e72db1e3844d"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/searsia_lucida/searsia_lucida_nor_gl_2k.jpg",
+    "sha256": "1352cbc2ede3687d252b082c84b1a19ca820c083ed6385a8353073fce9c43a1f"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/searsia_lucida/searsia_lucida_alpha_2k.jpg",
+    "sha256": "ef3f438b0fefbea58affb1d4ffbb15aaec29dca5f8535a047a84ef7d181d60e8"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "shrub_02",
+  "licence": "CC0-1.0",
+  "author": "Rico Cilliers",
+  "page": "https://polyhaven.com/a/shrub_02",
+  "version": "2024-02-06",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_02/shrub_02_diff_2k.jpg",
+    "sha256": "ac1f0a16eef67a6e4884f3a5e913d7562f310c7a7a73d1f6039fbcd120445ca5"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_02/shrub_02_nor_gl_2k.jpg",
+    "sha256": "015833e2454cb3140730e1b89c12981de26023144df678eb2c88763d572e6250"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_02/shrub_02_alpha_2k.jpg",
+    "sha256": "8e050211a0f5a16c2cfa6e3a02f7c19be8f1f42d83fb378a58779751f7689429"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "flower_heliophila",
+  "licence": "CC0-1.0",
+  "author": "Jenelle van Heerden",
+  "page": "https://polyhaven.com/a/flower_heliophila",
+  "version": "2024-10-08",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/flower_heliophila/flower_heliophila_diff_2k.jpg",
+    "sha256": "f05085bc8559fd44624b36d111c5a6961229a179614c8753ceedada258dae120"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/flower_heliophila/flower_heliophila_nor_gl_2k.jpg",
+    "sha256": "c81eb7f890c12cdccdfcfff39da4dbba4fa1681779ad1aebdc859e13202d6b57"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/flower_heliophila/flower_heliophila_alpha_2k.jpg",
+    "sha256": "c1263bdc855079338aa81c192da0f1e64a887c2e7094fbb920b9a6cce5e1ba63"
+   },
+   {
+    "map": "through",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/flower_heliophila/flower_heliophila_translucency_2k.jpg",
+    "sha256": "397934782ea90a41053b0252ddcb6cb327020c5e337241bece18cb1b597b9894"
+   }
+  ]
+ },
+ {
+  "source": "polyhaven",
+  "asset": "shrub_01",
+  "licence": "CC0-1.0",
+  "author": "Rico Cilliers",
+  "page": "https://polyhaven.com/a/shrub_01",
+  "version": "2024-02-06",
+  "files": [
+   {
+    "map": "colour",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_01/shrub_01_diff_2k.jpg",
+    "sha256": "d464a823982b28832a92d3edacc62461adfb3f99117829127e79eb253051e940"
+   },
+   {
+    "map": "normal",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_01/shrub_01_nor_gl_2k.jpg",
+    "sha256": "1b2f8631a66ef35c876238d6269f2cd2d1603102b7422f2cc57e3ec9ab209b62"
+   },
+   {
+    "map": "alpha",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_01/shrub_01_alpha_2k.jpg",
+    "sha256": "0887d0aaac1a0d78c3cb038733da7b513c40901e97886fac0ee3afd33716d7df"
+   }
+  ]
+ }
+]

@@ -5,11 +5,6 @@ Shader "Labyrinth/People"
     // with one row for each person in view.
     Properties
     {
-        [HideInInspector] _SkySun ("Sun", Vector) = (0, 1, 0, 1)
-        [HideInInspector] _Weather ("Wind", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _Air ("Air", Vector) = (0.002, 0, 0.45, -6.18)
-        [HideInInspector] _CloudDeck ("Cloud deck", Vector) = (0, 0, 0.00051, 164)
-        [HideInInspector] [NoScaleOffset] _Clouds ("Cumulus", 2D) = "" {}
         [HideInInspector] [NoScaleOffset] _Bones ("Bones, a row a person", 2D) = "black" {}
     }
     SubShader
@@ -19,13 +14,16 @@ Shader "Labyrinth/People"
         ZWrite On
 
         HLSLINCLUDE
-        #include "LabyrinthLight.hlsl"
-        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-        #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+        #include "LabyrinthFrame.hlsl"
 
         // Fetched by whole texel. Thirty-two bit floats need no filtering
         // support, so this is core WebGL 2.
+        #ifdef LABYRINTH_STUDIO
+        PEOPLE_SHEET
+        #else
+        #define PEOPLE_ROW(row) (row)
         TEXTURE2D_FLOAT(_Bones);
+        #endif
 
         // FigureCorner in Dressed.cs.
         struct Corner
@@ -50,7 +48,7 @@ Shader "Labyrinth/People"
 
         void Posed(Corner v, out float3 p, out float3 n, out float4 state)
         {
-            int row = (int)(v.kind.x * 255 + .5);
+            int row = PEOPLE_ROW((int)(v.kind.x * 255 + .5));
             float4 x = 0, y = 0, z = 0;
             for (int i = 0; i < 4; i++)
             {
@@ -64,8 +62,8 @@ Shader "Labyrinth/People"
             float4 q = float4(v.position, 1);
             p = TransformObjectToWorld(float3(dot(x, q), dot(y, q), dot(z, q)));
             n = float3(dot(x.xyz, v.normal.xyz), dot(y.xyz, v.normal.xyz), dot(z.xyz, v.normal.xyz));
-            // After the last bone: height of the water line on the clothes,
-            // how wet it left them, and what the horizon hides of the sun.
+            // After the last bone: height of the water line on the clothes
+            // and how wet it left them.
             state = LOAD_TEXTURE2D(_Bones, int2(180, row));
         }
 
@@ -75,7 +73,7 @@ Shader "Labyrinth/People"
             float3 world : TEXCOORD0;
             half3 normal : TEXCOORD1;
             half4 colour : TEXCOORD2;
-            float4 weave : TEXCOORD3;       // uv, soaked, horizon
+            float3 weave : TEXCOORD3;       // uv, soaked
             // A number, not an integer. See the note on coatings in the
             // district shader about small integers lost in translation.
             nointerpolation float kind : TEXCOORD4;
@@ -88,9 +86,9 @@ Shader "Labyrinth/People"
             float3 n;
             Posed(v, o.world, n, state);
             o.normal = normalize(n);
-            o.colour = half4(SRGBToLinear(v.colour.rgb), v.colour.a);
+            o.colour = half4(v.colour.rgb * (v.colour.rgb * (v.colour.rgb * .305306 + .682171) + .012523), v.colour.a);
             float line_ = saturate((state.x - o.world.y) * 9);
-            o.weave = float4(v.weave, line_ * state.y, state.z);
+            o.weave = float3(v.weave, line_ * state.y);
             o.kind = floor(v.kind.y * 255 + .5);
             o.clip = TransformWorldToHClip(o.world);
             return o;
@@ -115,8 +113,8 @@ Shader "Labyrinth/People"
         {
             float2 c = floor(p), f = frac(p);
             f = f * f * (3 - 2 * f);
-            return lerp(lerp(CellSeed(c), CellSeed(c + float2(1, 0)), f.x),
-                        lerp(CellSeed(c + float2(0, 1)), CellSeed(c + 1), f.x), f.y);
+            return lerp(lerp(Hash12(c), Hash12(c + float2(1, 0)), f.x),
+                        lerp(Hash12(c + float2(0, 1)), Hash12(c + 1), f.x), f.y);
         }
 
         // Where cloth has been slept in and sat on. Broad creases that wander
@@ -220,52 +218,6 @@ Shader "Labyrinth/People"
             return lerp(inner, white, smoothstep(.425, .475, r));
         }
 
-        Light PeopleSun(float3 position, float horizon)
-        {
-            #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
-                float4 shadow = ComputeScreenPos(TransformWorldToHClip(position));
-            #else
-                float4 shadow = TransformWorldToShadowCoord(position);
-            #endif
-            Light light = GetMainLight(shadow);
-            light.color *= 1 - horizon;
-            float shade = lerp(light.shadowAttenuation, 1, GetMainLightShadowFade(position));
-            light.shadowAttenuation = lerp(shade, 1, horizon);
-            return light;
-        }
-
-        half3 PeopleLamps(float3 world, float4 screen, half3 normal, float3 eye, half wrap)
-        {
-            half3 spill = 0;
-            #if defined(_ADDITIONAL_LIGHTS) || defined(_ADDITIONAL_LIGHTS_VERTEX) || USE_CLUSTER_LIGHT_LOOP
-                InputData inputData = (InputData)0;
-                inputData.positionWS = world;
-                inputData.normalWS = normal;
-                inputData.viewDirectionWS = eye;
-                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(screen);
-                uint count = GetAdditionalLightsCount();
-                LIGHT_LOOP_BEGIN(count)
-                    Light lamp = GetAdditionalLight(lightIndex, world);
-                    half facing = saturate((dot(normal, lamp.direction) + wrap) / (1 + wrap));
-                    spill += min(lamp.color * lamp.distanceAttenuation, 2.6) * facing;
-                LIGHT_LOOP_END
-            #endif
-            return spill;
-        }
-
-        half3 Highlight(float3 n, float3 light, float3 eye, float noL, float noV, half rough, half3 f0)
-        {
-            float3 h = SafeNormalize(eye + light);
-            float nh = saturate(dot(n, h));
-            float a = max(.045, rough * rough);
-            float a2 = a * a;
-            float denom = nh * nh * (a2 - 1) + 1;
-            float shading = .5 / max(.055, lerp(2 * noL * noV, noL + noV, a));
-            float edge = 1 - saturate(dot(eye, h));
-            float fresnel = edge * edge * edge * edge * edge;
-            return min(2.6, lerp(f0, half3(1, 1, 1), fresnel) * (a2 / (denom * denom) * shading * noL));
-        }
-
         half4 PeopleFragment(Seen i, bool front : SV_IsFrontFace) : SV_Target
         {
             float3 p = i.world;
@@ -280,32 +232,39 @@ Shader "Labyrinth/People"
             float3 dx = ddx(p), dy = ddy(p);
             float2 du = ddx(uv), dv = ddy(uv);
             float width = max(length(abs(du) + abs(dv)), 1e-6);
-            float day = _SkySun.w;
-
-            half rough = .82, wrap = .12, gloss = 0;
-            half3 f0 = .028;
+            half day = 1 - _LabWet.w;
+            Matter m;
+            m.rough = .82;
+            m.shine = .030;
+            m.through = 0;
+            half gloss = 0;
             float2 slope = 0;
             half gap = 1;
             if (kind == SKIN)
             {
-                rough = .47;
-                f0 = .030;
+                m.rough = .50;
+                m.shine = .028;
             }
             else if (kind == EYE)
             {
                 base = Eyeball(uv, base, day, gloss);
-                rough = .12;
-                f0 = .04;
+                m.rough = .10;
+                m.shine = .045;
             }
             else
             {
                 half tint;
                 Woven(kind, uv, width, slope, tint, gap);
                 base *= tint;
-                if (kind == HAIR) { rough = .56; f0 = .035; }
-                else if (kind == LEATHER) { rough = .52; f0 = .036; }
-                else if (kind == METAL || kind == MAIL) { f0 = base; base *= .22; rough = kind == MAIL ? .36 : .30; }
-                else wrap = kind == WOOL ? .24 : .17;
+                if (kind == HAIR) { m.rough = .60; m.shine = .02; }
+                else if (kind == LEATHER) { m.rough = .54; m.shine = .036; }
+                else if (kind == METAL || kind == MAIL)
+                {
+                    m.shine = .16 + .62 * max(base.r, max(base.g, base.b));
+                    base *= .28;
+                    m.rough = kind == MAIL ? .42 : .34;
+                }
+                else m.through = .08;
                 float3 a = cross(dy, n), b = cross(n, dx);
                 float3 u = a * du.x + b * dv.x, w = a * du.y + b * dv.y;
                 float gain = rsqrt(max(1e-18, max(dot(u, u), dot(w, w))));
@@ -313,72 +272,64 @@ Shader "Labyrinth/People"
             }
 
             // Rain wets what faces it. A ford leaves a line that dries.
-            half rain = _Weather.z * saturate(.13 + .87 * (n.y - dot(n.xz, _Weather.xy) * .12));
-            half wet = max(max(rain, i.weave.z), 1 - smoothstep(.02, .30, p.y - _Air.w));
+            half rain = _LabWet.x * saturate(.13 + .87 * (n.y - dot(n.xz, _LabWind.xy) * .09));
+            half wet = max(max(rain, i.weave.z), 1 - smoothstep(.02, .30, p.y - _LabHaze.w));
             if (kind == EYE) wet = 0;
-            half drinks = kind == CLOTH || kind == WOOL ? .52 : kind == HAIR ? .46 : kind == LEATHER ? .30 : kind == SKIN ? .10 : 0;
+            half cloth = kind == CLOTH || kind == WOOL ? 1 : 0;
+            half drinks = cloth > 0 ? .52 : kind == HAIR ? .46 : kind == LEATHER ? .30 : kind == SKIN ? .10 : 0;
             base *= 1 - drinks * wet;
-            rough *= 1 - (kind == CLOTH || kind == WOOL ? .28 : .50) * wet;
+            m.rough *= 1 - lerp(.50, .28, cloth) * wet;
+            m.shine += .012 * wet;
+            m.albedo = base;
+            m.normal = n;
+            m.shelter = open * gap;
 
-            Light sun = PeopleSun(p, i.weave.w);
-            half mass = SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, CloudUV(p, sun.direction)).r;
-            float direct = sun.shadowAttenuation * (1 - CloudCover(mass) * .54 * (1 - i.weave.w));
-            half3 low = lerp(half3(.022, .036, .059), half3(.153, .123, .097), day);
-            half3 high = lerp(half3(.072, .107, .186), half3(.296, .407, .534), day);
-            high *= 1 - .15 * _Weather.z;
-            half exposure = saturate(n.y * .5 + .5);
-            half3 ambient = lerp(low, high, exposure) * (.75 + .25 * direct) * open * gap;
-            half3 lamps = PeopleLamps(p, i.clip, n, eye, kind == SKIN ? .28 : .14) * (.35 + .65 * open);
-            float facing = dot(n, sun.direction);
-            float noL = saturate(facing), noV = saturate(dot(n, eye));
-            float edge = 1 - noV;
-            float rim = edge * edge * edge;
-            half3 diffuse = saturate((facing + wrap) / (1 + wrap));
+            half shade = KeyShade(p, n, kind == SKIN ? .35 : .1) * lerp(1, open, .45) * lerp(1, gap, .5);
+            float3 toward = _LabSun.xyz;
+            float facing = dot(n, toward);
+            float edge = 1 - saturate(dot(n, eye));
+            half rim = edge * edge * edge;
+            half3 above = AmbientLight(float3(0, 1, 0), open);
             half3 sheen = 0;
-            half shade = lerp(1, open, .55);
             if (kind == SKIN)
             {
                 // Red light travels farther through skin at the terminator,
                 // and thin edges such as ears let the sun through.
                 half3 scatter = half3(.42, .20, .12);
-                diffuse = saturate((facing + scatter) / (1 + scatter));
-                diffuse *= lerp(half3(1, 1, 1), half3(1.0, .90, .86), rim);
-                float through = saturate(dot(-eye, sun.direction));
-                sheen = base * half3(.55, .16, .08) * (through * through * rim * direct) * sun.color;
-                sheen += high * .055 * rim;
+                sheen += base * _LabKey.rgb * shade * (saturate((facing + scatter) / (1 + scatter)) - saturate(facing));
+                half through = saturate(dot(-eye, toward));
+                sheen += base * half3(.55, .16, .08) * _LabKey.rgb * (through * through * rim * shade);
+                sheen += base * half3(.30, .15, .09) * above * rim;
             }
-            else if (kind == CLOTH || kind == WOOL)
+            else if (cloth > 0)
                 // Loose fibres catch the light round the outline.
-                sheen = (high * (.30 * base + .035) + sun.color * base * (.20 * direct * saturate(facing + .4))) *
-                        (rim * (kind == WOOL ? 1.6 : 1));
-            half3 glint = Highlight(n, sun.direction, eye, noL, noV, rough, f0) * gap;
-            if (kind == HAIR)
+                sheen += (above * (.30 * base + .02) + _LabKey.rgb * base * (.16 * shade * saturate(facing + .4))) *
+                         (rim * (kind == WOOL ? 1.6 : 1) * (1 - .7 * wet));
+            else if (kind == HAIR)
             {
                 // Two lobes along the strand, Kajiya and Kay as Scheuermann
                 // used them. The nearer is the colour of the light, the
                 // farther the colour of the hair.
                 float3 strand = dx * dv.x - dy * du.x;
                 strand = strand * rsqrt(max(1e-20, dot(strand, strand)));
-                float3 h = SafeNormalize(sun.direction + eye);
+                float3 h = SafeNormalize(toward + eye);
                 float first = dot(normalize(strand + n * .12), h), second = dot(normalize(strand - n * .16), h);
                 first = saturate(1 - first * first); second = saturate(1 - second * second);
                 first = pow(first, 46 + 40 * wet); second = pow(second, 13);
-                glint = (.055 + .10 * wet) * first + base * (.42 * second);
-                glint *= saturate(facing * .7 + .3) * open;
-                sheen = high * .05 * rim;
+                sheen += _LabKey.rgb * ((.035 + .07 * wet) * first + base * (.40 * second)) *
+                         (saturate(facing * .7 + .3) * shade * open);
             }
-            float3 mirrored = reflect(-eye, n);
-            half3 reflected = lerp(low, high, saturate(mirrored.y * .72 + .46));
-            sheen += reflected * (f0 + (1 - f0) * rim * .22) * (1 - rough) * (.34 + .66 * open) * gap;
+            half3 lit = Shine(m, eye, shade) + sheen;
+            half3 lamps = LampLight(p, i.clip, n, 1);
+            lit += m.albedo * lamps * (.35 + .65 * open);
             if (kind == EYE)
             {
                 // The sky in a wet eye is most of what makes it alive.
-                sheen += high * smoothstep(.10, .62, mirrored.y) * (.10 + .30 * rim);
-                sheen += lamps * smoothstep(.80, .98, dot(mirrored, normalize(float3(0, .5, 0) + eye))) * .25;
+                float3 mirrored = reflect(-eye, n);
+                lit += above * (smoothstep(.10, .62, mirrored.y) * (.06 + .25 * rim));
+                lit += lamps * smoothstep(.80, .98, dot(mirrored, normalize(float3(0, .5, 0) + eye))) * .25;
             }
-            half3 lit = base * (ambient + lamps) + sheen;
-            lit += (base * diffuse * shade + glint) * sun.color * direct;
-            return half4(Haze(lit, p, eye), 1);
+            return half4(Develop(Through(lit, p)), 1);
         }
         ENDHLSL
 
@@ -390,7 +341,7 @@ Shader "Labyrinth/People"
             #pragma target 3.5
             #pragma vertex PeopleVertex
             #pragma fragment PeopleFragment
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS _ADDITIONAL_LIGHTS_VERTEX
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH

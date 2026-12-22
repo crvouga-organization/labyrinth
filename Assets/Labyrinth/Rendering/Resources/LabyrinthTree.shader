@@ -1,0 +1,182 @@
+Shader "Labyrinth/Tree"
+{
+    // Every tree of the island. One mesh a build holds bark and leaves, so a
+    // stand of a hundred is one draw. The far ones are plates of the same.
+    Properties
+    {
+        [HideInInspector] [NoScaleOffset] _LabSkin ("Colour and height", 2DArray) = "" {}
+        [HideInInspector] [NoScaleOffset] _LabGrain ("Slope, roughness and shelter", 2DArray) = "" {}
+        [HideInInspector] [NoScaleOffset] _LabLeaf ("Leaf colour and cover", 2DArray) = "" {}
+        [HideInInspector] [NoScaleOffset] _LabLeafLie ("Leaf tilt, light let through, sky", 2DArray) = "" {}
+        [HideInInspector] [NoScaleOffset] _LabPlate ("Far trees, colour and cover", 2D) = "" {}
+        [HideInInspector] [NoScaleOffset] _LabPlateLie ("Far trees, facing, light let through, sky", 2D) = "" {}
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
+        Cull Off
+        HLSLINCLUDE
+        #include "LabyrinthFrame.hlsl"
+        #include "LabyrinthSkins.hlsl"
+        #include "LabyrinthTrees.hlsl"
+
+        struct TreeVertex
+        {
+            float4 position : POSITION;   // share of 32 m, phase of the limb
+            float4 normal : NORMAL;       // facing, slice of the leaf plus one
+            float4 facts : COLOR;         // sky, bend, flutter, scan of the bark
+            float2 uv : TEXCOORD0;
+            TREE_INSTANCE
+        };
+        struct TreeVaryings
+        {
+            float4 clip : SV_POSITION;
+            float3 world : TEXCOORD0;
+            float4 normal : TEXCOORD1;    // facing, share of this level drawn
+            half4 facts : TEXCOORD2;      // sky, height above the root, a draw of the tree, a draw of the limb
+            float2 uv : TEXCOORD3;
+            nointerpolation float leaf : TEXCOORD4;
+        };
+
+        TreeVaryings Grown(TreeVertex v)
+        {
+            TREE_PLACE(v);
+            TreeVaryings o;
+            float slice = round(v.normal.w * 127) - 1;
+            float3 p = TreeTurned(v.position.xyz * 32) * treePlace.w;
+            float3 n = TreeTurned(v.normal.xyz);
+            float tall = p.y;
+            p += Blown(p, n, treePlace.xyz, v.position.w, v.facts.y, v.facts.z);
+            o.world = p + treePlace.xyz;
+            o.normal = float4(n, Handover(treePlace.xyz, treeTurn.z));
+            o.facts = half4(v.facts.x, saturate(tall / 16), treeTurn.w, v.position.w);
+            o.uv = slice < 0 ? v.uv * 16 : v.uv;
+            o.leaf = slice < 0 ? -1 - round(v.facts.w * 255) : slice;
+            o.clip = o.normal.w <= 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(o.world);
+            return o;
+        }
+
+        // Sharp edges at any distance, for coverage by sample.
+        half Edge(half cover, float2 dots)
+        {
+            float2 texel = dots * 512;
+            float level = max(0, .5 * log2(max(dot(ddx(texel), ddx(texel)), dot(ddy(texel), ddy(texel)))));
+            half sharp = saturate((cover - .5) / max(fwidth(cover), .08) + .5);
+            // Leaves smaller than a dot are a veil, not a shape.
+            return lerp(sharp, saturate(cover * 1.25 - .12), saturate(level * .32 - .35));
+        }
+        ENDHLSL
+
+        Pass
+        {
+            Name "Tree"
+            Tags { "LightMode"="UniversalForwardOnly" }
+            AlphaToMask On
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Grown
+            #pragma fragment TreeFragment
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+
+            half4 TreeFragment(TreeVaryings i) : SV_Target
+            {
+                float3 p = i.world, eye = _WorldSpaceCameraPos - p;
+                float away = length(eye);
+                eye /= max(1e-3, away);
+                float3 n = normalize(i.normal.xyz);
+                float3 dx = ddx(p), dy = ddy(p);
+                float2 du = ddx(i.uv), dv = ddy(i.uv);
+                half cover = 1, lit = 1;
+                Matter m;
+                // Which way the picture runs over the surface.
+                float turn = du.x * dv.y - du.y * dv.x;
+                float3 along = (dx * dv.y - dy * du.y) * sign(turn), up = (dy * du.x - dx * dv.x) * sign(turn);
+                along *= rsqrt(max(1e-12, dot(along, along))); up *= rsqrt(max(1e-12, dot(up, up)));
+                [branch] if (i.leaf >= 0)
+                {
+                    half4 leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabLeaf, sampler_LabLeaf, i.uv, i.leaf, du, dv);
+                    half4 lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabLeafLie, sampler_LabLeafLie, i.uv, i.leaf, du, dv);
+                    cover = Edge(leaf.a, i.uv);
+                    cover = Shed(cover, i.normal.w, i.facts.w);
+                    clip(cover - .02);
+                    // Trees differ, and so do the boughs of one tree.
+                    half warm = i.facts.z * .7 + i.facts.w * .3;
+                    m.albedo = leaf.rgb * LeafTone(warm, i.facts.x);
+                    float2 tilt = lie.xy * 2 - 1;
+                    float3 blade = cross(dy, dx);
+                    blade *= rsqrt(max(1e-12, dot(blade, blade)));
+                    blade *= dot(blade, n) < 0 ? -1 : 1;
+                    m.normal = normalize(n + blade * .35 + (along * tilt.x + up * tilt.y) * lerp(1.1, .45, saturate(away / 40)));
+                    m.rough = .5;
+                    m.shelter = i.facts.x * lie.a;
+                    m.shine = .009;
+                    m.through = lie.b * .95;
+                    lit = lerp(.28, 1, smoothstep(.35, .95, lie.a));
+                }
+                else
+                {
+                    float3 rate = _LabSkinRate[(int)(-1 - i.leaf + .5)].xyz;
+                    half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, i.uv, rate.z, du, dv);
+                    half4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, i.uv, rate.z, du, dv);
+                    float2 lean = (b.xy * 2 - 1) * rate.y;
+                    float high = i.facts.y * 16;
+                    // Moss climbs the shaded side of an old bole, lichen the bright one.
+                    float grown = Patch(i.uv * 1.7 + i.facts.z * 31), damp = saturate(.65 - .42 * n.z * _LabField.w - .42 * n.x * _LabField.z);
+                    float moss = smoothstep(.42, .78, grown * .6 + damp * .55 + .5 * saturate(n.y) + .30 * exp(-high * 1.4) - .10 * saturate(high * .2) - .18 * a.a);
+                    m.albedo = a.rgb * (.78 + .44 * i.facts.z) * lerp(half3(1, .97, .92), half3(.84, .86, .84), saturate(high * .12));
+                    m.albedo = lerp(m.albedo, half3(.052, .072, .020) * (.6 + 1.1 * a.a), moss * .8);
+                    m.normal = normalize(n + (along * lean.x + up * lean.y) * lerp(1, .55, moss));
+                    m.rough = lerp(b.z, .95, moss);
+                    m.shelter = i.facts.x * b.w;
+                    m.shine = .03;
+                    m.through = 0;
+                    cover = Barked(i.normal.w);
+                    clip(cover - .02);
+                }
+                // Rain sits on the leaves and soaks the bark.
+                half wet = _LabWet.y * (.4 + .6 * m.shelter);
+                m.albedo *= 1 - .34 * wet * (i.leaf >= 0 ? .5 : 1);
+                m.rough = lerp(m.rough, .28, wet * .8);
+                // Leaves in front keep the sun off those behind.
+                half shade = KeyShade(p, n) * lit;
+                half3 color = Shine(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
+                return half4(Develop(Through(color, p)), cover);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Shadows"
+            Tags { "LightMode"="ShadowCaster" }
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex GrownCast
+            #pragma fragment CastFragment
+            float3 _LightDirection;
+            TreeVaryings GrownCast(TreeVertex v)
+            {
+                TreeVaryings o = Grown(v);
+                float4 at = TransformWorldToHClip(ApplyShadowBias(o.world, o.normal.xyz, _LightDirection));
+                #if UNITY_REVERSED_Z
+                    at.z = min(at.z, at.w * UNITY_NEAR_CLIP_VALUE);
+                #else
+                    at.z = max(at.z, at.w * UNITY_NEAR_CLIP_VALUE);
+                #endif
+                o.clip = at;
+                return o;
+            }
+            half4 CastFragment(TreeVaryings i) : SV_Target
+            {
+                [branch] if (i.leaf >= 0)
+                    clip(SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv, i.leaf).a - .45);
+                return 0;
+            }
+            ENDHLSL
+        }
+    }
+    FallBack Off
+}
