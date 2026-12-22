@@ -199,8 +199,12 @@ Shader "Labyrinth/Ground"
                 float old = saturate((wide - .42 + .35 * n.y + .4 * (mid - .5)) * 3);
                 Rank(k, left, SKIN_GRANITE, Eroded(cliff, grain) * old);
                 Rank(k, left, SKIN_CLIFF, Eroded(cliff, grain));
-                float bank = shore * stones * (1 - sod), sandy = Eroded(saturate(shore * 1.9), grain) * (1 - sod);
-                Rank(k, left, SKIN_SHINGLE, bank);
+                // Feet and wheels carry sand onto a road. There it thins out over a
+                // metre or two, farther in the ruts, and leaves pebbles behind.
+                float spill = lerp(saturate(shore * 1.9), smoothstep(.05, .95, shore), path), mixed = 4 * spill * (1 - spill) * path;
+                float carried = saturate((spill - .5) * 1.1 + .5 + mixed * (.8 * (mid - .5) + .8 * grain + .22 * rut));
+                float bank = shore * stones * (1 - sod), sandy = lerp(Eroded(spill, grain), carried, path) * (1 - sod);
+                Rank(k, left, SKIN_SHINGLE, max(bank, .75 * mixed * smoothstep(.12, .36, grain)));
                 Rank(k, left, SKIN_RIPPLES, sandy * damp);
                 Rank(k, left, SKIN_SAND, sandy);
                 Rank(k, left, SKIN_STONES, Eroded(brook, grain));
