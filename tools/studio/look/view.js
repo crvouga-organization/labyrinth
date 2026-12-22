@@ -257,7 +257,7 @@ function render(cam, index, seconds) {
     gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); gl.enable(gl.CULL_FACE)
     for (const m of meshes) {
       const solid = m.program.replace(/\..*/, '.Solid')
-      if (m.pass === 'opaque' && !skip.has('opaque') && programs[solid] && shown(m, cam) && !left(m) && visible(m.box, V, .5)) draw(m, solid)
+      if (m.pass === 'opaque' && !skip.has('opaque') && programs[solid] && shown(m, cam) && !left(m) && (!m.box || visible(m.box, V, .5))) draw(m, solid)
     }
     gl.colorMask(true, true, true, true); gl.disable(gl.POLYGON_OFFSET_FILL)
   }

@@ -61,6 +61,8 @@ half3 Dye(float slice, half3 meadow, float moist, Mottle m)
     if (slice == SKIN_LEAVES) return lerp(half3(.98, 1.12, 1.10), half3(.46, .62, .60), damp);
     if (slice == SKIN_SOIL) return lerp(half3(.84, .92, 1.02), half3(.44, .50, .56), damp);
     if (slice == SKIN_PATH) return half3(.84, .82, .77) * (.80 + .32 * m.mid);
+    // Packed by the sea, but the same sand.
+    if (slice == SKIN_RIPPLES) return half3(1.09, .96, .86);
     if (slice == SKIN_GRAVEL) return half3(.80, .84, .86) * (.80 + .36 * m.mid);
     return 1;
 }

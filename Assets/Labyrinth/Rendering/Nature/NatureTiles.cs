@@ -120,8 +120,8 @@ namespace Labyrinth.Rendering
     // z in metres from the eye, y the size of the cell.
     internal static class SeaGrid
     {
-        public const int Cells = 128, Levels = 9;
-        public const float Fine = .30f;
+        public const int Cells = 160, Levels = 9;
+        public const float Fine = .36f;
 
         public static void Build(out System.Numerics.Vector3[] points, out int[] faces)
         {
