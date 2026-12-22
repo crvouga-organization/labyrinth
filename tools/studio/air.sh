@@ -59,5 +59,5 @@ R
 { echo 'set -eu; cd "$1"; export TMPDIR=$1 PATH=/opt/homebrew/bin:$HOME/.local/share/mise/shims:$PATH'; note
   echo 'PLAYWRIGHT=$1/node/package.json node run/look.mjs scene look out "$(cat options.json)" 2>&1'; note; } |
   "${ssh[@]}" /bin/bash -s "$there" | tee "$O/air.txt"
-rm -f "$O"/apart-*.png
+rm -f "$O"/apart-*.png "$O"/whole-*.png
 "${ssh[@]}" "tar -cf - -C '$there/out' ." | tar --warning=no-unknown-keyword -xf - -C "$O"
