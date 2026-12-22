@@ -66,8 +66,9 @@ namespace Labyrinth.Art
             public int Member, Next;
         }
 
+        // Whoever is drawn elsewhere is left out.
         public WildBatch(Geography frame, WildlifeRoutes routes, CancellationToken token = default,
-                         WildSupports supports = null)
+                         WildSupports supports = null, Predicate<AnimalSpecies> elsewhere = null)
         {
             this.frame = frame;
             this.supports = supports;
@@ -79,7 +80,7 @@ namespace Labyrinth.Art
             foreach (var r in routes.Ranges)
             {
                 token.ThrowIfCancellationRequested();
-                if (r.HomeStatus != TrailEnd.Resource) continue;
+                if (r.HomeStatus != TrailEnd.Resource || elsewhere != null && elsewhere(r.Species)) continue;
                 int id = r.Species.Id;
                 fine[id] ??= new WildBody(r.Species, true);
                 coarse[id] ??= new WildBody(r.Species, false);

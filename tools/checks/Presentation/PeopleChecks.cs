@@ -76,6 +76,13 @@ namespace Labyrinth.Checks
                 var again = new Outfit(People, shape, Wardrobe.For(face, 47, age, .08f, (Trade)(id % 6)));
                 Require(cut.Body.Corners.AsSpan().SequenceEqual(again.Body.Corners), "one person dressed two ways");
             }
+            for (ulong id = 0; id < 11; id++)
+            {
+                int age = 6 + (int)id;
+                ulong face = Rules.Stream(id, 6);
+                var small = BodyShape.Resident(face, (id % 2 == 0 ? 1.49f : 1.92f) * (.985f - .0275f * (17 - age)));
+                Take(new Outfit(People, small, Wardrobe.For(face, 47, age, .5f, (Trade)(id % 6))), $"child of {age}");
+            }
             var sailors = new List<(Vector3 Upper, Vector3 Lower, float Height)>();
             for (int seat = 0; seat < Rules.Crew; seat++)
                 foreach (var armour in new[] { Ware.None, Ware.Jerkin, Ware.Mail })
@@ -101,7 +108,7 @@ namespace Labyrinth.Checks
                 $"triangles up to {most[0]}/{most[1]}/{most[2]}, mean {total[0] / count}/{total[1] / count}/{total[2] / count}, " +
                 $"longest strain while moving {stretch * 100:F1} cm ({worst}), skirts {skirt * 100:F1} cm, closest two sailors {pair}, {alike:F2} apart");
             Require(most[0] <= 11500 && most[1] <= 3000 && most[2] <= 700, "a person costs too much to draw");
-            Require(outlines.Count >= 44 && faces.Count >= 30, "identical silhouettes");
+            Require(outlines.Count >= 55 && faces.Count >= 40, "identical silhouettes");
             Require(alike > .3f, "two sailors look alike from the far bank");
             Require(stretch < .12f && skirt < .32f, "torn or stretched clothes");
             CheckDrench();
@@ -217,8 +224,10 @@ namespace Labyrinth.Checks
                 if (tick >= 48)
                 {
                     var forward = Point.Forward(yaw);
-                    input.LoadKg = Harbor.CargoKg;
-                    input.Handles = Handholds.Tideglass(input.Position + forward * .78f, Harbor.GripHeight, yaw);
+                    // Nobody under two thirds of a sailor lifts the Tideglass.
+                    bool small = cut.Shape.Height < 1.35f;
+                    input.LoadKg = small ? 2 : Harbor.CargoKg;
+                    if (!small) input.Handles = Handholds.Tideglass(input.Position + forward * .78f, Harbor.GripHeight, yaw);
                 }
                 var pose = motion.Step(input, 1f / 30);
                 if (tick % 9 != 0) continue;
