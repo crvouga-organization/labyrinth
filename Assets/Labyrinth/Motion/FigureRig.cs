@@ -222,7 +222,7 @@ namespace Labyrinth.Motion
                 return;
             }
             var hinge = rest[(int)Joint.Head] - new Vector3(0, .004f * h, 0);
-            Put((int)Joint.Jaw, Then(About(Vector3.UnitX, .30f * pose.Mouth), head), hinge, Carry((int)Joint.Head, hinge));
+            Put((int)Joint.Jaw, Then(About(Vector3.UnitX, .17f * pose.Mouth), head), hinge, Carry((int)Joint.Head, hinge));
             float aside = BodyMotion.Delta(pose.EyeYaw - pose.HeadYaw), up = pose.EyePitch - pose.HeadPitch;
             aside = Math.Max(-.6f, Math.Min(.6f, aside));
             up = Math.Max(-.42f, Math.Min(.36f, up));
