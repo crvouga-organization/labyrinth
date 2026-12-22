@@ -102,6 +102,15 @@ namespace Labyrinth.Life
         // Metres over which a walker trusts the way when a single step will not go.
         const float Sliver = .12f;
 
+        // Good ground within a stride. Looking for it at every length keeps it
+        // in reach from the middle of the sliver as well, so nobody stops there.
+        bool Stride(Point at, Point heading, float most, float radius, int owner, Home home)
+        {
+            for (float s = .02f; s <= MathF.Min(Sliver, most); s += .02f)
+                if (ground.Clear(at, at + heading * s, radius, owner, home)) return true;
+            return false;
+        }
+
         bool Travel(Source source, int id, ref Motion m, Footpath path, Point goal, float reach,
                     float pace, float stride, int kg = 0, Home home = default, bool urgent = false)
         {
@@ -204,7 +213,7 @@ namespace Labyrinth.Life
                 // From rest a step is a few millimetres, and on a sliver of bad
                 // ground each of them can fail where a stride does not.
                 if (direction.Dot(heading) < 0 || !ground.Clear(m.Position, next, radius, owner, home) &&
-                    (distance < Sliver || !ground.Clear(m.Position, m.Position + heading * Sliver, radius, owner, home)))
+                    !Stride(m.Position, heading, distance, radius, owner, home))
                     next = m.Position;
             }
             if (next.Distance(m.Position) < 0.0002f && turn < 0.65f && remaining > reach)
