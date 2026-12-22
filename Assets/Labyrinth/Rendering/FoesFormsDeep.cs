@@ -91,8 +91,10 @@ namespace Labyrinth.Rendering
                 Vector3 root = head + V(side * .055f, .085f, -.02f);
                 s.Hide = Hide.Leather;
                 s.Tube(t => root + V(side * (.05f + .28f * t - .12f * t * t), .02f + .26f * Sin(t * 2.1f), -.06f - .42f * t), t => (Cat.Head, Cat.Head, 0), t => (.034f - .03f * t) * (1 + .1f * Cos(t * 80)), 20, 7, (t, a) => Blend(horn, 0x8c7c60, t));
-                s.Hide = Hide.Glow;
-                s.Ball(Cat.Head, head + V(side * .062f, .056f, .096f), .0125f, 0xe9c76a, 7, 5);
+                // Nothing in the socket but the dark, and a wet eye that the lamp finds.
+                s.Ball(Cat.Head, head + V(side * .041f, .057f, .099f), .027f, 0x130e0c, 10, 6);
+                s.Hide = Hide.Wet;
+                s.Ball(Cat.Head, head + V(side * .0585f, .057f, .101f), .0152f, 0x1c0e09, 10, 7);
             }
             // What has been left in it.
             var stuck = new (Vector3 Way, float Long)[] { (V(.35f, 1, -.35f), .42f), (V(-.5f, 1, -.1f), .3f), (V(-.95f, .55f, .1f), .36f) };
