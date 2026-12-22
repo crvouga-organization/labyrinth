@@ -1029,10 +1029,13 @@ namespace Labyrinth.Rendering
             float w = b.Half.X * 2, d = b.Half.Z * 2;
             bool acrossX = w > d;
             int n = Max1((int)Round((acrossX ? w : d) / .24f));
+            // Dirt has filled the joints from below. It throws the shadow for
+            // all the boards. Through open joints the sun came as rows of sparks.
+            f.Block(m.Put(b.At, b.Top - .045f), w - .04f, .02f, d - .04f, 0x2b241c, Wood);
             for (int i = 0; i < n; i++)
             {
                 float t = (acrossX ? w : d) * ((i + .5f) / n - .5f), off = .02f * m.Roll();
-                f.Block(m.Put(b.At, b.Top - .035f - off * .5f) + (acrossX ? new Vector3(t, 0, 0) : new Vector3(0, 0, t)), acrossX ? w / n - .015f : w, .06f, acrossX ? d : d / n - .015f,
+                m.Fine.Block(m.Put(b.At, b.Top - .035f - off * .5f) + (acrossX ? new Vector3(t, 0, 0) : new Vector3(0, 0, t)), acrossX ? w / n - .015f : w, .06f, acrossX ? d : d / n - .015f,
                     Dye(0x7a6244, 0x4f4334, .8f * m.Roll()), Wood);
             }
             for (int e = -1; e <= 1; e++)
