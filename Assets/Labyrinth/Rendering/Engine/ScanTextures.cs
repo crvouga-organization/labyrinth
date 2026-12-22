@@ -31,6 +31,8 @@ namespace Labyrinth.Rendering
             return shared = new ScanTextures(library);
         }
 
+        // Texels along a scanned material. Leaves keep theirs: their edges show.
+        public int Widest { set => skins.Widest = value; }
         public bool Complete => skins.Complete && leaves.Complete;
         // Time spent so far, for the frame meter.
         public float Milliseconds => skins.Milliseconds + leaves.Milliseconds;

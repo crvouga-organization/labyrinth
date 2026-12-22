@@ -145,7 +145,12 @@ def garments(k: Tailor):
         w = np.zeros((r, c, k.w.shape[1]))
         down = np.clip((top_y - m[..., 1]) / .5, 0, 1)
         left = ease(.5 + m[..., 0] / .11)
-        hip = ease(np.clip((top_y - .02 - m[..., 1]) / .10, 0, 1)) * .82
+        hip = ease(np.clip((top_y - .02 - m[..., 1]) / .10, 0, 1)) * .97
+        # Below the belt it lies on the trousers and has to go where they go, or
+        # they come through as soon as somebody sits down.
+        under = k.near(m.reshape(-1, 3)).reshape(r, c, -1)
+        leg = sum(under[..., BONE[b + s]] for b in ('thigh.', 'shin.') for s in 'LR')
+        hip += (leg - hip) * (1 - ease((down - .30) / .24))
         shin = ease(np.clip((.33 - m[..., 1]) / .14, 0, 1)) * .62
         for s, share in (('L', left), ('R', 1 - left)):
             w[..., BONE['thigh.' + s]] = hip * share * (1 - shin)

@@ -258,6 +258,7 @@ namespace Labyrinth.Motion
             var hand = From(side.HandFrame, Frame(wrist.PalmForward, wrist.PalmUp));
             // Unloaded hands hang a little in front of the sleeve, thumbs inward.
             float hold = Math.Max(pose.Grip, isRight && pose.SpearAxis.LengthSquared() > .5f ? 1 : 0);
+            if (pose.Tool.Hold > 0 && (isRight || pose.Doing != Stint.Drink)) hold = Math.Max(hold, pose.Tool.Hold);
             if (hold < 1)
             {
                 var loose = From(side.HandFrame, Frame(wrist.Forward, wrist.Up));
@@ -406,7 +407,7 @@ namespace Labyrinth.Motion
                     for (int k = 0; k < 3; k++)
                     {
                         int i = 3 * f + k;
-                        float relaxed = f == 0 ? .10f : (k == 0 ? .22f : k == 1 ? .34f : .20f) + .05f * f;
+                        float relaxed = f == 0 ? .20f : (k == 0 ? .11f : k == 1 ? .23f : .13f) + .035f * f;
                         float angle = relaxed + (closed[i] - relaxed) * hold;
                         angle += ((f == 0 ? -.10f : .05f) - angle) * open;
                         var pivot = rest[side.Fingers + i];

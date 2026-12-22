@@ -10,7 +10,7 @@ namespace Labyrinth.Life
         // Explicit little-endian section. The outer checkpoint still binds
         // the island's full chart digest and the authority tick. Never retain
         // ECS handles, per-tick crew observations, events or search scratch.
-        const int Version = 2, DigestSize = 32;
+        const int Version = 2, Families = 3, DigestSize = 32; // 3 with whole households
         const uint Magic = 0x4546494c; // LIFE
 
         public byte[] Save()
@@ -18,7 +18,7 @@ namespace Labyrinth.Life
             using var bytes = new MemoryStream();
             using var w = new BinaryWriter(bytes);
             w.Write(Magic);
-            w.Write(Version);
+            w.Write(people.Length == households ? Version : Families);
             w.Write(island.Seed);
             w.Write(SurveyId());
             w.Write(Tick);
@@ -54,9 +54,12 @@ namespace Labyrinth.Life
                 throw new InvalidDataException("Village integrity check failed");
             using var bytes = new MemoryStream(data, 0, length, false);
             using var r = new BinaryReader(bytes);
-            if (r.ReadUInt32() != Magic || r.ReadInt32() != Version || r.ReadUInt64() != island.Seed)
+            int form = 0;
+            if (r.ReadUInt32() != Magic || !((form = r.ReadInt32()) == Version || form == Families) || r.ReadUInt64() != island.Seed)
                 throw new InvalidDataException("Incompatible village section");
-            var v = new Village(island);
+            var v = new Village(island, form == Families);
+            // Families are only ever written when there are any.
+            if (form == Families && v.people.Length == v.households) throw new InvalidDataException("Incompatible village section");
             if (r.ReadUInt64() != v.SurveyId()) throw new InvalidDataException("Changed village survey");
             v.Tick = r.ReadUInt64();
             v.Clock = Bound(r.ReadInt32(), Rules.Day - 1);
@@ -214,8 +217,8 @@ namespace Labyrinth.Life
                 ref Resident r = ref people[i];
                 Mind m = minds[i];
                 a.Body(ref r.Motion);
-                r.Job = (Job)a.Code((byte)r.Job, (byte)Job.Startled);
-                r.Errand = (Errand)a.Code((byte)r.Errand, (byte)Errand.Close);
+                r.Job = (Job)a.Code((byte)r.Job, (byte)Job.Angle);
+                r.Errand = (Errand)a.Code((byte)r.Errand, (byte)Errand.Pastime);
                 r.Load = (Goods)a.Code((byte)r.Load, (byte)Goods.Tideglass);
                 a.At(ref r.Destination);
                 a.Number(ref r.LoadKg, (int)Harbor.CargoKg);
@@ -225,7 +228,7 @@ namespace Labyrinth.Life
                 a.Time(ref m.Random); a.Time(ref m.Cooldown); a.Time(ref m.LastAlarm);
                 a.Time(ref m.LastSeen); a.Time(ref m.Caution);
                 a.Number(ref m.Hunger, 65535); a.Number(ref m.Fatigue, 65535);
-                a.Number(ref m.Wake, 10 * Hz); a.Number(ref m.Work); a.Number(ref m.Trips);
+                a.Number(ref m.Wake, (i < households ? 10 : 60) * Hz); a.Number(ref m.Work); a.Number(ref m.Trips);
                 a.Number(ref m.Glance, 60); a.Number(ref m.FieldDone); a.Number(ref m.Unload, 2 * Hz);
                 a.Number(ref m.Familiar, people.Length + Rules.Crew - 1, -1);
                 a.Number(ref m.Partner, people.Length + Rules.Crew - 1, -1);
@@ -233,6 +236,13 @@ namespace Labyrinth.Life
                 a.Flag(ref m.Interrupted); a.Flag(ref m.Pursuing); a.Flag(ref m.Missed);
                 a.At(ref m.Attention); a.At(ref m.Spot); a.At(ref m.Treasure);
                 for (int j = 0; j < Places; j++) { a.Number(ref m.Since[j], 65535); a.Number(ref m.Seen[j], int.MaxValue, -1); }
+                if (i >= households)
+                {
+                    a.Number(ref m.Haunt, haunts.Count - 1, -1);
+                    if ((r.Errand == Errand.Pastime) != (m.Haunt >= 0) || r.Errand > Errand.Return && r.Errand != Errand.Pastime)
+                        throw new InvalidDataException("Inconsistent day of a household");
+                }
+                else if (r.Errand == Errand.Pastime || r.Job > Job.Startled) throw new InvalidDataException("A householder without work");
                 if ((r.Load == Goods.None) != (r.LoadKg == 0) || (m.Glance > 0 && m.Partner < 0) ||
                     (r.Errand >= Errand.ToFarm && r.Errand <= Errand.ToMill && i != Farmer) ||
                     r.Errand == Errand.Claim || (r.Job == Job.Sleep && !r.InBed) ||

@@ -116,14 +116,15 @@ namespace Labyrinth.Rendering
             return joint;
         }
 
-        // The very same boards as the real thing.
-        public void Graft(int joint, Fittings piece, Vector3 at)
+        // The very same boards as the real thing. Given its finish as well they
+        // are clad like any other fitting, which only holds for what stands still.
+        public void Graft(int joint, Fittings piece, Vector3 at, bool finish = false)
         {
             var was = Hide;
             int first = corners.Count;
             foreach (var v in piece.Vertices)
             {
-                Hide = (Hide)(v.Material | 4 << 3);
+                Hide = (Hide)(v.Material | (finish ? 0 : 4 << 3));
                 Vector3 m = Vector3.Abs(v.Normal), p = v.Position;
                 Add(p + at, v.Normal, m.X > m.Y && m.X > m.Z ? new Vector2(p.Y, p.Z) : m.Y > m.Z ? new Vector2(p.Z, p.X) : new Vector2(p.Y, p.X), v.Color, joint);
             }
