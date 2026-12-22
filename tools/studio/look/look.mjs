@@ -48,8 +48,9 @@ try {
     if (only && !only.has(name)) continue
     if (o.time) {
       // The game caps the pixels it draws and stretches them over the window.
+      const both = t => ({ ...o.with, ...t, without: [...(o.with?.without ?? []), ...(t.without ?? [])] })
       const set = t => {
-        t = { ...o.with, ...t }
+        t = both(t)
         const k = t.scale ?? Math.min(1, Math.sqrt((t.pixels ?? 5760000) / (w * h)))
         return page.evaluate(([t, w, h, n, wide, high]) => { look.tune(t); look.size(w, h, n, wide, high) }, [t, Math.round(w * k), Math.round(h * k), t.samples ?? o.samples ?? 4, w, h])
       }
@@ -76,7 +77,7 @@ try {
           two[side].push(got.frame[0]); if (side) r = got
         }
         const mid = a => { a = [...a].sort((x, y) => x - y); return (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 }, gains = two[0].map((x, i) => two[1][i] - x)
-        const off = t.set !== undefined || o.apart ? await page.evaluate(([c, a, b]) => look.apart(c, a, b), [cam, { ...o.with }, { ...o.with, ...t }]) : null
+        const off = t.set !== undefined || o.apart ? await page.evaluate(([c, a, b]) => look.apart(c, a, b), [cam, both({}), both(t)]) : null
         const label = t.name ?? (t.without ? 'no ' + t.without.join('+') : Object.entries(t).filter(e => e[0] !== 'name').map(e => e.join(' ')).join(' '))
         if (off) { await writeFile(join(out, `apart-${name}-${label.replace(/[^a-z0-9]+/gi, '-')}.png`), Buffer.from(off.png, 'base64')); delete off.png }
         timed.push({ view: name, try: label, change: mid(gains), least: Math.min(...gains), most: Math.max(...gains), frame: mid(two[1]), triangles: r.triangles, calls: r.calls, apart: off })
