@@ -282,6 +282,7 @@ function render(cam, index, seconds) {
   levels = F.levels === undefined ? null : new Uint8Array(bin, F.levels)
   if (seconds !== undefined) frame[27] = seconds
   frame[54] = Math.log2(2048 / DW)   // a smaller sky starts with sharper mips
+  frame[55] = 2 / (Math.hypot(view[1], view[5], view[9]) * H)   // metres a dot covers at one metre
   const side = tune.atlas || Math.round(1 / view[71])
   if (side !== ATLAS) { ATLAS = side; cascades() }
   view[71] = 1 / ATLAS; tune.tick++
