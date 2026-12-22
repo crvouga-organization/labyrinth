@@ -61,10 +61,10 @@ namespace Labyrinth.Rendering
             // One leg does not do as it is told.
             g.ToeR += .35f * run; g.Tilt += .06f * run;
             g.Breathe(s, 2.1f, .025f);
-            g.HandL = To(To(g.HandL, V(-.2f, -.05f, .46f), wind), V(-.3f, -.35f, -.12f), hit);
-            g.HandR = To(To(g.HandR, V(.16f, .42f + .03f * Sin(t * 15), -.06f), wind), V(-.05f, -.12f, .54f), hit);
+            g.HandL = To(To(g.HandL, V(-.2f, -.05f, .46f), wind), V(-.3f, -.35f, -.12f), s.Throw);
+            g.HandR = To(To(g.HandR, V(.16f, .42f + .03f * Sin(t * 15), -.06f), wind), V(-.05f, -.12f, .54f), s.Throw);
             g.Turn += .4f * wind - .45f * hit;
-            g.FootL.Z += .14f * wind + .26f * hit; g.FootR.Z -= .12f * wind + .16f * hit;
+            g.FootL.Z += .14f * wind + .26f * s.Fore; g.FootR.Z -= .12f * wind + .16f * s.Aft;
             if (s.Still) { g.Hip.Y -= .05f; g.Bend += .18f; g.Nod += .35f; }
             if (helping)
             {
@@ -77,7 +77,7 @@ namespace Labyrinth.Rendering
             Vector3 grip = b[Man.HandR].Out(f.Joints[16] - f.Joints[Man.HandR] + V(0, .06f, 0));
             float spin = t * 13;
             Vector3 drag = V(grip.X + .1f, .07f, grip.Z - .1f - .34f * run), whirl = grip + V(Sin(spin) * .36f, .12f, Cos(spin) * .36f), blow = grip + V(-.12f, -.1f - .3f * s.Progress, .5f);
-            Swing(f, b, 16, 17, grip, To(To(drag, whirl, wind), blow, hit));
+            Swing(f, b, 16, 17, grip, To(To(drag, whirl, wind), blow, s.Throw));
             Carry(f, b, 18, Man.Chest, Quaternion.Identity);
         }
 
@@ -85,7 +85,7 @@ namespace Labyrinth.Rendering
         // takes nearly two seconds, and all of it can be seen going in.
         static void Crier(Flesh f, in Stance s, Bone[] b)
         {
-            var g = Gesture.Rest(f);
+            var g = Gesture.Rest(f); g.Gown = true;
             float run = Rules.Clamp(s.Pace / 3, 0, 1), t = s.Seconds + s.Own * 7, draw = s.Is(FoeState.Windup) ? Rules.Ease(Rules.Clamp(s.Progress, 0, 1)) : 0;
             float cry = s.State is FoeState.Summon or FoeState.Strike ? Rules.Clamp(s.Progress * 6, 0, 1) * (1 - Rules.Ease(Rules.Clamp(s.Progress * 4 - 3, 0, 1))) : 0, shake = cry * Sin(s.Seconds * 60);
             g.Hip = V(0, -.02f + .03f * draw - .04f * cry, -.05f * draw + .06f * cry);
@@ -117,14 +117,14 @@ namespace Labyrinth.Rendering
             g.PoleR = V(1, -.1f, -.8f);
             g.Walk(f, s, .82f, 2.1f, .05f);
             g.Breathe(s, 1.2f, .012f);
-            g.HandR = To(To(g.HandR, V(.2f, .5f, -.16f), wind), V(-.1f, -.3f, .56f), hit);
+            g.HandR = To(To(g.HandR, V(.2f, .5f, -.16f), wind), V(-.1f, -.3f, .56f), s.Throw);
             // He has to swing the door out of his own way.
             g.HandL = To(To(g.HandL, V(-.36f, -.3f, .42f), wind), V(-.42f, -.36f, .08f), hit);
             if (reel > 0) { g.HandL = V(-.34f, -.42f, .1f); g.HandR = V(.3f, -.5f, .05f); }
             // The elbow stays on his side of it, whichever way it faces.
             float yaw = Mix(Mix(.06f, -.55f, wind), -1.1f, hit), across = yaw - g.Turn;
             g.PoleL = V(-Sin(across) - .25f, -.45f, -Cos(across));
-            g.FootL.Z += .12f + .1f * hit; g.FootR.Z -= .1f + .12f * wind + .1f * hit;
+            g.FootL.Z += .12f + .1f * s.Fore; g.FootR.Z -= .1f + .12f * wind + .1f * s.Aft;
             g.Pose(f, b, s);
             // His fist lies along the bar at the back.
             Vector3 hold = b[Man.HandL].At, face = V(Sin(yaw), 0, Cos(yaw)) * .115f;
@@ -132,7 +132,7 @@ namespace Labyrinth.Rendering
             float low = Mix(.8f, .76f, wind);
             b[16] = new Bone(V(hold.X + face.X, s.Dead > 0 ? Mix(low, .08f, s.Dead) - s.Sink * .3f : Max(low, hold.Y - .16f), hold.Z + face.Z), Q(-.05f + .1f * go * Sin(s.Walked * 5) * .3f - 1.5f * s.Dead + .2f * reel * Sin(t * 5), yaw, .03f * Sin(t * 1.2f)));
             float key = Mix(Mix(-.35f, -4.05f, wind), -1.25f, hit);
-            if (s.Is(FoeState.Strike)) key = Mix(-4.05f, -1.2f, Rules.Ease(Rules.Clamp(s.Progress * 3, 0, 1)));
+            if (s.Is(FoeState.Strike)) key = Mix(-4.05f, -1.2f, s.Throw);
             if (s.Is(FoeState.Recover)) key = Mix(-1.2f, -.35f, Rules.Ease(Rules.Clamp(s.Progress * 1.6f - .5f, 0, 1)));
             b[17] = new Bone(b[Man.HandR].Out(V(.02f, -.1f, .02f)), Q(key * (1 - s.Dead) - 1.5f * s.Dead, 0, .1f));
         }
@@ -140,7 +140,7 @@ namespace Labyrinth.Rendering
         // Stone while it is watched: nothing in here moves by the clock.
         static void Sentinel(Flesh f, in Stance s, Bone[] b)
         {
-            var g = Gesture.Rest(f);
+            var g = Gesture.Rest(f); g.Gown = true;
             float wind = s.Wind, hit = s.Hit, reach = s.State is FoeState.Chase or FoeState.Recover ? 1 : s.Is(FoeState.Prowl) ? .4f : 0;
             var pose = s;
             pose.Pace = reach > 0 ? Max(s.Pace, .8f) : 0; // caught in the middle of a step
@@ -152,8 +152,8 @@ namespace Labyrinth.Rendering
             g.HandL = To(foldL, V(.02f, -.16f, .56f), arm); g.HandR = To(foldR, V(.06f, -.3f, .5f), arm);
             g.PoleL = To(V(-1, -.6f, 0), V(-.6f, -.4f, -1), arm); g.PoleR = To(V(1, -.6f, 0), V(.6f, -.4f, -1), arm);
             g.Walk(f, pose, .5f, .5f, .08f);
-            g.HandL = To(To(g.HandL, V(-.12f, .5f, .02f), wind), V(.1f, -.3f, .55f), hit);
-            g.HandR = To(To(g.HandR, V(.12f, .56f, -.04f), wind), V(-.1f, -.36f, .52f), hit);
+            g.HandL = To(To(g.HandL, V(-.12f, .5f, .02f), wind), V(.1f, -.3f, .55f), s.Throw);
+            g.HandR = To(To(g.HandR, V(.12f, .56f, -.04f), wind), V(-.1f, -.36f, .52f), s.Throw);
             g.GripL = Q(-.9f * arm); g.GripR = Q(-.8f * arm);
             g.Pose(f, b, s);
         }
@@ -210,10 +210,10 @@ namespace Labyrinth.Rendering
             float wind = s.Wind, hit = s.Hit, t = s.Seconds + s.Own * 9, sniff = Sin(t * 19) * (s.Pace < .3f ? 1 : 0);
             var g = new Gait { Stride = 1.5f, Bound = 1, Neck = -.05f, Nod = .1f + .05f * sniff, Tail = .22f, Jaw = .05f };
             // Up on its haunches, teeth showing, then all of it lands on you.
-            g.Dive = .13f * wind + .05f * hit; g.Shift = V(0, .1f * hit, -.05f * wind + .12f * hit); g.Arch = .2f * wind - .3f * hit;
+            g.Dive = .13f * wind + .05f * hit; g.Shift = V(0, 0, -.05f * wind + .12f * hit); g.Arch = .2f * wind - .3f * hit;
             g.Neck += .5f * wind - .3f * hit; g.Nod += .1f * wind; g.Jaw += .5f * wind + .5f * hit;
-            g.FrontL = V(0, .13f * wind + .09f * hit, .06f * wind + .11f * hit); g.FrontR = V(0, .11f * wind + .1f * hit, .05f * wind + .09f * hit);
-            g.HindL = V(0, .05f * hit, -.07f * hit); g.HindR = V(0, .05f * hit, -.06f * hit);
+            g.FrontL = V(0, .13f * wind, .06f * wind + .11f * s.Fore); g.FrontR = V(0, .11f * wind, .05f * wind + .09f * s.Aft);
+            g.HindL = V(0, 0, -.07f * s.Aft); g.HindR = V(0, 0, -.06f * s.Fore);
             if (s.Still) { g.Dive = -.05f; g.Drop = -.05f; g.Neck = .5f; g.NeckTurn = .6f; g.TailTurn = 1.3f; g.FrontL.Z += .03f; g.HindL.Z += .06f; g.HindR.Z += .06f; g.Shift.Y += .004f * Sin(t * 3); }
             Four(f, s, b, g);
             Carry(f, b, Cat.Extra, Cat.Tip, Q(.1f * Sin(t * 3), .5f * Sin(t * 2.3f + 1)));

@@ -71,13 +71,29 @@ try {
         }
         continue
       }
-      if (o.hold) {
-        const r = await page.evaluate(([c, s]) => look.hold(c, s), [cam, o.hold])
-        timed.push({ view: name, ...r })
-        console.log(name.padEnd(10), `60 a second for ${r.took.toFixed(0)} s: gpu ${r.thirds.map(a => f(a)).join('  |')}  ${r.late}/${r.frames} missed`)
+      // {"hold":5,"rounds":6,"tries":[{"scale":1},{"scale":0.85}]} changes from one way to the next every five
+      // seconds, so that heat and whatever else the machine does fall on all of them.
+      if (o.hold && o.tries?.length > 1) {
+        const missed = o.tries.map(() => []); let of = 0
+        for (let k = 0; k < (o.rounds ?? 6); k++) for (const n of o.tries.keys()) {
+          const m = k % 2 ? o.tries.length - 1 - n : n
+          await set(o.tries[m]); const r = await page.evaluate(([c, s, n]) => look.hold(c, s, n), [cam, o.hold, o.flight]); missed[m].push(r.late); of += r.frames / o.tries.length
+        }
+        for (const [n, t] of o.tries.entries()) {
+          const all = missed[n].reduce((a, b) => a + b, 0)
+          timed.push({ view: name, try: t, missed: missed[n], of }); console.log(name.padEnd(10), JSON.stringify(t).padEnd(16), `${(100 * all / of).toFixed(1).padStart(5)}% of ${of} missed, by rounds ${missed[n].join(' ')}`)
+        }
         continue
       }
-      const { spans: _, ...plain } = await page.evaluate(([c, n]) => look.time(c, n), [cam, o.time])
+      if (o.hold) {
+        const r = await page.evaluate(([c, s, n]) => look.hold(c, s, n), [cam, o.hold, o.flight])
+        timed.push({ view: name, ...r })
+        console.log(name.padEnd(10), `60 a second for ${r.took.toFixed(0)} s: ${r.late} of ${r.frames} missed, ${(100 * r.late / r.frames).toFixed(1)}%, by thirds ${r.missed.join(' ')}`)
+        continue
+      }
+      const { spans, ...plain } = await page.evaluate(([c, n]) => look.time(c, n), [cam, o.time])
+      // A long run also tells how the frame changes as the machine warms: the middle one of each sixth.
+      if (o.time >= 1000) console.log(name.padEnd(10), `over ${(spans.reduce((a, b) => a + b, 0) / 1000).toFixed(0)} s: ${f([0, 1, 2, 3, 4, 5].map(k => spans.slice(k * spans.length / 6, (k + 1) * spans.length / 6).sort((a, b) => a - b)[Math.floor(spans.length / 12)]))}`)
       timed.push({ view: name, ...plain })
       console.log(name.padEnd(10), `frame ${f(plain.frame)}  gpu ${f(plain.gpu)}  cpu ${f(plain.cpu)}  quick ${f([plain.quick])}  ${(plain.triangles / 1e6).toFixed(2)} M tris (${(plain.cast / 1e6).toFixed(2)} shadow) ${plain.calls} draws  ${plain.over}/${plain.frames} late${plain.disjoint ? ' disjoint ' + plain.disjoint : ''}`)
       // Each other way of drawing it, turn and turn about with the view as it

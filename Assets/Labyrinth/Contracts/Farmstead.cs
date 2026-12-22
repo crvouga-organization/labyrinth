@@ -116,6 +116,17 @@ namespace Labyrinth.Contracts
             return Abs(offset.Dot(along.Right)) < Verge + pad;
         }
 
+        // How far inside the standing crop, in metres, below 0 outside it. It
+        // is sown in a strip on either side of the lane from Near to Far.
+        public static float Sown(Farm f, Point p)
+        {
+            Point row = f.Far - f.Near, offset = p - f.Near;
+            float length = row.Length;
+            if (f.Outward.Squared == 0 || length <= .01f) return -9;
+            float along = offset.Dot(row) / length, across = Abs(offset.Dot(row.Right)) / length;
+            return Min(Min(along, length - along), Min(across - Lane - .1f, Verge - .5f - across));
+        }
+
         // Birds must be able to climb after landing. Reserve the overhang,
         // including the fringe, for their take-off and approach.
         public bool UnderCover(Point a, Point b, float y, float pad)

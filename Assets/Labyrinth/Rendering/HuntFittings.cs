@@ -17,7 +17,13 @@ namespace Labyrinth.Rendering
         internal void Add(Fittings part, Matrix4x4 m)
         {
             int first = Vertices.Count;
-            foreach (var v in part.Vertices) Vertices.Add(v.Turned(m));
+            // Boards made one like the other come off different logs once laid.
+            int log = (int)(Log(m.Translation) & 7);
+            foreach (var v in part.Vertices)
+            {
+                var t = v.Turned(m);
+                Vertices.Add(t.Material == Wood && t.Detail != 0 ? new Vertex(t.Position, t.Normal, t.Color, Wood, t.Detail, (byte)(t.Lean ^ log)) : t);
+            }
             foreach (int i in part.Indices) Indices.Add(first + i);
         }
 
@@ -45,9 +51,12 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // A lumpy closed form for flesh, sacks and boulders.
+        // A lumpy closed form for flesh, fruit and boulders. It is round, so
+        // each corner faces the way the sides that meet in it do on average.
+        // Rough stone and coal broke along their sides and keep most of each
+        // edge, worn a little. Moss, turf and smoke are rough and soft.
         void Lump(Vector3 at, Vector3 size, uint color, byte kind = Matte, int sides = 9, int rings = 6, float rough = 0, ulong seed = 1,
-                  float taper = 0)
+                  float taper = 0, bool soft = false)
         {
             Vector3 On(int i, int j)
             {
@@ -57,49 +66,88 @@ namespace Labyrinth.Rendering
                 float lean = 1 + taper * p.Z;
                 return at + new Vector3(p.X * size.X * lean, p.Y * size.Y * lean, p.Z * size.Z);
             }
+            if (kind == Glass)
+            {
+                for (int j = 0; j < rings; j++)
+                for (int i = 0; i < sides; i++)
+                {
+                    Vector3 a = On(i, j), b = On(i + 1, j), c = On(i + 1, j + 1), e = On(i, j + 1);
+                    if (j > 0) Face(a, e, b, color, kind);
+                    if (j < rings - 1) Face(e, c, b, color, kind);
+                }
+                return;
+            }
+            // The two poles first, then ring after ring.
+            var spots = new Vector3[2 + (rings - 1) * sides];
+            var turns = new Vector3[spots.Length];
+            int Id(int i, int j) => j == 0 ? 0 : j == rings ? 1 : 2 + (j - 1) * sides + i % sides;
+            for (int j = 0; j <= rings; j++) for (int i = 0; i < (j == 0 || j == rings ? 1 : sides); i++) spots[Id(i, j)] = On(i, j);
+            int first = Vertices.Count;
+            bool broken = kind == Matte && rough > .14f && !soft;
+            void Facet(int a, int b, int c)
+            {
+                var n = Vector3.Cross(spots[b] - spots[a], spots[c] - spots[a]);
+                turns[a] += n; turns[b] += n; turns[c] += n;
+                if (!broken) { Indices.Add(first + a); Indices.Add(first + b); Indices.Add(first + c); }
+            }
             for (int j = 0; j < rings; j++)
             for (int i = 0; i < sides; i++)
             {
-                Vector3 a = On(i, j), b = On(i + 1, j), c = On(i + 1, j + 1), e = On(i, j + 1);
-                if (j > 0) Face(a, e, b, color, kind);
-                if (j < rings - 1) Face(e, c, b, color, kind);
+                int a = Id(i, j), b = Id(i + 1, j), c = Id(i + 1, j + 1), e = Id(i, j + 1);
+                if (j > 0) Facet(a, e, b);
+                if (j < rings - 1) Facet(e, c, b);
+            }
+            Vector3 Soft(int i) => turns[i].LengthSquared() < 1e-20f ? Y : Vector3.Normalize(turns[i]);
+            void Chip(int a, int b, int c)
+            {
+                var n = Vector3.Cross(spots[b] - spots[a], spots[c] - spots[a]);
+                if (n.LengthSquared() < 1e-20f) return;
+                n = 1.5f * Vector3.Normalize(n);
+                foreach (int k in new[] { a, b, c }) { Indices.Add(Vertices.Count); Vertices.Add(new Vertex(spots[k], Vector3.Normalize(Soft(k) + n), color, kind)); }
+            }
+            if (!broken) for (int i = 0; i < spots.Length; i++) Vertices.Add(new Vertex(spots[i], Soft(i), color, kind));
+            for (int j = 0; broken && j < rings; j++)
+            for (int i = 0; i < sides; i++)
+            {
+                if (j > 0) Chip(Id(i, j), Id(i, j + 1), Id(i + 1, j));
+                if (j < rings - 1) Chip(Id(i, j + 1), Id(i + 1, j + 1), Id(i + 1, j));
             }
         }
+
+        // The edge of a tongue of flame: how far up, how wide, how far aside.
+        static readonly Vector3[] Tongue = { new Vector3(.10f, .62f, 0), new Vector3(.30f, 1, -.18f), new Vector3(.55f, .62f, -.24f), new Vector3(.78f, .26f, .06f) };
 
         void Fire(Vector3 at, float height, int tongues, float spread)
         {
             for (int i = 0; i < tongues; i++)
             {
-                float a = 2 * PI * i / tongues, tall = height * (.62f + .38f * Rules.Unit(7, (ulong)i));
-                var root = at + new Vector3(Sin(a), 0, Cos(a)) * spread * (i % 2 == 0 ? .35f : 1);
-                var side = new Vector3(Cos(a), 0, -Sin(a)) * (.16f * height);
-                var lean = root * 0 + new Vector3(-Sin(a), 0, -Cos(a)) * spread * .5f;
-                var tip = root + Y * tall + lean;
-                var belly = root + Y * tall * .36f;
-                uint hot = i % 3 == 0 ? 0xffe08au : i % 3 == 1 ? Flame : Ember;
-                Face(root, belly + side, tip, hot, Glass, belly - side);
-                Face(root, belly - side, tip, hot, Glass, belly + side);
+                float a = 2 * PI * i / tongues, tall = height * (.62f + .38f * Rules.Unit(7, (ulong)i)), curl = i % 2 == 0 ? 1 : -1;
+                Vector3 out_ = new Vector3(Sin(a), 0, Cos(a)), side = new Vector3(Cos(a), 0, -Sin(a)) * (.15f * height);
+                var root = at + out_ * spread * (i % 2 == 0 ? .35f : 1);
+                var tip = root + Y * tall - out_ * (spread * .5f) + side * (.45f * curl);
+                // A tongue bellies out low down, narrows and curls at the tip.
+                // Both its edges are cool, its spine is hot from root to tip.
+                int first = Vertices.Count;
+                void Corner(Vector3 p, int corner) => Vertices.Add(new Vertex(p, out_, Flame, Glass, (byte)(DistrictPanels.Flame | corner)));
+                Corner(root, 0); Corner(tip, 2);
+                foreach (int s in Sides)
+                    foreach (var e in Tongue)
+                        Corner(root + Y * (tall * e.X) + side * (s * e.Y + curl * e.Z) + out_ * (spread * (.35f * Sin(PI * e.X) - .5f * e.X * e.X)), s > 0 ? 1 : 3);
+                for (int side_ = 0; side_ < 2; side_++)
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int b = first + 2 + side_ * 4 + k, c = k < 3 ? b + 1 : first + 1;
+                        // To be seen from either side.
+                        Indices.Add(first); Indices.Add(b); Indices.Add(c); Indices.Add(first); Indices.Add(c); Indices.Add(b);
+                    }
             }
         }
 
-        void Candle(Vector3 at, float height)
-        {
-            Rod(at, at + Y * height, .022f, .02f, 0xe9dcae, Matte, 7);
-            Fire(at + Y * height, .07f, 3, .008f);
-        }
-
-        void Sack(Vector3 at, float size, uint color)
-        {
-            Lump(at + Y * size * .72f, new Vector3(size, size * .78f, size * .9f), color, Weave, 9, 6, .12f, 3);
-            Rod(at + Y * size * 1.3f, at + Y * size * 1.75f, size * .28f, size * .46f, color, Weave, 8);
-            Rod(at + Y * size * 1.32f, at + Y * size * 1.42f, size * .35f, size * .36f, Rope, Weave, 8, false, false);
-        }
-
+        // Thrown on a wheel. A cloth or a slab of wood is tied over the mouth.
         void Jar(Vector3 at, float size, uint color, uint lid)
         {
-            Rod(at, at + Y * size * .7f, size * .3f, size * .42f, color, Matte, 9);
-            Rod(at + Y * size * .7f, at + Y * size, size * .42f, size * .2f, color, Matte, 9);
-            Rod(at + Y * size, at + Y * size * 1.12f, size * .23f, size * .2f, lid, Wood, 8);
+            Turned(at, 12, color, Fired, (0, 0), (size * .27f, 0), (size * .31f, size * .05f), (size * .40f, size * .34f), (size * .425f, size * .58f), (size * .36f, size * .80f), (size * .23f, size * .95f), (size * .22f, size * 1.0f));
+            Turned(at, 10, lid, Wood, (size * .19f, size * .985f), (size * .245f, size * .985f), (size * .25f, size * 1.06f), (size * .20f, size * 1.12f), (0, size * 1.125f));
         }
 
         void Awning(uint dye, float reach)
@@ -142,11 +190,20 @@ namespace Labyrinth.Rendering
 
         void Counter(uint top)
         {
-            Block(new Vector3(0, .84f, .62f), 1.72f, .07f, .5f, top, Wood, .02f);
-            foreach (int s in Sides)
+            // Three planks wide. The front one has been leaned on for years.
+            for (int i = 0; i < 3; i++)
+                Block(new Vector3(.004f * (i - 1), .84f, .454f + .1665f * i), 1.72f - .012f * (i % 2), .07f, .164f, Dye(top, 0x4a3a2c, .10f * (2 - i)), Wood, .022f);
+            foreach (int s in Sides) Block(new Vector3(s * .74f, .42f, .62f), .09f, .82f, .4f, Oak, Wood);
+            // Nine boards as the saw left them, nailed to a rail above and below.
+            const int boards = 9;
+            float left = -.72f;
+            for (int i = 0; i < boards; i++)
             {
-                Block(new Vector3(s * .74f, .42f, .62f), .09f, .82f, .4f, Oak, Wood);
-                Block(new Vector3(s * .37f, .4f, .8f), .7f, .72f, .035f, Cedar, Wood);
+                float luck = Rules.Unit(top, (ulong)i), wide = .16f + .034f * (i % 2 == 0 ? 1 : -1.25f) * (.55f + .45f * Rules.Unit(top, (ulong)(i / 2)));
+                if (i == boards - 1) wide = .72f - left;
+                Block(new Vector3(left + wide / 2, .4f + .008f * (luck - .5f), .8f - .005f * luck), wide - .006f, .72f - .022f * luck, .032f, Dye(Cedar, i % 3 == 0 ? Ash : Dark, .28f * luck), Wood, .006f);
+                foreach (float y in new[] { .16f, .66f }) Rod(new Vector3(left + wide * (.3f + .4f * luck), y, .812f), new Vector3(left + wide * (.3f + .4f * luck), y, .8195f), .0065f, .0045f, Wrought, Metal, 5, false);
+                left += wide;
             }
         }
 
@@ -159,11 +216,18 @@ namespace Labyrinth.Rendering
                 case Person.Smith:
                     f.Awning(0x3b4650, .85f);
                     f.Rod(new Vector3(-.42f, 0, .62f), new Vector3(-.42f, .5f, .62f), .25f, .23f, Oak, Wood, 10);
-                    f.Block(new Vector3(-.42f, .57f, .62f), .26f, .14f, .18f, Iron, Metal);
-                    f.Block(new Vector3(-.42f, .69f, .62f), .56f, .12f, .19f, Iron, Metal, .03f);
-                    f.Rod(new Vector3(-.13f, .69f, .62f), new Vector3(.08f, .72f, .62f), .07f, .012f, Iron, Metal, 8);
+                    // The anvil: a broad foot, a waist and a bright face, with
+                    // its horn to the forge.
+                    f.Block(new Vector3(-.42f, .525f, .62f), .30f, .05f, .20f, Iron, Metal, .02f);
+                    f.Bent(Iron, Metal, 8, .085f, .085f, new Vector3(-.42f, .54f, .62f), new Vector3(-.42f, .60f, .62f), new Vector3(-.42f, .64f, .62f));
+                    f.Block(new Vector3(-.45f, .69f, .62f), .50f, .11f, .15f, Iron, Metal, .02f);
+                    f.Block(new Vector3(-.45f, .7475f, .62f), .49f, .009f, .142f, 0x9aa0a2, Metal, .015f);
+                    f.Bent(Iron, Metal, 10, .066f, .008f, new Vector3(-.21f, .685f, .62f), new Vector3(-.13f, .693f, .62f), new Vector3(-.05f, .708f, .62f), new Vector3(.02f, .722f, .62f), new Vector3(.08f, .731f, .62f));
                     f.Masonry(new Vector3(.62f, .4f, .4f), .66f, .8f, .66f, Shade);
-                    f.Lump(new Vector3(.62f, .82f, .4f), new Vector3(.25f, .08f, .25f), Ember, Glass, 8, 4, .3f);
+                    // An iron hearth on the stone, where nothing grows, and a kerb that holds the coals in.
+                    f.Block(new Vector3(.62f, .805f, .4f), .67f, .018f, .67f, 0x4a4643, Metal, .012f);
+                    f.Strap(new Vector3(.62f, .79f, .4f), .305f, .075f, .045f, 0x5d5a54, 16);
+                    f.Coals(new Vector3(.62f, .80f, .4f), .27f, 17, true, 3);
                     f.Fire(new Vector3(.62f, .86f, .4f), .2f, 5, .12f);
                     for (int i = 0; i < 3; i++)
                         f.Rod(new Vector3(-.7f + i * .2f, .1f, -.5f), new Vector3(-.78f + i * .2f, 1.75f, -.62f), .02f, .018f, Ash, Wood, 6);
@@ -176,10 +240,23 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 5; i++)
                         f.Jar(new Vector3(-.66f + i * .24f, .875f, .56f + .06f * (i % 2)), .17f + .05f * (i % 3),
                             i % 3 == 0 ? Jade : i % 3 == 1 ? 0x8a4b3au : 0xb79a58u, Oak);
-                    f.Lump(new Vector3(.64f, .92f, .62f), new Vector3(.12f, .06f, .12f), Bone, Weave, 8, 4);
+                    f.Lump(new Vector3(.62f, .945f, .60f), new Vector3(.095f, .045f, .07f), Bone, Weave, 14, 7, .12f, 3);
                     f.Rod(new Vector3(-.95f, 1.85f, .1f), new Vector3(.95f, 1.85f, .1f), .015f, .015f, Rope, Wood, 5);
                     for (int i = 0; i < 6; i++)
-                        f.Lump(new Vector3(-.75f + i * .3f, 1.68f, .1f), new Vector3(.06f, .16f, .05f), i % 2 == 0 ? Leaves : 0x8a8f4au, Weave, 6, 4, .4f, (ulong)i);
+                    {
+                        // Herbs, tied at the stalks and hung to dry.
+                        var tie = new Vector3(-.75f + i * .3f, 1.80f, .1f);
+                        f.Rod(tie - Y * .012f, tie + Y * .05f, .013f, .009f, Rope, Weave, 6);
+                        for (int k = 0; k < 6; k++)
+                        {
+                            float a = 1.05f * k + i, luck = Rules.Unit((ulong)i, (ulong)k);
+                            var tip = tie + new Vector3(Sin(a) * .058f, -.23f - .07f * luck, Cos(a) * .050f);
+                            f.Rod(tip, tie, .004f, .004f, 0x6a6a3c, Weave, 4, false, false);
+                            uint leaf = Dye(i % 2 == 0 ? Leaves : 0x8a8f4au, 0x6b5a34, .45f * luck);
+                            f.Lump(Vector3.Lerp(tie, tip, .52f), new Vector3(.017f, .045f, .015f), leaf, Weave, 5, 4, .3f, (ulong)(i * 8 + k));
+                            f.Lump(Vector3.Lerp(tie, tip, .86f), new Vector3(.024f, .058f, .021f), leaf, Weave, 5, 4, .3f, (ulong)(i * 8 + k + 50));
+                        }
+                    }
                     break;
                 case Person.Builder:
                     f.Awning(0xa8713a, .85f);
@@ -196,14 +273,27 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 4; i++)
                     {
                         var at = new Vector3(-.55f + i * .26f, .875f, .7f - .1f * (i % 2));
-                        f.Rod(at, at + Y * .13f, .05f, .055f, i % 2 == 0 ? Pale : Oak, i % 2 == 0 ? Metal : Wood, 8);
+                        f.Mug(at, i % 2 == 1, 1.1f + 1.7f * i);
                     }
-                    f.Lump(new Vector3(.58f, .94f, .6f), new Vector3(.17f, .08f, .11f), 0xc08848, Matte, 9, 5);
-                    f.Lump(new Vector3(.5f, .95f, .45f), new Vector3(.12f, .08f, .1f), 0xd8b04c, Matte, 9, 5);
-                    f.Candle(new Vector3(.05f, .875f, .46f), .16f);
-                    f.Block(new Vector3(0, 1.88f, .95f), .72f, .3f, .04f, Sea, Wood);
-                    f.Rod(new Vector3(-.12f, 1.83f, .975f), new Vector3(.12f, 1.83f, .975f), .02f, .02f, Bright, Metal, 5);
-                    f.Rod(new Vector3(0, 1.79f, .975f), new Vector3(0, 1.97f, .975f), .014f, .014f, Bright, Metal, 5);
+                    // A board and a knife. The bread on it is a scan, see Props.
+                    f.Block(new Vector3(.52f, .885f, .54f), .42f, .02f, .30f, Ash, Wood, .005f);
+                    var knife = new Fittings();
+                    knife.Rod(new Vector3(-.11f, 0, 0), default, .011f, .009f, Oak, Wood, 6);
+                    knife.Block(new Vector3(.075f, -.002f, 0), .15f, .003f, .024f, Bright, Metal, 0);
+                    f.Add(knife, new Vector3(.43f, .906f, .435f), .24f);
+                    f.Saucer(new Vector3(.05f, .875f, .46f));
+                    f.Candle(new Vector3(.05f, .883f, .46f), .152f);
+                    // The sign of the house: two boards in a frame, and a mug of brass.
+                    foreach (int s in Sides)
+                    {
+                        f.Block(new Vector3(0, 1.88f + s * .068f, .95f), .68f, .134f, .026f, Dye(Sea, 0x24484c, .2f + .2f * s), Wood, .004f);
+                        f.Block(new Vector3(s * .345f, 1.88f, .95f), .035f, .3f, .04f, Oak, Wood, .008f);
+                        f.Block(new Vector3(0, 1.88f + s * .138f, .95f), .66f, .026f, .04f, Oak, Wood, .008f);
+                        f.Bent(Wrought, Metal, 5, .006f, .006f, new Vector3(s * .25f, 2.03f, .95f), new Vector3(s * .262f, 2.05f, .95f), new Vector3(s * .25f, 2.075f, .95f), new Vector3(s * .238f, 2.05f, .95f), new Vector3(s * .25f, 2.03f, .95f));
+                    }
+                    f.Turned(new Vector3(-.015f, 1.80f, .966f), 12, Bright, Metal, (0, 0), (.062f, 0), (.066f, .010f), (.058f, .022f), (.056f, .104f), (.062f, .120f), (.056f, .126f), (0, .126f));
+                    f.Bent(Bright, Metal, 6, .010f, .008f, new Vector3(.040f, 1.90f, .968f), new Vector3(.076f, 1.902f, .968f), new Vector3(.088f, 1.872f, .968f), new Vector3(.076f, 1.836f, .968f), new Vector3(.040f, 1.832f, .968f));
+                    foreach (int s in new[] { -1, 0, 1 }) f.Lump(new Vector3(-.015f + s * .034f, 1.932f + .008f * (1 - s * s), .968f), new Vector3(.030f, .022f, .024f), 0xe6dcc0, Matte, 8, 5);
                     break;
                 case Person.Peddler:
                 case Person.Quint:
@@ -246,29 +336,25 @@ namespace Labyrinth.Rendering
 
         void Coil(Vector3 at, float radius, int turns)
         {
-            for (int t = 0; t < turns; t++)
-            {
-                const int parts = 14;
-                for (int i = 0; i < parts; i++)
-                {
-                    float a = 2 * PI * i / parts, b = 2 * PI * (i + 1) / parts, r = radius - .012f * (t % 2);
-                    Rod(at + new Vector3(Sin(a) * r, t * .034f, Cos(a) * r), at + new Vector3(Sin(b) * r, t * .034f, Cos(b) * r), .018f, .018f, Rope, Wood, 5, false, false);
-                }
-            }
+            int first = Vertices.Count;
+            for (int t = 0; t < turns; t++) Hoop(at + new Vector3(.004f * (t % 3 - 1), t * .034f, .005f * (t % 2)), radius - .012f * (t % 2), .018f, Rope, Weave);
+            Laid(first);
         }
 
         void Lamp(Vector3 at, float size)
         {
-            Rod(at, at + Y * .03f * size, .07f * size, .07f * size, Iron, Metal, 8);
-            Rod(at + Y * .03f * size, at + Y * .17f * size, .045f * size, .05f * size, 0xffc766, Glass, 8);
+            // A foot, four stays, a chimney with a cap on it and a ring to carry.
+            Turned(at, 12, Iron, Metal, (0, 0), (.072f * size, 0), (.076f * size, .008f * size), (.070f * size, .020f * size), (.050f * size, .032f * size), (0, .032f * size));
+            Rod(at + Y * .03f * size, at + Y * .17f * size, .045f * size, .05f * size, 0xffc766, Glass, 10, false, false);
             for (int i = 0; i < 4; i++)
             {
                 float a = PI / 4 + i * PI / 2;
                 var side = new Vector3(Sin(a), 0, Cos(a)) * (.065f * size);
-                Rod(at + side, at + side + Y * .2f * size, .007f * size, .007f * size, Iron, Metal, 4);
+                Rod(at + side + Y * .015f * size, at + side * .96f + Y * .19f * size, .0062f * size, .0062f * size, Iron, Metal, 5, false, false);
             }
-            Rod(at + Y * .19f * size, at + Y * .27f * size, .08f * size, .02f * size, Iron, Metal, 8);
-            Rod(at + Y * .27f * size, at + Y * .33f * size, .012f * size, .012f * size, Brass, Metal, 5);
+            Turned(at, 12, Iron, Metal, (0, .168f * size), (.074f * size, .172f * size), (.082f * size, .184f * size), (.078f * size, .194f * size), (.050f * size, .222f * size), (.030f * size, .236f * size), (.030f * size, .262f * size), (.038f * size, .268f * size), (.016f * size, .284f * size), (0, .286f * size));
+            Bent(Brass, Metal, 5, .0055f * size, .0055f * size, at + new Vector3(-.004f, .280f, 0) * size, at + new Vector3(-.026f, .300f, 0) * size, at + new Vector3(-.020f, .326f, 0) * size, at + new Vector3(0, .334f, 0) * size,
+                at + new Vector3(.020f, .326f, 0) * size, at + new Vector3(.026f, .300f, 0) * size, at + new Vector3(.004f, .280f, 0) * size);
         }
 
         // A wave, a crown, an eye and a flame, cut flat and painted. The
@@ -524,8 +610,8 @@ namespace Labyrinth.Rendering
                     }
                     break;
                 case SpotKind.Camp:
-                    f.Block(new Vector3(0, .05f, 0), .62f, .1f, 1.1f, Wine, Weave, .03f);
-                    f.Lump(new Vector3(0, .14f, -.42f), new Vector3(.24f, .08f, .13f), Sail, Weave, 8, 5);
+                    f.Bedding(default, new Vector3(-.31f, .1f, -.55f), Wine);
+                    f.Lump(new Vector3(0, .14f, -.42f), new Vector3(.24f, .065f, .12f), Sail, Weave, 12, 7);
                     f.Sack(new Vector3(.36f, 0, .32f), .19f, Canvas);
                     f.Coil(new Vector3(-.36f, .03f, .34f), .14f, 3);
                     f.Lamp(new Vector3(.38f, 0, -.2f), .9f);

@@ -43,7 +43,7 @@ namespace Labyrinth.Rendering
         {
             seed = Rules.Stream(island.Seed, 0xbea57);
             Places = new AnimalPlaces(island, plan, token);
-            if (routes != null) wild = new AnimalWild(routes, supports, Places.Fate, Places.Plenty, seed);
+            if (routes != null) wild = new AnimalWild(island, routes, supports, Places.Fate, Places.Plenty, seed);
             float Ground(Point p) => System.MathF.Max(Harbor.Sea, island.Sample(p).Y);
             herd = new AnimalHerd(island.Seed, Ground);
             gulls = new Flock(AnimalKind.Gull, Places.Gulls, Most(14), 4, 15, 9, new Flock.Nerve(5.5f, 14), Rules.Stream(seed, 1), Ground);

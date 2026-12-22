@@ -6,181 +6,167 @@ using static System.MathF;
 
 namespace Labyrinth.Rendering
 {
-    // Floors that somebody levelled. The hill still rises under them, so the
-    // flags go up it in steps. Each has the slight fall that lets a floor
-    // drain, lies just clear of the highest ground under it, and is never far
-    // from the ground that feet are placed on.
+    // Floors that somebody paved. The flags lie with the hill, and where it
+    // bends they were cut smaller, because feet are placed on the ground and
+    // not on the drawing. No part of a flag is more than four centimetres
+    // from it. What is left for time to do is a lip here and a sunk one there.
     internal sealed partial class Fittings
     {
-        const float Off = .075f, Drain = .035f;      // metres a flag may stand over the ground, and its fall per metre
+        internal const float Lip = .04f;             // metres the top of a flag may stand over the ground
 
         readonly struct FloorFlag
         {
-            public readonly float A0, A1, B0, B1, Level, Rise;  // along the climb, across it, how high at A0 and its fall
-            public readonly bool Tilted;                        // lies on the ground as that is, and Level over it
-            public FloorFlag(float a0, float a1, float b0, float b1, float level, float rise, bool tilted) { A0 = a0; A1 = a1; B0 = b0; B1 = b1; Level = level; Rise = rise; Tilted = tilted; }
-            public float Top(float a) => Level + Rise * (a - A0);
+            public readonly float A0, A1, B0, B1;       // along the climb and across it
+            public readonly float H00, H10, H11, H01;   // how high its corners lie
+            public readonly ulong Key;
+            public FloorFlag(float a0, float a1, float b0, float b1, float h00, float h10, float h11, float h01, ulong key)
+            { A0 = a0; A1 = a1; B0 = b0; B1 = b1; H00 = h00; H10 = h10; H11 = h11; H01 = h01; Key = key; }
+            public bool Holds(float a, float b) => a >= A0 && a < A1 && b >= B0 && b < B1;
+
+            // It is drawn as two triangles along its first diagonal.
+            public float Top(float a, float b)
+            {
+                float u = Rules.Clamp((a - A0) / (A1 - A0), 0, 1), v = Rules.Clamp((b - B0) / (B1 - B0), 0, 1);
+                return u > v ? H00 + u * (H10 - H00) + v * (H11 - H10) : H00 + v * (H01 - H00) + u * (H11 - H01);
+            }
         }
 
-        // One court's floor: rows of flags that climb with the steeper way of
-        // the ground. `treads` run from long to short, and each row takes the
-        // longest that stays level enough.
-        sealed class Terrace
+        // One court's floor: rows of flags square to the steeper way of the
+        // ground, long ones where it is gentle.
+        internal sealed class Terrace
         {
-            const float Reach = 5.5f;
-            public readonly List<FloorFlag[]> Rows = new List<FloorFlag[]>();
-            public readonly int Columns;
-            readonly Mason m;
+            // Metres a stone may rock, and the shortest stones for a slight bend and a sharp one.
+            const float Reach = 5.5f, Bend = .013f, Least = .55f, Sharp = .024f, Small = .24f;
+            readonly List<FloorFlag> flags = new List<FloorFlag>();
+            readonly IIsland island;
             readonly Point middle;
             readonly bool east;
 
-            public Point Out(float a, float b) => middle + (east ? new Point(a, b) : new Point(b, a));
-            public float Ground(float a, float b) => m.Ground(Out(a, b));
+            Point Out(float a, float b) => middle + (east ? new Point(a, b) : new Point(b, a));
+            float Ground(float a, float b) => island.Sample(Out(a, b)).Y;
 
-            // The ground under a flag, measured from the plane the flag would lie in.
-            (float Low, float High) Span(float a0, float a1, float b0, float b1, float rise)
+            // Null where the ground itself is the floor.
+            public static Terrace Of(IIsland island, AreaKind area, Point middle, ulong seed) => area switch
             {
-                float low = float.MaxValue, high = float.MinValue;
-                for (int i = 0; i < 4; i++)
-                for (int j = 0; j < 4; j++)
-                {
-                    float a = a0 + (a1 - a0) * i / 3, y = Ground(a, b0 + (b1 - b0) * j / 3) - rise * (a - a0);
-                    low = Min(low, y); high = Max(high, y);
-                }
-                return (low, high);
-            }
+                AreaKind.Halls => new Terrace(island, middle, seed, 6, Longs), AreaKind.Heart => new Terrace(island, middle, seed, 5, Slabbed), _ => null
+            };
 
-            // A flag is flat and the ground under it swells. How high its four
-            // corners have to lie for it to clear the swelling.
-            float Bedded(float a0, float a1, float b0, float b1)
+            Terrace(IIsland island, Point middle, ulong seed, int columns, float[] treads)
             {
-                float g00 = Ground(a0, b0), g10 = Ground(a1, b0), g01 = Ground(a0, b1), g11 = Ground(a1, b1), most = 0;
-                for (int i = 0; i <= 4; i++)
-                for (int j = 0; j <= 4; j++)
-                {
-                    float u = i / 4f, v = j / 4f;
-                    // The quad is drawn as two triangles along its first diagonal.
-                    float flat = u > v ? g00 + u * (g10 - g00) + v * (g11 - g10) : g00 + v * (g01 - g00) + u * (g11 - g01);
-                    most = Max(most, Ground(a0 + (a1 - a0) * u, b0 + (b1 - b0) * v) - flat);
-                }
-                return Min(.08f, most + .02f);
-            }
-
-            public Terrace(Mason mason, int columns, float[] treads)
-            {
-                m = mason; middle = m.Bay.At; Columns = columns;
-                ulong seed = Seeded(m.Plan, m.Plan.Maze.Find(middle));
+                this.island = island; this.middle = middle;
                 float ew = 0, ns = 0;
                 for (float x = -4.5f; x <= 4.5f; x += 1.5f)
                 for (float z = -4.5f; z <= 4.5f; z += 1.5f)
                 {
-                    ew += Abs(m.Ground(middle + new Point(x + .7f, z)) - m.Ground(middle + new Point(x - .7f, z)));
-                    ns += Abs(m.Ground(middle + new Point(x, z + .7f)) - m.Ground(middle + new Point(x, z - .7f)));
+                    ew += Abs(island.Sample(middle + new Point(x + .7f, z)).Y - island.Sample(middle + new Point(x - .7f, z)).Y);
+                    ns += Abs(island.Sample(middle + new Point(x, z + .7f)).Y - island.Sample(middle + new Point(x, z - .7f)).Y);
                 }
                 east = ew > ns;
-                float width = 2 * Reach / columns;
-                for (float a = -Reach; a < Reach - .01f;)
+                // Metres it climbs in one, and so how long a stone was still easy to bed.
+                float climb = Max(ew, ns) / (49 * 1.4f), width = 2 * Reach / columns;
+                int row = 0, steep = climb < .07f ? 0 : climb < .15f ? 1 : 2;
+                for (float a = -Reach; a < Reach - .01f; row++)
                 {
-                    int row = Rows.Count;
+                    float tread = treads[steep + (int)(Rules.Unit(seed, (ulong)(row + 6900)) * 2.99f)];
+                    float end = a + tread > Reach - .35f ? Reach : a + tread;
                     float Joint(int k) => k <= 0 ? -Reach : k >= columns ? Reach :
                         -Reach + width * (k + (row % 2 == 0 ? .22f : -.22f) + .16f * (Rules.Unit(seed, (ulong)(row * 64 + k + 7000)) - .5f));
-                    float Rise(float t)
-                    {
-                        float sum = 0, b = Min(Reach, a + t);
-                        for (int k = 0; k <= 4; k++) sum += Ground(b, Reach * (k / 2f - 1)) - Ground(a, Reach * (k / 2f - 1));
-                        return Rules.Clamp(sum / (5 * (b - a)), -Drain, Drain);
-                    }
-                    float tread = treads[treads.Length - 1];
-                    foreach (float t in treads)
-                    {
-                        int level = 0;
-                        for (int k = 0; k < columns; k++) { var (low, high) = Span(a, Min(Reach, a + t), Joint(k), Joint(k + 1), Rise(t)); if (high - low <= Off) level++; }
-                        if (5 * level < 3 * columns) continue;
-                        tread = t;
-                        break;
-                    }
-                    float end = a + tread > Reach - .3f ? Reach : a + tread, rise = Rise(end - a);
-                    var flags = new FloorFlag[columns];
-                    for (int k = 0; k < columns; k++)
-                    {
-                        var (low, high) = Span(a, end, Joint(k), Joint(k + 1), rise);
-                        // Two flags at nearly one height were bedded as one floor.
-                        bool tilted = high - low > 1.7f * Off;
-                        flags[k] = new FloorFlag(a, end, Joint(k), Joint(k + 1), tilted ? Bedded(a, end, Joint(k), Joint(k + 1)) : Ceiling(high / .03f) * .03f + .004f, rise, tilted);
-                    }
-                    Rows.Add(flags);
+                    for (int k = 0; k < columns; k++) Cut(a, end, Joint(k), Joint(k + 1), Rules.Stream(seed, (ulong)(row * 64 + k + 7700)));
                     a = end;
                 }
+            }
+
+            // Two stones instead of one wherever one would have to rock.
+            void Cut(float a0, float a1, float b0, float b1, ulong key)
+            {
+                var flat = new FloorFlag(a0, a1, b0, b1, Ground(a0, b0), Ground(a1, b0), Ground(a1, b1), Ground(a0, b1), key);
+                float low = 0, high = 0;
+                const int n = 10;
+                for (int i = 0; i <= n; i++)
+                for (int j = 0; j <= n; j++)
+                {
+                    float a = a0 + (a1 - a0) * i / n, b = b0 + (b1 - b0) * j / n, over = Ground(a, b) - flat.Top(a, b);
+                    low = Min(low, over); high = Max(high, over);
+                }
+                float bend = high - low, size = Max(a1 - a0, b1 - b0);
+                if (bend > Bend && size >= 2 * Least || bend > Sharp && size >= 2 * Small)
+                {
+                    float at = .5f + .12f * (Rules.Unit(key, 1) - .5f);
+                    bool along = a1 - a0 > b1 - b0;
+                    float a = along ? a0 + (a1 - a0) * at : a1, b = along ? b1 : b0 + (b1 - b0) * at;
+                    Cut(a0, a, b0, b, Rules.Stream(key, 2));
+                    if (along) Cut(a, a1, b0, b1, Rules.Stream(key, 3)); else Cut(a0, a1, b, b1, Rules.Stream(key, 3));
+                    return;
+                }
+                // Over a real edge in the ground no stone ever lay fast.
+                if (bend > .030f) return;
+                // It has to clear the ground under it, and there is this much
+                // left to its highest point.
+                float bed = high + .003f, room = Lip - .005f - bend, luck = Rules.Unit(key, 4), lip = Min(room, .003f + .012f * Rules.Unit(key, 5));
+                float near = bed + lip, far = near, left = 0;
+                if (luck < .06f) near = far = bed;                                     // sunk
+                else if (luck < .11f) { near = bed; far = bed + Min(room, .030f); }    // tilted one way
+                else if (luck < .15f) { near = bed + Min(room, .030f); far = bed; }    // or the other
+                else left = Min(room - lip, .006f) * Rules.Unit(key, 6);
+                flags.Add(new FloorFlag(a0, a1, b0, b1, flat.H00 + near, flat.H10 + far, flat.H11 + far + left, flat.H01 + near + left, key));
+            }
+
+            float Over(float a, float b)
+            {
+                foreach (var g in flags) if (g.Holds(a, b)) return g.Top(a, b);
+                return Ground(a, b);
             }
 
             // The top of whatever lies at a place, for marks drawn on it.
             public float Over(Point p)
             {
-                float a = (p - middle).Dot(Out(1, 0) - middle), b = (p - middle).Dot(Out(0, 1) - middle), y = m.Ground(p);
-                foreach (var row in Rows)
+                var off = p - middle;
+                return east ? Over(off.X, off.Z) : Over(off.Z, off.X);
+            }
+
+            public void Lay(Fittings f, Vector3 origin, uint stone)
+            {
+                uint other = Dye(stone, 0x55564e, .35f);
+                const float gap = .007f, seen = .016f;
+                Vector3 On(float a, float b, float y) { var p = Out(a, b); return new Vector3(p.X, y, p.Z) - origin; }
+                foreach (var g in flags)
                 {
-                    if (a < row[0].A0 || a >= row[0].A1) continue;
-                    foreach (var g in row) if (b >= g.B0 && b < g.B1) return g.Tilted ? y + g.Level : Max(y, g.Top(a));
+                    if (island.Sample(Out((g.A0 + g.A1) / 2, (g.B0 + g.B1) / 2)).Depth > .02f) continue;
+                    float trodden = Rules.Clamp(1.25f - .3f * Abs((g.B0 + g.B1) / 2), 0, 1);
+                    uint tone = Dye(Dye(stone, other, Rules.Unit(g.Key, 7)), 0xa89f8c, .26f * trodden);
+                    byte panel = Courses((int)(g.Key & 3));
+                    float a0 = g.A0 + gap, a1 = g.A1 - gap, b0 = g.B0 + gap, b1 = g.B1 - gap;
+                    f.Flat(On(a0, b0, g.H00), On(a1, b0, g.H10), On(a1, b1, g.H11), On(a0, b1, g.H01), tone, Matte, panel);
+                    // An edge shows only where its neighbour lies lower.
+                    void Edge(float a, float b, float a2, float b2, float outA, float outB)
+                    {
+                        const float off = .03f;
+                        float from = Over(a + outA * off, b + outB * off), to = Over(a2 + outA * off, b2 + outB * off), top = g.Top(a, b), top2 = g.Top(a2, b2);
+                        if (Max(top - from, top2 - to) < seen) return;
+                        Vector3 p = On(a, b, Min(top, from) - .02f), q = On(a2, b2, Min(top2, to) - .02f), u = On(a2, b2, top2), v = On(a, b, top);
+                        var toward = Out(outA, outB) - middle;
+                        if (Vector3.Dot(Vector3.Cross(q - p, u - p), new Vector3(toward.X, 0, toward.Z)) < 0) { (p, q) = (q, p); (u, v) = (v, u); }
+                        f.Face(p, q, u, Dye(tone, 0x8a8478, .18f), Matte, v, panel);
+                    }
+                    Edge(a0, b0, a0, b1, -1, 0);
+                    Edge(a1, b0, a1, b1, 1, 0);
+                    Edge(a0, b0, a1, b0, 0, -1);
+                    Edge(a0, b1, a1, b1, 0, 1);
                 }
-                return y;
             }
         }
 
-        static readonly float[] Longs = { 1.83f, 1.38f, 1.1f, .92f, .69f, .46f }, Slabbed = { 2.2f, 1.83f, 1.38f, .92f, .61f };
+        static readonly float[] Longs = { 1.83f, 1.38f, 1.6f, 1.1f, .92f }, Slabbed = { 2.2f, 1.83f, 2.05f, 1.38f, 1.6f };
 
-        // Null where the ground itself is the floor.
-        static Terrace Levelled(Mason m) => m.Area switch
-        {
-            AreaKind.Halls => new Terrace(m, 6, Longs), AreaKind.Heart => new Terrace(m, 5, Slabbed), _ => null
-        };
+        static Terrace Levelled(Mason m) => Terrace.Of(m.Island, m.Area, m.Bay.At, Seeded(m.Plan, m.Plan.Maze.Find(m.Bay.At)));
+        internal static Terrace Levelled(RunPlan plan, IIsland island, int bay) => Terrace.Of(island, plan.AreaOf(bay), plan.Maze.Bays[bay].At, Seeded(plan, bay));
 
         static bool Terraced(Mason m)
         {
             var floor = Levelled(m);
             if (floor == null) return false;
             // Boots keep the halls pale. The court lies wet and nobody comes.
-            uint stone = m.Area == AreaKind.Halls ? Dye(MazeStone.Fresh(m.Rock), 0x8a8478, .30f) : Dye(MazeStone.Fresh(m.Rock), 0x3c443d, .60f), other = Dye(stone, 0x55564e, .35f);
-            var rows = floor.Rows;
-            int columns = floor.Columns;
-            Point Out(float a, float b) => floor.Out(a, b);
-            for (int r = 0; r < rows.Count; r++)
-            for (int k = 0; k < columns; k++)
-            {
-                var g = rows[r][k];
-                if (m.Island.Sample(Out((g.A0 + g.A1) / 2, (g.B0 + g.B1) / 2)).Depth > .02f) continue;
-                ulong id = Rules.Stream(m.Seed, (ulong)(r * 64 + k + 7700));
-                const float gap = .007f;
-                float trodden = Rules.Clamp(1.25f - .3f * Abs((g.B0 + g.B1) / 2), 0, 1);
-                uint tone = Dye(Dye(stone, other, Rules.Unit(id, 3)), 0xa89f8c, .26f * trodden);
-                byte panel = Courses((int)(id & 3));
-                Vector3 On(float a, float b, float y) => m.Put(Out(a, b), y);
-                float Top(float a, float b) => g.Tilted ? m.Ground(Out(a, b)) + g.Level : g.Top(a);
-                float a0 = g.A0 + gap, a1 = g.A1 - gap, b0 = g.B0 + gap, b1 = g.B1 - gap;
-                m.F.Flat(On(a0, b0, Top(a0, b0)), On(a1, b0, Top(a1, b0)), On(a1, b1, Top(a1, b1)), On(a0, b1, Top(a0, b1)), tone, Matte, panel);
-                if (g.Tilted) continue;
-                // The front of a flag shows only where the next lies lower.
-                float Lower(int row, float from, float to)
-                {
-                    float low = float.MaxValue, edge = row < r ? g.A0 : g.A1;
-                    if (row < 0 || row >= rows.Count) return Min(m.Ground(Out(edge, from)), m.Ground(Out(edge, to)));
-                    foreach (var n in rows[row]) if (n.B1 > from + .02f && n.B0 < to - .02f) low = Min(low, n.Tilted ? m.Ground(Out(edge, (from + to) / 2)) : n.Top(edge));
-                    return low;
-                }
-                void Front(float a, float b, float a2, float b2, Point toward, float low)
-                {
-                    if (low > Min(g.Top(a), g.Top(a2)) - .022f) return;
-                    Vector3 p = On(a, b, low - .03f), q = On(a2, b2, low - .03f), u = On(a2, b2, g.Top(a2)), v = On(a, b, g.Top(a));
-                    if (Vector3.Dot(Vector3.Cross(q - p, u - p), new Vector3(toward.X, 0, toward.Z)) < 0) { (p, q) = (q, p); (u, v) = (v, u); }
-                    m.F.Face(p, q, u, Dye(tone, 0x4c4a42, .22f), Matte, v, panel);
-                }
-                Point ahead = Out(1, 0) - m.Bay.At, beside = Out(0, 1) - m.Bay.At;
-                Front(a0, b0, a0, b1, ahead * -1, Lower(r - 1, g.B0, g.B1));
-                Front(a1, b0, a1, b1, ahead, Lower(r + 1, g.B0, g.B1));
-                float Side(int n, float b) => n < 0 || n >= columns ? Min(m.Ground(Out(g.A0, b)), m.Ground(Out(g.A1, b))) :
-                    rows[r][n].Tilted ? m.Ground(Out((g.A0 + g.A1) / 2, b)) : rows[r][n].Top(g.Rise > 0 ? g.A0 : g.A1);
-                Front(a0, b0, a1, b0, beside * -1, Side(k - 1, g.B0));
-                Front(a0, b1, a1, b1, beside, Side(k + 1, g.B1));
-            }
+            floor.Lay(m.F, m.Origin, m.Area == AreaKind.Halls ? Dye(MazeStone.Fresh(m.Rock), 0x8a8478, .30f) : Dye(MazeStone.Fresh(m.Rock), 0x3c443d, .60f));
             return true;
         }
     }

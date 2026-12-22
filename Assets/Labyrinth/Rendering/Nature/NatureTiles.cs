@@ -120,8 +120,14 @@ namespace Labyrinth.Rendering
     // z in metres from the eye, y the size of the cell.
     internal static class SeaGrid
     {
-        public const int Cells = 160, Levels = 10;
-        public const float Fine = .18f;
+        // Rings one round the other: the size of a cell, and how many lie
+        // between the middle and the rim. Breakers show their shape within
+        // some 40 m. Further off the rows of a finer grid would lie closer
+        // than those of the picture, and work out the same pixel twice.
+        static readonly (float Cell, int Half)[] Rings =
+        {
+            (.18f, 80), (.36f, 80), (.72f, 60), (1.44f, 60), (5.76f, 30), (11.52f, 30), (23.04f, 30), (46.08f, 30), (92.16f, 30), (184.32f, 30), (368.64f, 30)
+        };
         // The faces lie in the order of the compass, so that a view draws only
         // the water before it. The first part is the patch around the feet.
         public const int Sectors = 16, Parts = Sectors + 1;
@@ -148,32 +154,34 @@ namespace Labyrinth.Rendering
             var parts = new System.Collections.Generic.List<int>[Parts];
             for (int i = 0; i < Parts; i++) parts[i] = new System.Collections.Generic.List<int>();
             var p = new System.Collections.Generic.List<System.Numerics.Vector3>();
-            const int half = Cells / 2, inner = Cells / 4;
-            for (int level = 0; level < Levels; level++)
+            for (int level = 0; level < Rings.Length; level++)
             {
-                float cell = Fine * (1 << level);
-                var index = new int[(Cells + 1) * (Cells + 1)];
+                var (cell, half) = Rings[level];
+                bool last = level + 1 == Rings.Length;
+                int side = 2 * half + 1, fold = last ? 1 : (int)MathF.Round(Rings[level + 1].Cell / cell);
+                int inner = level == 0 ? 0 : (int)MathF.Round(Rings[level - 1].Cell * Rings[level - 1].Half / cell);
+                var index = new int[side * side];
                 Array.Fill(index, -1);
                 int Corner(int x, int z)
                 {
-                    // The last row meets the next level, which has half as
-                    // many corners. Fold the odd ones onto their neighbours.
-                    bool rim = x == -half || x == half || z == -half || z == half;
-                    if (rim && level + 1 < Levels)
+                    // The last row meets the next ring, which has half as many
+                    // corners or fewer. Fold the others onto their neighbours.
+                    bool rim = !last && (x == -half || x == half || z == -half || z == half);
+                    if (rim)
                     {
-                        if ((x == -half || x == half) && (z & 1) != 0) z--;
-                        else if ((z == -half || z == half) && (x & 1) != 0) x--;
+                        if (x == -half || x == half) z = (z + half) / fold * fold - half;
+                        else x = (x + half) / fold * fold - half;
                     }
-                    ref int slot = ref index[(z + half) * (Cells + 1) + x + half];
+                    ref int slot = ref index[(z + half) * side + x + half];
                     if (slot >= 0) return slot;
                     slot = p.Count;
-                    p.Add(new System.Numerics.Vector3(x * cell, rim && level + 1 < Levels ? cell * 2 : cell, z * cell));
+                    p.Add(new System.Numerics.Vector3(x * cell, rim ? cell * fold : cell, z * cell));
                     return slot;
                 }
                 void Face(System.Collections.Generic.List<int> f, int a, int b, int c) { if (a != b && b != c && c != a) { f.Add(a); f.Add(b); f.Add(c); } }
                 for (int z = -half; z < half; z++) for (int x = -half; x < half; x++)
                 {
-                    if (level > 0 && x >= -inner && x < inner && z >= -inner && z < inner) continue;
+                    if (x >= -inner && x < inner && z >= -inner && z < inner) continue;
                     float u = x + .5f, v = z + .5f, turn = MathF.Atan2(u, v) / (2 * MathF.PI);
                     var f = level == 0 && u * u + v * v < Core * Core ? parts[0] : parts[1 + Math.Min(Sectors - 1, (int)((turn < 0 ? turn + 1 : turn) * Sectors))];
                     int a = Corner(x, z), b = Corner(x, z + 1), c = Corner(x + 1, z + 1), d = Corner(x + 1, z);

@@ -52,7 +52,8 @@ namespace Labyrinth.Simulation
                 case FoeState.Strike:
                     Maul(ref f, card.Radius + Mechanics.SailorRadius + .4f, card.Harm);
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, card.Recover);
-                    Point leap = Point.Forward(cat.Yaw) * (card.Lunge * Rules.Hz / card.Strike);
+                    Point leap = Point.Forward(cat.Yaw);
+                    leap *= MathF.Min(card.Lunge / card.Strike, Room(cat.Position, cat.Y, leap, Touch(card))) * Rules.Hz;
                     return new Body(cat.Position, cat.Y, cat.Yaw, leap, cat.Vertical, cat.Support);
                 case FoeState.Recover:
                 case FoeState.Stunned:
@@ -278,6 +279,14 @@ namespace Labyrinth.Simulation
                 if (whim >= 80 || near < 0) return bay;
                 float gap = bays[bay].At.Distance(crew[near].Position);
                 if (gap < least) { least = gap; best = bay; }
+            }
+            // Shut out of the ring it keeps to, it goes about where it is.
+            int den = plan.Maze.Find(Island.Works.Den);
+            if (best >= 0 || roam || den < 0 || den == from || NextBay(from, den) >= 0) return best;
+            for (int i = 0; i < 24; i++)
+            {
+                int bay = (int)(Rules.Stream(Island.Seed ^ Run, (ulong)(run.Ticks + i)) % (ulong)bays.Count);
+                if (bay != from && bays[bay].Depth >= 0 && bays[bay].Ring != Ring.Heart && NextBay(from, bay) >= 0) return bay;
             }
             return best;
         }

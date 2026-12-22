@@ -42,6 +42,8 @@ namespace Labyrinth.Motion
         }
 
         internal readonly Cut[] Levels = new Cut[Figure.Levels];
+        // Which level throws the shadow of one that is seen.
+        internal static int Caster(int level) => Math.Min(level + 1, Figure.Levels - 1);
         internal readonly Cut Sleeves;
         internal readonly float Cap;
 
@@ -124,7 +126,7 @@ namespace Labyrinth.Motion
 
         static uint Mitten(uint bone) =>
             bone >= (uint)Joint.FingersR ? (uint)Joint.HandR : bone >= (uint)Joint.FingersL ? (uint)Joint.HandL :
-            bone >= (uint)Joint.Jaw && bone <= (uint)Joint.LidR ? (uint)Joint.Head : bone;
+            bone >= (uint)Joint.Jaw && bone <= (uint)Joint.LipR ? (uint)Joint.Head : bone;
 
         static uint Joined(uint bones, Func<uint, uint> to) =>
             to(bones & 255) | to((bones >> 8) & 255) << 8 | to((bones >> 16) & 255) << 16 | to(bones >> 24) << 24;

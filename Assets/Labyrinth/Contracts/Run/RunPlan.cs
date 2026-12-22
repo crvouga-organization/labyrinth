@@ -10,6 +10,7 @@ namespace Labyrinth.Contracts
         Rune, RuneCoffer, KeyCoffer, Bell, Chime, BellCoffer, Camp, Hut, Wreck, HollowTree, Cairn,
         Ladder, Swing, TurnCoffer, Place, Errand, Lore, Pool, Blind,
         Part, Riddle, Prize, Brazier, // of a puzzle, which Link names
+        Grave,
         Count
     }
 
@@ -34,7 +35,7 @@ namespace Labyrinth.Contracts
         public Lot Lot(int i) => i == 0 ? A : i == 1 ? B : C;
         public bool Holds => Kind is SpotKind.Chest or SpotKind.Barrel or SpotKind.Fallen or SpotKind.Herb or
             SpotKind.RuneCoffer or SpotKind.KeyCoffer or SpotKind.BellCoffer or SpotKind.Wreck or
-            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp or SpotKind.TurnCoffer or SpotKind.Place or SpotKind.Prize;
+            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp or SpotKind.TurnCoffer or SpotKind.Place or SpotKind.Prize or SpotKind.Grave;
     }
 
     public readonly struct FoeDen

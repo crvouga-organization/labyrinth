@@ -26,7 +26,7 @@ float4 _LabBed;     // world to height map: scale then offset
 float4 _LabDeck;    // cloud drift in tiles of 10 km, cover, how far the eye has opened in the shade
 float4 _LabSlide;   // km the clouds have moved since the dome was drawn, halvings of its size, metres a dot covers at one metre
 float4 _LabShelterMap;   // world to shelter map: scale then offset
-float4 _LabLand;         // snow and ash lying on it, mist over it, ice on still water
+float4 _LabLand;         // snow and ash lying on it, how much of that falls now, ice on still water
 float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
 FRAME_END
 
@@ -191,10 +191,13 @@ half3 Shine(Matter m, float3 eye, half shade)
     float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
     float2 ab = float2(-1.04, 1.04) * a004 + r.zw;
     float3 back = reflect(-eye, n);
-    half3 seen = Dome(back, 2 + 6 * m.rough) * saturate(1 + 2.2 * back.y) + _LabDown.rgb * saturate(-2 * back.y);
     // The dome is finest at the horizon, so even its small copies draw a line
-    // there. A rough surface gathers half the sky at once.
-    seen = lerp(seen, AmbientLight(back, 1), smoothstep(.35, .70, m.rough));
+    // there. A rough surface gathers half the sky at once, and then there is
+    // no need to look the dome up.
+    half3 seen = AmbientLight(back, 1);
+    half gathered = smoothstep(.35, .70, m.rough);
+    [branch] if (gathered < 1)
+        seen = lerp(Dome(back, 2 + 6 * m.rough) * saturate(1 + 2.2 * back.y) + _LabDown.rgb * saturate(-2 * back.y), seen, gathered);
     // Loose foliage has no edge for the sky to glance off.
     ab.y *= saturate(m.shine * 40);
     color += seen * ((m.shine * ab.x + ab.y) * m.shelter * lerp(1, .35, m.rough));

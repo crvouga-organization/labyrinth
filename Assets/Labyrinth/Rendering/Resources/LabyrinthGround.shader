@@ -13,6 +13,25 @@ Shader "Labyrinth/Ground"
         TEXTURE2D(_LabSward);       // room, tall, strand, lane: see CoverMap
         SAMPLER(sampler_LabSward);
 
+        // The land is drawn true to a hand's breadth, and the stones of a court
+        // lie on the survey itself, as feet do. See HuntMazeFloors.cs. So that
+        // the land never comes up through them, it gives way to whatever lies
+        // this many metres deeper in the old works, or just beside them.
+        TEXTURE2D(_LabWorks);
+        SAMPLER(sampler_LabWorks);
+        float Paved(float3 p)
+        {
+            float deep = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                float2 court = floor((p.xz + float2((i & 1) * 3 - 1.5, (i >> 1) * 3 - 1.5)) / 12 + .5);
+                float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (court + 32.5) / 64, 0);
+                uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
+                deep = max(deep, area == 5u || area == 10u ? .12 : area >= 4u && area <= 10u ? .06 : 0);
+            }
+            return deep;
+        }
+
         struct GroundVertex
         {
             float4 position : POSITION;
@@ -38,6 +57,15 @@ Shader "Labyrinth/Ground"
             o.facts = v.facts;
             o.more = v.more;
             o.clip = TransformWorldToHClip(o.world);
+            float deep = Paved(o.world);
+            if (deep > 0)
+            {
+                // It stays where it is in the picture. Only its depth is that
+                // of the same land so much lower, along the same line of sight.
+                float3 eye = _WorldSpaceCameraPos - o.world;
+                float further = 1 + (deep + .003 * length(eye)) * o.normal.y / max(.6, dot(o.normal, eye));
+                o.clip.z += TransformWorldToHClip(_WorldSpaceCameraPos).z * (1 / further - 1);
+            }
             return o;
         }
 
@@ -164,12 +192,13 @@ Shader "Labyrinth/Ground"
 
                 // The map round the eye knows what stands here and how far off
                 // the middle of the path is.
-                float lane = 9, stand = 0;
+                float lane = 9, stand = 0, sown = 0;
                 [branch] if (away < 46)
                 {
                     float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, flat / COVER_METRES, 0);
                     lane = sward.w > .98 ? 9 : sward.w * 2.55;
                     wear = WornAt(wear, lane, spots);
+                    sown = smoothstep(.55, .8, sward.z) * step(.05, sward.x);
                     stand = sward.x * saturate(.35 + 1.6 * sward.y) * smoothstep(46, 30, away);
                 }
 
@@ -204,22 +233,13 @@ Shader "Labyrinth/Ground"
                 float scree = smoothstep(.42, 1.05, bare * (.42 + .58 * steep) + .45 * steep + .62 * (wide - .5) + .55 * (mid - .5) + .30 * (fine - .5)) * (1 - wear) * (1 - .62 * cut);
                 // Eroded() is 0 up to .1, so what is rarer than that is passed over.
                 Pick k; k.one = SKIN_SOIL; k.two = SKIN_SOIL; k.w1 = k.w2 = 0;
-                float left = 1, bank = 0, rut = 0, path = 0;
+                float left = 1, bank = 0, rut = 0, path = 0, loose = 0;
                 [branch] if (cliff > .1)
                 {
                     float rock = Eroded(cliff, grain);
                     Rank(k, left, UPRIGHT + SKIN_GRANITE, rock * saturate((wide - .42 + .35 * n.y + .4 * (mid - .5)) * 3));
                     Rank(k, left, UPRIGHT + SKIN_CLIFF, rock);
                 }
-                [branch] if (shore > .05)
-                {
-                    float sandy = Eroded(saturate(shore * 1.9), grain) * (1 - sod);
-                    bank = shore * stones * (1 - sod);
-                    Rank(k, left, SKIN_SHINGLE, bank);
-                    Rank(k, left, SKIN_RIPPLES, sandy * damp);
-                    Rank(k, left, SKIN_SAND, sandy);
-                }
-                if (brook > .1) Rank(k, left, SKIN_STONES, Eroded(brook, grain));
                 // Wheels and feet: two worn ruts, a hump between them that
                 // keeps its stones, and a loose edge where the sod breaks off.
                 [branch] if (wear > .07 || lane < 2)
@@ -227,7 +247,26 @@ Shader "Labyrinth/Ground"
                     rut = lane < 2 ? exp(-14 * (lane - .56 - .10 * (mid - .5)) * (lane - .56 - .10 * (mid - .5))) : 0;
                     path = Eroded(1.35 * wear, grain);
                     float verge = saturate(4 * path * (1 - path) + smoothstep(.25, .5, wear) * smoothstep(.80, .55, wear));
-                    float loose = saturate(.75 * verge + (lane < .4 ? .5 - lane : 0) + 1.5 * (mid - .62)) * (1 - rut);
+                    loose = saturate(.75 * verge + (lane < .4 ? .5 - lane : 0) + 1.5 * (mid - .62)) * (1 - rut);
+                    // Trodden ground hides the step and the roots of what it buried.
+                    roots *= 1 - path;
+                    rise *= 1 - path;
+                }
+                [branch] if (shore > .02)
+                {
+                    // Feet and wheels carry sand onto a road. There it thins out over a
+                    // metre or two, farther in the ruts, and leaves pebbles behind.
+                    float spill = lerp(saturate(shore * 1.9), smoothstep(.05, .95, shore), path), mixed = 4 * spill * (1 - spill) * path;
+                    float carried = saturate((spill - .5) * 1.1 + .5 + mixed * (.8 * (mid - .5) + .8 * grain + .22 * rut));
+                    float sandy = lerp(Eroded(spill, grain), carried, path) * (1 - sod);
+                    bank = shore * stones * (1 - sod);
+                    Rank(k, left, SKIN_SHINGLE, max(bank, .75 * mixed * smoothstep(.12, .36, grain)));
+                    Rank(k, left, SKIN_RIPPLES, sandy * damp);
+                    Rank(k, left, SKIN_SAND, sandy);
+                }
+                if (brook > .1) Rank(k, left, SKIN_STONES, Eroded(brook, grain));
+                [branch] if (path > 0)
+                {
                     Rank(k, left, SKIN_SHINGLE, path * Eroded(loose * .8, grain * 1.6));
                     Rank(k, left, SKIN_PATH, path);
                 }
@@ -286,6 +325,16 @@ Shader "Labyrinth/Ground"
                 }
                 // A cut shows the layers the soil was laid down in, faintly.
                 [branch] if (cut > 0) ground.albedo *= lerp(1, half3(1.08, .98, .84) * (1 + .16 * sin(p.y * 8.5 + 5 * mid) + .09 * sin(p.y * 23 + 9 * fine)), cut * (1 - sward));
+                // Past the last tuft a field keeps the colour of its crop, in
+                // the same strips and with the same thin places.
+                [branch] if (tilled > .6 && away > 7)
+                {
+                    float crop = smoothstep(.6, 1, tilled) * (1 - path) * smoothstep(7, 15, away) * saturate(sown + smoothstep(38, 46, away));
+                    crop *= .62 + .38 * smoothstep(.25, .7, fine);
+                    ground.albedo = lerp(ground.albedo, half3(.235, .190, .062) * (.62 + .75 * mid), crop);
+                    ground.rough = lerp(ground.rough, .9, crop);
+                    sward = max(sward, crop);
+                }
                 // The foot of the grass stands in the shade of its own blades.
                 float foot = sward * stand;
                 ground.albedo *= lerp(1, .62, foot);
@@ -375,6 +424,7 @@ Shader "Labyrinth/Ground"
             {
                 GroundDepth o;
                 float3 p = TransformObjectToWorld(v.position.xyz), n = TransformObjectToWorldNormal(v.normal);
+                p.y -= Paved(p);
                 o.clip = TransformWorldToHClip(ApplyShadowBias(p, n, _LightDirection));
                 #if UNITY_REVERSED_Z
                     o.clip.z = min(o.clip.z, o.clip.w * UNITY_NEAR_CLIP_VALUE);

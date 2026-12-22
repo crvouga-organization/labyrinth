@@ -4,11 +4,12 @@ using M = System.Numerics.Matrix4x4;
 namespace Studio {
 // Puzzles in the offline pictures. PUZZLE=start, busy or solved says how far
 // somebody has got with all of them. The game's own rules take them there.
+// PUZZLE=1.2 shows them that many seconds after they were solved, dust and all.
 internal static partial class Shot {
   static readonly List<PuzzleCue> Said = new List<PuzzleCue>();
   static void Bring(Puzzle p, PuzzleLive live, string how) {
     if (how == "start") return;
-    bool all = how == "solved";
+    float after = 99; bool all = how == "solved" || float.TryParse(how, NumberStyles.Float, CultureInfo.InvariantCulture, out after);
     void Use(int part, int times = 1) { for (int i = 0; i < times; i++) { live.Timer = 0; Puzzles.Use(p, live, part, Said); } }
     void Step(int ticks, params Point[] local) { var w = local.Select(q => new Walker(p.Place(q.X, q.Z), false)).ToArray(); for (int i = 0; i < ticks; i++) Puzzles.Step(p, live, i, w, Said); }
     switch (p.Kind) {
@@ -39,7 +40,18 @@ internal static partial class Shot {
       case PuzzleKind.Watchers: if (all) Use(0); break;
     }
     if (all != live.Solved) throw new Exception($"{p.Kind} is {(live.Solved ? "" : "not ")}solved");
-    if (all) live.Timer = PuzzleLive.Settling;
+    if (all) live.Timer = (short)Math.Min(PuzzleLive.Settling, after * Rules.Hz);
+  }
+
+  static readonly List<(AirKind Kind, M At, float Size, float Age, float Strength)> Airs = new List<(AirKind, M, float, float, float)>();
+  static readonly List<(System.Numerics.Vector3 At, float Power)> Warm = new List<(System.Numerics.Vector3, float)>();
+  static void AddAirs(Pack pack) {
+    foreach (var (kind, at, size, age, strength) in Airs) {
+      var corners = new List<MarkCorner>(); var faces = new List<int>(); PuzzleAir.Write(kind, corners, faces);
+      var moved = corners.ToArray();
+      for (int i = 0; i < moved.Length; i++) { var c = moved[i]; var drift = System.Numerics.Vector3.TransformNormal(new System.Numerics.Vector3(c.Motion.X, c.Motion.Y, c.Motion.Z), at); c.Position = System.Numerics.Vector3.Transform(c.Position, at); c.Motion = new System.Numerics.Vector4(drift, c.Motion.W); moved[i] = c; }
+      pack.Mesh("air " + kind, "mark", moved, faces.ToArray(), default, default, "Dust.Dust", "water", twosided: true, writes: false, everywhere: true, extra: new[] { age, strength, size, 0 });
+    }
   }
 
   static void PuzzleFixtures(RunPlan plan, Action<Fittings, M> place) {
@@ -50,6 +62,11 @@ internal static partial class Shot {
     for (int i = 0; i < plan.Puzzles.Count; i++) {
       var stage = new PuzzleStage(plan, i, S); var live = run.Puzzles[i];
       Bring(plan.Puzzles[i], live, how); stage.Settle(live);
+      if (live.Solved && live.Settled < 1) {
+        var airs = new List<(AirKind Kind, M At, float Size, float Age, float Strength)>(); stage.Airs(plan, airs);
+        foreach (var a in airs) Airs.Add(a);
+      }
+      if (live.Solved) Warm.Add((stage.HeartAt, stage.Warmth));
       place(stage.Still, M.CreateTranslation(stage.Origin)); still += stage.Still.Vertices.Count;
       if (plan.Puzzles[i].Lamps.Length > 0) place(stage.Milestones(S), M.CreateTranslation(stage.Origin));
       var posed = new List<(PuzzleMesh Mesh, int Kind, M At)>(); stage.Pose(plan, live, tick, 1.3f, posed);

@@ -216,7 +216,7 @@ Shader "Labyrinth/Tide and Timber"
                            size.x > size.z ? float3(face.x < 0 ? -1 : 1, 0, 0) : float3(0, 0, face.z < 0 ? -1 : 1);
                 // Carving keeps the courses of the wall it was cut from.
                 uint carved = bond == 1u ? (cut >> 3u) & 3u : 0u;
-                if (carved != 0u) face = carved == 1u ? float3(1, 0, 0) : float3(0, 0, 1);
+                if (carved != 0u) face = carved == 1u ? float3(face.x < 0 ? -1 : 1, 0, 0) : float3(0, 0, face.z < 0 ? -1 : 1);
                 float3 up = abs(face.y) > .96 ? float3(0, 0, 1) : normalize(float3(0, 1, 0) - face * face.y);
                 float3 across = cross(up, face);
                 // The grain of a board follows its long edge.
@@ -574,6 +574,7 @@ Shader "Labyrinth/Tide and Timber"
                         lit = lit * .30 + Dome(reflect(-eye, n), 2) * (.05 + .5 * edge) +
                               lerp(half3(1, .34, .07), half3(1, .70, .34), core * core) * (burning * (.7 + 5.5 * core * core * core) + .02);
                     }
+                    else if (kind == 12u) lit = Embers(above + lamps, p, i.normal.y, (.35 + .65 * _LabWet.w) * max(1, _LabWet.z));
                     else if (kind == 14u) lit = Kindled(baseColor, p, saturate(dot(n, eye))) * (.35 + .65 * _LabWet.w) * max(1, _LabWet.z);
                     else if (kind == 15u) lit = Rill(lit, p, n, eye);
                     else lit = TideBulb(i.local.xyz, n, eye, i.albedo.rgb, 0, lamps, du, dv);
