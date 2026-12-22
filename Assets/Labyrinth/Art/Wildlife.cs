@@ -7,12 +7,6 @@ using static System.MathF;
 
 namespace Labyrinth.Art
 {
-    public static partial class Wildlife
-    {
-        public static AnimalSkin Sheep(ulong identity, float size = 1f) => AnimalSkin.Sheep(identity, size);
-        public static AnimalSkin Martin(ulong identity) => AnimalSkin.Martin(identity);
-    }
-
     // Keep one per animal. Posing overwrites world vertices in place. Indices,
     // bind coordinates, colours and joint influences are fixed for its lifetime.
     public sealed partial class AnimalSkin
@@ -53,15 +47,14 @@ namespace Labyrinth.Art
         readonly Binding[] bind;
         readonly M[] joints;
         readonly float size, offset;
-        enum Species { Sheep, Martin, Hunter }
-        readonly Species species;
+        const int Body = 0, Neck = 1, Head = 2, Jaw = 3, Tail = 4, Ear = 6, Leg = 8;
+        const int Ink = 0x211a19, Honey = 0xb8894b, Linen = 0xe3d5bb;
         Point previousPosition;
         float previousHeight, previousYaw, travelPhase;
 
-        AnimalSkin(AnimalForm form, int count, Species species, ulong identity, float size)
+        AnimalSkin(AnimalForm form, int count, ulong identity, float size)
         {
             if (!(size > 0) || !Rules.Finite(size)) throw new ArgumentOutOfRangeException(nameof(size));
-            this.species = species;
             this.size = size;
             offset = Tau * Rules.Unit(identity, 501);
             bind = form.Bindings();
@@ -69,17 +62,15 @@ namespace Labyrinth.Art
             joints = new M[count];
             Pose = new Frame[bind.Length];
             Coat = new Coating[bind.Length];
-            // The nap follows the spine on the back, the wing on flight
-            // feathers, and gravity down the flanks. Bind in local metres so
-            // these details cannot swim as the animal moves.
+            // The nap follows the spine on the back and gravity down the
+            // flanks. Bind in local metres so these details cannot swim as the
+            // animal moves.
             for (int i = 0; i < bind.Length; ++i)
             {
                 var v = bind[i];
                 V p = v.At * size;
                 V uv;
-                if (species == Species.Martin && v.Joint >= Wing)
-                    uv = new V(p.Z + .31f * p.Y, p.X, 0);
-                else if (v.Joint == Body || v.Joint == Head || v.Joint == Tail)
+                if (v.Joint == Body || v.Joint == Head || v.Joint == Tail)
                     uv = new V(p.Y - .29f * Abs(p.X) - .21f * p.Z, p.Z + .24f * p.Y, 0);
                 else
                     uv = new V(p.X + .73f * p.Z, p.Y + .31f * p.Z, 0);
@@ -88,9 +79,9 @@ namespace Labyrinth.Art
                     // Bake guard hair streaks and pale tips in the rest frame.
                     float strand = Sin(61 * p.X + 29 * p.Z + offset) * Cos(47 * p.Y + 34 * p.Z);
                     uv.X += .009f * strand;
-                    uv *= species == Species.Martin ? 3.7f : 2.35f;
+                    uv *= 2.35f;
                     float value = .95f + .14f * strand + .08f * v.Normal.Y;
-                    if (species == Species.Hunter && v.Joint == Body)
+                    if (v.Joint == Body)
                     {
                         float mantle = Rules.Ease((p.Y - .047f + .047f * strand) / .20f);
                         value *= 1f - .29f * mantle;

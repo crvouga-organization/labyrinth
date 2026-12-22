@@ -1,0 +1,125 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Labyrinth.Contracts;
+using Labyrinth.Life;
+using Labyrinth.World;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // life --families SEED [SEED...], or with a saved pair as PATH:SEED.
+        // --moments adds who is doing what and where, 48 times a day, --second leaves out the first landfall.
+        static void FamilyDays(string[] args)
+        {
+            bool moments = Array.IndexOf(args, "--moments") >= 0, second = Array.IndexOf(args, "--second") >= 0;
+            foreach (string arg in args)
+            {
+                if (arg is "--moments" or "--second") continue;
+                int cut = arg.LastIndexOf(':');
+                ulong seed = Rules.ParseSeed(arg.Substring(cut + 1));
+                var pair = cut < 0 ? Surveyor.Create(seed, null, CancellationToken.None) : Surveyor.Read(File.ReadAllBytes(arg.Substring(0, cut)), seed);
+                if (!second) WatchFamilies(pair.First, moments);
+                WatchFamilies(pair.Second, moments);
+            }
+        }
+
+        // A whole day of a village with everybody the chart counts.
+        static void WatchFamilies(IIsland map, bool moments = false)
+        {
+            var town = (ISettlement)map;
+            var alone = new Village(map);
+            var clock = Stopwatch.StartNew();
+            var village = new Village(map, families: true);
+            double founding = clock.Elapsed.TotalMilliseconds;
+            int heads = alone.Residents.Length, count = village.Residents.Length, mouths = map.Port.Abandoned ? 0 : town.Homes.Sum(h => h.Residents);
+            Require(count <= Math.Min(64, mouths) && village.Households == heads, "more people than the chart feeds");
+            for (int i = 0; i < heads; i++)
+                Require(village.Residents[i].Equals(alone.Residents[i]), "a family changed its householder");
+            Require(village.Attendant == alone.Attendant && village.Farmer == alone.Farmer && village.Stock == alone.Stock, "a family changed the town");
+            for (int i = heads; i < count; i++)
+            {
+                var r = village.Residents[i];
+                var home = town.Homes.First(h => h.Plot == r.Home.Plot);
+                Require(r.Id == i && r.InBed && r.Role == MarketRole.None && r.Occupation == home.Work && r.Home.Door.Equals(home.Door) &&
+                        r.Identity.Age is >= 6 and <= 81 && r.Identity.Height is >= .98f and < 2, "somebody without a bed");
+                for (int j = 0; j < i; j++)
+                {
+                    var other = village.Residents[j];
+                    Require(r.Identity.Face != other.Identity.Face && r.Identity.People == other.Identity.People &&
+                            r.Position.Distance(other.Position) > .64f, $"{i} lies on {j}");
+                }
+            }
+            foreach (var h in village.Haunts)
+                foreach (var home in town.Homes)
+                    Require(h.At.Distance(home.Approach) > 1, "somebody sits in a doorway");
+
+            var crew = new Sailor[Rules.Crew];
+            Village replay = null;
+            var spent = new int[count, 16];
+            var out_ = new bool[count];
+            var abed = new int[count];
+            int stalled = 0, worst = 0, together = 0, atDusk = 0;
+            float closest = 9;
+            double ordinary = 0, whole = 0;
+            var before = village.Residents.ToArray();
+            void Tick(Village v, ulong tick, int at) => v.Step(tick, at, crew);
+            for (int t = 1; t <= Rules.Day - 1; t++)
+            {
+                int at = t % Rules.Day;
+                clock.Restart(); Tick(alone, (ulong)t, at); ordinary += clock.Elapsed.TotalMilliseconds;
+                clock.Restart(); Tick(village, (ulong)t, at);
+                double took = clock.Elapsed.TotalMilliseconds; whole += took;
+                if (replay != null) Tick(replay, (ulong)t, at);
+                var now = village.Residents;
+                int out1 = 0;
+                for (int i = heads; i < count; i++)
+                {
+                    ref readonly var r = ref now[i];
+                    Require(r.Position.Distance(before[i].Position) < .1f && MathF.Abs(r.Y - before[i].Y) < .3f, $"{i} jumps at {t}");
+                    spent[i, (int)r.Job]++;
+                    if (!r.Home.Inside(r.Position)) { out_[i] = true; if (!r.Moving) out1++; }
+                    if (r.InBed) { if (abed[i] == 0 && t > Rules.Dusk / 2) abed[i] = t; }
+                    else abed[i] = 0;
+                    if (t < Rules.Dusk) stalled += r.DelayedTicks - before[i].DelayedTicks;
+                    worst = Math.Max(worst, r.DelayedTicks);
+                    if (t % 5 != 0) continue;
+                    for (int j = 0; j < i; j++)
+                        if (MathF.Abs(now[j].Y - r.Y) < 1.5f) closest = MathF.Min(closest, now[j].Position.Distance(r.Position));
+                }
+                together = Math.Max(together, out1);
+                if (t == Rules.Dusk) atDusk = out1;
+                if (moments && t % (Rules.Day / 48) == 0)
+                    Console.WriteLine(FormattableString.Invariant($"{t / (float)Rules.Day:F3} ") + string.Join("  ", now.ToArray().Where(r => r.Job is not (Job.Sleep or Job.Walk) && !r.Home.Inside(r.Position))
+                        .Select(r => FormattableString.Invariant($"{r.Id}/{r.Identity.Age} {r.Job} {r.Position.X:F0},{r.Position.Z:F0}"))));
+                now.CopyTo(before);
+                if (t == Rules.Dusk / 2) replay = Village.Restore(map, village.Save());
+            }
+            Require(replay.Save().AsSpan().SequenceEqual(village.Save()), "a household forgets its afternoon on reload");
+            Require(closest > .5f, $"two people stand in each other, {closest:F2} m");
+            int early = Enumerable.Range(heads, count - heads).Count(i => !out_[i]);
+            int late = Enumerable.Range(heads, count - heads).Count(i => abed[i] == 0);
+            int home0 = count == heads ? 0 : Enumerable.Range(heads, count - heads).Max(i => abed[i]);
+            string Share(Job job) => $"{job.ToString().ToLowerInvariant()} {Enumerable.Range(heads, count - heads).Sum(i => spent[i, (int)job]) / Rules.Hz / Math.Max(1, count - heads)}";
+            Console.WriteLine($"Families of {map.Seed}: {heads} households, {count} people of {mouths}, {village.Residents.ToArray().Count(r => r.Identity.Age < 16)} children, " +
+                $"{village.Haunts.Count} haunts ({string.Join(", ", village.Haunts.GroupBy(h => h.Kind).Select(g => $"{g.Count()} {g.Key}"))}). Seconds a day each: " +
+                string.Join(", ", new[] { Job.Mend, Job.Sweep, Job.Sit, Job.Drink, Job.Angle, Job.Greet, Job.Tend, Job.Walk, Job.Rest, Job.Startled }.Select(Share)) +
+                $". Up to {together} about at once, {atDusk} at dusk, {early} stayed in, {late} never came home, last abed {(home0 - Rules.Dusk) / Rules.Hz} s after dusk. " +
+                $"Closest {closest:F2} m, waits {stalled / Rules.Hz} s in all, at most {worst / Rules.Hz} s. Founded in {founding:F0} ms, " +
+                $"{whole / Rules.Day * 1000:F0} us a tick for {ordinary / Rules.Day * 1000:F0} alone, save {village.Save().Length} bytes");
+            for (int i = heads; i < count; i++)
+                if (!out_[i] || abed[i] == 0)
+                {
+                    var r = village.Residents[i];
+                    Console.WriteLine($"  {i} of {town.Homes[0].Work} house {r.Home.Plot} age {r.Identity.Age} bed {(r.Home.Bed - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(r.Home.Bed):F2} turn " +
+                        $"{(r.Home.Turn - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(r.Home.Turn):F2} now {(r.Position - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(r.Position):F2} {r.Errand} {r.Job} waits {r.DelayedTicks / Rules.Hz} s to {(r.Destination - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(r.Destination):F2}, near " +
+                        string.Join(" ", village.Residents.ToArray().Where(o => o.Id != i && o.Position.Distance(r.Position) < 1.5f).Select(o => $"{o.Id} {o.Errand} {(o.Position - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(o.Position):F2}")) + " " +
+                        $"householder abed {(alone.Residents.ToArray().First(o => o.Home.Plot == r.Home.Plot).Home.Bed - r.Home.Door).Dot(r.Home.Outward.Right):F2}");
+                }
+            Require(late == 0 && early == 0, "a household does not sleep at home or never leaves it");
+        }
+    }
+}

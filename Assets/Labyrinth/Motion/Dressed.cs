@@ -53,6 +53,15 @@ namespace Labyrinth.Motion
             var next = new int[Figure.Levels];
             int first = 0;
             float age = look.Build[figure.Morph("old")];
+            bool skirted = look.Wears.Exists(w => w.EndsWith("skirt", StringComparison.Ordinal) && w != "undershirt");
+            static bool Legs(string name) => name is "trousers" or "tucked" or "breeches";
+            // Nobody sees the seat of the trousers under a skirt, and it would come
+            // through whenever they sit down. The slit of a coat still shows some.
+            bool Hidden(int corner)
+            {
+                var at = Corners[corner].At / Height;
+                return at.Y > .490f && at.Y < .603f && !(at.Z > 0 && MathF.Abs(at.X) < .016f);
+            }
             foreach (var piece in worn)
             {
                 Fit(piece, look, age, first);
@@ -60,7 +69,14 @@ namespace Labyrinth.Motion
                     piece.Name == "apron" || piece.Name.EndsWith("skirt", StringComparison.Ordinal))
                     soft.Add((first, first + piece.Count));
                 for (int l = 0; l < faces.Length; l++)
-                    foreach (ushort f in piece.Faces[l]) Faces[l][next[l]++] = (ushort)(first + f);
+                {
+                    var from = piece.Faces[l];
+                    for (int i = 0; i < from.Length; i += 3)
+                    {
+                        if (skirted && Legs(piece.Name) && Hidden(first + from[i]) && Hidden(first + from[i + 1]) && Hidden(first + from[i + 2])) continue;
+                        for (int k = 0; k < 3; k++) Faces[l][next[l]++] = (ushort)(first + from[i + k]);
+                    }
+                }
                 var near = piece.Faces[0];
                 for (int i = 0; i < near.Length; i += 3)
                     if (OnArm(piece, near[i]) && OnArm(piece, near[i + 1]) && OnArm(piece, near[i + 2]))
@@ -68,6 +84,7 @@ namespace Labyrinth.Motion
                 first += piece.Count;
             }
             Arms = arms.ToArray();
+            for (int l = 0; l < faces.Length; l++) Array.Resize(ref Faces[l], next[l]);
             foreach (ref readonly var v in Corners.AsSpan())
             {
                 var bone = (Joint)(v.Bones & 255);

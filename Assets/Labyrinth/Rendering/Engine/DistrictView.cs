@@ -20,6 +20,7 @@ namespace Labyrinth.Rendering
         readonly Camera camera;
         readonly UniversalRenderPipelineAsset webPipeline;
         readonly float savedScale;
+        readonly int savedSamples;
         readonly int savedShadowMap;
         SceneQuality quality = SceneQuality.At(SceneQuality.Default);
         readonly SceneDepth depth;
@@ -59,6 +60,7 @@ namespace Labyrinth.Rendering
 
         public Material SurfaceMaterial { get; }
         public Mesh SpearMesh { get; }
+        public Mesh[] Chattels { get; } = new Mesh[(int)Chattel.Count];
         public WheelMount Wheel { get; }
         public HuntScene Hunt { get; }      // null for a voyage from before runs
         public int MeshCount => meshes.Count;
@@ -128,6 +130,7 @@ namespace Labyrinth.Rendering
                     {
                         webPipeline = pipeline;
                         savedScale = pipeline.renderScale;
+                        savedSamples = pipeline.msaaSampleCount;
                         savedShadowMap = pipeline.mainLightShadowmapResolution;
                         FitViewport();
                         depth = new SceneDepth(camera);
@@ -209,6 +212,7 @@ namespace Labyrinth.Rendering
                 lid = Part("Hinged hood", Fittings.Coffer(true), At(hinge, basePoint.y + Chest.Rim));
                 ShowChest(0);
                 SpearMesh = meshes.Upload("Hired spear", Fittings.Spear());
+                for (int i = 0; i < Chattels.Length; i++) Chattels[i] = meshes.Upload("Chattel " + (Chattel)i, Fittings.Daily((Chattel)i));
                 var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
                 cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Chest.Rest);
                 for (int i = 0; i < marks.Length; ++i)
@@ -340,6 +344,9 @@ namespace Labyrinth.Rendering
             if (!webPipeline) return;
             quality = SceneQuality.At(level);
             webPipeline.shadowDistance = quality.ShadowMetres;
+            webPipeline.msaaSampleCount = quality.Samples;
+            scans.Widest = quality.Scan;
+            nature.Wide(quality.Sky);
             sceneWidth = 0;
             FitViewport();
         }
@@ -475,6 +482,7 @@ namespace Labyrinth.Rendering
             if (webPipeline)
             {
                 webPipeline.renderScale = savedScale;
+                webPipeline.msaaSampleCount = savedSamples;
                 webPipeline.mainLightShadowmapResolution = savedShadowMap;
             }
             if (camera)
