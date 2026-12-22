@@ -214,8 +214,7 @@ namespace Labyrinth.Contracts
                 list[3] = RunStory.Bye("Let me think.");
                 Say(Talk.Ask0, line, list);
                 Say(Talk.Wait0, line, list);
-                Say(Talk.Fail0, job.Quest == Quest.Verse ? "No. No, I can feel the anvil judging us. Never mind." :
-                    "I asked. It wasn't. I've had to give away a great deal of soup.", RunStory.Bye("Ah."));
+                Say(Talk.Fail0, card.Wrong, RunStory.Bye("Ah."));
             }
             else
             {

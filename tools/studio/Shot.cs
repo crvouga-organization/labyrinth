@@ -169,8 +169,8 @@ internal static partial class Shot {
   }
   static void Fixtures(PigmentRows rows, List<DistrictCorner> points, List<int> ids) {
     var w = S.Works;
-    void Part(Fittings shape, Point at, float y, float yaw = 0, float pitch = 0) {
-      int first = points.Count; M m = M.CreateRotationX(pitch) * M.CreateRotationY(yaw) * M.CreateTranslation(at.X, y, at.Z);
+    void Part(Fittings shape, Point at, float y, float yaw = 0, float pitch = 0, float wide = 1, float tall = 1) {
+      int first = points.Count; M m = M.CreateScale(wide, tall, wide) * M.CreateRotationX(pitch) * M.CreateRotationY(yaw) * M.CreateTranslation(at.X, y, at.Z);
       foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     }
@@ -191,16 +191,34 @@ internal static partial class Shot {
         case SpotKind.Chime: Part(Fittings.Chime(), q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Hearth: Part(Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw); Part(Fittings.Flames(), q.At, q.Y); break;
         case SpotKind.Hold: Part(Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw); Part(Fittings.HungRope(), q.At, q.Y, q.Facing.Yaw); break;
+        case SpotKind.Place: case SpotKind.Errand: case SpotKind.Lore: case SpotKind.Pool: case SpotKind.Blind: break;
         default: Part(Fittings.Prop(q.Kind, q.Arg, plan), q.At, q.Y, q.Facing.Yaw); break;
       }
     }
     foreach (var q in plan.Spots) Prop(q);
+    // The island as it is on the first morning, or as DAY and DONE=1 leave it.
+    var run = new RunState(plan);
+    if (Environment.GetEnvironmentVariable("DAY") is string day) run.Day = byte.Parse(day);
+    if (Environment.GetEnvironmentVariable("DONE") == "1") {
+      run.Planked = 255;
+      for (int i = 0; i < plan.Spots.Count; i++) run.Spots[i] |= RunState.Opened | RunState.Cut;
+    }
+    foreach (var piece in IslandPieces.For(plan, S))
+      if (piece.When == null || piece.When(run)) Part(piece.Shape(), piece.At, piece.Y, piece.Yaw, wide: piece.Wide, tall: piece.Tall);
     foreach (var bed in Beds) Part(bed.Core, bed.At, bed.Y);
     var spire = plan.Maze.Spire;
     if (spire != null) { var tower = Fittings.Spire(spire, S.Seed); Console.WriteLine($"spire at {spire.At} height {spire.Height:F1} bearing {spire.Bearing - spire.Floor:F1}, {spire.Feet.Count} feet, {spire.At.Distance(w.Chest):F1} m from the coffer, {tower.Indices.Count / 3} triangles"); Part(tower, spire.At, spire.Floor); }
     // A line of every creature and weapon, in the open, facing the viewer.
     var stand = Line();
     int nth = 0;
+    if (Environment.GetEnvironmentVariable("LINE") == "island") {
+      // Every place, then every thing an errand leaves about, each at its own footprint.
+      void Row(Fittings shape, float along, float back) { var at = stand.At + stand.Side * along + Point.Forward(stand.Yaw) * -back; Part(shape, at, S.Sample(at).Y, stand.Yaw); }
+      for (int k = 1; k < (int)PlaceKind.Count; k++) Row(Fittings.Landmark((PlaceKind)k), ((k - 1) % 8) * 4.1f, k < 9 ? 0 : 5.5f);
+      for (int k = 0; k < (int)Quest.Count; k++) { Row(Fittings.Token((Quest)k, false), k * 1.6f, -4.5f); Row(Fittings.Token((Quest)k, true), k * 1.6f, -6.2f); }
+      for (int g = 1; g < (int)Ware.Count; g++) Row(Fittings.Pile((Ware)g), g * .62f, -8);
+      return;
+    }
     void Foe(FoeKind kind, FoeState state, float progress, float gap) {
       var at = stand.At + stand.Side * (nth++ * 0f + Along); Along += gap;
       var parts = Fittings.Beast(kind); var pose = new M[FoeMotion.MostParts];
@@ -217,7 +235,7 @@ internal static partial class Shot {
     Foe(FoeKind.Sentinel, FoeState.Rest, 0, 2.2f); Foe(FoeKind.Sentinel, FoeState.Windup, .9f, 3.4f);
     Foe(FoeKind.Warden, FoeState.Chase, 0, 4.2f); Foe(FoeKind.Warden, FoeState.Slam, .78f, 4.2f); Foe(FoeKind.Warden, FoeState.Sweep, .8f, 4.2f); Foe(FoeKind.Warden, FoeState.Exposed, .5f, 0);
     float along = 0;
-    foreach (var good in new[] { Ware.Knife, Ware.Spear, Ware.Axe, Ware.Maul, Ware.Count }) {
+    foreach (var good in new[] { Ware.Knife, Ware.Spear, Ware.Axe, Ware.Maul, Ware.Cutlass, Ware.Billhook, Ware.Count }) {
       var at = stand.At + stand.Side * (along + 3) + Point.Forward(stand.Yaw) * 3; along += .7f;
       Part(Fittings.Weapon(good), at, S.Sample(at).Y + 1.3f, stand.Yaw, -MathF.PI / 2);
     }

@@ -71,7 +71,7 @@ namespace Labyrinth.Player
             return text.ToString();
         }
 
-        public static string DawnCard(PlaySnapshot view) => "Day " + view.Hunt.Day + "\n" + Overnight(view) +
+        public static string DawnCard(PlaySnapshot view) => view.HuntPlan.Edition < 2 ? "" : "Day " + view.Hunt.Day + "\n" + Overnight(view) +
             (view.Hunt.Awake ? "" : "\n\nWait another day? " + Tomorrow(view));
 
         static string Board(PlaySnapshot view)
