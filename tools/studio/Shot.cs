@@ -31,6 +31,8 @@ internal static partial class Shot {
     if (a[3] == "maze") { MazeText(); return; }
     if (a[3] == "areas") { AreaStats(); return; }
     if (a[3] == "cams") { AreaCams(); return; }
+    if (a[3] == "growth") { GrowthInfo(); return; }
+    if (a[3] == "ruins") { RuinCams(); return; }
     if (a[3] == "near") { AreaNear(float.Parse(a[4]), float.Parse(a[5])); return; }
     if (a[3] == "rivers") { Rivers(); return; }
     if (a[3] == "fauna") { Fauna(); return; }
@@ -39,6 +41,7 @@ internal static partial class Shot {
     if (a[3] == "drops") { Drops(); return; }
     if (a[3] == "loading") { Loading(File.ReadAllBytes(file), seed, a[2] == "1"); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
+    if (a[3] == "outlook") { Outlook(); return; }
     if (a[3] == "map") { MapCommand(a[0], seed); return; }
     var cams = File.ReadAllLines(a[3]).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
     Phase = int.Parse(Environment.GetEnvironmentVariable("PHASE") ?? "0");

@@ -28,10 +28,10 @@ namespace Labyrinth.Rendering
         // middle of a tile may be, in metres.
         public static readonly int[] Blades = { 1300, 760, 290, 120 }, Rings = { 3, 2, 1, 1 }, Flowers = { 72, 72, 24, 24 };
         public static readonly float[] Reach = { 8, 15, 27, 48.5f };
-        // Painted tufts on the tiles of the first levels, two cards each and
-        // one from further off, and corners up a card.
+        // Painted tufts on the tiles of the first levels, each of a few narrow
+        // cards, fewer from further off, and corners up a card.
         public const int TuftLevels = 3;
-        public static readonly int[] Tufts = { 300, 192, 81 }, Cards = { 2, 2, 1 }, Bends = { 2, 1, 1 };
+        public static readonly int[] Tufts = { 220, 140, 60 }, Cards = { 5, 4, 2 }, Bends = { 2, 1, 1 };
 
         // The same corners as a blade. Part is the number of the card.
         public static void BuildTufts(int level, out BladeCorner[] corners, out ushort[] faces)

@@ -73,7 +73,10 @@ async function deckDetail(page, png) {
   return page.evaluate(async encoded => {
     const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
     const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
-    const context = new OffscreenCanvas(160, 100).getContext("2d");
+    // Keep these pixels in the page's memory. Reading them back from the GPU
+    // process waits for every frame the game has queued there. On a software
+    // renderer that silenced the player for longer than the room allows.
+    const context = new OffscreenCanvas(160, 100).getContext("2d", { willReadFrequently: true });
     context.drawImage(image, 0, 0, 160, 100);
     image.close();
     const width = 144, height = 28;

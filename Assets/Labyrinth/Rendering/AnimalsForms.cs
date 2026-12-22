@@ -17,7 +17,7 @@ namespace Labyrinth.Rendering
         // Wings are laid out for flight. Closed they are another pair of
         // shapes, on a joint of their own, because feathers slide and a sheet
         // cannot. Whichever is not in use is drawn up into its joint.
-        public const int Body = 0, Neck = 1, Head = 2, Bill = 3, Tail = 4, ArmL = 5, HandL = 6, ArmR = 7, HandR = 8, LegL = 9, FootL = 10, LegR = 11, FootR = 12, Closed = 13;
+        public const int Body = 0, Neck = 1, Head = 2, Bill = 3, Tail = 4, ArmL = 5, HandL = 6, ArmR = 7, HandR = 8, LegL = 9, FootL = 10, LegR = 11, FootR = 12, Closed = 13, ToeL = 14, ToeR = 15;
     }
 
     // Bodies of the small animals, in metres, facing +Z over the origin. Built

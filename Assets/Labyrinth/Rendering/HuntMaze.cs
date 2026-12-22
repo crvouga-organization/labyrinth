@@ -780,7 +780,7 @@ namespace Labyrinth.Rendering
             {
                 var s = of(d, tall);
                 if (s.Width < 1.6f || tall - m.Ground(b.At) < 1.2f) continue;
-                MantleGrowth.Over(m.Bed, m.Plan.Theme, s.At(0, 0, batter / 2), s.Along, s.Out, s.Width / 2, s.Height, window, key + (ulong)d);
+                MantleGrowth.Over(m.Bed, m.Plan.Theme, s.At(0, 0), s.Along, s.Out, s.Width / 2, s.Height, window, key + (ulong)d, batter);
             }
             // What fell lies under the gap it left, close in against the wall.
             if (torn >= 0 && hurt > .6f) Heap(m, of(torn, tall), worst, 4 + (int)(m.Roll() * 4), stone, Rules.Stream(key, 77));

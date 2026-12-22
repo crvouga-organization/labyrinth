@@ -72,6 +72,34 @@ namespace Labyrinth.Rendering
             return all;
         }
 
+        // The open flower nearest to straight above the root, in texels of the
+        // picture's cell from the lower left corner. Insects rest there, so a plant can be stood
+        // by its head. The art check looks for petals in the same place.
+        internal static (int X, int Y) Petals(PlantKind kind) => kind switch
+        {
+            PlantKind.Dandelion => (112, 326), PlantKind.Celandine => (169, 333), PlantKind.Daisy => (109, 346),
+            PlantKind.Thrift => (168, 314), PlantKind.Periwinkle => (163, 302), PlantKind.Sorrel => (139, 416), _ => (-1, -1)
+        };
+
+        // The same place on the first stem, which every level keeps as it is.
+        public static ref readonly V Head(PlantKind kind) => ref heads[(int)kind];
+        static readonly V[] heads = Heads();
+        static V[] Heads()
+        {
+            var all = new V[Count];
+            for (int k = 0; k < Count; k++)
+            {
+                var (x, y) = Petals((PlantKind)k);
+                if (x < 0) continue;
+                Build((PlantKind)k, 0, out var c, out _);
+                var leaf = Herbs[k - (int)PlantKind.Nettle];
+                V low = V.Lerp(Place(c[0]), Place(c[1]), x / (float)leaf.Wide), high = V.Lerp(Place(c[2]), Place(c[3]), x / (float)leaf.Wide);
+                all[k] = V.Lerp(low, high, y / (float)leaf.High);
+            }
+            return all;
+        }
+        internal static V Place(in PlantCorner c) => new V(c.X, c.Y, c.Z) * (PlantCorner.Metres / 32767);
+
         const float Golden = 2.3999632f;
 
         sealed class Sheaf
@@ -209,8 +237,10 @@ namespace Labyrinth.Rendering
             {
                 LeafCell leaf = i % 2 == 0 ? one : other;
                 float turn = i * Golden, out_ = spread * Sqrt(i / (float)count) * (.7f + .6f * g.Draw(i, 1));
-                float length = leaf.Height * (.76f + .30f * g.Draw(i, 2)), lean = PI / 2 - (.10f + .26f * g.Draw(i, 3)) * (1.5f - .5f * upright);
-                g.Bow(leaf, new V(Sin(turn), 0, Cos(turn)) * out_, turn + 1.1f * (g.Draw(i, 4) - .5f), lean, .22f * g.Draw(i, 5), length,
+                // The one in the middle stands up straight.
+                float loose = i == 0 ? .3f : 1;
+                float length = leaf.Height * (.76f + .30f * g.Draw(i, 2)), lean = PI / 2 - loose * (.10f + .26f * g.Draw(i, 3)) * (1.5f - .5f * upright);
+                g.Bow(leaf, new V(Sin(turn), 0, Cos(turn)) * out_, turn + 1.1f * (g.Draw(i, 4) - .5f), lean, .22f * loose * g.Draw(i, 5), length,
                       length * leaf.Width / leaf.Height, parts, 1.9f * (g.Draw(i, 6) - .5f), new V(0, -.4f, 0), .30f, .40f, g.Draw(i, 7));
             }
         }
