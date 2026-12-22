@@ -30,6 +30,7 @@ namespace Labyrinth.Rendering
         readonly List<Object> owned = new List<Object>();
         readonly Swell swell;
         readonly Climate climate;
+        Renderer falling;
         CloudDrift clouds;
         Point painted, painting;
         int strip = -1, shown;
@@ -120,7 +121,7 @@ namespace Labyrinth.Rendering
                     if (!map.Create()) throw new InvalidOperationException("The browser cannot draw to half float textures.");
                 }
                 for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Skin)i), Surfaces.Relief((Skin)i), i);
-                Open(root, sea);
+                Open(root, sea, Own(DistrictView.MakeMaterial("LabyrinthFall")));
             }
             catch
             {
@@ -142,24 +143,33 @@ namespace Labyrinth.Rendering
             return map;
         }
 
-        // One grid for all open water. The shader keeps it under the eye.
-        void Open(Transform root, Material sea)
+        // One grid for all open water, and one cloud of cards for all that
+        // falls. Their shaders keep both around the eye.
+        void Open(Transform root, Material sea, Material weather)
         {
             SeaGrid.Build(out var points, out var faces);
-            var mesh = Own(new Mesh { name = "Open sea", indexFormat = IndexFormat.UInt32 });
+            Around(root, "Open sea", points, faces, sea, new Vector3(20000, 60, 20000));
+            FallGrid.Build(out points, out faces);
+            falling = Around(root, "Falling", points, faces, weather, new Vector3(20000, 2000, 20000));
+        }
+
+        Renderer Around(Transform root, string name, System.Numerics.Vector3[] points, int[] faces, Material material, Vector3 size)
+        {
+            var mesh = Own(new Mesh { name = name, indexFormat = IndexFormat.UInt32 });
             mesh.SetVertexBufferParams(points.Length, new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3));
             mesh.SetVertexBufferData(points, 0, 0, points.Length);
             mesh.SetIndices(faces, MeshTopology.Triangles, 0, false);
-            mesh.bounds = new Bounds(new Vector3(0, Harbor.Sea, 0), new Vector3(20000, 60, 20000));
+            mesh.bounds = new Bounds(new Vector3(0, Harbor.Sea, 0), size);
             mesh.UploadMeshData(true);
-            var node = new GameObject("Open sea");
+            var node = new GameObject(name);
             node.transform.SetParent(root, false);
             node.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = node.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = sea;
+            renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.lightProbeUsage = LightProbeUsage.Off;
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            return renderer;
         }
 
         static Vector4 Read(System.Numerics.Vector4 v) => new Vector4(v.X, v.Y, v.Z, v.W);
@@ -185,6 +195,8 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < names.Length; i++) Shader.SetGlobalVector(names[i], Read(Facts.Values[i]));
             for (int i = 0; i < rates.Length; i++) rates[i] = Read(Facts.Values[FrameFacts.Rates + i]);
             Shader.SetGlobalVectorArray(Skins, rates);
+            var land = Facts.Values[FrameFacts.Land];
+            falling.enabled = light.Rain > 0 || land.X > 0 || land.Y > 0;
             Paint(drift);
         }
 
