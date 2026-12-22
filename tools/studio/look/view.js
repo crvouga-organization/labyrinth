@@ -214,6 +214,8 @@ const skip = new Set()
 // the next sky every frame, both as the game does.
 const tune = { level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0 }
 const SLICES = 32
+// "shadows:tree" leaves only the shadows of such things out.
+const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (m.name.startsWith(k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.name.startsWith(k) || m.program.toLowerCase().startsWith(k + '.'))
 function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }; around(cam)
@@ -259,7 +261,7 @@ function render(cam, index, seconds) {
       gl.viewport(k === 1 ? half : 0, k === 2 ? half : 0, half, half)
       view.set(M, 0); put(0, viewBuffer, view); now.pass = k + 1
       for (const m of meshes) {
-        if (!m.shadow || m.cascades && !(m.cascades >> k & 1) || !shown(m, cam) || left(m) || m.box && !visible(m.box, M, 1)) continue
+        if (!m.shadow || m.cascades && !(m.cascades >> k & 1) || !shown(m, cam) || left(m) || shadeless(m) || m.box && !visible(m.box, M, 1)) continue
         m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
         for (let n = 0; n < tune.casts; n++) draw(m, m.shadow)
       }
@@ -272,11 +274,15 @@ function render(cam, index, seconds) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, main.fb); gl.viewport(0, 0, W, H)
   gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
   if (tune.solid) {
-    gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); gl.enable(gl.CULL_FACE)
-    for (const m of meshes) {
+    gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1)
+    // Solid things, then leaves with a depth of their own.
+    for (const pass of ['opaque', 'cutout']) for (const m of meshes) {
       const solid = m.program.replace(/\..*/, '.Solid')
-      if (m.pass === 'opaque' && !skip.has('opaque') && programs[solid] && shown(m, cam) && !left(m) && (!m.box || visible(m.box, V, .5))) draw(m, solid)
+      if (m.pass !== pass || skip.has(pass) || !programs[solid] || pass === 'cutout' && m.program.startsWith('District') || !shown(m, cam) || left(m) || !visible(m.box, V, .5)) continue
+      if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
+      m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE); draw(m, solid)
     }
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     gl.colorMask(true, true, true, true); gl.disable(gl.POLYGON_OFFSET_FILL)
   }
   for (const pass of ['opaque', 'cutout']) {
