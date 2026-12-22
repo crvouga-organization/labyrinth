@@ -149,7 +149,7 @@ namespace Labyrinth.Motion
             this[Dye.Wool] = Wardrobe.Mix(Plant(worn.Sash, 0), 0x6b6458, .2f + .5f * Unit(63));
             this[Dye.Metal] = 0x8d949a;
             fast = .78f + .22f * Unit(65);
-            this[Dye.Mouth] = 0x4a1c1c;
+            this[Dye.Mouth] = 0x4a1c1c; this[Dye.Tooth] = 0xb9ab90;
             // Pale eyes go with pale people more often than not.
             float light = ((worn.Skin >> 8) & 255) / 255f;
             this[Dye.Eye] = Irises[(int)Math.Min(Irises.Length - 1, Unit(64) * (light > .62f ? 7 : light > .5f ? 4.4f : 2.9f))];
@@ -213,7 +213,7 @@ namespace Labyrinth.Motion
 
         void Head(string cover, bool beard, int age)
         {
-            Wear("skin.head", "eye.L", "eye.R", "lash.L", "lash.R", Man || age > 60 ? "brow.full" : "brow.fine");
+            Wear("skin.head", "eye.L", "eye.R", "lash.L", "lash.R", "teeth", Man || age > 60 ? "brow.full" : "brow.fine");
             string style = Man
                 ? age > 42 && Unit(80) < .35f ? "ring" : Pick(81, "crop", "crop", "swept", "parted", "curly", "round", "bob")
                 : Pick(81, "bun", "bun", "braid", "braid", "tail", "long", "bob", "curly", "round", "parted");
@@ -258,7 +258,7 @@ namespace Labyrinth.Motion
             {
                 this[Dye.Skin] = skin; this[Dye.Hair] = this[Dye.Lash] = hair; this[Dye.Coat] = coat; this[Dye.Linen] = linen;
                 this[Dye.Legs] = legs; this[Dye.Leather] = leather; this[Dye.Trim] = trim; this[Dye.Wool] = wool; this[Dye.Eye] = iris;
-                this[Dye.Metal] = 0x9aa1a6; this[Dye.Mouth] = 0x4a1c1c; this[Dye.Sole] = 0x1d1713;
+                this[Dye.Metal] = 0x9aa1a6; this[Dye.Mouth] = 0x4a1c1c; this[Dye.Tooth] = 0xb9ab90; this[Dye.Sole] = 0x1d1713;
             }
             void Over(params string[] usual)
             {
@@ -272,7 +272,7 @@ namespace Labyrinth.Motion
             {
                 case 0: // The bosun: a broad woad jumper, a madder cap and a full beard.
                     Shape("male", 1); Shape("strong", .55f); Shape("heavy", .35f); Shape("chin-width", .5f); Shape("nose-width1", .5f); Shape("smile", .3f);
-                    Colours(0xdba279, 0x6b3a1e, 0x303b49, 0xb8ad93, 0x2f2b27, 0x3f2a1c, 0x3f4f62, 0x6f4a40, 0x4f7186);
+                    Colours(0xdba279, 0x6b3a1e, 0x2a3647, 0xb8ad93, 0x2f2b27, 0x3f2a1c, 0x3f4f62, 0x6f4a40, 0x4f7186);
                     Hair("crop", "hat.knit");
                     Wear("hat.knit", "brow.full", "beard.full", "beard.lip");
                     Over("smock", "smockskirt", "belt"); Wear("skin.hands", "tucked", "boots");
@@ -294,14 +294,14 @@ namespace Labyrinth.Motion
                     break;
                 default: // The forager: a moss green cape over madder wool and a cloud of red hair.
                     Shape("male", -.75f); Shape("heavy", .3f); Shape("hips", .4f); Shape("head-round", .5f); Shape("nose-point-up", .5f); Shape("smile", .4f);
-                    Colours(0xefc3a0, 0xa8481c, 0x747e65, 0xb9ac8c, 0x4a3529, 0x5c3d28, 0x745045, 0x745045, 0x4e7a52);
+                    Colours(0xefc3a0, 0xa8481c, 0x78875c, 0xb9ac8c, 0x5c3626, 0x5c3d28, 0x7c5144, 0x7c5144, 0x4e7a52);
                     Hair("round", null);
                     Wear("brow.fine", "mantle", "hooddown");
                     if (plated) Over(); else Wear("jumper", "belt");
                     Wear("skin.hands", "trousers", "shoes");
                     break;
             }
-            Wear("skin.head", "eye.L", "eye.R", "lash.L", "lash.R");
+            Wear("skin.head", "eye.L", "eye.R", "lash.L", "lash.R", "teeth");
             stubble = seat == 2 ? .5f : 0;
         }
 
@@ -332,7 +332,7 @@ namespace Labyrinth.Motion
                 if (stubble > 0) c = Vector3.Lerp(c, Vector3.Lerp(c, Rgb(this[Dye.Hair]), .62f) * .88f, beard * stubble);
                 shade = .45f + .55f * shade;
             }
-            else if (slot != Dye.Eye && slot != Dye.Mouth && slot != Dye.Metal)
+            else if (slot != Dye.Eye && slot != Dye.Mouth && slot != Dye.Tooth && slot != Dye.Metal)
             {
                 // Plant dyes, washed often. Uneven, bleached on the shoulders,
                 // and with the road on the hem.

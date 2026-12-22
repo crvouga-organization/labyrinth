@@ -229,24 +229,23 @@ namespace Labyrinth.Art
                 float run = end > 0 ? .946f : -.51f;
                 // The bolt-rope draws in slightly between the two yards.
                 V Edge(float x, float t) => ridge+Y*.048f+u*(x*(.892f-.055f*Sin(PI*t)))+n*(t*run)
-                    -Y*(.346f*t+(.043f+.014f*(1-x*x))*Sin(PI*t));
+                    -Y*(.346f*t+(.047f+.052f*(1-x*x))*Sin(PI*t)-.010f*Sin(PI*t)*Sin(9*x*x+7*t));
                 V Hem(float x, float drop) => Edge(x,1)-Y*drop+n*(end*.026f);
                 V left = Edge(-1,1)-Y*.043f, right = Edge(1,1)-Y*.043f;
                 Spar(left,right,.041f,.041f,Teak);
                 for (int i=0; i<9; ++i)
                 {
                     float a = 2f*i/9-1, b = 2f*(i+1)/9-1, mid = (a+b)*.5f;
-                    int stripe = i==1 || i==7 ? Gold : i%2==0 ? 0x26777d : Linen;
+                    // Two summers of salt and sun have had the colour out of it.
+                    int stripe = Mix(i==1 || i==7 ? Gold : i%2==0 ? 0x26777d : 0xc4b797,0x9f9680,.46f);
+                    V Lie(float s, float t) => Edge(a+(b-a)*s,t);
+                    int Worn(float s, float t) => Tint(stripe,1-.05f-.16f*t*t-.10f*Rules.Unit((ulong)(i*2+(int)(s*2)),0x72756e73)*(1-t));
+                    Drape(Lie,2,5,Worn);
                     foreach (int face in Sides)
                     {
-                        for (int j=0; j<4; ++j)
-                        {
-                            float x = j*.25f, y = x+.25f;
-                            Panel(Edge(a,x),Edge(b,x),Edge(b,y),Edge(a,y),Y*face,stripe,Cloth,Tint(stripe,.92f));
-                        }
-                        V lip = Hem(mid,.198f);
-                        Panel(Edge(a,1),Edge(b,1),Hem(b,.129f),Hem(a,.129f),n*(face*end),stripe,Cloth,Tint(stripe,.71f));
-                        Tri(Hem(a,.129f),Hem(b,.129f),lip,n*(face*end),Tint(stripe,.71f),Cloth);
+                        V lip = Hem(mid,.150f+.056f*Rules.Unit((ulong)i,0x68656d));
+                        Panel(Edge(a,1),Edge(b,1),Hem(b,.129f),Hem(a,.129f),n*(face*end),Tint(stripe,.8f),Cloth,Tint(stripe,.66f));
+                        Tri(Hem(a,.129f),Hem(b,.129f),lip,n*(face*end),Tint(stripe,.66f),Cloth);
                     }
                 }
                 foreach (int side in Sides)
