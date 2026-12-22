@@ -90,7 +90,7 @@ Shader "Labyrinth/Dust"
                     else
                     {
                         float x = saturate(1 - abs(c.x)), up = c.y * .5 + .5;
-                        glow = half3(1, .66, .30) * (x * x * (1 - up) * (1 - up) * smoothstep(0, .05, up) * smoothstep(0, .16, age) * (1 - age) * .9);
+                        glow = half3(1, .66, .30) * (x * x * (1 - up) * (1 - up) * smoothstep(0, .05, up) * smoothstep(0, .16, age) * (1 - age) * 2.4);
                     }
                     glow *= strength * (.35 + .65 * _LabWet.w) * max(1, _LabWet.z);
                     clip(max(glow.r, glow.g) - .0015);
@@ -99,10 +99,10 @@ Shader "Labyrinth/Dust"
                 float2 u = float2(c.x * cos(die * 6.3) - c.y * sin(die * 6.3), c.x * sin(die * 6.3) + c.y * cos(die * 6.3)) * .13 + float2(die * 7.1, die * 3.7);
                 float cloud = SAMPLE_TEXTURE2D(_LabRipple, sampler_LabRipple, u).b;
                 float body = saturate(1.05 - r - .55 * (1 - cloud) * saturate(r * 2));
-                float cover = body * body * (3 - 2 * body) * strength * smoothstep(0, .07, age) * (1 - age) * (.55 + .6 * cloud);
+                float cover = min(.9, body * body * (3 - 2 * body) * strength * smoothstep(0, .07, age) * (1 - age) * (.9 + cloud));
                 clip(cover - .004);
                 half3 light = _LabKey.rgb * KeyShade(i.world, float3(0, 1, 0)) * (.26 + .50 * saturate(_LabSun.y)) + AmbientLight(float3(0, 1, 0), .85);
-                half3 tint = kind == 3 ? half3(.80, .84, .85) : lerp(half3(.50, .42, .31), half3(.62, .55, .44), cloud);
+                half3 tint = kind == 3 ? half3(.80, .84, .85) : lerp(half3(.56, .48, .36), half3(.72, .64, .52), cloud);
                 return half4(Develop(Through(tint * light, i.world)) * cover, cover);
             }
             ENDHLSL
