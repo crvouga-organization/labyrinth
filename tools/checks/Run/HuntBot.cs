@@ -728,10 +728,13 @@ namespace Labyrinth.Checks.Run
         // Finding out that there is no way takes a search of the whole island,
         // so remember it until one of the two has moved or two seconds are gone.
         (Point From, Point To, int Until) shut;
+        (Point To, Point Next, int Until) steered;
         Point Steer(Point to)
         {
             if (Run.Ticks < shut.Until && shut.From.Distance(Here) < .5f && shut.To.Distance(to) < .5f) return to - Here;
-            try { foreach (var p in Way(to)) if (p.Distance(Here) > .4f) return p - Here; }
+            // Three more people who look at the map thirty times a second would take all day.
+            if (seat > 0 && Run.Ticks < steered.Until && steered.To.Distance(to) < 1 && steered.Next.Distance(Here) > .4f) return steered.Next - Here;
+            try { foreach (var p in Way(to)) if (p.Distance(Here) > .4f) { steered = (to, p, Run.Ticks + 12); return p - Here; } }
             catch (Blocked) { shut = (Here, to, Run.Ticks + 2 * Rules.Hz); }
             return to - Here;
         }

@@ -56,7 +56,7 @@ namespace Labyrinth.Checks.Run
             }
             go.Release();
             done.Wait();
-            if (broke != null) throw new InvalidOperationException($"mate {seat}: {broke.Message}", broke);
+            if (broke != null) throw new Blocked($"mate {seat} broke down: {broke}");
             return input[seat];
         }
 
@@ -354,6 +354,8 @@ namespace Labyrinth.Checks.Run
                 if (d.Length > 30 || crew && !alone && Taken(i, d.Length)) continue;
                 if (Loaded) { Tick(verb: Verb.Drop); return true; }
                 if (game.Hint(seat).Action == UseAction.Rescue) { Tick(look: d, verb: Verb.Use); return true; }
+                // Something else within reach is offered first. Look away from it.
+                if (crew && d.Length < 1) { Tick(look: Point.Forward(Self.Yaw + 1)); return true; }
                 Tick(d.Length < 1 ? default : (d.Length > 4 ? Steer(game[i].Position).Unit : d.Unit) * (d.Length > 2 ? Walking.Sprint : 1), d);
                 return true;
             }
