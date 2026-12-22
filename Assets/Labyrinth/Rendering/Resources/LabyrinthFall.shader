@@ -25,7 +25,7 @@ Shader "Labyrinth/Fall"
             struct FallVaryings
             {
                 float4 clip : SV_POSITION;
-                float3 uv : TEXCOORD0;      // -1 to 1 across and along, 1 for a streak
+                float3 uv : TEXCOORD0;      // -1 to 1 across and along, 1 for a streak, below 0 the shape of an ash
                 float4 color : TEXCOORD1;
             };
 
@@ -59,7 +59,7 @@ Shader "Labyrinth/Fall"
                 float2 uv = float2(fmod(corner, 2) * 2 - 1, corner >= 2 ? 1 : -1);
                 // As thin as they are, they would slip between the pixels.
                 // Draw them wider there, and fainter by as much.
-                float size = streak ? .0016 : flake ? .0035 + .0045 * odd : .005 + .008 * odd;
+                float size = streak ? .0016 : flake ? .0035 + .0045 * odd : .0035 + .006 * odd * odd;
                 float least = (streak ? .00055 : .0009) * away, wide = max(size, least), thin = size / wide;
                 float3 along, side;
                 if (streak)
@@ -72,21 +72,26 @@ Shader "Labyrinth/Fall"
                 {
                     side = SafeNormalize(cross(ray, float3(0, 1, 0)));
                     along = cross(side, ray) * wide;
-                    // Ash is flat and shows its edge as it turns.
+                    // Ash is flat, turns over and shows its edge.
                     side *= wide * (flake ? 1 : .3 + .7 * abs(sin(seconds * 2.3 + odd * 30)));
+                    if (cinder)
+                    {
+                        float2 turn; sincos(seconds * (odd - .5) * 1.6 + rank * 60, turn.x, turn.y);
+                        float3 was = side; side = was * turn.y + along * turn.x; along = along * turn.y - was * turn.x;
+                    }
                 }
                 p += (side * uv.x + along * uv.y) * shown;
 
                 half3 around = .5 * (AmbientLight(float3(0, 1, 0), 1) + _LabSide.rgb), key = _LabKey.rgb * (1 - roof);
-                half3 color = streak ? around * 1.05 + key * .10 : (around + key * .32) * (flake ? .86 : .17);
-                float alpha = streak ? .40 * thin : .92 * thin * thin;
+                half3 color = streak ? around * 1.05 + key * .10 : (around + key * .32) * (flake ? .86 : .30 + .16 * other);
+                float alpha = streak ? .40 * thin : (flake ? .92 : .78) * thin * thin;
                 // Some of it is still alight.
                 bool ember = cinder && frac(rank * 91.7) > .93;
                 if (ember) { color = half3(2.6, .72, .12) * (.55 + .45 * sin(seconds * 5 + odd * 60)); alpha = .95 * thin; }
                 float3 rim = abs(cell - .5);
-                alpha *= smoothstep(.3, .9, away) * (1 - smoothstep(.40, .5, max(rim.x, max(rim.y, rim.z)))) * shown;
+                alpha *= (cinder ? smoothstep(.8, 2.2, away) : smoothstep(.3, .9, away)) * (1 - smoothstep(.40, .5, max(rim.x, max(rim.y, rim.z)))) * shown;
                 o.color = float4(Develop(Through(color, p)), alpha);
-                o.uv = float3(uv, streak ? 1 : 0);
+                o.uv = float3(uv, streak ? 1 : flake ? 0 : -.1 - rank * 300);
                 o.clip = TransformWorldToHClip(p);
                 return o;
             }
@@ -94,7 +99,15 @@ Shader "Labyrinth/Fall"
             half4 FallFragment(FallVaryings i) : SV_Target
             {
                 float2 q = 1 - i.uv.xy * i.uv.xy;
-                float a = i.color.a * lerp(smoothstep(0, .5, 1 - dot(i.uv.xy, i.uv.xy)), q.x * q.y, i.uv.z);
+                float from = dot(i.uv.xy, i.uv.xy);
+                float a = i.color.a * lerp(smoothstep(0, .5, 1 - from), q.x * q.y, saturate(i.uv.z));
+                if (i.uv.z < 0)
+                {
+                    // A torn scrap, no two alike.
+                    float2 at = i.uv.xy * 2.1 + i.uv.z;
+                    float torn = sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) * .5 + sin(at.y * 3.1 + at.x) * .3;
+                    a = i.color.a * smoothstep(0, .22, .62 + .34 * torn - from);
+                }
                 return half4(i.color.rgb * a, a);
             }
             ENDHLSL

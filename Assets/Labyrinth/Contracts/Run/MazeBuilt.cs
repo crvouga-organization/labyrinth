@@ -5,7 +5,7 @@ namespace Labyrinth.Contracts
 {
     public enum BuiltKind : byte
     {
-        House, Hedge, Shelf, Tomb, Column, Curtain, Lintel, Deck, Boards, Stairs, Plinth, Bed, Basin, Ruin,
+        House, Hedge, Shelf, Tomb, Column, Deck, Stairs, Plinth, Bed, Basin, Ruin,
         Engine, Door, Riser, Crate, Table, Core, Statue, Raft, Trap, Rail, Dial, Count
     }
 

@@ -137,12 +137,9 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < plan.Trails.Count; i++) Trail(plan.Trails[i], island, meshes, parent);
             var spire = plan.Maze.Spire;
             if (spire != null) meshes.Place(meshes.Upload("Spire", Fittings.Spire(spire, island.Seed)), parent, At(spire.At, spire.Floor));
-            // The stone behind them already throws the shadow.
-            foreach (var bed in Fittings.Hedges(plan, island))
-            {
-                meshes.Place(meshes.Upload("Hedge", bed.Core), parent, At(bed.At, bed.Y), shadows: false);
-                meshes.Place(meshes.Upload("Hedge leaves", bed.Leaves, leaves: true), parent, At(bed.At, bed.Y), shadows: false);
-            }
+            if (this.maze == null) this.maze = new MazeDrawing(plan, island);
+            this.maze.Finish();
+            foreach (var bed in this.maze.Beds) meshes.Place(bed, parent, At(bed.At, bed.Y));
 
             for (int i = 1; i < (int)Ware.Count; i++) { var ware = (Ware)i; if (Wares.IsWeapon(ware)) weapons[i] = Shape(100 + i, () => Fittings.Weapon(ware)); }
             weapons[(int)Ware.Count] = Shape(100 + (int)Ware.Count, () => Fittings.Weapon(Ware.Count));

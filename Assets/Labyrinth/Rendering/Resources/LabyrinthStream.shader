@@ -65,12 +65,64 @@ Shader "Labyrinth/Stream"
                 return float3(-t.x, t.y, saturate((lod - .5) * .24));
             }
 
+            // Ice as Waters.At lets a walker stand on it. Clear and dark where it
+            // froze quietly, white where it caught the air of a fall.
+            half4 Ice(StreamVaryings i, float3 eye, float away, float4 s, float4 t, float2 dx, float2 dy, float bank, float rim, float ice)
+            {
+                float2 p = i.world.xz, way = normalize(i.facts.xy + 1e-4);
+                float white = i.facts.z, pitch = i.more.x * 2, deep = i.flow.z, print = max(length(dx), length(dy));
+                float falls = smoothstep(.20, .8, pitch), rough = saturate(falls + white * .9), close = saturate(1.4 - print * 9);
+                // It froze over ripples, and over a fall in long folds.
+                float2 folds = float2(p.x * way.y - p.y * way.x, (p.x * way.x + p.y * way.y) * lerp(1, .22, falls));
+                float4 r = SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(folds * .42, .31), max(0, log2(print * 54)));
+                float2 bump = (r.x * float2(way.y, -way.x) + r.y * way) * (6.667 * lerp(.045, .34, rough));
+                // Cracks run where the caustics draw their nets.
+                float crack = smoothstep(.52, .86, SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, p * .21 + .3, dx * .21, dy * .21).a) * close * (1 - rough);
+                float milk = saturate(.08 + .62 * rough + .40 * s.b * s.b + .45 * rim + .25 * saturate(.12 - deep) * 8);
+                Matter m;
+                // The bed still shows through a hand of clear ice.
+                m.albedo = lerp(lerp(half3(.052, .070, .066), half3(.016, .046, .056), saturate(deep * 1.6)), half3(.46, .58, .66), milk);
+                m.albedo = lerp(m.albedo, half3(.58, .68, .74), crack * .6);
+                m.normal = normalize(float3(way.x * pitch * .8 - bump.x, 1, way.y * pitch * .8 - bump.y));
+                m.rough = lerp(.12, .42, saturate(milk * .8 + crack * .3));
+                m.shelter = 1;
+                m.shine = .035;
+                m.through = 0;
+                // The wind keeps the middle bare and drifts snow against the
+                // banks. What the rest of the island wears lies here in tongues.
+                float drift = 1.5 * smoothstep(.40, 1, bank) + 1.3 * (t.b * .40 + s.b * .60) - .80 - .5 * rim;
+                float snow = smoothstep(.12, .30, drift + .16 * (t.r - .5)) * _LabLand.x * smoothstep(.35, .75, m.normal.y);
+                m.albedo = lerp(m.albedo, half3(.74, .78, .84), snow);
+                m.normal = normalize(m.normal + float3(0, .8 * snow, 0));
+                m.rough = lerp(m.rough, .82, snow);
+                _Swept = 1;
+                half shade = 1;
+                [branch] if (away < 120) shade = KeyShade(i.world, float3(0, 1, 0));
+                half3 color = Shine(m, eye, shade) + LampLight(i.world, i.clip, m.normal, m.albedo);
+                return half4(Develop(Through(color, i.world)), 1) * ice;
+            }
+
             half4 StreamFragment(StreamVaryings i) : SV_Target
             {
                 float3 eye = _WorldSpaceCameraPos - i.world;
                 float away = length(eye);
                 eye /= max(1e-3, away);
                 float2 p = i.world.xz, dx = ddx(p), dy = ddy(p);
+                float edge = smoothstep(-.012, .030, i.flow.z) * smoothstep(.02, .5, i.facts.w), lead = 0;
+                // Where its bed goes under the sea, the sea has taken it in.
+                if (i.flow.w > .01) edge *= smoothstep(-.22, .02, i.world.y - i.flow.z - _LabHaze.w);
+                [branch] if (_LabLand.w > .5)
+                {
+                    float4 s = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, p * .23, dx * .23, dy * .23);
+                    float4 t = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, p * .71 + .4, dx * .71, dy * .71);
+                    // Too deep to bear anybody, it stays open too.
+                    float reach = 1 - i.more.y, open = max(BrookOpen(i.more.z * 4) * step(.01, i.flow.w), smoothstep(1.24, 1.34, i.flow.z) * 2);
+                    float past = reach + (.10 * s.b + .07 * t.b - .085) * step(.02, open) - open;
+                    float rim = smoothstep(.09, .0, past) * step(.02, open);
+                    [branch] if (past > 0 || open < .02) return Ice(i, eye, away, s, t, dx, dy, reach * step(.01, i.flow.w), rim, edge);
+                    // Dark under the shelf it runs out from.
+                    lead = smoothstep(-.16, 0, past);
+                }
                 float lx = length(dx), ly = length(dy), print = max(lx, ly), texel = max(min(lx, ly), print * .35);
                 float deep = i.flow.z, speed = i.flow.w, across = i.flow.y, metric = i.more.z * 4, pitch = i.more.x * 2;
                 float white = i.facts.z, share = i.facts.w, running = saturate(speed * 8);
@@ -91,23 +143,13 @@ Shader "Labyrinth/Stream"
                 slope *= lerp(saturate(_LabWind.z * .10), 1, running);
                 slope.x -= pitch;
                 float2 lean = way * slope.x + side * slope.y;
-                [branch] if (_LabWet.x > .02 && away < 22)
-                {
-                    float2 rings = 0;
-                    for (int k = 0; k < 2; k++)
-                    {
-                        float2 q = p * (3.3 + 1.3 * k) + k * 7.7, c = floor(q);
-                        float s = Hash12(c + k * 31), beat = _LabWind.w * 1.6 + s * 9, n0 = floor(beat), age = beat - n0;
-                        float2 d = q - (c + .25 + .5 * float2(Hash12(c + n0 * .37), Hash12(c.yx + n0 * .73 + 5)));
-                        float r = length(d), front = age * .62;
-                        rings += d / max(.02, r) * (sin((r - front) * 34) * exp(-140 * (r - front) * (r - front)) * (1 - age));
-                    }
-                    lean += rings * (.5 * _LabWet.x * smoothstep(22, 7, away) * (1 - white));
-                }
+                float drops = Drops();
+                [branch] if (drops > .02 && away < 22)
+                    lean += RainRings(p, _LabWind.w) * (.5 * smoothstep(22, 7, away) * (1 - white));
                 float3 n = normalize(float3(-lean.x, 1, -lean.y));
                 float nv = dot(n, eye);
                 if (nv < .03) { n = normalize(n + eye * (.05 - nv)); nv = max(.03, dot(n, eye)); }
-                float spread = .0009 + a.z * stand * stand + b.z * fine * fine + .006 * _LabWet.x;
+                float spread = .0009 + a.z * stand * stand + b.z * fine * fine + .006 * drops;
                 float sigma = sqrt(spread);
 
                 half shade = 1;
@@ -166,12 +208,12 @@ Shader "Labyrinth/Stream"
                 }
                 float3 fn = normalize(float3(n.x - bulge.x, max(n.y, 0) + .45, n.z - bulge.y));
                 half3 lit = half3(.84, .88, .87) * (_LabKey.rgb * shade * (.24 + .76 * saturate(dot(fn, _LabSun.xyz))) + AmbientLight(fn, .88)) * puff;
-                seen = lerp(seen, lit, foam);
+                seen = lerp(seen, lit, foam) * (1 - .6 * lead);
                 cover = lerp(cover, 1, foam);
                 seen += LampLight(i.world, i.clip, n, .06);
 
                 half3 color = Through(seen / max(.02, cover), i.world);
-                cover *= smoothstep(-.012, .030, deep) * smoothstep(.02, .5, share);
+                cover *= edge;
                 clip(cover - .003);
                 return half4(Develop(color) * cover, cover);
             }

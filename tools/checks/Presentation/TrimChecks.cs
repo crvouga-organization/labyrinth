@@ -74,6 +74,7 @@ namespace Labyrinth.Checks
             for (int i = 0; i < Leaves.Count; i++)
             {
                 var cell = Leaves.At(i);
+                if (Leaves.Tiles(cell.Slice)) continue;    // no card, a surface of its own
                 byte code = LeafCards.Code(cell);
                 Require(code != 0 && seen.Add(code), cell.Name + " shares its number");
                 int k = code - 1 & 7, sheet = code - 1 >> 3;

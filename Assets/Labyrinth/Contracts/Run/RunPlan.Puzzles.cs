@@ -84,6 +84,11 @@ namespace Labyrinth.Contracts
                     set++;
                 }
             }
+            // The picture beside the bars is read from either side, so nothing
+            // is put down in front of it.
+            foreach (var bar in bars)
+                for (int k = 0; k < 4; k++)
+                    land.Keep(bar.Wall.At + bar.Wall.Normal.Right * ((k & 1) == 0 ? Fall.Half - .5f : .5f - Fall.Half) + bar.Wall.Normal * (k < 2 ? 1.9f : -1.9f), 1.1f);
         }
 
         // Courts with something in them already, and those nobody may block.

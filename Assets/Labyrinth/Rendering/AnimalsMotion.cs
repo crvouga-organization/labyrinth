@@ -73,6 +73,18 @@ namespace Labyrinth.Rendering
             return at > 0 && at < .3f ? Sin(at / .3f * PI) : 0;
         }
 
+        // Where a foot is in its cycle. Down, it stays where it was put. It
+        // leaves the ground and comes back to it without any way on, so that it
+        // never brushes along it, and turns only once it is clear.
+        static Vector3 Tread(float steps, float length, float duty, float lift, out float turn)
+        {
+            float t = Part(steps), half = length * duty * .5f;
+            if (t < duty) { turn = 0; return V(0, 0, half - t * length); }
+            float u = (t - duty) / (1 - duty), up = Sin(PI * u);
+            turn = up * up;
+            return V(0, lift * up, length * (u * u * (3 - 2 * u) - (1 - duty) * u) - half);
+        }
+
         // ------------------------------------------------------------ four legs
 
         static void Four(AnimalKind kind, Vector3[] j, in Mood m, Bone[] b)
@@ -136,7 +148,7 @@ namespace Labyrinth.Rendering
                 // Each hind foot leads the front one of its side by a quarter; at a trot the diagonals go together.
                 float share = (side > 0 ? .5f : 0) - (fore ? .25f + .25f * trot : 0);
                 Vector3 from = (fore ? body : b[Beast.Hips]).Out(j[upper] - j[fore ? Beast.Chest : Beast.Hips]), foot = j[end];
-                Vector3 step = Step(m.Stride * length + 1000 * length, length, duty, share + 1, lift, out float air) * go;
+                Vector3 step = Tread(Part(m.Stride) + share + 1, length, duty, lift, out float air) * go;
                 foot += step;
                 if (fore) foot.Z += .05f * m.Feed * side + .03f * m.Feed;
                 Vector3 tucked = fore ? V(side * (dog ? .075f : .09f), j[end].Y * .55f, from.Z + leg * (dog ? .52f : .28f)) : V(side * (dog ? .115f : .17f), j[end].Y * .6f, from.Z + leg * .22f);
@@ -211,7 +223,7 @@ namespace Labyrinth.Rendering
                 float s = k == 0 ? -1 : 1;
                 int hip = Fowl.LegL + 2 * k, ankle = hip + 1;
                 Vector3 from = body.Out(j[hip] - j[Fowl.Body]), sole = V(j[ankle].X, 0, j[ankle].Z * .4f + .1f * high * peck);
-                sole += Step((m.Stride + 1000) * length, length, .62f, k * .5f + 1, lift, out float air) * go;
+                sole += Tread(Part(m.Stride) + k * .5f, length, .62f, lift, out float air) * go;
                 Vector3 thigh = j[ankle] - j[hip], shank = V(0, -j[ankle].Y, j[ankle].Y * .05f);
                 float u = thigh.Length(), l = shank.Length();
                 Vector3 d = sole - from; float gap = Rules.Clamp(d.Length(), Abs(u - l) + .002f, (u + l) * .998f);

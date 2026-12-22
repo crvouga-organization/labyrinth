@@ -10,7 +10,7 @@ dotnet run --project tools/ingredients -c Release -- test
 dotnet run --project tools/ingredients -c Release -- stage "$out/StreamingAssets" --cache "$out/cache" > "$out/receipt.json"
 digest="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$out/receipt.json")"
 dotnet run --project tools/ingredients -c Release -- verify "$out/StreamingAssets" "$digest"
-dotnet run --project tools/ingredients -c Release -- batch "$out/studies" 0,1,18446744073709551615 --variants 4 --grain 12 --cache "$out/cache"
+dotnet run --project tools/ingredients -c Release -- batch "$out/studies" 0,1,18446744073709551615 --variants 4 --cache "$out/cache"
 ```
 
 `stage` uses the shipping recipe. It accepts an absolute StreamingAssets
@@ -37,11 +37,10 @@ player's frame time, scene lighting, animated fit or live spatial mix.
 
 The checked-in C# and shader sources are original work for
 [Labyrinth](https://github.com/crvouga-organization/labyrinth).
-The surface recipe also uses seven CC0 material inputs from ambientCG.
-[Surface credits and reproduction](Swatches/README.md) record the author,
-licence, exact inputs, conversion and shading methods. The tool embeds the
-reduced swatches. The game distributes only the fitted tiles and other
-compiled parts.
+The scanned surfaces, leaves and models are CC0. [Materials](Materials/README.md)
+and [scans](../scans/README.md) record the author, licence, exact inputs and
+conversion of each. The tool embeds only the reduced inputs. The game
+distributes only the compiled parts.
 
 Successful commands emit a single JSON object. Stage and verify receipts
 record the exact source hashes, per-family inputs and dependency lists,
@@ -79,12 +78,10 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | Family | Parts and placement |
 | --- | --- |
 | ashlar | `block-N` has a flat 0.295 m course, a centred bed and chipped arrises. Fit between surveyed joints. |
-| bower | `near-N` and `far-N` share the same three primary shoots, basal pivot and top. The nearer tier adds three spreading shoots. Fit height and spread separately inside the stem's clearance. |
+| bower | `near-N` and `far-N` share the same three primary shoots, basal pivot and top. The nearer tier adds three spreading shoots. Fit height and spread separately inside the stem's clearance. `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. |
 | flagship | `schooner` group 0 moves to the surveyed berth. `launch` group 1 stays in boat space. Both retain the authority's absolute deck height. |
-| foliage | Thirteen coded 1024² pages of leaves, fronds, tufts and flowers. `Contracts/Leaves.cs` lists the cells and their size in life. See [Materials](Materials/README.md). |
-| glazes | `stone`, `timber`, `linen`, `grass`, `soil`, `bark` and `moss` pair tangent normals and roughness with a `-dye` tile for colour and sky visibility. `ripples` carries a wind-aligned slope spectrum. `plaster` packs normal XY, shaded luminance and roughness in one layer. All tiles are 256² linear RGBA. |
+| foliage | Fourteen coded 1024² pages of leaves, fronds, tufts and flowers. `Contracts/Leaves.cs` lists the cells and their size in life. See [Materials](Materials/README.md). |
 | houses | `casement`, `shutter` and `loft` pivot at window centres. `awning`, `fishmonger` and `inn` hang from wall brackets. Local +Z faces out. `russets`, `pears` and `greens` rest on the base of a 626 × 479 mm crate in an occupied market. |
-| leafage | `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. `cutouts` packs original twig, seed grass, flower and fern silhouette coverage into the four linear channels of a 512 × 512 tile. |
 | pigments | `wetness` has 32 dry-to-wet samples per sRGB row. Rows follow tar, iron, pine, jade, gold, brass, copper, red, linen, hemp, teak, oak, pitch, umber and glow. |
 | scans | One pack of scanned rocks, wood, plants and props with their paintings. `Contracts/Scans.cs` lists the parts in metres. See [scans](../scans/README.md). |
 | skerries | `outcrop-N` crosses local water level. The buried foot, undercut and crest share the same strike and bedding. |

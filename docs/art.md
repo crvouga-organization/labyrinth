@@ -58,6 +58,30 @@ reactions.
   speech, silence and the mechanical response. Match a heard strike to a
   confirmed contact, allowing travel time to the listener.
 
+## Water
+
+`Contracts/Sea` owns the water. `Waters.At` gives level, bed, current, foam and
+ice for a place, a second and the rain. The authority moves waders, cargo and
+the launch by it. The picture works out the same from the same clock, so none
+of it is sent. The lines between the `<twin>` marks in `Swell.cs` and
+`LabyrinthSurf.hlsl` are the same words. `./lab check water` compares them,
+measures how far the drawn sea is from the real one and floats a pack down the
+brook.
+
+The swell slows, bends and breaks by the surveyed depth. Headlands and the
+landing shelter what lies behind them. A brook keeps to its surveyed channel
+and only falls downstream. Its foam, stones and ice follow its speed and its
+steps. On a frozen island quick water stays open between shelves of ice, and
+only what `Waters.At` calls frozen bears a walker.
+
+The wind sea is a loop of 44 travelling waves of equal steepness, each at the
+speed its length has in deep water, after
+[Tessendorf](https://people.computing.clemson.edu/~jtessen/reports/papers_files/coursenotes2004.pdf).
+Four sizes of the loop make the chop. What a pixel is too coarse to show widens
+the glitter instead, after [Bruneton and colleagues](https://hal.inria.fr/inria-00443630)
+and [Kaplanyan and colleagues](https://research.nvidia.com/publication/2016-06_filtering-distributions-normals-shading-antialiasing).
+The swell grows towards the beach by Green's law.
+
 ## Make and review a change
 
 Start with the [workshop recipes](../tools/ingredients/README.md) for reusable

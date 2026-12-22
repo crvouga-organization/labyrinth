@@ -89,7 +89,7 @@ internal static partial class Shot {
     if (Environment.GetEnvironmentVariable("NOLIFE") != "1") {
       village = new Village(S, families: Environment.GetEnvironmentVariable("FAMILIES") != "0");
       residents = village.Residents.ToArray().Select(r => Dress(Outfit.Resident(Bodies, BodyShape.Resident(r.Identity.Face, r.Identity.Height), Wardrobe.For(r.Identity.Face, r.Identity.People, r.Identity.Age, r.Identity.Complexion, r.Occupation)), r.Occupation.ToString())).ToArray();
-      var plan = Run ??= RunPlan.For(S, 0); var cast = new HuntCast(plan, Bodies); while (cast.Step()) { }
+      var plan = Run ??= ThisRun(); var cast = new HuntCast(plan, Bodies); while (cast.Step()) { }
       foreach (var spot in plan.Spots) if (spot.Kind == SpotKind.Person && cast.People[spot.Arg] != null) stalls.Add((Dress(cast.People[spot.Arg], ((Person)spot.Arg).ToString()), spot));
     }
     foreach (var (cam, day) in Plans.Select((c, i) => (Cam: i, Day: c.Length > 5 ? float.Parse(c[5]) : .25f)).OrderBy(c => c.Day)) {
@@ -108,6 +108,7 @@ internal static partial class Shot {
             foreach (var b in added) Extra(b, (stepped + half * .5f) / Rules.Hz, dt);
           }
         }
+        if (village != null) Stock(cam, k, village);
         if (seen == null) {
           var front = InFront(eye, look); bool Near(Being b) => V.Distance(b.Pose.Chest, eye) < 130 && (pictures > 1 || front(b.Pose.Chest - new V(2), b.Pose.Chest + new V(2)));
           seen = residents.Concat(stalls.Select(s => s.Who)).Concat(added).Where(Near).OrderBy(b => V.Distance(b.Pose.Chest, eye)).Take(Math.Min(250, 8000 / pictures)).ToList(); if (seen.Count == 0) break;

@@ -46,6 +46,8 @@ namespace Labyrinth.Rendering
         }
 
         public readonly List<Fittings> Shapes = new List<Fittings>();
+        // The flood is drawn like a brook, one stretch for each court.
+        public readonly List<WaterBrook.Piece> Waters = new List<WaterBrook.Piece>();
         public readonly List<Piece> Pieces = new List<Piece>();
         readonly RunPlan plan;
         readonly int[] doors = new int[4];
@@ -119,7 +121,11 @@ namespace Labyrinth.Rendering
             {
                 var kind = plan.AreaOf(i);
                 var bay = plan.Maze.Bays[i];
-                if (kind == AreaKind.Flood && bay.Depth >= 0) Pieces.Add(new Piece(PieceKind.Water, Own(Fittings.Torrent(bay, island)), i, V(bay.At, bay.Y), 0, 60));
+                if (kind == AreaKind.Flood && bay.Depth >= 0)
+                {
+                    Waters.Add(Fittings.Torrent(plan, i, island));
+                    Pieces.Add(new Piece(PieceKind.Water, Waters.Count - 1, i, V(bay.At, bay.Y), 0, 60));
+                }
                 if (kind == AreaKind.Library && bay.Depth >= 0)
                     for (int k = 0; k < 9; k++) Pieces.Add(new Piece(PieceKind.Book, Shared(PieceKind.Book, Fittings.OpenBook), k, V(bay.At, bay.Y), i * 1.7f + k * 2.4f, 26));
             }
@@ -251,7 +257,7 @@ namespace Labyrinth.Rendering
                 {
                     float deep = before.Flood + (run.Flood - before.Flood) * alpha;
                     if (deep < .03f) return false;
-                    at.Y += deep + .02f * Sin(time * 3 + p.Index);
+                    at.Y += deep;
                     break;
                 }
                 case PieceKind.Book:
@@ -532,33 +538,37 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // Follows the floor of its court, so that it can rise over all of it.
-        internal static Fittings Torrent(in MazeBay bay, IIsland island)
+        // The surge through the undercroft, over the floor of one court. It
+        // is one current through all of them, so that it meets at the edges,
+        // and it breaks white where something stands in it.
+        internal static WaterBrook.Piece Torrent(RunPlan plan, int index, IIsland island)
         {
-            var f = new Fittings();
-            Point c = bay.At;
-            float y = bay.Y;
-            const int n = 6;
-            Vector3 On(int x, int z)
+            const int n = (int)Maze.Pitch;
+            const float pace = 1.8f;
+            var bay = plan.Maze.Bays[index];
+            Point way = Maze.Ways[(int)(plan.Seed & 3)];
+            var corners = new List<BrookCorner>();
+            var faces = new List<ushort>();
+            for (int z = 0; z <= n; z++)
+            for (int x = 0; x <= n; x++)
             {
-                Point p = c + new Point((x / (float)n - .5f) * Maze.Pitch, (z / (float)n - .5f) * Maze.Pitch);
-                return new Vector3(p.X - c.X, island.Sample(p).Y - y, p.Z - c.Z);
+                Point off = new Point(x - n / 2, z - n / 2), p = bay.At + off;
+                float near = 1.2f, y = island.Sample(p).Y, wild = Rules.Unit(plan.Seed ^ 0x746f7272656e74, (ulong)((int)Round(p.X) * 4096 + (int)Round(p.Z) + (1 << 24)));
+                foreach (var b in plan.Built.All) if (b.Bay == index && b.Top > y + RunRules.SurgeDeep) near = Min(near, b.Gap(p));
+                float rim = Max(Abs(off.X), Abs(off.Z));
+                corners.Add(new BrookCorner
+                {
+                    Position = new Vector3(off.X, y - bay.Y, off.Z), Travel = p.Dot(way) / pace, Across = p.Dot(way.Right), Deep = RunRules.SurgeDeep, Speed = pace * (.7f + .6f * wild),
+                    WayX = Tone(way.X), WayZ = Tone(way.Z), White = (byte)(255 * Rules.Clamp(.12f + .38f * wild * wild + .5f * (1.2f - Max(0, near)) / 1.2f + (rim > 5.4f ? .2f : 0), 0, 1)),
+                    Share = 255, Pitch = 4, Bank = (byte)(40 * rim), Middle = (byte)(255 * pace / 4), Valley = 12
+                });
+                if (x == 0 || z == 0) continue;
+                int here = corners.Count - 1, over = here - n - 1;
+                foreach (int k in new[] { over - 1, here - 1, over, over, here - 1, here }) faces.Add((ushort)k);
             }
-            for (int x = 0; x < n; x++)
-            for (int z = 0; z < n; z++)
-                f.Flat(On(x, z), On(x + 1, z), On(x + 1, z + 1), On(x, z + 1), Dye(0x24423f, 0x40605a, Rules.Unit((ulong)(c.X * 3 + 900), (ulong)(x * 9 + z))), Metal);
-            for (int i = 0; i < 80; i++)
-            {
-                // Foam, drawn out along the fall of the ground.
-                float u = Rules.Unit((ulong)(c.Z * 3 + 900), (ulong)i) - .5f, v = Rules.Unit((ulong)(c.Z * 3 + 901), (ulong)i) - .5f;
-                Point p = c + new Point(u, v) * (Maze.Pitch - 1);
-                Point down = new Point(island.Sample(p - new Point(.6f, 0)).Y - island.Sample(p + new Point(.6f, 0)).Y, island.Sample(p - new Point(0, .6f)).Y - island.Sample(p + new Point(0, .6f)).Y);
-                down = down.Squared < .0004f ? new Point(1, 0) : down.Unit;
-                Point l = down * (.2f + .5f * Rules.Unit(4, (ulong)i)), s = down.Right * (.02f + .05f * Rules.Unit(5, (ulong)i)), o = down * (.3f * (Rules.Unit(6, (ulong)i) - .5f));
-                Vector3 On2(Point q) => new Vector3(q.X - c.X, island.Sample(q).Y - y + .012f, q.Z - c.Z);
-                f.Flat(On2(p - l), On2(p + o - s), On2(p + l), On2(p + o + s), Dye(0x5d7d76, 0xa9bbb2, Rules.Unit(7, (ulong)i)), Weave);
-            }
-            return f;
+            return WaterBrook.Finish(corners, faces);
+
+            static byte Tone(float v) => (byte)(v * 127 + 128.5f);
         }
 
         // Lies open, spine down. Beating is a matter of squeezing it flat.

@@ -27,9 +27,20 @@ namespace Labyrinth.Checks.Run
                     from = Array.Find(reach, s => s.Along > length * .3f && s.Level - island.Sample(s.At).Y > .16f);
                 }
             Program.Require(from.Speed > 0, "no brook deep enough to float a pack");
+            // Past the shelter of the landing, where the waves break.
             Point landing = g.Harbor.Landing, sea = landing;
-            for (float o = 0; o < 40 && island.Sample(sea).Depth < 1; o += .5f) sea = landing - waters.Swell.Way(landing) * o;
-            Program.Require(island.Sample(sea).Depth >= .8f, "no surf off the landing");
+            bool surf = false;
+            for (int k = 0; k < 16 && !surf; k++)
+            {
+                Point off = landing + new Point((k % 2 * 2 - 1) * (26 + k / 2 * 7), 0), way = waters.Swell.Way(off);
+                for (float o = -40; o < 40 && !surf; o += .5f)
+                {
+                    sea = off - way * o;
+                    float deep = Harbor.Sea - island.Sample(sea).Y;
+                    surf = deep > .8f && deep < 1.3f && waters.Swell.At(sea).Open > .45f;
+                }
+            }
+            Program.Require(surf, "no surf along the beach");
             run.Piles.Clear();
             run.Piles.Add(new Pile { At = sea, Y = Harbor.Sea, Ware = Ware.Rope, Count = 1 });
             run.Piles.Add(new Pile { At = from.At, Y = from.Level, Ware = Ware.Rope, Count = 1 });
@@ -52,6 +63,48 @@ namespace Labyrinth.Checks.Run
             waded = Pace(waters, .75f, landing);
             dry = Pace(waters, -.25f, landing);
             Program.Require(waded < dry * .85f && waded > .4f, $"wading at {waded:F2} m/s against {dry:F2} on land");
+        }
+
+        // Somebody walks out on the ice of a brook and stops. Returns how deep
+        // the water under it is.
+        internal float Ice(out float off, out int count)
+        {
+            off = 0; count = 0;
+            var island = chart.First;
+            using var walk = Mount(start);
+            Program.Require(walk.HuntPlan.Card.Cold, $"this island is {walk.HuntPlan.Theme}, not frozen");
+            for (int i = 0; i < walk.Hunt.FoeCount; i++) walk.Hunt.Foes[i].State = FoeState.Dead;
+            var waters = Waters.For(island);
+            var map = Passages.Country(island, walk.HuntPlan, .6f, false);
+            var places = new System.Collections.Generic.List<(float Far, Point Ice, Point Bank, float Level)>();
+            foreach (var reach in waters.Brook.Reaches) foreach (var s in reach)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float half = side < 0 ? s.Left : s.Right;
+                    Point ice = s.At + s.Way.Right * (side * half * .84f), bank = s.At + s.Way.Right * (side * (half + 2.2f));
+                    var w = waters.At(ice, 0, 0, true);
+                    if (!w.Frozen || w.Depth < .16f || MathF.Abs(island.Sample(bank).Y - w.Level) > .8f || island.Sample(bank).Depth > 0) continue;
+                    places.Add((bank.Distance(walk[0].Position), ice, bank, w.Level));
+                }
+            places.Sort((a, b) => a.Far.CompareTo(b.Far));
+            count = places.Count;
+            int tries = 0;
+            for (int i = 0; i < places.Count && tries < 14; i += Math.Max(1, places.Count / 60))
+            {
+                var route = map.Route(walk, places[i].Bank, 0, 2, null);
+                if (route == null) continue;
+                tries++;
+                foreach (var stop in route) Walk(walk, stop);
+                Walk(walk, places[i].Ice);
+                if (walk[0].Position.Distance(places[i].Ice) > .8f) continue;
+                for (int t = 0; t < Rules.Hz; t++) Tick(walk);
+                var under = waters.At(walk[0].Position, 0, 0, true);
+                if (!under.Frozen || under.Depth < .12f) continue;
+                off = walk[0].Y - under.Level;
+                Program.Require(MathF.Abs(off) < .12f, $"somebody stands {off:F2} m off the ice over {under.Depth:F2} m of water");
+                return under.Depth;
+            }
+            throw new System.IO.InvalidDataException($"nobody could stand on the ice in {tries} tries at {count} places");
         }
 
         // Metres a second along the shore where the still sea is this deep.
