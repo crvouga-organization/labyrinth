@@ -53,6 +53,9 @@ namespace Labyrinth.Rendering
         readonly RunPlan plan;
         readonly int[] doors = new int[4];
 
+        // How far a ladder leans over on its way to the edge.
+        static float Lean(in Spot s) => s.Arg == 2 ? .22f : .09f;
+
         public MazePieces(RunPlan plan, IIsland island)
         {
             this.plan = plan;
@@ -95,12 +98,15 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var s = plan.Spots[i];
-                if (s.Kind == SpotKind.Ladder && s.Arg != 1 || s.Kind == SpotKind.Ladder && plan.Spots[s.Link].Arg == 0)
+                if (s.Kind == SpotKind.Ladder && (s.Arg != 1 || plan.Spots[s.Link].Arg == 0))
                 {
-                    // From the ground to a little over the edge it leans on.
-                    plan.Carry(s.Link, .5f, out _, out float crest);
-                    float tall = Max(1.6f, crest - s.Y) + (s.Arg == 2 ? .85f : .25f);
-                    Pieces.Add(new Piece(PieceKind.Ladder, Own(Fittings.Rungs(tall)), i, V(s.At + s.Facing * (s.Arg == 2 ? .34f : .95f), s.Y), s.Facing.Yaw, 60));
+                    // From the ground to a little over the edge it leans on:
+                    // the face of a wall, or a floor that stands a step away.
+                    bool floor = s.Arg == 2;
+                    float away = floor ? .53f : s.At.Distance(plan.Spots[s.Link].At) * .5f - Stonework.Thickness * .5f - .17f;
+                    Point foot = s.At + s.Facing * away, rail = s.Facing.Right * .24f;
+                    float low = Min(island.Sample(foot - rail).Y, island.Sample(foot + rail).Y) - .04f, rise = plan.Brow(s.Link) - low, tall = rise + (floor ? .75f : .25f);
+                    Pieces.Add(new Piece(PieceKind.Ladder, Own(Fittings.Rungs(tall, Lean(s) * tall / rise)), i, V(foot, low), s.Facing.Yaw, 60));
                 }
                 if (s.Kind == SpotKind.Swing && s.Link > i)
                 {
@@ -212,8 +218,14 @@ namespace Labyrinth.Rendering
                     if (run.Turned) at.Y -= 2.45f * Rules.Ease((run.Door - 1 + alpha) / RunState.DoorOpen);
                     break;
                 case PieceKind.Ladder:
-                    if (!run.Has(p.Index, RunState.Opened)) at.Y += 2.5f;
+                {
+                    // Drawn up out of reach. It hangs on the edge it leant on.
+                    if (run.Has(p.Index, RunState.Opened)) break;
+                    var s = plan.Spots[p.Index];
+                    float rise = plan.Brow(s.Link) - at.Y, drawn = Min(2.5f, rise - .3f);
+                    at += new Vector3(s.Facing.X, 0, s.Facing.Z) * (Lean(s) * drawn / rise) + Vector3.UnitY * drawn;
                     break;
+                }
                 case PieceKind.Rope:
                 {
                     // It goes with whoever holds it, and swings on without them.
@@ -441,15 +453,15 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // Leans a little into the wall behind it. Foot at the origin.
-        internal static Fittings Rungs(float tall)
+        // Leans towards what is behind it. Foot at the origin.
+        internal static Fittings Rungs(float tall, float lean)
         {
             var f = new Fittings();
-            foreach (int s in Sides) f.Rod(new Vector3(s * .24f, 0, 0), new Vector3(s * .21f, tall, .08f), .035f, .03f, 0x76603f, Wood, 6);
+            foreach (int s in Sides) f.Rod(new Vector3(s * .24f, 0, 0), new Vector3(s * .21f, tall, lean), .035f, .03f, 0x76603f, Wood, 6);
             int n = (int)(tall / .32f);
             for (int i = 0; i < n; i++)
             {
-                float y = .25f + i * .32f, z = .08f * y / tall;
+                float y = .25f + i * .32f, z = lean * y / tall;
                 if (y > tall - .1f) break;
                 f.Rod(new Vector3(-.23f, y, z), new Vector3(.23f, y, z), .02f, .02f, i % 5 == 3 ? 0x8b7450u : 0x6b5636u, Wood, 5, false, false);
             }

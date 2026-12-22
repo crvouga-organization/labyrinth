@@ -25,6 +25,10 @@ namespace Labyrinth.Rendering
                     float low = Min(m.Ground(foot), Min(m.Ground(foot + way.Right * 4), m.Ground(foot - way.Right * 4)));
                     float top = Min(m.Area == AreaKind.Heart ? 40 : 9.5f, m.Plan.Crest(foot + way * .6f, way.Right) - low - .4f);
                     if (top < 3.5f) continue;
+                    // Nothing hangs where a ladder leans.
+                    bool leant = false;
+                    foreach (var spot in m.Plan.Spots) leant |= spot.Kind == SpotKind.Ladder && spot.Arg < 2 && spot.Facing.Dot(way) > .5f && spot.At.Distance(foot) < 4;
+                    if (leant) continue;
                     Lightly(m, () => Hang(m, new Side(m.Put(foot, low), back, 10.4f, top, true), d));
                     continue;
                 }
