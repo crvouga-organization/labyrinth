@@ -68,12 +68,10 @@ namespace Labyrinth.Editor
             MaterialAsset("LabyrinthCobble", "Labyrinth/Cobble", false);
             MaterialAsset("LabyrinthSpray", "Labyrinth/Spray", false);
             MaterialAsset("LabyrinthFall", "Labyrinth/Fall", false);
+            // Drawn many at a time from a material made in play, so this one only keeps the variant in the build.
+            MaterialAsset("LabyrinthAnimal", "Labyrinth/Animal", true);
             MaterialAsset("LabyrinthDust", "Labyrinth/Dust", false);
             MaterialAsset("LabyrinthMantle", "Labyrinth/Mantle", false);
-            // Animals and people make their own materials in play. A build keeps the
-            // instanced variants of a shader only for a material that asks for them.
-            MaterialAsset("LabyrinthAnimal", "Labyrinth/Animal", true);
-            MaterialAsset("LabyrinthPeople", "Labyrinth/People", false);
             if (!AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
                     "Assets/Labyrinth/Player/Resources/Labyrinth/Tideglass.tss"))
                 throw new BuildFailedException("Missing desktop theme.");
