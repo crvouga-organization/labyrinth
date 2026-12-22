@@ -24,6 +24,8 @@ namespace Labyrinth.Rendering
         readonly Camera camera;
         readonly UniversalRenderPipelineAsset webPipeline;
         readonly float savedScale;
+        readonly int savedShadowMap;
+        SceneQuality quality = SceneQuality.At(SceneQuality.Default);
         readonly SceneDepth depth;
         int sceneWidth, sceneHeight;
         readonly float savedFov, savedNear, savedFar;
@@ -103,6 +105,7 @@ namespace Labyrinth.Rendering
                     {
                         webPipeline = pipeline;
                         savedScale = pipeline.renderScale;
+                        savedShadowMap = pipeline.mainLightShadowmapResolution;
                         FitViewport();
                         depth = new SceneDepth(camera);
                     }
@@ -294,7 +297,17 @@ namespace Labyrinth.Rendering
             if (sceneWidth == width && sceneHeight == height) return;
             sceneWidth = width;
             sceneHeight = height;
-            webPipeline.renderScale = Mathf.Min(savedScale, SceneResolution.Scale(width, height));
+            webPipeline.renderScale = Mathf.Min(savedScale, SceneResolution.Scale(width, height, quality.Pixels));
+        }
+
+        public void Quality(int level)
+        {
+            if (!webPipeline) return;
+            quality = SceneQuality.At(level);
+            webPipeline.shadowDistance = quality.ShadowMetres;
+            webPipeline.mainLightShadowmapResolution = quality.ShadowMap;
+            sceneWidth = 0;
+            FitViewport();
         }
 
         public void Show(int phase, int clock, double seconds, Point wind, float rain) =>
@@ -425,7 +438,11 @@ namespace Labyrinth.Rendering
         {
             if (disposed) return;
             disposed = true;
-            if (webPipeline) webPipeline.renderScale = savedScale;
+            if (webPipeline)
+            {
+                webPipeline.renderScale = savedScale;
+                webPipeline.mainLightShadowmapResolution = savedShadowMap;
+            }
             if (camera)
             {
                 camera.fieldOfView = savedFov; camera.nearClipPlane = savedNear;

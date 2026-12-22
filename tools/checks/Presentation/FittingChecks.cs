@@ -453,6 +453,12 @@ namespace Labyrinth.Checks
                         (long)(w * scale) * (int)(h * scale) <= SceneResolution.PixelBudget &&
                         (w != 5120 || scale == .625f), "dense scene resolution");
             }
+            var usual = SceneQuality.At(SceneQuality.Default);
+            Require(usual.Pixels == SceneResolution.PixelBudget && usual.ShadowMetres == 70 && usual.ShadowMap == 1024,
+                    "the default quality changed the picture");
+            for (int i = 1; i < SceneQuality.Names.Length; ++i)
+                Require(SceneQuality.At(i).Pixels > SceneQuality.At(i - 1).Pixels &&
+                        SceneQuality.At(i).ShadowMetres > SceneQuality.At(i - 1).ShadowMetres, "quality order");
             Lantern small = default, beacon = default;
             small.Extend(new Vector3(-0.14f, 0.82f, -0.17f));
             small.Extend(new Vector3(0.14f, 1.18f, 0.17f));
