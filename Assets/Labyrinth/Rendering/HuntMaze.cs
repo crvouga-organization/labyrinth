@@ -88,11 +88,12 @@ namespace Labyrinth.Rendering
                 float mid = s.At(x, y).Y + Origin.Y;
                 Openings?.Add(new FaceOpening(Index * 4 + way, x - wide / 2, mid - high / 2, x + wide / 2, mid + high / 2));
             }
-            // Wax or iron stays with the court. The light goes out with the maze.
+            // Wax or iron stays with the court. No candle is thick enough for a
+            // shadow of its own. The light goes out with the maze.
             public void Glow(Vector3 at, GlowKind kind, bool kept = false) => Glows.Add(new MazeGlow(at + Origin, kind, Area, kept));
             public void Candle(Vector3 at, float height)
             {
-                F.Taper(at, height);
+                Fine.Taper(at, height);
                 Glow(at + Y * height, GlowKind.Candle);
             }
             public Vector3 Put(Point p, float y) => new Vector3(p.X, y, p.Z) - Origin;
@@ -545,8 +546,8 @@ namespace Labyrinth.Rendering
                     m.F.Board(s, x, y + .29f, .03f, w + .1f, .06f, .07f, 0x8a888e, Matte);
                     float r = m.Roll();
                     // The dead look out into the room.
-                    if (r < .45f) m.F.Skull(s.At(x - w * .22f, y - .155f, .06f), Atan2(s.Out.X, s.Out.Z) + 1.6f * (r - .22f), .105f, Bone);
-                    if (r < .3f) m.F.Shank(s.At(x, y - .22f, .06f), s.At(x + w * .4f, y - .215f, .05f), .019f, Bone);
+                    if (r < .45f) m.Fine.Skull(s.At(x - w * .22f, y - .155f, .06f), Atan2(s.Out.X, s.Out.Z) + 1.6f * (r - .22f), .105f, Bone);
+                    if (r < .3f) m.Fine.Shank(s.At(x, y - .22f, .06f), s.At(x + w * .4f, y - .215f, .05f), .019f, Bone);
                     if (r > .86f) m.Candle(s.At(x + w * .3f, y - .255f, .07f), .11f);
                 }
             }
@@ -573,10 +574,13 @@ namespace Labyrinth.Rendering
                 {
                     float y = .14f + j * shelf;
                     m.F.Board(s, 0, y, .07f, s.Width, .035f, .15f, 0x6a4a30);
-                    for (float x = -s.Width / 2 + .08f; x < s.Width / 2 - .12f;)
+                    // Books of one binding stand together. The shader draws the
+                    // single backs, about five centimetres each.
+                    float end = s.Width / 2 - .08f;
+                    for (float x = -end; x < end - .1f;)
                     {
-                        float w = .045f + .085f * m.Roll(), tall = .2f + .15f * m.Roll(), r = m.Roll();
-                        if (r > .1f)
+                        float w = Min(.17f + .33f * m.Roll(), end - x), tall = .22f + .13f * m.Roll(), r = m.Roll();
+                        if (r > .12f)
                         {
                             uint spine = Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .25f + .4f * m.Roll());
                             float z = .1f + .03f * m.Roll();
@@ -606,9 +610,10 @@ namespace Labyrinth.Rendering
             if (b.Face == 1 || b.Face == 3)
             {
                 // Whoever lies here, in stone, with the hands folded.
-                var body = new Fittings();
-                body.Effigy(0xbab4a4);
+                var body = new Fittings(); var small = new Fittings();
+                body.Effigy(0xbab4a4, small);
                 f.Add(body, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
+                m.Fine.Add(small, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
             }
             else if (m.Roll() < .7f)
                 for (int i = 0; i < 4; i++)
@@ -627,14 +632,15 @@ namespace Labyrinth.Rendering
             f.Rod(m.Put(b.At, low + .46f), m.Put(b.At, low + .62f), r * .96f, r * .82f, stone, kind, 14, false);
             int drums = Max1((int)(h / 1.5f));
             // The drums are set on lime, a little in from the face. Without it
-            // the sky would shine through every joint.
+            // the sky would shine through every joint. It also throws the
+            // shadow for all of them, two fingers thinner than the column.
             f.Rod(m.Put(b.At, low + .6f), m.Put(b.At, b.Top - .5f), r * .72f, r * .66f, Dye(stone, 0x2e2c27, .7f), Matte, 10, false, false);
             for (int i = 0; i < drums; i++)
             {
                 float y0 = low + .62f + (h - 1.2f) * i / drums, y1 = low + .62f + (h - 1.2f) * (i + 1) / drums - .015f;
                 float t0 = .8f - .1f * i / drums, t1 = .8f - .1f * (i + 1) / drums;
-                f.Rod(m.Put(b.At, y0), m.Put(b.At, y1), r * t0, r * t1, Dye(stone, 0x55564e, .3f * m.Roll()), kind, 14, false, false);
-                if (iron) f.Rod(m.Put(b.At, y1 - .08f), m.Put(b.At, y1), r * t1 + .05f, r * t1 + .05f, Bronze, Metal, 14);
+                m.Fine.Rod(m.Put(b.At, y0), m.Put(b.At, y1), r * t0, r * t1, Dye(stone, 0x55564e, .3f * m.Roll()), kind, 14, false, false);
+                if (iron) m.Fine.Rod(m.Put(b.At, y1 - .08f), m.Put(b.At, y1), r * t1 + .05f, r * t1 + .05f, Bronze, Metal, 14);
             }
             f.Rod(m.Put(b.At, b.Top - .58f), m.Put(b.At, b.Top - .3f), r * .7f, r * .98f, stone, kind, 14, false, false);
             f.Masonry(m.Put(b.At, b.Top - .16f), r * 2, .3f, r * 2, stone, .04f);
@@ -647,14 +653,14 @@ namespace Labyrinth.Rendering
             f.Masonry(m.Put(b.At, low + foot * .5f), r * 2, foot, r * 2, 0x7d7b70, .04f);
             f.Masonry(m.Put(b.At, low + foot + .04f), r * 1.8f, .12f, r * 1.8f, 0x8f8c7f, .03f);
             float s = (h - foot) / 2.05f, base_ = foot + .1f;
-            var one = new Fittings();
+            var one = new Fittings(); var small = new Fittings();
             uint stone = b.Area == AreaKind.Hedges || b.Area == AreaKind.Garden ? 0x868b74u : b.Area == AreaKind.Halls ? MazeStone.Fresh(m.Rock) : 0x8b887eu;
             // A long robe with folds in it, bent shoulders and a hood.
             one.Robe(stone);
             if (b.Face != 2)
             {
                 one.Lump(new Vector3(0, 1.72f, .03f), new Vector3(.155f, .19f, .175f), stone, Matte, 10, 7, .03f, 2);
-                one.Lump(new Vector3(0, 1.7f, .12f), new Vector3(.09f, .115f, .1f), 0x2e2e2a, Matte, 8, 6);
+                small.Lump(new Vector3(0, 1.7f, .12f), new Vector3(.09f, .115f, .1f), 0x2e2e2a, Matte, 8, 6);
             }
             foreach (int e in Sides)
             {
@@ -663,11 +669,13 @@ namespace Labyrinth.Rendering
                 // One sleeve from the shoulder over the elbow, wide at the wrist.
                 var elbow = new Vector3(e * .3f, up ? 1.6f : 1.14f, .12f);
                 one.Bent(stone, Matte, 9, .092f, .070f, new Vector3(e * .20f, 1.45f, .0f), new Vector3(e * .265f, 1.40f, .03f), Vector3.Lerp(new Vector3(e * .265f, 1.40f, .03f), elbow, .6f), elbow, Vector3.Lerp(elbow, hand, .45f), Vector3.Lerp(elbow, hand, .85f));
-                one.Lump(hand, new Vector3(.036f, .046f, .040f), stone, Matte, 8, 6);
+                small.Lump(hand, new Vector3(.036f, .046f, .040f), stone, Matte, 8, 6);
             }
             if (b.Face == 0) one.Turned(new Vector3(.34f, 1.97f, .22f), 12, Bronze, Metal, (0, 0), (.05f, 0), (.09f, .03f), (.128f, .085f), (.118f, .088f), (.07f, .045f), (0, .035f));
             Point see = m.Bay.At - b.At;
-            f.Add(one, Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + (b.Face == 3 ? 2.6f : 0)) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_)));
+            var stands = Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + (b.Face == 3 ? 2.6f : 0)) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_));
+            f.Add(one, stands);
+            m.Fine.Add(small, stands);
         }
 
         static void Plinth(Mason m, in Built b, Sides4 of)
@@ -960,8 +968,9 @@ namespace Labyrinth.Rendering
             m.Candle(m.Put(b.At, top), .2f);
         }
 
-        // Teeth stand proud of the rim. The hub and the spokes are one piece.
-        void Gear(Side s, float x, float y, float z, float r, int teeth, uint color, float turn)
+        // Teeth stand proud of the rim. The hub and the spokes are one piece,
+        // drawn with the small things, for the rim's shadow covers theirs.
+        void Gear(Side s, float x, float y, float z, float r, int teeth, uint color, float turn, Fittings small)
         {
             Vector3 P(float a, float k, float o) => s.At(x + Sin(a) * k, y + Cos(a) * k, z + o);
             for (int i = 0; i < teeth; i++)
@@ -980,9 +989,9 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < 4; i++)
             {
                 float a = turn + PI * i / 4;
-                Rod(P(a, r * .7f, .03f), P(a + PI, r * .7f, .03f), r * .055f, r * .055f, color, Metal, 4, false, false);
+                small.Rod(P(a, r * .7f, .03f), P(a + PI, r * .7f, .03f), r * .055f, r * .055f, color, Metal, 4, false, false);
             }
-            Rod(P(0, 0, 0), P(0, 0, .13f), r * .16f, r * .13f, Bronze, Metal, 8);
+            small.Rod(P(0, 0, 0), P(0, 0, .13f), r * .16f, r * .13f, Bronze, Metal, 8);
         }
 
         static void Engine(Mason m, in Built b, Sides4 of)
@@ -996,9 +1005,9 @@ namespace Labyrinth.Rendering
                 foreach (float y in new[] { .12f, h - .1f }) m.F.Board(s, 0, y, .04f, w, .2f, .1f, 0x5f5346, Metal, .02f);
                 for (int i = 0; i <= 3; i++) m.F.Board(s, (i / 3f - .5f) * (w - .14f), h / 2, .03f, .12f, h - .3f, .08f, 0x57504a, Metal, .02f);
                 float r = Min(h * .42f, w * .24f);
-                m.F.Gear(s, -w * .22f, h * .52f, .06f, r, 14, 0x9a7038, m.Roll());
-                m.F.Gear(s, -w * .22f + r * 1.45f, h * .52f + r * .55f, .07f, r * .55f, 9, 0x767c7e, m.Roll());
-                m.F.Gear(s, w * .3f, h * .34f, .05f, r * .5f, 9, 0xa87e42, m.Roll());
+                m.F.Gear(s, -w * .22f, h * .52f, .06f, r, 14, 0x9a7038, m.Roll(), m.Fine);
+                m.F.Gear(s, -w * .22f + r * 1.45f, h * .52f + r * .55f, .07f, r * .55f, 9, 0x767c7e, m.Roll(), m.Fine);
+                m.F.Gear(s, w * .3f, h * .34f, .05f, r * .5f, 9, 0xa87e42, m.Roll(), m.Fine);
                 m.F.Rod(s.At(w * .42f, 0, .1f), s.At(w * .42f, h, .1f), .05f, .05f, 0x8a6a3a, Metal, 7, false, false);
             }
         }
