@@ -1018,12 +1018,13 @@ namespace Labyrinth.Rendering
                         f.Lump(m.Put(q, m.Ground(q) + .045f), new Vector3(.27f, .012f, .27f), 0x3a3630, Matte, 7, 3);
                     }
                     // On flags it is one long scar, widest where it swings lowest.
+                    Point low = h.At, sweep = h.Along;
                     for (int i = -9; i < 9 && floor != null; i++)
                     {
                         Vector3 On(int k, int e)
                         {
                             float t = k / 9f;
-                            Point q = h.At + h.Along * (t * 2.7f) + h.Along.Right * (e * (.012f + .10f * Sqrt(1 - t * t)));
+                            Point q = low + sweep * (t * 2.7f) + sweep.Right * (e * (.012f + .10f * Sqrt(1 - t * t)));
                             return m.Put(q, floor.Over(q) + .006f);
                         }
                         f.Flat(On(i, -1), On(i + 1, -1), On(i + 1, 1), On(i, 1), 0x35312b, Matte);
