@@ -63,13 +63,19 @@ namespace Labyrinth.Rendering
         void Bent(uint color, byte kind, int sides, float from, float to, params Vector3[] line)
         {
             int first = Vertices.Count;
-            var side = Vector3.Zero;
+            Vector3 side = default, was = default;
             for (int k = 0; k < line.Length; k++)
             {
                 var way = Vector3.Normalize(line[Math.Min(k + 1, line.Length - 1)] - line[Math.Max(k - 1, 0)]);
-                // Carry the frame along, so that it never twists.
-                side = k == 0 ? Vector3.Cross(way, Abs(way.Z) > .9f ? Y : Z) : side - way * Vector3.Dot(side, way);
-                side = Vector3.Normalize(side);
+                // Turn the frame with the line, however sharp the bend, so that
+                // it never twists.
+                if (k == 0) side = Vector3.Cross(way, Abs(way.Z) > .9f ? Y : Z);
+                else
+                {
+                    var turn = Vector3.Cross(was, way); float along = Vector3.Dot(was, way);
+                    if (along > -.99f) side = side * along + Vector3.Cross(turn, side) + turn * (Vector3.Dot(turn, side) / (1 + along));
+                }
+                side = Vector3.Normalize(side); was = way;
                 var front = Vector3.Cross(side, way);
                 float r = from + (to - from) * k / (line.Length - 1);
                 for (int i = 0; i < sides; i++)
