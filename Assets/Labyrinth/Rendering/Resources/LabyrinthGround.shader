@@ -236,13 +236,16 @@ Shader "Labyrinth/Ground"
                 ground.albedo *= lerp(1, half3(.50, .43, .36), roots * .8);
                 ground.shelter *= 1 - .35 * roots;
                 ground.push -= float3(rise.x, 0, rise.y);
-                // The line of the last high water: weed ground small, bark and
-                // shells, a dark thread between the heaps and a mat round them.
+                // The line of the last high water: weed ground small and bark,
+                // a dark thread between the heaps and a mat round them that
+                // comes apart into flecks.
                 [branch] if (marine && abs(above - .70) < .35)
                 {
                     float line_ = abs(TideMark(flat, above, sqrt(max(0, 1 - n.y * n.y)) / max(.2, n.y)) + .5 * crumb), heap = HeapAt(flat);
-                    float strewn = smoothstep(.10 + .42 * heap, 0, line_) * smoothstep(.16, .62, heap + .9 * crumb + .5 * (fine - .5)) * (1 - sod);
-                    ground.albedo = lerp(ground.albedo, half3(.052, .040, .022) * (.6 + 1.5 * ground.height), .82 * strewn);
+                    float fleck = away < 25 ? Patch(flat * 23 + 3) - .5 : 0;
+                    float strewn = smoothstep(.14 + .55 * heap, .04, line_) * (.30 + .85 * heap);
+                    strewn = saturate((strewn + .7 * crumb + 1.1 * fleck - .36) * 3.4) * smoothstep(0, .08, strewn) * (1 - sod);
+                    ground.albedo = lerp(ground.albedo, half3(.050, .036, .019) * (.6 + 1.2 * ground.height), .9 * strewn);
                     ground.rough = lerp(ground.rough, .55, strewn);
                 }
                 // Trodden ruts are smooth and a little darker.

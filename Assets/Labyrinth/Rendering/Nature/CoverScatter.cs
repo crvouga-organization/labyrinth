@@ -245,7 +245,7 @@ namespace Labyrinth.Rendering
         // Whatever visits a flower has to get to it, and be seen there.
         internal bool Hides(Point p, PlantKind kind, float size)
         {
-            if (kind is >= PlantKind.Dandelion and <= PlantKind.Sorrel) return false;
+            if (kind is >= PlantKind.Dandelion and <= PlantKind.Sorrel or PlantKind.Marguerite) return false;
             float reach = .30f + CoverPlants.At(kind).Radius * size;
             foreach (var head in heads) if ((head - p).Squared < reach * reach) return true;
             return false;
@@ -294,7 +294,7 @@ namespace Labyrinth.Rendering
             Stand(bed, root, key, Wears(plant.Site.Subtype), 2 + (int)(plant.Cover / 255f * 5 * Rules.Unit(key, 1)),
                   Rules.Clamp(plant.Site.Height, .16f, .6f), feeding.Contains(plant.Sample) ? 1 : 0);
 
-        const float Tallest = 2.6f;      // times the size a flower was painted
+        const float Tallest = 1.3f;      // times the size a flower was painted
 
         // Bees and butterflies rest where the survey says a flower is open.
         // Stands one there by its head, whatever else there is no room for:
@@ -304,8 +304,9 @@ namespace Labyrinth.Rendering
             var kind = Wears(site.Subtype);
             PlantSupport.Bloom(site, out var open, out float high);
             Point top = island.Frame.ToWorld(open), root = island.Frame.ToWorld(site.At), foot = root, ahead = (top - root).Unit;
-            // Where a yard was cut out of the slope, only a tall one reaches.
-            if (high - survey.Level(root) > Tallest * CoverPlants.Head(kind).Y) kind = PlantKind.Daisy;
+            // What the painted size falls short of, a long stem reaches. A
+            // flower twice as tall has no larger head.
+            if (high - survey.Level(root) > Tallest * CoverPlants.Head(kind).Y) kind = PlantKind.Marguerite;
             V head = CoverPlants.Head(kind);
             float reach = new Point(head.X, head.Z).Length, size = 0;
             for (int k = 0; k < 3; k++)

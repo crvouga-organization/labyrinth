@@ -169,6 +169,7 @@ namespace Labyrinth.Checks
                     $"{Scans.At(t.Part).Name} is {Scans.At(t.Part).Height * t.Size:F2} m high and nobody but the renderer knows");
             }
             int green = CheckCourts(plan, survey);
+            CheckFloors(island, plan);
             Console.WriteLine($"island {island.Seed} page {page}: {stones.All.Count} rocks, {scatter.All.Count()} things laid, up to {most} within reach all round, {worst} triangles, {draws} draws, {green}% of the open courts is soil");
         }
 

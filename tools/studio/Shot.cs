@@ -39,7 +39,6 @@ internal static partial class Shot {
     if (a[3] == "bodies") { Bodies_(); return; }
     if (a[3] == "places") { Places_(); return; }
     if (a[3] == "visits") { Visits(); return; }
-    if (a[3] == "floors") { Floors(); return; }
     if (a[3] == "drops") { Drops(); return; }
     if (a[3] == "loading") { Loading(File.ReadAllBytes(file), seed, a[2] == "1"); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }

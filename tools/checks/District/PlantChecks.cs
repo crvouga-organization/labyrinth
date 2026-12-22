@@ -311,7 +311,7 @@ namespace Labyrinth.Checks
                 if (near == float.MaxValue) { bare++; continue; }
                 var foot = new Point(flower.At.X,flower.At.Z);
                 float moved = foot.Distance(island.Frame.ToWorld(blossom.At));
-                Require(flower.At.Y < survey.Level(foot)+.005f && moved < .12f && flower.Size < 3,
+                Require(flower.At.Y < survey.Level(foot)+.005f && moved < .12f && flower.Size < 1.5f,
                         $"a visited flower hangs {flower.At.Y-survey.Level(foot):F3} m over the ground, {moved:F2} m from its root, {flower.Size:F1} times its size, at {foot.X:F1},{foot.Z:F1}");
                 foreach (var t in bed)
                     Require(!t.Planted || t.Visited || !scatter.Hides(new Point(t.At.X,t.At.Z),(PlantKind)(t.Part-Scans.Count),t.Size),
@@ -353,17 +353,18 @@ namespace Labyrinth.Checks
                 if (ready && stream.Size >> stream.Level == LeafCell.Page) picture = (byte[])stream.Texels.Clone();
             Require(picture != null,"the flowers were not painted at full size");
             int open = 0;
-            for (byte species = 1; species <= FieldGuide.PlantCount; species++)
+            for (byte species = 1; species <= FieldGuide.PlantCount+1; species++)
             {
-                if (FieldGuide.Plant(species).Form is not (GrowthForm.Flower or GrowthForm.Herb)) continue;
-                var kind = CoverScatter.Wears(species);
-                var (x,y) = CoverPlants.Petals(kind);
-                Require(x >= 0,$"{FieldGuide.Plant(species).Name} wears a plant without a flower");
+                if (species <= FieldGuide.PlantCount && FieldGuide.Plant(species).Form is not (GrowthForm.Flower or GrowthForm.Herb)) continue;
+                // Any of them may stand on a long stem instead.
+                var kind = species <= FieldGuide.PlantCount ? CoverScatter.Wears(species) : PlantKind.Marguerite;
+                Require(CoverPlants.Petals(kind).X >= 0,$"a {kind} is a plant without a flower");
                 CoverPlants.Build(kind,0,out var fine,out _);
                 CoverPlants.Build(kind,1,out var coarse,out _);
                 // The page is one cell of the mesh's own coordinates.
-                float u = V.Lerp(new V(fine[0].U,0,0),new V(fine[1].U,0,0),x/256f).X/65535f*LeafCell.Page;
-                float v = (fine[0].V+(fine[2].V-fine[0].V)*(y/512f))/65535f*LeafCell.Page;
+                CoverPlants.Bears(kind,fine,out int ring,out float across,out float up);
+                float u = (fine[ring].U+(fine[ring+1].U-fine[ring].U)*across)/65535f*LeafCell.Page;
+                float v = (fine[ring].V+(fine[ring+2].V-fine[ring].V)*up)/65535f*LeafCell.Page;
                 int petals = 0, seen = 0;
                 for (int j = -14; j <= 14; j++)
                 for (int i = -14; i <= 14; i++)
@@ -375,7 +376,7 @@ namespace Labyrinth.Checks
                     if (picture[at+3] > 128 && (r > 1.2f*g || r >= g && r > 2.5f*b || b > 1.15f*g || Math.Min(r,Math.Min(g,b)) > 130)) petals++;
                 }
                 Require(petals > .65f*seen,$"only {petals} of {seen} texels round the head of a {kind} are petals");
-                for (int c = 0; c < 4; c++)
+                for (int c = 0; c < ring+4; c++)
                     Require(CoverPlants.Place(fine[c]) == CoverPlants.Place(coarse[c]),$"the flower of a {kind} moves with its level");
                 open++;
             }
