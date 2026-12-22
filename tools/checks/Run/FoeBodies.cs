@@ -93,6 +93,7 @@ namespace Labyrinth.Checks
                             foreach (var c in f.Corners)
                             {
                                 if (b[c.One].Size.Length() < .05f) continue; // folded away
+                                if (state is FoeState.Fallen && c.Hide == Hide.Cloth) continue; // it lies on its own rags
                                 float low = Flesh.Place(c, f.Joints, b).Y;
                                 if (-low > sunk) (sunk, where, part) = (-low, state, c.One);
                             }

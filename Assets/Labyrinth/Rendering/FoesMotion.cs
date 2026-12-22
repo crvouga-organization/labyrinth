@@ -49,7 +49,7 @@ namespace Labyrinth.Rendering
             g.Hip = V(0, -.07f - .05f * wind, 0);
             g.Lean = .28f; g.Bend = .42f + .25f * run - .5f * wind + .5f * hit; g.Nod = -.55f - .3f * run + .35f * wind - .2f * hit;
             g.HandL = V(-.05f, -.36f, .16f); g.HandR = V(.05f, -.36f, .16f);
-            g.PoleL = V(-1, 0, -.6f); g.PoleR = V(1, 0, -.6f);
+            g.PoleL = V(-1, 0, -.6f); g.PoleR = V(1, 0, -.6f); g.Palm = .19f;
             g.Walk(f, s, 1.3f, 1.2f, .12f);
             g.Breathe(s, 5.5f, .035f);
             // Both hands go up beside its ears, trembling, and then out.

@@ -15,12 +15,12 @@ namespace Labyrinth.Rendering
 
         public static bool Has(FoeKind kind) => Form(kind) != null;
 
-        public static Flesh Make(FoeKind kind)
+        public static Flesh Make(FoeKind kind, float thrift = 0)
         {
             var form = Form(kind);
             if (form == null) return null;
             // There are a dozen of the common ones about, and one boss.
-            var s = new Sculptor { Thrift = Foes.Boss(kind) ? .88f : .68f };
+            var s = new Sculptor { Thrift = thrift > 0 ? thrift : Foes.Boss(kind) ? .88f : .68f };
             form(s);
             return s.Finish();
         }
