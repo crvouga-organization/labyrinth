@@ -28,7 +28,7 @@ namespace Labyrinth.Rendering
                     yield return null;
                     shapes.Add(piece.Key, mesh = meshes.Upload(piece.Key, piece.Shape()));
                 }
-                var placed = meshes.Place(mesh, parent, At(piece.At, piece.Y), !piece.Flat);
+                var placed = meshes.Still(meshes.Place(mesh, parent, At(piece.At, piece.Y), !piece.Flat));
                 placed.localRotation = Turn(piece.Yaw);
                 placed.localScale = new Vector3(piece.Wide, piece.Tall, piece.Wide);
                 if (piece.When == null) continue;

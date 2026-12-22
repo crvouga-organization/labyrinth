@@ -4,7 +4,7 @@ internal static partial class Shot {
   // Hedges, climbers and roots, laid out as the game lays them. Each camera sees the parts that the game would show it.
   static void AddMantle(Pack pack) {
     pack.Layout("mantle", MantleCorner.Bytes, "\"position\":[3,\"FLOAT\",false,0],\"normal\":[4,\"BYTE\",true,12],\"facts\":[4,\"UNSIGNED_BYTE\",true,16],\"uv\":[2,\"UNSIGNED_SHORT\",true,20],\"dye\":[4,\"UNSIGNED_BYTE\",true,24]");
-    long corners = 0; int n = 0; var seen = Enumerable.Range(0, Views.Length).Select(c => Enumerable.Range(0, Beds.Count).Select(b => InMaze == null ? MantleSight.Part.Near : InMaze.At(b, Views[c].Eye, MantleSight.Part.Near)).ToArray()).ToArray(); var drawn = new long[Views.Length];
+    long corners = 0; int n = 0; var seen = Enumerable.Range(0, Views.Length).Select(c => { Land.Look(new V(1e9f)); Land.Look(Views[c].Eye); return Enumerable.Range(0, Beds.Count).Select(b => InMaze == null ? MantleSight.Part.Near : InMaze.At(b, Views[c].Eye, MantleSight.Part.Near, Film(c).Pictures > 1 ? null : Land)).ToArray(); }).ToArray(); var drawn = new long[Views.Length];
     foreach (var bed in Beds) {
       void Put(string name, Mantle part, string program, string pass, string shadow, bool twosided, Func<int, bool> on) {
         var cams = Enumerable.Range(0, Views.Length).Where(c => Wanted(c) && on(c)).ToArray(); if (part.Empty || cams.Length == 0) return; foreach (int c in cams) drawn[c] += part.Faces.Count / 3;

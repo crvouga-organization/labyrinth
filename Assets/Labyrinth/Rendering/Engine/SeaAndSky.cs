@@ -49,6 +49,8 @@ namespace Labyrinth.Rendering
         readonly WaterSight outlook;
         public Material Sky { get; }
         public Material Ground { get; }
+        // What the hills hide from here.
+        internal Skyline Land { get; private set; }
         public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
 
         // Nothing is here before Steps are done. Whoever stops halfway disposes of it.
@@ -135,6 +137,8 @@ namespace Labyrinth.Rendering
             Facts.Values[FrameFacts.Bed] = new System.Numerics.Vector4(heights.Scale.X, heights.Scale.Z, heights.Offset.X, heights.Offset.Z);
 
             yield return "land and sea bed";
+            Land = new Skyline(heights);
+            yield return "hills";
             DistrictShade cover = null;
             foreach (var grown in DistrictShade.Steps(island, prepared, woods)) { cover = grown; yield return "ground shelter"; }
             Shader.SetGlobalTexture(Shade, Map("Ground shelter", DistrictShade.Size, GraphicsFormat.R8_UNorm, cover.Cover));

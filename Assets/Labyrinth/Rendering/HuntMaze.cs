@@ -346,7 +346,7 @@ namespace Labyrinth.Rendering
                 void Lay(Point near, Point far, int broken)
                 {
                     Point p = (near + far) * .5f;
-                    float gap = kind == Wood ? .004f : .013f, trodden = slabs.Trodden(p - c), swell = Swell(m.Island, near, far);
+                    float gap = kind == Wood ? .004f : .006f, trodden = slabs.Trodden(p - c), swell = Swell(m.Island, near, far);
                     if (swell > Stiff && broken < 2)
                     {
                         Lay(near, p, broken + 1); Lay(new Point(p.X, near.Z), new Point(far.X, p.Z), broken + 1);
@@ -694,8 +694,7 @@ namespace Labyrinth.Rendering
             if (holds)
             {
                 one.Bent(stone, Matte, 9, .090f, .058f, new Vector3(.09f, 1.46f, 0), new Vector3(.195f, 1.495f, .015f), new Vector3(.275f, 1.59f, .055f), new Vector3(.318f, 1.73f, .115f), new Vector3(.338f, 1.89f, .19f));
-                small.Lump(new Vector3(.340f, 1.905f, .200f), new Vector3(.034f, .085f, .036f), stone, Matte, 8, 6);
-                small.Lump(new Vector3(-.045f, 1.128f, .275f), new Vector3(.058f, .036f, .036f), stone, Matte, 8, 6);
+                small.Hands(stone);
             }
             foreach (int e in Sides)
             {
@@ -705,10 +704,10 @@ namespace Labyrinth.Rendering
                     e > 0 ? On(-.045f, 1.14f, .275f) : holds ? On(.07f, 1.125f, .27f) : On(-.02f, 1.12f, .262f));
             }
             if (b.Face == 0) one.Turned(new Vector3(.34f, 1.97f, .22f), 12, Bronze, Metal, (0, 0), (.05f, 0), (.09f, .03f), (.128f, .085f), (.118f, .088f), (.07f, .045f), (0, .035f));
-            // Rubbed smooth in the halls, so that it stands out from a sawn wall.
-            if (b.Area == AreaKind.Halls)
-                foreach (var part in new[] { one, small })
-                    for (int i = 0; i < part.Vertices.Count; i++) if (part.Vertices[i] is { Material: Matte } v) part.Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, Fired);
+            // Whoever carved a figure rubbed it smooth, so that it stands out from
+            // a sawn wall and from its own block.
+            foreach (var part in new[] { one, small })
+                for (int i = 0; i < part.Vertices.Count; i++) if (part.Vertices[i] is { Material: Matte } v) part.Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, Fired);
             Point see = m.Bay.At - b.At;
             var stands = Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + (b.Face == 3 ? 2.6f : 0)) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_));
             f.Add(one, stands);
@@ -779,23 +778,36 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // A fountain: a pool with eight sides, a foot to it and a coping round
+        // the top, and a turned bowl on a stem that ran over into it.
         static void Basin(Mason m, in Built b, float low)
         {
             float r = b.Half.X, h = b.Top - low;
+            const uint stone = 0x938a76, worn = 0xa99f88, still = 0x2f4a48;
             Vector3 c = m.Put(b.At, low);
             const int n = 8;
+            var side = new (float K, float Y)[]
+            {
+                (1.02f, 0), (1.02f, .11f), (.97f, .15f), (.97f, h - .13f), (1.02f, h - .10f), (1.02f, h - .025f), (.995f, h), (.80f, h), (.785f, h - .02f), (.785f, h - .25f)
+            };
             for (int i = 0; i < n; i++)
             {
                 float a = 2 * PI * (i + .5f) / n, e = 2 * PI * (i + 1.5f) / n;
-                Vector3 P(float t, float k, float y) => c + new Vector3(Sin(t) * k, y, Cos(t) * k);
-                m.F.Face(P(a, r * 1.02f, 0), P(e, r * 1.02f, 0), P(e, r * 1.02f, h), 0x938a76, Matte, P(a, r * 1.02f, h), Courses(i));
-                m.F.Face(P(a, r * 1.02f, h), P(e, r * 1.02f, h), P(e, r * .8f, h), 0xa99f88, Matte, P(a, r * .8f, h));
-                m.F.Face(P(e, r * .8f, h - .2f), P(a, r * .8f, h - .2f), P(a, r * .8f, h), 0x6f6a5a, Matte, P(e, r * .8f, h));
-                m.F.Face(c + Y * (h - .16f), P(a, r * .81f, h - .16f), P(e, r * .81f, h - .16f), 0x2f4a48, Metal);
+                Vector3 P(float t, float k, float y) => c + new Vector3(Sin(t) * r * k, y, Cos(t) * r * k);
+                uint cope = Dye(worn, stone, .7f * Rules.Unit(m.Seed, (ulong)(8300 + i)));
+                for (int k = 0; k + 1 < side.Length; k++)
+                {
+                    var (from, to) = (side[k], side[k + 1]);
+                    m.F.Face(P(a, from.K, from.Y), P(e, from.K, from.Y), P(e, to.K, to.Y), k > 7 ? 0x6f6a5au : k > 2 ? cope : stone, Matte, P(a, to.K, to.Y), k == 2 ? Courses(i) : (byte)0);
+                }
+                m.F.Face(c + Y * (h - .16f), P(a, .79f, h - .16f), P(e, .79f, h - .16f), still, Metal);
             }
-            m.F.Rod(c + Y * (h - .3f), c + Y * (h + .55f), .13f, .09f, 0x938a76, Matte, 9);
-            m.F.Lump(c + Y * (h + .62f), new Vector3(.3f, .09f, .3f), 0xa99f88, Matte, 10, 5);
-            if (b.Face < 2) m.F.Lump(c + Y * (h + .78f), new Vector3(.1f, .16f, .1f), Bronze, Metal, 8, 6);
+            Vector3 up = c + Y * h;
+            m.F.Turned(up, 14, stone, Fired, (.23f, -.2f), (.23f, -.09f), (.165f, -.04f), (.115f, .06f), (.10f, .22f), (.125f, .33f), (.16f, .37f), (.15f, .41f), (.27f, .455f), (.40f, .53f));
+            m.F.Turned(up, 14, worn, Fired, (.40f, .53f), (.462f, .598f), (.47f, .625f), (.47f, .665f), (.452f, .685f), (.42f, .682f), (.405f, .65f), (.39f, .62f));
+            m.F.Turned(up, 14, still, Metal, (.40f, .643f), (0, .645f));
+            if (b.Face < 2)
+                m.F.Turned(up, 10, Dye(Drowned, Verdigris, .45f), Metal, (.075f, .63f), (.07f, .665f), (.035f, .69f), (.026f, .74f), (.05f, .785f), (.056f, .815f), (.04f, .85f), (.02f, .865f), (.017f, .90f), (0, .902f));
         }
 
         // What is left of a house front. It was built thicker at the foot, and

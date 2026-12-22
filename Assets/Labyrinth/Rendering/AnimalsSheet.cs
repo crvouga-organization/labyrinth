@@ -112,7 +112,7 @@ namespace Labyrinth.Rendering
                 int level = fine[i];
                 if (Triangles + body.Cuts[level].Triangles > Budget) continue;
                 AnimalMotion.Pose(a.Kind, body.Joints, a.Mood, bones);
-                body.Write(bones, a.At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, a.Yaw), a.Size, Texels, Used * Wide * 4);
+                body.Write(bones, a.At, AnimalMotion.Stand(a.Yaw, a.Mood), a.Size, Texels, Used * Wide * 4);
                 int list = (int)a.Kind * Levels + level;
                 // The nearest come first.
                 if (Count[list] == 0) nearest[list] = near[i];

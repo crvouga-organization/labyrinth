@@ -18,7 +18,57 @@ namespace Labyrinth.Checks
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             CheckBoards();
             CheckLevelRule();
-            CheckLamps(); CheckSpare(); CheckTreePasses();
+            CheckLamps(); CheckSpare(); CheckTreePasses(); CheckSkyline();
+        }
+
+        // Hills hide what lies behind them and nothing else, also from somebody
+        // who runs, and a shadow that comes over a ridge is not lost with its owner.
+        static void CheckSkyline()
+        {
+            const int size = GroundHeights.Size; const float metres = 1024; // one dot a metre
+            Point scale = new Point(1 / metres, 1 / metres), offset = new Point(.5f, .5f);
+            Skyline Over(Func<float, float, float> land, out Func<float, float, float> height)
+            {
+                var map = new float[size * size];
+                for (int z = 0; z < size; z++) for (int x = 0; x < size; x++) map[z * size + x] = land(x + .5f - 512, z + .5f - 512);
+                height = (x, z) => Harbor.Sea + map[Math.Clamp((int)(z + 512), 0, size - 1) * size + Math.Clamp((int)(x + 512), 0, size - 1)];
+                return new Skyline(map, scale, offset);
+            }
+            V At(float x, float y, float z) => new V(x, Harbor.Sea + y, z);
+            // One ridge ten metres high with a gap in it.
+            var ridge = Over((x, z) => z > 48 && z < 60 && MathF.Abs(x) > 12 ? 10 : 0, out _);
+            Require(ridge.Look(At(0, 1.6f, 0)) && !ridge.Look(At(0, 1.6f, .1f)), "the first look takes in everything");
+            bool Hut(float x, float z, float high) => ridge.Hides(At(x - 3, 0, z - 3), At(x + 3, high, z + 3));
+            Require(Hut(60, 90, 5) && !Hut(60, 90, 25) && !Hut(60, 30, 5) && !Hut(0, 90, 5), "a hut behind a ridge, a tower, one before it and one in the gap");
+            // Hidden though it stands higher than the ridge, for the eye is low. A sun low behind it throws its shadow across.
+            Require(Hut(60, 100, 13.5f), "a hut higher than the ridge that hides it");
+            Require(ridge.Shades(At(57, 0, 97), At(63, 13.5f, 103), V.Normalize(new V(0, .06f, 1)), 170), "a shadow over the ridge");
+            Require(!ridge.Shades(At(57, 0, 97), At(63, 5, 103), V.Normalize(new V(0, 1, .1f)), 170), "a shadow under a high sun stays behind the ridge");
+            ridge.Look(At(100, -4, 54));
+            Require(!ridge.Hides(At(-60, 0, 150), At(-50, 3, 160)), "from a cellar the land is no guide");
+            // Rolling land, crossed at a run, a share of the directions in every frame.
+            var hills = Over((x, z) => 9 * MathF.Sin(x * .043f + 1) * MathF.Cos(z * .037f) + 4 * MathF.Sin(x * .11f) * MathF.Sin(z * .13f + 2) + 14, out var ground);
+            int hidden = 0, asked = 0;
+            for (int frame = 0; frame < 360; frame++)
+            {
+                float ex = -100 + frame * .1f, ez = 20 + 30 * MathF.Sin(frame * .01f);
+                var eye = new V(ex, ground(ex, ez) + 1.6f, ez); hills.Look(eye);
+                if (frame < 16) continue;
+                for (int k = 0; k < 12; k++, asked++)
+                {
+                    ulong id = (ulong)(frame * 12 + k); float x = (Rules.Unit(id, 1) - .5f) * 700, z = (Rules.Unit(id, 2) - .5f) * 700, y = ground(x, z), wide = 1 + 8 * Rules.Unit(id, 3), high = 1 + 9 * Rules.Unit(id, 4);
+                    V low = new V(x - wide, y - 1, z - wide), top = new V(x + wide, y + high, z + wide);
+                    if (!hills.Hides(low, top)) continue;
+                    hidden++;
+                    for (int c = 0; c < 9; c++)
+                    {
+                        var to = new V(low.X + (top.X - low.X) * (c % 3) * .5f, top.Y, low.Z + (top.Z - low.Z) * (c / 3) * .5f); float far = V.Distance(eye, to); bool blocked = false;
+                        for (float r = 1; r < far && !blocked; r += .5f) { var q = V.Lerp(eye, to, r / far); blocked = q.Y < ground(q.X, q.Z); }
+                        Require(blocked, $"the hills hide something in plain sight, frame {frame}, {to}");
+                    }
+                }
+            }
+            Require(hidden > asked / 4, $"the hills hide {hidden} of {asked}");
         }
 
         // Levels are made in frames that have time for them, and nearly never in a fight.

@@ -143,13 +143,16 @@ namespace Labyrinth.Rendering
 
         public int Count => blocks.Length;
 
-        public Part At(int block, Vector3 eye, Part now)
+        // land: what the hills hide, looked at from the same eye. The coarse
+        // cut of a block throws no shadow, so nothing of it is missed.
+        public Part At(int block, Vector3 eye, Part now, Skyline land = null)
         {
             var b = blocks[block];
             if (b.Looks.Length == 0) return Part.Nothing;
             float metres = Vector3.Distance(eye, Vector3.Clamp(eye, b.Low, b.High));
             if (metres > 0 && !Seen(b, eye)) return Part.Nothing;
-            return metres < (now == Part.Far ? Whole - Hold : Whole) ? Part.Near : Part.Far;
+            if (metres < (now == Part.Far ? Whole - Hold : Whole)) return Part.Near;
+            return land != null && land.Hides(b.Low, b.High) ? Part.Nothing : Part.Far;
         }
 
         // Whether anything built there can be seen from here.
