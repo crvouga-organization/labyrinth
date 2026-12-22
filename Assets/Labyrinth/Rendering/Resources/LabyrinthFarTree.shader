@@ -81,10 +81,28 @@ Shader "Labyrinth/FarTree"
 
             half4 PlateFragment(PlateVaryings i) : SV_Target
             {
-                float noise = frac(52.9829189 * frac(dot(floor(i.clip.xy) + 5.3, float2(.06711056, .00583715))));
-                float2 uv = noise < i.extra.x ? i.uv.zw : i.uv.xy, du = ddx(i.uv.xy), dv = ddy(i.uv.xy);
-                half4 leaf = SAMPLE_TEXTURE2D_GRAD(_LabPlate, sampler_LabPlate, uv, du, dv);
-                half4 lie = SAMPLE_TEXTURE2D_GRAD(_LabPlateLie, sampler_LabPlateLie, uv, du, dv);
+                // One side goes over into the next before the outline is cut. Taking
+                // them by turns, pixel by pixel, frays every rim into dots.
+                half next = smoothstep(.3, .7, i.extra.x);
+                float2 du = ddx(i.uv.xy), dv = ddy(i.uv.xy);
+                half4 leaf = 0, lie = 0;
+                [branch] if (next < 1)
+                {
+                    half4 seen = SAMPLE_TEXTURE2D_GRAD(_LabPlate, sampler_LabPlate, i.uv.xy, du, dv);
+                    half much = (1 - next) * seen.a;
+                    leaf += half4(seen.rgb * much, much);
+                    lie += SAMPLE_TEXTURE2D_GRAD(_LabPlateLie, sampler_LabPlateLie, i.uv.xy, du, dv) * much;
+                }
+                [branch] if (next > 0)
+                {
+                    half4 seen = SAMPLE_TEXTURE2D_GRAD(_LabPlate, sampler_LabPlate, i.uv.zw, du, dv);
+                    half much = next * seen.a;
+                    leaf += half4(seen.rgb * much, much);
+                    lie += SAMPLE_TEXTURE2D_GRAD(_LabPlateLie, sampler_LabPlateLie, i.uv.zw, du, dv) * much;
+                }
+                clip(leaf.a - .02);
+                leaf.rgb /= leaf.a;
+                lie /= leaf.a;
                 half cover = Opened(leaf.a, i.extra.y);
                 clip(cover - .02);
                 float3 p = i.world, eye = normalize(_WorldSpaceCameraPos - p), out_ = float3(eye.x, 0, eye.z);
