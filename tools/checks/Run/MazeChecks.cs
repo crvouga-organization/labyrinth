@@ -138,7 +138,7 @@ namespace Labyrinth.Checks
                     case "--only": only = args[++i]; break;
                     case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
                     case "--stand": var on = args[++i].Split(','); stand = new Point(float.Parse(on[0]), float.Parse(on[1])); if (on.Length > 3) toward = new Point(float.Parse(on[2]), float.Parse(on[3])); break;
-                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--only stairs|deeds] [--at X,Z] [--stand X,Z[,X,Z]]");
+                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--only stairs|deeds|loads] [--at X,Z] [--stand X,Z[,X,Z]]");
                 }
             var totals = new SortedDictionary<string, (int Good, int All)>();
             var faults = new List<string>();
@@ -170,7 +170,7 @@ namespace Labyrinth.Checks
                 foreach (bool second in new[] { false, true })
                 {
                     using var bot = new HuntBot(chart, second, Players[0]);
-                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : bot.TryStairs().Concat(bot.TryMaze())))
+                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : bot.TryStairs().Concat(bot.TryMaze()).Concat(bot.TryLoads())))
                         lock (totals)
                         {
                             var t = totals.TryGetValue(what, out var had) ? had : default;
@@ -251,6 +251,9 @@ namespace Labyrinth.Checks.Run
                     float along = new[] { -.7f, 0, .55f, .95f }[n & 3], across = (n / 4 % 3 - 1) * 1.2f;
                     bool above = n >= 12, down = (n + n / 4 + n / 12 & 1) == 0;
                     Point start = above ? high : foot, aim = b.At + up * (along * half) + side * (across * wide), to;
+                    // A surge sweeps people off their feet, which is its business
+                    // and not the stair's. Wait until there is time between two.
+                    while (plan.AreaOf(b.Bay) == AreaKind.Flood && Run.Ticks % RunRules.SurgePeriod is var beat && (beat < RunRules.SurgeLength || beat > RunRules.SurgePeriod - RunRules.SurgeRoar - 200)) Tick();
                     game.Place(0, start, MathF.Max(site.Sample(start).Y, plan.Built.Footing(start, float.MaxValue, Run, Run.Ticks, out _)));
                     for (int i = 0; i < 4; i++) Tick();
                     Stride(aim, 70);
@@ -338,22 +341,33 @@ namespace Labyrinth.Checks.Run
                 }
                 yield return ("clock hand", Struck(2.6f) && !Struck(4.6f), $"{h.At}");
             }
-            // Over every ladder again, both ways, with both arms round the
-            // treasure. Last of all, for it wakes the maze.
+        }
+
+        Action watch; // for a trial that waits for something to go wrong
+
+        // Over every ladder, both ways, with both arms round the treasure.
+        // Last of all, for it wakes the maze.
+        internal IEnumerable<(string What, bool Good, string Note)> TryLoads()
+        {
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var s = plan.Spots[i];
                 if (s.Kind != SpotKind.Ladder || s.Arg > 1 || plan.Spots[s.Link].Arg > 1) continue;
-                Point back = (s.At - plan.Spots[s.Link].At).Unit;
-                var (good, note) = Attempt(s.At + back * 1.8f, () =>
-                {
-                    Turnface(s.At);
-                    game.Give(0);
-                    Tick();
-                    if (!Loaded) { Say($"could not hold it at {Here}"); return false; }
-                    return Descend(i) && Loaded;
-                });
-                yield return ("ladder loaded", good, $"holds it {Loaded}, {note}");
+                Run.Spots[i] |= RunState.Opened;
+                Run.Spots[s.Link] |= RunState.Opened;
+                Point start = s.At + (s.At - plan.Spots[s.Link].At).Unit * 1.8f;
+                game.Place(0, start, site.Sample(start).Y);
+                Tick();
+                Turnface(s.At);
+                game.Give(0);
+                string lost = null;
+                watch = () => { if (lost == null && !Loaded) lost = $"it slipped at {Here} y {Self.Y:F2}, climbing {Me.Climb}, {game.Slip(0)}"; };
+                bool good = false;
+                string note = "";
+                try { Tick(); good = Descend(i) && Loaded; note = report.Log.Count == 0 ? "" : report.Log[^1]; }
+                catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
+                watch = null;
+                yield return ("ladder loaded", good, $"{s.At} y {s.Y:F2} from {start} in {plan.AreaAt(s.At)}: {lost ?? "still held"}, at {Here}, offered {Me.Hint}, {note}");
                 game.Give(-1);
             }
         }

@@ -455,11 +455,14 @@ namespace Labyrinth.Checks
                         (w != 5120 || scale == .625f), "dense scene resolution");
             }
             var usual = SceneQuality.At(SceneQuality.Default);
-            Require(usual.Pixels == SceneResolution.PixelBudget && usual.ShadowMetres == 170 && usual.ShadowMap == 4096,
+            Require(usual.Pixels == SceneResolution.PixelBudget && usual.ShadowMetres == 170 && usual.ShadowMap == 4096 &&
+                    usual.Samples == 4 && usual.Scan == 1024 && usual.Sky == 2048,
                     "the default quality changed the picture");
             for (int i = 1; i < SceneQuality.Names.Length; ++i)
                 Require(SceneQuality.At(i).Pixels > SceneQuality.At(i - 1).Pixels &&
-                        SceneQuality.At(i).ShadowMetres > SceneQuality.At(i - 1).ShadowMetres, "quality order");
+                        SceneQuality.At(i).ShadowMetres > SceneQuality.At(i - 1).ShadowMetres &&
+                        SceneQuality.At(i).Samples >= SceneQuality.At(i - 1).Samples && SceneQuality.At(i).Scan >= SceneQuality.At(i - 1).Scan &&
+                        SceneQuality.At(i).Sky >= SceneQuality.At(i - 1).Sky, "quality order");
             Lantern small = default, beacon = default;
             small.Extend(new Vector3(-0.14f, 0.82f, -0.17f));
             small.Extend(new Vector3(0.14f, 1.18f, 0.17f));

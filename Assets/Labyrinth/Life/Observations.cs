@@ -3,12 +3,13 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Life
 {
-    public enum Job : byte { Sleep, Rest, Walk, Tend, Greet, Startled }
+    // Added to at the end only. The last five are how the rest of a household passes the day.
+    public enum Job : byte { Sleep, Rest, Walk, Tend, Greet, Startled, Mend, Sweep, Sit, Drink, Angle }
     public enum Goods : byte { None, Water, Grain, Meal, Fish, Hay, Tideglass }
     public enum Errand : byte
     {
         Bed, Leave, Return, Well, Garden, Mill, Market, Inn, Quay, Serve,
-        ToFarm, Gate, Drill, Pasture, Fold, Bank, Reap, Back, ToMill, Claim, Close
+        ToFarm, Gate, Drill, Pasture, Fold, Bank, Reap, Back, ToMill, Claim, Close, Pastime
     }
     public enum SheepPose : byte { Stand, Walk, Graze, Drink, Rest, Alert, Bleat }
     public enum Footing : byte { Soil, Grass, Lane, Planks, Threshold, Indoors, Mud }
@@ -80,6 +81,14 @@ namespace Labyrinth.Life
             Threshold = fitted ? room.Threshold : default;
         }
 
+        // Somebody else of the same household, on a mat of their own.
+        internal Home(in Home family, Point bed)
+        {
+            this = family;
+            Bed = bed;
+            Bedding = default;
+        }
+
         internal Home(int address, IIsland island)
         {
             Plot = address;
@@ -120,6 +129,13 @@ namespace Labyrinth.Life
         public readonly ulong People, Face;
         public readonly int Age;
         public readonly float Complexion, Height, Voice;
+        // A child of the same people, not grown yet.
+        internal Identity(ulong seed, int id, int age) : this(seed, id)
+        {
+            Age = age;
+            if (age < 17) { Height *= .985f - .0275f * (17 - age); Voice *= 1 + .035f * (17 - age); }
+        }
+
         internal Identity(ulong seed, int id)
         {
             People = Rules.Stream(seed, 0x50454f504c45);

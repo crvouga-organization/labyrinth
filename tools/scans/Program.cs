@@ -57,7 +57,7 @@ namespace Labyrinth.Scanning
                 case "bake":
                 {
                     // Parts are independent. Order never depends on which ends first.
-                    var recipes = Catalogue.All;
+                    var recipes = Catalogue.Shipped;
                     Sources.Fetch(root, Sources.Pins(pins).Values);
                     var parts = new Part[recipes.Length];
                     System.Threading.Tasks.Parallel.For(0, recipes.Length, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 },

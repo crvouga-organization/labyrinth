@@ -190,7 +190,7 @@ namespace Labyrinth.Session
                 Check(velocity.Length < 256 && (kind == ActorKind.Bird || (!airborne && !singing)));
                 Check(kind switch
                 {
-                    ActorKind.Resident => pose <= (byte)Job.Startled,
+                    ActorKind.Resident => pose <= (byte)Job.Angle,
                     ActorKind.Sheep => pose <= (byte)SheepPose.Bleat,
                     _ => pose == 0
                 });

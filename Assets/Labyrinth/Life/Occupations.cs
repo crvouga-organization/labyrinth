@@ -75,17 +75,17 @@ namespace Labyrinth.Life
 
         void MountWork(Market market)
         {
-            if (!market.HasLedger || people.Length == 0 || settlement == null) return;
+            if (!market.HasLedger || households == 0 || settlement == null) return;
             var map = (ILayeredIsland)island;
             var bank = map.Atlas.Town.Sites;
             int count = 0;
-            var assigned = new int[people.Length];
+            var assigned = new int[households];
             for (int i = 0; i < bank.Count; i++)
             {
                 var record = bank[i];
                 if (record.Kind == Feature.Resident)
                 {
-                    if (count >= people.Length) throw new InvalidDataException("Extra work assignment");
+                    if (count >= households) throw new InvalidDataException("Extra work assignment");
                     var job = bank[record.Parent - 1];
                     var lease = settlement.Homes[count];
                     if (map.Frame.ToWorld(job.At).Distance(lease.Workplace) > 0.001f)
@@ -99,9 +99,10 @@ namespace Labyrinth.Life
                     throw new InvalidDataException("Unassigned work trail");
                 minds[id].Site.Trail.Add(map.Frame.ToWorld(record.At));
             }
-            if (count != people.Length) throw new InvalidDataException("Missing work assignments");
-            foreach (var m in minds)
+            if (count != households) throw new InvalidDataException("Missing work assignments");
+            for (int i = 0; i < households; i++)
             {
+                var m = minds[i];
                 var points = m.Site.Trail;
                 var home = m.Site.Lease;
                 if (points.Count < 2 || points[0].Distance(home.Approach) > 0.001f ||

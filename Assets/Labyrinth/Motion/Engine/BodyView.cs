@@ -117,6 +117,9 @@ namespace Labyrinth.Motion
 
         static Vector3 V(N3 n) => new Vector3(n.X, n.Y, n.Z);
 
+        // In the world, but in no picture and no shadow of the last frame.
+        public bool Unseen => root.activeSelf && !skin.isVisible;
+
         public void Show(in BodyPose pose, Vector3 viewer, Camera eye = null)
         {
             if (disposed) throw new ObjectDisposedException(nameof(BodyView));
@@ -157,7 +160,7 @@ namespace Labyrinth.Motion
                     float turn = pose.Tumble.Length();
                     spear.transform.RotateAround(V(pose.TumbleAbout), V(pose.Tumble / turn), turn * Mathf.Rad2Deg);
                 }
-                crowd.Write(row, rig.Bones, waterline, soaked);
+                crowd.Write(row, rig.Bones, waterline, soaked, cut.Hide);
             }
             if (sees)
             {
@@ -173,7 +176,7 @@ namespace Labyrinth.Motion
                     inward = new N3(down.x, down.y, down.z);
                 }
                 rig.Sleeves(reach, lens, inward, cut.Cap);
-                crowd.Write(sleeveRow, reach, waterline, soaked);
+                crowd.Write(sleeveRow, reach, waterline, soaked, cut.Hide);
             }
             if (!root.activeSelf) root.SetActive(true);
         }

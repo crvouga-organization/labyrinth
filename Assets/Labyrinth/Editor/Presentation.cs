@@ -45,6 +45,8 @@ namespace Labyrinth.Editor
             pipeline.supportsHDR = false;
             pipeline.mainLightShadowmapResolution = 4096;
             pipeline.additionalLightsShadowmapResolution = 1024;
+            // A wall in the market stands in the light of more than four lanterns.
+            pipeline.maxAdditionalLightsCount = 8;
             // No material samples scene depth. Keep depth testing but
             // don't force a full-screen copy or an extra geometry prepass.
             pipeline.supportsCameraDepthTexture = false;

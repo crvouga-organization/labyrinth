@@ -1,0 +1,9 @@
+# After dark: the road through the wood, the market from two sides, the quay and the works.
+road64 @road0.55 1.6 @road0.60 1.4 .64
+roadnight @road0.55 1.6 @road0.60 1.4 .74
+verge64 @road0.30 1.6 @road0.34 1.6 .66
+market @counter+0,-13 1.7 @counter 1.2 .74
+market2 @counter+13,0 1.7 @counter 1.2 .74
+street @road0.04 1.6 @counter 1.6 .74
+quay @landing 1.7 @counter 3 .74
+gatenight @entranceout14 1.6 @entranceout-6 5 .74

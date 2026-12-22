@@ -277,26 +277,25 @@ Shader "Labyrinth/Tide and Timber"
         {
             occlusion = 1;
             if (body == 2u) return 0.18;
-            if (family == 2u) return 0.31;
             // Fine fibres run down a lock of hair. A short worn grain stays on
-            // hide, a finer and shallower one on bare skin, and woven linen
-            // follows the clothes.
-            bool hair = body == 3u, cloth = family == 3u, bare = body == 1u;
-            float3 rate = _LabSkinRate[hair ? SKIN_THATCH : cloth ? SKIN_CLOTH : SKIN_SOIL].xyz;
-            float2 scale = hair ? float2(9, 2.4) : cloth ? rate.xx : bare ? float2(11, 11) : float2(6, 6);
+            // hide, a finer and shallower one on bare skin, woven linen
+            // follows the clothes, and iron keeps the marks of the hammer.
+            bool hair = body == 3u, cloth = family == 3u, bare = body == 1u, metal = family == 2u && !hair && !bare;
+            float3 rate = _LabSkinRate[hair ? SKIN_THATCH : cloth ? SKIN_CLOTH : metal ? SKIN_IRON : SKIN_SOIL].xyz;
+            float2 scale = hair ? float2(9, 2.4) : cloth || metal ? rate.xx : bare ? float2(11, 11) : float2(6, 6);
             uv *= scale; du *= scale; dv *= scale;
             half3 dye = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, uv, rate.z, du, dv).rgb;
             half4 grain = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, uv, rate.z, du, dv);
             // Only the difference from the mean. The colour is the animal's own.
             half mean = dot(SAMPLE_TEXTURE2D_ARRAY_LOD(_LabSkin, sampler_LabSkin, uv, rate.z, 9).rgb, half3(1, 1, 1));
-            tint *= lerp(1, dot(dye, half3(1, 1, 1)) / max(mean, .01), hair ? .7 : cloth ? 1 : bare ? .22 : .4);
+            tint *= lerp(1, dot(dye, half3(1, 1, 1)) / max(mean, .01), hair ? .7 : cloth ? 1 : bare ? .22 : metal ? .6 : .4);
             occlusion = lerp(1, grain.w, .6);
-            float2 relief = (grain.xy * 2 - 1) * rate.y * (hair ? float2(.86, .28) : bare ? float2(.5, .5) : float2(1, 1));
+            float2 relief = (grain.xy * 2 - 1) * rate.y * (hair ? float2(.86, .28) : bare ? float2(.5, .5) : metal ? float2(.4, .4) : float2(1, 1));
             float3 a = cross(dy, normal), b = cross(normal, dx);
             float3 u = a * du.x + b * dv.x, v = a * du.y + b * dv.y;
             float gain = rsqrt(max(1e-18, max(dot(u, u), dot(v, v))));
             normal = normalize(normal + (u * relief.x + v * relief.y) * (gain * .63));
-            return cloth ? grain.z : hair ? .65 : .53;
+            return cloth ? grain.z : hair ? .65 : metal ? .43 : .53;
         }
 
         // Only the mill wheel dips into the measured race. Its axle and the
@@ -445,8 +444,8 @@ Shader "Labyrinth/Tide and Timber"
                     m.rough = Tailoring(i.local.xy, du.xy, dv.xy, dx, dy, body, family, n, baseColor, m.shelter);
                     half cloth = family == 3u ? 1 : 0, metal = family == 2u ? 1 : 0;
                     m.normal = n;
-                    m.albedo = baseColor * (1 - .4 * soak) * (1 - .72 * metal);
-                    m.shine = lerp(.035, .16 + .62 * max(baseColor.r, max(baseColor.g, baseColor.b)), metal);
+                    m.albedo = baseColor * (1 - .4 * soak) * (1 - .4 * metal);
+                    m.shine = lerp(.035, .08 + .5 * max(baseColor.r, max(baseColor.g, baseColor.b)), metal);
                     m.through = .10 * cloth;
                 }
                 else if (kind == 9u && family == 0u)

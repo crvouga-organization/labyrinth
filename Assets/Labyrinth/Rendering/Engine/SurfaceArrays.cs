@@ -14,20 +14,21 @@ namespace Labyrinth.Rendering
     // 2.8 MB a slice, without it 512 texels and 2.8 MB a slice too.
     public sealed class SurfaceArrays : IDisposable
     {
-        // The middle size costs a quarter more work in all and looks finished
-        // from a few steps away.
-        static readonly int[] Packed = { 256, 512, 1024 }, Plain = { 256, 512 };
         readonly IReadOnlyList<IngredientSurface> slices;
         readonly bool blocks;
         readonly IEnumerator<bool> work;
         readonly Stopwatch clock = new Stopwatch();
         Texture2DArray growing;
+        bool closed;
 
         // Colour with height or coverage, then slope, roughness or light let
         // through, and open sky. Both change once, when Step says so.
         public Texture2DArray Colour { get; private set; }
         public Texture2DArray Relief { get; private set; }
-        public bool Complete { get; private set; }
+        // The player's quality may ask for less at any time, or for more again.
+        public int Widest { get; set; } = 1024;
+        int Goal => Math.Min(Widest, blocks ? 1024 : 512);
+        public bool Complete => closed || Width == Goal;
         public int Width => Colour ? Colour.width : 0;
         public float Milliseconds { get; private set; }
 
@@ -47,20 +48,21 @@ namespace Labyrinth.Rendering
             bool changed = false;
             do
             {
-                if (!work.MoveNext()) { Complete = true; break; }
-                if (!work.Current) continue;
-                changed = true;
-                break;
+                work.MoveNext();
+                changed = work.Current;
             }
-            while (clock.Elapsed.TotalMilliseconds < milliseconds);
+            while (!changed && clock.Elapsed.TotalMilliseconds < milliseconds);
             Milliseconds += (float)clock.Elapsed.TotalMilliseconds;
             return changed;
         }
 
         IEnumerable<bool> Fill()
         {
-            foreach (int size in blocks ? Packed : Plain)
+            // The middle size costs a quarter more work in all and looks
+            // finished from a few steps away.
+            for (;;)
             {
+                int size = Width == 0 ? 256 : Math.Min(Width * 2, Goal);
                 Texture2DArray first = null;
                 for (int map = 0; map < 2; ++map)
                 {
@@ -110,7 +112,7 @@ namespace Labyrinth.Rendering
         {
             work.Dispose();
             Release(Colour); Release(Relief); Release(growing); Release(waiting);
-            Complete = true;
+            closed = true;
         }
     }
 }
