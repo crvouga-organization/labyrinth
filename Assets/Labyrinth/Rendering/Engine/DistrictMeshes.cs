@@ -338,19 +338,24 @@ namespace Labyrinth.Rendering
         }
 
         // parent: the district itself, which never moves.
-        public void Place(Piece[] pieces, Transform parent, Vector3 local, bool shadows = true)
+        public void Place(Piece[] pieces, Transform parent, Vector3 local, bool shadows = true, List<MeshRenderer> kept = null)
         {
             var shift = new System.Numerics.Vector3(local.x, local.y, local.z);
             foreach (var piece in pieces)
-                standing.Add(new Standing(Node(piece.Levels[0], parent, local, piece.Skin, shadows), piece, shift));
+            {
+                var one = Node(piece.Levels[0], parent, local, piece.Skin, shadows);
+                standing.Add(new Standing(one, piece, shift));
+                kept?.Add(one);
+            }
         }
 
         // A part that stands still, in pieces and with levels if the loading made them.
-        public void Place(string name, Fittings part, Transform parent, Vector3 local, bool shadows = true)
+        public void Place(string name, Fittings part, Transform parent, Vector3 local, bool shadows = true, List<MeshRenderer> kept = null)
         {
             var models = Models?.Take(part);
-            if (models == null) Place(Upload(name, part), parent, local, shadows: shadows);
-            else Place(Upload(name, models), parent, local, shadows: shadows);
+            if (models != null) { Place(Upload(name, models), parent, local, shadows, kept); return; }
+            var one = Place(Upload(name, part), parent, local, shadows: shadows);
+            kept?.Add(one.GetComponent<MeshRenderer>());
         }
 
         // Colour and shadows share a level, so nothing shades itself.
