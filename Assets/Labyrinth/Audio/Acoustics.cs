@@ -20,10 +20,12 @@ namespace Labyrinth.Audio
         public readonly Point Listener, Wind;
         public readonly float Y, Yaw, Rain, Cover, Surf, Harbor, Works, Shelter;
         public readonly bool Returning;
+        public readonly AreaKind Area;      // the part of the maze around the listener
+        public readonly float Surge;        // how near the flood under it is
 
         public AcousticScene(Point listener, float y, float yaw, Point wind = default, float rain = 0,
                              float cover = 0, float surf = 0, float harbor = 0, float works = 0,
-                             bool returning = false, float shelter = 0)
+                             bool returning = false, float shelter = 0, AreaKind area = AreaKind.None, float surge = 0)
         {
             if (!listener.Finite || !wind.Finite || !Finite(y) || !Finite(yaw) ||
                 !Finite(rain) || !Finite(cover) || !Finite(surf) || !Finite(harbor) ||
@@ -32,10 +34,12 @@ namespace Labyrinth.Audio
             Rain = Clamp(rain, 0, 1); Cover = Clamp(cover, 0, 1); Surf = Clamp(surf, 0, 1);
             Harbor = Clamp(harbor, 0, 1); Works = Clamp(works, 0, 1);
             Returning = returning; Shelter = Clamp(shelter, 0, 1);
+            Area = area < AreaKind.Count ? area : AreaKind.None; Surge = Clamp(surge, 0, 1);
         }
 
         public static AcousticScene Observe(IIsland island, Point at, float y, float yaw,
-                                            Point wind, float rain, bool returning, float shelter = 0)
+                                            Point wind, float rain, bool returning, float shelter = 0,
+                                            AreaKind area = AreaKind.None, float surge = 0)
         {
             var site = island.Sample(at);
             var port = island.Port;
@@ -49,7 +53,7 @@ namespace Labyrinth.Audio
             float surf = MathF.Max(1 - Ease(shore / 43), Ease(site.Depth * 3) *
                 (1 - Ease(MathF.Abs(y - site.Water) / 12)));
             return new AcousticScene(at, y, yaw, wind, rain, site.Cover, surf,
-                                     home * (1 - works), works, returning, shelter);
+                                     home * (1 - works), works, returning, shelter, area, surge);
         }
     }
 

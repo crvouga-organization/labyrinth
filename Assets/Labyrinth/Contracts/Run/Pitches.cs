@@ -5,7 +5,7 @@ namespace Labyrinth.Contracts
 {
     // Whether there is room to stand something here without blocking a road,
     // a door, a stream or anything the survey already placed.
-    internal sealed class Pitches
+    internal sealed partial class Pitches
     {
         const int Tile = 8;
         readonly IIsland island;
@@ -69,6 +69,13 @@ namespace Labyrinth.Contracts
             foreach (var log in relief.Timber) if (log.Covers(p, pad)) return true;
             foreach (var cave in relief.Caves) if (cave.Contains(p, pad + .5f)) return true;
             return false;
+        }
+
+        // Clear of everything standing and kept, whatever the ground is like.
+        internal bool Free(Point p, float radius)
+        {
+            foreach (var (keep, room) in kept) if (keep.Distance(p) < room + radius) return false;
+            return !Solid(p, radius, .55f);
         }
 
         // Level, dry and empty over a disc.

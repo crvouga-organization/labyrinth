@@ -33,7 +33,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < maze.Bays.Count; i++)
             {
                 var bay = maze.Bays[i];
-                if (bay.Ring != Ring.Hedge) continue;
+                if (bay.Ring != Ring.Hedge || plan.AreaOf(i) is AreaKind.Alleys or AreaKind.Ruins) continue;
                 var key = ((int)Floor(bay.At.X / (Maze.Pitch * 3)), (int)Floor(bay.At.Z / (Maze.Pitch * 3)));
                 if (!beds.TryGetValue(key, out var bed)) beds.Add(key, bed = new Bed { At = bay.At, Y = bay.Y });
                 for (int way = 0; way < 4; way++)

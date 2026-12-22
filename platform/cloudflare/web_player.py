@@ -66,10 +66,10 @@ def streaming(web, inputs):
     if set(islands.iterdir()) != {index}:
         verified.update(catalogue_files(islands, inputs["islands.index"]))
     data = art.read_bytes()
-    require(data[:9] == b"LABART01\x0b", "Expected eleven ingredient families")
+    require(data[:9] == b"LABART01\x0d", "Expected thirteen ingredient families")
     offset = 9
     previous = b""
-    for _ in range(11):
+    for _ in range(13):
         require(offset < len(data), "Short ingredient record")
         length = data[offset]
         name = data[offset + 1:offset + 1 + length]

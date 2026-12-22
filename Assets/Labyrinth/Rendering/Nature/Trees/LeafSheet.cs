@@ -10,7 +10,7 @@ namespace Labyrinth.Rendering
     internal sealed class LeafSheet
     {
         public const int Size = 512, Levels = 8;
-        public readonly byte[][] Light = new byte[Leaves.Count][], Lie = new byte[Leaves.Count][];
+        public readonly byte[][] Light = new byte[TreeLeaf.Count][], Lie = new byte[TreeLeaf.Count][];
 
         // One slice while it is being painted.
         sealed class Canvas
@@ -201,13 +201,13 @@ namespace Labyrinth.Rendering
             var dice = new TreeDice(Rules.Stream(0x4c454156, (ulong)slice));
             switch (slice)
             {
-                case Leaves.Oak: Broad(c, ref dice, new V(.270f, .355f, .135f), new V(.47f, .50f, .24f), .150f, OakLeaf, 5, .30f, 4, 9, false); break;
-                case Leaves.Beech: Broad(c, ref dice, new V(.260f, .365f, .140f), new V(.42f, .48f, .22f), .112f, Oval, 8, .20f, 5, 13, true); break;
-                case Leaves.Alder: Broad(c, ref dice, new V(.235f, .345f, .150f), new V(.40f, .47f, .24f), .125f, Round, 6, .26f, 4, 9, false); break;
-                case Leaves.Holm: Broad(c, ref dice, new V(.255f, .305f, .155f), new V(.36f, .39f, .23f), .092f, Lance, 0, .26f, 6, 12, false); break;
-                case Leaves.Pine: Needles(c, ref dice); break;
-                case Leaves.Fir: Comb(c, ref dice); break;
-                case Leaves.Palm: Frond(c, ref dice); break;
+                case TreeLeaf.Oak: Broad(c, ref dice, new V(.270f, .355f, .135f), new V(.47f, .50f, .24f), .150f, OakLeaf, 5, .30f, 4, 9, false); break;
+                case TreeLeaf.Beech: Broad(c, ref dice, new V(.260f, .365f, .140f), new V(.42f, .48f, .22f), .112f, Oval, 8, .20f, 5, 13, true); break;
+                case TreeLeaf.Alder: Broad(c, ref dice, new V(.235f, .345f, .150f), new V(.40f, .47f, .24f), .125f, Round, 6, .26f, 4, 9, false); break;
+                case TreeLeaf.Holm: Broad(c, ref dice, new V(.255f, .305f, .155f), new V(.36f, .39f, .23f), .092f, Lance, 0, .26f, 6, 12, false); break;
+                case TreeLeaf.Pine: Needles(c, ref dice); break;
+                case TreeLeaf.Fir: Comb(c, ref dice); break;
+                case TreeLeaf.Palm: Frond(c, ref dice); break;
                 default: Bare(c, ref dice); break;
             }
             (Light[slice], Lie[slice]) = c.Done();
@@ -355,12 +355,12 @@ namespace Labyrinth.Rendering
         public (byte[], byte[]) Levelled()
         {
             int bytes = 0;
-            for (int m = 0; m < Levels; m++) bytes += (Size >> m) * (Size >> m) * 4 * Leaves.Count;
+            for (int m = 0; m < Levels; m++) bytes += (Size >> m) * (Size >> m) * 4 * TreeLeaf.Count;
             var light = new byte[bytes]; var lie = new byte[bytes];
             var a = (byte[][])Light.Clone(); var b = (byte[][])Lie.Clone();
             int at = 0;
             for (int m = 0, n = Size; m < Levels; m++, n /= 2)
-                for (int s = 0; s < Leaves.Count; s++)
+                for (int s = 0; s < TreeLeaf.Count; s++)
                 {
                     int run = n * n * 4;
                     if (a[s] != null)

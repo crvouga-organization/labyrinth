@@ -39,8 +39,8 @@ internal static partial class Shot {
     pack.Layout("tree", TreeCorner.Bytes, "\"position\":[4,\"SHORT\",true,0],\"normal\":[4,\"BYTE\",true,8],\"facts\":[4,\"UNSIGNED_BYTE\",true,12],\"uv\":[2,\"UNSIGNED_SHORT\",true,16]");
     pack.Layout("plate", PlateCorner.Bytes, "\"position\":[4,\"FLOAT\",false,0],\"facts\":[4,\"UNSIGNED_BYTE\",true,16],\"more\":[2,\"UNSIGNED_SHORT\",true,20]");
     var (light, lie) = trees.Leaves.Levelled();
-    pack.Texture("_LabLeaf", "array", "srgb8", LeafSheet.Size, LeafSheet.Size, Leaves.Count, light, "clamp", LeafSheet.Levels, false, 4);
-    pack.Texture("_LabLeafLie", "array", "rgba8", LeafSheet.Size, LeafSheet.Size, Leaves.Count, lie, "clamp", LeafSheet.Levels, false, 4);
+    pack.Texture("_LabLeaf", "array", "srgb8", LeafSheet.Size, LeafSheet.Size, TreeLeaf.Count, light, "clamp", LeafSheet.Levels, false, 4);
+    pack.Texture("_LabLeafLie", "array", "rgba8", LeafSheet.Size, LeafSheet.Size, TreeLeaf.Count, lie, "clamp", LeafSheet.Levels, false, 4);
     (light, lie) = trees.Levelled(out int levels);
     pack.Texture("_LabPlate", "2d", "srgb8", Forest.Sheet, Forest.Sheet, 1, light, "clamp", levels, false); pack.Texture("_LabPlateLie", "2d", "rgba8", Forest.Sheet, Forest.Sheet, 1, lie, "clamp", levels, false);
     if (Environment.GetEnvironmentVariable("SHEETS") is string sheets) { File.WriteAllBytes(sheets + "/leaves.rgba", trees.Leaves.Light.Where(l => l != null).SelectMany(l => l).ToArray()); File.WriteAllBytes(sheets + "/plates.rgba", trees.PlateLight); File.WriteAllBytes(sheets + "/lie.rgba", trees.Leaves.Lie.Where(l => l != null).SelectMany(l => l).ToArray()); }

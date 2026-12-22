@@ -1,0 +1,67 @@
+#ifndef LABYRINTH_LAND_INCLUDED
+#define LABYRINTH_LAND_INCLUDED
+// What grows where. The ground paints its turf and the blades take root by
+// the same sums, so a meadow ends where its soil begins to show. Needs
+// Patch() from LabyrinthSkins.hlsl.
+
+struct Mottle { float wide, mid, fine, all; };   // each 0 to 1
+
+Mottle MottleAt(float2 p)
+{
+    Mottle m;
+    m.wide = Patch(p * .043);
+    m.mid = Patch(p * .21 + 7.3);
+    m.fine = Patch(p * .9 + 3.1);
+    m.all = m.wide * .5 + m.mid * .33 + m.fine * .17;
+    return m;
+}
+
+// Where the beach gives way to soil, by height above the sea.
+float ShoreEdge(float sand, float above, Mottle m)
+{
+    return sand * smoothstep(3.4, 1.2, above + 1.1 * (m.all - .5));
+}
+
+// Wear across a cart road. Weeds come up on the hump between the wheels
+// where the road is little used. lane in metres from its middle.
+float WornAt(float wear, float lane, Mottle m)
+{
+    return wear * (1 - .92 * smoothstep(.36, .12, lane + .22 * (m.fine - .5)) * smoothstep(.40, .62, m.wide * .6 + m.mid * .4));
+}
+
+// Share of closed turf. wear, tilled, litter and edge from 0 to 1.
+float TurfShare(float wear, float tilled, float litter, float edge, float slope, Mottle m)
+{
+    float turf = saturate(1.30 - 1.05 * litter - 2.1 * wear - 1.4 * tilled - 1.35 * edge + .7 * (m.all - .5));
+    return turf * smoothstep(.62, .40, slope + .2 * (m.mid - .5));
+}
+
+// Sun-bleached on dry banks, deep green in the damp. 0 dry, 1 lush.
+float Lushness(float moist, Mottle m)
+{
+    return saturate(moist * 1.15 + .10 + .85 * (m.wide - .5) + .30 * (m.mid - .5));
+}
+
+// Mean colour of a meadow seen from far enough to lose the blades.
+half3 MeadowColor(float lush, Mottle m)
+{
+    half3 straw = half3(.168, .142, .052), olive = half3(.092, .110, .028), green = half3(.046, .084, .018);
+    half3 c = lush < .5 ? lerp(straw, olive, lush * 2) : lerp(olive, green, lush * 2 - 1);
+    return c * (.82 + .36 * m.mid);
+}
+
+// The square of land that CoverMap keeps round the eye.
+#define COVER_METRES 96.0
+
+// From the mean of a scan to the colour that surface has on this land.
+half3 Dye(float slice, half3 meadow, float moist, Mottle m)
+{
+    if (slice == SKIN_TURF) return meadow / half3(.076, .093, .030);
+    half damp = saturate(moist + .5 * (m.mid - .5));
+    if (slice == SKIN_LEAVES) return lerp(half3(.98, 1.12, 1.10), half3(.46, .62, .60), damp);
+    if (slice == SKIN_SOIL) return lerp(half3(.84, .92, 1.02), half3(.44, .50, .56), damp);
+    if (slice == SKIN_PATH) return half3(.84, .82, .77) * (.80 + .32 * m.mid);
+    if (slice == SKIN_GRAVEL) return half3(.80, .84, .86) * (.80 + .36 * m.mid);
+    return 1;
+}
+#endif

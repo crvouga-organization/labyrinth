@@ -1,6 +1,6 @@
 #!/bin/bash
 # shoot.sh OUT SEED CAMERAS [options as JSON]: photograph one island offline.
-#   SIZE=1600x1000   ONLY=beach,brook   PAGE=1 (the pair's second island)   NOBUILD=1   NOPACK=1 (same scene again)
+#   SIZE=1600x1000   ONLY=beach,brook   PAGE=1 (the pair's second island)   NOBUILD=1   NOPACK=1 (same scene again)   DRAW=0 (stop after packing)
 set -euo pipefail
 cd "$(dirname "$0")/../.."; R=$PWD; S=$R/.local/studio; O=$S/out/$1; seed=$2; cams=$3; more=${4:-}
 export SIZE=${SIZE:-1120x700} PLAYWRIGHT=${PLAYWRIGHT:-$S/node/package.json}
@@ -16,5 +16,6 @@ if [ -z "${NOPACK:-}" ]; then
   heavy dotnet "$S/bin/Studio.dll" "$O" "$seed" "${PAGE:-0}" "$cams"
   [ -f "$S/charts/$seed.chart" ] || cp "$O/chart-$seed.chart" "$S/charts/$seed.chart"
 fi
+[ "${DRAW:-1}" != 0 ] || exit 0
 options=$(python3 -c 'import json,os,sys; o=json.loads(sys.argv[1] or "{}"); o.setdefault("size",os.environ["SIZE"]); e=os.environ.get("ONLY"); e and o.setdefault("only",e); c=os.environ.get("CHROME"); c and o.setdefault("chrome",c); print(json.dumps(o))' "$more")
 heavy node tools/studio/look/look.mjs "$O/scene" "$S/look" "$O" "$options"
