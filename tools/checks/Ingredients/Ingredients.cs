@@ -136,8 +136,7 @@ namespace Labyrinth.Checks
                             "joint-local position, normal and binding");
                 }
             }
-            Require(library.Load("cumulus").Tile("clouds").Linear &&
-                    library.Load("glazes").Tile("timber").Linear &&
+            Require(library.Load("glazes").Tile("timber").Linear &&
                     !library.Load("pigments").Tile("wetness").Linear, "correct colour spaces");
             Require(library.Load("timbres").Sound("bell").Mono.Length > 4 * 48000, "preserve the ship bell tail");
             CheckContactTimbres(library.Load("timbres"));

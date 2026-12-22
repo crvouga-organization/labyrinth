@@ -124,6 +124,17 @@ namespace Labyrinth.Rendering
             return rgba;
         }
 
+        // The packaged billows lie flat, eight layers to a row of a 512 page.
+        public static byte[] Stack(byte[] flat)
+        {
+            const int n = Billow, across = 512 / n;
+            var solid = new byte[4 * n * n * n];
+            for (int z = 0; z < n; z++)
+                for (int y = 0; y < n; y++)
+                    Array.Copy(flat, 4 * ((z / across * n + y) * 512 + z % across * n), solid, 4 * ((z * n + y) * n), 4 * n);
+            return solid;
+        }
+
         static void Smooth(float[] field, int n, int cells, ulong seed, float weight)
         {
             float At(int x, int y, int z) => Rules.Unit(seed, (ulong)(((z % cells) * cells + y % cells) * cells + x % cells));

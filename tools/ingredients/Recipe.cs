@@ -95,8 +95,6 @@ namespace Labyrinth.Baking
                 new Recipe("ashlar", () => new Workshop().Ashlar(seed, variants), seed, variants, null, joinery, masonry),
                 new Recipe("bower", () => new Workshop().Canopy(seed, variants), seed, variants, null,
                            joinery, canopy, "Game/Art/Hillside.cs"),
-                new Recipe("cumulus", () => Workshop.Clouds(seed), seed, null, null,
-                           surface, "Game/Rendering/LabyrinthLight.hlsl"),
                 new Recipe("flagship", () => new Workshop().Ships(), null, null, null,
                            joinery, "Game/Art/Shipwright.cs", "Game/Art/Rigging.cs"),
                 new Recipe("foliage", Slices.Foliage, null, null, null, slices, "Foliage/"),
@@ -111,7 +109,8 @@ namespace Labyrinth.Baking
                            joinery, masonry),
                 new Recipe("surfaces", Slices.Surfaces, null, null, null, slices, "Materials/"),
                 new Recipe("timbres", () => Timbres.Contacts(seed), seed, null, null,
-                           "Recipes/Timbres.cs", "Game/Audio/")
+                           "Recipes/Timbres.cs", "Game/Audio/"),
+                new Recipe("weather", Slices.Weather, null, null, null, slices, "Recipes/SurfaceWriter.cs", "Game/Rendering/")
             };
         }
     }

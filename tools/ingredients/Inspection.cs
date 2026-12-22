@@ -5,6 +5,7 @@ using System.Numerics;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
+using Labyrinth.Rendering;
 using static Labyrinth.Art.IngredientLibrary;
 
 namespace Labyrinth.Baking
@@ -154,7 +155,7 @@ namespace Labyrinth.Baking
             }
             int products = models.Count + tiles.Count + sounds.Count + family.Surfaces.Count;
             Check(family.Surfaces.Count == 0 || family.Surfaces.Count == products);
-            System.Threading.Tasks.Parallel.ForEach(family.Surfaces,
+            if (recipe.Family != "weather") System.Threading.Tasks.Parallel.ForEach(family.Surfaces,
                 new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, Slice);
             switch (recipe.Family)
             {
@@ -348,22 +349,22 @@ namespace Labyrinth.Baking
                     var ramp = family.Tile("wetness");
                     Check(products == 1 && !ramp.Linear && ramp.Width == 32 && ramp.Height == 15);
                     break;
-                case "cumulus":
-                    var sky = family.Tile("clouds");
-                    Check(products == 1 && sky.Linear && sky.Width == 512 && sky.Height == 512);
-                    int Mass(int x, int y) => sky.Rgba[4 * ((x & 511) + (y & 511) * 512)];
-                    for (int i = 0; i < sky.Width; i++)
+                case "weather":
+                    Check(products == 1);
+                    var air = family.Surfaces[0];
+                    Check(air.Name == "weather");
+                    // What a player decodes must still be what NatureTiles draws.
+                    foreach (var (coded, wanted, channels) in new[] {
+                        (air.Colour, NatureTiles.Ripples(), 4), (air.Relief, Slices.Flat(NatureTiles.Billows()), 2) })
                     {
-                        int row = i * sky.Width;
-                        Check(Math.Abs(sky.Rgba[4 * row] - sky.Rgba[4 * (row + sky.Width - 1)]) < 40);
-                        Check(Math.Abs(sky.Rgba[4 * i] - sky.Rgba[4 * (i + sky.Width * (sky.Height - 1))]) < 40);
-                        for (int x = 0; x < sky.Width; x++)
+                        var stream = new SurfaceStream(coded, 0);
+                        foreach (bool _ in stream.Decode()) { }
+                        Check(stream.Size == 512 && stream.Texels.Length == wanted.Length);
+                        for (int c = 0; c < channels; c++)
                         {
-                            int at = (row + x) * 4;
-                            int east = Mass(x+6, i) - Mass(x-6, i);
-                            int north = Mass(x, i+6) - Mass(x, i-6);
-                            Check(Math.Abs(2 * sky.Rgba[at+2] - 255 + east) <= 1 &&
-                                  Math.Abs(2 * sky.Rgba[at+3] - 255 + north) <= 1);
+                            double error = 0;
+                            for (int j = c; j < wanted.Length; j += 4) error += (wanted[j] - stream.Texels[j]) * (wanted[j] - stream.Texels[j]);
+                            Check(Math.Sqrt(error / (512 * 512)) < 6);
                         }
                     }
                     break;

@@ -14,7 +14,7 @@ namespace Labyrinth.Rendering
     // 2.8 MB a slice, without it 512 texels and 2.8 MB a slice too.
     public sealed class SurfaceArrays : IDisposable
     {
-        const int Early = 128;
+        const int Early = 256;
         readonly IReadOnlyList<IngredientSurface> slices;
         readonly bool blocks;
         readonly IEnumerator<bool> work;
@@ -25,8 +25,6 @@ namespace Labyrinth.Rendering
         // through, and open sky. Both change once, when Step says so.
         public Texture2DArray Colour { get; private set; }
         public Texture2DArray Relief { get; private set; }
-        // Metres across one repeat of each slice, and its mean linear colour.
-        public readonly Vector4[] Scales;
         public bool Complete { get; private set; }
         public float Milliseconds { get; private set; }
 
@@ -34,9 +32,6 @@ namespace Labyrinth.Rendering
         {
             this.slices = slices;
             blocks = SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
-            Scales = new Vector4[slices.Count];
-            for (int i = 0; i < Scales.Length; ++i)
-                Scales[i] = new Vector4(slices[i].Mean.X, slices[i].Mean.Y, slices[i].Mean.Z, slices[i].Metres);
             work = Fill().GetEnumerator();
         }
 
@@ -96,7 +91,9 @@ namespace Labyrinth.Rendering
                 name = linear ? "Scanned relief" : "Scanned colour",
                 wrapMode = slices[0].Cutout ? TextureWrapMode.Clamp : TextureWrapMode.Repeat,
                 filterMode = FilterMode.Trilinear,
-                anisoLevel = slices[0].Cutout ? 1 : 4
+                // Pixels are the bottleneck. The coarse levels of the second
+                // map carry the lost relief as roughness, so it needs less.
+                anisoLevel = slices[0].Cutout ? 1 : linear ? 2 : 4
             };
         }
 

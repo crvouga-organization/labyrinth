@@ -42,7 +42,7 @@ namespace Labyrinth.Rendering
         public Material Stream { get; }
         public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
 
-        public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root)
+        public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art)
         {
             climate = island.Climate;
             for (int i = 0; i < names.Length; i++) names[i] = Shader.PropertyToID(FrameFacts.Names[i]);
@@ -60,8 +60,11 @@ namespace Labyrinth.Rendering
                 ripple.wrapMode = TextureWrapMode.Repeat;
                 ripple.filterMode = FilterMode.Trilinear;
                 ripple.anisoLevel = 8;
-                ripple.SetPixelData(NatureTiles.Ripples(), 0);
-                ripple.Apply(true, true);
+                var weather = art.Load("weather").Surfaces[0];
+                var mips = new SurfaceMips(false);
+                foreach (bool ready in mips.Run(weather, false))
+                    if (ready) ripple.SetPixelData(mips.Bytes, mips.Level);
+                ripple.Apply(false, true);
                 Shader.SetGlobalTexture(Ripple, ripple);
 
                 const int n = NatureTiles.Billow;
@@ -69,7 +72,8 @@ namespace Labyrinth.Rendering
                 noise.name = "Billows";
                 noise.wrapMode = TextureWrapMode.Repeat;
                 noise.filterMode = FilterMode.Trilinear;
-                noise.SetPixelData(NatureTiles.Billows(), 0);
+                foreach (bool _ in mips.Run(weather, true)) { }
+                noise.SetPixelData(NatureTiles.Stack(mips.Bytes), 0);
                 noise.Apply(true, true);
                 dome.SetTexture(Noise, noise);
 
@@ -115,6 +119,7 @@ namespace Labyrinth.Rendering
                     map.filterMode = FilterMode.Trilinear;
                     if (!map.Create()) throw new InvalidOperationException("The browser cannot draw to half float textures.");
                 }
+                for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Ground)i), Surfaces.Relief((Ground)i), i);
                 Open(root, sea);
             }
             catch
