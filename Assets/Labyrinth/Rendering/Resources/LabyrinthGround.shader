@@ -176,7 +176,8 @@ Shader "Labyrinth/Ground"
                 Rank(k, left, SKIN_PATH, path);
                 Rank(k, left, SKIN_LEAVES, Eroded(saturate(1.55 * litter - 1.6 * wear - edge + .35 * (mid - .5)), grain) * smoothstep(.7, .45, slope));
                 Rank(k, left, SKIN_GRAVEL, lerp(Eroded(scree * .9, grain), scree * .8, smoothstep(30, 120, away)));
-                Rank(k, left, SKIN_TURF, Eroded(turf, grain));
+                // Sod does not end at a line. It frays into single tussocks.
+                Rank(k, left, SKIN_TURF, saturate((turf - .5) * 1.9 + .5 + 1.5 * grain * saturate(turf * 4) * saturate((1 - turf) * 4)));
                 Rank(k, left, SKIN_SOIL, 1);
 
                 bool across = abs(n.x) > abs(n.z);

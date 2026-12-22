@@ -23,10 +23,10 @@ float ShoreEdge(float sand, float above, Mottle m)
 }
 
 // Wear across a cart road. Weeds come up on the hump between the wheels
-// where the road is little used. lane in metres from its middle.
+// where the road is little used, thin at first. lane in metres from its middle.
 float WornAt(float wear, float lane, Mottle m)
 {
-    return wear * (1 - .92 * smoothstep(.36, .12, lane + .22 * (m.fine - .5)) * smoothstep(.40, .62, m.wide * .6 + m.mid * .4));
+    return wear * (1 - .76 * smoothstep(.46, .04, lane + .26 * (m.fine - .5)) * smoothstep(.36, .74, m.wide * .6 + m.mid * .4));
 }
 
 // Share of closed turf. wear, tilled, litter and edge from 0 to 1.
@@ -58,7 +58,7 @@ half3 Dye(float slice, half3 meadow, float moist, Mottle m)
 {
     if (slice == SKIN_TURF) return meadow / half3(.076, .093, .030);
     half damp = saturate(moist + .5 * (m.mid - .5));
-    if (slice == SKIN_LEAVES) return lerp(half3(1.30, 1.24, 1.02), half3(.86, .80, .64), damp);
+    if (slice == SKIN_LEAVES) return lerp(half3(1.08, 1.15, 1.00), half3(.78, .80, .67), damp);
     if (slice == SKIN_SOIL) return lerp(half3(.84, .92, 1.02), half3(.44, .50, .56), damp);
     if (slice == SKIN_PATH) return half3(.84, .82, .77) * (.80 + .32 * m.mid);
     // Packed by the sea, but the same sand.

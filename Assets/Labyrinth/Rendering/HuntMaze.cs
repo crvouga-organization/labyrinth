@@ -114,7 +114,7 @@ namespace Labyrinth.Rendering
                 var m = new Mason
                 {
                     F = bed.Core, Leaves = bed.Leaves, Fine = bed.Fine, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
-                    Bay = bay, Area = kind, Seed = Rules.Stream(plan.Seed, 0x4d6153 + (ulong)i)
+                    Bay = bay, Area = kind, Seed = Seeded(plan, i)
                 };
                 Lightly(m, () => Pave(m));
                 Dress(m, i);
@@ -185,29 +185,48 @@ namespace Labyrinth.Rendering
 
         // ------------------------------------------------------------ floors
 
+        static (uint Stone, uint Other, float Kept, float Size, byte Kind) Flooring(AreaKind area) => area switch
+        {
+            AreaKind.Hedges => (0x7f7c66u, 0x6c7058u, .22f, 1f, Matte), AreaKind.Garden => (0xa2937au, 0x8e8468u, .5f, 1f, Matte),
+            AreaKind.Ruins => (0x847a6au, 0x6e675cu, .42f, 1f, Matte), AreaKind.Alleys => (0x6d6a66u, 0x57565au, .97f, .5f, Matte),
+            AreaKind.Halls => (0x8f8b80u, 0x74736fu, .94f, 1f, Matte), AreaKind.Flood => (0x4d5a58u, 0x3f4c4cu, .95f, .5f, Matte),
+            AreaKind.Library => (0x6a4a32u, 0x573b29u, .96f, 1f, Wood), AreaKind.Crypt => (0x6c6a6eu, 0x57565cu, .92f, 1f, Matte),
+            AreaKind.Clock => (0x6c6256u, 0x4f4b46u, .95f, 1f, Matte), _ => (0x77786cu, 0x66695fu, .5f, 1f, Matte)
+        };
+
+        internal static ulong Seeded(RunPlan plan, int bay) => Rules.Stream(plan.Seed, 0x4d6153 + (ulong)bay);
+
+        // Whether a slab of a court still lies, counted from its middle. The
+        // ways through keep more of them than the corners.
+        static bool Laid(ulong seed, AreaKind area, int i, int j, out ulong id)
+        {
+            var (_, _, kept, size, _) = Flooring(area);
+            id = Rules.Stream(seed, (ulong)((i + 40) * 128 + j + 40));
+            return Rules.Unit(id, 1) <= (Min(Abs((i + .5f) * size), Abs((j + .5f) * size)) < 1.6f ? kept + .18f : kept - .12f);
+        }
+
+        // The same for a place in a court, for whatever would grow there.
+        internal static bool Laid(RunPlan plan, int bay, Point p)
+        {
+            var area = plan.AreaOf(bay);
+            float size = Flooring(area).Size;
+            Point off = p - plan.Maze.Bays[bay].At;
+            int n = (int)Round(5.5f / size), i = (int)Floor(off.X / size), j = (int)Floor(off.Z / size);
+            return i >= -n && i < n && j >= -n && j < n && Laid(Seeded(plan, bay), area, i, j, out _);
+        }
+
         // Paving laid on the measured ground, worn through where feet and
         // roots have had their way with it.
         static void Pave(Mason m)
         {
-            (uint stone, uint other, float kept, float size, byte kind) = m.Area switch
-            {
-                AreaKind.Hedges => (0x7f7c66u, 0x6c7058u, .22f, 1f, Matte), AreaKind.Garden => (0xa2937au, 0x8e8468u, .5f, 1f, Matte),
-                AreaKind.Ruins => (0x847a6au, 0x6e675cu, .42f, 1f, Matte), AreaKind.Alleys => (0x6d6a66u, 0x57565au, .97f, .5f, Matte),
-                AreaKind.Halls => (0x8f8b80u, 0x74736fu, .94f, 1f, Matte), AreaKind.Flood => (0x4d5a58u, 0x3f4c4cu, .95f, .5f, Matte),
-                AreaKind.Library => (0x6a4a32u, 0x573b29u, .96f, 1f, Wood), AreaKind.Crypt => (0x6c6a6eu, 0x57565cu, .92f, 1f, Matte),
-                AreaKind.Clock => (0x6c6256u, 0x4f4b46u, .95f, 1f, Matte), _ => (0x77786cu, 0x66695fu, .5f, 1f, Matte)
-            };
+            var (stone, other, _, size, kind) = Flooring(m.Area);
             Point c = m.Bay.At;
             int n = (int)Round(5.5f / size);
             for (int i = -n; i < n; i++)
             for (int j = -n; j < n; j++)
             {
                 Point p = c + new Point((i + .5f) * size, (j + .5f) * size);
-                Point off = p - c;
-                bool path = Min(Abs(off.X), Abs(off.Z)) < 1.6f;
-                ulong id = Rules.Stream(m.Seed, (ulong)((i + 40) * 128 + j + 40));
-                float keep = path ? kept + .18f : kept - .12f, r = Rules.Unit(id, 1);
-                if (r > keep) continue;
+                if (!Laid(m.Seed, m.Area, i, j, out ulong id)) continue;
                 if (m.Island.Sample(p).Depth > .02f) continue;
                 float half = size * .5f - .012f, lift = .035f + .018f * Rules.Unit(id, 2);
                 Vector3 On(int x, int z) => m.Put(p + new Point(x * half, z * half), m.Ground(p + new Point(x * half, z * half)) + lift);

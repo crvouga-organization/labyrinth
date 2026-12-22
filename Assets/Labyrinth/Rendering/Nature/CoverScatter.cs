@@ -366,16 +366,19 @@ namespace Labyrinth.Rendering
                     return;
                 }
                 if (spot.Wear > .35f) return;
-                if (draw < .70f * line)
+                if (draw < .80f * line)
                 {
-                    for (int k = 0; k < 2; k++)
+                    // Lying along the edge that the wave drew.
+                    float east = survey.Level(p + new Point(1, 0)) - survey.Level(p - new Point(1, 0)), north = survey.Level(p + new Point(0, 1)) - survey.Level(p - new Point(0, 1));
+                    Point along = new Point(east, north).Squared > 1e-5f ? new Point(east, north).Unit.Right : new Point(1, 0);
+                    for (int k = 0; k < 3; k++)
                     {
                         ulong id = Rules.Stream(key, (ulong)k + 51);
-                        Point q = p + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (.55f * k);
-                        if (Seat(q, .3f, .5f, out at)) Put(bed, at, 2 * PI * Rules.Unit(id, 2), .7f + .8f * Rules.Unit(id, 3), Strewn.Of(PlantKind.Wrack));
+                        Point q = p + along * (.8f * (k - 1) + .5f * (Rules.Unit(id, 1) - .5f)) + along.Right * (.35f * (Rules.Unit(id, 4) - .5f));
+                        if (Seat(q, .3f, .5f, out at)) Put(bed, at, -Atan2(along.Z, along.X) + .9f * (Rules.Unit(id, 2) - .5f), .6f + .9f * Rules.Unit(id, 3), Strewn.Of(PlantKind.Wrack));
                     }
                 }
-                else if (draw < .70f * line + .09f * Rules.Clamp(line + .3f, 0, 1) && Any(ScanKind.Driftwood)) Timber(bed, p, key, ScanKind.Driftwood, .30f);
+                else if (draw < .80f * line + .09f * Rules.Clamp(line + .3f, 0, 1) && Any(ScanKind.Driftwood)) Timber(bed, p, key, ScanKind.Driftwood, .30f);
                 else if (draw > .93f && line > .05f && Any(ScanKind.Shell)) { if (Seat(p, .08f, .6f, out at)) Put(bed, at, yaw, .7f + .5f * Rules.Unit(key, 5), Scans.Pick(ScanKind.Shell, pick)); }
                 else if (draw > .86f && Seat(p, .1f, 1, out at)) Pebble(bed, at, key, 1);
                 return;
