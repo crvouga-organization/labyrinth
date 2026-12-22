@@ -55,4 +55,5 @@ R
 { echo 'set -eu; cd "$1"; export TMPDIR=$1 PATH=/opt/homebrew/bin:$HOME/.local/share/mise/shims:$PATH'; note
   echo 'PLAYWRIGHT=$1/node/package.json node run/look.mjs scene look out "$(cat options.json)" 2>&1'; note; } |
   "${ssh[@]}" /bin/bash -s "$there" | tee "$O/air.txt"
-"${ssh[@]}" "cat '$there/out/timing.json'" > "$O/timing.json"
+rm -f "$O"/apart-*.png
+"${ssh[@]}" "tar -cf - -C '$there/out' ." | tar -xf - -C "$O"
