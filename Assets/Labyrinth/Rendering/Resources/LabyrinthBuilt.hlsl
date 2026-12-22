@@ -106,9 +106,10 @@ Clothed Dress(Clad c, half3 turn)
     float2 uv = float2(dot(c.at, c.side), dot(c.at, c.rise));
     float2 ux = float2(dot(c.dx, c.side), dot(c.dx, c.rise)), uy = float2(dot(c.dy, c.side), dot(c.dy, c.rise));
     bool laid = c.bond != 0u;
-    bool piece = laid || c.kind >= 5u, board = c.kind == 6u || c.kind == 7u, block = laid || c.kind >= 12u, tile = c.kind == 5u;
-    bool painted = c.skin == SKIN_PAINT, planks = c.skin == SKIN_PLANKS, wood = painted || planks;
     bool lime = c.skin == SKIN_PLASTER, iron = c.skin == SKIN_IRON, cloth = c.skin == SKIN_CLOTH;
+    // Limewash goes over a whole wall. It has no joints of its own.
+    bool piece = laid || c.kind >= 5u && !lime, board = c.kind == 6u || c.kind == 7u, block = laid || c.kind >= 12u, tile = c.kind == 5u;
+    bool painted = c.skin == SKIN_PAINT, planks = c.skin == SKIN_PLANKS, wood = painted || planks;
     bool stone = !wood && !lime && !iron && !cloth;
     float2 flip = 1;
     float grow = 1;
@@ -121,7 +122,7 @@ Clothed Dress(Clad c, half3 turn)
         bond = Course(uv + float2(.05, -.04) * (mid - .5) + float2(-.016, .022) * (fine - .5), c.bond);
         c.cut = (uint)(bond.key * 31.99);
     }
-    if (piece && !lime && c.kind != 11u || tile)
+    if (piece && c.kind != 11u || tile)
     {
         // Every piece was cut from somewhere else.
         uv += float(c.cut) * float2(.317, .719) + .13;
@@ -145,6 +146,17 @@ Clothed Dress(Clad c, half3 turn)
     float2 sx = ux * (rate.x * grow), sy = uy * (rate.x * grow);
     half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, st, rate.z, sx, sy);
     half4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, st, rate.z, sx, sy);
+    [branch] if (lime)
+    {
+        // The same bare patch must not come round every other metre. Half
+        // the wall shows the scan turned on its side.
+        float2 over = float2(-st.y, st.x) * .87 + float2(.37, .71), ox = float2(-sx.y, sx.x) * .87, oy = float2(-sy.y, sy.x) * .87;
+        half4 a2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, over, rate.z, ox, oy);
+        half4 b2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, over, rate.z, ox, oy);
+        half turned = smoothstep(.40, .60, .8 * Patch(uv * .73 + 5.3) + .2 * mid);
+        a = lerp(a, a2, turned);
+        b = lerp(b, half4(b2.y, 1 - b2.x, b2.zw), turned);
+    }
     float2 slope = (b.xy * 2 - 1) * rate.y * flip;
     half height = a.a;
 
