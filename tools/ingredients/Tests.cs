@@ -96,7 +96,8 @@ namespace Labyrinth.Baking
             edits["Swatches/Grass001.swatch"] = new string('1', 64);
             foreach (var recipe in recipes)
                 Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "glazes"));
-            foreach (var (file, family) in new[] { ("Materials/sand.surface", "surfaces"), ("Foliage/oak.surface", "foliage") })
+            foreach (var (file, family) in new[] { ("Materials/sand.surface", "surfaces"), ("Foliage/oak.surface", "foliage"),
+                ("Scans/scans.pack", "scans") })
             {
                 edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
                 edits[file] = new string('3', 64);
@@ -227,6 +228,19 @@ namespace Labyrinth.Baking
             torn = (byte[])sand.Colour.Clone();
             torn[0] = 40;
             InvalidStream(torn);
+            byte[] parts = cold.Library.Load("scans").Scans;
+            void InvalidParts(byte[] data) => Reject(() =>
+            {
+                var pack = new ScanPack(data);
+                for (int i = 0; i < pack.Count; i++) pack.Part(i);
+            });
+            InvalidParts(parts.Take(parts.Length - 1).ToArray());
+            foreach (int at in new[] { 0, 12, 20 })
+            {
+                torn = (byte[])parts.Clone();
+                torn[at] ^= 1;
+                InvalidParts(torn);
+            }
             // A smaller limit reads the very same coarse levels.
             var whole = new SurfaceStream(sand.Colour, 0);
             var half = new SurfaceStream(sand.Colour, 0, 512);

@@ -50,7 +50,7 @@ class BuildInputTests(unittest.TestCase):
         make_catalogue(islands.parent)
         ingredients.parent.mkdir(parents=True)
         ingredients.write_bytes(b"ingredients")
-        for number in range(13):
+        for number in range(14):
             data = bytes([number])
             name = hashlib.sha256(data).hexdigest() + ".ingredient"
             (ingredients.parent / name).write_bytes(data)
@@ -63,7 +63,7 @@ class BuildInputTests(unittest.TestCase):
         with patch(f"{file_digest.__module__}.file_digest", wraps=file_digest) as digest:
             expected = content_files(self.root, recipe)
             self.assertEqual(original, package_digest(self.root, expected_files=expected))
-            self.assertEqual(digest.call_count, 15 + 38)
+            self.assertEqual(digest.call_count, 16 + 38)
         for path in (islands, ingredients, payload):
             with self.subTest(file=path.name):
                 data = path.read_bytes()
@@ -79,7 +79,7 @@ class BuildInputTests(unittest.TestCase):
         recipe, _, ingredients, payload = self.make_streaming_assets()
         extra = ingredients.parent / ("0" * 64 + ".ingredient")
         extra.write_bytes(b"unexpected")
-        with self.assertRaisesRegex(ValueError, "thirteen"):
+        with self.assertRaisesRegex(ValueError, "fourteen"):
             content_files(self.root, recipe)
         extra.unlink()
         renamed = payload.rename(ingredients.parent / "other.ingredient")

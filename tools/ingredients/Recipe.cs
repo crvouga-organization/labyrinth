@@ -19,7 +19,7 @@ namespace Labyrinth.Baking
         internal const string Rights = "Labyrinth original work with CC0 1.0 inputs by ambientCG " +
             "(https://docs.ambientcg.com/license/), Poly Haven (https://polyhaven.com/license), 3DTextures (https://3dtextures.me/about/) and " +
             "MakeHuman 1.2.0 base.obj (https://github.com/makehumancommunity/makehuman/blob/v1.2.0/LICENSE.md). " +
-            "See tools/ingredients/Swatches/README.md, tools/ingredients/Materials/README.md and tools/ingredients/References/fit_faces.py.";
+            "See tools/ingredients/Swatches/README.md, tools/ingredients/Materials/README.md, tools/scans/README.md and tools/ingredients/References/fit_faces.py.";
         internal readonly string Family, Key;
         internal readonly SortedDictionary<string, string> Inputs;
         internal readonly string[] Dependencies;
@@ -105,6 +105,7 @@ namespace Labyrinth.Baking
                            joinery, canopy),
                 new Recipe("people", Outfits.Crew, null, null, null, "Recipes/Outfits.cs", "Game/Motion/"),
                 new Recipe("pigments", Workshop.Pigments, null, null, null, surface),
+                new Recipe("scans", Slices.Scans, null, null, null, slices, "Scans/", "Game/Art/Scans/"),
                 new Recipe("skerries", () => new Workshop().Skerries(seed, variants), seed, variants, null,
                            joinery, masonry),
                 new Recipe("surfaces", Slices.Surfaces, null, null, null, slices, "Materials/"),

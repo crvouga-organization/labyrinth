@@ -60,6 +60,15 @@ namespace Labyrinth.Baking
             return levels.ToArray();
         }
 
+        // Reduced and coded by tools/scans.
+        internal static IngredientFamily Scans()
+        {
+            using var input = typeof(Slices).Assembly.GetManifestResourceStream("Scans/scans.pack")
+                ?? throw new InvalidDataException("Missing scanned parts");
+            using var file = new BinaryReader(input);
+            return new IngredientFamily(scans: file.ReadBytes(checked((int)input.Length)));
+        }
+
         static IngredientSurface Read(string folder, string name, float metres)
         {
             using var input = typeof(Slices).Assembly.GetManifestResourceStream(folder + name + ".surface")
