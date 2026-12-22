@@ -72,6 +72,7 @@ internal static partial class Shot {
   static partial void AddSky(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddTown(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddPeople(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
+  static partial void AddAnimals(Pack pack, Chunk[] chunks, FrameFacts facts, string[][] cams);
   static byte[] Bytes(float[] f) => MemoryMarshal.AsBytes(f.AsSpan()).ToArray();
   static float[] Floats(Vector4[] v) => MemoryMarshal.Cast<Vector4, float>(v).ToArray();
   static float[] Floats(params M[] m) => MemoryMarshal.Cast<M, float>(m).ToArray();
@@ -147,6 +148,7 @@ internal static partial class Shot {
     Names = cams.Select(c => c[0]).ToArray(); Views = cams.Select(c => (Spot(c[1], c[2]), Spot(c[3], c[4]))).ToArray();
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
     AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows);
+    AddAnimals(pack, chunks, facts, cams);
     Lap("meshes"); Console.WriteLine($"  {surfaces.Count} surfaces, triangles by level {string.Join(" ", saved)}, {extra / 1e6:F1} MB more, cut and reduced in {reduction.ElapsedMilliseconds} ms");
     float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
     pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, tiles.MeanRoughness.X, tiles.MeanRoughness.Y, tiles.MeanRoughness.Z, 0, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";

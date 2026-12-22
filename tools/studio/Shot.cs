@@ -34,6 +34,8 @@ internal static partial class Shot {
     if (a[3] == "tally") { MazeLive(new List<DistrictCorner>(), new List<int>(), new PigmentRows(new DistrictTiles(Library())), RunPlan.For(S)); return; }
     if (a[3] == "near") { AreaNear(float.Parse(a[4]), float.Parse(a[5])); return; }
     if (a[3] == "rivers") { Rivers(); return; }
+    if (a[3] == "fauna") { Fauna(); return; }
+    if (a[3] == "bodies") { Bodies_(); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
     if (a[3] == "drops") { Drops(); return; }
     if (a[3] == "levels") { Weigh(); return; }
