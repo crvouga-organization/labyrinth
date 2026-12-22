@@ -23,8 +23,11 @@ namespace Labyrinth.Rendering
     {
         public Vector3 Foot, Along, Out;   // foot in the plane of the box, at height zero
         public float Half, Top;
+        public float Lean;                 // how much farther out it stands at the ground than at the top
         public readonly float[] Ground = new float[13];
         public readonly List<(float X0, float Y0, float X1, float Y1)> Keep = new List<(float, float, float, float)>();
+        // What stands in front of it and hides whatever climbs behind.
+        public readonly List<Mantle.HedgeBox> Hedges = new List<Mantle.HedgeBox>();
         // Whoever goes through the opening beside it brushes this end.
         public bool PassLeft, PassRight;
         public ulong Seed;
@@ -36,7 +39,14 @@ namespace Labyrinth.Rendering
             return Ground[i] + (Ground[i + 1] - Ground[i]) * (t - i);
         }
 
-        public Vector3 At(float x, float y, float z) => Foot + Along * x + Mantle.Up * y + Out * z;
+        public Vector3 At(float x, float y, float z) => Foot + Along * x + Mantle.Up * y + Out * (z + Leans(x, y));
+
+        float Leans(float x, float y)
+        {
+            if (Lean == 0) return 0;
+            float ground = GroundAt(x);
+            return Lean * Rules.Clamp((Top - y) / Max(.01f, Top - ground), 0, 1);
+        }
 
         public bool Free(float x, float y)
         {
@@ -61,6 +71,21 @@ namespace Labyrinth.Rendering
         static readonly List<Vector3> stem = new List<Vector3>();
         static byte[] crowd = new byte[0];
         static bool[] laid = new bool[0];
+
+        static bool Hidden(WallFace face, Vector3 at)
+        {
+            foreach (var hedge in face.Hedges) if (Within(hedge, at)) return true;
+            return false;
+        }
+
+        // Takes the last card back if all of it lies inside a hedge.
+        void Unseen(int corners, int faces, WallFace face)
+        {
+            if (face.Hedges.Count == 0) return;
+            for (int i = corners; i < Corners.Count; i++) if (!Hidden(face, Corners[i].Position)) return;
+            Corners.RemoveRange(corners, Corners.Count - corners);
+            Faces.RemoveRange(faces, Faces.Count - faces);
+        }
 
         // Climbers find their way up a face as they do outdoors: towards the
         // light, round what is in the way and thinner the farther they get.
@@ -140,7 +165,7 @@ namespace Labyrinth.Rendering
                         shoots.Push(new Shoot { X = x, Y = y, Way = s.Way + (luck.Roll() < .5f ? -1 : 1) * luck.Between(.5f, 1.35f), Left = s.Left * luck.Between(.35f, .7f), Girth = s.Girth * .55f, Order = s.Order + 1 });
                 }
                 if (stem.Count > 1)
-                    solid.Tube(stem, s.Girth * 1.25f, s.Girth * .4f, s.Girth > .02f ? 4 : 3, Skin.Oak, new Sprig(new Vector3(1.15f, .98f, .82f), .55f, luck.Roll()));
+                    solid.Tube(stem, s.Girth * 1.25f, s.Girth * .4f, s.Girth > .02f ? 4 : 3, Skin.Oak, new Sprig(new Vector3(1.15f, .98f, .82f), .55f, luck.Roll()), face);
             }
         }
 
@@ -170,7 +195,9 @@ namespace Labyrinth.Rendering
                 bool dead = roll.Roll() < k.Bare;
                 if (young) leaf.Reach = roll.Between(20, 36);
                 if (dead) { leaf.Lost = 0; leaf.Dye = new Vector3(1.05f, 1, .95f) * roll.Between(.8f, 1.2f); }
-                to.Card(dead ? Leaves.Pick(LeafKind.Twig, (uint)to.Corners.Count) : first + roll.Pick(count), root, along, across, facing, dead ? size * .9f : size, young ? 0 : .07f * size, leaf);
+                int corners = to.Corners.Count, faces = to.Faces.Count;
+                to.Card(dead ? Leaves.Pick(LeafKind.Twig, (uint)(leaf.Draw * 4096)) : first + roll.Pick(count), root, along, across, facing, dead ? size * .9f : size, young || dead ? 0 : .07f * size, leaf, height > 3);
+                to.Unseen(corners, faces, face);
             }
             if (bare) Put(cards, s.Falls ? luck.Between(.6f, .95f) * Min(1, .5f + .3f * s.Left) : luck.Between(1f, 1.4f), s.Falls ? .10f : .07f, s.Falls ? .05f : Joint, luck.Bell() * .5f, false, ref luck, s, look);
             // Nobody gets within arm's length of what grows higher up.
@@ -192,7 +219,7 @@ namespace Labyrinth.Rendering
                 var leaf = Leafy(look, root, 5, ref luck, k == 0);
                 leaf.Sway = .3f;
                 cards.Card(luck.Roll() < look.Bare ? Leaves.Pick(LeafKind.Twig, (uint)k) : first + luck.Pick(count), root, along, across,
-                    Vector3.Normalize(Up + face.Out * .4f), luck.Between(.8f, 1.15f), .1f, leaf);
+                    Vector3.Normalize(Up + face.Out * .4f), luck.Between(.8f, 1.15f), .1f, leaf, face.Top > 4);
             }
         }
 
@@ -212,7 +239,7 @@ namespace Labyrinth.Rendering
                 var leaf = Leafy(look, root, 5, ref luck, true);
                 leaf.Sway = .5f;
                 cards.Card(luck.Roll() < look.Bare ? Leaves.Pick(LeafKind.Twig, (uint)k) : first + luck.Pick(count), root, along, across,
-                    Vector3.Normalize(Up + face.Out * .6f), luck.Between(.75f, 1.2f), .06f, leaf);
+                    Vector3.Normalize(Up + face.Out * .6f), luck.Between(.75f, 1.2f), .06f, leaf, face.Top > 4);
             }
             shoots.Push(new Shoot { X = x + luck.Bell() * .5f, Y = face.Top + .02f, Way = PI, Left = luck.Between(.6f, 2.2f), Girth = .006f, Order = 3, Falls = true });
         }
@@ -251,7 +278,7 @@ namespace Labyrinth.Rendering
                     Strand(solid, face, x, y, girth * luck.Between(.4f, .65f), way + (luck.Roll() < .5f ? -1 : 1) * luck.Between(.5f, 1.1f), order + 1, dye, ref luck);
             }
             bool ends = order > 0 || stopped;
-            solid.Tube(path, girth, ends ? girth * .15f : girth * .5f, girth > .065f ? 5 : girth > .045f ? 4 : 3, Skin.Oak, new Sprig(dye * luck.Between(.85f, 1.15f), .6f, luck.Roll()));
+            solid.Tube(path, girth, ends ? girth * .15f : girth * .5f, girth > .065f ? 5 : girth > .045f ? 4 : 3, Skin.Oak, new Sprig(dye * luck.Between(.85f, 1.15f), .6f, luck.Roll()), face);
         }
 
         // Small ferns root in the open joints of a wall that never dries. They
@@ -276,7 +303,9 @@ namespace Labyrinth.Rendering
                     var across = Vector3.Normalize(Vector3.Cross(along, Vector3.Normalize(Up + face.Out * .4f)));
                     var leaf = Leafy(look, root, 1, ref luck, f % 2 == 0);
                     leaf.Sway = .2f;
+                    int corners = cards.Corners.Count, faces = cards.Faces.Count;
                     cards.Card(Leaves.Pick(LeafKind.Fern, (uint)(luck.Roll() * 4096)), root, along, across, Vector3.Normalize(Up * .7f + face.Out), size * luck.Between(.75f, 1.15f), 0, leaf);
+                    cards.Unseen(corners, faces, face);
                 }
             }
         }

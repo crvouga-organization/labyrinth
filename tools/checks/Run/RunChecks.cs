@@ -19,7 +19,18 @@ namespace Labyrinth.Checks
         // one complete run watched the way a guest sees it.
         static void RunChecks(string[] args)
         {
-            Require(args.Length == 1, "Use check run");
+            // The growth of the maze alone: check run growth.
+            if (args.Length == 2 && args[1] == "growth")
+            {
+                foreach (ulong seed in new ulong[] { 0, 7, 32, ulong.MaxValue })
+                {
+                    var chart = Surveyor.Create(seed, null, CancellationToken.None);
+                    CheckLeaves(chart.First, RunPlan.For(chart.First));
+                    CheckLeaves(chart.Second, RunPlan.For(chart.Second));
+                }
+                return;
+            }
+            Require(args.Length == 1, "Use check run, or check run growth");
             CheckStory();
             CheckJournal();
             CheckErrands();
@@ -88,20 +99,26 @@ namespace Labyrinth.Checks
             Require(journal.Pages().Count() == 5 && Journal.Line(journal.Runs[1]).Contains("Warden"), "journal pages");
         }
 
+        // Leaves are for looking at. They have to stay cheap, and out of the way.
+        static void CheckLeaves(IIsland island, RunPlan plan)
+        {
+            var beds = new Labyrinth.Rendering.MazeDrawing(plan, island).Finish().Beds;
+            int solid = beds.Sum(b => b.Solid.Faces.Count / 3), leaves = beds.Sum(b => b.Cards.Faces.Count / 3), close = beds.Sum(b => b.Close.Faces.Count / 3);
+            Require(beds.Count(b => !b.Cards.Empty) > 4 && leaves > 20000 && solid + leaves < 420000 && close < 900000,
+                $"seed {island.Seed} has {beds.Count} beds, {solid} triangles of hedge and wood, {leaves} of leaves and {close} close by");
+            Console.WriteLine($"seed {island.Seed}: growth in {beds.Count} beds, {solid} triangles of hedge and wood, {leaves} of leaves, {close} close by");
+        }
+
         static void CheckPlans(Chart chart)
         {
             CheckWays(chart.First);
             CheckWays(chart.Second);
             CheckCastaway(chart, false);
             CheckCastaway(chart, true);
-            // Leaves are for looking at. They have to stay cheap, and out of the way.
             foreach (var island in new[] { chart.First, chart.Second })
             {
                 var plan = RunPlan.For(island);
-                var beds = new Labyrinth.Rendering.MazeDrawing(plan, island).Finish().Beds;
-                int solid = beds.Sum(b => b.Solid.Faces.Count / 3), leaves = beds.Sum(b => b.Cards.Faces.Count / 3), close = beds.Sum(b => b.Close.Faces.Count / 3);
-                Require(beds.Count(b => !b.Cards.Empty) > 4 && leaves > 20000 && solid + leaves < 420000 && close < 900000,
-                    $"seed {island.Seed} has {beds.Count} beds, {solid} triangles of hedge and wood, {leaves} of leaves and {close} close by");
+                CheckLeaves(island, plan);
                 // Whoever sails in has to be able to see what they have come for.
                 var spire = plan.Maze.Spire;
                 Require(spire != null && spire.Feet.Count >= 6, $"seed {island.Seed} has no tower over the heart");
@@ -116,7 +133,6 @@ namespace Labyrinth.Checks
                     Require(port < .66f && tower < .66f, $"seed {island.Seed} wakes its crew facing away from the port by {port:F2} and the tower by {tower:F2}");
                 }
                 Console.WriteLine($"seed {island.Seed}: a tower {spire.Height:F0} m high, {ship.Distance(spire.At):F0} m from the ship and {clear * 57.3f:F1} degrees clear of the trees");
-                Console.WriteLine($"seed {island.Seed}: growth in {beds.Count} beds, {solid} triangles of hedge and wood, {leaves} of leaves, {close} close by");
             }
             foreach (var island in new[] { chart.First, chart.Second })
             {

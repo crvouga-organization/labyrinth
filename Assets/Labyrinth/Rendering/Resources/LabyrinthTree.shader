@@ -187,7 +187,7 @@ Shader "Labyrinth/Tree"
                 {
                     // Leaves in front keep the sun off those behind.
                     half shade = LeafShade(p, n) * lit;
-                    color = LeafShine(m, eye, shade, away, i.mirror) + Glow(m, eye, shade);
+                    color = LeafLight(m, eye, shade, away, i.mirror);
                     #if _CLUSTER_LIGHT_LOOP
                         color += LampLight(p, i.clip, m.normal, m.albedo);
                     #else

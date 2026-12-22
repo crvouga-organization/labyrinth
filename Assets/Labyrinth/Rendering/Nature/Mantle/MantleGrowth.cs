@@ -172,6 +172,8 @@ namespace Labyrinth.Rendering
                     Left = from > 0 || face.PassLeft, Right = i < n || face.PassRight, Top = true, Front = true, Back = over,
                     Ground = over ? (Func<float, float>)(_ => 0) : x => face.GroundAt(x), Lift = _ => 0
                 };
+                // The rim of the coping has broken away up to half a metre down.
+                if (over) box.Buried = face.Top - .55f;
                 if (over)
                 {
                     // Its top follows the coping and its foot the ground.
@@ -180,6 +182,7 @@ namespace Labyrinth.Rendering
                 }
                 else if (!neat) box.Lift = x => .55f * (Mantle.Field(new Vector3(x * .6f, seed % 97, 0), 5) - .5f);
                 bed.Solid.Hedge(box, look);
+                face.Hedges.Add(box);
                 var luck = new Luck(Rules.Stream(face.Seed, (ulong)(200 + from)));
                 Mantle.Shoots(bed.Cards, bed.Close, box, look, ref luck);
                 reach = Max(reach, tall);
@@ -203,9 +206,10 @@ namespace Labyrinth.Rendering
         }
 
         // A low wall that stands in the open, already on the origin of its bed.
-        internal static void Over(Fittings.Bed bed, Theme theme, Vector3 foot, Vector3 along, Vector3 outward, float half, float tall, bool window, ulong seed)
+        // It is thicker at the foot by its batter, and what climbs it follows.
+        internal static void Over(Fittings.Bed bed, Theme theme, Vector3 foot, Vector3 along, Vector3 outward, float half, float tall, bool window, ulong seed, float batter = 0)
         {
-            var face = new WallFace { Foot = new Vector3(foot.X, 0, foot.Z), Along = along, Out = outward, Half = half, Top = foot.Y + tall, Seed = seed };
+            var face = new WallFace { Foot = new Vector3(foot.X, 0, foot.Z), Along = along, Out = outward, Half = half, Top = foot.Y + tall, Lean = batter, Seed = seed };
             for (int k = 0; k < face.Ground.Length; k++) face.Ground[k] = foot.Y;
             if (window) face.Keep.Add((-.5f, foot.Y + .8f, .5f, foot.Y + 2));
             var look = Fate(new IvyLook { Plants = Rules.Unit(seed, 1) < .7f ? 2 : 0, Vigour = 1.6f * tall, Curtains = .34f }, theme, .5f, .9f);

@@ -131,7 +131,7 @@ Shader "Labyrinth/Cover"
             float isReed = step(pick, reed), isDune = (1 - isReed) * step(pick, reed + dune);
             float standing = StandingAt(away), share = isReed > 0 ? reed : isDune > 0 ? dune : meadow;
 
-            float high = lerp(.055, .56, saturate(tall)) * (.55 + .60 * own.x) * (.62 + .62 * tuft);
+            float high = lerp(.055, .56, saturate(tall)) * (.50 + .70 * own.x) * lerp(.50, 1.65, tuft * tuft);
             high = lerp(high, (.42 + .42 * own.x) * (.7 + .45 * tuft), isDune);
             high = lerp(high, (.62 + .55 * own.x) * (.75 + .4 * kin.x), isReed);
             float broad = lerp(lerp(.0042, .0068, own.w), lerp(.0030, .0070, isReed), max(isReed, isDune));
@@ -202,7 +202,7 @@ Shader "Labyrinth/Cover"
             // over a tuft is the colour the turf is painted with.
             half3 ground = MeadowColor(saturate(lush + .34 * (kin.x - .5)), m);
             half3 base = ground * lerp(half3(.92, .95, .80), lerp(half3(1.28, 1.26, 1.10), half3(1.62, 1.55, 1.30), saturate(tall * 3)), t) * (.80 + .40 * own.x) * (.84 + .32 * kin.y);
-            half3 dead = half3(.24, .185, .088) * (.65 + .6 * t);
+            half3 dead = half3(.24, .185, .088) * (.65 + .6 * t) * lerp(.62, 1, saturate(tall * 4));
             base = lerp(base, dead, step(1 - (.04 + .28 * (1 - lush)) * lerp(.4, 1, saturate(tall * 3)), own.y) * .85);
             base = lerp(base, half3(.25, .19, .092), hay * smoothstep(.4, .7, t));
             base = lerp(base, lerp(half3(.10, .115, .05), half3(.27, .27, .135), t) * (.75 + .5 * own.w), isDune);
@@ -297,7 +297,7 @@ Shader "Labyrinth/Cover"
             float knot = 0;
             [branch] if (turf > .03 && turf < .97) knot = KnotAt(root);
             float stands = isDune ? 1 : smoothstep(0, .05, Torn(turf, 1.5 * knot) - .46 - .34 * own.z * (1 - turf));
-            float ranks = lerp(1, .64, smoothstep(2, 5.1, away));
+            float ranks = lerp(1, .63, smoothstep(2, 5.1, away));
             ranks = lerp(ranks, .27, smoothstep(5.5, 12.1, away)) * (1 - smoothstep(15, 24.1, away));
             float kept = saturate((ranks - v.trait.x) * 9) * stands * saturate(sward.x * 2 - .5 * own.w);
             [branch] if (kept <= .02 || away < .3)
@@ -306,20 +306,35 @@ Shader "Labyrinth/Cover"
                 o.clip = float4(0, 0, -9, 1);
                 return o;
             }
-            // Green, in seed, bleached or marram: quarters of one page, and the
-            // mean colour of each.
-            float straw = saturate(1 - 2.2 * lush), pick = own.w;
-            float2 cell = isDune ? float2(1, 1) : pick < straw * .5 ? float2(0, 1) : pick > 1 - .5 * saturate(tall * 2 - .5) ? float2(1, 0) : float2(0, 0);
-            half3 mean = cell.y > 0 ? (cell.x > 0 ? half3(.148, .136, .078) : half3(.179, .143, .077)) : (cell.x > 0 ? half3(.116, .123, .065) : half3(.058, .094, .032));
-            o.uv = (cell + float2(.004 + .992 * v.position.w, .003 + .985 * t)) * .5;
+            // A tuft is a few sheaves out of one heart, each a slice of the
+            // picture with a lean, a length and a tone of its own.
+            float part = round(v.trait.w * 255);
+            float4 sheaf = float4(Hash12(root * 11.3 + part * 7.7), Hash12(root.yx * 6.9 + part * 3.1),
+                                  Hash12(root * 4.3 + part * 12.9), Hash12(root.yx * 8.1 + part * 5.3));
+            // The outer ones go first, and the last two take their place.
+            float apart = smoothstep(5.5, 12.1, away);
+            kept *= part > 3.5 ? 1 - smoothstep(2, 5.1, away) : part > 1.5 ? 1 - apart : 1;
 
-            float high = (isDune ? .62 + .40 * own.x : lerp(.13, .74, saturate(tall)) * (.68 + .60 * own.x)) * kept;
-            float broad = high * (isDune ? .95 : 1.06 + .24 * own.y);
-            float turn = 6.2831853 * own.y + v.trait.w * 255 * 1.25;
+            // Green, in seed, bleached or marram: quarters of one page, and the
+            // mean colour of each. Dry stalks stand among the green ones, most
+            // of all where the sod wears thin.
+            float straw = saturate(1 - 2.2 * lush + .5 * (1 - turf)), pick = sheaf.w;
+            float2 cell = isDune ? float2(1, 1) : pick < .06 + straw * .5 ? float2(0, 1) : pick > 1 - .5 * saturate(tall * 2 - .5) ? float2(1, 0) : float2(0, 0);
+            half3 mean = cell.y > 0 ? (cell.x > 0 ? half3(.148, .136, .078) : half3(.179, .143, .077)) : (cell.x > 0 ? half3(.116, .123, .065) : half3(.058, .094, .032));
+            float slice = lerp(.27, .60, apart), across = .14 + sheaf.y * (.72 - slice) + slice * (sheaf.z > .5 ? v.position.w : 1 - v.position.w);
+            o.uv = (cell + float2(across, .003 + .985 * t)) * .5;
+
+            // Most are low, a few shoot up, and they do so in company.
+            float company = Hash12(floor(root / 1.7) + 3.3), shoot = own.x * own.x * own.x;
+            float high = (isDune ? .62 + .40 * own.x : lerp(.10, .70, saturate(tall)) * (.55 + .45 * company + .95 * shoot * (.4 + company))) * lerp(.55, 1.22, sheaf.x) * kept;
+            // Narrow where it leaves the ground, spread at the tips.
+            float broad = high * slice * (isDune ? 1 : 1.25) * lerp(.62, 1.55, t);
+            float turn = 6.2831853 * own.y + part * 2.4 + 1.1 * (sheaf.z - .5);
             float2 ahead = float2(sin(turn), cos(turn));
             float3 side = float3(ahead.y, 0, -ahead.x);
+            foot.xz += ahead * (high * .10 * sheaf.y);
             float gust = GustAt(root), limp = saturate(high * 2.2);
-            float2 lean = ahead * (.16 + .42 * own.z) + Downwind() * (gust * (.10 + .62 * limp))
+            float2 lean = ahead * (.10 + .80 * sheaf.x * sheaf.w + .25 * own.z) + Downwind() * (gust * (.10 + .62 * limp))
                         + ahead.yx * (sin(_LabWind.w * (5.1 + 2.7 * own.x) + 6.28 * own.w) * .06 * gust);
             float trodden = 0;
             [branch] if (distance(foot, _CoverGather.xyz) < _CoverGather.w)
@@ -343,7 +358,8 @@ Shader "Labyrinth/Cover"
             half3 meadow = MeadowColor(saturate(lush + .30 * (own.x - .5)), m);
             // The meadow's own colour, and some of what the picture brings.
             half3 dye = isDune ? half3(.80, .86, .80) : lerp(1, meadow / mean, cell.x + cell.y > 0 ? .55 : .85);
-            o.tint.rgb = dye * (.90 + .28 * own.z) * lerp(.84, 1.14, t) * lerp(1, .74, _LabWet.y);
+            half3 tone = lerp(half3(1.20, 1.03, .70), half3(.74, .93, .98), sheaf.y) * (.70 + .34 * own.z + .34 * sheaf.z);
+            o.tint.rgb = dye * tone * lerp(.52, 1.22, t) * lerp(1, .74, _LabWet.y);
             o.tint.a = ShadeAt(foot + up * (high * .7)) * lerp(.60, 1, saturate(t * 1.6));
             o.normal = half4(normalize(lerp(normal, up, .60 + .25 * smoothstep(4, 20, away))), lerp(.55, 1, saturate(t * 1.4)));
             o.world = p;

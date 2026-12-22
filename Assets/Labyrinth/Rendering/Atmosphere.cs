@@ -163,10 +163,12 @@ namespace Labyrinth.Rendering
 
             // Cloud takes the key and gives some of it back as even white light.
             float grey = Vector3.Dot(direct, Weigh) * MathF.Max(0, sun.Y);
-            // Broken cloud lights the shaded side of everything.
-            Vector3 bright = direct * (.17f * cover * MathF.Max(0, sun.Y) * (1 - rain));
-            up += bright;
-            side += bright * .8f;
+            // Broken cloud lights the shaded side of everything, and hides that
+            // share of the blue. A low sun shines under it.
+            float hidden = 1 - .6f * cover * Rules.Ease(sun.Y / .35f) * (1 - rain);
+            Vector3 bright = direct * (.22f * cover * MathF.Max(0, sun.Y) * (1 - rain));
+            up = up * hidden + bright;
+            side = side * hidden + bright * .8f;
             float smoke = Values[Land].Y, snow = Values[Land].X;
             float veil = Rules.Clamp(.04f * cover + .97f * rain + .55f * smoke + .16f * Values[Land].Z, 0, .985f);
             Vector3 even = Vector3.Lerp(new Vector3(.94f, .98f, 1.04f), new Vector3(1.10f, .97f, .80f), smoke) * ((grey + Vector3.Dot(up, Weigh)) * .34f);

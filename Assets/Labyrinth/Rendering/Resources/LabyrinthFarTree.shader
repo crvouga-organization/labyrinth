@@ -143,7 +143,7 @@ Shader "Labyrinth/FarTree"
                 half past = MainLightShadowsAvailable() ? GetMainLightShadowFade(p) : 1, deep = .22 + .45 * saturate(_LabSun.y);
                 half sunny = lerp(1, smoothstep(.95 - deep - .30, .95 - deep + .10, i.stand.x), past * smoothstep(.35, .85, i.stand.y));
                 half shade = KeyShade(p, m.normal) * sunny * lerp(.35, 1, smoothstep(.12, .62, lie.a));
-                half3 color = LeafShine(m, eye, shade, 1e3, i.mirror) + Glow(m, eye, shade);
+                half3 color = LeafLight(m, eye, shade, 1e3, i.mirror);
                 return half4(Develop(LeafAir(color, i.air, p)), cover);
             }
             ENDHLSL
