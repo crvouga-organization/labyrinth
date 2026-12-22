@@ -114,7 +114,7 @@ internal static partial class Shot {
           seen = residents.Concat(stalls.Select(s => s.Who)).Concat(added).Where(Near).OrderBy(b => V.Distance(b.Pose.Chest, eye)).Take(Math.Min(250, 8000 / pictures)).ToList(); if (seen.Count == 0) break;
           var corners = new List<FigureCorner>(); var faces = new List<int>();
           for (int i = 0; i < seen.Count; i++) {
-            float far = V.Distance(seen[i].Pose.Chest, eye); var cut = seen[i].Wears.Levels[int.Parse(Environment.GetEnvironmentVariable("FOLKLEVEL") ?? (far < 8 ? "0" : far < 24 ? "1" : "2"))];
+            float far = V.Distance(seen[i].Pose.Chest, eye) - (pictures > 1 ? 6 : 0); var cut = seen[i].Wears.Levels[int.Parse(Environment.GetEnvironmentVariable("FOLKLEVEL") ?? (far < 8 ? "0" : far < 24 ? "1" : "2"))];
             foreach (ushort f in cut.Faces) faces.Add(corners.Count + f); foreach (var c in cut.Corners) { var v = c; v.Kind |= (uint)i; corners.Add(v); }
           }
           triangles = faces.Count / 3;
@@ -125,16 +125,16 @@ internal static partial class Shot {
           b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, b.Wears.Hide, 0 });
           for (int bone = 0; bone < Figure.Bones; bone++) { sheets[at + bone * 12 + 3] += b.Rig.Origin.X; sheets[at + bone * 12 + 7] += b.Rig.Origin.Y; sheets[at + bone * 12 + 11] += b.Rig.Origin.Z; }
         }
+        Held(pack, rows, seen, cam, pictures > 1 ? k : -1);
       }
       if (seen.Count == 0) continue;
       pack.Texture("_Bones", "2d", "rgba32f", wide, seen.Count * pictures, 1, Bytes(sheets.ToArray()), "clamp", generate: false, cam: cam);
-      Held(pack, rows, seen, cam);
       Console.WriteLine($"  people for camera {cam}: {seen.Count}, {triangles} triangles, {clock.ElapsedMilliseconds} ms: " + string.Join(", ", seen.Take(24).Select(b => $"{b.Who}{(b.Before.Body.Visible ? " " + (Job)b.Before.Pose : "")} {V.Distance(b.Pose.Chest, eye):F0} m at {b.At.X:F1},{b.At.Z:F1}")));
       clock.Restart();
     }
   }
   // What is in somebody's hands, so that a grip can be judged.
-  static void Held(Pack pack, PigmentRows rows, List<Being> seen, int cam) {
+  static void Held(Pack pack, PigmentRows rows, List<Being> seen, int cam, int picture) {
     var points = new List<DistrictCorner>(); var ids = new List<int>();
     void Part(Fittings shape, System.Numerics.Matrix4x4 m) {
       int first = points.Count; foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
@@ -143,7 +143,7 @@ internal static partial class Shot {
     foreach (var b in seen) if (b.Holds != null) Part(b.Holds, System.Numerics.Matrix4x4.CreateRotationY(b.Facing.Yaw) * System.Numerics.Matrix4x4.CreateTranslation(b.At.X + b.Facing.X * .52f, Floor(b.At) + .6f, b.At.Z + b.Facing.Z * .52f));
     var have = new DayLife.Held[DayLife.Most];
     foreach (var b in seen) for (int i = 0, n = DayLife.Have(b.Pose, b.Last, b.Wears.Shape.Height, have); i < n; i++) Part(Fittings.Daily(have[i].What), have[i].At);
-    if (ids.Count > 0) pack.Mesh("held", "corner", points.ToArray(), ids.ToArray(), default, default, "District.District", "opaque", "District.Shadows", everywhere: true, cam: cam);
+    if (ids.Count > 0) pack.Mesh("held", "corner", points.ToArray(), ids.ToArray(), default, default, "District.District", "opaque", "District.Shadows", everywhere: true, cam: cam, frame: picture);
   }
   static string[][] Plans;
 }}
