@@ -481,7 +481,7 @@ namespace Labyrinth.Checks
                         last = haze;
                         before = gold;
                     }
-                    Require(morning < .0004f && evening > 2 * morning, $"{theme} {seed}: haze {morning:F5} in the first light and {evening:F5} at dusk");
+                    Require(morning < .0004f && evening > 1.3f * morning, $"{theme} {seed}: haze {morning:F5} in the first light and {evening:F5} at dusk");
                 }
         }
 

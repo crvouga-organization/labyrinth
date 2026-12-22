@@ -131,15 +131,15 @@ namespace Labyrinth.Rendering
         // smoke always stays about. Mist gathers before rain and thins after.
         float Smoke => Values[Land].Y * Values[Land].Z;
         float Mist => Hung(0, false);
-        float Hung(float low, bool rising) => (rising ? murk * hangs * (1 - low) : MathF.Max(murk * MathF.Max(hangs, low), Dew * low)) *
+        float Hung(float low, bool rising) => (rising ? murk * hangs * (1 - low) : MathF.Max(murk * hangs, Dew * low)) *
             (1 - .75f * (Values[Land].Y - Smoke));
 
         // How far the sun has come down to the hour of long shadows: 0 all
         // through the day, 1 as it touches the sea, and gone again by night.
-        // Mist then gathers in the hollows, on a clear day too. A morning is
+        // A little mist then gathers, on a clear day too. A morning is
         // fresh. The night has washed the air, and from the ship the island
         // can be read up to its hills. Little of the gold is in it.
-        const float Dew = .20f, Fresh = .25f;
+        const float Dew = .10f, Fresh = .25f;
         static float Low(float rise) => (1 - Rules.Ease((rise - .12f) / .36f)) * Rules.Ease((rise + .16f) / .16f);
 
         // The front as it is seen. The first day of a voyage opens fair, and
