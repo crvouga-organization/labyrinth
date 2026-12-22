@@ -37,7 +37,7 @@ class BrowserPlayer(unittest.TestCase):
         parts = assets / "Ingredients"
         parts.mkdir()
         index = bytearray(b"LABART01\x0e")
-        for i in range(14):
+        for i in range(13): # one for each family in tools/headless/identity.py
             content = f"ingredient {i}".encode()
             digest = sha256(content).digest()
             self.family = parts / (digest.hex() + ".ingredient")

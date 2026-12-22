@@ -57,7 +57,7 @@ namespace Labyrinth.Checks
                 V normal = V.Cross(At(b)-At(a),At(c)-At(a));
                 Require(V.Dot(normal,Normal(a)) > 0 && V.Dot(normal,Normal(b)) > 0 &&
                         V.Dot(normal,Normal(c)) > 0 && a.Material == b.Material && a.Material == c.Material,
-                        "district winding, area or material seam");
+                        FormattableString.Invariant($"district winding, area or material seam in {chunk.Group} at {At(a)} {At(b)} {At(c)}: materials {a.Material}/{b.Material}/{c.Material}, normals {Normal(a)} {Normal(b)} {Normal(c)}"));
             }
         }
 
