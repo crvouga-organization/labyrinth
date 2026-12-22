@@ -30,7 +30,7 @@ internal static partial class Shot {
   }
   static Forest Trees; static ForestPicker Picker;
   static partial void AddForest(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
-    var clock = System.Diagnostics.Stopwatch.StartNew(); var woods = Woods.For(S); var trees = Trees = new Forest(woods); int steps = 0; long worst = 0, last = 0; var each = new List<long>();
+    var clock = System.Diagnostics.Stopwatch.StartNew(); var woods = Woods.For(S, RunPlan.For(S)); var trees = Trees = new Forest(woods); int steps = 0; long worst = 0, last = 0; var each = new List<long>();
     foreach (int _ in trees.Prepare()) { steps++; worst = Math.Max(worst, clock.ElapsedMilliseconds - last); each.Add(clock.ElapsedMilliseconds - last); last = clock.ElapsedMilliseconds; }
     trees.Settle(p => S.Sample(p).Y);
     Console.WriteLine($"  forest: {woods.Count} trees, {trees.Builds.Count} builds in {steps} steps, {clock.ElapsedMilliseconds} ms, worst {worst} ms");

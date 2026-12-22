@@ -5,7 +5,8 @@ namespace Labyrinth.Contracts
 {
     public enum LeafKind : byte
     {
-        Oak, Beech, Alder, Fir, Pine, Fern, Bracken, Palm, Ivy, Hedge, Grass, Reed, Shrub, Flower, Litter, Count
+        Oak, Beech, Alder, Fir, Pine, Fern, Bracken, Palm, Ivy, Hedge, Grass, Reed, Shrub, Flower, Litter,
+        Holm, Twig, Count
     }
 
     // One cutout on the foliage pages and how large it is in life. A card of
@@ -40,7 +41,8 @@ namespace Labyrinth.Contracts
     {
         public static readonly string[] Pages =
         {
-            "oak", "beech", "alder", "conifer", "fern", "palm", "climber", "grass", "reed", "shrub", "flower", "litter"
+            "oak", "beech", "alder", "conifer", "fern", "palm", "climber", "grass", "reed", "shrub", "flower", "litter",
+            "holm"
         };
 
         static readonly LeafCell[] Table =
@@ -92,7 +94,11 @@ namespace Labyrinth.Contracts
             new LeafCell("litter-oak", LeafKind.Litter, 11, 0, 0, 512, 512, .6f),
             new LeafCell("litter-beech", LeafKind.Litter, 11, 512, 0, 512, 512, .5f),
             new LeafCell("litter-mixed", LeafKind.Litter, 11, 0, 512, 512, 512, .6f),
-            new LeafCell("litter-needles", LeafKind.Litter, 11, 512, 512, 512, 512, .4f)
+            new LeafCell("litter-needles", LeafKind.Litter, 11, 512, 512, 512, 512, .4f),
+            new LeafCell("holm-0", LeafKind.Holm, 12, 0, 0, 512, 512, .5f),
+            new LeafCell("holm-1", LeafKind.Holm, 12, 512, 0, 512, 512, .5f),
+            new LeafCell("twig-0", LeafKind.Twig, 12, 0, 512, 512, 512, .8f),
+            new LeafCell("twig-1", LeafKind.Twig, 12, 512, 512, 512, 512, .8f)
         };
 
         // Corners of a tight outline of each cell, x then y in 255ths of the
@@ -149,6 +155,10 @@ namespace Labyrinth.Contracts
             new byte[] { 30, 18, 168, 0, 216, 49, 255, 145, 192, 237, 123, 255, 21, 218, 2, 141 }, // litter-beech
             new byte[] { 61, 15, 206, 10, 249, 119, 238, 166, 184, 244, 97, 251, 43, 225, 8, 72 }, // litter-mixed
             new byte[] { 0, 40, 101, 0, 181, 5, 255, 69, 255, 188, 181, 255, 62, 255, 0, 199 }, // litter-needles
+            new byte[] { 36, 120, 112, 0, 140, 0, 245, 101, 226, 211, 171, 241, 67, 229, 17, 190 }, // holm-0
+            new byte[] { 71, 0, 130, 0, 209, 45, 245, 101, 228, 216, 154, 236, 59, 242, 17, 105 }, // holm-1
+            new byte[] { 53, 90, 125, 0, 130, 0, 203, 40, 224, 200, 199, 245, 87, 249, 23, 154 }, // twig-0
+            new byte[] { 70, 156, 81, 67, 125, 0, 130, 0, 247, 91, 245, 141, 195, 248, 64, 247 }, // twig-1
             // </outlines>
         };
 

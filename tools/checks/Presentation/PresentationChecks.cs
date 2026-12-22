@@ -15,6 +15,7 @@ namespace Labyrinth.Checks
             CheckSleep();
             CheckHands();
             CheckFittings();
+            CheckLevels();
             CheckApple();
             CheckAudio(args);
             GuardianChecks();

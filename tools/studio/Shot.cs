@@ -36,6 +36,7 @@ internal static partial class Shot {
     if (a[3] == "rivers") { Rivers(); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
     if (a[3] == "drops") { Drops(); return; }
+    if (a[3] == "levels") { Weigh(); return; }
     if (a[3] == "map") { MapCommand(a[0], seed); return; }
     var cams = File.ReadAllLines(a[3]).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
     Phase = 0;
@@ -133,7 +134,7 @@ internal static partial class Shot {
     var plan = Run = Labyrinth.Contracts.RunPlan.For(S, 0);
     void Prop(Spot q) {
       switch (q.Kind) {
-        case SpotKind.Person: Part(Fittings.Stall((Person)q.Arg), q.At, q.Y, q.Facing.Yaw); break;
+        case SpotKind.Person: Part(Fittings.Stall((Person)q.Arg).Footed(IslandPieces.Fall(S, q)), q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: break; // with their puzzle
         case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Prize: case SpotKind.Barrel: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
           Part(Fittings.Casket(q.Kind, false), q.At, q.Y, q.Facing.Yaw);

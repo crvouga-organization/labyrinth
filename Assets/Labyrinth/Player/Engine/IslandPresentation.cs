@@ -43,7 +43,7 @@ namespace Labyrinth.Player
             harbor = new Harbor(Island.Port.Landing);
             try
             {
-                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze);
+                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze, start.Models);
                 people = new People(start, district.SurfaceMaterial, camera, district.SpearMesh, district.Hunt);
                 if (start.Plan != null)
                     folk = new HuntFolk(start.Cast, start.Plan, Island, district.SurfaceMaterial,
