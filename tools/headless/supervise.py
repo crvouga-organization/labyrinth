@@ -14,6 +14,7 @@ import ctypes
 import fcntl
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -22,6 +23,7 @@ import time
 PR_SET_PDEATHSIG, PR_SET_CHILD_SUBREAPER = 1, 36
 SHARED = ("/Unity.Licensing.Client", "/VBCSCompiler.dll")
 GRACE = 10
+SHM = Path("/dev/shm")
 
 
 class Stopped(BaseException):
@@ -100,14 +102,27 @@ def stop(select):
     reap()
 
 
+def data_store(args):
+    """Unity.DataStore's shared memory. It is unlinked on a normal exit but not on a signal."""
+    if Path(args[0]).name == "Unity.DataStore" and "--shared-postfix" in args[:-1]:
+        name = args[args.index("--shared-postfix") + 1]
+        if re.fullmatch("[0-9a-f]{32}", name):
+            yield SHM / ("udsMem" + name)
+
+
 def finish(lock):
     me = os.getpid()
+    leaked = set()
 
     def own(keep):
         table = processes()
-        return {pid for pid in descendants(table, me) if not (keep and shared(table[pid][2]))}
+        found = {pid for pid in descendants(table, me) if not (keep and shared(table[pid][2]))}
+        leaked.update(path for pid in found for path in data_store(table[pid][2]))
+        return found
 
     stop(lambda: own(True))
+    for path in leaked:
+        path.unlink(missing_ok=True)
     table = processes()
     mine = descendants(table, me)
     try:
