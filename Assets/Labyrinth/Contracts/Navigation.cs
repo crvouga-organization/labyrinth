@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 
 namespace Labyrinth.Contracts
@@ -52,8 +53,10 @@ namespace Labyrinth.Contracts
         }
 
         public static float Unit(ulong seed, ulong tag) => (Stream(seed, tag) >> 40) * (1f / 16777216f);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
-        public static float Clamp(float v, float low, float high) => MathF.Max(low, MathF.Min(high, v));
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float Clamp(float v, float low, float high) => Scalar.Max(low, Scalar.Min(high, v));
         public static float Ease(float value)
         {
             float t = Clamp(value, 0, 1);
@@ -65,19 +68,26 @@ namespace Labyrinth.Contracts
     public readonly struct Point : IEquatable<Point>
     {
         public readonly float X, Z;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Point(float x, float z) { X = x; Z = z; }
         public float Squared => X * X + Z * Z;
         public float Length => MathF.Sqrt(Squared);
-        public Point Unit => this * (1f / MathF.Max(Length, 0.0001f));
+        public Point Unit => this * (1f / Scalar.Max(Length, 0.0001f));
         public Point Right => new Point(Z, -X);
         public float Yaw => MathF.Atan2(X, Z);
         public bool Finite => Rules.Finite(X) && Rules.Finite(Z);
         public static Point Forward(float yaw) => new Point(MathF.Sin(yaw), MathF.Cos(yaw));
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public float Dot(Point b) => X * b.X + Z * b.Z;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public float Distance(Point b) => (this - b).Length;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Point operator +(Point a, Point b) => new Point(a.X + b.X, a.Z + b.Z);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Point operator -(Point a, Point b) => new Point(a.X - b.X, a.Z - b.Z);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Point operator -(Point a) => new Point(-a.X, -a.Z);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Point operator *(Point a, float k) => new Point(a.X * k, a.Z * k);
         public bool Equals(Point other) => X == other.X && Z == other.Z;
         public override bool Equals(object obj) => obj is Point p && Equals(p);
@@ -109,7 +119,7 @@ namespace Labyrinth.Contracts
         }
 
         public bool Contains(Point p, float pad = 0) =>
-            MathF.Abs(p.X - Center.X) < Half.X + pad && MathF.Abs(p.Z - Center.Z) < Half.Z + pad;
+            Scalar.Abs(p.X - Center.X) < Half.X + pad && Scalar.Abs(p.Z - Center.Z) < Half.Z + pad;
     }
 
     public enum Verb : byte { None, Use, Drop, Call, ResetWeight, Sleep, New }

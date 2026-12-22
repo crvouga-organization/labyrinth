@@ -102,14 +102,14 @@ namespace Labyrinth.World
             Point fall = (At(lip) - At(source)).Unit;
             float head = roof.Height - foot.Height;
             float supply = MathF.Sqrt(roof.Catchment);
-            float radius = MathF.Min(1.64f, .74f + .1f * supply + .063f * head);
+            float radius = Scalar.Min(1.64f, .74f + .1f * supply + .063f * head);
             float shear = Descent(lip).Dot(fall.Right);
             float scour = Saturate((head - 3) * .26f + supply * .074f);
             Point drift = fall * (.15f + .55f * scour) + fall.Right * (2.1f * shear);
-            Point at = At(lip) + drift * MathF.Min(1, (Step / 2 - radius - .04f) / drift.Length);
+            Point at = At(lip) + drift * Scalar.Min(1, (Step / 2 - radius - .04f) / drift.Length);
             Point outward = (at - At(source)).Unit;
             Surface sill = land.Sample(at, true);
-            float apron = MathF.Min(at.Distance(At(source)) * .5f, radius * 1.3f);
+            float apron = Scalar.Min(at.Distance(At(source)) * .5f, radius * 1.3f);
             // Reject a wet approach or a drop with no dry footing outside
             // the cut. Test a swept centre strip in both directions.
             for (int side = -1; side <= 1; side++)
@@ -119,7 +119,7 @@ namespace Labyrinth.World
                 {
                     float run = (apron + .4f) * (.25f * step);
                     Surface floor = land.Sample(start + outward * run, true);
-                    if (floor.Depth > 0 || MathF.Abs(floor.Y - sill.Y) > .35f + run * .43f) return;
+                    if (floor.Depth > 0 || Scalar.Abs(floor.Y - sill.Y) > .35f + run * .43f) return;
                 }
             }
             float clearance = 1.81f + head * .122f + supply * .092f + roof.Resistance * .0008f;
@@ -130,7 +130,7 @@ namespace Labyrinth.World
                 Point p = At(source) + outward * depth + outward.Right * (side * (radius + .36f) / 3);
                 Surface rock = land.Sample(p, true);
                 if (rock.Depth > 0) return;
-                clearance = MathF.Min(clearance, rock.Y - sill.Y - cover);
+                clearance = Scalar.Min(clearance, rock.Y - sill.Y - cover);
             }
             if (clearance < 1.9f) return;
             float gradient = (roof.Height - sill.Y) / at.Distance(At(source));
@@ -190,7 +190,7 @@ namespace Labyrinth.World
                       up.Rock == Lithology.Basalt)) return;
                 foreach (int step in Drainage.Edges)
                     if (map[i+step].Downstream == i && map[i+step].Depth > 0) return;
-                if (Record(source, At(i), incoming, MathF.Min(0.84f, reach.Depth), reach.Depth,
+                if (Record(source, At(i), incoming, Scalar.Min(0.84f, reach.Depth), reach.Depth,
                            Feature.Spring, Cause.Seepage)) reach.Form |= Landform.Spring;
                 return;
             }
@@ -206,7 +206,7 @@ namespace Labyrinth.World
             // Contributing area stands for the flood discharge that
             // transported this fragment. The permanent stage still
             // determines whether its crown now stands above the water.
-            float radius = MathF.Min(.54f, .14f + (before-after)*.014f + MathF.Sqrt(up.Catchment)*.004f);
+            float radius = Scalar.Min(.54f, .14f + (before-after)*.014f + MathF.Sqrt(up.Catchment)*.004f);
             float loss = Saturate((before - after) / before);
             float cross = Rules.Clamp(Descent(i).Dot(flow.Right), -1, 1);
             Point bar = At(i) + flow * (loss * radius) -
@@ -241,7 +241,7 @@ namespace Labyrinth.World
                 // At most a quarter of the volume stripped off the 16 m²
                 // source footprint survives in one coherent clast.
                 float volume = wear * 0.16f * face.Resistance / (4 * 255);
-                float radius = MathF.Min(1.22f, MathF.Pow(volume * 0.235f, 1f / 3));
+                float radius = Scalar.Min(1.22f, MathF.Pow(volume * 0.235f, 1f / 3));
                 Point at = Rest(source, stop, slope, ref radius, out float height, out Point axis);
                 if (!Seat(stop, ref at, radius)) return;
                 float drop = face.Height - toe.Height;
@@ -415,7 +415,7 @@ namespace Labyrinth.World
                     Point apart = b.At - block.At;
                     float flank = gap.Dot(block.Direction.Right);
                     bool joined = parallel > .91f && gap.Dot(apart) > 0 &&
-                                  apart.Length < Step * 1.5f && MathF.Abs(flank) > .4f * Step;
+                                  apart.Length < Step * 1.5f && Scalar.Abs(flank) > .4f * Step;
                     if (joined)
                     {
                         left |= flank < 0;
@@ -442,7 +442,7 @@ namespace Labyrinth.World
                     // chip to the diameter of its remaining footprint.
                     height = Min(height,2*radius);
                     Point offset = at - At(block.Cell) + drift;
-                    at = At(block.Cell) + offset * MathF.Min(1, (Step / 2 - radius - .045f) / offset.Length);
+                    at = At(block.Cell) + offset * Scalar.Min(1, (Step / 2 - radius - .045f) / offset.Length);
                     if (!Supported(at, radius, false)) continue;
                 }
                 if (Record(block.Source, at, bearing, radius, height,
@@ -457,7 +457,7 @@ namespace Labyrinth.World
             for (int k = 0; k < Bearings.Length; k += 4)
             {
                 Surface edge = land.Sample(at + Bearings[k] * radius, true);
-                if ((edge.Depth > 0) != water || MathF.Abs(edge.Y - center.Y) > radius * 0.58f) return false;
+                if ((edge.Depth > 0) != water || Scalar.Abs(edge.Y - center.Y) > radius * 0.58f) return false;
             }
             return true;
         }
@@ -484,8 +484,8 @@ namespace Labyrinth.World
                 float grade = (bed.Height - other.Height) / run;
                 float relief = (bed.Resistance - other.Resistance) * .01f;
                 float cut = (land.Cells[j].Rock - other.BedCm) * .01f;
-                float side = along * along * MathF.Abs(along);
-                float w = down * down * MathF.Abs(down);
+                float side = along * along * Scalar.Abs(along);
+                float w = down * down * Scalar.Abs(down);
                 drag += side * along * (relief - .83f * grade + .39f * cut);
                 if (down < 0)
                 {
@@ -502,8 +502,8 @@ namespace Labyrinth.World
             }
             float scar = (land.Cells[i].Rock - bed.BedCm) * .01f;
             float convex = (fall - rise) / weight;
-            float stripped = MathF.Max(0, wear / weight - scar);
-            float contrast = MathF.Max(.42f * top, foot) / weight;
+            float stripped = Scalar.Max(0, wear / weight - scar);
+            float contrast = Scalar.Max(.42f * top, foot) / weight;
             float strength = (bed.Resistance / 255f - .42f) * 2.1f;
 
             // Second differences, metres per grid interval squared.
@@ -523,13 +523,13 @@ namespace Labyrinth.World
             // registers as a spur at every sounding along its length.
             float oblique = 2 * strike.X * strike.Z;
             float bend = turn.Dot(strike) + .5f*oblique*oblique*(ne+nw-xx-zz);
-            float spur = MathF.Max(0, bend) + .34f * MathF.Abs(rake);
+            float spur = Scalar.Max(0, bend) + .34f * Scalar.Abs(rake);
             // A ridge sloping away on both sides has little free
             // face in a single direction. Its summit is already present
             // in the ground. Measure how much of the slope continues
             // through the sounding before crediting a second projection.
             float flank = Saturate(slope.Length / bed.Slope);
-            float release = Saturate(.26f*spur + .96f*MathF.Max(0,convex) + .63f*stripped);
+            float release = Saturate(.26f*spur + .96f*Scalar.Max(0,convex) + .63f*stripped);
             float reliefM = contrast * (.14f + .12f * bed.Slope + .78f * release) +
                             flank * flank * ((.34f + .19f * strength) * spur + .38f * convex) +
                             .17f * stripped - .06f * MathF.Sqrt(bed.Catchment);
@@ -543,7 +543,7 @@ namespace Labyrinth.World
             Point at = At(i) + offset * (1.1f / (1 + offset.Length));
             if (land.Sample(at, true).Depth > 0) return;
             Point axis = (strike - face * (.36f * rake + .32f * drag)).Unit;
-            float cover = MathF.Max(0, -scar) + .01f * bed.SoilCm;
+            float cover = Scalar.Max(0, -scar) + .01f * bed.SoilCm;
             float height = .18f + 1.56f * (reliefM - .58f) / (reliefM + .29f) - cover;
             if (height < .19f) return;
             exposed.Add(i);
@@ -575,15 +575,15 @@ namespace Labyrinth.World
                 {
                     int j = i + step;
                     if (!Abuts(j)) continue;
-                    float hold = MathF.Max(0, Descent(j).Unit.Dot(Descent(i).Unit));
+                    float hold = Scalar.Max(0, Descent(j).Unit.Dot(Descent(i).Unit));
                     float rise = map[j].Height - map[i].Height;
                     trend += rise * hold;
                     weight += hold;
                 }
                 trend /= weight;
-                float relief = MathF.Max(.085f, .64f * face.Height + .15f * trend);
+                float relief = Scalar.Max(.085f, .64f * face.Height + .15f * trend);
                 Point offset = face.At - At(i) + face.Direction.Right * (.27f * trend);
-                offset *= MathF.Min(1, 1.15f / offset.Length);
+                offset *= Scalar.Min(1, 1.15f / offset.Length);
                 Point at = At(i) + new Point(Brace(offset.X, 1), Brace(offset.Z, Size));
                 if (land.Sample(at, true).Depth > 0) at = face.At;
                 Record(i, at, face.Direction, JointBlock.SectionReach, relief, Feature.Outcrop, face.Why);

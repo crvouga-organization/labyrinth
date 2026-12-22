@@ -15,7 +15,7 @@ namespace Labyrinth.World
         {
             ulong weather = Rules.Stream(seed, 101);
             float latitude = Quantize(Signed(weather, 1) * 1.03f, 10000);
-            float heat = Quantize(29 - MathF.Abs(latitude) * 18 + 2 * Signed(weather, 2), 10);
+            float heat = Quantize(29 - Scalar.Abs(latitude) * 18 + 2 * Signed(weather, 2), 10);
             float normal = 68 + 252 * Rules.Unit(weather, 3);
             float rain = Quantize(normal * rainScale, 10);
             var climate = new Climate(rain, latitude, Quantize(12 + latitude * 2.7f, 100),
@@ -56,10 +56,10 @@ namespace Labyrinth.World
             {
                 Point d = p - center;
                 float u = d.Dot(strike) / length, v = d.Dot(strike.Right) / width;
-                if (MathF.Abs(u) >= 1 || MathF.Abs(v) > 1.65f) return 0;
+                if (Scalar.Abs(u) >= 1 || Scalar.Abs(v) > 1.65f) return 0;
                 // Asymmetric dip and bending of the fold along strike.
                 v = (v + 0.24f * u * u) * (1 + u * 0.27f);
-                return lift * MathF.Max(0, 1 - u * u - v * v);
+                return lift * Scalar.Max(0, 1 - u * u - v * v);
             }
         }
 
@@ -148,13 +148,13 @@ namespace Labyrinth.World
                 foreach (var spur in spurs)
                 {
                     float height = spur.Rise(folded + shear);
-                    uplift = MathF.Max(uplift, height) + MathF.Min(uplift, height) * 0.087f;
+                    uplift = Scalar.Max(uplift, height) + Scalar.Min(uplift, height) * 0.087f;
                 }
                 float hard = Saturate(0.5f + hardRock[x, z] * 0.48f +
                                       grain[x, z] * 0.23f);
                 float joints = joint[x, z] * 5 + seam[x, z] * 1.45f +
                                vein[x, z] * 0.34f;
-                float ridge = MathF.Max(0, 1 - MathF.Abs(d) / 34);
+                float ridge = Scalar.Max(0, 1 - Scalar.Abs(d) / 34);
                 float heightM = uplift - 26 + joints + (hard - 0.5f) * 7 +
                                 (slip * 11 + ridge * ridge * 14) * hard;
                 // Broad alluvial benches and resistant teeth, with a submerged
@@ -163,7 +163,7 @@ namespace Labyrinth.World
                 // Keep a marine margin around the last complete sampling stencil.
                 Point here = At(i);
                 float radial = here.Length;
-                float chebyshev = MathF.Max(MathF.Abs(here.X), MathF.Abs(here.Z));
+                float chebyshev = Scalar.Max(Scalar.Abs(here.X), Scalar.Abs(here.Z));
                 float warp = 22 * coast[x, z] + 14 * bay[x, z] + 7 * headland[x, z];
                 float inland = Extent - (0.38f * chebyshev + 0.62f * radial) + warp;
                 float apron = Rules.Ease(inland / 64) * Rules.Ease((Extent - chebyshev - 2 * Step) / 32);
@@ -171,7 +171,7 @@ namespace Labyrinth.World
 
                 // The crushed fault zone drowns where the overburden thins.
                 // Its width follows the joints, its depth the local resistance.
-                float crushed = Rules.Ease((26 + 7 * seam[x, z] - MathF.Abs(d)) / 20);
+                float crushed = Rules.Ease((26 + 7 * seam[x, z] - Scalar.Abs(d)) / 20);
                 float open = Rules.Ease((46 - uplift) / 23) * Rules.Ease((heightM + 22) / 19);
                 heightM -= crushed * open * (26 - 17 * hard);
 

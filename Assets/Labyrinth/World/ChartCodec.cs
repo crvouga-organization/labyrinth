@@ -105,7 +105,7 @@ namespace Labyrinth.World
                 Bank(Homes, HouseholdBytes, () => WriteHouseholds(w, (ISettlement)island));
             }
             w.Write(sha.ComputeHash(stream.GetBuffer(), 0, (int)stream.Position));
-            Check(stream.Length <= Math.Min(MaxBytes, Rules.ChartLimit), "Chart too large");
+            Check(stream.Length <= Scalar.Min(MaxBytes, Rules.ChartLimit), "Chart too large");
             return stream.ToArray();
         }
 
@@ -119,7 +119,7 @@ namespace Labyrinth.World
         internal static Chart Read(byte[] input, ulong? expectedSeed)
         {
             if (input == null) throw new ArgumentNullException(nameof(input));
-            Check(input.Length >= 2 * NaturalBytes && input.Length <= Math.Min(MaxBytes, Rules.ChartLimit),
+            Check(input.Length >= 2 * NaturalBytes && input.Length <= Scalar.Min(MaxBytes, Rules.ChartLimit),
                   "Size outside the two-landfall budget");
             byte[] bytes = (byte[])input.Clone();
             try
@@ -209,7 +209,7 @@ namespace Labyrinth.World
             int scale = r.ReadByte();
             Climate climate = new Climate(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
             Point wind = PointAt(r);
-            Check(scale <= (layered ? Surveyor.LastScale : 2) && MathF.Abs(wind.Length - 1) <= 0.0001f,
+            Check(scale <= (layered ? Surveyor.LastScale : 2) && Scalar.Abs(wind.Length - 1) <= 0.0001f,
                   "Bad climate or scale");
             var land = new Terrain(seed, scale, climate, wind);
             for (int i = 0; i < Terrain.Length; i++)

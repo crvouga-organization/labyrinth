@@ -44,8 +44,8 @@ namespace Labyrinth.World
             for (int i = 1; i < points.Count; i++)
             {
                 Point p = points[i];
-                minX = MathF.Min(minX, p.X); maxX = MathF.Max(maxX, p.X);
-                minZ = MathF.Min(minZ, p.Z); maxZ = MathF.Max(maxZ, p.Z);
+                minX = Scalar.Min(minX, p.X); maxX = Scalar.Max(maxX, p.X);
+                minZ = Scalar.Min(minZ, p.Z); maxZ = Scalar.Max(maxZ, p.Z);
             }
             var origin = new Point(MathF.Floor(minX) - 12, MathF.Floor(minZ) - 12);
             int width = (int)MathF.Ceiling(2 * (maxX - origin.X + 12));
@@ -62,7 +62,7 @@ namespace Labyrinth.World
                 if (bridge.Contains(p))
                 {
                     height[i] = bridge.Top;
-                    if (MathF.Abs(p.Z - bridge.Center.Z) + Clearance > bridge.Half.Z) obstacles[i] = Blocked;
+                    if (Scalar.Abs(p.Z - bridge.Center.Z) + Clearance > bridge.Half.Z) obstacles[i] = Blocked;
                     continue;
                 }
                 var s = town.Sample(p);
@@ -110,7 +110,7 @@ namespace Labyrinth.World
                 foreach (int delta in new[] { 1, -1, width, -width })
                 {
                     int j = i + delta;
-                    if (walked[j] < 0 && obstacles[j] == 0 && MathF.Abs(height[i] - height[j]) <= Rise)
+                    if (walked[j] < 0 && obstacles[j] == 0 && Scalar.Abs(height[i] - height[j]) <= Rise)
                     {
                         walked[j] = walked[i] + 1;
                         queue[count++] = j;
@@ -133,7 +133,7 @@ namespace Labyrinth.World
             foreach (int delta in new[] { 0, 1, -1, width, -width })
             {
                 int i = Index(well.Stance) + delta;
-                if (walked[i] < 0 || MathF.Abs(height[i] - apron.Y) > Rise) continue;
+                if (walked[i] < 0 || Scalar.Abs(height[i] - apron.Y) > Rise) continue;
                 Point at = origin + new Point(i % width, i / width) * .5f;
                 if (!well.Crosses(at, well.Stance, Clearance) && town.Sample((at + well.Stance) * .5f).Depth <= 0)
                 {
@@ -158,11 +158,11 @@ namespace Labyrinth.World
         {
             var center = (at - origin) * 2;
             var half = (size + new Point(Clearance, Clearance)) * 2;
-            int left = Math.Max(1, (int)MathF.Ceiling(center.X - half.X));
-            int right = Math.Min(width - 2, (int)MathF.Floor(center.X + half.X));
+            int left = Scalar.Max(1, (int)MathF.Ceiling(center.X - half.X));
+            int right = Scalar.Min(width - 2, Scalar.Floor(center.X + half.X));
             if (left > right) return;
-            int bottom = Math.Max(1, (int)MathF.Ceiling(center.Z - half.Z));
-            int top = Math.Min(rows - 2, (int)MathF.Floor(center.Z + half.Z));
+            int bottom = Scalar.Max(1, (int)MathF.Ceiling(center.Z - half.Z));
+            int top = Scalar.Min(rows - 2, Scalar.Floor(center.Z + half.Z));
             for (int z = bottom; z <= top; z++)
             for (int x = left; x <= right; x++) obstacles[z * width + x] = Blocked;
         }

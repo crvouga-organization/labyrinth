@@ -21,7 +21,7 @@ namespace Labyrinth.World
                 if (!plan.Land.Cells[i].Wet || !TownSurvey.Fresh(town.Land[i])) continue;
                 Point wet = plan.Site.Frame.ToWorld(Terrain.At(i));
                 var relative = wet - landing;
-                if (relative.Z < 6 || relative.Z > 140 || MathF.Abs(relative.X) > 112 ||
+                if (relative.Z < 6 || relative.Z > 140 || Scalar.Abs(relative.X) > 112 ||
                     bridge.Contains(wet, 1) || wet.Distance(plan.Site.Wheel) < 3) continue;
                 fresh++;
                 for (int h = 0; h < Bearings.Length; h += 2)
@@ -139,7 +139,7 @@ namespace Labyrinth.World
                 foreach (var site in sites)
                 {
                     float space = 3;
-                    foreach (var other in plan.Grazing) space = MathF.Min(space, other.Distance(site.At));
+                    foreach (var other in plan.Grazing) space = Scalar.Min(space, other.Distance(site.At));
                     int rank = site.Yield + Round(70 * space);
                     if (space < 1.6f || rank <= best) continue;
                     best = rank;
@@ -154,16 +154,16 @@ namespace Labyrinth.World
         {
             Point from = plan.Farm.Pasture;
             var last = plan.Sample(from);
-            int steps = Math.Max(1, (int)MathF.Ceiling(from.Distance(to) * 4));
+            int steps = Scalar.Max(1, (int)MathF.Ceiling(from.Distance(to) * 4));
             for (int i = 1; i <= steps; i++)
             {
                 var at = from + (to - from) * (i / (float)steps);
                 var ground = plan.Sample(at);
-                if (ground.Depth > 0 || MathF.Abs(ground.Y - last.Y) > 0.13f) return false;
+                if (ground.Depth > 0 || Scalar.Abs(ground.Y - last.Y) > 0.13f) return false;
                 foreach (var axis in Axes)
                 {
                     var shoulder = plan.Sample(at + axis * 0.33f);
-                    if (shoulder.Depth > 0 || MathF.Abs(shoulder.Y - ground.Y) > 0.18f) return false;
+                    if (shoulder.Depth > 0 || Scalar.Abs(shoulder.Y - ground.Y) > 0.18f) return false;
                 }
                 last = ground;
             }
@@ -190,7 +190,7 @@ namespace Labyrinth.World
                 var support = plan.NaturalLevels(feet);
                 var drink = plan.NaturalLevels(water);
                 return support.Depth == 0 && drink.Depth >= 0.025f && drink.Water > Harbor.Sea + 0.4f &&
-                       MathF.Abs(support.Y - drink.Water) <= 0.14f;
+                       Scalar.Abs(support.Y - drink.Water) <= 0.14f;
             }
             return false;
         }
@@ -206,9 +206,9 @@ namespace Labyrinth.World
                 float previous = plan.NaturalLevels(p).Y;
                 for (int i = 0; i <= (int)MathF.Ceiling(length); i++)
                 {
-                    var sample = plan.NaturalLevels(p + direction * MathF.Min(i, length));
+                    var sample = plan.NaturalLevels(p + direction * Scalar.Min(i, length));
                     if (sample.Y < Harbor.Deck || sample.Depth > 0 ||
-                        MathF.Abs(sample.Y - previous) > 0.37f) return false;
+                        Scalar.Abs(sample.Y - previous) > 0.37f) return false;
                     previous = sample.Y;
                 }
             }

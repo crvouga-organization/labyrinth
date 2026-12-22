@@ -29,11 +29,11 @@ namespace Labyrinth.World
         {
             Soil = land.SoilCm * .01f;
             Fertility = land.Fertility / 255f;
-            Moisture = Math.Max(land.Moisture, ruin.Damp) / 255f;
+            Moisture = Scalar.Max(land.Moisture, ruin.Damp) / 255f;
             Salt = land.Salt / 255f;
             Elevation = land.Height - Harbor.Sea;
             Temperature = land.Temperature10 * .1f;
-            Depth = MathF.Max(land.Depth, ruin.FloodCm * .01f);
+            Depth = Scalar.Max(land.Depth, ruin.FloodCm * .01f);
             Slope = land.Slope;
             Wind = land.Wind / 255f;
             Sun = (byte)((land.Sun * (255 - ruin.Shade) + 127) / 255);

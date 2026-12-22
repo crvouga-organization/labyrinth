@@ -1,3 +1,4 @@
+using Labyrinth.Contracts;
 using System;
 
 namespace Labyrinth.World
@@ -44,7 +45,7 @@ namespace Labyrinth.World
             {
                 if (State == null || length > State.Length)
                 {
-                    int size = State == null ? length : Math.Max(length, 2 * State.Length);
+                    int size = State == null ? length : Scalar.Max(length, 2 * State.Length);
                     State = new byte[size];
                     Height = new float[size];
                     Effort = new float[size];

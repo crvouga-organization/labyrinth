@@ -60,8 +60,8 @@ namespace Labyrinth.World
                 Point at = p + new Point(x, z);
                 Surface s = plan.Natural(at);
                 if (s.Depth > 0 || s.Y < dry ||
-                    (x > -6 && MathF.Abs(s.Y - plan.Natural(at - East * 3).Y) > 1.44f) ||
-                    (z > -6 && MathF.Abs(s.Y - plan.Natural(at - North * 3).Y) > 1.44f)) return false;
+                    (x > -6 && Scalar.Abs(s.Y - plan.Natural(at - East * 3).Y) > 1.44f) ||
+                    (z > -6 && Scalar.Abs(s.Y - plan.Natural(at - North * 3).Y) > 1.44f)) return false;
             }
             return true;
         }
@@ -151,7 +151,7 @@ namespace Labyrinth.World
                 float carry = float.MaxValue;
                 for (int d = 0; d < 4; d++)
                     if ((links[opening.From] & (1 << d)) != 0)
-                        carry = MathF.Min(carry, berth.Distance(new Edge(opening.From, d).Center));
+                        carry = Scalar.Min(carry, berth.Distance(new Edge(opening.From, d).Center));
                 float cost = .12f * travel.Length + .72f * carry;
                 // Compare the packing under a resting load, the strip it
                 // travels on and the crew stance behind it. Earthworks are
@@ -161,7 +161,7 @@ namespace Labyrinth.World
                 {
                     Point at = berth + (j < 0 ? -along * 1.5f : travel * (j / 3f)) + along.Right * side;
                     var soil = survey.Ground(at);
-                    cost += MathF.Abs(plan.Natural(at).Y - gate.Base) +
+                    cost += Scalar.Abs(plan.Natural(at).Y - gate.Base) +
                         1 - BeforeTime.Bearing(soil) + soil.Flood / 255f + survey.Roots(at);
                 }
                 int work = Round(cost * 100);
@@ -230,7 +230,7 @@ namespace Labyrinth.World
             Point half = e.Normal.X == 0 ? new Point(Thickness / 2, depth / 2) : new Point(depth / 2, Thickness / 2);
             // Leave a quarter metre of bearing above both sockets even
             // after the outer courses of either wall have fallen.
-            float low = MathF.Min(plan.Sample(jamb).Y, plan.Sample(pier).Y);
+            float low = Scalar.Min(plan.Sample(jamb).Y, plan.Sample(pier).Y);
             float cap = Quantize(low + 5.75f, 100);
             for (int i = -1; i <= 1; i += 2)
                 plan.Walls.Add(new Block(mid + axis * (i * (Thickness + throat) / 2), half, cap));
@@ -249,14 +249,14 @@ namespace Labyrinth.World
             Point across = e.Normal.Right;
             Point middle = e.Center + across * ((left + right) * 0.5f);
             float half = (right - left) * 0.5f;
-            float rise = MathF.Max(plan.Sample(middle).Y, MathF.Max(
+            float rise = Scalar.Max(plan.Sample(middle).Y, Scalar.Max(
                 plan.Sample(middle - across * half).Y, plan.Sample(middle + across * half).Y));
             float height = BuiltHeight(e, middle, left, right);
             if (waterCourt.BearsRoof(e.Center))
             {
                 // A retaining plate must clear the finished landing even
                 // when its own footing is several metres below it.
-                rise = MathF.Max(rise, waterCourt.High);
+                rise = Scalar.Max(rise, waterCourt.High);
                 height = 5.75f + BeforeTime.Bearing(survey.Ground(middle));
             }
             var size = across.X == 0 ? new Point(Thickness / 2, half) : new Point(half, Thickness / 2);
@@ -283,7 +283,7 @@ namespace Labyrinth.World
             // Cap stones span the thickness of the wall. Shelter limits wear
             // and local rock resistance determines how much survives.
             if (braces != 2) return 0;
-            float shelter = Math.Min(depth, ShelteredDepth) / (float)ShelteredDepth;
+            float shelter = Scalar.Min(depth, ShelteredDepth) / (float)ShelteredDepth;
             return Thickness * shelter * (resistance / 255f);
         }
 
@@ -294,8 +294,8 @@ namespace Labyrinth.World
             // it, allow half a bay of stone per sheltered bay, up to three
             // lifts. Each missing return costs a tenth of the upper work.
             if (depth == 0) return 0;
-            float step = MathF.Abs(firstFloor - secondFloor);
-            float upper = Math.Min(depth, ShelteredDepth) * 0.5f;
+            float step = Scalar.Abs(firstFloor - secondFloor);
+            float upper = Scalar.Min(depth, ShelteredDepth) * 0.5f;
             return step + upper * (0.8f + 0.1f * braces);
         }
     }

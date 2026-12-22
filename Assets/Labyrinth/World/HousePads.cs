@@ -34,13 +34,13 @@ namespace Labyrinth.World
         static bool MillFloor(Plan plan, Point p, Point half, MillDrive drive, out float level)
         {
             float bed = plan.Natural(p).Y;
-            level = MathF.Min(bed, drive.Axle - .64f);
+            level = Scalar.Min(bed, drive.Axle - .64f);
             for (int i = -8; i <= 8; i++)
             for (int j = -8; j <= 8; j++)
             {
                 Surface s = plan.Sample(p + new Point(i * half.X / 8, j * half.Z / 8));
                 if (s.Depth > 0) return false;
-                level = MathF.Max(level, s.Water + .09f);
+                level = Scalar.Max(level, s.Water + .09f);
             }
             return level <= drive.Axle - .64f && level >= bed - .8f && level <= bed + .45f;
         }
@@ -49,7 +49,7 @@ namespace Labyrinth.World
         {
             Point axis = Cardinal(plot.Door - plot.Walls.Center);
             Point door = plot.Door - axis, jamb = axis.Right * .5f;
-            return .065f + MathF.Max(plan.Sample(door).Y, MathF.Max(
+            return .065f + Scalar.Max(plan.Sample(door).Y, Scalar.Max(
                 plan.Sample(door - jamb).Y, plan.Sample(door + jamb).Y));
         }
 
@@ -64,8 +64,8 @@ namespace Labyrinth.World
                 if (Covered(plan, plot)) continue;
                 Block b = plot.Walls;
                 float level = Level(plan, plot);
-                int x0 = (int)MathF.Floor(b.Center.X - b.Half.X);
-                int z0 = (int)MathF.Floor(b.Center.Z - b.Half.Z);
+                int x0 = Scalar.Floor(b.Center.X - b.Half.X);
+                int z0 = Scalar.Floor(b.Center.Z - b.Half.Z);
                 int width = (int)MathF.Ceiling(b.Center.X + b.Half.X) - x0 + 1;
                 int depth = (int)MathF.Ceiling(b.Center.Z + b.Half.Z) - z0 + 1;
                 var trim = new short[width, depth];
@@ -101,7 +101,7 @@ namespace Labyrinth.World
             {
                 Point q = b.Center + new Point(i * half.X / nx, j * half.Z / nz);
                 Surface s = plan.Sample(q);
-                float low = MathF.Max(sill - .176f, s.Water + .015f);
+                float low = Scalar.Max(sill - .176f, s.Water + .015f);
                 float high = sill + .017f;
                 if (s.Y >= low && s.Y <= high) continue;
                 if (trim == null) return false;
@@ -109,11 +109,11 @@ namespace Labyrinth.World
                 float correction = Rules.Clamp(s.Y < low ? low - s.Y + .014f : high - s.Y - .014f, -.08f, .08f);
                 // Only the three supports of this triangle can help.
                 // A small weight must not lift an adjacent crest.
-                int x = (int)MathF.Floor(q.X) - (int)MathF.Floor(b.Center.X - b.Half.X);
-                int z = (int)MathF.Floor(q.Z) - (int)MathF.Floor(b.Center.Z - b.Half.Z);
+                int x = Scalar.Floor(q.X) - Scalar.Floor(b.Center.X - b.Half.X);
+                int z = Scalar.Floor(q.Z) - Scalar.Floor(b.Center.Z - b.Half.Z);
                 Triangle(q.X - MathF.Floor(q.X), q.Z - MathF.Floor(q.Z), 2,
                          out int side, out float sw, out float middle, out float ne);
-                float peak = MathF.Max(sw, MathF.Max(middle, ne));
+                float peak = Scalar.Max(sw, Scalar.Max(middle, ne));
                 Adjust(x, z, sw);
                 Adjust(x + (side == 1 ? 1 : 0), z + (side == 2 ? 1 : 0), middle);
                 Adjust(x + 1, z + 1, ne);
@@ -121,7 +121,7 @@ namespace Labyrinth.World
                 void Adjust(int u, int v, float weight)
                 {
                     short cm = Cm(correction * weight / peak);
-                    if (Math.Abs(cm) > Math.Abs(trim[u, v])) trim[u, v] = cm;
+                    if (Scalar.Abs(cm) > Scalar.Abs(trim[u, v])) trim[u, v] = cm;
                 }
             }
             return firm;
@@ -135,7 +135,7 @@ namespace Labyrinth.World
             Plot mill = plan.Plots[0];
             Block b = mill.Walls;
             var shaft = MillShaft.Find(d, plan.Plots, sill: Sill(plan, mill));
-            Unless(mill.Use == Trade.Mill && shaft.Connected && MathF.Abs(d.Center.Z - b.Center.Z) <= b.Half.Z - 1,
+            Unless(mill.Use == Trade.Mill && shaft.Connected && Scalar.Abs(d.Center.Z - b.Center.Z) <= b.Half.Z - 1,
                    "Mill axle misses the long wall");
             Unless(shaft.Bearing, "Mill axle misses its bearing");
             var join = shaft.Wall - shaft.Axis * MillShaft.Outside;
@@ -149,7 +149,7 @@ namespace Labyrinth.World
                 for (int j = -6; j <= 6; j++)
                 {
                     var s = plan.Sample(a + (b - a) * (i / (float)count) + new Point(0, part.Box.Half.Z * j / 6));
-                    Unless(MathF.Max(s.Y, s.Water) + .04f < part.Bottom, "Mill shaft fouls the bank");
+                    Unless(Scalar.Max(s.Y, s.Water) + .04f < part.Bottom, "Mill shaft fouls the bank");
                 }
             }
         }

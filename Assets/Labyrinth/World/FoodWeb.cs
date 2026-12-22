@@ -120,16 +120,9 @@ namespace Labyrinth.World
                     foreach (int food in peaks)
                     {
                         if (covered[food] == id) continue;
-                        paths.Forage(net, food, (int)animal.Radius);
-                        bool best = true;
-                        foreach (int i in paths.Range)
-                        {
-                            if (value[i] == 0) continue;
-                            bool higher = Compare(i, food) < 0;
-                            if (higher || claimed[i] == id) best = false;
-                            if (!higher) covered[i] = animal.Id;
-                        }
-                        if (!best || !Room(animal, mode)) continue;
+                        if (!paths.Forage(net, food, (int)animal.Radius, value, claimed, animal.Id)) continue;
+                        foreach (int i in paths.Range) covered[i] = animal.Id;
+                        if (!Room(animal, mode)) continue;
                         int home = RefugeAt(animal, net);
                         if (home < 0) continue;
                         foreach (int i in paths.Range) claimed[i] = animal.Id;
@@ -151,7 +144,7 @@ namespace Labyrinth.World
                 // low 12 bits break ties with cover and metres to water
                 // (one cover step offsets 0.8 m of extra travel).
                 value[food] = (int)(supply * 16) * 4096 + ground[food].Cover * 8 +
-                              Math.Max(0, 2047 - water.Cm / 10);
+                              Scalar.Max(0, 2047 - water.Cm / 10);
                 sources.Add(food);
             }
 
@@ -251,7 +244,7 @@ namespace Labyrinth.World
                 ushort number = checked((ushort)homes.Count);
                 bool insect = animal.Form >= Creature.Bee && animal.Form <= Creature.Spider ||
                               animal.Form == Creature.Dragonfly;
-                int strength = Math.Min(255, 1 + (int)(9 * MathF.Sqrt(consumed)));
+                int strength = Scalar.Min(255, 1 + (int)(9 * MathF.Sqrt(consumed)));
                 int outward = paths.Feed[colony.Cell].Cm + (int)MathF.Ceiling(100 * colony.Root.Distance(At(colony.Cell)));
                 int reach = colony.RangeMetres * 100;
                 foreach (int i in paths.Range)
@@ -260,13 +253,13 @@ namespace Labyrinth.World
                     int distance = outward + 2 * paths.Feed[i].Cm;
                     if (i != colony.Cell && distance > reach) continue;
                     byte pressure = i == colony.Cell ? (byte)strength :
-                        (byte)Math.Max(1, strength * (reach - distance) / reach);
+                        (byte)Scalar.Max(1, strength * (reach - distance) / reach);
                     ref AnimalCell c = ref cells[i];
-                    if (i == colony.Cell || (pressure > Math.Max(c.Insects, Math.Max(c.Grazers, c.Predators)) &&
+                    if (i == colony.Cell || (pressure > Scalar.Max(c.Insects, Scalar.Max(c.Grazers, c.Predators)) &&
                         (c.Home == 0 || homes[c.Home - 1].Cell != i))) c.Home = number;
-                    if (insect) c.Insects = Math.Max(c.Insects, pressure);
-                    if (colony.Prey > 0) c.Predators = Math.Max(c.Predators, pressure);
-                    else if (!insect) c.Grazers = Math.Max(c.Grazers, pressure);
+                    if (insect) c.Insects = Scalar.Max(c.Insects, pressure);
+                    if (colony.Prey > 0) c.Predators = Scalar.Max(c.Predators, pressure);
+                    else if (!insect) c.Grazers = Scalar.Max(c.Grazers, pressure);
                 }
             }
         }

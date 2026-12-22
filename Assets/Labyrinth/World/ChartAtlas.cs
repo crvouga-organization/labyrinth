@@ -80,7 +80,7 @@ namespace Labyrinth.World
         {
             for (int first = 0; first < SurveyGrid.Count; first += 8)
             {
-                int count = Math.Min(8, SurveyGrid.Count - first), mask = 0;
+                int count = Scalar.Min(8, SurveyGrid.Count - first), mask = 0;
                 for (int j = 0; j < count; j++)
                     if (!same(grid[first + j], basis == null ? default : basis[first + j]))
                         mask |= 1 << j;
@@ -97,7 +97,7 @@ namespace Labyrinth.World
             var cells = new T[SurveyGrid.Count];
             for (int first = 0; first < cells.Length; first += 8)
             {
-                int count = Math.Min(8, cells.Length - first), mask = r.ReadByte();
+                int count = Scalar.Min(8, cells.Length - first), mask = r.ReadByte();
                 Check(mask < 1 << count, "Cells beyond survey");
                 for (int j = 0; j < count; j++)
                     cells[first + j] = (mask & (1 << j)) != 0 ? read(r) :

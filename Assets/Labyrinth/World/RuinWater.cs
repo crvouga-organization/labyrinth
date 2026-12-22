@@ -44,11 +44,11 @@ namespace Labyrinth.World
                 foreach (Point d in Axes)
                 {
                     float edge = Floor(at + d * HalfBay + d.Right * j).Y;
-                    head = MathF.Min(head, edge - 0.15f);
-                    if (axis.Dot(d) != 0) high = MathF.Max(high, edge);
+                    head = Scalar.Min(head, edge - 0.15f);
+                    if (axis.Dot(d) != 0) high = Scalar.Max(high, edge);
                 }
                 head = Quantize(head, 100);
-                bed = MathF.Max(bed, high - HalfBay * Ramp);
+                bed = Scalar.Max(bed, high - HalfBay * Ramp);
                 if (head - bed < 0.15f || head <= Harbor.Sea) continue;
                 basins.Add((bed - head, i, before ? -1 : 1, head, bed));
             }
@@ -92,7 +92,7 @@ namespace Labyrinth.World
                 {
                     if (t == previous) continue;
                     var next = Sample(start + along * (Bay * t));
-                    if (MathF.Abs(next.Y - last.Y) > .62f * Bay * (t - previous) + .001f) return false;
+                    if (Scalar.Abs(next.Y - last.Y) > .62f * Bay * (t - previous) + .001f) return false;
                     previous = t;
                     last = next;
                 }
@@ -114,10 +114,10 @@ namespace Labyrinth.World
             {
                 Point p = at + new Point(x, z);
                 var s = Floor(p);
-                if (s.Depth > 0 || MathF.Abs(s.Water - stage) > 0.001f) return false;
-                if (Math.Abs(z) == HalfBay && x < HalfBay && Floor(p + East * .5f).Y < head + .08f)
+                if (s.Depth > 0 || Scalar.Abs(s.Water - stage) > 0.001f) return false;
+                if (Scalar.Abs(z) == HalfBay && x < HalfBay && Floor(p + East * .5f).Y < head + .08f)
                     return false;
-                if (Math.Abs(x) == HalfBay && z < HalfBay && Floor(p + North * .5f).Y < head + .08f)
+                if (Scalar.Abs(x) == HalfBay && z < HalfBay && Floor(p + North * .5f).Y < head + .08f)
                     return false;
             }
             return true;
@@ -144,9 +144,9 @@ namespace Labyrinth.World
                         trial.Tiles.Add(key, (Change[])old.Clone());
                     ref Change delta = ref trial.Edit(u, v);
                     delta.WaterRise = water;
-                    if (Math.Abs(x) == HalfBay || Math.Abs(z) == HalfBay) continue;
-                    float slope = MathF.Max(first - Ramp * (HalfBay + z), last - Ramp * (HalfBay - z));
-                    float cut = MathF.Max(floor, slope);
+                    if (Scalar.Abs(x) == HalfBay || Scalar.Abs(z) == HalfBay) continue;
+                    float slope = Scalar.Max(first - Ramp * (HalfBay + z), last - Ramp * (HalfBay - z));
+                    float cut = Scalar.Max(floor, slope);
                     delta.Rise = Math.Min(delta.Rise, Cm(cut - plan.Natural(p).Y));
                     delta.Clear = 255;
                 }
@@ -161,7 +161,7 @@ namespace Labyrinth.World
                 At = frame.ToGeographic(at), Direction = GeographicAxis(along), Y = pool.Y,
                 Radius = HalfBay - HalfStone, Height = pool.Depth, Kind = Feature.Flood,
                 Why = Cause.Seepage, From = Epoch.Land, Source = source,
-                Year = (ushort)(Math.Max(1, (int)MathF.Ceiling(reached * Steps)) * Interval)
+                Year = (ushort)(Scalar.Max(1, (int)MathF.Ceiling(reached * Steps)) * Interval)
             });
             // Sample at the true geographic nodes, not the nearest point on
             // the rotated grid. Depth is measured above the settled floor.
@@ -170,10 +170,10 @@ namespace Labyrinth.World
             {
                 int j = source + x + z * SurveyGrid.Side;
                 Point p = frame.ToWorld(SurveyGrid.At(j));
-                if (MathF.Abs(p.X - at.X) >= HalfBay || MathF.Abs(p.Z - at.Z) >= HalfBay) continue;
+                if (Scalar.Abs(p.X - at.X) >= HalfBay || Scalar.Abs(p.Z - at.Z) >= HalfBay) continue;
                 ref RuinCell here = ref cells[j];
                 here.FloodCm = (ushort)Round(100 * Floor(p).Depth);
-                here.Fracture = Math.Max(here.Fracture, Fraction((plan.Natural(p).Y - Floor(p).Y) / 3));
+                here.Fracture = Scalar.Max(here.Fracture, Fraction((plan.Natural(p).Y - Floor(p).Y) / 3));
             }
             return true;
         }

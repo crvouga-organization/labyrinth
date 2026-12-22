@@ -238,11 +238,11 @@ namespace Labyrinth.World
         }
 
         static byte Yield(byte current, byte potential, float growth) =>
-            (byte)Math.Min(255, current + Round(potential * growth));
+            (byte)Scalar.Min(255, current + Round(potential * growth));
 
         static void Contribute(ref PlantCell p, in PlantSpecies species, float height, float growth)
         {
-            p.HeightCm = (ushort)Math.Max(p.HeightCm, Round(height * 100));
+            p.HeightCm = (ushort)Scalar.Max(p.HeightCm, Round(height * 100));
             p.Fruit = Yield(p.Fruit, species.Fruit, growth);
             p.Seeds = Yield(p.Seeds, species.Seeds, growth);
             p.Nectar = Yield(p.Nectar, species.Nectar, growth);

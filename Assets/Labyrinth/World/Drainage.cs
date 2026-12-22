@@ -37,7 +37,7 @@ namespace Labyrinth.World
                 foreach (int step in Edges)
                 {
                     int n = i + step;
-                    if ((uint)n >= Length || next[n] != Unknown || Math.Abs(i % Size - n % Size) > 1) continue;
+                    if ((uint)n >= Length || next[n] != Unknown || Scalar.Abs(i % Size - n % Size) > 1) continue;
                     if (cells[n].Bed <= Tide)
                     {
                         order[tail++] = n;
@@ -76,8 +76,8 @@ namespace Labyrinth.World
                         // at a lower vertex. The shallower leg limits projected
                         // grade over the two steps (2 reduced by the diagonal).
                         if (slope <= 0 || k >= 4 || next[n] == Ocean ||
-                            Math.Abs(next[n] - i) != Size - 1 || level[n] <= level[next[n]]) continue;
-                        int diagonal = Math.Min(level[i] - level[n], level[n] - level[next[n]]) * 1414;
+                            Scalar.Abs(next[n] - i) != Size - 1 || level[n] <= level[next[n]]) continue;
+                        int diagonal = Scalar.Min(level[i] - level[n], level[n] - level[next[n]]) * 1414;
                         if (diagonal > steepest) { steepest = diagonal; next[i] = n; }
                     }
                 }
@@ -100,15 +100,15 @@ namespace Labyrinth.World
             {
                 int i = order[j], n = next[i];
                 ref Earth e = ref cells[i];
-                float drop = MathF.Max(0, e.Bed - level[n]) * 0.01f;
+                float drop = Scalar.Max(0, e.Bed - level[n]) * 0.01f;
                 float grade = drop / At(i).Distance(At(n));
                 float resistance = e.Resistance / 255f;
                 float power = runoff * MathF.Sqrt(area[i]) * grade;
-                float scour = MathF.Min(0.75f, power * (0.14f - 0.095f * resistance));
-                float fall = MathF.Max(0, grade - 0.47f - 0.29f * resistance) * 0.65f;
-                int removed = Cm(MathF.Min(drop * 0.36f, scour + fall));
+                float scour = Scalar.Min(0.75f, power * (0.14f - 0.095f * resistance));
+                float fall = Scalar.Max(0, grade - 0.47f - 0.29f * resistance) * 0.65f;
+                int removed = Cm(Scalar.Min(drop * 0.36f, scour + fall));
                 int capacity = Round(power * 18);
-                int deposit = Math.Min(32, Math.Max(0, load[i] - capacity));
+                int deposit = Scalar.Min(32, Scalar.Max(0, load[i] - capacity));
                 e.Bed += (short)(deposit - removed);
                 load[n] += load[i] + removed - deposit;
             }
@@ -117,7 +117,7 @@ namespace Labyrinth.World
                 if (next[i] != Ocean || load[i] == 0) continue;
                 // The submerged fan thins at the shoreline. Keep the exported
                 // fines below low water during this short erosion step.
-                cells[i].Bed += (short)Math.Min(Math.Min(32, load[i]), Math.Max(0, Tide - 1 - cells[i].Bed));
+                cells[i].Bed += (short)Scalar.Min(Scalar.Min(32, load[i]), Scalar.Max(0, Tide - 1 - cells[i].Bed));
             }
         }
 
@@ -134,7 +134,7 @@ namespace Labyrinth.World
             {
                 int i = order[j], n = next[i];
                 ref Earth e = ref cells[i];
-                e.Catchment = (ushort)Math.Min(area[i], ushort.MaxValue);
+                e.Catchment = (ushort)Scalar.Min(area[i], ushort.MaxValue);
                 if (level[i] > e.Bed)
                 {
                     e.Stage = level[i];
@@ -143,12 +143,12 @@ namespace Labyrinth.World
                 if (area[i] < 360) continue;
                 // Keep flood head and old incision independent of the season.
                 e.Stage = level[i];
-                e.Bed = (short)(e.Stage - 44 - Math.Min(45, area[i] / 52));
+                e.Bed = (short)(e.Stage - 44 - Scalar.Min(45, area[i] / 52));
                 float fall = (level[i] - level[n]) * 0.01f;
                 if (fall <= 0) continue;
                 survey[i].Form |= Landform.Channel;
                 if (next[n] == Ocean) Outfall(i, n);
-                float speed = MathF.Min(2.9f, (0.48f + MathF.Sqrt(fall) * 0.78f +
+                float speed = Scalar.Min(2.9f, (0.48f + MathF.Sqrt(fall) * 0.78f +
                                  0.009f * MathF.Sqrt(area[i])) * supply);
                 var v = (At(n) - At(i)).Unit * speed;
                 e.Vx = (sbyte)Round(v.X * 40);
@@ -164,7 +164,7 @@ namespace Labyrinth.World
                 {
                     ref Earth bank = ref cells[i + step];
                     if (bank.Wet) continue;
-                    bank.Stage = (short)Math.Max(bank.Stage, Math.Min(cells[i].Stage, bank.Bed - 75));
+                    bank.Stage = (short)Scalar.Max(bank.Stage, Scalar.Min(cells[i].Stage, bank.Bed - 75));
                 }
             }
             Basins(survey);
@@ -181,21 +181,21 @@ namespace Labyrinth.World
             int section = river.Stage - river.Bed;
             float grade = (river.Stage - Tide) * .01f / reach.Length;
             float scour = Saturate(MathF.Sqrt(grade) * (1 - .64f * sea.Resistance / 255f));
-            int depth = Math.Max(Tide - river.Bed + 1, Round(section * (.61f + .39f * scour)));
-            sea.Bed = (short)Math.Min(sea.Bed, Tide - depth);
+            int depth = Scalar.Max(Tide - river.Bed + 1, Round(section * (.61f + .39f * scour)));
+            sea.Bed = (short)Scalar.Min(sea.Bed, Tide - depth);
 
             Point jet = reach.Unit;
             foreach (int step in Edges)
             {
                 int n = mouth + step;
-                if ((uint)n >= Length || next[n] != Ocean || Math.Abs(n % Size - mouth % Size) > 1) continue;
+                if ((uint)n >= Length || next[n] != Ocean || Scalar.Abs(n % Size - mouth % Size) > 1) continue;
                 Point arm = At(n) - At(mouth);
                 float forward = jet.Dot(arm.Unit);
                 if (forward <= 0) continue;
                 // The effective spread of the jet increases by 19 cm per metre.
                 float fraction = section / (section + arm.Length * 19);
                 int cut = Round(depth * fraction * forward * forward);
-                cells[n].Bed = (short)Math.Min(cells[n].Bed, Tide - cut);
+                cells[n].Bed = (short)Scalar.Min(cells[n].Bed, Tide - cut);
             }
         }
 

@@ -57,7 +57,7 @@ namespace Labyrinth.World
             foreach (Bay bay in bays)
             {
                 mask[bay.Index] = bay.Band;
-                Depth = Math.Max(Depth, bay.Distance);
+                Depth = Scalar.Max(Depth, bay.Distance);
             }
             Bands = Measure(land, out Join);
         }
@@ -203,8 +203,8 @@ namespace Labyrinth.World
                 int i = start + z * Terrain.Size + x;
                 var v = land.Cells[i];
                 if (v.Bed < Terrain.Tide + 35 || v.Wet ||
-                    (x != 0 && Math.Abs(v.Bed - land.Cells[i - 1].Bed) > 192) ||
-                    (z != 0 && Math.Abs(v.Bed - land.Cells[i - Terrain.Size].Bed) > 192)) return false;
+                    (x != 0 && Scalar.Abs(v.Bed - land.Cells[i - 1].Bed) > 192) ||
+                    (z != 0 && Scalar.Abs(v.Bed - land.Cells[i - Terrain.Size].Bed) > 192)) return false;
             }
             return true;
         }
@@ -232,7 +232,7 @@ namespace Labyrinth.World
                 {
                     int n = i + step;
                     if (clearance[n] == 0 || (Center(n) - heart).Squared > 230 * 230) continue;
-                    int rise = Math.Abs(height - land.Cells[Terrain.Index(Center(n))].Bed);
+                    int rise = Scalar.Abs(height - land.Cells[Terrain.Index(Center(n))].Bed);
                     int cost = travel[i] + Pitch * 100 + rise + rise * rise / 210;
                     if (cost >= travel[n]) continue;
                     travel[n] = cost;
@@ -306,19 +306,19 @@ namespace Labyrinth.World
                     int neighbors = 0;
                     start = i;
                     int y = land.Cells[Terrain.Index(Center(i))].Bed;
-                    high = Math.Max(high, y);
-                    low = Math.Min(low, y);
+                    high = Scalar.Max(high, y);
+                    low = Scalar.Min(low, y);
                     foreach (int d in Around)
                     {
                         if (part[i + d] == largest[b]) neighbors++;
                         if (part[i + d] != largest[b == 4 ? 3 : b + 1]) continue;
                         Point p = (Center(i) + Center(i + d)) * 0.5f;
-                        int room = Math.Min(access[i], access[i + d]);
+                        int room = Scalar.Min(access[i], access[i + d]);
                         foreach (var other in crossings)
                         {
                             float apart = (other.At - p).Squared;
-                            separation = MathF.Max(separation, apart);
-                            if (apart >= 24 * 24) pair = Math.Max(pair, Math.Min(room, other.Room));
+                            separation = Scalar.Max(separation, apart);
+                            if (apart >= 24 * 24) pair = Scalar.Max(pair, Scalar.Min(room, other.Room));
                         }
                         crossings.Add((p, room));
                     }
@@ -354,11 +354,11 @@ namespace Labyrinth.World
                     start = queue[tail - 1];
                     depth = walked[start];
                 }
-                narrowest = Math.Min(narrowest, pair);
+                narrowest = Scalar.Min(narrowest, pair);
                 result[b] = new Capacity(counts[b], sizes[largest[b]], courts, branches, depth,
                                          (high - low) / 100f, MathF.Sqrt(separation));
             }
-            join = Math.Max(0, (2 * narrowest - 1) * Pitch - 1.6f);
+            join = Scalar.Max(0, (2 * narrowest - 1) * Pitch - 1.6f);
             return result;
         }
     }

@@ -51,7 +51,7 @@ namespace Labyrinth.World
         float Ground(Point p, out float stage)
         {
             float x = p.X / Step, z = p.Z / Step;
-            int left = (int)MathF.Floor(x), bottom = (int)MathF.Floor(z);
+            int left = Scalar.Floor(x), bottom = Scalar.Floor(z);
             int i = (bottom + SurveyGrid.Half) * Side + left + SurveyGrid.Half;
             Facet(i, x - left, z - bottom, land[i].CrossBank, out int ia, out int ib, out int ic,
                   out float u, out float v, out float w);
@@ -65,7 +65,7 @@ namespace Labyrinth.World
         // A litter-rooted understory tree can occupy a smaller gap beneath
         // taller neighbours. All trees need anchorage beyond the crown.
         static float RootRadius(float spread, float height, in PlantSpecies species) =>
-            MathF.Max(Underwood(species) ? Step / 2f : Step, spread) + .055f * height;
+            Scalar.Max(Underwood(species) ? Step / 2f : Step, spread) + .055f * height;
 
         bool Space(Point at, float radius)
         {
@@ -147,7 +147,7 @@ namespace Labyrinth.World
         void Trellis(int parent, in SiteRecord site)
         {
             if (site.Height < .4f) return;
-            int half = Math.Max(1, (int)MathF.Ceiling(site.Radius));
+            int half = Scalar.Max(1, (int)MathF.Ceiling(site.Radius));
             for (int j = -half; j <= half; j++)
             {
                 Point at = site.At + site.Direction * (site.Radius * j / half);
@@ -172,14 +172,14 @@ namespace Labyrinth.World
                 parent = wall.Parent;
                 support = ruins.Sites[parent - 1];
                 support.At = wall.At;
-                float rise = MathF.Min(support.Height, ruins[i].WallCm * .01f);
+                float rise = Scalar.Min(support.Height, ruins[i].WallCm * .01f);
                 support.Y += support.Height - rise;
                 support.Height = rise;
             }
             return new SiteRecord
             {
                 At = support.At, Y = support.Y, Direction = support.Direction,
-                Height = MathF.Min(s.Height, .88f * support.Height), Radius = s.Spread,
+                Height = Scalar.Min(s.Height, .88f * support.Height), Radius = s.Spread,
                 Kind = Feature.Vine, Subtype = s.Id, Why = Cause.Support, Source = i,
                 Parent = parent, From = trunk ? support.From : Epoch.Ruins
             };

@@ -150,13 +150,13 @@ namespace Labyrinth.World
 
         bool Skid(Point root, Point yard)
         {
-            int n = Math.Max(1, (int)MathF.Ceiling(root.Distance(yard) * 2));
+            int n = Scalar.Max(1, (int)MathF.Ceiling(root.Distance(yard) * 2));
             float y = Plan.Sample(root).Y;
             for (int k = 0; k <= n; k++)
             {
                 Point p = root + (yard - root) * (k / (float)n);
                 Surface s = Plan.Sample(p);
-                if (s.Depth > 0 || MathF.Abs(y - s.Y) > 0.23f || !Free(p, 1) ||
+                if (s.Depth > 0 || Scalar.Abs(y - s.Y) > 0.23f || !Free(p, 1) ||
                     Holding.Contains(Plan.Farm, p, 2) || Bridge.Contains(p, 1) ||
                     Plan.Port.Wheel.Distance(p) < 5 || Plan.Port.Beacon.Distance(p) < 4) return false;
                 foreach (Plot home in Plan.Plots)

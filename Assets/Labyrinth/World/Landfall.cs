@@ -23,7 +23,7 @@ namespace Labyrinth.World
                 var s = land[i];
                 var a = wildlife.Map[i];
                 if (z < 0) { fish += TownSurvey.Fish(s, a); continue; }
-                if (TownSurvey.Fresh(s)) water = MathF.Max(water, 1 - MathF.Sqrt(x*x + z*z) / 120);
+                if (TownSurvey.Fresh(s)) water = Scalar.Max(water, 1 - MathF.Sqrt(x*x + z*z) / 120);
                 var r = ruins[i];
                 if (s.Depth > 0 || s.Height < Harbor.Deck || s.Slope > 0.45f ||
                     r.WallCm > 0 || r.FloodCm > 0) continue;
@@ -36,7 +36,7 @@ namespace Labyrinth.World
                 soil += usable * TownSurvey.Crop(s, g);
             }
             return site.Score + Round(100 * (water * 7 + access * 0.06f + fish * 0.18f +
-                MathF.Min(5, timber * 0.25f) + MathF.Min(4, game * 0.24f) + soil * 0.18f));
+                Scalar.Min(5, timber * 0.25f) + Scalar.Min(4, game * 0.24f) + soil * 0.18f));
         }
 
         internal static LayerMap<TownCell> Occupy(Plan plan, LayerMap<LandCell> land,

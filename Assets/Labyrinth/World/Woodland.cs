@@ -18,7 +18,7 @@ namespace Labyrinth.World
             float half = p.Z >= harbor.Berth.Z + Harbor.BoatHalfLength + radius ? Harbor.PierHalfWidth :
                          p.Z > harbor.Ship.Z + Harbor.ShipHalfLength + radius ? Harbor.BoatHalfWidth :
                          Harbor.Beam(0);
-            return MathF.Abs(p.X - harbor.Landing.X) > half + radius;
+            return Scalar.Abs(p.X - harbor.Landing.X) > half + radius;
         }
 
         static ulong Identity(int cell, byte species) => (ulong)(uint)cell << 8 | species;
@@ -51,7 +51,7 @@ namespace Labyrinth.World
             var plant = FieldGuide.Plant(id);
             var bed = PlantHabitat.Measure(atlas.Land, atlas.Ruins, cell);
             return plant.Form == GrowthForm.Mangrove && bed.Fits(plant, bed.Sun) &&
-                   plant.Depth.Allows(surface.Depth) && MathF.Abs(surface.Water - Harbor.Sea) < .01f;
+                   plant.Depth.Allows(surface.Depth) && Scalar.Abs(surface.Water - Harbor.Sea) < .01f;
         }
 
         // Keep the original three-metre service strips to the ship
@@ -86,7 +86,7 @@ namespace Labyrinth.World
                 // bole as well, and resolve the lower edge of the lens.
                 const float from = Harbor.Deck + 1.6f;
                 float to = top - .21f;
-                return QuayFitting.Crosses(root, tree.Radius + .12f, MathF.Min(from, to),
+                return QuayFitting.Crosses(root, tree.Radius + .12f, Scalar.Min(from, to),
                     tree.Y + tree.Height + .002f, eye, from, lens, to, 0, 0);
             }
         }
@@ -121,7 +121,7 @@ namespace Labyrinth.World
                 {
                     var species = FieldGuide.Plant(site.Subtype);
                     if (species.Form != GrowthForm.Mangrove || !species.Depth.Allows(surface.Depth) ||
-                        MathF.Abs(surface.Water - Harbor.Sea) >= .01f) continue;
+                        Scalar.Abs(surface.Water - Harbor.Sea) >= .01f) continue;
                 }
                 plan.Trees.Add(new Stem(p, site.Height, Identity(cell, site.Subtype)));
             }

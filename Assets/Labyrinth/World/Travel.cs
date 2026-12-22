@@ -90,8 +90,8 @@ namespace Labyrinth.World
             plan.Road.AddRange(city);
             var portal = plan.Works.Entrance;
             Point end = portal.Along(-6);
-            var minimum = new Point(MathF.Min(end.X, port.Exit.X), MathF.Min(end.Z, port.Exit.Z));
-            var maximum = new Point(MathF.Max(end.X, port.Exit.X), MathF.Max(end.Z, port.Exit.Z));
+            var minimum = new Point(Scalar.Min(end.X, port.Exit.X), Scalar.Min(end.Z, port.Exit.Z));
+            var maximum = new Point(Scalar.Max(end.X, port.Exit.X), Scalar.Max(end.Z, port.Exit.Z));
             var room = new Point(180, 180);
             var country = new Field(plan, minimum - room, maximum + room, 2, Load, town, town.Routes.Country);
             country.Search(port.Exit, end, token);
@@ -126,8 +126,8 @@ namespace Labyrinth.World
                 {
                     var room = new Point(18, 18);
                     Point min = p.Landing - new Point(55, 8), max = p.Landing + new Point(55, 80);
-                    min = new Point(MathF.Min(min.X, stop.X), MathF.Min(min.Z, stop.Z));
-                    max = new Point(MathF.Max(max.X, stop.X), MathF.Max(max.Z, stop.Z));
+                    min = new Point(Scalar.Min(min.X, stop.X), Scalar.Min(min.Z, stop.Z));
+                    max = new Point(Scalar.Max(max.X, stop.X), Scalar.Max(max.Z, stop.Z));
                     streets = new Field(plan, min - room, max + room, 1, 0.54f, town, town.Routes.Walk);
                     streets.Search(stop, null, token, Homes(stop));
                 }
@@ -165,14 +165,14 @@ namespace Labyrinth.World
         // farm, market and later houses are never routed through future streets.
         internal static List<Point> FoundingWalk(TownSurvey town, Point from, Point to, CancellationToken token)
         {
-            var low = new Point(MathF.Min(from.X, to.X), MathF.Min(from.Z, to.Z));
-            var high = new Point(MathF.Max(from.X, to.X), MathF.Max(from.Z, to.Z));
+            var low = new Point(Scalar.Min(from.X, to.X), Scalar.Min(from.Z, to.Z));
+            var high = new Point(Scalar.Max(from.X, to.X), Scalar.Max(from.Z, to.Z));
             var room = new Point(24, 24);
             var bridge = town.Bridge.Center;
             if (town.Crossing)
             {
-                low = new Point(MathF.Min(bridge.X, low.X), MathF.Min(bridge.Z, low.Z));
-                high = new Point(MathF.Max(bridge.X, high.X), MathF.Max(bridge.Z, high.Z));
+                low = new Point(Scalar.Min(bridge.X, low.X), Scalar.Min(bridge.Z, low.Z));
+                high = new Point(Scalar.Max(bridge.X, high.X), Scalar.Max(bridge.Z, high.Z));
             }
             var field = new Field(town.Plan, low - room, high + room, 1, 0.54f, town, town.Routes.Walk);
             try
@@ -315,7 +315,7 @@ namespace Labyrinth.World
                     Obstacle(new Block(plan.Port.Market, new Point(1.5f, 1.5f), 0));
                     Obstacle(new Block(plan.Farm.Shelter, new Point(3, 3), 0));
                     Point d = plan.Farm.Near - plan.Farm.Crop;
-                    Obstacle(new Block(plan.Farm.Crop, new Point(MathF.Abs(d.X) + 4, MathF.Abs(d.Z) + 4), 0));
+                    Obstacle(new Block(plan.Farm.Crop, new Point(Scalar.Abs(d.X) + 4, Scalar.Abs(d.Z) + 4), 0));
                 }
             }
 
@@ -323,16 +323,16 @@ namespace Labyrinth.World
             {
                 var center = (b.Center - origin) * (1f / step);
                 float a = (b.Half.X + radius) / step, c = (b.Half.Z + radius) / step;
-                int x0 = Math.Max(0, (int)MathF.Ceiling(center.X - a));
-                int z0 = Math.Max(0, (int)MathF.Ceiling(center.Z - c));
+                int x0 = Scalar.Max(0, (int)MathF.Ceiling(center.X - a));
+                int z0 = Scalar.Max(0, (int)MathF.Ceiling(center.Z - c));
                 for (int z = z0; z < rows && z <= center.Z + c; z++)
                 for (int x = x0; x < width && x <= center.X + a; x++)
                     if (!Centered(z * width + x)) state[z * width + x] = 1;
                 // Test the displaced row at its true distance from the
                 // existing plots, embankments and field margins.
-                if (laneCount == 0 || MathF.Abs(b.Center.Z - bridge.Center.Z) > b.Half.Z + radius) return;
+                if (laneCount == 0 || Scalar.Abs(b.Center.Z - bridge.Center.Z) > b.Half.Z + radius) return;
                 for (int i = laneStart; i < laneStart + laneCount; ++i)
-                    if (MathF.Abs(b.Center.X - PointAt(i).X) <= b.Half.X + radius) state[i] = 1;
+                    if (Scalar.Abs(b.Center.X - PointAt(i).X) <= b.Half.X + radius) state[i] = 1;
             }
 
             bool Centered(int index) => (uint)(index - laneStart) < laneCount;
@@ -356,7 +356,7 @@ namespace Labyrinth.World
                 var p = PointAt(i);
                 if (bridge.Contains(p))
                 {
-                    if (MathF.Abs(p.Z - bridge.Center.Z) > bridge.Half.Z - radius) return false;
+                    if (Scalar.Abs(p.Z - bridge.Center.Z) > bridge.Half.Z - radius) return false;
                     height[i] = bridge.Top;
                     effort[i] = 1;
                     state[i] = Freight ? (byte)2 : (byte)3;
@@ -367,8 +367,8 @@ namespace Labyrinth.World
                 var ground = plan.Ground.Apply(plan.NaturalLevels(p), p);
                 if (ground.Depth > 0 || ground.Y < Harbor.Sea + 0.14f) return false;
                 if (!Freight && bridge.Contains(p, radius) &&
-                    MathF.Abs(p.Z - bridge.Center.Z) < bridge.Half.Z &&
-                    MathF.Abs(ground.Y - bridge.Top) > 0.28f) return false;
+                    Scalar.Abs(p.Z - bridge.Center.Z) < bridge.Half.Z &&
+                    Scalar.Abs(ground.Y - bridge.Top) > 0.28f) return false;
                 if (Freight)
                 {
                     foreach (var axis in Axes)
@@ -376,7 +376,7 @@ namespace Labyrinth.World
                         var q = p + axis * radius;
                         if (bridge.Contains(q)) continue;
                         var s = Levels(q);
-                        if (s.Depth > 0 || MathF.Abs(s.Y - ground.Y) > radius * 0.6f) return false;
+                        if (s.Depth > 0 || Scalar.Abs(s.Y - ground.Y) > radius * 0.6f) return false;
                     }
                 }
                 height[i] = ground.Y;
@@ -391,7 +391,7 @@ namespace Labyrinth.World
             // it. Only the abutments admit a change of support on the span.
             bool Footing(Point a, Point b)
             {
-                int count = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) * 4));
+                int count = Scalar.Max(1, (int)MathF.Ceiling(a.Distance(b) * 4));
                 Point prior = a;
                 bool deck = bridge.Contains(prior);
                 for (int k = 0; k <= count; k++)
@@ -400,14 +400,14 @@ namespace Labyrinth.World
                     bool span = bridge.Contains(at);
                     if (span)
                     {
-                        if (MathF.Abs(at.Z - bridge.Center.Z) > bridge.Half.Z - 0.33f) return false;
+                        if (Scalar.Abs(at.Z - bridge.Center.Z) > bridge.Half.Z - 0.33f) return false;
                     }
                     else if (Levels(at).Depth > 0.01f) return false;
                     if (deck != span)
                     {
                         Point bank = deck ? at : prior;
-                        if (MathF.Abs(bank.X - bridge.Center.X) < bridge.Half.X ||
-                            MathF.Abs(Levels(bank).Y - bridge.Top) > 0.25f) return false;
+                        if (Scalar.Abs(bank.X - bridge.Center.X) < bridge.Half.X ||
+                            Scalar.Abs(Levels(bank).Y - bridge.Top) > 0.25f) return false;
                     }
                     prior = at;
                     deck = span;
@@ -484,7 +484,7 @@ namespace Labyrinth.World
                         if (d >= 4 && (state[i + delta[d - 4]] < 2 || state[i + delta[(d - 3) % 4]] < 2)) continue;
                         float length = d < 4 ? step : step * 1.41421356f;
                         if (Centered(i) != Centered(n)) length = PointAt(i).Distance(PointAt(n));
-                        float rise = MathF.Abs(height[i] - height[n]);
+                        float rise = Scalar.Abs(height[i] - height[n]);
                         if (rise > (Freight ? 0.43f : 0.62f) * length) continue;
                         int total = current + Round(1000 * (length * effort[n] + 3.8f * rise * rise / length + 0.64f * rise));
                         if (known != 0 && total >= known) continue;

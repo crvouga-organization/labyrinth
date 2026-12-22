@@ -32,17 +32,17 @@ namespace Labyrinth.World
                     residents = (id ^ 1) >= census.Occupied ? 2 : ((id % 2 == 0) == small ? 1 : 3);
                     income = Provisions(plan, census, id, town);
                     int available = income + stores;
-                    shortfall = Math.Max(0, residents - available);
-                    stores = Math.Min(2 * residents, Math.Max(0, available - residents));
-                    trips = Math.Min(2, residents) * (2 + income) + shortfall;
+                    shortfall = Scalar.Max(0, residents - available);
+                    stores = Scalar.Min(2 * residents, Scalar.Max(0, available - residents));
+                    trips = Scalar.Min(2, residents) * (2 + income) + shortfall;
                 }
 
                 Point outward = Cardinal(plot.Door - plot.Walls.Center);
                 Point door = plot.Door - outward, across = outward.Right * 0.5f;
                 var room = new RoomSurvey(plan.Land, plan.Site.Frame, plan.Plots, plot, door, outward, plan.Drive.Center);
                 Point bed = room.Bed(residents, trips);
-                float sill = 0.065f + MathF.Max(plan.Sample(door).Y,
-                    MathF.Max(plan.Sample(door + across).Y, plan.Sample(door - across).Y));
+                float sill = 0.065f + Scalar.Max(plan.Sample(door).Y,
+                    Scalar.Max(plan.Sample(door + across).Y, plan.Sample(door - across).Y));
                 float length = 0;
                 for (int j = 1; j < walk.Count; j++) length += walk[j - 1].Distance(walk[j]);
                 plan.Homes.Add(new Residence(id, walk[0], door, outward, bed, sill, sill + 0.028f, plot.Use,

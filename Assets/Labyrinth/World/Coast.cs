@@ -80,7 +80,7 @@ namespace Labyrinth.World
                                 Point q = p + heading.Right * x + heading * z;
                                 Surface s = land.Sample(q);
                                 if (s.Depth > 0 || s.Y < Harbor.Deck ||
-                                    MathF.Abs(land.Sample(q + heading * 6).Y - s.Y) > 2) continue;
+                                    Scalar.Abs(land.Sample(q + heading * 6).Y - s.Y) > 2) continue;
                                 banks++;
                                 soil += s.Fertility * (1 - s.Flood);
                             }
@@ -97,7 +97,7 @@ namespace Labyrinth.World
                         float protection = shelter ??= Fetch(land, p);
                         float fisheries = fish / 63;
                         float score = banks * 0.6f + soil * 0.68f + fisheries * 16 + protection * 25 +
-                                      MathF.Min(10, power * 0.6f) + inland.Dot(heading) * 9 +
+                                      Scalar.Min(10, power * 0.6f) + inland.Dot(heading) * 9 +
                                       heading.Dot(toward) * 5 - heart.Length * 0.033f;
                         int id = (i * 4 + k) * 32 + h;
                         offers.Add(new Offer(frame, landing, wheel, bridge, id, Round(score * 100),
@@ -135,9 +135,9 @@ namespace Labyrinth.World
             foreach (var bay in region.Bays)
             {
                 Point d = frame.ToWorld(bay.Geographic) - landing;
-                float x = MathF.Max(0, MathF.Abs(d.X) - Half);
-                float z = MathF.Max(0, MathF.Abs(d.Z - Inland / 2) - Inland / 2);
-                best = MathF.Min(best, x * x + z * z);
+                float x = Scalar.Max(0, Scalar.Abs(d.X) - Half);
+                float z = Scalar.Max(0, Scalar.Abs(d.Z - Inland / 2) - Inland / 2);
+                best = Scalar.Min(best, x * x + z * z);
                 if (best < 95 * 95) return 0;
             }
             return MathF.Sqrt(best) - 5.657f; // diagonal radius of an 8 m bay
@@ -149,7 +149,7 @@ namespace Labyrinth.World
             for (int i = 0; i < 32; i += 2)
             {
                 var axis = Bearings[i];
-                float weight = 0.2f + MathF.Max(0, -land.Wind.Dot(axis));
+                float weight = 0.2f + Scalar.Max(0, -land.Wind.Dot(axis));
                 int open = 0;
                 for (int m = 12; m <= 108; m += 12)
                 {
@@ -173,7 +173,7 @@ namespace Labyrinth.World
             float stern = -harbor.Ship.Z + Harbor.ShipHalfLength;
             for (float m = Harbor.PierLength; m <= stern + step; m += step)
             {
-                float station = MathF.Min(m, stern);
+                float station = Scalar.Min(m, stern);
                 bool ship = station >= bow;
                 float width = ship ? Harbor.Beam(-station - harbor.Ship.Z) : Harbor.BoatHalfWidth;
                 for (int side = -1; side <= 1; side++)
@@ -201,15 +201,15 @@ namespace Labyrinth.World
                 !Edge(landing + side, toe + side) || !Edge(toe - side, landing - side)) return false;
 
             Point mid = (landing + toe) * .5f;
-            int x0 = (int)MathF.Floor(mid.X / Terrain.Step);
-            int z0 = (int)MathF.Floor(mid.Z / Terrain.Step);
+            int x0 = Scalar.Floor(mid.X / Terrain.Step);
+            int z0 = Scalar.Floor(mid.Z / Terrain.Step);
             int radius = (int)MathF.Ceiling((length * .5f + half) / Terrain.Step);
             for (int z = z0 - radius; z <= z0 + radius; z++)
             for (int x = x0 - radius; x <= x0 + radius; x++)
             {
                 Point v = new Point(x * Terrain.Step, z * Terrain.Step);
                 Point d = v - mid;
-                if (MathF.Abs(d.Dot(forward)) <= length * .5f && MathF.Abs(d.Dot(forward.Right)) <= half &&
+                if (Scalar.Abs(d.Dot(forward)) <= length * .5f && Scalar.Abs(d.Dot(forward.Right)) <= half &&
                     land.Sample(v, true).Water > limit) return false;
             }
             return true;
@@ -222,8 +222,8 @@ namespace Labyrinth.World
 
                 bool Crossings(float first, float last)
                 {
-                    float min = MathF.Min(first, last), max = MathF.Max(first, last);
-                    int start = (int)MathF.Floor(min / Terrain.Step) + 1;
+                    float min = Scalar.Min(first, last), max = Scalar.Max(first, last);
+                    int start = Scalar.Floor(min / Terrain.Step) + 1;
                     for (int m = start * Terrain.Step; m < max; m += Terrain.Step)
                     {
                         Point v = a + (b - a) * ((m - first) / (last - first));
@@ -242,13 +242,13 @@ namespace Labyrinth.World
             foreach (int i in rivers)
             {
                 Point q = frame.ToWorld(Terrain.At(i)), d = q - landing;
-                if (MathF.Abs(d.X) > WheelHalf || d.Z < 16 || d.Z > WheelFar) continue;
+                if (Scalar.Abs(d.X) > WheelHalf || d.Z < 16 || d.Z > WheelFar) continue;
                 Earth e = land.Cells[i];
                 Point flow = e.Current;
                 // The mill's shaft spans the banks along world X. Either
                 // direction through a bend can drive it, a cross-flow cannot.
                 float along = flow.Dot(new Point(-frame.North.X, frame.North.Z));
-                if (MathF.Abs(along) < 0.35f * flow.Length) continue;
+                if (Scalar.Abs(along) < 0.35f * flow.Length) continue;
                 // Follow the same downstream reach, so the span always serves
                 // the banks of the working stream. Power before wheel losses.
                 int n = i;
@@ -261,12 +261,12 @@ namespace Labyrinth.World
                     if (steps < 2 || !land.Cells[n].Running) continue;
                     Point at = frame.ToWorld(Terrain.At(n));
                     var r = at - landing;
-                    if (MathF.Abs(r.X) > 34 || r.Z < 8 || r.Z > 64 || at.Distance(q) < 11) continue;
+                    if (Scalar.Abs(r.X) > 34 || r.Z < 8 || r.Z > 64 || at.Distance(q) < 11) continue;
                     float head = (e.Stage - land.Cells[n].Stage) * 0.01f;
                     if (head < 0.24f) continue;
                     float kw = 9.81f * head * flow.Length * (e.Stage - e.Bed) * 0.01f * 2;
-                    float score = MathF.Min(12, kw) - MathF.Abs(d.Z - 37) * 0.2f -
-                                  MathF.Abs(d.X) * 0.12f - MathF.Abs(r.X - d.X) * 0.6f;
+                    float score = Scalar.Min(12, kw) - Scalar.Abs(d.Z - 37) * 0.2f -
+                                  Scalar.Abs(d.X) * 0.12f - Scalar.Abs(r.X - d.X) * 0.6f;
                     if (score <= best) continue;
                     if (!Span(land, frame, at, out var deck)) continue;
                     wheel = q; bridge = deck; power = kw; best = score;
@@ -283,8 +283,8 @@ namespace Labyrinth.World
             {
                 var a = land.Sample(frame, at - East * reach);
                 var b = land.Sample(frame, at + East * reach);
-                float level = MathF.Max(a.Y, b.Y) + 0.06f;
-                if (a.Depth > 0 || b.Depth > 0 || MathF.Abs(a.Y - b.Y) > 0.85f ||
+                float level = Scalar.Max(a.Y, b.Y) + 0.06f;
+                if (a.Depth > 0 || b.Depth > 0 || Scalar.Abs(a.Y - b.Y) > 0.85f ||
                     level < mid.Water + 0.19f || level > mid.Water + 2.2f) continue;
                 bridge = new Block(at, new Point(reach, 1.9f), Quantize(level, 100));
                 return true;

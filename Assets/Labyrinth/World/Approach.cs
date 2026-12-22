@@ -49,18 +49,18 @@ namespace Labyrinth.World
                 // every inlet, not a traced player or an eventual road.
                 Point mouth = site.Frame.ToGeographic(site.Landing);
                 Point climb = site.Frame.Origin - mouth;
-                int samples = Math.Max(1, (int)MathF.Ceiling(climb.Length / 8));
+                int samples = Scalar.Max(1, (int)MathF.Ceiling(climb.Length / 8));
                 float cost = 0;
                 for (int step = 1; step < samples; step++)
                 {
                     int i = SurveyGrid.Index(mouth + climb * (step / (float)samples));
                     LandCell ground = land[i];
-                    float cut = MathF.Min(4, ground.Depth * 2) + MathF.Min(3, ground.Slope * 2);
+                    float cut = Scalar.Min(4, ground.Depth * 2) + Scalar.Min(3, ground.Slope * 2);
                     float clearing = plants[i].Canopy / 510f;
                     float track = animals.Map[i].Trail / 510f;
                     cost += 1 + cut + clearing - track;
                 }
-                int merit = Round(100 * (site.Shelter * 24 + MathF.Min(20, site.Power) - cost));
+                int merit = Round(100 * (site.Shelter * 24 + Scalar.Min(20, site.Power) - cost));
                 if (merit > route.merit || (merit == route.merit && site.Id < route.Inlet.Id))
                 {
                     route.merit = merit;

@@ -1,5 +1,6 @@
 using System;
 using Labyrinth.Contracts;
+using System.Runtime.CompilerServices;
 
 namespace Labyrinth.World
 {
@@ -23,36 +24,39 @@ namespace Labyrinth.World
         }
 
         internal static Point Cardinal(Point p) =>
-            MathF.Abs(p.X) > MathF.Abs(p.Z) ? (p.X > 0 ? East : -East) : (p.Z > 0 ? North : -North);
+            Scalar.Abs(p.X) > Scalar.Abs(p.Z) ? (p.X > 0 ? East : -East) : (p.Z > 0 ? North : -North);
 
-        internal static int Round(float f) => (int)MathF.Floor(f + 0.5f);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static int Round(float f) => Scalar.Floor(f + 0.5f);
         internal static Point Snap(Point p) => new Point(Round(p.X), Round(p.Z));
         internal static float Quantize(float f, int units) => Round(f * units) / (float)units;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static float Saturate(float value) => Rules.Clamp(value, 0, 1);
         internal static byte Fraction(float value) => (byte)Round(Saturate(value) * 255);
         internal static short Cm(float metres) => checked((short)Round(metres * 100));
         internal static float Segment(Point p, Point a, Point b)
         {
             Point d = b - a;
-            return (p - a - d * Saturate((p - a).Dot(d) / MathF.Max(0.0001f, d.Squared))).Length;
+            return (p - a - d * Saturate((p - a).Dot(d) / Scalar.Max(0.0001f, d.Squared))).Length;
         }
 
         // Half-open triangles share the SW–NE edge and reproduce the values
         // at exact vertices, including negative coordinates.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void Triangle(float u, float v, int stride, out int offset,
                                       out float a, out float b, out float c)
         {
             offset = u > v ? 1 : stride;
-            a = 1 - MathF.Max(u, v);
-            b = MathF.Abs(u - v);
-            c = MathF.Min(u, v);
+            a = 1 - Scalar.Max(u, v);
+            b = Scalar.Abs(u - v);
+            c = Scalar.Min(u, v);
         }
 
         internal static float Signed(ulong seed, int key) => 2 * Rules.Unit(seed, (ulong)key) - 1;
         internal static float Noise(ulong key, Point p, float period)
         {
             float u = p.X / period, v = p.Z / period;
-            int x = (int)MathF.Floor(u), z = (int)MathF.Floor(v);
+            int x = Scalar.Floor(u), z = Scalar.Floor(v);
             float a = Rules.Ease(u - x), b = Rules.Ease(v - z);
             int id = Corner(x, z);
             return Blend(Signed(key, id), Signed(key, id + 1),
@@ -61,6 +65,7 @@ namespace Labyrinth.World
 
         static int Corner(int x, int z) => (z + 4096) * 8192 + x + 4096;
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static float Blend(float sw, float se, float nw, float ne, float a, float b)
         {
             float south = sw * (1 - a) + se * a;
@@ -83,7 +88,7 @@ namespace Labyrinth.World
                 for (int i = 0; i < Terrain.Size; i++)
                 {
                     float u = Terrain.At(i).X * scale / period;
-                    int x = (int)MathF.Floor(u);
+                    int x = Scalar.Floor(u);
                     if (i == 0) first = x;
                     cell[i] = x - first;
                     weight[i] = Rules.Ease(u - x);
@@ -120,7 +125,7 @@ namespace Labyrinth.World
         internal Frontier(int capacity)
         {
             slot = new int[capacity];
-            heap = new long[Math.Min(capacity + 1, 1024)];
+            heap = new long[Scalar.Min(capacity + 1, 1024)];
         }
 
         static int Vertex(long key) => unchecked((int)key);
@@ -143,7 +148,7 @@ namespace Labyrinth.World
             if (i == 0)
             {
                 i = ++Count;
-                if (i == heap.Length) Array.Resize(ref heap, Math.Min(Capacity + 1, heap.Length * 2));
+                if (i == heap.Length) Array.Resize(ref heap, Scalar.Min(Capacity + 1, heap.Length * 2));
             }
             else if (key >= heap[i]) return;
             while (i > 1 && key < heap[i / 2])

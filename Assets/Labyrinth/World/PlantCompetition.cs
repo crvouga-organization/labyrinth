@@ -43,9 +43,9 @@ namespace Labyrinth.World
                         _ => Layer.Herb
                     };
                     Layers[(int)layer].Add(p.Id);
-                    Depth = MathF.Max(Depth, p.Depth.Max);
-                    Reach = MathF.Max(Reach, p.Dispersal);
-                    if (layer <= Layer.Underwood) Space = MathF.Max(Space, RootRadius(p.Spread, p.Height, p));
+                    Depth = Scalar.Max(Depth, p.Depth.Max);
+                    Reach = Scalar.Max(Reach, p.Dispersal);
+                    if (layer <= Layer.Underwood) Space = Scalar.Max(Space, RootRadius(p.Spread, p.Height, p));
                 }
                 var offsets = new List<Neighbour>();
                 int radius = (int)MathF.Ceiling(Reach / Step);
@@ -83,7 +83,7 @@ namespace Labyrinth.World
         static float Fit(Tolerance band, float value)
         {
             float width = band.Max - band.Min;
-            return width == 0 ? 1 : 1 - MathF.Abs(2 * value - band.Min - band.Max) / width;
+            return width == 0 ? 1 : 1 - Scalar.Abs(2 * value - band.Min - band.Max) / width;
         }
 
         // Resource supply is limited by rootable depth, stored water and
@@ -132,7 +132,7 @@ namespace Labyrinth.World
                 case GrowthForm.Reed: return score + .12f * Saturate(h.Depth / .16f);
                 case GrowthForm.Flower when s.Support == Rooting.Tree:
                     // An epiphyte intercepts moisture above competing roots.
-                    return score + .20f * MathF.Max(0, h.Moisture - supply);
+                    return score + .20f * Scalar.Max(0, h.Moisture - supply);
                 case GrowthForm.TallGrass: return score + .14f * (supply - .38f);
                 case GrowthForm.Grass: return score + .06f * light;
                 default: return score;
@@ -164,7 +164,7 @@ namespace Labyrinth.World
                 if (distance > s.Dispersal) continue;
                 source = j;
                 // Seed, fruit and a baseline for spores or vegetative growth.
-                return (.068f + .045f * Math.Max(s.Seeds, s.Fruit) / 255f) * (1 - .8f * distance / s.Dispersal);
+                return (.068f + .045f * Scalar.Max(s.Seeds, s.Fruit) / 255f) * (1 - .8f * distance / s.Dispersal);
             }
             return 0;
         }
@@ -242,7 +242,7 @@ namespace Labyrinth.World
                 if (layer == Layer.Shrub)
                 {
                     p.Shrub = id;
-                    float interception = growth * MathF.Min(.52f, species.Spread * .24f);
+                    float interception = growth * Scalar.Min(.52f, species.Spread * .24f);
                     p.Light = (byte)Round(p.Light * (1 - interception));
                 }
                 else if (layer == Layer.Herb) p.Herb = id;

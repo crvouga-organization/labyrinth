@@ -32,10 +32,10 @@ namespace Labyrinth.World
                 Point a = frame.ToWorld(site.At - site.Direction * site.Radius);
                 Point b = frame.ToWorld(site.At + site.Direction * site.Radius);
                 float edge = site.Kind == Feature.Road ? 1.6f : 2.25f;
-                int x0 = (int)MathF.Floor(MathF.Min(a.X, b.X) - edge);
-                int z0 = (int)MathF.Floor(MathF.Min(a.Z, b.Z) - edge);
-                for (int z = z0; z <= MathF.Max(a.Z, b.Z) + edge; z++)
-                for (int x = x0; x <= MathF.Max(a.X, b.X) + edge; x++)
+                int x0 = Scalar.Floor(Scalar.Min(a.X, b.X) - edge);
+                int z0 = Scalar.Floor(Scalar.Min(a.Z, b.Z) - edge);
+                for (int z = z0; z <= Scalar.Max(a.Z, b.Z) + edge; z++)
+                for (int x = x0; x <= Scalar.Max(a.X, b.X) + edge; x++)
                 {
                     Point p = new Point(x, z);
                     if (Segment(p, a, b) >= edge || !visited.Add(p)) continue;
@@ -44,7 +44,7 @@ namespace Labyrinth.World
                     int i = Cell(p);
                     change.Wear = (byte)Round(change.Wear * Retained(i));
                     ref RuinCell here = ref cells[i];
-                    here.Road = Math.Max(here.Road, change.Wear);
+                    here.Road = Scalar.Max(here.Road, change.Wear);
                 }
 
                 int source = site.Cell;
@@ -73,10 +73,10 @@ namespace Labyrinth.World
                 foreach (Run r in runs)
                 {
                     Point d = r.Original.Center - centre;
-                    if (d.Dot(through) != 0 || MathF.Abs(d.Dot(through.Right)) != HalfBay ||
+                    if (d.Dot(through) != 0 || Scalar.Abs(d.Dot(through.Right)) != HalfBay ||
                         r.Half < HalfBay || r.Failure != 0 || r.Base + r.Remaining < roof.Y + roof.Height)
                         continue;
-                    damage = MathF.Max(damage, r.Damage);
+                    damage = Scalar.Max(damage, r.Damage);
                     supports++;
                 }
                 // A failed plate drops a thin layer of passable fragments.
@@ -85,8 +85,8 @@ namespace Labyrinth.World
                 for (int z = -5; z <= 5; z += 2)
                 {
                     ref RuinCell here = ref cells[Cell(centre + new Point(x, z))];
-                    if (supports == 2) here.Shade = Math.Max(here.Shade, Fraction(0.92f - 0.27f * damage));
-                    else here.Debris = Math.Max(here.Debris, Fraction(roof.Height));
+                    if (supports == 2) here.Shade = Scalar.Max(here.Shade, Fraction(0.92f - 0.27f * damage));
+                    else here.Debris = Scalar.Max(here.Debris, Fraction(roof.Height));
                 }
                 if (supports != 2) continue;
                 roof.Height *= 0.95f - 0.29f * damage;

@@ -53,10 +53,10 @@ namespace Labyrinth.World
             Point low = w.Entrance.Center, high = low;
             foreach (var p in interior)
             {
-                low = new Point(MathF.Min(p.X, low.X), MathF.Min(p.Z, low.Z));
-                high = new Point(MathF.Max(p.X, high.X), MathF.Max(p.Z, high.Z));
+                low = new Point(Scalar.Min(p.X, low.X), Scalar.Min(p.Z, low.Z));
+                high = new Point(Scalar.Max(p.X, high.X), Scalar.Max(p.Z, high.Z));
             }
-            districtWidth = MathF.Max(high.X - low.X, high.Z - low.Z) + Bay;
+            districtWidth = Scalar.Max(high.X - low.X, high.Z - low.Z) + Bay;
             Topple();
             Inundate();
         }
@@ -86,7 +86,7 @@ namespace Labyrinth.World
                 for (int j = -HalfBay; j <= HalfBay; j++)
                 {
                     var s = Floor(line + along * j);
-                    if (s.Depth > 0 || MathF.Abs(s.Y - y) > 0.56f) return dry[centre] = false;
+                    if (s.Depth > 0 || Scalar.Abs(s.Y - y) > 0.56f) return dry[centre] = false;
                     y = s.Y;
                 }
             }
@@ -159,7 +159,7 @@ namespace Labyrinth.World
                 if (!Sound(mid, r.Along) ||
                     !Detour(mid - r.Along * HalfBay, mid + r.Along * HalfBay, mid)) continue;
                 float y = Floor(mid).Y;
-                float high = MathF.Max(y, MathF.Max(Floor(mid - across * (span / 2)).Y,
+                float high = Scalar.Max(y, Scalar.Max(Floor(mid - across * (span / 2)).Y,
                                                      Floor(mid + across * (span / 2)).Y));
                 // The compacted prism cannot use more masonry than fell.
                 float top = Quantize(high + 3.12f + 0.52f * Saturate((r.Lost - span) / span), 100);
@@ -180,7 +180,7 @@ namespace Labyrinth.World
                     ref RuinCell here = ref cells[Cell(mid + across * j)];
                     here.Debris = here.Fracture = 255;
                     here.WallCm = Math.Max(here.WallCm, (ushort)Round((top - y) * 100));
-                    here.Shade = Math.Max(here.Shade, Fraction(0.42f));
+                    here.Shade = Scalar.Max(here.Shade, Fraction(0.42f));
                 }
                 // Resolve one coherent overturn at this scale. The remaining
                 // broken courses contribute to their local aprons of stone.

@@ -43,7 +43,7 @@ namespace Labyrinth.World
             for (int i = 0; i < Count; i++)
             {
                 Point p = At(i);
-                if (MathF.Abs(p.X) > 84 || MathF.Abs(p.Z) > 84 || !Foundation(p)) continue;
+                if (Scalar.Abs(p.X) > 84 || Scalar.Abs(p.Z) > 84 || !Foundation(p)) continue;
                 zone[i] = Lower;
                 float mean = 0;
                 foreach (Point d in Axes) mean += plan.Natural(p + d * 4).Y;
@@ -55,7 +55,7 @@ namespace Labyrinth.World
                 for (int z = -4; z <= 4; z += 4)
                 {
                     Point q = p + new Point(x, z);
-                    cut[i] += MathF.Abs(plan.Natural(q).Y - floor[i]) / 9;
+                    cut[i] += Scalar.Abs(plan.Natural(q).Y - floor[i]) / 9;
                     clearing += survey.Clearance(q) / 9;
                     track += survey.Trail(q) / 9;
                 }
@@ -83,7 +83,7 @@ namespace Labyrinth.World
                     if (zone[n] == 0) dry = false;
                     if (x < 0 || x > 1 || z < 0 || z > 1) continue;
                     var ground = survey.Ground(At(n));
-                    cost += earthwork[n] + ground.Wind - Math.Min(250, 6 * ground.Catchment);
+                    cost += earthwork[n] + ground.Wind - Scalar.Min(250, 6 * ground.Catchment);
                     foreach (int delta in Step)
                         cost -= Round(70 * Rules.Clamp(floor[n + delta] - floor[n], -1, 1));
                 }
@@ -95,7 +95,7 @@ namespace Labyrinth.World
 
         int HaulCost(int a, int b)
         {
-            float rise = MathF.Abs(floor[a] - floor[b]);
+            float rise = Scalar.Abs(floor[a] - floor[b]);
             return Pitch * 100 + (earthwork[a] + earthwork[b]) / 2 + Round(100 * (rise + 0.75f * rise * rise));
         }
 
@@ -156,7 +156,7 @@ namespace Labyrinth.World
                     var e = new Edge(i, d);
                     if (zone[i] != zone[e.To]) continue;
                     float sill = plan.Natural(e.Center).Y;
-                    float step = MathF.Abs(sill - (floor[i] + floor[e.To]) / 2);
+                    float step = Scalar.Abs(sill - (floor[i] + floor[e.To]) / 2);
                     int cost = HaulCost(i, e.To) + Round(300 * step - 250 * survey.Trail(e.Center));
                     cuts.Add((cost, e.Id));
                 }
@@ -203,7 +203,7 @@ namespace Labyrinth.World
                 Point p = e.Center - e.Normal * m;
                 if (Occupied(p)) return int.MaxValue;
                 var ground = plan.Natural(p);
-                float climb = MathF.Abs(ground.Y - plan.Natural(p + e.Normal * 2).Y);
+                float climb = Scalar.Abs(ground.Y - plan.Natural(p + e.Normal * 2).Y);
                 if (ground.Depth > 0 || climb > 0.90f ||
                     plan.Natural(p - e.Normal.Right * 2).Depth > 0 ||
                     plan.Natural(p + e.Normal.Right * 2).Depth > 0) return int.MaxValue;
@@ -226,7 +226,7 @@ namespace Labyrinth.World
                 for (int m = 4; m <= 11; m++)
                 {
                     Point p = door.Center - door.Normal * m + door.Normal.Right * (sign * 2.5f);
-                    sum += MathF.Abs(plan.Natural(p).Y - floor[door.From]) +
+                    sum += Scalar.Abs(plan.Natural(p).Y - floor[door.From]) +
                            1 - BeforeTime.Bearing(survey.Ground(p));
                 }
                 return sum;
@@ -263,7 +263,7 @@ namespace Labyrinth.World
                 int behind = a.From - Step[a.Dir];
                 if (zone[behind] != Lower || lower[a.From] < 4 || upper[a.To] < 4 ||
                     a.Center.Distance(sluice.Center) < 24) continue;
-                int full = Math.Min(lower[a.From], lower[behind] + 1) + upper[a.To];
+                int full = Scalar.Min(lower[a.From], lower[behind] + 1) + upper[a.To];
                 foreach (var b in cuts)
                 {
                     int direct = lower[b.From] + upper[b.To];
@@ -272,7 +272,7 @@ namespace Labyrinth.World
                     // A useful second passage beats the slow service way.
                     // Beyond twelve bays saved, prefer cheaper foundations.
                     int cost = HaulCost(a.From, a.To) + HaulCost(b.From, b.To) + earthwork[behind] +
-                               direct * 210 + 300 * Math.Max(0, 12 - full + direct);
+                               direct * 210 + 300 * Scalar.Max(0, 12 - full + direct);
                     if (cost >= best) continue;
                     best = cost; gate = a; shortcut = b;
                 }
@@ -283,12 +283,12 @@ namespace Labyrinth.World
         float BuiltHeight(Edge e, Point p, float left, float right)
         {
             int braces = Returns(e, left, right);
-            int depth = Math.Min(shelter[e.From], shelter[e.To]);
+            int depth = Scalar.Min(shelter[e.From], shelter[e.To]);
             var ground = survey.Ground(p);
             float bearing = 4.25f + 2.5f * BeforeTime.Bearing(ground);
             float retained = RetainedHeight(depth, braces, floor[e.From], floor[e.To]);
             float top = bearing + retained + BondedCap(depth, braces, ground.Resistance);
-            return MathF.Max(right - left < Pitch ? 6 : 4.25f, top);
+            return Scalar.Max(right - left < Pitch ? 6 : 4.25f, top);
         }
     }
 }

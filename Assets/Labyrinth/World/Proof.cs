@@ -25,9 +25,9 @@ namespace Labyrinth.World
             var w = island.Works;
             foreach (var p in new[] { w.Entrance, w.Lock, w.Shortcut, w.Sluice })
             {
-                Unless(MathF.Abs(p.Outward.X) + MathF.Abs(p.Outward.Z) == 1 &&
+                Unless(Scalar.Abs(p.Outward.X) + Scalar.Abs(p.Outward.Z) == 1 &&
                        p.HalfWidth == 2 && p.Center.Equals(Snap(p.Center)) &&
-                       MathF.Abs(p.Base - island.Sample(p.Center).Y) < 0.02f, "Invalid aperture");
+                       Scalar.Abs(p.Base - island.Sample(p.Center).Y) < 0.02f, "Invalid aperture");
                 for (int x = -1; x <= 1; x++)
                 for (int z = -2; z <= 2; z++)
                 {
@@ -64,8 +64,8 @@ namespace Labyrinth.World
             Unless(i.MillKilowatts > 0 && i.Sample(p.Wheel).Flow.Length > 0.05f &&
                    i.Sample(p.Wheel).Depth > 0.14f && i.Sample(p.Bridge.Center).Depth > 0.05f &&
                    i.Sample(p.Bridge.Center).Water < p.Bridge.Top, "Lost current or crossing");
-            Unless(MathF.Abs(i.Natural(p.Landing).Y - Harbor.Deck) < 0.02f &&
-                   MathF.Abs(i.Sample(p.Landing).Y - Harbor.Deck) < 0.09f &&
+            Unless(Scalar.Abs(i.Natural(p.Landing).Y - Harbor.Deck) < 0.02f &&
+                   Scalar.Abs(i.Sample(p.Landing).Y - Harbor.Deck) < 0.09f &&
                    Coast.Sound(i.Land, i.Frame.ToGeographic(p.Landing),
                                new Point(-i.Frame.North.X, i.Frame.North.Z), 0.5f), "Unsafe harbor");
             Unless(p.Seller.Distance(p.Counter) < Harbor.Reach && p.Seller.Distance(p.Counter) > 1 &&
@@ -74,24 +74,24 @@ namespace Labyrinth.World
             {
                 var plot = i.Plots[j];
                 Point d = plot.Door - plot.Walls.Center;
-                float gap = MathF.Max(MathF.Abs(d.X) - plot.Walls.Half.X, MathF.Abs(d.Z) - plot.Walls.Half.Z);
-                Unless(MathF.Abs(gap - 1) < 0.01f && i.Sample(plot.Door).Depth == 0 &&
-                       MathF.Abs(i.Sample(plot.Door).Y - i.Sample(plot.Walls.Center).Y) < 0.3f &&
+                float gap = Scalar.Max(Scalar.Abs(d.X) - plot.Walls.Half.X, Scalar.Abs(d.Z) - plot.Walls.Half.Z);
+                Unless(Scalar.Abs(gap - 1) < 0.01f && i.Sample(plot.Door).Depth == 0 &&
+                       Scalar.Abs(i.Sample(plot.Door).Y - i.Sample(plot.Walls.Center).Y) < 0.3f &&
                        !plot.Walls.Contains(p.Counter, 0.6f) && !plot.Walls.Contains(p.Seller, 0.6f),
                        "Unusable doorstep");
                 for (int k = 0; k < j; k++)
                 {
                     var other = i.Plots[k];
                     Point separation = plot.Walls.Center - other.Walls.Center;
-                    Unless(MathF.Abs(separation.X) >= plot.Walls.Half.X + other.Walls.Half.X + 1.4f ||
-                           MathF.Abs(separation.Z) >= plot.Walls.Half.Z + other.Walls.Half.Z + 1.4f,
+                    Unless(Scalar.Abs(separation.X) >= plot.Walls.Half.X + other.Walls.Half.X + 1.4f ||
+                           Scalar.Abs(separation.Z) >= plot.Walls.Half.Z + other.Walls.Half.Z + 1.4f,
                            "Overlapping addresses");
                 }
             }
             var feet = i.Sample(f.Drink);
             var water = i.Sample(f.Water);
             Unless(feet.Depth == 0 && water.Depth >= 0.02f && water.Water > Harbor.Sea + 0.4f &&
-                   f.Drink.Distance(f.Water) <= 0.68f && MathF.Abs(feet.Y - water.Water) <= 0.14f &&
+                   f.Drink.Distance(f.Water) <= 0.68f && Scalar.Abs(feet.Y - water.Water) <= 0.14f &&
                    f.Outward.Dot((f.Pasture - f.Shelter).Unit) > 0.999f, "Livestock cannot drink");
             foreach (Point q in new[] { f.Gate, f.Near, f.Crop, f.Far, f.Shelter, f.Pasture })
                 Unless(i.Sample(q).Depth == 0, "Flooded holding");
@@ -123,7 +123,7 @@ namespace Labyrinth.World
                     {
                         var floor = island.Sample(p);
                         Unless(floor.Depth <= 0.01f && slab.Bottom - floor.Y < 0.1f && (slab.Pier ||
-                               MathF.Abs(slab.Top - floor.Y) < 0.1f), "Unsupported pier or bridge bearing");
+                               Scalar.Abs(slab.Top - floor.Y) < 0.1f), "Unsupported pier or bridge bearing");
                     }
                     Check(slab.Center + seat);
                     if (slab.Pier) Check(slab.Center + seat.Right);
@@ -162,9 +162,9 @@ namespace Labyrinth.World
                 {
                     Point p = a + (b - a) * (j / (float)steps);
                     float y = Support(island, p);
-                    Unless(MathF.Abs(y - last) <= 0.58f * length / steps + 0.055f, "Wet or steep road");
-                    Unless(MathF.Abs(Support(island, p - shoulder) - y) < 0.59f &&
-                           MathF.Abs(Support(island, p + shoulder) - y) < 0.59f, "Lost road shoulder");
+                    Unless(Scalar.Abs(y - last) <= 0.58f * length / steps + 0.055f, "Wet or steep road");
+                    Unless(Scalar.Abs(Support(island, p - shoulder) - y) < 0.59f &&
+                           Scalar.Abs(Support(island, p + shoulder) - y) < 0.59f, "Lost road shoulder");
                     if (p.Squared <= 130 * 130) Unless(!Blocked(island, p, 1.05f), "Masonry on the road");
                     if (p.Distance(island.Port.Landing) < 140)
                         foreach (var lot in island.Plots) Unless(!lot.Walls.Contains(p, 1.05f), "Lot on the road");
@@ -189,7 +189,7 @@ namespace Labyrinth.World
             for (int j = 0; j <= 32; j++)
             {
                 Point p = pan + (load - pan) * (j / 32f);
-                Unless(!Blocked(island, p, 1.2f) && MathF.Abs(island.Sample(p).Y - gate.Base) < 0.08f,
+                Unless(!Blocked(island, p, 1.2f) && Scalar.Abs(island.Sample(p).Y - gate.Base) < 0.08f,
                        "Obstructed load path");
             }
         }
@@ -220,8 +220,8 @@ namespace Labyrinth.World
             void Stamp(Block b, byte mask)
             {
                 Point a = b.Center - b.Half, c = b.Center + b.Half;
-                int x0 = Math.Max(-Half, (int)MathF.Ceiling(a.X));
-                int z0 = Math.Max(-Half, (int)MathF.Ceiling(a.Z));
+                int x0 = Scalar.Max(-Half, (int)MathF.Ceiling(a.X));
+                int z0 = Scalar.Max(-Half, (int)MathF.Ceiling(a.Z));
                 for (int z = z0; z <= Half && z <= c.Z; z++)
                 for (int x = x0; x <= Half && x <= c.X; x++)
                     barriers[(z + Half) * Size + x + Half] |= mask;
@@ -249,7 +249,7 @@ namespace Labyrinth.World
                     {
                         int n = i + d;
                         if (distance[n] >= 0 || (barriers[n] & ~open) != 0 ||
-                            MathF.Abs(ground[i] - ground[n]) > 0.59f) continue;
+                            Scalar.Abs(ground[i] - ground[n]) > 0.59f) continue;
                         distance[n] = distance[i] + 1;
                         queue[tail++] = n;
                     }

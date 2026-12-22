@@ -39,7 +39,10 @@ namespace Labyrinth.World
             Dictionary<Passage, Network> networks = new Dictionary<Passage, Network>();
             Dictionary<Passage, Network> previous = new Dictionary<Passage, Network>();
             readonly bool[] changed = new bool[Count];
-            readonly Queue<int> open = new Queue<int>();
+            // Every sample can wait more than once. The ring grows on demand
+            // and keeps the arrival order of the nodes.
+            int[] open = new int[4096];
+            int first, waiting;
             readonly byte[] onward = new byte[Count];
             internal readonly Leg[] Feed = new Leg[Count];
             readonly int[] range = new int[Count];
@@ -50,7 +53,7 @@ namespace Labyrinth.World
             {
                 (previous, networks) = (networks, previous);
                 networks.Clear();
-                open.Clear();
+                waiting = 0;
                 this.token = token;
                 if (previous.Count != 0)
                 {
@@ -76,7 +79,7 @@ namespace Labyrinth.World
                 if ((b.Pass & mode) == 0) return false;
                 if (mode == Passage.Wing) return true;
                 int rise = Level(b, mode) - Level(a, mode);
-                return Math.Abs(rise) <= (mode == Passage.Sea || mode == Passage.Stream ? 80 : 240);
+                return Scalar.Abs(rise) <= (mode == Passage.Sea || mode == Passage.Stream ? 80 : 240);
             }
 
             internal Network Access(Passage mode)
@@ -117,7 +120,7 @@ namespace Labyrinth.World
                         {
                             int j = i + Steps[d];
                             ref readonly Patch b = ref ground[j];
-                            if (!b.Fresh || b.Depth == 0 || Math.Abs(a.Bed - b.Bed) > 240) continue;
+                            if (!b.Fresh || b.Depth == 0 || Scalar.Abs(a.Bed - b.Bed) > 240) continue;
                             net.Drink[i] = new Leg { Next = j, Cm = AxialCm };
                             Start(i);
                             break;
@@ -141,7 +144,7 @@ namespace Labyrinth.World
                             ref readonly Patch a = ref ground[i];
                             ref readonly Patch b = ref ground[i + Steps[d + 4]];
                             int rise = Level(b, mode) - Level(a, mode);
-                            if (Math.Abs(rise) > (mode == Passage.Sea || mode == Passage.Stream ? 113 : 339))
+                            if (Scalar.Abs(rise) > (mode == Passage.Sea || mode == Passage.Stream ? 113 : 339))
                                 continue;
                         }
                         links |= 1 << (d + 4);
@@ -153,20 +156,35 @@ namespace Labyrinth.World
                 return net;
             }
 
-            internal void Forage(Network net, int source, int metres)
+            // Stop at the first sample that already rules this station out.
+            // Travel is symmetric, so a stronger station found in range also
+            // finds every weaker one. Returns false for such a station.
+            internal bool Forage(Network net, int source, int metres, int[] value, byte[] claimed, byte species)
             {
                 foreach (int cell in Range) Feed[cell] = default;
                 visited = 0;
                 Feed[source].Next = source;
                 range[visited++] = source;
+                if (claimed[source] == species) return false;
                 Start(source);
-                Expand(net.Links, Feed, metres * 100);
+                return Expand(net.Links, Feed, metres * 100, value, claimed, species, source);
             }
 
             void Start(int source)
             {
                 onward[source] = byte.MaxValue;
-                open.Enqueue(source);
+                if (waiting == open.Length) Grow();
+                open[(first + waiting++) & (open.Length - 1)] = source;
+            }
+
+            void Grow()
+            {
+                var wider = new int[open.Length * 2];
+                int head = open.Length - first;
+                Array.Copy(open, first, wider, 0, head);
+                Array.Copy(open, 0, wider, head, first);
+                open = wider;
+                first = 0;
             }
 
             // Even the longest direct step costs less than two axial
@@ -204,31 +222,60 @@ namespace Labyrinth.World
 
             // A shorter arrival can reopen a node. No Euclidean shortcut
             // across an impassable edge, in either direction.
-            void Expand(byte[] links, Leg[] to, int limit)
+            bool Expand(byte[] links, Leg[] to, int limit, int[] value = null, byte[] claimed = null,
+                        byte species = 0, int source = 0)
             {
-                bool feeding = to == Feed;
+                bool feeding = value != null;
+                int strength = feeding ? value[source] : 0;
                 int checkedCells = 0;
-                while (open.Count > 0)
+                byte[] onward = this.onward, forward = Forward, direction = Direction;
+                int[] steps = Steps, open = this.open;
+                int diagonal = DiagonalCm, wrap = open.Length - 1;
+                while (waiting > 0)
                 {
                     if ((++checkedCells & 4095) == 0) token.ThrowIfCancellationRequested();
-                    int i = open.Dequeue();
+                    int i = open[first];
+                    first = (first + 1) & wrap;
+                    waiting--;
                     int length = to[i].Cm;
                     if (length + AxialCm > limit) continue;
-                    int mask = links[i] & onward[i];
-                    if (length + DiagonalCm > limit) mask &= 15;
+                    int all = links[i], mask = all & onward[i];
+                    if (length + diagonal > limit) mask &= 15;
                     for (; mask != 0; mask &= mask - 1)
                     {
-                        int d = Direction[mask];
-                        int j = i + Steps[d];
-                        int cost = length + (d < 4 ? AxialCm : DiagonalCm);
+                        int d = direction[mask];
+                        int j = i + steps[d];
+                        int cost = length + (d < 4 ? AxialCm : diagonal);
                         ref Leg prior = ref to[j];
-                        if (prior.Next != 0 && prior.Cm <= cost) continue;
-                        if (feeding && prior.Next == 0) range[visited++] = j;
-                        onward[j] = Forward[links[i] * 8 + d];
-                        prior = new Leg { Cm = cost, Next = i };
-                        open.Enqueue(j);
+                        if (prior.Next != 0)
+                        {
+                            if (prior.Cm <= cost) continue;
+                        }
+                        else if (feeding)
+                        {
+                            range[visited++] = j;
+                            int rival = value[j];
+                            if (rival != 0 && (rival > strength || (rival == strength && j < source) ||
+                                               claimed[j] == species))
+                            {
+                                // The next search clears every listed sample.
+                                waiting = 0;
+                                return false;
+                            }
+                        }
+                        onward[j] = forward[all * 8 + d];
+                        prior.Next = i;
+                        prior.Cm = cost;
+                        if (waiting > wrap)
+                        {
+                            Grow();
+                            open = this.open;
+                            wrap = open.Length - 1;
+                        }
+                        open[(first + waiting++) & wrap] = j;
                     }
                 }
+                return true;
             }
         }
 
@@ -246,8 +293,8 @@ namespace Labyrinth.World
                     Source = home, Parent = parent, From = parent == 0 ? origin : Epoch.Plants,
                     Why = colony.Home == Refuge.Nest || colony.Home == Refuge.Hive ? Cause.Nesting : Cause.Shelter,
                     Direction = facing, Y = parent == 0 ? g.Bed * .01f : plants.Sites[parent - 1].Y,
-                    Radius = Math.Max(.04f, .65f * animal.Length),
-                    Height = Math.Max(.04f, .45f * animal.Length)
+                    Radius = Scalar.Max(.04f, .65f * animal.Length),
+                    Height = Scalar.Max(.04f, .45f * animal.Length)
                 };
                 sites.Add(site);
                 int index = sites.Count; // one-based site, distinct from the colony number
@@ -279,7 +326,7 @@ namespace Labyrinth.World
                 {
                     ref readonly Patch g = ref ground[i];
                     if (traffic > 0 && g.Depth == 0 && source != colony.Cell)
-                        cells[i].Trail = (byte)Math.Min(255, cells[i].Trail + traffic);
+                        cells[i].Trail = (byte)Scalar.Min(255, cells[i].Trail + traffic);
 
                     bool end = i == source;
                     int next = end ? i : route[i].Next;

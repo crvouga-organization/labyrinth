@@ -22,7 +22,7 @@ namespace Labyrinth.World
         {
             var plan = town.Plan;
             var site = plan.Site;
-            float size = MathF.Max(half.X, half.Z);
+            float size = Scalar.Max(half.X, half.Z);
             var span = town.Crossing ? town.Bridge : site.Bridge;
             if (!town.Free(p, size + 2) || !town.Undisturbed(p, size + 4.3f) ||
                 p.Distance(site.Landing) < 8 + size || town.Headwall.HasValue && p.Distance(town.Well) < 4 + size ||
@@ -35,8 +35,8 @@ namespace Labyrinth.World
             foreach (var plot in plan.Plots)
             {
                 var d = plot.Walls.Center - p;
-                if (MathF.Abs(d.X) < half.X + plot.Walls.Half.X + 4 &&
-                    MathF.Abs(d.Z) < half.Z + plot.Walls.Half.Z + 4) return false;
+                if (Scalar.Abs(d.X) < half.X + plot.Walls.Half.X + 4 &&
+                    Scalar.Abs(d.Z) < half.Z + plot.Walls.Half.Z + 4) return false;
             }
             foreach (var job in town.Jobs)
                 if (p.Distance(job.Station) < size + 3 ||
@@ -57,8 +57,8 @@ namespace Labyrinth.World
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = span.Center.X + span.Half.X * side;
-                if (left < MathF.Ceiling(MathF.Max(x, x + side)) &&
-                    right > MathF.Floor(MathF.Min(x, x + side))) return true;
+                if (left < MathF.Ceiling(Scalar.Max(x, x + side)) &&
+                    right > MathF.Floor(Scalar.Min(x, x + side))) return true;
             }
             return false;
         }
@@ -74,12 +74,12 @@ namespace Labyrinth.World
             // flooded under one shoulder. Extend to the first firm pair of
             // seats on this axis, at most two metres further on each side.
             float reach = offer.Half.X;
-            float limit = MathF.Min(8, reach + 2);
+            float limit = Scalar.Min(8, reach + 2);
             while (reach <= limit && !Seated(reach)) reach += 0.5f;
             Unless(reach <= limit, "No dry load-width bridge seats");
             Point half = new Point(reach, offer.Half.Z);
             float stage = SurveyDeck(offer.Center, half, plan.Sample).Water;
-            float top = MathF.Max(offer.Top, MathF.Ceiling((stage + 0.19f) * 100) * 0.01f);
+            float top = Scalar.Max(offer.Top, MathF.Ceiling((stage + 0.19f) * 100) * 0.01f);
             Unless(top - offer.Top <= 0.55f, "High water exceeds the bridge approaches");
             // A flush seat produces intersecting triangles when the bank
             // and the metre cuts have different bearings. Bed the planks
@@ -88,11 +88,11 @@ namespace Labyrinth.World
             foreach (int side in new[] { -1, 1 })
             {
                 Point end = offer.Center + East * (half.X * side);
-                Unless(MathF.Abs(seat - plan.Natural(end).Y) <= 1.35f, "Unsupported bridge seat");
+                Unless(Scalar.Abs(seat - plan.Natural(end).Y) <= 1.35f, "Unsupported bridge seat");
                 plan.Level(end, new Point(1.2f, 2), seat, 3.5f);
             }
             float crest = SurveyDeck(offer.Center, half, plan.Sample).Bed;
-            top = MathF.Max(top, MathF.Ceiling((crest + 0.04f) * 100) * 0.01f);
+            top = Scalar.Max(top, MathF.Ceiling((crest + 0.04f) * 100) * 0.01f);
             Unless(top - offer.Top <= 0.55f, "High bank under the crossing");
             var deck = new Block(offer.Center, half, top);
             Unless(DrySeats(deck, plan.Sample), "Wet or steep bridge abutment");
@@ -110,8 +110,8 @@ namespace Labyrinth.World
                         if (house.Walls.Contains(end, 3)) return false;
                     // Plan.Level cannot raise submerged metre samples.
                     // Seat both guards, even when the carrying lane is dry.
-                    for (int x = (int)MathF.Floor(end.X); x <= MathF.Ceiling(end.X); x++)
-                    for (int z = (int)MathF.Floor(end.Z - offer.Half.Z); z <= MathF.Ceiling(end.Z + offer.Half.Z); z++)
+                    for (int x = Scalar.Floor(end.X); x <= MathF.Ceiling(end.X); x++)
+                    for (int z = Scalar.Floor(end.Z - offer.Half.Z); z <= MathF.Ceiling(end.Z + offer.Half.Z); z++)
                     {
                         var foot = plan.Natural(new Point(x, z));
                         if (foot.Depth > 0 || foot.Y < Harbor.Sea + 0.17f) return false;
@@ -129,8 +129,8 @@ namespace Labyrinth.World
             for (int z = 0; z <= zs; z++)
             {
                 var s = sample(center + new Point(half.X * (2f * x / xs - 1), half.Z * (2f * z / zs - 1)));
-                bed = MathF.Max(bed, s.Y);
-                water = MathF.Max(water, s.Water);
+                bed = Scalar.Max(bed, s.Y);
+                water = Scalar.Max(water, s.Water);
             }
             return (bed, water);
         }
@@ -147,7 +147,7 @@ namespace Labyrinth.World
                 for (int k = 0; k <= 4; k++)
                 {
                     var bank = sample(end + East * ((0.01f + 0.25f * k) * side));
-                    if (bank.Depth > 0 || MathF.Abs(last - bank.Y) > (k == 0 ? 0.2f : 0.21f)) return false;
+                    if (bank.Depth > 0 || Scalar.Abs(last - bank.Y) > (k == 0 ? 0.2f : 0.21f)) return false;
                     last = bank.Y;
                 }
             }
@@ -310,12 +310,12 @@ namespace Labyrinth.World
                     if (soil.Salt >= 112) continue;
                     // The head is a height above datum at the survey cell.
                     // The rope starts at the curb on the actual building lot.
-                    float dig = MathF.Max(0, plan.Sample(p).Y - AfterTime.HeadCm(soil) * .01f);
+                    float dig = Scalar.Max(0, plan.Sample(p).Y - AfterTime.HeadCm(soil) * .01f);
                     if (dig > Wellhead.MaximumDepth) continue;
                     // Site the permanent shaft by the surveyed soil. A dry
                     // harvest can reduce output after the charter is settled.
                     float cost = 2 * dig + town.Bank.Reach(p) * 0.42f + town.Cost(p) + relief * 4 +
-                                 0.5f * step - 3 * soil.Moisture / 255f + 2 * MathF.Abs(s.Y - town.Land[i].WaterCm * 0.01f);
+                                 0.5f * step - 3 * soil.Moisture / 255f + 2 * Scalar.Abs(s.Y - town.Land[i].WaterCm * 0.01f);
                     if (cost >= score) continue;
                     var well = new Wellhead(p, site.Landing, plan.Sample);
                     var footing = plan.Sample(well.Stance);
@@ -360,9 +360,9 @@ namespace Labyrinth.World
             {
                 Point p = Snap(harbor.Landing + new Point(x, z));
                 var half = new Point(2, 2);
-                if (Math.Abs(x) < 13 || !Available(town, p, half) ||
+                if (Scalar.Abs(x) < 13 || !Available(town, p, half) ||
                     !Lot(plan, p, half, out float relief)) continue;
-                float high = plan.Sample(p).Y + MathF.Abs(x) * 0.08f - relief - town.Cost(p) * 0.25f;
+                float high = plan.Sample(p).Y + Scalar.Abs(x) * 0.08f - relief - town.Cost(p) * 0.25f;
                 if (high <= best) continue;
                 // Search seaward from the promontory until a real sounding
                 // puts a shallow bank within sight of the lantern.
@@ -507,9 +507,9 @@ namespace Labyrinth.World
                     bool surveyed = false, dry = false;
                     foreach (Point axis in Axes)
                     {
-                        Point door = p + axis * (MathF.Abs(axis.Dot(half)) + 1);
-                        float lane = MathF.Max(town.Traffic(door), town.Traffic(door + axis * 2));
-                        if (frontage) lane = MathF.Max(lane, town.Traffic(door + axis * 4) * 0.75f);
+                        Point door = p + axis * (Scalar.Abs(axis.Dot(half)) + 1);
+                        float lane = Scalar.Max(town.Traffic(door), town.Traffic(door + axis * 2));
+                        if (frontage) lane = Scalar.Max(lane, town.Traffic(door + axis * 4) * 0.75f);
                         if (frontage && lane <= 0) continue;
                         float trip = door.Distance(work.Station) * (frontage ? 0.92f : 0.6f);
                         float access = lane * (frontage ? 18 : 4);

@@ -28,7 +28,7 @@ namespace Labyrinth.World
                 float strength = 0;
                 foreach (var arm in joint)
                     if (arm.Along.Dot(Along) == 0)
-                        strength = MathF.Max(strength, arm.Remaining / MathF.Max(arm.Height, Height * 0.5f));
+                        strength = Scalar.Max(strength, arm.Remaining / Scalar.Max(arm.Height, Height * 0.5f));
                 return strength;
             }
 
@@ -58,7 +58,7 @@ namespace Labyrinth.World
                 if (Failure != 0) fraction += 0.37f + 0.13f * (1 - support);
                 // The bonded footing and the bearing of working lintels
                 // remain. The lost upper courses can come down across a bay.
-                Next = MathF.Max(Bearing, Height * (1 - fraction));
+                Next = Scalar.Max(Bearing, Height * (1 - fraction));
             }
 
             internal Cause Driver()
@@ -93,8 +93,8 @@ namespace Labyrinth.World
                 var original = built.Sites[parent++];
                 var r = runs[i] = Measure(b);
                 SiteRejected.Unless(original.At.Distance(frame.ToGeographic(b.Center)) < 0.01f &&
-                    MathF.Abs(original.Height + original.Y - b.Top) < 0.01f &&
-                    MathF.Abs(original.Y - r.Base) < 0.01f && MathF.Abs(original.Radius - r.Half) < 0.01f &&
+                    Scalar.Abs(original.Height + original.Y - b.Top) < 0.01f &&
+                    Scalar.Abs(original.Y - r.Base) < 0.01f && Scalar.Abs(original.Radius - r.Half) < 0.01f &&
                     original.Direction.Dot(GeographicAxis(r.Along)) > 0.999f, "Lost original wall bearing");
                 r.Parent = parent;
                 Point end = r.Along * (r.Half - Stonework.Thickness / 2);
@@ -115,7 +115,7 @@ namespace Labyrinth.World
             {
                 Run run = runs[i];
                 Block old = run.Original;
-                float top = MathF.Min(old.Top, Quantize(run.Base + run.Remaining, 100));
+                float top = Scalar.Min(old.Top, Quantize(run.Base + run.Remaining, 100));
                 plan.Walls[i] = new Block(old.Center, old.Half, top);
                 run.Remaining = top - run.Base;
                 sites.Add(new SiteRecord
@@ -144,13 +144,13 @@ namespace Labyrinth.World
             float high = float.NegativeInfinity;
             Point reach = b.Half + new Point(Body, Body);
             Point low = (b.Center - reach) * (1 / Mesh), top = (b.Center + reach) * (1 / Mesh);
-            for (int z = (int)MathF.Floor(low.Z); z <= MathF.Ceiling(top.Z); z++)
-            for (int x = (int)MathF.Floor(low.X); x <= MathF.Ceiling(top.X); x++)
+            for (int z = Scalar.Floor(low.Z); z <= MathF.Ceiling(top.Z); z++)
+            for (int x = Scalar.Floor(low.X); x <= MathF.Ceiling(top.X); x++)
             {
                 Point p = new Point(x, z) * Mesh;
                 if (!plan.Court.Contains(p)) continue;
                 float y = Floor(p).Y;
-                if (y - plan.Natural(p).Y > Made) high = MathF.Max(high, y);
+                if (y - plan.Natural(p).Y > Made) high = Scalar.Max(high, y);
             }
             return high;
         }
@@ -162,27 +162,27 @@ namespace Labyrinth.World
             float y = Floor(b.Center).Y;
             Point end = along * half;
             float a = Floor(b.Center - end).Y, c = Floor(b.Center + end).Y;
-            float high = MathF.Max(y, MathF.Max(a, c));
+            float high = Scalar.Max(y, Scalar.Max(a, c));
             for (int offset = 1; offset < half; offset++)
-                high = MathF.Max(high, MathF.Max(Floor(b.Center - along * offset).Y, Floor(b.Center + along * offset).Y));
+                high = Scalar.Max(high, Scalar.Max(Floor(b.Center - along * offset).Y, Floor(b.Center + along * offset).Y));
             int i = Cell(b.Center);
             var soil = land[i];
             float rock = soil.Resistance / 255f;
             float bond = built[i].Bond / 255f;
-            float wind = soil.Wind / 255f * (0.45f + 0.55f * MathF.Abs(
+            float wind = soil.Wind / 255f * (0.45f + 0.55f * Scalar.Abs(
                 GeographicAxis(along.Right).Dot(plan.Land.Wind)));
-            float wet = MathF.Max(soil.Moisture / 255f, Saturate(1 - (y * 100 - HeadCm(soil)) / 100));
-            float slope = MathF.Max(soil.Slope, MathF.Abs(a - c) / (2 * half));
+            float wet = Scalar.Max(soil.Moisture / 255f, Saturate(1 - (y * 100 - HeadCm(soil)) / 100));
+            float slope = Scalar.Max(soil.Slope, Scalar.Abs(a - c) / (2 * half));
             float weak = Saturate((1 - rock) * 0.70f + slope + soil.SoilCm / 600f);
             float roots = Roots(i);
             foreach (int d in Terrain.Adjacent)
-                roots = MathF.Max(roots, 0.72f * Roots(i + d));
+                roots = Scalar.Max(roots, 0.72f * Roots(i + d));
             float cycling = wet * (1 - wet);
             float frost = Saturate((60 - soil.Temperature10) / 90f);
             return new Run
             {
                 Original = b, Along = along, Half = half, Source = i, Base = y,
-                Bearing = MathF.Min(b.Top - y, MathF.Max(high, Held(b)) - y + (half < Stonework.Bay / 2 ? 6 : 3.16f)),
+                Bearing = Scalar.Min(b.Top - y, Scalar.Max(high, Held(b)) - y + (half < Stonework.Bay / 2 ? 6 : 3.16f)),
                 Remaining = b.Top - y, Slender = Saturate((b.Top - high) / (16 * Stonework.Thickness)),
                 Bond = bond, Wet = wet, SeedRoots = roots,
                 Weather = 0.10f + 0.20f * wind + cycling * (0.27f + 0.7f * soil.Salt / 255f + 0.6f * frost),
@@ -197,7 +197,7 @@ namespace Labyrinth.World
             // the tallest support it covers. The individual runs stay exact.
             Point axis = GeographicAxis(r.Along);
             Point shade = plan.Land.Climate.Latitude >= 0 ? North : -North;
-            float shadow = MathF.Min(10, r.Remaining * 0.78f);
+            float shadow = Scalar.Min(10, r.Remaining * 0.78f);
             int n = (int)MathF.Ceiling(r.Half / 2);
             for (int j = -n; j <= n; j++)
             {
@@ -205,11 +205,11 @@ namespace Labyrinth.World
                 Point p = frame.ToGeographic(foot);
                 float height = r.Remaining + r.Base - Floor(foot).Y;
                 ref RuinCell here = ref cells[SurveyGrid.Index(p)];
-                here.Fracture = Math.Max(here.Fracture, Fraction(r.Damage));
-                here.Roots = Math.Max(here.Roots, Fraction(r.Intrusion));
+                here.Fracture = Scalar.Max(here.Fracture, Fraction(r.Damage));
+                here.Roots = Scalar.Max(here.Roots, Fraction(r.Intrusion));
                 here.WallCm = Math.Max(here.WallCm, (ushort)Round(100 * height));
-                here.Debris = Math.Max(here.Debris, Fraction(r.Lost / r.Height));
-                here.Shade = Math.Max(here.Shade, Fraction(0.32f + 0.42f * Saturate(r.Remaining / 8)));
+                here.Debris = Scalar.Max(here.Debris, Fraction(r.Lost / r.Height));
+                here.Shade = Scalar.Max(here.Shade, Fraction(0.32f + 0.42f * Saturate(r.Remaining / 8)));
                 // The fallen apron supplies dry crevices outside the solid,
                 // where a second animal survey can actually reach them.
                 for (int side = -1; side <= 1; side += 2)
@@ -217,13 +217,13 @@ namespace Labyrinth.World
                     int margin = SurveyGrid.Index(p + axis.Right * (side * 2.75f));
                     float drop = r.Base - land[margin].Height;
                     float apron = Saturate(r.Lost / 9) * Rules.Clamp(0.36f + 0.13f * drop, 0, 0.70f);
-                    cells[margin].Debris = Math.Max(cells[margin].Debris, Fraction(apron));
+                    cells[margin].Debris = Scalar.Max(cells[margin].Debris, Fraction(apron));
                 }
                 for (int m = 2; m < shadow; m += 2)
                 {
                     int index = SurveyGrid.Index(p + shade * m);
                     float reach = Saturate((r.Remaining + r.Base - land[index].Height) / 7);
-                    cells[index].Shade = Math.Max(cells[index].Shade, Fraction(reach * (1 - m / shadow)));
+                    cells[index].Shade = Scalar.Max(cells[index].Shade, Fraction(reach * (1 - m / shadow)));
                 }
             }
         }

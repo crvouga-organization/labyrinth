@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
+using System.Runtime.CompilerServices;
 using static Labyrinth.World.Geometry;
 
 namespace Labyrinth.World
@@ -45,8 +46,9 @@ namespace Labyrinth.World
         internal static Point At(int i) => SurveyGrid.At(i);
         internal static int Index(Point p) =>
             (Round(p.Z / Step) + Half) * Size + Round(p.X / Step) + Half;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static bool Inside(Point p, float pad = 0) =>
-            MathF.Abs(p.X) < Extent - pad && MathF.Abs(p.Z) < Extent - pad;
+            Scalar.Abs(p.X) < Extent - pad && Scalar.Abs(p.Z) < Extent - pad;
 
         static readonly Surface Offshore = new Surface(Harbor.Sea - 36, Harbor.Sea, 1, 0, 1, 0, 0, default);
 
@@ -66,8 +68,8 @@ namespace Labyrinth.World
                 int bend = cells[p].Downstream;
                 if ((uint)bend >= Length || !Cells[bend].Running) continue;
                 int q = cells[bend].Downstream;
-                if ((uint)q >= Length || !Cells[q].Running || Math.Abs(q - p) != Size - 1) continue;
-                int tile = Math.Min(p, q) - 1;
+                if ((uint)q >= Length || !Cells[q].Running || Scalar.Abs(q - p) != Size - 1) continue;
+                int tile = Scalar.Min(p, q) - 1;
                 if (!Interior(tile)) continue;
                 int opposite = tile + Size + 1;
                 if (bend != tile && bend != opposite) continue;
@@ -92,10 +94,11 @@ namespace Labyrinth.World
             }
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         void Facet(Point p, out int a, out int b, out int c, out float u, out float v, out float w)
         {
             float x = p.X / Step, z = p.Z / Step;
-            int ix = (int)MathF.Floor(x), iz = (int)MathF.Floor(z);
+            int ix = Scalar.Floor(x), iz = Scalar.Floor(z);
             int i = (iz + Half) * Size + ix + Half;
             SurveyGrid.Facet(i, x - ix, z - iz, banks != null && banks[i].CrossBank,
                              out a, out b, out c, out u, out v, out w);
@@ -165,7 +168,9 @@ namespace Labyrinth.World
         internal const int Edge = 16, TileArea = Edge * Edge;
         internal readonly Dictionary<int, Change[]> Tiles = new Dictionary<int, Change[]>();
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static int Key(int x, int z) => ((z >> 4) + 128) * 256 + (x >> 4) + 128;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static int Local(int x, int z) => (z & 15) * Edge + (x & 15);
 
         internal ref Change Edit(int x, int z)
@@ -179,8 +184,8 @@ namespace Labyrinth.World
 
         internal Surface Apply(Surface s, Point p, bool levelsOnly = false)
         {
-            if (MathF.Abs(p.X) > 1800 || MathF.Abs(p.Z) > 1800) return s;
-            int x = (int)MathF.Floor(p.X), z = (int)MathF.Floor(p.Z);
+            if (Scalar.Abs(p.X) > 1800 || Scalar.Abs(p.Z) > 1800) return s;
+            int x = Scalar.Floor(p.X), z = Scalar.Floor(p.Z);
             if (!Tiles.TryGetValue(Key(x, z), out var tile) && (x & 15) != 15 && (z & 15) != 15)
                 return s;
             Triangle(p.X - x, p.Z - z, Edge, out int side, out float u, out float v, out float w);

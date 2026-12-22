@@ -45,15 +45,15 @@ namespace Labyrinth.World
                 {
                     for (int k = 0; k < Adjacent.Length; k++)
                     {
-                        int dz = Math.Abs(cells[i + Adjacent[k]].Bed - e.Bed);
-                        grade = MathF.Max(grade, dz * (k < 4 ? 1f : 0.70710678f) / (100 * Step));
+                        int dz = Scalar.Abs(cells[i + Adjacent[k]].Bed - e.Bed);
+                        grade = Scalar.Max(grade, dz * (k < 4 ? 1f : 0.70710678f) / (100 * Step));
                     }
                     if (!e.Wet)
                         rise = new Point(cells[i+1].Height - cells[i-1].Height,
                                          cells[i+Size].Height - cells[i-Size].Height) * (0.5f / Step);
                 }
                 m.Grade = (ushort)Round(grade * 1000);
-                float level = MathF.Max(e.Stage, e.Bed) * 0.01f;
+                float level = Scalar.Max(e.Stage, e.Bed) * 0.01f;
                 float shade = Horizon(cells, p, -land.Wind, level);
                 float exposure = Saturate(0.84f + rise.Dot(land.Wind) * 0.34f - 2.45f * shade);
                 float direct = Beam(cells, p, level, rise, morning, 0.5f * up) +
@@ -112,14 +112,14 @@ namespace Labyrinth.World
             for (int i = 0; i < Length; i++)
             {
                 if (cells[i].Catchment == 0) continue;
-                d[i] = (byte)Math.Min(48, Math.Min(4 + Math.Min(d[i-1], d[i-Size]),
-                                                   6 + Math.Min(d[i-Size-1], d[i-Size+1])));
+                d[i] = (byte)Scalar.Min(48, Scalar.Min(4 + Scalar.Min(d[i-1], d[i-Size]),
+                                                   6 + Scalar.Min(d[i-Size-1], d[i-Size+1])));
             }
             for (int i = Length - 1; i >= 0; i--)
             {
                 if (d[i] == 0) continue;
-                d[i] = (byte)Math.Min(d[i], Math.Min(4 + Math.Min(d[i+1], d[i+Size]),
-                                                      6 + Math.Min(d[i+Size-1], d[i+Size+1])));
+                d[i] = (byte)Scalar.Min(d[i], Scalar.Min(4 + Scalar.Min(d[i+1], d[i+Size]),
+                                                      6 + Scalar.Min(d[i+Size-1], d[i+Size+1])));
             }
             return d;
         }
@@ -132,7 +132,7 @@ namespace Labyrinth.World
                 Point q = p + direction * m;
                 if (!Inside(q)) break;
                 ref Earth e = ref cells[Index(q)];
-                horizon = MathF.Max(horizon, (MathF.Max(e.Bed, e.Stage) * 0.01f - level) / m);
+                horizon = Scalar.Max(horizon, (Scalar.Max(e.Bed, e.Stage) * 0.01f - level) / m);
             }
             return horizon;
         }
@@ -153,17 +153,17 @@ namespace Labyrinth.World
             foreach (int step in Adjacent)
             {
                 var axis = (At(i + step) - At(i)).Unit;
-                float weight = 0.25f + MathF.Max(0, -wind.Dot(axis));
+                float weight = 0.25f + Scalar.Max(0, -wind.Dot(axis));
                 int reach = 0;
                 for (int m = 1; m <= 12; m++)
                 {
                     int n = i + m * step;
-                    if ((uint)n >= Length || Math.Abs(n % Size - i % Size) > 12) { reach = 12; break; }
+                    if ((uint)n >= Length || Scalar.Abs(n % Size - i % Size) > 12) { reach = 12; break; }
                     if (cells[n].Catchment != 0) break;
                     reach++;
                 }
                 int far = i + 10 * step;
-                if ((uint)far < Length && Math.Abs(far % Size - i % Size) <= 10 && cells[far].Catchment != 0)
+                if ((uint)far < Length && Scalar.Abs(far % Size - i % Size) <= 10 && cells[far].Catchment != 0)
                     shores++;
                 open += weight * reach;
                 total += weight * 12;
@@ -181,14 +181,14 @@ namespace Labyrinth.World
             {
                 int a = i + 5 * step, b = i - 5 * step;
                 if ((uint)a >= Length || (uint)b >= Length ||
-                    Math.Abs(a % Size - i % Size) > 5 || Math.Abs(b % Size - i % Size) > 5) continue;
+                    Scalar.Abs(a % Size - i % Size) > 5 || Scalar.Abs(b % Size - i % Size) > 5) continue;
                 int l = cells[a].Bed, r = cells[b].Bed;
-                flank = Math.Max(flank, h - Math.Max(l, r));
-                channel = Math.Max(channel, Math.Min(l, r) - h);
-                range = Math.Max(range, Math.Abs(l - h));
+                flank = Scalar.Max(flank, h - Scalar.Max(l, r));
+                channel = Scalar.Max(channel, Scalar.Min(l, r) - h);
+                range = Scalar.Max(range, Scalar.Abs(l - h));
                 int far = i + 14 * step;
-                if ((uint)far < Length && Math.Abs(far % Size - i % Size) <= 14)
-                    relief = Math.Max(relief, h - Math.Max(cells[far].Bed, Tide));
+                if ((uint)far < Length && Scalar.Abs(far % Size - i % Size) <= 14)
+                    relief = Scalar.Max(relief, h - Scalar.Max(cells[far].Bed, Tide));
             }
             if (m.Catchment >= 12 && channel > 105)
             {
@@ -200,7 +200,7 @@ namespace Labyrinth.World
             foreach (int step in Drainage.Edges)
             {
                 int drop = h - cells[i + step].Bed;
-                if (drop >= (Math.Abs(step) == Size+1 ? 425 : 300)) m.Form |= Landform.Cliff;
+                if (drop >= (Scalar.Abs(step) == Size+1 ? 425 : 300)) m.Form |= Landform.Cliff;
             }
             if (flank >= 170) m.Form |= Landform.Ridge;
             if (above >= 3400 && relief >= 960) m.Form |= Landform.Mountain;
@@ -218,8 +218,8 @@ namespace Labyrinth.World
             {
                 ref Earth near = ref cells[i + z * Size + x];
                 if (!near.Wet) continue;
-                float head = MathF.Max(0, e.Height - near.Stage * 0.01f);
-                water = MathF.Max(water, 1 / (1 + head * 0.85f + 0.35f * (x*x + z*z)));
+                float head = Scalar.Max(0, e.Height - near.Stage * 0.01f);
+                water = Scalar.Max(water, 1 / (1 + head * 0.85f + 0.35f * (x*x + z*z)));
             }
             float fines = Saturate(MathF.Sqrt(e.Catchment) * 0.07f);
             float deposit = Rules.Clamp((e.Bed - e.Rock) * 0.01f, -0.6f, 0.6f);
@@ -231,7 +231,7 @@ namespace Labyrinth.World
                 0.16f * soil - grade * 0.26f - exposure * 0.1f - sun * 0.125f);
             float flood = Saturate(water * 0.8f + fines * 0.16f + rain * 0.08f - grade * 0.2f);
             float fertility = Saturate(0.64f + soil * 0.28f + fines * 0.2f - grade * 0.55f -
-                e.Resistance * 0.001f - flood * 0.44f - MathF.Abs(wet - 0.58f) * 0.34f - m.Salt * 0.0012f);
+                e.Resistance * 0.001f - flood * 0.44f - Scalar.Abs(wet - 0.58f) * 0.34f - m.Salt * 0.0012f);
             float cover = wet * 0.65f + fertility * 0.61f + (soil - 0.42f) * 0.33f -
                 exposure * 0.24f - grade * 0.3f - flood * 0.27f;
             m.Moisture = e.Moisture = Fraction(e.Wet ? 1 : wet);

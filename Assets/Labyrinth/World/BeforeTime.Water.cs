@@ -12,7 +12,7 @@ namespace Labyrinth.World
         {
             var v = plants[Cell(p)];
             float tree = v.Tree == 0 ? 0 : .32f + .68f * Saturate(v.HeightCm / 1300f);
-            return v.Shrub == 0 ? tree : MathF.Max(tree, .48f);
+            return v.Shrub == 0 ? tree : Scalar.Max(tree, .48f);
         }
 
         // The lined apron, feeder and tank share a measured bed. The rim
@@ -33,13 +33,13 @@ namespace Labyrinth.World
                 Slope = gradient;
                 this.lip = lip;
                 Depth = depth;
-                Film = Quantize(MathF.Min(.06f, .1f * depth), 100);
+                Film = Quantize(Scalar.Min(.06f, .1f * depth), 100);
             }
 
             internal bool Lining(Point p, out float y, out float level, out bool wet)
             {
                 Point d = p - Feed;
-                float lateral = MathF.Abs(d.Dot(Along.Right)), z = d.Dot(Along);
+                float lateral = Scalar.Abs(d.Dot(Along.Right)), z = d.Dot(Along);
                 bool basin = z >= 2 && z <= 4 && lateral <= 1;
                 bool feed = z >= -1 && z <= 1 && lateral == 0;
                 bool rim = z >= 1 && lateral <= 2;
@@ -51,7 +51,7 @@ namespace Labyrinth.World
                 // The full apron pitches towards a trough down the centre.
                 // A 75 cm draw tank has freeboard above the normal design
                 // rainfall. Provide overflow room in a wetter climate too.
-                float bottom = lip - MathF.Max(.75f, Depth + .06f);
+                float bottom = lip - Scalar.Max(.75f, Depth + .06f);
                 float invert = lip + (1 - z) * Slope;
                 y = basin ? bottom : feed ? invert : rim ? lip + .09f :
                     invert + .04f + .025f * lateral;
@@ -82,9 +82,9 @@ namespace Labyrinth.World
                 float invert = axis.Equals(sill.Outward) ? sill.Base - slope * 6 - .06f :
                     Rules.Clamp(bed(feed) - .18f, sill.Base - .09f - (z - 4) / 3f, sill.Base - .15f);
                 var soil = Ground(toe);
-                float cut = MathF.Abs(invert - bed(toe)) +
-                            MathF.Abs(invert + 4 * slope - bed(head));
-                float work = MathF.Abs(fall - slope * 6) + cut + 2 * (1 - Bearing(soil)) +
+                float cut = Scalar.Abs(invert - bed(toe)) +
+                            Scalar.Abs(invert + 4 * slope - bed(head));
+                float work = Scalar.Abs(fall - slope * 6) + cut + 2 * (1 - Bearing(soil)) +
                              Roots(toe) + Roots(head) * .5f + soil.Flood / 255f -
                              .45f * Saturate(soil.Catchment / 16f);
                 int cost = Round(work * 100);
@@ -112,7 +112,7 @@ namespace Labyrinth.World
             int source = Cell(collector);
             float recovery = 0.55f + 0.25f * land[source].Resistance / 255f;
             float supply = Plan.Land.Climate.RainMm * 0.001f * 24 * recovery;
-            float depth = Quantize(MathF.Min(0.85f, supply / 9), 100);
+            float depth = Quantize(Scalar.Min(0.85f, supply / 9), 100);
             SiteRejected.Unless(depth > 0, "Paved catchment cannot supply storage");
             return new Tank(center, along, gradient, lip, depth);
         }

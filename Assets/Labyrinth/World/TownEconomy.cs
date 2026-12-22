@@ -76,19 +76,19 @@ namespace Labyrinth.World
                 if (season > 0 && occupied > 0)
                 {
                     int excess = prior.Fish + prior.Grain + prior.Imports - 2 * occupied;
-                    stress = excess < 0 ? stress + 1 : Math.Max(0, stress - 1);
+                    stress = excess < 0 ? stress + 1 : Scalar.Max(0, stress - 1);
                     leavers = stress >= 2 && occupied == 6 ? occupied :
-                        Math.Min(occupied - 6, Math.Max(0, (1 - excess) / 2));
+                        Scalar.Min(occupied - 6, Scalar.Max(0, (1 - excess) / 2));
                     for (int j = occupied - leavers; j < occupied; j++) town.Vacate(j, start);
                     occupied -= leavers;
                     exchange = Rules.Clamp(exchange + (excess < 0 ? -0.12f : 0.025f * site.Shelter), 0, 1);
                     // Cargo or local wood. One load repairs an existing door,
                     // three loads frame a new home. No wood, no new address.
                     lumber += prior.Imports / 2;
-                    int places = Math.Min(3, Math.Max(0, excess / 2));
-                    int needed = 3 * places - 2 * Math.Min(places, plan.Plots.Count - occupied);
+                    int places = Scalar.Min(3, Scalar.Max(0, excess / 2));
+                    int needed = 3 * places - 2 * Scalar.Min(places, plan.Plots.Count - occupied);
                     int capacity = Round(grove.Yield * (1 + 3 * foresters));
-                    lumber += town.Hew(grove.Source, grove.At, Math.Min(needed - lumber, capacity), start);
+                    lumber += town.Hew(grove.Source, grove.At, Scalar.Min(needed - lumber, capacity), start);
                     for (int n = 0; n < places; n++)
                     {
                         int year = start + n;
@@ -161,12 +161,12 @@ namespace Labyrinth.World
                     }
                 }
                 int fish = Round(Catch(town.Fishery, stock, boats, site.Shelter));
-                float yield = town.Harvest * 36 * MathF.Min(1.15f, plan.Land.Climate.RainMm / 150f);
-                int grain = Round(MathF.Min(4 + site.Power * 1.5f, MathF.Min(hands * 5, yield)) +
-                                  kitchens * MathF.Min(3, town.Crop(town.Garden) * 7));
+                float yield = town.Harvest * 36 * Scalar.Min(1.15f, plan.Land.Climate.RainMm / 150f);
+                int grain = Round(Scalar.Min(4 + site.Power * 1.5f, Scalar.Min(hands * 5, yield)) +
+                                  kitchens * Scalar.Min(3, town.Crop(town.Garden) * 7));
                 int imports = occupied == 0 ? 0 : Round(Cargo(exchange, site.Shelter, sailors,
                     hunters * range.Yield, foresters * grove.Yield));
-                int shortage = Math.Max(0, 2 * occupied - fish - grain - imports);
+                int shortage = Scalar.Max(0, 2 * occupied - fish - grain - imports);
                 prior = new Census(plan.Plots.Count, occupied, arrivals, leavers, repairs,
                                    fish, grain, imports, shortage);
                 plan.History.Add(prior);
@@ -175,8 +175,8 @@ namespace Labyrinth.World
             town.ShoalStock = Saturate(stock / catchment);
             var supplier = occupied == 0 ? Supplier.TradingBoat :
                 occupied >= 14 && prior.Imports >= 8 ? Supplier.Shop : Supplier.Merchant;
-            byte price = (byte)Math.Min(5, 1 + prior.Shortage / 3 + Round(3 * (1 - exchange)));
-            byte provisions = (byte)Math.Min(40, 4 + prior.Imports + (prior.Fish + prior.Grain) / 3);
+            byte price = (byte)Scalar.Min(5, 1 + prior.Shortage / 3 + Round(3 * (1 - exchange)));
+            byte provisions = (byte)Scalar.Min(40, 4 + prior.Imports + (prior.Fish + prior.Grain) / 3);
             plan.Port = Settlement.Counter(town, port.Market, port.Exit, supplier, price, provisions);
         }
 
@@ -184,7 +184,7 @@ namespace Labyrinth.World
         internal static float ShoalCapacity(float fishery) => 2 + 20 * fishery;
 
         internal static float Catch(float fishery, float stock, int boats, float shelter) =>
-            MathF.Min(stock, boats * (4 + fishery * 5) * (0.4f + 0.6f * shelter));
+            Scalar.Min(stock, boats * (4 + fishery * 5) * (0.4f + 0.6f * shelter));
 
         // Meat, cut timber and crew labour can be exchanged for cargo.
         internal static float Cargo(float exchange, float shelter, int sailors, float game, float timber) =>

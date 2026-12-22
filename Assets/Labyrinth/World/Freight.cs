@@ -36,7 +36,7 @@ namespace Labyrinth.World
                             Point b = PointAt(j);
                             float length = a.Distance(b);
                             if (length > 18) break;
-                            if (MathF.Abs(height[i] - reverse.height[j]) > 0.4f * length) continue;
+                            if (Scalar.Abs(height[i] - reverse.height[j]) > 0.4f * length) continue;
                             int price = cost[i] + reverse.cost[j] + Round(6000 * length);
                             links.Add((price, i, j));
                         }
@@ -70,22 +70,22 @@ namespace Labyrinth.World
                 // A 2.6 m tread and feathered edges. Count volumes on the
                 // same metre lattice that collision and the chart consume.
                 var patch = new List<(int x, int z, short rise)>();
-                for (int x = (int)MathF.Min(a.X, b.X) - 3; x <= MathF.Max(a.X, b.X) + 3; x++)
-                for (int z = (int)MathF.Min(a.Z, b.Z) - 3; z <= MathF.Max(a.Z, b.Z) + 3; z++)
+                for (int x = (int)Scalar.Min(a.X, b.X) - 3; x <= Scalar.Max(a.X, b.X) + 3; x++)
+                for (int z = (int)Scalar.Min(a.Z, b.Z) - 3; z <= Scalar.Max(a.Z, b.Z) + 3; z++)
                 {
                     Point p = new Point(x, z);
                     float run = (p - a).Dot(axis);
-                    float offset = MathF.Abs((p - a).Dot(axis.Right));
-                    float weight = Saturate(2.55f - offset) * Saturate((0.9f + MathF.Min(run, length - run)) / 2);
+                    float offset = Scalar.Abs((p - a).Dot(axis.Right));
+                    float weight = Saturate(2.55f - offset) * Saturate((0.9f + Scalar.Min(run, length - run)) / 2);
                     if (weight <= 0) continue;
                     Surface s = plan.NaturalLevels(p);
                     if (s.Depth > 0 || s.Y < Harbor.Sea + 0.4f || p.Distance(plan.Port.Landing) < 125 ||
                         !town.Free(p, 1) || plan.Region.Contains(plan.Site.Frame.ToGeographic(p))) return false;
                     float rise = (start + run * grade - s.Y) * weight;
-                    peak = MathF.Max(peak, MathF.Abs(rise));
+                    peak = Scalar.Max(peak, Scalar.Abs(rise));
                     if (peak > 1.7f || s.Y + rise < s.Water + 0.03f) return false;
-                    cut += MathF.Max(0, -rise);
-                    fill += MathF.Max(0, rise);
+                    cut += Scalar.Max(0, -rise);
+                    fill += Scalar.Max(0, rise);
                     if (cut + fill > 52 || plan.Ground.Apply(s, p, levelsOnly: true).Y != s.Y) return false;
                     patch.Add((x, z, Cm(rise)));
                 }
@@ -120,10 +120,10 @@ namespace Labyrinth.World
                     Point p = a + stride * k;
                     Surface s = Levels(p), l = Levels(p - across), r = Levels(p + across);
                     if (s.Depth > 0 || l.Depth > 0 || r.Depth > 0 ||
-                        MathF.Abs(s.Y - l.Y) > 0.51f || MathF.Abs(s.Y - r.Y) > 0.51f) return false;
+                        Scalar.Abs(s.Y - l.Y) > 0.51f || Scalar.Abs(s.Y - r.Y) > 0.51f) return false;
                     float rise = stride.Length * 0.58f + 0.045f;
-                    if (k > 0 && (MathF.Abs(s.Y - prior.Y) > rise || MathF.Abs(l.Y - left.Y) > rise ||
-                                  MathF.Abs(r.Y - right.Y) > rise)) return false;
+                    if (k > 0 && (Scalar.Abs(s.Y - prior.Y) > rise || Scalar.Abs(l.Y - left.Y) > rise ||
+                                  Scalar.Abs(r.Y - right.Y) > rise)) return false;
                     prior = s;
                     left = l;
                     right = r;

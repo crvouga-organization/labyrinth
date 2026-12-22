@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Labyrinth.Contracts
 {
@@ -9,6 +10,7 @@ namespace Labyrinth.Contracts
     {
         public const int Step = 4, Half = 176, Side = 2 * Half + 1, Count = Side * Side;
         public const int Span = Step * Half, Chunk = 64, Chunks = 2 * Span / Chunk;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Point At(int cell) => new Point(cell % Side - Half, cell / Side - Half) * Step;
         public static int Index(Point northUp)
         {
@@ -30,6 +32,7 @@ namespace Labyrinth.Contracts
 
         // Coordinates are fractions across the cell from its south-west
         // sample. Terrain, roots and water read the same three vertices.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Facet(int sw, float x, float z, bool crossBank,
                                  out int a, out int b, out int c, out float u, out float v, out float w)
         {
@@ -46,9 +49,9 @@ namespace Labyrinth.Contracts
                 b = sw + (x > z ? 1 : Side);
                 c = sw + Side + 1;
             }
-            u = 1 - MathF.Max(x, z);
-            v = MathF.Abs(x - z);
-            w = MathF.Min(x, z);
+            u = 1 - Scalar.Max(x, z);
+            v = Scalar.Abs(x - z);
+            w = Scalar.Min(x, z);
         }
     }
 
@@ -170,7 +173,11 @@ namespace Labyrinth.Contracts
         public IReadOnlyList<T> Cells { get; }
         public IReadOnlyList<SiteRecord> Sites { get; }
         readonly T[] samples;
-        public T this[int index] => samples[index];
+        public ref readonly T this[int index]
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => ref samples[index];
+        }
 
         public LayerMap<T> AppendSites(IReadOnlyList<SiteRecord> additions)
         {

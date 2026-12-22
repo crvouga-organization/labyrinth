@@ -204,30 +204,30 @@ namespace Labyrinth.World
             for (int z = Round(center.Z) - dz; z <= Round(center.Z) + dz; z++)
             {
                 Point p = new Point(x, z);
-                float distance = MathF.Max(MathF.Abs(x - center.X) - half.X, MathF.Abs(z - center.Z) - half.Z);
+                float distance = Scalar.Max(Scalar.Abs(x - center.X) - half.X, Scalar.Abs(z - center.Z) - half.Z);
                 if (distance >= verge) continue;
                 var s = Natural(p);
                 if (s.Depth > 0 || s.Y < Harbor.Sea + 0.17f) continue;
                 float k = Rules.Ease(1 - distance / verge);
                 ref var change = ref Ground.Edit(x, z);
                 change.Rise = Cm(change.Rise * 0.01f * (1 - k) + (y - s.Y) * k);
-                change.Clear = Math.Max(change.Clear, Fraction(k));
+                change.Clear = Scalar.Max(change.Clear, Fraction(k));
             }
         }
 
         internal void Tread(Point a, Point b, float width, float traffic)
         {
-            int x0 = (int)MathF.Floor(MathF.Min(a.X, b.X) - width);
-            int z0 = (int)MathF.Floor(MathF.Min(a.Z, b.Z) - width);
-            for (int x = x0; x <= MathF.Max(a.X, b.X) + width; x++)
-            for (int z = z0; z <= MathF.Max(a.Z, b.Z) + width; z++)
+            int x0 = Scalar.Floor(Scalar.Min(a.X, b.X) - width);
+            int z0 = Scalar.Floor(Scalar.Min(a.Z, b.Z) - width);
+            for (int x = x0; x <= Scalar.Max(a.X, b.X) + width; x++)
+            for (int z = z0; z <= Scalar.Max(a.Z, b.Z) + width; z++)
             {
                 float distance = Segment(new Point(x, z), a, b);
                 if (distance >= width) continue;
                 float pressure = traffic * Rules.Ease(1 - distance / width);
                 ref var change = ref Ground.Edit(x, z);
-                change.Wear = Math.Max(change.Wear, Fraction(pressure));
-                change.Clear = Math.Max(change.Clear, Fraction(pressure * 1.3f));
+                change.Wear = Scalar.Max(change.Wear, Fraction(pressure));
+                change.Clear = Scalar.Max(change.Clear, Fraction(pressure * 1.3f));
             }
         }
     }

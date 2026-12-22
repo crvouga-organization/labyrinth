@@ -67,7 +67,7 @@ namespace Labyrinth.World
                             foreach (var axis in Axes)
                             {
                                 Point q = p + axis * 2;
-                                cost += MathF.Abs(y - builder.plan.Natural(q).Y) + .5f * (1 - Bearing(q));
+                                cost += Scalar.Abs(y - builder.plan.Natural(q).Y) + .5f * (1 - Bearing(q));
                             }
                             // A higher seat above the drainage court needs
                             // less packing to keep stores out of the damp.
@@ -92,7 +92,7 @@ namespace Labyrinth.World
             internal bool BearsRoof(Point center)
             {
                 Point d = center - hall;
-                return d.Dot(through) == 0 && MathF.Abs(d.Dot(through.Right)) == Pitch / 2;
+                return d.Dot(through) == 0 && Scalar.Abs(d.Dot(through.Right)) == Pitch / 2;
             }
 
             BeforeTime.Tank Grade()
@@ -111,7 +111,7 @@ namespace Labyrinth.World
                 void Join()
                 {
                     // Keep a four metre link between the two rear benches.
-                    float gap = MathF.Max(0, MathF.Abs(left - right) - 1.28f) * .5f;
+                    float gap = Scalar.Max(0, Scalar.Abs(left - right) - 1.28f) * .5f;
                     float adjust = left < right ? gap : -gap;
                     left += adjust;
                     right -= adjust;
@@ -129,7 +129,7 @@ namespace Labyrinth.World
                 // The edits below span -5 to 17 across and 1 to 23 deep.
                 Point lo = At(-6, 0), hi = At(18, 24);
                 plan.Court = new Block((lo + hi) * .5f,
-                    new Point(MathF.Abs(hi.X - lo.X), MathF.Abs(hi.Z - lo.Z)) * .5f, 0);
+                    new Point(Scalar.Abs(hi.X - lo.X), Scalar.Abs(hi.Z - lo.Z)) * .5f, 0);
 
                 // Bound every exposed bank by the same grade as a loaded
                 // foundation. A steep uphill cut can lower the whole landing.
@@ -145,8 +145,8 @@ namespace Labyrinth.World
                     if (!tank.Lining(p, out float y, out _, out bool wet) || wet) continue;
                     anchors.Add((p, y));
                     float rise = grade * (16 - (p - sill.Center).Dot(forward));
-                    low = MathF.Max(low, y - rise);
-                    high = MathF.Min(high, y + rise);
+                    low = Scalar.Max(low, y - rise);
+                    high = Scalar.Min(high, y + rise);
                 }
                 left = Rules.Clamp(left, low, high);
                 right = Rules.Clamp(right, low, high);
@@ -169,7 +169,7 @@ namespace Labyrinth.World
                         y = Bed(p);
                         if (!tank.Along.Equals(forward) && z > 2 && z < end)
                         {
-                            float run = Saturate(3 - MathF.Abs((p - near).Dot(side)));
+                            float run = Saturate(3 - Scalar.Abs((p - near).Dot(side)));
                             float step = sill.Base + (coping - sill.Base) * (z - 2) / (end - 2);
                             y += (step - y) * run;
                         }
@@ -181,8 +181,8 @@ namespace Labyrinth.World
                         // A dressed plinth keeps the keeper's store clear of
                         // wet feet. Leave a level bench to turn the load.
                         Point offset = p - Chest;
-                        if (MathF.Max(MathF.Abs(offset.X), MathF.Abs(offset.Z)) <= 2) y += Course;
-                        y = MathF.Max(soil.Water + .08f, y);
+                        if (Scalar.Max(Scalar.Abs(offset.X), Scalar.Abs(offset.Z)) <= 2) y += Course;
+                        y = Scalar.Max(soil.Water + .08f, y);
                     }
                     change.Rise = Cm(y - soil.Y);
                     change.Clear = 255;
@@ -199,7 +199,7 @@ namespace Labyrinth.World
                 builder.Cover(hall, through);
                 void Link(Point a, Point b)
                 {
-                    float rise = MathF.Abs(builder.plan.Sample(b).Y - builder.plan.Sample(a).Y);
+                    float rise = Scalar.Abs(builder.plan.Sample(b).Y - builder.plan.Sample(a).Y);
                     bool steps = rise > a.Distance(b) * .16f;
                     builder.survey.Pave(a, b, 2.25f, 143, steps ? Feature.Stair : Feature.Causeway,
                         steps ? Cause.Foundation : Cause.Traffic);

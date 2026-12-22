@@ -16,23 +16,23 @@ namespace Labyrinth.World
         {
             Surface channel = sample(center);
             float downstream = channel.Flow.Z;
-            SiteRejected.Unless(channel.Depth > 0.14f && MathF.Abs(downstream) > 0.025f,
+            SiteRejected.Unless(channel.Depth > 0.14f && Scalar.Abs(downstream) > 0.025f,
                                 "No useful current across the paddles");
             int sign = Math.Sign(downstream);
             foreach (float radius in new[] { 2.145f, 1.8f, 1.45f, 1.1f })
             {
-                float span = MathF.Min(0.6365f, radius * 0.36f);
+                float span = Scalar.Min(0.6365f, radius * 0.36f);
                 float dip = 0.18f * radius;
                 // Sample the whole curved underside. Reserve 45 mm of clear
                 // bed plus 7 mm for interpolation between soundings.
                 for (int j = -96; j <= 96 && dip > 0; j++)
                 {
                     float z = radius * j / 96;
-                    float lift = radius - MathF.Sqrt(MathF.Max(0, radius * radius - z * z));
+                    float lift = radius - MathF.Sqrt(Scalar.Max(0, radius * radius - z * z));
                     for (int i = -24; i <= 24; i++)
                     {
                         Point p = center + new Point(span * i / 24, z);
-                        dip = MathF.Min(dip, channel.Water + lift - sample(p).Y - 0.052f);
+                        dip = Scalar.Min(dip, channel.Water + lift - sample(p).Y - 0.052f);
                     }
                 }
                 if (dip < 0.04f) continue;
@@ -49,7 +49,7 @@ namespace Labyrinth.World
                     }
                     float a = (lo + hi) * 0.5f;
                     Surface at = sample(center + North * (side * radius * MathF.Sin(a)));
-                    return at.Depth > 0 && MathF.Abs(axle - radius * MathF.Cos(a) - at.Water) < 0.001f ? a : 0;
+                    return at.Depth > 0 && Scalar.Abs(axle - radius * MathF.Cos(a) - at.Water) < 0.001f ? a : 0;
                 }
                 float entry = Crossing(-sign), exit = Crossing(sign);
                 if (entry <= 0 || exit <= 0) continue;

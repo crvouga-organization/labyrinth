@@ -25,8 +25,8 @@ namespace Labyrinth.World
                 var half = new Point(3.3f, 3.2f);
                 if (!Lot(plan, p, half, out float relief)) continue;
                 if (!town.Free(p, 7.6f) || p.Distance(plan.Site.Landing) < 10 ||
-                    plan.Site.Bridge.Contains(p, 5.5f) || MathF.Abs(p.Z - wheel.Z) > half.Z - 1) continue;
-                float price = relief + 0.38f * d + town.Cost(p) + Math.Abs(offset) * 0.20f;
+                    plan.Site.Bridge.Contains(p, 5.5f) || Scalar.Abs(p.Z - wheel.Z) > half.Z - 1) continue;
+                float price = relief + 0.38f * d + town.Cost(p) + Scalar.Abs(offset) * 0.20f;
                 if (price >= best) continue;
                 if (drive.Radius == 0) drive = Millrace.Fit(wheel, plan.Site.Landing, plan.Sample);
                 if (!MillFloor(plan, p, half, drive, out float level)) continue;
@@ -55,8 +55,8 @@ namespace Labyrinth.World
             {
                 var s = plan.Natural(p + new Point(i * half.X, j * half.Z));
                 if (s.Depth > 0 || s.Y < Harbor.Sea + 0.83f || s.Flood > 0.65f) return false;
-                low = MathF.Min(low, s.Y);
-                high = MathF.Max(high, s.Y);
+                low = Scalar.Min(low, s.Y);
+                high = Scalar.Max(high, s.Y);
             }
             relief = high - low;
             return relief <= 2.45f;

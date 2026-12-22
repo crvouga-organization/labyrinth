@@ -21,11 +21,11 @@ namespace Labyrinth.World
                 {
                     Point p = center + new Point(x, z);
                     var soil = plan.Natural(p);
-                    float margin = Pitch / 2 - Math.Max(Math.Abs(x), Math.Abs(z));
+                    float margin = Pitch / 2 - Scalar.Max(Scalar.Abs(x), Scalar.Abs(z));
                     float bed = Rules.Clamp(floor[i] - soil.Y, -0.65f, 0.65f);
                     ref var change = ref plan.Ground.Edit((int)p.X, (int)p.Z);
-                    change.Rise = Cm(MathF.Max(soil.Water + 0.05f - soil.Y, bed * MathF.Min(1, margin / 4)));
-                    change.Clear = Fraction(MathF.Min(1, margin / 3));
+                    change.Rise = Cm(Scalar.Max(soil.Water + 0.05f - soil.Y, bed * Scalar.Min(1, margin / 4)));
+                    change.Clear = Fraction(Scalar.Min(1, margin / 3));
                 }
             }
         }
@@ -39,8 +39,8 @@ namespace Labyrinth.World
             bool Fixed(Point p, Edge e, bool load)
             {
                 Point d = p - e.Center;
-                return MathF.Abs(d.Dot(e.Normal) + (load ? 5 : 0)) <= (load ? 7.5f : ThresholdHalf) &&
-                       MathF.Abs(d.Dot(e.Normal.Right)) <= (load ? 5 : ThresholdHalf);
+                return Scalar.Abs(d.Dot(e.Normal) + (load ? 5 : 0)) <= (load ? 7.5f : ThresholdHalf) &&
+                       Scalar.Abs(d.Dot(e.Normal.Right)) <= (load ? 5 : ThresholdHalf);
             }
             bool Rigid(Point p) => Fixed(p, gate, true) || Fixed(p, sluice, true) ||
                 Fixed(p, entry, false) || Fixed(p, shortcut, false);
@@ -78,7 +78,7 @@ namespace Labyrinth.World
                     Point p = At(i) + new Point(x, z);
                     if (Rigid(p)) continue;
                     var soil = plan.Natural(p);
-                    plan.Ground.Edit((int)p.X, (int)p.Z).Rise = Cm(MathF.Max(floor[i], soil.Water + 0.05f) - soil.Y);
+                    plan.Ground.Edit((int)p.X, (int)p.Z).Rise = Cm(Scalar.Max(floor[i], soil.Water + 0.05f) - soil.Y);
                 }
             }
             for (int i = 0; i < Count; i++)
@@ -88,7 +88,7 @@ namespace Labyrinth.World
                 Point origin = At(i), axis = Axes[k];
                 for (int x = -3; x <= 3; x++)
                 {
-                    int previous = 0, offset = Math.Abs(x);
+                    int previous = 0, offset = Scalar.Abs(x);
                     Point line = origin + axis.Right * x;
                     float start = floor[i];
                     for (int m = 1; m <= Pitch; m++)
@@ -100,11 +100,11 @@ namespace Labyrinth.World
                         int b = m == Pitch && m - a > 3 ? Pitch - 1 : m;
                         for (int n = previous + 1; n < m; n++)
                         {
-                            if (offset > Math.Min(n, Pitch - n)) continue;
+                            if (offset > Scalar.Min(n, Pitch - n)) continue;
                             Point p = line + axis * n;
                             float level = start + (end - start) * ((n - a) / (float)(b - a));
                             var soil = plan.Natural(p);
-                            float cut = MathF.Max(level, soil.Water + 0.05f) - soil.Y;
+                            float cut = Scalar.Max(level, soil.Water + 0.05f) - soil.Y;
                             ref var change = ref plan.Ground.Edit((int)p.X, (int)p.Z);
                             float blend = offset < 2 ? 1 : (4 - offset) / 3f;
                             change.Rise = Cm(change.Rise * 0.01f * (1 - blend) + cut * blend);
@@ -164,7 +164,7 @@ namespace Labyrinth.World
             float high = float.MinValue;
             for (int x = -5; x <= 5; x += 2)
             for (int z = -5; z <= 5; z += 2)
-                high = MathF.Max(high, plan.Sample(p + new Point(x, z)).Y);
+                high = Scalar.Max(high, plan.Sample(p + new Point(x, z)).Y);
             return high;
         }
 
@@ -177,8 +177,8 @@ namespace Labyrinth.World
             foreach (var wall in plan.Walls)
             {
                 Point offset = wall.Center - p;
-                if (offset.Dot(through) != 0 || MathF.Abs(offset.Dot(through.Right)) != Pitch / 2 ||
-                    wall.Top < soffit + 0.44f || MathF.Max(wall.Half.X, wall.Half.Z) < Pitch / 2) continue;
+                if (offset.Dot(through) != 0 || Scalar.Abs(offset.Dot(through.Right)) != Pitch / 2 ||
+                    wall.Top < soffit + 0.44f || Scalar.Max(wall.Half.X, wall.Half.Z) < Pitch / 2) continue;
                 supports++;
             }
             if (supports == 2)
@@ -198,8 +198,8 @@ namespace Labyrinth.World
                 {
                     Point p = line + face.Right * x;
                     var soil = plan.Natural(p);
-                    float mix = Math.Abs(x) == 5 || step == -5 || step == 4 ? 0.5f : 1;
-                    float cut = MathF.Max(level, soil.Water + 0.05f) - soil.Y;
+                    float mix = Scalar.Abs(x) == 5 || step == -5 || step == 4 ? 0.5f : 1;
+                    float cut = Scalar.Max(level, soil.Water + 0.05f) - soil.Y;
                     ref var change = ref plan.Ground.Edit((int)p.X, (int)p.Z);
                     change.Rise = Cm(change.Rise * 0.01f * (1 - mix) + cut * mix);
                 }
@@ -229,7 +229,7 @@ namespace Labyrinth.World
                     type == Precinct.Gallery ? Feature.Gallery : Feature.Court;
                 float clear = (Pitch - Thickness) / 2;
                 survey.Record(kind, inner ? Cause.Storage : Cause.Foundation, p, d, clear,
-                              MathF.Max(0.2f, cut[i]), zone[i]);
+                              Scalar.Max(0.2f, cut[i]), zone[i]);
                 for (int z = -5; z <= 5; z += 2)
                 for (int x = -5; x <= 5; x += 2)
                     survey.Mark(p + new Point(x, z), type, (byte)(20 + exits * 15));
@@ -248,7 +248,7 @@ namespace Labyrinth.World
                     if (inner) continue;
                     Point start = i == shrine ? p + Axes[k] * 3 : p;
                     Point end = n == shrine ? At(n) - Axes[k] * 3 : At(n);
-                    float grade = MathF.Abs(plan.Sample(end).Y - plan.Sample(start).Y) / start.Distance(end);
+                    float grade = Scalar.Abs(plan.Sample(end).Y - plan.Sample(start).Y) / start.Distance(end);
                     byte traffic = (byte)(85 + 16 * (exits + Degree(n)));
                     survey.Pave(start, end, 2.25f, traffic, grade > 0.16f ? Feature.Stair : Feature.Causeway,
                                 grade > 0.16f ? Cause.Foundation : Cause.Traffic);

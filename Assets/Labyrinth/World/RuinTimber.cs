@@ -29,7 +29,7 @@ namespace Labyrinth.World
                     if (stream.Depth < 0.25f || stream.Current.Squared < 0.04f || stream.WaterCm <= Terrain.Tide)
                         continue;
                     Point v = SurveyGrid.At(j) - tree.At;
-                    if (v.Length > tree.Height * 0.65f || MathF.Abs(stream.Current.Unit.Dot(v.Unit)) > 0.72f)
+                    if (v.Length > tree.Height * 0.65f || Scalar.Abs(stream.Current.Unit.Dot(v.Unit)) > 0.72f)
                         continue;
                     float drop = (tree.Y - stream.Height) / v.Length;
                     float gust = soil.Wind / 255f * plan.Land.Wind.Dot(v.Unit);
@@ -60,7 +60,7 @@ namespace Labyrinth.World
                 if (length > reach) continue;
                 Point tip = root + axis * length, middle = (root + tip) * 0.5f;
                 Surface start = plan.Natural(root), end = plan.Natural(tip);
-                if (start.Depth > 0 || end.Depth > 0 || MathF.Abs(start.Y - end.Y) > 0.20f * length ||
+                if (start.Depth > 0 || end.Depth > 0 || Scalar.Abs(start.Y - end.Y) > 0.20f * length ||
                     !ClearSpan(root, tip, first, tree.Height)) continue;
 
                 // Same girth estimate as a standing stem's collision cylinder.
@@ -116,10 +116,10 @@ namespace Labyrinth.World
             // rounding as the other works. Relaxing this test changes which
             // trees displace one another and the subsequent plant census.
             var swath = new Occupation();
-            int x0 = (int)MathF.Floor(MathF.Min(a.X, b.X) - 2);
-            int z0 = (int)MathF.Floor(MathF.Min(a.Z, b.Z) - 2);
-            int x1 = (int)MathF.Ceiling(MathF.Max(a.X, b.X) + 2);
-            int z1 = (int)MathF.Ceiling(MathF.Max(a.Z, b.Z) + 2);
+            int x0 = Scalar.Floor(Scalar.Min(a.X, b.X) - 2);
+            int z0 = Scalar.Floor(Scalar.Min(a.Z, b.Z) - 2);
+            int x1 = (int)MathF.Ceiling(Scalar.Max(a.X, b.X) + 2);
+            int z1 = (int)MathF.Ceiling(Scalar.Max(a.Z, b.Z) + 2);
             var changes = new List<(int X, int Z)>();
             for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
@@ -130,11 +130,11 @@ namespace Labyrinth.World
                 if (cell < 0 || built[cell].Zone != Precinct.Wild || land[cell].Catchment == 0) return false;
                 var support = plan.Natural(p);
                 float d = (p - a).Dot(axis);
-                float y = low + (high - low) * Saturate(d / length) + MathF.Min(.28f, log.Diameter * .5f);
+                float y = low + (high - low) * Saturate(d / length) + Scalar.Min(.28f, log.Diameter * .5f);
                 var existing = plan.Sample(p);
                 if (support.Water >= y || support.Y > y + .25f || y - support.Y > 4 ||
                     existing.Y != support.Y || existing.Water != support.Water || existing.Wear > 0) return false;
-                swath.Edit(x, z).Rise = Cm(MathF.Max(0, y - support.Y));
+                swath.Edit(x, z).Rise = Cm(Scalar.Max(0, y - support.Y));
                 changes.Add((x, z));
             }
             // Discard the envelope. Only the narrow timber can bear a
@@ -200,7 +200,7 @@ namespace Labyrinth.World
                 var s = Survey(plan, swath, p);
                 float mesh = Footing(plan, swath, p, out _);
                 float crown = log.HasValue && log.Value.Supports(p, out float top) ? top : float.NegativeInfinity;
-                float y = MathF.Max(s.Y, crown), surface = MathF.Max(mesh, crown);
+                float y = Scalar.Max(s.Y, crown), surface = Scalar.Max(mesh, crown);
                 bool exposed = mesh >= crown;
                 if (previous >= 0 && (ground || exposed))
                 {
@@ -209,8 +209,8 @@ namespace Labyrinth.World
                     if (slope2 > grade * grade) return false;
                 }
                 float rise = grade * length * (distance - previous) + .001f;
-                if (y < s.Water || surface < s.Water || MathF.Abs(y - surface) > .15f ||
-                    previous >= 0 && (MathF.Abs(y - last) > rise || MathF.Abs(surface - contact) > rise)) return false;
+                if (y < s.Water || surface < s.Water || Scalar.Abs(y - surface) > .15f ||
+                    previous >= 0 && (Scalar.Abs(y - last) > rise || Scalar.Abs(surface - contact) > rise)) return false;
                 last = y;
                 contact = surface;
                 ground = exposed;

@@ -67,8 +67,8 @@ namespace Labyrinth.World
             void Cross(float a, float b)
             {
                 if (a == b) return;
-                int first = (int)MathF.Floor(MathF.Min(a, b)) + 1;
-                for (int i = first; i < MathF.Max(a, b); i++) cuts.Add((i - a) / (b - a));
+                int first = Scalar.Floor(Scalar.Min(a, b)) + 1;
+                for (int i = first; i < Scalar.Max(a, b); i++) cuts.Add((i - a) / (b - a));
             }
             void Split(Point a, Point b, bool opposite = false)
             {
@@ -93,10 +93,10 @@ namespace Labyrinth.World
         {
             if (soil.WaterCm >= soil.BedCm) return soil.WaterCm;
             float deficit = 1 - soil.Moisture / 255f;
-            float drainage = Saturate(soil.Slope * 2 + 1 / MathF.Sqrt(Math.Max(1, (int)soil.Catchment)));
+            float drainage = Saturate(soil.Slope * 2 + 1 / MathF.Sqrt(Scalar.Max(1, (int)soil.Catchment)));
             int unsaturated = Round((12 + 385 * deficit * deficit + 85 * drainage) *
                                     (1 - 0.84f * soil.Flood / 255f));
-            return Math.Max(soil.WaterCm, soil.BedCm - unsaturated);
+            return Scalar.Max(soil.WaterCm, soil.BedCm - unsaturated);
         }
 
         // The first community supplies propagules, not a promise that a
@@ -105,8 +105,8 @@ namespace Labyrinth.World
         {
             var p = plants[i];
             float woody = p.Tree == 0 ? 0 : 0.32f + 0.68f * Saturate(p.HeightCm / 1300f);
-            if (p.Shrub != 0) woody = MathF.Max(woody, 0.48f);
-            if (p.Climber != 0) woody = MathF.Max(woody, 0.32f);
+            if (p.Shrub != 0) woody = Scalar.Max(woody, 0.48f);
+            if (p.Climber != 0) woody = Scalar.Max(woody, 0.32f);
             return woody * (1 - 0.65f * animals.Map[i].Trail / 255f);
         }
 
@@ -127,7 +127,7 @@ namespace Labyrinth.World
                 {
                     var s = Floor(frame.ToWorld(SurveyGrid.At(i)));
                     r.FloodCm = (ushort)Round(s.Depth * 100);
-                    damp = MathF.Max(damp, Saturate(1 - (s.Y * 100 - HeadCm(soil)) / 90));
+                    damp = Scalar.Max(damp, Saturate(1 - (s.Y * 100 - HeadCm(soil)) / 90));
                 }
                 float shelter = r.Shade / 255f;
                 r.Damp = r.FloodCm > 0 ? (byte)255 :
@@ -145,8 +145,8 @@ namespace Labyrinth.World
                     float wear = wash + 0.36f * weak + 0.6f * intrusion + 0.22f * traffic;
                     intact *= 1 - Saturate(wear / Steps);
                 }
-                r.Roots = Math.Max(r.Roots, Fraction(intrusion));
-                r.Fracture = Math.Max(r.Fracture, Fraction(1 - intact));
+                r.Roots = Scalar.Max(r.Roots, Fraction(intrusion));
+                r.Fracture = Scalar.Max(r.Fracture, Fraction(1 - intact));
             }
         }
     }

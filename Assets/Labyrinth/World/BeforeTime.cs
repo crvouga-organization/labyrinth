@@ -67,7 +67,7 @@ namespace Labyrinth.World
             Point at = Frame.ToGeographic(p);
             Point axis = new Point(direction.Dot(Frame.North.Right), direction.Dot(Frame.North));
             SiteRejected.Unless(SurveyGrid.Owner(at) >= 0 && radius > 0 && height > 0 &&
-                                MathF.Abs(axis.Squared - 1) < 0.001f, "Unfounded ancient work");
+                                Scalar.Abs(axis.Squared - 1) < 0.001f, "Unfounded ancient work");
             sites.Add(new SiteRecord
             {
                 Kind = kind, Why = why, At = at, Direction = axis, Radius = radius, Height = height,
@@ -83,7 +83,7 @@ namespace Labyrinth.World
             if (zone != Precinct.Wild && (zone != Precinct.Road || c.Zone == Precinct.Wild))
                 c.Zone = zone;
             c.WallCm = Math.Max(c.WallCm, wall);
-            c.Traffic = Math.Max(c.Traffic, traffic);
+            c.Traffic = Scalar.Max(c.Traffic, traffic);
         }
 
         const float PavingCourse = 0.12f;
@@ -94,7 +94,7 @@ namespace Labyrinth.World
             Point center = (a + b) * 0.5f;
             float rise = Level(b) - Level(a);
             // Ascending direction, absolute grade in half-percent units.
-            byte grade = (byte)Math.Min(255, Round(200 * MathF.Abs(rise) / d.Length));
+            byte grade = (byte)Scalar.Min(255, Round(200 * Scalar.Abs(rise) / d.Length));
             float depth = kind == Feature.Stair ? 0.18f : PavingCourse;
             int source = Cell(center);
             bool path = why == Cause.Access && animals[source].Trail > 0;
@@ -120,7 +120,7 @@ namespace Labyrinth.World
                 for (int k = -steps; k <= steps; k++)
                 {
                     Point p = wall.Center + axis * (half * k / steps);
-                    Mark(p, Precinct.Wild, wall: (ushort)Math.Max(0, Round(100 * (wall.Top - Level(p)))));
+                    Mark(p, Precinct.Wild, wall: (ushort)Scalar.Max(0, Round(100 * (wall.Top - Level(p)))));
                 }
             }
             var w = Plan.Works;
@@ -168,7 +168,7 @@ namespace Labyrinth.World
                 if (c.Zone == Precinct.Wild && c.WallCm == 0) continue;
                 if (c.Zone == Precinct.Wild) c.Zone = Precinct.Terrace;
                 if (c.Zone != Precinct.Bridge) c.LevelCm = Cm(Level(Frame.ToWorld(SurveyGrid.At(i))));
-                low = Math.Min(low, c.LevelCm);
+                low = Scalar.Min(low, c.LevelCm);
                 c.Bond = Bond(land[i], c.WallCm);
             }
             // Three-metre bands above the lowest occupied level. LevelCm

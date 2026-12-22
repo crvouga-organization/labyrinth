@@ -65,8 +65,8 @@ namespace Labyrinth.World
             {
                 Point delta = (Frame.ToGeographic(wall.Center) - SurveyGrid.At(start)) * (1f / SurveyGrid.Step);
                 int x = Reach + Round(delta.X), z = Reach + Round(delta.Z);
-                for (int v = Math.Max(z - 4, 0); v <= Math.Min(z + 4, Width - 1); v++)
-                for (int u = Math.Max(x - 4, 0); u <= Math.Min(x + 4, Width - 1); u++)
+                for (int v = Scalar.Max(z - 4, 0); v <= Scalar.Min(z + 4, Width - 1); v++)
+                for (int u = Scalar.Max(x - 4, 0); u <= Scalar.Min(x + 4, Width - 1); u++)
                 {
                     int j = u + v * Width;
                     if (field[j].Dry && wall.Contains(At(j), 3.80f)) field[j].Dry = false;
@@ -121,12 +121,12 @@ namespace Labyrinth.World
                         // are level. Project their footprint onto the road
                         // before deciding how much it can climb.
                         Point along = (b - a).Unit;
-                        run -= HalfDeck * MathF.Abs(spanAxis.Right.Dot(along)) +
-                               MathF.Abs(along.X) + MathF.Abs(along.Z);
+                        run -= HalfDeck * Scalar.Abs(spanAxis.Right.Dot(along)) +
+                               Scalar.Abs(along.X) + Scalar.Abs(along.Z);
                     }
-                    float limit = 0.30f * MathF.Max(0, run);
+                    float limit = 0.30f * Scalar.Max(0, run);
                     float excess = diff - Rules.Clamp(diff, -limit, limit);
-                    if (MathF.Abs(excess) < 0.005f) continue;
+                    if (Scalar.Abs(excess) < 0.005f) continue;
                     bool fixedA = Rigid(a), fixedB = Rigid(b);
                     if (fixedA && fixedB) continue;
                     if (!fixedA) profile[a] += fixedB ? excess : excess * 0.5f;
@@ -155,16 +155,16 @@ namespace Labyrinth.World
                     a += axis.Unit * Masonry.ThresholdHalf;
                     axis = b - a;
                 }
-                int x0 = (int)MathF.Floor(MathF.Min(a.X, b.X) - reach);
-                int z0 = (int)MathF.Floor(MathF.Min(a.Z, b.Z) - reach);
-                for (int x = x0; x <= MathF.Max(a.X, b.X) + reach; x++)
-                for (int z = z0; z <= MathF.Max(a.Z, b.Z) + reach; z++)
+                int x0 = Scalar.Floor(Scalar.Min(a.X, b.X) - reach);
+                int z0 = Scalar.Floor(Scalar.Min(a.Z, b.Z) - reach);
+                for (int x = x0; x <= Scalar.Max(a.X, b.X) + reach; x++)
+                for (int z = z0; z <= Scalar.Max(a.Z, b.Z) + reach; z++)
                 {
                     Point p = new Point(x, z);
                     float t = (p - a).Dot(axis) / axis.Squared;
                     float weight = Rules.Ease((reach - p.Distance(a + axis * Saturate(t))) / verge);
                     Point gate = p - entrance.Center;
-                    if (weight == 0 || MathF.Max(MathF.Abs(gate.X), MathF.Abs(gate.Z)) <= Masonry.ThresholdHalf ||
+                    if (weight == 0 || Scalar.Max(Scalar.Abs(gate.X), Scalar.Abs(gate.Z)) <= Masonry.ThresholdHalf ||
                         Footing(p - watch, TowerRadius) || Footing(p - altar, ShrineRadius) || PierSeat(p)) continue;
                     levels.TryGetValue(p, out var sum);
                     // A short tie to a doorstep is all junction. Its two
@@ -180,20 +180,20 @@ namespace Labyrinth.World
                 var ground = Plan.Natural(p);
                 if (ground.Depth > 0) continue;
                 ref var change = ref Plan.Ground.Edit((int)p.X, (int)p.Z);
-                float k = MathF.Min(1, pair.Value.Weight);
+                float k = Scalar.Min(1, pair.Value.Weight);
                 // Balance cut and fill over the adjacent metre. The mean
                 // preserves a straight ramp but rounds a sharp grade break.
                 float total = 2 * pair.Value.Sum / pair.Value.Weight;
                 foreach (Point d in Axes)
                     total += levels.TryGetValue(p + d, out var n) ? n.Sum / n.Weight : Plan.Sample(p + d).Y;
-                float y = MathF.Max(ground.Water + 0.05f, total / 6);
+                float y = Scalar.Max(ground.Water + 0.05f, total / 6);
                 change.Rise = Cm(change.Rise * (1 - k) * 0.01f + (y - ground.Y) * k);
             }
         }
 
         // Keep every one-metre vertex contributing to the rigid foot.
         static bool Footing(Point d, float radius) =>
-            MathF.Max(MathF.Abs(d.X), MathF.Abs(d.Z)) < radius * 0.70710678f + 1;
+            Scalar.Max(Scalar.Abs(d.X), Scalar.Abs(d.Z)) < radius * 0.70710678f + 1;
 
         void Search(int start, CancellationToken token)
         {
@@ -201,7 +201,7 @@ namespace Labyrinth.World
             {
                 int dx = j % Width - Reach, dz = j / Width - Reach;
                 int k = start + dz * SurveyGrid.Side + dx;
-                if ((uint)k >= SurveyGrid.Count || Math.Abs(k % SurveyGrid.Side - start % SurveyGrid.Side) > Reach ||
+                if ((uint)k >= SurveyGrid.Count || Scalar.Abs(k % SurveyGrid.Side - start % SurveyGrid.Side) > Reach ||
                     dx * dx + dz * dz >= Reach * Reach || cells[k].Zone != Precinct.Wild) continue;
                 field[j].Cell = k;
                 var bank = land[k];
@@ -231,7 +231,7 @@ namespace Labyrinth.World
                     if (!next.Dry || (d >= 4 && (!field[j + Directions[d - 4]].Dry ||
                                                 !field[j + Directions[(d - 3) % 4]].Dry))) continue;
                     float run = d < 4 ? SurveyGrid.Step : 5.656854f;
-                    float rise = MathF.Abs(field[j].Height - next.Height);
+                    float rise = Scalar.Abs(field[j].Height - next.Height);
                     if (rise > run * 0.42f) continue;
                     int cost = field[j].Cost + Round(100 * (run * next.Friction + rise * (1 + 4 * rise / run)));
                     if (next.Cost != 0 && cost >= next.Cost) continue;
@@ -266,7 +266,7 @@ namespace Labyrinth.World
                     Point q = p + look * t;
                     if (cells[Cell(q)].Zone != Precinct.Wild) { lift = 20; break; }
                     float horizon = Plan.Natural(q).Y + 0.8f;
-                    lift = MathF.Max(lift, (horizon - (entrance.Base + 3) * t) / (1 - t) - stop.Height);
+                    lift = Scalar.Max(lift, (horizon - (entrance.Base + 3) * t) / (1 - t) - stop.Height);
                 }
                 if (lift > 12) continue;
                 best = merit;
@@ -313,7 +313,7 @@ namespace Labyrinth.World
                     for (int half = 1; half <= 3; half++)
                     {
                         int end = j + delta * (2 * half), far = end + delta * 2;
-                        if ((uint)far >= Nodes || Math.Abs(far % Width - j % Width) > 8 ||
+                        if ((uint)far >= Nodes || Scalar.Abs(far % Width - j % Width) > 8 ||
                             !field[end].Dry || !field[end + delta].Dry || !field[far].Dry) continue;
                         // A span must save a detour or open an otherwise
                         // inaccessible bank. Never build past the shrine
@@ -324,15 +324,15 @@ namespace Labyrinth.World
                         var gap = land[middle];
                         if (gap.Depth < 0.15f && (gap.Form & (Landform.Ravine | Landform.Canyon)) == 0) continue;
                         var other = land[field[end].Cell];
-                        float level = MathF.Max(bank.Height, other.Height) + 0.08f;
-                        float sag = level - MathF.Max(gap.Height, gap.WaterCm * 0.01f);
-                        if (sag < 0.75f || other.Slope > 0.38f || MathF.Abs(bank.Height - other.Height) > 0.50f ||
+                        float level = Scalar.Max(bank.Height, other.Height) + 0.08f;
+                        float sag = level - Scalar.Max(gap.Height, gap.WaterCm * 0.01f);
+                        if (sag < 0.75f || other.Slope > 0.38f || Scalar.Abs(bank.Height - other.Height) > 0.50f ||
                             // Leave a full bearing and a level altar at the
                             // ends of the eight-metre rise behind the span.
-                            MathF.Abs(field[far].Height - level) > 1.45f ||
-                            MathF.Abs(field[far].Height - field[end + delta].Height) > 1.5f ||
-                            MathF.Abs(field[end + delta].Height - field[end].Height) > 1.5f) continue;
-                        float bid = 25 + 5 * (Bearing(bank) + Bearing(other)) + MathF.Min(5, sag) -
+                            Scalar.Abs(field[far].Height - level) > 1.45f ||
+                            Scalar.Abs(field[far].Height - field[end + delta].Height) > 1.5f ||
+                            Scalar.Abs(field[end + delta].Height - field[end].Height) > 1.5f) continue;
+                        float bid = 25 + 5 * (Bearing(bank) + Bearing(other)) + Scalar.Min(5, sag) -
                                     2 * half - stop.Cost * 0.00023f;
                         if (bid <= best || towerTrail[far] != 0 || Segment(watch, p, At(far)) < 8 ||
                             !Foundation(At(far), 2) || !ClearsLookout(j, watch)) continue;
@@ -341,7 +341,7 @@ namespace Labyrinth.World
                         {
                             int m = i + across * n;
                             clear &= cells[m].Zone == Precinct.Wild &&
-                                     Math.Max(land[m].WaterCm, land[m].BedCm) * 0.01f < level - 0.30f;
+                                     Scalar.Max(land[m].WaterCm, land[m].BedCm) * 0.01f < level - 0.30f;
                         }
                         if (!clear) continue;
                         best = bid;
@@ -389,10 +389,10 @@ namespace Labyrinth.World
         // water and wear underneath it. Only the banks carry the approach.
         void ClearSpan(Point a, Point b)
         {
-            int x0 = (int)MathF.Ceiling(MathF.Min(a.X, b.X) - HalfDeck);
-            int z0 = (int)MathF.Ceiling(MathF.Min(a.Z, b.Z) - HalfDeck);
-            for (int x = x0; x <= MathF.Max(a.X, b.X) + HalfDeck; x++)
-            for (int z = z0; z <= MathF.Max(a.Z, b.Z) + HalfDeck; z++)
+            int x0 = (int)MathF.Ceiling(Scalar.Min(a.X, b.X) - HalfDeck);
+            int z0 = (int)MathF.Ceiling(Scalar.Min(a.Z, b.Z) - HalfDeck);
+            for (int x = x0; x <= Scalar.Max(a.X, b.X) + HalfDeck; x++)
+            for (int z = z0; z <= Scalar.Max(a.Z, b.Z) + HalfDeck; z++)
                 if (Segment(new Point(x, z), a, b) <= HalfDeck) Plan.Ground.Edit(x, z).Clear = 255;
         }
 
@@ -404,10 +404,10 @@ namespace Labyrinth.World
             // end line. Extruding the bank in deck coordinates alone
             // would also freeze the uphill corner of a diagonal ramp.
             if (spanAxis.Squared == 0) return false;
-            float x = MathF.Abs(spanAxis.X), z = MathF.Abs(spanAxis.Z);
-            bool End(Point d) => MathF.Abs(d.X) < 1 + HalfDeck * z &&
-                                 MathF.Abs(d.Z) < 1 + HalfDeck * x &&
-                                 MathF.Abs(d.Dot(spanAxis)) < x + z;
+            float x = Scalar.Abs(spanAxis.X), z = Scalar.Abs(spanAxis.Z);
+            bool End(Point d) => Scalar.Abs(d.X) < 1 + HalfDeck * z &&
+                                 Scalar.Abs(d.Z) < 1 + HalfDeck * x &&
+                                 Scalar.Abs(d.Dot(spanAxis)) < x + z;
             return End(p - bearingA) || End(p - bearingB);
         }
 
@@ -419,7 +419,7 @@ namespace Labyrinth.World
             float half = radius / MathF.Sqrt(2);
             for (int z = -4; z <= 4; z++)
             for (int x = -4; x <= 4; x++)
-                bed = MathF.Min(bed, Level(p + new Point(x, z) * (half / 4)));
+                bed = Scalar.Min(bed, Level(p + new Point(x, z) * (half / 4)));
             // Sink one course below the low point. The rotated natural
             // surface and metre-grid paving can meet between soundings.
             bed -= PavingCourse;
@@ -455,7 +455,7 @@ namespace Labyrinth.World
                 float score = (255 - bank.Wind + plants[i].Canopy + animals[i].Grazers) / 64f;
                 if ((bank.Form & (Landform.Ravine | Landform.Cave | Landform.Talus)) != 0) score += 5;
                 foreach (int delta in Terrain.Adjacent)
-                    score += MathF.Max(0, land[i + delta].Height - bank.Height);
+                    score += Scalar.Max(0, land[i + delta].Height - bank.Height);
                 if (score <= best || !Foundation(p, 1.6f)) continue;
                 bool sheltered = true;
                 foreach (var wall in Plan.Walls)
@@ -479,7 +479,7 @@ namespace Labyrinth.World
             {
                 Point q = p + axis * radius;
                 var s = Plan.Natural(q);
-                if (s.Depth > 0 || cells[Cell(q)].Zone != Precinct.Wild || MathF.Abs(s.Y - y) > radius * 0.32f)
+                if (s.Depth > 0 || cells[Cell(q)].Zone != Precinct.Wild || Scalar.Abs(s.Y - y) > radius * 0.32f)
                     return false;
             }
             return true;

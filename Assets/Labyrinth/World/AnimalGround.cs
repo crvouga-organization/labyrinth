@@ -59,8 +59,8 @@ namespace Labyrinth.World
                 int draft = (int)MathF.Ceiling(30 * species.Length);
                 switch (Travel(species))
                 {
-                    case Passage.Sea: coastal = Math.Max(coastal, draft); break;
-                    case Passage.Stream: inland = Math.Max(inland, draft); break;
+                    case Passage.Sea: coastal = Scalar.Max(coastal, draft); break;
+                    case Passage.Stream: inland = Scalar.Max(inland, draft); break;
                 }
             }
             var ground = new Patch[Count];
@@ -82,8 +82,8 @@ namespace Labyrinth.World
                 PlantCell p = plants[i];
                 ref Patch g = ref ground[i];
                 g.Bed = l.BedCm;
-                g.Moisture = Math.Max(l.Moisture, r.Damp);
-                g.Depth = (ushort)Math.Max(r.FloodCm, l.WaterCm - l.BedCm);
+                g.Moisture = Scalar.Max(l.Moisture, r.Damp);
+                g.Depth = (ushort)Scalar.Max(r.FloodCm, l.WaterCm - l.BedCm);
                 bool sea = (l.Form & Landform.Sea) != 0;
                 g.Fresh = !sea && l.Salt <= 32 && g.Depth > 0;
 
@@ -116,7 +116,7 @@ namespace Labyrinth.World
                 g.Grass = herb == GrowthForm.Grass || herb == GrowthForm.TallGrass;
                 g.Roots = (g.Support & Rooting.Soil) != 0 &&
                           (RootCrop(p.Herb) || RootCrop(p.Shrub) || RootCrop(p.Tree));
-                g.Cover = Math.Max(Math.Max(p.Cover, p.Canopy), Math.Max(p.Litter, r.Debris));
+                g.Cover = Scalar.Max(Scalar.Max(p.Cover, p.Canopy), Scalar.Max(p.Litter, r.Debris));
             }
             // A geological block owns its half-cell. Leave even the
             // shorter route around it to the same corner-clearance test.
@@ -159,7 +159,7 @@ namespace Labyrinth.World
                 case Refuge.Nest: return tree || (dry && (covered || cleft));
                 case Refuge.Hollow: case Refuge.Roost: return tree || (dry && cleft);
                 case Refuge.Burrow:
-                    return dry && l.Grade <= 500 && l.SoilCm >= Math.Max(6, 30 * animal.Length) &&
+                    return dry && l.Grade <= 500 && l.SoilCm >= Scalar.Max(6, 30 * animal.Length) &&
                            (g.Support & Rooting.Masonry) == 0;
                 case Refuge.Den:
                     return dry && (cleft || (covered && l.SoilCm >= 20 * animal.Length));
@@ -169,7 +169,7 @@ namespace Labyrinth.World
                     {
                         // Fish may feed in new floods, but their refuge must
                         // outlast a shallow sheet of impounded surface water.
-                        return l.Depth >= Math.Max(.20f, animal.Length) && g.Depth >= 30 * animal.Length;
+                        return l.Depth >= Scalar.Max(.20f, animal.Length) && g.Depth >= 30 * animal.Length;
                     }
                     return g.Fresh && g.Depth >= 30 * animal.Length;
                 case Refuge.ReedBed:

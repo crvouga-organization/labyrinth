@@ -22,7 +22,7 @@ namespace Labyrinth.World
                 Residence h = homes[id];
                 Plot plot = town.Plots[id];
                 Point across = h.Outward.Right * 0.5f;
-                float sill = 0.065f + MathF.Max(town.Sample(h.Door).Y, MathF.Max(
+                float sill = 0.065f + Scalar.Max(town.Sample(h.Door).Y, Scalar.Max(
                     town.Sample(h.Door + across).Y, town.Sample(h.Door - across).Y));
                 Unless(h.Plot == id && h.Work == plot.Use && h.Founded <= island.History.Count &&
                        island.History[h.Founded - 1].Houses > id &&
@@ -34,9 +34,9 @@ namespace Labyrinth.World
                        (h.Door + h.Outward).Distance(plot.Door) < 0.001f &&
                        (h.Door + h.Outward * 0.78f).Distance(h.Approach) < 0.001f &&
                        Households.ValidBed(island, town, h, plot) && !plot.Walls.Contains(h.Approach, 0.33f) &&
-                       MathF.Abs(h.Sill - sill) < 0.001f && MathF.Abs(h.Floor - h.Sill - 0.028f) < 0.001f &&
+                       Scalar.Abs(h.Sill - sill) < 0.001f && Scalar.Abs(h.Floor - h.Sill - 0.028f) < 0.001f &&
                        h.Floor + 2.1f < plot.Walls.Top &&
-                       MathF.Abs(Support(town, h.Approach) - h.Sill) <= 0.28f,
+                       Scalar.Abs(Support(town, h.Approach) - h.Sill) <= 0.28f,
                        "Unsafe household crossing");
                 income += h.Income;
                 mouths += h.Residents;
@@ -83,7 +83,7 @@ namespace Labyrinth.World
             {
                 if (beds == 0) return;
                 var home = town.Homes[beds - 1];
-                Unless(length > 0 && length <= 200.01f && MathF.Abs(length - home.WorkMetres) <= 0.51f &&
+                Unless(length > 0 && length <= 200.01f && Scalar.Abs(length - home.WorkMetres) <= 0.51f &&
                        at.Distance(home.Workplace) < 0.001f, "Unfinished household journey");
             }
             for (int j = 0; j < sites.Count; j++)
@@ -151,9 +151,9 @@ namespace Labyrinth.World
             {
                 Point p = a + stride * i;
                 float y = Support(town, p);
-                Unless(MathF.Abs(y - last) <= 0.28f + 0.85f * stride.Length &&
+                Unless(Scalar.Abs(y - last) <= 0.28f + 0.85f * stride.Length &&
                        (!stand.Present || !stand.Table.Contains(p, pad)) &&
-                       (!deck.Contains(p, pad) || MathF.Abs(MathF.Abs(p.Z - deck.Center.Z) - deck.Half.Z) >= pad),
+                       (!deck.Contains(p, pad) || Scalar.Abs(Scalar.Abs(p.Z - deck.Center.Z) - deck.Half.Z) >= pad),
                        "Walk crosses the table, bridge rail or a wet bank");
                 foreach (Plot plot in town.Plots)
                     Unless(!plot.Walls.Contains(p, pad), "Walk crosses a building");
@@ -190,7 +190,7 @@ namespace Labyrinth.World
                 {
                     Point q = a + (b - a) * (j / (float)steps);
                     float y = Support(town, q);
-                    Unless(MathF.Abs(y - previous) <= 0.28f + 0.85f * length / steps &&
+                    Unless(Scalar.Abs(y - previous) <= 0.28f + 0.85f * length / steps &&
                            !stall.Contains(q, 0.31f), "Counter walk crosses the table or a wet bank");
                     foreach (var plot in town.Plots)
                         Unless(!plot.Walls.Contains(q, 0.31f), "Counter walk crosses a house");
@@ -209,19 +209,19 @@ namespace Labyrinth.World
             Unless(d.Center.Equals(town.Port.Wheel) && d.Flow.Distance(reach.Flow) < 0.0001f &&
                    d.Paddles == 16 && d.Entry > 0 && d.Exit > 0 && dip >= 0.039f &&
                    dip <= 0.18f * d.Radius + 0.001f && slip > 0 &&
-                   MathF.Abs(slip - 0.64f * MathF.Sqrt(dip / (0.18f * d.Radius))) < 0.001f,
+                   Scalar.Abs(slip - 0.64f * MathF.Sqrt(dip / (0.18f * d.Radius))) < 0.001f,
                    "Mill does not follow the local current");
             int sign = Math.Sign(d.Flow.Z);
             foreach (float angle in new[] { -sign * d.Entry, sign * d.Exit })
             {
                 var s = town.Sample(d.Center + North * (d.Radius * MathF.Sin(angle)));
-                Unless(s.Depth > 0 && MathF.Abs(d.Axle - d.Radius * MathF.Cos(angle) - s.Water) < 0.002f,
+                Unless(s.Depth > 0 && Scalar.Abs(d.Axle - d.Radius * MathF.Cos(angle) - s.Water) < 0.002f,
                        "Paddle misses the water");
             }
             for (int j = -48; j <= 48; j++)
             {
                 float z = d.Radius * j / 48;
-                float bottom = d.Axle - MathF.Sqrt(MathF.Max(0, d.Radius * d.Radius - z * z));
+                float bottom = d.Axle - MathF.Sqrt(Scalar.Max(0, d.Radius * d.Radius - z * z));
                 for (int k = -12; k <= 12; k++)
                     Unless(bottom - town.Sample(d.Center + new Point(d.HalfSpan * k / 12, z)).Y >= 0.045f,
                            "Wheel fouls the bed");

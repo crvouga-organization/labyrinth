@@ -96,10 +96,10 @@ namespace Labyrinth.World
             a = Plan.Site.Frame.ToGeographic(a);
             b = Plan.Site.Frame.ToGeographic(b);
             const int step = SurveyGrid.Step, half = SurveyGrid.Half;
-            int left = Math.Max(-half, (int)MathF.Floor((MathF.Min(a.X, b.X) - radius) / step));
-            int right = Math.Min(half, (int)MathF.Ceiling((MathF.Max(a.X, b.X) + radius) / step));
-            int low = Math.Max(-half, (int)MathF.Floor((MathF.Min(a.Z, b.Z) - radius) / step));
-            int high = Math.Min(half, (int)MathF.Ceiling((MathF.Max(a.Z, b.Z) + radius) / step));
+            int left = Scalar.Max(-half, Scalar.Floor((Scalar.Min(a.X, b.X) - radius) / step));
+            int right = Scalar.Min(half, (int)MathF.Ceiling((Scalar.Max(a.X, b.X) + radius) / step));
+            int low = Scalar.Max(-half, Scalar.Floor((Scalar.Min(a.Z, b.Z) - radius) / step));
+            int high = Scalar.Min(half, (int)MathF.Ceiling((Scalar.Max(a.Z, b.Z) + radius) / step));
             for (int z = low; z <= high; z++)
             for (int x = left; x <= right; x++)
             {
@@ -108,8 +108,8 @@ namespace Labyrinth.World
                 if (share <= 0) continue;
                 ref TownCell cell = ref cells[i];
                 if (cell.Year == 0 || year < cell.Year) cell.Year = (ushort)year;
-                cell.Clearing = Math.Max(cell.Clearing, Fraction(clearing * share));
-                cell.Cultivation = Math.Max(cell.Cultivation, Fraction(cultivation * share));
+                cell.Clearing = Scalar.Max(cell.Clearing, Fraction(clearing * share));
+                cell.Cultivation = Scalar.Max(cell.Cultivation, Fraction(cultivation * share));
                 cell.Traffic += (byte)Round((255 - cell.Traffic) * traffic * share);
             }
         }
@@ -118,13 +118,13 @@ namespace Labyrinth.World
         // or manufacturing foot traffic. Woodland resolves the same roots.
         internal void Clear(Point a, Point b, float radius, float strength)
         {
-            for (int z = (int)MathF.Floor(MathF.Min(a.Z, b.Z) - radius); z <= MathF.Max(a.Z, b.Z) + radius; z++)
-            for (int x = (int)MathF.Floor(MathF.Min(a.X, b.X) - radius); x <= MathF.Max(a.X, b.X) + radius; x++)
+            for (int z = Scalar.Floor(Scalar.Min(a.Z, b.Z) - radius); z <= Scalar.Max(a.Z, b.Z) + radius; z++)
+            for (int x = Scalar.Floor(Scalar.Min(a.X, b.X) - radius); x <= Scalar.Max(a.X, b.X) + radius; x++)
             {
                 float distance = Segment(new Point(x, z), a, b);
                 if (distance > radius) continue;
                 ref var ground = ref Plan.Ground.Edit(x, z);
-                ground.Clear = Math.Max(ground.Clear, Fraction(strength));
+                ground.Clear = Scalar.Max(ground.Clear, Fraction(strength));
             }
         }
 
@@ -154,7 +154,7 @@ namespace Labyrinth.World
                     }
                 }
                 Plan.Tread(a, b, width, traffic);
-                Stamp(a, b, year, width, MathF.Min(1, traffic * 1.3f), traffic);
+                Stamp(a, b, year, width, Scalar.Min(1, traffic * 1.3f), traffic);
             }
         }
 
@@ -169,7 +169,7 @@ namespace Labyrinth.World
                    b.Top - y, facing, (byte)work.Job, work.From, y, witness);
             Record(Feature.Door, plot.Door - facing, work.Year, Cause.Access, i, 0.5f, 2.1f,
                    facing, from: Epoch.Town, parent: Sites.Count);
-            Stamp(b.Center, b.Center, work.Year, MathF.Max(b.Half.X, b.Half.Z) + 0.8f, 1);
+            Stamp(b.Center, b.Center, work.Year, Scalar.Max(b.Half.X, b.Half.Z) + 0.8f, 1);
             if (work.Job == Livelihood.Innkeeper)
                 Record(Feature.Inn, b.Center, work.Year, work.Need, work.Resource,
                        b.Half.Length, b.Top - y, facing, from: work.From, parent: witness);

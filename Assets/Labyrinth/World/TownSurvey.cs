@@ -47,7 +47,7 @@ namespace Labyrinth.World
                 Point b = plan.Site.Frame.ToWorld(site.At + site.Direction * site.Radius);
                 // Preserve both 0.75 m bank transfers and every metre node
                 // contributing to their interpolated contact.
-                Point half = new Point(MathF.Abs(a.X - b.X), MathF.Abs(a.Z - b.Z)) * 0.5f;
+                Point half = new Point(Scalar.Abs(a.X - b.X), Scalar.Abs(a.Z - b.Z)) * 0.5f;
                 logs.Add(new Block((a + b) * 0.5f, half + new Point(2.5f, 2.5f), site.Y + site.Height));
                 if (!LogCrossing.Lodged(site)) continue;
                 // Loaded roads need both shoulders clear. Follow the
@@ -118,7 +118,7 @@ namespace Labyrinth.World
         {
             if (s.Depth > 0 || s.Slope > 0.48f || s.Salt >= 200) return 0;
             float rooting = Saturate((s.SoilCm - 4) / 36f);
-            float water = Saturate(1.16f - MathF.Abs(s.Moisture / 255f - 0.65f));
+            float water = Saturate(1.16f - Scalar.Abs(s.Moisture / 255f - 0.65f));
             return s.Fertility / 255f * (1 - s.Flood / 255f) * (1 - s.Salt / 255f) *
                    (1 - s.Slope) * rooting * water * (0.6f + 0.4f * s.Sun / 255f) *
                    (1 - 0.37f * p.Canopy / 255f);
@@ -169,16 +169,16 @@ namespace Labyrinth.World
             // an aperture. Charge for the broken footing near those edges.
             var a = Wildlife.Map[i];
             var s = Land[i];
-            float open = MathF.Max(wear, MathF.Max(r.Road, a.Trail * 0.35f) / 255f);
+            float open = Scalar.Max(wear, Scalar.Max(r.Road, a.Trail * 0.35f) / 255f);
             float effort = 0.18f + (Plants[i].Cover * 0.67f + s.Flood * 1.6f + r.Debris) / 255f +
-                           MathF.Min(1, r.WallCm / 100f + r.FloodCm / 25f);
+                           Scalar.Min(1, r.WallCm / 100f + r.FloodCm / 25f);
             // Charge for disturbing the ground around a working camp's
             // seed tree. A route can still use the grove if the banks
             // leave no better option, at the cost of future timber.
             if (SeedTree is Point root)
             {
                 const float space = 2.45f + RootMargin;
-                effort += 0.5f * MathF.Max(0, space * space - (root - p).Squared);
+                effort += 0.5f * Scalar.Max(0, space * space - (root - p).Squared);
             }
             return 1 + (1 - open) * (effort + Danger(s, a, r));
         }

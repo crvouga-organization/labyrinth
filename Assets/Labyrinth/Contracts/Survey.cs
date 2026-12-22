@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Labyrinth.Contracts
 {
@@ -35,6 +36,7 @@ namespace Labyrinth.Contracts
             Point d = geographic - Origin;
             return North.Right * d.X + North * d.Z;
         }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Point ToGeographic(Point world) => Origin + new Point(world.Dot(North.Right), world.Dot(North));
     }
 
@@ -70,7 +72,7 @@ namespace Labyrinth.Contracts
             Y = y; Water = water; Moisture = moisture; Fertility = fertility;
             Flood = flood; Cover = cover; Wear = wear; Flow = flow;
         }
-        public float Depth => MathF.Max(0, Water - Y);
+        public float Depth => Scalar.Max(0, Water - Y);
     }
 
     // Optional narrow query for walking and sight. Both outputs must match
