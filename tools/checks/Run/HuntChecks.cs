@@ -53,14 +53,51 @@ namespace Labyrinth.Checks
             Console.WriteLine(took == 0 ? $"seed {seed}: nobody can fall out of the launch" : $"seed {seed}: overboard, and back at the launch after {took:F0} s");
         }
 
+        // Every boss against everybody, with the same fair kit and nothing before it.
+        static void Duels(ulong first, int count, string charts, Habits[] players, int mates, string boss, bool log)
+        {
+            var found = new System.Collections.Concurrent.ConcurrentBag<(FoeKind Boss, HuntReport Report)>();
+            Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, n =>
+            {
+                ulong seed = unchecked(first + (ulong)n);
+                string saved = charts == null ? null : Path.Combine(charts, seed + ".chart");
+                var chart = saved != null && File.Exists(saved) ? Surveyor.Read(File.ReadAllBytes(saved), seed) : Surveyor.Create(seed, null, CancellationToken.None);
+                foreach (bool second in new[] { false, true })
+                {
+                    var kind = RunPlan.For(second ? chart.Second : chart.First, 0).Boss;
+                    if (boss != null && !kind.ToString().Equals(boss, StringComparison.OrdinalIgnoreCase)) continue;
+                    foreach (var player in players)
+                    {
+                        using var bot = new HuntBot(chart, second, player, mates) { Duelling = true };
+                        found.Add((kind, bot.Play()));
+                    }
+                }
+            });
+            int stuck = 0;
+            foreach (var group in found.OrderBy(r => r.Boss).ThenBy(r => Array.FindIndex(players, p => p.Name == r.Report.Habit)).ThenBy(r => r.Report.Seed).GroupBy(r => (r.Boss, r.Report.Habit)))
+            {
+                var fights = group.Select(r => r.Report).ToList();
+                stuck += fights.Count(r => r.Stuck);
+                Console.WriteLine($"{group.Key.Boss,-10} {group.Key.Habit,-8} beaten {fights.Count(r => r.End == "beaten"),2} of {fights.Count,2}, " +
+                    $"{fights.Average(r => r.Stage.GetValueOrDefault("Warden")) * Rules.Seconds,4:F0} s, {fights.Average(r => r.Toll.GetValueOrDefault("Warden")),4:F1} health lost, {fights.Average(r => r.Falls):F1} falls; " +
+                    string.Join(", ", fights.SelectMany(r => r.Harm).GroupBy(h => h.Key).OrderByDescending(h => h.Sum(x => x.Value)).Select(h => $"{h.Key} {h.Sum(x => x.Value)}")));
+                foreach (var r in fights)
+                {
+                    if (r.Stuck) Console.WriteLine($"  STUCK seed {r.Seed}: {r.End}");
+                    if (log) foreach (string line in r.Log) Console.WriteLine($"  {r.Seed} {line}");
+                }
+            }
+            Require(stuck == 0, "a fight never ended");
+        }
+
         // Plays whole runs with legal input. A stuck run is a defect. A lost
         // run is information.
         static void HuntChecks(string[] args)
         {
             ulong first = 7;
             int count = 1;
-            string habit = null, charts = null, keep = null;
-            bool log = false, ways = false, rooms = false;
+            string habit = null, charts = null, keep = null, boss = null;
+            bool log = false, ways = false, rooms = false, duel = false;
             int mates = 0;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
@@ -73,12 +110,17 @@ namespace Labyrinth.Checks
                     case "--keep": keep = args[++i]; break;
                     case "--log": log = true; break;
                     case "--ways": ways = true; break;
+                    case "--duel": duel = true; break;
+                    case "--boss": duel = true; boss = args[++i]; break;
                     case "--room": rooms = true; break;
                     case "--trace": log = HuntBot.trace = true; break;
-                    default: throw new ArgumentException("Use hunt [--seed ID] [--count N] [--player NAME] [--crew N] [--charts DIRECTORY] [--keep DIRECTORY] [--log] [--trace] [--ways] [--room]");
+                    default: throw new ArgumentException("Use hunt [--seed ID] [--count N] [--player NAME] [--crew N] [--charts DIRECTORY] [--keep DIRECTORY] [--log] [--trace] [--ways] [--room] [--duel] [--boss KIND]");
                 }
             var players = habit == null ? Players : Players.Where(p => p.Name == habit).ToArray();
             Require(players.Length > 0 && count > 0, "no such player");
+            // Only the fight at the heart, for tuning it.
+            if (duel) players = players.Where(p => p.Name != "rushing").Select(p => new Habits(p.Name, p.Nerve, false, false)).ToArray();
+            if (duel) { Duels(first, count, charts, players, mates, boss, log); return; }
             int stuck = 0, won = 0, played = 0;
             var all = new List<HuntReport>();
             for (int n = 0; n < count; n++)
@@ -115,7 +157,7 @@ namespace Labyrinth.Checks
                         $"{r.Minutes:F1} min, day {r.Day}, {r.Kills} kills, {r.Blows} blows, {r.Dodges} dodges, {r.Hurts} hurts, {r.Healed} heals, {r.Drops} drops" + (mates > 0 ? $", {r.Falls} falls, {r.Rescues} rescues" : ""));
                     Console.WriteLine("      minutes " + string.Join(", ", r.Stage.Select(s => $"{s.Key} {s.Value * Rules.Seconds / 60:F1}")) +
                         "; harm " + string.Join(", ", r.Harm.OrderByDescending(h => h.Value).Select(h => $"{h.Key} {h.Value}")) +
-                        "; lost " + string.Join(", ", r.Toll.Select(h => $"{h.Key} {h.Value}")) + (r.Arrival == "" ? "" : "; met the Warden with " + r.Arrival));
+                        "; lost " + string.Join(", ", r.Toll.Select(h => $"{h.Key} {h.Value}")) + (r.Arrival == "" ? "" : $"; met {r.Boss} with " + r.Arrival));
                 }
             }
             foreach (var group in all.GroupBy(r => r.Habit))
@@ -127,6 +169,13 @@ namespace Labyrinth.Checks
                     Console.WriteLine($"    {stage,-9} reached {seen.Count,2}, ended {seen.Count(r => !r.Won && r.Where == stage),2}, {seen.Average(r => r.Stage[stage]) * Rules.Seconds / 60:F1} min, {seen.Average(r => r.Toll.GetValueOrDefault(stage)):F1} health lost");
                 }
             }
+            foreach (var group in all.Where(r => r.Boss.Length > 0).GroupBy(r => r.Boss).OrderBy(g => g.Key))
+                Console.WriteLine($"{group.Key}: met {group.Count()}, beaten {group.Count(r => r.Stage.ContainsKey("Chest"))}, " +
+                    string.Join(", ", group.GroupBy(r => r.Habit).Select(h => $"{h.Key} {h.Count(r => r.Stage.ContainsKey("Chest"))} of {h.Count()}")) +
+                    $", {group.Average(r => r.Stage.GetValueOrDefault("Warden")) * Rules.Seconds:F0} s and {group.Average(r => r.Toll.GetValueOrDefault("Warden")):F1} health on average");
+            Console.WriteLine($"the Hunter: stalked {all.Sum(r => r.Stalked)} times, ran in {all.Sum(r => r.Chased)} times and was driven off {all.Sum(r => r.Driven)} times in {played} runs, never went further than {all.Max(r => r.Leap):F2} m in a tick" +
+                (all.Min(r => r.Silent) < int.MaxValue ? $", and could be heard {all.Min(r => r.Silent) * Rules.Seconds:F1} s before it struck at the least" : ""));
+            Require(all.Max(r => r.Leap) < .6f, "the Hunter appeared out of nothing");
             Console.WriteLine($"Played {played} runs, won {won}, lost {played - won - stuck}, stuck {stuck}");
             Require(stuck == 0, "a run could not be finished");
         }

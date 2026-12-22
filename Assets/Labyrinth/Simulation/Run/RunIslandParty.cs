@@ -69,8 +69,8 @@ namespace Labyrinth.Simulation
                 byte bit = (byte)(16 << Math.Min(index, 3));
                 if (!foe.Alive || foe.Kind == FoeKind.Porter || foe.State is not (FoeState.Strike or FoeState.Slam or FoeState.Sweep) || (foe.Hits & bit) != 0) continue;
                 var card = Foes.Card(foe.Kind);
-                float reach = card.Radius + .35f + (foe.Kind == FoeKind.Warden ? 2.6f : .45f);
-                if (foe.Kind == FoeKind.Warden && foe.Timer > 5 || foe.At.Distance(f.At) > reach || MathF.Abs(foe.Y - f.Y) > 2) continue;
+                float reach = card.Radius + .35f + (Foes.Boss(foe.Kind) ? 2.6f : .45f);
+                if (Foes.Boss(foe.Kind) && foe.Timer > 5 || foe.At.Distance(f.At) > reach || MathF.Abs(foe.Y - f.Y) > 2) continue;
                 foe.Hits |= bit;
                 f.Health = (short)Math.Max(0, f.Health - card.Harm);
                 Tell(VoyageEventKind.Hit, f.At, f.Y + 1, -1, index, 55);
