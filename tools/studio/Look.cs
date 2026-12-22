@@ -124,10 +124,10 @@ internal static partial class Shot {
     }
     int n = 0;
     foreach (var chunk in Environment.GetEnvironmentVariable("SPECIMENS") == null ? chunks.SelectMany(District.VisibleSections) : Array.Empty<Chunk>()) {
-      var corners = new DistrictCorner[chunk.Vertices.Length]; var panels = DistrictPanels.Fit(chunk); bool cards = chunk.LeafCorners.Length > 0;
+      var corners = new DistrictCorner[chunk.Vertices.Length]; var panels = DistrictPanels.Fit(chunk); var cuts = Finishes.Cuts(chunk, panels); bool cards = chunk.LeafCorners.Length > 0;
       for (int i = 0; i < corners.Length; i++)
         corners[i] = new DistrictCorner(chunk.Vertices[i], rows, chunk.LeafFlex.Length > 0 ? chunk.LeafFlex[i] : (byte)0, chunk.Group == 3,
-          cards ? chunk.LeafCorners[i] : (byte)0, chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[i], water: S as ILayeredIsland);
+          cards ? chunk.LeafCorners[i] : (byte)0, chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[i], water: S as ILayeredIsland, cut: cuts.Length == 0 ? (byte)0 : cuts[i]);
       if (chunk.Group == 1) { var b = H.Boat(Phase); var bytes = MemoryMarshal.AsBytes(corners.AsSpan()); for (int i = 0; i < corners.Length; i++) MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 12))[0] += new V(b.X, 0, b.Z); }
       bool ground = chunk.Vertices.Length > 0 && chunk.Vertices[0].Material == 7;
       if (ground) Corners("ground", corners, chunk.Indices, "Ground.Ground", "opaque", "Ground.Shadows");
