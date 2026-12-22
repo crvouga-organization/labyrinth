@@ -207,7 +207,7 @@ Shader "Labyrinth/People"
                 float lock_ = Mottle(float2(uv.x * 130 + 2.2 * Mottle(uv * 23), uv.y * 9));
                 float strand = Mottle(float2(uv.x * 310 + 5, uv.y * 13)), single = Mottle(float2(uv.x * 760, uv.y * 19));
                 float3 apart = (float3(lock_, strand, single) - .5) * near;
-                tint = 1 + dot(apart, float3(.72, .86, .78));
+                tint = 1 + dot(apart, float3(.92, 1.0, .80));
                 gap = 1 - .40 * near.x * smoothstep(.42, .10, lock_);
                 slope = float2(dot(apart, float3(.7, .8, .5)), 0);
             }
@@ -280,9 +280,9 @@ Shader "Labyrinth/People"
                     // At its edge hair grows thinner and lets the skin through,
                     // strand by strand. It is darkest where it leaves the skin.
                     float2 fine = 1 - smoothstep(float2(.0010, .0030), float2(.0034, .0100), width);
-                    float ragged = dot(float2(Mottle(float2(uv.x * 560, uv.y * 26)), Mottle(float2(uv.x * 170, uv.y * 12))) - .5, float2(.55, .45) * fine);
+                    float ragged = dot(float2(Mottle(float2(uv.x * 560, uv.y * 26)), Mottle(float2(uv.x * 150, uv.y * 12))) - .5, float2(.60, .85) * fine);
                     half ends = i.scalp.w;
-                    bare = max(smoothstep(-.42, .42, (ends - .82) * 2.3 - ragged * 1.5), .42 * smoothstep(.20, .55, ends));
+                    bare = smoothstep(-.36, .36, (ends - .80) * 2.6 - ragged * 1.5);
                     base = lerp(base * (1 - .30 * smoothstep(.05, .45, ends)), i.scalp.rgb * (.84 + .12 * ragged), bare);
                     streak = (tint - 1) * (1 - bare);
                     slope *= 1 - bare;
@@ -354,7 +354,7 @@ Shader "Labyrinth/People"
                 half3 along = _LabKey.rgb * ((.022 + .08 * wet) * first + base * (.55 * second)) * (saturate(facing * .7 + .3) * shade * open);
                 // The sky lies on it as a band as well.
                 float sky = dot(strand, normalize(float3(0, 1, 0) + eye));
-                along += above * (base * .42 + .005 + .02 * wet) * pow(saturate(1 - sky * sky), 7);
+                along += above * (base * .42 + .014 + .02 * wet) * pow(saturate(1 - sky * sky), 7);
                 sheen += along * ((1 - bare) * gap * (1 + 1.2 * streak));
             }
             _Swept = 1; // whoever is warm and moving keeps no snow

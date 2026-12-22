@@ -153,7 +153,7 @@ def heads(k: Head):
     for name, half in (('brow.fine', .0023), ('brow.full', .0034)):
         wide = half * np.interp(ax, [.0050, .009, .018, .030, .0400], [-.4, 1, 1.1, .7, -.4])
         f = np.where(p[:, 2] > .03, wide - np.abs(y - ridge), -.01)
-        out.append(k.cap(name, f, .0008 + .0011 * np.clip(f / half, 0, 1), (130, 44, 0), smooth=0, hem=.0015, uv=np.stack([y * 2, ax], 1), rim=np.maximum(.42, 1 - f / half)))
+        out.append(k.cap(name, f, .0008 + .0011 * np.clip(f / half, 0, 1), (130, 44, 0), smooth=0, hem=.0015, uv=np.stack([y * 2, ax], 1), rim=np.maximum(.76, 1 - f / half)))
 
     line = k.hair_line(az) + .0016 * k.noise(9, 130, p)
     fr, sd, bk = bump(az / 1.0), bump((np.abs(az) - 1.5) / .8), ease((np.abs(az) - 1.4) / 1.2)
@@ -164,26 +164,32 @@ def heads(k: Head):
     side = p[:, 0] - .022
     parted = np.stack([p[:, 2] * 1.0, side], 1)
 
-    def clump(u, f, a=.0018, seed=1):
+    def comb(u, f, seed=1):
         n = k.noise(seed, 60, p)
-        return a * (np.sin(u * f + 1.8 * n) + .5 * np.sin(u * f * 2.3 + n * 3 + 1))
+        return np.sin(u * f + 1.8 * n) + .5 * np.sin(u * f * 2.3 + n * 3 + 1)
+    clump = lambda u, f, a=.0018: a * comb(u, f)
     edge = lambda f, w=.010: ease(np.clip(f / w, 0, 1))
     skull = np.minimum(y - line, (.5 - k.ear) * .016)
     cover = edge(skull, .013)
 
     # Under a hat the hair does not end, it is only covered.
-    def style(name, thick, budget, uv, field=skull, tone=1., ends=None):
+    def style(name, thick, budget, uv, field=skull, tone=1., ends=None, locks=None):
+        # It is darker between two locks than on them.
+        if locks is not None: tone = tone * (1.06 - .34 * ease((.35 - comb(*locks)) / 1.5) * edge(field, .010))
         out.append(k.cap('hair.' + name, field, thick, budget, uv=uv, tone=tone, rim=1 - (field if ends is None else ends) / .012))
-    style('crop', cover * (.0040 + .0050 * up + .002 * fr) + clump(np.abs(az), 26, .0011) * cover, (560, 150, 40), crownward)
-    style('swept', cover * (.0060 + .0110 * up + .006 * fr * up + .003 * bk) + clump(swept[:, 0], 520, .0011) * cover, (620, 170, 44), swept)
-    style('parted', cover * (.0062 + .0085 * up + .0035 * sd - .0050 * bump(side / .006) * up * (p[:, 2] > -.02)) + clump(parted[:, 0], 430, .0011) * cover, (640, 170, 44), parted, tone=1 - .55 * bump(side / .005) * up * (p[:, 2] > -.02))
+    # Cut short it falls forward in tufts, no two of them equally long.
+    fringe = np.minimum(y - line + bump(az / 1.15) * (.0030 + .0030 * comb(az, 21, 3)), (.5 - k.ear) * .016)
+    tufts = edge(fringe, .011)
+    style('crop', tufts * (.0044 + .0056 * up + .003 * fr) + clump(np.abs(az), 26, .0017) * tufts, (600, 160, 40), crownward, field=fringe, locks=(np.abs(az), 26))
+    style('swept', cover * (.0060 + .0110 * up + .006 * fr * up + .003 * bk) + clump(swept[:, 0], 340, .0016) * cover, (620, 170, 44), swept, locks=(swept[:, 0], 340))
+    style('parted', cover * (.0062 + .0085 * up + .0035 * sd - .0050 * bump(side / .006) * up * (p[:, 2] > -.02)) + clump(parted[:, 0], 320, .0014) * cover, (640, 170, 44), parted, locks=(parted[:, 0], 320), tone=1 - .55 * bump(side / .005) * up * (p[:, 2] > -.02))
     curls = np.sin(p[:, 0] * 330 + 2 * k.noise(2, 90, p)) * np.sin(p[:, 1] * 330 + 1) * np.sin(p[:, 2] * 330 + 2)
     style('curly', cover * (.0125 + .0125 * up + .0045 * fr * up) + cover * curls * .0042, (760, 200, 50), crownward * 1.7)
     round_ = cover * (.0210 + .0150 * up + .006 * bk) + cover * k.noise(4, 210, p) * .0016
     style('round', round_, (560, 160, 44), crownward * 2.2)
     bald = np.minimum.reduce([skull, .968 - y, (np.abs(az) - .92) * .07])
     style('ring', edge(bald, .012) * .0062 + clump(np.abs(az), 30, .0012) * edge(bald), (380, 110, 30), crownward, field=bald)
-    style('pulled', cover * (.0042 + .0040 * up) + clump(swept[:, 0], 640, .0006) * cover, (520, 140, 40), swept)
+    style('pulled', cover * (.0046 + .0062 * up) + clump(swept[:, 0], 330, .0011) * cover, (560, 150, 40), swept, locks=(swept[:, 0], 330))
 
     hat = np.minimum(skull, .966 + .18 * (p[:, 2] - .018) - y)
     style('under', edge(hat, .012) * .0066 + clump(np.abs(az), 26, .0012) * edge(hat), (380, 110, 30), crownward, field=hat, ends=skull)
