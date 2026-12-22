@@ -128,6 +128,7 @@ namespace Labyrinth.Contracts
             Nights(dice);
             Overgrow(dice);
             WriteBook(dice);
+            book[(int)Talk.Quint] = RunStory.Stall;
         }
 
         // Clear of the faint paths that lead to everything else.

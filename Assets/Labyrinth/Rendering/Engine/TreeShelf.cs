@@ -23,11 +23,14 @@ namespace Labyrinth.Rendering
         };
         static TreeShelf shared;
         readonly IngredientLibrary library;
+        readonly IngredientFamily baked;
         readonly Mesh[,] meshes = new Mesh[TreeSpecies.Count, 3];
         readonly Stopwatch clock = new Stopwatch();
         readonly IEnumerator<bool> work;
-        IReadOnlyList<IngredientSurface> foliage;
-        int painted;                 // builds on the far sheet as it was last sent
+        readonly bool blocks = SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
+        // Being filled, and waiting for its other half. Held so that leaving
+        // halfway frees them too.
+        Texture2D growing, waiting;
 
         internal TreeStock Stock { get; }
         internal Texture2D Bough { get; private set; }
@@ -35,16 +38,17 @@ namespace Labyrinth.Rendering
         internal Texture2D Plate { get; private set; }
         internal Texture2D PlateLie { get; private set; }
         internal Mesh At(int build, int level) => meshes[build, level];
+        // Counts the times the sheets grew sharper and have to be bound again.
+        internal int Sharpened { get; private set; }
         public bool Complete { get; private set; }
         public float Milliseconds { get; private set; }
 
         TreeShelf(IngredientLibrary library)
         {
             this.library = library;
-            Stock = new TreeStock(Page);
-            var all = new int[TreeSpecies.Count];
-            for (int i = 0; i < all.Length; i++) all[i] = i;
-            work = Fill(all).GetEnumerator();
+            baked = library.Load("trees");
+            Stock = new TreeStock(run => baked.Runs[run]);
+            work = Fill().GetEnumerator();
         }
 
         public static TreeShelf For(IngredientLibrary library)
@@ -54,13 +58,7 @@ namespace Labyrinth.Rendering
             return shared = new TreeShelf(library);
         }
 
-        (byte[], byte[]) Page(int slice)
-        {
-            foliage ??= library.Load("foliage").Surfaces;
-            return (foliage[slice].Colour, foliage[slice].Relief);
-        }
-
-        // Work for about this long. The steps are a few milliseconds each.
+        // Work for about this long. The steps are a millisecond or two each.
         public void Step(double milliseconds)
         {
             if (Complete) return;
@@ -70,47 +68,75 @@ namespace Labyrinth.Rendering
             Milliseconds += (float)clock.Elapsed.TotalMilliseconds;
         }
 
-        // An island may not open without the builds that stand on it. Usually
-        // there is nothing left to do here.
+        // An island may not open without the builds that stand on it and small
+        // sheets. Usually there is nothing left to do here.
         internal void Need(Woods woods)
         {
-            foreach (bool _ in Fill(Forest.Wanted(woods))) { }
+            while (!Plate) work.MoveNext();
+            foreach (bool _ in Build(Forest.Wanted(woods))) { }
         }
 
-        IEnumerable<bool> Fill(IReadOnlyList<int> wanted)
+        IEnumerable<bool> Fill()
+        {
+            for (int coarse = 2; coarse >= 0; coarse -= 2)
+            {
+                // Without blocks a sheet takes four times the room, so it stays
+                // at half the side.
+                int finest = coarse + (blocks ? 0 : 1);
+                for (int sheet = 0; sheet < 2; sheet++)
+                {
+                    var from = baked.Surfaces[sheet];
+                    int side = sheet == 0 ? TreeLeaf.Sheet : TreeStock.Sheet, lie = sheet == 0 ? side : TreeStock.LieSheet;
+                    // The smallest copy still has four texels to a cell.
+                    int least = 4 * side / (sheet == 0 ? TreeLeaf.Cell : TreeStock.Cell);
+                    foreach (bool _ in Grow(from, false, side >> finest, least)) yield return false;
+                    waiting = growing; growing = null;
+                    foreach (bool _ in Grow(from, true, lie >> finest, least)) yield return false;
+                    if (sheet == 0) { Release(Bough); Release(BoughLie); Bough = waiting; BoughLie = growing; }
+                    else { Release(Plate); Release(PlateLie); Plate = waiting; PlateLie = growing; }
+                    waiting = growing = null;
+                    Sharpened++;
+                    yield return false;
+                }
+                if (coarse == 0) yield break;
+                var all = new int[TreeSpecies.Count];
+                for (int i = 0; i < all.Length; i++) all[i] = i;
+                foreach (bool _ in Build(all)) yield return false;
+            }
+        }
+
+        IEnumerable<bool> Build(IReadOnlyList<int> wanted)
         {
             foreach (int done in Stock.Prepare(wanted))
             {
                 if (done >= 0) Send(done);
                 yield return false;
             }
-            if (!Bough)
+        }
+
+        IEnumerable<bool> Grow(IngredientSurface from, bool lie, int size, int least)
+        {
+            int levels = 1;
+            while (size >> levels >= least) levels++;
+            growing = new Texture2D(size, size, blocks ? TextureFormat.BC7 : TextureFormat.RGBA32, levels, lie)
             {
-                foreach (var made in Pack(Stock.Boughs, TreeLeaf.Levels, TreeLeaf.Cell, "Boughs"))
-                {
-                    if (made.Item1) { Bough = made.Item1; BoughLie = made.Item2; }
-                    yield return false;
-                }
-            }
-            int have = 0;
-            for (int i = 0; i < TreeSpecies.Count; i++) if (Stock[i] != null) have++;
-            if (have == painted) yield break;
-            foreach (var made in Pack(Stock.Plate, TreeStock.Levels, TreeStock.Cell, "Far trees"))
+                name = from.Name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 1
+            };
+            var mips = new SurfaceMips(blocks, size);
+            foreach (bool ready in mips.Run(from, lie))
             {
-                if (made.Item1)
-                {
-                    Release(Plate); Release(PlateLie);
-                    Plate = made.Item1; PlateLie = made.Item2;
-                    painted = have;
-                }
+                if (ready && mips.Level < levels) growing.SetPixelData(mips.Bytes, mips.Level);
                 yield return false;
             }
+            growing.Apply(updateMipmaps: false, makeNoLongerReadable: true);
         }
 
         void Send(int build)
         {
             const MeshUpdateFlags trusted = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
             var from = Stock[build];
+            // Two may have asked for it.
+            if (meshes[build, 0]) { from.Levels = null; return; }
             // Wind may carry a leaf a little way out of the box.
             var box = new Bounds();
             box.SetMinMax(new Vector3(-from.Wide - 1, from.Low - 1, -from.Wide - 1), new Vector3(from.Wide + 1, from.Tall + 1, from.Wide + 1));
@@ -134,47 +160,6 @@ namespace Labyrinth.Rendering
             from.Levels = null;
         }
 
-        // Both pictures of a sheet, in blocks where the card reads them.
-        static IEnumerable<(Texture2D, Texture2D)> Pack(LeafSheet sheet, int levels, int cell, string name)
-        {
-            bool blocks = SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
-            var maps = new[] { new byte[levels][], new byte[levels][] };
-            foreach (bool _ in sheet.Shrink(levels, cell, maps[0], maps[1])) yield return default;
-            // Without blocks the sheet stays open, at half the side.
-            int skip = blocks ? 0 : 1;
-            var made = new Texture2D[2];
-            var rows = new int[4];
-            for (int map = 0; map < 2; map++)
-            {
-                var into = made[map] = new Texture2D(sheet.Size >> skip, sheet.Size >> skip, blocks ? TextureFormat.BC7 : TextureFormat.RGBA32, levels - skip, map == 1)
-                {
-                    name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 1
-                };
-                var packer = map == 0 ? new SurfaceBlocks(.6f, 1, .4f, .6f) : new SurfaceBlocks(1, 1, .7f, .45f);
-                for (int m = skip; m < levels; m++)
-                {
-                    int wide = sheet.Size >> m, done = 0;
-                    byte[] texels = maps[map][m], data = blocks ? new byte[wide * wide] : texels;
-                    if (blocks)
-                        for (int y = 0; y < wide; y += 4)
-                        {
-                            for (int x = 0; x < wide; x += 4)
-                            {
-                                for (int k = 0; k < 4; k++) rows[k] = 4 * ((y + k) * wide + x);
-                                packer.Pack(texels, rows, data, y * wide + 4 * x);
-                            }
-                            if ((done += wide) < 4096) continue;
-                            done = 0;
-                            yield return default;
-                        }
-                    into.SetPixelData(data, m - skip);
-                }
-                into.Apply(updateMipmaps: false, makeNoLongerReadable: true);
-                if (map == 0) yield return default;
-            }
-            yield return (made[0], made[1]);
-        }
-
         static void Release(Object item) { if (item) Object.Destroy(item); }
 
         public void Dispose()
@@ -182,7 +167,7 @@ namespace Labyrinth.Rendering
             work.Dispose();
             Complete = true;
             foreach (var mesh in meshes) Release(mesh);
-            Release(Bough); Release(BoughLie); Release(Plate); Release(PlateLie);
+            Release(Bough); Release(BoughLie); Release(Plate); Release(PlateLie); Release(growing); Release(waiting);
             if (shared == this) shared = null;
         }
     }

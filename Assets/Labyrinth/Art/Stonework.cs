@@ -218,7 +218,7 @@ namespace Labyrinth.Art
             V q = b+front-u*(edge*(.38f+Rules.Unit(key,12)))+Y*(edge*(.29f+Rules.Unit(key,21)));
             V r = c+front-u*(edge*(.29f+Rules.Unit(key,13)))-Y*(edge*(.32f+Rules.Unit(key,22)));
             V s = d+front+u*(loss*(.41f+Rules.Unit(key,14)))-Y*loss;
-            int bed = Tint(face,.42f), heel = Tint(shade < 0 ? face : shade,.84f), sun = Tint(face,1.12f);
+            int bed = Tint(face,.80f), heel = Tint(shade < 0 ? face : shade,.84f), sun = Tint(face,1.12f);
             Panel(a,b,q,p,n-Y,bed,Matte,heel);
             Panel(b,c,r,q,n+u,bed,Matte,Tint(face,.92f));
             if (chip < .37f)
@@ -264,10 +264,10 @@ namespace Labyrinth.Art
             Panel(a,b,corner,d,n,Tint(shade,.82f),Matte,face);
             // These wedges share their mitre. Reuse the two corners
             // across the full height of the rough upper works.
-            int i = Add(b,n,Tint(shade,.54f),Matte);
-            Add(c,n,Tint(face,.47f),Matte);
+            int i = Add(b,n,Tint(shade,.86f),Matte);
+            Add(c,n,Tint(face,.84f),Matte);
             Add(corner,n,Tint(face,.91f),Matte);
-            Add(d,n,Tint(face,.43f),Matte);
+            Add(d,n,Tint(face,.82f),Matte);
             if (V.Dot(V.Cross(u,Y),n) > 0)
             {
                 Face(i,i+1,i+2);
@@ -300,11 +300,11 @@ namespace Labyrinth.Art
                 V b = right+v*inset+Y*(lip-loss*(.45f+.55f*Rules.Unit(id,4)));
                 int c = Mix(crown,0x65693e,Rules.Unit(id,5)*.82f);
                 if (i == 0 || i == count)
-                    Panel(right-v*width,right+v*width,b,a,i == 0 ? -u : u,Tint(color,.72f),Matte,c);
+                    Panel(right-v*width,right+v*width,b,a,i == 0 ? -u : u,Tint(color,.90f),Matte,c);
                 if (i > 0)
                 {
-                    Panel(left-v*width,right-v*width,a,back,-v,Tint(c,.62f),Matte,c);
-                    Panel(left+v*width,right+v*width,b,front,v,Tint(c,.62f),Matte,c);
+                    Panel(left-v*width,right-v*width,a,back,-v,Tint(c,.87f),Matte,c);
+                    Panel(left+v*width,right+v*width,b,front,v,Tint(c,.87f),Matte,c);
                     Panel(back,a,b,front,Y,Tint(c,1.09f));
                     IvyRoot(V.Lerp(left,right,Rules.Unit(id,6))-v*width,u,-v,Rules.Stream(id,7),true);
                     IvyRoot(V.Lerp(left,right,Rules.Unit(id,8))+v*width,u,v,Rules.Stream(id,9),true);

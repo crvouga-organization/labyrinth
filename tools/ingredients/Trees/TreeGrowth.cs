@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
+using Labyrinth.Rendering;
 using V = System.Numerics.Vector3;
 
-namespace Labyrinth.Rendering
+namespace Labyrinth.Baking
 {
     // A stream of draws that is the same on every machine.
     internal struct TreeDice
@@ -20,28 +21,6 @@ namespace Labyrinth.Rendering
             do v = new V(Even(), Even(), Even()); while (v.LengthSquared() > 1);
             return v;
         }
-    }
-
-    // How one build of tree grows. Metres, for a tree of the given height.
-    internal sealed class TreeHabit
-    {
-        public Timber Kind;
-        public float Height, Bole, Spread;     // bole and crown radius
-        public float Bare;                     // share of the height without a crown
-        public float Low, High;                // how the crown closes at its foot and its top
-        public float Lobes, Bend, Lean;
-        public int Points, Leaders = 1;
-        public float Step = .3f, Reach = 2.6f, Kill = .62f, Up = .12f, Along = .45f, Leader = .75f;
-        public float Card = .66f;              // metres across one spray
-        public int Cards = 3;                  // sprays at the end of a twig
-        public float Side = .8f;               // and on each piece of it before the end
-        public float Lift = .7f;               // how much sprays turn to the sky
-        public float Flare = .8f;
-        public int Skin, Leaf;                 // slices of the scans and of the leaves
-        public int Clouds;                     // foliage in flat pads instead of one crown
-        public bool Whorls;                    // boughs in tiers up a straight leader
-        public int Fronds;                     // one crown of long leaves and no branches
-        public float Broken;                   // share of the height a dead tree has lost
     }
 
     // Nodes of wood, every one after its parent.
@@ -65,7 +44,7 @@ namespace Labyrinth.Rendering
         // Leaves pull the wood towards them until each has a twig. After
         // Runions, Lane and Prusinkiewicz 2007, "Modeling Trees with a Space
         // Colonization Algorithm".
-        public IEnumerable<bool> Grow(ulong seed)
+        public void Grow(ulong seed)
         {
             var dice = new TreeDice(seed);
             var wood = this;
@@ -135,9 +114,9 @@ namespace Labyrinth.Rendering
                 int tip = wood.Add(Stem(0), -1, false);
                 for (float y = h.Step; y < foot; y += h.Step) tip = wood.Add(Stem(y), tip, false);
                 wood.Post(.8f);
-                yield break;
+                return;
             }
-            if (h.Whorls) { wood.Tiers(dice, Stem, foot); yield break; }
+            if (h.Whorls) { wood.Tiers(dice, Stem, foot); return; }
 
             // The bole, then as much of a leader as the species keeps.
             int top = wood.Add(Stem(0), -1, false);
@@ -175,9 +154,7 @@ namespace Labyrinth.Rendering
                 }
                 for (int i = 0; i < count; i++) if (gap[i] >= 0 && gap[i] < h.Kill * h.Kill) gap[i] = -1;
             }
-            yield return false;
             Meet();
-            yield return false;
             var drawn = new Dictionary<int, V>();
             var order = new List<int>();
             for (int round = 0; round < 110 && wood.At.Count < 6000; round++)
@@ -208,7 +185,6 @@ namespace Labyrinth.Rendering
                 }
                 if (wood.At.Count == before) break;
                 Meet();
-                yield return false;
             }
             wood.Thicken();
         }

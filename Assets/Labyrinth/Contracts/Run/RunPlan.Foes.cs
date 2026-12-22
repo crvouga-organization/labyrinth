@@ -47,6 +47,15 @@ namespace Labyrinth.Contracts
             guards.Add(new FoeDen(kind, Maze.Bays[court].At, court));
         }
 
+        // Some choose their own corner of the court. Not the one with a fire.
+        bool AtFire(int from)
+        {
+            for (int i = from; i < lairs.Count; i++)
+                foreach (var s in spots)
+                    if (s.Kind == SpotKind.Hearth && s.Ring != Ring.None && s.At.Distance(lairs[i].At) < 6.5f) return true;
+            return false;
+        }
+
         sealed class Pack
         {
             internal Point At;
@@ -115,7 +124,9 @@ namespace Labyrinth.Contracts
                     for (int i = 0; i < deck.Count && !placed; i++)
                     {
                         var kind = deck[i];
+                        int had = lairs.Count;
                         if (!Suits(kind, pack, before, dealt) || !Lay(land, pack, kind)) continue;
+                        if (AtFire(had)) { lairs.RemoveRange(had, lairs.Count - had); continue; }
                         deck.RemoveAt(i);
                         dealt[(int)kind]++;
                         before = pack.Woken ? FoeKind.Count : kind;

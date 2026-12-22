@@ -201,6 +201,13 @@ namespace Labyrinth.Checks.Run
                 return true;
             }
             if (Attacking(f)) return false;
+            // It keeps to its own court and leaves alone whoever stands
+            // outside. Waiting for it at the door, both would wait for ever.
+            if (index != 1 && f.Home >= 0 && plan.Maze.Find(Here) != f.Home && f.Anchor.Distance(Here) > Maze.Pitch * .5f + 1)
+            {
+                Tick(Steer(plan.Maze.Bays[f.Home].At).Unit, d);
+                return true;
+            }
             // Wait a little beyond its arms, where there is time to see what comes.
             float hold = f.Kind == FoeKind.Rootmother ? 5.2f : 4.4f;
             if (gap > 9) Tick(Steer(f.At).Unit * Walking.Sprint, d);

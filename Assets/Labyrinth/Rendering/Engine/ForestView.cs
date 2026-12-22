@@ -18,12 +18,13 @@ namespace Labyrinth.Rendering
         readonly Forest forest;
         readonly ForestPicker picker;
         readonly TreeShelf shelf;
-        readonly Material trees, plates;
+        readonly Material trees, solid, plates;
         readonly Mesh far;
         readonly int farTriangles;
         readonly MaterialPropertyBlock[] blocks = new MaterialPropertyBlock[ForestPicker.Lists];
         readonly V4[] planes = new V4[4];
         Matrix4x4[] placed = new Matrix4x4[1024];
+        int bound;
 
         // Drawn in the last frame, with three shadow maps and without the depth
         // that goes ahead.
@@ -39,10 +40,9 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < blocks.Length; i++) blocks[i] = new MaterialPropertyBlock();
             trees = DistrictView.MakeMaterial("LabyrinthTree");
             plates = DistrictView.MakeMaterial("LabyrinthFarTree");
-            trees.SetTexture("_LabBough", shelf.Bough);
-            trees.SetTexture("_LabBoughLie", shelf.BoughLie);
-            plates.SetTexture("_LabPlate", shelf.Plate);
-            plates.SetTexture("_LabPlateLie", shelf.PlateLie);
+            solid = new Material(trees) { name = "Solid casters" };
+            solid.EnableKeyword("_SOLID");
+            Bind();
             var corners = forest.Plates(out int[] faces);
             farTriangles = faces.Length / 3;
             far = new Mesh { name = "Far trees" };
@@ -55,6 +55,24 @@ namespace Labyrinth.Rendering
             far.SetIndices(faces, MeshTopology.Triangles, 0, false);
             far.bounds = new Bounds(Vector3.zero, Vector3.one * 4000);
             far.UploadMeshData(true);
+        }
+
+        void Bind()
+        {
+            trees.SetTexture("_LabBough", shelf.Bough);
+            trees.SetTexture("_LabBoughLie", shelf.BoughLie);
+            plates.SetTexture("_LabPlate", shelf.Plate);
+            plates.SetTexture("_LabPlateLie", shelf.PlateLie);
+            bound = shelf.Sharpened;
+        }
+
+        // The full sheets may still be on their way. False when they are here.
+        public bool Settle(double milliseconds)
+        {
+            if (shelf.Complete) return false;
+            shelf.Step(milliseconds);
+            if (bound != shelf.Sharpened) Bind();
+            return true;
         }
 
         static V Read(Vector3 v) => new V(v.x, v.y, v.z);
@@ -96,6 +114,7 @@ namespace Labyrinth.Rendering
             {
                 bool cast = d.List >= 3;
                 look.matProps = blocks[d.List];
+                look.material = cast && d.Level == 2 ? solid : trees;
                 look.shadowCastingMode = cast ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off;
                 // Near trees go first and hide what stands behind them.
                 look.worldBounds = new Bounds(at + on * (cast ? 0 : d.Level == 0 ? 6 : d.Level == 1 ? 32 : 80), Vector3.one * 800);
@@ -133,6 +152,7 @@ namespace Labyrinth.Rendering
         public void Dispose()
         {
             if (trees) Object.Destroy(trees);
+            if (solid) Object.Destroy(solid);
             if (plates) Object.Destroy(plates);
             if (far) Object.Destroy(far);
         }

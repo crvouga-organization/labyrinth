@@ -72,6 +72,7 @@ internal static partial class Shot {
   static partial void AddSky(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddTown(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddPeople(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
+  static partial void AddProps(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddFoes(Pack pack);
   static byte[] Bytes(float[] f) => MemoryMarshal.AsBytes(f.AsSpan()).ToArray();
   static float[] Floats(Vector4[] v) => MemoryMarshal.Cast<Vector4, float>(v).ToArray();
@@ -150,7 +151,7 @@ internal static partial class Shot {
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
     Names = cams.Select(c => c[0]).ToArray(); Plans = cams; Views = cams.Select(c => (Spot(c[1], c[2]), Spot(c[3], c[4]))).ToArray();
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
-    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddFoes(pack);
+    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack);
     Lap("meshes"); Console.WriteLine($"  {surfaces.Count} surfaces, triangles by level {string.Join(" ", saved)}, {extra / 1e6:F1} MB more, cut and reduced in {reduction.ElapsedMilliseconds} ms");
     float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
     pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, tiles.MeanRoughness.X, tiles.MeanRoughness.Y, tiles.MeanRoughness.Z, 0, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
@@ -193,7 +194,13 @@ internal static partial class Shot {
     }
     Seen[^1].Add((eye, view, ahead, key)); var data = new List<float>(); data.AddRange(Floats(view * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1))); data.AddRange(Floats(casts));
     data.AddRange(new[] { eye.X, eye.Y, eye.Z, 0, reach[0], reach[1], reach[2], 1f / map });
-    var near = lamps.OrderBy(x => V.DistanceSquared(x.Center, eye + ahead * 2) / (x.Range * x.Range)).Take(8).ToArray();
+    // The game's pipeline never sees a lamp whose light stays out of the picture.
+    bool Reaches(Lantern x) {
+      foreach (int side in new[] { -1, 1 }) foreach (var (n, d) in new[] { (new V(view.M14 + side * view.M11, view.M24 + side * view.M21, view.M34 + side * view.M31), view.M44 + side * view.M41), (new V(view.M14 + side * view.M12, view.M24 + side * view.M22, view.M34 + side * view.M32), view.M44 + side * view.M42) })
+        if (V.Dot(n, x.Center) + d < -x.Range * n.Length()) return false;
+      return true;
+    }
+    var near = lamps.Where(Reaches).OrderBy(x => V.DistanceSquared(x.Center, eye + ahead * 2) / (x.Range * x.Range)).Take(8).ToArray();
     float dusk = Math.Clamp((.16f - s.Sun.Y) * 4, 0, 1), amount = MathF.Max(dusk, .5f * rain);
     for (int i = 0; i < 8; i++) data.AddRange(i < near.Length ? new[] { near[i].Center.X, near[i].Center.Y, near[i].Center.Z, 1 / (near[i].Range * near[i].Range) } : new float[] { 0, -999, 0, 1 });
     for (int i = 0; i < 8; i++) { float p = i < near.Length ? near[i].Strength * amount : 0; data.AddRange(new[] { p, p * .434f, p * .084f, i == 0 && amount > .005f ? near.Length : 0 }); }

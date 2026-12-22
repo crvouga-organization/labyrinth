@@ -24,7 +24,11 @@ start one. Voyages saved before that keep the rules they began with.
 | Where an island puts all that, and what people say about it | [RunPlan.IslandGrowth.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.IslandGrowth.cs), [RunPlan.IslandPages.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.IslandPages.cs) |
 | How any of it looks | [HuntIslandFittings.cs](../Assets/Labyrinth/Rendering/HuntIslandFittings.cs), placed by [HuntIslandPieces.cs](../Assets/Labyrinth/Rendering/HuntIslandPieces.cs) |
 | The planting of the outer ring | [HuntHedges.cs](../Assets/Labyrinth/Rendering/HuntHedges.cs) |
-| Enemy behaviour, the Hunter and the Warden | [Simulation/Run](../Assets/Labyrinth/Simulation/Run) |
+| Which enemies lie where, and which keeper has the heart | [RunPlan.Foes.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Foes.cs) |
+| Enemy behaviour | [RunFoesOrdinary.cs](../Assets/Labyrinth/Simulation/Run/RunFoesOrdinary.cs), [RunFoesHunter.cs](../Assets/Labyrinth/Simulation/Run/RunFoesHunter.cs), [RunFoesBosses.cs](../Assets/Labyrinth/Simulation/Run/RunFoesBosses.cs) |
+| An enemy's body | a form in [FoesForms*.cs](../Assets/Labyrinth/Rendering/FoesForms.cs) |
+| How it moves | a pose for each state in [FoesMotion*.cs](../Assets/Labyrinth/Rendering/FoesMotion.cs) |
+| What it leaves behind | [FoesPerils.cs](../Assets/Labyrinth/Rendering/FoesPerils.cs) |
 | How a puzzle works | [Puzzles.cs](../Assets/Labyrinth/Contracts/Run/Puzzles.cs) |
 | Which puzzles a run has, where, and what they open | [RunPlan.Puzzles.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Puzzles.cs) |
 | What the slabs say | [PuzzleWords.cs](../Assets/Labyrinth/Player/PuzzleWords.cs) |
@@ -42,6 +46,42 @@ The maze, the puzzles, the foes and the island each add to a run in their own
 files, through the hooks in `RunPlan`, `RunState`, `Expedition` and `HuntScene`
 (`GrowMaze`, `ExchangeMaze`, `StepMaze`, `BuildMaze`, `ShowMaze` and so on).
 Each has its own dice, so changing one leaves the others where they were.
+
+## Foes
+
+Each asks for a different answer. The tell in its card is the one the player
+is shown, and the bots play by the same card.
+
+| Foe | What it changes |
+| --- | --- |
+| Briar, rat, hound | Watch for the crouch, step off the line |
+| Gloam moth | It wants the lantern. Put it out or put it down |
+| Sentinel | Stone while somebody looks at it |
+| Acolyte | Throws from afar. Break its line, then close in |
+| Rival | Fences as you do |
+| Pilferer | Steals and runs. Hurt it and it drops what it took |
+| Tethered | Two on a chain. Each raises the other, so fell them together |
+| Listener | Blind. Walk past it, or throw something it can hear |
+| Sump eel | Holds a pool. Keep to the dry side |
+| Wall crawler | Drops from above. Dust falls first |
+| Crier | One breath, then everybody knows. Reach it before it calls |
+| Doorward | A shield in front of the only door |
+| Fever sac | Bursts. Do it from afar, or beside something else |
+| False coffer | Breathes |
+| The Hunter | Follows sight, sound and light from its own den. Fire and wounds drive it off for a while, and it comes back stronger |
+
+Six keepers share the heart, one to a run, and a smaller one holds a court of
+the stone ring. Each has three phases and one thing it cannot bear: fire, salt
+or a handbell. Somebody on the island knows which. All of them stay behind
+when the crew walks away, and mend.
+
+A foe is one skin over its joints, grown once while the island loads. Its pose
+is a pure function of the authority's state, so every guest sees the same
+wind-up. `./lab check foes --bodies` grows every body twice, poses it in every
+state, walks it to see that no foot slides and measures each tell.
+`./lab check foes --bosses` stands somebody in front of every keeper, and
+`./lab check hunt --seed 12 --count 30` plays whole runs and says what killed
+whom.
 
 ## Puzzles
 
@@ -190,8 +230,23 @@ sitting. Whoever is crossed or promised to turns up again when the maze wakes.
 Lifting the treasure wakes the maze. Two walls fall and up to four rise, always
 leaving a way from every court. Fires go out from the inside, blades and
 shutters quicken, the hand of the clock turns back, roots feel a walk, and
-`RunRules.Waves` times something new gets up ahead of the treasure. Only the
-fire in the heart, lit by the end of the Warden, burns on.
+`RunRules.Waves` times something new gets up ahead of the treasure. How many of
+the sleeping lairs get up goes by the size of the crew (`RunRules.Rises`), and
+only some of those come looking for the treasure (`RunRules.Seekers`). The rest
+lie where they are until they see somebody. The Hunter makes for its den first.
+Only the fire in the heart, lit by the end of the Warden, burns on, and a coffer
+beside it holds what the way out will ask for.
+
+Whoever sits still by a burning fire in the maze gets their breath back, slowly
+and not all of it. It costs daylight, which is the price of everything else as
+well. Coins buy a meal from the gardener, binding from the librarian, and from
+the clockmender the end of every blade and hand, on the way out too. The stall
+in the stone ring keeps a shelf for the way out: a coat, mending, and a charm
+against the one blow that would have ended it.
+
+The flood roars for five seconds before it comes and only hurts whoever is
+still standing in it after `RunRules.SurgeBreath`. That is time enough to climb
+a bank or to leave the court.
 
 ## Checks
 
