@@ -190,9 +190,11 @@ Shader "Labyrinth/Sea"
                 float trail = lerp(w.broken, often, smoothstep(.15, .5, w.part)) * exp(-3.0 * age) * smoothstep(-1.2 / keen, 0, w.part);
                 trail = max(trail, often * exp(-3.0 * (w.part + 1)));
                 trail *= lerp(1, .15 + 1.25 * drift, saturate(.25 + 2.2 * (w.part < 0 ? 1 : age)));
-                // The last run up the sand carries a white edge.
+                // The last run up the sand carries a white edge, broad while the
+                // water still pushes up and a thread once it hangs and slides.
                 float up = smoothstep(-.17, -.05, w.part) * (1 - smoothstep(.10, .40, w.part));
-                float edge = w.wash * smoothstep(.038, .004, deep) * (.22 + .78 * up);
+                float push = smoothstep(-.172, -.160, w.part) * (1 - smoothstep(-.02, .12, w.part)) * saturate(w.tall * 2 - .3);
+                float edge = w.wash * smoothstep(lerp(.038, .26, push), .004, deep) * max(.22 + .78 * up, .9 * push);
                 float sheet = saturate(w.wash * 1.4) * lerp(.12, .52, up) * (.45 + .9 * drift) * smoothstep(-.6, .1, w.tall - .2);
                 float caps = saturate((_LabWind.z - 5) * .13) * smoothstep(.10, .26, a.w + .75 * b.w * gust) * saturate(coast.y * .4);
                 float amount = saturate(max(max(trail * .92, sheet), caps * .85));
@@ -268,7 +270,10 @@ Shader "Labyrinth/Sea"
                 // What a steep face mirrors is the beach and the water before it.
                 float low = saturate(-mirror.y * 3.5) * saturate(coast.y * 2.2 - .5);
                 mirror.y = abs(mirror.y) + .9 * sigma * (1 - nv);
-                half3 sky = Dome(normalize(mirror), max(2 + 9 * sigma, 1 + log2(1 + 260 * sqrt(bend))));
+                // Low in the sky clouds lie in thin bands, and the least tilt
+                // sweeps over many of them.
+                mirror = normalize(mirror);
+                half3 sky = Dome(mirror, max(2 + 9 * sigma, 1 + log2(1 + 260 * sqrt(bend))) + 2.4 * exp(-9 * mirror.y));
                 sky = lerp(sky, _LabDown.rgb * lerp(half3(.9, 1.0, .95), half3(1.25, 1.12, .84), stir) + _LabSide.rgb * .10, low);
                 half3 seen = sky * fresnel;
 
