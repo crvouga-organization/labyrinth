@@ -313,6 +313,9 @@ namespace Labyrinth.Checks
                         for (int i = 0; i < sheet.Count[list]; i++)
                         {
                             // Its highest, lowest, foremost and hindmost corners speak for the rest.
+                            // One in the mouth of a brook has water of its own.
+                            var middle = Placed(corners[0], sheet.Texels, (int)sheet.Copies[list][i].X);
+                            if (island.Sample(new Point(middle.X, middle.Z)).Water > Harbor.Sea + .06f) continue;
                             var body = corners.Select(c => Placed(c, sheet.Texels, (int)sheet.Copies[list][i].X)).ToArray();
                             foreach (var p in new[] { body.MaxBy(q => q.Y), body.MinBy(q => q.Y), body.MaxBy(q => q.X), body.MinBy(q => q.X), body.MaxBy(q => q.Z), body.MinBy(q => q.Z) })
                             {
