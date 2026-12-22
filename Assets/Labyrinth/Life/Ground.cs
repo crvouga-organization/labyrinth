@@ -128,6 +128,13 @@ namespace Labyrinth.Life
             Add(new Solid(p, half, map.Sample(p).Y + height), p, half);
         }
 
+        // The survey's stems have grown into full trees, and more stand between
+        // them. A walker keeps clear of the same boles that a sailor bumps into.
+        internal void Plant(Woods woods)
+        {
+            foreach (var tree in woods.Trunks) Post(tree.At, tree.Radius, tree.Height);
+        }
+
         internal readonly TradeStand Stall;
 
         public Ground(IIsland island, bool workingFarm)
