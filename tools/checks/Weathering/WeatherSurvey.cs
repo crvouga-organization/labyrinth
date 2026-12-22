@@ -100,7 +100,7 @@ namespace Labyrinth.Checks
             Console.WriteLine("hidden " + string.Join(" ", Enumerable.Range(2, 17).Select(i => $"{hides[2 * i],4:P0}")));
             string[] kinds = { "clear", "broken", "overcast", "rain", "snow", "ash" };
             string Shares(double[] of, int many) => string.Join(" ", of.Take(many).Select(x => $"{x,8:P0}"));
-            Console.WriteLine($"{"",41} | the sky as it is{"",37} | with FrameFacts.Fair and Spells{"",22} | without its fate, now and fair, then rain");
+            Console.WriteLine($"{"",41} | Fair and Spells switched off{"",25} | the sky as it is{"",37} | without its fate, Fair off and on, then rain");
             Console.WriteLine("seed  fate               mm a month  damp | " + string.Join(" ", kinds.Select(k => $"{k,8}")) + " | " +
                 string.Join(" ", kinds.Select(k => $"{k,8}")) + " | " + string.Join(" ", kinds.Take(3).Concat(kinds.Take(4)).Select(k => $"{k,8}")) + " | showers a day, seconds each");
             var total = new double[4][];
@@ -113,8 +113,8 @@ namespace Labyrinth.Checks
                 var card = RunPlan.For(island).Card;
                 var ground = new Ground(island, false);
                 float relief = MathF.Abs(ground.Height(island.Port.Exit) - ground.Height(island.Port.Landing));
-                // As it is and fair, under the island's fate and without it.
-                var facts = new[] { new FrameFacts(), new FrameFacts { Fair = true, Spells = true }, new FrameFacts(), new FrameFacts { Fair = true } };
+                // Switched off and as it is, under the island's fate and without it.
+                var facts = new[] { new FrameFacts { Fair = false, Spells = false }, new FrameFacts(), new FrameFacts { Fair = false }, new FrameFacts() };
                 facts[0].Settle(card);
                 facts[1].Settle(card);
                 var spent = new double[4][];

@@ -217,7 +217,7 @@ namespace Labyrinth.Rendering
             {
                 bool corner = to.Y - from.Y > .1f;
                 float run = (to - from).Length();
-                if (corner) gap *= .55f;
+                if (corner) gap = Min(gap, .42f);
                 for (float at = gap * roll.Roll(); at < run; at += gap * roll.Between(.5f, 1.5f))
                 {
                     var p = OnHedge(b, from + (to - from) * (at / run), out var n);

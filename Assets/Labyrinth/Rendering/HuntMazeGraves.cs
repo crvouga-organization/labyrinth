@@ -24,7 +24,10 @@ namespace Labyrinth.Rendering
             var inside = new Fittings();
             float x = along - .2f, z = deep - .16f;
             inside.Face(new Vector3(-x, 0, z), new Vector3(x, 0, z), new Vector3(x, 0, -z), 0x0f0f12, Matte, new Vector3(-x, 0, -z));
-            inside.Lump(new Vector3(-x + .22f, .02f, 0), new Vector3(.1f, .06f, .09f), Bone, Matte, 9, 6);
+            // On its back, the crown to the end.
+            var head = new Fittings();
+            head.Skull(default, 0, .098f, Bone);
+            inside.Add(head, new Matrix4x4(0, 0, -1, 0, -1, 0, 0, 0, 0, 1, 0, 0, -x + .22f, -.015f, 0, 1));
             for (int i = 0; i < 6; i++) inside.Rod(new Vector3(-x + .48f + i * .09f, .012f, -.13f), new Vector3(-x + .46f + i * .09f, .012f, .13f), .012f, .012f, Bone, Matte, 5, false, false);
             foreach (int s in Sides) inside.Rod(new Vector3(.2f, .012f, s * .06f), new Vector3(x - .12f, .012f, s * .1f), .018f, .016f, Bone, Matte, 5);
             f.Add(inside, m.Put(b.At, b.Top - .185f), face.Yaw);
