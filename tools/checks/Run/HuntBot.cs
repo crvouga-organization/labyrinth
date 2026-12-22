@@ -29,7 +29,7 @@ namespace Labyrinth.Checks.Run
         internal ulong Seed;
         internal string Habit, End = "", Where = "Deck";
         internal bool Won, Stuck;
-        internal int Ticks, Day, Dodges, Blows, Hurts, Healed, Kills, Coins, HunterVisits, Drops, Reloads, Falls, Rescues;
+        internal int Ticks, Day, Clock, Dodges, Blows, Hurts, Healed, Kills, Coins, HunterVisits, Drops, Reloads, Falls, Rescues;
         internal readonly List<string> Log = new List<string>();
         internal readonly Dictionary<string, int> Stage = new Dictionary<string, int>();
         internal readonly Dictionary<string, int> Harm = new Dictionary<string, int>();
@@ -109,6 +109,7 @@ namespace Labyrinth.Checks.Run
             catch (InvalidDataException e) { report.End = "STUCK " + e.Message; report.Stuck = true; }
             report.Won = game.Won;
             report.Day = Run.Day;
+            report.Clock = game.Clock;
             report.Kills = Me.Kills;
             report.Coins = Run.Coins;
             report.Where = stage;
@@ -168,10 +169,10 @@ namespace Labyrinth.Checks.Run
             Dwell(Math.Max(0, health - Me.Health));
             health = Me.Health;
             Trail();
-            for (int i = 1; i < input.Length; i++)
+            for (int i = 0; i < input.Length; i++)
             {
-                if (game[i].Life == Condition.Down && !fallen.Contains(i)) { fallen.Add(i); report.Falls++; Say($"mate {i} fell to {Cause(Run.Crew[i].Felled)}"); }
-                if (game[i].Life == Condition.Awake && fallen.Remove(i)) { report.Rescues++; Say($"mate {i} is up"); }
+                if (game[i].Life == Condition.Down && !fallen.Contains(i)) { fallen.Add(i); report.Falls++; Say($"{(i == 0 ? "I" : "mate " + i)} fell to {Cause(Run.Crew[i].Felled)}"); }
+                if (game[i].Life == Condition.Awake && fallen.Remove(i)) { report.Rescues++; Say($"{(i == 0 ? "I am" : "mate " + i + " is")} up"); }
             }
             Watch?.Invoke(game, life);
             if (Keep != null) Moments();
@@ -524,7 +525,8 @@ namespace Labyrinth.Checks.Run
         {
             if (Self.Life != Condition.Awake) return false;
             bool night = game.Clock >= Rules.Dusk;
-            if (Me.Lit != (night && Me.Oil > 0 && !game.Quenched(0))) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
+            // A drowned glass puts the lamp out by itself, and a press beside it only lights it again for a moment.
+            if (!game.Quenched(0) && Me.Lit != (night && Me.Oil > 0)) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
             // Nothing can follow a boat, and nobody should step out of one.
             if (game.Phase % Harbor.Journey != 0 && Harbor.OnBoat(Here, game.Phase)) return false;
             if (Clear() || Shelter() || Statue() || Duck()) return true;
