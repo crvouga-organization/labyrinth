@@ -84,8 +84,11 @@ Shader "Labyrinth/Ground"
                     float seconds = _LabWind.w;
                     // The sea now, and the wave the sand still holds.
                     float2 now = Washed(coast, flat, seconds);
+                    if (marine) drowned = max(0, now.x - above);
                     wash = smoothstep(.055, -.02, above - now.y);
                     film = smoothstep(.03, -.01, above - now.x - .012) * (1 - smoothstep(.0, .3, drowned));
+                    // Sand just left by a wave still mirrors the sky.
+                    film = max(film, .85 * smoothstep(.03, -.05, above - now.y) * (1 - smoothstep(0, .2, drowned)));
                     // A damp band stays above the highest wave.
                     wash = max(wash, .72 * smoothstep(.62, .12, above + .3 * (mid - .5)));
                 }
@@ -125,6 +128,8 @@ Shader "Labyrinth/Ground"
                     float shore = max(edge, above < .2 ? smoothstep(.2, -.4, above) : 0);
                     Skin beach = TakeSkin(flat, dx.xz, dy.xz, away, SKIN_SAND);
                     Skin wetter = TakeSkin(flat, dx.xz, dy.xz, away, SKIN_RIPPLES);
+                    // Packed by the sea, but the same sand.
+                    wetter.albedo = lerp(wetter.albedo, beach.albedo * (.42 + .8 * wetter.height), .7);
                     LaySkin(beach, wetter, smoothstep(.75, .25, above + .5 * (mid - .5)));
                                         // Shingle gathers in banks near the top of the beach and on steep ones.
                     float stones = smoothstep(.54, .74, wide * .62 + mid * .38 + 1.6 * (slope - .05)) * smoothstep(-.6, .4, above) * smoothstep(2.4, 1.1, above);
