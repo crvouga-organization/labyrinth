@@ -176,7 +176,9 @@ namespace Labyrinth.Simulation
             }
             var bays = plan.Maze.Bays;
             if (f.Home < 0 || f.Home >= bays.Count || here.Distance(bays[f.Home].At) < 2.2f || run.Ticks % (50 * Rules.Hz) == 0) f.Home = (short)Errand(here);
-            return Seek(cat, f.Home < 0 ? Island.Works.Den : ahead(bays[f.Home].At), RunRules.HunterProwl * (1 + .06f * Scars));
+            // Nowhere to go means home, and that is no straight line either.
+            if (f.Home < 0 && here.Distance(Island.Works.Den) < 2) return Seek(cat, Island.Works.Den, 0);
+            return Seek(cat, ahead(f.Home < 0 ? Island.Works.Den : bays[f.Home].At), RunRules.HunterProwl * (1 + .06f * Scars));
         }
 
         Body Rush(Body cat, ref Foe f, int ticks)
