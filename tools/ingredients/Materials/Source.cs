@@ -14,6 +14,7 @@ namespace Labyrinth.Materials
     {
         public string Name, Site, Asset, Author, Page;
         public float Metres, Mean, Saturation, Flatten, Relief, Contrast;
+        public int Kilobytes;
         public float[] Tint;
         public (string map, string sha)[] Files;
 
@@ -30,6 +31,7 @@ namespace Labyrinth.Materials
                     Asset = row.GetProperty("asset").GetString(), Author = row.GetProperty("author").GetString(),
                     Page = row.GetProperty("page").GetString(), Metres = row.GetProperty("metres").GetSingle(),
                     Mean = Number("mean", 0), Saturation = Number("saturation", 1), Flatten = Number("flatten", .5f),
+                    Kilobytes = row.GetProperty("kilobytes").GetInt32(),
                     Relief = Number("relief", 1), Contrast = Number("contrast", 1),
                     Tint = row.TryGetProperty("tint", out var t) ? t.EnumerateArray().Select(x => x.GetSingle()).ToArray()
                                                                  : new[] { 1f, 1f, 1f },

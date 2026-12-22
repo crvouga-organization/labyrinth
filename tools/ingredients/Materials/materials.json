@@ -25,7 +25,8 @@
    1.03,
    1,
    0.95
-  ]
+  ],
+  "kilobytes": 365
  },
  {
   "name": "ripples",
@@ -48,7 +49,8 @@
   "saturation": 0.9,
   "flatten": 0.8,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 315
  },
  {
   "name": "shingle",
@@ -71,7 +73,8 @@
   "saturation": 0.75,
   "flatten": 0.7,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 350
  },
  {
   "name": "stones",
@@ -114,7 +117,8 @@
   "saturation": 0.85,
   "flatten": 0.5,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 365
  },
  {
   "name": "leaves",
@@ -162,7 +166,8 @@
    0.95,
    1,
    0.93
-  ]
+  ],
+  "kilobytes": 330
  },
  {
   "name": "cliff",
@@ -185,7 +190,8 @@
   "saturation": 0.75,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 365
  },
  {
   "name": "oak",
@@ -213,7 +219,8 @@
    1.05,
    1,
    0.88
-  ]
+  ],
+  "kilobytes": 330
  },
  {
   "name": "turf",
@@ -236,7 +243,8 @@
   "saturation": 0.85,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 450
  },
  {
   "name": "gravel",
@@ -279,7 +287,13 @@
   "saturation": 0.8,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "tint": [
+   1.02,
+   1,
+   0.95
+  ],
+  "kilobytes": 315
  },
  {
   "name": "mud",
@@ -322,7 +336,13 @@
   "saturation": 0.9,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "tint": [
+   1.02,
+   1,
+   0.93
+  ],
+  "kilobytes": 315
  },
  {
   "name": "moss",
@@ -365,7 +385,13 @@
   "saturation": 0.75,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "tint": [
+   0.94,
+   1,
+   0.88
+  ],
+  "kilobytes": 350
  },
  {
   "name": "soil",
@@ -408,7 +434,13 @@
   "saturation": 0.8,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "tint": [
+   1,
+   1,
+   0.92
+  ],
+  "kilobytes": 315
  },
  {
   "name": "path",
@@ -431,7 +463,8 @@
   "saturation": 0.72,
   "flatten": 0.7,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 315
  },
  {
   "name": "hay",
@@ -474,7 +507,13 @@
   "saturation": 0.9,
   "flatten": 0.7,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "tint": [
+   0.98,
+   1,
+   0.8
+  ],
+  "kilobytes": 315
  },
  {
   "name": "strata",
@@ -497,7 +536,13 @@
   "saturation": 0.9,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "tint": [
+   1.05,
+   1,
+   0.92
+  ],
+  "kilobytes": 315
  },
  {
   "name": "mossrock",
@@ -520,7 +565,8 @@
   "saturation": 0.7,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 315
  },
  {
   "name": "granite",
@@ -539,11 +585,17 @@
   ],
   "version": "2021-10-31",
   "measured": 2.0,
-  "mean": 0.24,
+  "mean": 0.22,
   "saturation": 0.75,
   "flatten": 0.5,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "tint": [
+   1.03,
+   1,
+   0.94
+  ],
+  "kilobytes": 315
  },
  {
   "name": "masonry",
@@ -586,7 +638,8 @@
   "saturation": 0.8,
   "flatten": 0.5,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 315
  },
  {
   "name": "cobbles",
@@ -629,7 +682,8 @@
   "saturation": 0.75,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 315
  },
  {
   "name": "plaster",
@@ -652,7 +706,13 @@
   "saturation": 0.9,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "tint": [
+   1.05,
+   1,
+   0.89
+  ],
+  "kilobytes": 295
  },
  {
   "name": "planks",
@@ -695,7 +755,8 @@
   "saturation": 0.9,
   "flatten": 0.5,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 315
  },
  {
   "name": "paint",
@@ -738,7 +799,8 @@
   "saturation": 0.9,
   "flatten": 0.4,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 280
  },
  {
   "name": "thatch",
@@ -761,7 +823,8 @@
   "saturation": 1,
   "flatten": 0.8,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 260
  },
  {
   "name": "shakes",
@@ -804,7 +867,8 @@
   "saturation": 0.9,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 315
  },
  {
   "name": "pine",
@@ -847,7 +911,13 @@
   "saturation": 0.75,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "tint": [
+   1,
+   1,
+   0.9
+  ],
+  "kilobytes": 315
  },
  {
   "name": "beech",
@@ -890,7 +960,13 @@
   "saturation": 0.7,
   "flatten": 0.6,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "tint": [
+   0.99,
+   1,
+   0.98
+  ],
+  "kilobytes": 260
  },
  {
   "name": "cloth",
@@ -933,7 +1009,8 @@
   "saturation": 0.8,
   "flatten": 0.7,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "kilobytes": 210
  },
  {
   "name": "iron",
@@ -953,9 +1030,15 @@
   "version": "2019-01-30",
   "measured": 0.0,
   "mean": 0.055,
-  "saturation": 0.45,
+  "saturation": 0.22,
   "flatten": 0.5,
   "relief": 1,
-  "contrast": 1
+  "contrast": 1,
+  "tint": [
+   1.06,
+   1,
+   0.9
+  ],
+  "kilobytes": 225
  }
 ]
