@@ -65,6 +65,9 @@ namespace Labyrinth.Rendering
             }
             else if (kind == Matte && d.HasValue && (panel & 60) >= DistrictPanels.Stone)
                 lean = Finishes.Laid(normal, b - a, d.Value - a);
+            // No two rooms behind a row of windows are the same.
+            else if ((panel & 60) == DistrictPanels.Opening)
+                lean = (byte)(Rules.Stream((ulong)(long)Round(a.X * 4 + a.Y * 512), (ulong)(long)Round(a.Z * 4)) & 7);
             Vertex Corner(Vector3 p, int i) => new Vertex(p, normal, color, kind,
                 panel == 0 ? (byte)0 : (byte)(panel | i), lean);
             Vertices.Add(Corner(a, 0));

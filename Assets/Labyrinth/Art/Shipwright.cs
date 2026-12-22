@@ -36,7 +36,9 @@ namespace Labyrinth.Art
                 Cord(lead+X*.324f,cleat+X*.094f+Y*.207f,.047f,.024f,Hemp,6);
             }
             // Bell pull on the outer cheek, within reach of the recall station.
-            Bell(hull+new V(1.6f,0,9.43f), X);
+            // It is a ship's bell, not the harbour's. The rail carries it below
+            // the eye, so nobody on deck has it between them and the shore.
+            Bell(hull+new V(1.6f,0,9.43f), X, .62f, .99f);
             Lantern(hull+new V(-1.62f,1.02f,9.42f), .88f);
             Beam(hull+new V(-1.62f,.37f,9.42f), hull+new V(-1.62f,1.05f,9.42f), .14f,Pine);
         }
@@ -294,21 +296,7 @@ namespace Labyrinth.Art
             }
             V yard = mast+Y*2.53f-Z*.145f;
             Spar(yard-X*.55f,yard+X*2.79f,.088f,.058f,Pine);
-            // Loose canvas gathered on the yard, pinched under each reef point.
-            V Fold(int j, int k)
-            {
-                float a = k*Tau/10;
-                float r = .152f+.048f*Sin(PI*(j%6)/6)+.017f*Cos(3*a+.35f*j);
-                return yard+new V(-.49f+j*.088f,.155f+Cos(a)*r+.017f*Sin(j),r*Sin(a));
-            }
-            for (int j = 0; j < 36; j++)
-            {
-                int c = j < 2 || j > 33 ? Red : j%6 == 0 ? Hemp : 0xddcda6;
-                for (int k = 0; k < 10; k++)
-                    Panel(Fold(j,k),Fold(j,k+1),Fold(j+1,k+1),Fold(j+1,k),
-                          Fold(j,k)-yard-X*(-.49f+j*.088f)-Y*.155f,c,Cloth,Tint(c,.92f));
-                if (j%6 == 0) Hoop(yard+X*(-.49f+j*.088f)+Y*.1f,Y,Z,.222f,.021f,Hemp,Cloth,10);
-            }
+            Furl(yard-X*.47f,yard+X*2.62f,Y,.082f,.158f,6,Red);
             V peak = mast+Y*5.93f;
             Cord(peak,yard+X*2.66f,.06f,.021f);
             Cord(peak,deck+new V(-1.79f,.59f,3),.12f,.019f,Tar);
