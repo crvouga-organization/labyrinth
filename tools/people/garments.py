@@ -29,7 +29,7 @@ def garments(k: Tailor):
     sleeve = .0012 + .0052 * bump((t - 1.62) / .5) + .003 * bump((t - .6) / .5)
     # The tail of a shirt goes inside the waistband, not through it.
     tail = np.where(y < .7, ease((y - .592) / .020), 1.) * (1 - k.armness) + k.armness
-    out.append(k.shell('shirt', top(.572, open_neck, 1.92), (loose + sleeve * k.armness + k.body_folds() + k.sleeve_folds(1.3)) * tail + .0012 * (1 - tail), linen, cloth, (1240, 330, 80)))
+    out.append(k.shell('shirt', top(.572, open_neck, 1.92), (loose + sleeve * k.armness + k.body_folds() + k.sleeve_folds(1.3)) * tail + .0012 * (1 - tail), linen, cloth, (1240, 330, 80), hang=.6))
     roll = bump((t - 1.12) / .10) * k.armness
     out.append(k.shell('rolled', top(.572, open_neck, 1.19), (loose + k.armness * (.002 + .004 * bump((t - .8) / .5)) + k.body_folds() + k.sleeve_folds(1.1) + roll * (.0060 + .0015 * np.sin(t * 190))) * tail + .0012 * (1 - tail),
                        linen, cloth, (1080, 290, 72), tone=1 - .25 * bump((t - 1.0) / .03) * k.armness))
@@ -40,7 +40,7 @@ def garments(k: Tailor):
     out.append(k.shell('underrolled', np.minimum(top(.545, open_neck, 1.19), show), loose * .8 + k.armness * (.002 + .004 * bump((t - .8) / .5)) + k.sleeve_folds(1.1) + roll * (.0072 + .0015 * np.sin(t * 190)),
                        linen, cloth, (660, 180, 48), tone=1 - .25 * bump((t - 1.0) / .03) * k.armness))
     # A work smock keeps its fullness above the belt.
-    out.append(k.shell('smock', top(.594, open_neck, 1.88), .0092 + .004 * k.armness * bump((t - 1.4) / .7) + k.body_folds(amount=1.5) + k.sleeve_folds(1.6), coat, cloth, (1240, 330, 80), smooth=3, hem=.005))
+    out.append(k.shell('smock', top(.594, open_neck, 1.88), .0092 + .004 * k.armness * bump((t - 1.4) / .7) + k.body_folds(amount=1.5) + k.sleeve_folds(1.6), coat, cloth, (1240, 330, 80), smooth=3, hem=.005, hang=.75))
     out.append(k.shell('vest', top(.548, deep, 9, .42), .0130 + .002 * bump((y - .56) / .05) + k.body_folds(amount=.45), coat, cloth, (620, 170, 44), smooth=4, hem=.006,
                        tone=1 - .35 * bump(np.abs(turn) / .035) * (y < .73)))
     laced = .800 + .040 * (1 - front) - .070 * bump(turn / .9)
@@ -49,13 +49,13 @@ def garments(k: Tailor):
     tabs = .0022 * np.sin(9 * turn) * bump((y - .52) / .07)
     out.append(k.shell('jerkin', top(.515, high_neck - .012, .20), .0150 + .0055 * k.armness * bump((t - .10) / .16) + tabs + k.body_folds(amount=.25), SLOT['leather'], KIND['leather'], (820, 210, 52), smooth=5, hem=.007,
                        tone=1 - .4 * np.maximum(bump(turn / .035), bump((np.abs(turn) - 1.62) / .05)) * k.bodyness))
-    out.append(k.shell('mail', top(.535, high_neck - .004, .78), .0135 + .003 * bump((t - .6) / .4) * k.armness + k.body_folds(amount=.7), SLOT['metal'], KIND['mail'], (900, 230, 56), smooth=4, hem=.004))
+    out.append(k.shell('mail', top(.535, high_neck - .004, .78), .0135 + .003 * bump((t - .6) / .4) * k.armness + k.body_folds(amount=.7), SLOT['metal'], KIND['mail'], (900, 230, 56), smooth=4, hem=.004, hang=.8))
     turnback = np.where(t > 1.58, .0045, 0) * k.armness
-    out.append(k.shell('coat', top(.594, high_neck, 1.88), .0162 + .003 * bump((t - 1.72) / .3) * k.armness + turnback + k.body_folds(amount=.7) + k.sleeve_folds(1.5), coat, cloth, (1320, 340, 84), smooth=4, hem=.008,
+    out.append(k.shell('coat', top(.594, high_neck, 1.88), .0162 + .003 * bump((t - 1.72) / .3) * k.armness + turnback + k.body_folds(amount=.7) + k.sleeve_folds(1.5), coat, cloth, (1320, 340, 84), smooth=4, hem=.008, hang=1.,
                        tone=1 - .45 * np.maximum(bump((t - 1.585) / .035) * k.armness, bump((turn - .10) / .03) * k.bodyness)))
     wool = KIND['wool']
     out.append(k.shell('jumper', top(.540, high_neck + .002, 1.90), .0112 + .0035 * bump((y - .555) / .02) * k.bodyness + .003 * bump((t - 1.84) / .06) * k.armness + k.body_folds(amount=.8) + k.sleeve_folds(1.2),
-                       SLOT['wool'], wool, (1180, 310, 76), smooth=4, hem=.006))
+                       SLOT['wool'], wool, (1180, 310, 76), smooth=4, hem=.006, hang=.5))
 
     legs = SLOT['legs']
     waist = .604

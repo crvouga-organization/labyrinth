@@ -163,7 +163,8 @@ namespace Labyrinth.Checks
             CheckGroundFolds(chunks);
             Planted(island,chunks[3],library,p => island.Sample(p).Y,240);
             CheckWater(island,chunks[4]);
-            CheckPollination(island,chunks);
+            CheckPetals(library);
+            CheckPollination(island);
             CheckSections(chunks,island,library);
             var bearings = new Workshop(island);
             bearings.BearingBeds(island.Works);

@@ -51,6 +51,8 @@ class Builds:
         for g, a in gender.items():
             for c, b in race.items(): r += a * b * t(f'macrodetails/{c}-{g}-{age}')
             r += a * t(f'macrodetails/universal-{g}-{age}-{muscle}muscle-{weight}weight')
+            # Laced, wrapped and belted cloth holds a chest closer than bare skin does.
+            if g == 'female': r += .6 * a * t(f'breast/female-{age}-{muscle}muscle-{weight}weight-mincup-averagefirmness')
         return r
 
     def body(self, name):

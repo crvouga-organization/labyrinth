@@ -24,7 +24,7 @@ float4 _LabField;   // world to coast field: rotation and offset
 float4 _LabFieldTo; // offset, metres the air has blown along x and z
 float4 _LabBed;     // world to height map: scale then offset
 float4 _LabDeck;    // cloud drift in tiles of 10 km, cover
-float4 _LabSlide;   // km the clouds have moved since the dome was drawn, halvings of its size
+float4 _LabSlide;   // km the clouds have moved since the dome was drawn, halvings of its size, metres a dot covers at one metre
 float4 _LabShelterMap;   // world to shelter map: scale then offset
 float4 _LabLand;         // snow and ash lying on it, mist over it, ice on still water
 float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
@@ -146,8 +146,10 @@ Matter Settled(Matter m)
     half snow = lie * _LabLand.x, ash = lie * .8 * _LabLand.y;
     // A film of grey dulls every face the wind can reach.
     m.albedo = lerp(m.albedo, half3(.17, .163, .155), max(ash, .30 * _LabLand.y * m.shelter * (1 - _Swept)));
-    m.albedo = lerp(m.albedo, half3(.76, .80, .86), snow);
-    m.normal = normalize(m.normal + float3(0, .7 * (snow + ash), 0));
+    // Fresh snow is white. The shade gives it its blue, and the hollows of what
+    // it lies on still show through as soft relief.
+    m.albedo = lerp(m.albedo, half3(.80, .82, .84) * (.62 + .38 * saturate(pale * 8)), snow);
+    m.normal = normalize(m.normal + float3(0, .40 * (snow + ash), 0));
     m.rough = lerp(m.rough, .82, max(snow, ash));
     m.shine = lerp(m.shine, .02, max(snow, ash));
     m.through *= 1 - max(snow, ash);
@@ -189,6 +191,9 @@ half3 Shine(Matter m, float3 eye, half shade)
     float2 ab = float2(-1.04, 1.04) * a004 + r.zw;
     float3 back = reflect(-eye, n);
     half3 seen = Dome(back, 2 + 6 * m.rough) * saturate(1 + 2.2 * back.y) + _LabDown.rgb * saturate(-2 * back.y);
+    // The dome is finest at the horizon, so even its small copies draw a line
+    // there. A rough surface gathers half the sky at once.
+    seen = lerp(seen, AmbientLight(back, 1), smoothstep(.35, .70, m.rough));
     // Loose foliage has no edge for the sky to glance off.
     ab.y *= saturate(m.shine * 40);
     color += seen * ((m.shine * ab.x + ab.y) * m.shelter * lerp(1, .35, m.rough));

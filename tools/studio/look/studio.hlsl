@@ -47,7 +47,15 @@ float4 TransformWorldToHClip(float3 p) { return mul(viewProjection, float4(p, 1)
 float4 TransformObjectToHClip(float3 p) { return mul(viewProjection, float4(p + viewEye.xyz * viewEye.w, 1)); }
 float3 SRGBToLinear(float3 c) { return pow((c + .055) / 1.055, 2.4); }
 float3 SafeNormalize(float3 p) { return p * rsqrt(max(1e-20, dot(p, p))); }
-float3 ApplyShadowBias(float3 p, float3 n, float3 light) { return p; }
+// What casts a shadow shrinks by its share of a texel, as in the game: a light's bias of
+// .035 and .34 from DistrictView, over a soft filter of 2.5 texels, in the pipeline's older way
+// of the two, which lifts shadows further off their owners. The frame knows where the light is.
+#define ApplyShadowBias(p, n, light) Shrunk(p, n, _LabSun.xyz)
+float3 Shrunk(float3 p, float3 n, float3 light)
+{
+    float texel = 4 * cascadeReach.w / length(viewProjection[0].xyz) * 2.5;
+    return p - light * (.035 * texel) - n * (.34 * texel * (1 - saturate(dot(light, n))));
+}
 float4 TransformWorldToShadowCoord(float3 p) { return float4(p, 1); }
 Texture2D<float> _DepthMap;
 SamplerComparisonState sampler_DepthMap;

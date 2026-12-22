@@ -105,7 +105,44 @@ internal static partial class Shot {
   static string Settled(AnimalField f) => $"{f.Gulls.Count} gulls on {f.Places.Gulls.Count} perches, {f.Crows.Count} crows on {f.Places.Crows.Count}, {f.Places.Yards.Count} hens, {(f.Yard.Dog ? "a dog" : "no dog")} on {f.Places.Beat.Count} points, {f.Places.Burrows.Count} crabs, {f.Places.Shoals.Count} shoals, {f.Swarms.Lamps} lamps, {f.Wild} surveyed ranges";
 
   // What the field settles where, for finding a view: Studio.dll OUT SEED PAGE places
+  // How far the feet a sheep stands on are from the ground there, in centimetres: front left and right, hind left and right.
+  static string Footing(Point at, float y, float yaw, float phase, float slope, bool goes, float size) {
+    var body = AnimalBody.For(AnimalKind.Sheep); var flat = new Flesh.Bone[AnimalBody.MostJoints]; var here = new Flesh.Bone[AnimalBody.MostJoints]; var turn = System.Numerics.Quaternion.CreateFromAxisAngle(V.UnitY, yaw); string all = "";
+    if (AnimalHerd.Land(p => Math.Max(Harbor.Sea, S.Sample(p).Y), at, y, yaw, size, out float level, out float own)) (y, slope) = (level, own);
+    AnimalMotion.Pose(AnimalKind.Sheep, body.Joints, new Mood { Go = goes ? 1 : 0, Stride = phase }, flat); AnimalMotion.Pose(AnimalKind.Sheep, body.Joints, new Mood { Go = goes ? 1 : 0, Stride = phase, Slope = slope }, here);
+    foreach (int end in new[] { Beast.FrontL + 2, Beast.FrontL + 5, Beast.FrontL + 8, Beast.FrontL + 11 }) {
+      var tip = new V(0, -body.Joints[end].Y, .038f); var foot = V.Transform(here[end].Out(tip), turn) * size;
+      all += flat[end].Out(tip).Y > .01f ? "  --" : $" {100 * (y + foot.Y - S.Sample(new Point(at.X + foot.X, at.Z + foot.Z)).Y),3:F0}";
+    }
+    return $"[{all} at {slope,5:F2}]";
+  }
+
+  // When the flock is on its feet between dawn and dusk, which way it goes and
+  // who is by. WALKS=1 lists the walks, WALKS=.62 follows twelve seconds from then.
+  static void Walks_() {
+    var village = new Village(S, families: Environment.GetEnvironmentVariable("FAMILIES") != "0"); var crew = new Sailor[Rules.Crew]; ulong tick = 1; int from = -1, close = (int)(float.Parse(Environment.GetEnvironmentVariable("WALKS")) * Rules.Day); Point began = default; float most = 0; string by = "";
+    while (village.Clock < .8f * Rules.Day) {
+      village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++;
+      if (close < Rules.Day && village.Clock >= close && (village.Clock - close) % Rules.Hz == 0) {
+        if (village.Clock > close + 12 * Rules.Hz) return;
+        Console.Write("feet " + string.Join(" ", Enumerable.Range(0, village.Sheep.Length).Select(i => Footing(village.Sheep[i].Position, village.Sheep[i].Y, village.Sheep[i].Yaw, village.Sheep[i].Phase, village.Sheep[i].Motion.Slope, village.Sheep[i].Velocity.Length > .04f, village.Sheep[i].Size))) + " | ");
+        Console.Write($"{(village.Clock - close) / Rules.Hz,3} s "); foreach (ref readonly var a in village.Sheep) Console.Write($" {a.Position.X:F1},{a.Position.Z:F1} {a.Velocity.Length:F1} {a.Pose}"); Console.Write("   by:");
+        foreach (ref readonly var o in village.Residents) if (!o.InBed && o.Position.Distance(village.Sheep[0].Position) < 25) Console.Write($"  {o.Occupation} {o.Position.X:F1},{o.Position.Z:F1} {o.Speed:F1}"); Console.WriteLine();
+      }
+      if (close < Rules.Day || tick % 15 != 0) continue;
+      int walking = 0; Point middle = default, way = default; foreach (ref readonly var a in village.Sheep) { middle += a.Position; way += a.Velocity; if (a.Velocity.Length > .15f) walking++; }
+      int all = village.Sheep.Length; middle = middle * (1f / Math.Max(1, all)); way = way * (1f / Math.Max(1, all));
+      if (walking * 2 >= all && all > 0) {
+        if (from < 0) { from = village.Clock; began = middle; most = 0; by = ""; }
+        foreach (ref readonly var r in village.Residents) if (!r.InBed && r.Position.Distance(middle) < 7) { string one = $"{r.Occupation} {r.Position.X:F1},{r.Position.Z:F1} at {(float)village.Clock / Rules.Day:F4}"; if (by.Length < 170) by += "; " + one; }
+        most = Math.Max(most, way.Length);
+      }
+      else if (from >= 0) { if (began.Distance(middle) > 2) Console.WriteLine($"{(float)from / Rules.Day:F4} for {(village.Clock - from) / (float)Rules.Hz,5:F1} s from {began.X:F1},{began.Z:F1} to {middle.X:F1},{middle.Z:F1}, up to {most:F2} m/s{by}"); from = -1; }
+    }
+  }
+
   static void Places_() {
+    if (Environment.GetEnvironmentVariable("WALKS") != null) { Walks_(); return; }
     var clock = System.Diagnostics.Stopwatch.StartNew(); Run ??= ThisRun(); double plan = clock.Elapsed.TotalMilliseconds; clock.Restart();
     foreach (var _ in AnimalSheet.Prepare()) { } double grown = clock.Elapsed.TotalMilliseconds; clock.Restart();
     var routes = WildlifeRoutes.For(S, default); double walked = clock.Elapsed.TotalMilliseconds; clock.Restart();
