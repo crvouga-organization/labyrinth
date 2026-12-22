@@ -19,7 +19,7 @@ namespace Labyrinth.Checks
             {
                 var facts = new FrameFacts();
                 var day = new Daylight(clock, island.Frame.North, island.Climate, rain);
-                float cover = facts.Cover(island.Climate, rain);
+                float cover = facts.Cover(island.Climate, rain, 0);
                 facts.Weather(default, 0, rain, rain, default, cover);
                 facts.Light(day.Sun, rain, island.Climate.Humidity, cover);
                 return facts;
