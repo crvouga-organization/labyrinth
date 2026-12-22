@@ -497,6 +497,8 @@ Clothed Dress(Clad c, half3 turn)
     float2 open = (c.world.xz + c.normal.xz * .9) * _LabShelterMap.xy + _LabShelterMap.zw;
     half cover = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, open, 0).r;
     half inside = smoothstep(.62, .72, cover) * smoothstep(3.1, 2.5, c.above) * (stone ? saturate(1.3 - 1.6 * c.normal.y) : 1);
+    // The map knows the walls of the maze as it knows a house, but nobody ever roofed them over.
+    [branch] if (inside > 0 && CourtOf(c.world) != 0u) inside = 0;
     // From the daylight outside a room is dim, the more the farther in, and
     // the eye opens on the way in. Beams on the outside have the open in front.
     half dim = 0;
