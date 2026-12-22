@@ -333,18 +333,19 @@ namespace Labyrinth.Rendering
             if (flashes.Count < 16) flashes.Add(new Flash { Kind = kind, At = At(at, y), Born = seconds, Size = size });
         }
 
-        // Light belongs to whoever holds the lantern. It swings a little.
-        public void Lantern(int seat, bool lit, Point at, float y, float yaw, double seconds, bool own)
+        // Light belongs to whoever carries the lantern, and burns where it
+        // hangs. `place` puts the top of its ring in the hand.
+        public void Lantern(int seat, bool lit, Point at, float y, in N4 place, double seconds)
         {
             var light = lamps[seat];
             heads[seat] = seconds > 0 ? At(at, y + 1.6f) : (Vector3?)null; // for whoever is watching them
             if (light.enabled != lit) light.enabled = lit;
             if (!lit) return;
-            var hand = At(at + Point.Forward(yaw) * .32f + Point.Forward(yaw).Right * -.3f, y + 1.12f);
-            light.transform.position = hand + Turn(yaw) * new Vector3(0, -.15f, .25f); // at the glass: any nearer the chin and it burns a face white
+            var flame = Fittings.Flames(place, at, y);
+            light.transform.position = new Vector3(flame.X, flame.Y, flame.Z);
             light.range = 15;
             light.intensity = 4.6f * (1 + .04f * Mathf.Sin((float)(seconds % 512) * 9));
-            if (!own) Draw(lamp, Matrix4x4.TRS(hand, Turn(yaw), Vector3.one));
+            Draw(lamp, Convert(place));
         }
 
         public void Shine(bool on, Point at, float y)

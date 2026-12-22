@@ -58,6 +58,8 @@ namespace Labyrinth.Motion
             settling = 0;
             spearLift = elbowTurn = 0;
             down = 0;
+            lantern = 0;
+            hung = false;
             stood = false;
             seated = busy = 0;
         }
@@ -334,6 +336,7 @@ namespace Labyrinth.Motion
                 grip += (holding - grip) * Follow(18, dt);
             }
             if (input.Handles.Active || input.Handles.OnRail) railForward = input.Handles.RailForward;
+            lantern = cut ? input.Lantern ? 1 : 0 : Clamp(lantern + (input.Lantern ? 4 : -4) * dt, 0, 1);
 
             if (input.Life != Condition.Awake)
             {
@@ -342,7 +345,9 @@ namespace Labyrinth.Motion
                 reachLean = railForward = default;
                 reachDrop = railTime = 0;
                 down = stood ? MathF.Min(1, down + dt / .85f) : 1;
-                return down < 1 ? Fold(standing, Rest(input), down) : Rest(input);
+                var fallen = down < 1 ? Fold(standing, Rest(input), down) : Rest(input);
+                Hang(ref fallen, input, dt);
+                return fallen;
             }
             Point ahead = Point.Forward(hipYaw), side = ahead.Right;
             float slope = (input.Left.Gradient + input.Right.Gradient).Dot(input.Velocity.Unit) * 0.5f;
@@ -428,6 +433,7 @@ namespace Labyrinth.Motion
             pose.LeftFoot = Leg(left, input.Left, pelvis - XYZ(split), ahead, support * (1 - rightShare));
             pose.RightFoot = Leg(right, input.Right, pelvis + XYZ(split), ahead, support * rightShare);
             pose.Tool = Tool(input, chest);
+            if (lantern > 0) steady += (chest - XYZ(input.Position) - steady) * (cut || !hung ? 1 : Follow(3, dt));
             pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
             pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
             Mug(ref pose, XYZ(ahead));
@@ -443,6 +449,7 @@ namespace Labyrinth.Motion
                 pose = Fold(pose, Rest(input), down);
                 pose.Life = Condition.Awake;
             }
+            Hang(ref pose, input, dt);
             return pose;
         }
 
@@ -765,10 +772,13 @@ namespace Labyrinth.Motion
             // Hold what hurts with the hand that has no weapon in it.
             if (side < 0 && hurt > .35f)
                 hand = Vector3.Lerp(hand, pose.Chest + (-across * .03f + forward * .118f - up * .17f) * h, Ease((hurt - .35f) * 2.5f) * (1 - speaking));
+            bool lamp = side < 0 && lantern > 0;
+            if (lamp) hand = Vector3.Lerp(hand, Lifted(pose, reachSwing), Ease(lantern));
             if (kneeling > 0)
             {
                 var tend = XYZ(lastPosition + ahead * (.27f * h), pose.LeftFoot.Sole.Y + kneelAt) + across * (.055f * h) +
                            up * (.018f * h * MathF.Sin((float)elapsed * 4.4f + side));
+                if (lamp) tend = Vector3.Lerp(tend, Stood(pose, across, ahead), Ease(lantern));
                 hand = Vector3.Lerp(hand, tend, Ease(kneeling * 1.4f - .4f) * (1 - grip));
             }
             Lounge(side < 0 ? pose.LeftFoot : pose.RightFoot, side, pose, across, forward, ref hand);

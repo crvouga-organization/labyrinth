@@ -901,6 +901,15 @@ namespace Labyrinth.Rendering
 
         public static Fittings HandLamp() { var f = new Fittings(); f.Lamp(-Y * .33f, 1); return f; }
 
+        // Where the light of one stands: at its glass, on the side away from
+        // whoever is at `at`, and never so low that it burns the ground white.
+        public static Vector3 Flames(in Matrix4x4 lamp, Point at, float y)
+        {
+            var flame = Vector3.Transform(-Y * .23f, lamp);
+            var away = new Point(flame.X - at.X, flame.Z - at.Z).Unit * .1f;
+            return new Vector3(flame.X + away.X, Max(flame.Y, y + .35f), flame.Z + away.Z);
+        }
+
         // Burst petals, scaled up and out as they fade.
         public static Fittings Puff(int kind)
         {
