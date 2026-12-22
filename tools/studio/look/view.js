@@ -212,7 +212,8 @@ const skip = new Set()
 // "casts" draws the shadow maps' geometry several times over, to find the price of a triangle.
 // "solid" lays down the depth of solid things first and "strip" draws a slice of
 // the next sky every frame, both as the game does.
-const tune = { level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0 }
+// "atlas" overrides the side of the shadow map that the frame itself asks for.
+const tune = { atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0 }
 const SLICES = 32
 // "shadows:tree" leaves only the shadows of such things out.
 const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (m.name.startsWith(k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
@@ -224,6 +225,8 @@ function render(cam, index, seconds) {
   view.set(new Float32Array(bin, F.view, view.length)); frame.set(new Float32Array(bin, F.frame, frame.length))
   levels = F.levels === undefined ? null : new Uint8Array(bin, F.levels)
   if (seconds !== undefined) frame[27] = seconds
+  const side = tune.atlas || Math.round(1 / view[71])
+  if (side !== ATLAS) { ATLAS = side; cascades() }
   view[71] = 1 / ATLAS; tune.tick++
   if (tune.sky && tune.tick % tune.sky === 0) dome.key = null
   put(1, frameBuffer, frame)
@@ -354,11 +357,12 @@ window.look = {
   // How far apart two ways of drawing a view are, in steps of 255, and both of
   // them side by side where they differ most.
   async apart(cam, one, two) {
-    const take = to => { look.tune({ ...to, strip: 0 }); render(cam, 0); const d = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d }
+    const full = SAMPLES, take = to => { look.tune({ ...to, strip: 0 }); size(W, H, to.samples ?? full); render(cam, 0); const d = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d }
     const a = take(one), b = take(two), count = new Uint32Array(256)
     const cw = Math.min(W, 640), ch = Math.min(H, 480), cell = 80, across = Math.ceil(W / cell), sums = new Float64Array(across * Math.ceil(H / cell))
     let sum = 0, signed = 0
     for (let i = 0; i < a.length; i += 4) { let most = 0; for (let k = 0; k < 3; k++) { const e = b[i + k] - a[i + k]; signed += e; sum += Math.abs(e); most = Math.max(most, Math.abs(e)) } count[most]++; sums[Math.floor((i >> 2) / W / cell) * across + Math.floor((i >> 2) % W / cell)] += most }
+    size(W, H, full)
     const worst = sums.indexOf(Math.max(...sums)), x0 = Math.max(0, Math.min(W - cw, (worst % across + .5) * cell - cw / 2 | 0)), y0 = Math.max(0, Math.min(H - ch, (Math.floor(worst / across) + .5) * cell - ch / 2 | 0))
     const c = new OffscreenCanvas(cw * 2 + 8, ch), crop = new Uint8ClampedArray((cw * 2 + 8) * ch * 4).fill(255)
     for (const [n, d] of [a, b].entries()) for (let y = 0; y < ch; y++) crop.set(d.subarray(((y0 + ch - 1 - y) * W + x0) * 4, ((y0 + ch - 1 - y) * W + x0 + cw) * 4), (y * (cw * 2 + 8) + n * (cw + 8)) * 4)
@@ -369,11 +373,10 @@ window.look = {
     return { png: btoa(png), mean: sum / (W * H * 3), shift: signed / (W * H * 3), p95: at(.95), p99: at(.99), most: at(1), over8: count.slice(9).reduce((x, y) => x + y, 0) / (W * H) }
   },
   tune(to = {}) {
-    const atlas = to.atlas ?? 4096, wide = to.dome ?? 2048
-    if (atlas !== ATLAS) { ATLAS = atlas; cascades() }
+    const wide = to.dome ?? 2048
     if (wide !== DW) { DW = wide; DH = wide * 3 / 8; sky() }
     chosen = to.set ?? ''; programs = sets[chosen] ?? fail('No shaders ' + chosen); current = null
-    tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.tick = 0
+    tune.atlas = to.atlas ?? 0; tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.tick = 0
     if (ext.aniso) for (const t of Object.values(textures)) if (t.aniso) {
       const want = Math.min(t.aniso, to.aniso ?? 16)
       if (t.now !== want) { t.now = want; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(t.target, t.id); gl.texParameterf(t.target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, want) }

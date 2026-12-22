@@ -55,16 +55,21 @@ namespace Labyrinth.Rendering
         public static Shape[] Of(Shape surface, Reducer reducer)
         {
             var levels = new Shape[1 + Errors.Length];
+            foreach (int _ in Steps(surface, reducer, levels)) { }
+            return levels;
+        }
+
+        public static IEnumerable<int> Steps(Shape surface, Reducer reducer, Shape[] levels)
+        {
             levels[0] = surface;
             for (int i = 1; i < levels.Length; i++)
             {
                 var last = levels[i - 1];
                 levels[i] = last;
                 if (last.Faces.Length < 3 * Worth) continue;
-                var next = reducer.Reduce(last, Errors[i - 1]);
-                if (next.Faces.Length < last.Faces.Length * .8f) levels[i] = next;
+                foreach (int pass in reducer.Steps(last, Errors[i - 1])) yield return pass;
+                if (reducer.Result.Faces.Length < last.Faces.Length * .8f) levels[i] = reducer.Result;
             }
-            return levels;
         }
 
         // Cut a wide surface into squares. Pieces that hang together and fit
