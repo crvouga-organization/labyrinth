@@ -281,15 +281,8 @@ Shader "Labyrinth/Cover"
 
         // Cards of a whole tuft each, close to the eye. The blades stand among
         // them. A tuft roots, bends and fades by the same facts.
-        #if defined(LABYRINTH_STUDIO)
-            #define _LabLeaf _LabPage
-            #define sampler_LabLeaf sampler_LabPage
-            TEXTURE2D_ARRAY(_LabPage);
-            SAMPLER(sampler_LabPage);
-        #else
-            TEXTURE2D_ARRAY(_LabLeaf);
-            SAMPLER(sampler_LabLeaf);
-        #endif
+        TEXTURE2D_ARRAY(_LabPage);
+        SAMPLER(sampler_LabPage);
         #define GRASS_PAGE 7.0
 
         struct TuftVaryings
@@ -450,7 +443,7 @@ Shader "Labyrinth/Cover"
 
             half4 TuftFragment(TuftVaryings i)
             {
-                half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv, GRASS_PAGE);
+                half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabPage, sampler_LabPage, i.uv, GRASS_PAGE);
                 half tone, up, cover = Pointed(i.sheaf, tone, up);
                 if (i.sheaf.z < .5) { cover = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5); tone = 1; up = i.sheaf.y; }
                 clip(cover - .02);

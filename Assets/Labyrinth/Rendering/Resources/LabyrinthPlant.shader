@@ -12,16 +12,8 @@ Shader "Labyrinth/Plant"
         #include "LabyrinthLand.hlsl"
         #include "LabyrinthWind.hlsl"
 
-        // The studio keeps the pages beside the sheet the trees are drawn from.
-        #if defined(LABYRINTH_STUDIO)
-            #define _LabLeaf _LabPage
-            #define sampler_LabLeaf sampler_LabPage
-            TEXTURE2D_ARRAY(_LabPage);
-            SAMPLER(sampler_LabPage);
-        #else
-            TEXTURE2D_ARRAY(_LabLeaf);
-            SAMPLER(sampler_LabLeaf);
-        #endif
+        TEXTURE2D_ARRAY(_LabPage);
+        SAMPLER(sampler_LabPage);
         TEXTURE2D_ARRAY(_LabVein);
         SAMPLER(sampler_LabVein);
         TEXTURE2D(_LabFacts);       // w: moisture, see CoverMap
@@ -98,15 +90,16 @@ Shader "Labyrinth/Plant"
             #pragma vertex PlantVertexMain
             #pragma fragment PlantFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
             half4 PlantFragment(PlantVaryings i) : SV_Target
             {
                 // Cards stand at all angles. Read as coarsely as their short side
-                // asks for, a bush far off would close to one flat shape.
-                half4 leaf = SAMPLE_TEXTURE2D_ARRAY_BIAS(_LabLeaf, sampler_LabLeaf, i.uv.xy, i.uv.z, -1.25);
+                // asks for, a bush far off would close to one flat shape. Only
+                // bracken keeps its gaps, and read that finely it is all grain.
+                bool bracken = abs(i.uv.z - 4) < .5 && i.uv.x > .5;
+                half4 leaf = SAMPLE_TEXTURE2D_ARRAY_BIAS(_LabPage, sampler_LabPage, i.uv.xy, i.uv.z, bracken ? -.5 : -1.25);
                 half cover = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5);
                 // A ribbon of weed winds down its card and has a wavy edge. Of
                 // the page it only takes some grain.
@@ -181,7 +174,7 @@ Shader "Labyrinth/Plant"
             }
             half4 PlantCastFragment(PlantDepth i) : SV_Target
             {
-                clip(SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv.xy, i.uv.z).a - .5);
+                clip(SAMPLE_TEXTURE2D_ARRAY(_LabPage, sampler_LabPage, i.uv.xy, i.uv.z).a - .5);
                 return 0;
             }
             ENDHLSL

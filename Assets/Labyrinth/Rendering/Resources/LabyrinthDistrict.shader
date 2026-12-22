@@ -89,6 +89,19 @@ Shader "Labyrinth/Tide and Timber"
         #define CORD 4u
         float Widened(float3 p) { return max(0, .62 * _LabSlide.w * distance(p, _WorldSpaceCameraPos) - .016); }
 
+        // Slabs of the old ways lie on the ground, and a court that was paved
+        // later has its floor a finger above it. Sink them under that floor,
+        // as LabyrinthGround does with the soil. The cut is Finishes.Trodden.
+        #define TRODDEN 32u
+        bool Worn(InputVertex v, uint family) { return family == 0u && v.surface.z == 0 && (uint)round(255.0 * saturate(v.surface.x)) == TRODDEN; }
+        float Buried(float3 p)
+        {
+            float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(p.xz / 12 + .5) + 32.5) / 64, 0);
+            uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
+            float deep = area == WORKS_HALLS || area == WORKS_HEART || area == WORKS_LIBRARY ? .12 : area >= 4u && area <= 10u ? .06 : 0;
+            return p.y - GroundAt(p.xz) - _LabHaze.w < .3 ? deep : 0;
+        }
+
         float3 Displaced(InputVertex v, uint family, out float2 waveDirection)
         {
             float3 p = TransformObjectToWorld(v.position.xyz);
@@ -112,6 +125,9 @@ Shader "Labyrinth/Tide and Timber"
             }
             if (family == 3 && v.surface.z == 0 && (uint)round(v.surface.w * 255.0) == CORD)
                 p += TransformObjectToWorldNormal(v.normal) * Widened(p);
+            #if !defined(_FOLIAGE)
+                if (Worn(v, family)) p.y -= Buried(p);
+            #endif
             return p;
         }
 
@@ -200,7 +216,7 @@ Shader "Labyrinth/Tide and Timber"
                 uint body = (uint)round(max(0, -v.surface.z));
                 uint detail = (uint)round(v.surface.w * 255.0), corner = detail & 3u, kind = (detail >> 2u) & 15u;
                 uint skin = body != 0u ? 0u : (uint)round(255.0 * saturate(v.surface.y)) & 31u;
-                uint cut = family < 3u ? (uint)round(255.0 * saturate(v.surface.x)) : 0u;
+                uint cut = family < 3u && !Worn(v, family) ? (uint)round(255.0 * saturate(v.surface.x)) : 0u;
                 // A separate piece is measured in the plane of its own face.
                 // Everything else projects along the dominant axis, so that
                 // a bevel does not change as the eye passes.
@@ -510,7 +526,11 @@ Shader "Labyrinth/Tide and Timber"
                     m.rough = .42 + .14 * fleck - .2 * soak;
                     m.through = .5;
                 }
-                if (body == 0u && family <= 2u) ContactShadow(p, i.normal.y, m.shelter, direct);
+                if (body == 0u && family <= 2u)
+                {
+                    ContactShadow(p, i.normal.y, m.shelter, direct);
+                    if (i.normal.y > .4) _Beside = Beside(p);
+                }
                 // Only cloth, leaves and skin still show light from behind them.
                 direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);
                 // Light that only just grazes a wall is stopped by its roughness
@@ -602,7 +622,6 @@ Shader "Labyrinth/Tide and Timber"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS _ADDITIONAL_LIGHTS_VERTEX
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             ENDHLSL
         }
         Pass

@@ -119,7 +119,6 @@ Shader "Labyrinth/Tree"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma fragment TreeFragment
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_local_fragment _ _LAID
 
             half4 TreeFragment(TreeVaryings i) : SV_Target
@@ -208,6 +207,8 @@ Shader "Labyrinth/Tree"
                 {
                     // Leaves in front keep the sun off those behind.
                     half shade = LeafShade(p, n) * lit;
+                    [branch] if (_LabLand.x + _LabLand.y > 0)
+                        _Swept = Shaken(.65, i.facts.x, i.uv * (i.leaf >= TREE_BOUGH ? .7 : .3) + i.facts.w * 5.7 + i.facts.z * 2.3, LeafLevel(du, dv) - (i.leaf >= TREE_BOUGH ? 1.5 : 2.7));
                     color = LeafLight(m, eye, shade, away, i.mirror);
                     #if _CLUSTER_LIGHT_LOOP
                         color += LampLight(p, i.clip, m.normal, m.albedo);

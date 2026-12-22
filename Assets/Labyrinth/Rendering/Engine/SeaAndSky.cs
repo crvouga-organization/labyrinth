@@ -16,6 +16,9 @@ namespace Labyrinth.Rendering
     {
         const int Strips = 32;
         static readonly int Skins = Shader.PropertyToID("_LabSkinRate");
+        static readonly int Glow = Shader.PropertyToID("_LabGlow");
+        static readonly int Gather = Shader.PropertyToID("_LabGather");
+        static readonly int Stand = Shader.PropertyToID("_LabStand");
         static readonly int DomeMap = Shader.PropertyToID("_LabDome");
         static readonly int Coast = Shader.PropertyToID("_LabCoast");
         static readonly int Ripple = Shader.PropertyToID("_LabRipple");
@@ -24,6 +27,7 @@ namespace Labyrinth.Rendering
         static readonly int Shade = Shader.PropertyToID("_LabShelter");
         readonly int[] names = new int[FrameFacts.Rates];
         readonly Vector4[] rates = new Vector4[FrameFacts.Scans];
+        readonly Vector4[] stands = new Vector4[ContactShade.Most];
         readonly CommandBuffer paint = new CommandBuffer { name = "Sky" };
         readonly Material dome;
         Material sea;
@@ -42,6 +46,7 @@ namespace Labyrinth.Rendering
 
         public readonly FrameFacts Facts = new FrameFacts();
         readonly EyeLight sight;
+        readonly WaterSight outlook;
         public Material Sky { get; }
         public Material Ground { get; }
         public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
@@ -50,6 +55,7 @@ namespace Labyrinth.Rendering
         {
             climate = island.Climate;
             sight = new EyeLight(island);
+            outlook = new WaterSight(island);
             seed = island.Seed;
             for (int i = 0; i < names.Length; i++) names[i] = Shader.PropertyToID(FrameFacts.Names[i]);
             try
@@ -185,9 +191,12 @@ namespace Labyrinth.Rendering
 
         static readonly Bounds Everywhere = new Bounds(new Vector3(0, Harbor.Sea, 0), new Vector3(20000, 60, 20000));
 
-        // Only the water before the camera, for this frame.
+        // Only the water before the camera that no wall hides, for this frame.
         void Float(Camera camera)
         {
+            Vector3 at = camera.transform.position;
+            int seen = outlook.Open(new System.Numerics.Vector3(at.x, at.y, at.z));
+            if (seen == 0) return;
             var eye = camera.transform.eulerAngles;
             float high = Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad), wide = high * camera.aspect;
             var way = new RenderParams(sea)
@@ -196,7 +205,7 @@ namespace Labyrinth.Rendering
                 lightProbeUsage = LightProbeUsage.Off, reflectionProbeUsage = ReflectionProbeUsage.Off
             };
             for (int i = 0; i < SeaGrid.Parts; i++)
-                if (SeaGrid.Seen(i, eye.y * Mathf.Deg2Rad, -eye.x * Mathf.Deg2Rad, wide, high))
+                if ((seen & 1 << i) != 0 && SeaGrid.Seen(i, eye.y * Mathf.Deg2Rad, -eye.x * Mathf.Deg2Rad, wide, high))
                     Graphics.RenderMesh(way, open, i, Matrix4x4.identity);
         }
 
@@ -251,9 +260,19 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < names.Length; i++) Shader.SetGlobalVector(names[i], Read(Facts.Values[i]));
             for (int i = 0; i < rates.Length; i++) rates[i] = Read(Facts.Values[FrameFacts.Rates + i]);
             Shader.SetGlobalVectorArray(Skins, rates);
+            Shader.SetGlobalVector(Glow, Read(Facts.Values[FrameFacts.Glow]));
             var land = Facts.Values[FrameFacts.Land];
             falling.enabled = light.Rain > 0 || land.X * land.Z > 0 || land.Y * land.Z > 0;
             Paint(drift);
+        }
+
+        // After everybody has taken their place for this frame.
+        public void Standing(ContactShade contacts)
+        {
+            Facts.Standing(contacts);
+            Shader.SetGlobalVector(Gather, Read(Facts.Values[FrameFacts.Gather]));
+            for (int i = 0; i < stands.Length; i++) stands[i] = Read(Facts.Values[FrameFacts.Stand + i]);
+            Shader.SetGlobalVectorArray(Stand, stands);
         }
 
         // The sky costs too much for one frame. Draw it a strip at a time
