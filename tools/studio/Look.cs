@@ -144,7 +144,7 @@ internal static partial class Shot {
     Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
     for (int i = 0; i < Blocks.Count; i++) Corners("court " + i, Blocks[i].Corners, Blocks[i].Faces, "District.District", "opaque", Blocks[i].Casts ? "District.Shadows" : null);
     AddMantle(pack);
-    SeaGrid.Build(out var sea, out var seaFaces); pack.Mesh("sea", "point", sea, seaFaces, default, default, "Sea.Sea", "water", twosided: true, everywhere: true);
+    AddSea(pack);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);

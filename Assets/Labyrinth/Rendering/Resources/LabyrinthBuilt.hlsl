@@ -37,6 +37,7 @@ half3 CladNature(uint skin)
 // the area, then its floor in metres over -16 in two parts.
 TEXTURE2D(_LabWorks);
 SAMPLER(sampler_LabWorks);
+#define WORKS_RUINS 3u
 #define WORKS_HALLS 5u
 #define WORKS_CRYPT 8u
 #define WORKS_HEART 10u
@@ -81,6 +82,9 @@ Mason MasonOf(float3 p, float3 n)
     // Dug out of its own ground, sawn small enough for one man to carry, and
     // limewashed for the dead.
     else if (o.area == WORKS_CRYPT) { o.set = float4(.50, .46, .22, .30); o.joint = .32; o.dressed = .45; o.stone = lerp(BED[rock], half3(.42, .39, .32), .62); }
+    // Houses. One man laid these with what he could lift, and all of one row
+    // came out of the same hole.
+    else if (o.area == WORKS_RUINS) { o.set = float4(.64, .40, .42, .40); o.joint = .62; o.dressed = .25; o.stone = lerp(BED[rock], half3(.37, .32, .24), .40); }
     else o.area = 0u;
     return o;
 }
