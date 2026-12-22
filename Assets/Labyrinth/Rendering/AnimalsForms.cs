@@ -183,15 +183,15 @@ namespace Labyrinth.Rendering
             s.Lump(Beast.Chest, V(0, .61f, .17f), V(.122f, .19f, .18f));
             s.Lump(Beast.Chest, V(0, .60f, .0f), V(.155f, .185f, .22f));
             s.Lump(Beast.Hips, V(0, .625f, -.16f), V(.145f, .150f, .20f));
-            s.Lump(Beast.Hips, V(0, .640f, -.30f), V(.105f, .115f, .125f));
+            s.Lump(Beast.Hips, V(0, .632f, -.29f), V(.108f, .118f, .120f));
             s.Limb(Beast.Hips, V(0, .728f, -.36f), V(0, .765f, -.05f), .026f, .03f, stripe);
             s.Limb(Beast.Chest, V(0, .765f, -.05f), V(0, .78f, .2f), .03f, .038f, stripe);
             s.Limb(Beast.Neck, V(0, .68f, .24f), V(0, .962f, .425f), .094f, .046f);
-            s.Limb(Beast.Tail, V(0, .725f, -.405f), V(0, .80f, -.50f), .026f, .012f, stripe);
+            s.Limb(Beast.Tail, V(0, .720f, -.390f), V(0, .820f, -.460f), .034f, .026f, stripe);
             foreach (int side in Sides)
             {
                 s.Limb(Front(side), V(side * .095f, .58f, .215f), V(side * .084f, .32f, .247f), .068f, .029f);
-                s.Lump(Hind(side), V(side * .084f, .555f, -.295f), V(.058f, .125f, .095f));
+                s.Lump(Hind(side), V(side * .086f, .555f, -.280f), V(.060f, .125f, .100f));
                 s.Limb(Hind(side), V(side * .09f, .49f, -.315f), V(side * .09f, .345f, -.366f), .050f, .026f);
             }
             s.Grow(level == 0 ? .042f : level == 1 ? .068f : .115f, .022f, level == 0 ? .42f : level == 1 ? .4f : .46f);
@@ -228,9 +228,9 @@ namespace Labyrinth.Rendering
             s.Lump(Beast.Chest, V(0, .448f, .0f), V(.110f, .130f, .18f));
             s.Lump(Beast.Hips, V(0, .475f, -.12f), V(.092f, .100f, .17f));
             s.Lump(Beast.Hips, V(0, .468f, -.235f), V(.084f, .108f, .108f));
-            s.Limb(Beast.Neck, V(0, .492f, .205f), V(0, .618f, .350f), .092f, .062f);
+            s.Limb(Beast.Neck, V(0, .492f, .205f), V(0, .618f, .350f), .084f, .058f);
             // The white goes round the neck and down the breast.
-            s.Limb(Beast.Neck, V(0, .512f, .235f), V(0, .562f, .300f), .098f, .080f, light);
+            s.Limb(Beast.Neck, V(0, .512f, .235f), V(0, .562f, .300f), .088f, .072f, light);
             s.Lump(Beast.Chest, V(0, .410f, .245f), V(.066f, .100f, .060f), null, light);
             // Behind the ears it is dark again, as the skull is that joins it there.
             s.Limb(Beast.Neck, V(0, .612f, .338f), V(0, .640f, .372f), .066f, .062f);
@@ -257,7 +257,7 @@ namespace Labyrinth.Rendering
             s.Grow(level == 0 ? .0165f : level == 1 ? .029f : .05f, .009f, level == 0 ? .45f : .5f);
             Eyes(s, Beast.Head, h + V(.034f, .026f, .069f), .0085f, 0x5a3416, level);
             Ears(s, V(.040f, .068f, -.010f), .036f, V(.5f, .05f, .86f), coat, 0x4a3a34, level, .085f);
-            for (int i = 0; i < 4; i++) { s.Wear(Coat.Fur, 8); Shank(s, Beast.FrontL + 3 * i, .0225f, light, 0, level, .030f, .1f, tan, i < 2 ? .014f : .011f); }
+            for (int i = 0; i < 4; i++) { s.Wear(Coat.Fur, 8); Shank(s, Beast.FrontL + 3 * i, .0255f, light, 0, level, .031f, .1f, tan, i < 2 ? .014f : .011f); }
         }
     }
 }

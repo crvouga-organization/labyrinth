@@ -338,10 +338,26 @@ namespace Labyrinth.Rendering
             // 0 not looked at, 1 open, 2 not.
             var known = new byte[side * side];
             bool Free(int k) { if (known[k] == 0) known[k] = (byte)(Open(At(k), .42f, .42f) ? 1 : 2); return known[k] == 1; }
+            // It lies down there, so rather a few steps further on than over a bump or a crest.
+            float Bump(Point p)
+            {
+                float y = Island.Sample(p).Y, most = 0;
+                for (int d = 0; d < 4; d++)
+                {
+                    Point to = Point.Forward(d * PI / 4) * .45f;
+                    most = Max(most, Abs((Island.Sample(p + to).Y + Island.Sample(p - to).Y) * .5f - y));
+                }
+                return most;
+            }
             int Near(Point p)
             {
-                int best = -1; float least = 5.5f;
-                for (int k = 0; k < known.Length; k++) { float gap = At(k).Distance(p); if (gap < least && Free(k)) { least = gap; best = k; } }
+                int best = -1; float least = float.MaxValue;
+                for (int k = 0; k < known.Length; k++)
+                {
+                    float gap = At(k).Distance(p);
+                    if (gap >= 5.5f || gap >= least || !Free(k) || (gap += 40 * Bump(At(k))) >= least) continue;
+                    least = gap; best = k;
+                }
                 return best;
             }
             var stops = new List<Point> { port.Counter };
