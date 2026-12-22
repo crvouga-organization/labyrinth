@@ -211,39 +211,44 @@ Shader "Labyrinth/Sea"
                 float shore = smoothstep(-.002, clamp(1.5 * fwidth(deep), .008, .08), deep);
                 bool under = _LabSwell.w > 0;
 
-                // The wind sea, three sizes of it. What a pixel cannot show
+                // The wind sea, four sizes of it. What a pixel cannot show
                 // becomes roughness.
                 float calm = saturate(.25 + coast.z) * saturate(.10 + max(0, deep) * .8);
-                float3 gain = WindSlopes() * float3(coast.z * saturate(coast.y * .45), calm, saturate(.35 + calm));
+                float4 gain = WindSlopes() * float4(coast.z * saturate(coast.y * .45), calm, saturate(.35 + calm), saturate(.35 + calm));
                 float gust = i.wind.w;
-                gain.yz *= float2(gust, gust * (.4 + .6 * gust));
+                gain.yzw *= float3(gust, gust, gust * gust);
                 float2 d = Downwind(), q = float2(dot(lie, d), d.x * lie.y - d.y * lie.x);
                 // The corners have read the longest waves, as fine as they stand.
-                float3 lod = max(0, log2(float3(max(texel, away * (away > 86 ? .048 : .018)), texel, fine) * 128 / float3(TILE_A, TILE_B, TILE_C)));
+                float4 lod = max(0, log2(float4(max(texel, away * (away > 86 ? .048 : .018)), texel, fine, fine) * 128 / float4(TILE_A, TILE_B, TILE_C, TILE_D)));
                 float3 a = i.wind.xyz;
                 float2 qb = float2(.87 * q.x - .49 * q.y, .87 * q.y + .49 * q.x);
                 float2 b = WindTile(qb + 3.1, TILE_B, seconds, lod.y);
                 float2 slope = a.xy * gain.x + float2(.87 * b.x + .49 * b.y, .87 * b.y - .49 * b.x) * gain.y;
                 // What is only a few pixels long goes before it is lost in them.
-                float kept = smoothstep(3.6, 2.4, lod.z), sharp = smoothstep(2.2, 1, lod.z);
-                float2 twinkle = 0;
-                [branch] if (kept > 0)
+                float2 kept = float2(smoothstep(3.2, 2.2, lod.z), smoothstep(2.6, 1.4, lod.w));
+                [branch] if (kept.x > 0)
                 {
                     float2 qc = float2(.92 * q.x + .39 * q.y, .92 * q.y - .39 * q.x);
                     float2 c = WindTile(qc, TILE_C, seconds, lod.z);
-                    c = float2(.92 * c.x - .39 * c.y, .92 * c.y + .39 * c.x) * (gain.z * kept);
-                    slope += c;
+                    slope += float2(.92 * c.x - .39 * c.y, .92 * c.y + .39 * c.x) * (gain.z * kept.x);
+                }
+                float2 twinkle = 0;
+                [branch] if (kept.y > 0)
+                {
+                    float2 qd = float2(.97 * q.x - .24 * q.y, .97 * q.y + .24 * q.x);
+                    float2 e = WindTile(qd + 1.7, TILE_D, seconds, lod.w);
+                    float2 last = float2(.97 * e.x + .24 * e.y, .97 * e.y - .24 * e.x) * (gain.w * kept.y);
+                    slope += last;
                     // The smallest of all still glitter.
-                    twinkle = c * (2.4 * sharp);
+                    twinkle = last * 3.4;
                 }
                 slope *= 6.667;
                 slope = d * slope.x + float2(-d.y, d.x) * slope.y;
                 float drops = Drops();
                 [branch] if (drops > .02 && away < 14)
                     slope += RainRings(lie, seconds) * (.55 * smoothstep(14, 6, away));
-                float3 lost = saturate((lod - .5) * .24);
-                // Ripples of a few centimetres are never drawn.
-                lost.z = max(.10, 1 - (1 - lost.z) * kept);
+                float4 lost = saturate((lod - .5) * .24);
+                lost.zw = 1 - (1 - lost.zw) * kept;
                 float spread = dot(lost, gain * gain) + .0022 + .0005 * _LabWind.z + .010 * drops;
 
                 float3 n = normalize(float3(tip.x - slope.x, draw, tip.y - slope.y));
@@ -384,7 +389,7 @@ Shader "Labyrinth/Sea"
                     // The sun on ripples. Near the eye they turn into it one by one.
                     float3 h = normalize(_LabSun.xyz + eye);
                     twinkle = d * twinkle.x + float2(-d.y, d.x) * twinkle.y;
-                    float keep = sharp;
+                    float keep = kept.y;
                     float3 glint = normalize(n - float3(twinkle.x, 0, twinkle.y) * (1.6 * keep));
                     float rough = lerp(spread, .0016 + .35 * (spread - .0016) + .5 * bend, keep);
                     float nh = saturate(dot(glint, h)), a2 = min(.5, 2 * rough + .0004);

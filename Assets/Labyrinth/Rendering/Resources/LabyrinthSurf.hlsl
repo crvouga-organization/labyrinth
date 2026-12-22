@@ -184,12 +184,13 @@ float2 Downwind() { return normalize(_LabWind.xy + 1e-3); }
 
 #define TILE_A 47.0
 #define TILE_B 10.3
-#define TILE_C 1.4
+#define TILE_C 2.45
+#define TILE_D .59
 #define RISE .0393
-float3 WindSlopes()
+float4 WindSlopes()
 {
     float u = _LabWind.z;
-    return float3(.018 + .0072 * u, .030 + .0078 * u, .049 + .0116 * u);
+    return float4(.018 + .0072 * u, .030 + .0078 * u, .045 + .0075 * u, .028 + .0105 * u);
 }
 
 // The longest wind waves at a place, and the metres they lift the surface.
