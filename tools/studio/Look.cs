@@ -11,14 +11,15 @@ internal static partial class Shot {
     public Pack(string dir) { this.dir = dir; Directory.CreateDirectory(dir); w = new BinaryWriter(File.Create(Path.Combine(dir, "scene.bin"))); }
     long Put(ReadOnlySpan<byte> bytes) { while (w.BaseStream.Position % 16 != 0) w.Write((byte)0); w.Flush(); long at = w.BaseStream.Position; w.Write(bytes); return at; }
     public long Put<T>(T[] data) where T : struct => Put(MemoryMarshal.AsBytes(data.AsSpan()));
-    public void Texture(string name, string kind, string format, int width, int height, int layers, ReadOnlySpan<byte> data, string wrap = "repeat", int mips = 0, bool generate = true, int aniso = 0) =>
-      textures.Add($"{{\"name\":\"{name}\",\"kind\":\"{kind}\",\"format\":\"{format}\",\"w\":{width},\"h\":{height},\"layers\":{layers},\"offset\":{Put(data)},\"wrap\":\"{wrap}\",\"mips\":{mips},\"generate\":{(generate ? "true" : "false")},\"aniso\":{aniso}}}");
-    public void Mesh<T>(string name, string layout, T[] vertices, int[] faces, V low, V high, string program, string pass, string shadow = null, bool twosided = false, float[] placed = null, bool writes = true, bool everywhere = false) where T : struct {
-      if (faces.Length == 0) return;
+    public void Texture(string name, string kind, string format, int width, int height, int layers, ReadOnlySpan<byte> data, string wrap = "repeat", int mips = 0, bool generate = true, int aniso = 0, int cam = -1) =>
+      textures.Add($"{{\"name\":\"{name}\",{(cam < 0 ? "" : $"\"cam\":{cam},")}\"kind\":\"{kind}\",\"format\":\"{format}\",\"w\":{width},\"h\":{height},\"layers\":{layers},\"offset\":{Put(data)},\"wrap\":\"{wrap}\",\"mips\":{mips},\"generate\":{(generate ? "true" : "false")},\"aniso\":{aniso}}}");
+    public void Mesh<T>(string name, string layout, T[] vertices, int[] faces, V low, V high, string program, string pass, string shadow = null, bool twosided = false, float[] placed = null, bool writes = true, bool everywhere = false, int cam = -1, float[] extra = null) where T : struct {
+      if (faces.Length == 0 || placed != null && placed.Length == 0) return;
       string F(float x) => x.ToString("R", CultureInfo.InvariantCulture);
       long vo = Put(vertices), io = Put(faces), no = placed == null ? 0 : Put(placed);
       meshes.Add($"{{\"name\":\"{name}\",\"layout\":\"{layout}\",\"vo\":{vo},\"vb\":{vertices.Length * Marshal.SizeOf<T>()},\"io\":{io},\"count\":{faces.Length},\"program\":\"{program}\",\"pass\":\"{pass}\"" +
         (shadow != null ? $",\"shadow\":\"{shadow}\"" : "") + (twosided ? ",\"twosided\":true" : "") + (writes ? "" : ",\"writes\":false") + (placed != null ? $",\"placed\":{placed.Length / 8},\"no\":{no}" : "") +
+        (cam < 0 ? "" : $",\"cam\":{cam}") + (extra == null ? "" : $",\"extra\":{Put(extra)},\"extras\":{extra.Length}") +
         (everywhere ? "" : $",\"box\":[{F(low.X)},{F(low.Y)},{F(low.Z)},{F(high.X)},{F(high.Y)},{F(high.Z)}]") + "}");
     }
     // attributes: as WebGL names them: components, type, normalized, offset. "\"position\":[4,\"UNSIGNED_SHORT\",true,0]"
@@ -54,6 +55,9 @@ internal static partial class Shot {
     pack.Texture("_LabSkin", "array", "bc7srgb", size, size, slices, r.ReadBytes(bytes), mips: levels, generate: false, aniso: Scan);
     pack.Texture("_LabGrain", "array", "bc7", size, size, slices, r.ReadBytes(bytes), mips: levels, generate: false, aniso: Scan);
   }
+  // Where each camera stands and looks, for parts that surround the eye.
+  static (V Eye, V Look)[] Views; static string[] Names;
+  static bool Wanted(int cam) { var only = Environment.GetEnvironmentVariable("ONLY"); return only == null || only.Split(',').Contains(Names[cam]); }
   // What each part of the overhaul adds to the picture, in files of its own.
   static partial void AddForest(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
   static partial void AddGround(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
@@ -122,6 +126,7 @@ internal static partial class Shot {
     SeaGrid.Build(out var sea, out var seaFaces); pack.Mesh("sea", "point", sea, seaFaces, default, default, "Sea.Sea", "water", twosided: true, everywhere: true);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
+    Names = cams.Select(c => c[0]).ToArray(); Views = cams.Select(c => (Spot(c[1], c[2]), Spot(c[3], c[4]))).ToArray();
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
     AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows);
     Lap("meshes");

@@ -264,6 +264,8 @@ namespace Labyrinth.Tests.Journey
                 map.Cover(box.At, box.Half + new Point(MathF.Abs(box.Travel.X), MathF.Abs(box.Travel.Z)), Stone, (p, y) =>
                     box.Bottom < y + Mechanics.SailorHeight && box.TopAt(p - box.At) > y + Buildings.Step * .8f);
             }
+            foreach (var stone in Stones.For(site, plan).All)
+                map.Cover(stone.At, new Point(stone.Radius, stone.Radius), Stone, (p, y) => p.Distance(stone.At) < stone.Radius + pad);
             if (fallen)
                 foreach (var fall in plan.Falls)
                     map.Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +

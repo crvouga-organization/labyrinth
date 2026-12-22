@@ -21,7 +21,7 @@ float4 _LabWind;    // m/s along x and z, speed, seconds
 float4 _LabWet;     // rain, soaked ground, exposure, night
 float4 _LabSwell;   // the way the open swell travels, its height m, unused
 float4 _LabField;   // world to coast field: rotation and offset
-float4 _LabFieldTo; // offset, texels, unused
+float4 _LabFieldTo; // offset, metres the air has blown along x and z
 float4 _LabBed;     // world to height map: scale then offset
 float4 _LabDeck;    // cloud drift in tiles of 10 km, cover
 float4 _LabSlide;   // km the clouds have moved since the dome was drawn
