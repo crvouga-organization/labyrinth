@@ -35,7 +35,7 @@ namespace Labyrinth.Checks
                 var eye = new Vector3(0, 1.6f, z);
                 var view = Matrix4x4.CreateLookAtLeftHanded(eye, eye + Vector3.UnitZ, Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, 1.54f, .08f, 6000);
                 ForestPicker.Planes(view, sides);
-                pick.Choose(lamps, eye, sides);
+                pick.Choose(lamps, eye, sides, .07f); // half a second from dark to whole, at a walk
                 int lit = 0, nearest = -1; float best = 1e9f;
                 for (int i = 0; i < lamps.Count; i++)
                 {
@@ -44,9 +44,9 @@ namespace Labyrinth.Checks
                     Require(pick.Share[i] == 0 || at.Z > z - range * 2, "a lamp behind the eye burns");
                     if (at.Z > z + 6 && Vector3.Distance(at, eye) / range < best) { best = Vector3.Distance(at, eye) / range; nearest = i; }
                     // One that leaves the picture takes its light with it.
-                    Require(before == null || at.Z < z + 6 || Math.Abs(pick.Share[i] - before[i]) < .12f, "a lamp goes on at a step");
+                    Require(before == null || at.Z < z + 6 || Math.Abs(pick.Share[i] - before[i]) < .071f, "a lamp goes on at a step");
                 }
-                Require(lit <= LampPick.Most && lit > LampPick.Most / 2 && pick.Share[nearest] == 1, "lamps of a street");
+                Require(lit <= LampPick.Most + LampPick.Over && lit > LampPick.Most / 2 && pick.Share[nearest] == 1, "lamps of a street");
                 before = (float[])pick.Share.Clone();
             }
             pick.Choose(lamps.GetRange(0, 5), Vector3.Zero, ReadOnlySpan<Vector4>.Empty);
