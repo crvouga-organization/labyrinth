@@ -66,7 +66,7 @@ namespace Labyrinth.Checks.Run
         readonly byte[] digest;
         internal string Keep; // where to leave a checkpoint of every stage and every ending
         readonly HashSet<string> kept = new HashSet<string>();
-        readonly Dictionary<(float, bool), Passages> maps = new Dictionary<(float, bool), Passages>();
+        readonly Dictionary<(float, bool, int), Passages> maps = new Dictionary<(float, bool, int), Passages>();
         readonly Dictionary<int, int> ignored = new Dictionary<int, int>();
         internal static bool trace;
         ulong rolls;
@@ -156,7 +156,8 @@ namespace Labyrinth.Checks.Run
                 if (e.Kind == VoyageEventKind.Hit && e.Seat == 0) report.Blows++;
                 if (e.Kind == VoyageEventKind.Felled && e.Seat == 0) Say($"felled {Foes.Card(Run.Foes[e.Target].Kind).Name}");
                 if (e.Kind == VoyageEventKind.Dawn) Say("dawn");
-                if (e.Kind == VoyageEventKind.Broke) Say("something broke");
+                if (e.Kind == VoyageEventKind.Broke) { Say("something broke"); Wrongs++; }
+                if (e.Kind == VoyageEventKind.Chimed) chimes.Add(e.Target);
             }
             health = Me.Health;
             Trail();
@@ -277,8 +278,8 @@ namespace Labyrinth.Checks.Run
 
         Passages Map(float pad)
         {
-            var key = (pad, Run.Awake);
-            if (!maps.TryGetValue(key, out var map)) maps[key] = map = Passages.Country(site, plan, pad, Run.Awake);
+            var key = (pad, Run.Awake, Bars());
+            if (!maps.TryGetValue(key, out var map)) maps[key] = map = Passages.Country(site, plan, pad, Run.Awake, key.Item3);
             return map;
         }
 
@@ -350,7 +351,7 @@ namespace Labyrinth.Checks.Run
                         if (Defend()) { if (Here.Distance(p) > best + 1.5f) { again = true; break; } continue; }
                         Point d = p - Here;
                         if (d.Length < best - .02f) { best = d.Length; stall = 0; }
-                        else if (++stall > Rules.Hz * 5 / 4) { Say($"held up at {Here} y {Self.Y:F2} before {p}, item {game[BodyId.Tideglass].Position} loaded {Loaded}{Beside()}"); again = true; break; }
+                        else if (++stall > Rules.Hz * 5 / 4) { Say($"held up at {Here} y {Self.Y:F2} before {p}, item {game[BodyId.Tideglass].Position} loaded {Loaded}{Beside()}"); Shoo(); again = true; break; }
                         float pace = d.Length < .9f || Loaded && stage != "Escape" ? 1 : Walking.Sprint;
                         if (Softly() || Hush()) pace = 1;
                         Point walk = d.Unit * MathF.Min(pace, MathF.Max(.12f, d.Length * 6));
@@ -361,11 +362,21 @@ namespace Labyrinth.Checks.Run
                 }
                 if (Here.Distance(target) <= near + .1f) return;
                 // Something soft is in the way. Give it a moment and look again.
-                if (Loaded && attempt % 4 == 3) { Tick(verb: Verb.Drop); return; }
+                if (Loaded && attempt % 4 == 3) { Tick(verb: Verb.Drop); slips++; return; } // and take it up from another side
                 for (int i = 0; i < 12 + attempt * 6; i++)
                     if (!Defend()) Tick((attempt % 2 == 0 ? Point.Forward(Self.Yaw).Right : -Point.Forward(Self.Yaw).Right) * .8f);
             }
             throw new Blocked($"{stage} from {Here} to {target}");
+        }
+
+        // Animals that crowd the glass wait for it as it waits for them. They
+        // draw back from a shout, and from somebody who stands off for a while.
+        void Shoo()
+        {
+            Point glass = game[BodyId.Tideglass].Position;
+            if (!Loaded || !Creatures().Any(c => c.Item1.Distance(glass) < 1.7f)) return;
+            for (int i = 0; i < 3 * Rules.Hz; i++)
+                if (!Defend()) Tick(look: glass - Here, verb: i % 45 == 0 ? Verb.Call : Verb.None);
         }
 
         // What stands within arm's reach, for the record of a held-up walk.
@@ -386,6 +397,7 @@ namespace Labyrinth.Checks.Run
             var probe = new List<string>();
             for (int k = 0; k < 8; k++) { Point q = at + Point.Forward(k * MathF.PI / 4) * .13f; probe.Add($"{site.Sample(q).Y - Self.Y:F2}"); }
             near.Add("rise " + string.Join(" ", probe));
+            foreach (var (animal, _) in Creatures()) near.Add($"creature {animal}, {animal.Distance(game[BodyId.Tideglass].Position):F2} from the glass");
             for (int k = 0; k < 4; k++) { var b = game[(BodyId)((int)BodyId.Tideglass + k)]; if (b.Position.Distance(at) < 3) near.Add($"body {(BodyId)((int)BodyId.Tideglass + k)} {b.Position}"); }
             var ground = site.Sample(at);
             near.Add($"depth {ground.Depth:F2} floor {ground.Y:F2} bridge {site.Port.Bridge.Center} half {site.Port.Bridge.Half} landing {Harbor.Landing} support {game.Seat(0).Body.Support}");
@@ -834,12 +846,14 @@ namespace Labyrinth.Checks.Run
                 Spot s = plan.Spots[i];
                 if (s.Kind == SpotKind.TurnCoffer || plan.Lofts.Any(l => l.Chest == i)) continue;
                 if (s.Kind == SpotKind.KeyCoffer && Me.Find(Ware.Key) < 0 || s.Kind == SpotKind.RuneCoffer && !Runes(ring) ||
-                    s.Kind == SpotKind.BellCoffer && !Bells(ring)) continue;
+                    s.Kind == SpotKind.BellCoffer && !Bells(ring) || s.Kind == SpotKind.Prize && !Solve(s.Link)) continue;
                 if (s.Kind == SpotKind.Mural) Read(i); else Search(i);
             }
-            int fire = Find(SpotKind.Hearth, ring: ring);
-            if (fire >= 0 && habit.Explore && Me.Health < Me.Most && !Run.Has(fire, RunState.Warmed) && Approach(fire) && Me.Hint == RunHint.Warm)
+            foreach (var kind in new[] { SpotKind.Hearth, SpotKind.Brazier })
             {
+                int fire = Find(kind, ring: ring);
+                if (fire < 0 || !habit.Explore || Me.Health >= Me.Most || Run.Has(fire, RunState.Warmed) || kind == SpotKind.Brazier && !Solve(plan.Spots[fire].Link)) continue;
+                if (!Approach(fire) || Me.Hint != RunHint.Warm) continue;
                 Tick(verb: Verb.Use);
                 Say("warmed up");
             }
@@ -879,6 +893,7 @@ namespace Labyrinth.Checks.Run
         void Hedge()
         {
             Enter("Hedge");
+            Unbar(Ring.Hedge);
             Loot(Ring.Hedge);
             Enter("Sledge");
             var w = site.Works;
@@ -923,6 +938,7 @@ namespace Labyrinth.Checks.Run
         void Stone()
         {
             Enter("Stone");
+            Unbar(Ring.Stone);
             Loot(Ring.Stone);
             if (habit.Explore) Spend();
             Enter("Sluice");
@@ -1054,6 +1070,7 @@ namespace Labyrinth.Checks.Run
             Point d = Here - item.Position;
             if (d.Length < .9f || slips > 0) d = Point.Forward(d.Yaw + slips * 1.1f);
             try { Go(item.Position + d.Unit * .85f, .2f, () => Loaded); }
+            catch (Blocked) when (slips % 6 != 0) { slips++; return false; }
             catch (Blocked) { }
             Face(item.Position, -.7f);
             if (++fighting % 900 == 0) Say($"cannot lift {game.Grip} at {game[BodyId.Tideglass].Position} y {game[BodyId.Tideglass].Y:F2} from {Here} y {Self.Y:F2}, offered {game.Hint(0, out var why).Action} {why}{Beside()}");
