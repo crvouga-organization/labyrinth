@@ -565,7 +565,17 @@ namespace Labyrinth.Rendering
                 bool broad = s.Width > 1.2f;
                 Point out_ = b.At + Maze.Ways[d] * ((d % 2 == 0 ? b.Half.X : b.Half.Z) + .8f) - m.Bay.At;
                 bool inside = Max(Abs(out_.X), Abs(out_.Z)) < 5.6f;
-                if (!broad || !inside) { if (inside) m.F.Board(s, 0, s.Height - .3f, .03f, s.Width * .7f, .3f, .04f, 0x8a6a34, Metal); continue; }
+                if (!broad || !inside)
+                {
+                    // What stands in this row, on a little board where a reader looks.
+                    float wide = Min(.30f, s.Width * .55f), at = Min(1.62f, s.Height - .35f);
+                    if (!inside) continue;
+                    m.F.Board(s, 0, at, .014f, wide, .17f, .028f, 0x6a4a30, Wood, .006f);
+                    m.F.Panel(s, -wide * .43f, at - .060f, wide * .43f, at + .060f, .030f, 0xb08a58, Wood);
+                    m.F.Panel(s, -wide * .33f, at + .012f, wide * .30f, at + .028f, .032f, 0x2c1d12, Wood);
+                    m.F.Panel(s, -wide * .33f, at - .030f, wide * .12f, at - .016f, .032f, 0x2c1d12, Wood);
+                    continue;
+                }
                 const float shelf = .43f;
                 int rows = (int)((s.Height - .3f) / shelf), cases = Max1((int)Round(s.Width / 1.5f));
                 for (int i = 0; i <= cases; i++) m.F.Board(s, s.Width * ((float)i / cases - .5f) * .97f, s.Height / 2, .07f, .07f, s.Height, .16f, 0x5f422c);
