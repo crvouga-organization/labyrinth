@@ -157,7 +157,7 @@ internal static partial class Shot {
       float seconds = clip == null ? 0 : float.Parse(clip.Substring(5).Split('@')[0]), rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
       int count = Math.Max(1, (int)(seconds * rate)); V eye2 = eye, look2 = look; if (to != null) { var f = to.Substring(3).Split(';'); eye2 = Spot(f[0], f[1]); look2 = Spot(f[2], f[3]); }
       Array.Clear(shown);
-      Seen.Add(new List<(V, M, M[])>());
+      Seen.Add(new List<(V, M, V, V)>());
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
         float t = count > 1 ? k / (count - 1f) : 0, ease = t * t * (3 - 2 * t);
         var at = V.Lerp(eye, eye2, ease); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
@@ -168,7 +168,7 @@ internal static partial class Shot {
   }
 
   // What every camera saw: its eye, its view and the three shadow maps.
-  static readonly List<List<(V Eye, M View, M[] Casts)>> Seen = new List<List<(V, M, M[])>>();
+  static readonly List<List<(V Eye, M View, V Ahead, V Key)>> Seen = new List<List<(V, M, V, V)>>();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
     var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = facts.Cover(S.Climate, rain);
@@ -187,7 +187,7 @@ internal static partial class Shot {
       casts[k] = M.CreateLookAtLeftHanded(centre + key * 220, centre, up) * M.CreateOrthographicLeftHanded(2 * radius, 2 * radius, 1, 440);
       casts[k] = casts[k] * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1); // -1..1 in depth, as WebGL clips
     }
-    Seen[^1].Add((eye, view, casts)); var data = new List<float>(); data.AddRange(Floats(view * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1))); data.AddRange(Floats(casts));
+    Seen[^1].Add((eye, view, ahead, key)); var data = new List<float>(); data.AddRange(Floats(view * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1))); data.AddRange(Floats(casts));
     data.AddRange(new[] { eye.X, eye.Y, eye.Z, 0, reach[0], reach[1], reach[2], 1f / map });
     var near = lamps.OrderBy(x => V.DistanceSquared(x.Center, eye + ahead * 2) / (x.Range * x.Range)).Take(8).ToArray();
     float dusk = Math.Clamp((.16f - s.Sun.Y) * 4, 0, 1), amount = MathF.Max(dusk, .5f * rain);

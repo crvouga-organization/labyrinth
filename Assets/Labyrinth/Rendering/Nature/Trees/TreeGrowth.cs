@@ -65,16 +65,16 @@ namespace Labyrinth.Rendering
         // Leaves pull the wood towards them until each has a twig. After
         // Runions, Lane and Prusinkiewicz 2007, "Modeling Trees with a Space
         // Colonization Algorithm".
-        public static TreeWood Grow(TreeHabit habit, ulong seed)
+        public IEnumerable<bool> Grow(ulong seed)
         {
             var dice = new TreeDice(seed);
-            var wood = new TreeWood(habit);
-            var h = habit;
+            var wood = this;
+            var h = Habit;
             float foot = h.Bare * h.Height, tall = h.Height - foot;
 
             // A crown is lopsided and has bites out of it.
             const int waves = 7;
-            Span<float> swell = stackalloc float[waves * 4];
+            var swell = new float[waves * 4];
             for (int i = 0; i < waves; i++)
             {
                 swell[4 * i] = (i + 1) * .5f + (i & 1) * .5f;
@@ -135,9 +135,9 @@ namespace Labyrinth.Rendering
                 int tip = wood.Add(Stem(0), -1, false);
                 for (float y = h.Step; y < foot; y += h.Step) tip = wood.Add(Stem(y), tip, false);
                 wood.Post(.8f);
-                return wood;
+                yield break;
             }
-            if (h.Whorls) { wood.Tiers(ref dice, Stem, foot); return wood; }
+            if (h.Whorls) { wood.Tiers(dice, Stem, foot); yield break; }
 
             // The bole, then as much of a leader as the species keeps.
             int top = wood.Add(Stem(0), -1, false);
@@ -175,7 +175,9 @@ namespace Labyrinth.Rendering
                 }
                 for (int i = 0; i < count; i++) if (gap[i] >= 0 && gap[i] < h.Kill * h.Kill) gap[i] = -1;
             }
+            yield return false;
             Meet();
+            yield return false;
             var drawn = new Dictionary<int, V>();
             var order = new List<int>();
             for (int round = 0; round < 110 && wood.At.Count < 6000; round++)
@@ -206,14 +208,14 @@ namespace Labyrinth.Rendering
                 }
                 if (wood.At.Count == before) break;
                 Meet();
+                yield return false;
             }
             wood.Thicken();
-            return wood;
         }
 
         // A straight leader with boughs in rings, long below and short above.
         // Each bough sags under its own needles and lifts again at the tip.
-        void Tiers(ref TreeDice dice, Func<float, V> stem, float foot)
+        void Tiers(TreeDice dice, Func<float, V> stem, float foot)
         {
             var h = Habit;
             int top = Add(stem(0), -1, false);

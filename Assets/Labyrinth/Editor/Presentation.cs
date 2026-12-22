@@ -53,6 +53,8 @@ namespace Labyrinth.Editor
             QualitySettings.renderPipeline = pipeline;
 
             MaterialAsset("LabyrinthDistrict", "Labyrinth/Tide and Timber", true);
+            MaterialAsset("LabyrinthTree", "Labyrinth/Tree", true);
+            MaterialAsset("LabyrinthFarTree", "Labyrinth/FarTree", false);
             MaterialAsset("LabyrinthSky", "Labyrinth/High Water Sky", false);
             MaterialAsset("LabyrinthDome", "Labyrinth/Dome", false);
             MaterialAsset("LabyrinthGround", "Labyrinth/Ground", false);

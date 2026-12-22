@@ -13,6 +13,7 @@ namespace Labyrinth.Rendering
     public sealed class DistrictView : IDisposable
     {
         public const float VerticalFov = 1.17f;
+        const float NearShadow = .088f, MiddleShadow = .282f;     // shares of the shadow distance
         static readonly int GlassDimensions = Shader.PropertyToID("_Tideglass");
         static readonly int MillWater = Shader.PropertyToID("_MillWater");
         readonly GameObject root;
@@ -29,6 +30,7 @@ namespace Labyrinth.Rendering
         readonly SeaAndSky nature;
         readonly CoverView cover;
         readonly ScanTextures scans;
+        readonly ForestView forest;
         readonly Light savedSun, key;
         readonly DistrictTextures textures;
         readonly DistrictMeshes meshes;
@@ -107,7 +109,7 @@ namespace Labyrinth.Rendering
                     pipeline.shadowDistance = quality.ShadowMetres;
                     // Sharp at the feet, whole trees across the village.
                     pipeline.shadowCascadeCount = 3;
-                    pipeline.cascade3Split = new Vector2(.088f, .282f);
+                    pipeline.cascade3Split = new Vector2(NearShadow, MiddleShadow);
                     if (Application.platform == RuntimePlatform.WebGLPlayer)
                     {
                         webPipeline = pipeline;
@@ -204,6 +206,7 @@ namespace Labyrinth.Rendering
                     gallery[i].gameObject.SetActive(false);
                     seals[i].gameObject.SetActive(false);
                 }
+                forest = new ForestView(island, plan?.Woods ?? Woods.Old(island), ingredients);
                 if (plan != null) Hunt = new HuntScene(plan, island, meshes, SurfaceMaterial, root.transform, maze);
                 meshes.Finish();
 
@@ -352,6 +355,7 @@ namespace Labyrinth.Rendering
             Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
             Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
             meshes.ShowMeadow(eye);
+            forest.Show(camera, toward, quality.ShadowMetres, NearShadow, MiddleShadow);
             meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
                 Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));
             meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
@@ -461,6 +465,7 @@ namespace Labyrinth.Rendering
             if (root) { root.SetActive(false); Object.Destroy(root); }
             depth?.Dispose();
             meshes?.Dispose();
+            forest?.Dispose();
             nature?.Dispose();
             cover?.Dispose();
             if (SurfaceMaterial) Object.Destroy(SurfaceMaterial);
