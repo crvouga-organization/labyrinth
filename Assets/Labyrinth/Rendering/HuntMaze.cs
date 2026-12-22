@@ -37,10 +37,10 @@ namespace Labyrinth.Rendering
             else Face(b, a, d, color, kind, c, panel);
         }
 
-        void Flat(Vector3 a, Vector3 b, Vector3 c, Vector3 d, uint color, byte kind, byte panel = 0)
+        void Flat(Vector3 a, Vector3 b, Vector3 c, Vector3 d, uint color, byte kind, byte panel = 0, byte saw = 0)
         {
-            if (Vector3.Cross(b - a, c - a).Y >= 0) Face(a, b, c, color, kind, d, panel);
-            else Face(b, a, d, color, kind, c, panel);
+            if (Vector3.Cross(b - a, c - a).Y >= 0) Face(a, b, c, color, kind, d, panel, saw);
+            else Face(b, a, d, color, kind, c, panel, saw);
         }
 
         // A plain beam or board lying against one side, so nobody ever sees
@@ -224,7 +224,7 @@ namespace Labyrinth.Rendering
                     AreaKind.Hedges => (0x7f7c66u, 0x6c7058u, .22f, .61f, Matte), AreaKind.Garden => (0xa2937au, 0x8e8468u, .5f, .61f, Matte),
                     AreaKind.Ruins => (0x847a6au, 0x6e675cu, .42f, .61f, Matte), AreaKind.Alleys => (0x6d6a66u, 0x57565au, .97f, .5f, Matte),
                     AreaKind.Halls => (0xa39b88u, 0x8a8478u, 1.4f, .69f, Matte), AreaKind.Flood => (0x4d5a58u, 0x3f4c4cu, .95f, .5f, Matte),
-                    AreaKind.Library => (0x6a4a32u, 0x573b29u, .98f, 1f, Wood), AreaKind.Crypt => (0x6c6a6eu, 0x57565cu, .92f, .69f, Matte),
+                    AreaKind.Library => (0x7a583bu, 0x5a3f2bu, 1.4f, 1f, Wood), AreaKind.Crypt => (0x6c6a6eu, 0x57565cu, .92f, .69f, Matte),
                     AreaKind.Clock => (0x6c6256u, 0x4f4b46u, .95f, .69f, Matte), AreaKind.Heart => (0x5b625cu, 0x4a514eu, 1.4f, .61f, Matte), _ => (0x77786cu, 0x66695fu, .5f, .61f, Matte)
                 };
                 N = (int)Round(5.5f / size); size = 5.5f / N;

@@ -10,6 +10,7 @@ namespace Labyrinth.Rendering
     // bends they were cut smaller, because feet are placed on the ground and
     // not on the drawing. No part of a flag is more than four centimetres
     // from it. What is left for time to do is a lip here and a sunk one there.
+    // A library has boards, laid the same way: narrow, long and level.
     internal sealed partial class Fittings
     {
         internal const float Lip = .04f;             // metres the top of a flag may stand over the ground
@@ -40,7 +41,7 @@ namespace Labyrinth.Rendering
             readonly List<FloorFlag> flags = new List<FloorFlag>();
             readonly IIsland island;
             readonly Point middle;
-            readonly bool east;
+            readonly bool east, boards;
 
             Point Out(float a, float b) => middle + (east ? new Point(a, b) : new Point(b, a));
             float Ground(float a, float b) => island.Sample(Out(a, b)).Y;
@@ -48,12 +49,13 @@ namespace Labyrinth.Rendering
             // Null where the ground itself is the floor.
             public static Terrace Of(IIsland island, AreaKind area, Point middle, ulong seed) => area switch
             {
-                AreaKind.Halls => new Terrace(island, middle, seed, 6, Longs), AreaKind.Heart => new Terrace(island, middle, seed, 5, Slabbed), _ => null
+                AreaKind.Halls => new Terrace(island, middle, seed, 6, Longs), AreaKind.Heart => new Terrace(island, middle, seed, 5, Slabbed),
+                AreaKind.Library => new Terrace(island, middle, seed, 4, Sawn, true), _ => null
             };
 
-            Terrace(IIsland island, Point middle, ulong seed, int columns, float[] treads)
+            Terrace(IIsland island, Point middle, ulong seed, int columns, float[] treads, bool boards = false)
             {
-                this.island = island; this.middle = middle;
+                this.island = island; this.middle = middle; this.boards = boards;
                 float ew = 0, ns = 0;
                 for (float x = -4.5f; x <= 4.5f; x += 1.5f)
                 for (float z = -4.5f; z <= 4.5f; z += 1.5f)
@@ -68,9 +70,9 @@ namespace Labyrinth.Rendering
                 for (float a = -Reach; a < Reach - .01f; row++)
                 {
                     float tread = treads[steep + (int)(Rules.Unit(seed, (ulong)(row + 6900)) * 2.99f)];
-                    float end = a + tread > Reach - .35f ? Reach : a + tread;
+                    float end = a + tread > Reach - (boards ? .15f : .35f) ? Reach : a + tread;
                     float Joint(int k) => k <= 0 ? -Reach : k >= columns ? Reach :
-                        -Reach + width * (k + (row % 2 == 0 ? .22f : -.22f) + .16f * (Rules.Unit(seed, (ulong)(row * 64 + k + 7000)) - .5f));
+                        -Reach + width * (k + (boards ? .31f * (row * 2 % 3 - 1) : row % 2 == 0 ? .22f : -.22f) + .16f * (Rules.Unit(seed, (ulong)(row * 64 + k + 7000)) - .5f));
                     for (int k = 0; k < columns; k++) Cut(a, end, Joint(k), Joint(k + 1), Rules.Stream(seed, (ulong)(row * 64 + k + 7700)));
                     a = end;
                 }
@@ -104,7 +106,8 @@ namespace Labyrinth.Rendering
                 // left to its highest point.
                 float bed = high + .003f, room = Lip - .005f - bend, luck = Rules.Unit(key, 4), lip = Min(room, .003f + .012f * Rules.Unit(key, 5));
                 float near = bed + lip, far = near, left = 0;
-                if (luck < .06f) near = far = bed;                                     // sunk
+                if (boards) near = far = bed + Min(room, .004f * Rules.Unit(key, 5));    // nailed down
+                else if (luck < .06f) near = far = bed;                                     // sunk
                 else if (luck < .11f) { near = bed; far = bed + Min(room, .030f); }    // tilted one way
                 else if (luck < .15f) { near = bed + Min(room, .030f); far = bed; }    // or the other
                 else left = Min(room - lip, .006f) * Rules.Unit(key, 6);
@@ -126,17 +129,18 @@ namespace Labyrinth.Rendering
 
             public void Lay(Fittings f, Vector3 origin, uint stone)
             {
-                uint other = Dye(stone, 0x55564e, .35f);
-                const float gap = .007f, seen = .016f;
+                uint other = boards ? 0x5a3f2b : Dye(stone, 0x55564e, .35f);
+                float gap = boards ? .0015f : .007f, seen = boards ? .008f : .016f;
+                byte kind = boards ? Wood : Matte;
                 Vector3 On(float a, float b, float y) { var p = Out(a, b); return new Vector3(p.X, y, p.Z) - origin; }
                 foreach (var g in flags)
                 {
                     if (island.Sample(Out((g.A0 + g.A1) / 2, (g.B0 + g.B1) / 2)).Depth > .02f) continue;
                     float trodden = Rules.Clamp(1.25f - .3f * Abs((g.B0 + g.B1) / 2), 0, 1);
-                    uint tone = Dye(Dye(stone, other, Rules.Unit(g.Key, 7)), 0xa89f8c, .26f * trodden);
-                    byte panel = Courses((int)(g.Key & 3));
+                    uint tone = Dye(Dye(stone, other, Rules.Unit(g.Key, 7)), boards ? 0xa08a6cu : 0xa89f8cu, .26f * trodden);
+                    byte panel = boards ? (byte)((uint)(g.Key & 3) << 6 | DistrictPanels.Timber) : Courses((int)(g.Key & 3)), saw = boards ? (byte)(g.Key >> 2 & 7) : (byte)0;
                     float a0 = g.A0 + gap, a1 = g.A1 - gap, b0 = g.B0 + gap, b1 = g.B1 - gap;
-                    f.Flat(On(a0, b0, g.H00), On(a1, b0, g.H10), On(a1, b1, g.H11), On(a0, b1, g.H01), tone, Matte, panel);
+                    f.Flat(On(a0, b0, g.H00), On(a1, b0, g.H10), On(a1, b1, g.H11), On(a0, b1, g.H01), tone, kind, panel, saw);
                     // An edge shows only where its neighbour lies lower.
                     void Edge(float a, float b, float a2, float b2, float outA, float outB)
                     {
@@ -146,7 +150,7 @@ namespace Labyrinth.Rendering
                         Vector3 p = On(a, b, Min(top, from) - .02f), q = On(a2, b2, Min(top2, to) - .02f), u = On(a2, b2, top2), v = On(a, b, top);
                         var toward = Out(outA, outB) - middle;
                         if (Vector3.Dot(Vector3.Cross(q - p, u - p), new Vector3(toward.X, 0, toward.Z)) < 0) { (p, q) = (q, p); (u, v) = (v, u); }
-                        f.Face(p, q, u, Dye(tone, 0x8a8478, .18f), Matte, v, panel);
+                        f.Face(p, q, u, boards ? Dye(tone, 0x1d140d, .4f) : Dye(tone, 0x8a8478, .18f), kind, v, panel, saw);
                     }
                     Edge(a0, b0, a0, b1, -1, 0);
                     Edge(a1, b0, a1, b1, 1, 0);
@@ -156,7 +160,7 @@ namespace Labyrinth.Rendering
             }
         }
 
-        static readonly float[] Longs = { 1.83f, 1.38f, 1.6f, 1.1f, .92f }, Slabbed = { 2.2f, 1.83f, 2.05f, 1.38f, 1.6f };
+        static readonly float[] Longs = { 1.83f, 1.38f, 1.6f, 1.1f, .92f }, Slabbed = { 2.2f, 1.83f, 2.05f, 1.38f, 1.6f }, Sawn = { .30f, .27f, .32f, .25f, .29f };
 
         static Terrace Levelled(Mason m) => Terrace.Of(m.Island, m.Area, m.Bay.At, Seeded(m.Plan, m.Plan.Maze.Find(m.Bay.At)));
         internal static Terrace Levelled(RunPlan plan, IIsland island, int bay) => Terrace.Of(island, plan.AreaOf(bay), plan.Maze.Bays[bay].At, Seeded(plan, bay));
@@ -166,7 +170,7 @@ namespace Labyrinth.Rendering
             var floor = Levelled(m);
             if (floor == null) return false;
             // Boots keep the halls pale. The court lies wet and nobody comes.
-            floor.Lay(m.F, m.Origin, m.Area == AreaKind.Halls ? Dye(MazeStone.Fresh(m.Rock), 0x8a8478, .30f) : Dye(MazeStone.Fresh(m.Rock), 0x3c443d, .60f));
+            floor.Lay(m.F, m.Origin, m.Area == AreaKind.Library ? new Slabs(m.Area, m.Seed, 0).Stone : m.Area == AreaKind.Halls ? Dye(MazeStone.Fresh(m.Rock), 0x8a8478, .30f) : Dye(MazeStone.Fresh(m.Rock), 0x3c443d, .60f));
             return true;
         }
     }
