@@ -290,10 +290,10 @@ namespace Labyrinth.Rendering
 
         // Bone, by its own measure: a brow over two hollows, a nose, cheeks and
         // teeth. There are more columns in front than behind, where nothing
-        // happens.
-        void Skull(Vector3 at, float yaw, float size, uint bone)
+        // happens. A plain one will do out of reach.
+        void Skull(Vector3 at, float yaw, float size, uint bone, bool plain = false)
         {
-            const int around = 16, along = 12;
+            int around = plain ? 10 : 16, along = plain ? 8 : 12;
             static float Gap(Vector3 d, float x, float y, float z) => (d - Vector3.Normalize(new Vector3(x, y, z))).LengthSquared();
             static float Pit(Vector3 d, float x, float y, float z, float wide) => Rules.Clamp((wide - Gap(d, x, y, z)) / (.55f * wide), 0, 1);
             static float Bump(Vector3 d, float x, float y, float z, float wide) => Exp(-Gap(d, x, y, z) / wide);
