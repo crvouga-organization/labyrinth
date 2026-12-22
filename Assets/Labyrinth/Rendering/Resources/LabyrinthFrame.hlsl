@@ -23,8 +23,8 @@ float4 _LabSwell;   // the way the open swell travels, its height m, unused
 float4 _LabField;   // world to coast field: rotation and offset
 float4 _LabFieldTo; // offset, metres the air has blown along x and z
 float4 _LabBed;     // world to height map: scale then offset
-float4 _LabDeck;    // cloud drift in tiles, cover
-float4 _LabTorch;   // spare
+float4 _LabDeck;    // cloud drift in tiles of 10 km, cover
+float4 _LabSlide;   // km the clouds have moved since the dome was drawn
 float4 _LabShelterMap;   // world to shelter map: scale then offset
 float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
 FRAME_END
@@ -161,6 +161,7 @@ half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
         half wrap = saturate(.85 * dot(n, lamp.direction) + .15);
         sum += lamp.color * (min(12, lamp.distanceAttenuation) * wrap);
     LIGHT_LOOP_END
-    return albedo * sum;
+    // Lamps are set for the eye at night. By day it hardly sees them.
+    return albedo * sum * (_LabWet.z * .18);
 }
 #endif

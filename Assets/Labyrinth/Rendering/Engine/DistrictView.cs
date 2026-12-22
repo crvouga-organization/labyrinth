@@ -13,11 +13,6 @@ namespace Labyrinth.Rendering
     public sealed class DistrictView : IDisposable
     {
         public const float VerticalFov = 1.17f;
-        static readonly int SkySun = Shader.PropertyToID("_SkySun");
-        static readonly int HorizonFade = Shader.PropertyToID("_HorizonFade");
-        static readonly int Weather = Shader.PropertyToID("_Weather");
-        static readonly int Air = Shader.PropertyToID("_Air");
-        static readonly int CloudDeck = Shader.PropertyToID("_CloudDeck");
         static readonly int GlassDimensions = Shader.PropertyToID("_Tideglass");
         static readonly int MillWater = Shader.PropertyToID("_MillWater");
         readonly GameObject root;
@@ -30,7 +25,8 @@ namespace Labyrinth.Rendering
         int sceneWidth, sceneHeight;
         readonly float savedFov, savedNear, savedFar;
         readonly CameraClearFlags savedClear;
-        readonly Material savedSky, sky;
+        readonly Material savedSky;
+        readonly SeaAndSky nature;
         readonly Light savedSun, key;
         readonly DistrictTextures textures;
         readonly DistrictMeshes meshes;
@@ -50,7 +46,6 @@ namespace Labyrinth.Rendering
         readonly Vector3 axis;
         readonly Quaternion cofferYaw;
         readonly float plateY;
-        CloudDrift clouds;
         PropPose lastFruit;
         LeverMotion handle;
         float leverDegrees = float.NaN, slideLift = float.NaN;
@@ -87,21 +82,25 @@ namespace Labyrinth.Rendering
             try
             {
                 SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
-                sky = MakeMaterial("LabyrinthSky");
-                textures = new DistrictTextures(tiles, SurfaceMaterial, sky, island, prepared);
-                meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland);
+                textures = new DistrictTextures(tiles, SurfaceMaterial);
+                nature = new SeaAndSky(island, prepared, root.transform);
+                meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
+                {
+                    Ground = nature.Ground, Stream = nature.Stream
+                };
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
                 key.type = LightType.Directional;
                 key.shadows = LightShadows.Soft;
                 key.shadowStrength = 0.91f;
                 key.shadowBias = 0.035f;
                 key.shadowNormalBias = 0.34f;
-                // The forest used to fill every cascade out to the far clip.
-                // Two short cascades keep the shadow map on the ground underfoot.
+                key.gameObject.AddComponent<UniversalAdditionalLightData>().softShadowQuality = SoftShadowQuality.Medium;
                 if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
                 {
-                    pipeline.shadowDistance = 70f;
-                    pipeline.shadowCascadeCount = 2;
+                    pipeline.shadowDistance = quality.ShadowMetres;
+                    // Sharp at the feet, whole trees across the village.
+                    pipeline.shadowCascadeCount = 3;
+                    pipeline.cascade3Split = new Vector2(.088f, .282f);
                     if (Application.platform == RuntimePlatform.WebGLPlayer)
                     {
                         webPipeline = pipeline;
@@ -195,9 +194,9 @@ namespace Labyrinth.Rendering
 
                 camera.fieldOfView = VerticalFov * Mathf.Rad2Deg;
                 camera.nearClipPlane = 0.052f;
-                camera.farClipPlane = Mathf.Max(savedFar, 1650);
+                camera.farClipPlane = Mathf.Max(savedFar, 6000);
                 camera.clearFlags = CameraClearFlags.Skybox;
-                RenderSettings.skybox = sky;
+                RenderSettings.skybox = nature.Sky;
                 RenderSettings.sun = key;
                 Show(0, 0, 0, default, 0);
                 root.SetActive(true);
@@ -209,7 +208,7 @@ namespace Labyrinth.Rendering
             }
         }
 
-        static Material MakeMaterial(string resource)
+        internal static Material MakeMaterial(string resource)
         {
             var source = Resources.Load<Material>("Labyrinth/" + resource);
             if (!source || !source.shader || !source.shader.isSupported)
@@ -320,39 +319,20 @@ namespace Labyrinth.Rendering
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
             if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
-            Point drift = clouds.Advance(seconds, wind);
+            nature.Show(light, wind, seconds);
             this.boat.localPosition = At(boat);
             wheel.localRotation = Quaternion.AngleAxis((float)(WheelAngle(seconds) % (2 * Math.PI)) *
                                                       Mathf.Rad2Deg, axis);
-            key.transform.rotation = Quaternion.LookRotation(
-                new Vector3(-light.Key.X, -light.Key.Y, -light.Key.Z),
-                light.Key.Y > 0.93f ? Vector3.forward : Vector3.up);
-            key.color = light.Sun.Y < 0 ? new Color(0.62f, 0.74f, 1) :
-                Color.Lerp(new Color(1, 0.968f, 0.91f), new Color(1, 0.81f, 0.61f), light.Amber);
+            // The shaders take the colour of the light from the same facts.
+            // This light only casts the shadows.
+            Vector3 toward = nature.Toward;
+            key.transform.rotation = Quaternion.LookRotation(-toward, toward.y > 0.93f ? Vector3.forward : Vector3.up);
             key.intensity = light.KeyIntensity;
             var eye = camera.transform.position;
             Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
             Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
             meshes.ShowMeadow(eye);
             meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
-            var sun = new Vector4(light.Sun.X, light.Sun.Y, light.Sun.Z, light.Day);
-            var weather = new Vector4(wind.X, wind.Z, light.Rain, (float)seconds);
-            var air = new Vector4(light.Haze, light.Amber, light.Clouds, Harbor.Sea);
-            var deck = new Vector4(drift.X, drift.Z, CloudDrift.TilesPerMetre, CloudDrift.Height);
-            void Illuminate(Material material)
-            {
-                material.SetVector(SkySun, sun);
-                material.SetVector(Weather, weather);
-                material.SetVector(Air, air);
-                material.SetVector(CloudDeck, deck);
-            }
-            Illuminate(SurfaceMaterial);
-            Illuminate(meshes.Foliage);
-            Illuminate(meshes.Plain);
-            Illuminate(sky);
-            SurfaceMaterial.SetFloat(HorizonFade, light.HorizonFade);
-            meshes.Foliage.SetFloat(HorizonFade, light.HorizonFade);
-            meshes.Plain.SetFloat(HorizonFade, light.HorizonFade);
         }
 
         public float SillDepth(int index) => leaves[index].Depth;
@@ -450,12 +430,12 @@ namespace Labyrinth.Rendering
                 camera.fieldOfView = savedFov; camera.nearClipPlane = savedNear;
                 camera.farClipPlane = savedFar; camera.clearFlags = savedClear;
             }
-            if (sky && RenderSettings.skybox == sky) RenderSettings.skybox = savedSky;
+            if (nature != null && RenderSettings.skybox == nature.Sky) RenderSettings.skybox = savedSky;
             if (key && RenderSettings.sun == key) RenderSettings.sun = savedSun;
             if (root) { root.SetActive(false); Object.Destroy(root); }
             depth?.Dispose();
             meshes?.Dispose();
-            if (sky) Object.Destroy(sky);
+            nature?.Dispose();
             if (SurfaceMaterial) Object.Destroy(SurfaceMaterial);
             textures?.Dispose();
         }

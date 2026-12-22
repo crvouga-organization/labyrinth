@@ -229,7 +229,7 @@ function render(cam, index, seconds) {
   // The sky sits on the far plane.
   gl.disable(gl.CULL_FACE); gl.depthMask(false)
   view[67] = 1; view[14] -= 0; put(0, viewBuffer, view)
-  gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Dome.Sky'); gl.depthRange(0, 1)
+  gl.depthRange(1, 1); draw(meshes.find(m => m.name === 'sky'), 'Sky.Sky'); gl.depthRange(0, 1)
   view[67] = 0; put(0, viewBuffer, view)
   gl.depthMask(true)
   if (!skip.has('water')) {
@@ -255,7 +255,7 @@ window.look = {
     scene = JSON.parse(await text('scene/scene.json'))
     bin = await (await fetch('scene/scene.bin')).arrayBuffer()
     const names = JSON.parse(await text('shaders/programs.json'))
-    const wanted = new Set(['Dome.Dome', 'Dome.Sky', ...scene.meshes.flatMap(m => [m.program, m.shadow])].filter(Boolean))
+    const wanted = new Set(['Dome.Dome', 'Sky.Sky', ...scene.meshes.flatMap(m => [m.program, m.shadow])].filter(Boolean))
     for (const n of names) if (wanted.has(n)) programs[n] = await program(n)
     const blank = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, blank); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
     textures.blank = { target: gl.TEXTURE_2D, id: blank }
