@@ -141,7 +141,7 @@ namespace Labyrinth.Player
             {
                 // What the night did, and what another one would do.
                 dawn = state.Day;
-                string news = HuntWords.DawnCard(next);
+                string news = HuntWords.DawnCard(next.HuntPlan, state);
                 if (news.Length > 0 && !over)
                 {
                     cardUntil = now + 14;
