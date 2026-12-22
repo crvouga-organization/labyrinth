@@ -7,19 +7,34 @@ namespace Labyrinth.Contracts
 {
     public enum StoneSite : byte { Field, Foot, Scree, Brook, Head, Surf }
 
-    // One loose rock too big to step over. Everybody walks round its circle.
+    // One loose rock too big to step over.
     public readonly struct Stone
     {
         public readonly Point At;
-        public readonly float Y, Yaw, Size, Radius, Top;    // metres, Radius is the solid circle
+        public readonly float Y, Yaw, Size, Radius, Top;    // metres, Radius is its widest reach
         public readonly short Part;                         // a scan in the pack
         public readonly StoneSite Site;
         internal Stone(Point at, float y, float yaw, float size, int part, StoneSite site)
         {
             ref readonly var scan = ref Scans.At(part);
             At = at; Y = y; Yaw = yaw; Size = size; Part = (short)part; Site = site;
-            Radius = scan.Radius * size * .78f; Top = y + scan.Height * size;
+            Radius = scan.Radius * size; Top = y + scan.Height * size;
         }
+
+        // A place on the part, in its own metres before scaling.
+        internal Point Around(float x, float z)
+        {
+            float s = Sin(Yaw), c = Cos(Yaw);
+            return At + new Point(x * c + z * s, z * c - x * s) * Size;
+        }
+    }
+
+    // The upright cylinder that everybody walks round. A long rock has a few.
+    public readonly struct StoneBody
+    {
+        public readonly Point At;
+        public readonly float Radius, Y, Top;
+        internal StoneBody(Point at, float radius, float y, float top) { At = at; Radius = radius; Y = y; Top = top; }
     }
 
     // Rocks that came down from a cliff, that a brook has washed bare or that
@@ -33,10 +48,12 @@ namespace Labyrinth.Contracts
         public static readonly Stones None = new Stones();
         static readonly ConditionalWeakTable<RunPlan, Stones> laid = new ConditionalWeakTable<RunPlan, Stones>();
         readonly List<Stone> stones = new List<Stone>();
+        readonly List<StoneBody> bodies = new List<StoneBody>();
         readonly Dictionary<long, List<int>> tiles = new Dictionary<long, List<int>>();
         public IReadOnlyList<Stone> All { get; }
+        public IReadOnlyList<StoneBody> Bodies { get; }
 
-        Stones() => All = stones.AsReadOnly();
+        Stones() { All = stones.AsReadOnly(); Bodies = bodies.AsReadOnly(); }
 
         public static Stones For(IIsland island, RunPlan plan)
         {
@@ -114,7 +131,8 @@ namespace Labyrinth.Contracts
             // Many small ones, a few that tower.
             float tall = site switch { StoneSite.Brook => .55f, StoneSite.Field => .7f, StoneSite.Surf => .95f, _ => 1.0f };
             float draw = Rules.Unit(key, 5), high = tall * (.55f + .6f * draw + 1.5f * draw * draw * draw * draw);
-            float size = Rules.Clamp(high / scan.Height, .3f, 1.9f);
+            // A slab from the shore is far longer than it is high.
+            float size = Rules.Clamp(high / scan.Height, .3f, Min(1.9f, 3.1f / scan.Radius));
             float radius = scan.Radius * size;
             var here = island.Sample(at);
             float depth = here.Water - here.Y;
@@ -138,11 +156,29 @@ namespace Labyrinth.Contracts
                     if ((d - ab * Rules.Clamp(d.Dot(ab) / Max(1e-4f, ab.Squared), 0, 1)).Length < radius + 1.2f) return;
                 }
             // A brook must stay wide enough to follow and a slope to cross.
-            foreach (int i in Near(at)) if (stones[i].At.Distance(at) < stones[i].Radius + radius + (site == StoneSite.Brook ? 1.5f : 1.1f) &&
+            foreach (int i in Near(at)) if (bodies[i].At.Distance(at) < bodies[i].Radius + radius + (site == StoneSite.Brook ? 1.5f : 1.1f) &&
                                             (site == StoneSite.Brook || Rules.Unit(key, 7) < .7f)) return;
-            int index = stones.Count;
-            stones.Add(new Stone(at, seat, 2 * PI * Rules.Unit(key, 6), size, part, site));
-            float reach = stones[index].Radius;
+            var stone = new Stone(at, seat, 2 * PI * Rules.Unit(key, 6), size, part, site);
+            stones.Add(stone);
+            // Circles along the longer side of its box, as wide as the shorter.
+            float wide = scan.MaxX - scan.MinX, deep = scan.MaxZ - scan.MinZ, girth = .5f * Min(wide, deep), length = Max(wide, deep);
+            float mx = .5f * (scan.MaxX + scan.MinX), mz = .5f * (scan.MaxZ + scan.MinZ);
+            int count = length < 2.6f * girth ? 1 : length < 3.8f * girth ? 2 : 3;
+            for (int k = 0; k < count; k++)
+            {
+                float along = count == 1 ? 0 : (k / (count - 1f) - .5f) * (length - 2 * girth);
+                // Its ends are lower than its back.
+                float back = stone.Top - (count == 3 && k != 1 ? .2f : 0) * scan.Height * size;
+                Add(new StoneBody(stone.Around(mx + (wide > deep ? along : 0), mz + (wide > deep ? 0 : along)), girth * size * .84f, seat, back));
+            }
+        }
+
+        void Add(StoneBody body)
+        {
+            int index = bodies.Count;
+            bodies.Add(body);
+            Point at = body.At;
+            float reach = body.Radius;
             for (int x = (int)Floor((at.X - reach) / Tile); x <= (int)Floor((at.X + reach) / Tile); x++)
             for (int z = (int)Floor((at.Z - reach) / Tile); z <= (int)Floor((at.Z + reach) / Tile); z++)
             {
@@ -151,7 +187,7 @@ namespace Labyrinth.Contracts
             }
         }
 
-        // Every stone that may lie within a few metres. One can come twice.
+        // Every body that may stand within a few metres. One can come twice.
         Neighbours Near(Point p) => new Neighbours(this, p);
 
         struct Neighbours
@@ -183,10 +219,10 @@ namespace Labyrinth.Contracts
         // Stands anything here, from the feet up?
         public bool Blocked(Point p, float feet, float pad)
         {
-            if (stones.Count == 0) return false;
+            if (bodies.Count == 0) return false;
             foreach (int i in Near(p))
             {
-                var s = stones[i];
+                var s = bodies[i];
                 float reach = s.Radius + pad;
                 if (s.Top > feet + Knee * .5f && (p - s.At).Squared < reach * reach) return true;
             }
@@ -194,13 +230,13 @@ namespace Labyrinth.Contracts
         }
 
         // The circles a body at p could run into within reach.
-        public int Around(Point p, float feet, float reach, Stone[] into)
+        public int Around(Point p, float feet, float reach, StoneBody[] into)
         {
             int n = 0;
-            if (stones.Count == 0) return 0;
+            if (bodies.Count == 0) return 0;
             foreach (int i in Near(p))
             {
-                var s = stones[i];
+                var s = bodies[i];
                 float room = s.Radius + reach;
                 if (n == into.Length || s.Top <= feet + Knee * .5f || feet + 1.7f < s.Y || (p - s.At).Squared > room * room) continue;
                 bool seen = false;

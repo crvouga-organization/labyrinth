@@ -12,6 +12,8 @@ namespace Labyrinth.Art
         PlantCut stand;
         GroundGrid roots;
         readonly List<PlantObservation> patch = new List<PlantObservation>();
+        // Off when the renderer plants its own blades and scans there.
+        internal bool Undergrowth = true;
 
         // Return the fine fractions to the soil. Small pieces of litter
         // tint the bed continuously, even where there is too little mass
@@ -192,6 +194,8 @@ namespace Labyrinth.Art
                 Epiphyte(plant);
                 return;
             }
+            // Blossoms and lily pads stay. Insects and frogs rest on them.
+            if (!Undergrowth && !(plant.Tier != PlantTier.Litter && species.Form is GrowthForm.Flower or GrowthForm.Herb or GrowthForm.Lily)) return;
             if (plant.Tier == PlantTier.Litter)
             {
                 if (plant.Cover >= 60 && depth == 0 && FreeBed(at,site.Radius)) Duff(plant,foot,up,outward);

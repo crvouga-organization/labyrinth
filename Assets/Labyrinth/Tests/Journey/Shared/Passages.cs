@@ -256,7 +256,7 @@ namespace Labyrinth.Tests.Journey
             foreach (var spot in plan.Spots)
                 if (spot.Solid > 0)
                     map.Cover(spot.At, new Point(spot.Solid, spot.Solid), Stone, (p, y) => p.Distance(spot.At) < spot.Solid + pad);
-            foreach (var stone in Stones.For(site, plan).All)
+            foreach (var stone in Stones.For(site, plan).Bodies)
                 map.Cover(stone.At, new Point(stone.Radius, stone.Radius), Stone, (p, y) => p.Distance(stone.At) < stone.Radius + pad);
             if (fallen)
                 foreach (var fall in plan.Falls)

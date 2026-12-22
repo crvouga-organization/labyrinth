@@ -90,10 +90,10 @@ Shader "Labyrinth/Cover"
             float tuft = kin.z, clump = Patch(root * .61 + 19);
 
             // What grows here, and which of it this blade is.
-            float meadow = turf * (.62 + .62 * tuft) * sward.x;
+            float meadow = turf * smoothstep(.12, .42, turf) * (.62 + .62 * tuft) * sward.x;
             float marram = saturate(sward.z * 2 - 1.02), rush = saturate(.98 - sward.z * 2);
             float dune = marram * smoothstep(.40, .60, tuft * .55 + clump * .60) * sward.x;
-            float reed = rush * smoothstep(.30, .46, tuft * .5 + clump * .55) * sward.x;
+            float reed = rush * smoothstep(.40, .52, tuft * .22 + clump * .80) * sward.x;
             float wood = smoothstep(.40, .85, soil.z);
             float all = max(1e-4, meadow + dune + reed), pick = own.z * all;
             float isReed = step(pick, reed), isDune = (1 - isReed) * step(pick, reed + dune);
@@ -105,6 +105,8 @@ Shader "Labyrinth/Cover"
             high = lerp(high, (.42 + .42 * own.x) * (.7 + .45 * tuft), isDune);
             high = lerp(high, (.62 + .55 * own.x) * (.75 + .4 * clump), isReed);
             float broad = lerp(lerp(.0042, .0068, own.w), lerp(.0030, .0070, isReed), max(isReed, isDune));
+            // Short grass spreads its blades and closes over the soil.
+            broad *= lerp(1.7, 1, saturate(max(tall * 3, max(isReed, isDune))));
             float pixel = _CoverView.x * away;
 
             // Blades that lose their place sink instead of blinking out.
@@ -186,7 +188,7 @@ Shader "Labyrinth/Cover"
                 normal = normalize(normal + side * (sided * .55));
             }
             // From afar the meadow answers to the lie of the land.
-            normal = normalize(lerp(normal, up, .52 + .30 * smoothstep(4, 24, away)));
+            normal = normalize(lerp(normal, up, .64 + .20 * smoothstep(4, 24, away)));
 
             float cover = saturate(share * 1.3) * saturate(high * 5);
             float deep = lerp(1, lerp(.38, 1, saturate(t * 1.3)), cover);

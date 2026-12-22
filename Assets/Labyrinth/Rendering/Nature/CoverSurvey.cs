@@ -152,7 +152,7 @@ namespace Labyrinth.Rendering
                         Rules.Ease(spot.Sand * 2.6f) * (1 - Rules.Ease(spot.Wear * 2));
             // Rushes stand with their feet in slow fresh water and just above it.
             float bank = fresh * Rules.Ease((depth + .34f) * 5) * Rules.Ease((.42f - depth) * 5);
-            spot.Reed = ruin ? 0 : bank * Rules.Ease(1.35f - s.Flow.Length * 1.1f) * (1 - .8f * mown);
+            spot.Reed = ruin ? 0 : bank * Rules.Ease(1.1f - s.Flow.Length * 1.8f) * (1 - .8f * mown);
             if (depth > .02f) spot.Room *= spot.Reed;
             return spot;
         }

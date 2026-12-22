@@ -2,6 +2,11 @@ Shader "Labyrinth/Rock"
 {
     // Scanned rocks, logs and plants set down on the land. The scan gives the
     // shape and the broad colour, the tiling library the grain up close.
+    Properties
+    {
+        [HideInInspector] _Cull ("Cull", Float) = 2
+        [HideInInspector] _Mask ("Alpha to coverage", Float) = 0
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry+10" }
@@ -11,9 +16,11 @@ Shader "Labyrinth/Rock"
         #include "LabyrinthWind.hlsl"
         #include "LabyrinthScan.hlsl"
 
-        // Mean of the scan, so that rocks can be dyed to the island's own stone.
-        float4 _RockMean;   // linear mean colour of the part, grain slice
-        float4 _RockDye;    // colour this island's rock has, share of the dye
+        #include "LabyrinthLand.hlsl"
+
+        float4 _RockGrain;          // slice of the library for close up or -1, takes moss
+        TEXTURE2D(_LabFacts);       // wear, sand, litter, moisture: see CoverMap
+        SAMPLER(sampler_LabFacts);
 
         struct RockVertex
         {
@@ -33,13 +40,6 @@ Shader "Labyrinth/Rock"
             float4 uv : TEXCOORD3;      // page, height above its foot, light let through
             float4 tint : TEXCOORD4;    // brightness, dampness, moss, open sky
         };
-
-        #ifdef LABYRINTH_STUDIO
-            #define ROCK_FATE float2(studioTurn.zw)
-        #else
-            // RenderMeshInstanced keeps the two free values in the bottom row.
-            #define ROCK_FATE float2(0, .5)
-        #endif
 
         float3 Swayed(float3 p, float4 sway, float3 foot)
         {
@@ -61,8 +61,10 @@ Shader "Labyrinth/Rock"
             if (_ScanSpan.w > .5) o.world = Swayed(o.world, v.sway, foot);
             o.clip = TransformWorldToHClip(o.world);
             o.uv = float4(v.uv, local.y, v.sway.w);
-            float2 fate = ROCK_FATE;
-            o.tint = float4(.82 + .36 * Hash12(foot.xz * 3.1), fate.x, fate.y, v.sway.y);
+            // The survey's moisture feeds the moss. Past its map, a middling day.
+            float moist = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, foot.xz / COVER_METRES, 0).w;
+            moist = lerp(moist, .45, smoothstep(40, 46, distance(foot.xz, _WorldSpaceCameraPos.xz)));
+            o.tint = float4(.84 + .32 * Hash12(foot.xz * 3.1), smoothstep(.90, .99, moist), smoothstep(.30, .85, moist) * _RockGrain.y, v.sway.y);
             return o;
         }
 
@@ -126,10 +128,10 @@ Shader "Labyrinth/Rock"
                     float3 wall = abs(n);
                     bool flatwise = wall.y > wall.x && wall.y > wall.z, across = wall.x > wall.z;
                     float2 at = flatwise ? p.xz : across ? p.zy : p.xy;
-                    [branch] if (_RockMean.w >= 0 && close > .01)
+                    [branch] if (_RockGrain.x >= 0 && close > .01)
                     {
                         float2 ax = flatwise ? dx.xz : across ? dx.zy : dx.xy, ay = flatwise ? dy.xz : across ? dy.zy : dy.xy;
-                        float4 rate = _LabSkinRate[(int)_RockMean.w];
+                        float4 rate = _LabSkinRate[(int)_RockGrain.x];
                         float2 uv = at * (rate.x * 1.7);
                         float4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, uv, rate.z, ax * rate.x * 1.7, ay * rate.x * 1.7);
                         float4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, uv, rate.z, ax * rate.x * 1.7, ay * rate.x * 1.7);
@@ -140,9 +142,6 @@ Shader "Labyrinth/Rock"
                         m.shelter *= lerp(1, b.w, close * .6);
                         m.rough = lerp(m.rough, b.z, close * .5);
                     }
-                    // This island's own stone, by the ratio to the scan's mean.
-                    half3 dyed = m.albedo * (_RockDye.rgb / max(.02, _RockMean.rgb));
-                    m.albedo = lerp(m.albedo, dyed, _RockDye.w);
                     // Moss settles on top where it stays damp, soil at the foot.
                     float grown = Patch(p.xz * 1.7 + p.y) * .5 + Patch(p.xz * 5.1 - p.y * 2) * .5;
                     float moss = i.tint.z * smoothstep(.45, .75, n.y * .75 + grown * .5) * smoothstep(1.2, 3, above);

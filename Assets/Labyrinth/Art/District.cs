@@ -93,8 +93,8 @@ namespace Labyrinth.Art
         // Fit a mounted chart on the loading thread. Resolve all district parts
         // before handing the first batch to the renderer.
         public static IEnumerable<Chunk> Build(IIsland island, IngredientLibrary ingredients, bool groupByStreet = false,
-                                               WildlifeRoutes wildlife = null, WildSupports supports = null) =>
-            Finished(Steps(island, ingredients, groupByStreet, wildlife, supports));
+                                               WildlifeRoutes wildlife = null, WildSupports supports = null, bool undergrowth = true) =>
+            Finished(Steps(island, ingredients, groupByStreet, wildlife, supports, undergrowth));
 
         internal static IEnumerable<Chunk> Finished(IEnumerable<Chunk> steps)
         {
@@ -103,12 +103,13 @@ namespace Labyrinth.Art
 
         // The same island for a host with one thread. Fitting the ground takes
         // seconds in a browser, so a null marks each place to rest inside it.
+        // A host that draws its own grass, ferns and bushes asks for no undergrowth.
         public static IEnumerable<Chunk> Steps(IIsland island, IngredientLibrary ingredients, bool groupByStreet = false,
-                                               WildlifeRoutes wildlife = null, WildSupports supports = null)
+                                               WildlifeRoutes wildlife = null, WildSupports supports = null, bool undergrowth = true)
         {
             if (island == null) throw new System.ArgumentNullException(nameof(island));
             if (ingredients == null) throw new System.ArgumentNullException(nameof(ingredients));
-            var art = new Workshop(island, new DistrictParts(ingredients));
+            var art = new Workshop(island, new DistrictParts(ingredients)) { Undergrowth = undergrowth };
             art.SurveyRefuges(wildlife, supports);
             foreach (var chunk in ingredients.Fleet(new Harbor(island.Port.Landing))) yield return chunk;
             foreach (var chunk in Shore(island, art, groupByStreet)) yield return chunk;

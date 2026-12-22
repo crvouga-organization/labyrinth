@@ -19,7 +19,7 @@ Mottle MottleAt(float2 p)
 // Where the beach gives way to soil, by height above the sea.
 float ShoreEdge(float sand, float above, Mottle m)
 {
-    return sand * smoothstep(3.4, 1.2, above + 1.1 * (m.all - .5));
+    return sand * smoothstep(3.2, 1.5, above + 1.5 * (m.all - .5) + .8 * (m.fine - .5));
 }
 
 // Wear across a cart road. Weeds come up on the hump between the wheels
@@ -45,7 +45,7 @@ float Lushness(float moist, Mottle m)
 // Mean colour of a meadow seen from far enough to lose the blades.
 half3 MeadowColor(float lush, Mottle m)
 {
-    half3 straw = half3(.168, .142, .052), olive = half3(.092, .110, .028), green = half3(.046, .084, .018);
+    half3 straw = half3(.158, .136, .058), olive = half3(.084, .103, .031), green = half3(.044, .080, .019);
     half3 c = lush < .5 ? lerp(straw, olive, lush * 2) : lerp(olive, green, lush * 2 - 1);
     return c * (.82 + .36 * m.mid);
 }
