@@ -615,8 +615,16 @@ namespace Labyrinth.Rendering
             var f = m.F;
             float h = b.Top - low, w = b.Half.X * 2, d = b.Half.Z * 2;
             bool longX = b.Half.X > b.Half.Z;
-            f.Masonry(m.Put(b.At, low + .1f), w, .24f, d, 0x74727a, .03f);
-            f.Masonry(m.Put(b.At, low + h * .5f), w - .16f, h - .2f, d - .16f, 0x74727a, .02f);
+            // A foot is laid on level ground only. On a slope one end of it would
+            // sink into the paving and the other stand out like a sheet.
+            float least = float.MaxValue, most = float.MinValue;
+            for (int i = 0; i < 4; i++)
+            {
+                float y = m.Ground(b.At + new Point((i % 2 * 2 - 1) * b.Half.X, (i / 2 * 2 - 1) * b.Half.Z));
+                least = Min(least, y); most = Max(most, y);
+            }
+            if (most - least < .07f) f.Masonry(m.Put(b.At, low + .1f), w, .24f, d, 0x74727a, .03f);
+            f.Masonry(m.Put(b.At, low + (h - .1f) * .5f), w - .16f, h - .1f, d - .16f, 0x74727a, .02f);
             int grave = GraveAt(m.Plan, b);
             if (grave >= 0) { Opened(m, b, m.Plan.Graves[grave], low); return; }
             var lid = new Fittings();
