@@ -202,7 +202,7 @@ Shader "Labyrinth/Ground"
                     // Nothing grows under the boards of a library. Trodden earth
                     // lies there, as far as its own court goes and no farther.
                     float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(flat / 12 + .5) + 32.5) / 64, 0);
-                    if (works.a >= .4 && (uint)(works.r * 255 + .5) == 7u) { wear = 1; tilled = litter = moist = sown = stand = 0; }
+                    if (works.a >= .4 && ((uint)(works.r * 255 + .5) & 15u) == 7u) { wear = 1; tilled = litter = moist = sown = stand = 0; }
                 }
 
                 // Shares, from the top of the pile down. The grain breaks every

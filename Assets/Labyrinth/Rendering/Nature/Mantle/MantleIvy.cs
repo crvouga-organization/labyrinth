@@ -206,11 +206,14 @@ namespace Labyrinth.Rendering
 
         internal static Sprig Leafy(in IvyLook look, Vector3 at, float height, ref Luck luck, bool young)
         {
-            // It stands in cushions a foot across, with dusk between them.
+            // It stands in cushions a foot across, with dusk between them. That is
+            // light it does not get, and no darker leaf. Counted in both, it left
+            // whole sprays black where no sun came to them. An open wall still sees
+            // half the sky.
             float broad = Field(at * .5f, 71), cushion = Rules.Clamp(1.6f * Field(at * 2.7f, 73) - .3f, 0, 1);
             float t = Rules.Clamp(.02f + .5f * broad + .22f * cushion + (young ? .35f : 0) + .25f * luck.Bell(), 0, 1);
-            var s = new Sprig(Vector3.Lerp(look.Old, look.Young, t) * (luck.Between(.85f, 1.12f) * (.72f + .5f * cushion)),
-                Rules.Clamp(.26f + .06f * height + .34f * cushion + (young ? .3f : .03f), 0, 1), luck.Roll());
+            var s = new Sprig(Vector3.Lerp(look.Old, look.Young, t) * (luck.Between(.85f, 1.12f) * (.92f + .12f * cushion)),
+                Rules.Clamp(.44f + .05f * height + .26f * cushion + (young ? .2f : 0), 0, 1), luck.Roll());
             s.Lost = look.Lost;
             return s;
         }
