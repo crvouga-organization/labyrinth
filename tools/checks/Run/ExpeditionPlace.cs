@@ -106,7 +106,7 @@ namespace Labyrinth.Simulation
         }
         internal Point Prowler => bodies[(int)BodyId.Hunter].Position;
         internal bool Dazed => run.Foes[HunterIndex].State == FoeState.Stunned;
-        internal string Mood => $"{run.Foes[HunterIndex].State} {bodies[(int)BodyId.Hunter].Support}, led to {Lead(Prowler, Waypoint(Prowler, plan.Maze.Bays[Math.Max((short)0, run.Foes[HunterIndex].Home)].At))}";
+        internal string Mood => $"{run.Foes[HunterIndex].State} {run.Minds[HunterIndex].Step} after {run.Minds[HunterIndex].Aim}, {bodies[(int)BodyId.Hunter].Support}, for court {run.Foes[HunterIndex].Home}, led to {Lead(Prowler, Waypoint(Prowler, plan.Maze.Bays[Math.Max((short)0, run.Foes[HunterIndex].Home)].At))}";
         // It is stouter than a person. Set down inside a wall it proves nothing.
         internal bool Fits(Point at)
         {

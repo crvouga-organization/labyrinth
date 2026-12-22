@@ -343,10 +343,16 @@ namespace Labyrinth.Checks.Run
                 var (at, next) = starts[(int)((long)n * starts.Count / Math.Min(most, starts.Count))];
                 game.Loose(at, next);
                 // The flood and the books hold it still, as they do everybody.
-                for (int t = 0, all = 0; t < 8 * Rules.Hz && all < 30 * Rules.Hz && game.Prowler.Distance(at) < 4; all++) { Tick(); if (!game.Dazed) t++; }
+                var path = new List<string>();
+                for (int t = 0, all = 0; t < 8 * Rules.Hz && all < 30 * Rules.Hz && game.Prowler.Distance(at) < 4; all++)
+                {
+                    if (all % 20 == 0) path.Add($"\n  {all,4} {game.Prowler} {game.Mood}");
+                    Tick();
+                    if (!game.Dazed) t++;
+                }
                 Point end = game.Prowler;
                 bool away = end.Distance(at) > 1;
-                yield return ("Hunter let go", away, away ? "" : $"at {at} in {plan.AreaAt(at)} got to {end}, {game.Mood}");
+                yield return ("Hunter let go", away, away ? "" : $"at {at} in {plan.AreaAt(at)} got to {end}{string.Concat(path)}");
             }
             game.Place(0, Here, Self.Y);
         }
