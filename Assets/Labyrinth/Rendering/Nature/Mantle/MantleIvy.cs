@@ -70,7 +70,7 @@ namespace Labyrinth.Rendering
         static readonly Stack<Shoot> shoots = new Stack<Shoot>();
         static readonly List<Vector3> stem = new List<Vector3>();
         static byte[] crowd = new byte[0];
-        static bool[] laid = new bool[0];
+        static bool[] laid = new bool[0], crowned = new bool[0];
         // The broad sprays of one wall: where they lie and what they are made of.
         static readonly List<(int Cell, int Corner, int Corners, int Face, int Faces)> sprays = new List<(int, int, int, int, int)>();
         static readonly List<(int, int, int, int)> shaded = new List<(int, int, int, int)>();
@@ -103,6 +103,8 @@ namespace Labyrinth.Rendering
             Array.Clear(crowd, 0, wide * tall);
             if (laid.Length < wide * tall) laid = new bool[wide * tall];
             Array.Clear(laid, 0, wide * tall);
+            if (crowned.Length < wide) crowned = new bool[wide];
+            Array.Clear(crowned, 0, wide);
             shoots.Clear(); sprays.Clear(); shaded.Clear();
             // Sound leaves close over the wood sooner than sick ones.
             float covered = look.Bare + look.Lost > .3f ? 1 : .6f;
@@ -147,7 +149,13 @@ namespace Labyrinth.Rendering
                     }
                     if (!s.Falls && y > face.Top - .12f)
                     {
+                        int corner = cards.Corners.Count, first = cards.Faces.Count;
                         Crown(cards, fine, face, x, look, ref luck);
+                        // There is room for one bush on a metre of coping. Whoever
+                        // comes up later grows on through it and hangs down.
+                        ref bool taken = ref crowned[Math.Min(wide - 1, (int)((x + face.Half) / Grain)) / 4];
+                        if (taken) shaded.Add((corner, cards.Corners.Count - corner, first, cards.Faces.Count - first));
+                        taken = true;
                         break;
                     }
                     if (s.Falls && y < face.GroundAt(x) + .5f) break;
@@ -192,6 +200,7 @@ namespace Labyrinth.Rendering
                 if (y + 1 < tall && laid[spray.Cell + wide]) near++;
                 if (near >= 3) shaded.Add((spray.Corner, spray.Corners, spray.Face, spray.Faces));
             }
+            shaded.Sort();
             cards.Drop(shaded);
         }
 
