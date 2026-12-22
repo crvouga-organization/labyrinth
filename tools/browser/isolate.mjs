@@ -42,8 +42,9 @@ export function isolate(omit) {
 // frames. A fanless machine slows as it warms, so versions measured in
 // separate runs cannot be compared. Install before Unity obtains its context.
 // A version can also be an object that leaves draws out, to find what each
-// kind costs: { pass: "sun" | "eye", foliage: true | false, min, max } with
-// index counts. Every field is optional. A name starting with ! stays on
+// kind costs: { pass: "sun" | "eye", foliage, depth: true | false, min, max } with
+// index counts. Every field is optional. { first: "other" } draws the solid
+// scene twice: depth alone with the version called other, then colour. A name starting with ! stays on
 // throughout, for a still picture.
 export const block = 48, settle = 12;
 
@@ -54,7 +55,7 @@ export function compareShaders({ patches, block }) {
   const omit = [null, ...names.slice(1).map(name => Array.isArray(patches[name]) ? null : patches[name])];
   const hits = lists.map(list => list.map(() => 0));
   const skipped = names.map(() => 0), kinds = new WeakMap();
-  let square = false, program = null, draws = [];
+  let square = false, colour = true, program = null, draws = [];
   const seen = [], turns = [];
   const texts = new WeakMap(), programs = new WeakMap(), places = new WeakMap();
   const pinned = names.findIndex(name => name.startsWith("!"));
@@ -165,25 +166,100 @@ export function compareShaders({ patches, block }) {
     current.done[arm] = current.stamp;
   }
   for (const key of ["drawArrays", "drawElements", "drawRangeElements", "drawArraysInstanced", "drawElementsInstanced"]) {
-    const draw = gl2[key];
+    const draw = real[key] = gl2[key];
     gl2[key] = function (...args) {
       if (!kinds.has(program)) kinds.set(program, this.getUniformLocation(program, "_Cutouts") !== null);
-      const kind = { pass: square ? "sun" : "eye", foliage: kinds.get(program),
+      const kind = { pass: square ? "sun" : "eye", foliage: kinds.get(program), depth: !colour,
         count: key === "drawArrays" || key === "drawArraysInstanced" ? args[2] : key === "drawRangeElements" ? args[3] : args[1] };
       if (!arm) draws.push(kind);
       const rule = omit[arm];
-      if (rule && (!rule.pass || rule.pass === kind.pass) && kind.count >= (rule.min ?? 0) &&
-          kind.count <= (rule.max ?? Infinity) && (rule.foliage === undefined || rule.foliage === kind.foliage))
+      if (rule && !rule.first && (!rule.pass || rule.pass === kind.pass) && kind.count >= (rule.min ?? 0) &&
+          kind.count <= (rule.max ?? Infinity) && (rule.foliage === undefined || rule.foliage === kind.foliage) &&
+          (rule.depth === undefined || rule.depth === kind.depth))
         return void ++skipped[arm];
       prepare(this);
       return draw.apply(this, args);
     };
+  }
+  // Hold solid draws back, lay down all their depth, then colour them. Only
+  // the state tracked here may differ between held draws. Any other change
+  // draws them first.
+  const first = omit.map(rule => rule?.first ? names.indexOf(rule.first) : -1);
+  const flushes = {};
+  if (first.some(i => i > 0)) {
+    let held = [], vao = null, cull = true, face = 1029;
+    const blocks = new Map(), range = gl2.bindBufferRange, base = gl2.bindBufferBase;
+    const vertex = gl2.bindVertexArray, use = gl2.useProgram, enable = gl2.enable, disable = gl2.disable, side = gl2.cullFace;
+    const depth = gl2.depthFunc, mask = gl2.colorMask, offset = gl2.polygonOffset;
+    const flush = (gl, why) => {
+      if (!held.length) return;
+      const list = held, now = { program, vao, cull, face, blocks: new Map(blocks) }, turn = arm;
+      held = [];
+      flushes[why] = (flushes[why] ?? 0) + 1;
+      const play = d => {
+        use.call(gl, d.program);
+        vertex.call(gl, d.vao);
+        (d.cull ? enable : disable).call(gl, gl.CULL_FACE);
+        side.call(gl, d.face);
+        for (const [i, args] of d.blocks) range.call(gl, gl.UNIFORM_BUFFER, i, ...args);
+      };
+      mask.call(gl, false, false, false, false);
+      enable.call(gl, gl.POLYGON_OFFSET_FILL);
+      offset.call(gl, 1, 1);
+      arm = first[turn];
+      for (const d of list) { play(d); prepare(gl); real[d.key].apply(gl, d.args); }
+      mask.call(gl, true, true, true, true);
+      disable.call(gl, gl.POLYGON_OFFSET_FILL);
+      arm = 0;
+      for (const d of list) { play(d); prepare(gl); real[d.key].apply(gl, d.args); }
+      arm = turn;
+      play(now);
+    };
+    gl2.bindVertexArray = function (next) { return vertex.call(this, vao = next); };
+    gl2.cullFace = function (next) { return side.call(this, face = next); };
+    gl2.enable = function (what) {
+      if (what === this.CULL_FACE) cull = true; else flush(this, "enable");
+      return enable.call(this, what);
+    };
+    gl2.disable = function (what) {
+      if (what === this.CULL_FACE) cull = false; else flush(this, "disable");
+      return disable.call(this, what);
+    };
+    gl2.bindBufferRange = function (target, index, ...args) {
+      if (target === this.UNIFORM_BUFFER) blocks.set(index, args);
+      return range.call(this, target, index, ...args);
+    };
+    gl2.bindBufferBase = function (target, index, buffer) {
+      if (target === this.UNIFORM_BUFFER) { flush(this, "base"); blocks.delete(index); }
+      return base.call(this, target, index, buffer);
+    };
+    for (const key of Object.getOwnPropertyNames(gl2)) {
+      if (!/^(uniform(\d|Matrix)|bufferSubData|bufferData|bindFramebuffer|clear|invalidate|blit|bindTexture|bindSampler|depth|stencil|blend|colorMask|polygonOffset|scissor|viewport|vertexAttrib|enableVertex|texSub|copy|flush|finish|fenceSync)/.test(key)) continue;
+      const call = gl2[key];
+      gl2[key] = function (...args) { flush(this, key); return call.apply(this, args); };
+    }
+    for (const key of ["drawArrays", "drawElements", "drawRangeElements", "drawArraysInstanced", "drawElementsInstanced"]) {
+      const draw = gl2[key];
+      gl2[key] = function (...args) {
+        if (first[arm] > 0 && !square && current && current.versions[first[arm]] !== program) {
+          ++skipped[arm];
+          return void held.push({ key, args, program, vao, cull, face, blocks: new Map(blocks) });
+        }
+        flush(this, "draw");
+        return draw.apply(this, args);
+      };
+    }
   }
   // The sun map is the only square target.
   const viewport = gl2.viewport;
   gl2.viewport = function (x, y, width, height) {
     square = width === height;
     return viewport.call(this, x, y, width, height);
+  };
+  const mask = gl2.colorMask;
+  gl2.colorMask = function (...channels) {
+    colour = channels.some(Boolean);
+    return mask.apply(this, channels);
   };
   let sample = [];
   const request = window.requestAnimationFrame.bind(window);
@@ -207,7 +283,7 @@ export function compareShaders({ patches, block }) {
     last = stamp;
     callback(stamp);
   });
-  window.readShaders = () => ({ seen, hits, names, turns, sample,
+  window.readShaders = () => ({ seen, hits, names, turns, sample, flushes,
     idle: names.filter((_, i) => omit[i] && !skipped[i]) });
 }
 
