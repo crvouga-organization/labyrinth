@@ -38,7 +38,8 @@ namespace Labyrinth.Rendering
             void Footprint(Block b) { Include(b.Center - b.Half); Include(b.Center + b.Half); }
             foreach (var plot in island.Plots) Footprint(plot.Walls);
             foreach (var block in island.Walls) Footprint(block);
-            foreach (var tree in island.Trees) Include(tree.At);
+            var woods = Woods.For(island);
+            foreach (var tree in woods.Trunks) Include(tree.At);
             foreach (var chunk in prepared)
                 if (!chunk.CastsShadow && chunk.LeafCorners.Length > 0)
                     for (int i = 0; i < chunk.Vertices.Length; i += 4)
@@ -47,7 +48,7 @@ namespace Labyrinth.Rendering
             var field = new DistrictShade(low, high);
             foreach (var plot in island.Plots) field.Shelter(plot.Walls);
             foreach (var block in island.Walls) field.Shelter(block);
-            foreach (var tree in island.Trees) field.Shelter(tree);
+            foreach (var tree in woods.Trunks) field.Crown(tree);
             foreach (var chunk in prepared)
             {
                 field.Undergrowth(chunk);
@@ -57,6 +58,13 @@ namespace Labyrinth.Rendering
         }
 
         internal void Shelter(Block block) => Paint(block.Center, block.Half, 2.45f, 188);
+
+        // A crown takes the sky over all it covers, a bole what lies at its foot.
+        void Crown(in Trunk tree)
+        {
+            Paint(tree.At, default, tree.Crown * 1.35f, tree.Kind == Timber.Snag ? 24 : tree.Young ? 84 : 176);
+            Paint(tree.At, default, Min(2.6f, .4f + tree.Radius * 3.2f), 203);
+        }
 
         internal void Shelter(Stem tree)
         {

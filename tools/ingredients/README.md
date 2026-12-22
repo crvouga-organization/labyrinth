@@ -90,7 +90,7 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | skerries | `outcrop-N` crosses local water level. The buried foot, undercut and crest share the same strike and bedding. |
 | surfaces | The scanned materials, coded, in the order of `Contracts/Surfaces.cs`, each with metres per repeat and mean colour. See [Materials](Materials/README.md). |
 | timbres | Twelve 48 kHz mono strikes cover five footings, bell, wheel, mechanism, latch, lift, discovery and banking. Live contacts still own timing, pressure, acoustics and selection. |
-| weather | One coded pair worked out by `NatureTiles`: the rippled sea with foam and gathered light, and the billows of the clouds with their 64 layers side by side. |
+| weather | `weather` is worked out by `NatureTiles` and `WaterTiles`: foam, bubbles and the light that ripples gather on the bed, and the billows of the clouds with their 64 layers side by side. `macro` is slow change over tens of metres: light, warmth, growth and wear, then broad slope, rain streaks and patches. |
 
 Coordinates are metres in X, Y up and Z. Vertex colour is sRGB. Textures
 contain bottom-row-first RGBA bytes. PCM is signed 16-bit. Numeric fields

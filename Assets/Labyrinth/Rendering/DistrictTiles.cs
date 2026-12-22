@@ -249,6 +249,13 @@ namespace Labyrinth.Rendering
                 ? (byte)(leafCorner | (meadow ? 32 : 0)) : (int)v.Material == Finishes.RopeClad ? Finishes.Lay : panel;
         }
 
+        // The same paint somewhere else.
+        public DistrictCorner(in DistrictCorner from, Vector3 at)
+        {
+            this = from;
+            Position = at;
+        }
+
         public DistrictCorner(in Fittings.Vertex v, PigmentRows dyes)
         {
             Position = v.Position;

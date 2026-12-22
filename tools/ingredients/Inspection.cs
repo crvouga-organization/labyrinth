@@ -351,12 +351,14 @@ namespace Labyrinth.Baking
                     Check(products == 1 && !ramp.Linear && ramp.Width == 32 && ramp.Height == 15);
                     break;
                 case "weather":
-                    Check(products == 1);
-                    var air = family.Surfaces[0];
-                    Check(air.Name == "weather");
+                    Check(products == 2);
+                    var (fields, marks) = Macro.Draw();
+                    var air = family.Surfaces[0]; var land = family.Surfaces[1];
+                    Check(air.Name == "weather" && land.Name == "macro");
                     // What a player decodes must still be what NatureTiles draws.
                     foreach (var (coded, wanted, channels) in new[] {
-                        (air.Colour, NatureTiles.Ripples(), 4), (air.Relief, Slices.Flat(NatureTiles.Billows()), 2) })
+                        (air.Colour, NatureTiles.Ripples(), 4), (air.Relief, Slices.Flat(NatureTiles.Billows()), 2),
+                        (land.Colour, fields, 4), (land.Relief, marks, 4) })
                     {
                         var stream = new SurfaceStream(coded, 0);
                         foreach (bool _ in stream.Decode()) { }
