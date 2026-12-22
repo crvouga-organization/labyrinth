@@ -35,6 +35,8 @@ Shader "Labyrinth/Tree"
             nointerpolation float leaf : TEXCOORD4;
             nointerpolation half3 tint : TEXCOORD5;
             half3 lamps : TEXCOORD6;
+            half4 air : TEXCOORD7;        // light the air adds, share of the leaf it leaves
+            half3 mirror : TEXCOORD8;     // sky that the leaf shows
         };
 
         TreeVaryings Grown(TreeVertex v)
@@ -57,7 +59,7 @@ Shader "Labyrinth/Tree"
             o.uv = slice < 0 ? v.uv * 16 : v.uv;
             o.leaf = slice < 0 ? -1 - round(v.facts.w * 255) : slice;
             o.tint = TreeTint[slice < 0 ? 0 : (int)(v.facts.w * 255 + .5)];
-            o.lamps = 0;
+            o.lamps = 0; o.air = 0; o.mirror = 0;
             o.clip = o.normal.w <= 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(o.world);
             return o;
         }
@@ -73,18 +75,18 @@ Shader "Labyrinth/Tree"
         // The same sum for the depth and for the colour that follows it.
         half LeafCover(TreeVaryings i, half cover, float2 du, float2 dv)
         {
-            // No two sprays are alike: each has lost other leaves. A gap no wider
-            // than a dot shows nothing, but what is behind it would be lit.
+            // No two sprays are alike: each has lost other leaves.
             float2 at = i.leaf < TREE_BOUGH ? i.uv * 26 : i.uv * 58;
-            [branch] if (i.leaf != 5 && max(dot(du, du), dot(dv, dv)) < .0003)
+            [branch] if (i.leaf != 5)
                 cover -= .75 * smoothstep(.56, .74, Patch(at + i.facts.w * 57 + i.facts.z * 23));
             return Shed(Edge(cover, du, dv), i.normal.w, i.facts.w);
         }
-        // Lamps reach a leaf by its corners. They are too few and too near to
+        // Lamps, air and sky reach a leaf by its corners, which are too near to
         // each other for anybody to miss them inside of a spray.
         TreeVaryings Lit(TreeVertex v)
         {
             TreeVaryings o = Grown(v);
+            [branch] if (o.leaf >= 0 && o.normal.w > 0) { o.air = Air(o.world); o.mirror = LeafMirror(o.world, o.normal.xyz); }
             #if !_CLUSTER_LIGHT_LOOP
                 [branch] if (o.leaf >= 0) o.lamps = LampLight(o.world, float4(0, 0, 0, 1), o.normal.xyz, 1);
             #endif
@@ -185,15 +187,16 @@ Shader "Labyrinth/Tree"
                 {
                     // Leaves in front keep the sun off those behind.
                     half shade = LeafShade(p, n) * lit;
-                    color = LeafShine(m, eye, shade, away) + Glow(m, eye, shade);
+                    color = LeafShine(m, eye, shade, away, i.mirror) + Glow(m, eye, shade);
                     #if _CLUSTER_LIGHT_LOOP
                         color += LampLight(p, i.clip, m.normal, m.albedo);
                     #else
                         color += m.albedo * i.lamps;
                     #endif
+                    color = LeafAir(color, i.air, p);
                 }
-                else color = Shine(m, eye, KeyShade(p, n)) + LampLight(p, i.clip, m.normal, m.albedo);
-                return half4(Develop(Through(color, p)), cover);
+                else color = Through(Shine(m, eye, KeyShade(p, n)) + LampLight(p, i.clip, m.normal, m.albedo), p);
+                return half4(Develop(color), cover);
             }
             ENDHLSL
         }
@@ -215,10 +218,13 @@ Shader "Labyrinth/Tree"
             half4 SolidFragment(TreeVaryings i) : SV_Target
             {
                 float2 du = ddx(i.uv), dv = ddy(i.uv);
-                half cover;
-                [branch] if (i.leaf >= TREE_BOUGH) cover = LeafCover(i, SAMPLE_TEXTURE2D_GRAD(_LabBough, sampler_LabBough, i.uv, du, dv).a, du, dv);
-                else [branch] if (i.leaf >= 0) cover = LeafCover(i, SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.leaf, du, dv).a, du, dv);
-                else cover = Barked(i.normal.w);
+                half cover = Barked(i.normal.w);
+                [branch] if (i.leaf >= 0)
+                {
+                    [branch] if (i.leaf >= TREE_BOUGH) cover = SAMPLE_TEXTURE2D_GRAD(_LabBough, sampler_LabBough, i.uv, du, dv).a;
+                    else cover = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.leaf, du, dv).a;
+                    cover = LeafCover(i, cover, du, dv);
+                }
                 clip(cover - .02);
                 return half4(0, 0, 0, cover);
             }

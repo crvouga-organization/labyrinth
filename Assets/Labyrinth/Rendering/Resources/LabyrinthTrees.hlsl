@@ -129,11 +129,23 @@ half3 Glow(Matter m, float3 eye, half shade)
     return m.albedo * _LabKey.rgb * (half3(1.15, 1.35, .30) * (m.through * shade * behind * (.12 + .9 * ahead * ahead * ahead)) + within);
 }
 
-// The light that Shine gives, for leaves. What they show of the sky is the mean
-// of that side of it, which needs no look at the dome, and the glint of the sun
-// ends where a leaf is smaller than a dot.
+// What a leaf mirrors of the sky. The normals of a crown turn slowly, so this
+// is worked out at the corners of the leaves, and so is the air before them.
+half3 LeafMirror(float3 p, float3 n)
+{
+    float3 back = reflect(normalize(p - _WorldSpaceCameraPos), n);
+    return Dome(back, 5) * saturate(1 + 2.2 * back.y) + _LabDown.rgb * saturate(-2 * back.y);
+}
+half3 LeafAir(half3 color, half4 air, float3 p)
+{
+    [branch] if (_LabSwell.w > 0) return Through(color, p);     // the eye is under water
+    return color * air.w + air.rgb;
+}
+
+// The light that Shine gives, for leaves. The glint of the sun ends where a
+// leaf is smaller than a dot.
 static const float LeafGlint = 26;
-half3 LeafShine(Matter m, float3 eye, half shade, float away)
+half3 LeafShine(Matter m, float3 eye, half shade, float away, half3 mirror)
 {
     [branch] if (_LabLand.x + _LabLand.y > 0) m = Settled(m);
     float3 n = m.normal, l = _LabSun.xyz;
@@ -147,7 +159,7 @@ half3 LeafShine(Matter m, float3 eye, half shade, float away)
     // Karis' fit once more, for a surface that gives little back but at its edge.
     half smooth_ = 1 - m.rough;
     half edge = min(smooth_ * smooth_, exp2(-9.28 * nv)) * smooth_;
-    color += AmbientLight(reflect(-eye, n), 1) * ((m.shine * .7 + edge * saturate(m.shine * 40)) * m.shelter * lerp(1, .35, m.rough));
+    color += mirror * ((m.shine * .7 + edge * saturate(m.shine * 40)) * m.shelter * lerp(1, .35, m.rough));
     [branch] if (away < LeafGlint)
     {
         float3 h = normalize(l + eye);

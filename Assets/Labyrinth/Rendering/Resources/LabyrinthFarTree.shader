@@ -34,6 +34,8 @@ Shader "Labyrinth/FarTree"
             float4 extra : TEXCOORD2;    // blend, share of the level, height above the root, draw
             float3 ray : TEXCOORD3;      // the plate's right
             half2 stand : TEXCOORD4;     // share of the tree's height, how closed the wood is about it
+            half4 air : TEXCOORD5;       // light the air adds, share of the tree it leaves
+            half3 mirror : TEXCOORD6;    // sky that the leaves show
         };
 
         PlateVaryings Plated(float4 position, float4 facts, float2 span, float3 to, float share, float tip)
@@ -60,6 +62,7 @@ Shader "Labyrinth/FarTree"
             o.extra = float4(blend, share, tall * position.w, draw);
             o.ray = right;
             o.stand = half2(tall / max(1, plan.z), SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, position.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r);
+            o.air = 0; o.mirror = 0;
             o.clip = share <= 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(o.world);
             return o;
         }
@@ -100,9 +103,16 @@ Shader "Labyrinth/FarTree"
             AlphaToMask On
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex PlateVertexMain
+            #pragma vertex PlateLit
             #pragma fragment PlateFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            PlateVaryings PlateLit(PlateVertex v)
+            {
+                PlateVaryings o = PlateVertexMain(v);
+                // A crown that faces the eye and the sky.
+                [branch] if (o.extra.y > 0) { o.air = Air(o.world); o.mirror = LeafMirror(o.world, normalize(normalize(_WorldSpaceCameraPos - o.world) + float3(0, .5, 0))); }
+                return o;
+            }
 
             half4 PlateFragment(PlateVaryings i) : SV_Target
             {
@@ -133,8 +143,8 @@ Shader "Labyrinth/FarTree"
                 half past = MainLightShadowsAvailable() ? GetMainLightShadowFade(p) : 1, deep = .22 + .45 * saturate(_LabSun.y);
                 half sunny = lerp(1, smoothstep(.95 - deep - .30, .95 - deep + .10, i.stand.x), past * smoothstep(.35, .85, i.stand.y));
                 half shade = KeyShade(p, m.normal) * sunny * lerp(.35, 1, smoothstep(.12, .62, lie.a));
-                half3 color = LeafShine(m, eye, shade, 1e3) + Glow(m, eye, shade);
-                return half4(Develop(Through(color, p)), cover);
+                half3 color = LeafShine(m, eye, shade, 1e3, i.mirror) + Glow(m, eye, shade);
+                return half4(Develop(LeafAir(color, i.air, p)), cover);
             }
             ENDHLSL
         }

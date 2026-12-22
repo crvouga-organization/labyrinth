@@ -117,6 +117,12 @@ internal static partial class Shot {
     Console.WriteLine($"{Run.Theme}: bodies {grown:F0} ms at first, {bodies:F0} warm; stones {stones:F0} ms; field {cold:F0} ms cold, {warm:F0} warm, of which places {sites:F0}; {Settled(f)}");
     Console.WriteLine($"herons at {string.Join("  ", f.Places.Waders.Select(p => $"{p.At.X:F1},{p.At.Z:F1}"))}  frogs at {string.Join("  ", f.Places.Banks.Select(b => $"{b.Bank.X:F1},{b.Bank.Z:F1} > {b.Water.X:F1},{b.Water.Z:F1}"))}");
     Console.WriteLine("flooded runs (RUN=N): " + string.Join("  ", Enumerable.Range(0, 24).Select(n => (n, Plan: RunPlan.For(S, (uint)n))).Where(x => x.Plan.Pools.Count > 0 && !x.Plan.Card.Cold).Select(x => $"{x.n} {x.Plan.Theme}: " + string.Join(" ", x.Plan.Pools.Select(q => $"{q.At.X:F1},{q.At.Z:F1} r {q.Radius:F1}")))));
+    // Where butterflies can be: beds of flowers around places on the road, in the pasture and before the walls.
+    foreach (var spot in new[] { "@road0.1", "@road0.2", "@road0.3", "@road0.4", "@road0.5", "@road0.6", "@road0.7", "@road0.8", "@road0.9", "@pasture", "@entranceout14" }) {
+      var o = Anchor(spot); f.News.Eye = new V(o.X, S.Sample(o).Y + 1.6f, o.Z); f.Settle(); int n = 0, cover = 0, wear = 0, bed = 0, open = 0;
+      for (int z = -20; z <= 20; z++) for (int x = -20; x <= 20; x++) { var q = o + new Point(x, z); var g = S.Sample(q); n++; if (g.Cover > .45f) cover++; if (g.Wear < .3f) wear++; if (Swarms.Bed(q) > .3f) bed++; if (f.Places.Open(q, .25f, .5f)) open++; }
+      Console.WriteLine($"  {spot,-15} {f.Swarms.Butterflies,3} butterflies; of the ground {100 * cover / n}% covered, {100 * wear / n}% unworn, {100 * bed / n}% in a bed, {100 * open / n}% open");
+    }
     var l = S.Port.Landing; string At(V p) => $"{p.X:F1},{p.Z:F1} y {p.Y:F1}"; string On(Point p) => $"{p.X:F1},{p.Z:F1}";
     Console.WriteLine($"landing {On(l)} town {On(S.Port.Center)} gate {On(S.Works.Entrance.Center)}");
     Console.WriteLine("gulls   " + string.Join("  ", f.Places.Gulls.Select(p => (p.Ground ? "sand " : "") + At(p.At)))); Console.WriteLine("crows   " + string.Join("  ", f.Places.Crows.Take(80).Select(p => At(p.At) + $" up {p.At.Y - S.Sample(p.Level).Y:F1}")));

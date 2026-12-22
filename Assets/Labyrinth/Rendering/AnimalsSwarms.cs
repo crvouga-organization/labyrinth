@@ -100,7 +100,8 @@ namespace Labyrinth.Rendering
         {
             var s = island.Sample(p);
             y = s.Y;
-            return s.Water < s.Y && s.Y > Harbor.Sea + .6f && s.Cover > .45f && s.Wear < .3f && Bed(p) > .3f && places.Open(p, .25f, .5f);
+            // In the sun: the survey's cover is that of trees.
+            return s.Water < s.Y && s.Y > Harbor.Sea + .6f && s.Cover < .5f && s.Wear < .3f && Bed(p) > .3f && places.Open(p, .25f, .5f);
         }
 
         // A few cells a tick, so that walking never costs more than standing.
@@ -115,7 +116,7 @@ namespace Labyrinth.Rendering
                 if (most-- <= 0) return;
                 cellX[at] = x; cellZ[at] = z; blooms[at] = false;
                 ulong own = Rules.Stream(seed, ((ulong)(uint)x << 32) ^ (uint)z);
-                if (Rules.Unit(own, 1) > .42f * plenty) continue;
+                if (Rules.Unit(own, 1) > .16f * plenty) continue;
                 int found = 0;
                 for (int k = 0; k < 7 && found < 3; k++)
                 {
@@ -248,6 +249,7 @@ namespace Labyrinth.Rendering
         }
 
         internal int Lamps => lamps.Length;
+        internal int Butterflies { get { int n = 0; foreach (bool one in blooms) if (one) n++; return n; } }
         internal bool BatAt(int i, float s, out Vector3 at) { at = Circle(lamps[i], Rules.Stream(seed, (ulong)i + 7000), s); return lamps[i].Bat; }
         internal float Fright(int i) => fright[i];
     }
