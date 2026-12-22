@@ -31,7 +31,8 @@ namespace Labyrinth.Rendering
         public int Triangles { get; private set; }
         public int Calls { get; private set; }
 
-        public ForestView(IIsland island, Woods woods, IngredientLibrary library)
+        // Laid: SceneDepth draws the depth of the trees before their colour.
+        public ForestView(IIsland island, Woods woods, IngredientLibrary library, bool laid)
         {
             shelf = TreeShelf.For(library);
             shelf.Need(woods);
@@ -40,6 +41,15 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < blocks.Length; i++) blocks[i] = new MaterialPropertyBlock();
             trees = DistrictView.MakeMaterial("LabyrinthTree");
             plates = DistrictView.MakeMaterial("LabyrinthFarTree");
+            if (laid)
+            {
+                // The colour then lights only what the depth has left. All of
+                // this goes together: without the depth no tree would show.
+                trees.EnableKeyword("_LAID");
+                trees.SetFloat("_TreeTest", (float)CompareFunction.Equal);
+                trees.SetFloat("_TreeWrite", 0);
+                trees.SetFloat("_TreeMask", 0);
+            }
             solid = new Material(trees) { name = "Solid casters" };
             solid.EnableKeyword("_SOLID");
             Bind();

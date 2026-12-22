@@ -411,7 +411,7 @@ Clothed Dress(Clad c, half3 turn)
             slope = slope * (1 + .8 * cut.w) + cut.xy;
             shelter *= (1 - .55 * cut.z) * (1 - .60 * shade);
             // The dark crust went with it, and the rock behind is still pale.
-            albedo *= (1 - .30 * cut.z) * lerp(half3(1, 1, 1), half3(1.75, 1.66, 1.50) * (.62 + .76 * height), cut.w * .8) * (1 - .45 * shade);
+            albedo *= (1 - .30 * cut.z) * lerp(half3(1, 1, 1), half3(1.42, 1.36, 1.25) * (.62 + .76 * height), cut.w * .8) * (1 - .45 * shade);
         }
         // Bronze has bled down the stone from the two bands.
         // Each run went as far as its water did, and thin ones went beside it.
@@ -483,9 +483,20 @@ Clothed Dress(Clad c, half3 turn)
     float2 open = (c.world.xz + c.normal.xz * .9) * _LabShelterMap.xy + _LabShelterMap.zw;
     half cover = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, open, 0).r;
     half inside = smoothstep(.62, .72, cover) * smoothstep(3.1, 2.5, c.above) * (stone ? saturate(1.3 - 1.6 * c.normal.y) : 1);
-    shelter *= lerp(1, .46, inside);
+    // From the daylight outside a room is dim, the more the farther in, and
+    // the eye opens on the way in. Beams on the outside have the open in front.
+    half dim = 0;
+    [branch] if (inside > 0)
+    {
+        float2 toward = _WorldSpaceCameraPos.xz - c.world.xz;
+        float2 front = c.world.xz + toward * (2.4 / max(2.4, length(toward)));
+        half deep = smoothstep(.62, .73, SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, front * _LabShelterMap.xy + _LabShelterMap.zw, 0).r);
+        half within = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, _WorldSpaceCameraPos.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
+        dim = inside * deep * smoothstep(.70, .40, within);
+    }
+    shelter *= lerp(1, .46, inside) * (1 - .75 * dim);
     // It has met boards and limewash on the way and lost its blue.
-    albedo *= lerp(half3(1, 1, 1), half3(1.24, 1.03, .80), inside);
+    albedo *= lerp(half3(1, 1, 1), half3(1.24, 1.03, .80), inside) * (1 - .3 * dim);
     _Swept = inside;
 
     half outside = 1 - inside;

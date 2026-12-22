@@ -352,6 +352,7 @@ namespace Labyrinth.Rendering
                 case AreaKind.Heart: Throne(m, s, d); break;
                 case AreaKind.Crypt:
                     f.Board(s, 0, Min(h, 4.9f), .1f, 10.4f, .3f, .24f, 0x6f6d74, Matte, .05f);
+                    float facing = Atan2(s.Out.X, s.Out.Z);
                     // The first of them were laid in the wall itself, three
                     // deep, and some of the shelves have been walled up since.
                     for (int i = 0; i < 4; i++)
@@ -368,14 +369,14 @@ namespace Labyrinth.Rendering
                         }
                         f.Panel(s, x - w / 2, y - tall / 2, x + w / 2, y + tall / 2, .012f, 0xa8a290, Matte, DistrictPanels.Niche);
                         f.Board(s, x, y - tall / 2 - .04f, .03f, w + .12f, .08f, .08f, 0xa8a290, Matte);
-                        if (luck < .50f) f.Skull(s.At(x - w * .36f, y - tall / 2 + .10f, .02f), Atan2(s.Out.X, s.Out.Z) + 9 * (luck - .45f), .105f, Dye(Bone, 0x6a6350, .4f * m.Roll()), j == 2);
+                        if (luck < .50f) f.Skull(s.At(x - w * .36f, y - tall / 2 + .082f, .03f), facing + 1.2f * (m.Roll() - .5f), .105f, Dye(Bone, 0x6a6350, .5f), true);
                         if (luck > .88f) { m.Candle(s.At(x + w * .3f, y - tall / 2 + .005f, .05f), .12f); m.Candle(s.At(x + w * .3f - .09f, y - tall / 2 + .005f, .04f), .07f); }
                     }
                     for (int i = 0; i < 4; i++)
                     {
                         // Skulls on a ledge, all looking the same way.
                         float x = (i - 1.5f) * 2.5f;
-                        for (int k = 0; k < 4; k++) if (m.Roll() < .7f) f.Skull(s.At(x + (k - 1.5f) * .3f, Min(h, 4.9f) + .265f, .12f), Atan2(s.Out.X, s.Out.Z) + .3f, .122f, Dye(Bone, 0x6a6350, .4f * m.Roll()), true);
+                        for (int k = 0; k < 4; k++) if (m.Roll() < .45f) f.Skull(s.At(x + (k - 1.5f) * .3f, Min(h, 4.9f) + .235f, .11f), facing, .11f, Dye(Bone, 0x6a6350, .3f + .4f * m.Roll()), true);
                     }
                     if (h > 6.8f)
                         foreach (int e in Sides) { f.Panel(s, e * 2.6f - .14f, 5.6f, e * 2.6f + .14f, 7.4f, .02f, 0x101114, Matte); f.Panel(s, e * 2.6f - .5f, 6.6f, e * 2.6f + .5f, 6.86f, .025f, 0x101114, Matte); }

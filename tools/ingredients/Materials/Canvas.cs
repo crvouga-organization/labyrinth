@@ -14,6 +14,8 @@ namespace Labyrinth.Materials
         public float Bend;
         // Share of the width that is seen when the piece turns away.
         public float Narrow;
+        // How much of that width is gone at the tip.
+        public float Taper;
         public bool Mirror;
         // Hold the piece by its middle instead of its stem.
         public bool Middle;
@@ -24,7 +26,7 @@ namespace Labyrinth.Materials
 
         public Lay(Vector2 root, float angle, float length)
         {
-            Root = root; Angle = angle; Length = length; Bend = 0; Narrow = 1; Mirror = Middle = false;
+            Root = root; Angle = angle; Length = length; Bend = Taper = 0; Narrow = 1; Mirror = Middle = false;
             Tint = Vector3.One; Tilt = Vector2.Zero; Through = 1; Open = 1; Shade = .35f;
         }
     }
@@ -155,7 +157,7 @@ namespace Labyrinth.Materials
                         s = radius - side * MathF.Sqrt(a * a + t * t);
                         t = turn * radius;
                     }
-                    s /= lay.Narrow;
+                    s /= lay.Narrow * (1 - lay.Taper * Math.Clamp(t / lay.Length, 0, 1));
                     var from = (lay.Middle ? piece.Middle : piece.Root) + piece.Along * (t * scale) + sheetAcross * (s * scale * (lay.Mirror ? -1 : 1));
                     var texel = mips.At(from.X, from.Y, level, out var bump);
                     if (texel.W < .004f) continue;

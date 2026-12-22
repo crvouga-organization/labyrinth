@@ -14,7 +14,8 @@ namespace Labyrinth.Rendering
         public readonly Vector3 At;
         public readonly GlowKind Kind;
         public readonly AreaKind Area;
-        public MazeGlow(Vector3 at, GlowKind kind, AreaKind area) { At = at; Kind = kind; Area = area; }
+        public readonly bool Kept;  // burns on when the maze wakes
+        public MazeGlow(Vector3 at, GlowKind kind, AreaKind area, bool kept = false) { At = at; Kind = kind; Area = area; Kept = kept; }
 
         public (float Range, float Power, float R, float G, float B) Light => Kind switch
         {
@@ -24,7 +25,7 @@ namespace Labyrinth.Rendering
 
         // Each goes out in its own time after the treasure is lifted.
         public bool Burns(RunState run, int index) =>
-            !run.Awake || run.AwakeTicks < Rules.Hz * (6 + 150 * Rules.Unit(0x476c6f77, (ulong)index));
+            Kept || !run.Awake || run.AwakeTicks < Rules.Hz * (6 + 150 * Rules.Unit(0x476c6f77, (ulong)index));
     }
 
     internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book, Sweep, Lid, Flies, Rag, Dust }
@@ -60,6 +61,13 @@ namespace Labyrinth.Rendering
             int Shared(PieceKind kind, Func<Fittings> make)
             {
                 if (!shared.TryGetValue((int)kind, out int at)) shared.Add((int)kind, at = Own(make()));
+                return at;
+            }
+            // Axes on arms of one length are one mesh.
+            int Axe(float arm)
+            {
+                int key = 1000 + (int)Round(arm * 20);
+                if (!shared.TryGetValue(key, out int at)) shared.Add(key, at = Own(Fittings.PendulumAxe(arm)));
                 return at;
             }
             static Vector3 V(Point p, float y) => new Vector3(p.X, y, p.Z);
@@ -106,7 +114,7 @@ namespace Labyrinth.Rendering
                 Vector3 at = V(h.At, h.Y);
                 switch (h.Kind)
                 {
-                    case HazardKind.Axe: Pieces.Add(new Piece(PieceKind.Blade, Shared(PieceKind.Blade, Fittings.PendulumAxe), i, at + Vector3.UnitY * Fittings.AxePivot, h.Along.Yaw, 60)); break;
+                    case HazardKind.Axe: Pieces.Add(new Piece(PieceKind.Blade, Axe(Hazard.Arm(h.Hang)), i, at + Vector3.UnitY * h.Hang, h.Along.Yaw, 60)); break;
                     case HazardKind.Window:
                         Pieces.Add(new Piece(PieceKind.Pot, Shared(PieceKind.Pot, Fittings.FlowerPot), i, at, h.Along.Yaw, 40));
                         Pieces.Add(new Piece(PieceKind.Shade, Shared(PieceKind.Shade, Fittings.Shadow), i, at, 0, 30));
@@ -223,7 +231,7 @@ namespace Labyrinth.Rendering
                 }
                 case PieceKind.Blade:
                 {
-                    float lean = Asin(Rules.Clamp((run.Still(HazardKind.Axe) ? Hazard.AxeSwing : plan.Hazards[p.Index].Swing(ticks, run.Awake)) / Fittings.AxeArm, -.95f, .95f));
+                    float lean = Asin(Rules.Clamp((run.Still(HazardKind.Axe) ? plan.Hazards[p.Index].Throw : plan.Hazards[p.Index].Swing(ticks, run.Awake)) / Hazard.Arm(plan.Hazards[p.Index].Hang), -.95f, .95f));
                     turn = Quaternion.Concatenate(Quaternion.CreateFromAxisAngle(Vector3.UnitX, -lean), Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw));
                     break;
                 }
@@ -327,7 +335,7 @@ namespace Labyrinth.Rendering
 
     internal sealed partial class Fittings
     {
-        internal const float JibHeight = 4.1f, AxePivot = 5.3f, AxeArm = 4.35f;
+        internal const float JibHeight = 4.1f;
 
         // On the middle of the top, like the box itself.
         internal static Fittings RottenBoards(in Built b)
@@ -459,12 +467,12 @@ namespace Labyrinth.Rendering
         }
 
         // Pivot at the origin. The edge is met side on, along Z.
-        internal static Fittings PendulumAxe()
+        internal static Fittings PendulumAxe(float arm)
         {
             var f = new Fittings();
             f.Rod(-X * .28f, X * .28f, .1f, .1f, Iron, Metal, 8);
-            f.Rod(default, -Y * (AxeArm - .55f), .06f, .07f, 0x4a4038, Metal, 7);
-            float c = -(AxeArm - .35f);
+            f.Rod(default, -Y * (arm - .55f), .06f, .07f, 0x4a4038, Metal, 7);
+            float c = -(arm - .35f);
             const int n = 10;
             foreach (int s in Sides)
                 for (int i = 0; i < n; i++)

@@ -16,11 +16,18 @@ namespace Labyrinth.Contracts
         public readonly float Y;           // the floor beneath it
         public readonly float Reach;       // metres
         public readonly short Phase;
+        public readonly float Hang, Throw; // how high an axe hangs over the floor, and how far it swings to either side
 
-        public Hazard(HazardKind kind, AreaKind area, int bay, Point at, Point along, float y, float reach, int phase)
+        public Hazard(HazardKind kind, AreaKind area, int bay, Point at, Point along, float y, float reach, int phase, float hang = Gantry, float swing = AxeSwing)
         {
-            Kind = kind; Area = area; Bay = (short)bay; At = at; Along = along; Y = y; Reach = reach; Phase = (short)phase;
+            Kind = kind; Area = area; Bay = (short)bay; At = at; Along = along; Y = y; Reach = reach; Phase = (short)phase; Hang = hang; Throw = swing;
         }
+
+        // From the pivot down to the lower edge, which clears the floor by this much.
+        public const float Gantry = 5.3f, EdgeOver = .95f;
+        public static float Arm(float hang) => hang - EdgeOver;
+        // A short arm swings less far before the axe comes up to the beam.
+        public static float Widest(float hang) => MathF.Min(AxeSwing, Arm(hang) * .74f);
 
         // Ticks from one blow to the next. Awake, everything is in a hurry.
         public static int Period(HazardKind kind, bool awake) => kind switch
@@ -51,7 +58,7 @@ namespace Labyrinth.Contracts
 
         // How far along its path the axe hangs, in metres from the middle.
         public float Swing(float ticks, bool awake) =>
-            AxeSwing * MathF.Cos(2 * MathF.PI * ((ticks + Phase) % Period(Kind, awake)) / Period(Kind, awake));
+            Throw * MathF.Cos(2 * MathF.PI * ((ticks + Phase) % Period(Kind, awake)) / Period(Kind, awake));
 
         // The hand of the clock turns against the sun once the maze is awake.
         public Point Pointing(float ticks, bool awake)
