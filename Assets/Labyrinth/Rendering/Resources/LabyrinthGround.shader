@@ -19,16 +19,15 @@ Shader "Labyrinth/Ground"
         // this many metres deeper in the old works, or just beside them.
         TEXTURE2D(_LabWorks);
         SAMPLER(sampler_LabWorks);
-        // The second number is 1 where a library's boards keep off the rain.
-        float2 Paved(float3 p)
+        float Paved(float3 p)
         {
-            float2 deep = 0;
+            float deep = 0;
             for (int i = 0; i < 4; i++)
             {
                 float2 court = floor((p.xz + float2((i & 1) * 3 - 1.5, (i >> 1) * 3 - 1.5)) / 12 + .5);
                 float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (court + 32.5) / 64, 0);
                 uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
-                deep = max(deep, float2(area == 5u || area == 7u || area == 10u ? .12 : area >= 4u && area <= 10u ? .06 : 0, area == 7u ? 1 : 0));
+                deep = max(deep, area == 5u || area == 7u || area == 10u ? .12 : area >= 4u && area <= 10u ? .06 : 0);
             }
             return deep;
         }
@@ -58,10 +57,7 @@ Shader "Labyrinth/Ground"
             o.facts = v.facts;
             o.more = v.more;
             o.clip = TransformWorldToHClip(o.world);
-            float2 paved = Paved(o.world);
-            float deep = paved.x;
-            // Nothing grows down there. Trodden earth shows between two boards.
-            if (paved.y > 0) { o.facts.xz = half2(1, 0); o.more.zw = 0; }
+            float deep = Paved(o.world);
             if (deep > 0)
             {
                 // It stays where it is in the picture. Only its depth is that
@@ -203,6 +199,10 @@ Shader "Labyrinth/Ground"
                     wear = WornAt(wear, lane, spots);
                     sown = smoothstep(.55, .8, sward.z) * step(.05, sward.x);
                     stand = sward.x * saturate(.35 + 1.6 * sward.y) * smoothstep(46, 30, away);
+                    // Nothing grows under the boards of a library. Trodden earth
+                    // lies there, as far as its own court goes and no farther.
+                    float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(flat / 12 + .5) + 32.5) / 64, 0);
+                    if (works.a >= .4 && (uint)(works.r * 255 + .5) == 7u) { wear = 1; tilled = litter = moist = sown = stand = 0; }
                 }
 
                 // Shares, from the top of the pile down. The grain breaks every
@@ -432,7 +432,7 @@ Shader "Labyrinth/Ground"
             {
                 GroundDepth o;
                 float3 p = TransformObjectToWorld(v.position.xyz), n = TransformObjectToWorldNormal(v.normal);
-                p.y -= Paved(p).x;
+                p.y -= Paved(p);
                 o.clip = TransformWorldToHClip(ApplyShadowBias(p, n, _LightDirection));
                 #if UNITY_REVERSED_Z
                     o.clip.z = min(o.clip.z, o.clip.w * UNITY_NEAR_CLIP_VALUE);
