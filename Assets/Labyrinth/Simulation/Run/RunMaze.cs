@@ -91,8 +91,14 @@ namespace Labyrinth.Simulation
                 // On the ladder, over the wall or on the rope.
                 if (cargo)
                 {
+                    // Slung on the back, so it hangs clear of the stone they
+                    // climb whichever way they look. Held out in front it
+                    // would be in the wall, and out of reach.
                     Body by = bodies[seat];
-                    return new Body(by.Position + CarryOffset(Point.Forward(by.Yaw)), by.Y + Harbor.GripHeight, result.Yaw);
+                    Spot far = plan.Spots[Of(seat).ClimbTo], near = plan.Spots[far.Link];
+                    Point over = (far.At - near.At).Unit;
+                    float side = Rules.Clamp((by.Position - (far.At + near.At) * .5f).Dot(over), -1, 1);
+                    return new Body(by.Position + over * (side * .55f), by.Y + Harbor.GripHeight, result.Yaw);
                 }
                 plan.Carry(Of(seat).ClimbTo, 1 - Of(seat).Climb / (float)run.Haul[seat], out Point at, out float height);
                 return new Body(at, height, result.Yaw, support: Support.Other);

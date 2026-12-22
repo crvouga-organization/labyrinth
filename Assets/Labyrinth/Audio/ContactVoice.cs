@@ -267,6 +267,13 @@ namespace Labyrinth.Audio
                     seconds = 6; scrape = 1.4f; grit = 0.5f; friction = 0.05f;
                     attack = 1 / (0.25f * rate);
                     break;
+                case Cue.Beast:
+                    pitch = (hit.Tone switch { 0 => 1080f, 1 => 505f, 2 => 292f, _ => 610f }) * (0.93f + 0.14f * Unit(identity, 0x95));
+                    seconds = hit.Tone switch { 0 => 0.92f, 1 => 0.34f, 2 => 0.19f, _ => 0.3f };
+                    scrape = seconds; grit = hit.Tone == 2 ? 0.16f : 0.05f; friction = 0.42f;
+                    attack = 1 / (0.006f * rate);
+                    amount = 0.36f * hit.Energy;
+                    break;
                 default: // Only a confirmed bank excites the wooden socket and the answering chord.
                     a = new Mode(rate, 73.42f, 0.25f, 0.54f);
                     b = new Mode(rate, 220, 0.82f, 0.22f, 0.09f);
@@ -332,6 +339,32 @@ namespace Labyrinth.Audio
             return MathF.Sin(MathF.PI * MathF.Sqrt(t)) * rough * (fold * fold * 1.3f - 0.34f + 1.5f * dry * fold);
         }
 
+        // One throat for gull, crow, dog and hen: a note that falls, all its
+        // overtones, and as much gravel as each of them has.
+        float Throat()
+        {
+            int calls = contact.Tone is 0 or 3 ? 2 : 1;
+            float t = age / (float)frames * calls, u = t - (int)t;
+            float bend = contact.Tone switch
+            {
+                0 => 0.86f + 0.42f * MathF.Sin(MathF.PI * MathF.Min(1, u * 1.9f)) - 0.2f * u,
+                1 => 1 + 0.10f * MathF.Sin(MathF.PI * u) - 0.16f * u,
+                2 => 0.8f + 0.75f * MathF.Exp(-7 * u),
+                _ => 1.12f - 0.4f * u
+            };
+            float gravel = contact.Tone switch
+            {
+                1 => 0.58f + 0.42f * MathF.Sin(2 * MathF.PI * 84 * age / rate),
+                2 => 0.78f + 0.22f * MathF.Sin(2 * MathF.PI * 57 * age / rate),
+                _ => 1
+            };
+            pressure += 2 * MathF.PI / rate * pitch * bend * (1 + (contact.Tone == 0 ? 0.04f : 0.35f) * dry);
+            if (pressure > 2 * MathF.PI) pressure -= 2 * MathF.PI;
+            float s = MathF.Sin(pressure), c = MathF.Cos(pressure), s2 = 2 * s * c, c2 = c * c - s * s, s3 = s2 * c + c2 * s, s4 = 2 * s2 * c2;
+            float fold = contact.Tone == 2 ? 0.8f * s + 0.75f * s2 + 0.4f * s3 + 0.2f * s4 : 0.5f * s + 0.62f * s2 + 0.5f * s3 + 0.3f * s4;
+            return Ease(u * (contact.Tone == 2 ? 14 : 7)) * Ease((1 - u) * 2.6f) * gravel * fold * 0.42f;
+        }
+
         float Sample()
         {
             float value = strike.At(age * stride);
@@ -360,7 +393,7 @@ namespace Labyrinth.Audio
             rattle = MathF.Max(rattle * 0.994f, MathF.Max(0, (MathF.Abs(n) - 0.996f) * 250));
             float value = grit * dry * envelope + sparkle * (n - dry) * rattle * envelope;
             envelope *= tail;
-            value += contact.Kind == Cue.Growl ? Growl() : contact.Kind == Cue.Call || contact.Kind == Cue.Bird
+            value += contact.Kind == Cue.Growl ? Growl() : contact.Kind == Cue.Beast ? Throat() : contact.Kind == Cue.Call || contact.Kind == Cue.Bird
                 ? Call() : a.Next() + b.Next() + c.Next() + d.Next() + e.Next();
             float fade = MathF.Min(1, MathF.Min(age * attack, (frames - age) * 140f / rate));
             return amount * value * fade;

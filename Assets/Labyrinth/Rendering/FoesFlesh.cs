@@ -96,6 +96,7 @@ namespace Labyrinth.Rendering
         public Vector3 Flow = new Vector3(0, -1, 0); // the way hair lies, or water runs
         public uint Belly;                          // another dye for whatever faces down, or 0
         public float Loose = .06f;                  // how far joints share a surface, metres
+        public float Thrift = 1;                    // of the corners each layer asks to keep, for a whole creature
 
         // Only a joint and the one it hangs from ever share a piece of skin.
         public int Joint(int parent, float x, float y, float z) { joints.Add(new Vector3(x, y, z)); parents.Add(parent); return joints.Count - 1; }
@@ -216,10 +217,12 @@ namespace Labyrinth.Rendering
                 if ((shapes[i].Middle - p).Length() < shapes[i].Bound + slack) near.Add(i);
         }
 
-        Vector3 Slope(Vector3 p, float e) => new Vector3(
-            Field(p + new Vector3(e, 0, 0)) - Field(p - new Vector3(e, 0, 0)),
-            Field(p + new Vector3(0, e, 0)) - Field(p - new Vector3(0, e, 0)),
-            Field(p + new Vector3(0, 0, e)) - Field(p - new Vector3(0, 0, e)));
+        // Four samples at the corners of a tetrahedron give the slope, 4e long.
+        Vector3 Slope(Vector3 p, float e)
+        {
+            float a = Field(p + new Vector3(e, -e, -e)), b = Field(p + new Vector3(-e, -e, e)), c = Field(p + new Vector3(-e, e, -e)), d = Field(p + new Vector3(e, e, e));
+            return new Vector3(a - b - c + d, d + c - a - b, b + d - a - c);
+        }
 
         // Closes the layer: polygonises everything added since the last one, then
         // gives up the corners that nobody would miss until that share is left.
@@ -277,7 +280,7 @@ namespace Labyrinth.Rendering
             }
             var skin = new Flesh.Corner[points.Count];
             for (int i = 0; i < skin.Length; i++) skin[i] = Settle(points[i], cell);
-            Net(field, seat, skin, nx, ny, nz, keep);
+            Net(field, seat, skin, nx, ny, nz, keep * Thrift);
             shapes.Clear();
         }
 
@@ -288,14 +291,14 @@ namespace Labyrinth.Rendering
             Vector3 slope = default;
             for (int pass = 0; pass < 2; pass++)
             {
-                slope = Slope(p, cell * .3f);
+                float e = cell * (pass == 0 ? .3f : .42f);
+                slope = Slope(p, e);
                 float steep = slope.Length();
                 if (steep < 1e-6f) break;
-                Vector3 step = slope / steep * (Field(p) * Min(1.4f, cell * .6f / steep));
+                Vector3 step = slope / steep * (Field(p) * Min(1.4f, 4 * e / steep));
                 if (step.Length() > cell * .7f) step *= cell * .7f / step.Length();
                 p -= step;
             }
-            slope = Slope(p, cell * .45f);
             Vector3 n = slope.LengthSquared() > 1e-12f ? Vector3.Normalize(slope) : Vector3.UnitY;
             // Dye from the nearest shapes, a sharper blend than the surface's.
             Vector3 dye = default;
@@ -364,10 +367,10 @@ namespace Labyrinth.Rendering
             {
                 if (left[i] < 0) continue;
                 Vector3 n = skin[left[i]].Normal + skin[left[i + 1]].Normal + skin[left[i + 2]].Normal, m = Vector3.Abs(n);
-                int plane = m.X > m.Y && m.X > m.Z ? 0 : m.Y > m.Z ? 1 : 2;
+                int plane = skin[left[i]].Hide == Hide.Fur ? 3 + Lie(Vector3.Normalize(n), flow) : m.X > m.Y && m.X > m.Z ? 0 : m.Y > m.Z ? 1 : 2;
                 for (int k = 0; k < 3; k++)
                 {
-                    int key = left[i + k] * 3 + plane;
+                    int key = left[i + k] * 16 + plane;
                     if (!cut.TryGetValue(key, out int at))
                     {
                         var c = skin[left[i + k]];
@@ -485,8 +488,33 @@ namespace Labyrinth.Rendering
         }
 
         // Two bind-space coordinates in metres, V along the way the hair lies.
+        // Hair lies along the flow, and hangs where the flow would run into the
+        // body. The light finds its strands by the way across them, taken from
+        // the nearest of thirteen, so that no two neighbours differ by much.
+        static readonly Vector3[] Combs = Comb();
+        static Vector3[] Comb()
+        {
+            var all = new List<Vector3>();
+            for (int x = 0; x < 2; x++) for (int y = -1; y < 2; y++) for (int z = -1; z < 2; z++)
+                if (x > 0 || y > 0 || y == 0 && z > 0) all.Add(Vector3.Normalize(new Vector3(x, y, z)));
+            return all.ToArray();
+        }
+        static int Lie(Vector3 n, Vector3 flow)
+        {
+            Vector3 lay = flow - n * Vector3.Dot(flow, n) + (n * n.Y - Vector3.UnitY) * .35f, across = Vector3.Cross(n, lay);
+            int best = 0;
+            for (int i = 1; i < Combs.Length; i++) if (Abs(Vector3.Dot(across, Combs[i])) > Abs(Vector3.Dot(across, Combs[best]))) best = i;
+            return best;
+        }
+
         static Vector2 Cloth(Vector3 p, int plane, Vector3 flow)
         {
+            if (plane >= 3)
+            {
+                Vector3 across = Combs[plane - 3], along = flow - across * Vector3.Dot(flow, across);
+                along = along.LengthSquared() < .02f ? Vector3.Normalize(Vector3.Cross(across, across.X * across.X < .5f ? Vector3.UnitX : Vector3.UnitY)) : Vector3.Normalize(along);
+                return new Vector2(Vector3.Dot(p, across), Vector3.Dot(p, along));
+            }
             Vector3 n = plane == 0 ? Vector3.UnitX : plane == 1 ? Vector3.UnitY : Vector3.UnitZ;
             Vector3 v = flow - n * Vector3.Dot(flow, n);
             v = v.LengthSquared() < .02f ? (plane == 1 ? Vector3.UnitZ : Vector3.UnitY) : Vector3.Normalize(v);

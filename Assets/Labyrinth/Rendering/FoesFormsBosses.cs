@@ -204,11 +204,15 @@ namespace Labyrinth.Rendering
                 s.Horn(Man.Head, new[] { root, mid, tip }, .036f, .006f, bark, pale, 6);
                 for (int k = 0; k < 2; k++) { Vector3 at = Vector3.Lerp(mid, tip, .25f + .4f * k); s.Horn(Man.Head, at, at + V(Sin(a + k * 2.4f - 1) * .2f, .2f, Cos(i * 2 + k) * .12f), .014f, .003f, bark, pale, 4); }
                 s.Hide = Hide.Cloth;
-                for (int k = 0; k < 6; k++)
+                for (int k = 0; k < 9; k++)
                 {
-                    Vector3 at = Vector3.Lerp(mid, tip, .05f + .19f * k) + V(.03f * Sin(k * 3 + i), .02f, .03f * Cos(k * 5 + i)), out1 = Vector3.Normalize(at - head + V(.9f * Sin(k * 2.4f + i), -.25f * (k % 3), .9f * Cos(k * 2.4f + i))), side = Vector3.Normalize(Vector3.Cross(out1, Z));
-                    uint leaf = (i + k) % 5 == 0 ? 0xe9e2d0u : k % 2 == 0 ? moss : 0x7f8a45u;
-                    s.Sheet((u, v) => at + out1 * (.2f * v) - Y * (.05f * v * v) + side * ((u - .5f) * .14f * Sin(PI * Min(1, .12f + v * .88f))) + Z * (.03f * Sin(v * 3)), (u, v) => (Man.Head, Man.Head, 0), 2, 2, (u, v) => Shade(leaf, .85f + .3f * v), .003f);
+                    Vector3 at = Vector3.Lerp(mid, tip, .02f + .122f * k) + V(.03f * Sin(k * 3 + i), .02f, .03f * Cos(k * 5 + i)), out1 = Vector3.Normalize(at - head + V(1.1f * Sin(k * 2.4f + i), -.3f * (k % 3), 1.1f * Cos(k * 2.4f + i))), side = Vector3.Normalize(Vector3.Cross(out1, Z + Y * .6f * Sin(k * 1.7f)));
+                    Vector3 over = Vector3.Normalize(Vector3.Cross(side, out1));
+                    bool flower = (i + k) % 7 == 0;
+                    uint leaf = flower ? 0xd9cfb8u : k % 3 == 0 ? moss : k % 3 == 1 ? 0x66743bu : 0x4c5a30u;
+                    float size = (flower ? .1f : .15f) + .03f * Sin(k * 2.3f + i);
+                    // Broad below the middle, pointed, and folded along the rib.
+                    s.Sheet((u, v) => at + out1 * (size * v) - Y * (.28f * size * v * v) + side * ((u - .5f) * size * (v < .3f ? .2f + 1.5f * v : .65f * Pow((1 - v) / .7f, .75f))) + over * (size * .5f * Abs(u - .5f)), (u, v) => (Man.Head, Man.Head, 0), 2, 3, (u, v) => Shade(leaf, .75f + .3f * v + .2f * Abs(u - .5f)), .002f);
                 }
             }
             // Hair of hanging moss, to the waist.
@@ -339,7 +343,7 @@ namespace Labyrinth.Rendering
         internal const int SlugBones = 7, SlugArms = 10, Stalks = SlugBones, Arms = SlugBones + 4;
         static void PaleMother(Sculptor s)
         {
-            const uint skin = 0x8d8688, belly = 0xc6bcac, shade = 0x6c6167, rose = 0x9c6a6c, dark = 0x33262a;
+            const uint skin = 0x857a7a, belly = 0xa8998a, shade = 0x625459, rose = 0x94595b, dark = 0x33262a;
             // From the tail to the crown of her head.
             var row = new int[SlugBones];
             var spine = new[] { V(0, .14f, -1.95f), V(0, .28f, -1.2f), V(0, .5f, -.5f), V(0, .92f, .04f), V(0, 1.44f, .1f), V(0, 1.95f, .08f), V(0, 2.26f, .24f) };
@@ -440,7 +444,7 @@ namespace Labyrinth.Rendering
         internal static class Bell { public const int Tongue = 1, Legs = 2, Arms = 14, Chimes = 20, Yoke = 24; }
         static void Carillon(Sculptor s)
         {
-            const uint bronze = 0x6d5b3c, green = 0x4c6a5b, dark = 0x3a3226, bright = 0x94773f, oak = 0x5a4632, iron = 0x4b4844;
+            const uint bronze = 0x86683a, green = 0x4f7263, dark = 0x3a3226, bright = 0xb08a45, oak = 0x5a4632, iron = 0x4b4844;
             const float mouth = 1.12f, crown = 2.72f;
             s.Joint(-1, 0, mouth, 0); s.Joint(0, 0, 2.2f, 0);
             for (int i = 0; i < 4; i++)

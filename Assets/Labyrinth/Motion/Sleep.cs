@@ -122,7 +122,7 @@ namespace Labyrinth.Motion
         BedSupport bed;
         float settling, turnAngle;
 
-        public BodyMotion(Outfit outfit) : this(outfit.Shape, outfit.Bedding) { }
+        public BodyMotion(Outfit outfit) : this(outfit.Shape, outfit.Night.Bedding) { }
 
         internal BodyMotion(BodyShape shape, SleepFit padding) : this(shape)
         {

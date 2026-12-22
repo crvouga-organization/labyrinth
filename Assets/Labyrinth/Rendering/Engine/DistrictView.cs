@@ -60,6 +60,7 @@ namespace Labyrinth.Rendering
 
         public Material SurfaceMaterial { get; }
         public Mesh SpearMesh { get; }
+        public Mesh[] Chattels { get; } = new Mesh[(int)Chattel.Count];
         public WheelMount Wheel { get; }
         public HuntScene Hunt { get; }      // null for a voyage from before runs
         public int MeshCount => meshes.Count;
@@ -211,6 +212,7 @@ namespace Labyrinth.Rendering
                 lid = Part("Hinged hood", Fittings.Coffer(true), At(hinge, basePoint.y + Chest.Rim));
                 ShowChest(0);
                 SpearMesh = meshes.Upload("Hired spear", Fittings.Spear());
+                for (int i = 0; i < Chattels.Length; i++) Chattels[i] = meshes.Upload("Chattel " + (Chattel)i, Fittings.Daily((Chattel)i));
                 var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
                 cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Chest.Rest);
                 for (int i = 0; i < marks.Length; ++i)
