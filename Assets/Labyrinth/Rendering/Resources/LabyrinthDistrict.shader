@@ -589,7 +589,7 @@ Shader "Labyrinth/Tide and Timber"
             // Wind drives rain onto the facing side of sails and walls.
             float catchment = normal.y - dot(normal.xz, _Weather.xy) * 0.12;
             half rain = _Weather.z * saturate(0.13 + 0.87 * catchment);
-            if (wheel)
+            [branch] if (wheel)
             {
                 // Only this rotor dips into the measured millrace. Its axle
                 // and the upper spokes stay out of the short band of spray.
@@ -599,7 +599,9 @@ Shader "Labyrinth/Tide and Timber"
                 return max(rain, splash * smoothstep(0, 0.05, _MillWater.y) * saturate(2 * rim));
             }
             float height = p.y - _Air.w;
-            if (height < 0.55 && height > -0.1) height -= SurfaceWaves(p.xz).z;
+            // Few pixels lie in this band. Without a real branch every one
+            // of them pays for three waves.
+            [branch] if (height < 0.55 && height > -0.1) height -= SurfaceWaves(p.xz).z;
             return max(rain, 1 - smoothstep(0.02, 0.46, height));
         }
 
@@ -770,7 +772,11 @@ Shader "Labyrinth/Tide and Timber"
                 n = normalize(n + float3(0, 0.23, 0));
             #else
                 uint family = i.coating & 7u;
-                uint body = (i.coating >> 10u) & 7u;
+                #if defined(_PLAIN)
+                    uint body = 0u;
+                #else
+                    uint body = (i.coating >> 10u) & 7u;
+                #endif
                 float3 dx = ddx(i.world), dy = ddy(i.world);
                 float3 du = ddx(i.local.xyz), dv = ddy(i.local.xyz);
                 float footprint = length(abs(dx) + abs(dy));
@@ -782,6 +788,7 @@ Shader "Labyrinth/Tide and Timber"
             // key strength its projection must be direction independent.
             float direct = sun.shadowAttenuation * (1 - cloud * 0.54 * (1 - _HorizonFade));
             #if !defined(_FOLIAGE)
+                #if !defined(_PLAIN)
                 if (family == 6u)
                 {
                     half3 sea = Water(i, eye, sun, direct, footprint);
@@ -799,7 +806,9 @@ Shader "Labyrinth/Tide and Timber"
                     baseColor += glass * (0.038 + 0.17 * saturate(ray.y));
                     roughness = 0.18;
                 }
-                else if (row != 0.0 && (family <= 3u || family == 7u))
+                else
+                #endif
+                if (row != 0.0 && (family <= 3u || family == 7u))
                     roughness = RigidFinish(i.local.xyz, du, dv, footprint, family, (i.coating >> 8u) & 3u,
                                             i.coating >> 13u, half2(i.local.w, i.albedo.a), n, baseColor, occlusion);
                 else if (family == 4u)
@@ -812,11 +821,17 @@ Shader "Labyrinth/Tide and Timber"
                     baseColor *= 1 + fleck * 0.17;
                     roughness = 0.38 + 0.14 * fleck;
                 }
+                #if !defined(_PLAIN)
                 else if (family == 5u) roughness = 0.21;
+                #endif
                 if (body == 0u && (family == 7u || family <= 2u))
                     ContactShadow(p, i.normal.y, occlusion, direct);
             #endif
-            half wet = Wetness(p, n, (i.coating & 128u) != 0u);
+            #if defined(_PLAIN)
+                half wet = Wetness(p, n, false);
+            #else
+                half wet = Wetness(p, n, (i.coating & 128u) != 0u);
+            #endif
             half metal = family == 2u ? 1 : 0;
             half cloth = family == 3u ? 1 : 0;
             half leaf = family == 4u ? 1 : 0;
@@ -855,7 +870,7 @@ Shader "Labyrinth/Tide and Timber"
                 float rise = reflect(-eye, n).y;
                 sheen += high * smoothstep(0.14, 0.67, rise) * (0.077 + 0.22 * edge);
             }
-            #if !defined(_FOLIAGE)
+            #if !defined(_FOLIAGE) && !defined(_PLAIN)
             if (body == 3u)
             {
                 // Single Kajiya-Kay lobe along each fibre, after Scheuermann,
@@ -892,7 +907,7 @@ Shader "Labyrinth/Tide and Timber"
             lit += (baseColor * diffuse * (1 - 0.64 * metal) + glint) * sun.color * direct;
             float back = saturate(dot(-eye, sun.direction));
             lit += baseColor * leaf * (0.14 * saturate(-facing) + 0.51 * back * back * back) * sun.color * direct;
-            #if !defined(_FOLIAGE)
+            #if !defined(_FOLIAGE) && !defined(_PLAIN)
             if (family == 5u)
             {
                 // The same dusk and rain as the mounted point lights. The
@@ -922,7 +937,10 @@ Shader "Labyrinth/Tide and Timber"
             #pragma target 3.5
             #pragma vertex DistrictVertex
             #pragma fragment DistrictFragment
-            #pragma multi_compile_local _ _FOLIAGE
+            // _PLAIN is for meshes DistrictCorner.Plain accepts throughout.
+            // It draws the same picture without carrying the water, glass and
+            // skin code, which costs registers even where no pixel runs it.
+            #pragma multi_compile_local _ _FOLIAGE _PLAIN
             #pragma multi_compile_instancing
             #pragma multi_compile _ _ADDITIONAL_LIGHTS _ADDITIONAL_LIGHTS_VERTEX
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
@@ -981,6 +999,20 @@ Shader "Labyrinth/Tide and Timber"
             #pragma vertex DepthVertex
             #pragma fragment DepthFragment
             #pragma multi_compile_local _ _FOLIAGE
+            #pragma multi_compile_instancing
+            ENDHLSL
+        }
+        Pass
+        {
+            // SceneDepth draws this ahead of the colour, a little behind it.
+            Name "Solid"
+            Tags { "LightMode"="LabyrinthSolid" }
+            ColorMask 0
+            Offset 1, 1
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex DepthVertex
+            #pragma fragment DepthFragment
             #pragma multi_compile_instancing
             ENDHLSL
         }

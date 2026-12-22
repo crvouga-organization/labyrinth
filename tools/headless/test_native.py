@@ -46,7 +46,8 @@ class NativePair(unittest.TestCase):
             check.assert_not_called()
             inspect.assert_not_called()
         with patch.dict(os.environ, dict(DISPLAY=":0", WAYLAND_DISPLAY="display", UNITY_ARGUMENTS="-labRelease")):
-            self.assertEqual(native.environment(), {"HOME": str(self.temp), "PATH": os.defpath})
+            self.assertEqual(native.environment(), {"HOME": str(self.temp), "PATH": os.defpath,
+                "UPM_CACHE_ROOT": str(self.temp / ".local/share/labyrinth/upm-cache")})
         with self.assertRaises(KeyError):
             native.arguments("windows", self.temp, "unused", "unused")
 

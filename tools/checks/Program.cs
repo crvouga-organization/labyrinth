@@ -137,7 +137,8 @@ namespace Labyrinth.Checks
             ["journey"] = JourneyChecks,
             ["hunt"] = HuntChecks,
             ["run"] = RunChecks,
-            ["ingredients"] = IngredientChecks
+            ["ingredients"] = IngredientChecks,
+            ["scene"] = SceneCensus
         };
 
         public static int Main(string[] args)

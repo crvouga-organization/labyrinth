@@ -113,21 +113,54 @@ The timer checks protected main every five minutes when idle. Only a successful
 push reservation can start a fresh checkout and native build. The host uses
 `homelab-heavy` when available. The same account uploads the private draft
 and dispatches the existing verification and production jobs. The publisher
-advances the floor only after the matching publish job succeeds. Reinstall
-after reviewing publisher changes. The service never updates itself from a PR.
+advances the floor only after the matching publish job succeeds. The service
+never updates itself. When main carries a newer publisher, the release status
+asks for a reinstall. Review the change, then run the playbook again.
 
-Each commit on main carries a `release/browser` status from the publisher,
-so a release that never reached production shows red on GitHub. If Unity
-refuses the host's sign-in, the publisher retries the same commit every 30
-minutes. Run `unity auth logout` and `unity auth login` on the host.
+A push to main goes through these stages, usually in 30 to 45 minutes:
+
+| Stage | Where | `release/browser` on the commit |
+| --- | --- | --- |
+| Prepare: tests, double bake, reservation | Actions run titled **Prepare release** | none yet |
+| Build server and Web player | Release host | pending |
+| Browser voyage, then deploy | Actions run titled **Publish reservation** | pending, links to the run |
+| Confirm the live page serves this build and rooms answer | Release host | green, or red after 15 minutes |
+
+A green **Prepare release** run is not a release. Only a green
+`release/browser` status is. Each of the first three stages gets one automatic
+second attempt. After that the status turns red and names the place to look.
+If main moves on first, the older commit is marked as not released and the
+newest one continues. Commits merged while another release is running may get
+no status, since only the newest is built.
+
+### Unity sign-in
+
+Expect to sign in only when the pinned Editor or its packages change, or on a
+new host. The CLI renews its session by itself, and builds pass on a renewed
+session as long as every Unity package is already in
+`~/.local/share/labyrinth/upm-cache`. In every refusal logged so far the cache
+was empty and the session was a renewed one. The cache stays outside `~/.cache`,
+which host cleanup empties when disk space is short. Never delete it to save space.
+
+When a download is refused, the commit turns red and asks for one command on
+the release host:
+
+```sh
+labyrinth-sign-in
+```
+
+It opens Unity's browser sign-in and then starts the waiting release at once,
+which refills the cache while the new sign-in is accepted. Otherwise the
+publisher tries the same commit again every 30 minutes. Run it too before the
+first build after changing the pinned Editor or packages. `loggedIn` in
+`unity auth status` does not prove that downloads will work.
 
 The private journal is `~/.local/state/labyrinth-publisher/state.json`.
-A failed build or publication waits for a new main commit. An interrupted draft
-creation or dispatch stops further writes. Stop the timer, inspect the draft
-or run in GitHub and reconcile the journal before restarting. For a confirmed
-draft set `draft` to its numeric ID and `phase` to `ready`. For a confirmed
-dispatch set `run` to its numeric ID and `phase` to `pending`. Only return to
-`ready` without those IDs after confirming that no write occurred. Retain the
+After an interrupted draft or dispatch the publisher looks in GitHub for the
+result by its tag or run title before asking again. To try a red commit again,
+rerun its failed **Prepare release** run in GitHub. For a failed build or
+publication stop the timer, wait for the service to finish, delete
+`state.json` and start the timer. That builds the same commit again. Retain the
 private intake for troubleshooting until the live session has been checked.
 
 ### Manual recovery

@@ -26,12 +26,16 @@ namespace Labyrinth.Player
         BearingSound bearings;
         TransferSound transfer;
         AcousticScene scene;
+        readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
 
         public readonly IIsland Island;
         public readonly AtlasWildlife Inspector;
         public readonly uint Run;
 
-        public IslandPresentation(SceneAssets start, Camera camera, bool silent)
+        public void Quality(int level) => district.Quality(level);
+
+        public IslandPresentation(SceneAssets start, Camera camera, bool silent,
+                                  Func<Chunk, IEnumerable<Vector3>> repeat = null)
         {
             Island = start.Island;
             Inspector = start.Inspector;
@@ -39,7 +43,7 @@ namespace Labyrinth.Player
             harbor = new Harbor(Island.Port.Landing);
             try
             {
-                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan);
+                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat);
                 people = new People(start, district.SurfaceMaterial, camera, district.SpearMesh, district.Hunt);
                 if (start.Plan != null)
                     folk = new HuntFolk(start.Cast, start.Plan, Island, district.SurfaceMaterial,
@@ -61,6 +65,15 @@ namespace Labyrinth.Player
                 }
             }
             catch { Dispose(); throw; }
+        }
+
+        // Walks the renderers, so only the open frame meter may ask.
+        public SceneCount Count(in ViewFrame f)
+        {
+            district.Root.GetComponentsInChildren(true, renderers);
+            int shown = 0;
+            foreach (var r in renderers) if (r.isVisible) ++shown;
+            return new SceneCount(renderers.Count, shown, district.LampCount, f.Current.Actors.Count);
         }
 
         public void Show(in ViewFrame f, IReadOnlyList<PlayContact> contacts, float dt)

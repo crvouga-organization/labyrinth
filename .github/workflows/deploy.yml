@@ -1,4 +1,9 @@
 name: Deploy Labyrinth
+# The publisher finds its own dispatch by this exact publish title.
+run-name: >-
+  ${{ inputs.delivery == 'publish-web' && format('Publish reservation {0} from draft {1}', inputs.reservation, inputs.draft)
+  || inputs.delivery && format('Manual {0}', inputs.delivery)
+  || 'Prepare release, then hand over to the release host' }}
 on:
   push:
     branches: [main]
@@ -414,6 +419,16 @@ jobs:
           test "$GITHUB_REF_PROTECTED" = true
           test "$BUILD" = "$((GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT))"
           [[ "$CONTENT" =~ ^[0-9a-f]{64}$ ]]
+      - name: Say where the release continues
+        if: github.event_name == 'push'
+        run: |
+          {
+            echo "**Build $BUILD is prepared, not live yet.**"
+            echo
+            echo "The release host now builds the game and starts a second run that tests and deploys it."
+            echo "Follow the \`release/browser\` status on [this commit]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA)."
+            echo "It turns green only when the live site serves this build."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   verify-web:
     needs: [preflight, access]

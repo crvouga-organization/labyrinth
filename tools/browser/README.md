@@ -257,3 +257,50 @@ work issued earlier. The probe makes no extra status requests. Inspect
 the adjacent viewport triangle counts for a render pass appearing or
 disappearing, and repeat in timing mode before drawing conclusions
 about ordinary play.
+
+## Find what a frame spends its time on
+
+A capped run reports the refresh rate once a scene fits its budget. Add
+`--uncapped` to submit the next frame as soon as the last one finishes.
+Add `--omit shadows`, `foliage`, `opaque`, `pixels` or `scene` to leave one
+kind of GPU work out of the same unmodified build. `pixels` keeps every
+vertex and shrinks the scene viewport. The difference from an ordinary
+uncapped run estimates that cost. Savings overlap and must not be added.
+The picture is wrong on purpose. Repeat the control at the end to see drift.
+
+```sh
+python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 deck "$gallery/no-shadow" --width 1280 --height 832 --dpr 2 --uncapped --omit shadows
+```
+
+Try shading changes before spending a build on them. `--patch` takes a JSON
+object of named versions, each an array of `[from, to]` pairs of exact text in
+the translated shaders. One run links every version and switches between them
+every 48 frames in a shuffled order. Savings are averaged within each cycle
+of the list and carry a standard error, because a warm fanless Mac slows
+between runs. Include a version that changes nothing to see the noise.
+A version can instead leave draws out, such as `{"pass": "sun", "min": 90000}`
+for the largest shadow casters. The options are listed in `isolate.mjs`.
+The run fails if a pair matches nothing. `shaders.json` holds the original
+text. Use `--uncapped`. The run's overall frame times mix every version and
+never count as the game's performance.
+
+Add `--crowd` for the stress scene: ten times the plants, small buildings,
+lamps, residents and animals, repeated around the originals. Ground, sea and
+large streets stay single. Only a private validation build contains it.
+`flight01` to `flight06` follow a fixed 32 second camera path over the seed,
+so the same flight with and without `--crowd` makes a repeatable pair.
+In any build F3 opens a frame meter.
+
+Add `--quality low`, `medium` or `ultra` to choose the picture quality through
+the Settings page first.
+
+Add `--minutes 10` to the `deck` route to walk about for ten minutes and note
+the game, script and buffer memory once a minute, after a collection.
+Ahead of a flight the walk is not timed. A game day lasts 16 minutes, so
+`flight06 --minutes 12` flies at night with the lamps lit.
+
+Count the meshes, triangles and lamps mounted for a seed without a build.
+
+```sh
+./lab check scene --assets "$STREAMING_ASSETS" "$INGREDIENT_INDEX_SHA256" --seed 7
+```

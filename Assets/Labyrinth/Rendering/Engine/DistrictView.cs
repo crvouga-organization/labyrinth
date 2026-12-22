@@ -24,6 +24,9 @@ namespace Labyrinth.Rendering
         readonly Camera camera;
         readonly UniversalRenderPipelineAsset webPipeline;
         readonly float savedScale;
+        readonly int savedShadowMap;
+        SceneQuality quality = SceneQuality.At(SceneQuality.Default);
+        readonly SceneDepth depth;
         int sceneWidth, sceneHeight;
         readonly float savedFov, savedNear, savedFar;
         readonly CameraClearFlags savedClear;
@@ -58,10 +61,12 @@ namespace Labyrinth.Rendering
         public WheelMount Wheel { get; }
         public HuntScene Hunt { get; }      // null for a voyage from before runs
         public int MeshCount => meshes.Count;
+        public int LampCount => meshes.Lamps;
+        public Transform Root => root.transform;
         public long Triangles => meshes.Triangles;
 
         public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared,
-                            RunPlan plan = null)
+                            RunPlan plan = null, Func<Chunk, IEnumerable<Vector3>> repeat = null)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             if (!camera) throw new ArgumentNullException(nameof(camera));
@@ -101,7 +106,9 @@ namespace Labyrinth.Rendering
                     {
                         webPipeline = pipeline;
                         savedScale = pipeline.renderScale;
+                        savedShadowMap = pipeline.mainLightShadowmapResolution;
                         FitViewport();
+                        depth = new SceneDepth(camera);
                     }
                 }
 
@@ -123,7 +130,16 @@ namespace Labyrinth.Rendering
                     // The launch vertices have global Y. The wheel arrives in
                     // absolute coordinates, translated back under its own axle.
                     Vector3 offset = chunk.Group == 3 ? -axle : Vector3.zero;
-                    meshes.Place(meshes.Upload(chunk, parent, offset), parent, offset, chunk.Group == 2, chunk.CastsShadow);
+                    int lamps = meshes.Lamps;
+                    var mesh = meshes.Upload(chunk, parent, offset);
+                    meshes.Place(mesh, parent, offset, chunk.Group == 2, chunk.CastsShadow);
+                    if (repeat == null) continue;
+                    int lit = meshes.Lamps;
+                    foreach (var shift in repeat(chunk))
+                    {
+                        meshes.Place(mesh, parent, offset + shift, chunk.Group == 2, chunk.CastsShadow);
+                        meshes.RepeatLamps(lamps, lit, parent, shift);
+                    }
                 }
 
                 leaves[0] = new Lift(this, island, "Outer shutter", works.Entrance, GateSize.Outer);
@@ -283,7 +299,17 @@ namespace Labyrinth.Rendering
             if (sceneWidth == width && sceneHeight == height) return;
             sceneWidth = width;
             sceneHeight = height;
-            webPipeline.renderScale = Mathf.Min(savedScale, SceneResolution.Scale(width, height));
+            webPipeline.renderScale = Mathf.Min(savedScale, SceneResolution.Scale(width, height, quality.Pixels));
+        }
+
+        public void Quality(int level)
+        {
+            if (!webPipeline) return;
+            quality = SceneQuality.At(level);
+            webPipeline.shadowDistance = quality.ShadowMetres;
+            webPipeline.mainLightShadowmapResolution = quality.ShadowMap;
+            sceneWidth = 0;
+            FitViewport();
         }
 
         public void Show(int phase, int clock, double seconds, Point wind, float rain) =>
@@ -322,9 +348,11 @@ namespace Labyrinth.Rendering
             }
             Illuminate(SurfaceMaterial);
             Illuminate(meshes.Foliage);
+            Illuminate(meshes.Plain);
             Illuminate(sky);
             SurfaceMaterial.SetFloat(HorizonFade, light.HorizonFade);
             meshes.Foliage.SetFloat(HorizonFade, light.HorizonFade);
+            meshes.Plain.SetFloat(HorizonFade, light.HorizonFade);
         }
 
         public float SillDepth(int index) => leaves[index].Depth;
@@ -358,7 +386,7 @@ namespace Labyrinth.Rendering
         public void ShowChest(int lidTicks) => lid.localRotation = cofferYaw *
             Quaternion.AngleAxis(Chest.LidAngle(lidTicks) * Mathf.Rad2Deg, Vector3.right);
 
-        public void ShowContacts() => textures.ShowContacts(SurfaceMaterial, Contacts);
+        public void ShowContacts() => textures.ShowContacts(SurfaceMaterial, meshes.Plain, Contacts);
 
         public void ShowBallast(Point at, float bottom, float yaw)
         {
@@ -412,7 +440,11 @@ namespace Labyrinth.Rendering
         {
             if (disposed) return;
             disposed = true;
-            if (webPipeline) webPipeline.renderScale = savedScale;
+            if (webPipeline)
+            {
+                webPipeline.renderScale = savedScale;
+                webPipeline.mainLightShadowmapResolution = savedShadowMap;
+            }
             if (camera)
             {
                 camera.fieldOfView = savedFov; camera.nearClipPlane = savedNear;
@@ -421,6 +453,7 @@ namespace Labyrinth.Rendering
             if (sky && RenderSettings.skybox == sky) RenderSettings.skybox = savedSky;
             if (key && RenderSettings.sun == key) RenderSettings.sun = savedSun;
             if (root) { root.SetActive(false); Object.Destroy(root); }
+            depth?.Dispose();
             meshes?.Dispose();
             if (sky) Object.Destroy(sky);
             if (SurfaceMaterial) Object.Destroy(SurfaceMaterial);

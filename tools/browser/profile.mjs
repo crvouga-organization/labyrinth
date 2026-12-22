@@ -18,10 +18,12 @@ import { instrumentDetail, detail, legs } from "./probe.mjs";
 import { instrumentMix, offscreenAudio, record, encode } from "./record.mjs";
 import { chapterOf, observeReview, prepareFlight, review } from "./flight.mjs";
 import { fieldbook } from "./fieldbook.mjs";
+import { isolate, omissions, block, compareShaders, compareTurns } from "./isolate.mjs";
 
-const [work, source, digits, scenario, dir, count, mode, width, height, scale] = process.argv.slice(2);
+const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped, patchFile, crowd, minutes, quality] = process.argv.slice(2);
 const dpr = Number(scale);
 const movie = mode === "movie";
+assert.ok(!omit || omissions.includes(omit), "Unknown omission");
 assert.ok(dpr === 1 || dpr === 2);
 const seed = islandSeed(digits);
 const chapter = chapterOf(scenario);
@@ -95,26 +97,57 @@ try {
   console.log("Connected to clean browser", viewer.version());
   const context = await viewer.newContext({ viewport, deviceScaleFactor: dpr });
   await context.addInitScript(mode === "detail" ? instrumentDetail : instrument);
+  // The wrapper installed last runs first. An omitted draw is never counted.
+  if (omit) await context.addInitScript(isolate, omit);
+  let versions;
+  const soak = [];
+  const patches = patchFile ? JSON.parse(readFileSync(patchFile, "utf8")) : null;
+  if (patches) await context.addInitScript(compareShaders, { patches, block });
   if (movie) {
     await context.addInitScript(offscreenAudio);
     await context.addInitScript(instrumentMix);
   }
   if (survey) await context.addInitScript(observeReview);
+  // Unity's own heap is a WebAssembly memory, which the page heap figures
+  // leave out.
+  await context.addInitScript(() => {
+    for (const key of ["instantiate", "instantiateStreaming"]) {
+      const load = WebAssembly[key];
+      WebAssembly[key] = async (...args) => {
+        const result = await load.apply(WebAssembly, args);
+        for (const value of [...Object.values((result.instance ?? result).exports), ...Object.values(args[1]?.env ?? {})])
+          if (value instanceof WebAssembly.Memory) window.gameHeap = value;
+        return result;
+      };
+    }
+  });
   const page = game = await context.newPage();
   page.on("requestfailed", r => console.log("Request failed", r.resourceType(), r.failure()?.errorText));
   page.on("crash", () => console.error("Browser renderer crashed"));
-  page.on("pageerror", e => console.error("Page exception", e.name));
+  page.on("pageerror", e => console.error("Page exception", e.message.startsWith("Patch ") ? e.message : e.name));
   const cdp = await context.newCDPSession(page);
   const clock = () => page.evaluate(() => performance.now());
   const frame = () => page.evaluate(() => new Promise(done =>
     requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   const memory = async () => {
     const { usedSize, backingStorageSize } = await cdp.send("Runtime.getHeapUsage");
-    return { jsHeapBytes: usedSize, backingStorageBytes: backingStorageSize };
+    const gameHeapBytes = await page.evaluate(() => window.gameHeap?.buffer.byteLength ?? null);
+    return { gameHeapBytes, jsHeapBytes: usedSize, backingStorageBytes: backingStorageSize };
   };
   await menu(page);
   console.log("Unity menu ready");
   const menuMs = await clock();
+  if (quality) {
+    // From the room name: seed, Create room, Join with a code, Settings. The
+    // picture quality is the first slider, and starts at High.
+    for (const key of ["Tab", "Tab", "Tab", "Tab", "Enter", "Tab"]) await menuKey(page, key);
+    const steps = ["low", "medium", "high", "ultra"].indexOf(quality) - 2;
+    for (let i = 0; i < Math.abs(steps); ++i) await menuKey(page, steps < 0 ? "ArrowLeft" : "ArrowRight");
+    save("settings.png", await page.screenshot());
+    // Four more sliders and two switches come before Done.
+    for (let i = 0; i < 7; ++i) await menuKey(page, "Tab");
+    await menuKey(page, "Enter");
+  }
   const name = "Voyage";
   for (const key of [...name, "Tab", ...seed, "Tab"]) await menuKey(page, key);
   const peer = observe(page, host, seed, course, source);
@@ -125,7 +158,11 @@ try {
   await menuKey(page, "Enter");
   const room = await (await created).json();
   assert.ok(room.seed === seed && room.name === name);
-  await prepareFlight(page, chapter, () => seated(page, peer));
+  // The private build repeats the scenery and cast when K is down as the
+  // island is mounted.
+  if (crowd) await page.keyboard.down("k");
+  try { await prepareFlight(page, chapter, () => seated(page, peer)); }
+  finally { if (crowd) await page.keyboard.up("k"); }
   assert.equal(peer.seat, 0);
   await frame();
   const ready = await clock();
@@ -162,6 +199,18 @@ try {
   }
   await delay(5000);
   const recording = movie ? await record(page, cdp, dir, 2) : null;
+  // Walk the deck and look all round, noting memory once a minute.
+  const walk = async () => {
+    for (let i = 0; i <= +minutes; ++i) {
+      await cdp.send("HeapProfiler.collectGarbage");
+      soak.push({ minute: i, ms: await clock(), ...await memory() });
+      console.log("Memory", soak.at(-1));
+      for (const until = Date.now() + 60_000; i < +minutes && Date.now() < until;)
+        for (const key of ["w", "ArrowRight", "s", "ArrowRight"]) await page.keyboard.press(key, { delay: 900 });
+    }
+  };
+  // Ahead of a flight the walk only passes the time, so night can be timed.
+  if (survey && +minutes) await walk();
   const startMs = await clock();
   const shots = {};
   const mark = async name => {
@@ -183,7 +232,8 @@ try {
       if (["counter", "work", "accepted", "hire", "equipped"].includes(name)) await delay(1200);
       if (["deck", "entrance", "coffer", "tideglass", "cradle"].includes(name)) await delay(850);
     }
-    console.log("Observed", name, tick);
+    const heap = await page.evaluate(() => window.gameHeap?.buffer.byteLength ?? 0);
+    console.log("Observed", name, tick, Math.round(heap / 1e6) + " MB game heap");
   };
   await mark("deck");
   if (scenario !== "deck" && (!survey || voyage)) {
@@ -199,7 +249,8 @@ try {
     if (market) await visitMarket(page, peer, mark, scenario === "watch");
     if (inland) await visitRuins(page, peer, mark);
     if (voyage) checkReturn = await bringHome(page, peer, mark);
-  } else if (scenario === "deck") await delay(24_000);
+  } else if (scenario === "deck" && +minutes) await walk();
+  else if (scenario === "deck") await delay(24_000);
   if (!survey || voyage) await delay(6000);
   checkReturn?.();
   if (survey) {
@@ -219,11 +270,21 @@ try {
   const frames = await page.evaluate(() => window.readDraws());
   const measured = frames.filter(row => row.ms >= startMs && row.ms <= endMs);
   save("frames.json", JSON.stringify(frames));
+  if (patches) {
+    const shaders = await page.evaluate(() => window.readShaders());
+    save("shaders.json", JSON.stringify(shaders));
+    console.log("Patched shaders", shaders.hits);
+    assert.ok(shaders.hits.flat().every(n => n > 0), "A shader patch matched nothing");
+    assert.equal(shaders.idle.length, 0, "Left no draws out: " + shaders.idle);
+    versions = compareTurns(measured, shaders);
+    console.table(versions);
+  }
   const finalTick = peer.last.tick;
   await Promise.all(peers.map(p => p.until("connected until finish", s => s.tick >= finalTick && s.captain)));
   const { revision, content, generator, protocol, schema } = host.identity;
   report = { seed, scenario, revision, content, generator, protocol, schema,
     chart: saveSurvey(host.chart(), save), survey: host.survey, viewport, mode,
+    omit: omit || null, uncapped: uncapped === "1", crowd: crowd === "1", quality: quality || "high", soak, versions,
     browser: viewer.version(), machine: readFileSync(join(work, "machine"), "utf8").trim().split("\n"), device,
     seats, finalTick, mix, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory, startMs, endMs, shots,

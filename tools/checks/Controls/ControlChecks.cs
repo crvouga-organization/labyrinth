@@ -182,6 +182,14 @@ namespace Labyrinth.Checks
             var saved = Preferences.Load(root);
             Require(saved.Sensitivity == 137 && saved.InvertY && saved.Volume == 0 &&
                 Preferences.Load(Path.Combine(root, "other")).Sensitivity == 100, "settings persistence and isolation");
+            string line = Path.Combine(root, "desktop.settings");
+            Require(saved.Quality == 2 && File.ReadAllText(line).StartsWith("v1 ", StringComparison.Ordinal),
+                "the usual quality changed the settings an earlier player reads");
+            saved.Quality = 0;
+            saved.Save(root);
+            Require(Preferences.Load(root).Quality == 0 && Preferences.Load(root).Sensitivity == 137, "picture quality");
+            File.WriteAllText(line, "v2 100 80 100 67 1 0 4");
+            Reject(() => Preferences.Load(root), "invalid quality");
             File.WriteAllText(Path.Combine(root, "desktop.settings"), "v1 100 200 100 67 1 0");
             Reject(() => Preferences.Load(root), "invalid volume");
         }

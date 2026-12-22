@@ -99,13 +99,13 @@ namespace Labyrinth.Rendering
         // keep the same field of view, projection and full-resolution UI.
         public const int PixelBudget = 3200 * 1800;
 
-        public static float Scale(int width, int height)
+        public static float Scale(int width, int height, int budget = PixelBudget)
         {
             if (width < 1 || height < 1) return 1;
             long pixels = (long)width * height;
-            if (pixels <= PixelBudget) return 1;
+            if (pixels <= budget) return 1;
             // URP ignores scales strictly within five percent of unity.
-            return Math.Min(.95f, (float)Math.Sqrt((double)PixelBudget / pixels));
+            return Math.Min(.95f, (float)Math.Sqrt((double)budget / pixels));
         }
     }
 }

@@ -67,6 +67,7 @@ namespace Labyrinth.Player
         internal BrowserRooms Rooms { get; private set; }
 #if LABYRINTH_VALIDATION
         AtlasFlight flight;
+        CrowdStudy crowd;
 #endif
 #endif
 
@@ -282,6 +283,8 @@ namespace Labyrinth.Player
             land = null;
 #if LABYRINTH_VALIDATION
             flight = AtlasFlight.Prepare(snapshot.Island, shaped.Routes, shaped.Chunks);
+            crowd = CrowdStudy.Prepare();
+            if (crowd != null) snapshot = crowd.Fill(snapshot);
 #endif
             return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports);
         }
@@ -399,6 +402,7 @@ namespace Labyrinth.Player
             float degrees = DistrictView.VerticalFov * Mathf.Rad2Deg;
             lens.fieldOfView = Settings.FieldOfView == Mathf.RoundToInt(degrees) ? degrees : Settings.FieldOfView;
             AudioListener.volume = options.Silent ? 0 : Settings.Volume * 0.01f;
+            district?.Quality(Settings.Quality);
         }
 
         internal void SaveSettings()
@@ -527,7 +531,12 @@ namespace Labyrinth.Player
                 assemblyCancel.Dispose();
                 assemblyCancel = null;
                 var scene = job.GetAwaiter().GetResult();
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+                district = new IslandPresentation(scene, lens, options.Silent,
+                    crowd == null ? null : chunk => CrowdStudy.Scenery(scene.Island, chunk));
+#else
                 district = new IslandPresentation(scene, lens, options.Silent);
+#endif
                 mountedThisFrame = true;
                 ApplySettings();
                 if (installed == null || installed.Active) Resume();
@@ -611,6 +620,7 @@ namespace Labyrinth.Player
         {
 #if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
             var view = flight == null ? frame : flight.Observe(frame, focus && presented && ui.Playing);
+            if (crowd != null) view = crowd.Show(view);
 #else
             ref readonly var view = ref frame;
 #endif
@@ -620,6 +630,8 @@ namespace Labyrinth.Player
             Journal.Observe(frame.Current);
             if (Journal.Dirty) DesktopInput.WriteJournal(Journal, options.DataRoot);
             ui.Show(frame.Current, voyage.Controls.Slot);
+            if (Keyboard.current?.f3Key.wasPressedThisFrame == true) ui.Meter.Toggle();
+            if (ui.Meter.Shown) ui.Meter.Show(Time.unscaledDeltaTime, district.Count(view));
         }
 
         void Rendered(ScriptableRenderContext context, Camera camera)

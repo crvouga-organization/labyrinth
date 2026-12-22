@@ -86,17 +86,20 @@ namespace Labyrinth.Rendering
             }
         }
 
-        public void ShowContacts(Material surface, ContactShade field)
+        public void ShowContacts(Material surface, Material plain, ContactShade field)
         {
             if (!field.Occupied)
             {
                 surface.SetVector(FeetMap, Vector4.zero);
+                plain.SetVector(FeetMap, Vector4.zero);
                 return;
             }
             var low = field.Origin;
             contacts.SetPixelData(field.Rgba, 0);
             contacts.Apply(updateMipmaps: false);
-            surface.SetVector(FeetMap, new Vector4(low.X, low.Y, low.Z, 1 / ContactShade.Span));
+            var map = new Vector4(low.X, low.Y, low.Z, 1 / ContactShade.Span);
+            surface.SetVector(FeetMap, map);
+            plain.SetVector(FeetMap, map);
         }
 
         static Texture2D Upload(IngredientTile tile, bool repeat, bool mips)
