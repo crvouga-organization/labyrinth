@@ -147,7 +147,7 @@ namespace Labyrinth.Rendering
                     V at = s.Root;
                     s.Root = at - s.Along * (s.Size * (second ? .5f : .55f));
                     if (second) s.Face = V.Normalize(V.Cross(s.Along, s.Face) + s.Face * .33f);
-                    shape.Card(habit, s, second ? s.Size : s.Size * 1.1f, second ? s.Size : s.Size * wide, droop, second ? s.Sky * .92f : s.Sky, outline(s.Cell));
+                    shape.Card(habit, s, second ? s.Size : s.Size * 1.1f, second ? s.Size : s.Size * wide, droop, second ? s.Sky * .92f : s.Sky, outline(s.Cell), second);
                 }
             }
             for (int i = 0, first = 0; i < Limbs; i++)

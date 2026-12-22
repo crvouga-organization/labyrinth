@@ -75,16 +75,18 @@ float Handover(float3 root, float level)
 
 // A crown hides the boughs on its far side, and they cost as much as the ones
 // in front. Those that hang well behind the stem are left out, and thin away or
-// fill in as somebody walks around the tree. Shadows are cast by all of them.
-// TreeShape.cs packs the side into the phase of the limb, which this unpacks.
-static const float2 TreeBack = float2(-.55, -.3);
+// fill in as somebody walks around the tree. The second card across a bough
+// goes as soon as the bough hangs behind the stem. Shadows are cast by all of
+// them. TreeShape.cs packs the side into the phase of the limb, which this unpacks.
+static const float2 TreeBack = float2(-.55, -.3), TreeSecond = float2(-.3, 0);
 float InFront(float share, inout float limb)
 {
     float code = round(limb * 32767), side = fmod(code, 256), aside = fmod(side, 8), bearing = floor(side / 8) * (3.14159265 / 16);
-    limb = floor(code / 256) / 127;
+    limb = floor(code / 512) / 63;
     if (treeTurn.z < 0) return share;
     float2 eye = normalize(_WorldSpaceCameraPos.xz - treePlace.xz + 1e-4);
-    float seen = smoothstep(TreeBack.x, TreeBack.y, dot(TreeTurned(float3(cos(bearing), 0, sin(bearing))).xz, eye) * aside / 7);
+    float2 back = fmod(floor(code / 256), 2) > .5 ? TreeSecond : TreeBack;
+    float seen = smoothstep(back.x, back.y, dot(TreeTurned(float3(cos(bearing), 0, sin(bearing))).xz, eye) * aside / 7);
     return seen <= 0 ? 0 : share > 1 ? 1.001 + (share - 1) * seen : share * seen;
 }
 

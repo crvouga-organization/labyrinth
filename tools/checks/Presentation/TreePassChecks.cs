@@ -40,11 +40,11 @@ namespace Labyrinth.Checks
                 float turn = i * MathF.PI / 32, up = i % 5 * .3f, phase = i / 64f;
                 var way = Vector3.Normalize(new Vector3(MathF.Cos(turn), up, MathF.Sin(turn)));
                 var shape = new TreeShape();
-                shape.Card(new TreeHabit { Spread = 3 }, new TreeSpray { Root = way * 3, Along = way, Face = Vector3.Normalize(Vector3.Cross(way, Vector3.UnitY)), Out = way, Size = 2, Phase = phase, Cell = -1 }, 2, 2, 0, 1, cut);
+                shape.Card(new TreeHabit { Spread = 3 }, new TreeSpray { Root = way * 3, Along = way, Face = Vector3.Normalize(Vector3.Cross(way, Vector3.UnitY)), Out = way, Size = 2, Phase = phase, Cell = -1 }, 2, 2, 0, 1, cut, i % 3 == 0);
                 int code = shape.Corners[0].Phase, aside = code & 7, bearing = code >> 3 & 31;
-                Require(shape.Corners.Count == 6 && shape.Corners.All(c => c.Phase == code && c.Slice > 64), "the corners of a bough hang on two sides of the crown");
+                Require(shape.Corners.Count == 6 && shape.Corners.All(c => c.Phase == code && c.Slice > 64) && (code >> 8 & 1) == (i % 3 == 0 ? 1 : 0), "the corners of a bough hang on two sides of the crown");
                 var read = new Vector3(MathF.Cos(bearing * MathF.PI / 16), 0, MathF.Sin(bearing * MathF.PI / 16)) * (aside / 7f);
-                Require(Vector3.Distance(read, new Vector3(way.X, 0, way.Z)) < .18f && MathF.Abs((code >> 8) / 127f - phase) < .005f, $"a bough at {way} is read as at {read}");
+                Require(Vector3.Distance(read, new Vector3(way.X, 0, way.Z)) < .18f && MathF.Abs((code >> 9) / 63f - phase) < .009f, $"a bough at {way} is read as at {read}");
             }
         }
     }

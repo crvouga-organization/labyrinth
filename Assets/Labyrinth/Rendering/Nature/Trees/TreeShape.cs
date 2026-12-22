@@ -29,13 +29,14 @@ namespace Labyrinth.Rendering
             U = (ushort)(Rules.Clamp(u, 0, 1) * 65535 + .5f); W = (ushort)(Rules.Clamp(v, 0, 1) * 65535 + .5f);
         }
         // A bough also says which side of the crown it hangs on, so that all its
-        // corners agree on whether the crown hides it: seven bits of phase, five
-        // of bearing, three of how far to the side it looks and not up. The lowest
-        // boughs count less: from below they show under the ones in front.
-        public static float Side(float phase, V way)
+        // corners agree on whether the crown hides it: six bits of phase, one for
+        // a second card across the first, five of bearing, three of how far to the
+        // side it looks and not up. The lowest boughs count less: from below they
+        // show under the ones in front, and one card of them is enough for that.
+        public static float Side(float phase, V way, bool second)
         {
-            int limb = (int)(Rules.Clamp(phase, 0, 1) * 127 + .5f), bearing = (int)MathF.Round(MathF.Atan2(way.Z, way.X) * (16 / MathF.PI)) & 31;
-            float low = MathF.Max(0, 1 + 2 * MathF.Min(0, way.Y));
+            int limb = (int)(Rules.Clamp(phase, 0, 1) * 63 + .5f) * 2 + (second ? 1 : 0), bearing = (int)MathF.Round(MathF.Atan2(way.Z, way.X) * (16 / MathF.PI)) & 31;
+            float low = second ? 1 : MathF.Max(0, 1 + 2 * MathF.Min(0, way.Y));
             int aside = (int)(MathF.Min(1, MathF.Sqrt(way.X * way.X + way.Z * way.Z) * low) * 7 + .5f);
             return (limb * 256 + bearing * 8 + aside) / 32767f;
         }
@@ -62,11 +63,11 @@ namespace Labyrinth.Rendering
 
         // A spray or a bough: a narrow card, bent a little, lit like the piece
         // of crown it hangs in and not like a card.
-        internal void Card(TreeHabit habit, in TreeSpray s, float length, float width, float droop, float sky, in TreeOutline cut)
+        internal void Card(TreeHabit habit, in TreeSpray s, float length, float width, float droop, float sky, in TreeOutline cut, bool second = false)
         {
             V side = V.Cross(s.Along, s.Face) * (width * .5f), middle = s.Root + s.Along * (length * .5f);
             V lean = s.Out + s.Face * (V.Dot(s.Face, s.Out) < 0 ? -.42f : .42f);
-            float bend = 1.1f / habit.Spread, phase = s.Cell < 0 ? TreeCorner.Side(s.Phase, s.Out) : s.Phase;
+            float bend = 1.1f / habit.Spread, phase = s.Cell < 0 ? TreeCorner.Side(s.Phase, s.Out, second) : s.Phase;
             int first = Corners.Count, cuts = cut.Left.Length - 1;
             var (slice, u0, v0, u1, v1) = TreeLeaf.Patch(s.Cell);
             for (int i = 0; i <= cuts; i++)
