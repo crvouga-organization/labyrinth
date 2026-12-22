@@ -116,6 +116,17 @@ namespace Labyrinth.Checks.Run
             return report;
         }
 
+        // Whoever leads is dead, and the run goes on for the others. They stand where they are.
+        internal void Outlive(int ticks)
+        {
+            for (int t = 0; t < ticks && !game.Won && !game.Wipe; t++)
+            {
+                for (int i = 0; i < input.Length; i++) input[i] = new Command(game[i].Ack + 1, default, game[i].Yaw, 0);
+                if (!game.Step(input)) throw new InvalidOperationException("Authority stopped with a survivor");
+                Watch?.Invoke(game, life);
+            }
+        }
+
         // A trace is read while it runs: a bot that never ends has no log to print.
         void Say(string line)
         {
@@ -144,7 +155,7 @@ namespace Labyrinth.Checks.Run
             input[0] = new Command(p.Ack + 1, walk, yaw, tilt, verb, (byte)(slot < 0 ? p.Selected : slot));
             for (int i = 1; i < input.Length; i++) input[i] = helpers ? new Command(game[i].Ack + 1, default, game[i].Yaw, 0) : Follow(i);
             if (!input[0].Valid) throw new InvalidOperationException("Illegal input " + walk.Length);
-            if (!game.Step(input)) throw new InvalidOperationException("Authority stopped");
+            if (!game.Step(input)) throw new InvalidOperationException($"Authority stopped {(game.Wipe ? "because the run is over, felled by " + Cause(Me.Felled) : "over an input " + walk + " " + verb)}, seed {site.Seed} day {Run.Day} in {stage}, {Self.Life} with {Me.Health} health at {Here} y {Self.Y:F2} in {AreaHere}, awake {Run.Awake}. {string.Join(" / ", report.Log.TakeLast(6))}");
             watch?.Invoke();
             report.Ticks++;
             if (trace && report.Ticks % 9000 == 0) Say(string.Join(" < ", new System.Diagnostics.StackTrace().GetFrames().Take(7).Select(f => f.GetMethod().Name)) + $" warden {Run.Foes[1].State} {Run.Foes[1].Timer} {Run.Foes[1].At} me {Here} engaged {engaged}");

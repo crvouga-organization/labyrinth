@@ -297,7 +297,15 @@ namespace Labyrinth.Checks
                 var report = bot.Play();
                 Require(!report.Stuck, $"{report.End} with {mates} mates");
                 var game = bot.Game;
-                Require(game.Won || game.Wipe, "a run ended without an ending");
+                if (mates > 0) bot.Outlive(10 * 60 * Rules.Hz);
+                if (!game.Won && !game.Wipe)
+                {
+                    Require(Enumerable.Range(1, mates).Any(i => game[i].Life == Condition.Awake), "a run ended without an ending");
+                    foreach (var moment in kept) CheckRoom(chart, moment.Value, mates + 1, moment.Key);
+                    CheckRoom(chart, game.Checkpoint(), mates + 1, "one is left");
+                    Console.WriteLine($"{habit.Name} run with {mates} mates: {report.End} after {report.Minutes:F1} min, and it goes on for the one who is left.");
+                    continue;
+                }
                 byte[] ending = game.Checkpoint();
                 room.Finish(ending);
                 kept.Add("over", ending);

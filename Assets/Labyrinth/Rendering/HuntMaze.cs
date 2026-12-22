@@ -89,7 +89,7 @@ namespace Labyrinth.Rendering
                 Openings?.Add(new FaceOpening(Index * 4 + way, x - wide / 2, mid - high / 2, x + wide / 2, mid + high / 2));
             }
             // Wax or iron stays with the court. The light goes out with the maze.
-            public void Glow(Vector3 at, GlowKind kind) => Glows.Add(new MazeGlow(at + Origin, kind, Area));
+            public void Glow(Vector3 at, GlowKind kind, bool kept = false) => Glows.Add(new MazeGlow(at + Origin, kind, Area, kept));
             public void Candle(Vector3 at, float height)
             {
                 F.Taper(at, height);
@@ -130,6 +130,7 @@ namespace Labyrinth.Rendering
                 };
                 Lightly(m, () => Pave(m));
                 Dress(m, i);
+                if (i == plan.Maze.Find(island.Works.Latch)) Haul(m);
                 if (byBay.TryGetValue(i, out var built)) foreach (var b in built) if (!Moves(b.Kind)) Raise(m, b);
                 yield return i;
             }
@@ -544,7 +545,7 @@ namespace Labyrinth.Rendering
                     m.F.Board(s, x, y + .29f, .03f, w + .1f, .06f, .07f, 0x8a888e, Matte);
                     float r = m.Roll();
                     // The dead look out into the room.
-                    if (r < .45f) m.F.Skull(s.At(x - w * .22f, y - .155f, .06f), Atan2(s.Out.X, s.Out.Z) + 1.6f * (r - .22f), .105f, Bone, true);
+                    if (r < .45f) m.F.Skull(s.At(x - w * .22f, y - .155f, .06f), Atan2(s.Out.X, s.Out.Z) + 1.6f * (r - .22f), .105f, Bone);
                     if (r < .3f) m.F.Shank(s.At(x, y - .22f, .06f), s.At(x + w * .4f, y - .215f, .05f), .019f, Bone);
                     if (r > .86f) m.Candle(s.At(x + w * .3f, y - .255f, .07f), .11f);
                 }
@@ -606,7 +607,7 @@ namespace Labyrinth.Rendering
             {
                 // Whoever lies here, in stone, with the hands folded.
                 var body = new Fittings();
-                body.Effigy(0x918f96);
+                body.Effigy(0xa8a49a);
                 f.Add(body, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
             }
             else if (m.Roll() < .7f)
@@ -1085,16 +1086,18 @@ namespace Labyrinth.Rendering
                     break;
                 case HazardKind.Axe:
                 {
-                    // The groove it has worn, and the frame it hangs from.
+                    // The groove it has worn, and the frame it hangs from. Under
+                    // an old roof that is a beam close below it, on short posts.
+                    float legs = h.Throw + .65f, beam = 2 * legs + .4f, brace = Min(1.05f, legs * .4f);
                     var side = new Vector3(h.Along.X, 0, h.Along.Z);
                     foreach (int e in Sides)
                     {
-                        Point q = h.At + h.Along * (e * 3.75f);
+                        Point q = h.At + h.Along * (e * legs);
                         var foot = m.Put(q, m.Ground(q) - .2f);
-                        f.Block(foot + Y * 2.75f, .34f, 5.5f, .34f, 0x4d3a29, Wood, .03f);
-                        f.Rod(foot + Y * 4.2f, foot + Y * 5.3f - side * (e * 1.05f), .09f, .09f, 0x4d3a29, Wood, 5);
+                        f.Block(foot + Y * (h.Hang + .2f) * .5f, .34f, h.Hang + .2f, .34f, 0x4d3a29, Wood, .03f);
+                        f.Rod(foot + Y * (h.Hang + .05f - brace), foot + Y * h.Hang - side * (e * brace), .09f, .09f, 0x4d3a29, Wood, 5);
                     }
-                    f.Block(at + Y * 5.3f, Abs(h.Along.X) > .5f ? 7.9f : .4f, .4f, Abs(h.Along.X) > .5f ? .4f : 7.9f, 0x4d3a29, Wood, .03f);
+                    f.Block(at + Y * h.Hang, Abs(h.Along.X) > .5f ? beam : .4f, .4f, Abs(h.Along.X) > .5f ? .4f : beam, 0x4d3a29, Wood, .03f);
                     var floor = Levelled(m);
                     for (int i = -5; i <= 5 && floor == null; i++)
                     {
