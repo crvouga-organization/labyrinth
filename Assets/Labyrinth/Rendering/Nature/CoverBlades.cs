@@ -26,24 +26,53 @@ namespace Labyrinth.Rendering
         public const int Levels = 4;
         // Blades on a tile, corners up a blade, flowers, and how far the
         // middle of a tile may be, in metres.
-        public static readonly int[] Blades = { 2400, 1560, 800, 400 }, Rings = { 3, 2, 1, 1 }, Flowers = { 72, 72, 24, 24 };
+        public static readonly int[] Blades = { 1300, 845, 500, 300 }, Rings = { 3, 2, 1, 1 }, Flowers = { 72, 72, 24, 24 };
         public static readonly float[] Reach = { 8, 15, 27, 48.5f };
+        // Painted tufts on the tiles of the first levels, two cards each and
+        // one from further off, and corners up a card.
+        public const int TuftLevels = 3;
+        public static readonly int[] Tufts = { 220, 140, 60 }, Cards = { 2, 2, 1 }, Bends = { 2, 1, 1 };
+
+        // The same corners as a blade. Part is the number of the card.
+        public static void BuildTufts(int level, out BladeCorner[] corners, out ushort[] faces)
+        {
+            int cards = Cards[level], bends = Bends[level];
+            corners = new BladeCorner[Tufts[level] * cards * 2 * (bends + 1)];
+            faces = new ushort[Tufts[level] * cards * 6 * bends];
+            int c = 0, f = 0;
+            for (int i = 0; i < Tufts[level]; i++)
+            for (int k = 0; k < cards; k++)
+            {
+                var (x, z) = Root(i);
+                for (int r = 0; r <= bends; r++)
+                {
+                    if (r < bends) foreach (int at in new[] { 0, 2, 3, 0, 3, 1 }) faces[f++] = (ushort)(c + at);
+                    for (int side = 0; side < 2; side++)
+                        corners[c++] = new BladeCorner
+                        {
+                            X = Wide(x), Z = Wide(z), Along = Wide(r / (float)bends), Side = Wide(side), Rank = Thin(i / (float)Tufts[0]),
+                            One = Thin(Rules.Unit(0x54554654, (ulong)(4 * i))), Two = Thin(Rules.Unit(0x54554654, (ulong)(4 * i + 1))), Part = (byte)k
+                        };
+                }
+            }
+        }
+
+        static ushort Wide(float x) => (ushort)(Rules.Clamp(x, 0, 1) * 65535 + .5f);
+        static byte Thin(float x) => (byte)(Rules.Clamp(x, 0, 1) * 255 + .5f);
+        // Any first part of this sequence is spread evenly (Roberts' R2).
+        static (float, float) Root(int i) => ((float)(.5 + i * .7548776662466927 - Math.Floor(.5 + i * .7548776662466927)),
+                                              (float)(.5 + i * .5698402909980532 - Math.Floor(.5 + i * .5698402909980532)));
 
         public static void Build(int level, out BladeCorner[] corners, out ushort[] faces)
         {
             var c = new List<BladeCorner>();
             var f = new List<ushort>();
             int rings = Rings[level], count = Blades[level];
-            ushort Wide(float x) => (ushort)(Rules.Clamp(x, 0, 1) * 65535 + .5f);
-            byte Thin(float x) => (byte)(Rules.Clamp(x, 0, 1) * 255 + .5f);
             void Add(int i, float x, float z, float along, float side, float rank, int part) => c.Add(new BladeCorner
             {
                 X = Wide(x), Z = Wide(z), Along = Wide(along), Side = Wide(side * .5f + .5f), Rank = Thin(rank),
                 One = Thin(Rules.Unit(0x424c4144, (ulong)(4 * i))), Two = Thin(Rules.Unit(0x424c4144, (ulong)(4 * i + 1))), Part = (byte)part
             });
-            // Any first part of this sequence is spread evenly (Roberts' R2).
-            (float, float) Root(int i) => ((float)(.5 + i * .7548776662466927 - Math.Floor(.5 + i * .7548776662466927)),
-                                           (float)(.5 + i * .5698402909980532 - Math.Floor(.5 + i * .5698402909980532)));
             for (int i = 0; i < count; i++)
             {
                 var (x, z) = Root(i);
