@@ -27,7 +27,7 @@ namespace Labyrinth.Rendering
             !run.Awake || run.AwakeTicks < Rules.Hz * (6 + 150 * Rules.Unit(0x476c6f77, (ulong)index));
     }
 
-    internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book }
+    internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book, Sweep }
 
     // Everything in the maze that moves. A piece has a shape and a rule for
     // where it is now, worked out from the state of the run alone.
@@ -112,6 +112,7 @@ namespace Labyrinth.Rendering
                         break;
                     case HazardKind.Chimney: Pieces.Add(new Piece(PieceKind.Bricks, Shared(PieceKind.Bricks, Fittings.FallingBricks), i, at, h.Along.Yaw, 40)); break;
                     case HazardKind.Tomb: Pieces.Add(new Piece(PieceKind.Hand, Shared(PieceKind.Hand, Fittings.DeadHand), i, at, h.Along.Yaw, 30)); break;
+                    case HazardKind.Hand: Pieces.Add(new Piece(PieceKind.Sweep, Shared(PieceKind.Sweep, Fittings.ClockHand), i, at + Vector3.UnitY * Hazard.HandHeight, 0, 60)); break;
                 }
             }
             for (int i = 0; i < plan.Maze.Bays.Count; i++)
@@ -187,10 +188,14 @@ namespace Labyrinth.Rendering
                 }
                 case PieceKind.Blade:
                 {
-                    float lean = Asin(Rules.Clamp(plan.Hazards[p.Index].Swing(ticks, run.Awake) / Fittings.AxeArm, -.95f, .95f));
+                    float lean = Asin(Rules.Clamp((run.Still(HazardKind.Axe) ? Hazard.AxeSwing : plan.Hazards[p.Index].Swing(ticks, run.Awake)) / Fittings.AxeArm, -.95f, .95f));
                     turn = Quaternion.Concatenate(Quaternion.CreateFromAxisAngle(Vector3.UnitX, -lean), Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw));
                     break;
                 }
+                case PieceKind.Sweep:
+                    if (run.Still(HazardKind.Hand)) ticks = 0;
+                    turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plan.Hazards[p.Index].Pointing(ticks, run.Awake).Yaw);
+                    break;
                 case PieceKind.Pot:
                 case PieceKind.Shade:
                 {
@@ -502,16 +507,16 @@ namespace Labyrinth.Rendering
             for (int x = 0; x < n; x++)
             for (int z = 0; z < n; z++)
                 f.Flat(On(x, z), On(x + 1, z), On(x + 1, z + 1), On(x, z + 1), Dye(0x24423f, 0x40605a, Rules.Unit((ulong)(c.X * 3 + 900), (ulong)(x * 9 + z))), Metal);
-            for (int i = 0; i < 46; i++)
+            for (int i = 0; i < 80; i++)
             {
                 // Foam, drawn out along the fall of the ground.
                 float u = Rules.Unit((ulong)(c.Z * 3 + 900), (ulong)i) - .5f, v = Rules.Unit((ulong)(c.Z * 3 + 901), (ulong)i) - .5f;
                 Point p = c + new Point(u, v) * (Maze.Pitch - 1);
                 Point down = new Point(island.Sample(p - new Point(.6f, 0)).Y - island.Sample(p + new Point(.6f, 0)).Y, island.Sample(p - new Point(0, .6f)).Y - island.Sample(p + new Point(0, .6f)).Y);
                 down = down.Squared < .0004f ? new Point(1, 0) : down.Unit;
-                Point l = down * (.25f + .5f * Rules.Unit(4, (ulong)i)), s = down.Right * .035f;
+                Point l = down * (.2f + .5f * Rules.Unit(4, (ulong)i)), s = down.Right * (.02f + .05f * Rules.Unit(5, (ulong)i)), o = down * (.3f * (Rules.Unit(6, (ulong)i) - .5f));
                 Vector3 On2(Point q) => new Vector3(q.X - c.X, island.Sample(q).Y - y + .012f, q.Z - c.Z);
-                f.Flat(On2(p - l - s), On2(p + l - s), On2(p + l + s), On2(p - l + s), 0xb9c8bf, Weave);
+                f.Flat(On2(p - l), On2(p + o - s), On2(p + l), On2(p + o + s), Dye(0x5d7d76, 0xa9bbb2, Rules.Unit(7, (ulong)i)), Weave);
             }
             return f;
         }

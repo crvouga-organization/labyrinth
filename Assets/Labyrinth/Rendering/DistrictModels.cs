@@ -15,6 +15,7 @@ namespace Labyrinth.Rendering
         readonly Pennants pennants;
         readonly ILayeredIsland water;
         readonly byte[] panels, cuts;
+        readonly byte quarry;
         public int Length => chunk.Vertices.Length;
 
         public ChunkCorners(Chunk chunk, PigmentRows pigments, in Pennants pennants, ILayeredIsland water)
@@ -24,6 +25,7 @@ namespace Labyrinth.Rendering
             this.chunk = chunk; this.pigments = pigments; this.pennants = pennants; this.water = water;
             panels = DistrictPanels.Fit(chunk);
             cuts = Finishes.Cuts(chunk, panels);
+            quarry = Finishes.Quarry(chunk.Quarry);
         }
 
         public DistrictCorner this[int i]
@@ -34,7 +36,8 @@ namespace Labyrinth.Rendering
                 return new DistrictCorner(source, pigments, chunk.LeafFlex.Length == 0 ? (byte)0 : chunk.LeafFlex[i], chunk.Group == 3,
                     chunk.LeafCorners.Length == 0 ? (byte)0 : chunk.LeafCorners[i], chunk.Bark, !chunk.CastsShadow,
                     panels.Length == 0 ? (byte)0 : panels[i], source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0,
-                    water, cuts.Length == 0 ? (byte)0 : cuts[i]);
+                    water, cuts.Length == 0 ? (byte)0 : cuts[i], quarry,
+                    chunk.LeafCorners.Length == 0 ? (byte)0 : LeafCards.Of(chunk.LeafCorners[i], !chunk.CastsShadow, i >> 2));
             }
         }
     }
@@ -83,7 +86,7 @@ namespace Labyrinth.Rendering
 
         // Boats and wheels move, plants have a rule of their own, and the
         // trunks of the old trees go with them.
-        static bool Still(Chunk chunk) => (chunk.Group == 0 || chunk.Group == 2) && chunk.LeafCorners.Length == 0 &&
+        static bool Still(Chunk chunk) => chunk.Group == 0 && chunk.LeafCorners.Length == 0 &&
             !chunk.Bark && !chunk.PlantDetail;
 
         public IEnumerable<object> Steps(Chunk chunk)

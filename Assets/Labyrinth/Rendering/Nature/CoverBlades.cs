@@ -23,11 +23,11 @@ namespace Labyrinth.Rendering
     internal static class CoverBlades
     {
         public const float Tile = 4;
-        public const int Levels = 3;
+        public const int Levels = 4;
         // Blades on a tile, corners up a blade, flowers, and how far the
         // middle of a tile may be, in metres.
-        public static readonly int[] Blades = { 2400, 1100, 560 }, Rings = { 3, 2, 1 }, Flowers = { 72, 72, 24 };
-        public static readonly float[] Reach = { 13, 25, 48.5f };
+        public static readonly int[] Blades = { 2400, 1560, 800, 400 }, Rings = { 3, 2, 1, 1 }, Flowers = { 72, 72, 24, 24 };
+        public static readonly float[] Reach = { 8, 15, 27, 48.5f };
 
         public static void Build(int level, out BladeCorner[] corners, out ushort[] faces)
         {
@@ -100,7 +100,8 @@ namespace Labyrinth.Rendering
                 float a = map.HeightAt(low), b = map.HeightAt(low + new Point(Tile, 0)), c = map.HeightAt(low + new Point(0, Tile)),
                       d = map.HeightAt(low + new Point(Tile, Tile)), least = Min(Min(a, b), Min(c, d)), most = Max(Max(a, b), Max(c, d));
                 if (!inside(new V(low.X - .5f, least - .6f, low.Z - .5f), new V(low.X + Tile + .5f, most + 1.6f, low.Z + Tile + .5f))) continue;
-                int level = away < Reach[0] ? 0 : away < Reach[1] ? 1 : 2;
+                int level = 0;
+                while (away >= Reach[level]) level++;
                 tiles[level].Add(new V(low.X, least, low.Z));
             }
         }

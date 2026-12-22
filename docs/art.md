@@ -49,6 +49,10 @@ reactions.
   shift the pelvis over support and let clothing follow the load. Inspect
   stopping on a slope, backing through a door, a cancelled reach and the
   instant both hands take weight. A reaching hand cannot award possession.
+- Let the survey grow the ground cover. Trodden ground, fields, crown shade,
+  moisture and slope decide between sod, tall grass, fern, reed and litter,
+  so a new path clears its own grass. Rocks above a knee belong to the
+  authority and the renderer draws them where it says. Run `./lab check cover`.
 - Use the same gust for cloth, crown, water and wind. Let harbor music fade
   with shelter. Give the hollow a different acoustic space. Keep space for
   speech, silence and the mechanical response. Match a heard strike to a

@@ -4,12 +4,8 @@ Shader "Labyrinth/Tree"
     // stand of a hundred is one draw. The far ones are plates of the same.
     Properties
     {
-        [HideInInspector] [NoScaleOffset] _LabSkin ("Colour and height", 2DArray) = "" {}
-        [HideInInspector] [NoScaleOffset] _LabGrain ("Slope, roughness and shelter", 2DArray) = "" {}
-        [HideInInspector] [NoScaleOffset] _LabLeaf ("Leaf colour and cover", 2DArray) = "" {}
-        [HideInInspector] [NoScaleOffset] _LabLeafLie ("Leaf tilt, light let through, sky", 2DArray) = "" {}
-        [HideInInspector] [NoScaleOffset] _LabPlate ("Far trees, colour and cover", 2D) = "" {}
-        [HideInInspector] [NoScaleOffset] _LabPlateLie ("Far trees, facing, light let through, sky", 2D) = "" {}
+        [HideInInspector] [NoScaleOffset] _LabBough ("Boughs, colour and cover", 2D) = "" {}
+        [HideInInspector] [NoScaleOffset] _LabBoughLie ("Boughs, facing, light let through, sky", 2D) = "" {}
     }
     SubShader
     {
@@ -37,6 +33,7 @@ Shader "Labyrinth/Tree"
             half4 facts : TEXCOORD2;      // sky, height above the root, a draw of the tree, a draw of the limb
             float2 uv : TEXCOORD3;
             nointerpolation float leaf : TEXCOORD4;
+            nointerpolation half3 tint : TEXCOORD5;
         };
 
         TreeVaryings Grown(TreeVertex v)
@@ -55,21 +52,29 @@ Shader "Labyrinth/Tree"
             // Under a closed roof of leaves the low boughs stand in dusk.
             half roof = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, o.world.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
             o.normal = float4(n, Handover(treePlace.xyz, treeTurn.z));
-            o.facts = half4(v.facts.x * lerp(1 - .78 * roof, 1, saturate(tall * .085 - .2)), saturate(tall / 16), treeTurn.w, v.position.w);
+            o.facts = half4(v.facts.x * lerp(1 - .72 * roof, 1, saturate(tall * .052 - .15)), saturate(tall / 16), treeTurn.w, v.position.w);
             o.uv = slice < 0 ? v.uv * 16 : v.uv;
             o.leaf = slice < 0 ? -1 - round(v.facts.w * 255) : slice;
+            o.tint = TreeTint[slice < 0 ? 0 : (int)(v.facts.w * 255 + .5)];
             o.clip = o.normal.w <= 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(o.world);
             return o;
         }
 
         // Sharp edges at any distance, for coverage by sample.
-        half Edge(half cover, float2 dots)
+        half Edge(half cover, float2 du, float2 dv)
         {
-            float2 texel = dots * 512;
-            float level = max(0, .5 * log2(max(dot(ddx(texel), ddx(texel)), dot(ddy(texel), ddy(texel)))));
-            half sharp = saturate((cover - .5) / max(fwidth(cover), .08) + .5);
-            // Leaves smaller than a dot are a veil, not a shape.
-            return lerp(sharp, saturate(cover * 1.25 - .12), saturate(level * .30 - .6) * .6);
+            // Leaves smaller than a dot close up: there are always more behind.
+            float level = saturate(.5 * log2(max(1, max(dot(du, du), dot(dv, dv)) * 1048576)) * .3 - .3);
+            return saturate((cover - lerp(.5, .3, level)) / max(fwidth(cover) * lerp(1, .7, level), .08) + .5);
+        }
+
+        // The same sum for the depth and for the colour that follows it.
+        half LeafCover(TreeVaryings i, half cover, float2 du, float2 dv)
+        {
+            // No two sprays are alike: each has lost other leaves.
+            [branch] if (i.leaf < TREE_BOUGH && i.leaf != 5)
+                cover -= .75 * smoothstep(.56, .74, Patch(i.uv * 26 + i.facts.w * 57 + i.facts.z * 23));
+            return Shed(Edge(cover, du, dv), i.normal.w, i.facts.w);
         }
         ENDHLSL
 
@@ -81,6 +86,8 @@ Shader "Labyrinth/Tree"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Grown
+            #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma fragment TreeFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
@@ -103,24 +110,34 @@ Shader "Labyrinth/Tree"
                 along *= rsqrt(max(1e-12, dot(along, along))); up *= rsqrt(max(1e-12, dot(up, up)));
                 [branch] if (i.leaf >= 0)
                 {
-                    half4 leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabLeaf, sampler_LabLeaf, i.uv, i.leaf, du, dv);
-                    half4 lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabLeafLie, sampler_LabLeafLie, i.uv, i.leaf, du, dv);
-                    cover = Edge(leaf.a, i.uv);
-                    cover = Shed(cover, i.normal.w, i.facts.w);
+                    half4 leaf, lie;
+                    bool bough = i.leaf >= TREE_BOUGH;
+                    [branch] if (bough)
+                    {
+                        leaf = SAMPLE_TEXTURE2D_GRAD(_LabBough, sampler_LabBough, i.uv, du, dv);
+                        lie = SAMPLE_TEXTURE2D_GRAD(_LabBoughLie, sampler_LabBoughLie, i.uv, du, dv);
+                    }
+                    else
+                    {
+                        leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.leaf, du, dv);
+                        lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.leaf, du, dv);
+                    }
+                    cover = LeafCover(i, leaf.a, du, dv);
                     clip(cover - .02);
                     // Trees differ, and so do the boughs of one tree.
                     half warm = i.facts.z * .7 + i.facts.w * .3;
-                    m.albedo = leaf.rgb * LeafTone(warm, i.facts.x);
+                    m.albedo = leaf.rgb * i.tint * LeafTone(warm, i.facts.x);
                     float2 tilt = lie.xy * 2 - 1;
                     float3 blade = cross(dy, dx);
                     blade *= rsqrt(max(1e-12, dot(blade, blade)));
                     blade *= dot(blade, n) < 0 ? -1 : 1;
-                    m.normal = normalize(n + blade * .35 + (along * tilt.x + up * tilt.y) * lerp(1.1, .45, saturate(away / 40)));
+                    m.normal = normalize(n + blade * .22 + (along * tilt.x + up * tilt.y) * lerp(1.1, .45, saturate(away / 40)));
                     m.rough = .5;
-                    m.shelter = i.facts.x * lie.a;
-                    m.shine = .004;
+                    m.shelter = LeafSky(i.facts.x * lie.a);
+                    // Wax on the upper side gives some of the sky back.
+                    m.shine = .016;
                     m.through = lie.b * .95;
-                    lit = lerp(.45, 1, smoothstep(.35, .95, lie.a));
+                    lit = lerp(.7, 1, smoothstep(.35, .95, lie.a));
                 }
                 else
                 {
@@ -148,9 +165,36 @@ Shader "Labyrinth/Tree"
                 m.albedo *= 1 - .34 * wet * (i.leaf >= 0 ? .5 : 1);
                 m.rough = lerp(m.rough, .28, wet * .8);
                 // Leaves in front keep the sun off those behind.
-                half shade = KeyShade(p, n) * lit;
+                half shade = i.leaf >= 0 ? LeafShade(p, n) * lit : KeyShade(p, n);
                 half3 color = Shine(m, eye, shade) + Glow(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
                 return half4(Develop(Through(color, p)), cover);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            // SceneDepth draws this ahead of the colour. A crown is many
+            // sprays deep, and only the front of it is worth lighting.
+            Name "Solid"
+            Tags { "LightMode"="LabyrinthSolid" }
+            AlphaToMask On
+            ColorMask 0
+            Offset 1, 1
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Grown
+            #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
+            #pragma fragment SolidFragment
+            half4 SolidFragment(TreeVaryings i) : SV_Target
+            {
+                float2 du = ddx(i.uv), dv = ddy(i.uv);
+                half cover;
+                [branch] if (i.leaf >= TREE_BOUGH) cover = LeafCover(i, SAMPLE_TEXTURE2D_GRAD(_LabBough, sampler_LabBough, i.uv, du, dv).a, du, dv);
+                else [branch] if (i.leaf >= 0) cover = LeafCover(i, SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.leaf, du, dv).a, du, dv);
+                else cover = Barked(i.normal.w);
+                clip(cover - .02);
+                return half4(0, 0, 0, cover);
             }
             ENDHLSL
         }
@@ -162,10 +206,13 @@ Shader "Labyrinth/Tree"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex GrownCast
+            #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma fragment CastFragment
             float3 _LightDirection;
             TreeVaryings GrownCast(TreeVertex v)
             {
+                [branch] if (TreeElsewhere()) { TreeVaryings none = (TreeVaryings)0; none.clip = float4(0, 0, -2, 1); return none; }
                 TreeVaryings o = Grown(v);
                 float4 at = TransformWorldToHClip(ApplyShadowBias(o.world, o.normal.xyz, _LightDirection));
                 #if UNITY_REVERSED_Z
@@ -179,7 +226,11 @@ Shader "Labyrinth/Tree"
             half4 CastFragment(TreeVaryings i) : SV_Target
             {
                 [branch] if (i.leaf >= 0)
-                    clip(SAMPLE_TEXTURE2D_ARRAY(_LabLeaf, sampler_LabLeaf, i.uv, i.leaf).a - .45);
+                {
+                    half cover = i.leaf >= TREE_BOUGH ? SAMPLE_TEXTURE2D(_LabBough, sampler_LabBough, i.uv).a
+                                                      : SAMPLE_TEXTURE2D_ARRAY(_LabPage, sampler_LabPage, i.uv, i.leaf).a;
+                    clip(cover - .36);
+                }
                 return 0;
             }
             ENDHLSL

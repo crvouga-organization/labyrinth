@@ -30,7 +30,7 @@ async function program(name, from) {
   const used = []
   const u = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS)
   for (let i = 0; i < u; i++) {
-    const info = gl.getActiveUniform(p, i), m = /^SPIRV_Cross_Combined(\w+?)sampler_/.exec(info.name)
+    const info = gl.getActiveUniform(p, i), m = /^SPIRV_Cross_Combined(\w+?)(sampler_|SPIRV_Cross_Dummy)/.exec(info.name) ?? /^(_Bones)$/.exec(info.name)
     if (!m) continue
     gl.uniform1i(gl.getUniformLocation(p, info.name), used.length)
     used.push(m[1])
@@ -46,7 +46,7 @@ function texture(t) {
   const target = targets[t.kind], id = gl.createTexture()
   gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, id)
   const F = { rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1],
-    rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], rgba16h: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
+    rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], rgba16h: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8], rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT, 16], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
   const flat = t.kind === '2d', block = t.format.startsWith('bc7'), mips = Math.max(1, t.mips || 0)
   const all = t.mips > 0 ? t.mips : 1 + Math.floor(Math.log2(Math.max(t.w, t.h)))
   if (flat) gl.texStorage2D(target, t.generate === false ? mips : all, F[0], t.w, t.h)
@@ -66,6 +66,8 @@ function texture(t) {
   gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(target, gl.TEXTURE_WRAP_T, wrap); gl.texParameteri(target, gl.TEXTURE_WRAP_R, wrap)
   gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, t.generate === false && mips === 1 ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR)
+  // Whole texels only, as core WebGL 2 reads 32-bit floats.
+  if (t.format === 'rgba32f') { gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.NEAREST) }
   if (ext.aniso && t.aniso) gl.texParameterf(target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, t.aniso)
   textures[t.cam === undefined ? t.name : t.name + '@' + t.cam] = { target, id, aniso: t.aniso || 0 }
 }

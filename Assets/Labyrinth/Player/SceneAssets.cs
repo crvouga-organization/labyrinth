@@ -9,6 +9,34 @@ using Labyrinth.Rendering;
 
 namespace Labyrinth.Player
 {
+    // Everybody who can be met on this island, dressed one at a time. A
+    // browser has one thread and a loading page to keep alive.
+    internal sealed class Dressing
+    {
+        public readonly Dictionary<int, Outfit> Residents = new Dictionary<int, Outfit>();
+        public readonly HuntCast Cast;
+        readonly Queue<ActorPose> waiting = new Queue<ActorPose>();
+        readonly Figure figure;
+
+        public Dressing(PlaySnapshot snapshot, PlayerAssets game)
+        {
+            figure = game.Figure;
+            if (snapshot.HuntPlan != null) Cast = new HuntCast(snapshot.HuntPlan, figure);
+            foreach (var actor in snapshot.Actors) if (actor.Kind == ActorKind.Resident) waiting.Enqueue(actor);
+        }
+
+        // Dresses the next person. False when there is nobody left.
+        public bool Step()
+        {
+            if (waiting.Count == 0) return Cast != null && Cast.Step();
+            var actor = waiting.Dequeue();
+            if (!(actor.Appearance is ResidentAppearance who)) throw new InvalidDataException("Missing resident appearance.");
+            var clothes = Wardrobe.For(who.Face, who.People, who.Age, who.Complexion, who.Occupation);
+            Residents.Add(actor.Id, new Outfit(figure, BodyShape.Resident(who.Face, who.Height), clothes));
+            return true;
+        }
+    }
+
     // Built from an admitted view on a loading worker. All Unity object
     // creation and uploads happen later, on the presentation thread.
     internal sealed class SceneAssets
@@ -26,29 +54,22 @@ namespace Labyrinth.Player
         public readonly HuntCast Cast;
         public readonly MazeDrawing Maze;  // null outside a hunt
         public readonly DistrictModels Models;
+        public readonly WaterDrawing Water;
 
         public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token,
                            WildlifeRoutes routes = null, WildSupports supports = null, MazeDrawing maze = null,
-                           DistrictModels models = null)
+                           DistrictModels models = null, Dressing dressed = null, WaterDrawing water = null)
         {
             token.ThrowIfCancellationRequested();
             Island = snapshot.Island;
             Run = snapshot.Run;
             Game = game;
             Plan = snapshot.HuntPlan;
-            if (Plan != null) Cast = new HuntCast(Plan);
+            dressed ??= new Dressing(snapshot, game);
+            while (dressed.Step()) token.ThrowIfCancellationRequested();
+            Cast = dressed.Cast;
             if (Plan != null) Maze = (maze ?? new MazeDrawing(Plan, Island)).Finish();
-            var residents = new Dictionary<int, Outfit>();
-            foreach (var actor in snapshot.Actors)
-            {
-                if (actor.Kind != ActorKind.Resident) continue;
-                token.ThrowIfCancellationRequested();
-                if (!(actor.Appearance is ResidentAppearance who))
-                    throw new InvalidDataException("Missing resident appearance.");
-                var body = BodyShape.Resident(who.Face, who.Height);
-                var clothes = Wardrobe.For(who.Face, who.People, who.Age, who.Complexion, who.Occupation);
-                residents.Add(actor.Id, new Outfit(body, clothes));
-            }
+            Water = (water ?? new WaterDrawing(Island, Plan)).Finish();
             var chunks = new List<Chunk>();
             foreach (var chunk in district)
             {
@@ -66,7 +87,7 @@ namespace Labyrinth.Player
             Guardians = GuardianActor.Prepare(Island, token, chunks);
             SpearSpace = new SpearSpace(Island, token);
             Chunks = chunks;
-            Residents = residents;
+            Residents = dressed.Residents;
         }
     }
 }

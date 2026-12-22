@@ -4,7 +4,9 @@ namespace Labyrinth.Contracts
 {
     public enum Theme : byte { Plague, Haunted, Overgrown, Pirates, Flooded, Frozen, Ashen, Masked, Count }
     public enum Curse : byte { Leaden, Singing, Burning, Thirsting, Drowning, Jealous, Gathering, Greedy, Count }
-    public enum Person : byte { Smith, Healer, Builder, Keeper, Sedge, Peddler, Tobin, Ansel, Quint, Captain, Issa, Corin, Wren, Perrin, Count }
+    public enum Person : byte { Smith, Healer, Builder, Keeper, Sedge, Peddler, Tobin, Ansel, Quint, Captain, Issa, Corin, Wren, Perrin,
+        Una, Halvard, Merrit, Merrow, Dask, Maren, Ibb, Esker, // the maze
+        Count }
 
     // What this run remembers. One bit each, for the whole crew.
     public enum Mark : byte
@@ -17,12 +19,15 @@ namespace Labyrinth.Contracts
         // done and paid. The rest is what the crew has been told or has settled.
         Asked0, Asked1, Asked2, Asked3, Asked4, Ready0, Ready1, Ready2, Ready3, Ready4, Paid0, Paid1, Paid2, Paid3, Paid4,
         Heard0, Heard1, Heard2, TollPaid, TollRun, Unmasked, Offended, IssaHired, CorinHired, WrenHired, Liar, Truce, Parting,
+        // The maze of the second edition.
+        HalvardFed, DaskPaid, DaskDefied, Threaded, MarenDoubts, WorksHeld,
         Count
     }
 
     // Something a choice does besides trading goods and remembering.
     public enum Deed : byte { None, Heal, Repair, Sharpen, Hire, Ambush, Meal, Bless,
-        Keen, Balance, Silver, Enlist, Wager, Wrong, Farewell }
+        Keen, Balance, Silver, Enlist, Wager, Wrong, Farewell,
+        Shortcut, Duel, Vow }
 
     public enum Talk : byte
     {
@@ -45,6 +50,10 @@ namespace Labyrinth.Contracts
         Ask0, Ask1, Ask2, Ask3, Ask4, Wait0, Wait1, Wait2, Wait3, Wait4, Done0, Done1, Done2, Done3, Done4,
         Fail0, Fail1, Fail2, Fail3, Fail4,
         MaskRight, MaskWrong, ShutOut, Friend,
+        // The maze.
+        Una, UnaLive, Halvard, HalvardThanks, HalvardTell, Merrit, MerritRule, MerritDoor, MerritFear,
+        Merrow, MerrowRule, MerrowDoor, MerrowFear, Dask, DaskDeal, DaskThreat, DaskFight,
+        Maren, MarenThread, MarenDoubt, Ibb, IbbRead, IbbPillars, IbbWake, Esker, EskerHold, EskerWhy,
         Count
     }
 
@@ -77,7 +86,9 @@ namespace Labyrinth.Contracts
         {
             "Marrow Tain, smith", "Odile Fenn, healer", "Pim Corrow, builder", "Hesper Lowe, the Slack Tide",
             "Mother Sedge", "Quill, peddler", "Tobin Lowe", "Brother Ansel", "Quint, also a peddler",
-            "Captain Nance Rudd", "Issa Vane, sellsword", "Corin Hale, guide", "Wren Ashby, lamplighter", "Perrin, aged seven"
+            "Captain Nance Rudd", "Issa Vane, sellsword", "Corin Hale, guide", "Wren Ashby, lamplighter", "Perrin, aged seven",
+            "Una Reed, gardener", "Halvard Pike, surveyor", "Merrit", "Merrow", "Dask Orrin, treasure hunter",
+            "Sister Maren", "Ibb, under-librarian", "Esker Vann, clockmender"
         };
 
         internal static Choice Bye(string text = "That's all.") => new Choice { Text = text };
@@ -235,6 +246,7 @@ namespace Labyrinth.Contracts
             p[(int)Talk.QuintTell] = new Page(Person.Quint,
                 "{boss-seen} I sold a man {weak} once and he came back out, so there's that. No refunds on the others.",
                 Go("Back", Talk.Quint));
+            WriteMaze(p);
             for (int i = 1; i < (int)Talk.SmithTemper; i++)
                 if (p[i].Line == null) throw new InvalidOperationException("Unwritten page " + (Talk)i);
             return p;
@@ -278,6 +290,7 @@ namespace Labyrinth.Contracts
         public static string Fill(string text, RunPlan plan)
         {
             if (text.IndexOf('{') < 0) return text;
+            text = FillMaze(text, plan);
             text = FoeStory.Fill(text, plan);
             const string green = "One paid me in wet, green coins and said the thing hates {good}. ";
             const string mother = "One swore on his mother's life that it hates {bad}. ";

@@ -27,8 +27,9 @@ namespace Studio { internal static partial class Shot {
     RunPlan plan = null; Run("run plan", () => plan = RunPlan.For(island)); var maze = new MazeDrawing(plan, island); Steps("maze", maze.Steps()); Run("hedges", () => Fittings.Hedges(plan, island));
     Steps("puzzles", Enumerable.Range(0, plan.Puzzles.Count).Select(i => new PuzzleStage(plan, i, island)));
     var models = new DistrictModels(island, library); foreach (var c in chunks) Steps("cut in pieces", models.Steps(c)); Steps("cut in pieces", models.Steps(maze));
-    Woods woods = null; Run("woods", () => woods = Woods.For(island)); var trees = new Forest(woods); Steps("trees", trees.Prepare()); Run("trees", () => trees.Settle(p => island.Sample(p).Y));
-    CoverSurvey survey = null; Run("cover", () => survey = new CoverSurvey(island)); Run("cover", () => new CoverMap(survey).Fill(island.Port.Landing)); Run("cover", () => { for (int l = 0; l < CoverBlades.Levels; l++) CoverBlades.Build(l, out _, out _); });
+    var leaves = library.Load("foliage").Surfaces; var stock = new TreeStock(page => (leaves[page].Colour, leaves[page].Relief));
+    Steps("trees", stock.Prepare(Forest.Wanted(plan.Woods))); Run("trees", () => new Forest(plan.Woods, stock, p => island.Sample(p).Y));
+    CoverSurvey survey = null; Run("cover", () => survey = new CoverSurvey(island, plan)); Run("cover", () => new CoverMap(survey).Fill(island.Port.Landing)); Run("cover", () => { for (int l = 0; l < CoverBlades.Levels; l++) CoverBlades.Build(l, out _, out _); });
     Run("stones", () => Stones.For(island, plan));
     // From here on the island is on screen.
     var pieces = new[] { "land", "streams", "built", "maze" }.Select(kind => (kind, (kind == "maze" ? maze.Beds.Select(b => (object)b.Core) : chunks.Where(c => Kind(c) == kind)).SelectMany(x => models.Take(x) ?? Array.Empty<Model>()).ToArray())).ToArray();

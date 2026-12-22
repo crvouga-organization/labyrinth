@@ -352,7 +352,7 @@ namespace Labyrinth.Art
                         V f = a + slope + u * edge - n * edge;
                         V g = b + slope - u * edge - n * edge;
                         Facet(a + baseAt, b + baseAt, g, f, n, heel, face);
-                        Facet(f, g, b + top, a + top, n, Tint(heel, .61f), face);
+                        Facet(f, g, b + top, a + top, n, Tint(heel, .88f), face);
                         Tri(a + baseAt, f, a + top, n, heel, Matte, dry);
                         Tri(b + baseAt, g, b + top, n, heel, Matte, face);
                     }
