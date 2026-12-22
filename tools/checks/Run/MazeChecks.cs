@@ -138,7 +138,7 @@ namespace Labyrinth.Checks
                     case "--only": only = args[++i]; break;
                     case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
                     case "--stand": var on = args[++i].Split(','); stand = new Point(float.Parse(on[0]), float.Parse(on[1])); if (on.Length > 3) toward = new Point(float.Parse(on[2]), float.Parse(on[3])); break;
-                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--only stairs|deeds|loads] [--at X,Z] [--stand X,Z[,X,Z]]");
+                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--only stairs|foes|deeds|loads] [--at X,Z] [--stand X,Z[,X,Z]]");
                 }
             var totals = new SortedDictionary<string, (int Good, int All)>();
             var faults = new List<string>();
@@ -170,7 +170,7 @@ namespace Labyrinth.Checks
                 foreach (bool second in new[] { false, true })
                 {
                     using var bot = new HuntBot(chart, second, Players[0]);
-                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : bot.TryStairs().Concat(bot.TryMaze()).Concat(bot.TryLoads())))
+                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : only == "foes" ? bot.TryFoes() : bot.TryStairs().Concat(bot.TryFoes()).Concat(bot.TryMaze()).Concat(bot.TryLoads())))
                         lock (totals)
                         {
                             var t = totals.TryGetValue(what, out var had) ? had : default;
@@ -267,6 +267,28 @@ namespace Labyrinth.Checks.Run
                     bool there = Here.Distance(to) < .5f || !down && Self.Y > head - .5f;
                     yield return ("stair", there, $"{(down ? "down" : "up")} from {rest} y {from:F2}, come from {(above ? "above" : "below")}, got to {Here} y {Self.Y:F2} instead of {to} in {plan.AreaOf(b.Bay)}");
                 }
+            }
+        }
+
+        // Whatever leaps, rolls or is thrown somewhere can walk off again. A
+        // foe that is wedged can be neither fought nor fled from fairly.
+        internal IEnumerable<(string What, bool Good, string Note)> TryFoes()
+        {
+            var bays = plan.Maze.Bays;
+            for (int i = 0; i < bays.Count; i++)
+            {
+                if (bays[i].Depth < 0) continue;
+                int next = Enumerable.Range(0, 4).Where(d => (bays[i].Links & 1 << d) != 0).Select(d => plan.Maze.Beside(i, d)).FirstOrDefault(n => n >= 0 && bays[n].Depth >= 0, -1);
+                if (next < 0) continue;
+                foreach (var kind in i == plan.Maze.Heart ? Enum.GetValues<FoeKind>().Where(Foes.Boss) : new[] { FoeKind.Hunter, FoeKind.Sentinel, FoeKind.Crawler })
+                    for (int n = 0; n < 121; n++)
+                    {
+                        Point at = bays[i].At + new Point(n % 11 - 5, n / 11 - 5);
+                        if (!game.Room(at)) continue;
+                        Point end = game.Prowl(kind, at, bays[next].At, 8 * Rules.Hz);
+                        yield return (i == plan.Maze.Heart ? "boss let go" : "foe let go", end.Distance(at) > 1, $"{kind} at {at} in {plan.AreaOf(i)} got to {end}");
+                        if (end.Distance(bays[next].At) > 1.6f) yield return ("  held up", true, $"{kind}");
+                    }
             }
         }
 
