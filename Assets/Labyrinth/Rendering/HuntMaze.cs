@@ -615,13 +615,21 @@ namespace Labyrinth.Rendering
             var f = m.F;
             float h = b.Top - low, w = b.Half.X * 2, d = b.Half.Z * 2;
             bool longX = b.Half.X > b.Half.Z;
-            f.Masonry(m.Put(b.At, low + .1f), w, .24f, d, 0x5c5b62, .03f);
-            f.Masonry(m.Put(b.At, low + h * .5f), w - .16f, h - .2f, d - .16f, 0x74727a, .02f);
+            // A foot is laid on level ground only. On a slope one end of it would
+            // sink into the paving and the other stand out like a sheet.
+            float least = float.MaxValue, most = float.MinValue;
+            for (int i = 0; i < 4; i++)
+            {
+                float y = m.Ground(b.At + new Point((i % 2 * 2 - 1) * b.Half.X, (i / 2 * 2 - 1) * b.Half.Z));
+                least = Min(least, y); most = Max(most, y);
+            }
+            if (most - least < .07f) f.Masonry(m.Put(b.At, low + .1f), w, .24f, d, 0x74727a, .03f);
+            f.Masonry(m.Put(b.At, low + (h - .1f) * .5f), w - .16f, h - .1f, d - .16f, 0x74727a, .02f);
             int grave = GraveAt(m.Plan, b);
             if (grave >= 0) { Opened(m, b, m.Plan.Graves[grave], low); return; }
             var lid = new Fittings();
             // Rain has darkened the ground that a cross stands on.
-            lid.Masonry(default, w, .16f, d, b.Face is 1 or 3 ? 0x5a585eu : 0x86848cu, .03f, .06f);
+            lid.Masonry(default, w, .16f, d, b.Face is 1 or 3 ? 0x5a585eu : 0x86848cu, .03f, .012f);
             // Some have been moved.
             float slide = b.Face == 2 ? .13f : 0;
             f.Add(lid, m.Put(b.At, b.Top - .09f) + (longX ? new Vector3(0, 0, slide) : new Vector3(slide, 0, 0)), slide * .6f);
@@ -629,7 +637,7 @@ namespace Labyrinth.Rendering
             {
                 var cross = new Fittings();
                 cross.Cross(0xd8d4cc, b.Face == 3);
-                f.Add(cross, m.Put(b.At, b.Top - .02f), longX ? PI / 2 : 0);
+                f.Add(cross, m.Put(b.At, b.Top - .04f), longX ? PI / 2 : 0);
             }
             else if (m.Roll() < .7f)
                 for (int i = 0; i < 4; i++)
@@ -680,14 +688,21 @@ namespace Labyrinth.Rendering
             one.Robe(stone);
             one.Cowl(stone, b.Face == 2);
             if (b.Face != 2) small.Hooded(stone);
+            // Wide sleeves out of the hood's hem. The hands lie in each other's,
+            // or one of them holds up a bowl.
+            bool holds = b.Face == 0;
+            if (holds)
+            {
+                one.Bent(stone, Matte, 9, .090f, .058f, new Vector3(.09f, 1.46f, 0), new Vector3(.195f, 1.495f, .015f), new Vector3(.275f, 1.59f, .055f), new Vector3(.318f, 1.73f, .115f), new Vector3(.338f, 1.89f, .19f));
+                small.Lump(new Vector3(.340f, 1.905f, .200f), new Vector3(.034f, .085f, .036f), stone, Matte, 8, 6);
+                small.Lump(new Vector3(-.045f, 1.128f, .275f), new Vector3(.058f, .036f, .036f), stone, Matte, 8, 6);
+            }
             foreach (int e in Sides)
             {
-                bool up = b.Face == 0 && e > 0;
-                var hand = up ? new Vector3(.34f, 1.95f, .22f) : new Vector3(e * .08f, 1.12f, .3f);
-                // One sleeve from the shoulder over the elbow, wide at the wrist.
-                var elbow = new Vector3(e * .3f, up ? 1.6f : 1.14f, .12f);
-                one.Bent(stone, Matte, 9, .092f, .070f, new Vector3(e * .20f, 1.45f, .0f), new Vector3(e * .265f, 1.40f, .03f), Vector3.Lerp(new Vector3(e * .265f, 1.40f, .03f), elbow, .6f), elbow, Vector3.Lerp(elbow, hand, .45f), Vector3.Lerp(elbow, hand, .85f));
-                small.Lump(hand, new Vector3(.036f, .046f, .040f), stone, Matte, 8, 6);
+                if (holds && e > 0) continue;
+                Vector3 On(float x, float y, float z) => new Vector3(e * x, y, z);
+                one.Bent(stone, Matte, 9, e > 0 ? .088f : .086f, e > 0 ? .088f : .079f, On(.12f, 1.47f, 0), On(.235f, 1.42f, .03f), On(.275f, 1.28f, .07f), On(.265f, 1.16f, .13f), On(.15f, e > 0 ? 1.125f : 1.115f, .235f),
+                    e > 0 ? On(-.045f, 1.14f, .275f) : holds ? On(.07f, 1.125f, .27f) : On(-.02f, 1.12f, .262f));
             }
             if (b.Face == 0) one.Turned(new Vector3(.34f, 1.97f, .22f), 12, Bronze, Metal, (0, 0), (.05f, 0), (.09f, .03f), (.128f, .085f), (.118f, .088f), (.07f, .045f), (0, .035f));
             // Rubbed smooth in the halls, so that it stands out from a sawn wall.

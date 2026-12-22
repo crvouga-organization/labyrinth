@@ -238,7 +238,7 @@ namespace Labyrinth.Motion
                 Put(cover, Then(About(Vector3.UnitX, lid), head), rest[eye], at);
                 float side = Math.Sign(rest[eye].X), smile = pose.Face.Smile, wide = Math.Max(0, smile);
                 Shift((int)Joint.BrowL + k, new Vector3(-.0016f * side * pose.Face.Knit, .0055f * pose.Face.Brow - .0026f * pose.Face.Knit, 0), side * .26f * pose.Face.Knit);
-                Shift((int)Joint.LipL + k, new Vector3(.0034f * side * wide, (smile > 0 ? .0062f : .0040f) * smile + .0006f * pose.Mouth, -.0020f * wide), 0);
+                Shift((int)Joint.LipL + k, new Vector3(.0036f * side * wide, (smile > 0 ? .0036f : .0034f) * smile + .0006f * pose.Mouth, -.0030f * wide), 0);
             }
             void Shift(int bone, Vector3 by, float roll) =>
                 Put(bone, Then(About(Vector3.UnitZ, roll), head), rest[bone], Carry((int)Joint.Head, rest[bone] + by * h));

@@ -199,6 +199,8 @@ namespace Labyrinth.Baking
                     path.Add((wood.At[0] + down * .55f, wood.Radius[0] * 1.04f));
                     path.Add((wood.At[0], wood.Radius[0]));
                 }
+                // The limbs of a fork start as wide as the bole, a twig inside it.
+                else if (wood.Radius[i] > wood.Radius[parent] * .5f && wood.Radius[parent] > .08f) path.Add((wood.At[parent], wood.Radius[parent] * .97f));
                 else path.Add((wood.At[parent], MathF.Min(wood.Radius[parent] * .8f, wood.Radius[i] * 1.25f)));
                 V from = path[path.Count - 1].Item1, way = default;
                 float width = path[path.Count - 1].Item2;

@@ -145,7 +145,7 @@ namespace Labyrinth.Simulation
             }
             if (HeldBy(seat)) return cargo;
             for (int i = 0; i < Rules.Crew; i++)
-                if (crew[i].Online && crew[i].Life == Condition.Down && Near(p, crew[i].Position, crew[i].Y))
+                if (crew[i].Online && crew[i].Life == Condition.Down && (Near(p, crew[i].Position, crew[i].Y) || OverEdge(p, crew[i])))
                 {
                     // With an aimed spear, a helper can drive the hunter off
                     // their companion. Once stunned, offer aid at the same aim.
