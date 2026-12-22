@@ -197,6 +197,39 @@ namespace Labyrinth.Checks
                         Require(one.Used == 1 && MathF.Abs(off) < .05f, $"a sheep that stands {(floor > 0 ? "on a floor" : "on a hillside")} and looks {yaw} has a foot {off:F2} m off it");
                     }
                 }
+            // One that lies down kneels: the knee in front on the ground, the hoof behind it under the breast.
+            foreach (var kind in new[] { AnimalKind.Sheep, AnimalKind.Goat })
+            {
+                var body = AnimalBody.For(kind);
+                AnimalMotion.Pose(kind, body.Joints, new Mood { Rest = 1 }, bones);
+                foreach (int leg in new[] { Beast.FrontL, Beast.FrontR })
+                {
+                    Vector3 knee = bones[leg + 1].Out(default), hoof = bones[leg + 2].Out(default);
+                    Require(knee.Y is > .02f and < .12f && hoof.Z < knee.Z - .1f && knee.Z < body.Joints[Beast.Chest].Z + .32f, $"a resting {kind} has a knee {knee.Y:F2} m up and {knee.Z - body.Joints[Beast.Chest].Z:F2} m before its shoulder, the hoof at {hoof.Z - body.Joints[Beast.Chest].Z:F2}");
+                }
+                // Behind, the hock is down beside the rump and the hoof ahead of it.
+                foreach (int leg in new[] { Beast.HindL, Beast.HindR })
+                {
+                    Vector3 hip = bones[leg].Out(default), hock = bones[leg + 1].Out(default), hoof = bones[leg + 2].Out(default);
+                    Require(hock.Y is > .025f and < .1f && hoof.Y is > .025f and < .08f && hoof.Z > hock.Z + .18f && hip.Z - hock.Z < .24f, $"a resting {kind} has a hock {hock.Y:F3} m up and {hip.Z - hock.Z:F2} m behind its hip, the hoof {hoof.Y:F3} m up and {hoof.Z - hock.Z:F2} m ahead of it");
+                }
+            }
+            // Whoever lies down does so in one go: no joint jumps on the way.
+            foreach (var kind in new[] { AnimalKind.Sheep, AnimalKind.Goat, AnimalKind.Dog })
+            {
+                var body = AnimalBody.For(kind);
+                var was = new Vector3[body.Joints.Length];
+                for (int k = 0; k <= 200; k++)
+                {
+                    AnimalMotion.Pose(kind, body.Joints, new Mood { Rest = k / 200f }, bones);
+                    for (int i = 0; i < was.Length; i++)
+                    {
+                        var at = bones[i].Out(default);
+                        Require(k == 0 || Vector3.Distance(at, was[i]) < .03f, $"joint {i} of a {kind} jumps {Vector3.Distance(at, was[i]):F2} m as it lies down");
+                        was[i] = at;
+                    }
+                }
+            }
             // Told to turn about at once, as the village does, it leads with the head and comes round no quicker than
             // so heavy an animal can. It gets there in good time and never swings past.
             foreach (float pace in new[] { 0f, .7f, 2.4f })
@@ -372,6 +405,7 @@ namespace Labyrinth.Checks
         {
             ulong now = tick;
             float quickest = 0;
+            string who = "";
             var last = new Dictionary<(AnimalKind, int), Vector3>();
             void Pass(int seconds, float day, AnimalField also, Action look)
             {
@@ -385,7 +419,7 @@ namespace Labyrinth.Checks
                         for (int i = 0; i < flock.Count; i++)
                         {
                             var at = flock.At(i, field.News, out _);
-                            if (last.TryGetValue((flock.Kind, i), out var was)) quickest = MathF.Max(quickest, Vector3.Distance(at, was) * Rules.Hz);
+                            if (last.TryGetValue((flock.Kind, i), out var was) && Vector3.Distance(at, was) * Rules.Hz is float pace && pace > quickest) { quickest = pace; who = $"{flock.Kind} {i} at {at}, day {day}, after {(now - tick) / (float)Rules.Hz:F1} s"; }
                             last[(flock.Kind, i)] = at;
                         }
                     }
@@ -410,7 +444,7 @@ namespace Labyrinth.Checks
             foreach (var (here, there) in new[] { (field.Gulls, early.Gulls), (field.Crows, early.Crows) })
                 for (int i = 0; i < here.Count; i++) Require(here.At(i, field.News, out _) == there.At(i, early.News, out _), $"a {here.Kind} is not back at its day's work after seven minutes");
             for (int i = 0; i < field.Yard.Hens; i++) Require(!field.Yard.HenIn(i), $"hen {i} stays in all day");
-            Require(quickest < 24, $"a bird is moved at {quickest:F0} m/s at dusk or dawn");
+            Require(quickest < 24, $"a bird is moved at {quickest:F0} m/s: {who}");
             return quickest;
         }
 

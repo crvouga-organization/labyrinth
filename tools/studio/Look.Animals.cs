@@ -89,7 +89,8 @@ internal static partial class Shot {
         for (int k = 0; k < pictures; k++) for (int i = 0; i < sheets[k].Count[l]; i++) Array.Copy(sheets[k].Texels, (int)sheets[k].Copies[l][i].X * wide, texels, (k * rows + first + i) * wide, wide);
         // The coat of a row is that of whoever held it when it was last used.
         var coats = Enumerable.Range(0, most[l]).Select(i => sheets.Last(s => s.Count[l] > i).Copies[l][i]).ToArray();
-        pack.Mesh("animal " + kind, "beast", cut.Corners, cut.Faces.Select(f => (int)f).ToArray(), default, default, "Animal.Animal", "opaque", AnimalSheet.Shaded(kind) ? "Animal.Shadows" : null, twosided: true, everywhere: true, cam: cam,
+        var with = sheets.Where(s => s.Count[l] > 0).ToArray(); V low = with.Select(s => s.Low[l]).Aggregate(V.Min), high = with.Select(s => s.High[l]).Aggregate(V.Max);
+        pack.Mesh("animal " + kind, "beast", cut.Corners, cut.Faces.Select(f => (int)f).ToArray(), low, high, "Animal.Animal", "opaque", AnimalSheet.Shaded(kind) ? "Animal.Shadows" : null, twosided: true, cam: cam,
           placed: coats.SelectMany((c, i) => new[] { first + i, c.Y, c.Z, 1, 0, 1, 0, 0 }).ToArray(), extra: new[] { rows, start, rate, pictures - 1 });
         first += most[l];
       }
