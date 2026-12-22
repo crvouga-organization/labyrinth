@@ -121,6 +121,10 @@ namespace Labyrinth.Rendering
     internal static class SeaGrid
     {
         public const int Cells = 160, Levels = 10;
+        // From this level on it has half as many cells. For somebody on the
+        // beach their rows lie closer than those of the picture, and each
+        // would have the same pixel worked out once more.
+        const int Wide = 3;
         public const float Fine = .18f;
         // The faces lie in the order of the compass, so that a view draws only
         // the water before it. The first part is the patch around the feet.
@@ -148,26 +152,26 @@ namespace Labyrinth.Rendering
             var parts = new System.Collections.Generic.List<int>[Parts];
             for (int i = 0; i < Parts; i++) parts[i] = new System.Collections.Generic.List<int>();
             var p = new System.Collections.Generic.List<System.Numerics.Vector3>();
-            const int half = Cells / 2, inner = Cells / 4;
             for (int level = 0; level < Levels; level++)
             {
-                float cell = Fine * (1 << level);
-                var index = new int[(Cells + 1) * (Cells + 1)];
+                int cells = level < Wide ? Cells : Cells / 2, half = cells / 2, inner = cells / 4, fold = level == Wide - 1 ? 4 : 2;
+                float cell = Fine * (1 << level) * (level < Wide ? 1 : 2);
+                var index = new int[(cells + 1) * (cells + 1)];
                 Array.Fill(index, -1);
                 int Corner(int x, int z)
                 {
                     // The last row meets the next level, which has half as
-                    // many corners. Fold the odd ones onto their neighbours.
+                    // many corners or fewer. Fold the others onto their neighbours.
                     bool rim = x == -half || x == half || z == -half || z == half;
                     if (rim && level + 1 < Levels)
                     {
-                        if ((x == -half || x == half) && (z & 1) != 0) z--;
-                        else if ((z == -half || z == half) && (x & 1) != 0) x--;
+                        if (x == -half || x == half) z = (z + half) / fold * fold - half;
+                        else x = (x + half) / fold * fold - half;
                     }
-                    ref int slot = ref index[(z + half) * (Cells + 1) + x + half];
+                    ref int slot = ref index[(z + half) * (cells + 1) + x + half];
                     if (slot >= 0) return slot;
                     slot = p.Count;
-                    p.Add(new System.Numerics.Vector3(x * cell, rim && level + 1 < Levels ? cell * 2 : cell, z * cell));
+                    p.Add(new System.Numerics.Vector3(x * cell, rim && level + 1 < Levels ? cell * fold : cell, z * cell));
                     return slot;
                 }
                 void Face(System.Collections.Generic.List<int> f, int a, int b, int c) { if (a != b && b != c && c != a) { f.Add(a); f.Add(b); f.Add(c); } }
