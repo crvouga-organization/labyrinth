@@ -20,6 +20,14 @@ Call `TryBuy(seat, ref buyer)` once per admitted use in seat order. A successful
 
 In Unity, retain the disposable returned by `village.Attach(world)` on the simulation thread. This mounts `Inhabitant` plus `Villager`, `Livestock` or `Martin` per body in the authority's Entities world. The same step publishes component data without a second clock. Dispose the lease at island changes and on cancellation.
 
+## Families
+
+`new Village(island, families: true)` adds everybody else the chart already counts. `Residence.Residents` gives one to three mouths a house, and `Kin.cs` unrolls a mat on the bedroom floor for each further one, clear of the furniture and the way to the door. Whoever finds no room for a mat does not live there. Householders keep their identities, their work and their random streams, so the town without its families stays the control for the town with them. Kin have ids from `Homes.Count` on, no `Role`, no share in the errands of the house and at most `Census` of 64 people in all.
+
+They choose among `Haunts`: a stool by the door, a yard to sweep, nets to mend near the landing or the water, a rock to fish from, the tavern's benches, a place to talk, and for children somewhere to run. Each is found once from doors, water, footing and clearance. What somebody picks follows from age, trade, hour, weather, distance and who has the place already. Children go in just before dusk and the rest 100 seconds after it. Nobody is spawned, moved or given an audience.
+
+Only a voyage with a hunt invites them, through `IVoyageFamilies`. A save from before keeps the village it had. The section then has revision 3 and adds the haunt of each of the kin. Approximations: ages, partners and grandparents are drawn from the seed, a mended net is never finished, and a line in the water catches nothing for the household's stock.
+
 ## Observations and replay
 
 Read `Residents`, `Sheep`, `Birds` and `Events` before the next step. Copy these borrowed spans before retaining a frame. Stable identities are island, species and integer id. Positions and gaze targets use metres in the island frame. Velocity is horizontal m/s, yaw radians toward +X from +Z, gait phase cycles, slope rise/run and pressure body weights. Footsteps carry the actual contact position, surface, wetness and pressure-dependent strength. Event amounts use kilograms for parcels, grams for rack, grazing and spills, single kernels for pecks and coins for sales.
@@ -37,6 +45,8 @@ The portable checks accept `life --survey SEED [--pairs COUNT]` for consecutive,
 Use `./lab check life --occupations` for two measured work days, a call at camp, a closed watch, a delivery after dark and individual changes to water, fish, game, predator pressure and timber. The day check prints how many workers reached their own station, metres walked to first contact, tending ticks and the longest consecutive stop. The wait column records the largest cumulative delay of any resident.
 
 Append `--profile` to the survey or index command to time the offscreen village update with four stationary crew members. This measures five minutes at 30 Hz after a 15-second warm-up. It excludes presentation, Unity Physics and the rest of the voyage.
+
+`life --families SEED...` (or `PATH:SEED` for a saved chart) lives one day on both islands of a pair with and without families, side by side. It compares householders and town, the space between beds, the distance between any two people, waiting, bedtime, a reload at midday and the cost of a tick. `--moments` lists who is doing what and where 48 times a day.
 
 ## Methods and limits
 
