@@ -481,7 +481,8 @@ Shader "Labyrinth/Tide and Timber"
                     m.through = .5;
                 }
                 if (body == 0u && family <= 2u) ContactShadow(p, i.normal.y, m.shelter, direct);
-                direct *= KeyShade(p, i.normal);
+                // Only cloth, leaves and skin still show light from behind them.
+                direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);
                 half facing = dot(n, _LabSun.xyz);
                 float edge = 1 - saturate(dot(n, eye));
                 edge *= edge * edge;

@@ -110,7 +110,8 @@ Clothed Dress(Clad c, half3 turn)
         edge = max(edge, .35 * length(c.dx) - .01);
     }
 
-    float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = Patch(uv * 9.1 + 7.7);
+    float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
+    [branch] if (c.away < 30) fine = lerp(Patch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
     float upright = saturate(1.25 - 1.6 * abs(c.normal.y));
     half3 nature = CladNature(c.skin);
 
@@ -125,6 +126,15 @@ Clothed Dress(Clad c, half3 turn)
     half green = saturate((c.dye.g - max(c.dye.r, c.dye.b)) * 9) * (stone ? 1 : 0);
     half rough = b.z;
     half shelter = b.w;
+    [branch] if (cloth && c.kind == 1u && c.away < 16)
+    {
+        // Three strands laid up right handed. Tar and dirt sit between them.
+        float lay = (uv.x + uv.y) * 31, span = 31 * (length(ux) + length(uy));
+        half strand = 1 - abs(frac(lay) * 2 - 1), seen = saturate(1.4 - 1.7 * span) * smoothstep(16, 10, c.away);
+        albedo *= lerp(1, .42 + .82 * smoothstep(.02, .62, strand), seen);
+        slope += (frac(lay) * 2 - 1) * .55 * seen;
+        shelter *= lerp(1, .55 + .45 * strand, seen);
+    }
     if (painted)
     {
         // Where the scan has lost its paint the board shows through.
@@ -159,11 +169,11 @@ Clothed Dress(Clad c, half3 turn)
     half foot = upright * smoothstep(.85, .02, c.above + .55 * (mid - .5) + .25 * (fine - .5)) * step(-1.5, c.above);
     albedo *= lerp(half3(1, 1, 1), half3(.56, .47, .36), foot * nature.z * (.35 + .5 * outside));
     shelter *= lerp(1, .52 + .48 * saturate(c.above * 2.1 + .1), upright);
-    if (lime || stone)
+    [branch] if ((lime || stone) && upright * outside > .02 && c.away < 90)
     {
         // Rain has run down from sills and ledges in the same places for years.
         half run = smoothstep(.56, .92, Patch(float2(uv.x * 5.3, uv.y * .22 + wide))) * upright * outside;
-        albedo *= 1 - run * half3(.26, .29, .33);
+        albedo *= 1 - run * smoothstep(90, 60, c.away) * half3(.26, .29, .33);
     }
     if (piece)
     {

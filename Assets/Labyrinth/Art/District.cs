@@ -156,8 +156,9 @@ namespace Labyrinth.Art
     {
         const int Matte = 0, Wood = 1, Metal = 2, Cloth = 3, Leaf = 4, Glass = 5, Water = 6, Earth = 7;
         // Claddings that need a scan of their own. The renderer lights shakes
-        // and reed as timber, slate and rubble as stone. See Finishes.cs.
-        const int Shake = 8, Reed = 9, Slate = 10, Rubble = 11;
+        // and reed as timber, slate and rubble as stone, laid rope as cloth.
+        // See Finishes.cs.
+        const int Shake = 8, Reed = 9, Slate = 10, Rubble = 11, Rope = 12;
         // Earth, lime, tar and iron. The few paints are old and thin, the way
         // ochre, red oxide and verdigris look after some winters by the sea.
         const int Tar = 0x2b2a28, Iron = 0x3b3e41, Pine = 0x3f4d45, Jade = 0x5f7f70,
@@ -295,7 +296,7 @@ namespace Labyrinth.Art
             {
                 float t = (float)i / steps;
                 V next = V.Lerp(a,b,t) - Y*(4*sag*t*(1-t));
-                Spar(prev, next, radius, radius, color, Cloth, 5, false);
+                Spar(prev, next, radius, radius, color, Rope, 5, false);
                 prev = next;
             }
         }

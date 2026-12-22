@@ -14,16 +14,19 @@ namespace Labyrinth.Rendering
             Cobbles = 18, Plaster = 19, Planks = 20, Paint = 21, Thatch = 22, Shakes = 23, Cloth = 26, Iron = 27;
         // Claddings a recipe can ask for by name, after the eight families the
         // shader lights. Any Art or Rendering recipe may use them.
-        public const byte ShakeClad = 8, ReedClad = 9, SlateClad = 10, RubbleClad = 11;
+        public const byte ShakeClad = 8, ReedClad = 9, SlateClad = 10, RubbleClad = 11, RopeClad = 12;
+        // A cord has no panels, so its corners are free to say what they are.
+        public const byte Lay = 4;
         // The angle of the grain in the high five bits, the cut in the low three.
         const float Step = MathF.PI / 32;
 
         // How the shader lights a cladding: split wood and straw as timber,
-        // slate and field stone as stone.
+        // slate and field stone as stone, rope as cloth.
         public static byte Family(int material) => material switch
         {
             ShakeClad or ReedClad => 1,
             SlateClad or RubbleClad => 0,
+            RopeClad => 3,
             _ => (byte)material
         };
 
@@ -41,7 +44,7 @@ namespace Labyrinth.Rendering
                     if (bark) return Oak + 1;
                     return (byte)((Painted(r, g, b) ? Paint : Planks) + 1);
                 case 2: return Iron + 1;
-                case 3: return Cloth + 1;
+                case 3: case RopeClad: return Cloth + 1;
                 case 7: return Path + 1;
                 case ShakeClad: return Shakes + 1;
                 case ReedClad: return Thatch + 1;
