@@ -314,8 +314,9 @@ namespace Labyrinth.Motion
         static Vector3 Muted(Vector3 c)
         {
             float grey = c.X * .3f + c.Y * .59f + c.Z * .11f;
-            c = Vector3.Lerp(new Vector3(grey), c, .80f) * new Vector3(.97f, .97f, 1);
-            c *= 1 + .28f * Math.Max(0, .45f - grey) / Math.Max(.15f, grey);
+            float pale = Rules.Ease((grey - .52f) / .28f);
+            c = Vector3.Lerp(new Vector3(grey), c, .80f + .16f * pale) * new Vector3(.97f, .97f - .03f * pale, 1 - .10f * pale);
+            c *= 1 + (.28f * Math.Max(0, .45f - grey) - .42f * Math.Max(0, grey - .58f)) / Math.Max(.15f, grey);
             return new Vector3(c.X, Math.Max(c.Y, c.X * .67f), Math.Max(c.Z, c.X * .52f));
         }
 
@@ -338,9 +339,16 @@ namespace Labyrinth.Motion
                 c = Muted(c);
                 // Blood shows more through pale skin, and darker on dark.
                 var flushed = new Vector3(c.X * (.98f + .02f * light), c.Y * (.62f + .10f * (1 - light)), c.Z * (.60f + .14f * (1 - light)));
-                c = Vector3.Lerp(c, flushed, .70f * blood);
-                if (stubble > 0) c = Vector3.Lerp(c, Vector3.Lerp(c, Rgb(this[Dye.Hair]), .62f) * .88f, beard * stubble);
-                shade = .45f + .55f * shade;
+                // Lips are skin as well, a little redder and no more than that.
+                c = Vector3.Lerp(c, flushed, .70f * blood * (1 - .40f * Rules.Ease((blood - .66f) / .30f)));
+                // A face is never one colour: yellower at the brow, ruddier here and there.
+                float uneven = MathF.Sin(at.X * 83 + 3 * MathF.Sin(at.Y * 61 + Phase)) * MathF.Sin(at.Y * 97 + at.Z * 71 + Phase * 2);
+                c *= Vector3.One + new Vector3(.012f, .035f, .045f) * uneven;
+                // What was shaved this morning is the same skin, only darker. Fair hair hardly shows.
+                var hair = Rgb(this[Dye.Hair]);
+                float depth = 1 - .8f * (hair.X * .3f + hair.Y * .59f + hair.Z * .11f);
+                if (stubble > 0) c *= Vector3.One - new Vector3(.40f, .375f, .34f) * (beard * stubble * depth);
+                shade = .32f + .68f * shade;
             }
             else if (slot != Dye.Eye && slot != Dye.Mouth && slot != Dye.Tooth && slot != Dye.Metal)
             {

@@ -275,13 +275,13 @@ def heads(k: Head):
     under = np.interp(p[:, 2], [.02, .05, .09], [.872, .858, .850])
     jawband = np.minimum.reduce([cheek - y, y - under, (np.interp(y, [.86, .89, .90, .93], [1.45, 1.40, 1.24, 1.20]) - np.abs(az)) * .06, (.5 - k.ear) * .016, (p[:, 2] - .012) * .8])
     full = np.minimum(jawband, lipgap * .012)
-    out.append(k.cap('beard.short', full, edge(full, .013) * .0050 + clump(np.abs(az), 30, .0009) * edge(full), (420, 120, 30), smooth=1, uv=np.stack([np.abs(az) * .06, y], 1), rim=1 - full / .019))
+    out.append(k.cap('beard.short', full, edge(full, .013) * .0050 + clump(np.abs(az), 30, .0009) * edge(full), (420, 120, 30), smooth=1, uv=np.stack([az * .06, y], 1), rim=1 - full / .019))
     hang = ease((.889 - y) / .03) * bump(az / 1.15)
-    out.append(k.cap('beard.full', full, edge(full, .014) * (.0076 + .018 * hang) + clump(np.abs(az), 21, .0022) * edge(full), (520, 150, 36), smooth=2, uv=np.stack([np.abs(az) * .06, y], 1), rim=1 - full / .019))
+    out.append(k.cap('beard.full', full, edge(full, .014) * (.0076 + .018 * hang) + clump(np.abs(az), 21, .0022) * edge(full), (520, 150, 36), smooth=2, uv=np.stack([az * .06, y], 1), rim=1 - full / .019))
     over = np.where(p[:, 2] > .05, .0031 * np.interp(ax, [0, .004, .014, .025], [.6, .95, 1, -.3]) - np.abs(y - np.interp(ax, [0, .010, .025], [.8985, .8980, .8860])), -.01)
     out.append(k.cap('beard.lip', over, .0022 + .0040 * np.clip(over / .003, 0, 1), (140, 44, 0), smooth=0, uv=np.stack([ax * 2, y], 1), rim=1 - over / .0026))
     chops = np.minimum(jawband, (np.abs(az) - .62) * .07)
-    out.append(k.cap('beard.chops', chops, edge(chops, .007) * .0060 + clump(np.abs(az), 34, .0010) * edge(chops), (300, 90, 24), smooth=1, uv=np.stack([np.abs(az) * .06, y], 1), rim=1 - chops / .016))
+    out.append(k.cap('beard.chops', chops, edge(chops, .007) * .0060 + clump(np.abs(az), 34, .0010) * edge(chops), (300, 90, 24), smooth=1, uv=np.stack([az * .06, y], 1), rim=1 - chops / .016))
     return out
 
 
@@ -304,7 +304,7 @@ def hats(k: Head):
             return np.array(res)
         m = make(mean)
         out.append(k.sheet(name, make, slot, kind, budget, w=k.rigid(m.shape[:2], bone), flip=flip, tone=None if tone is None else np.array(tone)[:, None],
-                           uv=np.stack([np.broadcast_to(np.minimum(np.arange(cols), cols - np.arange(cols)) * .018, m.shape[:2]), np.broadcast_to(np.cumsum([0] + [np.hypot(b[0] - a[0], b[1] - a[1]) + .06 * abs(b[2] - a[2]) for a, b in zip(rows_, rows_[1:])])[:, None], m.shape[:2])], 2)))
+                           uv=np.stack([np.broadcast_to(np.minimum((np.arange(cols) + cols // 4) % cols, cols - (np.arange(cols) + cols // 4) % cols) * .018, m.shape[:2]), np.broadcast_to(np.cumsum([0] + [np.hypot(b[0] - a[0], b[1] - a[1]) + .06 * abs(b[2] - a[2]) for a, b in zip(rows_, rows_[1:])])[:, None], m.shape[:2])], 2)))
     t = .012
     trim, wool, coat, linen = SLOT['trim'], SLOT['wool'], SLOT['coat'], SLOT['linen']
     lathe('hat.felt', [(0, .058, .02), (.004, .060, .5), (t - .002, .050, .82), (t, .030, .97), (t + .002, .006, 1), (t + .004, .001, 1), (.036, -.004, 1), (.058, -.002, 1), (.059, -.004, 1), (.034, -.008, 1), (t - .002, -.004, 1)],
