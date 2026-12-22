@@ -12,7 +12,7 @@ import collections, json, sys
 s = json.load(open(sys.argv[1] + "/scene.json"))
 if sys.argv[2:] == ["medium"]: sys.argv[2:] = ["2240x1260", "2", "2048", "512", "1024"]
 w, h = map(int, (sys.argv[2] if len(sys.argv) > 2 else "2560x1664").split("x"))
-samples, side, scan, sky = (int(sys.argv[i]) if len(sys.argv) > i else d for i, d in ((3, 4), (4, 4096), (5, 1024), (6, 2048)))
+samples, side, scan, sky = (int(sys.argv[i]) if len(sys.argv) > i else d for i, d in ((3, 2), (4, 2048), (5, 1024), (6, 2048)))
 BITS = {"rgba8": 32, "srgb8": 32, "bc7": 8, "bc7srgb": 8, "bc5": 8, "bc4": 4, "r8": 8, "r16f": 16, "rg8": 16, "rg16f": 32, "rgba16f": 64, "rgba16h": 64, "rgba32f": 128}
 STRIDES = {"corner": 32, "point": 12, **{k: v["stride"] for k, v in s.get("layouts", {}).items()}}
 

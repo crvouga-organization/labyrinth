@@ -1,0 +1,3 @@
+# The dearest view there is: four players, thirty people and twelve foes on the road through the wood in the evening.
+# FOLK=tools/studio/evening.folk FOES=tools/studio/evening.foes
+roadcrowd @road0.55 1.6 @road0.60 1.4 .64
