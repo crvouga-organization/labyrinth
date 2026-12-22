@@ -391,6 +391,31 @@ namespace Labyrinth.Baking
                     foreach (var cell in Leaves.All)
                         Check(cell.Slice < products && cell.X >= 0 && cell.Y >= 0 && cell.X + cell.Wide <= LeafCell.Page &&
                               cell.Y + cell.High <= LeafCell.Page && cell.Height > .1f && cell.Height < 4);
+                    // No leaf may stick out of the outline its card is cut to.
+                    for (int page = 0; page < products; page++)
+                    {
+                        var stream = new SurfaceStream(family.Surfaces[page].Colour, 0);
+                        foreach (bool _ in stream.Decode()) { }
+                        for (int i = 0; i < Leaves.Count; i++)
+                        {
+                            var cell = Leaves.At(i);
+                            if (cell.Slice != page) continue;
+                            var outline = Leaves.Outline(i);
+                            int corners = outline.Length / 2;
+                            Check(corners >= 3 && corners <= 8 && outline.Length % 2 == 0);
+                            for (int k = 0; k < corners; k++)
+                            {
+                                float ax = outline[2 * k] / 255f * cell.Wide, ay = outline[2 * k + 1] / 255f * cell.High;
+                                int next = (k + 1) % corners, after = (k + 2) % corners;
+                                float dx = outline[2 * next] / 255f * cell.Wide - ax, dy = outline[2 * next + 1] / 255f * cell.High - ay;
+                                Check(dx * (outline[2 * after + 1] / 255f * cell.High - ay) - dy * (outline[2 * after] / 255f * cell.Wide - ax) >= 0);
+                                for (int y = 0; y < cell.High; y++)
+                                    for (int x = 0; x < cell.Wide; x++)
+                                        if (stream.Texels[4 * ((cell.Y + y) * LeafCell.Page + cell.X + x) + 3] >= 128)
+                                            Check(dx * (y + .5f - ay) - dy * (x + .5f - ax) >= 0);
+                            }
+                        }
+                    }
                     break;
                 default: throw new ArgumentException("Unknown recipe.");
             }
