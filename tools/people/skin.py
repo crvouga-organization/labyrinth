@@ -20,6 +20,8 @@ def skin(k):
     for a in ('upper', 'lower'):
         d = np.linalg.norm(raw.target(f'mouth/mouth-{a}lip-volume-incr'), axis=1)[ids]
         lips = np.maximum(lips, ease((d / d.max() - .36) / .22) * (z > .07))
+    # The lower lip is a bow. What the target moves has two legs below it.
+    lips *= ease((y - (.8795 + .0095 * (ax / .0135) ** 2)) / .0022)
     ear = np.linalg.norm(raw.target('ears/l-ear-wing-incr') + raw.target('ears/r-ear-wing-incr'), axis=1)[ids]
     ear = np.clip(ear / ear.max() * 2, 0, 1)
     spot = lambda c, r: bump(np.linalg.norm((p - c) * [1, 1, .6], axis=1) / r)
@@ -42,16 +44,20 @@ def skin(k):
     shave = ease((jaw - y) / .008) * ease((y - .850) / .014) * ease((z - .010) / .02) * (1 - lips) * (1 - ear) * (~arm)
     shave = np.where(y < .84, 0, shave)
 
-    inside = np.zeros(len(p), bool)       # the bag of the mouth
-    tag = raw.groups['joint-mouth'] if 'joint-mouth' in raw.groups else None
+    # The bag of the mouth: whatever lies well behind the face at the same place.
     centre = np.array([0, .8888, .036])
-    deep = (np.abs(y - centre[1]) < .022) & (ax < .032) & (z > .030) & (z < .098)
-    inside = deep & (n @ [0, 0, 1.] < .75) & (np.linalg.norm((p - centre) * [1, 1.2, 1], axis=1) < .038) & (lips < .25) & (z < centre[2] + .004) & (y > .868)
+    near = np.flatnonzero((z > -.005) & (np.abs(y - centre[1]) < .034) & (ax < .045))
+    face_ = np.full(len(p), -1.)
+    face_[near] = [z[near][np.hypot(x[near] - x[i], y[near] - y[i]) < .0045].max() for i in near]
+    # A cheek falls away fast enough to look like an inside. It is wider than any mouth.
+    inside = (face_ - z > .0045 + .5 * np.maximum(0, ax - .010)) & (y > .866) & (ax < .029) & (z < .0915) & ((y < .900) | (z < .068) & (y < .909))
+    print('mouth', inside.sum(), np.round(p[inside].min(0), 3), np.round(p[inside].max(0), 3))
+    assert 60 < inside.sum() < 700 and ax[inside].max() < .029, 'where is the mouth?'
     slot = np.where(inside, SLOT['mouth'], SLOT['skin'])
     face = np.clip(np.maximum.reduce([lips, lidded, spot(nose, .022), .6 * cheek]), 0, 1)
     front = ease((z - .045) / .03) * ease((y - .868) / .01) * ease((.972 - y) / .012)
     round_mouth = bump(np.linalg.norm((p - centre) * [.7, 1, .12], axis=1) / .024)
-    heavy = np.where(inside, .02, 1 + 4 * front + np.maximum(14 * face * (z > .03), 34 * round_mouth) + 1.5 * (ear > .2))
+    heavy = np.where(inside, .25, 1 + 4 * front + np.maximum(14 * face * (z > .03), 34 * round_mouth) + 1.5 * (ear > .2))
 
     def part(name, field, budget, heavy=heavy):
         f, cut = clip(t, field)
@@ -62,7 +68,7 @@ def skin(k):
         pick = np.asarray(cut.argmax(1)).ravel()
         piece = Piece(name, lambda q_, cut=cut: cut @ q_[ids], f, cut @ w, slot[pick], KIND['skin'], np.zeros((cut.shape[0], 2)), budget, locks=lock, heavy=cut @ heavy)
         piece.flush, piece.shave = cut @ flush, cut @ shave
-        piece.tone = piece.tone * (1 - cut @ hollow) * np.where(slot[pick] == SLOT['mouth'], .12, 1)
+        piece.tone = piece.tone * (1 - cut @ hollow) * np.where(slot[pick] == SLOT['mouth'], .22, 1)
         piece.fine = lambda q_, cut=cut: cut @ normals(q_[ids], t)
         return piece
     limb = lambda on, a, b=9.: np.where(on, np.minimum(along - a, b - along), -.05)

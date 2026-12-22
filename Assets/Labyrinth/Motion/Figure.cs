@@ -10,7 +10,7 @@ namespace Labyrinth.Motion
     public enum Stuff : byte { Skin, Hair, Cloth, Leather, Metal, Eye, Wool, Mail, Count }
 
     // What a corner is dyed with. tools/people/pieces.py keeps the same order.
-    public enum Dye : byte { Skin, Hair, Coat, Linen, Legs, Leather, Trim, Metal, Eye, Mouth, Sole, Wool, Lash, Count }
+    public enum Dye : byte { Skin, Hair, Coat, Linen, Legs, Leather, Trim, Metal, Eye, Mouth, Sole, Wool, Lash, Tooth, Count }
 
     public enum Joint : byte
     {
