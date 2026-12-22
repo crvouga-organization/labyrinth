@@ -325,8 +325,8 @@ namespace Labyrinth.Rendering
             Put(AirKind.Fall, slab.X, slab.Z, .1f, .9f, .2f);
             switch (p.Kind)
             {
-                case PuzzleKind.Basin: for (int i = 0; i < 3; i++) { float a = i * 2 * PI / 3 + .5f; Put(AirKind.Plume, Sin(a) * .55f, -1.8f + Cos(a) * .55f, .8f, .9f, .25f + .12f * i, 1.4f); } break;
-                case PuzzleKind.Channels: Put(AirKind.Plume, h.X, h.Z, .5f, 1, .3f); break;
+                case PuzzleKind.Basin: for (int i = 0; i < 3; i++) { float a = i * 2 * PI / 3 + .5f; Put(AirKind.Plume, Sin(a) * .55f, -1.8f + Cos(a) * .55f, .8f, .9f, .25f + .12f * i, .4f); } break;
+                case PuzzleKind.Channels: Put(AirKind.Plume, h.X, h.Z, .5f, 1, .3f, .4f); break;
                 case PuzzleKind.Kings: for (int i = 0; i < 4; i++) { Point q = Part(plan, i); Put(AirKind.Roll, q.X, q.Z, .1f, .6f, .1f + .15f * i, .8f); } break;
                 case PuzzleKind.Organ: for (int i = 0; i < Puzzles.Pipes; i++) { Point q = Part(plan, i); Put(AirKind.Plume, q.X, q.Z, 2.4f - .13f * i, 1.1f, .2f + .35f * i); } break;
                 case PuzzleKind.Clock: Put(AirKind.Fall, 0, -3f, .1f, 1.3f, .2f, 1, 2.2f); Put(AirKind.Roll, 0, -3.2f, .1f, 1, .7f, .8f); break;

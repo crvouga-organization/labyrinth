@@ -67,24 +67,34 @@ namespace Labyrinth.Rendering
                     break;
                 case AirKind.Fire:
                     // Tongues off a bed of coals, tallest in the middle, leaning together.
-                    for (int i = 0; i < 18; i++)
+                    for (int i = 0; i < 20; i++)
                     {
-                        float a = i * 2.4f, r = .19f * Sqrt((i + .5f) / 18), life = .55f + .45f * Die();
-                        Card(Tongue, new Vector3(Sin(a) * r, -.06f, Cos(a) * r), new Vector3(-Sin(a) * r * .6f, .66f - 1.7f * r + .18f * Die(), -Cos(a) * r * .6f),
-                            .15f + .05f * Die(), .08f, life * Die(), life, 1);
+                        float a = i * 2.4f, r = .25f * Sqrt((i + .5f) / 20), life = .6f + .45f * Die();
+                        Card(Tongue, new Vector3(Sin(a) * r, 0, Cos(a) * r), new Vector3(-Sin(a) * r * .7f, .80f - 1.5f * r + .2f * Die(), -Cos(a) * r * .7f),
+                            .18f + .06f * Die(), .09f, life * Die(), life, 1);
                     }
                     break;
                 case AirKind.Jet:
-                    // A metre of water going up, the drops and veils that fall round it, and where they land.
-                    Card(Stem, default, new Vector3(0, .98f, 0), .026f, .06f, 0, 1, .9f);
-                    Card(Stem, default, new Vector3(0, 1.02f, 0), .014f, .045f, .37f, .8f, .9f);
-                    for (int i = 0; i < 98; i++)
+                    // A metre of water going up, and the drops it breaks into, each on its own arc.
+                    Card(Stem, default, new Vector3(0, .90f, 0), .020f, .04f, 0, 1, .75f);
+                    Card(Stem, default, new Vector3(0, .97f, 0), .010f, .05f, .37f, .8f, .6f);
+                    for (int i = 0; i < 96; i++)
                     {
-                        bool veil = i >= 64, foot = i >= 86;
-                        float a = i * 2.4f, r = foot ? .05f : veil ? .04f + .10f * Die() : .03f + .15f * Die(), from = foot ? .06f + .08f * Die() : 0;
-                        float high = foot ? .05f + .05f * Die() : .8f + .2f * Die(), life = foot ? .4f + .2f * Die() : .73f + .2f * Die();
-                        Card(Drop, new Vector3(Sin(a) * from, foot ? 0 : .02f, Cos(a) * from), new Vector3(Sin(a) * r, high, Cos(a) * r),
-                            veil ? .021f : .004f, veil ? .045f + .025f * Die() : .005f + .005f * Die(), Die(), life, foot ? .32f : veil ? .28f : 1);
+                        float a = i * 2.4f, b = Die(), r = .02f + .17f * b * b + .05f * Die(), big = Die();
+                        Card(Drop, new Vector3(0, .01f, 0), new Vector3(Sin(a) * r, .80f + .22f * Die(), Cos(a) * r),
+                            .0035f + .004f * big, .006f + .010f * big, Die(), .74f + .2f * Die(), .75f - .4f * big);
+                    }
+                    // A little mist round it, and what splashes up where it lands.
+                    for (int i = 0; i < 10; i++)
+                    {
+                        float a = i * 2.4f, r = .05f + .10f * Die();
+                        Card(Drop, new Vector3(0, .02f, 0), new Vector3(Sin(a) * r, .82f + .14f * Die(), Cos(a) * r), .02f, .05f, Die(), .75f + .2f * Die(), .12f);
+                    }
+                    for (int i = 0; i < 26; i++)
+                    {
+                        float a = i * 2.4f, r = .03f + .16f * Die(), far = .03f + .07f * Die();
+                        Card(Drop, new Vector3(Sin(a) * r, 0, Cos(a) * r), new Vector3(Sin(a) * far, .04f + .10f * Die(), Cos(a) * far),
+                            .004f + .004f * Die(), .008f + .006f * Die(), Die(), .28f + .2f * Die(), .55f);
                     }
                     break;
                 default:
