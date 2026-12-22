@@ -330,14 +330,16 @@ namespace Labyrinth.Contracts
                 int a = (int)(draw & 255), b = (int)(draw >> 8 & 255), d = (int)(draw >> 16 & 255);
                 // Where the wind is strong nothing grows tall.
                 // Hollows are out of the wind and hold the deep soil.
-                int lee = Lee(c) - hard[i] * 2 - (pasture[i] > 0 ? pasture[i] : pasture[i] * 3);
+                int lee = Lee(c) - hard[i] * 2 - (pasture[i] > 0 ? pasture[i] : Math.Max(-40, (int)pasture[i]) * 3);
                 if (pass == 0)
                 {
                     if (edge < 0) continue;
                     int height = (habit.Least + (habit.Most - habit.Least) * (a + b) / 510) * lee / 1000;
                     if (edge < 14) height = height * 3 / 4;
                     int crown = height * habit.Crown / 100;
-                    if (!Room(x, z, crown, habit.Kind == Timber.Fir ? 84 : 66, 330 + height / 20)) continue;
+                    // There the crowns also reach into one another.
+                    int share = (habit.Kind == Timber.Fir ? 84 : 66) - Math.Max(0, -pasture[i]) * 3 / 10;
+                    if (!Room(x, z, crown, share, 330 + height / 20)) continue;
                     bool dead = d < 7;
                     Stand(new Trunk(open.World(x, z), height * .01f, height * habit.Bole * 1e-5f, crown * .01f,
                         dead ? Timber.Snag : habit.Kind, species[i], (byte)(draw >> 24), (byte)(draw >> 32), 0, false, false), x, z);
