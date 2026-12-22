@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Build, play and verify Labyrinth in this checkout."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 import os
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
@@ -23,6 +25,25 @@ def run(*args):
         raise SystemExit(f"Missing command {args[0]}")
     if result.returncode:
         raise SystemExit(result.returncode)
+
+
+def run_suites(suites, width):
+    """Run independent check suites side by side. Each prints as a whole when it ends, and all of them run."""
+    def go(suite):
+        started = time.monotonic()
+        result = subprocess.run(['dotnet', str(RUNNER), *suite], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return suite, result, time.monotonic() - started
+    failed = []
+    with ThreadPoolExecutor(width) as pool:
+        for job in as_completed([pool.submit(go, suite) for suite in suites]):
+            suite, result, took = job.result()
+            print(f"--- {' '.join(suite)}: exit {result.returncode} in {took:.0f} s", flush=True)
+            sys.stdout.buffer.write(result.stdout)
+            sys.stdout.flush()
+            if result.returncode:
+                failed.append(' '.join(suite))
+    if failed:
+        raise SystemExit('Failed: ' + ', '.join(failed))
 
 
 def build_checks():
@@ -60,11 +81,14 @@ def verify(args):
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/player', '-t', 'tools')
     run('dotnet', 'run', '--project', 'tools/catalogue', '-c', 'Release', '--', 'test')
     check_ingredients()
-    for suite in ('world', 'foundations', 'life', 'voyage', 'run', 'journey', 'room', 'bridge', 'controls', 'presentation'):
+    # The longest go first, so that two at a time end together. A sweep needs the machine to itself.
+    suites = []
+    for suite in ('run', 'world', 'journey', 'bridge', 'foundations', 'life', 'presentation', 'room', 'voyage', 'controls'):
         extra = ['--sweep'] if options.sweep and suite in ('world', 'life', 'journey', 'bridge') else []
         if options.sweep and suite == 'world':
             extra.append('--sight')
-        run('dotnet', RUNNER, suite, *extra)
+        suites.append([suite, *extra])
+    run_suites(suites, 1 if options.sweep else 2)
     if options.sweep:
         index = ROOT / 'content/islands' / (ROOT / 'tools/catalogue/islands.sha256').read_text().strip() / 'islands.index'
         run('dotnet', RUNNER, 'foundations', '--index', index)
