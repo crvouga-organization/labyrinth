@@ -424,28 +424,50 @@ namespace Labyrinth.Rendering
                 var row = Row(veil, v, out float at); float a = 2 * PI * u;
                 return new Vector3(-Sin(a) * row.X, .045f + Cos(a) * (Cos(a) > 0 ? row.Y - .045f : .05f), at);
             }, (u, _) => Dye(stone, deep, .22f + .10f * Max(0, -Cos(2 * PI * u))), Fired);
-            // The face, its chin toward the feet: a nose, closed eyes and a mouth.
+            small.Visage(stone, deep, new Vector3(0, .150f, .690f));
+            // What light there is comes from above. Dust has settled there, and
+            // the hollows and the sides down to the slab have kept their dark.
+            foreach (var part in new[] { this, small })
+            for (int i = 0; i < part.Vertices.Count; i++)
+            {
+                var v = part.Vertices[i];
+                float low = Rules.Clamp(1 - v.Position.Y / .13f, 0, 1), under = .5f - .5f * v.Normal.Y;
+                part.Vertices[i] = new Vertex(v.Position, v.Normal, Dye(v.Color, deep, .72f * (1 - (1 - .60f * low * low) * (1 - .75f * under))), v.Material);
+            }
+        }
+
+        // A face lying on its back, its chin toward -Z: a nose, closed eyes and
+        // a mouth.
+        void Visage(uint stone, uint deep, Vector3 at, int around = 16, int along = 11)
+        {
             static float Near(Vector3 d, float x, float y, float z, float wide) => Exp(-(d - Vector3.Normalize(new Vector3(x, y, z))).LengthSquared() / wide);
             static Vector3 Way(float u, float v) => new Vector3(-Sin(PI * v) * Sin(2 * PI * u), Sin(PI * v) * Cos(2 * PI * u), -Cos(PI * v));
-            small.Skin(16, 11, (u, v) =>
+            Skin(around, along, (u, v) =>
             {
                 var d = Way(u, v); var h = new Vector3(Abs(d.X), d.Y, d.Z);
                 float r = 1 + .17f * Near(h, 0, .96f, -.10f, .012f) + .07f * Near(h, 0, .97f, .12f, .010f) - .10f * Near(h, .30f, .93f, .16f, .020f)
                     + .05f * Near(h, .30f, .86f, .40f, .03f) + .05f * Near(h, .12f, .86f, -.45f, .012f) - .05f * Near(h, 0, .88f, -.62f, .01f);
-                return new Vector3(d.X * .070f * r * (d.Z < 0 ? 1 - .22f * d.Z * d.Z : 1), .150f + d.Y * .060f * r, .690f + d.Z * .098f);
+                return at + new Vector3(d.X * .070f * r * (d.Z < 0 ? 1 - .22f * d.Z * d.Z : 1), d.Y * .060f * r, d.Z * .098f);
             }, (u, v) =>
             {
                 var d = Way(u, v); d.X = Abs(d.X);
                 return Dye(stone, deep, .55f * Near(d, .30f, .93f, .13f, .012f) + .45f * Near(d, .06f, .88f, -.52f, .006f));
             }, Fired);
-            // What light there is comes from above. Dust has settled there, and
-            // the hollows and the sides down to the slab have kept their dark.
-            for (int i = 0; i < Vertices.Count; i++)
+        }
+
+        // The same face looking out of a hood of stone. Z is the way it looks.
+        void Hooded(uint stone)
+        {
+            const uint deep = 0x2c2b27;
+            var face = new Fittings();
+            face.Visage(Dye(stone, deep, .16f), deep, default);
+            Add(face, new Matrix4x4(-1.16f, 0, 0, 0, 0, 0, 1.16f, 0, 0, 1.16f, 0, 0, 0, 1.690f, .166f, 1));
+            // The edge of the hood stands out round it.
+            Skin(18, 5, (u, v) =>
             {
-                var v = Vertices[i];
-                float low = Rules.Clamp(1 - v.Position.Y / .13f, 0, 1), under = .5f - .5f * v.Normal.Y;
-                Vertices[i] = new Vertex(v.Position, v.Normal, Dye(v.Color, deep, .72f * (1 - (1 - .60f * low * low) * (1 - .75f * under))), v.Material);
-            }
+                float a = 2 * PI * u, b = 2 * PI * v, r = .020f * Cos(b);
+                return new Vector3((.100f + r) * Cos(a), 1.700f + (.134f + r) * Sin(a), .172f + .030f * Sin(b) - .016f * Sin(a));
+            }, (_, v) => Dye(stone, deep, .30f * Max(0, -Cos(2 * PI * v))), Matte, false);
         }
     }
 }

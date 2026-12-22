@@ -664,7 +664,7 @@ namespace Labyrinth.Rendering
             if (b.Face != 2)
             {
                 one.Lump(new Vector3(0, 1.72f, .03f), new Vector3(.155f, .19f, .175f), stone, Matte, 10, 7, .03f, 2);
-                small.Lump(new Vector3(0, 1.7f, .12f), new Vector3(.09f, .115f, .1f), 0x2e2e2a, Matte, 8, 6);
+                small.Hooded(stone);
             }
             foreach (int e in Sides)
             {
