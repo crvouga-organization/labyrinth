@@ -118,7 +118,7 @@ internal static partial class Shot {
     pack.Texture("_LabWorks", "2d", "rgba8", MazeStone.Side, MazeStone.Side, 1, MazeStone.Map(Run, S), "clamp", generate: false);
     facts.Values[FrameFacts.Shelter] = new Vector4(shelter.Scale.X, shelter.Scale.Z, shelter.Offset.X, shelter.Offset.Z);
     Lap("maps");
-    var reducer = new Reducer(); var surfaces = new List<(V Low, V High)>(); var saved = new long[1 + Levels.Errors.Length]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
+    var reducer = new Reducer(); var surfaces = new List<(V Low, V High, bool Land)>(); var saved = new long[1 + Levels.Errors.Length]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
     var lamps = new List<Lantern>(); var wheel = District.Wheel(S);
     void Corners(string name, DistrictCorner[] corners, int[] faces, string program, string pass, string shadow, bool twosided = false, bool writes = true, int[] by = null, int[] casting = null) {
       V low = new V(1e9f), high = new V(-1e9f); foreach (var c in corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
@@ -133,7 +133,7 @@ internal static partial class Shot {
           extra += i == 0 ? 0 : levels[i].Corners.Length * 32L + levels[i].Faces.Length * 2;
           reduction.Stop(); pack.Mesh(cuts == 0 ? name : name + " cut " + cuts, "corner", levels[i].Corners, levels[i].Faces, low, high, program, pass, shadow, twosided, writes: writes, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]", cams: by);
           if (casting?.Length > 0 && shadow != null) pack.Mesh(name + " shadow", "corner", levels[i].Corners, levels[i].Faces, low, high, program, "casting", shadow, twosided, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]", cams: casting); reduction.Start(); }
-        surfaces.Add((low, high)); cuts++;
+        surfaces.Add((low, high, name == "ground")); cuts++;
       }
       reduction.Stop();
     }
@@ -193,10 +193,11 @@ internal static partial class Shot {
         float t = count > 1 ? k / (count - 1f) : 0, ease = t * t * (3 - 2 * t);
         var at = Along(ease, x => x.Eye); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
         var (seen, facts1) = Frame(at, Along(ease, x => x.Look), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell);
-        // What the hills hide is left out as in the game: 128 is gone, 64 throws its shadow only.
+        // What the hills hide is left out as in the game: 128 is gone, 64 throws its shadow only, 32 throws none.
         var land = Land; land.Look(new V(1e9f)); land.Look(at); var sun = new V(facts1[0], facts1[1], facts1[2]);
-        var marked = new byte[shown.Length]; for (int i = 0; i < marked.Length; i++) marked[i] = (byte)(shown[i] | (!land.Hides(surfaces[i].Low, surfaces[i].High) ? 0 : land.Shades(surfaces[i].Low, surfaces[i].High, sun, 170) ? 64 : 128));
-        if (k == 0) Console.WriteLine($"  hills hide {marked.Count(m => m > 63)} of {marked.Length} surfaces from {c[0]}, {marked.Count(m => m > 63 && m < 128)} still throw a shadow");
+        var marked = new byte[shown.Length]; for (int i = 0; i < marked.Length; i++) marked[i] = (byte)(shown[i] | (!land.Hides(surfaces[i].Low, surfaces[i].High) ? 0 : land.Shades(surfaces[i].Low, surfaces[i].High, sun, 170) ? 64 : 128)
+          | (surfaces[i].Land && !land.Drops(surfaces[i].Low, surfaces[i].High, sun, Skyline.Unseen(Levels.Metres(at, surfaces[i].Low, surfaces[i].High))) ? 32 : 0));
+        if (k == 0) Console.WriteLine($"  hills hide {marked.Count(m => m > 63)} of {marked.Length} surfaces from {c[0]}, {marked.Count(m => m > 63 && m < 128)} still throw a shadow; so do {marked.Where((m, i) => surfaces[i].Land && (m & 32) == 0).Count()} of {surfaces.Count(x => x.Land)} pieces of land");
         return (seen, facts1, marked);
       }));
     }

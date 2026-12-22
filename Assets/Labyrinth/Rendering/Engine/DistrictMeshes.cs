@@ -35,8 +35,9 @@ namespace Labyrinth.Rendering
         readonly List<Piece> waiting = new List<Piece>();
         IEnumerator<int> work;
         readonly List<Standing> standing = new List<Standing>();
-        readonly List<Sighted> sighted = new List<Sighted>();
-        int asked;
+        readonly List<Sighted> sighted = new List<Sighted>(), lands = new List<Sighted>();
+        int asked, lit;
+        System.Numerics.Vector3 litFrom;
 
         internal sealed class Piece
         {
@@ -58,8 +59,9 @@ namespace Labyrinth.Rendering
             public readonly MeshRenderer Renderer;
             public System.Numerics.Vector3 Low, High;
             readonly bool casts, turns;
-            bool measured, walled, wallsShade, sunk, hillsShade, off, only;
-            public Sighted(MeshRenderer renderer, bool turns = false) { Renderer = renderer; this.turns = turns; casts = renderer.shadowCastingMode == ShadowCastingMode.On; }
+            bool measured, walled, wallsShade, sunk, hillsShade, dull, off;
+            ShadowCastingMode mode;
+            public Sighted(MeshRenderer renderer, bool turns = false) { Renderer = renderer; this.turns = turns; mode = renderer.shadowCastingMode; casts = mode == ShadowCastingMode.On; }
 
             // Where it stands, once it has been put there. Something that turns
             // about its own middle needs as much room on every side.
@@ -85,11 +87,14 @@ namespace Labyrinth.Rendering
 
             public void Walls(bool hide, bool shades) { if (walled == hide && wallsShade == shades) return; walled = hide; wallsShade = shades; Apply(); }
             public void Hills(bool hide, bool shades) { if (sunk == hide && hillsShade == shades) return; sunk = hide; hillsShade = shades; Apply(); }
+            // Whether it throws a shadow at all as the sun stands.
+            public void Throws(bool any) { if (dull != any) return; dull = !any; Apply(); }
             void Apply()
             {
-                bool hidden = walled || sunk, shades = casts && hidden && (!walled || wallsShade) && (!sunk || hillsShade);
+                bool hidden = walled || sunk, throws = casts && !dull, shades = throws && hidden && (!walled || wallsShade) && (!sunk || hillsShade);
                 if (off != (hidden && !shades)) Renderer.forceRenderingOff = off = !off;
-                if (only != shades) { only = shades; Renderer.shadowCastingMode = shades ? ShadowCastingMode.ShadowsOnly : casts ? ShadowCastingMode.On : ShadowCastingMode.Off; }
+                var now = shades ? ShadowCastingMode.ShadowsOnly : throws ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                if (mode != now) Renderer.shadowCastingMode = mode = now;
             }
         }
 
@@ -403,6 +408,7 @@ namespace Labyrinth.Rendering
                 var stands = new Standing(one, piece, shift);
                 standing.Add(stands);
                 sighted.Add(stands.Sight);
+                if (shadows && Ground && piece.Skin == Ground) lands.Add(stands.Sight);
                 kept?.Add(stands.Sight);
             }
         }
@@ -459,7 +465,22 @@ namespace Labyrinth.Rendering
                 bool hidden = land.Hides(one.Low, one.High);
                 one.Hills(hidden, hidden && land.Shades(one.Low, one.High, sun, reach));
             }
+            // Most of the land lies in the light itself and shades nothing. One
+            // piece within reach is asked in every frame. After a jump of the
+            // sun each is taken to throw a shadow until its turn comes.
+            if (System.Numerics.Vector3.Dot(sun, litFrom) < .998f) { litFrom = sun; lit = 0; foreach (var one in lands) one.Throws(true); }
+            for (int i = lands.Count; i > 0; i--)
+            {
+                if (lit >= lands.Count) { lit = 0; litFrom = sun; }
+                var one = lands[lit++];
+                float x = Mathf.Max(one.Low.X - eye.x, eye.x - one.High.X, 0), z = Mathf.Max(one.Low.Z - eye.z, eye.z - one.High.Z, 0), away = Mathf.Sqrt(x * x + z * z);
+                if (away > reach + LandAhead) continue;
+                one.Throws(land.Drops(one.Low, one.High, sun, Skyline.Unseen(away)));
+                break;
+            }
         }
+        // Metres beyond the reach of the shadows at which a piece is asked before it is needed.
+        const float LandAhead = 20;
 
         // Test each immutable box in managed memory. Only a crossing
         // needs a renderer call, including for opaque, close-range detail.
@@ -499,6 +520,7 @@ namespace Labyrinth.Rendering
             meadow.Clear();
             standing.Clear();
             sighted.Clear();
+            lands.Clear();
             waiting.Clear();
             work = null;
             foreach (var mesh in owned) if (mesh) Object.Destroy(mesh);
