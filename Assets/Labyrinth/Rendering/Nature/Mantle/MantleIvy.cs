@@ -206,8 +206,11 @@ namespace Labyrinth.Rendering
 
         internal static Sprig Leafy(in IvyLook look, Vector3 at, float height, ref Luck luck, bool young)
         {
-            float broad = Field(at * .5f, 71), t = Rules.Clamp(.15f + .5f * broad + (young ? .35f : 0) + .25f * luck.Bell(), 0, 1);
-            var s = new Sprig(Vector3.Lerp(look.Old, look.Young, t) * luck.Between(.85f, 1.12f), Rules.Clamp(.45f + .07f * height + (young ? .3f : .05f), 0, 1), luck.Roll());
+            // It stands in cushions a foot across, with dusk between them.
+            float broad = Field(at * .5f, 71), cushion = Rules.Clamp(1.6f * Field(at * 2.7f, 73) - .3f, 0, 1);
+            float t = Rules.Clamp(.02f + .5f * broad + .22f * cushion + (young ? .35f : 0) + .25f * luck.Bell(), 0, 1);
+            var s = new Sprig(Vector3.Lerp(look.Old, look.Young, t) * (luck.Between(.85f, 1.12f) * (.72f + .5f * cushion)),
+                Rules.Clamp(.26f + .06f * height + .34f * cushion + (young ? .3f : .03f), 0, 1), luck.Roll());
             s.Lost = look.Lost;
             return s;
         }
