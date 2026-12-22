@@ -9,6 +9,8 @@ Shader "Labyrinth/Sea"
         HLSLINCLUDE
         #include "LabyrinthFrame.hlsl"
         #include "LabyrinthSurf.hlsl"
+        TEXTURE2D(_LabShelter);         // sky lost under walls, roofs and crowns
+        SAMPLER(sampler_LabShelter);
 
         struct SeaVaryings
         {
@@ -22,7 +24,28 @@ Shader "Labyrinth/Sea"
             float4 wind : TEXCOORD5;    // the longest wind waves: slope along and across the wind, folding crests. Gusts
             float4 air : TEXCOORD6;     // light the haze adds, share that comes through it
             float4 lamps : TEXCOORD7;   // what lamps throw on a white surface, share of the key light
+            float2 bank : TEXCOORD8;    // rise of the land that stands in what this water mirrors, share seen through the haze
         };
+
+        // How steeply the land rises beyond this water, with the houses and
+        // trees on it, and what the haze leaves of it. The sea mirrors that
+        // land and not the sky behind it. Metres to the shore come first.
+        float2 LandRise(float2 p, float2 to, float shore)
+        {
+            float top = 0, far = 0, run = max(3, .6 * shore);
+            for (int k = 0; k < 8; k++)
+            {
+                float2 q = p + to * run;
+                // Crowns and roofs stand about so far over the ground.
+                float high = GroundAt(q);
+                if (high > .2) high += 11 * SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, q * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
+                if (high > top * run) { top = high / run; far = run; }
+                run *= 1.65;
+            }
+            // The same air as before the eye: clear at first, except in rain.
+            far *= lerp(far * far / (far * far + 32400), 1, _LabWet.x);
+            return float2(top, exp(-_LabHaze.x * far));
+        }
 
         // Where a corner lies in the picture, as LampLight asks for it.
         float4 OnScreen(float4 clip)
@@ -126,6 +149,14 @@ Shader "Labyrinth/Sea"
                 sunk = max(sunk, max(smoothstep(.2, .5, dip), smoothstep(2.2, 2.9, under / max(.1, 1 - dip))));
             }
             o.surf = float4(w.pitch, w.broken, drift, sunk);
+            // The open sea has nothing but sky before it.
+            float inshore = smoothstep(110, 70, coast.w) * smoothstep(200, 120, distance(_WorldSpaceCameraPos, o.world));
+            o.bank = float2(0, 1);
+            [branch] if (inshore > 0)
+            {
+                o.bank = LandRise(p, -look.xz / max(1e-3, length(look.xz)), abs(coast.w));
+                o.bank.x *= inshore;
+            }
             // The ground is drawn in triangles of its own, some a few
             // centimetres over the true sand. The sheet lies on them as if it
             // stood that much higher, without moving in the picture.
@@ -381,8 +412,20 @@ Shader "Labyrinth/Sea"
                     // thin bands and the dome has more rows to a degree, so the
                     // same ripples blur over more of them.
                     mirror = normalize(mirror);
-                    half3 sky = Dome(mirror, max(4 + 6 * sigma, 1 + log2(1 + 260 * sqrt(bend))) - .3 - .6 * log2(clamp(mirror.y, .02, .6)));
+                    float blur = max(4 + 6 * sigma, 1 + log2(1 + 260 * sqrt(bend))) - .3 - .6 * log2(clamp(mirror.y, .02, .6));
+                    half4 dome = SAMPLE_TEXTURE2D_LOD(_LabDome, sampler_LabDome, DomeUV(mirror), blur - _LabSlide.z);
+                    // Clear sky is drawn brighter than it is, for an eye that looks
+                    // up. The water mirrors the sky that lights the land.
+                    half3 sky = dome.rgb / lerp(1, Opened(mirror.y, _LabSun.w > .5 ? _LabSun.y : -_LabSun.y, _LabSide.w), dome.a);
                     sky = lerp(sky, _LabDown.rgb * lerp(half3(.9, 1.0, .95), half3(1.25, 1.12, .84), stir) + _LabSide.rgb * .10, low);
+                    // Across a bay the land stands before the sky. A rough sea
+                    // smears its outline.
+                    float soft = .035 + .9 * sigma, ridge = i.bank.x / sqrt(1 + i.bank.x * i.bank.x);
+                    half land = smoothstep(soft, -soft, mirror.y - ridge) * smoothstep(.02, .09, i.bank.x);
+                    // Under a low sun the air before that land glows as bright as the sky.
+                    half glare = _LabGlow.w * smoothstep(.2, .8, -dot(normalize(eye.xz + 1e-4), normalize(_LabSun.xz + 1e-4)));
+                    land *= 1 - glare;
+                    sky = lerp(sky, _LabDown.rgb * half3(.42, .49, .44) * i.bank.y + _LabSide.rgb * (.05 + .55 * (1 - i.bank.y)), land);
                     seen = sky * fresnel;
 
                     // The sun on ripples. Near the eye they turn into it one by one.
