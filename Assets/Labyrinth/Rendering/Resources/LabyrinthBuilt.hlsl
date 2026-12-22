@@ -39,6 +39,7 @@ TEXTURE2D(_LabWorks);
 SAMPLER(sampler_LabWorks);
 #define WORKS_RUINS 3u
 #define WORKS_HALLS 5u
+#define WORKS_LIBRARY 7u
 #define WORKS_CRYPT 8u
 #define WORKS_HEART 10u
 
@@ -270,6 +271,8 @@ Clothed Dress(Clad c, half3 turn)
             const half3 see = half3(.2126, .7152, .0722);
             half own = dot(c.dye, see), theirs = dot(by.stone, see);
             c.dye = by.stone * lerp(1, clamp(own / .19, .5, 1.5), .5);
+            // A sawn wall has gone dull. Whatever was rubbed smooth before it has not.
+            if (c.bond == 1u && by.area == WORKS_HALLS) c.dye *= .72;
             if (c.bond == 1u && by.area == WORKS_HALLS) coat = Fresco(c, by, uv, wide, mid, fine, paint);
         }
         else if (c.carved && by.area != 0u) by.dressed = .62;
@@ -553,6 +556,12 @@ Clothed Dress(Clad c, half3 turn)
     {
         // Sun turns what faces it to silver.
         half pale = saturate(c.normal.y * 1.5 - .2) * outside * (.35 + .3 * mid);
+        // Among high shelves there is little sun, and readers' shoes have
+        // rubbed their wax into the floor.
+        [branch] if (planks && c.normal.y > .7)
+        {
+            if (MasonOf(c.world, c.normal).area == WORKS_LIBRARY) { pale *= .15; albedo *= half3(1.30, 1.04, .80); rough *= .82; }
+        }
         half tone = dot(albedo, half3(.3, .5, .2));
         albedo = lerp(albedo, tone * half3(1.22, 1.17, 1.08), pale);
     }

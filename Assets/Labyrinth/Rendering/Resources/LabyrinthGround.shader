@@ -27,7 +27,7 @@ Shader "Labyrinth/Ground"
                 float2 court = floor((p.xz + float2((i & 1) * 3 - 1.5, (i >> 1) * 3 - 1.5)) / 12 + .5);
                 float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (court + 32.5) / 64, 0);
                 uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
-                deep = max(deep, area == 5u || area == 10u ? .12 : area >= 4u && area <= 10u ? .06 : 0);
+                deep = max(deep, area == 5u || area == 7u || area == 10u ? .12 : area >= 4u && area <= 10u ? .06 : 0);
             }
             return deep;
         }
@@ -82,7 +82,6 @@ Shader "Labyrinth/Ground"
             #pragma vertex GroundVertexMain
             #pragma fragment GroundFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
@@ -379,6 +378,7 @@ Shader "Labyrinth/Ground"
                 m.normal = facing;
                 float shelter = 1 - SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, flat * _LabShelterMap.xy + _LabShelterMap.zw, 0).r * .62;
                 m.shelter = ground.shelter * shelter;
+                _Beside = Beside(p);
                 // Between blades there is mostly shade to reflect.
                 m.shine = lerp(.035 * (1 - .92 * sward), .022, soak * (1 - .6 * sward));
                 m.through = 0;

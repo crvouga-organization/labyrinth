@@ -13,7 +13,11 @@ namespace Labyrinth.Contracts
         // The same woods less what was felled for whatever a run has standing
         // in them. Nobody burns charcoal under a crown or hangs a sign behind
         // a trunk. Surveyed stems are part of the chart and stay.
-        internal static Woods Cleared(IIsland island, RunPlan plan) => new Woods(Thin(For(island), plan));
+        internal static Woods Cleared(IIsland island, RunPlan plan)
+        {
+            var left = Thin(For(island), plan);
+            return new Woods(plan.Card.Cold ? AtHome(island, left, true) : left);
+        }
 
         static Trunk[] Thin(Woods whole, RunPlan plan)
         {

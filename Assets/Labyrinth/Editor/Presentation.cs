@@ -50,6 +50,13 @@ namespace Labyrinth.Editor
             // No material samples scene depth. Keep depth testing but
             // don't force a full-screen copy or an extra geometry prepass.
             pipeline.supportsCameraDepthTexture = false;
+            // URP tells the shaders how large the shadow map is only when soft
+            // shadows are on, and LabyrinthFrame.hlsl softens the edges itself with
+            // that size. There is no public way to turn them on.
+            var settings = new SerializedObject(pipeline);
+            var soft = settings.FindProperty("m_SoftShadowsSupported") ?? throw new BuildFailedException("Missing URP's soft shadow setting.");
+            soft.boolValue = true;
+            settings.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.CreateAsset(pipeline, Generated + "/Harbor.asset");
             GraphicsSettings.defaultRenderPipeline = pipeline;
             QualitySettings.renderPipeline = pipeline;
@@ -80,7 +87,7 @@ namespace Labyrinth.Editor
                 QualitySettings.renderPipeline != pipeline ||
                 EditorGraphicsSettings.GetRenderPipelineGlobalSettingsAsset<UniversalRenderPipeline>() != globals ||
                 pipeline.rendererDataList.Length != 1 || pipeline.rendererDataList[0] != renderer ||
-                !pipeline.supportsMainLightShadows)
+                !pipeline.supportsMainLightShadows || !pipeline.supportsSoftShadows)
                 throw new BuildFailedException("Incomplete URP settings or missing main light shadows.");
         }
 

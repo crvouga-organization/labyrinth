@@ -19,7 +19,7 @@ def skin(k):
     lips = np.zeros(len(p))
     for a in ('upper', 'lower'):
         d = np.linalg.norm(raw.target(f'mouth/mouth-{a}lip-volume-incr'), axis=1)[ids]
-        lips = np.maximum(lips, ease((d / d.max() - .30) / .40) * (z > .07))
+        lips = np.maximum(lips, ease((d / d.max() - .38) / .24) * (z > .07))
     # The lower lip is a bow. What the target moves has two legs below it.
     lips *= ease((y - (.8795 + .0095 * (ax / .0135) ** 2)) / .0022)
     ear = np.linalg.norm(raw.target('ears/l-ear-wing-incr') + raw.target('ears/r-ear-wing-incr'), axis=1)[ids]
@@ -55,7 +55,7 @@ def skin(k):
     assert 60 < inside.sum() < 700 and ax[inside].max() < .029, 'where is the mouth?'
     slot = np.where(inside, SLOT['mouth'], SLOT['skin'])
     # Where the lips roll in and meet they are as red as in front, and dark.
-    meet = bump((y - .8890) / .0075) * ease((.0235 - ax) / .004) * ease((face_ - z - .0004) / .0022) * (z > .068)
+    meet = bump((y - .8890) / .0075) * ease((.0175 - ax) / .004) * ease((face_ - z - .0004) / .0022) * (z > .068)
     flush = np.maximum(flush, meet)
     face = np.clip(np.maximum.reduce([lips, lidded, spot(nose, .022), .6 * cheek]), 0, 1)
     front = ease((z - .045) / .03) * ease((y - .868) / .01) * ease((.972 - y) / .012)

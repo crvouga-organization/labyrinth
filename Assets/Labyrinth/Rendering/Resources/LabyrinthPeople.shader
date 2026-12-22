@@ -301,15 +301,16 @@ Shader "Labyrinth/People"
                     // At its edge hair grows thinner and lets the skin through,
                     // strand by strand. It is darkest where it leaves the skin.
                     float2 fine = 1 - smoothstep(float2(.0010, .0030), float2(.0034, .0100), width);
-                    float ragged = dot(float2(Mottle(float2(uv.x * 560, uv.y * 26)), Mottle(float2(uv.x * 150, uv.y * 12))) - .5, float2(.60, .85) * fine);
+                    float ragged = dot(float2(Mottle(float2(uv.x * 560, uv.y * 26)), Mottle(float2(uv.x * 150, uv.y * 12))) - .5, float2(.34, .22) * fine);
                     half ends = i.scalp.w;
-                    bare = smoothstep(-.36, .36, (ends - .80) * 2.6 - ragged * 1.5);
-                    base = lerp(base * (1 - .30 * smoothstep(.05, .45, ends)), i.scalp.rgb * (.60 + .12 * ragged), bare);
+                    bare = smoothstep(.34, 1, ends + ragged);
+                    // The skin between the last hairs lies in their shade, and has the blood of a face.
+                    base = lerp(base * (1 - .20 * smoothstep(.05, .45, ends)), i.scalp.rgb * half3(1, .93, .90) * lerp(.62, .97, bare), bare);
                     streak = (tint - 1) * (1 - bare);
                     slope *= 1 - bare;
                     gap = lerp(gap, 1, bare);
-                    m.rough = lerp(.70, .50, bare);
-                    m.shine = lerp(.012, .028, bare);
+                    m.rough = lerp(.70, .62, bare);
+                    m.shine = lerp(.012, .016, bare);   // or a cheek seen from the side is streaked with sky
                 }
                 else if (kind == LEATHER) { m.rough = .63; m.shine = .032; }
                 else if (kind == METAL || kind == MAIL)
@@ -338,6 +339,9 @@ Shader "Labyrinth/People"
             m.shelter = open * gap;
 
             half shade = KeyShade(p, n, kind == SKIN ? .14 : 0) * lerp(1, open, .45) * lerp(1, gap, .5);
+            // Somebody out of the sun stands on ground that is out of it too. The warm light off
+            // sunlit ground would stain every fold and lid that faces down. As much light, but grey.
+            _Below = lerp(half3(.66, .82, 1.13), 1, .6 * shade);
             float3 toward = _LabSun.xyz;
             float facing = dot(n, toward);
             float edge = 1 - saturate(dot(n, eye));
@@ -360,7 +364,7 @@ Shader "Labyrinth/People"
                 half film = (.017 + .030 * edge * edge) * open * smoothstep(.45, .95, open) * streak;
                 sheen += AmbientLight(reflect(-eye, n), open) * film;
                 // Ground, clothes and the other cheek light it from below.
-                sheen += base * _LabDown.rgb * (.55 * open * saturate(.45 - .75 * n.y));
+                sheen += base * _LabDown.rgb * _Below * (.55 * open * saturate(.45 - .75 * n.y));
             }
             else if (cloth > 0)
                 // Loose fibres catch the light round the outline.
@@ -381,7 +385,7 @@ Shader "Labyrinth/People"
                 half3 along = _LabKey.rgb * ((.034 + .08 * wet) * first + (base * .55 + .010) * second) * (saturate(facing * .7 + .3) * shade * open);
                 // The sky lies on it as a band as well.
                 float sky = dot(strand, normalize(float3(0, 1, 0) + eye));
-                along += above * (base * .42 + .024 + .02 * wet) * pow(saturate(1 - sky * sky), 7);
+                along += above * (base * .42 + .015 + .02 * wet) * pow(saturate(1 - sky * sky), 7);
                 sheen += along * ((1 - bare) * gap * (1 + 1.2 * streak));
             }
             _Swept = 1; // whoever is warm and moving keeps no snow
@@ -410,7 +414,6 @@ Shader "Labyrinth/People"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             ENDHLSL
         }
         Pass

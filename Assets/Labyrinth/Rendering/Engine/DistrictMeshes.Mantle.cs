@@ -22,13 +22,20 @@ namespace Labyrinth.Rendering
 
         // Metres. The shader has thinned the last sprig out by then.
         const float SprigReach = 39;
-        // Blocks of courts looked at again in one frame, and the step of the eye
-        // after which all of them are.
-        const int Looks = 3;
+        // Frames in which every block of courts is looked at again, and the
+        // step of the eye after which all of them are at once.
+        const int Round = 8;
         const float Leap = 3;
         Material grownSolid, grownLeaves;
         readonly List<(MeshRenderer Solid, MeshRenderer Leaves, MeshRenderer Sprigs, MeshRenderer Distant, Bounds Box)> grown =
             new List<(MeshRenderer, MeshRenderer, MeshRenderer, MeshRenderer, Bounds)>();
+        // What was built in each block, in the same order.
+        readonly List<Court> courts = new List<Court>();
+        sealed class Court
+        {
+            public readonly List<MeshRenderer> Large = new List<MeshRenderer>(), Small = new List<MeshRenderer>();
+            public bool Hidden;
+        }
         MantleSight sight;
         MantleSight.Part[] seen;
         Vector3 lookedFrom;
@@ -59,6 +66,26 @@ namespace Labyrinth.Rendering
             grown.Add((solid, leaves, sprigs, distant, sprigs ? sprigs.bounds : default));
         }
 
+        public void PlaceCourt(Fittings.Bed bed, Transform parent, Vector3 origin)
+        {
+            var one = new Court();
+            if (bed.Core.Indices.Count > 0) Place("Maze court", bed.Core, parent, origin, true, one.Large);
+            if (bed.Fine.Indices.Count > 0) Place("Maze detail", bed.Fine, parent, origin, false, one.Small);
+            courts.Add(one);
+        }
+
+        // Out of sight a court is not drawn. What stands higher than its walls
+        // still throws its shadow over them.
+        static void Hide(Court court, bool hidden, bool throws)
+        {
+            if (court.Hidden == hidden) return;
+            court.Hidden = hidden;
+            foreach (var part in court.Small) part.forceRenderingOff = hidden;
+            foreach (var part in court.Large)
+                if (throws) part.shadowCastingMode = hidden ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+                else part.forceRenderingOff = hidden;
+        }
+
         // The blocks in the order they were placed.
         public void Watch(MantleSight sight)
         {
@@ -76,10 +103,11 @@ namespace Labyrinth.Rendering
             bool all = !((eye - lookedFrom).sqrMagnitude < Leap * Leap);
             lookedFrom = eye;
             var from = new System.Numerics.Vector3(eye.x, eye.y, eye.z);
-            for (int i = all ? grown.Count : Math.Min(Looks, grown.Count); i > 0; i--)
+            for (int i = all ? grown.Count : (grown.Count + Round - 1) / Round; i > 0; i--)
             {
                 lookAt = (lookAt + 1) % grown.Count;
                 seen[lookAt] = sight.At(lookAt, from, seen[lookAt]);
+                if (lookAt < courts.Count) Hide(courts[lookAt], !sight.Stands(lookAt, from), sight.Throws(lookAt));
             }
             for (int i = 0; i < grown.Count; i++)
             {
@@ -121,6 +149,7 @@ namespace Labyrinth.Rendering
         void DropGrowth()
         {
             grown.Clear();
+            courts.Clear();
             sight = null;
             if (grownSolid) Object.Destroy(grownSolid);
             if (grownLeaves) Object.Destroy(grownLeaves);
