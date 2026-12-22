@@ -16,6 +16,10 @@ namespace Labyrinth.Rendering
         public const float Lasts = 6.2f;                 // seconds until the last card is gone
         const byte Dust = 0, Falling = 1, Mote = 2, Steam = 3, Shaft = 4, Tongue = 5, Stem = 6, Drop = 7;
 
+        // The light of a fire so many metres wide. It comes from the middle of the flames.
+        public const float Middle = .35f;
+        public static (float Range, float Power) Light(float size) => (3.2f + 4 * size, 2.4f * size);
+
         public static void Write(AirKind kind, List<MarkCorner> corners, List<int> faces)
         {
             int die = 0;

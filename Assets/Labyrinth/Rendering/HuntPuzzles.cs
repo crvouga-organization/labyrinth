@@ -931,7 +931,9 @@ namespace Labyrinth.Rendering
             f.Rod(Y * 1, Y * 1.03f, r, r * 1.03f, Bright, Metal, 16, true, false);
             f.Rod(Y * .97f, Y * .985f, r * .86f, r * .86f, 0x2b2118, Metal, 16);
             // Rings on the stem say how much it holds, for whoever looks closely.
-            for (int i = 0; i < 4 - size; i++) f.Rod(Y * (.3f + .09f * i), Y * (.33f + .09f * i), .15f, .15f, Bright, Metal, 12);
+            // They are round: a flat one would take all the light of the fire
+            // above on its top, and none on its edge.
+            for (int i = 0; i < 4 - size; i++) f.Band(.315f + .09f * i, .131f - .006f * i, .019f, Bright, 16);
             return f;
         }
 
