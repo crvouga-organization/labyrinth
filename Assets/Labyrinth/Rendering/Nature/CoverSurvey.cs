@@ -84,7 +84,7 @@ namespace Labyrinth.Rendering
         void SetDown()
         {
             foreach (var b in plan.Built.All)
-                if (b.Kind is not (BuiltKind.Lintel or BuiltKind.Curtain or BuiltKind.Raft)) Mark(new Block(b.At, b.Half, b.Top), .02f);
+                if (b.Kind != BuiltKind.Raft) Mark(new Block(b.At, b.Half, b.Top), .02f);
             foreach (var s in plan.Spots) Mark(s.At, Max(.35f, s.Solid));
             foreach (var s in plan.Spikes) Mark(s.At, Spikes.Half + .2f);
             foreach (var h in plan.Hazards) Mark(h.At, Rules.Clamp(h.Reach, .6f, 2.4f));

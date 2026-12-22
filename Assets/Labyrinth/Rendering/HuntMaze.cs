@@ -722,8 +722,8 @@ namespace Labyrinth.Rendering
                 float way = Vector3.Dot(run, s.Along), from = Vector3.Dot(run, s.At(0, 0));
                 for (int i = 0; i < (int)(w / 1.3f); i++)
                 {
-                    float x = (m.Roll() - .5f) * (w - .6f), y = .35f + m.Roll() * (h - .6f), luck = m.Roll();
-                    if (w < 1.2f || luck > .62f) continue;
+                    float x = (m.Roll() - .5f) * (w - .6f), y = .35f + m.Roll() * (h - .6f), chance = m.Roll();
+                    if (w < 1.2f || chance > .62f) continue;
                     var (left, right, low, high) = StoneAt(from + way * x, s.At(0, y).Y);
                     float y0 = low - s.At(0, 0).Y, y1 = high - s.At(0, 0).Y, x0 = (left - from) * way, x1 = (right - from) * way;
                     if (x0 > x1) (x0, x1) = (x1, x0);
