@@ -172,7 +172,7 @@ def content_files(data, recipe):
     expected[index] = recipe["reusable"]
     require(ingredients.is_dir(), "Missing packaged ingredients")
     payloads = [path for path in ingredients.iterdir() if path != index]
-    require(len(payloads) == 11, "Expected eleven packaged ingredients")
+    require(len(payloads) == 13, "Expected thirteen packaged ingredients")
     for path in payloads:
         require(re.fullmatch(r"[0-9a-f]{64}\.ingredient", path.name),
                 "Unexpected packaged ingredient name")

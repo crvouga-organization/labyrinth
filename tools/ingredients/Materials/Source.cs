@@ -27,11 +27,11 @@ namespace Labyrinth.Materials
                     row.TryGetProperty(key, out var v) ? v.GetSingle() : otherwise;
                 return new Source
                 {
-                    Name = row.GetProperty("name").GetString(), Site = row.GetProperty("source").GetString(),
+                    Name = row.TryGetProperty("name", out var called) ? called.GetString() : null, Site = row.GetProperty("source").GetString(),
                     Asset = row.GetProperty("asset").GetString(), Author = row.GetProperty("author").GetString(),
-                    Page = row.GetProperty("page").GetString(), Metres = row.GetProperty("metres").GetSingle(),
+                    Page = row.GetProperty("page").GetString(), Metres = Number("metres", 0),
                     Mean = Number("mean", 0), Saturation = Number("saturation", 1), Flatten = Number("flatten", .5f),
-                    Kilobytes = row.GetProperty("kilobytes").GetInt32(),
+                    Kilobytes = (int)Number("kilobytes", 0),
                     Relief = Number("relief", 1), Contrast = Number("contrast", 1),
                     Tint = row.TryGetProperty("tint", out var t) ? t.EnumerateArray().Select(x => x.GetSingle()).ToArray()
                                                                  : new[] { 1f, 1f, 1f },
@@ -61,7 +61,7 @@ namespace Labyrinth.Materials
             }
             using var zip = new ZipArchive(new MemoryStream(Pinned(Path.Combine(folder, Asset + ".zip"), Files[0].sha)));
             foreach (var (map, suffix) in new[] { ("colour", "Color"), ("normal", "NormalGL"), ("rough", "Roughness"),
-                                                  ("ao", "AmbientOcclusion"), ("height", "Displacement") })
+                                                  ("ao", "AmbientOcclusion"), ("height", "Displacement"), ("alpha", "Opacity") })
             {
                 var entry = zip.GetEntry(Asset + "_2K-JPG_" + suffix + ".jpg");
                 if (entry == null) continue;
