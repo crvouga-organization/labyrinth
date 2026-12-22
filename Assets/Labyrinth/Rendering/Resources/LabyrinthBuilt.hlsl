@@ -120,7 +120,8 @@ Clothed Dress(Clad c, half3 turn)
     const half3 weigh = half3(.2126, .7152, .0722);
     half grey = max(.004, dot(c.dye, weigh)), own = dot(mean.rgb, weigh);
     half3 dye = lerp(grey.xxx, c.dye, lime ? .52 : wood ? .55 : .62);
-    half value = lerp(1, grey / own, cloth || lime ? .92 : painted ? .85 : .74);
+    // Nearly black is no dye. It is a hole, and a scan must not fill it.
+    half value = lerp(1, grey / own, lerp(1, cloth || lime ? .92 : painted ? .85 : .74, smoothstep(.006, .020, grey)));
     half3 albedo = a.rgb * clamp(value * lerp(half3(1, 1, 1), dye * own / (grey * mean.rgb), mean.a), .06, 5);
     // A mason's green is something that grew there.
     half green = saturate((c.dye.g - max(c.dye.r, c.dye.b)) * 9) * (stone ? 1 : 0);
@@ -163,6 +164,7 @@ Clothed Dress(Clad c, half3 turn)
     half cover = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, open, 0).r;
     half inside = smoothstep(.62, .72, cover) * smoothstep(3.1, 2.5, c.above) * (stone ? saturate(1.3 - 1.6 * c.normal.y) : 1);
     shelter *= lerp(1, .42, inside);
+    _Swept = inside;
 
     half outside = 1 - inside;
     // Splashed earth and rising damp at the foot of a wall.
@@ -261,7 +263,7 @@ half3 Pane(float3 p, float3 n, float3 eye, float2 panel, uint cut, half shelter)
     half3 world = lerp(_LabDown.rgb * .55, Dome(normalize(float3(ray.x, max(.01, ray.y), ray.z)), 2), smoothstep(-.10, .16, ray.y));
     // A dim room, a little lighter low down where the floor catches the day.
     half3 room = _LabUp.rgb * half3(.030, .026, .021) * (1.35 - panel.y);
-    bool home = (cut * 5u + 3u) % 8u < 5u;
+    bool home = (cut * 5u + 3u + (cut >> 3u) * 3u) % 8u < 5u;
     float flicker = 1 + .06 * sin(_LabWind.w * 7.3 + cut * 2.0) + .04 * sin(_LabWind.w * 12.9 + cut);
     half hearth = smoothstep(1.25, .1, length((panel - float2(.5, .42)) * float2(.8, 1)));
     if (home) room += half3(1, .47, .13) * (dusk * flicker * (.32 + 1.5 * hearth));

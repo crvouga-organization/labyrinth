@@ -90,6 +90,7 @@ namespace Labyrinth.Rendering
                 scans.Need();
                 parts = ScanMeshes.For(ingredients);
                 nature = new SeaAndSky(island, prepared, root.transform, ingredients);
+                if (plan != null) nature.Facts.Settle(Themes.Card(plan.Theme));
                 meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
                 {
                     Ground = nature.Ground, Stream = nature.Stream, Models = models
