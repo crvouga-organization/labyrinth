@@ -264,11 +264,13 @@ namespace Labyrinth.Rendering
                 float yaw = dog.YawBetween(a);
                 var ahead = Point.Forward(yaw) * .25f;
                 float slope = (island.Sample(p + ahead).Y - island.Sample(p - ahead).Y) * 2;
-                sheet.Put(new AnimalSight
+                var sight = new AnimalSight
                 {
                     Kind = AnimalKind.Dog, At = new Vector3(p.X, island.Sample(p).Y, p.Z), Yaw = yaw, Size = 1.05f, Tint = 0x808080, Own = .31f,
-                    Mood = new Mood { Seconds = s, Own = .31f, Stride = dog.StrideBetween(a), Go = go, Haste = haste, Slope = slope, Side = lie > .01f ? AnimalHerd.Bank(ground, p, yaw) : 0, Rest = lie, Sit = sit * (1 - lie), Heed = heed, Call = bark, Look = heed > .3f ? 0 : .7f * AnimalMotion.Glance(s, .31f, 2.4f) }
-                });
+                    Mood = new Mood { Seconds = s, Own = .31f, Stride = dog.StrideBetween(a), Go = go, Haste = haste, Slope = slope, Rest = lie, Sit = sit * (1 - lie), Heed = heed, Call = bark, Look = heed > .3f ? 0 : .7f * AnimalMotion.Glance(s, .31f, 2.4f) }
+                };
+                sight.At.Y = AnimalHerd.Settle(ground, p, yaw, sight.Size, Max(lie, sit), sight.At.Y, ref sight.Mood);
+                sheet.Put(sight);
             }
         }
 

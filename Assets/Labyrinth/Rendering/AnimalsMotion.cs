@@ -16,6 +16,7 @@ namespace Labyrinth.Rendering
         public float Seconds, Own;
         public float Slope;     // rise of the ground to the front, metres a metre
         public float Side;      // and to the right, for one that lies on it
+        public float Fall;      // how far the land before its breast is above that plane, or below it
         public float Feed;      // mouth to the ground
         public float Rest;      // down on its belly
         public float Sit;
@@ -170,9 +171,17 @@ namespace Labyrinth.Rendering
             float wag = dog ? .55f * Sin(m.Seconds * 13) * Mix(.25f, 1, m.Call > .01f ? 0 : 1) * (1 - m.Rest) * (1 - .8f * m.Heed) : .5f * Sin(m.Seconds * 21) * Flick(m.Seconds, m.Own, 3.1f);
             // A dog that is down lays its tail along the ground behind it, whichever way that slopes.
             Vector3 dock = b[Beast.Hips].Out(j[Beast.Tail] - j[Beast.Hips]);
-            float laid = .32f - Atan(rise) - Asin(Rules.Clamp((dock.Y - rise * dock.Z - .02f) / .34f, 0, .8f));
-            float hang = dog ? Mix(-.12f + .55f * go + .7f * m.Heed, .2f * m.Heed + laid - pitch, Math.Max(haunch, sit)) : -.1f * go;
-            b[Beast.Tail] = new Bone(dock, b[Beast.Hips].Turn * Q(hang, wag));
+            float hang = dog ? -.12f + .55f * go + .7f * m.Heed : -.1f * go, laid = dog ? Math.Max(haunch, sit) : 0;
+            var tail = b[Beast.Hips].Turn * Q(hang, wag);
+            if (laid > 0)
+            {
+                // To one side, round the haunch, and down until the end of it is on the grass.
+                float aside = m.Own > .5f ? 1 : -1;
+                Vector3 tip = dock + V(Sin(aside), 0, -Cos(aside)) * .30f;
+                tip.Y = rise * tip.Z + .035f + .12f * m.Heed;
+                tail = Quaternion.Slerp(tail, Aim(V(0, -.10f, -.32f), Y, tip - dock, Y), laid);
+            }
+            b[Beast.Tail] = new Bone(dock, tail);
 
             for (int i = 0; i < 4; i++)
             {
@@ -201,7 +210,7 @@ namespace Labyrinth.Rendering
                     Vector3 paw = Reach(b, j, upper, lower, end, V(from.X, j[upper].Y + rise * from.Z, from.Z), foot, -Z, -Z), joint = b[lower].At;
                     Vector3 fold = fore ? V(side * .072f, .042f, from.Z - .01f) : V(side * Mix(.110f, .085f, sit), .042f, from.Z - Mix(.13f, .12f, sit));
                     Vector3 ahead = V(side * (fore ? .080f : Mix(.115f, .100f, sit)), .023f, fold.Z + (fore ? .19f : .15f));
-                    fold.Y += rise * fold.Z; ahead.Y += rise * ahead.Z;
+                    fold.Y += rise * fold.Z; ahead.Y += rise * ahead.Z + (fore ? Rules.Clamp(m.Fall, -.10f, .06f) : 0);
                     joint = Vector3.Lerp(joint, fold, down_); paw = Vector3.Lerp(paw, ahead, down_);
                     b[upper] = Press(from, joint, j[lower] - j[upper], -Z, fore ? 1 : Mix(1, 1.4f - .05f * sit, down_), Mix(1, fore ? 1.05f : 1.35f + .05f * sit, down_));
                     b[lower] = Press(joint, paw, j[end] - j[lower], Vector3.Lerp(-Z, -Y, down_));

@@ -277,6 +277,21 @@ namespace Labyrinth.Checks
                     whole = MathF.Max(whole, torn / all);
                     Require(torn < .012f * all, $"{who} shows the inside of {torn / all:P1} of its skin");
                 }
+            // A bank that falls away under it, to the front, to a side or all about, leaves no end of it in the air.
+            foreach (var kind in new[] { AnimalKind.Dog, AnimalKind.Sheep, AnimalKind.Goat })
+                foreach (var (rise, across) in new[] { (.35f, 0f), (-.35f, 0f), (.1f, .5f), (0f, -.3f) })
+                    foreach (bool sits in kind == AnimalKind.Dog ? new[] { false, true } : new[] { false })
+                    {
+                        float Land(Point p) => rise * p.Z + across * p.X - .5f * p.Squared;
+                        var body = AnimalBody.For(kind);
+                        var mood = new Mood { Rest = sits ? 0 : 1, Sit = sits ? 1 : 0 };
+                        float y = AnimalHerd.Settle(Land, default, 0, 1, 1, 0, ref mood);
+                        AnimalMotion.Pose(kind, body.Joints, mood, bones);
+                        body.Write(bones, new Vector3(0, y, 0), AnimalMotion.Stand(0, mood), 1, sheet, 0);
+                        var over = body.Cuts[0].Corners.Select(c => Placed(c, sheet, 0)).Select(p => (p.Z, Up: p.Y - Land(new Point(p.X, p.Z)))).ToArray();
+                        float fore = over.Where(p => p.Z > .05f).Min(p => p.Up), hind = over.Where(p => p.Z < -.05f).Min(p => p.Up);
+                        Require(fore is > -.11f and < .025f && hind is > -.11f and < .025f, $"a {kind} that {(sits ? "sits" : "lies")} on a mound, {rise} to the front and {across} across, is {fore:F3} m over it in front and {hind:F3} m behind");
+                    }
             // Whoever lies down does so in one go: no joint jumps on the way.
             foreach (var kind in new[] { AnimalKind.Sheep, AnimalKind.Goat, AnimalKind.Dog })
             {

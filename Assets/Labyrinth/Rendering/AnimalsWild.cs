@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Art;
@@ -25,6 +26,7 @@ namespace Labyrinth.Rendering
         readonly IIsland island;
         readonly Waters waters;
         readonly ulong seed;
+        readonly Func<Point, float> ground;
         public int Count => haunts.Count;
 
         // Which of my bodies a surveyed animal wears. None: somebody else draws it.
@@ -59,6 +61,7 @@ namespace Labyrinth.Rendering
         public AnimalWild(IIsland island, WildlifeRoutes routes, WildSupports supports, in ThemeCard fate, float plenty, ulong seed)
         {
             this.island = island; waters = Waters.For(island);
+            ground = q => island.Sample(q).Y;
             this.supports = supports; this.seed = Rules.Stream(seed, 0x311d);
             foreach (var range in routes.Ranges)
             {
@@ -82,6 +85,9 @@ namespace Labyrinth.Rendering
                     if (supports != null) pose = supports.Place(r, pose);
                     ulong own = Rules.Stream(seed, ((ulong)r.Index << 12) + (ulong)member);
                     var sight = See(h.Kind, pose, h.Size, h.Tint, Rules.Unit(own, 1), s);
+                    // On the land, and not on a floor that carries it, it lies as the land does.
+                    if (h.Kind == AnimalKind.Goat && sight.Mood.Rest > 0 && Abs(ground(pose.At) - pose.Y) < .1f)
+                        sight.At.Y = AnimalHerd.Settle(ground, pose.At, sight.Yaw, sight.Size, sight.Mood.Rest, sight.At.Y, ref sight.Mood);
                     if (h.Kind == AnimalKind.Fish)
                     {
                         if (!sheet.Sees(h.Kind, sight.At, sight.Size, out _)) continue;

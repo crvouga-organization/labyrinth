@@ -36,11 +36,26 @@ namespace Labyrinth.Rendering
             return Abs(ground(at) - y) < .1f && Abs(slope) < .8f;
         }
 
-        // How much higher the land is on the right than on the left of somebody who looks that way.
-        internal static float Bank(Func<Point, float> ground, Point at, float yaw)
+        // What a body that is down lies on: the plane through the land under its four corners, so that no end of
+        // it hangs over a bank that falls away. A crest between them presses into the coat, but only so far.
+        internal static float Bed(Func<Point, float> ground, Point at, float yaw, float size, out float slope, out float side)
         {
-            Point right = Point.Forward(yaw + PI / 2) * .16f;
-            return (ground(at + right) - ground(at - right)) / .32f;
+            const float along = .27f, across = .10f;
+            Point front = Point.Forward(yaw) * (along * size), right = Point.Forward(yaw + PI / 2) * (across * size);
+            float a = ground(at + front - right), b = ground(at + front + right), c = ground(at - front - right), d = ground(at - front + right);
+            slope = (a + b - c - d) / (4 * along * size); side = (b + d - a - c) / (4 * across * size);
+            return Max((a + b + c + d) * .25f, ground(at) - .06f * size);
+        }
+
+        // The same for one on its way down or up: how far it is down goes from 0 to 1. Returns where it is.
+        internal static float Settle(Func<Point, float> ground, Point at, float yaw, float size, float down, float y, ref Mood mood)
+        {
+            if (down < .01f) return y;
+            float bed = Bed(ground, at, yaw, size, out float rise, out mood.Side);
+            down = Rules.Ease(Min(1, down));
+            mood.Fall = (ground(at + Point.Forward(yaw) * (.36f * size)) - bed) / size - .36f * rise;
+            mood.Slope += (rise - mood.Slope) * down;
+            return y + (bed - y) * down;
         }
 
         // How far round a sheep comes in a second, in radians, at so many of
@@ -162,16 +177,18 @@ namespace Labyrinth.Rendering
             look = Rules.Clamp(Atan2(Sin(look), Cos(look)), -.9f, .9f);
             if (!sheep || life.Heed < .3f && gaze.Squared <= .001f && Abs(look) < .05f) look = .6f * AnimalMotion.Glance(seconds, life.Own, sheep ? 3.2f : 1.1f);
             life.Look = fresh ? look : life.Look + (look - life.Look) * (1 - Exp(-(sheep ? 5 : 20) * dt));
-            return new AnimalSight
+            var sight = new AnimalSight
             {
                 Kind = sheep ? AnimalKind.Sheep : AnimalKind.Martin, At = new Vector3(at.X, y, at.Z), Yaw = yaw, Size = size, Tint = life.Tint, Own = life.Own,
                 Mood = new Mood
                 {
-                    Seconds = seconds, Own = life.Own, Stride = life.Stride, Go = life.Go, Haste = sheep ? Rules.Clamp(speed / size - 1, 0, 1) : 0, Slope = slope, Side = sheep && life.Rest > .01f ? Bank(ground, at, yaw) * life.Open : 0,
+                    Seconds = seconds, Own = life.Own, Stride = life.Stride, Go = life.Go, Haste = sheep ? Rules.Clamp(speed / size - 1, 0, 1) : 0, Slope = slope,
                     Feed = life.Feed, Rest = life.Rest, Heed = life.Heed, Call = life.Call, Look = life.Look, Fly = life.Fly, Beat = actor.Airborne ? phase : 0,
                     Power = life.Power, Bank = life.Bank, Climb = sheep ? 0 : Rules.Clamp(Atan2(actor.Climb, Max(speed, .9f)), -.9f, .9f)
                 }
             };
+            if (sheep) sight.At.Y = Settle(ground, at, yaw, size, life.Rest * life.Open, y, ref sight.Mood);
+            return sight;
         }
     }
 }
