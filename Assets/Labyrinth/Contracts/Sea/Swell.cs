@@ -46,6 +46,21 @@ namespace Labyrinth.Contracts
             shore = Shore(wet);
             Travel(wet);
             open = Exposure(wet);
+            Calm(island.Port.Landing);
+        }
+
+        // Piles, fenders and moored hulls take the strength out of the sea
+        // round the landing, or crests would run over its deck.
+        void Calm(Point landing)
+        {
+            const float near = 3, far = 20, left = .40f;
+            float length = Harbor.PierLength + 2 * Harbor.BoatHalfLength;
+            for (int i = 0; i < open.Length; i++)
+            {
+                Point p = frame.ToWorld(SurveyGrid.At(i)) - landing;
+                float along = Rules.Clamp(p.Z, -length, 0), away = new Point(p.X, p.Z - along).Length;
+                if (away < far) open[i] *= left + (1 - left) * Rules.Ease(Rules.Clamp((away - near) / (far - near), 0, 1));
+            }
         }
 
         // Distance to the waterline, by two sweeps of an octagonal metric.
