@@ -40,7 +40,11 @@ class Builds:
             pair = [path] if '/l-' not in path else [path, path.replace('/l-', '/r-')]
             self.names.append(path.split('/')[-1].replace('l-', '', 1).replace('-incr', '').replace('-decr', ''))
             self.deltas.append(self.styled(self.macro(), sum(raw.target(p) for p in pair)))
-        # The base face hangs its mouth a little. A calm one is level.
+        # The base face hangs its mouth a little. A calm one is level, and its jaw is shut far enough
+        # for the lower lip to press against the upper.
+        shut, hinge = np.radians(-.9), raw.joint(self.mean, 'head') - [0, .004, 0]
+        turn = np.array([[1, 0, 0], [0, np.cos(shut), -np.sin(shut)], [0, np.sin(shut), np.cos(shut)]])
+        self.mean = self.mean + raw.weights[:, [BONE['jaw']]] * ((self.mean - hinge) @ (turn.T - np.eye(3)))
         self.mean = self.mean + raw.weights[:, [BONE['lip.L'], BONE['lip.R']]].sum(1)[:, None] * [0, .0022, 0]
 
     def macro(self, gender=BOTH, age='young', muscle='average', weight='average', race=EVEN):

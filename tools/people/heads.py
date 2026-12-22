@@ -141,11 +141,11 @@ def heads(k: Head):
         long = .24 - .19 * ease((np.abs(mean[li][:, :1]) - .0205) / .005)   # shorter towards the temple, or they look painted on
         out.append(Piece('lash.' + tag, lambda q, li=li, near=near, long=long: q[near] + (q[li] - q[near]) * long, t, raw.weights[li] * 0 + raw.weights[near], SLOT['lash'], KIND['hair'], mean[li][:, :2], (90, 0, 0)))
     # The upper teeth, seen when somebody speaks.
-    bow = np.linspace(-.019, .019, 9)
+    bow = np.linspace(-.0135, .0135, 9)
 
     def teeth(q):
         lip = q[k.lip].mean(0) - mean[k.lip].mean(0)
-        return np.array([np.stack([bow, np.full(9, h) - 6 * bow ** 2 * down, z - 17 * bow ** 2], 1) + lip for h, z, down in ((.8960, .0838, 0), (.8885, .0846, 1), (.8886, .0826, 1))])
+        return np.array([np.stack([bow, np.full(9, h) - 6 * bow ** 2 * down, z - 17 * bow ** 2], 1) + lip for h, z, down in ((.8965, .0826, 0), (.8896, .0832, 1), (.8897, .0812, 1))])
     out.append(k.sheet('teeth', teeth, SLOT['tooth'], KIND['skin'], (32, 0, 0), closed=False, w=k.rigid((3, 9), 'head'), tone=np.array([.25, .55, .3])[:, None]))
     eye = {s: raw.joint(mean, s + '-eye') for s in 'lr'}
     ax = np.abs(p[:, 0])
