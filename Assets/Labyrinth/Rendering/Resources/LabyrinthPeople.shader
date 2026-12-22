@@ -239,10 +239,9 @@ Shader "Labyrinth/People"
         half3 Eyeball(float2 at, half3 iris, float day, out half gloss)
         {
             float r = length(at);
-            half3 white = lerp(half3(.44, .41, .37), half3(.34, .22, .18), smoothstep(.52, .95, abs(at.x)));
-            white *= .62 + .38 * smoothstep(.62, .16, at.y);
+            half3 white = lerp(half3(.34, .315, .285), half3(.24, .15, .125), smoothstep(.52, .95, abs(at.x)));
             float spoke = .5 + .5 * sin(atan2(at.y, at.x) * 23 + 3 * sin(r * 21));
-            half3 inner = iris * (.75 + .75 * smoothstep(.40, .16, r) + .35 * spoke);
+            half3 inner = iris * (.62 + .50 * smoothstep(.40, .16, r) + .28 * spoke);
             inner *= .55 + .45 * smoothstep(.30, -.18, at.y);
             float pupil = lerp(.24, .155, day);
             inner = lerp(half3(.004, .004, .005), inner, smoothstep(pupil - .02, pupil + .025, r));
@@ -280,14 +279,16 @@ Shader "Labyrinth/People"
                 float blotch = Mottle(uv * 115) * .6 + Mottle(uv * 260 + 7) * .4, pore = Mottle(uv * 950);
                 base *= 1 + half3(.10, .20, .22) * ((blotch - .5) * fade.x);
                 base *= 1 - .22 * fade.y * smoothstep(.34, .10, pore);
-                m.rough = .55 + .16 * (blotch - .5) * fade.x + .10 * (pore - .5) * fade.y;
+                m.rough = .50 + .16 * (blotch - .5) * fade.x + .10 * (pore - .5) * fade.y;
                 m.shine = .028 * smoothstep(.24, .50, i.colour.a);   // nothing glances off the inside of a mouth
             }
             else if (kind == EYE)
             {
                 base = Eyeball(uv, base, day, gloss);
-                m.rough = .10;
-                m.shine = .045;
+                m.rough = .16;
+                m.shine = .030;
+                // The ball lies back between two lids, and the upper one hangs over it.
+                open *= .22 + .46 * smoothstep(.80, -.30, uv.y);
             }
             else
             {
@@ -353,6 +354,15 @@ Shader "Labyrinth/People"
                 sheen += base * half3(.55, .16, .08) * _LabKey.rgb * (through * through * rim * shade);
                 // Under open sky the same red comes back out of the shade.
                 sheen += base * above * (half3(.12, .035, 0) + half3(.24, .13, .09) * rim);
+                // Skin is never quite dry. This film has no colour of its own, so the darker the
+                // skin, the more of its form it shows: brow, nose, cheekbones and knuckles.
+                half film = (.020 + .055 * edge * edge) * open * (1 - .35 * i.scalp.w);
+                sheen += AmbientLight(reflect(-eye, n), open) * film;
+                float broad = saturate(dot(n, SafeNormalize(toward + eye)));
+                broad *= broad; broad *= broad; broad *= broad;
+                sheen += _LabKey.rgb * (.030 * broad * shade * saturate(facing));
+                // Ground, clothes and the other cheek light it from below.
+                sheen += base * _LabDown.rgb * (.55 * open * saturate(.45 - .75 * n.y));
             }
             else if (cloth > 0)
                 // Loose fibres catch the light round the outline.
@@ -384,8 +394,8 @@ Shader "Labyrinth/People"
             {
                 // The sky in a wet eye is most of what makes it alive.
                 float3 mirrored = reflect(-eye, n);
-                lit += above * (smoothstep(.10, .62, mirrored.y) * (.06 + .25 * rim));
-                lit += lamps * smoothstep(.80, .98, dot(mirrored, normalize(float3(0, .5, 0) + eye))) * .25;
+                lit += above * (smoothstep(.10, .62, mirrored.y) * (.030 + .12 * rim) * open);
+                lit += lamps * (smoothstep(.90, .99, dot(mirrored, normalize(float3(0, .5, 0) + eye))) * .10 * open);
             }
             return half4(Develop(Through(lit, p)), 1);
         }
