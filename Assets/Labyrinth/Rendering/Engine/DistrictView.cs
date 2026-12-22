@@ -84,7 +84,8 @@ namespace Labyrinth.Rendering
             {
                 SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
                 textures = new DistrictTextures(tiles, SurfaceMaterial);
-                nature = new SeaAndSky(island, prepared, root.transform);
+                ScanTextures.For(ingredients).Need();
+                nature = new SeaAndSky(island, prepared, root.transform, ingredients);
                 meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
                 {
                     Ground = nature.Ground, Stream = nature.Stream

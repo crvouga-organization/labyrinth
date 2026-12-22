@@ -157,6 +157,30 @@ namespace Labyrinth.Materials
             return files.Length;
         }
 
+        // Boxes of the pieces of every sheet, to choose from by eye.
+        static object Pieces(string table, string sources)
+        {
+            var rows = Source.Read(table);
+            var report = new object[rows.Length];
+            Parallel.For(0, rows.Length, Hands, i => report[i] = new { asset = rows[i].Asset,
+                pieces = Sprite.Cut(rows[i], sources).Select(p => new[] { p.Left, p.Bottom, p.Wide, p.High, p.Area }).ToArray() });
+            return report;
+        }
+
+        // One page after another, or the named ones.
+        static object Pages(string table, string sources, string output, string[] names)
+        {
+            var pages = Enumerable.Range(0, Labyrinth.Contracts.Leaves.Pages.Length)
+                .Where(i => names.Length == 0 || names.Contains(Labyrinth.Contracts.Leaves.Pages[i])).ToArray();
+            Parallel.ForEach(pages, Hands, i =>
+            {
+                var page = new Foliage(table, sources).Page(i);
+                var (a, b) = page.Bytes();
+                Preview.Save(output, Labyrinth.Contracts.Leaves.Pages[i], a, b, page.Size);
+            });
+            return pages.Length;
+        }
+
         static (byte[], string) Error(byte[] stream, byte[][] levels)
         {
             var reader = new SurfaceStream(stream, 0);
@@ -228,6 +252,8 @@ namespace Labyrinth.Materials
                     args.Length == 5 && args[0] == "where" ? Where(args[1], args[2], args[3], float.Parse(args[4])) :
                     args.Length >= 4 && args[0] == "import" ? Import(args[1], args[2], args[3], args.Skip(4).ToArray()) :
                     args.Length == 3 && args[0] == "show" ? Show(args[1], args[2]) :
+                    args.Length >= 4 && args[0] == "pages" ? Pages(args[1], args[2], args[3], args.Skip(4).ToArray()) :
+                    args.Length == 3 && args[0] == "pieces" ? Pieces(args[1], args[2]) :
                     args.Length == 4 && args[0] == "clock" ? Clock(args[1], args[2], args[3]) :
                     throw new ArgumentException("Expected raw TABLE SOURCES OUTPUT NAME,NAME.");
                 Console.WriteLine(JsonSerializer.Serialize(result));

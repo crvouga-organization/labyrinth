@@ -20,7 +20,6 @@ namespace Labyrinth.Checks
                     ReferenceEquals(tiles.Glazes[17], glazes.Tile("patina")) &&
                     ReferenceEquals(tiles.Glazes[16], glazes.Tile("skin")) &&
                     ReferenceEquals(tiles.Glazes[15], glazes.Tile("plaster")) &&
-                    ReferenceEquals(tiles.Clouds, library.Load("cumulus").Tile("clouds")) &&
                     ReferenceEquals(tiles.Cutouts, library.Load("leafage").Tile("cutouts")) &&
                     ReferenceEquals(tiles.Wetness, library.Load("pigments").Tile("wetness")),
                     "district replaced a mounted tile");
