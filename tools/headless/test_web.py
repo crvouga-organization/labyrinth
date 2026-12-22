@@ -12,6 +12,7 @@ import identity
 import image
 import policy
 import run
+from player.build import FAMILIES
 from player.package import file_digest, package_digest
 from player.test_catalogue import make_catalogue
 
@@ -28,6 +29,9 @@ class WebBuild(unittest.TestCase):
         self.builds = self.root / "Builds"
         self.stage = self.root / "stage"
         self.stage.mkdir()
+
+    def test_every_step_expects_the_same_art_families(self):
+        self.assertEqual(FAMILIES, len(identity.FAMILIES))
 
     def test_web_uses_its_own_supported_module_backend_and_job(self):
         self.assertEqual("webgl", policy.module("web", release=True).name)

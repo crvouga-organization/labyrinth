@@ -117,9 +117,6 @@ namespace Labyrinth.Art
                 Spar(arm-Y*.155f,arm,.019f,.018f,Iron,Metal);
             }
             Bell(toe+new V(-1.44f,0,.37f),-X);
-            Coil(toe+new V(1.12f,0,4.6f),.32f);
-            var cask = QuayFitting.Cask(harbor.Landing);
-            Cask(At(cask.Center,cask.Datum),QuayFitting.CaskHeight);
             var beacon = island.Port.Beacon;
             var bank = island.Sample(beacon);
             Lighthouse(At(beacon,bank.Y),bank);

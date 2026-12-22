@@ -428,25 +428,65 @@ namespace Labyrinth.Rendering
             return f;
         }
 
+        // A smooth skin through rings of points that share their corners.
+        void Skinned(Vector3[,] at, uint[] tint, byte kind, bool inside)
+        {
+            int rings = at.GetLength(0), sides = at.GetLength(1), first = Vertices.Count;
+            for (int j = 0; j < rings; j++)
+            for (int i = 0; i < sides; i++)
+            {
+                var along = at[Math.Min(j + 1, rings - 1), i] - at[Math.Max(j - 1, 0), i];
+                var round = at[j, (i + 1) % sides] - at[j, (i + sides - 1) % sides];
+                var normal = Vector3.Normalize(Vector3.Cross(along, round));
+                Vertices.Add(new Vertex(at[j, i], inside ? -normal : normal, tint[j], kind));
+            }
+            for (int j = 0; j + 1 < rings; j++)
+            for (int i = 0; i < sides; i++)
+            {
+                int a = first + j * sides + i, b = first + j * sides + (i + 1) % sides, c = b + sides, d = a + sides;
+                foreach (int n in inside ? new[] { a, b, c, a, c, d } : new[] { a, c, b, a, d, c }) Indices.Add(n);
+            }
+        }
+
         // Pale trumpets as tall as a child, with their mouths to the path.
         internal static Fittings TrumpetFlowers()
         {
+            // Along the flower and out from the middle of it, for one a hand long.
+            (float Along, float Wide)[] shape = { (0, .035f), (.1f, .045f), (.21f, .07f), (.3f, .125f), (.355f, .2f), (.365f, .27f), (.34f, .31f) };
+            const int sides = 15;
             var f = new Fittings();
             for (int i = 0; i < 6; i++)
             {
-                float a = 2 * PI * i / 6 + .4f * Rules.Unit(5, (ulong)i), high = .7f + .6f * Rules.Unit(6, (ulong)i);
-                var foot = new Vector3(Sin(a) * .2f, -.05f, Cos(a) * .2f);
-                var bend = foot + new Vector3(Sin(a) * .14f, high * .75f, Cos(a) * .14f);
-                var neck = foot + new Vector3(Sin(a) * .3f, high, Cos(a) * .3f);
-                var throat = neck + new Vector3(Sin(a) * .3f, -.04f, Cos(a) * .3f);
-                var mouth = throat + new Vector3(Sin(a) * .1f, -.02f, Cos(a) * .1f);
-                uint petal = i % 2 == 0 ? 0xddceb0u : 0xcfa294u;
-                f.Rod(foot, bend, .035f, .028f, 0x5a7a40, Weave, 6, false, false);
-                f.Rod(bend, neck, .028f, .04f, 0x6a8444, Weave, 6, false, false);
-                f.Rod(neck, throat, .045f, .12f, petal, Weave, 10, false, false);
-                f.Rod(throat, mouth, .12f, .25f, petal, Weave, 10, false, false);
-                f.Rod(mouth, throat, .24f, .1f, Dye(petal, 0x7a2f38, .45f), Weave, 10, false, true);
-                f.Rod(throat, mouth + (mouth - throat) * .4f, .02f, .035f, 0xd8ac3a, Weave, 6);
+                float a = 2 * PI * i / 6 + .4f * Rules.Unit(5, (ulong)i), high = .7f + .6f * Rules.Unit(6, (ulong)i), size = .85f + .4f * Rules.Unit(7, (ulong)i);
+                Vector3 outward = new Vector3(Sin(a), 0, Cos(a)), aside = new Vector3(outward.Z, 0, -outward.X);
+                Vector3 foot = outward * .16f - Y * .05f, bend = outward * .2f + Y * high * 1.05f, neck = outward * .42f + Y * (high + .04f);
+                var stem = new Vector3[6, 7];
+                for (int j = 0; j < 6; j++)
+                {
+                    float t = j / 5f;
+                    Vector3 on = foot * ((1 - t) * (1 - t)) + bend * (2 * t * (1 - t)) + neck * (t * t);
+                    Vector3 way = Vector3.Normalize((bend - foot) * (1 - t) + (neck - bend) * t), up = Vector3.Cross(aside, way);
+                    for (int k = 0; k < 7; k++) stem[j, k] = on + (aside * Cos(2 * PI * k / 7) + up * Sin(2 * PI * k / 7)) * (.026f - .008f * t);
+                }
+                f.Skinned(stem, new uint[] { 0x4c6636, 0x4f6a38, 0x55703a, 0x5b763e, 0x627c42, 0x6c8448 }, Weave, false);
+                // It nods, and its rim is drawn out into five points and curls back.
+                Vector3 line = Vector3.Normalize(outward - Y * (.18f + .3f * Rules.Unit(8, (ulong)i))), rise = Vector3.Cross(aside, line);
+                var skin = new Vector3[shape.Length, sides];
+                var lining = new Vector3[shape.Length, sides];
+                for (int j = 0; j < shape.Length; j++)
+                for (int k = 0; k < sides; k++)
+                {
+                    float turn = 2 * PI * k / sides, edge = Max(0, (j - 2) / 4f), point = Cos(5 * turn);
+                    float wide = shape[j].Wide * (1 + .13f * edge * edge * point), along = shape[j].Along - .03f * edge * edge * point;
+                    var spoke = aside * Cos(turn) + rise * Sin(turn);
+                    skin[j, k] = neck + (line * along + spoke * wide) * size;
+                    lining[j, k] = neck + (line * (along + .004f) + spoke * (wide - .006f)) * size;
+                }
+                uint petal = i % 2 == 0 ? 0xe2dac2u : 0xd8c4c0u, deep = i % 2 == 0 ? 0x8a6a3au : 0x7a4452u;
+                uint On(float t, uint from) => Dye(from, petal, t);
+                f.Skinned(skin, new[] { 0x7f9150u, On(.35f, 0x7f9150), On(.7f, 0x7f9150), On(.9f, 0x7f9150), petal, petal, On(.8f, deep) }, Weave, false);
+                f.Skinned(lining, new[] { deep, deep, On(.15f, deep), On(.4f, deep), On(.75f, deep), petal, On(.8f, deep) }, Weave, true);
+                f.Rod(neck + line * .1f * size, neck + line * .33f * size + rise * .02f, .008f, .014f, 0xd8b858, Weave, 5);
             }
             return f;
         }

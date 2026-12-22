@@ -124,7 +124,7 @@ namespace Labyrinth.Rendering
                 Add(Foam, bow, level, side * (k * (.28f + .16f * pace)) + way * (.12f * pace), now, 3.2f + 2 * quick, .22f, .55f + .75f * quick, .30f + .55f * quick, true);
                 if (quick > .3f)
                     Add(Crown, bow + way * .3f, level, side * (k * .5f * pace) + way * (.6f * pace), now, .42f, .10f, .20f + .34f * quick, .7f * quick, true);
-                Add(Foam, middle - way * Harbor.BoatHalfLength + side * (k * .7f), level, side * (k * .10f), now, 5.5f + 3 * quick, .45f, 1.1f + .5f * quick, .22f + .5f * quick, true);
+                Add(Foam, middle - way * Harbor.BoatHalfLength + side * (k * .7f), level, side * (k * .10f), now, 5.5f + 3 * quick, .45f, 1.1f + .5f * quick, .16f + .26f * quick, true);
             }
         }
 
@@ -170,16 +170,16 @@ namespace Labyrinth.Rendering
         // Of the launch, in its own frame.
         public static void Launch(List<MarkCorner> corners, List<int> faces)
         {
-            const int n = 24;
-            var hull = new Point[n];
+            // Its skin where the sea cuts it, as the shipwright draws it.
+            const int n = 9;
+            var hull = new Point[2 * n];
             for (int i = 0; i < n; i++)
             {
-                float turn = -i * 2 * PI / n, x = Sin(turn), z = Cos(turn);
-                // Fuller than an ellipse, finer at the bow.
-                float full = z > 0 ? .80f : .55f;
-                hull[i] = new Point(Sign(x) * Pow(Abs(x), full) * Harbor.BoatHalfWidth * .92f, Sign(z) * Pow(Abs(z), .9f) * Harbor.BoatHalfLength * .98f);
+                float z = Harbor.BoatHalfLength * (i / (n - 1f) * 2 - 1);
+                hull[i] = new Point(Harbor.LaunchBeam(z) * .897f, z * .988f);
+                hull[2 * n - 1 - i] = new Point(-hull[i].X, hull[i].Z);
             }
-            Collar(corners, faces, hull, .42f, .8f, 3);
+            Collar(corners, faces, hull, .55f, .9f, 3);
         }
 
         // Everything fixed that the sea washes round.
@@ -191,8 +191,8 @@ namespace Labyrinth.Rendering
             {
                 float z = -Harbor.ShipHalfLength + i * (2 * Harbor.ShipHalfLength / 16);
                 // The waterline is narrower than the deck.
-                hull[i] = harbor.Ship + new Point(-Harbor.Beam(z) * .86f, z);
-                hull[33 - i] = harbor.Ship + new Point(Harbor.Beam(z) * .86f, z);
+                hull[i] = harbor.Ship + new Point(-Harbor.Beam(z) * .957f, z);
+                hull[33 - i] = harbor.Ship + new Point(Harbor.Beam(z) * .957f, z);
             }
             Array.Reverse(hull);
             Collar(corners, faces, hull, .6f, .7f, 11);

@@ -84,6 +84,7 @@ namespace Labyrinth.Rendering
         bool[] calm = Array.Empty<bool>();
         readonly List<ulong> order = new List<ulong>();
         readonly List<(int From, int To)> edges = new List<(int, int)>();
+        readonly List<(int At, int End)> heads = new List<(int, int)>();
         int used;                                           // face corners in use
         int slots;                                          // the table's size, less one
 
@@ -100,6 +101,7 @@ namespace Labyrinth.Rendering
         public IEnumerable<int> Steps(Shape source, float error)
         {
             Begin(source);
+            yield return 0;
             for (int i = 0; i < count; i += 4 * Slice) { Seat(i, Math.Min(i + 4 * Slice, count)); yield return 0; }
             Join();
             yield return 0;
@@ -119,8 +121,9 @@ namespace Labyrinth.Rendering
                 order.Clear(); edges.Clear();
                 yield return pass;
                 for (int f = 0; f < used; f += 3 * Slice) { Gather(f, Math.Min(f + 3 * Slice, used), limit); yield return pass; }
-                Sort();
+                Settle();
                 yield return pass;
+                for (int i = 0; i < order.Count; i += 10 * Slice) { Sort(i, Math.Min(i + 10 * Slice, order.Count)); yield return pass; }
                 for (int i = 0; i < order.Count; i += Slice) { Collapse(i, Math.Min(i + Slice, order.Count)); yield return pass; }
                 Tidy();
                 if (used > before * .97f) break;
@@ -321,12 +324,29 @@ namespace Labyrinth.Rendering
                 }
         }
 
-        void Sort()
+        void Settle()
         {
             for (int i = 0; i < places; i++) calm[i] = true;
             foreach (var (from, to) in edges) calm[from] = calm[to] = false;
-            order.Sort();       // no two keys are alike, so no sort may differ
             Array.Clear(busy, 0, places);
+            heads.Clear();
+        }
+
+        // Sorted in stretches, and merged as they are taken. No two keys are
+        // alike, so no sort may differ.
+        void Sort(int from, int to)
+        {
+            order.Sort(from, to - from, null);
+            heads.Add((from, to));
+        }
+
+        ulong Next()
+        {
+            int best = 0;
+            for (int i = 1; i < heads.Count; i++) if (order[heads[i].At] < order[heads[best].At]) best = i;
+            var (at, end) = heads[best];
+            if (at + 1 < end) heads[best] = (at + 1, end); else heads.RemoveAt(best);
+            return order[at];
         }
 
         double Cost(int from, int to, double limit)
@@ -396,7 +416,7 @@ namespace Labyrinth.Rendering
         {
             for (int i = start; i < end; i++)
             {
-                var (from, to) = edges[(int)(uint)order[i]];
+                var (from, to) = edges[(int)(uint)Next()];
                 if (busy[from] || busy[to] || !Clean(from, to)) continue;
                 errors[to].Add(errors[from]);
                 stands[to] = faded[to] = -1;

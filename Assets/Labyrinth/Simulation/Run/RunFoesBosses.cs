@@ -317,7 +317,7 @@ namespace Labyrinth.Simulation
         void Fly(ref Foe f, Point to, float rise, int span)
         {
             Point step = (to - f.At) * (1f / (f.Timer + 1));
-            if (contacts.Clear(f.At, f.Y + .8f, f.At + step, f.Y + .8f, .3f)) f.At += step;
+            if (contacts.Clear(f.At, f.Y + .8f, f.At + step, f.Y + .8f, .3f) && !Boxed(f.At, f.At + step)) f.At += step;
             float u = 1 - f.Timer / (float)span, floor = Floor(f.At);
             float drop = f.Y - floor;
             // From a perch it only comes down.
@@ -447,10 +447,10 @@ namespace Labyrinth.Simulation
                 case FoeState.Swoop:
                     Point way = Point.Forward(f.Yaw), next = f.At + way * (12.5f * Rules.Seconds);
                     float low = MathF.Max(.35f, f.Y - floor - 6.5f * Rules.Seconds);
-                    if (!Holds(f, index, next) || !contacts.Clear(f.At, floor + 1, next + way * card.Radius, floor + 1, .3f))
+                    if (!Holds(f, index, next) || !contacts.Clear(f.At, floor + 1, next + way * card.Radius, floor + 1, .3f) || Boxed(f.At, next + way * card.Radius))
                     {
                         // Stone is quiet. He never knew that it was there.
-                        bool stone = !contacts.Clear(f.At, floor + 1, next + way * (card.Radius + .6f), floor + 1, .3f);
+                        bool stone = !contacts.Clear(f.At, floor + 1, next + way * (card.Radius + .6f), floor + 1, .3f) || Boxed(f.At, next + way * (card.Radius + .6f));
                         f.Y = floor;
                         mind.Step = 0;
                         Enter(ref f, stone ? FoeState.Exposed : FoeState.Recover, stone ? 66 : 34);

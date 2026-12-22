@@ -71,6 +71,7 @@ namespace Labyrinth.Checks.Run
         internal static bool trace;
         ulong rolls;
         int answered = -1, engaged = -1, since, quarryHealth, fighting;
+        int lastTally, quiet;
         bool answer;
         byte health;
         string stage = "Deck";
@@ -151,7 +152,10 @@ namespace Labyrinth.Checks.Run
                     int lost = Math.Max(0, health - Me.Health);
                     report.Harm[by] = report.Harm.GetValueOrDefault(by) + lost;
                     report.Toll[stage] = report.Toll.GetValueOrDefault(stage) + lost;
-                    Say($"hurt {lost} by {by}");
+                    int from = -1;
+                    for (int i = 0; i < Run.FoeCount; i++)
+                        if (Run.Foes[i].Alive && (byte)Run.Foes[i].Kind == e.Target && (from < 0 || Run.Foes[i].At.Distance(Here) < Run.Foes[from].At.Distance(Here))) from = i;
+                    Say($"hurt {lost} by {by}, at {Here} y {Self.Y:F1}" + (from < 0 ? "" : $" from {Run.Foes[from].At} y {Run.Foes[from].Y:F1} {Run.Foes[from].State}"));
                 }
                 if (e.Kind == VoyageEventKind.Hit && e.Seat == 0) report.Blows++;
                 if (e.Kind == VoyageEventKind.Felled && e.Seat == 0) Say($"felled {Foes.Card(Run.Foes[e.Target].Kind).Name}");
@@ -332,6 +336,7 @@ namespace Labyrinth.Checks.Run
                 try { way = Way(target); }
                 catch (Blocked) when (attempt < 6)
                 {
+                    if (StepDown()) continue;
                     // Hemmed in by people at a bridge end, say. Step aside and look again.
                     for (int i = 0; i < 20 + attempt * 10; i++)
                     {
@@ -487,6 +492,31 @@ namespace Labyrinth.Checks.Run
             }
         }
 
+        int ducked = -1;
+        bool ducks;
+        // Out of the way of what an acolyte threw. The hand glowed and the
+        // stone is slow, so whoever was looking has time for it.
+        bool Duck()
+        {
+            for (int i = 0; i < Run.Missiles.Length; i++)
+            {
+                var m = Run.Missiles[i];
+                if (m.Kind == 0 || m.Owner >= 0) continue;
+                Point d = Here - m.At;
+                float speed = m.Velocity.Length, ahead = d.Dot(m.Velocity.Unit), off = d.Dot(m.Velocity.Unit.Right);
+                if (ahead < 0 || ahead > speed * (Loaded ? .7f : .34f) || MathF.Abs(off) > .8f) continue;
+                int thrown = i * 100000 + (Run.Ticks + m.Life) % 100000;
+                if (thrown != ducked) { ducked = thrown; ducks = Lucky(habit.Nerve); }
+                if (!ducks || Me.Dodge > 0) continue;
+                Point side = m.Velocity.Unit.Right * (off < 0 ? -1 : 1);
+                bool roll = !Loaded && Me.DodgeWait == 0;
+                if (roll) report.Dodges++;
+                Tick(side, m.At - Here, roll ? Verb.Dodge : Verb.None);
+                return true;
+            }
+            return false;
+        }
+
         bool Defend()
         {
             if (Self.Life != Condition.Awake) return false;
@@ -494,7 +524,7 @@ namespace Labyrinth.Checks.Run
             if (Me.Lit != (night && Me.Oil > 0 && !game.Quenched(0))) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
             // Nothing can follow a boat, and nobody should step out of one.
             if (game.Phase % Harbor.Journey != 0 && Harbor.OnBoat(Here, game.Phase)) return false;
-            if (Clear() || Shelter() || Statue()) return true;
+            if (Clear() || Shelter() || Statue() || Duck()) return true;
             int best = -1;
             float range = float.MaxValue;
             for (int i = 0; i < Run.FoeCount; i++)
@@ -537,17 +567,39 @@ namespace Labyrinth.Checks.Run
             return true;
         }
 
+        readonly Dictionary<int, int> forsaken = new Dictionary<int, int>();
         void Fight(int i, float gap)
         {
             Foe f = Run.Foes[i];
             if (engaged != i || quarryHealth != f.Health) { engaged = i; since = Run.Ticks; quarryHealth = f.Health; }
             else if (Run.Ticks - since > 10 * Rules.Hz && !Foes.Boss(f.Kind)) { ignored[i] = Run.Ticks + 20 * Rules.Hz; engaged = -1; }
+            // A pack that cannot get here takes turns being the nearest. When
+            // nobody has hurt anybody for a while, leave the lot of them.
+            int tally = Me.Health;
+            for (int k = 0; k < Run.FoeCount; k++) tally = tally * 31 + Run.Foes[k].Health;
+            if (tally != lastTally) { lastTally = tally; quiet = Run.Ticks; }
+            else if (Run.Ticks - quiet > 25 * Rules.Hz && !Foes.Boss(f.Kind))
+            {
+                for (int k = 0; k < Run.FoeCount; k++) if (!Foes.Boss(Run.Foes[k].Kind)) ignored[k] = Run.Ticks + 40 * Rules.Hz;
+                quiet = Run.Ticks; engaged = -1;
+            }
             if (++fighting % 900 == 0) Say($"still fighting {f.Kind} {f.State} {f.Timer} hp {f.Health} at {f.At} gap {gap:F1}, from {Here}, ready {Me.Ready} bay {plan.Maze.Find(Here)} its {plan.Maze.Find(f.At)}");
             var card = Foes.Card(f.Kind);
             var arm = Wares.Card(Me.Weapon);
             Point d = f.At - Here;
             bool facing = d.Unit.Dot(Point.Forward(Self.Yaw)) > MathF.Max(.86f, arm.Arc);
             float strike = arm.Reach + card.Radius - .15f;
+            // Nothing has landed for a while, so there is a corner in the way.
+            // Go right up to it, and if that does not help either, leave it be.
+            int idle = Run.Ticks - since;
+            if (idle > 8 * Rules.Hz) strike = MathF.Min(strike, card.Radius + 1.1f);
+            if (idle > 30 * Rules.Hz && f.Kind != FoeKind.Warden)
+            {
+                // The second time for longer, and so on. Nobody spends a day on one.
+                forsaken[i] = forsaken.GetValueOrDefault(i) + 1;
+                ignored[i] = Run.Ticks + (20 << Math.Min(4, forsaken[i])) * Rules.Hz;
+                engaged = -1;
+            }
 
             if (Foes.Boss(f.Kind) && Bane(f, i, gap, facing)) return;
             if (Manage(f, i, gap, strike, facing)) return;
@@ -572,7 +624,9 @@ namespace Labyrinth.Checks.Run
             bool opening = !Foes.Boss(f.Kind) || f.State == FoeState.Exposed || f.State == FoeState.Recover && f.Timer > arm.Windup;
             if (opening && gap < strike && facing && Me.Ready == 0 && Me.Swing == 0) { Tick(d.Unit * .3f, d, Verb.Attack); return; }
             Point goal = gap > strike - .3f ? d.Unit : gap < strike - 1 && Me.Ready > 6 ? Free(-d.Unit) : default;
-            if (gap > 7 || Foes.Boss(f.Kind) && plan.Maze.Find(f.At) != plan.Maze.Find(Here))
+            // Round whatever is built between the two, not into it.
+            bool round = gap > 1.6f && plan.Built.Crosses(Here, Self.Y + .5f, f.At, f.Y + .5f, Run, Run.Ticks, .3f);
+            if (gap > 7 || round || Foes.Boss(f.Kind) && plan.Maze.Find(f.At) != plan.Maze.Find(Here))
             {
                 var way = Steer(f.At);
                 goal = way.Unit;
@@ -623,10 +677,17 @@ namespace Labyrinth.Checks.Run
         bool Heal(float threat)
         {
             int missing = Me.Most - Me.Health;
-            if (missing == 0 || Me.Ready > 0 || Loaded || threat < 2.2f) return false;
+            if (Me.Ready > 0 || Loaded || threat < 2.2f) return false;
             Ware use = Ware.None;
+            // Oil is better in the lamp than in a pocket, and rum before a duel than after.
+            if (threat > 6 && Me.Oil < RunRules.MostOil - RunRules.Flask && Me.Find(Ware.Flask) >= 0) use = Ware.Flask;
+            else if (threat is > 5 and < 16 && Run.Numb[0] == 0 && !Run.Knows(Mark.WardenDown) && Run.Foes[1].At.Distance(Here) < 16 && Me.Find(Ware.Rum) >= 0) use = Ware.Rum;
+            if (use != Ware.None) { Tick(verb: Verb.Consume, slot: Me.Find(use)); return true; }
+            if (missing == 0) return false;
             if (Me.Fever > 0 && Me.Find(Ware.Tonic) >= 0) use = Ware.Tonic;
             else if (missing >= 2 && Me.Find(Ware.Bread) >= 0) use = Ware.Bread;
+            else if (missing >= 2 && Me.Find(Ware.Broth) >= 0) use = Ware.Broth;
+            else if (missing >= 4 && Me.Find(Ware.Honey) >= 0 && threat > 14) use = Ware.Honey;
             else if (missing >= 4 && Me.Find(Ware.Bandage) >= 0) use = Ware.Bandage;
             else if (missing >= 5 && Me.Find(Ware.Tonic) >= 0) use = Ware.Tonic;
             if (use == Ware.None) return false;
@@ -860,6 +921,7 @@ namespace Labyrinth.Checks.Run
             if (habit.Explore) Wander(ring);
             foreach (int i in Nearest(s => s.Ring == ring && (s.Holds || s.Kind is SpotKind.Mural)).Take(wanted).ToList())
             {
+                Recover(ring);
                 Spot s = plan.Spots[i];
                 if (s.Kind == SpotKind.TurnCoffer || plan.Lofts.Any(l => l.Chest == i)) continue;
                 if (s.Kind == SpotKind.KeyCoffer && Me.Find(Ware.Key) < 0 || s.Kind == SpotKind.RuneCoffer && !Runes(ring) ||
@@ -940,14 +1002,22 @@ namespace Labyrinth.Checks.Run
         }
 
         // Whatever is left in the purse has nowhere else to go.
-        void Spend()
+        void Spend(bool hurt = false)
         {
             if (Run.Coins < 8 || !Meet(Person.Quint)) return;
             int had = Run.Coins;
+            if (hurt && Turnto(Talk.QuintSmall)) { for (int i = 0; i < 3 && Run.Coins >= 5 && Buy(Ware.Bandage); i++) { } Turnto(Talk.Quint); }
             if (Me.Weapon == Ware.Knife || Me.WeaponWear > Wares.Card(Me.Weapon).Wear * .7f)
                 if (Turnto(Talk.QuintSteel)) { if (!Buy(Ware.Axe)) Buy(Ware.Spear); Turnto(Talk.Quint); }
             if (!Run.Knows(Mark.Weakness) && Reply(c => c.Set == Mark.Weakness)) Turnto(Talk.Quint);
-            if (Me.Armour != Ware.Mail) Buy(Ware.Mail);
+            // For the way out: something whole to wear, and the charm.
+            if (Turnto(Talk.QuintOut))
+            {
+                if (Me.Armour != Ware.Mail) Buy(Ware.Mail);
+                if (Me.ArmourWear + Me.WeaponWear > 9) Reply(c => c.Deed == Deed.Repair);
+                Buy(Ware.Charm);
+                Turnto(Talk.Quint);
+            }
             if (Me.Edge == 0 && Me.Weapon != Ware.Knife && Turnto(Talk.QuintSteel)) { Reply(c => c.Deed == Deed.Sharpen); Turnto(Talk.Quint); }
             if (Turnto(Talk.QuintSmall)) while (Run.Coins >= 5 && Buy(Ware.Bandage)) { }
             Say($"spent {had - Run.Coins} with Quint and now has {Kit()}");
@@ -1053,7 +1123,7 @@ namespace Labyrinth.Checks.Run
                 if (Run.Ticks - start > 40 * 60 * Rules.Hz) throw new Blocked("the way home");
                 // The outer gate may still be rising, or something may stand
                 // in the only gap. Look again before calling it shut.
-                try { Go(Harbor.Landing, .4f, () => !Loaded); lost = 0; }
+                try { if (habit.Explore) while (Loaded && OverWall(Harbor.Landing)) { } Go(Harbor.Landing, .4f, () => !Loaded); lost = 0; }
                 catch (Blocked e) when (++lost < 12) { if (lost == 3) Say(e.Message + Beside()); Wait(45); }
             }
             Enter("Launch");

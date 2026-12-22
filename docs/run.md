@@ -189,10 +189,10 @@ the way in, they stay empty on the way out. When the treasure moves the town
 shuts, packs leave the gate at a steady beat, and whoever the crew has earned
 stands at the quay.
 
-Whatever a run puts in the woods stands in a clearing. `Woods.For(island, plan)`
-fells the trees round it, and everything that draws the woods or bumps into them
-for a run has to ask for that one. Trees the survey names are part of the chart
-and stay. A pool is a mud bed and a sheet of water with the brook's material.
+Whatever a run puts in the woods stands in a clearing. `RunPlan.Woods` owns the
+trees of a run, with those round its places, pools, dens and trails felled, and
+everything that draws the woods, shades the ground, lays stones or bumps into a
+trunk asks it. Trees the survey names are part of the chart and stay. A pool is a mud bed and a sheet of water with the brook's material.
 Nobody dug the survey out for a flood, so its depth is drawn, not measured.
 
 Of the three rumours in the tavern one is about a slab that really stands in
@@ -230,8 +230,23 @@ sitting. Whoever is crossed or promised to turns up again when the maze wakes.
 Lifting the treasure wakes the maze. Two walls fall and up to four rise, always
 leaving a way from every court. Fires go out from the inside, blades and
 shutters quicken, the hand of the clock turns back, roots feel a walk, and
-`RunRules.Waves` times something new gets up ahead of the treasure. Only the
-fire in the heart, lit by the end of the Warden, burns on.
+`RunRules.Waves` times something new gets up ahead of the treasure. How many of
+the sleeping lairs get up goes by the size of the crew (`RunRules.Rises`), and
+only some of those come looking for the treasure (`RunRules.Seekers`). The rest
+lie where they are until they see somebody. The Hunter makes for its den first.
+Only the fire in the heart, lit by the end of the Warden, burns on, and a coffer
+beside it holds what the way out will ask for.
+
+Whoever sits still by a burning fire in the maze gets their breath back, slowly
+and not all of it. It costs daylight, which is the price of everything else as
+well. Coins buy a meal from the gardener, binding from the librarian, and from
+the clockmender the end of every blade and hand, on the way out too. The stall
+in the stone ring keeps a shelf for the way out: a coat, mending, and a charm
+against the one blow that would have ended it.
+
+The flood roars for five seconds before it comes and only hurts whoever is
+still standing in it after `RunRules.SurgeBreath`. That is time enough to climb
+a bank or to leave the court.
 
 ## Checks
 

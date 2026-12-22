@@ -315,12 +315,12 @@ namespace Labyrinth.Rendering
                 standing.Add(new Standing(Node(piece.Levels[0], parent, local, piece.Skin, shadows), piece, shift));
         }
 
-        // A part that stands still, in pieces if the loading cut it.
-        public void Place(string name, Fittings part, Transform parent, Vector3 local)
+        // A part that stands still, in pieces and with levels if the loading made them.
+        public void Place(string name, Fittings part, Transform parent, Vector3 local, bool shadows = true)
         {
             var models = Models?.Take(part);
-            if (models == null) Place(Upload(name, part), parent, local);
-            else Place(Upload(name, models), parent, local);
+            if (models == null) Place(Upload(name, part), parent, local, shadows: shadows);
+            else Place(Upload(name, models), parent, local, shadows: shadows);
         }
 
         // Colour and shadows share a level, so nothing shades itself.
