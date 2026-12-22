@@ -261,7 +261,9 @@ namespace Labyrinth.Rendering
             for (int d = 0; d < 4; d++)
             {
                 var s = of(d, top);
-                int nx = Max1((int)Round(s.Width / unit)), ny = Max1((int)Round(s.Height / unit));
+                // Stone finds its own courses, however wide the panel.
+                bool laid = (panel & 60) == DistrictPanels.Stone;
+                int nx = laid ? 1 : Max1((int)Round(s.Width / unit)), ny = laid ? 1 : Max1((int)Round(s.Height / unit));
                 for (int i = 0; i < nx; i++)
                 for (int j = 0; j < ny; j++)
                     m.F.Panel(s, s.Width * ((float)i / nx - .5f), s.Height * j / ny, s.Width * ((i + 1f) / nx - .5f), s.Height * (j + 1) / ny, 0,
@@ -637,22 +639,18 @@ namespace Labyrinth.Rendering
             bool alongX = b.Half.X > b.Half.Z;
             float length = Max(b.Half.X, b.Half.Z) * 2, thick = Min(b.Half.X, b.Half.Z) * 2, tall = b.Top;
             uint stone = b.Area == AreaKind.Ruins ? 0x8a7d6cu : 0x85827au;
-            int n = Max1((int)Round(length / .62f));
-            for (int i = 0; i < n; i++)
-            {
-                Point at = b.At + (alongX ? new Point(1, 0) : new Point(0, 1)) * (length * ((i + .5f) / n - .5f));
-                float low = m.Ground(at) - .25f;
-                // It never stands lower than the box that stops a sword.
-                float jag = i == 0 || i == n - 1 ? .28f * m.Roll() : .5f * m.Roll(), top = tall - .06f + jag - .12f * (b.Face == 3 ? 1 : 0);
-                float w = length / n - .006f;
-                var c = m.Put(at, (low + top) / 2);
-                m.F.Masonry(c, alongX ? w : thick, top - low, alongX ? thick : w, Dye(stone, b.Face % 2 == 0 ? 0x6a5a48u : 0x9a9a86u, .5f * m.Roll()), .025f);
+            // One wall, laid in courses, and the stones its top has kept. It
+            // never stands lower than the box that stops a sword.
+            stone = Dye(stone, b.Face % 2 == 0 ? 0x6a5a48u : 0x9a9a86u, .4f * m.Roll());
+            Shell(m, b, of, tall - .02f, stone, Matte, DistrictPanels.Stone);
+            var run = new Point(alongX ? length / 2 : 0, alongX ? 0 : length / 2);
+            m.F.BrokenTop(m.Put(b.At - run, tall - .02f), m.Put(b.At + run, tall - .02f), thick, b.Face == 3 ? .4f : .62f, stone, Rules.Stream(m.Seed, (ulong)(long)Round(b.At.X * 8 + b.At.Z * 4096)));
+            for (float t = .3f; t < length; t += .62f)
                 if (m.Roll() < .3f)
                 {
                     float a = m.Roll() * 6.28f;
-                    m.Leaves.Spray(m.Put(at, top - .5f), new Vector3(Sin(a), 0, Cos(a)) * .8f, Y * .75f, Vector3.Normalize(Y + new Vector3(Cos(a), 0, Sin(a))), Dye(0x3f5f2e, 0x86a04c, m.Roll()));
+                    m.Leaves.Spray(m.Put(b.At + run * (2 * t / length - 1), tall - .5f), new Vector3(Sin(a), 0, Cos(a)) * .8f, Y * .75f, Vector3.Normalize(Y + new Vector3(Cos(a), 0, Sin(a))), Dye(0x3f5f2e, 0x86a04c, m.Roll()));
                 }
-            }
             if (b.Area != AreaKind.Ruins || length < 1.4f || tall - m.Ground(b.At) < 1.9f) return;
             for (int d = 0; d < 4; d++)
             {

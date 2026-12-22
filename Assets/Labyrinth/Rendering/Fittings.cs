@@ -24,7 +24,8 @@ namespace Labyrinth.Rendering
         {
             public readonly Vector3 Position, Normal;
             public readonly uint Color;
-            // Lean: which way the grain of a board runs, as Finishes packs it.
+            // Lean: which way the grain of a board runs, or how a stone face
+            // was laid, as Finishes packs it.
             public readonly byte Material, Detail, Lean;
 
             public Vertex(Vector3 position, Vector3 normal, uint color, byte material, byte detail = 0, byte lean = 0)
@@ -62,6 +63,8 @@ namespace Labyrinth.Rendering
                 Vector3 run = b - a, rise = d.Value - a;
                 lean = Finishes.Lean(normal, run.LengthSquared() > rise.LengthSquared() ? run : rise, panel);
             }
+            else if (kind == Matte && d.HasValue && (panel & 60) >= DistrictPanels.Stone)
+                lean = Finishes.Laid(normal, b - a, d.Value - a);
             Vertex Corner(Vector3 p, int i) => new Vertex(p, normal, color, kind,
                 panel == 0 ? (byte)0 : (byte)(panel | i), lean);
             Vertices.Add(Corner(a, 0));
