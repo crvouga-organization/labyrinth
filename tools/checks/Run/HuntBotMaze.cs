@@ -61,9 +61,28 @@ namespace Labyrinth.Checks.Run
                              h.Strikes(Here + walk * (speed * .8f * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake);
                     here |= h.Strikes(Here, Self.Y, .4f, Run.Ticks + k, Run.Awake);
                 }
-                if (ahead && !here) { Waits++; return true; }
+                if (ahead && !here) return Dither();
             }
             return false;
+        }
+
+        // Where the gaps never line up with somebody's pace there is no
+        // right moment. After a while anybody takes a blow and runs.
+        int dithered, dared;
+        Point dithering;
+        bool Dither()
+        {
+            if (Run.Ticks < dared) return false;
+            if (dithering.Distance(Here) > .4f) { dithering = Here; dithered = 0; }
+            if (++dithered > 15 * Rules.Hz)
+            {
+                Say($"waited long enough at {Here} in the {AreaHere} and goes");
+                dared = Run.Ticks + 2 * Rules.Hz;
+                dithered = 0;
+                return false;
+            }
+            Waits++;
+            return true;
         }
 
         // While the books are up nothing in there moves, and neither does this.
