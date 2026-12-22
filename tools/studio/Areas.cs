@@ -1,7 +1,7 @@
 using System; using System.Collections.Generic; using System.Linq; using Labyrinth.Contracts; using Labyrinth.Rendering; using V = System.Numerics.Vector3; using M = System.Numerics.Matrix4x4;
 namespace Studio { internal static partial class Shot {
   // The run in the picture. EDITION=1 is the maze before it had areas.
-  static RunPlan ThisRun() => RunPlan.For(S, 0, Environment.GetEnvironmentVariable("EDITION") is string e ? byte.Parse(e) : RunPlan.Latest);
+  static RunPlan ThisRun() => RunPlan.For(S, uint.Parse(Environment.GetEnvironmentVariable("RUN") ?? "0"), Environment.GetEnvironmentVariable("EDITION") is string e ? byte.Parse(e) : RunPlan.Latest);
   // How much ground, wall and choice the courts of one maze really have.
   // Everything within a court of a point, for finding out why a rule failed.
   static void AreaNear(float x, float z) {
