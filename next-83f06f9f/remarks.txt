@@ -68,3 +68,8 @@ next-83f06f9f: 84695fb8 on the left, 83f06f9f on the right. Same camera, hour an
   - Sheep on the shore's slope (08-sheep-near): no difference to be seen. It leans with the ground, and the front of the belly is a hand's breadth clear of the gravel.
     The fleece looks like scales or shells, not wool.
 
+9 CONTROLS (seed 7): SAME, as they should be
+  - Wood: 14 of 1600000 pixels differ by day (by 4 of 255 at most), none in the evening.
+  - Quay and beach, day and evening: 3000 to 8000 pixels, all of them in the dog, the people and the gulls that walk about. Sea, sand, houses, sky: the same.
+  - Still wrong in both: the evening haze over the bay is a thick orange fog in which houses and trees lose their colour, and the sea is a white sheet.
+
