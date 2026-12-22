@@ -103,7 +103,7 @@ namespace Labyrinth.Rendering
                     mesh.UploadMeshData(true);
                 }
                 for (int i = 0; i < things.Length; i++) things[i] = new List<Strewn>();
-                scans = new ScanMeshes(new ScanPack(ingredients.Load("scans").Scans));
+                scans = ScanMeshes.For(ingredients);
             }
             catch
             {
@@ -185,7 +185,6 @@ namespace Labyrinth.Rendering
                 Spread(grass, blades[l], tiles[l], around);
                 if (l < tufts.Length) Spread(tuft, tufts[l], tiles[l], around);
             }
-            if (!scans.Complete) scans.Step(3);
             if (scans.Ready && !described) Describe();
             scatter.Choose(eye, ball, things);
             for (int i = 0; i < things.Length; i++)
@@ -230,7 +229,6 @@ namespace Labyrinth.Rendering
             foreach (var mesh in tufts) if (mesh) Object.Destroy(mesh);
             foreach (var mesh in plants) if (mesh) Object.Destroy(mesh);
             foreach (var item in new Object[] { lay, facts, sward, grass, tuft, stone, leaves, green }) if (item) Object.Destroy(item);
-            scans?.Dispose();
         }
     }
 }
