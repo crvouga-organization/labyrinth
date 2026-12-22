@@ -17,7 +17,13 @@ namespace Labyrinth.Rendering
         internal void Add(Fittings part, Matrix4x4 m)
         {
             int first = Vertices.Count;
-            foreach (var v in part.Vertices) Vertices.Add(v.Turned(m));
+            // Boards made one like the other come off different logs once laid.
+            int log = (int)(Log(m.Translation) & 7);
+            foreach (var v in part.Vertices)
+            {
+                var t = v.Turned(m);
+                Vertices.Add(t.Material == Wood && t.Detail != 0 ? new Vertex(t.Position, t.Normal, t.Color, Wood, t.Detail, (byte)(t.Lean ^ log)) : t);
+            }
             foreach (int i in part.Indices) Indices.Add(first + i);
         }
 
