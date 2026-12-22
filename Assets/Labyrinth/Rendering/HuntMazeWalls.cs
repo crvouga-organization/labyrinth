@@ -148,11 +148,11 @@ namespace Labyrinth.Rendering
                 // The lime the stones are set in, a little in from every face.
                 // Without it the sky would shine through the joints.
                 float over = broken ? Joint(stands - 1) : .5f, was = 0;
-                for (int i = 2; was < over; i += 2)
+                for (int i = 1; was < over; i++)
                 {
                     float next = i < (broken ? stands - 1 : n) ? Joint(i) : over;
                     Vector2 a = On(was), b = On(next), p = Out(was), q = Out(next);
-                    Wedge(m, Put(a + p * .08f), Put(b + q * .08f), Put(b + q * (thick - .08f)), Put(a + p * (thick - .08f)), side * .8f, side * .8f, Dye(color, 0x3f3b33, .6f), Matte, false, false);
+                    Wedge(m, Put(a + p * .035f), Put(b + q * .035f), Put(b + q * (thick - .035f)), Put(a + p * (thick - .035f)), side * .8f, side * .8f, Dye(color, 0x3f3b33, .6f), Matte, false, false);
                     was = next;
                 }
                 // The wall made up behind the lowest stones, in level beds.
@@ -458,10 +458,12 @@ namespace Labyrinth.Rendering
                     break;
                 }
                 case AreaKind.Ruins:
+                    var full = new bool[2];     // where an opening leaves no room for a joist
                     for (int i = 0; i < 3; i++)
                     {
                         float x = (i - 1) * 3.1f + m.Roll(), y = 3.3f + 1.6f * m.Roll(), luck = m.Roll();
                         if (y + 1.2f > h) continue;
+                        foreach (int e in Sides) full[e < 0 ? 0 : 1] |= Abs(x - e * 3.4f) < .95f && y + 1.05f > 5;
                         m.Keep(s, d, x, y, luck < .52f ? 1.9f : 1.6f, 2.1f);
                         const uint Dressed = 0x948a76;
                         f.Panel(s, x - .5f, y - .75f, x + .5f, y + .75f, .03f, 0x8a7d6c, Matte, DistrictPanels.Opening);
@@ -488,7 +490,7 @@ namespace Labyrinth.Rendering
                         }
                     }
                     // The ends of two joists, sawn or rotted off near the wall.
-                    foreach (int e in Sides) { float far = .35f + .45f * m.Roll(); f.Board(s, e * 3.4f, 5.1f, far / 2, .17f, .21f, far, 0x4b3f34, Wood, .015f); }
+                    foreach (int e in Sides) if (!full[e < 0 ? 0 : 1]) { float far = .35f + .45f * m.Roll(); f.Board(s, e * 3.4f, 5.1f, far / 2, .17f, .21f, far, 0x4b3f34, Wood, .015f); }
                     break;
                 case AreaKind.Garden:
                     for (int i = 0; i <= 12; i++) f.Board(s, (i / 12f - .5f) * 9.6f, 2.2f, .05f, .05f, 3.9f, .05f, 0x7d6a4c);
