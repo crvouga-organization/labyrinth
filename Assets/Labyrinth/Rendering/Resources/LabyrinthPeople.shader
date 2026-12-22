@@ -46,6 +46,7 @@ Shader "Labyrinth/People"
         #define WOOL 6u
         #define MAIL 7u
         #define FELT 8u
+        #define STRAW 9u
 
         void Posed(Corner v, out float3 p, out float3 n, out float4 state)
         {
@@ -234,6 +235,17 @@ Shader "Labyrinth/People"
             else if (kind == FELT)
                 // Matted wool has no thread: a nap that is never quite even.
                 tint = 1 + .15 * (Mottle(uv * 230) - .5) * (1 - smoothstep(.0015, .0070, width)) + .14 * (Mottle(uv * 38 + 11) - .5);
+            else if (kind == STRAW)
+            {
+                // One long plait, sewn to itself round and round. The straws of a round lean
+                // against those of the next, and no two rounds were cut from the same field.
+                float2 near = 1 - smoothstep(float2(.0016, .0040), float2(.0040, .0120), width);
+                float at = uv.y / .0095, turn = floor(at), over = at - turn - .5;
+                float lean = frac(turn * .5) > .25 ? 1 : -1;
+                float straw = sin(TURN * (uv.x / .0078 + lean * over * 1.1));
+                slope = float2(.22 * cos(TURN * (uv.x / .0078 + lean * over * 1.1)) * near.x, over * .9 * near.y);
+                tint = (1 + .13 * straw * near.x - .34 * smoothstep(.30, .5, abs(over)) * near.y) * (.90 + .20 * Mottle(float2(uv.x * 31, turn * 3.7 + .5)));
+            }
             slope += bend;
             tint *= hollow;
         }
@@ -300,6 +312,7 @@ Shader "Labyrinth/People"
                 half tint;
                 Woven(kind, uv, i.weave.w, width, slope, tint, gap);
                 base *= tint;
+                if (kind == STRAW) base *= half3(.90, .77, .50);
                 if (kind == HAIR)
                 {
                     // At its edge hair grows thinner and lets the skin through,
@@ -333,7 +346,7 @@ Shader "Labyrinth/People"
             half rain = _LabWet.x * saturate(.13 + .87 * (n.y - dot(n.xz, _LabWind.xy) * .09));
             half wet = max(max(rain, i.weave.z), 1 - smoothstep(.02, .30, p.y - _LabHaze.w));
             if (kind == EYE) wet = 0;
-            half cloth = kind == CLOTH || kind == WOOL || kind == FELT ? 1 : 0;
+            half cloth = kind == CLOTH || kind == WOOL || kind == FELT || kind == STRAW ? 1 : 0;
             half drinks = cloth > 0 ? .52 : kind == HAIR ? .46 : kind == LEATHER ? .30 : kind == SKIN ? .10 : 0;
             base *= 1 - drinks * wet;
             m.rough *= 1 - lerp(.50, .28, cloth) * wet;
@@ -397,8 +410,8 @@ Shader "Labyrinth/People"
             half3 lit = Shine(m, eye, shade) + sheen;
             // The ground under a lamp sends some of its light back up, into eye sockets and
             // under a chin. The film on the skin shines in it as it does under the sky.
-            half3 lamps = LampLight(p, i.clip, n * .9 + float3(0, .45 * saturate(.5 - .5 * n.y), 0), 1);
-            lit += lamps * (m.albedo * (.35 + .65 * open) + 2 * film);
+            half3 lamps = LampLight(p, i.clip, n * .9 + float3(0, .80 * saturate(.5 - .5 * n.y), 0), 1);
+            lit += lamps * (m.albedo * (.5 + .5 * open) + 3 * film);
             if (kind == EYE)
             {
                 // The sky in a wet eye is most of what makes it alive.

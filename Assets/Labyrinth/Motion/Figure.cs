@@ -7,7 +7,7 @@ using System.Text;
 namespace Labyrinth.Motion
 {
     // What a surface is made of. The shader lights each in its own way.
-    public enum Stuff : byte { Skin, Hair, Cloth, Leather, Metal, Eye, Wool, Mail, Felt, Count }
+    public enum Stuff : byte { Skin, Hair, Cloth, Leather, Metal, Eye, Wool, Mail, Felt, Straw, Count }
 
     // What a corner is dyed with. tools/people/pieces.py keeps the same order.
     public enum Dye : byte { Skin, Hair, Coat, Linen, Legs, Leather, Trim, Metal, Eye, Mouth, Sole, Wool, Lash, Tooth, Count }
