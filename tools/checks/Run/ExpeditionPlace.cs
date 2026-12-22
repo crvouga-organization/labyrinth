@@ -17,12 +17,11 @@ namespace Labyrinth.Simulation
             Mend(seat);
         }
 
-        internal void Mend(int seat)
-        {
-            for (int i = 0; i < run.FoeCount; i++) run.Foes[i].State = FoeState.Dead;
-            run.Crew[seat].Health = run.Crew[seat].Most;
-            run.Crew[seat].Fever = 0;
-        }
+        // A trial is about one thing, and days of play go by in it. Whatever
+        // is not that thing keeps out: foes, harm, or both of them.
+        internal void Calm() { for (int i = 0; i < run.FoeCount; i++) run.Foes[i].State = FoeState.Dead; }
+        internal void Nurse(int seat) { run.Crew[seat].Health = run.Crew[seat].Most; run.Crew[seat].Fever = 0; }
+        internal void Mend(int seat) { Calm(); Nurse(seat); }
 
         // What becomes of a wish to walk, rule by rule. Says who holds somebody.
         internal string Trace(int seat, Point v)

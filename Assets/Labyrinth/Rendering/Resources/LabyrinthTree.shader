@@ -68,22 +68,20 @@ Shader "Labyrinth/Tree"
             return o;
         }
 
-        // Sharp edges at any distance, for coverage by sample.
-        half Edge(half cover, float2 du, float2 dv)
-        {
-            // Leaves smaller than a dot close up: there are always more behind.
-            float level = saturate(.5 * log2(max(1, max(dot(du, du), dot(dv, dv)) * 1048576)) * .3 - .3);
-            return saturate((cover - lerp(.5, .3, level)) / max(fwidth(cover) * lerp(1, .7, level), .08) + .5);
-        }
-
         // The same sum for the depth and for the colour, where that cuts too.
-        half LeafCover(TreeVaryings i, half cover, float2 du, float2 dv)
+        half LeafCover(TreeVaryings i, half cover, float level)
         {
-            // No two sprays are alike: each has lost other leaves.
-            float2 at = i.leaf < TREE_BOUGH ? i.uv * 26 : i.uv * 58;
-            [branch] if (i.leaf != 5)
-                cover -= .75 * smoothstep(.56, .74, Patch(at + i.facts.w * 57 + i.facts.z * 23));
-            return Shed(Edge(cover, du, dv), i.normal.w, i.facts.w);
+            // No two sprays are alike: each has lost other leaves. The small
+            // patches of the walls serve here, at about the fineness of a leaf.
+            bool bough = i.leaf >= TREE_BOUGH;
+            float2 at = i.uv * (bough ? 1.3 : .58) + i.facts.w * float2(5.7, 3.1) + i.facts.z * float2(2.3, 4.9);
+            half lost = SAMPLE_TEXTURE2D_LOD(_LabMarks, sampler_LabMarks, at, level - (bough ? 1.1 : 2.3)).a;
+            cover -= i.leaf == 5 ? 0 : .75 * saturate((lost - .57) * 5);
+            // Sharp edges at any distance, for coverage by sample. Leaves
+            // smaller than a dot close up: there are always more behind.
+            half small = saturate(level * .3 - .3);
+            cover = saturate((cover - lerp(.5, .3, small)) / max(fwidth(cover) * lerp(1, .7, small), .08) + .5);
+            return Shed(cover, i.normal.w, i.facts.w);
         }
         // Lamps, air and sky reach a leaf by its corners, which are too near to
         // each other for anybody to miss them inside of a spray.
@@ -154,7 +152,7 @@ Shader "Labyrinth/Tree"
                         lie = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabVein, sampler_LabVein, i.uv, i.leaf, level);
                     }
                     #ifndef _LAID
-                        cover = LeafCover(i, leaf.a, du, dv);
+                        cover = LeafCover(i, leaf.a, level);
                         clip(cover - .02);
                     #endif
                     // Trees differ, and so do the boughs of one tree.
@@ -250,7 +248,7 @@ Shader "Labyrinth/Tree"
                     float level = LeafLevel(du, dv);
                     [branch] if (i.leaf >= TREE_BOUGH) cover = SAMPLE_TEXTURE2D_LOD(_LabBough, sampler_LabBough, i.uv, level).a;
                     else cover = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabPage, sampler_LabPage, i.uv, i.leaf, level).a;
-                    cover = LeafCover(i, cover, du, dv);
+                    cover = LeafCover(i, cover, level);
                 }
                 clip(cover - .02);
                 return half4(0, 0, 0, cover);
