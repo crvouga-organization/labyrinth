@@ -256,7 +256,7 @@ function render(cam, index, seconds) {
       gl.viewport(k === 1 ? half : 0, k === 2 ? half : 0, half, half)
       view.set(M, 0); put(0, viewBuffer, view); now.pass = k + 1
       for (const m of meshes) {
-        if (!m.shadow || m.cascades && !(m.cascades >> k & 1) || !shown(m, cam) || left(m) || (m.box && !visible(m.box, M, 1))) continue
+        if (!m.shadow || m.cascades && !(m.cascades >> k & 1) || !shown(m, cam) || left(m) || m.box && !visible(m.box, M, 1)) continue
         m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
         for (let n = 0; n < tune.casts; n++) draw(m, m.shadow)
       }
@@ -280,7 +280,7 @@ function render(cam, index, seconds) {
     if (skip.has(pass)) continue
     if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     for (const m of meshes) {
-      if (m.pass !== pass || !shown(m, cam) || left(m) || (m.box && !visible(m.box, V, .5))) continue
+      if (m.pass !== pass || !shown(m, cam) || left(m) || m.box && !visible(m.box, V, .5)) continue
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
       draw(m, m.program)
     }

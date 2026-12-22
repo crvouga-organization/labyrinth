@@ -286,7 +286,21 @@ namespace Labyrinth.Player
             crowd = CrowdStudy.Prepare();
             if (crowd != null) snapshot = crowd.Fill(snapshot);
 #endif
-            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports);
+            // The maze is the crew's own, so it is shaped after the land is.
+            MazeDrawing maze = null;
+            if (snapshot.HuntPlan != null)
+            {
+                maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island);
+                double until = Time.realtimeSinceStartupAsDouble + .01;
+                foreach (var _ in maze.Steps())
+                {
+                    if (Time.realtimeSinceStartupAsDouble < until) continue;
+                    await Task.Yield();
+                    token.ThrowIfCancellationRequested();
+                    until = Time.realtimeSinceStartupAsDouble + .01;
+                }
+            }
+            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze);
         }
 
         // How long the land may be worked in one frame, in seconds. Nothing

@@ -62,7 +62,7 @@ namespace Labyrinth.Rendering
         public long Triangles => meshes.Triangles;
 
         public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared,
-                            RunPlan plan = null, Func<Chunk, IEnumerable<Vector3>> repeat = null)
+                            RunPlan plan = null, Func<Chunk, IEnumerable<Vector3>> repeat = null, MazeDrawing maze = null)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             if (!camera) throw new ArgumentNullException(nameof(camera));
@@ -192,7 +192,7 @@ namespace Labyrinth.Rendering
                     gallery[i].gameObject.SetActive(false);
                     seals[i].gameObject.SetActive(false);
                 }
-                if (plan != null) Hunt = new HuntScene(plan, island, meshes, SurfaceMaterial, root.transform);
+                if (plan != null) Hunt = new HuntScene(plan, island, meshes, SurfaceMaterial, root.transform, maze);
                 meshes.Finish();
 
                 camera.fieldOfView = VerticalFov * Mathf.Rad2Deg;
