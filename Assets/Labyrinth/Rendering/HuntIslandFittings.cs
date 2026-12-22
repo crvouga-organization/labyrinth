@@ -10,7 +10,7 @@ namespace Labyrinth.Rendering
     // Every shape keeps inside the footprint its card gives it.
     internal sealed partial class Fittings
     {
-        const uint Turf = 0x6b7a3f, Straw = 0xc2a45c, Peat = 0x4a3a2c, Rust = 0x7d4a30, Chalk = 0xe9e4d2, Thorn = 0x5a3b34;
+        const uint Turf = 0x595c33, Straw = 0xc2a45c, Peat = 0x4a3a2c, Rust = 0x7d4a30, Chalk = 0xe9e4d2, Thorn = 0x5a3b34;
 
         Vector3 Out(float turn, float radius, float y = 0) => new Vector3(Sin(turn) * radius, y, Cos(turn) * radius);
 
@@ -101,7 +101,7 @@ namespace Labyrinth.Rendering
                 case PlaceKind.Barrow:
                     // Turf over stone. The door faces whoever comes up to it.
                     f.Lump(new Vector3(0, .05f, -.35f), new Vector3(1.5f, 1.25f, 1.25f), Turf, Matte, 18, 9, .08f, 5);
-                    f.Lump(new Vector3(.35f, .95f, -.5f), new Vector3(.7f, .32f, .6f), 0x7d8848, Matte, 10, 5, .2f, 6);
+                    f.Lump(new Vector3(.35f, .95f, -.5f), new Vector3(.7f, .32f, .6f), 0x63683a, Matte, 10, 5, .2f, 6);
                     foreach (int s in Sides) f.Masonry(new Vector3(s * .5f, .52f, .82f), .3f, 1.04f, .42f, s < 0 ? Pale : Shade, .07f, .06f);
                     f.Masonry(new Vector3(0, 1.17f, .82f), 1.5f, .28f, .5f, Pale, .08f);
                     f.Face(new Vector3(-.36f, 0, .74f), new Vector3(.36f, 0, .74f), new Vector3(.36f, 1.05f, .74f), 0x14110f, Matte, new Vector3(-.36f, 1.05f, .74f));
@@ -420,7 +420,7 @@ namespace Labyrinth.Rendering
                     f.Coil(new Vector3(0, .98f, 0), .13f, 2);
                     break;
                 case Quest.Spring:
-                    f.Rod(Y * .0f, Y * .26f, .16f, .2f, Ash, Wood, 11); f.Band(.08f, .175f, .012f, Iron, 14); f.Band(.2f, .195f, .012f, Iron, 14);
+                    f.Rod(Y * .0f, Y * .27f, .16f, .2f, Ash, Wood, 11, true, false); f.Band(.08f, .175f, .012f, Iron, 14); f.Band(.2f, .195f, .012f, Iron, 14);
                     f.Rod(Y * .2f, Y * .25f, .18f, .185f, done ? 0x2f5f68u : 0xdcebf0u, done ? Metal : Matte, 11);
                     if (!done) for (int i = 0; i < 6; i++) f.Rod(f.Out(i * 1.05f, .19f, .24f), f.Out(i * 1.05f, .2f, .05f - .03f * (i % 2)), .02f, .002f, 0xdcebf0, Matte, 5);
                     break;
@@ -647,7 +647,7 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 5; i++) f.Lump(new Vector3(x + (i < 3 ? -.32f + .32f * i : -.16f + .32f * (i - 3)), i < 3 ? .1f : .27f, .5f), new Vector3(.18f, .1f, .13f), i % 2 == 0 ? Canvas : 0xa58d5eu, Weave, 9, 5, .1f, (ulong)i);
                     for (int i = 0; i < 4; i++) f.Add(Plank(1.5f), new Vector3(-.45f + i * .3f, .05f, 1.35f), .02f * i);
                     foreach (int s in Sides) f.Block(new Vector3(0, .02f, 1.35f + s * .5f), 1.3f, .05f, .09f, Heart, Wood);
-                    f.Rod(new Vector3(x, 0, -.3f), new Vector3(x, .34f, -.3f), .17f, .21f, Ash, Wood, 11); f.Rod(new Vector3(x, .29f, -.3f), new Vector3(x, .32f, -.3f), .19f, .195f, 0x2f5f68, Metal, 11);
+                    f.Rod(new Vector3(x, 0, -.3f), new Vector3(x, .34f, -.3f), .17f, .21f, Ash, Wood, 11, true, false); f.Rod(new Vector3(x, .29f, -.3f), new Vector3(x, .32f, -.3f), .19f, .195f, 0x2f5f68, Metal, 11);
                     break;
                 case Theme.Frozen:
                     for (int i = 0; i < 9; i++) f.Rod(new Vector3(-.96f + i * .24f, 1.98f, .98f), new Vector3(-.96f + i * .24f, 1.78f - .16f * Rules.Unit(5, (ulong)(i + which * 9)), .98f), .022f, .002f, 0xdcebf0, Metal, 5);

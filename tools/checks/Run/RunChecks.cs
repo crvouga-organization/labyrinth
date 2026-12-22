@@ -76,8 +76,12 @@ namespace Labyrinth.Checks
                 Require(Journal.Parse(bad).Played == 0 && Journal.Parse(bad).Runs.Count == 0, "damaged journal was believed");
             string text = "v1 3 1 2 5 1 27000\n18446744073709551615 11 1 0 3 1 27000\n7 12 0 8 2 0 9000\n";
             var journal = Journal.Parse(text);
-            Require(journal.Played == 3 && journal.Won == 1 && journal.Met && journal.Runs.Count == 2 && !journal.Dirty &&
+            Require(journal.Played == 3 && journal.Won == 1 && journal.Knows(FoeKind.Warden) && !journal.Knows(FoeKind.Rat) && journal.Runs.Count == 2 && !journal.Dirty &&
                     journal.Runs[0].Seed == ulong.MaxValue && journal.Write() == text, "journal round trip");
+            // Stones and foes sit beside what was already written there.
+            var later = Journal.Parse($"v1 3 1 2 {5UL | 0x1FFFFFFUL << 16} {(2UL << (int)FoeKind.Count) - 1} 27000\n");
+            Require(Enumerable.Range(0, Lore.Count).All(later.Read) && later.Knows(FoeKind.Rat) && later.Pages().All(p => p.Length is > 0 and < 220) &&
+                    later.Pages().Count(p => p.EndsWith("5 of 5 stones")) == Lore.Threads, "journal of old stones");
             Require(journal.Pages().Count() == 5 && Journal.Line(journal.Runs[1]).Contains("Warden"), "journal pages");
         }
 

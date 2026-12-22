@@ -51,6 +51,26 @@ namespace Labyrinth.Checks
         }
 
         // What one island offers, whoever plays it.
+        // What stands on one island, as the game will build it: whole shapes,
+        // inside the footprint they were given, at a price a browser can pay.
+        static int CheckPieces(RunPlan plan, IIsland island)
+        {
+            var meshes = new Dictionary<string, int>();
+            foreach (var piece in Labyrinth.Rendering.IslandPieces.For(plan, island))
+            {
+                Require(float.IsFinite(piece.Y + piece.Yaw + piece.Wide + piece.Tall) && piece.Wide > 0, $"seed {plan.Seed}: {piece.Key} is placed badly");
+                if (meshes.ContainsKey(piece.Key)) continue;
+                var shape = piece.Shape();
+                meshes.Add(piece.Key, shape.Indices.Count / 3);
+                Require(shape.Indices.Count > 0 && shape.Vertices.Count < 65536 &&
+                        shape.Vertices.All(v => float.IsFinite(v.Position.X + v.Position.Y + v.Position.Z + v.Normal.X + v.Normal.Y + v.Normal.Z)),
+                    $"seed {plan.Seed}: {piece.Key} is not a whole shape");
+            }
+            int all = meshes.Values.Sum();
+            Require(all < 60000, $"seed {plan.Seed}: the island's own things take {all} triangles");
+            return all;
+        }
+
         static void CheckIsland(RunPlan plan)
         {
             string at = $"seed {plan.Seed} ({plan.Card.Name})";
@@ -151,12 +171,13 @@ namespace Labyrinth.Checks
                     double ms = clock.Elapsed.TotalMilliseconds;
                     if (n > 0) slowest = Math.Max(slowest, ms);
                     CheckIsland(plan);
+                    int triangles = CheckPieces(plan, island);
                     themes[(int)plan.Theme]++;
                     foreach (var job in plan.Jobs) asked[job.Quest] = (asked.GetValueOrDefault(job.Quest).Seen + 1, asked.GetValueOrDefault(job.Quest).Done);
                     if (!play || log)
                         Console.WriteLine($"seed {seed}: {plan.Card.Name}, {RunStory.Curses[(int)plan.Curse].Name}, {plan.Spots.Count} spots, {plan.Lairs.Count(l => !l.Woken)} lairs, " +
                             $"{plan.Pools.Count} pools, {plan.Ambushes.Count} ambushes, errands {string.Join(", ", plan.Jobs.Select(j => j.Quest))}, " +
-                            $"places {string.Join(", ", plan.Spots.Where(s => s.Kind == SpotKind.Place).Select(s => (PlaceKind)s.Arg))}, liar {plan.FalseMate}, {ms:F0} ms");
+                            $"places {string.Join(", ", plan.Spots.Where(s => s.Kind == SpotKind.Place).Select(s => (PlaceKind)s.Arg))}, liar {plan.FalseMate}, {triangles} triangles, {ms:F0} ms");
                 }
                 if (!play) continue;
                 var jobs = RunPlan.For(chart.First).Jobs;

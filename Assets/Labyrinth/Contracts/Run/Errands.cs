@@ -69,7 +69,8 @@ namespace Labyrinth.Contracts
         Perrin, Bones, Suppers,
         Lamp, Rods, Mile, Spring, Cart,
         Wolves, Spoons, Hat, Tideline,
-        Whispers, Bees, Count
+        Whispers, Bees,
+        Empty, Nines, Count
     }
 
     public struct QuestCard
@@ -92,6 +93,7 @@ namespace Labyrinth.Contracts
         public Mark Learn;
         public bool Friend;         // will stand at the quay when the crew comes running
         public string[] Answers;    // a riddle's. The first is right.
+        public string Wrong;        // what a wrong one gets
     }
 
     public static class Quests
@@ -130,7 +132,8 @@ namespace Labyrinth.Contracts
                 Yes = "", Wait = "\u201c...and...\u201d",
                 Done = "Oh, that's horrible. That's perfect. Give me your weapon. No, the other end.",
                 Act = "", Note = "Marrow needs a rhyme.", Give = Ware.Whetstone, GiveCount = 2, Coins = 6,
-                Answers = new[] { "\u201c...and we're outside.\u201d", "\u201c...hammer hammer hammer.\u201d", "\u201c...he's very wide.\u201d" }
+                Answers = new[] { "\u201c...and we're outside.\u201d", "\u201c...hammer hammer hammer.\u201d", "\u201c...he's very wide.\u201d" },
+                Wrong = "No. No, I can feel the anvil judging us. Never mind."
             });
             Add(Quest.Perrin, new QuestCard
             {
@@ -221,7 +224,25 @@ namespace Labyrinth.Contracts
                 Yes = "", Wait = "One of them is lying. Only one. I've been lied to by professionals and I still can't tell.",
                 Done = "...Out of that sleeve! Four of them! Well, now you know what that one's word is worth. This is yours.",
                 Act = "", Note = "Somebody is stealing Hesper's spoons.", Give = Ware.Rum, GiveCount = 1, Or = Ware.Bandage, OrCount = 2, Coins = 7,
-                Learn = Mark.Liar, Answers = new[] { "", "", "" }
+                Learn = Mark.Liar, Answers = new[] { "", "", "" }, Wrong = "I asked. It wasn't. I've had to give away a great deal of soup."
+            });
+            // Nobody on the island can answer these two. The old stones can,
+            // on this island or on one the crew has already died on.
+            Add(Quest.Empty, new QuestCard
+            {
+                Name = "The empty place", Giver = Person.Keeper, Kind = QuestKind.Riddle, Only = -1,
+                Ask = "Who is that place laid for?", Offer = "My mother laid it every night, and hers did. Nobody ever told me who it's for. It'll be cut in a stone up there somewhere. If you've read his name, say it.",
+                Yes = "", Wait = "", Done = "Aldous. Then he's ours, and he's been standing in the cold all this time. He was afraid of one thing, my mother said: {weak}. Ring this. He'll know it.",
+                Act = "", Note = "Hesper lays a place for somebody whose name she has lost.", Give = Ware.Handbell, GiveCount = 1, Or = Ware.Broth, OrCount = 2, Coins = 4,
+                Learn = Mark.Weakness, Answers = new[] { "Aldous Lowe.", "Isolde Corrow.", "Captain Rudd." }, Wrong = "No. No, that's nobody. I'd have felt it. Sit down, love, the soup's hot anyway."
+            });
+            Add(Quest.Nines, new QuestCard
+            {
+                Name = "The builder's name", Giver = Person.Builder, Kind = QuestKind.Riddle, Only = -1,
+                Ask = "Who built the maze?", Offer = "Somebody who counted in nines. I've measured her work for thirty years and I don't know what to call her. It must be written down on something.",
+                Yes = "", Wait = "", Done = "Isolde Corrow. Isolde. That's nine letters if you leave out the ones I don't like. Here. I drew her maze. I'd only been waiting for a name to put on it.",
+                Act = "", Note = "Pim would like to know who built the maze.", Give = Ware.Chart, GiveCount = 1, Or = Ware.Ladder, OrCount = 1, Coins = 5,
+                Answers = new[] { "Isolde Corrow.", "Aldous Lowe.", "The Drowned Warden." }, Wrong = "That's four rings short of a sensible answer. I'll keep looking."
             });
             Add(Quest.Hat, new QuestCard
             {
