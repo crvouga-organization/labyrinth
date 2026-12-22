@@ -75,19 +75,20 @@ try {
         console.log(name.padEnd(10), `60 a second for ${r.took.toFixed(0)} s: gpu ${r.thirds.map(a => f(a)).join('  |')}  ${r.late}/${r.frames} missed`)
         continue
       }
-      const plain = await page.evaluate(([c, n]) => look.time(c, n), [cam, o.time])
+      const { spans: _, ...plain } = await page.evaluate(([c, n]) => look.time(c, n), [cam, o.time])
       timed.push({ view: name, ...plain })
-      console.log(name.padEnd(10), `frame ${f(plain.frame)}  gpu ${f(plain.gpu)}  cpu ${f(plain.cpu)}  ${(plain.triangles / 1e6).toFixed(2)} M tris (${(plain.cast / 1e6).toFixed(2)} shadow) ${plain.calls} draws  ${plain.over}/${plain.frames} late${plain.disjoint ? ' disjoint ' + plain.disjoint : ''}`)
+      console.log(name.padEnd(10), `frame ${f(plain.frame)}  gpu ${f(plain.gpu)}  cpu ${f(plain.cpu)}  quick ${f([plain.quick])}  ${(plain.triangles / 1e6).toFixed(2)} M tris (${(plain.cast / 1e6).toFixed(2)} shadow) ${plain.calls} draws  ${plain.over}/${plain.frames} late${plain.disjoint ? ' disjoint ' + plain.disjoint : ''}`)
       // Each other way of drawing it, turn and turn about with the view as it
       // is, because a machine without a fan slows down as it warms.
       const tries = [...(o.without ?? '').split(',').filter(Boolean).map(w => ({ without: w.split('+') })), ...(o.tries ?? [])]
       for (const t of tries) {
-        const two = [[], []]
+        // Quick is the frame that a fifth of them beat. Other work on the machine only ever adds, so it moves least.
+        const two = [[], []], all = [[], []], quick = side => all[side].sort((x, y) => x - y)[Math.floor(all[side].length / 5)]
         let r
         for (let k = 0; k < (o.rounds ?? 4); k++) for (const side of k % 2 ? [1, 0] : [0, 1]) {
           await set(side ? t : {})
           const got = await page.evaluate(([c, n]) => look.run(c, n, 4, 2), [cam, o.short ?? 10])
-          two[side].push(got.frame[0]); if (side) r = got
+          two[side].push(got.frame[0]); all[side].push(...got.spans); if (side) r = got
         }
         const mid = a => { a = [...a].sort((x, y) => x - y); return (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 }, gains = two[0].map((x, i) => two[1][i] - x)
         const off = t.set !== undefined || o.apart ? await page.evaluate(([c, a, b]) => look.apart(c, a, b), [cam, both({}), both(t)]) : null
@@ -99,8 +100,8 @@ try {
           const r = await page.evaluate(c => look.shot(c, 0, 'image/png'), cam)
           await writeFile(join(out, `whole-${name}-${who.replace(/[^a-z0-9]+/gi, '-')}.png`), Buffer.from(r.png, 'base64'))
         }
-        timed.push({ view: name, try: label, change: mid(gains), least: Math.min(...gains), most: Math.max(...gains), frame: mid(two[1]), triangles: r.triangles, calls: r.calls, apart: off })
-        console.log(name.padEnd(10), label.padEnd(26), `${mid(gains) > 0 ? '+' : ''}${mid(gains).toFixed(1)} ms (${f([Math.min(...gains), Math.max(...gains)]).trim()})  ${mid(two[1]).toFixed(1)} against ${mid(two[0]).toFixed(1)}  ${(r.triangles / 1e6).toFixed(2)} M tris ${r.calls} draws${off ? `  apart ${off.mean.toFixed(2)} (${off.shift.toFixed(2)}), p99 ${off.p99}, most ${off.most}, ${(100 * off.over8).toFixed(2)}% over 8` : ''}`)
+        timed.push({ view: name, try: label, change: mid(gains), quick: [quick(0), quick(1)], least: Math.min(...gains), most: Math.max(...gains), frame: mid(two[1]), triangles: r.triangles, calls: r.calls, apart: off })
+        console.log(name.padEnd(10), label.padEnd(26), `${mid(gains) > 0 ? '+' : ''}${mid(gains).toFixed(1)} ms (${f([Math.min(...gains), Math.max(...gains)]).trim()})  ${mid(two[1]).toFixed(1)} against ${mid(two[0]).toFixed(1)}, quick ${(quick(1) - quick(0)).toFixed(1)} (${quick(1).toFixed(1)} against ${quick(0).toFixed(1)})  ${(r.triangles / 1e6).toFixed(2)} M tris ${r.calls} draws${off ? `  apart ${off.mean.toFixed(2)} (${off.shift.toFixed(2)}), p99 ${off.p99}, most ${off.most}, ${(100 * off.over8).toFixed(2)}% over 8` : ''}`)
       }
       continue
     }

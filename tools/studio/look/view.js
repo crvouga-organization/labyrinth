@@ -570,7 +570,7 @@ window.look = {
     for (let k = 0; k < 200 && late.length; k++) { await rest(); if (gl.getQueryParameter(late[0].query, gl.QUERY_RESULT_AVAILABLE)) read() }
     const at = (a, q) => a.length ? a[Math.min(a.length - 1, Math.floor(q * a.length))] : null
     const three = a => { a = [...a].sort((x, y) => x - y); return [at(a, .5), at(a, .95), at(a, .99)] }
-    return { frame: three(spans), cpu: three(cpu), gpu: three(gpu), over: spans.filter(x => x > 16.67).length, frames: spans.length, disjoint,
+    return { frame: three(spans), cpu: three(cpu), gpu: three(gpu), spans, quick: at([...spans].sort((x, y) => x - y), .2), over: spans.filter(x => x > 16.67).length, frames: spans.length, disjoint,
       triangles: Math.round(triangles / frames), cast: Math.round(cast / frames), calls: Math.round(calls / frames) }
   }
 }
