@@ -544,10 +544,12 @@ Shader "Labyrinth/Tide and Timber"
                 if (body != 0u) _Swept = 1;
                 half3 lit = Shine(m, eye, direct) + sheen + m.albedo * lamps;
                 // A cord as thin as most of them, before the sky it hangs in or
-                // the sea that mirrors it. Land behind it could be any colour.
+                // the sea that mirrors it. Land behind it could be any colour,
+                // and so could a deck: a cabin's roof is 3.2 m above the sea, and
+                // a hull may go on for eight metres behind the cord.
                 [branch] if (family == 3u && kind == 1u && body == 0u)
                 {
-                    half open = GroundAt(p.xz) < -.4 ? 1 : smoothstep(-.02, .04, -eye.y);
+                    half open = GroundAt(p.xz) < -.4 ? smoothstep(2.6, 4.2, p.y - _LabHaze.w - 8 * eye.y) : smoothstep(-.02, .04, -eye.y);
                     half3 behind = Dome(float3(-eye.x, abs(eye.y), -eye.z), 2) * lerp(1, .8, saturate(eye.y * 25));
                     lit = lerp(behind, lit, lerp(1, .022 / (.022 + Widened(p)), open));
                 }
