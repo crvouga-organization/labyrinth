@@ -20,7 +20,7 @@ import { chapterOf, observeReview, prepareFlight, review } from "./flight.mjs";
 import { fieldbook } from "./fieldbook.mjs";
 import { isolate, omissions, block, compareShaders, compareTurns } from "./isolate.mjs";
 
-const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped, patchFile, crowd, minutes] = process.argv.slice(2);
+const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped, patchFile, crowd, minutes, quality] = process.argv.slice(2);
 const dpr = Number(scale);
 const movie = mode === "movie";
 assert.ok(!omit || omissions.includes(omit), "Unknown omission");
@@ -136,6 +136,17 @@ try {
   await menu(page);
   console.log("Unity menu ready");
   const menuMs = await clock();
+  if (quality) {
+    // From the room name: seed, Create room, Join with a code, Settings. The
+    // picture quality is the first slider, and starts at High.
+    for (const key of ["Tab", "Tab", "Tab", "Tab", "Enter", "Tab"]) await menuKey(page, key);
+    const steps = ["low", "medium", "high", "ultra"].indexOf(quality) - 2;
+    for (let i = 0; i < Math.abs(steps); ++i) await menuKey(page, steps < 0 ? "ArrowLeft" : "ArrowRight");
+    save("settings.png", await page.screenshot());
+    // Four more sliders and two switches come before Done.
+    for (let i = 0; i < 7; ++i) await menuKey(page, "Tab");
+    await menuKey(page, "Enter");
+  }
   const name = "Voyage";
   for (const key of [...name, "Tab", ...seed, "Tab"]) await menuKey(page, key);
   const peer = observe(page, host, seed, course, source);
@@ -272,7 +283,7 @@ try {
   const { revision, content, generator, protocol, schema } = host.identity;
   report = { seed, scenario, revision, content, generator, protocol, schema,
     chart: saveSurvey(host.chart(), save), survey: host.survey, viewport, mode,
-    omit: omit || null, uncapped: uncapped === "1", crowd: crowd === "1", soak, versions,
+    omit: omit || null, uncapped: uncapped === "1", crowd: crowd === "1", quality: quality || "high", soak, versions,
     browser: viewer.version(), machine: readFileSync(join(work, "machine"), "utf8").trim().split("\n"), device,
     seats, finalTick, mix, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory, startMs, endMs, shots,

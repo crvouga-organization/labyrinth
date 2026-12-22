@@ -66,7 +66,7 @@ def run(args):
                   str(args.crew), args.mode, str(args.width), str(args.height), str(args.dpr),
                   args.omit, "1" if args.uncapped else "",
                   str(args.patch.resolve()) if args.patch else "",
-                  "1" if args.crowd else "", str(args.minutes)]
+                  "1" if args.crowd else "", str(args.minutes), args.quality]
         game = subprocess.Popen(launch, cwd=ROOT, stdin=subprocess.DEVNULL)
         remote = None
         try:
@@ -119,5 +119,7 @@ if __name__ == "__main__":
                         help="leave one kind of GPU work out to measure its cost")
     parser.add_argument("--crowd", action="store_true", help="ten times the scenery, lamps, residents and animals")
     parser.add_argument("--minutes", type=int, default=0, help="walk the deck this long, noting memory every minute")
+    parser.add_argument("--quality", choices=("", "low", "medium", "high", "ultra"), default="",
+                        help="choose the picture quality in Settings first")
     parser.add_argument("--patch", type=Path, help="JSON pairs of exact text to replace in translated shaders")
     run(parser.parse_args())

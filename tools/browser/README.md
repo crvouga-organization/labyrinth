@@ -291,6 +291,9 @@ large streets stay single. Only a private validation build contains it.
 so the same flight with and without `--crowd` makes a repeatable pair.
 In any build F3 opens a frame meter.
 
+Add `--quality low`, `medium` or `ultra` to choose the picture quality through
+the Settings page first.
+
 Add `--minutes 10` to the `deck` route to walk about for ten minutes and note
 the game, script and buffer memory once a minute, after a collection.
 Ahead of a flight the walk is not timed. A game day lasts 16 minutes, so
