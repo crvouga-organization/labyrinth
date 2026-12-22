@@ -210,7 +210,7 @@ namespace Labyrinth.Rendering
         // A shepherd's dog: black, with a white collar, feet and tail tip.
         static void Dog(Sculptor s, int level)
         {
-            const uint coat = 0x2a2420, light = 0xdcd4c6, pad = 0x231c19;
+            const uint coat = 0x2a2420, light = 0xddcfb8, pad = 0xc4b49c;
             Four(s, V(0, .475f, -.215f), V(0, .47f, .15f), V(0, .525f, .25f), V(0, .638f, .385f), V(0, .606f, .425f),
                  new[] { V(.072f, .40f, .185f), V(.068f, .205f, .165f), V(.066f, .045f, .178f) },
                  new[] { V(.072f, .435f, -.225f), V(.07f, .20f, -.31f), V(.068f, .045f, -.275f) }, V(0, .525f, -.325f), V(.050f, .698f, .368f));
