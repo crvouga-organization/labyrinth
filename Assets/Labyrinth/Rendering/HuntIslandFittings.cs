@@ -389,9 +389,8 @@ namespace Labyrinth.Rendering
                     break;
                 case Quest.Watch:
                     for (int i = 0; i < 3; i++) { float a = 2 * PI * i / 3; f.Rod(f.Out(a, .3f, 0), f.Out(a + PI, .12f, .85f), .022f, .02f, Iron, Metal, 5); }
-                    f.Rod(Y * .72f, Y * .95f, .14f, .27f, Iron, Metal, 12);
-                    f.Band(.95f, .27f, .02f, Rust, 14);
-                    for (int i = 0; i < 6; i++) f.Lump(f.Out(i * 2.4f, .03f + .025f * i, .95f), new Vector3(.08f, .05f, .07f), done ? Ember : Char, done ? Glass : Matte, 7, 5, .3f, (ulong)i);
+                    f.Grate(default, .70f, .97f, .15f, .27f, 11, Dye(Wrought, Rust, .3f));
+                    f.Coals(Y * .84f, .23f, 13, done);
                     if (done) f.Fire(Y * .95f, .5f, 7, .12f);
                     break;
                 case Quest.Bones:
@@ -405,10 +404,9 @@ namespace Labyrinth.Rendering
                         for (int i = 0; i < 9; i++)
                         {
                             float a = i * 1.9f; var at = f.Out(a, .06f + .02f * i, .05f + .022f * (i % 4)); var way = f.Out(a + 1.1f, .15f);
-                            f.Rod(at - way, at + way, .02f, .02f, Bone, Matte, 6); foreach (int s in Sides) f.Lump(at + way * s, new Vector3(.032f, .028f, .032f), Bone, Matte, 6, 4);
+                            f.Shank(at - way, at + way, .02f, Bone);
                         }
-                        f.Lump(new Vector3(.04f, .2f, .05f), new Vector3(.085f, .1f, .11f), 0xdcd2b4, Matte, 9, 6);
-                        foreach (int s in Sides) f.Lump(new Vector3(.04f + s * .035f, .2f, .152f), new Vector3(.02f, .022f, .012f), Char, Matte, 6, 4);
+                        f.Skull(new Vector3(.04f, .2f, .05f), 0, .11f, 0xdcd2b4);
                     }
                     break;
                 case Quest.Suppers:
@@ -420,7 +418,7 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 4; i++) f.Block(new Vector3(-.33f + i * .22f, .79f, .16f), .21f, 1.58f, .05f, i % 2 == 0 ? 0x5f6d66u : 0x54625cu, Wood);
                     f.Rod(new Vector3(-.3f, 1.3f, .2f), new Vector3(.3f, .7f, .2f), .02f, .02f, Chalk, Matte, 4); f.Rod(new Vector3(.3f, 1.3f, .2f), new Vector3(-.3f, .7f, .2f), .02f, .02f, Chalk, Matte, 4);
                     f.Block(new Vector3(0, .04f, .5f), .8f, .08f, .4f, Shade, Matte, .05f);
-                    if (done) f.Lump(new Vector3(.05f, .14f, .5f), new Vector3(.16f, .08f, .1f), 0xc08848, Matte, 9, 5);
+                    if (done) f.Loaf(new Vector3(.05f, .08f, .5f), new Vector3(.16f, .125f, .1f));
                     else f.Rod(new Vector3(.05f, .09f, .5f), new Vector3(.05f, .11f, .5f), .12f, .14f, 0x8a7a5a, Wood, 10);
                     break;
                 }
@@ -791,9 +789,8 @@ namespace Labyrinth.Rendering
             {
                 case Theme.Plague:
                     f.Flag(new Vector3(x, 0, -.35f), 2.5f, 0xc9a92e, .62f, (ulong)which);
-                    f.Rod(new Vector3(x, 0, .45f), new Vector3(x, .42f, .45f), .16f, .2f, Iron, Metal, 10);
-                    for (int i = 0; i < 5; i++) f.Lump(new Vector3(x, .43f, .45f) + f.Out(i * 2.4f, .03f * i), new Vector3(.07f, .05f, .06f), i % 2 == 0 ? Ember : Char, i % 2 == 0 ? Glass : Matte, 7, 4, .3f, (ulong)i);
-                    f.Sack(new Vector3(x * 1.18f, 0, .1f), .19f, Chalk);
+                    f.Firebasket(new Vector3(x, 0, .45f), .42f, .2f, true, (ulong)which % 7 + 1);
+                    f.Sack(new Vector3(x * 1.18f, 0, .1f), .19f, Dye(Chalk, Canvas, .35f));
                     break;
                 case Theme.Haunted:
                     for (int i = 0; i < 5; i++) f.Candle(new Vector3(x + .13f * Sin(i * 2.4f), 0, .3f + .1f * Cos(i * 2.4f) - .05f * i), .1f + .07f * (i % 3));

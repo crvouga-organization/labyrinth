@@ -79,6 +79,8 @@ namespace Labyrinth.Rendering
     {
         public const byte Clay = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40, Drum = 44, Stone = 48, Flame = 52,
             Glow = 56, Rill = 60; // a steady light in its own colour, and running water
+        // Charcoal on fire, where the panel is glass. Its lumps have no joints.
+        public const byte Coal = Stone;
         // A shelf's worth of books on one panel of cloth.
         public const byte Books = 8;
         // A way into a thick wall, on one panel of stone. The shader draws the

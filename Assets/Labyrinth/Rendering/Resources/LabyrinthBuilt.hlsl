@@ -133,15 +133,29 @@ Clothed Dress(Clad c, half3 turn)
         if (block) grow = .82 + .06 * float(c.cut & 7u);
     }
     if (painted) { uv = uv.yx; ux = ux.yx; uy = uy.yx; grow = 1.25; }
+    float seam = 1, sawn = float(c.cut) * .619;
     if (planks && board)
     {
-        // A single board stays clear of the joints in the scan.
+        // One plank of the scan to a board, clear of its joints. A face too wide
+        // for one was made of several, side by side. Each is cut from its own
+        // place, some of them the other way round, and none is ever folded.
         const float lo = .295, wide = .225;
         grow = 1.7;
-        float t = uv.x * grow * _LabSkinRate[SKIN_PLANKS].x / wide * .5 + float(c.cut) * .37;
-        t = frac(t) * 2 - 1;
-        flip.x = t < 0 ? -1 : 1;
-        uv.x = (lo + wide * abs(t)) / (_LabSkinRate[SKIN_PLANKS].x * grow);
+        float scale = _LabSkinRate[SKIN_PLANKS].x * grow, one = wide / scale;
+        float2 px = ddx(c.panel), py = ddy(c.panel);
+        float gain = 1 / max(1e-9, abs(px.x * py.y - py.x * px.y));
+        float2 spans = float2(length(c.dx * py.y - c.dy * px.y), length(c.dy * px.x - c.dx * py.x)) * gain;
+        // The grain runs the long way.
+        bool tall = spans.x < spans.y;
+        float broad = max(.005, round(min(spans.x, spans.y) * 200) * .005), count = max(1, ceil(broad / one - .3));
+        float at = saturate(tall ? c.panel.x : c.panel.y) * count, nth = min(floor(at), count - 1), t = at - nth;
+        float luck = Hash12(float2(nth * 1.7 + .5, float(c.cut) + 3.7)), share = min(1, broad / (count * one));
+        if (count > 1) { seam = min(t, 1 - t) * broad / count; sawn += luck; }
+        float2 along = tall ? float2(px.x, py.x) : float2(px.y, py.y);
+        flip.x = dot(float2(ux.x, uy.x), along) < 0 ? -1 : 1;
+        if (luck > .5) { t = 1 - t; flip.x = -flip.x; }
+        uv.x = (lo + wide * (t * share + frac(luck * 7.31) * (1 - share))) / scale;
+        uv.y += 3.1 * luck;
     }
     else if (block) uv.x *= flip.x;
     float3 rate = _LabSkinRate[(int)c.skin].xyz;
@@ -180,7 +194,7 @@ Clothed Dress(Clad c, half3 turn)
         float gain = 1 / max(1e-9, abs(turned));
         float2 spans = float2(length(c.dx * py.y - c.dy * px.y), length(c.dy * px.x - c.dx * py.x)) * gain;
         float2 rim = min(c.panel, 1 - c.panel) * spans;
-        edge = min(rim.x, rim.y);
+        edge = min(seam, min(rim.x, rim.y));
         // Too small to see: spread the joint over the pixel.
         edge = max(edge, .35 * length(c.dx) - .01);
     }
@@ -240,7 +254,7 @@ Clothed Dress(Clad c, half3 turn)
         albedo = lerp(albedo, half3(.30, .29, .20), lichen);
         rough = max(rough, .7);
     }
-    if (board && planks) albedo *= .84 + .32 * frac(float(c.cut) * .619);
+    if (board && planks) albedo *= .84 + .32 * frac(sawn);
     if (block)
     {
         // Each block came from its own bed of the quarry.
@@ -383,6 +397,15 @@ half3 Kindled(half3 dye, float3 p, half facing)
 {
     half heat = saturate(.42 + .4 * facing + .9 * (Patch(p.xz * 2.6 + p.y * 1.9 + _LabWind.w * .3) - .5));
     return lerp(dye, half3(1, 1, 1), .3 * heat * heat) * (1.8 + 7 * heat * heat);
+}
+
+// Charcoal in a fire: a skin of ash where the air reaches it, red in between,
+// and all of it breathes. The light comes from here, see Lantern.In.
+half3 Embers(half3 light, half3 dye, float3 p, half up, float glow)
+{
+    half crack = Patch(p.xz * 43 + p.y * float2(37, 29)) - .5, breath = Patch(p.xz * 2.7 + _LabWind.w * .3) - .5;
+    half heat = saturate(.74 - .62 * up + 1.5 * crack + .5 * breath), hot = heat * heat;
+    return light * lerp(.012, .10, saturate(up + crack)) + lerp(dye, half3(1, .52, .12), hot) * (hot * (.6 + 5 * hot) * glow);
 }
 
 // Clean water a hand deep, never still. It shows its bed from above, and from
