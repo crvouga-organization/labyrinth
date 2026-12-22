@@ -71,17 +71,21 @@ try {
         }
         continue
       }
-      // {"hold":5,"rounds":6,"tries":[{"scale":1},{"scale":0.85}]} changes from one way to the next every five
-      // seconds, so that heat and whatever else the machine does fall on all of them.
+      // {"hold":5,"rounds":6,"tries":[{},{"scale":0.85}]} changes from one way to the next every five seconds,
+      // so that heat and whatever else the machine does fall on all of them. {"warm":60} heats it first, and
+      // {"flat":40} adds as many frames flat out each time, for the milliseconds. A try's "name" is what is printed.
       if (o.hold && o.tries?.length > 1) {
-        const missed = o.tries.map(() => []); let of = 0
+        const got = o.tries.map(() => ({ missed: [], spans: [], mids: [] })), at = (a, q) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(q * a.length))]; let of = 0
+        if (o.warm) { await set({}); const r = await page.evaluate(([c, s]) => look.hold(c, s), [cam, o.warm]); console.log(name.padEnd(10), `warmed for ${o.warm} s, ${r.late} of ${r.frames} missed, by thirds ${r.missed.join(' ')}`) }
         for (let k = 0; k < (o.rounds ?? 6); k++) for (const n of o.tries.keys()) {
-          const m = k % 2 ? o.tries.length - 1 - n : n
-          await set(o.tries[m]); const r = await page.evaluate(([c, s, n]) => look.hold(c, s, n), [cam, o.hold, o.flight]); missed[m].push(r.late); of += r.frames / o.tries.length
+          const m = k % 2 ? o.tries.length - 1 - n : n, g = got[m]
+          await set(o.tries[m]); const r = await page.evaluate(([c, s, n]) => look.hold(c, s, n), [cam, o.hold, o.flight]); g.missed.push(r.late); of += r.frames / o.tries.length
+          if (o.flat) { const r = await page.evaluate(([c, n]) => look.run(c, n, 4, 2), [cam, o.flat]); g.spans.push(...r.spans); g.mids.push(at(r.spans, .5)) }
         }
         for (const [n, t] of o.tries.entries()) {
-          const all = missed[n].reduce((a, b) => a + b, 0)
-          timed.push({ view: name, try: t, missed: missed[n], of }); console.log(name.padEnd(10), JSON.stringify(t).padEnd(16), `${(100 * all / of).toFixed(1).padStart(5)}% of ${of} missed, by rounds ${missed[n].join(' ')}`)
+          const g = got[n], all = g.missed.reduce((a, b) => a + b, 0), label = t.name ?? JSON.stringify(t)
+          timed.push({ view: name, try: t, of, ...g, spans: undefined, p50: o.flat && at(g.spans, .5), p95: o.flat && at(g.spans, .95) })
+          console.log(name.padEnd(10), label.padEnd(20), `${(100 * all / of).toFixed(1).padStart(5)}% of ${of} missed`, o.flat ? `flat out p50 ${f([at(g.spans, .5)])} p95 ${f([at(g.spans, .95)])}, rounds ${f(g.mids)}` : '', `missed by rounds ${g.missed.join(' ')}`)
         }
         continue
       }
