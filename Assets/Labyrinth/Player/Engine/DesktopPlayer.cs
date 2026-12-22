@@ -313,6 +313,7 @@ namespace Labyrinth.Player
             if (snapshot.HuntPlan != null) await Shape((maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps().Concat(shaped.Models.Steps(maze)));
             var water = new WaterDrawing(snapshot.Island, snapshot.HuntPlan);
             await Shape(water.Steps());
+            await Shape(AnimalSheet.Prepare());
             return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, dressed, water);
         }
 
@@ -471,7 +472,9 @@ namespace Labyrinth.Player
                 if (assets != null && district == null)
                 {
                     double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
-                    ScanMeshes.For(assets.Library).Share(ScanTextures.For(assets.Library), share * 1.5);
+                    var materials = ScanTextures.For(assets.Library);
+                    materials.Widest = SceneQuality.At(Settings.Quality).Scan;
+                    ScanMeshes.For(assets.Library).Share(materials, share * 1.5);
                     TreeShelf.For(assets.Library).Step(share * .5);
                 }
                 if (photos != null)

@@ -8,14 +8,13 @@ namespace Labyrinth.Art
 {
     public sealed partial class AnimalSkin
     {
-        float grade, turnRate;
+        float grade, turnRate, lastPose = float.NaN, stride;
 
         // The hunter supplies a body instead of a stride clock. Integrate the
         // resolved displacement, including a short step when turning in place.
         public void PoseHunter(Point position, float y, float yaw, Point velocity, float climb,
                                Point gaze, float seconds, float crouch = 0)
         {
-            if (species != Species.Hunter) throw new InvalidOperationException("Expected a hunter skin.");
             float dt = seconds - lastPose;
             bool continuous = dt >= 0 && dt < .25f;
             float response = continuous ? 1 - Exp(-15 * dt) : 1;

@@ -56,7 +56,7 @@ namespace Labyrinth.Rendering
             g.HandL = To(g.HandL, V(-.7f, -.1f, .5f), Max(sweep * .8f, run * .6f)); g.HandL = To(g.HandL, V(-.75f, -.45f, -.2f), swept);
             g.HandL = To(g.HandL, V(-.72f, .52f, .16f), call); g.HandR = To(g.HandR, V(.74f, .4f, .1f), call); g.HandR = To(g.HandR, V(.5f, -.72f, -.45f), run);
             g.HandR = To(g.HandR, V(.0f, -.72f, .62f), kneel); g.HandL = To(g.HandL, V(-.2f, -1.02f, .4f), broken); g.HandR = To(g.HandR, V(.3f, -.95f, .3f), broken);
-            g.FootL += V(-.04f, 0, .2f * Max(slam, sweep) + .42f * slammed + .3f * swept + .55f * down); g.FootR += V(.06f, 0, -.22f * Max(slam, sweep) - .3f * slammed - .2f * swept - .5f * down);
+            g.FootL += V(-.04f, 0, .2f * Max(slam, sweep) + .42f * slammed + .3f * swept + .55f * down); g.FootR += V(.06f, .26f * down, -.22f * Max(slam, sweep) - .3f * slammed - .2f * swept - .5f * down);
             g.ToeR += .8f * down;
             g.Pose(f, b, s);
             // Where the anchor points, and which way its flukes stand.
@@ -238,7 +238,7 @@ namespace Labyrinth.Rendering
                 // Folded in prayer. They open from the lowest up when she means harm.
                 float open = Max(Max(sweep, slam), Max(spit * .7f, call)), late = Rules.Ease(Rules.Clamp(open * 1.8f - tier * .16f, 0, 1)), idle = .07f * Sin(t * 1.1f + i * 1.7f);
                 float grab = Max(swept, slammed);
-                Carry(f, b, FoesForms.Arms + i, by, Q(-.75f * late + .45f * grab + idle + .1f * salt * Sin(t * 15 + i), side * (1.0f * late - .15f * grab) + idle, side * .3f * late));
+                Carry(f, b, FoesForms.Arms + i, by, Q(-.75f * late + .45f * grab + idle + .1f * salt * Sin(t * 15 + i) + .2f * Sin(i * 2.3f), side * (1.0f * late - .15f * grab) + idle + .22f * Sin(i * 3.7f), side * .3f * late + .24f * Sin(i * 1.9f + 1)));
             }
         }
 

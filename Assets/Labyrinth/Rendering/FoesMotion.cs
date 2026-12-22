@@ -143,7 +143,13 @@ namespace Labyrinth.Rendering
                 Vector3 at = from.Out(j[leg0] - j[owner]), goal = j[leg0 + 2] + to;
                 goal = Vector3.Lerp(goal, V(goal.X * 2.2f, j[leg0 + 2].Y, goal.Z), dead);
                 goal.Y = Max(goal.Y, j[leg0 + 2].Y) - sunk;
-                Vector3 end = Reach(b, j, leg0, leg0 + 1, leg0 + 2, at, goal, front ? V(0, .1f, -1) : V(0, .1f, 1), front ? -Z : Z);
+                Vector3 end = default;
+                // Lying down, the elbows go out to the sides and not into the floor.
+                for (int i = 0; i < 5; i++)
+                {
+                    end = Reach(b, j, leg0, leg0 + 1, leg0 + 2, at, goal, V(Sign(j[leg0].X) * .4f * i, .1f + .45f * i, front ? -1 : 1), front ? -Z : Z);
+                    if (b[leg0 + 1].At.Y > j[leg0 + 2].Y - sunk) break;
+                }
                 b[leg0 + 2] = new Bone(end, Q(.9f * air));
             }
             Paw(Cat.FrontL, body, Cat.Chest, g.FrontL, a * go, true); Paw(Cat.FrontR, body, Cat.Chest, g.FrontR, c * go, true);

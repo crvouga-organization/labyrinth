@@ -37,8 +37,20 @@ namespace Labyrinth.Rendering
             }
             See(FoeKind.Rat); See(FoeKind.Hound);
             See(plan.Edition < 2 ? FoeKind.Warden : FoeKind.Hunter);
+            See(plan.Boss);
             foreach (var den in plan.Lairs) See(den.Kind);
-            if (plan.Edition > 1) foreach (var den in plan.Walkers) See(den.Kind);
+            if (plan.Edition > 1)
+            {
+                // By day and by night, from behind the hedge, on somebody's
+                // errand and along the way out: RunIsland.cs and RunMazeFolk.cs.
+                foreach (var den in plan.Walkers) See(den.Kind);
+                foreach (var hide in plan.Ambushes) See(hide.Kind);
+                foreach (var job in plan.Jobs) if (job.Card.Foes > 0) See(job.Card.Foe);
+                See(plan.Card.Day); See(plan.Card.Night); See(FoeKind.Moth);
+                for (int i = 0; i < plan.Maze.Bays.Count; i++)
+                    if (plan.AreaOf(i) is AreaKind.Hedges) See(FoeKind.Briar);
+                    else if (plan.AreaOf(i) is AreaKind.Halls or AreaKind.Clock) See(FoeKind.Sentinel);
+            }
             for (int i = 0; i < seen.Length; i++) if (seen[i] && Has((FoeKind)i)) yield return (FoeKind)i;
         }
 
