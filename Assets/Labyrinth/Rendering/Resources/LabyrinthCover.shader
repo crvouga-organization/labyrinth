@@ -64,11 +64,12 @@ Shader "Labyrinth/Cover"
         }
 
         // Snow lies in lumps over the upper half of a tuft, and the more of it
-        // the farther that leans. The foot stands dark in the shelter of the
+        // the farther that leans. About half of the tips stay bare, or tall
+        // grass would be a bundle of white spikes. The foot stands dark in the shelter of the
         // rest. Ash is dust and clings to all of it. "lump" is 0 to 1.
         half3 Laid(half3 albedo, float t, float bow, half lump)
         {
-            half snow = smoothstep(.42, .68, smoothstep(.22, .80, t) * saturate(.42 + .75 * bow) + .9 * (lump - .5)) * _LabLand.x;
+            half snow = smoothstep(.52, .76, smoothstep(.22, .80, t) * saturate(.30 + .45 * bow) + 1.4 * (lump - .5)) * _LabLand.x;
             half ash = saturate(.42 + .50 * t) * lerp(.55, 1, lump) * .85 * _LabLand.y;
             return lerp(lerp(albedo, half3(.17, .163, .155), ash), half3(.70, .72, .75), snow);
         }
