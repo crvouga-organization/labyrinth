@@ -13,13 +13,13 @@ internal static partial class Shot {
     public long Put<T>(T[] data) where T : struct => Put(MemoryMarshal.AsBytes(data.AsSpan()));
     public void Texture(string name, string kind, string format, int width, int height, int layers, ReadOnlySpan<byte> data, string wrap = "repeat", int mips = 0, bool generate = true, int aniso = 0, int cam = -1) =>
       textures.Add($"{{\"name\":\"{name}\",{(cam < 0 ? "" : $"\"cam\":{cam},")}\"kind\":\"{kind}\",\"format\":\"{format}\",\"w\":{width},\"h\":{height},\"layers\":{layers},\"offset\":{Put(data)},\"wrap\":\"{wrap}\",\"mips\":{mips},\"generate\":{(generate ? "true" : "false")},\"aniso\":{aniso}}}");
-    public void Mesh<T>(string name, string layout, T[] vertices, int[] faces, V low, V high, string program, string pass, string shadow = null, bool twosided = false, float[] placed = null, bool writes = true, bool everywhere = false, string at = null, int cam = -1, float[] extra = null, int frame = -1) where T : struct {
+    public void Mesh<T>(string name, string layout, T[] vertices, int[] faces, V low, V high, string program, string pass, string shadow = null, bool twosided = false, float[] placed = null, bool writes = true, bool everywhere = false, string at = null, int cam = -1, float[] extra = null, int frame = -1, int[] cams = null) where T : struct {
       if (faces.Length == 0 || placed != null && placed.Length == 0) return;
       string F(float x) => x.ToString("R", CultureInfo.InvariantCulture);
       long vo = Put(vertices), io = Put(faces), no = placed == null ? 0 : Put(placed);
       meshes.Add($"{{\"name\":\"{name}\",\"layout\":\"{layout}\",\"vo\":{vo},\"vb\":{vertices.Length * Marshal.SizeOf<T>()},\"io\":{io},\"count\":{faces.Length},\"program\":\"{program}\",\"pass\":\"{pass}\"" +
         (shadow != null ? $",\"shadow\":\"{shadow}\"" : "") + (twosided ? ",\"twosided\":true" : "") + (writes ? "" : ",\"writes\":false") + (at == null ? "" : "," + at) + (placed != null ? $",\"placed\":{placed.Length / 8},\"no\":{no}" : "") +
-        (cam < 0 ? "" : $",\"cam\":{cam}") + (frame < 0 ? "" : $",\"frame\":{frame}") + (extra == null ? "" : $",\"extra\":{Put(extra)},\"extras\":{extra.Length}") +
+        (cam < 0 ? "" : $",\"cam\":{cam}") + (cams == null ? "" : $",\"cam\":[{string.Join(",", cams)}]") + (frame < 0 ? "" : $",\"frame\":{frame}") + (extra == null ? "" : $",\"extra\":{Put(extra)},\"extras\":{extra.Length}") +
         (everywhere ? "" : $",\"box\":[{F(low.X)},{F(low.Y)},{F(low.Z)},{F(high.X)},{F(high.Y)},{F(high.Z)}]") + "}");
     }
     // One set of copies drawn many ways: for each camera, frame and pass (the picture, then three shadow maps) a start and a count.
@@ -82,7 +82,7 @@ internal static partial class Shot {
   static void Look(string dir, Chunk[] chunks, IngredientLibrary dist, string[][] cams) {
     var clock = System.Diagnostics.Stopwatch.StartNew(); void Lap(string s) { Console.WriteLine($"  {s} {clock.ElapsedMilliseconds} ms"); clock.Restart(); }
     var pack = new Pack(dir); var tiles = new DistrictTiles(dist); var rows = new PigmentRows(tiles);
-    var facts = new FrameFacts();
+    var facts = new FrameFacts { Fair = Environment.GetEnvironmentVariable("FAIR") == "1" };
     // Older surfaces.
     // Scans.
     Skins(pack, facts, Environment.GetEnvironmentVariable("SKINS") ?? ".local/studio/surfaces/surfaces.raw");
@@ -191,9 +191,9 @@ internal static partial class Shot {
   static readonly LampPick Pick = new LampPick();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
-    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain);
+    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain, float.Parse(Environment.GetEnvironmentVariable("FRONT") ?? "0"));
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
-    facts.Light(s.Sun, rain, S.Climate.Humidity, cover);
+    facts.Light(s.Sun, rain, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
     facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
     V ahead = V.Normalize(look - eye), key = new V(facts.Values[0].X, facts.Values[0].Y, facts.Values[0].Z);
     var view = M.CreateLookAtLeftHanded(eye, look, V.UnitY) * M.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000);

@@ -140,6 +140,7 @@ namespace Labyrinth.Rendering
             if (this.maze == null) this.maze = new MazeDrawing(plan, island);
             this.maze.Finish();
             foreach (var bed in this.maze.Beds) meshes.Place(bed, parent, At(bed.At, bed.Y));
+            meshes.Watch(this.maze.Sight);
 
             for (int i = 1; i < (int)Ware.Count; i++) { var ware = (Ware)i; if (Wares.IsWeapon(ware)) weapons[i] = Shape(100 + i, () => Fittings.Weapon(ware)); }
             weapons[(int)Ware.Count] = Shape(100 + (int)Ware.Count, () => Fittings.Weapon(Ware.Count));
