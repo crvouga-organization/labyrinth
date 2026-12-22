@@ -268,6 +268,15 @@ namespace Labyrinth.Baking
             }
             float girth = (Habit.Bole - twig) / MathF.Max(1e-4f, Radius[0] - twig);
             for (int i = 0; i < n; i++) Radius[i] = twig + (Radius[i] - twig) * girth;
+            // Where a stout limb forks its wood narrows over a length and not
+            // at once, or the bole has a bottle's neck under its crown.
+            for (int i = 1; i < n; i++)
+            {
+                int p = Parent[i];
+                bool heir = Heir[p] == i;
+                if (heir || Radius[i] > Radius[p] * .5f)
+                    Radius[i] = MathF.Max(Radius[i], Radius[p] * (heir ? 1 : .95f) - .11f * (At[i] - At[p]).Length());
+            }
             // A stem never thickens upward, and straight steps bend a little.
             for (int pass = 0; pass < 2; pass++)
                 for (int i = 1; i < n; i++)

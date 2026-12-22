@@ -23,35 +23,42 @@ namespace Labyrinth.Rendering
         readonly float[] lidTurn, dial;
         readonly Transform[] teeth, falls;
         readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[5], puffs = new Mesh[5];
-        readonly Mesh flames, lamp;
+        Mesh flames, lamp;
         readonly List<(Light Source, float Power)> fires = new List<(Light, float)>();
         readonly List<Vector3> hearths = new List<Vector3>();
         readonly Light[] lamps = new Light[Rules.Crew];
-        readonly Light glow;
+        Light glow;
         readonly List<Flash> flashes = new List<Flash>();
         RenderParams solid;
 
-        internal HuntScene(RunPlan plan, IIsland island, DistrictMeshes meshes, Material material, Transform parent, MazeDrawing maze = null)
+        // Whole once Steps are done.
+        internal HuntScene(RunPlan plan, Material material)
         {
             this.plan = plan;
-            this.maze = maze;
             this.material = material;
             solid = new RenderParams(material)
             {
                 shadowCastingMode = ShadowCastingMode.On, receiveShadows = true, lightProbeUsage = LightProbeUsage.Off
             };
+            int count = plan.Spots.Count;
+            roots = new Transform[count];
+            lids = new Transform[count]; turning = new Transform[count]; glowing = new Transform[count]; ropes = new Transform[count];
+            lidTurn = new float[count]; dial = new float[count];
+            teeth = new Transform[plan.Spikes.Count];
+            falls = new Transform[plan.Falls.Count];
+        }
+
+        internal IEnumerable<object> Steps(IIsland island, DistrictMeshes meshes, Transform parent, MazeDrawing drawing = null)
+        {
             var shapes = new Dictionary<int, Mesh>();
             Mesh Shape(int key, Func<Fittings> make)
             {
                 if (!shapes.TryGetValue(key, out var mesh)) shapes.Add(key, mesh = meshes.Upload("Run piece " + key, make()));
                 return mesh;
             }
-            int count = plan.Spots.Count;
-            roots = new Transform[count];
-            lids = new Transform[count]; turning = new Transform[count]; glowing = new Transform[count]; ropes = new Transform[count];
-            lidTurn = new float[count]; dial = new float[count];
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < roots.Length; i++)
             {
+                if (i % 8 == 7) yield return "furniture";
                 var spot = plan.Spots[i];
                 var root = new GameObject(spot.Kind.ToString()).transform;
                 root.SetParent(parent, false);
@@ -95,6 +102,7 @@ namespace Labyrinth.Rendering
                         ropes[i].gameObject.SetActive(false);
                         break;
                     case SpotKind.Barrel: break; // Props
+                    case SpotKind.Ladder: case SpotKind.Swing: break; // MazePieces
                     case SpotKind.Place: case SpotKind.Errand: case SpotKind.Lore: case SpotKind.Pool: case SpotKind.Blind: break; // BuildIsland
                     default:
                         int arg = spot.Kind is SpotKind.Mural or SpotKind.Fallen ? spot.Arg : 0;
@@ -116,7 +124,7 @@ namespace Labyrinth.Rendering
                 fires.Add((light, power));
             }
 
-            teeth = new Transform[plan.Spikes.Count];
+            yield return "furniture";
             for (int i = 0; i < teeth.Length; i++)
             {
                 var lane = plan.Spikes[i];
@@ -125,7 +133,7 @@ namespace Labyrinth.Rendering
                 teeth[i] = meshes.Place(Shape(2, Fittings.SpikeTeeth), parent, At(lane.At, lane.Y));
                 teeth[i].localRotation = turn;
             }
-            falls = new Transform[plan.Falls.Count];
+            yield return "traps";
             for (int i = 0; i < falls.Length; i++)
             {
                 var wall = plan.Falls[i];
@@ -134,13 +142,22 @@ namespace Labyrinth.Rendering
                 falls[i].localRotation = Turn(wall.Normal.Yaw);
                 falls[i].gameObject.SetActive(false);
             }
-            for (int i = 0; i < plan.Trails.Count; i++) Trail(plan.Trails[i], island, meshes, parent);
+            for (int i = 0; i < plan.Trails.Count; i++)
+            {
+                yield return "trails";
+                Trail(plan.Trails[i], island, meshes, parent);
+            }
             var spire = plan.Maze.Spire;
             if (spire != null) meshes.Place(meshes.Upload("Spire", Fittings.Spire(spire, island.Seed)), parent, At(spire.At, spire.Floor));
-            if (this.maze == null) this.maze = new MazeDrawing(plan, island);
-            this.maze.Finish();
-            foreach (var bed in this.maze.Beds) meshes.Place(bed, parent, At(bed.At, bed.Y));
-            meshes.Watch(this.maze.Sight);
+            yield return "spire";
+            maze = (drawing ?? new MazeDrawing(plan, island)).Finish();
+            foreach (var bed in maze.Beds)
+            {
+                yield return "hedges";
+                meshes.Place(bed, parent, At(bed.At, bed.Y));
+            }
+            meshes.Watch(maze.Sight);
+            yield return "hedges";
 
             for (int i = 1; i < (int)Ware.Count; i++) { var ware = (Ware)i; if (Wares.IsWeapon(ware)) weapons[i] = Shape(100 + i, () => Fittings.Weapon(ware)); }
             weapons[(int)Ware.Count] = Shape(100 + (int)Ware.Count, () => Fittings.Weapon(Ware.Count));
@@ -148,6 +165,7 @@ namespace Labyrinth.Rendering
             for (int i = 1; i < thrown.Length; i++) { int kind = i; thrown[i] = Shape(300 + i, () => Fittings.Thrown(kind)); puffs[i] = Shape(310 + i, () => Fittings.Puff(kind)); }
             flames = Shape(320, Fittings.Flames);
             lamp = Shape(321, Fittings.HandLamp);
+            yield return "wares";
 
             Light Point(string name, Color color)
             {
@@ -161,17 +179,14 @@ namespace Labyrinth.Rendering
             }
             for (int i = 0; i < lamps.Length; i++) lamps[i] = Point("Crew lantern", new Color(1, .72f, .38f));
             glow = Point("Burning Tideglass", new Color(1, .8f, .42f));
-            BuildFoes(island, meshes, parent);
-            if (plan.Edition < 2) return;
-            BuildMaze(island, meshes, parent);
-            BuildPuzzles(island, meshes, parent);
-            BuildIsland(island, meshes, parent);
+            foreach (object _ in BuildFoes(island, meshes, parent)) yield return "foes";
+            if (plan.Edition < 2) yield break;
+            foreach (object _ in BuildMaze(meshes, parent)) yield return "maze";
+            foreach (object _ in BuildPuzzles(island, meshes, parent)) yield return "puzzles";
+            foreach (object _ in BuildIsland(island, meshes, parent)) yield return "island pieces";
         }
 
         // What the second edition adds. Each part draws itself in its own file.
-        partial void BuildMaze(IIsland island, DistrictMeshes meshes, Transform parent);
-        partial void BuildPuzzles(IIsland island, DistrictMeshes meshes, Transform parent);
-        partial void BuildIsland(IIsland island, DistrictMeshes meshes, Transform parent);
         partial void ShowMaze(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);
         partial void ShowPuzzles(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);
         partial void ShowIsland(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);

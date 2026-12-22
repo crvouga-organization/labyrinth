@@ -51,7 +51,7 @@ namespace Labyrinth.Player
         PanelRenderer rendererUI;
         RenderTexture canvas, target;
         Voyage voyage;
-        IslandPresentation district;
+        IslandPresentation district, opening;       // on show, and still being put up
         PlayerAssets assets;
         Task<SceneAssets> assembling;
         CancellationTokenSource assemblyCancel;
@@ -152,7 +152,7 @@ namespace Labyrinth.Player
                 if (Flow?.Pending != null) ui.Busy(Flow.Pending);
                 else if (installed != null && !installed.Active || previous != null || retrying != null)
                     ui.Waiting("Checking installation");
-                else if (assembling != null) ui.Waiting("Preparing the island");
+                else if (assembling != null || opening != null) ui.Waiting("Preparing the island");
                 else if (voyage != null) Resume();
                 else if (Flow != null) ui.Title();
                 else ui.Waiting("Preparing…");
@@ -317,6 +317,16 @@ namespace Labyrinth.Player
             return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, dressed, water);
         }
 
+        // The next run is one key away once this one is over. Shape its island
+        // while the summary is read, so that starting again is quick.
+        void LookAhead()
+        {
+            var view = frame.Current;
+            if (land == null && view.Hunt != null && view.Next != null && (view.Won || view.Wipe))
+                land = new BrowserLand(view.Next, assets.Library, Share);
+        }
+#endif
+
         // How long the land may be worked in one frame, in seconds. Nothing
         // moves on a loading page, so it takes nearly all of the time, and more
         // of it when frames are slow: a browser that draws in software is still
@@ -329,16 +339,6 @@ namespace Labyrinth.Player
             if (district == null) return Math.Min(1, Math.Max(0.1, last * 0.75));
             return frame.Current.Wipe ? Math.Min(0.25, Math.Max(0.03, last * 0.5)) : 0.005;
         }
-
-        // The next run is one key away once this one is over. Shape its island
-        // while the summary is read, so that starting again is quick.
-        void LookAhead()
-        {
-            var view = frame.Current;
-            if (land == null && view.Hunt != null && view.Next != null && (view.Won || view.Wipe))
-                land = new BrowserLand(view.Next, assets.Library, Share);
-        }
-#endif
 
         bool CanOpen => Flow != null && !Flow.Busy && Flow.Session == null && voyage == null &&
             previous == null && retrying == null && !closing &&
@@ -570,11 +570,18 @@ namespace Labyrinth.Player
                 assemblyCancel = null;
                 var scene = job.GetAwaiter().GetResult();
 #if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
-                district = new IslandPresentation(scene, lens, options.Silent,
+                opening = new IslandPresentation(scene, lens, options.Silent,
                     crowd == null ? null : chunk => CrowdStudy.Scenery(scene.Island, chunk));
 #else
-                district = new IslandPresentation(scene, lens, options.Silent);
+                opening = new IslandPresentation(scene, lens, options.Silent);
 #endif
+            }
+            if (opening != null)
+            {
+                for (double until = Time.realtimeSinceStartupAsDouble + Share(); !opening.Step();)
+                    if (Time.realtimeSinceStartupAsDouble >= until) return;
+                district = opening;
+                opening = null;
                 mountedThisFrame = true;
                 ApplySettings();
                 if (installed == null || installed.Active) Resume();
@@ -733,6 +740,8 @@ namespace Labyrinth.Player
                 assembling = null;
             }
             Forget();
+            opening?.Dispose();
+            opening = null;
             district?.Dispose();
             district = null;
             mountedThisFrame = false;

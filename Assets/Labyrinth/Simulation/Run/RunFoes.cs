@@ -608,7 +608,7 @@ namespace Labyrinth.Simulation
                 if (f.At.Distance(at) < 1.5f)
                 {
                     if (f.State != FoeState.Summon) Enter(ref f, FoeState.Summon, 60);
-                    else if (f.Timer == 0) { run.Aid = false; StandUp(down, -1); Enter(ref f, FoeState.Chase, 0); }
+                    else if (f.Timer == 0) { run.Aid = false; StandUp(down, -1, f.At, f.Y); Enter(ref f, FoeState.Chase, 0); }
                 }
                 else Pace(ref f, Waypoint(f.At, at), card.Pace);
                 return;

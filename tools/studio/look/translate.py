@@ -48,6 +48,8 @@ def translate(job):
     code, stage, entry, name, defines = job
     code = ''.join(f'#define {d} 1\n' for d in defines) + frame_first(expand(code, set()))
     code = re.sub(r'^[ \t]*#pragma .*$', '', code, flags=re.M)
+    # The engine sets this one for each shadow map. Here it is the sun or moon of the frame.
+    code = re.sub(r'^[ \t]*float3 _LightDirection;', '#define _LightDirection _LabSun.xyz', code, flags=re.M)
     source, binary, shader = (OUT / f'{name}.{stage}{x}' for x in ('.hlsl', '.spv', ''))
     source.write_text(code)
     for command in (
