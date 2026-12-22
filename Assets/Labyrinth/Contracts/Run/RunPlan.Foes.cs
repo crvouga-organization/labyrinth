@@ -95,6 +95,7 @@ namespace Labyrinth.Contracts
                 if (den.Bay < 0) { abroad.Add(den); continue; }
                 var last = packs.Count > 0 ? packs[packs.Count - 1] : null;
                 bool same = last != null && last.Bay == den.Bay && last.Woken == den.Woken && last.Threat == den.Threat;
+                if (Warm(den.At)) continue;
                 if (same && last.Kind == FoeKind.Rat && den.Kind == FoeKind.Rat && last.At.Distance(den.At) < 2) continue;
                 packs.Add(new Pack { At = den.At, Bay = den.Bay, Threat = den.Threat, Woken = den.Woken, Kind = den.Kind, Company = same });
             }
@@ -115,7 +116,11 @@ namespace Labyrinth.Contracts
                     for (int i = 0; i < deck.Count && !placed; i++)
                     {
                         var kind = deck[i];
+                        int first = lairs.Count;
                         if (!Suits(kind, pack, before, dealt) || !Lay(land, pack, kind)) continue;
+                        bool warm = false;
+                        for (int k = first; k < lairs.Count; k++) warm |= Warm(lairs[k].At);
+                        if (warm) { lairs.RemoveRange(first, lairs.Count - first); continue; }
                         deck.RemoveAt(i);
                         dealt[(int)kind]++;
                         before = pack.Woken ? FoeKind.Count : kind;
@@ -126,6 +131,14 @@ namespace Labyrinth.Contracts
             }
             Enthrone(land, dice, lairs);
             lairs.AddRange(abroad);
+        }
+
+        // Nobody keeps house beside a fire that a stranger might sit at. Some
+        // fires were laid after the first lairs were dug.
+        bool Warm(Point at)
+        {
+            foreach (var s in spots) if (s.Kind == SpotKind.Hearth && s.Ring != Ring.None && s.At.Distance(at) < 6.2f) return true;
+            return false;
         }
 
         // At most this many of the ones that shape a whole court around them.
