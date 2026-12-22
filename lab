@@ -50,15 +50,15 @@ def build_checks():
     run('dotnet', 'build', CHECKS, '-c', 'Release', '-m:1', '--nologo', '--verbosity', 'quiet')
 
 
-def check_ingredients():
+def stage_ingredients(folder):
+    """Bake the reusable art into a scratch project. Returns the suite that opens and draws it."""
     sys.path.insert(0, str(ROOT / 'tools/headless'))
     import identity
     run('dotnet', 'run', '--project', identity.INGREDIENTS, '-c', 'Release', '--', 'test')
-    with tempfile.TemporaryDirectory() as folder:
-        project = Path(folder)
-        (project / 'Assets').mkdir()
-        staged = identity.stage_ingredients(ROOT, project)
-        run('dotnet', RUNNER, 'ingredients', project / 'Assets/StreamingAssets', staged['ingredients.index'])
+    project = Path(folder)
+    (project / 'Assets').mkdir()
+    staged = identity.stage_ingredients(ROOT, project)
+    return ['ingredients', str(project / 'Assets/StreamingAssets'), staged['ingredients.index']]
 
 
 def verify(args):
@@ -80,7 +80,6 @@ def verify(args):
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/headless')
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/player', '-t', 'tools')
     run('dotnet', 'run', '--project', 'tools/catalogue', '-c', 'Release', '--', 'test')
-    check_ingredients()
     # The longest go first, so that two at a time end together. A sweep needs the machine to itself.
     suites = []
     for suite in ('run', 'world', 'journey', 'bridge', 'foundations', 'life', 'presentation', 'room', 'voyage', 'controls'):
@@ -88,7 +87,8 @@ def verify(args):
         if options.sweep and suite == 'world':
             extra.append('--sight')
         suites.append([suite, *extra])
-    run_suites(suites, 1 if options.sweep else 2)
+    with tempfile.TemporaryDirectory() as folder:
+        run_suites([stage_ingredients(folder), *suites], 1 if options.sweep else 2)
     if options.sweep:
         index = ROOT / 'content/islands' / (ROOT / 'tools/catalogue/islands.sha256').read_text().strip() / 'islands.index'
         run('dotnet', RUNNER, 'foundations', '--index', index)
