@@ -224,10 +224,12 @@ Shader "Labyrinth/Tide and Timber"
                 // Shakes and reed run down the slope they lie on.
                 bool laid = skin == SKIN_SHAKES + 1u || skin == SKIN_THATCH + 1u;
                 // Courses run level and square with the works, whatever has
-                // broken away from the face since.
+                // broken away from the face since. A floor that slopes is still
+                // seen from above.
                 uint bond = family == 0u && skin != SKIN_MASONRY + 1u && skin != SKIN_PLASTER + 1u && (kind >= 12u || kind < 5u) ? cut >> 6u : 0u;
-                if (bond != 0u) face = normalize(float3(face.x, 0, face.z) + float3(0, 0, 1e-4));
-                if (family == 5u || kind < 5u && !laid || bond != 0u && max(abs(face.x), abs(face.z)) > .9)
+                bool floored = size.y >= .75;
+                if (bond != 0u && !floored) face = normalize(float3(face.x, 0, face.z) + float3(0, 0, 1e-4));
+                if (family == 5u || kind < 5u && !laid || bond != 0u && (floored || max(abs(face.x), abs(face.z)) > .9))
                     face = size.y >= max(size.x, size.z) ? float3(0, face.y < 0 ? -1 : 1, 0) :
                            size.x > size.z ? float3(face.x < 0 ? -1 : 1, 0, 0) : float3(0, 0, face.z < 0 ? -1 : 1);
                 // Carving keeps the courses of the wall it was cut from.
