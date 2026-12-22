@@ -222,21 +222,21 @@ Shader "Labyrinth/Sea"
                 float4 lod = max(0, log2(float4(max(texel, away * (away > 86 ? .048 : .018)), texel, fine, fine) * 128 / float4(TILE_A, TILE_B, TILE_C, TILE_D)));
                 float3 a = i.wind.xyz;
                 float2 qb = float2(.87 * q.x - .49 * q.y, .87 * q.y + .49 * q.x);
-                float4 b = WindTile(qb + 3.1, TILE_B, seconds, lod.y);
+                float2 b = WindTile(qb + 3.1, TILE_B, seconds, lod.y);
                 float2 slope = a.xy * gain.x + float2(.87 * b.x + .49 * b.y, .87 * b.y - .49 * b.x) * gain.y;
                 // What is only a few pixels long goes before it is lost in them.
                 float2 kept = float2(smoothstep(3.2, 2.2, lod.z), smoothstep(2.6, 1.4, lod.w));
                 [branch] if (kept.x > 0)
                 {
                     float2 qc = float2(.92 * q.x + .39 * q.y, .92 * q.y - .39 * q.x);
-                    float4 c = WindTile(qc, TILE_C, seconds, lod.z);
+                    float2 c = WindTile(qc, TILE_C, seconds, lod.z);
                     slope += float2(.92 * c.x - .39 * c.y, .92 * c.y + .39 * c.x) * (gain.z * kept.x);
                 }
                 float2 twinkle = 0;
                 [branch] if (kept.y > 0)
                 {
                     float2 qd = float2(.97 * q.x - .24 * q.y, .97 * q.y + .24 * q.x);
-                    float4 e = WindTile(qd + 1.7, TILE_D, seconds, lod.w);
+                    float2 e = WindTile(qd + 1.7, TILE_D, seconds, lod.w);
                     float2 last = float2(.97 * e.x + .24 * e.y, .97 * e.y - .24 * e.x) * (gain.w * kept.y);
                     slope += last;
                     // The smallest of all still glitter.
@@ -271,7 +271,8 @@ Shader "Labyrinth/Sea"
                 // foam is left lying, opens into a web and thins to threads,
                 // carried up with the crest and drawn back down the beach.
                 float often = saturate((SwellSize() * coast.z * 1.12 / max(.05, coast.y) - .82) * 2.2);
-                float caps = saturate((_LabWind.z - 5) * .13) * smoothstep(.10, .26, a.z + .75 * b.w * gust) * saturate(coast.y * .4);
+                float caps = saturate((_LabWind.z - 5) * .13) * saturate(coast.y * .4);
+                [branch] if (caps > 0) caps *= smoothstep(.10, .26, a.z + .75 * WindHeave(qb + 3.1, TILE_B, seconds, lod.y).y * gust);
                 float white = 0, heap = 0, churn = 0, close = 0;
                 float keen = 3.14159 * w.sharp * (1 + 1.7 * w.lean);
                 half3 foam = 0;

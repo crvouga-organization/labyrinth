@@ -61,8 +61,9 @@ Shader "Labyrinth/Stream"
             float4 Riffle(float phase, float across, float2 rate, float metric, float beat, float texel)
             {
                 float lod = max(0, log2(texel * 128 * max(rate.x / metric, rate.y)));
-                float4 t = SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(-phase * rate.x, across * rate.y, beat), lod);
-                return float4(-t.x, t.y, saturate((lod - .5) * .24), t.w * 6.667);
+                float3 at = float3(-phase * rate.x, across * rate.y, beat);
+                float2 t = SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, at, lod).xy;
+                return float4(-t.x, t.y, saturate((lod - .5) * .24), SAMPLE_TEXTURE3D_LOD(_LabHeaves, sampler_LabHeaves, at, lod).y * 6.667);
             }
 
             // Ice as Waters.At lets a walker stand on it. Clear and dark where it
@@ -74,7 +75,7 @@ Shader "Labyrinth/Stream"
                 float falls = smoothstep(.20, .8, pitch), rough = saturate(falls + white * .9), close = saturate(1.4 - print * 9);
                 // It froze over ripples, and over a fall in long folds.
                 float2 folds = float2(p.x * way.y - p.y * way.x, (p.x * way.x + p.y * way.y) * lerp(1, .22, falls));
-                float4 r = SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(folds * .42, .31), max(0, log2(print * 54)));
+                float2 r = SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(folds * .42, .31), max(0, log2(print * 54))).xy;
                 float2 bump = (r.x * float2(way.y, -way.x) + r.y * way) * (6.667 * lerp(.045, .34, rough));
                 // Cracks run where the caustics draw their nets.
                 float crack = smoothstep(.52, .86, SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, p * .21 + .3, dx * .21, dy * .21).a) * close * (1 - rough);
