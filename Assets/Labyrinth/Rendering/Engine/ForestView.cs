@@ -116,11 +116,12 @@ namespace Labyrinth.Rendering
                 look.matProps = blocks[d.List];
                 look.material = cast && d.Level == 2 ? solid : trees;
                 look.shadowCastingMode = cast ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off;
-                // Near trees go first and hide what stands behind them.
-                look.worldBounds = new Bounds(at + on * (cast ? 0 : d.Level == 0 ? 6 : d.Level == 1 ? 32 : 80), Vector3.one * 800);
+                var mesh = shelf.At(d.Build, d.Level);
                 for (int k = 0; k < d.Count; k += 500)
                 {
-                    Graphics.RenderMeshInstanced(look, shelf.At(d.Build, d.Level), 0, placed, Math.Min(500, d.Count - k), d.From + k);
+                    int some = Math.Min(500, d.Count - k);
+                    look.worldBounds = cast ? new Bounds(at, Vector3.one * 800) : Copies.Box(mesh, placed, d.From + k, some);
+                    Graphics.RenderMeshInstanced(look, mesh, 0, placed, some, d.From + k);
                     Calls++;
                 }
                 Triangles += d.Count * forest.Stock[d.Build].Triangles[d.Level];
