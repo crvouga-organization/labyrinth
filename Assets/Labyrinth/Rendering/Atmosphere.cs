@@ -137,7 +137,7 @@ namespace Labyrinth.Rendering
         // through the day, 1 as it touches the sea, and gone again by night.
         // Mist then gathers in the hollows, on a clear day too.
         const float Dew = .20f;
-        static float Low(float rise) => (1 - Rules.Ease((rise - .06f) / .36f)) * Rules.Ease((rise + .16f) / .16f);
+        static float Low(float rise) => (1 - Rules.Ease((rise - .12f) / .36f)) * Rules.Ease((rise + .16f) / .16f);
 
         // The sky goes with the fronts: cloud gathers before rain, parts after
         // it, and lies thicker over a damp island. Set to false, a dry sky
@@ -228,11 +228,13 @@ namespace Labyrinth.Rendering
             Vector3 toward = day ? sun : -sun;
             if (day)
             {
-                // A low sun passes over the ground and lands on trunks, walls
-                // and crowns. They throw some of it back into the shade.
-                Vector3 thrown = key * new Vector3(.30f, .21f, .11f) * (.11f * MathF.Sqrt(1 - sun.Y * sun.Y) * (1 - Rules.Ease(sun.Y / Tipped)));
-                up += thrown;
-                side += thrown * 1.4f;
+                // The blue goes out of the shade. A low sun passes over the
+                // ground and lands on trunks, walls and crowns, and they throw
+                // some of it back.
+                Vector3 calm = Vector3.Lerp(Vector3.One, new Vector3(1.21f, 1.10f, .79f), gold);
+                Vector3 thrown = new Vector3(1.05f, .90f, .45f) * (Vector3.Dot(key, Weigh) * .045f * MathF.Sqrt(1 - sun.Y * sun.Y) * gold);
+                up = up * calm + thrown;
+                side = side * calm + thrown * 1.4f;
             }
             Vector3 fall = up + key * MathF.Max(0, toward.Y);
             // The colour of the ground comes back up. Snow lights a face from below.

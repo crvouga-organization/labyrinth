@@ -127,7 +127,7 @@ internal static partial class Shot {
               extra: new[] { seen.Count, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), rate, pictures - 1 });
           }
         }
-        foreach (var b in seen) foreach (var foot in new[] { b.Pose.LeftFoot, b.Pose.RightFoot }) if (foot.Normal.Y > .4f) Stands(cam, k, foot.Sole, .52f);
+        foreach (var b in seen) foreach (var foot in new[] { b.Pose.LeftFoot, b.Pose.RightFoot }) Stands(cam, k, c => c.Foot(foot.Sole, foot.Forward, foot.Normal, foot.Pressure));
         foreach (var b in seen) {
           b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, b.Wears.Hide, b.Wears.Shape.Height });
           for (int bone = 0; bone < Figure.Bones; bone++) { sheets[at + bone * 12 + 3] += b.Rig.Origin.X; sheets[at + bone * 12 + 7] += b.Rig.Origin.Y; sheets[at + bone * 12 + 11] += b.Rig.Origin.Z; }
