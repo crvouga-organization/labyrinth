@@ -9,7 +9,7 @@ namespace Labyrinth.Rendering
     {
         public const int Oak = 0, Beech = 1, Alder = 2, Pine = 3, Fir = 4, Holm = 5, Palm = 6, Count = 7;
         // Four boughs a row. Slices from here on are boughs.
-        public const int Sheet = 1024, Cell = 256, Levels = 7, Bough = 64;
+        public const int Sheet = 1024, Cell = 256, Bough = 64;
         static readonly LeafKind[] Kinds = { LeafKind.Oak, LeafKind.Beech, LeafKind.Alder, LeafKind.Pine, LeafKind.Fir, LeafKind.Holm, LeafKind.Palm };
         // The pages are leaves in flat light. With this, in linear light, they
         // send back what leaves do: about .06 red, .10 green and .03 blue. LabyrinthTrees.hlsl has the same.
@@ -26,6 +26,41 @@ namespace Labyrinth.Rendering
         }
         public static int Many(int leaf) => Leaves.Of(Kinds[leaf]).Count;
         public static int Page(int leaf) => Leaves.At(Pick(leaf, 0)).Slice;
+
+        // Where a cell lies: a painted page, or below zero one of the boughs.
+        public static (int Slice, float U0, float V0, float U1, float V1) Patch(int cell)
+        {
+            if (cell >= 0)
+            {
+                ref readonly var c = ref Leaves.At(cell);
+                return (c.Slice + 1, c.U0, c.V0, c.U1, c.V1);
+            }
+            const float side = Cell / (float)Sheet, rim = 1.5f / Sheet;
+            float u = (~cell & 3) * side, v = (~cell >> 2) * side;
+            return (Bough + 1, u + rim, v + rim, u + side - rim, v + side - rim);
+        }
+    }
+
+    // How one build of tree grows. Metres, for a tree of the given height.
+    internal sealed class TreeHabit
+    {
+        public Timber Kind;
+        public float Height, Bole, Spread;     // bole and crown radius
+        public float Bare;                     // share of the height without a crown
+        public float Low, High;                // how the crown closes at its foot and its top
+        public float Lobes, Bend, Lean;
+        public int Points, Leaders = 1;
+        public float Step = .3f, Reach = 2.6f, Kill = .62f, Up = .12f, Along = .45f, Leader = .75f;
+        public float Card = .66f;              // metres across one spray
+        public int Cards = 3;                  // sprays at the end of a twig
+        public float Side = .8f;               // and on each piece of it before the end
+        public float Lift = .7f;               // how much sprays turn to the sky
+        public float Flare = .8f;
+        public int Skin, Leaf;                 // slices of the scans and of the leaves
+        public int Clouds;                     // foliage in flat pads instead of one crown
+        public bool Whorls;                    // boughs in tiers up a straight leader
+        public int Fronds;                     // one crown of long leaves and no branches
+        public float Broken;                   // share of the height a dead tree has lost
     }
 
     // The builds that stand in for every tree of an island: two or three grown

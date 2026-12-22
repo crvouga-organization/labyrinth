@@ -17,7 +17,7 @@ namespace Studio { internal static partial class Shot {
     WildlifeRoutes routes = null; Run("wildlife routes", () => routes = WildlifeRoutes.For(island, default));
     var chunks = new List<Chunk>(); double from = Worked(), held = 0, longest = 0;
     // The time up to a chunk belongs to what the chunk is.
-    foreach (var chunk in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: new WildSupports())) {
+    foreach (var chunk in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: new WildSupports(), undergrowth: false)) {
       double took = Worked() - from; held += took; longest = Math.Max(longest, took);
       if (chunk != null) { var s = At(Kind(chunk)); s.Sum += held; s.Worst = Math.Max(s.Worst, longest); s.Steps++; held = longest = 0; Run("sections", () => chunks.AddRange(District.VisibleSections(chunk))); }
       from = Worked();
@@ -26,7 +26,7 @@ namespace Studio { internal static partial class Shot {
     RunPlan plan = null; Run("run plan", () => plan = RunPlan.For(island)); var maze = new MazeDrawing(plan, island); Steps("maze", maze.Steps()); Run("hedges", () => Fittings.Hedges(plan, island));
     Steps("puzzles", Enumerable.Range(0, plan.Puzzles.Count).Select(i => new PuzzleStage(plan, i, island)));
     var models = new DistrictModels(island, library); foreach (var c in chunks) Steps("cut in pieces", models.Steps(c)); Steps("cut in pieces", models.Steps(maze));
-    var leaves = library.Load("foliage").Surfaces; var stock = new TreeStock(page => (leaves[page].Colour, leaves[page].Relief));
+    var grown = library.Load("trees"); var stock = new TreeStock(run => grown.Runs[run]);
     Steps("trees", stock.Prepare(Forest.Wanted(plan.Woods))); Run("trees", () => new Forest(plan.Woods, stock, p => island.Sample(p).Y));
     CoverSurvey survey = null; Run("cover", () => survey = new CoverSurvey(island, plan)); Run("cover", () => new CoverMap(survey).Fill(island.Port.Landing)); Run("cover", () => { for (int l = 0; l < CoverBlades.Levels; l++) CoverBlades.Build(l, out _, out _); });
     Run("stones", () => Stones.For(island, plan));

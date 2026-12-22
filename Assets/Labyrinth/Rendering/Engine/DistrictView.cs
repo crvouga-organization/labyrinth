@@ -350,7 +350,7 @@ namespace Labyrinth.Rendering
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
             if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
-            parts.Share(scans, 3);
+            if (!forest.Settle(3)) parts.Share(scans, 3);
             nature.Show(light, wind, seconds, camera);
             // The launch keeps its heights in the world, so it turns about its deck.
             var tilt = Quaternion.Euler(-ride.Pitch * Mathf.Rad2Deg, 0, -ride.Roll * Mathf.Rad2Deg);

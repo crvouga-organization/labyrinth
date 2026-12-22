@@ -78,6 +78,8 @@ namespace Labyrinth.Baking
             }
             output.Write(family.Scans.Length);
             output.Write(family.Scans);
+            output.Write(family.Runs.Bytes.Length);
+            output.Write(family.Runs.Bytes);
             return buffer.ToArray();
         }
 
