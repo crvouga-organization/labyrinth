@@ -41,6 +41,7 @@ namespace Labyrinth.Contracts
                     foreach (var s in plan.spikes) if (s.At.Distance(edge) < 5) Out[d] = 4.7f;
                     foreach (var f in plan.falls) if (f.At.Distance(edge) < 1) Out[d] = 5.2f;
                     foreach (var r in plan.risers) if (r.At.Distance(edge) < 1) Out[d] = 5.2f;
+                    foreach (var b in plan.bars) if (b.Wall.At.Distance(edge) < 1) Out[d] = 5;
                 }
                 foreach (var den in plan.lairs) if (den.At.Distance(Place.At) < 7) foes.Add((den.At, .85f));
             }
@@ -90,7 +91,7 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < bays.Count; i++)
             {
                 var kind = AreaOf(i);
-                if (kind == AreaKind.None || kind == AreaKind.Heart || lofty.Contains(i)) continue;
+                if (kind == AreaKind.None || kind == AreaKind.Heart || lofty.Contains(i) || Puzzling(i)) continue;
                 var n = new Nook(this, land, i);
                 beside.Clear();
                 foreach (var s in spots) if (s.At.Distance(n.At) < 8) beside.Add(s);
