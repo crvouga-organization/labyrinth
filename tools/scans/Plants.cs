@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Threading.Tasks;
+
+namespace Labyrinth.Scanning
+{
+    // Leaves keep the published cards, thinned along each blade.
+    static class Plants
+    {
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, string, Vector2, Vector2, int, int, Vector3, float), Lazy<Canvas>> Shared = new();
+
+        internal static void Make(Part part, Model whole)
+        {
+            var r = part.Recipe;
+            Vector2 lo = new(float.MaxValue), hi = new(float.MinValue);
+            foreach (var t in whole.T) { lo = Vector2.Min(lo, t); hi = Vector2.Max(hi, t); }
+            // Variants of one plant were published on one picture and share it here.
+            if (lo.X >= -.01f && lo.Y >= -.01f && hi.X <= 1.01f && hi.Y <= 1.01f) { lo = Vector2.Zero; hi = Vector2.One; }
+            var finish = whole.Finishes[whole.Face[0]];
+            if (whole.Face.Any(f => f != whole.Face[0])) throw new NotSupportedException(r.Name + " needs more than one painting");
+            var canvas = Shared.GetOrAdd((r.Asset, finish.Name, lo, hi, r.Width, r.Height, r.Gain, r.Saturation), k =>
+                new Lazy<Canvas>(() => Build.Graded(Copy(finish, k.Item3, k.Item4, r.Width, r.Height), r))).Value;
+            var l = new Level { P = whole.P, N = whole.N, I = whole.I, C = new Vector4[whole.P.Length],
+                T = whole.T.Select(t => (t - lo) / (hi - lo) * new Vector2(r.Width, r.Height)).ToArray() };
+            Unwrap.Tangents(l);
+            Sway(l, r.Wind);
+            part.Canvases.Add(canvas);
+            var near = Reduce.To(l, r.Triangles[0]);
+            part.Levels.Add(near); part.Paint.Add(0);
+            // A sprig of a few cards is its own far level.
+            if (r.Triangles.Length < 2 || near.Triangles < r.Triangles[1] * 3 / 2) return;
+            part.Levels.Add(Far(near, r.Triangles[1])); part.Paint.Add(0);
+        }
+
+        // Wind bends what stands far from the root. Phase separates the blades.
+        internal static void Sway(Level l, float wind)
+        {
+            float reach = l.P.Max(p => p.Length());
+            var weld = Model.Weld(l.P, out int count);
+            var root = Enumerable.Range(0, count).ToArray();
+            int Find(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
+            for (int f = 0; f < l.I.Length; f += 3)
+                for (int k = 1; k < 3; k++) { int a = Find(weld[l.I[f]]), b = Find(weld[l.I[f + k]]); if (a != b) root[Math.Max(a, b)] = Math.Min(a, b); }
+            for (int i = 0; i < l.P.Length; i++)
+            {
+                float t = Math.Clamp(l.P[i].Length() / reach, 0, 1);
+                float open = .45f + .55f * Math.Clamp(t * 1.4f, 0, 1);
+                l.C[i] = new Vector4(wind * t * t, open, Studio.Hash((uint)Find(weld[i]) * 2654435761u), .6f);
+            }
+        }
+
+        internal static Canvas Copy(Finish f, Vector2 lo, Vector2 hi, int w, int h)
+        {
+            var c = new Canvas(w, h);
+            Parallel.For(0, h, Paint.Threads, y =>
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    int at = y * w + x; const int n = 3;
+                    Vector3 colour = default, normal = default; float rough = 0, shade = 0, solid = 0;
+                    for (int k = 0; k < n * n; k++)
+                    {
+                        var uv = lo + (hi - lo) * new Vector2((x + (k % n + .5f) / n) / w, (y + (k / n + .5f) / n) / h);
+                        float a = f.Alpha?.At(uv.X, uv.Y).X ?? 1;
+                        solid += a;
+                        if (a < .3f) continue;
+                        colour += f.Colour.At(uv.X, uv.Y) * a;
+                        normal += (f.Normal.At(uv.X, uv.Y) * 2 - Vector3.One) * a;
+                        var s = f.Surface.At(uv.X, uv.Y);
+                        rough += s.Y * a; shade += (f.SurfaceHasShade ? s.X : 1) * a;
+                    }
+                    c.Alpha[at] = solid / (n * n);
+                    if (solid < .5f) continue;
+                    c.Colour[at] = colour / solid; c.Normal[at] = Vector3.Normalize(normal); c.Normal[at].Z = MathF.Max(c.Normal[at].Z, .1f);
+                    c.Rough[at] = MathF.Min(1, rough / solid); c.Shade[at] = MathF.Min(1, shade / solid); c.Thin[at] = .6f; c.Full[at] = true;
+                }
+            });
+            c.Bleed();
+            return c;
+        }
+
+        // Far off only the largest leaves count. They grow a little to stand in
+        // for the ones left out, so the plant keeps its weight and its outline.
+        static Level Far(Level near, int budget)
+        {
+            var weld = Model.Weld(near.P, out int count);
+            var root = Enumerable.Range(0, count).ToArray();
+            int Find(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
+            for (int f = 0; f < near.I.Length; f += 3)
+                for (int k = 1; k < 3; k++) { int a = Find(weld[near.I[f]]), b = Find(weld[near.I[f + k]]); if (a != b) root[Math.Max(a, b)] = Math.Min(a, b); }
+            float Area(int f) => Vector3.Cross(near.P[near.I[3 * f + 1]] - near.P[near.I[3 * f]], near.P[near.I[3 * f + 2]] - near.P[near.I[3 * f]]).Length() / 2;
+            var leaves = Enumerable.Range(0, near.Triangles).GroupBy(f => Find(weld[near.I[3 * f]])).Select(g => (Faces: g.ToArray(), Area: g.Sum(Area))).OrderByDescending(g => g.Area).ThenBy(g => g.Faces[0]).ToList();
+            var kept = leaves.Take(Math.Max(3, budget / 5)).ToList();
+            float grow = Math.Clamp(MathF.Sqrt(leaves.Sum(l => l.Area) / kept.Sum(l => l.Area)), 1, 1.15f);
+            var few = Reduce.Pick(near, kept.SelectMany(l => l.Faces).SelectMany(f => new[] { near.I[3 * f], near.I[3 * f + 1], near.I[3 * f + 2] }).ToArray(), near.Error);
+            weld = Model.Weld(few.P, out _);
+            var foot = new Dictionary<int, Vector3>(); int first = 0;
+            foreach (var leaf in kept)
+            {
+                var own = few.I.Skip(3 * first).Take(3 * leaf.Faces.Length).Distinct().ToArray(); first += leaf.Faces.Length;
+                var low = own.Select(i => few.P[i]).OrderBy(p => p.LengthSquared()).First();
+                foreach (int i in own) foot[i] = low;
+            }
+            for (int i = 0; i < few.P.Length; i++) few.P[i] = foot[i] + (few.P[i] - foot[i]) * grow;
+            return Reduce.To(few, budget);
+        }
+
+        // An orthographic photograph with coverage in alpha.
+        internal static void Shoot(Source s, Canvas photo, int px, int py, int w, int h, Vector3 corner, Vector3 right, Vector3 down, Vector3 front, float depth)
+        {
+            var r = Vector3.Normalize(right); var up = -Vector3.Normalize(down);
+            Parallel.For(0, h, Paint.Threads, y =>
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    int at = (py + y) * photo.W + px + x; const int n = 4;
+                    Vector3 colour = default, normal = default; float rough = 0, shade = 0; int hits = 0;
+                    for (int k = 0; k < n * n; k++)
+                    {
+                        var from = corner + right * ((x + (k % n + .5f) / n) / w) + down * ((y + (k / n + .5f) / n) / h) + front * depth;
+                        if (!s.Tree.Cast(from, -front, depth * 2, out var hit, s.Solid)) continue;
+                        var seen = s.At(hit.Triangle, hit.U, hit.V);
+                        var m = seen.Normal; if (Vector3.Dot(m, front) < 0) m = -m;
+                        colour += seen.Colour; normal += new Vector3(Vector3.Dot(m, r), Vector3.Dot(m, up), MathF.Max(.1f, Vector3.Dot(m, front)));
+                        rough += seen.Roughness; shade += seen.Shade; hits++;
+                    }
+                    photo.Alpha[at] = hits / (float)(n * n);
+                    if (hits < 3) continue;
+                    photo.Colour[at] = colour / hits; photo.Normal[at] = Vector3.Normalize(normal);
+                    photo.Rough[at] = Paint.Rougher(rough / hits, normal.Length() / hits); photo.Shade[at] = shade / hits; photo.Thin[at] = .6f; photo.Full[at] = true;
+                }
+            });
+        }
+    }
+}

@@ -217,6 +217,19 @@ namespace Labyrinth.Materials
             }
         }
 
+        public void Ball(Vector2 at, float radius, Vector3 colour, float sky)
+        {
+            layer += .5f;
+            for (int y = (int)(at.Y - radius - 1); y <= at.Y + radius + 1; y++)
+                for (int x = (int)(at.X - radius - 1); x <= at.X + radius + 1; x++)
+                {
+                    if (x < left || x >= right || y < bottom || y >= top) continue;
+                    var p = (new Vector2(x, y) - at) / radius;
+                    float cover = Math.Clamp((1 - p.Length()) * radius + .5f, 0, 1);
+                    if (cover > 0) Lay(y * Size + x, cover, colour, p / MathF.Sqrt(MathF.Max(.1f, 1 - p.LengthSquared())), .1f, sky);
+                }
+        }
+
         // Darken towards the ground a cell stands on.
         public void Fade(float ground, float reach, float least)
         {

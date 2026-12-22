@@ -1,0 +1,212 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Labyrinth.Contracts;
+using Labyrinth.Simulation;
+
+namespace Labyrinth.Checks.Run
+{
+    // What a player learns about the maze: watch before stepping, tread
+    // softly where it says so, get up when it roars, and take the stairs.
+    internal sealed partial class HuntBot
+    {
+        internal int Shelters, Waits, Lofts, Laddered, Turns;
+        bool Held => Run.Snare[0] > 45 || Me.Climb > 0;
+        AreaKind AreaHere => plan.AreaAt(Here);
+
+        // Whether the next second of this walk meets something that swings,
+        // falls or breathes, when standing still would not.
+        bool Beware(Point walk)
+        {
+            if (plan.Hazards.Count == 0) return false;
+            if (AreaHere == AreaKind.Library && (Run.Flying(out bool rustle) || rustle)) { Waits++; return true; }
+            foreach (var h in plan.Hazards)
+            {
+                if (h.At.Distance(Here) > 8 || h.Kind is HazardKind.Roots or HazardKind.Tomb or HazardKind.Chimney) continue;
+                bool ahead = false, here = false;
+                for (int k = 1; k <= 26; k++)
+                {
+                    ahead |= h.Strikes(Here + walk * (4 * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake);
+                    here |= h.Strikes(Here, Self.Y, .4f, Run.Ticks + k, Run.Awake);
+                }
+                if (ahead && !here) { Waits++; return true; }
+            }
+            return false;
+        }
+
+        // Where running costs more than it saves.
+        bool Softly()
+        {
+            if (AreaHere == AreaKind.Library && !Run.Awake && Run.Hush > RunRules.HushMost * 6 / 10) return true;
+            foreach (var h in plan.Hazards)
+                if (h.Kind == HazardKind.Roots && h.At.Distance(Here) < h.Reach + 1.2f) return true;
+            return false;
+        }
+
+        bool sheltering;
+        // Off the floor before the water comes, and down again behind it.
+        bool Shelter()
+        {
+            if (sheltering || AreaHere != AreaKind.Flood || Run.Surge == 0 || Run.Surge > RunRules.SurgeLength - 40) return false;
+            int bay = plan.Maze.Find(Here);
+            Built stair = default, bank = default;
+            float near = 7;
+            foreach (var b in plan.Built.All)
+            {
+                if (b.Kind != BuiltKind.Stairs || b.Bay != bay) continue;
+                Point foot = Foot(b);
+                if (foot.Distance(Here) >= near) continue;
+                foreach (var c in plan.Built.All)
+                    if (c.Kind == BuiltKind.Plinth && c.Bay == bay && c.Gap(b.At) < b.Half.Length + .1f && MathF.Abs(c.Top - b.Top - b.Rise.Length) < .3f) { stair = b; bank = c; near = foot.Distance(Here); }
+            }
+            if (near == 7) return false;
+            sheltering = true;
+            Shelters++;
+            try
+            {
+                Point up = stair.Rise.Unit;
+                if (Walk(Foot(stair), 60) && Walk(stair.At + up * (stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z) * .8f, 60)) Walk(bank.At, 40);
+                for (int i = 0; i < RunRules.SurgeRoar + RunRules.SurgeLength && Run.Surge != 0; i++) if (!Defend()) Tick();
+                Walk(Foot(stair), 60);
+            }
+            finally { sheltering = false; }
+            return true;
+        }
+
+        static Point Foot(in Built stair) => stair.At - stair.Rise.Unit * ((stair.Rise.X != 0 ? stair.Half.X : stair.Half.Z) + .45f);
+
+        // Straight there, for as long as it takes and no longer.
+        bool Walk(Point to, int ticks, float near = .16f, bool run = false)
+        {
+            for (int i = 0; i < ticks && Here.Distance(to) > near; i++)
+            {
+                if (Held) { Tick(); continue; }
+                if (Self.Life != Condition.Awake || Defend()) continue;
+                Point d = to - Here;
+                Tick(d.Unit * MathF.Min(run ? Walking.Sprint : 1, MathF.Max(.15f, d.Length * 6)), d);
+            }
+            return Here.Distance(to) <= near + .1f;
+        }
+
+        // Up the stairs, over whatever is missing, and down by the ladder.
+        internal bool Ascend(in Loft loft)
+        {
+            Built raft = default;
+            foreach (var b in plan.Built.All) if (b.Kind == BuiltKind.Raft && b.Bay == loft.Bay) raft = b;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                Go(loft.Foot, .2f);
+                if (!Walk(loft.Head, 150) || Self.Y < loft.Deck - .5f || !Walk(loft.Near, 40)) { Say($"no way up at {Here} y {Self.Y:F2} deck {loft.Deck:F2}{Beside()}"); continue; }
+                Point over = (loft.Far - loft.Near).Unit;
+                switch (loft.Gap)
+                {
+                    case GapKind.Boards:
+                        Turnface(loft.Far);
+                        Walk(loft.Far, 60, run: true);
+                        break;
+                    case GapKind.Rope:
+                        Turnface(loft.Far);
+                        if (Me.Hint == RunHint.SwingOver) Tick(verb: Verb.Use);
+                        for (int i = 0; i < 90 && Me.Climb > 0; i++) Tick();
+                        break;
+                    case GapKind.Raft:
+                        float edge = raft.Travel.Length;
+                        for (int i = 0; i < 2 * raft.Period && raft.Shift(Run.Ticks + 4).Dot(over) > -edge * .97f; i++) if (!Defend()) Tick();
+                        for (int i = 0; i < 40 && Here.Distance(raft.At + raft.Shift(Run.Ticks)) > .2f; i++) { Point d = raft.At + raft.Shift(Run.Ticks) - Here; Tick(d.Unit * MathF.Min(1, d.Length * 6), over); }
+                        for (int i = 0; i < 2 * raft.Period && raft.Shift(Run.Ticks + 2).Dot(over) < edge * .97f; i++) Tick(look: over);
+                        break;
+                }
+                if (Walk(loft.Far, 60) && Self.Y > loft.Deck - .5f) break;
+                Say($"fell off the {loft.Gap} in the {loft.Area}, now {Here} y {Self.Y:F2} deck {loft.Deck:F2}");
+                Wait(60 * Rules.Hz);
+                if (attempt == 2) return false;
+            }
+            if (Self.Y < loft.Deck - .5f) return false;
+            var chest = plan.Spots[loft.Chest];
+            Walk(chest.At + chest.Facing * 1.05f, 60);
+            for (int n = 0; n < 6; n++)
+            {
+                Turnface(chest.At);
+                if (Me.HintArg != loft.Chest || Me.Hint != RunHint.Search) break;
+                Tick(verb: Verb.Use);
+                for (int i = 0; i < 6; i++) Tick();
+            }
+            bool emptied = Run.Has(loft.Chest, RunState.Opened);
+            Lofts++;
+            Say(emptied ? $"robbed the loft in the {loft.Area} over the {loft.Gap}" : $"could not open the loft in the {loft.Area}, offered {Me.Hint} {Me.HintArg} at {Here} for {chest.At}");
+            Descend(loft.Ladder);
+            return emptied;
+        }
+
+        void Turnface(Point at)
+        {
+            for (int i = 0; i < 45; i++)
+            {
+                Point d = at - Here;
+                if (d.Length < .05f || MathF.Abs(Arc(d.Yaw - Self.Yaw)) < .02f) return;
+                Tick(look: d);
+            }
+        }
+
+        // Kick it down if it is not down already, and climb.
+        internal bool Descend(int top)
+        {
+            var s = plan.Spots[top];
+            var to = plan.Spots[s.Link];
+            if (!Walk(s.At, 90, .2f)) return false;
+            Turnface(to.At);
+            if (Me.Hint == RunHint.LetDown && Me.HintArg == top) { Tick(verb: Verb.Use); Tick(look: to.At - Here); }
+            for (int i = 0; i < 10 && !(Me.Hint == RunHint.Climb && Me.HintArg == top); i++) Tick(look: to.At - Here);
+            if (Me.Hint != RunHint.Climb) { Say($"no ladder at {Here} y {Self.Y:F2}, offered {Me.Hint} {Me.HintArg} for {top} at {s.At} {s.Y:F2}"); return false; }
+            Tick(verb: Verb.Use);
+            for (int i = 0; i < 260 && Me.Climb > 0; i++) Tick();
+            if (Here.Distance(to.At) > .6f || MathF.Abs(Self.Y - to.Y) > .5f) { Say($"climbed to {Here} y {Self.Y:F2} instead of {to.At} {to.Y:F2}"); return false; }
+            Laddered++;
+            return true;
+        }
+
+        // Round the great pillar, the way the stone says.
+        internal bool Circle()
+        {
+            Point c = plan.TurningAt;
+            int stone = -1;
+            for (int i = 0; i < plan.Spots.Count; i++) if (plan.Spots[i].Kind == SpotKind.Tablet && plan.Spots[i].Arg >= RunStory.MazeStones && plan.Spots[i].At.Distance(c) < 9) stone = i;
+            if (stone >= 0) Read(stone);
+            var corners = new[] { new Point(3.1f, 3.1f), new Point(3.1f, -3.1f), new Point(-3.1f, -3.1f), new Point(-3.1f, 3.1f) };
+            int at = Enumerable.Range(0, 4).OrderBy(i => (c + corners[i]).Distance(Here)).First();
+            Go(c + corners[at], .3f);
+            for (int n = 0; n < 24 && !Run.Turned; n++)
+            {
+                at = (at + Math.Sign(plan.Laps) + 4) % 4;
+                Go(c + corners[at], .3f);
+            }
+            Say(Run.Turned ? "the painted door opened" : $"nothing opened after {Run.Round} quarters of {plan.Laps}");
+            if (!Run.Turned) return false;
+            Turns++;
+            Wait(70);
+            Search(plan.Turning);
+            return Run.Has(plan.Turning, RunState.Opened);
+        }
+
+        // Whatever a ring keeps out of the ordinary walk.
+        void Wander(Ring ring)
+        {
+            foreach (var loft in plan.Lofts.Where(l => plan.Maze.Bays[l.Bay].Ring == ring).ToList())
+            {
+                if (Run.Has(loft.Chest, RunState.Opened)) continue;
+                try { Ascend(loft); }
+                catch (Blocked e) { Say("no loft: " + e.Message); }
+            }
+            if (plan.Turning >= 0 && plan.Spots[plan.Turning].Ring == ring && !Run.Has(plan.Turning, RunState.Opened)) Circle();
+            for (int i = 0; i < plan.Spots.Count; i++)
+            {
+                var s = plan.Spots[i];
+                if (s.Kind != SpotKind.Ladder || s.Arg != 1 || plan.Spots[s.Link].Arg != 0 || s.Ring != ring || Run.Has(i, RunState.Opened)) continue;
+                Go(s.At, .3f);
+                Turnface(plan.Spots[s.Link].At);
+                if (Me.Hint == RunHint.LetDown) { Tick(verb: Verb.Use); Laddered++; Say("let a ladder down"); }
+                else Say($"no ladder to let down at {s.At}, offered {Me.Hint} {Me.HintArg}");
+            }
+        }
+    }
+}
