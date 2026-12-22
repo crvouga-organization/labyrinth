@@ -4,14 +4,14 @@ using static System.MathF;
 namespace Labyrinth.Rendering
 {
     // What people have about them on an ordinary day. Metres, for somebody 1.72 m tall.
-    internal enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Count }
+    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Count }
 
     internal sealed partial class Fittings
     {
         public static Fittings Daily(Chattel kind)
         {
             var f = new Fittings();
-            const uint wicker = 0x8a6b43, withy = 0x6d5233, twine = 0x8b8268, straw = 0x9b8650, clay = 0x8a5a41, wool = 0x6f5a4c, linen = 0xa99b80;
+            const uint wicker = 0x8a6b43, withy = 0x6d5233, twine = 0x62563f, straw = 0x9b8650, clay = 0x8a5a41, wool = 0x6f5a4c, linen = 0xa99b80;
             switch (kind)
             {
                 case Chattel.Basket:
@@ -60,7 +60,20 @@ namespace Labyrinth.Rendering
                             if (i < cells && j < rows) { f.Cord(On(i, j), On(i + 1, j + 1), twine); f.Cord(On(i + 1, j), On(i, j + 1), twine); }
                             if (i < cells && (j == 0 || j == rows)) f.Rod(On(i, j), On(i + 1, j), .007f, .007f, withy, Weave, 4, false, false);
                         }
-                    f.Lump(new Vector3(.05f, .06f, .92f), new Vector3(.27f, .07f, .19f), twine, Weave, 10, 5, .5f, 5);
+                    // The rest lies in a heap, loop over loop.
+                    f.Lump(new Vector3(.05f, .025f, .92f), new Vector3(.25f, .055f, .17f), 0x453c2d, Weave, 13, 5, .22f, 5);
+                    f.Lump(new Vector3(-.10f, .02f, .86f), new Vector3(.15f, .045f, .12f), 0x4d4332, Weave, 11, 5, .22f, 6);
+                    for (int i = 0; i < 13; i++)
+                    {
+                        float turn = i * 2.39996f, out_ = .035f * Sqrt(i);
+                        var middle = new Vector3(.02f + Sin(turn) * out_ * 1.35f, .066f - .012f * out_ / .14f, .90f + Cos(turn) * out_ * .9f);
+                        Vector3 Loop(int k)
+                        {
+                            float a = turn * 1.7f + k * 1.15f;
+                            return middle + new Vector3(Sin(a) * .085f, .014f * Sin(a * 2 + i) - .10f * out_, Cos(a) * .058f);
+                        }
+                        for (int k = 0; k < 5; k++) f.Rod(Loop(k), Loop(k + 1), .0042f, .0042f, i % 3 == 0 ? withy : twine, Weave, 3, false, false);
+                    }
                     for (int i = 0; i < 4; i++) f.Rod(On(i * 2, rows) + Y * .01f, On(i * 2, rows) + new Vector3(.06f, .02f, .03f), .024f, .024f, clay, Matte, 7);
                     break;
                 }

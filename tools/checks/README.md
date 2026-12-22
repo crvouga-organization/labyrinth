@@ -26,7 +26,7 @@ from longer surveys. Some options select a different check.
 | `contracts` | Unsigned seed identity and wrap, coordinate frame, command bounds, launch stations, input acknowledgments and empty-room pause |
 | `world` | Survey generation, chart damage and cancellation, repeat builds, rainfall, settlement, mill and crossing geometry, connected districts and shortcuts |
 | `foundations` | Contact height, seam and grade measurements on generated landfalls. Use `--seed ID`, `--extended` or `--index PATH`. |
-| `life` | A normal day, an obstructed walk from the same checkpoint, market and rack calls, deliveries, sight, loads, pasture, weather and trade. Use `--trace` for individual events. |
+| `life` | A normal day, an obstructed walk from the same checkpoint, market and rack calls, deliveries, sight, loads, pasture, weather and trade. Use `--trace` for individual events, `--families SEED` for whole households. |
 | `voyage` | Measured landing and command traces, two bankings and wrap, save damage, alternative mechanism solutions, night, recovery, handoff, supplies and swimming |
 | `journey` | Two generated islands with the shared driver, carried shortcut both ways, reloads, departure, two crew accounts and display |
 | `room` | Four concurrent loopback guests, refusal of a fifth, interruption, reconnect, ordered commands, deltas, save and chart bounds, local storage callbacks and payouts |
@@ -35,7 +35,7 @@ from longer surveys. Some options select a different check.
 | `bridge` | Independent profiles, cancellation and damage, local authority, public snapshots, four loopback seats, restart and guest cache repair |
 | `controls` | Launch, document and invitation handling, activation, photos, delayed replies, camera, deck motion and interaction feedback. `--print FILE` writes an SVG. |
 | `cover` | Rocks keep clear of roads, paths, trunks and the places a run needs. Painted plants are the size they claim and grow coarser with distance. Nothing the renderer strews by itself stands above a knee. Use `--seed ID`, `--count N` and `--charts DIRECTORY` for saved charts. |
-| `presentation` | Body and hand motion, fitted clothing, mechanisms, contact cues, acoustics and stereo mix. `--wav FILE` writes a new WAV. |
+| `presentation` | Body and hand motion, sitting and tools (`day`), fitted clothing, mechanisms, contact cues, acoustics and stereo mix. `--wav FILE` writes a new WAV. |
 | `ingredients ROOT SHA256` | Mounted art families, digest failures, cache reuse, fitted rigs, contact timbres and the weathering checks for tiles, pigment, vertices, foliage and wind |
 
 The voyage checks use a measured test yard. The journey and bridge use

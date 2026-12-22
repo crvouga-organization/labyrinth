@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Life;
@@ -99,10 +100,87 @@ namespace Labyrinth.Checks
             }
             Console.WriteLine($"Day life: seven things in {triangles} triangles; boots within {worstBoot * 1000:F1} mm of the ground, " +
                               $"hands within {worstGrip * 100:F1}% of a height of what they hold, never faster than {worstPace:F1} m/s, mug to {nearest * 100:F0}% of a height from the head");
+            CheckSkirts();
             Require(worstBoot < .012f, "a boot leaves the ground: " + boot);
             Require(worstGrip < .02f, "a hand lets go of its tool");
             Require(worstPace < 4.5f, "a hand jumps");
             Require(deepest >= 0, "a hand goes into the ground");
+        }
+
+        // What a skirt covers on somebody standing it still covers when they sit.
+        static void CheckSkirts()
+        {
+            int covered = 0, through = 0;
+            var zones = new (int Covered, int Through)[12];
+            float worst = 0;
+            string who = "";
+            var worn = new System.Collections.Generic.HashSet<string>();
+            for (ulong id = 0; id < 40; id++)
+            {
+                ulong face = Rules.Stream(id, 5);
+                var shape = BodyShape.Resident(face, 1.50f + .01f * id);
+                var look = Labyrinth.Motion.Look.Of(People, shape, Wardrobe.For(face, 47, 20 + (int)id, .4f, (Trade)(id % 6)));
+                (int First, int End) skirt = default, legs = default;
+                string name = "";
+                int next = 0;
+                foreach (string piece in look.Wears)
+                {
+                    var range = (next, next += People[piece].Count);
+                    if (piece is "smockskirt" or "coatskirt" or "mailskirt" or "jerkinskirt") { skirt = range; name = piece; }
+                    if (piece is "tucked" or "trousers" or "breeches") legs = range;
+                }
+                if (skirt.End == 0 || legs.End == 0) continue;
+                worn.Add(name);
+                var body = new Dressed(People, shape, look);
+                var rig = new FigureRig(People, body);
+                var motion = new BodyMotion(shape);
+                var input = new BodyInput(default, 0, 0, default, new FootSupport(default, 0), new FootSupport(default, 0)) { Stint = Stint.Sit };
+                BodyPose pose = default;
+                for (int i = 0; i < 180; i++) pose = motion.Step(input, 1 / 60f);
+                rig.Solve(pose);
+                var at = new Vector3[body.Corners.Length];
+                for (int i = 0; i < at.Length; i++) Dressed.Skin(rig, body.Corners[i], out at[i], out _);
+                var faces = body.Faces[0];
+                var drawn = new System.Collections.Generic.HashSet<ushort>(faces);
+                for (int c = legs.First; c < legs.End; c++)
+                {
+                    if (!drawn.Contains((ushort)c)) continue;
+                    var p = body.Corners[c].At;
+                    if (p.Y < .36f * shape.Height || p.Y > .585f * shape.Height) continue;
+                    float near = .05f;
+                    int over = -1;
+                    for (int f = 0; f < faces.Length; f += 3)
+                    {
+                        if (faces[f] < skirt.First || faces[f] >= skirt.End) continue;
+                        var middle = (body.Corners[faces[f]].At + body.Corners[faces[f + 1]].At + body.Corners[faces[f + 2]].At) / 3;
+                        float d = Vector3.Distance(middle, p);
+                        if (d < near) { near = d; over = f; }
+                    }
+                    if (over < 0) continue;
+                    float Outside(Func<int, Vector3> where, Vector3 of)
+                    {
+                        Vector3 a = where(faces[over]), b = where(faces[over + 1]), d = where(faces[over + 2]);
+                        return Vector3.Dot(of - a, Vector3.Normalize(Vector3.Cross(b - a, d - a)));
+                    }
+                    float before = Outside(i => body.Corners[i].At, p), now = Outside(i => at[i], at[c]);
+                    var outward = body.Corners[faces[over]].At - new Vector3(0, body.Corners[faces[over]].At.Y, 0);
+                    float way = Vector3.Dot(outward, Vector3.Cross(body.Corners[faces[over + 1]].At - body.Corners[faces[over]].At, body.Corners[faces[over + 2]].At - body.Corners[faces[over]].At)) > 0 ? 1 : -1;
+                    if (before * way > -.001f) continue; // the lining, or bare to begin with
+                    covered++;
+                    int zone = Math.Clamp((int)((p.Y / shape.Height - .36f) / .04f), 0, 5) + (p.Z > 0 ? 6 : 0);
+                    zones[zone].Covered++;
+                    if (now * way <= .004f) continue;
+                    through++;
+                    zones[zone].Through++;
+                    if (now * way > worst) { worst = now * way; who = $"{name} of {id}"; }
+                }
+            }
+            Console.WriteLine($"Seated in {string.Join(", ", worn)}: {through} of {covered} covered corners of the trousers come through, at most {worst * 1000:F0} mm ({who})");
+            Console.WriteLine("  from the knee up, behind " + string.Join(" ", zones[..6].Select(z => $"{z.Through}/{z.Covered}")) + ", before " + string.Join(" ", zones[6..].Select(z => $"{z.Through}/{z.Covered}")));
+            Require(worn.Count >= 2 && covered > 500, "no skirts to sit in");
+            // In the fold of the lap a plane says nothing about its neighbour. Judge that by eye.
+            float Share((int Covered, int Through)[] of) => of.Sum(z => z.Through) / (float)of.Sum(z => z.Covered);
+            Require(Share(zones[..6]) < .02f && Share(zones[6..9]) < .08f, "trousers come through a coat");
         }
     }
 }

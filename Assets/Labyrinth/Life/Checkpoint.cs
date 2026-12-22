@@ -58,6 +58,8 @@ namespace Labyrinth.Life
             if (r.ReadUInt32() != Magic || !((form = r.ReadInt32()) == Version || form == Families) || r.ReadUInt64() != island.Seed)
                 throw new InvalidDataException("Incompatible village section");
             var v = new Village(island, form == Families);
+            // Families are only ever written when there are any.
+            if (form == Families && v.people.Length == v.households) throw new InvalidDataException("Incompatible village section");
             if (r.ReadUInt64() != v.SurveyId()) throw new InvalidDataException("Changed village survey");
             v.Tick = r.ReadUInt64();
             v.Clock = Bound(r.ReadInt32(), Rules.Day - 1);
