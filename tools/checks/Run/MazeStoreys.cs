@@ -12,7 +12,7 @@ namespace Labyrinth.Checks.Run
     {
         internal IEnumerable<(string What, bool Good, string Note)> TryFloors(bool two)
         {
-            watch = game.Calm;
+            watch = () => game.Calm(); // not the game of this moment, for a reload makes another
             foreach (var b in plan.Built.All.Where(b => b.Kind == BuiltKind.Trap).ToList())
             {
                 string where = $"{(b.Firm ? "firm" : "rotten")} boards at {b.At} in the {b.Area}, {b.Top - site.Sample(b.At).Y:F2} m up";

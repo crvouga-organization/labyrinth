@@ -44,6 +44,18 @@ namespace Labyrinth.Checks
             CheckPlans(wrapped);
             CheckBlows(Surveyor.Create(7, null, CancellationToken.None));
             CheckEndings(Surveyor.Create(7, null, CancellationToken.None));
+            CheckLifts(Surveyor.Create(12, null, CancellationToken.None));
+        }
+
+        // Whoever lets go of the treasure can take it up again. One place that
+        // refuses costs somebody the whole voyage. Every place: check maze --only loads.
+        static void CheckLifts(Chart chart)
+        {
+            using var bot = new HuntBot(chart, false, Players[0]);
+            var tried = bot.TryLifts(60).ToList();
+            foreach (var (what, _, note) in tried.Where(t => !t.Good)) Console.WriteLine($"{what}: {note}");
+            Require(tried.Count > 60 && tried.All(t => t.Good), "the treasure cannot be taken up again where it was let go");
+            Console.WriteLine($"the treasure let go of and taken up again in {tried.Count(t => t.What == "treasure lifted")} places");
         }
 
         // Fair means that a blow lands on whoever ignores it, and that whoever

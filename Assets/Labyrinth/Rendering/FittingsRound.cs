@@ -375,7 +375,7 @@ namespace Labyrinth.Rendering
         // Whoever lies here, in stone: a long gown with folds down to the feet,
         // hands laid together and the head under a veil on a cushion. Z runs to
         // the head.
-        void Effigy(uint stone)
+        void Effigy(uint stone, Fittings small)
         {
             const uint deep = 0x2c2b31;
             const int around = 24;
@@ -401,14 +401,14 @@ namespace Labyrinth.Rendering
             foreach (int s in Sides)
             {
                 // Shoulder, elbow and wrist, then the hand.
-                Bent(stone, Fired, 10, .056f, .040f, Curve(new Vector3(s * .180f, .090f, .46f), new Vector3(s * .220f, .085f, .33f), new Vector3(s * .226f, .092f, .21f), new Vector3(s * .180f, .128f, .135f),
+                small.Bent(stone, Fired, 10, .056f, .040f, Curve(new Vector3(s * .180f, .090f, .46f), new Vector3(s * .220f, .085f, .33f), new Vector3(s * .226f, .092f, .21f), new Vector3(s * .180f, .128f, .135f),
                     new Vector3(s * .105f, .165f, .150f), new Vector3(s * .035f, .192f, .215f)));
-                Lump(new Vector3(s * .017f, .215f, .275f), new Vector3(.017f, .024f, .070f), stone, Fired, 8, 5);
+                small.Lump(new Vector3(s * .017f, .215f, .275f), new Vector3(.017f, .024f, .070f), stone, Fired, 8, 5);
                 // Two shoes stand up out of the hem.
-                Lump(new Vector3(s * .065f, .080f, -.780f), new Vector3(.042f, .080f, .040f), Dye(stone, deep, .3f), Fired, 8, 5);
+                small.Lump(new Vector3(s * .065f, .080f, -.780f), new Vector3(.042f, .080f, .040f), Dye(stone, deep, .3f), Fired, 8, 5);
             }
             // The cushion, drawn out to its corners and pressed down in the middle.
-            Skin(20, 8, (u, v) =>
+            small.Skin(20, 8, (u, v) =>
             {
                 float a = 2 * PI * u, b = PI * v, x = Blunt(Sin(b), .55f) * Blunt(Sin(a), .6f), z = Blunt(Sin(b), .55f) * Blunt(Cos(a), .6f), corner = x * x * z * z, rim = Max(Abs(x), Abs(z));
                 return new Vector3(x * .235f * (1 + .10f * corner), .045f + .050f * Blunt(-Cos(b), .8f) * (1 - .45f * rim * rim * rim), .70f + z * .150f * (1 + .12f * corner));
@@ -419,7 +419,7 @@ namespace Labyrinth.Rendering
                 (.47f, new Vector3(.20f, .075f, 0)), (.525f, new Vector3(.150f, .110f, 0)), (.575f, new Vector3(.098f, .125f, 0)), (.625f, new Vector3(.092f, .140f, 0)), (.69f, new Vector3(.108f, .170f, 0)),
                 (.745f, new Vector3(.112f, .182f, 0)), (.80f, new Vector3(.098f, .160f, 0)), (.835f, new Vector3(.055f, .115f, 0)), (.845f, new Vector3(0, .08f, 0))
             };
-            Skin(16, veil.Length - 1, (u, v) =>
+            small.Skin(16, veil.Length - 1, (u, v) =>
             {
                 var row = Row(veil, v, out float at); float a = 2 * PI * u;
                 return new Vector3(-Sin(a) * row.X, .045f + Cos(a) * (Cos(a) > 0 ? row.Y - .045f : .05f), at);
@@ -427,7 +427,7 @@ namespace Labyrinth.Rendering
             // The face, its chin toward the feet: a nose, closed eyes and a mouth.
             static float Near(Vector3 d, float x, float y, float z, float wide) => Exp(-(d - Vector3.Normalize(new Vector3(x, y, z))).LengthSquared() / wide);
             static Vector3 Way(float u, float v) => new Vector3(-Sin(PI * v) * Sin(2 * PI * u), Sin(PI * v) * Cos(2 * PI * u), -Cos(PI * v));
-            Skin(16, 11, (u, v) =>
+            small.Skin(16, 11, (u, v) =>
             {
                 var d = Way(u, v); var h = new Vector3(Abs(d.X), d.Y, d.Z);
                 float r = 1 + .17f * Near(h, 0, .96f, -.10f, .012f) + .07f * Near(h, 0, .97f, .12f, .010f) - .10f * Near(h, .30f, .93f, .16f, .020f)

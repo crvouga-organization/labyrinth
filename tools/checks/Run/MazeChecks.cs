@@ -516,7 +516,7 @@ namespace Labyrinth.Checks.Run
                 Run.Learn(Mark.None);
                 bool Struck(float far)
                 {
-                    watch = game.Calm;
+                    watch = () => game.Calm(); // not the game of this moment, for a reload makes another
                     game.Place(0, h.At + new Point(far, 0), site.Sample(h.At + new Point(far, 0)).Y);
                     if (Run.Still(h.Kind)) return far < Hazard.HandLength;
                     for (int t = 0; t < Hazard.Period(h.Kind, false) + 5; t++) { Tick(); if (Me.Health < Me.Most) return true; }
@@ -536,9 +536,8 @@ namespace Labyrinth.Checks.Run
         // it to, and take it up again: on a stair, against a bank, over a tomb or
         // in the corner of a wall. It is carried there and dropped, never laid
         // there by hand, for a hand can lay it where nobody could.
-        IEnumerable<(string What, bool Good, string Note)> TryLifts()
+        internal IEnumerable<(string What, bool Good, string Note)> TryLifts(int most = 260)
         {
-            const int most = 260;
             // About lifting it, not about living through the night beside it.
             watch = () => game.Mend(0);
             var goals = new List<(Point From, Point To, string What)>();
@@ -557,6 +556,9 @@ namespace Labyrinth.Checks.Run
             {
                 var (from, to, what) = goals[(int)((long)n * goals.Count / Math.Min(most, goals.Count))];
                 if (plan.Maze.Find(from) < 0 || site.Sample(from).Depth > .3f || !game.Room(from)) continue;
+                // Nobody carries it, or anything else, through stakes.
+                Point step = (to - from) * .1f;
+                if (plan.Stakes.Any(s => Enumerable.Range(0, 11).Any(k => MathF.Abs(from.X + step.X * k - s.At.X) < s.Half.X + .6f && MathF.Abs(from.Z + step.Z * k - s.At.Z) < s.Half.Z + .6f))) continue;
                 // Somewhere round them there is room for the load to begin with.
                 bool begun = false;
                 for (int k = 0; k < 8 && !begun; k++)
@@ -581,6 +583,10 @@ namespace Labyrinth.Checks.Run
                 for (int t = 0; t < 45; t++) Tick();
                 Body item = game[BodyId.Tideglass];
                 var (stood, height) = (Here, Self.Y);
+                for (int t = 0; t < 12; t++) Tick(look: item.Position - Here);
+                item = game[BodyId.Tideglass];
+                bool once = game.Hint(0).Action == UseAction.Lift || item.Position.Distance(stood) > 1.2f;
+                string first = $"offers {game.Hint(0).Action}, {game.Slip(0)}";
                 int sides = 0;
                 string why = "nobody can stand beside it";
                 for (int k = 0; k < 24; k++)
@@ -596,6 +602,7 @@ namespace Labyrinth.Checks.Run
                 try { for (; tries < 60 && !Loaded && Run.Ticks - began < 30 * Rules.Hz; tries++) Regrip(); }
                 catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
                 string where = $"{what}: from {from} to {to}, {(slipped ? "slipped" : "let go")} at {stood} y {height:F2} and lies at {item.Position} y {item.Y:F2} on {item.Support}, {sides} sides offer it";
+                yield return ("offered at once", once, $"{where}, {first}");
                 yield return ("treasure offered", sides > 0, $"{where}, {why}");
                 yield return ("treasure lifted", Loaded, $"{where}, {tries} tries, {(Run.Ticks - began) / Rules.Hz} s, now {Here} y {Self.Y:F2}: {note}");
             }
