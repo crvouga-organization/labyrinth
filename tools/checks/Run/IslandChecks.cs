@@ -67,7 +67,8 @@ namespace Labyrinth.Checks
                     $"seed {plan.Seed}: {piece.Key} is not a whole shape");
             }
             int all = meshes.Values.Sum();
-            Require(all < 60000, $"seed {plan.Seed}: the island's own things take {all} triangles");
+            Require(all < 60000, $"seed {plan.Seed}: the island's own things take {all} triangles, most in " +
+                string.Join(", ", meshes.OrderByDescending(m => m.Value).Take(6).Select(m => $"{m.Key} {m.Value}")));
             return all;
         }
 
@@ -78,11 +79,15 @@ namespace Labyrinth.Checks
             Require(plan.Spots.Count(s => s.Kind == SpotKind.Place) >= 5, $"{at} has {plan.Spots.Count(s => s.Kind == SpotKind.Place)} places");
             Require(plan.Ambushes.Count >= 2, $"{at} has {plan.Ambushes.Count} ambushes");
             Require(plan.Spots.Count(s => s.Kind == SpotKind.Person && s.Arg >= (byte)Person.Issa && s.Arg <= (byte)Person.Wren) == 3, $"{at} has nobody for hire");
+            Require(plan.Pools.Count >= Math.Min(3, (int)plan.Card.Pools), $"{at} has {plan.Pools.Count} pools");
             Require(!plan.Card.Toll || plan.Tolled, $"{at} has no gate to keep");
             int away = plan.Spots.Count(s => s.Ring == Ring.None && s.Kind != SpotKind.Person);
             Require(plan.Lairs.Count(l => !l.Woken) + 2 <= RunState.MostFoes - 8, $"{at} has {plan.Lairs.Count(l => !l.Woken)} lairs, {plan.Lairs.Count(l => !l.Woken && l.Bay >= 0)} of them in the maze");
             foreach (var job in plan.Jobs)
                 Require(job.Card.Kind != QuestKind.Clear || job.Foes > 0 && job.FirstFoe + job.Foes <= plan.Lairs.Count(l => !l.Woken) + 2, $"{at}: nothing to clear for {job.Quest}");
+
+            Require(Enumerable.Range(0, 3).Any(i => plan.Read(Talk.Heard0 + (byte)i).Line.Contains("swears")) &&
+                    Enumerable.Range(0, 3).All(i => !plan.Read(Talk.Heard0 + (byte)i).Line.Contains("slab") || plan.Puzzles.Any(p => p.Told >= 0)), $"{at}: the tavern has the wrong talk");
 
             // The card on arrival, the one at dawn and the board, on every day a run could see.
             Require(Rows(HuntWords.Start(plan), 50) <= 15, $"{at}: the arrival card is {Rows(HuntWords.Start(plan), 50)} lines tall");

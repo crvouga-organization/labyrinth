@@ -27,24 +27,49 @@ namespace Labyrinth.Art
             for (int i = 0; i < images; i++)
             {
                 string name = Key();
-                int w = input.ReadUInt16(), h = input.ReadUInt16(), linear = input.ReadByte();
-                Check(w > 0 && w <= 512 && h > 0 && h <= 512 && linear <= 1);
-                tiles[i] = new IngredientTile(name, w, h, linear == 1, Exact(input, 4 * w * h));
+                int w = input.ReadUInt16(), h = input.ReadUInt16(), flags = input.ReadByte();
+                Check(w > 0 && w <= 512 && h > 0 && h <= 512 && flags <= 5);
+                byte[] rgba;
+                if (flags >> 1 == 0) rgba = Exact(input, 4 * w * h);
+                else if (flags >> 1 == 2)
+                {
+                    rgba = new byte[4 * w * h];
+                    for (int c = 0; c < 4; c++)
+                    {
+                        var run = Run(input, w * h);
+                        for (int k = 0; k < run.Length; k++)
+                        {
+                            Check((run[k] & ~255) == 0);
+                            rgba[4 * k + c] = (byte)run[k];
+                        }
+                    }
+                }
+                else
+                {
+                    int size = input.ReadInt32();
+                    Check(size >= 64 && size <= SurfaceLimit);
+                    var stream = new SurfaceStream(Exact(input, size), 0);
+                    Check(stream.Size == w && w == h);
+                    foreach (bool _ in stream.Decode()) { }
+                    rgba = stream.Texels;
+                }
+                tiles[i] = new IngredientTile(name, w, h, (flags & 1) == 1, rgba);
             }
             for (int i = 0; i < clips; i++)
             {
                 string name = Key();
                 int rate = input.ReadInt32(), size = input.ReadInt32();
                 Check(rate >= 8000 && rate <= 96000 && size > 0 && size <= rate * 8);
-                Check(2 * size <= input.BaseStream.Length - input.BaseStream.Position);
+                var run = Run(input, size);
                 var pcm = new short[size];
                 int peak = 0;
                 for (int s = 0; s < size; s++)
                 {
-                    pcm[s] = input.ReadInt16();
-                    peak = Math.Max(peak, Math.Abs((int)pcm[s]));
+                    Check(run[s] > short.MinValue && run[s] < short.MaxValue);
+                    pcm[s] = (short)run[s];
+                    peak = Math.Max(peak, Math.Abs(run[s]));
                 }
-                Check(peak > 0 && peak < short.MaxValue);
+                Check(peak > 0);
                 sounds[i] = new IngredientSound(name, rate, pcm);
             }
             var surfaces = new IngredientSurface[slices];
@@ -64,6 +89,16 @@ namespace Labyrinth.Art
 
         const int SurfaceLimit = 2 << 20;
 
+        // Every run ends where the next part begins.
+        static int[] Run(BinaryReader input, int count)
+        {
+            var bytes = ((MemoryStream)input.BaseStream).GetBuffer();
+            int at = (int)input.BaseStream.Position;
+            var run = PackedRun.Read(bytes, ref at, count);
+            input.BaseStream.Position = at;
+            return run;
+        }
+
         static Vector3 Point(BinaryReader input) =>
             new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());
 
@@ -75,23 +110,27 @@ namespace Labyrinth.Art
             int count = input.ReadInt32(), length = input.ReadInt32();
             Check(group <= 3 && bones <= 64 && (bones == 0 ? height == 0 : height > 0 && height <= 4));
             Check(count >= 3 && count <= 250000 && length >= 3 && length <= 1500000 && length % 3 == 0);
-            Check(count * (bones > 0 ? 29 : 28) + 4 * length <= input.BaseStream.Length - input.BaseStream.Position);
             var vertices = new Vertex[count];
             var indices = new int[length];
             var joints = bones > 0 ? new byte[count] : Array.Empty<byte>();
             var bound = new bool[bones];
+            // Corners are stored by column. Place, facing, red, green, blue,
+            // material and on a body the bone.
+            var column = new int[bones > 0 ? 11 : 10][];
+            for (int c = 0; c < column.Length; c++) column[c] = Run(input, count);
+            float Real(int c, int i) => BitConverter.Int32BitsToSingle(PackedRun.Order(column[c][i]));
             for (int i = 0; i < vertices.Length; i++)
             {
-                Vector3 p = Point(input), n = Point(input);
-                int color = input.ReadByte() << 16 | input.ReadByte() << 8 | input.ReadByte();
-                byte material = input.ReadByte();
-                Check(p.LengthSquared() <= 256 * 256 && Math.Abs(n.LengthSquared() - 1) < .01f && (material <= 6 || material >= 8 && material <= 12));
-                vertices[i] = new Vertex(p, n, color, material);
+                Vector3 p = new Vector3(Real(0, i), Real(1, i), Real(2, i)), n = new Vector3(Real(3, i), Real(4, i), Real(5, i));
+                int r = column[6][i], g = column[7][i], b = column[8][i], material = column[9][i];
+                Check(p.LengthSquared() <= 256 * 256 && Math.Abs(n.LengthSquared() - 1) < .01f);
+                Check(((r | g | b) & ~255) == 0 && (material >= 0 && material <= 6 || material >= 8 && material <= 12));
+                vertices[i] = new Vertex(p, n, r << 16 | g << 8 | b, material);
                 if (bones == 0) continue;
-                byte bone = input.ReadByte();
-                Check(bone < bones);
+                int bone = column[10][i];
+                Check(bone >= 0 && bone < bones);
                 bound[bone] = true;
-                joints[i] = bone;
+                joints[i] = (byte)bone;
             }
             foreach (bool used in bound) Check(used);
             Vector3 Position(int index)
@@ -99,9 +138,10 @@ namespace Labyrinth.Art
                 var v = vertices[index];
                 return new Vector3(v.X, v.Y, v.Z);
             }
+            var corners = Run(input, length);
             for (int i = 0; i < indices.Length; i++)
             {
-                int index = input.ReadInt32();
+                int index = corners[i];
                 Check(index >= 0 && index < count);
                 indices[i] = index;
                 if (i % 3 != 2) continue;

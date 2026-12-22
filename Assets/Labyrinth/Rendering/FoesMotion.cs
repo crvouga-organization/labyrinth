@@ -19,6 +19,24 @@ namespace Labyrinth.Rendering
                 case FoeKind.Pilferer: Pilferer(f, s, b); break;
                 case FoeKind.Listener: Listener(f, s, b); break;
                 case FoeKind.Hound: Hound(f, s, b); break;
+                case FoeKind.Tethered: Tethered(f, s, b); break;
+                case FoeKind.Crier: Crier(f, s, b); break;
+                case FoeKind.Doorward: Doorward(f, s, b); break;
+                case FoeKind.Sentinel: Sentinel(f, s, b); break;
+                case FoeKind.Briar: Briar(f, s, b); break;
+                case FoeKind.Moth: Moth(f, s, b); break;
+                case FoeKind.Rat: Rat(f, s, b); break;
+                case FoeKind.Hunter: Hunter(f, s, b); break;
+                case FoeKind.Lurker: Lurker(f, s, b); break;
+                case FoeKind.Crawler: Crawler(f, s, b); break;
+                case FoeKind.FeverSac: FeverSac(f, s, b); break;
+                case FoeKind.FalseCoffer: FalseCoffer(f, s, b); break;
+                case FoeKind.Warden: Warden(f, s, b); break;
+                case FoeKind.Rootmother: Rootmother(f, s, b); break;
+                case FoeKind.Weaver: Weaver(f, s, b); break;
+                case FoeKind.PaleMother: PaleMother(f, s, b); break;
+                case FoeKind.Carillon: Carillon(f, s, b); break;
+                case FoeKind.BlindKing: BlindKing(f, s, b); break;
             }
         }
 
