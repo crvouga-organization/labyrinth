@@ -1038,7 +1038,13 @@ namespace Labyrinth.Checks.Run
             if (Defend()) return false;
             Body item = game[BodyId.Tideglass];
             Point d = Here - item.Position;
-            if (d.Length < .9f || slips > 0) d = Point.Forward(d.Yaw + slips * 1.1f);
+            // From a side with room to stand on.
+            float yaw = d.Yaw;
+            for (int turn = 0; turn < 6; turn++)
+            {
+                if (d.Length < .9f || slips + turn > 0) d = Point.Forward(yaw + (slips + turn) * 1.1f);
+                if (!plan.Built.Inside(item.Position + d.Unit * .85f, item.Y, item.Y + 1.6f, .32f, Run, Run.Ticks)) break;
+            }
             try { Go(item.Position + d.Unit * .85f, .2f, () => Loaded); }
             catch (Blocked) { }
             Face(item.Position, -.7f);

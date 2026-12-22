@@ -115,8 +115,8 @@ namespace Labyrinth.Rendering
                     F = bed.Core, Leaves = bed.Leaves, Plan = plan, Island = island, Glows = glows, Origin = new Vector3(bed.At.X, bed.Y, bed.At.Z),
                     Bay = bay, Area = kind, Seed = Rules.Stream(plan.Seed, 0x4d6153 + (ulong)i)
                 };
-                int t0 = m.F.Indices.Count; Pave(m); int t1 = m.F.Indices.Count; Dress(m, i);
-                Tally[(int)BuiltKind.Count] += (t1 - t0) / 3; Tally[(int)BuiltKind.Count + 1] += (m.F.Indices.Count - t1) / 3;
+                Pave(m);
+                Dress(m, i);
                 if (byBay.TryGetValue(i, out var built)) foreach (var b in built) if (!Moves(b.Kind)) Raise(m, b);
                 yield return i;
             }
@@ -208,14 +208,7 @@ namespace Labyrinth.Rendering
 
         // ------------------------------------------------------------ masses
 
-        internal static readonly int[] Tally = new int[(int)BuiltKind.Count + 3];
         static void Raise(Mason m, Built b)
-        {
-            int before = m.F.Indices.Count;
-            Raised(m, b);
-            Tally[(int)b.Kind] += (m.F.Indices.Count - before) / 3;
-        }
-        static void Raised(Mason m, Built b)
         {
             float low = float.MaxValue;
             for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) low = Min(low, m.Ground(b.At + new Point(x * b.Half.X, z * b.Half.Z)));
@@ -250,6 +243,7 @@ namespace Labyrinth.Rendering
                     m.F.Sack(m.Put(b.At + new Point(.1f, 0), b.Top), .2f, Canvas);
                     break;
                 case BuiltKind.Table: Table(m, b, low); break;
+                case BuiltKind.Dial: Dial(m, b, low); break;
             }
         }
 

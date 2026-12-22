@@ -66,6 +66,7 @@ namespace Labyrinth.Checks.Run
         void Shunned(List<(Point, float)> seen)
         {
             if (habit.Nerve < .5f) return;
+            Rooted(seen);
             for (int i = 2; i < Run.FoeCount; i++)
             {
                 Foe f = Run.Foes[i];

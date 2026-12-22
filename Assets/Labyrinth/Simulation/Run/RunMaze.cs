@@ -21,8 +21,7 @@ namespace Labyrinth.Simulation
                 (game.run == null || !game.plan.Built.Crosses(a, yA, b, yB, game.run, game.run.Ticks, radius));
         }
 
-        const int SnareRest = RunRules.SnareRest;
-        bool Snared(int seat) => plan.Edition > 1 && run.Snare[seat] > SnareRest;
+        bool Snared(int seat) => plan.Edition > 1 && run.Snared(seat);
 
         bool InMaze(int seat, out int bay)
         {
@@ -37,6 +36,8 @@ namespace Labyrinth.Simulation
             StepTurning();
             StepLibrary();
             StepFlood();
+            StepFolk();
+            StepWaves();
             for (int seat = 0; seat < Rules.Crew; seat++)
             {
                 if (run.Snare[seat] > 0) run.Snare[seat]--;
@@ -277,8 +278,10 @@ namespace Labyrinth.Simulation
                 Sailor p = crew[seat];
                 if (rustle && !rustled || flying && !was && run.Awake) Tell(VoyageEventKind.Tell, p.Position, p.Y + 3, value: 70);
                 // Paper finds whatever moves.
-                if (flying && p.Moving && Of(seat).Climb == 0 && run.Ticks % 5 == 0) Hurt(seat, 1, (byte)Harm.Pages, default);
+                if (flying && p.Moving && Of(seat).Climb == 0 && run.Ticks % RunRules.PageBeat == 0) Hurt(seat, 1, (byte)Harm.Pages, default);
             }
+            // Whatever hunts here learned the rule before anybody else did.
+            if ((flying || rustle) && run.Ticks % 10 == 0) Freeze(AreaKind.Library);
         }
 
         void StepFlood()
@@ -300,13 +303,20 @@ namespace Labyrinth.Simulation
                 Point down = new Point(-dx, -dz);
                 v.Push = (down.Squared < .002f ? Maze.Ways[bay & 3] : down.Unit) * 2.4f;
                 v.Lit = false;
-                if (run.Ticks % 45 == 0) Hurt(seat, 1, (byte)Harm.Flood, default, pierce: true);
+                if (run.Ticks % RunRules.SurgeBeat == 0) Hurt(seat, 1, (byte)Harm.Flood, default, pierce: true);
             }
             if (deep < .5f || run.Ticks % 10 != 0) return;
-            for (int i = 2; i < run.FoeCount; i++)
+            Freeze(AreaKind.Flood);
+        }
+
+        // What stops a person stops everything else in the same place, so
+        // that nobody is asked to stand still and to run.
+        void Freeze(AreaKind area)
+        {
+            for (int i = 0; i < run.FoeCount; i++)
             {
                 ref Foe f = ref run.Foes[i];
-                if (f.Alive && f.Kind != FoeKind.Moth && f.Kind != FoeKind.Porter && f.State != FoeState.Rest && plan.AreaAt(f.At) == AreaKind.Flood) Enter(ref f, FoeState.Stunned, 20);
+                if (i != WardenIndex && f.Alive && f.Kind != FoeKind.Moth && f.Kind != FoeKind.Porter && f.State is not (FoeState.Rest or FoeState.Flee) && plan.AreaAt(f.At) == area) Enter(ref f, FoeState.Stunned, 20);
             }
         }
 
@@ -326,7 +336,7 @@ namespace Labyrinth.Simulation
                     case HazardKind.Roots:
                         bool heavy = v.Dodge > 0 || p.Moving && (run.Awake || crew.Intent(seat).Walk.Length > 1.02f);
                         if (!heavy || run.Snare[seat] > 0 || d.Length > h.Reach || p.Y > h.Y + 1) break;
-                        run.Snare[seat] = SnareRest + RunRules.SnareTicks;
+                        run.Snare[seat] = (byte)(run.Loose + RunRules.SnareTicks);
                         v.Dodge = 0;
                         Tell(VoyageEventKind.Moving, h.At, h.Y, value: 55);
                         Hurt(seat, 1, (byte)Harm.Roots, default);
@@ -342,11 +352,11 @@ namespace Labyrinth.Simulation
                         if (run.Doze[seat] < most) break;
                         run.Doze[seat] = 0;
                         Tell(h.Kind == HazardKind.Tomb ? VoyageEventKind.Growl : VoyageEventKind.Impact, h.At, h.Y + .5f, value: 85);
-                        if (h.Kind == HazardKind.Tomb) run.Snare[seat] = SnareRest + RunRules.SnareTicks;
+                        if (h.Kind == HazardKind.Tomb) run.Snare[seat] = (byte)(run.Loose + RunRules.SnareTicks);
                         Hurt(seat, 2, (byte)(h.Kind == HazardKind.Tomb ? Harm.Grave : Harm.Crash), h.At);
                         break;
                     default:
-                        if (!Quarry(seat) || !h.Strikes(p.Position, p.Y, Mechanics.SailorRadius, run.Ticks, run.Awake)) break;
+                        if (!Quarry(seat) || run.Still(h.Kind) || !h.Strikes(p.Position, p.Y, Mechanics.SailorRadius, run.Ticks, run.Awake)) break;
                         if (h.Kind == HazardKind.Bells)
                         {
                             if (Hurt(seat, 1, (byte)Harm.Fever, default)) v.Fever = (byte)Math.Max((int)v.Fever, 1);
@@ -360,7 +370,7 @@ namespace Labyrinth.Simulation
             if (!dozing && run.Doze[seat] > 0) run.Doze[seat] = (short)Math.Max(0, run.Doze[seat] - 3);
             foreach (var h in plan.Hazards)
             {
-                if (h.At.Distance(p.Position) > 13 || h.Kind is not (HazardKind.Axe or HazardKind.Window or HazardKind.Bells or HazardKind.Hand)) continue;
+                if (h.At.Distance(p.Position) > 13 || run.Still(h.Kind) || h.Kind is not (HazardKind.Axe or HazardKind.Window or HazardKind.Bells or HazardKind.Hand)) continue;
                 int beat = h.Beat(run.Ticks, run.Awake), period = Hazard.Period(h.Kind, run.Awake);
                 if (First(seat, h.At) && h.Kind switch
                 {
@@ -388,8 +398,8 @@ namespace Labyrinth.Simulation
                 Foe f = run.Foes[i];
                 if (!f.Alive || f.State < FoeState.Chase || f.Kind == FoeKind.Porter || (run.Ticks + i) % 3 != 0) continue;
                 foreach (var h in plan.Hazards)
-                    if (h.Kind == HazardKind.Axe && h.At.Distance(f.At) < 5 && f.State != FoeState.Stunned &&
-                        h.Strikes(f.At, f.Y, Foes.Card(f.Kind).Radius, run.Ticks, run.Awake)) { Wound(i, 4, -1); break; }
+                    if (h.Kind is HazardKind.Axe or HazardKind.Hand && !run.Still(h.Kind) && h.At.Distance(f.At) < 5 && f.State != FoeState.Stunned &&
+                        h.Strikes(f.At, f.Y, Foes.Card(f.Kind).Radius, run.Ticks, run.Awake)) { Wound(i, h.Kind == HazardKind.Axe ? 4 : 2, -1); break; }
             }
         }
     }

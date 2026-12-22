@@ -11,7 +11,7 @@ namespace Labyrinth.Checks.Run
     internal sealed partial class HuntBot
     {
         internal int Shelters, Waits, Lofts, Laddered, Turns;
-        bool Held => Run.Snare[0] > 45 || Me.Climb > 0;
+        bool Held => Run.Snared(0) || Me.Climb > 0;
         AreaKind AreaHere => plan.AreaAt(Here);
 
         // Whether the next second of this walk meets something that swings,
@@ -22,7 +22,7 @@ namespace Labyrinth.Checks.Run
             if (AreaHere == AreaKind.Library && (Run.Flying(out bool rustle) || rustle)) { Waits++; return true; }
             foreach (var h in plan.Hazards)
             {
-                if (h.At.Distance(Here) > 8 || h.Kind is HazardKind.Roots or HazardKind.Tomb or HazardKind.Chimney) continue;
+                if (h.At.Distance(Here) > 8 || Run.Still(h.Kind) || h.Kind is HazardKind.Roots or HazardKind.Tomb or HazardKind.Chimney) continue;
                 bool ahead = false, here = false;
                 for (int k = 1; k <= 26; k++)
                 {
@@ -41,6 +41,19 @@ namespace Labyrinth.Checks.Run
             foreach (var h in plan.Hazards)
                 if (h.Kind == HazardKind.Roots && h.At.Distance(Here) < h.Reach + 1.2f) return true;
             return false;
+        }
+
+        // Awake, the roots feel a walker too. They lie to one side of the
+        // lane, and there is room to pass on the other.
+        void Rooted(List<(Point, float)> seen)
+        {
+            foreach (var h in plan.Hazards)
+            {
+                float gap = h.At.Distance(Here);
+                if (h.Kind == HazardKind.Hand && gap < 30 && !Run.Still(h.Kind)) seen.Add((h.At, MathF.Min(Hazard.HandLength + .35f, gap - .4f)));
+                if (h.Kind == HazardKind.Roots && Run.Awake && gap < 30) seen.Add((h.At, MathF.Min(h.Reach + .12f, gap - .4f)));
+            }
+            seen.RemoveAll(x => x.Item2 <= .1f);
         }
 
         bool sheltering;

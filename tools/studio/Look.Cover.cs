@@ -26,7 +26,7 @@ internal static partial class Shot {
     var blades = new (BladeCorner[] C, int[] F)[CoverBlades.Levels];
     for (int l = 0; l < blades.Length; l++) { CoverBlades.Build(l, out var c, out var f); blades[l] = (c, f.Select(x => (int)x).ToArray()); }
     float lines = float.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1]), pixel = 2 * MathF.Tan(1.05f / 2) / lines;
-    clock.Restart(); var stones = Stones.For(S, Run ??= RunPlan.For(S, 0)); Console.WriteLine($"  stones {clock.ElapsedMilliseconds} ms, {stones.All.Count}: " + string.Join(", ", stones.All.GroupBy(s => s.Site).Select(g => $"{g.Key} {g.Count()} up to {g.Max(s => s.Top - s.Y):F1} m")));
+    clock.Restart(); var stones = Stones.For(S, Run ??= ThisRun()); Console.WriteLine($"  stones {clock.ElapsedMilliseconds} ms, {stones.All.Count}: " + string.Join(", ", stones.All.GroupBy(s => s.Site).Select(g => $"{g.Key} {g.Count()} up to {g.Max(s => s.Top - s.Y):F1} m")));
     for (int cam = 0; cam < Views.Length; cam++) {
       if (!Wanted(cam)) continue;
       var (eye, look) = Views[cam]; var map = new CoverMap(survey); clock.Restart(); map.Fill(new Point(eye.X, eye.Z)); long ms = clock.ElapsedMilliseconds;

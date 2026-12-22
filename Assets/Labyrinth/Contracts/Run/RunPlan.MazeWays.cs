@@ -176,7 +176,7 @@ namespace Labyrinth.Contracts
                 int turn = 0;
                 foreach (int bay in area.Bays)
                 {
-                    if (bays[bay].Depth < 2 || lofty.Contains(bay)) continue;
+                    if (bays[bay].Depth < 2 || lofty.Contains(bay) || dials.Contains(bay)) continue;
                     Point c = bays[bay].At;
                     int way = dice.Below(4);
                     for (int i = 0; i < 4 && !Maze.Open(bay, way); i++) way = (way + 1) & 3;

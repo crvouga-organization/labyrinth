@@ -90,7 +90,7 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < bays.Count; i++)
             {
                 var kind = AreaOf(i);
-                if (kind == AreaKind.None || kind == AreaKind.Heart || lofty.Contains(i)) continue;
+                if (kind == AreaKind.None || kind == AreaKind.Heart || lofty.Contains(i) || dials.Contains(i)) continue;
                 var n = new Nook(this, land, i);
                 beside.Clear();
                 foreach (var s in spots) if (s.At.Distance(n.At) < 8) beside.Add(s);

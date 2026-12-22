@@ -214,6 +214,7 @@ namespace Labyrinth.Rendering
                     f.Candle(new Vector3(.5f, 0, .1f), .2f);
                     f.Candle(new Vector3(-.45f, 0, .2f), .24f);
                     break;
+                case >= Person.Una and <= Person.Esker: f.MazeStand(who); break;
                 default: f.Stand(who); break;
             }
             return f;

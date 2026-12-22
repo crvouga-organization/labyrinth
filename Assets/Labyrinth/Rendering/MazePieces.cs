@@ -27,7 +27,7 @@ namespace Labyrinth.Rendering
             !run.Awake || run.AwakeTicks < Rules.Hz * (6 + 150 * Rules.Unit(0x476c6f77, (ulong)index));
     }
 
-    internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book }
+    internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book, Sweep }
 
     // Everything in the maze that moves. A piece has a shape and a rule for
     // where it is now, worked out from the state of the run alone.
@@ -112,6 +112,7 @@ namespace Labyrinth.Rendering
                         break;
                     case HazardKind.Chimney: Pieces.Add(new Piece(PieceKind.Bricks, Shared(PieceKind.Bricks, Fittings.FallingBricks), i, at, h.Along.Yaw, 40)); break;
                     case HazardKind.Tomb: Pieces.Add(new Piece(PieceKind.Hand, Shared(PieceKind.Hand, Fittings.DeadHand), i, at, h.Along.Yaw, 30)); break;
+                    case HazardKind.Hand: Pieces.Add(new Piece(PieceKind.Sweep, Shared(PieceKind.Sweep, Fittings.ClockHand), i, at + Vector3.UnitY * Hazard.HandHeight, 0, 60)); break;
                 }
             }
             for (int i = 0; i < plan.Maze.Bays.Count; i++)
@@ -187,10 +188,14 @@ namespace Labyrinth.Rendering
                 }
                 case PieceKind.Blade:
                 {
-                    float lean = Asin(Rules.Clamp(plan.Hazards[p.Index].Swing(ticks, run.Awake) / Fittings.AxeArm, -.95f, .95f));
+                    float lean = Asin(Rules.Clamp((run.Still(HazardKind.Axe) ? Hazard.AxeSwing : plan.Hazards[p.Index].Swing(ticks, run.Awake)) / Fittings.AxeArm, -.95f, .95f));
                     turn = Quaternion.Concatenate(Quaternion.CreateFromAxisAngle(Vector3.UnitX, -lean), Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw));
                     break;
                 }
+                case PieceKind.Sweep:
+                    if (run.Still(HazardKind.Hand)) ticks = 0;
+                    turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plan.Hazards[p.Index].Pointing(ticks, run.Awake).Yaw);
+                    break;
                 case PieceKind.Pot:
                 case PieceKind.Shade:
                 {

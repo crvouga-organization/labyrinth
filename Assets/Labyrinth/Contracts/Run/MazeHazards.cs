@@ -35,7 +35,7 @@ namespace Labyrinth.Contracts
         public const int Swell = 45, Breath = 66;
         // The shutter opens, a shadow grows on the ground, and it lands.
         public const int Lean = 50, Crash = 6;
-        public const float AxeSwing = 3.1f, AxeHalf = .55f, HandLength = 4.3f, HandHeight = .95f;
+        public const float AxeSwing = 3.1f, AxeHalf = .55f, HandLength = 3.9f, HandHeight = .95f;
 
         public bool Warns(int ticks, bool awake)
         {

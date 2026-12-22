@@ -1,5 +1,7 @@
 using System; using System.Collections.Generic; using System.Linq; using Labyrinth.Contracts; using Labyrinth.Rendering; using V = System.Numerics.Vector3; using M = System.Numerics.Matrix4x4;
 namespace Studio { internal static partial class Shot {
+  // The run in the picture. EDITION=1 is the maze before it had areas.
+  static RunPlan ThisRun() => RunPlan.For(S, 0, Environment.GetEnvironmentVariable("EDITION") is string e ? byte.Parse(e) : RunPlan.Latest);
   // How much ground, wall and choice the courts of one maze really have.
   // Everything within a court of a point, for finding out why a rule failed.
   static void AreaNear(float x, float z) {
@@ -55,7 +57,6 @@ namespace Studio { internal static partial class Shot {
     foreach (var piece in live.Pieces) if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { Put(live.Shapes[shape], pose); seen++; }
     for (int i = Glows.Count - 1; i >= 0; i--) { if (!Glows[i].Burns(run, i)) { Glows.RemoveAt(i); continue; } Put(Fittings.Glow(Glows[i].Kind), M.CreateTranslation(Glows[i].At)); }
     Console.WriteLine($"courts {beds.Count} beds, {beds.Sum(b => b.Core.Indices.Count / 3)} triangles, worst {beds.Max(b => b.Core.Indices.Count / 3)}, {beds.Sum(b => b.Leaves.Vertices.Count / 4)} sprays in {still:F0} ms, worst court {worst:F1}; {live.Pieces.Count} pieces of {live.Shapes.Count} shapes, {seen} showing; {Glows.Count} flames");
-    Console.WriteLine("tally " + string.Join(", ", Fittings.Tally.Select((n, i) => (n, i)).Where(t => t.n > 0).OrderByDescending(t => t.n).Select(t => $"{(t.i >= (int)BuiltKind.Count ? t.i == (int)BuiltKind.Count ? "paving" : "walls" : ((BuiltKind)t.i).ToString())} {t.n}")));
   }
   // Where to stand to see each area for what it is.
   static void AreaCams() {

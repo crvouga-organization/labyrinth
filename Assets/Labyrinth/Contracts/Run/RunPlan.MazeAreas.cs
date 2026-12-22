@@ -69,6 +69,8 @@ namespace Labyrinth.Contracts
             RaiseLofts(land, dice, free);
             LeanLadders(land, free);
             PlanRisers(dice);
+            SettleFolk(land, dice, free);
+            LayDials(land, dice);
             FillCourts(land, dice);
         }
 

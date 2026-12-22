@@ -49,7 +49,7 @@ namespace Labyrinth.Player
             int seat = view.Seat;
             var p = view.Crew[seat];
             var area = plan.AreaAt(p.Position);
-            if (run.Snare[seat] > RunRules.SnareRest) return area == AreaKind.Crypt ? "A hand has your ankle" : "The roots have you";
+            if (run.Snared(seat)) return area == AreaKind.Crypt ? "A hand has your ankle" : "The roots have you";
             if (run.Doze[seat] > (run.Awake ? RunRules.DozeAwake : RunRules.Doze) * 2 / 5)
                 return area == AreaKind.Crypt ? "Something moves under the lid   /   Do not stay here" : "Dust is falling on you   /   Do not stay here";
             if (area == AreaKind.Flood && run.Surge != 0 && p.Y < plan.Maze.Bays[plan.Maze.Find(p.Position)].Y + .8f)
