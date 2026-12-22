@@ -100,6 +100,40 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // A hanging on a rod against a wall. Its folds are shallow under the rod
+        // and deepen as the cloth falls. The hem is worn and darkened with damp.
+        // The wall hides its back, so only the front is drawn.
+        static void Hanging(Mason m, Side s, float x, float top, float drop, float w, uint cloth)
+        {
+            const int across = 14, down = 4;
+            float turn = 6.28f * m.Roll();
+            var worn = new float[across + 1];
+            for (int i = 0; i <= across; i++) worn[i] = (i % 5 == 2 ? .75f : .3f) * m.Roll();
+            Vector3 At(int i, float v)
+            {
+                float u = (float)i / across;
+                return s.At(x + w * (u - .5f) * (1 - .06f * v), top - v * (drop - worn[i < 0 ? 0 : i > across ? across : i] * v), .1f + (.012f + .026f * v) * Sin(turn + 15 * u + 1.1f * Sin(turn + 4 * u)));
+            }
+            var f = m.F;
+            int first = f.Vertices.Count;
+            bool turned = false;
+            for (int j = 0; j <= down; j++)
+            for (int i = 0; i <= across; i++)
+            {
+                float v = (float)j / down;
+                var n = Vector3.Normalize(Vector3.Cross(At(i + 1, v) - At(i - 1, v), At(i, v - .05f) - At(i, v + .05f)));
+                turned = Vector3.Dot(n, s.Out) < 0;
+                f.Vertices.Add(new Vertex(At(i, v), turned ? -n : n, Dye(cloth, 0x201b17, .08f + .42f * v * v * v), Weave));
+            }
+            for (int j = 0; j < down; j++)
+            for (int i = 0; i < across; i++)
+            {
+                int a = first + j * (across + 1) + i, b = a + 1, c = a + across + 2, d = a + across + 1;
+                if (turned) { f.Indices.Add(a); f.Indices.Add(c); f.Indices.Add(d); f.Indices.Add(a); f.Indices.Add(b); f.Indices.Add(c); }
+                else { f.Indices.Add(a); f.Indices.Add(d); f.Indices.Add(c); f.Indices.Add(a); f.Indices.Add(c); f.Indices.Add(b); }
+            }
+        }
+
         static void Over(Mason m, Point at, Point along, float ground, int d)
         {
             Vector3 On(float x, float y) => m.Put(at + along * x, ground + y);
@@ -190,13 +224,7 @@ namespace Labyrinth.Rendering
                         // The same device on each: his crown, over the water.
                         float x = e * 2.45f, top = h * .84f, drop = Min(4.6f, top - 2.4f), w = 1.5f;
                         uint cloth = m.Plan.Theme == Theme.Haunted ? 0x33495cu : m.Plan.Theme == Theme.Plague ? 0x5c5a2cu : 0x6c2a28u;
-                        const int cuts = 6;
-                        for (int i = 0; i < cuts; i++)
-                        {
-                            float x0 = x + w * ((float)i / cuts - .5f), x1 = x + w * ((i + 1f) / cuts - .5f), z0 = .1f + .05f * Sin(i * 2.1f), z1 = .1f + .05f * Sin((i + 1) * 2.1f), end = top - drop + (.5f + .3f * (i % 2)) * m.Roll();
-                            f.Face(s.At(x1, end, z1), s.At(x0, end + .15f, z0), s.At(x0, top, z0), Dye(cloth, 0x181414, .3f * m.Roll()), Weave, s.At(x1, top, z1));
-                            f.Face(s.At(x0, end + .15f, z0), s.At(x1, end, z1), s.At(x1, top, z1), Dye(cloth, 0x181414, .3f * m.Roll()), Weave, s.At(x0, top, z0));
-                        }
+                        Hanging(m, s, x, top, drop, w, cloth);
                         f.Rod(s.At(x - w * .56f, top, .12f), s.At(x + w * .56f, top, .12f), .035f, .035f, Bronze, Metal, 6);
                         f.Symbol(1, s.At(x, top - drop * .36f, .16f), s.Reading, .4f, 0xb08a3c);
                     }

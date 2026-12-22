@@ -476,7 +476,8 @@ namespace Labyrinth.Rendering
         {
             if (habit.Fronds > 0) Fronds(shape, 2, false);
             else Boughs(shape, habit.Card * 3, 0, 1.15f, .22f, .48f);
-            foreach (bool _ in Timbers(shape, .085f, 5, 3, .2f, 5)) yield return false;
+            // A sapling is thinner than a big tree's twigs, and still stands on its stem.
+            foreach (bool _ in Timbers(shape, MathF.Min(.085f, wood.Radius[0] * .5f), 5, 3, .2f, 5)) yield return false;
         }
     }
 }
