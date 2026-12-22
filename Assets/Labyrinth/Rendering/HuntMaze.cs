@@ -615,13 +615,13 @@ namespace Labyrinth.Rendering
             var f = m.F;
             float h = b.Top - low, w = b.Half.X * 2, d = b.Half.Z * 2;
             bool longX = b.Half.X > b.Half.Z;
-            f.Masonry(m.Put(b.At, low + .1f), w, .24f, d, 0x5c5b62, .03f);
+            f.Masonry(m.Put(b.At, low + .1f), w, .24f, d, 0x74727a, .03f);
             f.Masonry(m.Put(b.At, low + h * .5f), w - .16f, h - .2f, d - .16f, 0x74727a, .02f);
             int grave = GraveAt(m.Plan, b);
             if (grave >= 0) { Opened(m, b, m.Plan.Graves[grave], low); return; }
             var lid = new Fittings();
             // Rain has darkened the ground that a cross stands on.
-            lid.Masonry(default, w, .16f, d, b.Face is 1 or 3 ? 0x5a585eu : 0x86848cu, .03f, .06f);
+            lid.Masonry(default, w, .16f, d, b.Face is 1 or 3 ? 0x5a585eu : 0x86848cu, .03f, .012f);
             // Some have been moved.
             float slide = b.Face == 2 ? .13f : 0;
             f.Add(lid, m.Put(b.At, b.Top - .09f) + (longX ? new Vector3(0, 0, slide) : new Vector3(slide, 0, 0)), slide * .6f);

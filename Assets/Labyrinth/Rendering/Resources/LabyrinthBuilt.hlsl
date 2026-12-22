@@ -571,7 +571,7 @@ Clothed Dress(Clad c, half3 turn)
         // rubbed their wax into the floor.
         [branch] if (planks && c.normal.y > .7)
         {
-            if (CourtOf(c.world) == WORKS_LIBRARY) { pale *= .15; albedo *= half3(1.30, 1.04, .80); rough *= .82; }
+            if (CourtOf(c.world) == WORKS_LIBRARY) { pale *= .15; albedo *= half3(1.13, .99, .84); rough *= .82; }
         }
         half tone = dot(albedo, half3(.3, .5, .2));
         albedo = lerp(albedo, tone * half3(1.22, 1.17, 1.08), pale);

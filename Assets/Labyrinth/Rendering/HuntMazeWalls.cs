@@ -53,6 +53,22 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // The ends of a span lie in the walls. Where a wall has come down below
+        // it, a post on what is left of the wall carries that end. Without a
+        // wall on both sides there is nothing to span.
+        static bool Carried(Mason m, Point at, Point along, float y, float wide, uint color, byte kind)
+        {
+            Point Foot(int e) => at + along * (e * 5.6f);
+            float Top(int e) => m.Plan.Crest(at + along * (e * 5.8f), along);
+            foreach (int e in Sides) if (Top(e) < m.Ground(Foot(e)) + 1.5f) return false;
+            foreach (int e in Sides)
+            {
+                float low = Top(e) - .1f, high = y + wide;
+                if (Top(e) < y) m.F.Block(m.Put(Foot(e), (low + high) / 2), wide, high - low, wide, color, kind, .02f);
+            }
+            return true;
+        }
+
         // A solid between two faces a hand or a wall apart. The four corners go
         // round it: inner edge, then outer edge. The ends are drawn if they show.
         static void Wedge(Mason m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 near, Vector3 far, uint color, byte kind, bool first, bool last, byte panel = 0)
@@ -283,11 +299,13 @@ namespace Labyrinth.Rendering
                     break;
                 case AreaKind.Flood: Arch(m, at, along, ground, ground + 3.2f, ground + 6.2f, 2, .6f, .9f, 0x6e5348u); break;
                 case AreaKind.Library:
+                    if (!Carried(m, at, along, ground + 5.2f, .42f, 0x5b3f2b, Wood)) break;
                     Rib(m, at, along, ground + 5.2f, ground + 7.4f, 1.6f, .4f, .5f, 0x5b3f2b);
                     Line(m, On(0, 7.3f), On(0, 4.3f), 0, .02f, Bronze, Metal, 1);
                     for (int i = 0; i < 8; i++) { float a = i * PI / 4; m.F.Rod(On(0, 4.3f), On(0, 4.2f) + new Vector3(Sin(a), .06f, Cos(a)) * .72f, .018f, .018f, Bronze, Metal, 4); m.Candle(On(0, 4.23f) + new Vector3(Sin(a), .04f, Cos(a)) * .72f, .12f); }
                     break;
                 case AreaKind.Clock:
+                    if (!Carried(m, at, along, ground + 5.86f, .3f, 0x4c4a46, Metal)) break;
                     for (int e = -1; e <= 1; e += 2)
                         m.F.Block(On(0, 6.2f + e * .32f), Abs(along.X) > .5f ? 10.8f : .3f, .09f, Abs(along.X) > .5f ? .3f : 10.8f, 0x4c4a46, Metal, .01f);
                     for (int i = -7; i < 7; i++) m.F.Rod(On(i * .75f, i % 2 == 0 ? 5.92f : 6.48f), On((i + 1) * .75f, i % 2 == 0 ? 6.48f : 5.92f), .035f, .035f, 0x5d5348, Metal, 4, false, false);
