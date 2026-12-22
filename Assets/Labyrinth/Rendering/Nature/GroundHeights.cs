@@ -24,6 +24,26 @@ namespace Labyrinth.Rendering
 
         public static GroundHeights Fit(IReadOnlyList<Chunk> prepared)
         {
+            GroundHeights map = null;
+            foreach (var grown in Steps(prepared)) map = grown;
+            return map;
+        }
+
+        // The same map after every chunk. The last time it is whole.
+        public static IEnumerable<GroundHeights> Steps(IReadOnlyList<Chunk> prepared)
+        {
+            var map = Empty(prepared);
+            yield return map;
+            foreach (var chunk in prepared)
+            {
+                if (chunk.Waterline.Length == 0) continue;
+                map.Lay(chunk);
+                yield return map;
+            }
+        }
+
+        static GroundHeights Empty(IReadOnlyList<Chunk> prepared)
+        {
             float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
             foreach (var chunk in prepared)
             {
@@ -36,16 +56,14 @@ namespace Labyrinth.Rendering
                     x1 = Max(x1, v.X); z1 = Max(z1, v.Z);
                 }
             }
-            if (x0 > x1) return new GroundHeights(default, default);
-            var map = new GroundHeights(new Point(x0, z0), new Point(x1, z1));
-            foreach (var chunk in prepared)
-            {
-                if (chunk.Waterline.Length == 0) continue;
-                var f = chunk.Indices;
-                var v = chunk.Vertices;
-                for (int j = 0; j < f.Length; j += 3) map.Lay(v[f[j]], v[f[j + 1]], v[f[j + 2]]);
-            }
-            return map;
+            return x0 > x1 ? new GroundHeights(default, default) : new GroundHeights(new Point(x0, z0), new Point(x1, z1));
+        }
+
+        void Lay(Chunk chunk)
+        {
+            var f = chunk.Indices;
+            var v = chunk.Vertices;
+            for (int j = 0; j < f.Length; j += 3) Lay(v[f[j]], v[f[j + 1]], v[f[j + 2]]);
         }
 
         void Lay(in Vertex a, in Vertex b, in Vertex c)

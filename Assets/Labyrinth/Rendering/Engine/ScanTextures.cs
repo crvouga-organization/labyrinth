@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Labyrinth.Art;
 using UnityEngine;
 
@@ -47,14 +48,15 @@ namespace Labyrinth.Rendering
 
         // A scene may not open on empty textures. Usually there is nothing
         // left to do here.
-        public void Need()
+        public IEnumerable<bool> Need()
         {
-            while (!skins.Colour) skins.Step(1000);
-            while (!leaves.Colour) leaves.Step(1000);
+            while (!skins.Colour) { skins.Step(50); yield return false; }
+            while (!leaves.Colour) { leaves.Step(50); yield return false; }
             if (!macro)
             {
                 var broad = library.Load("weather").Surfaces[1];
                 macro = Wide(broad, false);
+                yield return false;
                 marks = Wide(broad, true);
             }
             Bind();
