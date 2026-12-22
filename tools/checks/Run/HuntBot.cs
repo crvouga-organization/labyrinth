@@ -139,6 +139,7 @@ namespace Labyrinth.Checks.Run
             for (int i = 1; i < input.Length; i++) input[i] = Follow(i);
             if (!input[0].Valid) throw new InvalidOperationException("Illegal input " + walk.Length);
             if (!game.Step(input)) throw new InvalidOperationException("Authority stopped");
+            watch?.Invoke();
             report.Ticks++;
             if (trace && report.Ticks % 9000 == 0) Say(string.Join(" < ", new System.Diagnostics.StackTrace().GetFrames().Take(7).Select(f => f.GetMethod().Name)) + $" warden {Run.Foes[1].State} {Run.Foes[1].Timer} {Run.Foes[1].At} me {Here} engaged {engaged}");
             report.Stage[stage] = report.Stage.GetValueOrDefault(stage) + 1;

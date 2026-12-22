@@ -25,15 +25,18 @@ def skin(k):
     spot = lambda c, r: bump(np.linalg.norm((p - c) * [1, 1, .6], axis=1) / r)
     eye = raw.joint(mean, 'l-eye'); nose = p[np.argmax(z * (y > .895) * (y < .925))]
     cheek = np.maximum(spot([.031, .911, .078], .022), spot([-.031, .911, .078], .022))
-    flush = np.maximum.reduce([lips, .45 * ear, .26 * cheek, .34 * spot(nose, .015)])
+    flush = np.maximum.reduce([lips, .62 * ear, .34 * cheek, .56 * spot(nose, .019)])
     lidded = np.maximum(spot(eye + [0, 0, .012], .020), spot(eye * [-1, 1, 1] + [0, 0, .012], .020))
     flush = np.maximum(flush, .20 * lidded * (z > .05))
     for s in 'lr':
         for f in range(1, 6):
             for b in range(2, 5):
-                flush = np.maximum(flush, (.5 if b == 4 else .38) * bump(np.linalg.norm(p - raw.joint(mean, f'{s}-finger-{f}-{b}'), axis=1) / (.012 if b < 4 else .016)))
+                flush = np.maximum(flush, (.62 if b == 4 else .5) * bump(np.linalg.norm(p - raw.joint(mean, f'{s}-finger-{f}-{b}'), axis=1) / (.012 if b < 4 else .016)))
         flush = np.maximum(flush, .35 * bump(np.linalg.norm(p - raw.joint(mean, s + '-elbow'), axis=1) / .03))
         flush = np.maximum(flush, .30 * bump(np.linalg.norm(p - raw.joint(mean, s + '-knee'), axis=1) / .04))
+    # The eye lies deep. Skin is thin and dark there, most of all at the nose.
+    inner = np.maximum(spot([eye[0] * .62, eye[1] - .001, eye[2] + .010], .013), spot([-eye[0] * .62, eye[1] - .001, eye[2] + .010], .013))
+    hollow = np.clip(.22 * np.maximum(spot(eye + [0, .004, .012], .024), spot(eye * [-1, 1, 1] + [0, .004, .012], .024)) + .16 * inner, 0, .34) * (z > .04)
     # Where a shaved beard would show.
     jaw = np.interp(ax, [0, .012, .022, .034, .046], [.905, .904, .899, .909, .930])
     shave = ease((jaw - y) / .008) * ease((y - .850) / .014) * ease((z - .010) / .02) * (1 - lips) * (1 - ear) * (~arm)
@@ -59,6 +62,7 @@ def skin(k):
         pick = np.asarray(cut.argmax(1)).ravel()
         piece = Piece(name, lambda q_, cut=cut: cut @ q_[ids], f, cut @ w, slot[pick], KIND['skin'], np.zeros((cut.shape[0], 2)), budget, locks=lock, heavy=cut @ heavy)
         piece.flush, piece.shave = cut @ flush, cut @ shave
+        piece.tone = piece.tone * (1 - cut @ hollow)
         piece.fine = lambda q_, cut=cut: cut @ normals(q_[ids], t)
         return piece
     limb = lambda on, a, b=9.: np.where(on, np.minimum(along - a, b - along), -.05)

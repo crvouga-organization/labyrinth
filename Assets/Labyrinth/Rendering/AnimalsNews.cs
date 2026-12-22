@@ -31,6 +31,7 @@ namespace Labyrinth.Rendering
         ulong foeTick = ulong.MaxValue;
 
         // From the height of the sun: the same dusk the lamps are lit by.
+        public static float Dark(float clock, Point north, Climate climate, float rain) => Dark(new Daylight(clock, north, climate, rain).Sun.Y);
         public static float Dark(float sun) => Rules.Ease(Rules.Clamp((.08f - sun) * 6, 0, 1));
 
         public void Clear() => Count = 0;

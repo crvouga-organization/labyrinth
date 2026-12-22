@@ -19,7 +19,8 @@ namespace Labyrinth.Rendering
         {
             var form = Form(kind);
             if (form == null) return null;
-            var s = new Sculptor();
+            // There are a dozen of the common ones about, and one boss.
+            var s = new Sculptor { Thrift = Foes.Boss(kind) ? .88f : .68f };
             form(s);
             return s.Finish();
         }
@@ -264,6 +265,10 @@ namespace Labyrinth.Rendering
                 }
             }
             s.Grow(.027f, .015f, .3f);
+            // What is left of a shift, and the cord that holds it.
+            Gown(s, Man.Pelvis, V(0, 1.215f, 0), .105f, .205f, .52f, 0x4a4238, 5, .1f, .4f, 0, 16, 5, flat: .86f);
+            s.Hide = Hide.Leather; s.Ring(Man.Pelvis, V(0, 1.215f, 0), .108f, .012f, Q(.06f), 0x2f241c, 12, 4);
+            s.Hide = Hide.Skin;
             Vector3 head = s[Man.Head];
             s.Loose = .03f; s.Grain = 24; s.Mottle = .13f;
             // A long smooth skull with only the suggestion of a face.
@@ -355,18 +360,23 @@ namespace Labyrinth.Rendering
                 foreach (int p in new[] { f + 2, h + 2 })
                 {
                     s.Lump(p, s[p] + V(0, -.018f, .03f), V(.036f, .028f, .05f));
-                    for (int k = -1; k < 2; k++) Nail(s, p, s[p] + V(k * .02f, -.022f, .065f), s[p] + V(k * .022f, -.045f, .105f), .011f, Claw);
+                    for (int k = -1; k < 2; k++)
+                    {
+                        s.Limb(p, s[p] + V(k * .018f, -.02f, .05f), s[p] + V(k * .025f, -.028f, .092f), .016f, .013f);
+                        Nail(s, p, s[p] + V(k * .025f, -.026f, .09f), s[p] + V(k * .028f, -.046f, .138f), .0105f, Claw);
+                    }
                 }
             }
-            s.Grow(.025f, .019f, .42f);
-            // Hackles.
-            s.Hide = Hide.Fur;
+            // Hackles, each on whatever flesh it grows from.
+            var hackles = new (Vector3 At, int By)[15];
             for (int i = 0; i < 15; i++)
             {
-                float t = i / 14f, z = .36f - .72f * t;
-                Vector3 at = V(.012f * (i % 2 * 2 - 1), .745f - .05f * t + .02f * Sin(t * 3), z);
-                s.Horn(t < .12f ? Cat.Neck : t < .55f ? Cat.Chest : Cat.Hips, at, at + V(0, .1f * (1 - .55f * t), -.07f), .016f, .002f, coat, 0x5a4a3e, 4);
+                Vector3 at = s.Out(V(0, .6f, .36f - .72f * i / 14f), Y) + V(.012f * (i % 2 * 2 - 1), -.012f, 0);
+                hackles[i] = (at, s.Whose(at));
             }
+            s.Grow(.025f, .019f, .42f);
+            s.Hide = Hide.Fur;
+            for (int i = 0; i < 15; i++) s.Horn(hackles[i].By, hackles[i].At, hackles[i].At + V(0, .11f - .06f * i / 14f, -.07f), .016f, .002f, coat, 0x5a4a3e, 4);
             // A skull that has come most of the way through.
             Vector3 head = s[Cat.Head];
             s.Hide = Hide.Rock; s.Dye = bone; s.Mottle = .22f; s.Grain = 30; s.Loose = .02f;
