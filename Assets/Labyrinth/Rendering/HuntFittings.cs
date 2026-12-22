@@ -47,6 +47,8 @@ namespace Labyrinth.Rendering
 
         // A lumpy closed form for flesh, fruit and boulders. It is round, so
         // each corner faces the way the sides that meet in it do on average.
+        // Rough stone, coal and clods broke along their sides and keep most of
+        // each edge, worn a little.
         void Lump(Vector3 at, Vector3 size, uint color, byte kind = Matte, int sides = 9, int rings = 6, float rough = 0, ulong seed = 1,
                   float taper = 0)
         {
@@ -75,11 +77,12 @@ namespace Labyrinth.Rendering
             int Id(int i, int j) => j == 0 ? 0 : j == rings ? 1 : 2 + (j - 1) * sides + i % sides;
             for (int j = 0; j <= rings; j++) for (int i = 0; i < (j == 0 || j == rings ? 1 : sides); i++) spots[Id(i, j)] = On(i, j);
             int first = Vertices.Count;
+            bool broken = kind == Matte && rough > .14f;
             void Facet(int a, int b, int c)
             {
                 var n = Vector3.Cross(spots[b] - spots[a], spots[c] - spots[a]);
                 turns[a] += n; turns[b] += n; turns[c] += n;
-                Indices.Add(first + a); Indices.Add(first + b); Indices.Add(first + c);
+                if (!broken) { Indices.Add(first + a); Indices.Add(first + b); Indices.Add(first + c); }
             }
             for (int j = 0; j < rings; j++)
             for (int i = 0; i < sides; i++)
@@ -88,8 +91,21 @@ namespace Labyrinth.Rendering
                 if (j > 0) Facet(a, e, b);
                 if (j < rings - 1) Facet(e, c, b);
             }
-            for (int i = 0; i < spots.Length; i++)
-                Vertices.Add(new Vertex(spots[i], turns[i].LengthSquared() < 1e-20f ? Y : Vector3.Normalize(turns[i]), color, kind));
+            Vector3 Soft(int i) => turns[i].LengthSquared() < 1e-20f ? Y : Vector3.Normalize(turns[i]);
+            void Chip(int a, int b, int c)
+            {
+                var n = Vector3.Cross(spots[b] - spots[a], spots[c] - spots[a]);
+                if (n.LengthSquared() < 1e-20f) return;
+                n = 1.5f * Vector3.Normalize(n);
+                foreach (int k in new[] { a, b, c }) { Indices.Add(Vertices.Count); Vertices.Add(new Vertex(spots[k], Vector3.Normalize(Soft(k) + n), color, kind)); }
+            }
+            if (!broken) for (int i = 0; i < spots.Length; i++) Vertices.Add(new Vertex(spots[i], Soft(i), color, kind));
+            for (int j = 0; broken && j < rings; j++)
+            for (int i = 0; i < sides; i++)
+            {
+                if (j > 0) Chip(Id(i, j), Id(i, j + 1), Id(i + 1, j));
+                if (j < rings - 1) Chip(Id(i, j + 1), Id(i + 1, j + 1), Id(i + 1, j));
+            }
         }
 
         // The edge of a tongue of flame: how far up, how wide, how far aside.
