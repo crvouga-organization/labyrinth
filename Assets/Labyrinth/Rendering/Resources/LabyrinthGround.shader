@@ -115,9 +115,11 @@ Shader "Labyrinth/Ground"
             }
             half3 Tint(float slice, half3 meadow, half3 dust, float moist, Mottle spots)
             {
+                if (slice >= UPRIGHT) slice -= UPRIGHT;
                 if (slice == SKIN_SHINGLE) return dust;
-                return Dye(slice >= UPRIGHT ? slice - UPRIGHT : slice, meadow, moist, spots);
+                return Dye(slice, meadow, moist, spots);
             }
+            bool Turfed(float slice) { return slice == SKIN_TURF || slice == UPRIGHT + SKIN_TURF; }
 
             half4 GroundFragment(GroundVaryings i) : SV_Target
             {
@@ -178,7 +180,11 @@ Shader "Labyrinth/Ground"
                 float turf = TurfShare(wear, tilled, litter, edge, slope, spots);
                 float knot = 0;
                 [branch] if (away < 45 && turf > .03 && turf < .97) knot = KnotAt(flat) * smoothstep(45, 32, away);
-                float sod = Torn(turf, 1.5 * knot + .9 * crumb + .4 * (fine - .5));
+                // Where the soil is deep, a steep place is a cut of earth and no
+                // rock. The turf hangs over its edge in tussocks.
+                float deep = smoothstep(.62, .25, bare + .25 * (wide - .5));
+                float cut = smoothstep(.22, .36, slope + .10 * (mid - .5) + .10 * (fine - .5)) * deep * (marine ? 0 : 1);
+                float sod = Torn(turf, (1.5 + 2.2 * cut) * knot + .9 * crumb + .4 * (fine - .5));
                 // It ends in a low step, and the step shows its roots.
                 float close = smoothstep(24, 12, away);
                 float2 rise = float2(ddx(sod), ddy(sod));
@@ -187,7 +193,7 @@ Shader "Labyrinth/Ground"
                 rise *= .05 * close / max(1, length(rise) * .05);
                 float roots = smoothstep(.28, .50, sod) * smoothstep(.92, .58, sod) * smoothstep(60, 20, away) * smoothstep(.10, .30, turf) * saturate(1 - 4 * litter);
                 rise *= saturate(1 - 3 * litter);
-                float cliff = smoothstep(.24, .42, slope + .20 * (bare - .4) + .12 * (mid - .5));
+                float cliff = smoothstep(.24, .42, slope + .20 * (bare - .4) + .12 * (mid - .5)) * (1 - deep * smoothstep(.74, .56, slope));
                 float brook = smoothstep(-.18, .10, under + .16 * (mid - .5)) * (marine ? 0 : 1);
                 float shore = max(edge, marine ? smoothstep(.2, -.4, above) : 0);
                 float damp = smoothstep(.75, .25, above + .5 * (mid - .5));
@@ -195,7 +201,7 @@ Shader "Labyrinth/Ground"
                 // Stones weather out where thin soil lies steep. On gentle
                 // ground they only show through the turf here and there.
                 float steep = smoothstep(.035, .20, slope);
-                float scree = smoothstep(.42, 1.05, bare * (.42 + .58 * steep) + .45 * steep + .62 * (wide - .5) + .55 * (mid - .5) + .30 * (fine - .5)) * (1 - wear);
+                float scree = smoothstep(.42, 1.05, bare * (.42 + .58 * steep) + .45 * steep + .62 * (wide - .5) + .55 * (mid - .5) + .30 * (fine - .5)) * (1 - wear) * (1 - .62 * cut);
                 // Eroded() is 0 up to .1, so what is rarer than that is passed over.
                 Pick k; k.one = SKIN_SOIL; k.two = SKIN_SOIL; k.w1 = k.w2 = 0;
                 float left = 1, bank = 0, rut = 0, path = 0;
@@ -229,6 +235,13 @@ Shader "Labyrinth/Ground"
                 Rank(k, left, SKIN_GRAVEL, lerp(Eroded(scree * .9, grain), scree * .8, smoothstep(30, 120, away)));
                 Rank(k, left, SKIN_TURF, sod);
                 Rank(k, left, SKIN_SOIL, 1);
+                // On a steep place a scan seen from above would run down in
+                // streaks. Whatever lies there is laid on from the side.
+                [flatten] if (slope + .08 * (fine - .5) + .10 * crumb > .27)
+                {
+                    if (k.one < UPRIGHT) k.one += UPRIGHT;
+                    if (k.two < UPRIGHT) k.two += UPRIGHT;
+                }
 
                 half lush = Lushness(moist - .35 * edge, spots);
                 // Each scan keeps its grain and takes the island's own colour.
@@ -249,7 +262,7 @@ Shader "Labyrinth/Ground"
                 ground.albedo = lerp(scan.rgb, broad.rgb, blend) * Tint(k.one, meadow, dust, moist, spots);
                 ground.height = lerp(scan.a, broad.a, blend * .6);
                 Grain(ground, k.one, way, rate, away);
-                float sward = k.one == SKIN_TURF ? 1 : 0;
+                float sward = Turfed(k.one) ? 1 : 0;
                 // The higher grain of the two shows first. Where not even the
                 // highest would, the second surface is not looked at.
                 float share = (k.w2 / (k.w1 + k.w2) - .5) * 1.7 + .5, lift = 1.6 * smoothstep(.03, .3, k.w2);
@@ -268,9 +281,11 @@ Shader "Labyrinth/Ground"
                         ground.push = lerp(ground.push, over.push, w);
                         ground.rough = lerp(ground.rough, over.rough, w);
                         ground.shelter = lerp(ground.shelter, over.shelter, w);
-                        sward = lerp(sward, k.two == SKIN_TURF ? 1 : 0, w);
+                        sward = lerp(sward, Turfed(k.two) ? 1 : 0, w);
                     }
                 }
+                // A cut shows the layers the soil was laid down in, faintly.
+                [branch] if (cut > 0) ground.albedo *= lerp(1, half3(1.08, .98, .84) * (1 + .16 * sin(p.y * 8.5 + 5 * mid) + .09 * sin(p.y * 23 + 9 * fine)), cut * (1 - sward));
                 // The foot of the grass stands in the shade of its own blades.
                 float foot = sward * stand;
                 ground.albedo *= lerp(1, .62, foot);
