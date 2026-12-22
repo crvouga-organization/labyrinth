@@ -121,6 +121,7 @@ namespace Labyrinth.Motion
         public Point Position, Velocity, Gaze, Wind; // m/s relative to support, gaze direction, m/s
         public float Bottom, Yaw, Pitch, LoadKg, Rain, Fatigue, Speaking;
         public float Hurt;                 // 0 whole, 1 hardly standing
+        public float Cheer, Alarm;         // -1 glum to 1 glad, 0 calm to 1 startled
         public Point Blow;                 // the way a hit throws the body, 1 as it lands and then dying away
         public Point Dash;                 // the way of a dodge
         public float Dodge;                // 0 to 1 through a dodge, 0 outside one
@@ -184,6 +185,7 @@ namespace Labyrinth.Motion
         public Vector3 Trail;
         internal Point RailForward;
         internal float List;                // radians, positive with the right hip high
+        public Expression Face;
         public Stint Doing;                 // the tool in hand, which can outlast the wish by a moment
         public BodyTool Tool;
         public float Seated;                // 1 down on a stool

@@ -87,7 +87,7 @@ namespace Labyrinth.Rendering
             {
                 Vector3 at = Vector3.Lerp(from, to, (i + .5f) / count), wide = i % 2 == 0 ? side : over;
                 float half = (to - from).Length() / count * .72f;
-                Tube(t => at + way * (Cos(t * 2 * PI) * half) + wide * (Sin(t * 2 * PI) * size), t => (joint, joint, 0), t => size * .34f, 8, 4, (t, a) => dye);
+                Tube(t => at + way * (Cos(t * 2 * PI) * half) + wide * (Sin(t * 2 * PI) * size), t => (joint, joint, 0), t => size * .34f, 7, 3, (t, a) => dye);
             }
             Hide = was;
         }
@@ -138,6 +138,6 @@ namespace Labyrinth.Rendering
     {
         internal void Plank(Vector3 at, float width, float height, float depth, uint color) => Block(at, width, height, depth, color, Wood);
         internal void Strip(Vector3 at, float width, float height, float depth, uint color) => Block(at, width, height, depth, color, Metal, .005f);
-        internal void Stud(Vector3 at, float r, uint color) => Rod(at - Z * .012f, at + Z * .014f, r, r * .6f, color, Metal, 7);
+        internal void Stud(Vector3 at, float r, uint color) => Rod(at - Z * .012f, at + Z * .014f, r, r * .6f, color, Metal, 6);
     }
 }

@@ -16,6 +16,7 @@
 #define SAMPLE_TEXTURE2D_GRAD(t,s,u,x,y) t.SampleGrad(s,u,x,y)
 #define SAMPLE_TEXTURE3D_LOD(t,s,u,l) t.SampleLevel(s,u,l)
 #define SAMPLE_TEXTURE2D_ARRAY(t,s,u,l) t.Sample(s,float3(u,l))
+#define SAMPLE_TEXTURE2D_ARRAY_BIAS(t,s,u,l,b) t.SampleBias(s,float3(u,l),b)
 #define SAMPLE_TEXTURE2D_ARRAY_GRAD(t,s,u,l,x,y) t.SampleGrad(s,float3(u,l),x,y)
 #define SAMPLE_TEXTURE2D_ARRAY_LOD(t,s,u,l,m) t.SampleLevel(s,float3(u,l),m)
 #define UNITY_NEAR_CLIP_VALUE (-1)

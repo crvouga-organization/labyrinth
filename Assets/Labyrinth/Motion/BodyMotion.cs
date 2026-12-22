@@ -272,7 +272,7 @@ namespace Labyrinth.Motion
             if (!Finite(dt) || dt < 0 || !input.Position.Finite || !input.Velocity.Finite ||
                 !input.Gaze.Finite || !input.Wind.Finite || !Finite(input.Bottom) || !Finite(input.Yaw) ||
                 !Finite(input.Pitch) || !Finite(input.LoadKg) || !Finite(input.Rain) ||
-                !Finite(input.Fatigue) || !Finite(input.Speaking) ||
+                !Finite(input.Fatigue) || !Finite(input.Speaking) || !Finite(input.Cheer) || !Finite(input.Alarm) ||
                 input.WalkCycle is float phase && !(phase >= 0 && phase < 1))
                 throw new ArgumentException("Invalid body observation");
             if (dt > 0.25f || (ready && lastPosition.Distance(input.Position) > shape.Height))
@@ -304,6 +304,7 @@ namespace Labyrinth.Motion
             kneeling = Clamp(kneeling + dt * (input.Kneel > 0 && speed < .05f ? 2.4f : -3), 0, 1);
             float knelt = Ease(kneeling);
             Engage(input, speed, dt, cut);
+            var feeling = Feel(input, speed, dt, cut);
             float sat = Ease(seated), swept = doing == Stint.Sweep ? Ease(busy) : 0;
             ease = (1 - walking) * (1 - grip) * (1 - Clamp(exertion, 0, 1)) * (1 - sat);
             // Slow lateral weight transfer around a preferred foot. The feet
@@ -419,7 +420,7 @@ namespace Labyrinth.Motion
                           - 0.078f * exertion - 0.065f * Clamp(input.Fatigue, 0, 1) - .09f * hurt - .30f * knelt
                           + .05f * Beat(0).Y - .5f * input.Blow.Dot(ahead),
                 EyeYaw = eyeYaw, EyePitch = eyePitch, Effort = exertion, Grip = grip, RailForward = railForward,
-                Blink = Blink(input.Rain), Mouth = Clamp(input.Speaking, 0, 1), Doing = busy > 0 ? doing : Stint.None, Seated = seated
+                Blink = Blink(input.Rain), Mouth = Clamp(input.Speaking, 0, 1), Face = feeling, Doing = busy > 0 ? doing : Stint.None, Seated = seated
             };
             float support = 1 + exertion * 0.25f;
             float rightShare = left.Swing ? 1 : right.Swing ? 0 :
@@ -724,7 +725,7 @@ namespace Labyrinth.Motion
             if (settling > 0) reachSwing *= 1 - Ease(settling * 4);
             // Open the elbow on the backswing. A fixed lift proportional to
             // travel would fold it out to the side twice on every stride.
-            float distance = 0.340f - 0.030f * Ease(reachSwing / 0.18f);
+            float distance = 0.362f - 0.036f * Ease(reachSwing / 0.18f);
             float arc = 0.028f + reachSwing;
             float drop = MathF.Sqrt(MathF.Max(0, distance * distance - arc * arc - 0.029f * 0.029f));
             var hand = shoulder + (across * 0.029f + forward * arc - up * drop) * h;
@@ -738,9 +739,9 @@ namespace Labyrinth.Motion
                     0 => across * 0.114f + forward * 0.063f - up * 0.246f,
                     1 => across * 0.061f + forward * 0.097f - up * 0.198f,
                     2 => -across * 0.060f + forward * 0.122f - up * 0.126f,
-                    _ => across * 0.128f + forward * 0.060f - up * 0.316f
+                    _ => across * 0.124f + forward * 0.050f - up * 0.352f
                 } : habit == 2 ? across * 0.02f + forward * 0.116f - up * 0.172f
-                              : across * 0.125f + forward * 0.040f - up * 0.330f;
+                              : across * 0.122f + forward * 0.034f - up * 0.366f;
                 rest += forward * (0.013f * restShift) + up * (0.005f * breathing);
                 hand = Vector3.Lerp(hand, pose.Chest + rest * h, ease);
             }

@@ -16,6 +16,7 @@ namespace Labyrinth.Rendering
         public float Tall;      // from cropped turf to standing hay
         public float Dune;      // marram at the top of a beach
         public float Reed;      // rushes along fresh water
+        public float Grain;     // what the farmer has sown
         public float Lane;      // metres to the middle of a road
     }
 
@@ -196,7 +197,9 @@ namespace Labyrinth.Rendering
             float lane = spot.Lane = Lane(p);
             spot.Wear = Rules.Ease(Max(s.Wear, .84f * Rules.Ease((1.94f - lane) * .79f)) * 1.07f);
             float room = Room(p);
-            if (room > 0 && (PlantSupport.OnTimber(harbor, p, .1f) || Farmstead.Cultivated(island.Farm, p, .3f) ||
+            // The crop stands where it was sown, thinner where the soil is poor.
+            float grain = Rules.Ease(Farmstead.Sown(island.Farm, p) * 3) * (.70f + .30f * s.Fertility) * (1 - Rules.Ease(spot.Wear * 2));
+            if (room > 0 && (PlantSupport.OnTimber(harbor, p, .1f) || grain <= 0 && Farmstead.Cultivated(island.Farm, p, .3f) ||
                              relief.OnTimber(p, out _) || relief.Cut(p, out _))) room = 0;
             if (Farmstead.Browsed(island, p, 0)) room *= .5f;
             bool ruin = maze != null && maze.Contains(p);
@@ -205,7 +208,8 @@ namespace Labyrinth.Rendering
             if (ruin) room *= Soil(p);
             float fresh = s.Water > Harbor.Sea + .06f ? 1 : 0;
             if (depth > .02f && fresh == 0) room = 0;
-            float mown = ruin ? .72f : Mown(p);
+            // Beasts crop a lawn between tussocks that they leave alone.
+            float mown = ruin ? .72f : Mown(p) * (1 - .82f * Rules.Ease((.6f * LandMottle.Patch(p.X * .43f + 5, p.Z * .43f + 5) + .4f * LandMottle.Patch(p.X * 1.31f, p.Z * 1.31f) - .50f) * 6));
             float open = 1 - spot.Litter;
             spot.Room = Min(1, room);
             spot.Tall = Rules.Clamp((.22f + .55f * s.Fertility + .45f * open) * (1 - .86f * mown) *
@@ -217,6 +221,7 @@ namespace Labyrinth.Rendering
             float bank = fresh * Rules.Ease((depth + .34f) * 5) * Rules.Ease((.42f - depth) * 5);
             spot.Reed = ruin ? 0 : bank * Rules.Ease(1.1f - s.Flow.Length * 1.8f) * (1 - .8f * mown);
             if (depth > .02f) spot.Room *= spot.Reed;
+            else spot.Grain = grain;
             return spot;
         }
     }
@@ -253,7 +258,16 @@ namespace Labyrinth.Rendering
 
         static float Step(float from, float to, float x) => Rules.Ease((x - from) / (to - from));
 
-        public float Edge(in CoverSpot s) => Max(s.Sand * Step(3.2f, 1.5f, s.Height - Harbor.Sea + 1.5f * (All - .5f) + .8f * (Fine - .5f)), Step(.95f, .50f, s.Height - Harbor.Sea + .5f * (Mid - .5f)));
+        // Where the last high water turned back, and how much weed it left.
+        public static float Tide(Point p) => Harbor.Sea + .70f + .07f * Sin(p.X * .53f + 1.7f * Sin(p.Z * .37f));
+        public static float Heap(Point p) => .5f + .25f * (Sin(p.X * 1.9f + 2.1f * Sin(p.Z * 1.3f)) + Sin(p.Z * 2.3f + 1.3f * Sin(p.X * 1.1f)));
+
+        public float Edge(in CoverSpot s)
+        {
+            float above = s.Height - Harbor.Sea, run = above + .5f * (Mid - .5f);
+            float salt = Max(Step(.95f, .50f, run), Rules.Clamp(s.Sand * 10, 0, 1) * Step(1.15f, .70f, run + .4f * (Fine - .5f)));
+            return Max(salt, s.Sand * Step(3.2f, 1.5f, above + 1.5f * (All - .5f) + .8f * (Fine - .5f)));
+        }
 
         // With the hump of a cart road spread over its middle: see Strip there.
         public float Turf(in CoverSpot s, float slope)
@@ -330,6 +344,7 @@ namespace Labyrinth.Rendering
             // Taller here, lower there, thin and short under crowns.
             float tall = s.Tall * (.30f + .95f * clump) * (1 - .5f * Rules.Ease((s.Litter - .4f) * 2.2f));
             float strand = s.Dune * Rules.Ease((clump - .28f) * 2.2f) - s.Reed * Rules.Ease((clump - .25f) * 2.2f);
+            if (s.Grain > 0) strand = Max(strand, s.Grain);
             Lay[k] = Half(whole); Lay[k + 1] = Half(s.Height - whole);
             Lay[k + 2] = Half(east); Lay[k + 3] = Half(north);
             Facts[k] = Byte(m.Turf(s, slope)); Facts[k + 1] = Byte(m.Lush(s.Moisture - .35f * m.Edge(s))); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);

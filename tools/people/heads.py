@@ -1,6 +1,7 @@
 """Eyes, brows, hair, beards, hats, straps and bags."""
 import numpy as np
-from raw import BONE, fan, normals
+from raw import BONE, FACE, fan, normals
+from drape import ROWS, Mantle
 from pieces import KIND, SLOT, Piece, Tailor, bump, clip, ease, grid, turned
 
 TAU = 2 * np.pi
@@ -12,7 +13,7 @@ class Head(Tailor):
         from scipy import sparse
         q = raw.quads('body')
         w = raw.weights
-        top = w[:, [BONE[b] for b in ('head', 'jaw', 'neck', 'lid.L', 'lid.R')]].sum(1)
+        top = w[:, [BONE['head'], BONE['neck']] + FACE].sum(1)
         q = q[(top[q] > .5).all(1) & (builds.mean[q, 1] > .82).all(1)]
         ids = np.unique(q); back = np.full(len(raw.points), -1); back[ids] = np.arange(len(ids))
         self.hsub, self.hquads = self.divide(sparse.csr_matrix((np.ones(len(ids)), (np.arange(len(ids)), ids)), (len(ids), len(raw.points))), back[q])
@@ -53,8 +54,8 @@ class Head(Tailor):
         lock = np.zeros(cut.shape[0] + len(edge), np.uint8); lock[edge] = 1; lock[cut.shape[0]:] = 1
         w = cut @ self.hw
         if slot == SLOT['hair'] and 'beard' not in name and 'brow' not in name:
-            w = w.copy(); w[:, BONE['head']] += w[:, [BONE['lid.L'], BONE['lid.R'], BONE['jaw']]].sum(1); w[:, [BONE['lid.L'], BONE['lid.R'], BONE['jaw']]] = 0
-        piece = Piece(name, make, t, cat(w), slot, kind, cat(cut @ uv), budget, np.concatenate([shade, shade[edge] * .6]), locks=lock)
+            w = w.copy(); w[:, BONE['head']] += w[:, FACE].sum(1); w[:, FACE] = 0
+        piece = Piece(name, make, t, cat(w), slot, kind, cat(cut @ uv), budget, np.concatenate([shade, shade[edge] * (1 if 'brow' in name else .6)]), locks=lock)
         # Where hair begins it lies on the skin, and is lit as the skin is.
         def fine(p):
             v, bare = make(p), cut @ normals(self.hsub @ p, self.htris)
@@ -140,20 +141,20 @@ def heads(k: Head):
         long = .24 - .19 * ease((np.abs(mean[li][:, :1]) - .0205) / .005)   # shorter towards the temple, or they look painted on
         out.append(Piece('lash.' + tag, lambda q, li=li, near=near, long=long: q[near] + (q[li] - q[near]) * long, t, raw.weights[li] * 0 + raw.weights[near], SLOT['lash'], KIND['hair'], mean[li][:, :2], (90, 0, 0)))
     # The upper teeth, seen when somebody speaks.
-    bow = np.linspace(-.019, .019, 9)
+    bow = np.linspace(-.0135, .0135, 9)
 
     def teeth(q):
         lip = q[k.lip].mean(0) - mean[k.lip].mean(0)
-        return np.array([np.stack([bow, np.full(9, h) - 6 * bow ** 2 * down, z - 17 * bow ** 2], 1) + lip for h, z, down in ((.8960, .0838, 0), (.8885, .0846, 1), (.8886, .0826, 1))])
+        return np.array([np.stack([bow, np.full(9, h) - 6 * bow ** 2 * down, z - 17 * bow ** 2], 1) + lip for h, z, down in ((.8965, .0826, 0), (.8896, .0832, 1), (.8897, .0812, 1))])
     out.append(k.sheet('teeth', teeth, SLOT['tooth'], KIND['skin'], (32, 0, 0), closed=False, w=k.rigid((3, 9), 'head'), tone=np.array([.25, .55, .3])[:, None]))
     eye = {s: raw.joint(mean, s + '-eye') for s in 'lr'}
     ax = np.abs(p[:, 0])
     # Brows follow the ridge above the eye and thin out towards the temple.
-    ridge = np.interp(ax, [.005, .012, .020, .030, .040], [.9446, .9457, .9468, .9459, .9410])
+    ridge = np.interp(ax, [.005, .012, .020, .030, .040], [.9428, .9439, .9449, .9447, .9427])
     for name, half in (('brow.fine', .0023), ('brow.full', .0034)):
         wide = half * np.interp(ax, [.0050, .009, .018, .030, .0400], [-.4, 1, 1.1, .7, -.4])
         f = np.where(p[:, 2] > .03, wide - np.abs(y - ridge), -.01)
-        out.append(k.cap(name, f, .0008 + .0011 * np.clip(f / half, 0, 1), (130, 44, 0), smooth=0, hem=.0015, uv=np.stack([y * 2, ax], 1), rim=np.maximum(.42, 1 - f / half)))
+        out.append(k.cap(name, f, .0008 + .0011 * np.clip(f / half, 0, 1), (130, 44, 0), smooth=0, hem=.0015, uv=np.stack([y * 2, ax], 1), rim=np.maximum(.66, 1 - f / half)))
 
     line = k.hair_line(az) + .0016 * k.noise(9, 130, p)
     fr, sd, bk = bump(az / 1.0), bump((np.abs(az) - 1.5) / .8), ease((np.abs(az) - 1.4) / 1.2)
@@ -164,26 +165,32 @@ def heads(k: Head):
     side = p[:, 0] - .022
     parted = np.stack([p[:, 2] * 1.0, side], 1)
 
-    def clump(u, f, a=.0018, seed=1):
+    def comb(u, f, seed=1):
         n = k.noise(seed, 60, p)
-        return a * (np.sin(u * f + 1.8 * n) + .5 * np.sin(u * f * 2.3 + n * 3 + 1))
+        return np.sin(u * f + 1.8 * n) + .5 * np.sin(u * f * 2.3 + n * 3 + 1)
+    clump = lambda u, f, a=.0018: a * comb(u, f)
     edge = lambda f, w=.010: ease(np.clip(f / w, 0, 1))
     skull = np.minimum(y - line, (.5 - k.ear) * .016)
     cover = edge(skull, .013)
 
     # Under a hat the hair does not end, it is only covered.
-    def style(name, thick, budget, uv, field=skull, tone=1., ends=None):
+    def style(name, thick, budget, uv, field=skull, tone=1., ends=None, locks=None):
+        # It is darker between two locks than on them.
+        if locks is not None: tone = tone * (1.06 - .34 * ease((.35 - comb(*locks)) / 1.5) * edge(field, .010))
         out.append(k.cap('hair.' + name, field, thick, budget, uv=uv, tone=tone, rim=1 - (field if ends is None else ends) / .012))
-    style('crop', cover * (.0040 + .0050 * up + .002 * fr) + clump(np.abs(az), 26, .0011) * cover, (560, 150, 40), crownward)
-    style('swept', cover * (.0060 + .0110 * up + .006 * fr * up + .003 * bk) + clump(swept[:, 0], 520, .0011) * cover, (620, 170, 44), swept)
-    style('parted', cover * (.0062 + .0085 * up + .0035 * sd - .0050 * bump(side / .006) * up * (p[:, 2] > -.02)) + clump(parted[:, 0], 430, .0011) * cover, (640, 170, 44), parted, tone=1 - .55 * bump(side / .005) * up * (p[:, 2] > -.02))
+    # Cut short it falls forward in tufts, no two of them equally long.
+    fringe = np.minimum(y - line + bump(az / 1.15) * (.0030 + .0030 * comb(az, 21, 3)), (.5 - k.ear) * .016)
+    tufts = edge(fringe, .011)
+    style('crop', tufts * (.0044 + .0056 * up + .003 * fr) + clump(np.abs(az), 26, .0017) * tufts, (600, 160, 40), crownward, field=fringe, locks=(np.abs(az), 26))
+    style('swept', cover * (.0060 + .0110 * up + .006 * fr * up + .003 * bk) + clump(swept[:, 0], 340, .0016) * cover, (620, 170, 44), swept, locks=(swept[:, 0], 340))
+    style('parted', cover * (.0062 + .0085 * up + .0035 * sd - .0050 * bump(side / .006) * up * (p[:, 2] > -.02)) + clump(parted[:, 0], 320, .0014) * cover, (640, 170, 44), parted, locks=(parted[:, 0], 320), tone=1 - .55 * bump(side / .005) * up * (p[:, 2] > -.02))
     curls = np.sin(p[:, 0] * 330 + 2 * k.noise(2, 90, p)) * np.sin(p[:, 1] * 330 + 1) * np.sin(p[:, 2] * 330 + 2)
     style('curly', cover * (.0125 + .0125 * up + .0045 * fr * up) + cover * curls * .0042, (760, 200, 50), crownward * 1.7)
     round_ = cover * (.0210 + .0150 * up + .006 * bk) + cover * k.noise(4, 210, p) * .0016
     style('round', round_, (560, 160, 44), crownward * 2.2)
     bald = np.minimum.reduce([skull, .968 - y, (np.abs(az) - .92) * .07])
     style('ring', edge(bald, .012) * .0062 + clump(np.abs(az), 30, .0012) * edge(bald), (380, 110, 30), crownward, field=bald)
-    style('pulled', cover * (.0042 + .0040 * up) + clump(swept[:, 0], 640, .0006) * cover, (520, 140, 40), swept)
+    style('pulled', cover * (.0046 + .0062 * up) + clump(swept[:, 0], 330, .0011) * cover, (560, 150, 40), swept, locks=(swept[:, 0], 330))
 
     hat = np.minimum(skull, .966 + .18 * (p[:, 2] - .018) - y)
     style('under', edge(hat, .012) * .0066 + clump(np.abs(az), 26, .0012) * edge(hat), (380, 110, 30), crownward, field=hat, ends=skull)
@@ -268,13 +275,13 @@ def heads(k: Head):
     under = np.interp(p[:, 2], [.02, .05, .09], [.872, .858, .850])
     jawband = np.minimum.reduce([cheek - y, y - under, (np.interp(y, [.86, .89, .90, .93], [1.45, 1.40, 1.24, 1.20]) - np.abs(az)) * .06, (.5 - k.ear) * .016, (p[:, 2] - .012) * .8])
     full = np.minimum(jawband, lipgap * .012)
-    out.append(k.cap('beard.short', full, edge(full, .008) * .0048 + clump(np.abs(az), 30, .0009) * edge(full), (420, 120, 30), smooth=1, uv=np.stack([np.abs(az) * .06, y], 1), rim=1 - full / .010))
+    out.append(k.cap('beard.short', full, edge(full, .013) * .0050 + clump(np.abs(az), 30, .0009) * edge(full), (420, 120, 30), smooth=1, uv=np.stack([np.abs(az) * .06, y], 1), rim=1 - full / .019))
     hang = ease((.889 - y) / .03) * bump(az / 1.15)
-    out.append(k.cap('beard.full', full, edge(full, .009) * (.0072 + .018 * hang) + clump(np.abs(az), 21, .0022) * edge(full), (520, 150, 36), smooth=2, uv=np.stack([np.abs(az) * .06, y], 1), rim=1 - full / .010))
+    out.append(k.cap('beard.full', full, edge(full, .014) * (.0076 + .018 * hang) + clump(np.abs(az), 21, .0022) * edge(full), (520, 150, 36), smooth=2, uv=np.stack([np.abs(az) * .06, y], 1), rim=1 - full / .019))
     over = np.where(p[:, 2] > .05, .0031 * np.interp(ax, [0, .004, .014, .025], [.6, .95, 1, -.3]) - np.abs(y - np.interp(ax, [0, .010, .025], [.8985, .8980, .8860])), -.01)
     out.append(k.cap('beard.lip', over, .0022 + .0040 * np.clip(over / .003, 0, 1), (140, 44, 0), smooth=0, uv=np.stack([ax * 2, y], 1), rim=1 - over / .0026))
     chops = np.minimum(jawband, (np.abs(az) - .62) * .07)
-    out.append(k.cap('beard.chops', chops, edge(chops, .007) * .0060 + clump(np.abs(az), 34, .0010) * edge(chops), (300, 90, 24), smooth=1, uv=np.stack([np.abs(az) * .06, y], 1), rim=1 - chops / .010))
+    out.append(k.cap('beard.chops', chops, edge(chops, .007) * .0060 + clump(np.abs(az), 34, .0010) * edge(chops), (300, 90, 24), smooth=1, uv=np.stack([np.abs(az) * .06, y], 1), rim=1 - chops / .016))
     return out
 
 
@@ -325,41 +332,22 @@ def hats(k: Head):
         return np.array(res)
     out.append(k.sheet('scarf', scarf, trim, KIND['wool'], (300, 80, 20), tone=np.array([.5, .85, 1.05, .6, 1.05, 1, .5])[:, None], flip=True))
 
-    def cape(q, low=.700, wide=.006):
-        s = k.sub @ q
-        n = normals(s, k.tris)
-        a = np.arange(56) * TAU / 56
-        nr, na = neckring(q, .850, .010)
-        neck_ = np.stack([np.interp(a, np.append(na, TAU), np.append(nr[:, i], nr[0, i])) for i in range(3)], 1)
-        neck_[:, 1] -= .010
-        res = [neck_ + [0, .006, 0] - .006 * np.stack([np.sin(a), 0 * a, np.cos(a)], 1), neck_ + [0, .004, 0]]
-        d = np.stack([np.sin(a), 0 * a, np.cos(a) * .78], 1)
-        sl, sr = k.raw.joint(q, 'l-shoulder'), k.raw.joint(q, 'r-shoulder')
-        half = (sl[0] - sr[0]) / 2
-        for f in np.linspace(.16, 1, 9):
-            out_ = np.sin(np.pi / 2 * min(1, f * 1.7))
-            reach = np.sqrt(((half + .025) * np.sin(a)) ** 2 + (.098 * np.cos(a)) ** 2)
-            r0 = np.linalg.norm((neck_ - neck_.mean(0)) * [1, 0, 1], axis=1)
-            rad = r0 + (reach - r0) * out_
-            pl = np.sin(9 * a + .7 * np.sin(2 * a)) * .0065 * f + np.sin(21 * a) * .002 * f
-            x = np.stack([np.sin(a), 0 * a, np.cos(a)], 1) * (rad + wide * f + pl)[:, None]
-            x[:, 2] += neck_[:, 2].mean() * (1 - f) + .002 * f
-            drop = .846 - .026 * out_ - (.820 - low) * ease((f - .30) / .70) + .012 * np.cos(a) * f
-            x[:, 1] = drop + .003 * np.abs(np.sin(a)) * bump((f - .35) / .35)
-            res.append(x)
-        x = res[-1].copy(); x[:, [0, 2]] *= .955; x[:, 1] += .002; res.append(x)
-        res = np.array(res)
-        for _ in range(2): res[1:] = k.clear(q, res[1:], (res if ref is None else ref)[1:], .0165)
-        return res
-    ref = None
-    m = ref = cape(mean)
+    def collar(q, a):
+        ring, at = neckring(q, .850, .010)
+        ring = np.stack([np.interp(a, np.append(at, TAU), np.append(ring[:, i], ring[0, i])) for i in range(3)], 1)
+        return ring - [0, .006, 0]
+    cape = Mantle(k, collar, .700)
+    m = cape(mean)
+    f = np.append(np.linspace(0, 1, ROWS), 1)[:, None]
     w = np.zeros(m.shape[:2] + (k.w.shape[1],))
-    f = np.clip(np.linspace(-.1, 1.05, len(m)), 0, 1)[:, None]
-    sidew = ease((np.abs(m[..., 0]) - .070) / .085) * f * .80      # it falls with the arm it lies on
-    for s, on in (('L', m[..., 0] > 0), ('R', m[..., 0] <= 0)): w[..., BONE['arm.' + s]] = sidew * on
-    w[..., BONE['cape']] = (1 - sidew) * ease(f * 1.2) * .7; w[..., BONE['chest']] = 1 - sidew - w[..., BONE['cape']]
-    fold = np.sin(9 * np.arange(56) * TAU / 56 + .7 * np.sin(2 * np.arange(56) * TAU / 56))
-    tone = np.concatenate([[.5, .8], np.ones(9), [.4]])[:, None] * (1 + .16 * fold * f)
+    sides = np.concatenate([cape.w.reshape(2, ROWS, -1), cape.w.reshape(2, ROWS, -1)[:, -1:]], 1)
+    for s, part in zip('LR', sides): w[..., BONE['arm.' + s]] = part
+    free = 1 - sides.sum(0)
+    w[..., BONE['cape']] = free * ease(f * 1.2) * .7; w[..., BONE['chest']] = free - w[..., BONE['cape']]
+    # Where the cloth stands off its neighbours it is lighter than in the folds between.
+    far = np.linalg.norm(cape.lies * [1, 0, 1], axis=2)
+    crest = np.clip((far - sum(np.roll(far, i, 1) for i in (-3, -2, 2, 3)) / 4) / .006, -1, 1)
+    tone = np.concatenate([1 + .16 * crest, [np.full(crest.shape[1], .4)]])
     out.append(k.sheet('mantle', cape, coat, KIND['wool'], (640, 180, 46), w=w, tone=tone))
 
     def hood(q):
@@ -377,6 +365,7 @@ def hats(k: Head):
     def strap(q, away=.0205):
         s = k.sub @ q
         n = normals(s, k.tris)
+        s = s + .8 * k.falls(s)     # over the chest as the cloth under it goes
         a, b = np.array([-.066, .826, 0]), np.array([.108, .560, 0])
         d = b - a; up = np.array([d[1], -d[0], 0]); up /= np.linalg.norm(up); d /= np.linalg.norm(d)
         mid = (a + b) / 2 + [0, 0, .003]

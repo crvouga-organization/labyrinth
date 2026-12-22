@@ -12,6 +12,11 @@ TEXTURE2D(_LabBoughLie);
 SAMPLER(sampler_LabBoughLie);
 #define TREE_BOUGH 64
 
+// The level of a page or of the boughs, both 1024 dots wide, that a dot of the
+// picture needs. Worked out once, a level is far cheaper to read at than the
+// two slopes of the picture.
+float LeafLevel(float2 du, float2 dv) { return .5 * log2(max(1e-12, max(dot(du, du), dot(dv, dv))) * 1048576); }
+
 // Root and scale; bearing as sine and cosine, level, a draw of the tree.
 static float4 treePlace = float4(0, 0, 0, 1), treeTurn = float4(0, 1, 0, 0);
 #ifdef LABYRINTH_STUDIO
@@ -49,7 +54,7 @@ float3 TreeTurned(float3 p)
 }
 
 // Metres where the near, middle and far build give way. Forest.cs says the same.
-static const float3 TreeReach = float3(18, 46, 104);
+static const float3 TreeReach = float3(18, 40, 84);
 static const float TreeBlend = .14;
 
 // How much of a level shows at this distance. Negative means it is an
@@ -71,7 +76,7 @@ float Handover(float3 root, float level)
 half Shed(half cover, float share, float draw)
 {
     float shown = share > 1 ? share - 1 : share;
-    return cover * saturate((shown * 1.25 - draw) * 4);
+    return cover * saturate((shown * 1.0834 - draw) * 12);
 }
 half Barked(float share)
 {
@@ -196,4 +201,7 @@ half3 LeafTone(half draw, half sky)
 // A crown is mostly gaps. What the sky gives falls off slower than the share
 // of it that is in plain sight.
 half LeafSky(half open) { return open * (2 - open); }
+
+// The eye takes a crown for a body only if its inside is darker than its rim.
+half LeafDepth(half open) { return clamp((open - .60) * 1.7 + .59, .18, 1); }
 #endif

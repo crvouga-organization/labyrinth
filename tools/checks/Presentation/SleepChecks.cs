@@ -50,7 +50,7 @@ namespace Labyrinth.Checks
                     var joint = (Joint)(v.Bones & 255);
                     if (cut.Body.Yields(i) || joint == Joint.Cape || joint == Joint.Tail) continue;
                     if (joint >= Joint.FingersR) joint = Joint.HandR; else if (joint >= Joint.FingersL) joint = Joint.HandL;
-                    else if (joint >= Joint.Jaw && joint <= Joint.LidR) joint = Joint.Head;
+                    else if (joint >= Joint.Jaw && joint <= Joint.LipR) joint = Joint.Head;
                     Dressed.Skin(rig, v, out var world, out _);
                     world += rig.Origin;
                     var offset = new Point(world.X, world.Z) - bed.Bed;

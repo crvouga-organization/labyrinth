@@ -66,7 +66,7 @@ namespace Labyrinth.Simulation
 
         RunHint At(in Spot s, int i, Vital v, bool loaded)
         {
-            if (s.Kind is SpotKind.Ladder or SpotKind.Swing or SpotKind.TurnCoffer && MazeHint(s, i, loaded, out var maze)) return maze;
+            if (s.Kind is SpotKind.Ladder or SpotKind.Swing or SpotKind.TurnCoffer or SpotKind.Grave && MazeHint(s, i, loaded, out var maze)) return maze;
             if (loaded) return s.Kind != SpotKind.Hold ? RunHint.None :
                 run.Has(i, RunState.Opened) || v.Find(Ware.Rope) >= 0 || v.Find(Ware.Ladder) >= 0 ? RunHint.Climb : RunHint.None;
             if (!run.Present(i)) return RunHint.None;
@@ -103,7 +103,7 @@ namespace Labyrinth.Simulation
         }
 
         static bool Acts(RunHint hint) => hint is RunHint.Talk or RunHint.Read or RunHint.Search or RunHint.Take or
-            RunHint.LetDown or RunHint.SwingOver or RunHint.Turn or RunHint.Ring or RunHint.Listen or RunHint.Warm or RunHint.Offer or RunHint.Climb or RunHint.Choose or RunHint.Work || Handled(hint);
+            RunHint.LetDown or RunHint.SwingOver or RunHint.Turn or RunHint.Ring or RunHint.Listen or RunHint.Warm or RunHint.Offer or RunHint.Climb or RunHint.Choose or RunHint.Work or RunHint.Pry || Handled(hint);
 
         void PublishHints()
         {
@@ -195,6 +195,7 @@ namespace Labyrinth.Simulation
                 case RunHint.Ring: RingBell(s, seat); break;
                 case RunHint.Work: WorkPuzzle(i, seat); break;
                 case RunHint.LetDown: LetDown(s, i, seat); break;
+                case RunHint.Pry: Pry(seat, i); break;
                 case RunHint.SwingOver: Mount(seat, s.Link); break;
                 case RunHint.Warm:
                     run.Spots[i] |= RunState.Warmed;

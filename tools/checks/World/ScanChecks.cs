@@ -43,6 +43,12 @@ namespace Labyrinth.Checks
             foreach (var t in Props.For(island, plan)) lies[t.Part]++;
             var stones = Stones.For(island, plan);
             foreach (var rock in stones.All) lies[rock.Part]++;
+            // Two builds that print the same here stop everybody at the same rocks.
+            ulong mark = 14695981039346656037UL;
+            foreach (var body in stones.Bodies)
+                foreach (float share in new[] { body.At.X, body.At.Z, body.Radius, body.Y, body.Top })
+                    mark = unchecked((mark ^ BitConverter.SingleToUInt32Bits(share)) * 1099511628211UL);
+            Console.WriteLine($"island {island.Seed}: {stones.Bodies.Count} rock contacts, {mark:x16}");
             var solid = new HashSet<(float, float)>(stones.All.Select(s => (s.At.X, s.At.Z)));
             var scatter = new CoverScatter(island, new CoverSurvey(island, plan), stones);
             var seen = new HashSet<(int, float, float)>();

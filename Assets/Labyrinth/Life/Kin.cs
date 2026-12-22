@@ -146,6 +146,14 @@ namespace Labyrinth.Life
 
         void Settle(List<Relative> kin)
         {
+            // A trade says how somebody works. How they walk is up to their legs.
+            for (int id = 0; id < households; id++)
+            {
+                ref Mind m = ref minds[id];
+                float legs = people[id].Identity.Height / 1.70f;
+                m.Stride *= legs * (.96f + .08f * Rules.Unit(m.Random, 9));
+                m.Pace *= MathF.Sqrt(legs) * (.95f + .10f * Rules.Unit(m.Random, 10));
+            }
             for (int k = 0; k < kin.Count; k++)
             {
                 int id = households + k;
@@ -168,7 +176,7 @@ namespace Labyrinth.Life
                 var head = minds[who.Family];
                 minds[id] = new Mind
                 {
-                    Random = random, Stride = 1.18f * legs, Family = who.Family, Headward = who.Headward,
+                    Random = random, Stride = 1.18f * legs * (.96f + .08f * Rules.Unit(random, 9)), Family = who.Family, Headward = who.Headward,
                     Pace = (who.Age > 62 ? .82f : who.Age < 16 ? 1.22f : 1.02f + .22f * Rules.Unit(random, 5)) * MathF.Sqrt(legs),
                     Tempo = .92f + .16f * Rules.Unit(random, 6),
                     // The householder gets the door to themselves first.

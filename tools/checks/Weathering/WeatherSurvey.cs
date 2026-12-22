@@ -31,7 +31,15 @@ namespace Labyrinth.Checks
                 return sum / 255;
             }
 
-            float Mass(float x, float y, float z, float cover)
+            // Far clouds fade into what they come to on the average.
+            float Mass(float x, float y, float z, float cover, float t)
+            {
+                float far = Rules.Ease((t - 10) / 20);
+                float h = Rules.Clamp((y - 1.1f) / 1.6f, 0, 1), body = Rules.Clamp(h * 7, 0, 1) * Rules.Clamp((1 - h) * 1.9f, 0, 1);
+                return Near(x, y, z, cover) * (1 - far) + .16f * cover * cover * body * far;
+            }
+
+            float Near(float x, float y, float z, float cover)
             {
                 float h = Rules.Clamp((y - 1.1f) / 1.6f, 0, 1);
                 float grain = Read(x * .1f, .31f, z * .1f, 0) * .62f + Read(x * .5f, y * .55f, z * .5f, 0) * .38f;
@@ -55,7 +63,7 @@ namespace Labyrinth.Checks
                     for (int k = 0; k < steps && cut > .02f; k++)
                     {
                         float t = near + (k + .5f) * span, x = MathF.Cos(turn) * flat * t, z = MathF.Sin(turn) * flat * t;
-                        cut *= MathF.Exp(-17 * span * Mass(x - dx, rise * t + (x * x + z * z) / (2 * earth), z - dz, cover));
+                        cut *= MathF.Exp(-17 * span * Mass(x - dx, rise * t + (x * x + z * z) / (2 * earth), z - dz, cover, t));
                     }
                     if (cut < .5f) hidden++;
                 }
@@ -92,9 +100,9 @@ namespace Labyrinth.Checks
             Console.WriteLine("hidden " + string.Join(" ", Enumerable.Range(2, 17).Select(i => $"{hides[2 * i],4:P0}")));
             string[] kinds = { "clear", "broken", "overcast", "rain", "snow", "ash" };
             string Shares(double[] of, int many) => string.Join(" ", of.Take(many).Select(x => $"{x,8:P0}"));
-            Console.WriteLine($"{"",41} | the sky as it is{"",37} | with FrameFacts.Fair{"",6} | without its fate, now and fair, then rain");
+            Console.WriteLine($"{"",41} | Fair and Spells switched off{"",25} | the sky as it is{"",37} | without its fate, Fair off and on, then rain");
             Console.WriteLine("seed  fate               mm a month  damp | " + string.Join(" ", kinds.Select(k => $"{k,8}")) + " | " +
-                string.Join(" ", kinds.Take(3).Select(k => $"{k,8}")) + " | " + string.Join(" ", kinds.Take(3).Concat(kinds.Take(4)).Select(k => $"{k,8}")) + " | showers a day, seconds each");
+                string.Join(" ", kinds.Select(k => $"{k,8}")) + " | " + string.Join(" ", kinds.Take(3).Concat(kinds.Take(4)).Select(k => $"{k,8}")) + " | showers a day, seconds each");
             var total = new double[4][];
             for (int k = 0; k < 4; k++) total[k] = new double[6];
             for (int n = 0; n < count; n++)
@@ -105,8 +113,8 @@ namespace Labyrinth.Checks
                 var card = RunPlan.For(island).Card;
                 var ground = new Ground(island, false);
                 float relief = MathF.Abs(ground.Height(island.Port.Exit) - ground.Height(island.Port.Landing));
-                // As it is and fair, under the island's fate and without it.
-                var facts = new[] { new FrameFacts(), new FrameFacts { Fair = true }, new FrameFacts(), new FrameFacts { Fair = true } };
+                // Switched off and as it is, under the island's fate and without it.
+                var facts = new[] { new FrameFacts { Fair = false, Spells = false }, new FrameFacts(), new FrameFacts { Fair = false }, new FrameFacts() };
                 facts[0].Settle(card);
                 facts[1].Settle(card);
                 var spent = new double[4][];
@@ -120,8 +128,10 @@ namespace Labyrinth.Checks
                     for (int k = 0; k < 4; k++)
                     {
                         float rain = k < 2 ? MathF.Max(own, card.Rain) : own;
+                        facts[k].Pass(rain, low);
                         int sky = Kind(Hidden(facts[k].Cover(island.Climate, rain, low)), rain);
-                        spent[k][k < 2 && card.Ash > 0 ? 5 : k < 2 && card.Snow > 0 ? 4 : sky] += 1.0 / end;
+                        bool falling = facts[k].Values[FrameFacts.Land].Z > .1f;
+                        spent[k][!falling ? sky : k < 2 && card.Ash > 0 ? 5 : k < 2 && card.Snow > 0 ? 4 : sky] += 1.0 / end;
                     }
                     bool falls = own > .05f;
                     if (falls) wet++;
@@ -129,10 +139,10 @@ namespace Labyrinth.Checks
                     raining = falls;
                 }
                 for (int k = 0; k < 4; k++) for (int i = 0; i < 6; i++) total[k][i] += spent[k][i] / count;
-                Console.WriteLine($"{seed,4}  {card.Name,-18}{island.Climate.RainMm,10:F0}{island.Climate.Humidity,7:F2} | {Shares(spent[0], 6)} | {Shares(spent[1], 3)} | " +
+                Console.WriteLine($"{seed,4}  {card.Name,-18}{island.Climate.RainMm,10:F0}{island.Climate.Humidity,7:F2} | {Shares(spent[0], 6)} | {Shares(spent[1], 6)} | " +
                     $"{Shares(spent[2], 3)} {Shares(spent[3], 4)} | {showers / (double)days:F1} {(showers == 0 ? 0 : wet / showers)}");
             }
-            Console.WriteLine($"{"all",-41} | {Shares(total[0], 6)} | {Shares(total[1], 3)} | {Shares(total[2], 3)} {Shares(total[3], 4)}");
+            Console.WriteLine($"{"all",-41} | {Shares(total[0], 6)} | {Shares(total[1], 6)} | {Shares(total[2], 3)} {Shares(total[3], 4)}");
         }
 
         static int Kind(float hidden, float rain) => rain > .05f ? 3 : hidden >= .875f ? 2 : hidden > .25f ? 1 : 0;

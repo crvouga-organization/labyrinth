@@ -18,14 +18,14 @@ namespace Labyrinth.Rendering
             float low = (stalk ? .8f : heed ? .6f : .12f) * slow * (1 - wind) * (1 - hit);
             var g = new Gait { Stride = .95f, Bound = 1, Neck = .14f, Nod = .06f, Jaw = .08f, Tail = -.12f };
             g.Dive = -.24f * low - .4f * wind + .16f * hit; g.Drop = -.13f * low - .2f * wind + .16f * hit;
-            g.Shift = V(0, .22f * hit, -.24f * wind + .22f * hit); g.Arch = .06f + .24f * wind - .32f * hit;
+            g.Shift = V(0, 0, -.24f * wind + .22f * hit); g.Arch = .06f + .24f * wind - .32f * hit;
             g.Neck += .42f * low + .62f * wind - .5f * hit; g.Nod += -.4f * low - .52f * wind - .12f * hit;
             g.Jaw += .3f * wind + .8f * hit + .05f * Sin(t * 5) + (heed ? .12f : 0);
             // A growl goes through all of it before it jumps.
             g.Look = .24f * Sin(t * .8f) * low + .1f * Sin(s.Seconds * 27) * wind; g.Cock = heed ? .22f * Sin(t * 1.1f) : 0;
             g.Tail += -.35f * wind + .25f * hit;
-            g.FrontL = V(-.03f, .24f * hit, .16f * wind + .5f * hit); g.FrontR = V(.03f, .32f * hit, .24f * wind + .44f * hit);
-            g.HindL = V(0, .02f * hit, .06f * wind - .4f * hit); g.HindR = V(0, .02f * hit, .14f * wind - .32f * hit);
+            g.FrontL = V(-.03f, 0, .16f * wind + .5f * s.Fore); g.FrontR = V(.03f, 0, .24f * wind + .44f * s.Aft);
+            g.HindL = V(0, 0, .06f * wind - .4f * s.Aft); g.HindR = V(0, 0, .14f * wind - .32f * s.Fore);
             if (s.Is(FoeState.Flee)) { g.Neck += .3f; g.Tail = .5f; g.Look = .5f * Sin(t * 2); }
             if (s.Still)
             {

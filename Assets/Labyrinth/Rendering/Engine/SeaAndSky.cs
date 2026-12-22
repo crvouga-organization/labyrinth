@@ -235,7 +235,9 @@ namespace Labyrinth.Rendering
                 Mathf.MoveTowards(soaked, light.Rain, past / (light.Rain > soaked ? 45 : 260));
             last = seconds;
             Point drift = CloudDrift.At(seed, seconds);
-            float cover = Facts.Cover(climate, light.Rain, Fronts.Low(seed, (ulong)(seconds * Rules.Hz), out _, out _));
+            float low = Fronts.Low(seed, (ulong)(seconds * Rules.Hz), out _, out _);
+            Facts.Pass(light.Rain, low);
+            float cover = Facts.Cover(climate, light.Rain, low);
             Facts.Weather(wind, (float)seconds, light.Rain, Mathf.Min(1, soaked * 1.3f), drift, cover);
             Facts.Light(light.Sun, light.Rain, climate.Humidity, cover);
             Vector3 eye = camera.transform.position;
@@ -250,7 +252,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < rates.Length; i++) rates[i] = Read(Facts.Values[FrameFacts.Rates + i]);
             Shader.SetGlobalVectorArray(Skins, rates);
             var land = Facts.Values[FrameFacts.Land];
-            falling.enabled = light.Rain > 0 || land.X > 0 || land.Y > 0;
+            falling.enabled = light.Rain > 0 || land.X * land.Z > 0 || land.Y * land.Z > 0;
             Paint(drift);
         }
 

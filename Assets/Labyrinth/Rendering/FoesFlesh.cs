@@ -599,10 +599,11 @@ namespace Labyrinth.Rendering
         // Cloth, webbing or a wing between two edges. Seen from both sides. The
         // edges may hang from different joints at each step along them.
         public void Sheet(Func<float, float, Vector3> shape, Func<float, float, (int One, int Two, float Share)> held, int across, int down,
-                          Func<float, float, uint> dye, float thick = .008f)
+                          Func<float, float, uint> dye, float thick = .008f, int only = -1)
         {
             for (int face = 0; face < 2; face++)
             {
+                if (only >= 0 && face != only) continue;
                 int first = corners.Count;
                 for (int j = 0; j <= down; j++) for (int i = 0; i <= across; i++)
                 {

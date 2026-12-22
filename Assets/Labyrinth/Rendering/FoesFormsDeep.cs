@@ -54,12 +54,12 @@ namespace Labyrinth.Rendering
             // drawn out to nothing.
             for (int i = 0; i < 68; i++)
             {
-                float t = i / 4 / 16f, across = (i % 4 - 1.5f) * .66f + .24f * Sin(i * 2.1f), length = .43f - .13f * t + .08f * Sin(i * 1.3f), rise = .1f + .035f * Sin(i * 3.7f), thick = .031f + .006f * Sin(i * 5.3f);
+                float t = i / 4 / 16f, across = (i % 4 - 1.5f) * .66f + .24f * Sin(i * 2.1f), length = .43f - .13f * t + .08f * Sin(i * 1.3f), rise = .015f + (.07f + .03f * Sin(i * 3.7f)) * (1 - t), thick = .034f + .006f * Sin(i * 5.3f);
                 Vector3 back = t < .45f ? Vector3.Lerp(s[Cat.Head] + V(0, .05f, -.06f), s[Cat.Neck] + V(0, .05f, -.03f), t / .45f) : Vector3.Lerp(s[Cat.Neck] + V(0, .05f, -.03f), V(0, 1.12f, .1f), (t - .45f) / .55f);
                 Vector3 root = back + V(across * .075f, -.055f * Abs(across), 0), fall = Vector3.Normalize(V(across * .7f, -.25f - .55f * Abs(across), -.8f)), side = Vector3.Normalize(Vector3.Cross(fall, Y));
                 int by = t < .2f ? Cat.Head : t < .5f ? Cat.Neck : Cat.Chest, next = by == Cat.Neck ? Cat.Chest : Cat.Neck;
                 float shade = .86f + .2f * Sin(i * 4.1f);
-                s.Tube(v => root + fall * (length * v) + Y * (rise * Sin(v * 2.6f) - .1f * v * v) + side * (.03f * Sin(v * 3 + i)), v => (by, next, .3f * v), v => .001f + thick * (1 - v * v), 4, 4,
+                s.Tube(v => root + fall * (length * v) + Y * (rise * Sin(v * 2.6f) - (.1f + .03f * t) * v * v) + side * (.03f * Sin(v * 3 + i)), v => (by, next, .3f * v), v => .001f + thick * (1 - v * v), 4, 4,
                        (v, a) => Shade(Blend(0x1f1b1a, 0x5b4c3e, v * v), shade), .42f, side);
             }
             // The mask. It does not quite fit.

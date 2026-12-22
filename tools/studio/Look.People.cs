@@ -12,8 +12,8 @@ namespace Studio {
 //          swing, hit, dodge, fall, down, basket, mend, sweep, sit, drink, angle
 internal static partial class Shot {
   sealed class Being {
-    public string Who = "", Doing = ""; public Outfit Wears, Day; public BodyMotion Motion; public FigureRig Rig; public BodyPose Pose; public Point At;
-    public Point Start, Facing; public float Speed, Phase; public ActorPose Before; public BodyInput Last; public Fittings Holds;
+    public string Who = "", Doing = "", Mood = ""; public Outfit Wears, Day; public BodyMotion Motion; public FigureRig Rig; public BodyPose Pose; public Point At;
+    public Point Start, Facing; public float Speed, Phase; public Action<Being, float> Act; public Point Blow; public ActorPose Before; public BodyInput Last; public Fittings Holds;
   }
   static Figure bodies; static Figure Bodies => bodies ??= Figure.Read(File.ReadAllBytes("Assets/Labyrinth/Motion/Resources/LabyrinthFigure.bytes"));
   static Being Dress(Outfit wears, string who = "") => new Being { Who = who, Wears = wears, Day = wears, Motion = new BodyMotion(wears), Rig = new FigureRig(wears.Figure, wears.Body) };
@@ -26,8 +26,9 @@ internal static partial class Shot {
       if (f[0].StartsWith("sailor")) wears = Outfit.Crew(Bodies, f[0][6] - '0', f[0].EndsWith("mail") ? Ware.Mail : f[0].EndsWith("jerkin") ? Ware.Jerkin : Ware.None);
       else { bool small = f[0].StartsWith("child"); ulong id = ulong.Parse(f[0].Substring(small ? 5 : 8)), face = Rules.Stream(id, 77); int age = small ? 6 + (int)(id % 8) : 18 + (int)(60 * Rules.Unit(face, 6));
         wears = new Outfit(Bodies, BodyShape.Resident(face, (1.52f + .36f * Rules.Unit(face, 5)) * (small ? .985f - .0275f * (17 - age) : 1)), Wardrobe.For(face, 12345, age, Rules.Unit(face, 8), (Trade)(id % 6))); }
-      var b = Dress(wears, f[0]); b.At = b.Start = Anchor(f[1]); b.Doing = f[3]; b.Speed = f.Length > 4 ? float.Parse(f[4]) : f[3] == "walk" ? 1.4f : f[3] == "limp" ? 1.1f : 0;
+      var b = Dress(wears, f[0]); b.At = b.Start = Anchor(f[1]); b.Doing = f[3]; b.Speed = f.Length > 4 && float.TryParse(f[4], out float pace) ? pace : f[3] == "walk" ? 1.4f : f[3] == "limp" ? 1.1f : 0;
       b.Facing = f[2][0] == '@' ? (Anchor(f[2].Length > 1 && (char.IsDigit(f[2][1]) || f[2][1] == '-') ? f[2].Substring(1) : f[2]) - b.At).Unit : Point.Forward(float.Parse(f[2]) * MathF.PI / 180);
+      b.Mood = f[^1];
       if (b.Doing == "carry") b.Holds = Fittings.Tideglass();
       cast.Add(b);
     }
@@ -45,11 +46,12 @@ internal static partial class Shot {
   static float Floor(Point at) => H.OnBoat(at, Phase) || H.OnShip(at) || H.OnPier(at) ? Harbor.Deck : S.Sample(at).Y;
 
   static void Extra(Being b, float t, float dt) {
-    var at = b.At = b.Start + b.Facing * (b.Speed * (t - 3)); float y = Floor(at); Footing(at, y, b.Facing.Yaw, out var left, out var right);
+    b.Act?.Invoke(b, t); var at = b.At = b.Start + b.Facing * (b.Speed * (t - 3)); float y = Floor(at); Footing(at, y, b.Facing.Yaw, out var left, out var right);
     var input = new BodyInput(at, y, b.Facing.Yaw, b.Facing * b.Speed, left, right);
     if (b.Speed > 0) { b.Phase += dt * b.Speed / (2 * Walking.StepLength(b.Wears.Shape.Height, b.Speed, 0, 0, 0, 0)); b.Phase -= MathF.Floor(b.Phase); input.WalkCycle = b.Phase; }
     if (Enum.TryParse<Stint>(b.Doing, true, out var stint)) input.Stint = stint; if (b.Doing == "basket") input.LoadKg = 6;
-    if (b.Doing == "talk") input.Speaking = .5f + .5f * MathF.Sin(t * 9) * MathF.Sin(t * 2.3f);
+    if (b.Doing == "talk") input.Speaking = .55f * Labyrinth.Audio.CallShape.At((t + b.Start.X) % 1.4f);
+    if (b.Mood == "tired") input.Fatigue = .9f; if (b.Mood == "glad") input.Cheer = 1; if (b.Mood == "wary") input.Alarm = .55f;
     if (b.Doing == "carry") { input.Handles = Handholds.Tideglass(at + b.Facing * .52f, y + .6f, b.Facing.Yaw); input.LoadKg = Harbor.CargoKg; }
     if (b.Doing.StartsWith("work-")) input.Work = new HandWork(Enum.Parse<MarketRole>(b.Doing.Substring(5)), t * .4f % 1, false);
     if (b.Doing == "guard") input.Spear = new SpearMotion(true); if (b.Doing == "thrust") input.Spear = new SpearMotion(true, .9f);
@@ -58,7 +60,7 @@ internal static partial class Shot {
     float beat = (t - 3) % 2.4f; if (beat < 0) beat += 2.4f; // acted over and over, from the first picture on
     if (b.Doing == "dodge" && beat < .5f) { input.Dodge = MathF.Max(.001f, beat / .5f); input.Dash = b.Facing; }
     if (b.Doing == "hit" && beat < .5f) input.Blow = b.Facing * (-.8f * Rules.Ease(beat / .05f) * MathF.Exp(-7 * beat));
-    if (b.Doing == "fall" && beat < 1.3f && t > 3) input.Life = Condition.Down;
+    if (b.Doing == "fall" && beat < 1.3f && t > 3) input.Life = Condition.Down; if (b.Act != null) input.Blow = b.Blow;
     b.Pose = b.Motion.Step(input, dt); b.Last = input;
   }
   // The same reading of a resident that Player/Engine/People.cs makes.
@@ -98,7 +100,7 @@ internal static partial class Shot {
       int pictures = clip == null ? 1 : Math.Max(1, (int)(float.Parse(clip.Substring(5).Split('@')[0]) * rate)); var added = extras == null ? new List<Being>() : Extras(extras); added.AddRange(Beside(cam));
       int from = (int)(day * Rules.Day); if (village != null) while (village.Clock < from - warm) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
       foreach (var b in residents) { b.Motion = new BodyMotion(b.Wears); b.Before = default; }
-      var (eye, look) = Views[cam]; List<Being> seen = null; var sheets = new List<float>(); int stepped = 0; long triangles = 0;
+      var (eye, look) = Views[cam]; List<Being> seen = null; var sheets = new List<float>(); int stepped = 0; long triangles = 0, casting = 0;
       for (int k = 0; k < pictures; k++) {
         for (int until = warm + (int)MathF.Round(k * Rules.Hz / rate); stepped < until; stepped++) {
           if (village != null) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
@@ -112,29 +114,34 @@ internal static partial class Shot {
         if (seen == null) {
           var front = InFront(eye, look); bool Near(Being b) => V.Distance(b.Pose.Chest, eye) < 130 && (pictures > 1 || front(b.Pose.Chest - new V(2), b.Pose.Chest + new V(2)));
           seen = residents.Concat(stalls.Select(s => s.Who)).Concat(added).Where(Near).OrderBy(b => V.Distance(b.Pose.Chest, eye)).Take(Math.Min(250, 8000 / pictures)).ToList(); if (seen.Count == 0) break;
-          var corners = new List<FigureCorner>(); var faces = new List<int>();
-          for (int i = 0; i < seen.Count; i++) {
-            float far = V.Distance(seen[i].Pose.Chest, eye); var cut = seen[i].Wears.Levels[int.Parse(Environment.GetEnvironmentVariable("FOLKLEVEL") ?? (far < 8 ? "0" : far < 24 ? "1" : "2"))];
-            foreach (ushort f in cut.Faces) faces.Add(corners.Count + f); foreach (var c in cut.Corners) { var v = c; v.Kind |= (uint)i; corners.Add(v); }
+          // The picture, then the shadows, which come from the next coarser mesh. CASTER=0 lets the near one cast, as it used to.
+          for (int cast = 0; cast < 2; cast++) {
+            var corners = new List<FigureCorner>(); var faces = new List<int>();
+            for (int i = 0; i < seen.Count; i++) {
+              float far = V.Distance(seen[i].Pose.Chest, eye) - (pictures > 1 ? 6 : 0); int level = int.Parse(Environment.GetEnvironmentVariable("FOLKLEVEL") ?? (far < 8 ? "0" : far < 24 ? "1" : "2"));
+              var cut = seen[i].Wears.Levels[cast == 1 && Environment.GetEnvironmentVariable("CASTER") != "0" ? Outfit.Caster(level) : level];
+              foreach (ushort f in cut.Faces) faces.Add(corners.Count + f); foreach (var c in cut.Corners) { var v = c; v.Kind |= (uint)i; corners.Add(v); }
+            }
+            if (cast == 0) triangles = faces.Count / 3; else casting = faces.Count / 3;
+            pack.Mesh("people", "person", corners.ToArray(), faces.ToArray(), default, default, "People.People", cast == 0 ? "opaque" : "shade", cast == 0 ? null : "People.Shadows", twosided: true, everywhere: true, cam: cam,
+              extra: new[] { seen.Count, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), rate, pictures - 1 });
           }
-          triangles = faces.Count / 3;
-          pack.Mesh("people", "person", corners.ToArray(), faces.ToArray(), default, default, "People.People", "opaque", "People.Shadows", twosided: true, everywhere: true, cam: cam,
-            extra: new[] { seen.Count, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), rate, pictures - 1 });
         }
         foreach (var b in seen) {
-          b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, b.Wears.Hide, 0 });
+          b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, b.Wears.Hide, b.Wears.Shape.Height });
           for (int bone = 0; bone < Figure.Bones; bone++) { sheets[at + bone * 12 + 3] += b.Rig.Origin.X; sheets[at + bone * 12 + 7] += b.Rig.Origin.Y; sheets[at + bone * 12 + 11] += b.Rig.Origin.Z; }
         }
+        Held(pack, rows, seen, cam, pictures > 1 ? k : -1);
       }
       if (seen.Count == 0) continue;
       pack.Texture("_Bones", "2d", "rgba32f", wide, seen.Count * pictures, 1, Bytes(sheets.ToArray()), "clamp", generate: false, cam: cam);
-      Held(pack, rows, seen, cam);
-      Console.WriteLine($"  people for camera {cam}: {seen.Count}, {triangles} triangles, {clock.ElapsedMilliseconds} ms: " + string.Join(", ", seen.Take(24).Select(b => $"{b.Who}{(b.Before.Body.Visible ? " " + (Job)b.Before.Pose : "")} {V.Distance(b.Pose.Chest, eye):F0} m at {b.At.X:F1},{b.At.Z:F1}")));
+      Carry(pack, rows, cam);
+      Console.WriteLine($"  people for camera {cam}: {seen.Count}, {triangles} triangles, {casting} casting, {clock.ElapsedMilliseconds} ms: " + string.Join(", ", seen.Take(24).Select(b => $"{b.Who}{(b.Before.Body.Visible ? " " + (Job)b.Before.Pose : "")} {V.Distance(b.Pose.Chest, eye):F0} m at {b.At.X:F1},{b.At.Z:F1}")));
       clock.Restart();
     }
   }
   // What is in somebody's hands, so that a grip can be judged.
-  static void Held(Pack pack, PigmentRows rows, List<Being> seen, int cam) {
+  static void Held(Pack pack, PigmentRows rows, List<Being> seen, int cam, int picture) {
     var points = new List<DistrictCorner>(); var ids = new List<int>();
     void Part(Fittings shape, System.Numerics.Matrix4x4 m) {
       int first = points.Count; foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
@@ -143,7 +150,7 @@ internal static partial class Shot {
     foreach (var b in seen) if (b.Holds != null) Part(b.Holds, System.Numerics.Matrix4x4.CreateRotationY(b.Facing.Yaw) * System.Numerics.Matrix4x4.CreateTranslation(b.At.X + b.Facing.X * .52f, Floor(b.At) + .6f, b.At.Z + b.Facing.Z * .52f));
     var have = new DayLife.Held[DayLife.Most];
     foreach (var b in seen) for (int i = 0, n = DayLife.Have(b.Pose, b.Last, b.Wears.Shape.Height, have); i < n; i++) Part(Fittings.Daily(have[i].What), have[i].At);
-    if (ids.Count > 0) pack.Mesh("held", "corner", points.ToArray(), ids.ToArray(), default, default, "District.District", "opaque", "District.Shadows", everywhere: true, cam: cam);
+    if (ids.Count > 0) pack.Mesh("held", "corner", points.ToArray(), ids.ToArray(), default, default, "District.District", "opaque", "District.Shadows", everywhere: true, cam: cam, frame: picture);
   }
   static string[][] Plans;
 }}

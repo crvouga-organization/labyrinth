@@ -15,9 +15,9 @@ namespace Labyrinth.Motion
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
 
         readonly Crowd crowd;
-        readonly GameObject root, spear;
-        readonly MeshFilter shell, held;
-        readonly MeshRenderer skin;
+        readonly GameObject root, spear, shade;
+        readonly MeshFilter shell, held, outline;
+        readonly MeshRenderer skin, caster;
         readonly Mesh[] meshes = new Mesh[Figure.Levels];
         readonly int row, sleeveRow = -1;
         readonly GameObject arms;
@@ -40,6 +40,11 @@ namespace Labyrinth.Motion
             root.SetActive(false);
             shell = root.AddComponent<MeshFilter>();
             skin = Renderer(root, crowd.Material, cut.Shape.Height);
+            shade = new GameObject("Shadow");
+            shade.transform.SetParent(root.transform, false);
+            outline = shade.AddComponent<MeshFilter>();
+            caster = Renderer(shade, crowd.Material, cut.Shape.Height);
+            caster.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
             if (spearMesh)
             {
                 spear = new GameObject("In hand");
@@ -105,7 +110,16 @@ namespace Labyrinth.Motion
         {
             if (firstPerson == value) return;
             firstPerson = value;
-            skin.shadowCastingMode = value ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            Cast();
+        }
+
+        // A shadow has no nose and no fingers. Three maps a frame of the near mesh cost more than the picture of it does.
+        void Cast()
+        {
+            bool own = level >= 0 && Outfit.Caster(level) == level;
+            skin.enabled = own || !firstPerson;
+            skin.shadowCastingMode = !own ? ShadowCastingMode.Off : firstPerson ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            if (shade.activeSelf == own) shade.SetActive(!own);
         }
 
         // Cloth stays dark up to the line the water reached, and dries.
@@ -118,7 +132,8 @@ namespace Labyrinth.Motion
         static Vector3 V(N3 n) => new Vector3(n.X, n.Y, n.Z);
 
         // In the world, but in no picture and no shadow of the last frame.
-        public bool Unseen => root.activeSelf && !skin.isVisible;
+        public bool Unseen => root.activeSelf && !Drawn;
+        bool Drawn => skin.isVisible || caster.isVisible;
 
         public void Show(in BodyPose pose, Vector3 viewer, Camera eye = null)
         {
@@ -132,8 +147,12 @@ namespace Labyrinth.Motion
             if (wanted != level)
             {
                 level = wanted;
+                int casts = Outfit.Caster(level);
                 if (!meshes[level]) meshes[level] = Upload(cut.Levels[level], row, "Islander");
+                if (!meshes[casts]) meshes[casts] = Upload(cut.Levels[casts], row, "Islander");
                 shell.sharedMesh = meshes[level];
+                outline.sharedMesh = meshes[casts];
+                Cast();
                 posed = false;
             }
             bool sees = Outfit.OwnArms(firstPerson, pose.Life), armed = pose.SpearAxis.LengthSquared() > .5f;
@@ -149,7 +168,7 @@ namespace Labyrinth.Motion
             }
             // Out of sight nothing needs to be solved. In the distance every
             // other frame is plenty.
-            bool idle = posed && (!skin.isVisible || level == 2 && ++stale % 2 != 0);
+            bool idle = posed && (!Drawn || level == 2 && ++stale % 2 != 0);
             if (!idle || sees)
             {
                 posed = true;
@@ -160,7 +179,7 @@ namespace Labyrinth.Motion
                     float turn = pose.Tumble.Length();
                     spear.transform.RotateAround(V(pose.TumbleAbout), V(pose.Tumble / turn), turn * Mathf.Rad2Deg);
                 }
-                crowd.Write(row, rig.Bones, waterline, soaked, cut.Hide);
+                crowd.Write(row, rig.Bones, waterline, soaked, cut.Hide, cut.Shape.Height);
             }
             if (sees)
             {
@@ -176,7 +195,7 @@ namespace Labyrinth.Motion
                     inward = new N3(down.x, down.y, down.z);
                 }
                 rig.Sleeves(reach, lens, inward, cut.Cap);
-                crowd.Write(sleeveRow, reach, waterline, soaked, cut.Hide);
+                crowd.Write(sleeveRow, reach, waterline, soaked, cut.Hide, cut.Shape.Height);
             }
             if (!root.activeSelf) root.SetActive(true);
         }
