@@ -11,9 +11,9 @@ namespace Labyrinth.Rendering
     // owns these bottom-row-first bytes. No image data is copied or edited.
     internal readonly struct DistrictTiles
     {
-        public const int GlazeSize = 256, CloudSize = 512, CutoutSize = 512, Steps = 32, Rows = 15;
+        public const int GlazeSize = 256, CutoutSize = 512, Steps = 32, Rows = 15;
         public readonly IngredientTile[] Glazes;
-        public readonly IngredientTile Wetness, Clouds, Cutouts;
+        public readonly IngredientTile Wetness, Cutouts;
         public IngredientTile Stone => Glazes[0];
         public IngredientTile Timber => Glazes[1];
         public IngredientTile Linen => Glazes[2];
@@ -37,7 +37,6 @@ namespace Labyrinth.Rendering
             Glazes[16] = Check(glazes.Tile("skin"), GlazeSize, GlazeSize, true);
             Glazes[17] = Check(glazes.Tile("patina"), GlazeSize, GlazeSize, true);
             Wetness = Check(library.Load("pigments").Tile("wetness"), Steps, Rows, false);
-            Clouds = Check(library.Load("cumulus").Tile("clouds"), CloudSize, CloudSize, true);
             Cutouts = Check(library.Load("leafage").Tile("cutouts"), CutoutSize, CutoutSize, true);
             MeanRoughness = new Vector3(MeanAlpha(Glazes[0].Rgba), MeanAlpha(Glazes[1].Rgba), MeanAlpha(Glazes[2].Rgba));
         }
