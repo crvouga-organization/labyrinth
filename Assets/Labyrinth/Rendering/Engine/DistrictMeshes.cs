@@ -236,7 +236,7 @@ namespace Labyrinth.Rendering
                 for (int i = 0; i < lanterns.Count; i++) if (lanterns[i].Moves) pools[i] = (Place(lanterns[i].Source), pools[i].Range);
                 var eye = camera.transform.position;
                 ForestView.Sides(camera, sides);
-                pick.Choose(pools, new System.Numerics.Vector3(eye.x, eye.y, eye.z), sides);
+                pick.Choose(pools, new System.Numerics.Vector3(eye.x, eye.y, eye.z), sides, Time.deltaTime * 2);
             }
             for (int i = 0; i < lanterns.Count; i++)
             {
