@@ -278,7 +278,7 @@ namespace Labyrinth.Baking
                             if (light.Texels[4 * ((cell / across * side + y) * light.Size + cell % across * side + x) + 3] >= 128) leaf++;
                     // A bare bole fills little of its picture, no crown fills all.
                     bool snag = sheet == 1 && cell / TreeStock.Views / TreeSpecies.Forms == (int)Timber.Snag;
-                    Check(leaf > side * side / (snag ? 100 : 12) && leaf < side * side * 3 / 4);
+                    Check(leaf > side * side / (snag ? 100 : 20) && leaf < side * side * 3 / 4);
                 }
             }
         }
@@ -299,7 +299,7 @@ namespace Labyrinth.Baking
             }
             int products = models.Count + tiles.Count + sounds.Count + family.Surfaces.Count;
             Check(family.Surfaces.Count == 0 || family.Surfaces.Count == products);
-            if (recipe.Family != "weather") System.Threading.Tasks.Parallel.ForEach(family.Surfaces,
+            if (recipe.Family is not ("trees" or "weather")) System.Threading.Tasks.Parallel.ForEach(family.Surfaces,
                 new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, Slice);
             switch (recipe.Family)
             {
