@@ -111,7 +111,7 @@ namespace Labyrinth.Art
                 V toe = V.Lerp(a,l,finish), far = V.Lerp(b,r,finish);
                 V drop = i+1 == rows ? Y*.028f-down*.009f : lip;
                 int count = (int)Max(1,Round((far-toe).Length()*pans/(width*2)));
-                if (i == 0 && a == b) Tri(toe+drop,far+drop,a,Y,tile);
+                if (i == 0 && a == b) Tri(toe+drop,far+drop,a,Y,tile,Fired);
                 else for (int j = 0; j < count; ++j)
                 {
                     float x = j/(float)count, y = (j+1f)/count;
@@ -119,7 +119,7 @@ namespace Labyrinth.Art
                     Panel(V.Lerp(left,right,x),V.Lerp(left,right,y),
                           V.Lerp(toe,far,y)+drop,V.Lerp(toe,far,x)+drop,Y,Tint(clay,.87f),Matte,clay);
                 }
-                Panel(toe,far,far+drop,toe+drop,down,Tint(tile,.93f));
+                Panel(toe,far,far+drop,toe+drop,down,Tint(tile,.93f),Fired);
             }
 
             // Raise the long seam instead of drawing a stripe on a flat
@@ -146,8 +146,8 @@ namespace Labyrinth.Art
                 {
                     V offset = k == 0 ? roll : side*k;
                     V normal = V.Normalize(up+along*(k*.813f));
-                    Add(top+offset,normal,Tint(clay,.88f),Matte);
-                    Add(toe+offset,normal,clay,Matte);
+                    Add(top+offset,normal,Tint(clay,.88f),Fired);
+                    Add(toe+offset,normal,clay,Fired);
                 }
                 for (int k = 0; k < 2; k++)
                 {
@@ -155,14 +155,14 @@ namespace Labyrinth.Art
                     if (reverse) { Face(i,i+1,i+2); Face(i+2,i+1,i+3); }
                     else { Face(i,i+2,i+1); Face(i+2,i+3,i+1); }
                 }
-                Tri(toe-side,toe+side,toe+roll,down,Tint(clay,.52f));
+                Tri(toe-side,toe+side,toe+roll,down,Tint(clay,.52f),Fired);
             }
         }
 
         void RollCap(V a, V b, int roof, in Frontage face)
         {
             // Slate has no ridge piece of its own and borrows one from the kiln.
-            int clad = face.Cover == RoofCover.Shake ? Wood : Matte;
+            int clad = face.Cover == RoofCover.Shake ? Wood : Fired;
             if (face.Cover == RoofCover.Slate) roof = Mix(roof,0x7d5646,.45f);
             V along = V.Normalize(b-a), u = V.Normalize(V.Cross(Y,along)), up = V.Cross(along,u);
             V Bend(int i) => u*Cos(PI*i/4)+up*Sin(PI*i/4);

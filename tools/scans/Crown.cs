@@ -383,7 +383,7 @@ namespace Labyrinth.Scanning
                 l.C[i] = new Vector4(Bend(l.P[i], wind, tall), .25f + .75f * Paint.Open(source, l.P[i] + l.N[i] * size * .004f, l.N[i], size * .25f, 24, (uint)i * 7919), 0, 0));
         }
 
-        static Level Join(List<Level> all)
+        internal static Level Join(List<Level> all)
         {
             var l = new Level { P = all.SelectMany(a => a.P).ToArray(), N = all.SelectMany(a => a.N).ToArray(), G = all.SelectMany(a => a.G).ToArray(),
                 T = all.SelectMany(a => a.T).ToArray(), C = all.SelectMany(a => a.C).ToArray() };

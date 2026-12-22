@@ -72,8 +72,9 @@ Shader "Labyrinth/Tree"
         half LeafCover(TreeVaryings i, half cover, float2 du, float2 dv)
         {
             // No two sprays are alike: each has lost other leaves.
-            [branch] if (i.leaf < TREE_BOUGH && i.leaf != 5)
-                cover -= .75 * smoothstep(.56, .74, Patch(i.uv * 26 + i.facts.w * 57 + i.facts.z * 23));
+            float2 at = i.leaf < TREE_BOUGH ? i.uv * 26 : i.uv * 58;
+            [branch] if (i.leaf != 5)
+                cover -= .75 * smoothstep(.56, .74, Patch(at + i.facts.w * 57 + i.facts.z * 23));
             return Shed(Edge(cover, du, dv), i.normal.w, i.facts.w);
         }
         ENDHLSL
@@ -131,11 +132,11 @@ Shader "Labyrinth/Tree"
                     float3 blade = cross(dy, dx);
                     blade *= rsqrt(max(1e-12, dot(blade, blade)));
                     blade *= dot(blade, n) < 0 ? -1 : 1;
-                    m.normal = normalize(n + blade * .22 + (along * tilt.x + up * tilt.y) * lerp(1.1, .45, saturate(away / 40)));
+                    m.normal = normalize(n + blade * .22 + (along * tilt.x + up * tilt.y) * (bough ? 1.3 : lerp(1.1, .7, saturate(away / 20))));
                     m.rough = .5;
                     m.shelter = LeafSky(i.facts.x * lie.a);
                     // Wax on the upper side gives some of the sky back.
-                    m.shine = .016;
+                    m.shine = .011;
                     m.through = lie.b * .95;
                     lit = lerp(.7, 1, smoothstep(.35, .95, lie.a));
                 }
@@ -209,10 +210,18 @@ Shader "Labyrinth/Tree"
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma fragment CastFragment
+            // From some way off a bough throws its shadow as one piece. Without
+            // a look at the leaves the card is far cheaper to draw, and with
+            // some boughs left out the light still falls through the crown.
+            #pragma multi_compile_local _ _SOLID
             float3 _LightDirection;
             TreeVaryings GrownCast(TreeVertex v)
             {
-                [branch] if (TreeElsewhere()) { TreeVaryings none = (TreeVaryings)0; none.clip = float4(0, 0, -2, 1); return none; }
+                bool gone = TreeElsewhere();
+                #ifdef _SOLID
+                    gone = gone || v.normal.w > .5 / 127 && frac(v.position.w * 7.31) > .72;
+                #endif
+                [branch] if (gone) { TreeVaryings none = (TreeVaryings)0; none.clip = float4(0, 0, -2, 1); return none; }
                 TreeVaryings o = Grown(v);
                 float4 at = TransformWorldToHClip(ApplyShadowBias(o.world, o.normal.xyz, _LightDirection));
                 #if UNITY_REVERSED_Z
@@ -225,12 +234,14 @@ Shader "Labyrinth/Tree"
             }
             half4 CastFragment(TreeVaryings i) : SV_Target
             {
+                #ifndef _SOLID
                 [branch] if (i.leaf >= 0)
                 {
                     half cover = i.leaf >= TREE_BOUGH ? SAMPLE_TEXTURE2D(_LabBough, sampler_LabBough, i.uv).a
                                                       : SAMPLE_TEXTURE2D_ARRAY(_LabPage, sampler_LabPage, i.uv, i.leaf).a;
                     clip(cover - .36);
                 }
+                #endif
                 return 0;
             }
             ENDHLSL

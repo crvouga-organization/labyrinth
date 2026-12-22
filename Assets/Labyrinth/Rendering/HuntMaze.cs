@@ -199,18 +199,24 @@ namespace Labyrinth.Rendering
             };
             Point c = m.Bay.At;
             int n = (int)Round(5.5f / size);
+            // Rows run across the lane. No two slabs in a row are as wide,
+            // and no joint carries on into the next row. The rim stays put,
+            // where the next court begins.
+            float Row(int j) => Abs(j) == n ? j * size : (j + .30f * (Rules.Unit(m.Seed, (ulong)(j + 900)) - .5f)) * size;
+            float Joint(int i, int j) => Abs(i) == n ? i * size : (i + .62f * (Rules.Unit(m.Seed, (ulong)((i + 40) * 128 + j + 9000)) - .5f)) * size;
             for (int i = -n; i < n; i++)
             for (int j = -n; j < n; j++)
             {
-                Point p = c + new Point((i + .5f) * size, (j + .5f) * size);
+                Point near = c + new Point(Joint(i, j), Row(j)), far = c + new Point(Joint(i + 1, j), Row(j + 1)), p = (near + far) * .5f;
                 Point off = p - c;
                 bool path = Min(Abs(off.X), Abs(off.Z)) < 1.6f;
                 ulong id = Rules.Stream(m.Seed, (ulong)((i + 40) * 128 + j + 40));
                 float keep = path ? kept + .18f : kept - .12f, r = Rules.Unit(id, 1);
                 if (r > keep) continue;
                 if (m.Island.Sample(p).Depth > .02f) continue;
-                float half = size * .5f - .012f, lift = .035f + .018f * Rules.Unit(id, 2);
-                Vector3 On(int x, int z) => m.Put(p + new Point(x * half, z * half), m.Ground(p + new Point(x * half, z * half)) + lift);
+                Point half = (far - near) * .5f - new Point(.012f, .012f);
+                float lift = .035f + .018f * Rules.Unit(id, 2);
+                Vector3 On(int x, int z) => m.Put(p + new Point(x * half.X, z * half.Z), m.Ground(p + new Point(x * half.X, z * half.Z)) + lift);
                 m.F.Flat(On(-1, -1), On(1, -1), On(1, 1), On(-1, 1), Dye(stone, other, Rules.Unit(id, 3)), kind,
                     kind == Wood ? (byte)(((i + j) & 3) << 6 | DistrictPanels.Timber) : Courses(i + j));
             }
@@ -266,13 +272,14 @@ namespace Labyrinth.Rendering
             {
                 var s = of(d, top);
                 // Stone finds its own courses, however wide the panel.
-                bool laid = (panel & 60) == DistrictPanels.Stone;
-                int nx = laid ? 1 : Max1((int)Round(s.Width / unit)), ny = laid ? 1 : Max1((int)Round(s.Height / unit));
+                // Limewash covers a whole side in one tone.
+                bool laid = (panel & 60) == DistrictPanels.Stone, whole = laid || panel == DistrictPanels.Plaster;
+                int nx = whole ? 1 : Max1((int)Round(s.Width / unit)), ny = whole ? 1 : Max1((int)Round(s.Height / unit));
                 for (int i = 0; i < nx; i++)
                 for (int j = 0; j < ny; j++)
                     m.F.Panel(s, s.Width * ((float)i / nx - .5f), s.Height * j / ny, s.Width * ((i + 1f) / nx - .5f), s.Height * (j + 1) / ny, 0,
                         Dye(color, 0x2c2c2a, .16f * m.Roll()), kind, laid ? (byte)(panel | (d & 3) << 2) :
-                        panel != 0 && (kind == Wood || panel == DistrictPanels.Plaster) ? (byte)(panel | ((i + j + d) & 3) << 6) : panel);
+                        panel != 0 && (kind == Wood || whole) ? (byte)(panel | ((i + j + d) & 3) << 6) : panel);
             }
             var h = b.Half;
             m.F.Flat(m.Put(b.At + new Point(-h.X, -h.Z), top), m.Put(b.At + new Point(h.X, -h.Z), top), m.Put(b.At + h, top), m.Put(b.At + new Point(-h.X, h.Z), top), Dye(color, 0x20201e, .2f), kind);
@@ -291,10 +298,11 @@ namespace Labyrinth.Rendering
             for (int d = 0; d < 4; d++)
             {
                 var s = of(d, eave);
+                // Every side stands on a stone foot, seen from here or from the next lane.
+                m.F.Board(s, 0, .28f, .035f, s.Width, .56f, .07f, 0x6f6c64, Matte, .03f);
                 if (!s.Seen) { if (back < 0 || m.Bay.At.Distance(b.At + Maze.Ways[d]) > m.Bay.At.Distance(b.At + Maze.Ways[back])) back = d; continue; }
                 float w = s.Width, h = s.Height, floor = Max(2.1f, h * .52f);
-                // A stone foot, corner posts, and beams at each floor.
-                m.F.Board(s, 0, .28f, .035f, w, .56f, .07f, 0x6f6c64, Matte, .03f);
+                // Corner posts, and beams at each floor.
                 foreach (float x in new[] { -.5f, .5f }) m.F.Board(s, x * (w - .18f), h / 2 + .2f, .03f, .17f, h - .4f, .09f, Oak);
                 m.F.Board(s, 0, floor, .05f, w, .2f, .13f, Oak);
                 m.F.Board(s, 0, h - .09f, .05f, w, .18f, .13f, Oak);
@@ -336,7 +344,10 @@ namespace Labyrinth.Rendering
                 Vector3 a = front.At(x0, y0, z0), c = front.At(x1, y1, z1);
                 uint tile = Dye(slate, j % 2 == 0 ? Moss : 0x2e3234, .35f * m.Roll());
                 m.F.Flat(a, front.At(x1, y0, z0), c, front.At(x0, y1, z1), tile, Matte, Courses(i + j));
+                // The butt of each slate. Without it there is daylight between
+                // the courses for whoever looks up along the slope.
                 if (j == 0) m.F.Panel(front, x0, y0 - .1f, x1, y0, z0, 0x33302c, Wood);
+                else m.F.Panel(front, x0, y0 - .07f, x1, y0, z0, Dye(tile, 0x15171a, .55f), Matte);
             }
             // The gable ends, and the soffit seen from below.
             for (int e = -1; e <= 1; e += 2)
@@ -456,12 +467,12 @@ namespace Labyrinth.Rendering
                     m.F.Board(s, 0, y, .07f, s.Width, .035f, .15f, 0x6a4a30);
                     for (float x = -s.Width / 2 + .08f; x < s.Width / 2 - .12f;)
                     {
-                        float w = .09f + .24f * m.Roll(), tall = .2f + .15f * m.Roll(), r = m.Roll();
+                        float w = .045f + .085f * m.Roll(), tall = .2f + .15f * m.Roll(), r = m.Roll();
                         if (r > .1f)
                         {
-                            uint spine = Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .3f * m.Roll());
+                            uint spine = Dye(Spines[(int)(m.Roll() * 8.99f)], 0x1c1814, .25f + .4f * m.Roll());
                             float z = .1f + .03f * m.Roll();
-                            m.F.Panel(s, x, y + .02f, x + w - .012f, y + .02f + tall, z, spine, Weave);
+                            m.F.Panel(s, x, y + .02f, x + w - .012f, y + .02f + tall, z, spine, Weave, DistrictPanels.Books);
                             if (y + tall < 1.7f) m.F.Flat(s.At(x, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, z), s.At(x + w - .012f, y + .02f + tall, 0), s.At(x, y + .02f + tall, 0), 0xb9ab8a, Weave);
                         }
                         x += w;

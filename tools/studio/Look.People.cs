@@ -80,7 +80,7 @@ internal static partial class Shot {
   }
 
   static partial void AddPeople(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
-    if (Environment.GetEnvironmentVariable("NOLIFE") == "1" && Environment.GetEnvironmentVariable("FOLK") == null) return;
+    if (Environment.GetEnvironmentVariable("NOLIFE") == "1" && Environment.GetEnvironmentVariable("FOLK") == null && Environment.GetEnvironmentVariable("FOES") == null) return;
     const int wide = Figure.Bones * 3 + 1, warm = 90; const float dt = .5f / Rules.Hz;
     pack.Layout("person", Marshal.SizeOf<FigureCorner>(), "\"position\":[3,\"FLOAT\",false,0],\"normal\":[4,\"BYTE\",true,12],\"colour\":[4,\"UNSIGNED_BYTE\",true,16],\"weave\":[2,\"FLOAT\",false,20],\"bones\":[4,\"UNSIGNED_BYTE\",true,28],\"weights\":[4,\"UNSIGNED_BYTE\",true,32],\"kind\":[4,\"UNSIGNED_BYTE\",true,36]");
     var extras = Environment.GetEnvironmentVariable("FOLK"); var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -94,7 +94,7 @@ internal static partial class Shot {
     foreach (var (cam, day) in Plans.Select((c, i) => (Cam: i, Day: c.Length > 5 ? float.Parse(c[5]) : .25f)).OrderBy(c => c.Day)) {
       if (!Wanted(cam)) continue;
       string clip = Plans[cam].Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); float rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
-      int pictures = clip == null ? 1 : Math.Max(1, (int)(float.Parse(clip.Substring(5).Split('@')[0]) * rate)); var added = extras == null ? new List<Being>() : Extras(extras);
+      int pictures = clip == null ? 1 : Math.Max(1, (int)(float.Parse(clip.Substring(5).Split('@')[0]) * rate)); var added = extras == null ? new List<Being>() : Extras(extras); added.AddRange(Beside(cam));
       int from = (int)(day * Rules.Day); if (village != null) while (village.Clock < from - warm) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
       foreach (var b in residents) { b.Motion = new BodyMotion(b.Wears); b.Before = default; }
       var (eye, look) = Views[cam]; List<Being> seen = null; var sheets = new List<float>(); int stepped = 0; long triangles = 0;

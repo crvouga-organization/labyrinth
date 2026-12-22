@@ -55,7 +55,7 @@ namespace Labyrinth.Contracts
     {
         const int Tile = 4;
         // Taller than a stair, lower than a knee.
-        public const float Step = .38f, Toe = .1f;
+        public const float Step = .38f, Toe = .1f, Lean = .05f;
         readonly List<Built> all = new List<Built>();
         readonly Dictionary<long, List<int>> tiles = new Dictionary<long, List<int>>();
         static readonly List<int> none = new List<int>();
@@ -128,20 +128,22 @@ namespace Labyrinth.Contracts
                 Point c = p - b.At - b.Shift(ticks), to = c + velocity * Rules.Seconds;
                 float x = b.Half.X + girth, z = b.Half.Z + girth;
                 if (MathF.Abs(to.X) >= x || MathF.Abs(to.Z) >= z || b.TopAt(to) <= low + step || !run.Stands(b)) continue;
-                // Leave by the nearer face. From an old overlap, only outwards.
+                // Leave by the nearer face. From an old overlap, only outwards,
+                // and pushed no further than leaning on it: between a bank and
+                // the corner of a wall a stronger push would hold a body still.
                 float outX = x - MathF.Abs(c.X), outZ = z - MathF.Abs(c.Z);
                 bool alongX = outX < 0 && outZ >= 0 || outX < 0 && outX < outZ || outX >= 0 && outZ >= 0 && outX < outZ;
                 if (alongX)
                 {
                     float room = MathF.Max(0, MathF.Abs(c.X) - x);
                     if (velocity.X * c.X < 0) velocity = new Point(-MathF.Sign(c.X) * room * Rules.Hz * .98f, velocity.Z);
-                    if (outX > 0) velocity = new Point(MathF.Sign(c.X) * MathF.Min(2.5f, outX * Rules.Hz), velocity.Z);
+                    if (outX > Lean) velocity = new Point(MathF.Sign(c.X) * MathF.Min(2.5f, (outX - Lean) * Rules.Hz), velocity.Z);
                 }
                 else
                 {
                     float room = MathF.Max(0, MathF.Abs(c.Z) - z);
                     if (velocity.Z * c.Z < 0) velocity = new Point(velocity.X, -MathF.Sign(c.Z) * room * Rules.Hz * .98f);
-                    if (outZ > 0) velocity = new Point(velocity.X, MathF.Sign(c.Z) * MathF.Min(2.5f, outZ * Rules.Hz));
+                    if (outZ > Lean) velocity = new Point(velocity.X, MathF.Sign(c.Z) * MathF.Min(2.5f, (outZ - Lean) * Rules.Hz));
                 }
             }
             return velocity;

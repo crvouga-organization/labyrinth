@@ -63,22 +63,38 @@ namespace Labyrinth.Simulation
             run.AwakeTicks = 1;
             Notify(VoyageEventKind.Woke, plan.Arena, target: (int)plan.Curse);
             float strength = RunRules.FoeHealth(run.Threat, 1);
+            int party = 0, due = 0, risen = 0;
+            for (int i = 0; i < Rules.Crew; i++) if (Quarry(i)) party++;
             foreach (var lair in plan.Lairs)
             {
                 if (!lair.Woken || Watched(lair.At, 13)) continue;
+                // As many as there are hands to meet them. Most lie across the
+                // way out, where they can be seen and gone round. Only some
+                // come for the treasure by themselves.
+                bool seeks = true;
+                if (plan.Edition > 1)
+                {
+                    if (!RunRules.Rises(due++, party)) continue;
+                    seeks = risen++ % RunRules.Seekers(party) == 1;
+                }
                 int slot = Vacant();
                 if (slot < 0) break;
                 run.Foes[slot] = new Foe
                 {
                     Kind = lair.Kind, At = lair.At, Anchor = lair.At, Y = Floor(lair.At), Home = lair.Bay, Target = -1,
-                    Woken = true, State = FoeState.Prowl, Health = (short)MathF.Ceiling(Foes.Card(lair.Kind).Health * strength)
+                    Woken = seeks, State = seeks ? FoeState.Prowl : FoeState.Rest, Health = (short)MathF.Ceiling(Foes.Card(lair.Kind).Health * strength)
                 };
                 Chain(slot);
             }
             if (plan.Edition > 1) WakeFolk();
             ref Foe cat = ref run.Foes[HunterIndex];
             cat.Health = (short)(Foes.Card(FoeKind.Hunter).Health + 3 * Scars);
-            Enter(ref cat, FoeState.Notice, 90);
+            if (plan.Edition < 2) { Enter(ref cat, FoeState.Notice, 90); return; }
+            // The bell frightens it as well. It goes to its den first, and is
+            // heard coming back.
+            cat.Target = -1;
+            Enter(ref cat, FoeState.Flee, RunRules.HunterStart);
+            Tell(VoyageEventKind.Growl, cat.At, cat.Y + 1, target: HunterIndex, value: 95);
         }
 
         int Vacant()

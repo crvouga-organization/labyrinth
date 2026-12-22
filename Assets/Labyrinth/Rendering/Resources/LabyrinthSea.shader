@@ -29,17 +29,6 @@ Shader "Labyrinth/Sea"
         }
 
         // The four sizes of wind sea and the slope each of them has.
-        #define TILE_A 47.0
-        #define TILE_B 10.3
-        #define TILE_C 2.45
-        #define TILE_D .59
-        #define RISE .0393
-        float4 WindSlopes()
-        {
-            float u = _LabWind.z;
-            return float4(.018 + .0072 * u, .030 + .0078 * u, .045 + .0075 * u, .028 + .0105 * u);
-        }
-
         SeaVaryings SeaVertex(float4 position : POSITION)
         {
             SeaVaryings o;
@@ -57,16 +46,14 @@ Shader "Labyrinth/Sea"
             // A crest narrower than the grid would come and go between corners.
             w.sharp = min(w.sharp, max(1.5, .26 * SWELL_PERIOD / (slow * cell * (1 + 1.7 * w.lean))));
             float2 shape = Crested(w, w.part, coast.y, coast.z, saturate(1.35 - .9 * cell));
-            float calm = coast.z * saturate(coast.y * .45);
-            float2 d = Downwind(), q = float2(dot(p, d), d.x * p.y - d.y * p.x);
             float chop = 0;
             [branch] if (cell < 12)
-                chop = WindTile(q, TILE_A, seconds, log2(max(1, cell * 128 / TILE_A))).z * (6.667 * RISE * TILE_A) * WindSlopes().x * saturate(1.5 - cell * .12);
+                chop = SeaChop(p, coast, seconds, log2(max(1, cell * 128 / TILE_A))) * saturate(1.5 - cell * .12);
             // Tumbling water is lumpy, and the lumps travel with it.
             float2 with = p - way * (seconds * 1.6);
             float lump = sin(with.x * 2.1 + 1.7 * sin(with.y * 1.3)) * sin(with.y * 2.7 + 1.3 * sin(with.x * 1.7 + seconds * 2.3));
             float tumble = w.broken * smoothstep(-.09, -.01, w.part) * exp(-9 * max(0, w.part)) * (1 - w.wash) * saturate(1.6 - cell);
-            float h = shape.x + chop * calm + lump * .16 * w.high * tumble;
+            float h = shape.x + chop + lump * .16 * w.high * tumble;
             float2 moved = p + way * shape.y;
             o.still = float4(p, late);
             o.facts = coast;

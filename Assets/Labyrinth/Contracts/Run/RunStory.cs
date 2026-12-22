@@ -53,7 +53,7 @@ namespace Labyrinth.Contracts
         // The maze.
         Una, UnaLive, Halvard, HalvardThanks, HalvardTell, Merrit, MerritRule, MerritDoor, MerritFear,
         Merrow, MerrowRule, MerrowDoor, MerrowFear, Dask, DaskDeal, DaskThreat, DaskFight,
-        Maren, MarenThread, MarenDoubt, Ibb, IbbRead, IbbPillars, IbbWake, Esker, EskerHold, EskerWhy,
+        Maren, MarenThread, MarenDoubt, Ibb, IbbRead, IbbPillars, IbbWake, Esker, EskerHold, EskerWhy, QuintOut,
         Count
     }
 

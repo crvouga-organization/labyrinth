@@ -117,7 +117,17 @@ namespace Labyrinth.Contracts
             p[(int)Talk.EskerWhy] = new Page(Person.Esker,
                 "He promised to hold the gate until the tide turned. Somebody had to tell him how long that was. It has been a while.",
                 Go("Back", Talk.Esker));
+
+            // Getting out is the dear part, and the purse is no use after.
+            p[(int)Talk.QuintOut] = new Page(Person.Quint, "Everybody buys for the way in. Look at that shelf. Look at this one. Which has dust on it?",
+                Buy(Ware.Charm, 18, Talk.QuintOut), Buy(Ware.Mail, 22, Talk.QuintOut),
+                new Choice { Text = "Mend what I carry", Cost = 8, Deed = Deed.Repair, Next = Talk.QuintOut }, Go("Back", Talk.Quint));
         }
+
+        // What the stall by the last gate offers a crew of the second edition.
+        internal static readonly Page Stall = new Page(Person.Quint, "You met my brother Quill? He cheats people. I charge more, because I'm honest.",
+            Go("Show me steel", Talk.QuintSteel), Go("Something for the way out", Talk.QuintOut), Go("Smaller things", Talk.QuintSmall),
+            new Choice { Text = "What's behind the last gate?", Cost = 12, Bar = Mark.Weakness, Set = Mark.Weakness, Next = Talk.QuintTell });
 
         // What the sister who lies has to say about where she is sitting.
         static readonly string[] wrong =

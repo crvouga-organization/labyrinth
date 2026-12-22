@@ -1,0 +1,6 @@
+# Six seconds each, for tools/studio/clip.sh. The times and rain of the standing views, at a walk.
+# name eye height look height day rain clip=SECONDS@RATE to=EYE;height;LOOK;height
+sail @ship+1.6,7 ~1.7 @landing+0,30 6 .30 0 clip=6@30 to=@ship+1.6,7;~1.7;@landing+12,30;5
+brook @mouth9/6 1.5 @mouth-4/20 .6 .30 0 clip=6@30 to=@mouth8/10;1.5;@mouth-5/24;.6
+walk @road0.55 1.6 @road0.60 1.4 .34 0 clip=6@30 to=@road0.57;1.6;@road0.62;1.4
+evening @road0.55 1.6 @road0.60 1.4 .64 0 clip=6@30 to=@road0.57;1.6;@road0.62;1.4
