@@ -13,6 +13,7 @@ namespace Labyrinth.Rendering
         static void Dress(Mason m, int index)
         {
             float ground = m.Ground(m.Bay.At);
+            if (m.Area == AreaKind.Heart && m.Plan.Arena.Distance(m.Bay.At) < 3) Crown(m);
             for (int d = 0; d < 4; d++)
             {
                 Point way = Maze.Ways[d], foot = m.Bay.At + way * 5.34f;
@@ -22,7 +23,7 @@ namespace Labyrinth.Rendering
                     // Looking at the wall from the court, so out of it is back.
                     int back = (d + 2) & 3;
                     float low = Min(m.Ground(foot), Min(m.Ground(foot + way.Right * 4), m.Ground(foot - way.Right * 4)));
-                    float top = Min(9.5f, m.Plan.Crest(foot + way * .6f, way.Right) - low - .4f);
+                    float top = Min(m.Area == AreaKind.Heart ? 40 : 9.5f, m.Plan.Crest(foot + way * .6f, way.Right) - low - .4f);
                     if (top < 3.5f) continue;
                     Lightly(m, () => Hang(m, new Side(m.Put(foot, low), back, 10.4f, top, true), d));
                     continue;
@@ -222,7 +223,7 @@ namespace Labyrinth.Rendering
         // A hanging on a rod against a wall. Its folds are shallow under the rod
         // and deepen as the cloth falls. The hem is worn and darkened with damp.
         // The wall hides its back, so only the front is drawn.
-        static void Hanging(Mason m, Side s, float x, float top, float drop, float w, uint cloth)
+        static void Hanging(Mason m, Side s, float x, float top, float drop, float w, uint cloth, float away = .1f)
         {
             const int across = 14, down = 4;
             float turn = 6.28f * m.Roll();
@@ -231,7 +232,7 @@ namespace Labyrinth.Rendering
             Vector3 At(int i, float v)
             {
                 float u = (float)i / across;
-                return s.At(x + w * (u - .5f) * (1 - .06f * v), top - v * (drop - worn[i < 0 ? 0 : i > across ? across : i] * v), .1f + (.012f + .026f * v) * Sin(turn + 15 * u + 1.1f * Sin(turn + 4 * u)));
+                return s.At(x + w * (u - .5f) * (1 - .06f * v), top - v * (drop - worn[i < 0 ? 0 : i > across ? across : i] * v), away + (.012f + .026f * v) * Sin(turn + 15 * u + 1.1f * Sin(turn + 4 * u)));
             }
             var f = m.F;
             int first = f.Vertices.Count;
@@ -331,6 +332,10 @@ namespace Labyrinth.Rendering
                         f.Board(s, x, h * .92f, .12f, .95f, .32f, .3f, 0x99958a, Matte, .05f);
                     }
                     f.Board(s, 0, h * .92f + .3f, .12f, 10.4f, .26f, .3f, 0x99958a, Matte, .04f);
+                    // The painting ends under a course that stands out, level
+                    // with the floor of the court: Fresco in LabyrinthBuilt.
+                    float sill = m.Bay.Y - s.At(0, 0).Y - m.Origin.Y + 5.24f;
+                    if (sill < h * .92f - .5f) f.Board(s, 0, sill, .03f, 10.4f, .15f, .14f, 0xa39d8c, Matte, .04f);
                     foreach (int e in Sides)
                     {
                         if (m.Roll() < .35f) continue;
@@ -338,12 +343,13 @@ namespace Labyrinth.Rendering
                         float x = e * 2.45f, top = h * .84f, drop = Min(4.6f, top - 2.4f), w = 1.5f;
                         m.Keep(s, d, x, top - drop / 2, w + .2f, drop + .4f);
                         uint cloth = m.Plan.Theme == Theme.Haunted ? 0x33495cu : m.Plan.Theme == Theme.Plague ? 0x5c5a2cu : 0x6c2a28u;
-                        Hanging(m, s, x, top, drop, w, cloth);
-                        f.Rod(s.At(x - w * .56f, top, .12f), s.At(x + w * .56f, top, .12f), .035f, .035f, Bronze, Metal, 6);
-                        f.Symbol(1, s.At(x, top - drop * .36f, .16f), s.Reading, .4f, 0xb08a3c);
+                        Hanging(m, s, x, top, drop, w, cloth, .15f);
+                        f.Rod(s.At(x - w * .56f, top, .17f), s.At(x + w * .56f, top, .17f), .035f, .035f, Bronze, Metal, 6);
+                        f.Symbol(1, s.At(x, top - drop * .36f, .21f), s.Reading, .4f, 0xb08a3c);
                     }
                     if (pick < .6f) Brazier(m, s, 0, 2.9f);
                     break;
+                case AreaKind.Heart: Throne(m, s, d); break;
                 case AreaKind.Crypt:
                     f.Board(s, 0, Min(h, 4.9f), .1f, 10.4f, .3f, .24f, 0x6f6d74, Matte, .05f);
                     for (int i = 0; i < 4; i++)
