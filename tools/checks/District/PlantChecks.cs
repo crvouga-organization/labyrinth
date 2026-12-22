@@ -263,31 +263,115 @@ namespace Labyrinth.Checks
             CheckForks(stand,library);
         }
 
-        // This check is independent of the art's tile selection. The mounted
-        // authority gives each pollinator a rest contact. Confirm the same
-        // XYZ occurs in the solid stem batch, even across the rotated frame.
-        static void CheckPollination(IIsland island, Chunk[] chunks)
+        // The mounted authority gives each pollinator a rest contact. The
+        // cover has to stand an open flower there: its head on the contact,
+        // its foot in the ground beside the surveyed root, whole and at its
+        // finest for as far off as the insect itself is drawn.
+        internal static void CheckPollination(IIsland island)
         {
             if (!(island is ILayeredIsland layer) || layer.Atlas?.Wildlife == null) return;
             var atlas = layer.Atlas;
-            var flowers = new HashSet<V>();
+            var contacts = new Dictionary<V,SiteRecord>();
             foreach (var home in atlas.Wildlife.Homes)
             {
                 if (FieldGuide.Animal(home.Species).Activity != Behaviour.Pollinate ||
                     !PlantSupport.VisibleFlower(island,atlas,home.Food,out var blossom)) continue;
-                PlantSupport.Bloom(blossom,out var root,out float height);
-                Point tip = island.Frame.ToWorld(root);
-                flowers.Add(new V(tip.X,height,tip.Z));
+                PlantSupport.Bloom(blossom,out var tip,out float height);
+                Point rest = island.Frame.ToWorld(tip);
+                contacts[new V(rest.X,height,rest.Z)] = blossom;
             }
-            int contacts = flowers.Count;
-            foreach (var chunk in chunks)
+            var plan = RunPlan.For(island,0);
+            var survey = new CoverSurvey(island,plan);
+            var scatter = new CoverScatter(island,survey,Stones.For(island,plan));
+            var sorted = Enumerable.Range(0,3*Strewn.Kinds).Select(_ => new List<Strewn>()).ToArray();
+            int bare = 0, climbing = 0;
+            float widest = 0, stray = 0, least = float.MaxValue, most = 0;
+            foreach (var (rest,blossom) in contacts)
             {
-                if (flowers.Count == 0) break;
-                if (!chunk.PlantDetail || chunk.LeafCorners.Length > 0) continue;
-                foreach (var v in chunk.Vertices) flowers.Remove(new V(v.X,v.Y,v.Z));
+                bool Heads(in Strewn t, out float gap)
+                {
+                    gap = float.MaxValue;
+                    if (!t.Planted || CoverPlants.Petals((PlantKind)(t.Part-Scans.Count)).X < 0) return false;
+                    gap = V.Distance(t.Place(CoverPlants.Head((PlantKind)(t.Part-Scans.Count))),rest);
+                    return gap < .03f;
+                }
+                var flower = default(Strewn);
+                float near = float.MaxValue;
+                var bed = scatter.Survey(SurveyGrid.Owner(blossom.At));
+                foreach (var t in bed)
+                    if (Heads(t,out float gap) && gap < near) { near = gap; flower = t; }
+                if (near == float.MaxValue) { bare++; continue; }
+                var foot = new Point(flower.At.X,flower.At.Z);
+                float moved = foot.Distance(island.Frame.ToWorld(blossom.At));
+                // Its foot is in the ground, or in a bush that is.
+                bool climbs = bed.Any(t => t.Part == Strewn.Of(PlantKind.Berry) && t.Visited && t.At.Y < survey.Level(new Point(t.At.X,t.At.Z)) &&
+                                           foot.Distance(new Point(t.At.X,t.At.Z)) < .1f && flower.At.Y < t.At.Y+t.Size*CoverPlants.At(PlantKind.Berry).Height-.15f);
+                if (climbs) climbing++;
+                Require((climbs || flower.At.Y < survey.Level(foot)+.005f) && moved < .12f && flower.Size < 3,
+                        $"a visited flower hangs {flower.At.Y-survey.Level(foot):F3} m over the ground, {moved:F2} m from its root, {flower.Size:F1} times its size");
+                widest = MathF.Max(widest,near); stray = MathF.Max(stray,moved);
+                least = MathF.Min(least,flower.Size); most = MathF.Max(most,flower.Size);
+
+                // As a player sees it: through the beds laid round them and
+                // the choice made for one frame.
+                foreach (float away in new[] { 1.5f, Farthest-.1f })
+                {
+                    var eye = rest+V.Normalize(new V(blossom.Radius,.2f,1))*away;
+                    while (!scatter.Follow(new Point(eye.X,eye.Z),8192)) { }
+                    scatter.Choose(eye,(_,_) => true,sorted);
+                    Require(sorted.Where((_,k) => k%3 == 0).Any(l => l.Any(t => t.Size == flower.Size && Heads(t,out _))),
+                            $"a visited flower is thinned out or coarser at {away:F1} m");
+                }
             }
-            Require(flowers.Count == 0,$"{flowers.Count}/{contacts} exposed pollination contacts have no stem");
-            Console.WriteLine($"Surveyed {contacts} distinct pollination contacts on fitted stems.");
+            Require(bare == 0,$"{bare}/{contacts.Count} exposed pollination contacts have no flower");
+            Console.WriteLine($"Surveyed {contacts.Count} distinct pollination contacts on open flowers, the farthest head {1000*widest:F1} mm off, "+
+                              $"feet up to {100*stray:F0} cm from the root, {least:F2} to {most:F2} of their size, {climbing} up through a bush.");
+        }
+
+        // How far off the largest visitor is still drawn, by either renderer.
+        static float Farthest => Enumerable.Range(1,FieldGuide.AnimalCount).Select(i => FieldGuide.Animal((byte)i))
+            .Where(s => s.Activity == Behaviour.Pollinate)
+            .Max(s => AnimalWild.Knows(s,out var kind) ? 1.1f*AnimalSheet.Metres(kind) : 295*s.Length);
+
+        // A head is where the painting has petals, on every level of the
+        // plant. Nothing else here knows what the picture shows.
+        static void CheckPetals(IngredientLibrary library)
+        {
+            Require(Farthest < Strewn.Stay,$"insects show for {Farthest:F1} m and their flowers for {Strewn.Stay} m");
+            var page = library.Load("foliage").Surfaces[Leaves.At(Leaves.Find("daisy")).Slice];
+            var stream = new SurfaceStream(page.Colour,0);
+            byte[] picture = null;
+            foreach (bool ready in stream.Decode())
+                if (ready && stream.Size >> stream.Level == LeafCell.Page) picture = (byte[])stream.Texels.Clone();
+            Require(picture != null,"the flowers were not painted at full size");
+            int open = 0;
+            for (byte species = 1; species <= FieldGuide.PlantCount; species++)
+            {
+                if (FieldGuide.Plant(species).Form is not (GrowthForm.Flower or GrowthForm.Herb)) continue;
+                var kind = CoverScatter.Wears(species);
+                var (x,y) = CoverPlants.Petals(kind);
+                Require(x >= 0,$"{FieldGuide.Plant(species).Name} wears a plant without a flower");
+                CoverPlants.Build(kind,0,out var fine,out _);
+                CoverPlants.Build(kind,1,out var coarse,out _);
+                // The page is one cell of the mesh's own coordinates.
+                float u = V.Lerp(new V(fine[0].U,0,0),new V(fine[1].U,0,0),x/256f).X/65535f*LeafCell.Page;
+                float v = (fine[0].V+(fine[2].V-fine[0].V)*(y/512f))/65535f*LeafCell.Page;
+                int petals = 0, seen = 0;
+                for (int j = -14; j <= 14; j++)
+                for (int i = -14; i <= 14; i++)
+                {
+                    if (i*i+j*j > 200) continue;
+                    int at = 4*(((int)v+j)*LeafCell.Page+(int)u+i);
+                    int r = picture[at], g = picture[at+1], b = picture[at+2];
+                    seen++;
+                    if (picture[at+3] > 128 && (r > 1.2f*g || r >= g && r > 2.5f*b || b > 1.15f*g || Math.Min(r,Math.Min(g,b)) > 130)) petals++;
+                }
+                Require(petals > .65f*seen,$"only {petals} of {seen} texels round the head of a {kind} are petals");
+                for (int c = 0; c < 4; c++)
+                    Require(CoverPlants.Place(fine[c]) == CoverPlants.Place(coarse[c]),$"the flower of a {kind} moves with its level");
+                open++;
+            }
+            Console.WriteLine($"Painted {open} species with a flower where the insects rest, whole up to {Strewn.Stay} m for insects drawn to {Farthest:F1} m.");
         }
 
         static void FittedBeds(Nursery stand, IngredientLibrary library, SiteRecord tree, SiteRecord flower)
