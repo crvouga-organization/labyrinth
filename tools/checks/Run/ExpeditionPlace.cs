@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Simulation
@@ -61,12 +63,74 @@ namespace Labyrinth.Simulation
             return true;
         }
 
+        // No foe walks into the light of a fire, so a court that has any is
+        // not one to send them through.
+        internal bool Lit(int bay)
+        {
+            for (int x = -5; x <= 5; x += 5) for (int z = -5; z <= 5; z += 5) if (Sheltered(plan.Maze.Bays[bay].At + new Point(x, z))) return true;
+            return false;
+        }
+
+        // Where in a court somebody can get to on foot from its middle, on
+        // quarter metres. A corner shut off by two hedges is nobody's place.
+        internal HashSet<(int X, int Z)> Walk(int bay)
+        {
+            Point c = plan.Maze.Bays[bay].At;
+            bool Free((int X, int Z) k)
+            {
+                Point p = c + new Point(k.X, k.Z) * .25f;
+                float y = Floor(p);
+                return !plan.Built.Inside(p, y, y + 1, Mechanics.SailorRadius, run, run.Ticks) && !Stones.For(Island, plan).Blocked(p, y, Mechanics.SailorRadius) && contacts.Clear(p, y + .8f, p + new Point(.01f, 0), y + .8f, .3f);
+            }
+            var seen = new HashSet<(int X, int Z)>();
+            var line = new Queue<(int X, int Z)>();
+            for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++)
+                if (Free((x * 4, z * 4)) && seen.Add((x * 4, z * 4))) line.Enqueue((x * 4, z * 4));
+            while (line.Count > 0)
+            {
+                var k = line.Dequeue();
+                foreach (var n in new[] { (k.X + 1, k.Z), (k.X - 1, k.Z), (k.X, k.Z + 1), (k.X, k.Z - 1) })
+                    if (Math.Abs(n.Item1) <= 24 && Math.Abs(n.Item2) <= 24 && !seen.Contains(n) && Free(n)) { seen.Add(n); line.Enqueue(n); }
+            }
+            return seen;
+        }
+
+        // Whether anything can leave a court this way. Not through a gate that
+        // is still shut, or bars that nobody has lifted.
+        internal bool Lets(int bay, int way)
+        {
+            if (!plan.Maze.Open(bay, way) || Shut(bay, way)) return false;
+            Point d = Maze.Ways[way], edge = plan.Maze.Bays[bay].At + d * 6, a = edge - d * 1.2f, b = edge + d * 1.2f;
+            return !Walled(a, b) && !Barring(a, b) && contacts.Clear(a, Floor(a) + .7f, b, Floor(b) + .7f, .3f);
+        }
+
         // Something set down there that wants to be elsewhere. Where it gets to.
         internal Point Prowl(FoeKind kind, Point at, Point goal, int ticks)
         {
             var f = new Foe { Kind = kind, At = at, Anchor = at, Y = Floor(at), Home = (short)plan.Maze.Find(at), Target = -1, Health = 1 };
             for (int t = 0; t < ticks && f.At.Distance(goal) > 1.5f; t++) Pace(ref f, Waypoint(f.At, goal), Foes.Card(kind).Pace);
             return f.At;
+        }
+
+        // What holds a foe at this place, for each of eight ways it could go.
+        internal string Held(FoeKind kind, Point at, Point goal)
+        {
+            var card = Foes.Card(kind);
+            float y = Floor(at), knee = y + MathF.Min(.7f, card.Height * .6f), girth = MathF.Min(card.Radius * .6f, .3f);
+            string line = $"radius {card.Radius:F2} height {card.Height:F2}{(contacts.Clear(at, knee, at + new Point(.01f, 0), knee, girth) ? "" : ", overlapping")}";
+            for (int k = 0; k < 8; k++)
+            {
+                Point way = Point.Forward(k * MathF.PI / 4);
+                foreach (float shoulders in new[] { card.Radius + .15f, .35f })
+                {
+                    Point to = at + way * .05f, probe = at + way * (.05f + shoulders);
+                    string why = MathF.Abs(Floor(to) - y) > .45f ? "ground" : Walled(at, probe) ? "fall" : Barring(at, probe) ? "bars" : Boxed(at, probe) ? "box" : Boulder(at, to, y, card.Radius) ? "boulder" :
+                        !contacts.Clear(at, knee, probe, Floor(probe) + knee - y, girth) ? "contact" : "free";
+                    line += (shoulders == .35f ? "/" : $" {k * 45}:") + why;
+                }
+            }
+            return line + $", led to {Lead(at, goal)}";
         }
 
         // Puts the treasure into somebody's hands, or back into its chest.
