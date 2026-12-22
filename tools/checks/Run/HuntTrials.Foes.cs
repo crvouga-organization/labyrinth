@@ -401,7 +401,7 @@ namespace Labyrinth.Checks.Run
                             blows++;
                             if (first < 0) first = t;
                             int notice = t - Math.Min(told, busy);
-                            foreach (var h in g.Hunt.Hazards) if (h.Kind != HazardKind.None && h.By == boss && (h.Hits & 1) != 0) notice = Math.Max(notice, h.Age);
+                            foreach (var h in g.Hunt.Perils) if (h.Kind != PerilKind.None && h.By == boss && (h.Hits & 1) != 0) notice = Math.Max(notice, h.Age);
                             warned = Math.Min(warned, notice);
                         }
                 }
@@ -492,7 +492,8 @@ namespace Labyrinth.Checks
         // The clues are written once, with gaps for whoever sits at the heart.
         static void CheckLegends(RunPlan plan)
         {
-            var lines = Enumerable.Range(1, (int)Talk.Count - 1).Select(t => RunStory.Read((Talk)t)).SelectMany(p => p.Choices.Select(c => c.Text).Append(p.Line)).Concat(RunStory.Stones.Select(s => s.Text)).ToList();
+            var lines = Enumerable.Range(1, (int)Talk.Count - 1).Select(t => RunStory.Read((Talk)t)).SelectMany(p => (p.Choices?.Select(c => c.Text) ?? Enumerable.Empty<string>()).Append(p.Line))
+                .Concat(RunStory.Stones.Select(s => s.Text)).Where(l => l != null).ToList();
             foreach (var boss in Enum.GetValues<FoeKind>().Where(Foes.Boss))
             {
                 var it = FoeStory.Of(boss);

@@ -30,8 +30,16 @@ namespace Labyrinth.Player
             "Marrow Tain's poem compares a hammer to a hammer.",
             "Tobin Lowe got home, and got shouted at for a week.",
             "Brother Ansel can be bought off, once he is found out.",
-            "The Drowned Warden fell. Somebody has to hold the sea now."
+            "What sat at the heart fell. Somebody has to hold the sea now."
         };
+
+        // Old stones come after the marks. A journal from before there were
+        // any still reads.
+        const int Stones = 16;
+        static bool Friendly(FoeKind kind) => kind == FoeKind.Porter;
+        static ulong Bit(FoeKind kind) => kind == FoeKind.Warden ? 1UL : 2UL << (int)kind;
+        public bool Knows(FoeKind kind) => (Met & Bit(kind)) != 0;
+        public bool Read(int piece) => (Lore & 1UL << Stones + piece) != 0;
 
         public readonly struct Entry
         {
@@ -51,7 +59,7 @@ namespace Labyrinth.Player
         public int Won { get; private set; }
         public int Curses { get; private set; } // a bit for each kind brought home
         public ulong Lore { get; private set; }
-        public bool Met { get; private set; }   // the Drowned Warden
+        public ulong Met { get; private set; }  // the Drowned Warden, then a bit for each other thing that has come for this hunter
         public int Best { get; private set; }   // ticks, or 0
         public bool Dirty { get; private set; }
 
@@ -76,7 +84,7 @@ namespace Labyrinth.Player
                 var read = new Journal
                 {
                     Played = checked((int)Read(head[1])), Won = checked((int)Read(head[2])), Curses = checked((int)Read(head[3])),
-                    Lore = Read(head[4]), Met = Read(head[5]) != 0, Best = checked((int)Read(head[6]))
+                    Lore = Read(head[4]), Met = Read(head[5]), Best = checked((int)Read(head[6]))
                 };
                 for (int i = 1; i < lines.Length && i <= Kept; i++)
                 {
@@ -93,7 +101,7 @@ namespace Labyrinth.Player
         public string Write()
         {
             var text = new StringBuilder(512);
-            text.Append(FormattableString.Invariant($"v1 {Played} {Won} {Curses} {Lore} {(Met ? 1 : 0)} {Best}\n"));
+            text.Append(FormattableString.Invariant($"v1 {Played} {Won} {Curses} {Lore} {Met} {Best}\n"));
             foreach (var e in runs)
                 text.Append(FormattableString.Invariant($"{e.Seed} {e.Key} {(e.Won ? 1 : 0)} {e.Cause} {e.Depth} {e.Curse} {e.Ticks}\n"));
             Dirty = false;
@@ -117,7 +125,15 @@ namespace Labyrinth.Player
             if (run == null) return;
             ulong seen = Lore;
             for (int i = 0; i < lore.Length; i++) if (run.Knows(lore[i])) seen |= 1UL << i;
-            bool met = Met || run.FoeCount > 1 && run.Foes[1].State != FoeState.Rest && run.Foes[1].State != FoeState.Prowl;
+            seen |= (ulong)run.Lore << Stones;
+            ulong met = Met;
+            Point here = view.Crew[view.Seat].Position;
+            for (int i = 1; i < run.FoeCount; i++)
+            {
+                ref readonly Foe f = ref run.Foes[i];
+                if (f.State is FoeState.Rest or FoeState.Prowl || Friendly(f.Kind) || (f.At - here).Squared > 24 * 24) continue;
+                met |= Bit(f.Kind);
+            }
             if (seen != Lore || met != Met) { Lore = seen; Met = met; Dirty = true; }
             if (!view.Won && !view.Wipe) return;
             ulong key = Rules.Stream(view.HuntPlan.Seed ^ (ulong)run.Ticks << 20, view.Run);
@@ -140,8 +156,19 @@ namespace Labyrinth.Player
                 (Best > 0 ? ". Fastest " + HuntWords.Time(Best) + "." : ".");
             for (int i = 0; i < (int)Curse.Count; i++)
                 if ((Curses & 1 << i) != 0) yield return "Brought home: " + RunStory.Curses[i].Name + ".";
-            if (Met) yield return "Met: " + Foes.Card(FoeKind.Warden).Name + ".";
+            // What each of them does just before it hurts.
+            for (var kind = (FoeKind)0; kind < FoeKind.Count; kind++)
+                if (Knows(kind) && !Friendly(kind)) yield return "Met: " + Foes.Card(kind).Name + ". " + Foes.Card(kind).Tell;
             for (int i = 0; i < entries.Length; i++) if ((Lore & 1UL << i) != 0) yield return entries[i];
+            const int each = Contracts.Lore.Count / Contracts.Lore.Threads;
+            for (int thread = 0; thread < Contracts.Lore.Threads; thread++)
+            {
+                int found = 0;
+                for (int i = 0; i < each; i++) if (Read(thread * each + i)) found++;
+                if (found == 0) continue;
+                yield return Contracts.Lore.Titles[thread] + ", " + found + " of " + each + " stones";
+                for (int i = 0; i < each; i++) if (Read(thread * each + i)) yield return Contracts.Lore.Read(thread * each + i);
+            }
         }
 
         public static string Line(in Entry e) => (e.Won ? "Won with " + RunStory.Curses[Math.Min(e.Curse, (byte)(Curse.Count - 1))].Name :

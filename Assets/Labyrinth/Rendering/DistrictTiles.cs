@@ -11,9 +11,9 @@ namespace Labyrinth.Rendering
     // owns these bottom-row-first bytes. No image data is copied or edited.
     internal readonly struct DistrictTiles
     {
-        public const int GlazeSize = 256, CloudSize = 512, CutoutSize = 512, Steps = 32, Rows = 15;
+        public const int GlazeSize = 256, CutoutSize = 512, Steps = 32, Rows = 15;
         public readonly IngredientTile[] Glazes;
-        public readonly IngredientTile Wetness, Clouds, Cutouts;
+        public readonly IngredientTile Wetness, Cutouts;
         public IngredientTile Stone => Glazes[0];
         public IngredientTile Timber => Glazes[1];
         public IngredientTile Linen => Glazes[2];
@@ -37,7 +37,6 @@ namespace Labyrinth.Rendering
             Glazes[16] = Check(glazes.Tile("skin"), GlazeSize, GlazeSize, true);
             Glazes[17] = Check(glazes.Tile("patina"), GlazeSize, GlazeSize, true);
             Wetness = Check(library.Load("pigments").Tile("wetness"), Steps, Rows, false);
-            Clouds = Check(library.Load("cumulus").Tile("clouds"), CloudSize, CloudSize, true);
             Cutouts = Check(library.Load("leafage").Tile("cutouts"), CutoutSize, CutoutSize, true);
             MeanRoughness = new Vector3(MeanAlpha(Glazes[0].Rgba), MeanAlpha(Glazes[1].Rgba), MeanAlpha(Glazes[2].Rgba));
         }
@@ -209,7 +208,7 @@ namespace Labyrinth.Rendering
 
         // Outside the _PLAIN shader variant: water, glass, a wet mill wheel
         // and the window finish. Tailored bodies have their own upload.
-        public bool Plain => Material != 5 && Material != 6 && Wheel == 0 && ((Detail >> 2) & 15) != 9;
+        public bool Plain => Material != 5 && Material != 6 && Material != 7 && Wheel == 0 && ((Detail >> 2) & 15) != 9;
 
         public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel, byte leafCorner = 0,
                               bool bark = false, bool meadow = false, byte panel = 0, byte hem = 0,
@@ -230,12 +229,21 @@ namespace Labyrinth.Rendering
                 Detail = field.Agitation;
                 return;
             }
-            LeafFlex = Material == 4 ? flex : Material == 3 ? hem : Material == 7 ? panel : (byte)0;
+            if (Material == 7)
+            {
+                var facts = new GroundFacts(water,new Point(v.X,v.Z),v.Y,v.NY);
+                LeafFlex = panel;
+                Pigment = facts.Sand;
+                Wheel = facts.Litter;
+                Detail = facts.Moisture;
+                return;
+            }
+            LeafFlex = Material == 4 ? flex : Material == 3 ? hem : (byte)0;
             Pigment = dyes.Row(R, G, B);
             Wheel = wheel ? byte.MaxValue : (byte)0;
             // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks
             // non-shadowing ground cover, including broadleaves and ferns.
-            Detail = Material == 7 ? (byte)0 : Material == 5 ? DistrictPanels.Lamp : bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
+            Detail = Material == 5 ? DistrictPanels.Lamp : bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
                 ? (byte)(leafCorner | (meadow ? 32 : 0)) : panel;
         }
 

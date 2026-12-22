@@ -90,7 +90,7 @@ namespace Labyrinth.Simulation
                         Maul(ref f, blow.Reach, blow.Harm, blow.Arc);
                         bool heavy = f.State == FoeState.Slam;
                         Tell(heavy ? VoyageEventKind.Impact : VoyageEventKind.Thrust, f.At, f.Y + (heavy ? 0 : 1.4f), target: index, value: heavy ? 150 : 90);
-                        if (heavy && f.Kind == FoeKind.PaleMother) Leave(HazardKind.Slime, f.Kind, f.At + Point.Forward(f.Yaw) * 2.2f, f.Y);
+                        if (heavy && f.Kind == FoeKind.PaleMother) Leave(PerilKind.Slime, f.Kind, f.At + Point.Forward(f.Yaw) * 2.2f, f.Y);
                     }
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, (int)(blow.Recover * haste));
                     return;
@@ -214,7 +214,7 @@ namespace Labyrinth.Simulation
                 {
                     float yaw = to + (wave > 0 ? i * .62f - .31f : i * .62f);
                     Point way = Point.Forward(yaw), from = f.At + way * 1.2f;
-                    Leave(HazardKind.Lane, f.Kind, from, Floor(from), yaw, Clearance(from, f.Y, way, 11), wave * 24);
+                    Leave(PerilKind.Lane, f.Kind, from, Floor(from), yaw, Clearance(from, f.Y, way, 11), wave * 24);
                 }
         }
 
@@ -230,8 +230,8 @@ namespace Labyrinth.Simulation
                     Face(ref f, prey, 5);
                     if (f.Timer > 0) return;
                     for (int seat = 0; seat < Rules.Crew; seat++)
-                        if (Quarry(seat) && Holds(f, index, crew[seat].Position) && Hanging(HazardKind.Web) < 7)
-                            Leave(HazardKind.Web, f.Kind, crew[seat].Position, crew[seat].Y);
+                        if (Quarry(seat) && Holds(f, index, crew[seat].Position) && Hanging(PerilKind.Web) < 7)
+                            Leave(PerilKind.Web, f.Kind, crew[seat].Position, crew[seat].Y);
                     if (f.Y > Floor(f.At) + 1) { mind.Step--; Enter(ref f, FoeState.Cling, 26); }
                     else Enter(ref f, FoeState.Recover, 18);
                     return;
@@ -283,14 +283,14 @@ namespace Labyrinth.Simulation
             mind.Step = 0;
             if (mind.Phase > 1 && whim < 24 && Wall(f, index, prey, out Point foot)) { mind.Aim = foot; Enter(ref f, FoeState.Flee, 90); }
             else if (gap < 2.8f) Show(ref f, index, FoeState.Sweep, Foes.Blow(f.Kind, FoeState.Sweep).Windup);
-            else if (whim < 48 && Hanging(HazardKind.Web) < 6) Show(ref f, index, FoeState.Cast, 24);
+            else if (whim < 48 && Hanging(PerilKind.Web) < 6) Show(ref f, index, FoeState.Cast, 24);
             else Show(ref f, index, FoeState.Windup, 27 * haste + 3);
         }
 
-        int Hanging(HazardKind kind)
+        int Hanging(PerilKind kind)
         {
             int n = 0;
-            foreach (var h in run.Hazards) if (h.Kind == kind) n++;
+            foreach (var h in run.Perils) if (h.Kind == kind) n++;
             return n;
         }
 
@@ -337,12 +337,12 @@ namespace Labyrinth.Simulation
                     if (f.Timer == 6)
                     {
                         for (int seat = 0; seat < Rules.Crew; seat++)
-                            if (Quarry(seat) && Holds(f, index, crew[seat].Position)) Leave(HazardKind.Drop, f.Kind, crew[seat].Position, crew[seat].Y);
+                            if (Quarry(seat) && Holds(f, index, crew[seat].Position)) Leave(PerilKind.Drop, f.Kind, crew[seat].Position, crew[seat].Y);
                         for (int i = 1; i <= mind.Phase; i++)
                         {
                             // The others fall where you would like to run.
                             Point at = prey + Point.Forward((int)Whim(index + i) * .0628f) * 2.6f;
-                            if (Holds(f, index, at) && contacts.Clear(prey, f.Y + 1, at, f.Y + 1)) Leave(HazardKind.Drop, f.Kind, at, Floor(at), delay: 8 * i);
+                            if (Holds(f, index, at) && contacts.Clear(prey, f.Y + 1, at, f.Y + 1)) Leave(PerilKind.Drop, f.Kind, at, Floor(at), delay: 8 * i);
                         }
                     }
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, (int)(36 * haste));
@@ -353,7 +353,7 @@ namespace Labyrinth.Simulation
                     if (f.Timer == 34)
                     {
                         if (mind.Aim.Distance(f.At) > 4) mind.Aim = f.At + (mind.Aim - f.At).Unit * 4;
-                        Leave(HazardKind.Drop, f.Kind, mind.Aim, Floor(mind.Aim), size: 2.3f);
+                        Leave(PerilKind.Drop, f.Kind, mind.Aim, Floor(mind.Aim), size: 2.3f);
                         Tell(VoyageEventKind.Tell, mind.Aim, Floor(mind.Aim), target: index, value: 90);
                     }
                     if (f.Timer > 0) return;
@@ -370,7 +370,7 @@ namespace Labyrinth.Simulation
             }
             Face(ref f, prey, 2);
             if (gap > 2.4f) Pace(ref f, prey, card.Pace * (2 - haste));
-            if ((run.Ticks + index) % 34 == 0 && Hanging(HazardKind.Slime) < 9) Leave(HazardKind.Slime, f.Kind, f.At, f.Y);
+            if ((run.Ticks + index) % 34 == 0 && Hanging(PerilKind.Slime) < 9) Leave(PerilKind.Slime, f.Kind, f.At, f.Y);
             if (f.Hits == 0 && gap < 3.7f && f.Timer < 26 && Before(f, prey, .5f))
             {
                 var blow = Whim(index) < 50 ? FoeState.Slam : FoeState.Sweep;
@@ -395,11 +395,11 @@ namespace Labyrinth.Simulation
                 // It strikes itself, once in the first phase, twice, then three times.
                 if (f.Timer == 3)
                 {
-                    Leave(HazardKind.Wave, f.Kind, f.At, f.Y);
+                    Leave(PerilKind.Wave, f.Kind, f.At, f.Y);
                     Tell(VoyageEventKind.Chimed, f.At, f.Y + 2.4f, target: 3, value: 110);
                     if (mind.Phase == 3)
                         for (int seat = 0; seat < Rules.Crew; seat++)
-                            if (Quarry(seat) && Holds(f, index, crew[seat].Position)) Leave(HazardKind.Drop, f.Kind, crew[seat].Position, crew[seat].Y, delay: 6);
+                            if (Quarry(seat) && Holds(f, index, crew[seat].Position)) Leave(PerilKind.Drop, f.Kind, crew[seat].Position, crew[seat].Y, delay: 6);
                 }
                 if (f.Timer > 0) return;
                 if (++mind.Step < mind.Phase) { Enter(ref f, FoeState.Cast, 27); return; }
@@ -466,7 +466,7 @@ namespace Labyrinth.Simulation
                     return;
                 case FoeState.Cast:
                     // A scream that carries no edge, only the dark.
-                    if (f.Timer == 3) { Leave(HazardKind.Wave, f.Kind, f.At, f.Y); Tell(VoyageEventKind.Growl, f.At, f.Y + 1.6f, target: index, value: 120); }
+                    if (f.Timer == 3) { Leave(PerilKind.Wave, f.Kind, f.At, f.Y); Tell(VoyageEventKind.Growl, f.At, f.Y + 1.6f, target: index, value: 120); }
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, (int)(34 * haste));
                     return;
             }
@@ -496,16 +496,16 @@ namespace Labyrinth.Simulation
             f.Y = Floor(f.At);
             Enter(ref f, FoeState.Exposed, RunRules.WardenStill);
             Tell(VoyageEventKind.Growl, f.At, f.Y + 2, target: index, value: 95);
-            for (int i = 0; i < run.Hazards.Length; i++) if (run.Hazards[i].By == f.Kind) run.Hazards[i] = default;
+            for (int i = 0; i < run.Perils.Length; i++) if (run.Perils[i].By == f.Kind) run.Perils[i] = default;
         }
 
         // Fire takes webs, and salt dries slime.
         void Cleanse(Point at, float y, Ware ware)
         {
-            for (int i = 0; i < run.Hazards.Length; i++)
+            for (int i = 0; i < run.Perils.Length; i++)
             {
-                ref Hazard h = ref run.Hazards[i];
-                if (h.Kind == (ware == Ware.Firepot ? HazardKind.Web : HazardKind.Slime) && MathF.Abs(h.Y - y) < 2 && h.At.Distance(at) < h.Size + 2) h = default;
+                ref Peril h = ref run.Perils[i];
+                if (h.Kind == (ware == Ware.Firepot ? PerilKind.Web : PerilKind.Slime) && MathF.Abs(h.Y - y) < 2 && h.At.Distance(at) < h.Size + 2) h = default;
             }
         }
     }

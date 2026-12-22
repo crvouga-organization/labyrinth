@@ -246,7 +246,7 @@ namespace Labyrinth.Simulation
                         Tell(VoyageEventKind.Impact, f.At, f.Y, target: WardenIndex, value: 170);
                         // At the last the water he held back comes after it, as
                         // soon as somebody who rolled can roll again.
-                        if (phase == 3 && plan.Edition > 1) Leave(HazardKind.Wave, f.Kind, f.At, f.Y, delay: 24);
+                        if (phase == 3 && plan.Edition > 1) Leave(PerilKind.Wave, f.Kind, f.At, f.Y, delay: 24);
                     }
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, Quick(44));
                     break;

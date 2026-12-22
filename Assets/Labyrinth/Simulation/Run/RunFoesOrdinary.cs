@@ -569,7 +569,7 @@ namespace Labyrinth.Simulation
                 if (gap > 2.5f || MathF.Abs(crew[seat].Y - f.Y) > 2 || !Reaches(f, seat, .6f)) continue;
                 if (Hurt(seat, Foes.Card(f.Kind).Harm, (byte)f.Kind, f.At)) Of(seat).Fever = (byte)Math.Max(1, (int)Of(seat).Fever);
             }
-            Leave(HazardKind.Cloud, f.Kind, f.At, f.Y);
+            Leave(PerilKind.Cloud, f.Kind, f.At, f.Y);
             Enter(ref f, FoeState.Dead, 0);
         }
 
@@ -639,7 +639,7 @@ namespace Labyrinth.Simulation
                     if (mind.Laden) Spill(ref f, ref mind);
                     return false;
                 case FoeKind.FeverSac:
-                    if (f.State != FoeState.Dead) Leave(HazardKind.Cloud, f.Kind, f.At, f.Y);
+                    if (f.State != FoeState.Dead) Leave(PerilKind.Cloud, f.Kind, f.At, f.Y);
                     return false;
                 case FoeKind.Tethered:
                     if (mind.Mate == 0) return false;

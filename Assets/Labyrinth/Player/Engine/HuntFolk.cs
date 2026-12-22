@@ -68,7 +68,7 @@ namespace Labyrinth.Player
                 var spot = plan.Spots[i];
                 if (spot.Kind != SpotKind.Person || (spot.At - frame.Eye).Squared > Near * Near) continue;
                 var who = (Person)spot.Arg;
-                if (who == Person.Ansel && (run.Knows(Mark.AnselTrusted) || run.Knows(Mark.AnselExposed))) continue;
+                if (!run.Present(i)) continue;
                 Point at = spot.At + spot.Facing * (who <= Person.Keeper ? -.12f : 0) + spot.Facing.Right * (who is Person.Peddler or Person.Quint ? -.25f : 0);
                 bool speaking = false;
                 Point gaze = spot.Facing * 4;
@@ -115,6 +115,8 @@ namespace Labyrinth.Player
                 bool sling = f.Kind == FoeKind.Acolyte;
                 var card = Foes.Card(f.Kind);
                 var outfit = sling ? cast.Acolytes[i % 2] : f.Kind == FoeKind.Rival ? cast.Rivals[i % 2] : cast.Porter;
+                int mate = plan.Edition > 1 ? run.Mated(i) : -1;
+                if (mate >= 0 && f.Kind == FoeKind.Porter) outfit = cast.Mates[(int)run.Party[mate].Kind];
                 float sink = f.Alive ? 0 : Rules.Ease((f.Timer - FoeMotion.Remains * .6f) / (FoeMotion.Remains * .4f)) * .6f;
                 var support = FootSupport.Ground(island, at);
                 var input = new BodyInput(at, y - sink, yaw, f.Alive ? velocity : default, support, support)

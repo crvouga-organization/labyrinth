@@ -67,7 +67,7 @@ namespace Labyrinth.Rendering
     // Grows a skin over simple shapes. Each layer is one closed surface: the
     // smooth union of its shapes, walked by surface nets (Gibson 1998) and
     // pulled onto the exact field. Nearby joints share the corners between them.
-    internal sealed class Sculptor
+    internal sealed partial class Sculptor
     {
         struct Shape
         {

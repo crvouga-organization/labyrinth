@@ -58,7 +58,7 @@ namespace Labyrinth.Simulation
                 if (!p.Active) { v.Speaker = -1; v.Page = Talk.None; v.Climb = 0; continue; }
                 if (v.Lit)
                 {
-                    int burn = plan.Theme == Theme.Haunted && run.Ticks % 2 == 0 ? 2 : 1;
+                    int burn = plan.Edition > 1 ? Burn(seat) : plan.Theme == Contracts.Theme.Haunted && run.Ticks % 2 == 0 ? 2 : 1;
                     v.Oil = (ushort)Math.Max(0, v.Oil - burn);
                     if (v.Oil == 0) v.Lit = false;
                 }
@@ -98,12 +98,14 @@ namespace Labyrinth.Simulation
         {
             Vital v = Of(seat);
             if (v.Climb > 0) return default;
+            if (Snared(seat)) return v.Push;
             if (v.Dodge > 0) return v.Dash * RunRules.DodgeSpeed;
             float pace = 1;
             if (v.Swing > 0) pace *= RunRules.SwingPace;
             if (v.Armour == Ware.Mail) pace *= .95f;
             pace *= Mired(crew[seat].Position, crew[seat].Y);
             if (HeldBy(seat) && plan.Curse == Curse.Leaden) pace *= RunRules.HeavyPace;
+            if (plan.Edition > 1) pace *= Footing(seat);
             return ordinary * pace + v.Push;
         }
 
@@ -111,7 +113,7 @@ namespace Labyrinth.Simulation
         {
             Vital v = Of(seat);
             Sailor p = crew[seat];
-            if (v.DodgeWait > 0 || v.Climb > 0 || HeldBy(seat) || Holder == seat) return;
+            if (v.DodgeWait > 0 || v.Climb > 0 || Snared(seat) || HeldBy(seat) || Holder == seat) return;
             Point walk = crew.Intent(seat).Walk;
             v.Dash = walk.Squared > .04f ? walk.Unit : Point.Forward(p.Yaw) * -1f;
             v.Dodge = RunRules.DodgeTicks;
@@ -129,6 +131,7 @@ namespace Labyrinth.Simulation
             ref Sailor p = ref crew.Mutable(seat);
             Vital v = Of(seat);
             if (p.Life != Condition.Awake || !p.Online || !pierce && (v.Mercy > 0 || v.Dodge > 0)) return false;
+            if (plan.Edition > 1 && (harm = Shield(seat, harm, cause, pierce)) < 0) return false;
             if (!pierce && v.Armour != Ware.None)
             {
                 harm = Math.Max(1, harm - Wares.Card(v.Armour).Power);
@@ -141,14 +144,14 @@ namespace Labyrinth.Simulation
                 v.Mercy = RunRules.Mercy;
                 v.Swing = 0;
                 v.Speaker = -1;
-                v.Climb = 0;
+                if (plan.Edition < 2) v.Climb = 0;
                 if (from.Squared > 0) v.Push = (p.Position - from).Unit * (2 + harm);
                 if (harm >= 3 && (HeldBy(seat) || Holder == seat)) Release(seat);
-                if (plan.Theme == Theme.Plague && cause is (byte)FoeKind.Rat or (byte)FoeKind.Hound)
+                if (plan.Theme == Contracts.Theme.Plague && v.Armour != Ware.Herbmask && cause is (byte)FoeKind.Rat or (byte)FoeKind.Hound)
                     v.Fever = (byte)Math.Max((int)v.Fever, 3);
             }
             Tell(VoyageEventKind.Struck, p.Position, p.Y + 1.1f, seat, cause, 40 + 12 * harm);
-            if (v.Health > 0) return true;
+            if (v.Health > 0 || plan.Edition > 1 && Spared(seat)) return true;
             p.Life = Condition.Down;
             bleed[seat] = RunRules.Bleed;
             run.Killer = cause;
@@ -232,6 +235,7 @@ namespace Labyrinth.Simulation
             crew.Dawn();
             if (run.Day < byte.MaxValue) run.Day++;
             Notify(VoyageEventKind.Dawn, Harbor.Landing);
+            if (plan.Edition > 1) NewDay();
             for (int i = 0; i < Rules.Crew; i++)
             {
                 ref Sailor p = ref crew.Mutable(i);
@@ -245,10 +249,12 @@ namespace Labyrinth.Simulation
         // A lit fire keeps the maze out. Somewhere safe has to exist.
         bool Sheltered(Point p, float pad = 0)
         {
+            // No fire burns beside the Drowning Tideglass.
+            if (run.Awake && plan.Curse == Curse.Drowning && this[BodyId.Tideglass].Position.Distance(p) < Quench) return false;
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 Spot s = plan.Spots[i];
-                if (s.Kind == SpotKind.Hearth && (s.At - p).Squared < (6.2f + pad) * (6.2f + pad)) return true;
+                if (s.Kind == SpotKind.Hearth && run.Burning(i) && (s.At - p).Squared < (6.2f + pad) * (6.2f + pad)) return true;
             }
             return false;
         }
@@ -273,7 +279,9 @@ namespace Labyrinth.Simulation
         // them, so the wish to walk is trimmed before it is solved.
         Point AroundRun(BodyId id, Body body, Point velocity)
         {
-            if (run == null || id >= BodyId.Barrel || id == BodyId.Tideglass && Grip == Grip.Free) return velocity;
+            if (run == null || id >= BodyId.Barrel) return velocity;
+            if (plan.Edition > 1) velocity = AroundBuilt(id, body, velocity);
+            if (id == BodyId.Tideglass && Grip == Grip.Free) return velocity;
             float girth = id == BodyId.Tideglass ? Harbor.CargoRadius : Mechanics.SailorRadius;
             for (int i = 0; i < plan.Spots.Count; i++)
             {
@@ -282,6 +290,7 @@ namespace Labyrinth.Simulation
                 if (s.Solid <= 0 || offset.Squared > 16 || MathF.Abs(body.Y - s.Y) > 1.6f) continue;
                 velocity = GuardianContacts.Slide(offset, velocity, s.Solid + girth, id < BodyId.Tideglass);
             }
+            velocity = AroundStones(body, velocity, girth, id < BodyId.Tideglass);
             if (run.AwakeTicks < 45) return velocity;
             foreach (var fall in plan.Falls)
             {

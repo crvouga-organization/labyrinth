@@ -83,7 +83,7 @@ namespace Labyrinth.Rendering
 
         internal struct Gait
         {
-            public float Drop, Dive, Arch, Twist, Roll; // of the hips' height, the shoulders' height, the back, and both
+            public float Drop, Dive, Arch, Roll; // of the hips' height, the shoulders' height, the back, and both
             public Vector3 Shift;
             public float Neck, NeckTurn, Nod, Look, Cock, Jaw, Tail, TailTurn;
             public Vector3 FrontL, FrontR, HindL, HindR;
@@ -113,8 +113,8 @@ namespace Labyrinth.Rendering
             Vector3 back = chest - hips;
             float pitch = -Atan2(back.Y - (j[Cat.Chest].Y - j[Cat.Hips].Y), back.Z), span = (j[Cat.Chest] - j[Cat.Hips]).Length();
             chest = hips + Vector3.Normalize(back) * span * (1 - .06f * Abs(g.Arch));
-            b[Cat.Hips] = new Bone(hips, Q(pitch - g.Arch * .6f, g.Twist * -.5f, g.Roll));
-            b[Cat.Chest] = new Bone(chest, Q(pitch + g.Arch * .6f, g.Twist * .5f, g.Roll));
+            b[Cat.Hips] = new Bone(hips, Q(pitch - g.Arch * .6f, 0, g.Roll));
+            b[Cat.Chest] = new Bone(chest, Q(pitch + g.Arch * .6f, 0, g.Roll));
             Bone body = b[Cat.Chest];
             b[Cat.Neck] = new Bone(body.Out(j[Cat.Neck] - j[Cat.Chest]), body.Turn * Q(g.Neck, g.NeckTurn, 0));
             b[Cat.Head] = new Bone(b[Cat.Neck].Out(j[Cat.Head] - j[Cat.Neck]), b[Cat.Neck].Turn * Q(g.Nod, g.Look, g.Cock));

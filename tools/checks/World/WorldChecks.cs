@@ -140,6 +140,7 @@ namespace Labyrinth.Checks
                     Console.WriteLine($"chart {seed} + {guest.Second.Seed} bytes={bytes.Length}, " +
                         $"create={elapsed} ms, read={mount} ms, allocated={allocated:N0} B, " +
                         $"SHA256={Convert.ToHexString(SHA256.HashData(bytes))}");
+                    if (seed == seeds[0]) CheckGroundFacts((SurveyedIsland)guest.First);
                     foreach (SurveyedIsland island in new[] { guest.First, guest.Second })
                     {
                         if (masks.Any(m => m.Seed == island.Seed)) continue;

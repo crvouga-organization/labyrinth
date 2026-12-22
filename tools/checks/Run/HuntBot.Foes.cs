@@ -55,7 +55,7 @@ namespace Labyrinth.Checks.Run
         string Blamed(string by)
         {
             string from = Run.Foes[1].State.ToString();
-            foreach (var h in Run.Hazards) if (h.Kind is HazardKind.Lane or HazardKind.Drop or HazardKind.Wave && (h.Hits & 1) != 0 && h.Age < 60) from = h.Kind.ToString();
+            foreach (var h in Run.Perils) if (h.Kind is PerilKind.Lane or PerilKind.Drop or PerilKind.Wave && (h.Hits & 1) != 0 && h.Age < 60) from = h.Kind.ToString();
             return $"{from}{(Me.DodgeWait > 0 ? " tired" : "")}{(Me.Ready > 0 || Me.Swing > 0 ? " swinging" : "")}";
         }
 
@@ -75,15 +75,15 @@ namespace Labyrinth.Checks.Run
         // through what cannot be stepped out of.
         bool Clear()
         {
-            for (int i = 0; i < Run.Hazards.Length; i++)
+            for (int i = 0; i < Run.Perils.Length; i++)
             {
-                Hazard h = Run.Hazards[i];
-                if (h.Kind is HazardKind.None or HazardKind.Web or HazardKind.Slime || h.Age < 0 || MathF.Abs(h.Y - Self.Y) > 2) continue;
+                Peril h = Run.Perils[i];
+                if (h.Kind is PerilKind.None or PerilKind.Web or PerilKind.Slime || h.Age < 0 || MathF.Abs(h.Y - Self.Y) > 2) continue;
                 Point d = Here - h.At;
                 if (d.Length > 14) continue;
-                if (h.Kind == HazardKind.Wave)
+                if (h.Kind == PerilKind.Wave)
                 {
-                    float gap = d.Length - Hazards.Front(h, h.Age);
+                    float gap = d.Length - Perils.Front(h, h.Age);
                     if (gap is < .2f or > 1.5f || (h.Hits & 1) != 0) continue;
                     if (!Answers(1000 + i, h.Age)) continue;
                     if (Me.Dodge > 0 || Me.DodgeWait > 0 || Loaded) { Tick(Free(d.Unit) * Walking.Sprint, -d); return true; }
@@ -92,11 +92,11 @@ namespace Labyrinth.Checks.Run
                     Tick(-d.Unit, -d, Verb.Dodge);
                     return true;
                 }
-                if (!Hazards.Covers(h, Here, .45f)) continue;
+                if (!Perils.Covers(h, Here, .45f)) continue;
                 if (!h.Warning && (h.Hits & 1) != 0) continue;
                 if (!Answers(1000 + i, 0)) continue;
                 Point away = d.Length < .2f ? Point.Forward(Self.Yaw).Right : d.Unit;
-                if (h.Kind == HazardKind.Lane) { Point way = Point.Forward(h.Yaw); away = way.Right * (d.Dot(way.Right) >= 0 ? 1 : -1); }
+                if (h.Kind == PerilKind.Lane) { Point way = Point.Forward(h.Yaw); away = way.Right * (d.Dot(way.Right) >= 0 ? 1 : -1); }
                 Tick(Free(away) * Walking.Sprint, -d);
                 return true;
             }

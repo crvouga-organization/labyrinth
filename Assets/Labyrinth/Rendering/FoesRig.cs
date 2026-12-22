@@ -8,7 +8,7 @@ namespace Labyrinth.Rendering
 {
     // What a body is doing, from the authority's own state. Nothing here is
     // remembered between frames, so every guest sees the same pose.
-    internal struct Stance
+    public struct Stance
     {
         public FoeKind Kind;
         public FoeState State;
