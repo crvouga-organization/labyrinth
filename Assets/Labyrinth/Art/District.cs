@@ -71,6 +71,9 @@ namespace Labyrinth.Art
         // World-fixed meadow tips and their solid stems or fallen leaves.
         // Canopies and trunks remain visible beyond this detail layer.
         public readonly bool PlantDetail;
+        // The stone the old works were cut from, all their walls taken
+        // together. Zero for a mesh that nobody laid in courses.
+        public int Quarry { get; internal set; }
 
         internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null,
                        bool castsShadow = true, byte[] leafCorners = null, bool bark = false,
@@ -151,6 +154,7 @@ namespace Labyrinth.Art
             {
                 var stone = art.Take();
                 art.PlantWalls(stone);
+                stone.Quarry = Workshop.OneQuarry(stone);
                 var ivy = art.Ivy();
                 if (ivy != null) yield return ivy;
                 yield return stone;

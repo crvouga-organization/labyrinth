@@ -135,7 +135,7 @@ namespace Labyrinth.Rendering
                         {
                             float a = m.Roll() * 6.28f, size = .7f + .5f * m.Roll();
                             var up = Vector3.Normalize(new Vector3(Sin(a), .25f - 1.1f * m.Roll(), Cos(a)));
-                            m.Leaves.Spray(On(i * .72f + m.Roll() * .5f, 4.42f), Vector3.Normalize(Vector3.Cross(up, Y)) * size, up * size, Vector3.Normalize(Y + up * .4f), Dye(0x456a30, 0x9cb45c, m.Roll()));
+                            m.Leaves.Spray(On(i * .72f + m.Roll() * .5f, 4.42f), Vector3.Normalize(Vector3.Cross(up, Y)) * size, up * size, Vector3.Normalize(Y + up * .4f), Dye(0x456a30, 0x9cb45c, m.Roll()), LeafCards.Ivy);
                             if (m.Roll() < .35f) m.F.Lump(On(i * .72f + m.Roll() * .5f, 4.2f - .4f * m.Roll()) + new Vector3(m.Roll() - .5f, 0, m.Roll() - .5f), new Vector3(.07f, .06f, .07f), Dye(0xc05a72, 0xf0e2d8, m.Roll()), Weave, 6, 4);
                         }
                     }
@@ -252,13 +252,12 @@ namespace Labyrinth.Rendering
                         f.Panel(s, x - .5f, y - .75f, x + .5f, y + .75f, .015f, 0x15161a, Matte);
                         f.Board(s, x, y + .86f, .06f, 1.4f, .2f, .16f, 0x9c927e, Matte, .04f);
                         f.Board(s, x, y - .82f, .07f, 1.3f, .14f, .18f, 0x9c927e, Matte, .04f);
-                        f.Panel(s, x - .7f, y + .95f, x + .7f, y + 2.1f, .018f, 0x2b2724, Matte);  // soot
                     }
                     for (int i = 0; i < 70; i++)
                     {
                         float x = (m.Roll() - .5f) * 10, y = h * (1 - m.Roll() * m.Roll() * .9f), size = .5f + .5f * m.Roll();
                         if (Sin(x * 1.3f + d) * .5f + .5f < 1 - y / h) continue;
-                        m.Leaves.Spray(s.At(x, y, .05f), s.Along * size, (-Y + s.Along * (m.Roll() - .5f)) * size, Vector3.Normalize(s.Out + Y * .3f), Dye(0x3a5a2c, 0x86a04c, m.Roll()));
+                        m.Leaves.Spray(s.At(x, y, .05f), s.Along * size, (-Y + s.Along * (m.Roll() - .5f)) * size, Vector3.Normalize(s.Out + Y * .3f), Dye(0x3a5a2c, 0x86a04c, m.Roll()), LeafCards.Ivy);
                     }
                     foreach (int e in Sides) f.Rod(s.At(e * 3.4f, 5.2f, 0), s.At(e * 3.4f + .3f, 5.0f, 1.3f + m.Roll()), .12f, .1f, 0x2a2521, Wood, 5);
                     break;

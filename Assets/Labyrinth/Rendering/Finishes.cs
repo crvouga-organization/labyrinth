@@ -152,7 +152,32 @@ namespace Labyrinth.Rendering
                 cuts[i] = cuts[i + 1] = cuts[i + 2] = cuts[i + 3] = cut;
                 i += 3;
             }
+            if (chunk.Quarry != 0) Lift(chunk, cuts);
             return cuts;
         }
+
+        // The old works are laid in the same courses right through. A margin
+        // or a sloping bed is cut in the stones of the wall it belongs to.
+        // Fallen blocks are shorter than this and stay whole.
+        static void Lift(Chunk chunk, byte[] cuts)
+        {
+            const float block = 1.35f * 1.35f;
+            var v = chunk.Vertices;
+            var f = chunk.Indices;
+            for (int i = 0; i + 2 < f.Length; i += 3)
+            {
+                ref readonly var a = ref v[f[i]];
+                ref readonly var b = ref v[f[i + 1]];
+                ref readonly var c = ref v[f[i + 2]];
+                if (a.Material != 0 || MathF.Abs(a.NY) > .5f) continue;
+                static float Span(in Vertex p, in Vertex q) => (p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z);
+                if (MathF.Max(Span(a, b), MathF.Max(Span(b, c), Span(c, a))) < block) continue;
+                for (int k = 0; k < 3; k++) cuts[f[i + k]] = (byte)(cuts[f[i + k]] & 63 | 64);
+            }
+        }
+
+        // One scan for all the walls that came out of one hill, zero for the
+        // rest. Damp has turned some of the stones green since.
+        public static byte Quarry(int rgb) => rgb == 0 ? (byte)0 : (byte)(Stone((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb) + 1);
     }
 }

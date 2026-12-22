@@ -137,7 +137,7 @@ internal static partial class Shot {
     Fixtures(rows, points, ids);
     Corners("fixtures", points.ToArray(), ids.ToArray(), "District.District", "opaque", "District.Shadows");
     var sprays = new List<DistrictCorner>(); var order = new List<int>();
-    foreach (var bed in Beds) { int first = sprays.Count; foreach (var v in bed.Leaves.Vertices) sprays.Add(new DistrictCorner(new Fittings.Vertex(v.Position + new V(bed.At.X, bed.Y, bed.At.Z), v.Normal, v.Color, v.Material, v.Detail), rows)); foreach (int i in bed.Leaves.Indices) order.Add(first + i); }
+    foreach (var bed in Beds) { int first = sprays.Count; foreach (var v in bed.Leaves.Vertices) sprays.Add(new DistrictCorner(new Fittings.Vertex(v.Position + new V(bed.At.X, bed.Y, bed.At.Z), v.Normal, v.Color, v.Material, v.Detail, v.Lean), rows)); foreach (int i in bed.Leaves.Indices) order.Add(first + i); }
     if (order.Count > 0) Corners("hedge", sprays.ToArray(), order.ToArray(), "District.District_FOLIAGE", "cutout", null, true);
     SeaGrid.Build(out var sea, out var seaFaces); pack.Mesh("sea", "point", sea, seaFaces, default, default, "Sea.Sea", "water", twosided: true, everywhere: true);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;

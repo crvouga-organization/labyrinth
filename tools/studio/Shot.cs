@@ -151,7 +151,7 @@ internal static partial class Shot {
     foreach (var q in plan.Spots) Prop(q);
     PuzzleFixtures(plan, (shape, m) => {
       int first = points.Count;
-      foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
+      foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail, v.Lean), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     });
     // The island as it is on the first morning, or as DAY and DONE=1 leave it.

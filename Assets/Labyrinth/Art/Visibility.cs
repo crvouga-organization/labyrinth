@@ -87,7 +87,7 @@ namespace Labyrinth.Art
                     section[i] = id;
                 }
                 Array.Clear(lookup, 0, lookup.Length);
-                yield return new Chunk(source.Group, corners, section, flex, source.CastsShadow, waterline: bank);
+                yield return new Chunk(source.Group, corners, section, flex, source.CastsShadow, waterline: bank) { Quarry = source.Quarry };
             }
         }
     }

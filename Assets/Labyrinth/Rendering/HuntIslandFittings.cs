@@ -786,7 +786,7 @@ namespace Labyrinth.Rendering
                 float beside = Max(Ease(Abs(v.Position.X), 1.1f, 1.3f), Ease(Abs(v.Position.Z), 1.05f, 1.2f));
                 if (beside == 0) continue;
                 float drop = Max(-.9f, Min(.9f, fall(v.Position.X, v.Position.Z))) * beside;
-                Vertices[i] = new Vertex(v.Position + Y * drop, v.Normal, v.Color, v.Material, v.Detail);
+                Vertices[i] = new Vertex(v.Position + Y * drop, v.Normal, v.Color, v.Material, v.Detail, v.Lean);
             }
         }
 
@@ -798,7 +798,7 @@ namespace Labyrinth.Rendering
                 var v = Vertices[i];
                 if (v.Position.Y > .07f) continue;
                 float ground = fall(v.Position.X, v.Position.Z) - .05f;
-                if (ground < v.Position.Y) Vertices[i] = new Vertex(new Vector3(v.Position.X, Max(-1.4f, ground), v.Position.Z), v.Normal, v.Color, v.Material, v.Detail);
+                if (ground < v.Position.Y) Vertices[i] = new Vertex(new Vector3(v.Position.X, Max(-1.4f, ground), v.Position.Z), v.Normal, v.Color, v.Material, v.Detail, v.Lean);
             }
             return this;
         }
