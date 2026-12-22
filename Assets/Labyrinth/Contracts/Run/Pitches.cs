@@ -5,7 +5,7 @@ namespace Labyrinth.Contracts
 {
     // Whether there is room to stand something here without blocking a road,
     // a door, a stream or anything the survey already placed.
-    internal sealed class Pitches
+    internal sealed partial class Pitches
     {
         const int Tile = 8;
         readonly IIsland island;

@@ -322,7 +322,11 @@ namespace Labyrinth.Checks.Run
                 {
                     // Hemmed in by people at a bridge end, say. Step aside and look again.
                     for (int i = 0; i < 20 + attempt * 10; i++)
-                        if (!Defend()) Tick(Point.Forward(Self.Yaw + attempt * 2.4f) * .6f);
+                    {
+                        int bay = plan.Maze.Find(Here);
+                        Point aside = bay >= 0 && attempt % 2 == 0 ? (plan.Maze.Bays[bay].At - Here).Unit : Point.Forward(Self.Yaw + attempt * 2.4f);
+                        if (!Defend()) Tick(aside * .6f);
+                    }
                     continue;
                 }
                 foreach (var p in way)
@@ -333,13 +337,16 @@ namespace Labyrinth.Checks.Run
                     while (Here.Distance(p) > (final ? near : .3f))
                     {
                         if (until != null && until()) return;
+                        if (Held) { Tick(); stall = 0; continue; }
+                        if (Shelter()) { again = true; break; }
                         if (Defend()) { if (Here.Distance(p) > best + 1.5f) { again = true; break; } continue; }
                         Point d = p - Here;
                         if (d.Length < best - .02f) { best = d.Length; stall = 0; }
                         else if (++stall > Rules.Hz * 5 / 4) { Say($"held up at {Here} y {Self.Y:F2} before {p}, item {game[BodyId.Tideglass].Position} loaded {Loaded}{Beside()}"); again = true; break; }
                         float pace = d.Length < .9f || Loaded && stage != "Escape" ? 1 : Walking.Sprint;
+                        if (Softly()) pace = 1;
                         Point walk = d.Unit * MathF.Min(pace, MathF.Max(.12f, d.Length * 6));
-                        if (Halt(walk)) { Tick(look: d); stall = 0; continue; }
+                        if (Halt(walk) || Beware(walk)) { Tick(look: d); stall = 0; continue; }
                         Tick(walk, d);
                     }
                     if (again) break;
@@ -801,9 +808,11 @@ namespace Labyrinth.Checks.Run
         void Loot(Ring ring)
         {
             var wanted = habit.Explore ? 99 : 0;
+            if (habit.Explore) Wander(ring);
             foreach (int i in Nearest(s => s.Ring == ring && (s.Holds || s.Kind is SpotKind.Mural)).Take(wanted).ToList())
             {
                 Spot s = plan.Spots[i];
+                if (s.Kind == SpotKind.TurnCoffer || plan.Lofts.Any(l => l.Chest == i)) continue;
                 if (s.Kind == SpotKind.KeyCoffer && Me.Find(Ware.Key) < 0 || s.Kind == SpotKind.RuneCoffer && !Runes(ring) ||
                     s.Kind == SpotKind.BellCoffer && !Bells(ring)) continue;
                 if (s.Kind == SpotKind.Mural) Read(i); else Search(i);

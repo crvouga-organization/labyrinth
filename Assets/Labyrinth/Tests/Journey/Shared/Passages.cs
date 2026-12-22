@@ -256,6 +256,14 @@ namespace Labyrinth.Tests.Journey
             foreach (var spot in plan.Spots)
                 if (spot.Solid > 0)
                     map.Cover(spot.At, new Point(spot.Solid, spot.Solid), Stone, (p, y) => p.Distance(spot.At) < spot.Solid + pad);
+            // What the run built between the walls. A floor overhead is no
+            // obstacle, and a low step is.
+            foreach (var box in plan.Built.All)
+            {
+                if (box.Kind == BuiltKind.Riser && !fallen) continue;
+                map.Cover(box.At, box.Half + new Point(MathF.Abs(box.Travel.X), MathF.Abs(box.Travel.Z)), Stone, (p, y) =>
+                    box.Bottom < y + Mechanics.SailorHeight && box.TopAt(p - box.At) > y + Buildings.Step * .8f);
+            }
             if (fallen)
                 foreach (var fall in plan.Falls)
                     map.Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +
@@ -273,6 +281,23 @@ namespace Labyrinth.Tests.Journey
             map.Cover(harbor.Boat(phase), new Point(Harbor.BoatHalfWidth, Harbor.BoatHalfLength), Stone);
             map.Cover(harbor.Ship, new Point(3.3f, Harbor.ShipHalfLength), Stone);
             return map;
+        }
+
+        // The last flood around a point, north up: # solid, . reached, ~ not.
+        internal string Sketch(Point at, float reach)
+        {
+            var text = new System.Text.StringBuilder();
+            int center = Cell(at), n = (int)MathF.Ceiling(reach / spacing);
+            for (int z = n; z >= -n; z--)
+            {
+                for (int x = -n; x <= n; x++)
+                {
+                    int i = center + x + z * width;
+                    text.Append(x == 0 && z == 0 ? 'o' : (uint)i >= barriers.Length ? ' ' : (barriers[i] & Stone) != 0 ? '#' : previous[i] >= 0 ? '.' : '~');
+                }
+                text.Append('\n');
+            }
+            return text.ToString();
         }
 
         // Every place that cannot be walked to from here with all the gates open.

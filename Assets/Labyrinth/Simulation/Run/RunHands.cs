@@ -66,6 +66,7 @@ namespace Labyrinth.Simulation
 
         RunHint At(in Spot s, int i, Vital v, bool loaded)
         {
+            if (s.Kind is SpotKind.Ladder or SpotKind.Swing or SpotKind.TurnCoffer && MazeHint(s, i, loaded, out var maze)) return maze;
             if (loaded) return s.Kind != SpotKind.Hold ? RunHint.None :
                 run.Has(i, RunState.Opened) || v.Find(Ware.Rope) >= 0 ? RunHint.Climb : RunHint.None;
             if (s.Holds)
@@ -93,7 +94,7 @@ namespace Labyrinth.Simulation
         }
 
         static bool Acts(RunHint hint) => hint is RunHint.Talk or RunHint.Read or RunHint.Search or RunHint.Take or
-            RunHint.Turn or RunHint.Ring or RunHint.Listen or RunHint.Warm or RunHint.Offer or RunHint.Climb or RunHint.Choose;
+            RunHint.LetDown or RunHint.SwingOver or RunHint.Turn or RunHint.Ring or RunHint.Listen or RunHint.Warm or RunHint.Offer or RunHint.Climb or RunHint.Choose;
 
         void PublishHints()
         {
@@ -141,7 +142,7 @@ namespace Labyrinth.Simulation
                 case RunHint.Read:
                     v.Speaker = (short)i;
                     v.Page = Talk.None;
-                    run.Learn(RunStory.Stones[s.Arg].Set);
+                    run.Learn(RunStory.Stone(s.Arg).Set);
                     break;
                 case RunHint.Search:
                     if (s.Kind == SpotKind.KeyCoffer && !run.Has(i, RunState.Opened)) v.Spend(v.Find(Ware.Key));
@@ -177,6 +178,8 @@ namespace Labyrinth.Simulation
                     run.ChimeStep = 0;
                     break;
                 case RunHint.Ring: RingBell(s, seat); break;
+                case RunHint.LetDown: LetDown(s, i, seat); break;
+                case RunHint.SwingOver: Mount(seat, s.Link); break;
                 case RunHint.Warm:
                     run.Spots[i] |= RunState.Warmed;
                     Mend(seat, 2);
@@ -200,6 +203,7 @@ namespace Labyrinth.Simulation
                         run.Spots[i] |= RunState.Opened;
                         run.Spots[s.Link] |= RunState.Opened;
                     }
+                    if (plan.Edition > 1) { Mount(seat, s.Link); break; }
                     v.Climb = (byte)(HeldBy(seat) ? 2 * RunRules.ClimbTicks : RunRules.ClimbTicks);
                     v.ClimbTo = s.Link;
                     break;
