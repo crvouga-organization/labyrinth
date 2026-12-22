@@ -93,7 +93,7 @@ namespace Labyrinth.Rendering
                 int s = axis == 0 ? 2 : 0, t = axis == 1 ? 2 : 1;
                 bool Seen(int a, bool h) => a == 0 ? h ? b.Right : b.Left : a == 1 ? h && b.Top : h ? b.Front : b.Back;
                 // What the shears have been over is flat.
-                float step = far ? 2.7f : b.Wild < .5f ? .9f : .6f;
+                float step = far ? 2.7f : b.Wild < .5f ? .9f : .72f;
                 Ticks(gridA, low[s], top[s], Seen(s, false), Seen(s, true), b.Round, step, far);
                 float from = axis == 2 && !high && b.Buried > low[t] ? b.Buried : low[t];
                 Ticks(gridB, from, top[t], Seen(t, false), Seen(t, true), b.Round, step, far);
@@ -209,7 +209,7 @@ namespace Labyrinth.Rendering
                     var along = Vector3.Normalize(Up * roll.Between(.35f, 1) + b.Turned(lean) * roll.Between(.05f, .8f) + b.Along * (roll.Bell() * .7f));
                     var across = Vector3.Cross(along, facing + b.Out * .3f + b.Along * (roll.Bell() * .6f));
                     if (across.LengthSquared() < 1e-4f) continue;
-                    float rise = Rules.Clamp((p.Y - b.Low.Y) / tall, 0, 1), size = roll.Between(.6f, 1) * (.75f + .3f * b.Wild);
+                    float rise = Rules.Clamp((p.Y - b.Low.Y) / tall, 0, 1), size = roll.Between(.75f, 1.3f) * (.75f + .3f * b.Wild);
                     var root = b.World(p) - along * (.22f * size);
                     var s = k.At(root, rise, 1);
                     s.Draw = roll.Roll(); s.Sway = .6f; s.Dye *= roll.Between(1, 1.3f); s.Reach = Far;
@@ -243,7 +243,7 @@ namespace Labyrinth.Rendering
                     var along = box.Along * Sin(turn) + box.Out * Cos(turn);
                     var across = box.Along * Cos(turn) - box.Out * Sin(turn);
                     var middle = box.World(new Vector3(at, box.Ground(at) + (dry ? .035f : .02f), box.High.Z + (dry ? luck.Between(.05f, .35f) : .06f)));
-                    var s = new Sprig(dry ? new Vector3(.95f, .9f, .85f) * luck.Between(.7f, 1.1f) : new Vector3(.34f, .33f, .32f), dry ? .5f : .22f, luck.Roll()) { Reach = luck.Between(24, 38) };
+                    var s = new Sprig(dry ? new Vector3(.52f, .60f, .58f) * luck.Between(.7f, 1.15f) : new Vector3(.30f, .34f, .33f), dry ? .55f : .34f, luck.Roll()) { Reach = luck.Between(24, 38) };
                     int cell = first + luck.Pick(count);
                     fine.Card(cell, middle - along * (Leaves.At(cell).Height * size * .5f), along, across, Up, size, 0, s);
                 }
@@ -276,7 +276,7 @@ namespace Labyrinth.Rendering
         {
             Theme.Plague => new HedgeLook { Sound = new Vector3(1.10f, 1.06f, .80f), Sick = new Vector3(2.0f, 1.45f, .82f), Share = .48f, Growth = .85f, Lost = .35f, Bare = .10f },
             Theme.Haunted => new HedgeLook { Sound = new Vector3(.92f, .98f, 1.25f), Sick = new Vector3(1.35f, 1.15f, 1.5f), Share = .3f, Growth = .8f, Lost = .3f, Bare = .18f },
-            Theme.Overgrown => new HedgeLook { Sound = new Vector3(.95f, 1.12f, .80f), Sick = new Vector3(1.22f, 1.24f, .82f), Share = .3f, Growth = 1.5f },
+            Theme.Overgrown => new HedgeLook { Sound = new Vector3(.95f, 1.12f, .80f), Sick = new Vector3(1.22f, 1.24f, .82f), Share = .3f, Growth = 1.3f },
             Theme.Frozen => new HedgeLook { Sound = new Vector3(.95f, .85f, .85f), Sick = new Vector3(1.9f, 1.05f, .8f), Share = .3f, Growth = .7f, Lost = .3f, Bare = .15f },
             Theme.Ashen => new HedgeLook { Sound = new Vector3(1.6f, .95f, .8f), Sick = new Vector3(2.2f, 1.05f, .85f), Share = .6f, Growth = .8f, Lost = .8f, Bare = .55f },
             Theme.Flooded => new HedgeLook { Sound = new Vector3(.86f, 1f, .92f), Sick = new Vector3(1.25f, 1.12f, .8f), Share = .25f, Growth = 1f },

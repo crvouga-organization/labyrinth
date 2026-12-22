@@ -153,9 +153,9 @@ namespace Labyrinth.Rendering
                         Crown(cards, fine, face, x, look, ref luck);
                         // There is room for one bush on a metre of coping. Whoever
                         // comes up later grows on through it and hangs down.
-                        ref bool taken = ref crowned[Math.Min(wide - 1, (int)((x + face.Half) / Grain)) / 4];
-                        if (taken) shaded.Add((corner, cards.Corners.Count - corner, first, cards.Faces.Count - first));
-                        taken = true;
+                        ref bool full = ref crowned[Math.Min(wide - 1, (int)((x + face.Half) / Grain)) / 4];
+                        if (full) shaded.Add((corner, cards.Corners.Count - corner, first, cards.Faces.Count - first));
+                        full = true;
                         break;
                     }
                     if (s.Falls && y < face.GroundAt(x) + .5f) break;
@@ -279,11 +279,15 @@ namespace Labyrinth.Rendering
             shoots.Push(new Shoot { X = x + luck.Bell() * .5f, Y = face.Top + .02f, Way = PI, Left = luck.Between(.6f, 2.2f), Girth = .006f, Order = 3, Falls = true });
         }
 
+        // Where a root already lies on this wall, by squares as wide as a step.
+        static readonly HashSet<int> taken = new HashSet<int>();
+
         // Roots of the wood outside. They come over the coping, feel their way
-        // down the joints and part wherever two of them meet.
+        // down the joints and part. A side root that meets another grows into it.
         internal static void Rooted(Mantle solid, Mantle cards, WallFace face, int count, Vector3 dye, in IvyLook look)
         {
             var luck = new Luck(face.Seed ^ 0x526f6f74);
+            taken.Clear();
             for (int k = 0; k < count; k++)
             {
                 float x = (2 * luck.Roll() - 1) * (face.Half - .6f);
@@ -310,6 +314,8 @@ namespace Labyrinth.Rendering
                 x = nx; y = ny; left -= .42f;
                 float ground = face.GroundAt(x);
                 path.Add(face.At(x, y, -.035f + .03f * luck.Roll()));
+                // The first steps still lie beside the root it came from.
+                if (!taken.Add((int)((x + face.Half) / .42f) + 256 * (int)((y + 512) / .42f)) && order > 0 && path.Count > 3) break;
                 if (y < ground) { path.Add(face.At(x + way * .1f, ground - .15f, .12f)); break; }
                 if (order < 2 && luck.Roll() < (order == 0 ? .16f : .08f))
                     Strand(solid, face, x, y, girth * luck.Between(.4f, .65f), way + (luck.Roll() < .5f ? -1 : 1) * luck.Between(.5f, 1.1f), order + 1, dye, ref luck);
