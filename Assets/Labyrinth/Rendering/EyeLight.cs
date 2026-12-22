@@ -8,7 +8,7 @@ namespace Labyrinth.Rendering
     // An eye grows used to the shade between high walls. Add up the daylight
     // that comes down to it there, hold that against the light on open ground,
     // and let the eye follow part of the way. Trees and roofs are left out.
-    public sealed class EyeLight
+    internal sealed class EyeLight
     {
         const int Ways = 16;
         // Metres a wall counts from, and metres walked before the sums are done again.
