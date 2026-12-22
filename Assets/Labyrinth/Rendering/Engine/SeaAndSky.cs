@@ -176,8 +176,8 @@ namespace Labyrinth.Rendering
                 Mathf.MoveTowards(soaked, light.Rain, past / (light.Rain > soaked ? 45 : 260));
             last = seconds;
             Point drift = clouds.Advance(seconds, wind);
-            Facts.Weather(wind, (float)seconds, light.Rain, Mathf.Min(1, soaked * 1.3f), drift, FrameFacts.Cover(climate, light.Rain));
-            Facts.Light(light.Sun, light.Rain, climate.Humidity, FrameFacts.Cover(climate, light.Rain));
+            Facts.Weather(wind, (float)seconds, light.Rain, Mathf.Min(1, soaked * 1.3f), drift, Facts.Cover(climate, light.Rain));
+            Facts.Light(light.Sun, light.Rain, climate.Humidity, Facts.Cover(climate, light.Rain));
             Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain), 0);
             // Between two drawings of the sky its clouds are slid along.
             Point moved = FrameFacts.Travel(painted, drift);
