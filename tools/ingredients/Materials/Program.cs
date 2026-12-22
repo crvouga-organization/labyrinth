@@ -311,6 +311,7 @@ namespace Labyrinth.Materials
                     args.Length == 6 && args[0] == "trial" ? Trial(args[1], args[2], args[3], args[4].Split(','), float.Parse(args[5])) :
                     args.Length == 5 && args[0] == "where" ? Where(args[1], args[2], args[3], float.Parse(args[4])) :
                     args.Length >= 4 && args[0] == "import" ? Import(args[1], args[2], args[3], args.Skip(4).ToArray()) :
+                    args.Length == 3 && args[0] == "outline" ? Outline.Write(args[1], args[2]) :
                     args.Length == 4 && args[0] == "sheet" ? Sheet.Draw(args[1], args[2], args[3], Hands) :
                     args.Length == 3 && args[0] == "show" ? Show(args[1], args[2]) :
                     args.Length >= 4 && args[0] == "pages" ? Pages(args[1], args[2], args[3], args.Skip(4).ToArray()) :
