@@ -26,6 +26,7 @@ float4 _LabBed;     // world to height map: scale then offset
 float4 _LabDeck;    // cloud drift in tiles of 10 km, cover
 float4 _LabSlide;   // km the clouds have moved since the dome was drawn
 float4 _LabShelterMap;   // world to shelter map: scale then offset
+float4 _LabLand;         // snow and ash lying on it, mist over it, ice on still water
 float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
 FRAME_END
 
@@ -111,8 +112,30 @@ half3 AmbientLight(float3 n, half shelter)
     return sky * lerp(half3(.14, .135, .105) + .86 * shelter, 1, shelter);
 }
 
+// Where feet, water or a body keep the ground clear. A surface sets it
+// before it asks for its light.
+static half _Swept = 0;
+
+// Snow or ash lies on whatever faces the sky and stands in the open. The
+// scans draw their hollows dark, and those fill first.
+Matter Settled(Matter m)
+{
+    half pale = dot(m.albedo, half3(.2126, .7152, .0722));
+    half lie = smoothstep(.34, .78, m.normal.y - .9 * (pale - .10) - .9 * _Swept) * smoothstep(.16, .52, m.shelter);
+    half snow = lie * _LabLand.x, ash = lie * .8 * _LabLand.y;
+    // A film of grey dulls every face the wind can reach.
+    m.albedo = lerp(m.albedo, half3(.17, .163, .155), max(ash, .30 * _LabLand.y * m.shelter * (1 - _Swept)));
+    m.albedo = lerp(m.albedo, half3(.76, .80, .86), snow);
+    m.normal = normalize(m.normal + float3(0, .7 * (snow + ash), 0));
+    m.rough = lerp(m.rough, .82, max(snow, ash));
+    m.shine = lerp(m.shine, .02, max(snow, ash));
+    m.through *= 1 - max(snow, ash);
+    return m;
+}
+
 half3 Shine(Matter m, float3 eye, half shade)
 {
+    [branch] if (_LabLand.x + _LabLand.y > 0) m = Settled(m);
     float3 n = m.normal, l = _LabSun.xyz;
     float nl = dot(n, l), nv = max(.02, dot(n, eye));
     float3 h = normalize(l + eye);
