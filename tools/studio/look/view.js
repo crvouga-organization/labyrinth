@@ -167,7 +167,8 @@ function draw(m, name) {
   else { gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); stats.triangles += m.count / 3 }
   stats.calls++
 }
-function shown(m, cam) { return (m.cam === undefined || m.cam === cam) }
+let parts = null
+function shown(m, cam) { return (m.cam === undefined || m.cam === cam) && (!parts || parts.test(m.name)) }
 const skip = new Set()
 function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0 }
@@ -257,6 +258,7 @@ window.look = {
     return { cams: scene.cams.map(c => [c.name, c.frames.length]), gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?', bytes: bin.byteLength, bptc: !!ext.bptc, samples: gl.getParameter(gl.MAX_SAMPLES) }
   },
   size, skip,
+  parts(match) { parts = match ? new RegExp(match) : null },
   shot(cam, index, type = 'image/png', quality) {
     const s = render(cam, index)
     // Rows arrive bottom first.

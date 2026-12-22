@@ -87,13 +87,10 @@ Shader "Labyrinth/Ground"
                 {
                     coast = CoastAt(flat);
                     float seconds = _LabWind.w;
-                    Breaker now = SwellAt(coast, flat, seconds);
-                    float most = now.tall * .52 * (coast.y < .6 ? 1 : 0);
-                    // Sand holds the last wave's water and gives it up slowly.
-                    float drain = saturate(1.55 * now.part - .5) * .42;
-                    float reach = max(now.height, most * (1 - drain) - .03);
-                    wash = smoothstep(.055, -.02, above - reach);
-                    film = smoothstep(.03, -.01, above - now.height - .012) * (1 - smoothstep(.0, .3, drowned));
+                    // The sea now, and the wave the sand still holds.
+                    float2 now = Washed(coast, flat, seconds);
+                    wash = smoothstep(.055, -.02, above - now.y);
+                    film = smoothstep(.03, -.01, above - now.x - .012) * (1 - smoothstep(.0, .3, drowned));
                     // A damp band stays above the highest wave.
                     wash = max(wash, .72 * smoothstep(.62, .12, above + .3 * (mid - .5)));
                 }
