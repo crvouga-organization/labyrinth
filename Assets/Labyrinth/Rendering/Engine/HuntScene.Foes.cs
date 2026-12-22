@@ -147,7 +147,7 @@ namespace Labyrinth.Rendering
             return puppet;
         }
 
-        void ShowFoes(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt)
+        void ShowFoes(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt, ContactShade contacts)
         {
             // An older run's Hunter is still one of the island's animals.
             for (int i = plan.Edition < 2 ? 1 : 0; i < actors.Length; i++)
@@ -170,6 +170,7 @@ namespace Labyrinth.Rendering
                 if (puppet == null) puppet = puppets[i] = Dress(foe.Kind, mesh, actors[i].Bones.Length, actors[i].Flesh.Reach);
                 bool wasFar = puppet.Skin.sharedMesh == foeFar[(int)foe.Kind], far = away > (wasFar ? FoeFar - 2 : FoeFar) * (wasFar ? FoeFar - 2 : FoeFar);
                 if (far != wasFar) puppet.Skin.sharedMesh = far ? foeFar[(int)foe.Kind] : mesh;
+                contacts.Body(actors[i].At, ContactShade.Reach(Foes.Card(foe.Kind).Radius));
                 puppet.Pose(V(actors[i].At), Q(actors[i].Turn), actors[i].Bones, bend);
                 var cast = Foes.Boss(foe.Kind) || away < FoeShade * FoeShade ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 if (puppet.Skin.shadowCastingMode != cast) puppet.Skin.shadowCastingMode = cast;

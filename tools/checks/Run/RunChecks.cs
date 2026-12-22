@@ -40,7 +40,12 @@ namespace Labyrinth.Checks
             CheckJournal();
             CheckErrands();
             var wrapped = Surveyor.Create(ulong.MaxValue, null, CancellationToken.None);
-            foreach (ulong seed in new ulong[] { 0, 7, 32 }) CheckPlans(Surveyor.Create(seed, null, CancellationToken.None));
+            foreach (ulong seed in new ulong[] { 0, 7, 32 })
+            {
+                var chart = Surveyor.Create(seed, null, CancellationToken.None);
+                CheckClimate(chart);
+                CheckPlans(chart);
+            }
             CheckPlans(wrapped);
             CheckBlows(Surveyor.Create(7, null, CancellationToken.None));
             CheckEndings(Surveyor.Create(7, null, CancellationToken.None));

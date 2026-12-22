@@ -63,6 +63,7 @@ internal static partial class Shot {
     var (reel, cue) = Met(cam, sailor, from, what); var (pictures, _) = Film(cam); var actor = new FoeActor();
     for (int t = Math.Max(1, cue - 45); t < Math.Min(reel.Count, cue + pictures); t++) {
       var m = reel[t]; if (!actor.Show(1, reel[t - 1].Foe, m.Foe, m.Mind, m.Ground, 1, t / (float)Rules.Hz, 1f / Rules.Hz, m.Sailor + new V(0, 1.6f, 0)) || t < cue) continue;
+      Stands(cam, t - cue, actor.At, ContactShade.Reach(Foes.Card(m.Foe.Kind).Radius));
       var corners = Actor(actor.Flesh, actor.Bones, M.CreateFromQuaternion(actor.Turn) * M.CreateTranslation(actor.At));
       V low = corners.Aggregate(new V(1e9f), (a, c) => V.Min(a, c.At)), high = corners.Aggregate(new V(-1e9f), (a, c) => V.Max(a, c.At));
       pack.Mesh("actor 0", "actor", corners, actor.Flesh.Indices, low, high, "District.District", "opaque", "District.Shadows", cam: cam, frame: pictures > 1 ? t - cue : -1);
@@ -82,6 +83,7 @@ internal static partial class Shot {
         if (progress > 1) progress -= MathF.Floor(progress);
         var stance = new Stance { Kind = kind, State = state, Progress = progress, Ticks = (1 - progress) * 30, Walked = 1.37f + n * .4f + pace * past, Pace = state == FoeState.Chase ? pace : 0, Seconds = 3.3f + n * .7f + past, Own = n * .618f % 1, Phase = (int)F(6, 1), Lift = lift };
         var bones = flesh.Joints.Select(j => new Bone(j, System.Numerics.Quaternion.Identity)).ToArray(); FoesMotion.Pose(flesh, stance, bones);
+        Stands(cam, k, new V(at.X, S.Sample(at).Y + lift, at.Z), ContactShade.Reach(Foes.Card(kind).Radius));
         faces = flesh.Indices; corners = Actor(flesh, bones, place * M.CreateTranslation(0, lift, 0));
       V low = corners.Aggregate(new V(1e9f), (a, c) => V.Min(a, c.At)), high = corners.Aggregate(new V(-1e9f), (a, c) => V.Max(a, c.At));
       pack.Mesh("actor " + n, "actor", corners, faces, low, high, "District.District", "opaque", "District.Shadows", cam: cam, frame: pictures > 1 ? k : -1); if (k == 0) all += faces.Length / 3;

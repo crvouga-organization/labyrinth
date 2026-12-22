@@ -19,7 +19,7 @@ def skin(k):
     lips = np.zeros(len(p))
     for a in ('upper', 'lower'):
         d = np.linalg.norm(raw.target(f'mouth/mouth-{a}lip-volume-incr'), axis=1)[ids]
-        lips = np.maximum(lips, ease((d / d.max() - .36) / .22) * (z > .07))
+        lips = np.maximum(lips, ease((d / d.max() - .38) / .24) * (z > .07))
     # The lower lip is a bow. What the target moves has two legs below it.
     lips *= ease((y - (.8795 + .0095 * (ax / .0135) ** 2)) / .0022)
     ear = np.linalg.norm(raw.target('ears/l-ear-wing-incr') + raw.target('ears/r-ear-wing-incr'), axis=1)[ids]
@@ -27,7 +27,7 @@ def skin(k):
     spot = lambda c, r: bump(np.linalg.norm((p - c) * [1, 1, .6], axis=1) / r)
     eye = raw.joint(mean, 'l-eye'); nose = p[np.argmax(z * (y > .895) * (y < .925))]
     cheek = np.maximum(spot([.031, .911, .078], .022), spot([-.031, .911, .078], .022))
-    flush = np.maximum.reduce([lips, .62 * ear, .34 * cheek, .56 * spot(nose, .019)])
+    flush = np.maximum.reduce([lips, .62 * ear, .46 * cheek, .60 * spot(nose, .021)])
     lidded = np.maximum(spot(eye + [0, 0, .012], .020), spot(eye * [-1, 1, 1] + [0, 0, .012], .020))
     flush = np.maximum(flush, .20 * lidded * (z > .05))
     for s in 'lr':
@@ -41,7 +41,7 @@ def skin(k):
     hollow = np.clip(.22 * np.maximum(spot(eye + [0, .004, .012], .024), spot(eye * [-1, 1, 1] + [0, .004, .012], .024)) + .16 * inner, 0, .34) * (z > .04)
     # Where a shaved beard would show.
     jaw = np.interp(ax, [0, .012, .022, .034, .046], [.905, .904, .899, .909, .930])
-    shave = ease((jaw - y) / .008) * ease((y - .850) / .014) * ease((z - .010) / .02) * (1 - lips) * (1 - ear) * (~arm)
+    shave = ease((jaw + .004 - y) / .020) * ease((y - .846) / .022) * ease((z - .010) / .02) * (1 - lips) * (1 - ear) * (~arm)
     shave = np.where(y < .84, 0, shave)
 
     # The bag of the mouth: whatever lies well behind the face at the same place.

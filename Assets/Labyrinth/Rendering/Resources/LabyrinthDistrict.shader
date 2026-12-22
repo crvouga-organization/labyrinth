@@ -98,7 +98,7 @@ Shader "Labyrinth/Tide and Timber"
         {
             float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(p.xz / 12 + .5) + 32.5) / 64, 0);
             uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
-            float deep = area == WORKS_HALLS || area == WORKS_HEART ? .12 : area >= 4u && area <= 10u ? .06 : 0;
+            float deep = area == WORKS_HALLS || area == WORKS_HEART || area == WORKS_LIBRARY ? .12 : area >= 4u && area <= 10u ? .06 : 0;
             return p.y - GroundAt(p.xz) - _LabHaze.w < .3 ? deep : 0;
         }
 
@@ -526,7 +526,11 @@ Shader "Labyrinth/Tide and Timber"
                     m.rough = .42 + .14 * fleck - .2 * soak;
                     m.through = .5;
                 }
-                if (body == 0u && family <= 2u) ContactShadow(p, i.normal.y, m.shelter, direct);
+                if (body == 0u && family <= 2u)
+                {
+                    ContactShadow(p, i.normal.y, m.shelter, direct);
+                    if (i.normal.y > .4) _Beside = Beside(p);
+                }
                 // Only cloth, leaves and skin still show light from behind them.
                 direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);
                 // Light that only just grazes a wall is stopped by its roughness

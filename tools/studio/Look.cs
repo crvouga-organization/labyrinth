@@ -157,14 +157,7 @@ internal static partial class Shot {
     }
     for (int c = 0; c < cams.Length && InMaze != null; c++) Console.WriteLine($"  courts for {Names[c]}: {Enumerable.Range(0, Beds.Count).Count(b => InMaze.Stands(b, Views[c].Eye))} of {Beds.Count} blocks seen, {Enumerable.Range(0, Beds.Count).Count(b => !InMaze.Stands(b, Views[c].Eye) && InMaze.Throws(b))} more throw a shadow");
     AddMantle(pack);
-    // Only the water a camera looks towards, as the game draws it. One that moves gets all of it.
-    SeaGrid.Build(out var sea, out var seaFaces, out var seaStarts); float tall = MathF.Tan(1.05f / 2);
-    for (int i = 0; i < SeaGrid.Parts; i++) {
-      var seers = Enumerable.Range(0, cams.Length).Where(c => { V way = V.Normalize(Views[c].Look - Views[c].Eye); return cams[c].Skip(5).Any(x => x.StartsWith("clip=")) || SeaGrid.Seen(i, MathF.Atan2(way.X, way.Z), MathF.Asin(way.Y), tall * Aspect, tall); }).ToArray();
-      var part = seaFaces.AsSpan(seaStarts[i], seaStarts[i + 1] - seaStarts[i]).ToArray(); var used = new Dictionary<int, int>(); var some = new List<V>();
-      for (int k = 0; k < part.Length; k++) { if (!used.TryGetValue(part[k], out int at)) { used.Add(part[k], at = some.Count); some.Add(sea[part[k]]); } part[k] = at; }
-      if (seers.Length > 0) pack.Mesh("sea", "point", some.ToArray(), part, default, default, "Sea.Sea", "water", twosided: true, everywhere: true, cams: seers);
-    }
+    AddSea(pack);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
@@ -218,6 +211,9 @@ internal static partial class Shot {
         var bytes = MemoryMarshal.AsBytes(now.AsSpan()); for (int i = 0; i < now.Length; i++) { var both = MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 24)); both[0] = axle + V.Transform(both[0] - axle, turn); both[1] = V.Transform(both[1], turn); low = V.Min(low, both[0]); high = V.Max(high, both[0]); }
         pack.Mesh("wheel", "corner", now, faces, low, high, "District.District", "opaque", shadow, cam: cam, frame: pictures > 1 ? k : -1); } }
   }
+  // Who stands where in every picture, so that the ground beside them is shaded as in the game.
+  static readonly Dictionary<(int Cam, int Picture), List<(V At, float Reach)>> Standing = new();
+  static void Stands(int cam, int picture, V at, float reach) { if (!Standing.TryGetValue((cam, picture), out var all)) Standing[(cam, picture)] = all = new(); all.Add((at, reach)); }
   static readonly LampPick Pick = new LampPick();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
@@ -226,6 +222,8 @@ internal static partial class Shot {
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
     facts.Light(s.Sun, rain, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
     facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
+    var contacts = new ContactShade(); contacts.Begin(eye); if (Standing.TryGetValue((Seen.Count - 1, Seen[^1].Count), out var bodies)) foreach (var (at, wide) in bodies) contacts.Body(at, wide);
+    facts.Standing(contacts);
     V ahead = V.Normalize(look - eye), key = new V(facts.Values[0].X, facts.Values[0].Y, facts.Values[0].Z);
     var view = M.CreateLookAtLeftHanded(eye, look, V.UnitY) * M.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000);
     float[] reach = { 15, 48, 170 }; int map = SceneQuality.At(SceneQuality.Default).ShadowSide(key.Y, 0); var casts = new M[3];

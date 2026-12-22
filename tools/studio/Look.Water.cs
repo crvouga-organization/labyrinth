@@ -26,6 +26,34 @@ internal static partial class Shot {
     Console.WriteLine($"  marks {still} triangles");
     AddWake(Marks);
   }
+  // The sea as the game draws it: for each camera the parts before it that no wall hides.
+  static void AddSea(Pack pack) {
+    SeaGrid.Build(out var points, out var faces, out var starts); var sight = new WaterSight(S); float high = MathF.Tan(1.05f / 2), wide = high * Aspect; var drawn = new int[Views.Length];
+    var seen = Views.Select((view, cam) => { int parts = 0; var stops = Stops(Plans[cam], view.Eye, view.Look); int steps = stops.Count == 1 ? 1 : 240;
+      for (int k = 0; k < steps; k++) { float at = steps == 1 ? 0 : k / (steps - 1f); V eye = Along(stops, at, x => x.Eye), way = V.Normalize(Along(stops, at, x => x.Look) - eye); int open = sight.Open(eye);
+        for (int i = 0; i < SeaGrid.Parts; i++) if ((open & 1 << i) != 0 && SeaGrid.Seen(i, MathF.Atan2(way.X, way.Z), MathF.Asin(way.Y), wide, high)) parts |= 1 << i; }
+      return parts; }).ToArray();
+    for (int i = 0; i < SeaGrid.Parts; i++) { var cams = Enumerable.Range(0, Views.Length).Where(c => (seen[c] & 1 << i) != 0).ToArray(); foreach (int c in cams) drawn[c] += (starts[i + 1] - starts[i]) / 3; if (cams.Length == 0) continue;
+      var part = faces[starts[i]..starts[i + 1]]; var used = part.Distinct().OrderBy(x => x).ToArray(); var place = new Dictionary<int, int>(); for (int k = 0; k < used.Length; k++) place[used[k]] = k;
+      pack.Mesh("sea " + i, "point", used.Select(x => points[x]).ToArray(), part.Select(x => place[x]).ToArray(), default, default, "Sea.Sea", "water", twosided: true, everywhere: true, cams: cams); }
+    Console.WriteLine($"  sea of {faces.Length / 3} triangles: " + string.Join(", ", Enumerable.Range(0, Views.Length).Select(c => $"{Names[c]} {drawn[c]}")));
+  }
+  // Stands in every court of the maze and holds what WaterSight leaves out against the stone as it is drawn.
+  static void SightInfo(Chunk[] chunks) {
+    static V Stand(Chunk c, int i) { var v = c.Vertices[c.Indices[i]]; return new V(v.X, v.Y, v.Z); }
+    var sight = new WaterSight(S); var maze = Maze.For(S); const int ways = 1024; int all = 0, none = 0, parts = 0, wrong = 0, asked = 0; var worst = new List<string>();
+    var solid = chunks.Where(c => c.LeafCorners.Length == 0 && !c.PlantDetail).ToArray(); var dice = new Random(5); var cut = new V[3];
+    foreach (var eye in maze.Bays.SelectMany(b => new[] { b.At, b.At + new Point(4 * (float)dice.NextDouble() - 2, 4 * (float)dice.NextDouble() - 2) }).Select(p => new V(p.X, S.Sample(p).Y + 1.62f, p.Z))) {
+      int open = sight.Open(eye); all++; int count = System.Numerics.BitOperations.PopCount((uint)open); parts += count; if (count == 0) none++; if (count == SeaGrid.Parts) continue;
+      foreach (float low in new[] { 0f, .8f }) { var hit = new bool[ways];
+        foreach (var c in solid) for (int i = 0; i < c.Indices.Length; i += 3) { V a = Stand(c, i) - eye, b = Stand(c, i + 1) - eye, d = Stand(c, i + 2) - eye; a.Y += low; b.Y += low; d.Y += low;
+          if (MathF.Min(a.Y, MathF.Min(b.Y, d.Y)) > 0 || MathF.Max(a.Y, MathF.Max(b.Y, d.Y)) < 0 || MathF.Abs(a.X) > 80 || MathF.Abs(a.Z) > 80) continue;
+          int n = 0; if (a.Y * b.Y < 0) cut[n++] = V.Lerp(a, b, a.Y / (a.Y - b.Y)); if (b.Y * d.Y < 0) cut[n++] = V.Lerp(b, d, b.Y / (b.Y - d.Y)); if (d.Y * a.Y < 0) cut[n++] = V.Lerp(d, a, d.Y / (d.Y - a.Y)); if (n < 2) continue;
+          float from = MathF.Atan2(cut[0].X, cut[0].Z), turn = MathF.IEEERemainder(MathF.Atan2(cut[1].X, cut[1].Z) - from, 2 * MathF.PI); if (turn < 0) { from += turn; turn = -turn; }
+          for (int k = (int)MathF.Ceiling(from / (2 * MathF.PI) * ways - .02f); k <= (from + turn) / (2 * MathF.PI) * ways + .02f; k++) hit[((k % ways) + ways) % ways] = true; }
+        for (int k = 0; k < ways; k++) { int sector = 1 + k * SeaGrid.Sectors / ways; if ((open & 1 << sector) != 0) continue; asked++; if (hit[k]) continue; wrong++; if (worst.Count < 12) worst.Add($"{eye.X:F1},{eye.Z:F1} +{eye.Y:F1} way {k * 360f / ways:F1} low {low}"); } } }
+    Console.WriteLine($"{all} places in the maze, {none} without any sea, {parts / (float)all:F1} of {SeaGrid.Parts} parts drawn on average; of {asked} looks left out {wrong} meet no stone"); foreach (string w in worst) Console.WriteLine("  " + w);
+  }
   // How the launch lies on the swell in the second a still shows.
   static Ride Afloat(Point at) => Waters.For(S).Aboard(at, Harbor.BoatHalfLength, Harbor.BoatHalfWidth, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), 0);
   // The last seconds of the launch, a wader and a fall into the water, as the game would write them.
