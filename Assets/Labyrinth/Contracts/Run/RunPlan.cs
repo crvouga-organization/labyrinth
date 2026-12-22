@@ -7,7 +7,8 @@ namespace Labyrinth.Contracts
     public enum SpotKind : byte
     {
         Person, Board, Tablet, Mural, Chest, Barrel, Fallen, Herb, Shrine, Hearth, Hold,
-        Rune, RuneCoffer, KeyCoffer, Bell, Chime, BellCoffer, Camp, Hut, Wreck, HollowTree, Cairn
+        Rune, RuneCoffer, KeyCoffer, Bell, Chime, BellCoffer, Camp, Hut, Wreck, HollowTree, Cairn,
+        Ladder, Swing, TurnCoffer
     }
 
     // One thing worth walking up to. Solid is the footprint that a person
@@ -31,7 +32,7 @@ namespace Labyrinth.Contracts
         public Lot Lot(int i) => i == 0 ? A : i == 1 ? B : C;
         public bool Holds => Kind is SpotKind.Chest or SpotKind.Barrel or SpotKind.Fallen or SpotKind.Herb or
             SpotKind.RuneCoffer or SpotKind.KeyCoffer or SpotKind.BellCoffer or SpotKind.Wreck or
-            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp;
+            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp or SpotKind.TurnCoffer;
     }
 
     public readonly struct FoeDen
@@ -231,7 +232,7 @@ namespace Labyrinth.Contracts
                 {
                     if (!Maze.Open(i, d)) continue;
                     int n = Maze.Beside(i, d);
-                    if (back[n] >= 0 || !shortcut && Shortcut(i, d) || fallen && Fallen(i, n, without)) continue;
+                    if (back[n] >= 0 || !shortcut && Shortcut(i, d) || fallen && (Fallen(i, n, without) || Rises(i, n))) continue;
                     back[n] = (short)i;
                     queue[tail++] = n;
                 }

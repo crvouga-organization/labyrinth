@@ -234,7 +234,7 @@ namespace Labyrinth.Simulation
                 Point way = Point.Forward(heading + turn);
                 Point probe = f.At + way * (step + card.Radius + .15f), at = f.At + way * step;
                 float y = Floor(at);
-                if (MathF.Abs(y - f.Y) > .45f || Island.Sample(at).Depth > .7f || Walled(f.At, probe) ||
+                if (MathF.Abs(y - f.Y) > .45f || Island.Sample(at).Depth > .7f || Walled(f.At, probe) || Boxed(f.At, probe) ||
                     f.Kind != FoeKind.Porter && Sheltered(at) && !Sheltered(f.At) ||
                     !contacts.Clear(f.At, knee, probe, Floor(probe) + knee - f.Y, MathF.Min(card.Radius * .6f, .3f))) continue;
                 f.At = at;
@@ -304,7 +304,7 @@ namespace Labyrinth.Simulation
                 {
                     if (!maze.Open(i, d)) continue;
                     int k = maze.Beside(i, d);
-                    if (trailBack[k] >= 0 || run.AwakeTicks >= 45 && plan.Fallen(i, k) || Shut(i, d)) continue;
+                    if (trailBack[k] >= 0 || (run.AwakeTicks >= 45 && plan.Fallen(i, k) || run.Risen(i, k)) || Shut(i, d)) continue;
                     trailBack[k] = i;
                     if (k == from) return i;
                     trailQueue[tail++] = k;

@@ -55,7 +55,7 @@ namespace Labyrinth.Contracts
 
     // People and their words. To add a person, a job or a twist, add pages.
     // Braces are filled in from this run's plan. At most four choices show.
-    public static class RunStory
+    public static partial class RunStory
     {
         public static readonly string[] Names =
         {

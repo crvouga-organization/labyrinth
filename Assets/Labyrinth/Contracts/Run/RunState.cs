@@ -5,12 +5,13 @@ using System.IO;
 namespace Labyrinth.Contracts
 {
     // The foe kinds come first, so a death can name its killer.
-    public enum Harm : byte { None = 32, Spikes, Fever, Thirst, Left }
+    public enum Harm : byte { None = 32, Spikes, Fever, Thirst, Left, Fall, Stakes, Thorns, Flood, Blade, Crash, Pages, Grave }
 
     public enum RunHint : byte
     {
         None, Talk, Read, Search, Take, Full, Turn, Ring, Listen, Warm, Offer, Climb, NeedRope,
-        NeedKey, NeedRunes, NeedBells, Sealed, Choose, Broke, Lacking, Empty, Count
+        NeedKey, NeedRunes, NeedBells, Sealed, Choose, Broke, Lacking, Empty,
+        LetDown, DrawnUp, SwingOver, NeedTurn, Count
     }
 
     // One hunter's body and belongings. Nothing here outlives the run.

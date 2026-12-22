@@ -226,14 +226,14 @@ namespace Labyrinth.Player
         {
             var v = view.Hunt.Crew[view.Seat];
             var spot = view.HuntPlan.Spots[v.Speaker];
-            return v.Page == Talk.None ? RunStory.Stones[spot.Arg].Title : RunStory.Names[spot.Arg];
+            return v.Page == Talk.None ? RunStory.Stone(spot.Arg).Title : RunStory.Names[spot.Arg];
         }
 
         public static string Speech(PlaySnapshot view)
         {
             var v = view.Hunt.Crew[view.Seat];
             var spot = view.HuntPlan.Spots[v.Speaker];
-            return RunStory.Fill(v.Page == Talk.None ? RunStory.Stones[spot.Arg].Text : RunStory.Read(v.Page).Line, view.HuntPlan);
+            return RunStory.Fill(v.Page == Talk.None ? RunStory.Stone(spot.Arg).Text : RunStory.Read(v.Page).Line, view.HuntPlan);
         }
 
         public static string Answer(PlaySnapshot view, int nth)

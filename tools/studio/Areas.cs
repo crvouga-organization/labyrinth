@@ -1,0 +1,37 @@
+using System; using System.Linq; using Labyrinth.Contracts;
+namespace Studio { internal static partial class Shot {
+  // How much ground, wall and choice the courts of one maze really have.
+  // Everything within a court of a point, for finding out why a rule failed.
+  static void AreaNear(float x, float z) {
+    var p = RunPlan.For(S); var at = new Point(x, z); int bay = p.Maze.Find(at); var b = p.Maze.Bays[bay];
+    Console.WriteLine($"bay {bay} {p.AreaOf(bay)} at {b.At} y {b.Y:F1} links {b.Links} gaps {b.Gaps} gates {b.Gates}");
+    foreach (var s in p.Spots) if (s.At.Distance(b.At) < 9) Console.WriteLine($"  spot {s.Kind} {s.Arg} at {(s.At - b.At)} y {s.Y - b.Y:F1} solid {s.Solid} faces {s.Facing}");
+    foreach (var q in p.Built.All) if (q.Bay == bay || q.Gap(at) < 2) Console.WriteLine($"  {q.Kind} at {(q.At - b.At)} half {q.Half} from {q.Bottom - b.Y:F1} to {q.Top - b.Y:F1} rise {q.Rise}");
+    foreach (var h in p.Hazards) if (h.Bay == bay) Console.WriteLine($"  hazard {h.Kind} at {(h.At - b.At)}");
+    foreach (var r in IslandRelief.For(S).Rocks) if (r.Center.Distance(b.At) < 9) Console.WriteLine($"  rock at {(r.Center - b.At)} radius {r.Radius:F1}");
+    foreach (var t in S.Trees) if (t.At.Distance(b.At) < 9) Console.WriteLine($"  tree at {(t.At - b.At)} height {t.Height:F1}");
+    foreach (var w in S.Walls) if (w.Center.Distance(b.At) < 6 + w.Half.Length) Console.WriteLine($"  wall at {(w.Center - b.At)} half {w.Half} top {w.Top - b.Y:F1}");
+    foreach (var r in IslandRelief.For(S).Rocks) if (r.Center.Distance(b.At) < 9) Console.WriteLine($"  rock at {(r.Center - b.At)} radius {r.Radius:F2}");
+    foreach (var l in IslandRelief.For(S).Timber) if (l.Center.Distance(b.At) < 9) Console.WriteLine($"  log at {(l.Center - b.At)} half {l.Bounds}");
+    foreach (var h in Guardians.For(S)) if (h.At.Distance(b.At) < 9) Console.WriteLine($"  guardian at {(h.At - b.At)} radius {h.Radius:F2}");
+    foreach (var r in IslandRelief.For(S).Masonry) if (r.Center.Distance(b.At) < 9) Console.WriteLine($"  slab at {(r.Center - b.At)} half {r.Bounds}");
+    for (int j = 6; j >= -6; j--) { for (int i = -6; i <= 6; i++) Console.Write($"{S.Sample(b.At + new Point(i, j)).Y - b.Y,5:F1}"); Console.WriteLine(); }
+  }
+  static void AreaStats() {
+    var m = Maze.For(S); var walls = S.FittedWalls(); var p = RunPlan.For(S);
+    var rough = m.Bays.Select(b => { float lo = 1e9f, hi = -1e9f; for (int x = -5; x <= 5; x++) for (int z = -5; z <= 5; z++) { var q = S.Sample(b.At + new Point(x, z)); lo = MathF.Min(lo, q.Y); hi = MathF.Max(hi, q.Y); } return hi - lo; }).ToArray();
+    int wet = m.Bays.Count(b => { for (int x = -5; x <= 5; x++) for (int z = -5; z <= 5; z++) if (S.Sample(b.At + new Point(x, z)).Depth > 0) return true; return false; });
+    float Pct(float[] v, float t) { var o = v.OrderBy(x => x).ToArray(); return o[(int)(t * (o.Length - 1))]; }
+    var tops = m.Bays.SelectMany((b, i) => Enumerable.Range(0, 4).Where(d => (b.Gaps & 1 << d) == 0).Select(d => { var e = b.At + Maze.Ways[d] * 6; float t = -99; foreach (var w in walls) if (w.Contains(e, .05f)) t = MathF.Max(t, w.Top); return t - b.Y; })).Where(t => t > -50).ToArray();
+    int trees = m.Bays.Sum(b => S.Trees.Count(t => MathF.Abs(t.At.X - b.At.X) < 6 && MathF.Abs(t.At.Z - b.At.Z) < 6)); var rel = IslandRelief.For(S);
+    int rocks = m.Bays.Sum(b => rel.Rocks.Count(t => MathF.Abs(t.Center.X - b.At.X) < 6 && MathF.Abs(t.Center.Z - b.At.Z) < 6) + rel.Masonry.Count(t => MathF.Abs(t.Center.X - b.At.X) < 6 && MathF.Abs(t.Center.Z - b.At.Z) < 6));
+    float step = 0; int steep = 0, links = 0; for (int i = 0; i < m.Bays.Count; i++) for (int d = 0; d < 2; d++) if (m.Open(i, d)) { links++; float dy = MathF.Abs(m.Bays[i].Y - m.Bays[m.Beside(i, d)].Y); step = MathF.Max(step, dy); if (dy > 3) steep++; }
+    Console.WriteLine($"seed {S.Seed} bays {m.Bays.Count} {string.Join("/", m.Bays.GroupBy(b => b.Ring).OrderBy(g => g.Key).Select(g => g.Count()))} exits {string.Join("/", Enumerable.Range(1, 4).Select(e => m.Bays.Count(b => b.Exits == e)))} links {links} loops {links - m.Bays.Count + 1} way {p.Way.Count} relief50/80/95 {Pct(rough, .5f):F1}/{Pct(rough, .8f):F1}/{Pct(rough, .95f):F1} wall10/50/90 {Pct(tops, .1f):F1}/{Pct(tops, .5f):F1}/{Pct(tops, .9f):F1} wet {wet} trees {trees} rocks {rocks} step {step:F1} steep {steep}");
+    int closed = 0, near = 0, eight = 0; for (int i = 0; i < m.Bays.Count; i++) for (int d = 0; d < 4; d++) { int k = m.Beside(i, d); if (k < 0 || m.Open(i, d)) continue; closed++; if (m.Bays[k].Ring == m.Bays[i].Ring) near++; if (m.Bays[k].Ring == m.Bays[i].Ring && m.Bays[k].Depth - m.Bays[i].Depth >= 8) eight++; }
+    Console.WriteLine($"  walls between courts {closed}, in one ring {near}, eight apart {eight}, deepest {m.Bays.Max(b => b.Depth)}");
+    var sw = System.Diagnostics.Stopwatch.StartNew(); RunPlan.For(S, 40, 1); double old = sw.Elapsed.TotalMilliseconds; sw.Restart(); var q = RunPlan.For(S, 42); double took = sw.Elapsed.TotalMilliseconds; p = RunPlan.For(S);
+    Console.WriteLine("  " + string.Join(", ", p.Areas.Select(a => $"{a.Kind} {a.Bays.Count}")) + $"; plan {old:F0} -> {took:F0} ms");
+    Console.WriteLine("  boxes " + string.Join(", ", p.Built.All.GroupBy(b => b.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
+    Console.WriteLine("  hazards " + string.Join(", ", p.Hazards.GroupBy(b => b.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")) + "; lofts " + string.Join(", ", p.Lofts.Select(l => $"{l.Area}/{l.Gap}")) + $"; ladders {p.Spots.Count(s => s.Kind == SpotKind.Ladder && s.Arg == 0)}, risers {string.Join("/", p.Risers.Select(r => r.Delay))}, turning {p.Laps}; empty courts {p.Maze.Bays.Where((b, i) => b.Ring != Ring.Heart && !p.Built.All.Any(x => x.Bay == i)).Count()}");
+  }
+}}
