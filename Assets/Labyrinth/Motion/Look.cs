@@ -337,6 +337,12 @@ namespace Labyrinth.Motion
                 // Plant dyes, washed often. Uneven, bleached on the shoulders,
                 // and with the road on the hem.
                 if (slot != Dye.Hair && slot != Dye.Lash) c = Vector3.Lerp(new Vector3(c.X * .3f + c.Y * .59f + c.Z * .11f) * new Vector3(1.03f, 1, .93f), c, fast) * .94f;
+                // Hair is brown, never violet, and copper only in the sun.
+                if (slot == Dye.Hair || slot == Dye.Lash)
+                {
+                    c = Vector3.Lerp(new Vector3(c.X * .3f + c.Y * .59f + c.Z * .11f), c, .80f);
+                    c = new Vector3(c.X, Math.Min(c.Y, c.X * .97f), Math.Min(c.Z, c.X * (light > .5f ? .93f : .84f))) * .92f;
+                }
                 float patch = MathF.Sin(at.X * 31 + 2 * MathF.Sin(at.Y * 17 + Phase)) + MathF.Sin(at.Z * 37 + at.Y * 23 + Phase * 2);
                 c *= 1 + .035f * patch;
                 if (slot != Dye.Hair && slot != Dye.Lash)

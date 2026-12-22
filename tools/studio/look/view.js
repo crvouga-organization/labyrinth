@@ -119,7 +119,7 @@ let DW = 2048, DH = 768
 function setup() {
   for (const slot of [0, 1, 2]) {
     const b = gl.createBuffer()
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, b); gl.bufferData(gl.UNIFORM_BUFFER, 1024, gl.DYNAMIC_DRAW)
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, b); gl.bufferData(gl.UNIFORM_BUFFER, slot ? 1024 : view.byteLength, gl.DYNAMIC_DRAW)
     if (slot === 0) viewBuffer = b; else if (slot === 1) frameBuffer = b; else extraBuffer = b
   }
   if (scene.extra) { gl.bindBuffer(gl.UNIFORM_BUFFER, extraBuffer); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(scene.extra), gl.STATIC_DRAW) }
