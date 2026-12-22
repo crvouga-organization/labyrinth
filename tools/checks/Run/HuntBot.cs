@@ -155,7 +155,7 @@ namespace Labyrinth.Checks.Run
             input[0] = new Command(p.Ack + 1, walk, yaw, tilt, verb, (byte)(slot < 0 ? p.Selected : slot));
             for (int i = 1; i < input.Length; i++) input[i] = helpers ? new Command(game[i].Ack + 1, default, game[i].Yaw, 0) : Follow(i);
             if (!input[0].Valid) throw new InvalidOperationException("Illegal input " + walk.Length);
-            if (!game.Step(input)) throw new InvalidOperationException($"Authority stopped {(game.Wipe ? "because the run is over, felled by " + Cause(Me.Felled) : "over an input " + walk + " " + verb)}, seed {site.Seed} day {Run.Day} in {stage}, {Self.Life} with {Me.Health} health at {Here} y {Self.Y:F2} in {AreaHere}, awake {Run.Awake}. {string.Join(" / ", report.Log.TakeLast(6))}");
+            if (!game.Step(input)) throw new InvalidOperationException(game.Wipe ? $"The run was over already, felled by {Cause(Me.Felled)} at {Here} in {AreaHere}, day {Run.Day}" : $"The authority took no step for {walk} {verb} at {Here} in {AreaHere}, day {Run.Day}");
             watch?.Invoke();
             report.Ticks++;
             if (trace && report.Ticks % 9000 == 0) Say(string.Join(" < ", new System.Diagnostics.StackTrace().GetFrames().Take(7).Select(f => f.GetMethod().Name)) + $" warden {Run.Foes[1].State} {Run.Foes[1].Timer} {Run.Foes[1].At} me {Here} engaged {engaged}");

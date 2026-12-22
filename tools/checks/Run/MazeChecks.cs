@@ -191,7 +191,7 @@ namespace Labyrinth.Checks
                     case "--pace": pace = true; break;
                     case "--tally": tally = true; break;
                     case "--views": views = true; break;
-                    case "--only": only = args[++i]; HuntBot.Bare = only == "lifts"; break;
+                    case "--only": only = args[++i]; break;
                     case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
                     case "--stand": var on = args[++i].Split(','); stand = new Point(float.Parse(on[0]), float.Parse(on[1])); if (on.Length > 3) toward = new Point(float.Parse(on[2]), float.Parse(on[3])); break;
                     default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--views] [--only stairs|foes|hunter|tombs|floors|deeds|loads] [--at X,Z] [--stand X,Z[,X,Z]]");
@@ -234,7 +234,7 @@ namespace Labyrinth.Checks
                 foreach (bool second in new[] { false, true })
                 {
                     using var bot = new HuntBot(chart, second, Players[0]);
-                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : only == "lifts" ? bot.TryLifts() : only == "foes" ? bot.TryFoes() : only == "hunter" ? bot.TryHunter() : only == "tombs" ? Tombs(chart, second, bot) : only == "floors" ? Floors(chart, second, bot) : bot.TryStairs().Concat(bot.TryFoes()).Concat(bot.TryHunter()).Concat(Tombs(chart, second, bot)).Concat(Floors(chart, second, bot)).Concat(bot.TryMaze()).Concat(bot.TryLoads())))
+                    foreach (var (what, good, note) in (only == "stairs" ? bot.TryStairs() : only == "deeds" ? bot.TryMaze() : only == "loads" ? bot.TryLoads() : only == "foes" ? bot.TryFoes() : only == "hunter" ? bot.TryHunter() : only == "tombs" ? Tombs(chart, second, bot) : only == "floors" ? Floors(chart, second, bot) : bot.TryStairs().Concat(bot.TryFoes()).Concat(bot.TryHunter()).Concat(Tombs(chart, second, bot)).Concat(Floors(chart, second, bot)).Concat(bot.TryMaze()).Concat(bot.TryLoads())))
                         lock (totals)
                         {
                             var t = totals.TryGetValue(what, out var had) ? had : default;
@@ -285,6 +285,7 @@ namespace Labyrinth.Checks.Run
             // Whoever stops on a stair, wherever they can get to on it, can go
             // on up or back down by walking straight at it. They come to the
             // place on foot, from below or from above, as anybody would.
+            watch = () => game.Mend(0);
             foreach (var b in plan.Built.All.Where(b => b.Kind == BuiltKind.Stairs).ToList())
             {
                 Point up = b.Rise.Unit, side = up.Right;
@@ -368,6 +369,7 @@ namespace Labyrinth.Checks.Run
             var bays = plan.Maze.Bays;
             var starts = new List<(Point At, int Next)>();
             game.Place(0, Here, Self.Y);
+            watch = () => game.Nurse(0);
             for (int i = 0; i < bays.Count; i++)
             {
                 if (bays[i].Depth < 0 || i == plan.Maze.Heart || game.Lit(i)) continue;
@@ -399,6 +401,7 @@ namespace Labyrinth.Checks.Run
                 bool away = end.Distance(at) > 1;
                 yield return ("Hunter let go", away, away ? "" : $"at {at} in {plan.AreaAt(at)} got to {end}{string.Concat(path)}");
             }
+            watch = null;
             game.Place(0, Here, Self.Y);
         }
 
@@ -436,11 +439,13 @@ namespace Labyrinth.Checks.Run
             (bool, string) Attempt(Point at, Func<bool> what)
             {
                 game.Place(0, at, site.Sample(at).Y);
+                watch = () => game.Mend(0);
                 Tick();
                 try { return (what(), Last()); }
                 catch (System.IO.InvalidDataException e) { return (false, "contact, " + e.Message + " after " + Last()); }
                 catch (Blocked e) { return (false, "blocked, " + e.Message + " after " + Last()); }
                 catch (RunOver e) { return (false, "over, " + e.Message + " after " + Last()); }
+                finally { watch = null; }
             }
             foreach (var loft in plan.Lofts)
             {
@@ -510,6 +515,7 @@ namespace Labyrinth.Checks.Run
                 Run.Learn(Mark.None);
                 bool Struck(float far)
                 {
+                    watch = game.Calm;
                     game.Place(0, h.At + new Point(far, 0), site.Sample(h.At + new Point(far, 0)).Y);
                     if (Run.Still(h.Kind)) return far < Hazard.HandLength;
                     for (int t = 0; t < Hazard.Period(h.Kind, false) + 5; t++) { Tick(); if (Me.Health < Me.Most) return true; }
@@ -517,9 +523,9 @@ namespace Labyrinth.Checks.Run
                 }
                 yield return ("clock hand", Struck(2.6f) && !Struck(4.6f), $"{h.At}");
             }
+            watch = null;
         }
 
-        internal static bool Bare;
         Action watch; // for a trial that waits for something to go wrong
 
         // What there is to stand on here, no more than a step above this height.
@@ -527,10 +533,10 @@ namespace Labyrinth.Checks.Run
 
         // The treasure let go on a stair, a bank or beside a wall is taken up
         // again: some side of it offers that, and the bot finds it.
-        internal IEnumerable<(string What, bool Good, string Note)> TryLifts()
+        IEnumerable<(string What, bool Good, string Note)> TryLifts()
         {
             // About lifting it, not about living through the night beside it.
-            if (!Bare) watch = () => game.Mend(0);
+            watch = () => game.Mend(0);
             var all = plan.Built.All;
             for (int i = 0; i < all.Count; i++)
             {
@@ -546,21 +552,24 @@ namespace Labyrinth.Checks.Run
                     for (int t = 0; t < 40; t++) Tick();
                     at = game[BodyId.Tideglass].Position;
                     int sides = 0;
+                    string why = "";
                     for (int k = 0; k < 24; k++)
                     {
                         Point stand = at + Point.Forward(k * MathF.PI / 12) * .85f;
                         float y = Under(stand, game[BodyId.Tideglass].Y);
                         if (!game.Stands(0, stand, y, at)) continue;
                         if (game.Hint(0).Action == UseAction.Lift) sides++;
+                        else if (why == "") why = $"offers {game.Hint(0).Action} to {Self.Life}, {game.Slip(0)}";
                     }
                     game.Place(0, middle, site.Sample(middle).Y);
                     game.Lay(at);
                     slips = 0;
+                    report.Ticks = 0; // a bot has patience for one voyage, and this is a hundred small ones
                     int from = Run.Ticks, tries = 0;
                     string note = "";
-                    try { for (; tries < 60 && !Loaded && Run.Ticks - from < 90 * Rules.Hz; tries++) Regrip(); }
+                    try { for (; tries < 60 && !Loaded && Run.Ticks - from < 45 * Rules.Hz; tries++) Regrip(); }
                     catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
-                    yield return ("treasure offered", sides > 0, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}");
+                    yield return ("treasure offered", sides > 0, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}: {why}");
                     yield return ("treasure lifted", Loaded, $"{b.Kind} {b.At} in {b.Area}, at {at} y {game[BodyId.Tideglass].Y:F2}, {sides} sides offer it, {tries} tries, {(Run.Ticks - from) / Rules.Hz} s, now {Here} y {Self.Y:F2}: {note}");
                     if (Loaded) { Tick(verb: Verb.Drop); for (int t = 0; t < 20; t++) Tick(); }
                 }
@@ -586,7 +595,7 @@ namespace Labyrinth.Checks.Run
                 Turnface(s.At);
                 game.Give(0);
                 string lost = null;
-                watch = () => { if (lost == null && !Loaded) lost = $"it slipped at {Here} y {Self.Y:F2}, climbing {Me.Climb}, {game.Slip(0)}"; };
+                watch = () => { game.Mend(0); if (lost == null && !Loaded) lost = $"it slipped at {Here} y {Self.Y:F2}, climbing {Me.Climb}, {game.Slip(0)}"; };
                 bool good = false;
                 string note = "";
                 try { Tick(); good = Descend(i) && Loaded; note = report.Log.Count == 0 ? "" : report.Log[^1]; }

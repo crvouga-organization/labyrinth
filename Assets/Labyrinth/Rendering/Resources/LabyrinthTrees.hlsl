@@ -10,6 +10,8 @@ TEXTURE2D(_LabBough);           // whole boughs made of the same leaves
 SAMPLER(sampler_LabBough);
 TEXTURE2D(_LabBoughLie);
 SAMPLER(sampler_LabBoughLie);
+TEXTURE2D(_LabMarks);           // a: small ragged patches, see ScanTextures.cs
+SAMPLER(sampler_LabMarks);
 #define TREE_BOUGH 64
 
 // The level of a page or of the boughs, both 1024 dots wide, that a dot of the
