@@ -612,6 +612,31 @@ namespace Labyrinth.Rendering
             return f;
         }
 
+        // Something loose, shovelled up: steepest near the top, thin at the
+        // foot, and nowhere round.
+        void Heap(Vector3 at, Vector3 size, uint color, ulong seed)
+        {
+            const int sides = 14, rings = 6;
+            Vector3 On(float around, float ring)
+            {
+                float a = 2 * PI * around / sides, r = ring / rings;
+                float edge = 1 + .13f * Sin(2 * a + seed) + .08f * Sin(5 * a + 2 * seed);
+                float up = Pow(Max(0, 1 - r), 1.35f) * (1 + .12f * r * Sin(3 * a + 3 * seed)) - .05f * r * r * r;
+                return at + new Vector3(Sin(a) * r * edge * size.X, up * size.Y, Cos(a) * r * edge * size.Z);
+            }
+            int first = Vertices.Count;
+            for (int j = 0; j <= rings; j++) for (int i = 0; i <= sides; i++)
+            {
+                float ring = Max(j, .3f);
+                var n = Vector3.Cross(On(i + .4f, ring) - On(i - .4f, ring), On(i, Max(.05f, ring - .4f)) - On(i, ring + .4f));
+                n = j == 0 || n.LengthSquared() < 1e-12f ? Y : Vector3.Normalize(n);
+                Vertices.Add(new Vertex(On(i, j), n.Y < 0 ? -n : n, color, Matte));
+                if (j == 0 || i == 0) continue;
+                int here = Vertices.Count - 1, inner = here - sides - 1;
+                Indices.AddRange(new[] { inner - 1, here - 1, here, inner - 1, here, inner });
+            }
+        }
+
         // A filled bag lying on its side: flat where it rests, slumped where
         // it does not, and gathered at one end.
         void Bag(Vector3 at, Vector3 size, float yaw, uint color, ulong seed)
@@ -803,11 +828,11 @@ namespace Labyrinth.Rendering
                     break;
                 case Theme.Frozen:
                     for (int i = 0; i < 9; i++) f.Rod(new Vector3(-.96f + i * .24f, 1.98f, .98f), new Vector3(-.96f + i * .24f, 1.78f - .16f * Rules.Unit(5, (ulong)(i + which * 9)), .98f), .022f, .002f, 0xdcebf0, Metal, 5);
-                    f.Lump(new Vector3(x, .02f, -.2f), new Vector3(.55f, .3f, .5f), 0xeef4f6, Matte, 12, 6, .18f, (ulong)which + 2); f.Lump(new Vector3(x * .86f, .01f, .45f), new Vector3(.4f, .14f, .34f), 0xe2ecf0, Matte, 11, 5, .2f, (ulong)which + 5);
+                    f.Heap(new Vector3(x, 0, -.2f), new Vector3(.62f, .42f, .56f), 0xeef4f6, (ulong)which + 2); f.Heap(new Vector3(x * .86f, 0, .45f), new Vector3(.46f, .2f, .4f), 0xe2ecf0, (ulong)which + 5);
                     f.Rod(new Vector3(x, .1f, .1f), new Vector3(x + .1f, 1.25f, -.1f), .02f, .02f, Ash, Wood, 6); f.Block(new Vector3(x, .14f, .11f), .24f, .26f, .03f, Cedar, Wood);
                     break;
                 case Theme.Ashen:
-                    f.Lump(new Vector3(x, .01f, .1f), new Vector3(.6f, .26f, .5f), 0x77736e, Matte, 12, 5, .16f, (ulong)which + 2);
+                    f.Heap(new Vector3(x, 0, .1f), new Vector3(.7f, .38f, .6f), 0x77736e, (ulong)which + 2);
                     f.Rod(new Vector3(x + .1f, .15f, .25f), new Vector3(x + .22f, 1.3f, -.25f), .018f, .016f, Ash, Wood, 6);
                     for (int i = 0; i < 7; i++) f.Rod(new Vector3(x + .1f, .22f, .22f), new Vector3(x + .02f + .025f * i, .02f, .3f), .012f, .006f, Straw, Weave, 4);
                     f.Lump(new Vector3(-x * .55f, 1.98f, .3f), new Vector3(.5f, .05f, .5f), 0x77736e, Matte, 10, 4, .2f, 6);

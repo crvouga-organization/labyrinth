@@ -39,6 +39,8 @@ namespace Labyrinth.Checks
             var plan = RunPlan.For(island, 0);
             var laid = Props.For(island, plan);
             Require(laid.SequenceEqual(Props.For(island, plan)), "the props were laid twice and differ");
+            var yards = Props.Yards(laid);
+            for (int i = 0; i < laid.Count; i++) Require((laid[i].At - laid[Array.IndexOf(yards, yards[i])].At).Length() <= 9, "a yard reaches too far for its lamps");
             var cask = QuayFitting.Cask(island.Port.Landing);
             int low = 0, tall = 0;
             foreach (var t in laid)
@@ -61,7 +63,7 @@ namespace Labyrinth.Checks
                 if (quay || host.At.Distance(at) < host.Solid + 1) continue;
                 for (int i = 1; i < island.Road.Count; i++) Require(Gap(at, island.Road[i - 1], island.Road[i]) > reach + .7f, $"{who} lies on the road");
             }
-            Console.WriteLine($"island {island.Seed} page {page}: {laid.Count} props, {tall} where something solid stands, {low} below the knee, " +
+            Console.WriteLine($"island {island.Seed} page {page}: {laid.Count} props, {tall} where something solid stands, {low} below the knee, in {yards.Max()} yards, " +
                               $"{laid.Sum(t => (long)Scans.At(t.Part).Triangles(0))} triangles if all were near");
         }
     }

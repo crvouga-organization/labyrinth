@@ -26,7 +26,7 @@ namespace Labyrinth.Rendering
         public readonly AnimalNews News = new AnimalNews();
         readonly AnimalHerd herd;
         readonly AnimalWild wild;
-        readonly Flock gulls, crows;
+        readonly Flock gulls, crows, herons;
         readonly Yard yard;
         readonly Swarms swarms;
         readonly AnimalCry[] cries = new AnimalCry[24];
@@ -48,6 +48,7 @@ namespace Labyrinth.Rendering
             float Ground(Point p) => System.MathF.Max(Harbor.Sea, island.Sample(p).Y);
             gulls = new Flock(AnimalKind.Gull, Places.Gulls, Most(14), 4, 15, 9, new Flock.Nerve(5.5f, 14), Rules.Stream(seed, 1), Ground);
             crows = new Flock(AnimalKind.Crow, Places.Crows, Most(16), 5, 9, 5, new Flock.Nerve(3.2f, 8.5f), Rules.Stream(seed, 2), Ground);
+            herons = new Flock(AnimalKind.Heron, Places.Waders, 6, 2, 26, 9, new Flock.Nerve(11, 16), Rules.Stream(seed, 5), Ground);
             yard = new Yard(Places, Rules.Stream(seed, 3));
             swarms = new Swarms(Places, lamps, Rules.Stream(seed, 4));
         }
@@ -68,7 +69,7 @@ namespace Labyrinth.Rendering
             Cries = 0;
             if (News.Tick == tick) return;
             tick = News.Tick;
-            gulls.Step(News); crows.Step(News); yard.Step(News); swarms.Step(News);
+            gulls.Step(News); crows.Step(News); herons.Step(News); yard.Step(News); swarms.Step(News);
             Hush = News.Hush(News.Eye);
             for (int i = 0; i < gulls.Called; i++) Say(AnimalKind.Gull, gulls.Calls[i], .8f);
             for (int i = 0; i < crows.Called; i++) Say(AnimalKind.Crow, crows.Calls[i], 1);
@@ -106,7 +107,7 @@ namespace Labyrinth.Rendering
         {
             if (after != null) herd.Show(before, after, News.Alpha, (float)(News.Seconds % 3600), sheet);
             wild?.Show(News, passage, sheet);
-            gulls.Show(News, sheet); crows.Show(News, sheet); yard.Show(News, sheet); swarms.Show(News, sheet);
+            gulls.Show(News, sheet); crows.Show(News, sheet); herons.Show(News, sheet); yard.Show(News, sheet); swarms.Show(News, sheet);
         }
 
         // For a picture that has no time before it.
@@ -114,6 +115,7 @@ namespace Labyrinth.Rendering
 
         internal Flock Gulls => gulls;
         internal Flock Crows => crows;
+        internal Flock Herons => herons;
         internal Yard Yard => yard;
         internal Swarms Swarms => swarms;
         internal int Wild => wild?.Count ?? 0;

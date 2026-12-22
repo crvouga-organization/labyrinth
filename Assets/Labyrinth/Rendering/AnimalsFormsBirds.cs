@@ -16,6 +16,7 @@ namespace Labyrinth.Rendering
             public float Height, Length, Girth, Deep;       // middle of the breast, breast to rump, half widths
             public Vector3 Neck, Head;                      // joints, from the middle of the breast
             public float Throat, Skull;                     // radii
+            public float Bend;                              // how far a long neck swings out of the straight
             public float Bill, BillDeep, Hook;
             public float Arm, Hand, Chord, Sweep, Point;    // a wing: shoulder to wrist to tip, width, how far the tip lies back, how sharp it is
             public float Tail, Fan, Fork;                   // length, half width at the end, depth of the notch
@@ -47,7 +48,7 @@ namespace Labyrinth.Rendering
         static readonly Plume Heron = new Plume
         {
             Height = .53f, Length = .2f, Girth = .078f, Deep = .085f, Neck = new Vector3(0, .055f, .125f), Head = new Vector3(0, .39f, .185f), Throat = .026f, Skull = .031f,
-            Bill = .125f, BillDeep = .0125f, Hook = 0, Arm = .42f, Hand = .43f, Chord = .3f, Sweep = .04f, Point = .3f, Tail = .15f, Fan = .06f, Fork = -.01f,
+            Bend = .034f, Bill = .125f, BillDeep = .0125f, Hook = 0, Arm = .42f, Hand = .43f, Chord = .3f, Sweep = .04f, Point = .3f, Tail = .15f, Fan = .06f, Fork = -.01f,
             Leg = .3f, Foot = .09f, Vane = 40, Back = 0x7e8790, Breast = 0xd0cfca, Crown = 0xd9d9d6, Quill = 0x848d97, Tip = 0x25262c, Under = 0x9ba1a8, BillDye = 0xc2963e, FootDye = 0x6f624a, Eye = 0xd8b840
         };
 
@@ -78,8 +79,13 @@ namespace Labyrinth.Rendering
             s.Limb(Fowl.Body, mid + V(0, p.Deep * .08f, 0), mid + V(0, p.Deep * .3f, -p.Length * .95f), p.Girth * .78f, p.Girth * .2f);
             // A thin coat of the darker colour over the back.
             s.Lump(Fowl.Body, mid + V(0, p.Deep * .3f, -p.Length * .1f), V(p.Girth * .8f, p.Deep * .78f, p.Length * .62f), null, p.Back);
-            s.Limb(Fowl.Neck, mid + p.Neck * .8f, mid + Vector3.Lerp(p.Neck, p.Head, .6f), p.Throat * 1.25f, p.Throat, p.Crown);
-            s.Limb(Fowl.Neck, mid + Vector3.Lerp(p.Neck, p.Head, .5f), mid + p.Head, p.Throat, p.Throat * .95f, p.Crown);
+            if (p.Bend > 0)
+                for (int k = 0; k < 4; k++) s.Limb(Fowl.Neck, mid + Nape(p, k / 4f), mid + Nape(p, (k + 1) / 4f), p.Throat * (1.45f - .15f * k), p.Throat * (1.3f - .15f * k), p.Crown);
+            else
+            {
+                s.Limb(Fowl.Neck, mid + p.Neck * .8f, mid + Vector3.Lerp(p.Neck, p.Head, .6f), p.Throat * 1.25f, p.Throat, p.Crown);
+                s.Limb(Fowl.Neck, mid + Vector3.Lerp(p.Neck, p.Head, .5f), mid + p.Head, p.Throat, p.Throat * .95f, p.Crown);
+            }
             s.Lump(Fowl.Head, mid + p.Head + V(0, p.Skull * .12f, 0), V(p.Skull * .9f, p.Skull * .92f, p.Skull * 1.18f), null, p.Crown);
             foreach (int side in Sides) s.Limb(Leg(side), s[Leg(side)] + V(0, 0, 0), Vector3.Lerp(s[Leg(side)], s[Leg(side) + 1], .55f), p.Girth * .38f, p.Girth * .15f);
             s.Grow(cell, p.Girth * .16f, level == 0 ? .5f : .55f);
@@ -88,6 +94,34 @@ namespace Labyrinth.Rendering
             Eyes(s, Fowl.Head, mid + p.Head + V(p.Skull * .76f, p.Skull * .26f, p.Skull * .5f), p.Skull * .19f, p.Eye, level);
             foreach (int side in Sides) { Wing(s, p, shoulder, side, level); Folded(s, p, mid, shoulder, side, level); Claw(s, p, side, level); }
             Rudder(s, p, level);
+        }
+
+        // A long neck goes forward out of the breast and back again under the head.
+        static Vector3 Nape(in Plume p, float u) => Vector3.Lerp(p.Neck * .8f, p.Head, u) + V(0, 0, p.Bend * Sin(2 * PI * u) * (1 - .3f * u));
+
+        // The grey heron's black: over the eye and out behind in two long
+        // quills, and a broken line down the front of the neck.
+        static void Wader(Sculptor s, int level)
+        {
+            var p = Heron;
+            Bird(s, p, level);
+            Vector3 mid = V(0, p.Height, 0), h = mid + p.Head;
+            const uint black = 0x22242b;
+            float k = p.Skull;
+            s.Wear(Coat.Feather, 24);
+            foreach (int side in Sides)
+            {
+                Vector3 brow = h + V(side * k * .62f, k * .66f, k * .55f), back = h + V(side * k * .5f, k * .55f, -k * .95f), far = h + V(side * k * .3f, -k * (.5f + .3f * side), -k * (3.9f + .5f * side));
+                if (level == 2) { if (side > 0) s.Horn(Fowl.Head, brow, back, k * .5f, k * .3f, black, black, 3); continue; }
+                s.Horn(Fowl.Head, new[] { brow, h + V(side * k * .78f, k * .62f, -k * .2f), back, Vector3.Lerp(back, far, .5f) + V(0, k * .12f, 0), far }, k * .3f, k * .05f, black, black, level == 0 ? 5 : 3, 1);
+                if (level > 0) continue;
+                for (int i = 0; i < 5; i++)
+                {
+                    float u = .86f - i * .13f - (side > 0 ? .05f : 0), long_ = .075f;
+                    float R(float at) => p.Throat * (1.45f - .6f * at) * .93f;
+                    s.Horn(Fowl.Neck, mid + Nape(p, u) + V(side * p.Throat * .26f, 0, R(u)), mid + Nape(p, u - long_) + V(side * p.Throat * .3f, 0, R(u - long_)), p.Throat * .17f, p.Throat * .08f, black, black, 3);
+                }
+            }
         }
 
         static void BillOf(Sculptor s, in Plume p, Vector3 head, int level)

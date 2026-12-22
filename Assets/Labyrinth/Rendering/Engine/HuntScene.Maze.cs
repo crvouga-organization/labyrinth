@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Labyrinth.Contracts;
 using UnityEngine;
+using UnityEngine.Rendering;
 using N4 = System.Numerics.Matrix4x4;
 
 namespace Labyrinth.Rendering
@@ -11,25 +12,30 @@ namespace Labyrinth.Rendering
         const float FlameRange = 34;
         const int MazeLights = 3;
         MazeDrawing maze;
-        Mesh[] mazeShapes, mazeFlames;
+        Mesh[] mazeShapes, mazeFlames, mazeWaters;
+        RenderParams torrent;
         Vector3[] flameAt;
         readonly Light[] mazeLights = new Light[MazeLights];
         readonly int[] nearest = new int[MazeLights];
 
         partial void BuildMaze(IIsland island, DistrictMeshes meshes, Transform parent)
         {
-            if (maze == null) maze = new MazeDrawing(plan, island);
-            maze.Finish();
             foreach (var bed in maze.Beds)
             {
-                meshes.Place("Maze court", bed.Core, parent, At(bed.At, bed.Y));
+                if (bed.Core.Indices.Count > 0) meshes.Place("Maze court", bed.Core, parent, At(bed.At, bed.Y));
                 if (bed.Fine.Indices.Count > 0) meshes.Place("Maze detail", bed.Fine, parent, At(bed.At, bed.Y), shadows: false);
-                if (bed.Leaves.Indices.Count > 0)
-                    meshes.Place(meshes.Upload("Maze leaves", bed.Leaves, leaves: true), parent, At(bed.At, bed.Y), shadows: false);
             }
             var shapes = maze.Live.Shapes;
             mazeShapes = new Mesh[shapes.Count];
             for (int i = 0; i < mazeShapes.Length; i++) mazeShapes[i] = meshes.Upload("Maze piece " + i, shapes[i]);
+            var waters = maze.Live.Waters;
+            mazeWaters = new Mesh[waters.Count];
+            if (waters.Count > 0)
+                torrent = new RenderParams(meshes.Stream = DistrictView.MakeMaterial("LabyrinthStream"))
+                {
+                    shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true, lightProbeUsage = LightProbeUsage.Off
+                };
+            for (int i = 0; i < mazeWaters.Length; i++) meshes.Own(mazeWaters[i] = WaterMeshes.Upload("Maze flood " + i, waters[i]));
             mazeFlames = new Mesh[(int)GlowKind.Count];
             for (int i = 0; i < mazeFlames.Length; i++) mazeFlames[i] = meshes.Upload("Maze flame " + i, Fittings.Glow((GlowKind)i));
             flameAt = new Vector3[maze.Glows.Count];
@@ -52,7 +58,9 @@ namespace Labyrinth.Rendering
                 var piece = pieces[i];
                 float x = piece.At.X - eye.x, z = piece.At.Z - eye.z;
                 if (x * x + z * z > piece.Range * piece.Range) continue;
-                if (maze.Live.Pose(piece, before, run, alpha, time, out int shape, out N4 pose)) Draw(mazeShapes[shape], Convert(pose));
+                if (!maze.Live.Pose(piece, before, run, alpha, time, out int shape, out N4 pose)) continue;
+                if (piece.Kind == PieceKind.Water) Graphics.RenderMesh(torrent, mazeWaters[shape], 0, Convert(pose));
+                else Draw(mazeShapes[shape], Convert(pose));
             }
 
             // Every flame nearby is drawn. The nearest few give light.

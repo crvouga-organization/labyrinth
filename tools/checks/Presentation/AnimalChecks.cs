@@ -63,6 +63,8 @@ namespace Labyrinth.Checks
             var bones = new Flesh.Bone[AnimalBody.MostJoints];
             int bytes = 0;
             float slip = 0;
+            string slides = "";
+            float deep = 0;
             for (var kind = AnimalKind.Sheep; kind < AnimalKind.Count; kind++)
             {
                 var body = AnimalBody.For(kind);
@@ -103,6 +105,8 @@ namespace Labyrinth.Checks
                     float step = AnimalMotion.Stride(kind, haste);
                     var last = new Vector3[body.Cuts[1].Corners.Length];
                     int planted = 0;
+                    float near = MathF.Min(.004f, .012f * body.Reach);  // of the ground, to pass for touching it
+                    var worst = (Slid: 0f, Phase: 0f, Now: 0f, Before: 0f);
                     for (int k = 0; k <= 120; k++)
                     {
                         float way = k * step / 60;
@@ -111,17 +115,20 @@ namespace Labyrinth.Checks
                         for (int i = 0; i < last.Length; i++)
                         {
                             var p = Placed(body.Cuts[1].Corners[i], sheet, 0);
-                            Require(p.Y > -.035f * body.Reach - .004f, $"{kind} walks {-p.Y:F3} m into the ground");
+                            Require(p.Y > -.012f * body.Reach - .002f, $"{kind} walks {-p.Y:F3} m into the ground at haste {haste}, {k % 60 / 60f:F2} of a step");
                             // The soles: whatever is within a hair of the ground now and was a moment ago.
-                            if (k > 0 && p.Y < .004f && last[i].Y < .004f) { planted++; slip = MathF.Max(slip, MathF.Abs(p.Z - last[i].Z) / step); }
+                            deep = MathF.Max(deep, -p.Y / body.Reach);
+                            if (k > 0 && p.Y < near && last[i].Y < near) { planted++; float slid = MathF.Abs(p.Z - last[i].Z) / step; if (slid > worst.Slid) worst = (slid, k % 60 / 60f, p.Y, last[i].Y); }
                             last[i] = p;
                         }
                     }
                     Require(planted > 100, kind + " never sets a foot down");
+                    if (worst.Slid >= .012f) slides += $"\n  {kind} at haste {haste}: {worst.Slid:P1} of a step at {worst.Phase:F2} of it, {worst.Before * 1000:F1} and {worst.Now * 1000:F1} mm up";
+                    slip = MathF.Max(slip, worst.Slid);
                 }
             }
-            Require(slip < .012f, $"a planted foot slides {slip:P1} of a step between two pictures");
-            Console.WriteLine($"{(int)AnimalKind.Count} bodies, {bytes / 1024} KB of meshes, feet hold to {slip:P2} of a step");
+            Require(slides == "", "planted feet slide between two pictures:" + slides);
+            Console.WriteLine($"{(int)AnimalKind.Count} bodies, {bytes / 1024} KB of meshes, feet hold to {slip:P2} of a step and sink {deep:P2} of a body");
         }
 
         // Tells the animals the hour and who is about. Nobody, unless asked.
@@ -217,8 +224,33 @@ namespace Labyrinth.Checks
                 field.Step(); sheet.Open(eye, view); field.Show(null, null, default, sheet); sheet.Close();
             }
             Require(spent == 0, $"{spent / 600f:F0} bytes a frame go to waste");
-            Console.WriteLine($"seed {island.Seed} {plan.Theme}: {field.Gulls.Count} gulls, {field.Crows.Count} crows, {field.Yard.Hens} hens, {(field.Yard.Dog ? "a dog" : "no dog")}, {field.Yard.Crabs} crabs, {places.Shoals.Count} shoals, {field.Wild} ranges; " +
+            Console.WriteLine($"seed {island.Seed} {plan.Theme}: {field.Gulls.Count} gulls, {field.Crows.Count} crows, {field.Yard.Hens} hens, {(field.Yard.Dog ? "a dog" : "no dog")}, {field.Yard.Crabs} crabs, {places.Shoals.Count} shoals, {field.Wild} ranges; {CheckAnimalFlood(island, eye)}; " +
                               $"{minutes} minutes in peace over {looks} looks, at most {most} triangles from the town, nothing allocated");
+        }
+
+        // A flood on the road draws herons and frogs, on whichever run has one.
+        static string CheckAnimalFlood(IIsland island, Vector3 eye)
+        {
+            for (uint run = 0; run < 40; run++)
+            {
+                var plan = RunPlan.For(island, run);
+                if (plan.Pools.Count == 0 || plan.Card.Cold) continue;
+                var field = new AnimalField(island, plan, null, null, null);
+                // A pool ends at its radius, however low the ground beside it lies.
+                float Deep(Point p) => plan.Pools.Max(pool => pool.At.Distance(p) <= pool.Radius ? pool.Y - island.Sample(p).Y : -1);
+                Require(field.Places.Waders.Count > 0 && field.Places.Banks.Count > 0, $"run {run} is flooded in {plan.Pools.Count} places, with {field.Places.Waders.Count} for herons and {field.Places.Banks.Count} for frogs");
+                foreach (var p in field.Places.Waders) Require(Deep(p.Level) is > .035f and < .41f, $"a heron stands {Deep(p.Level):F2} m deep at {p.At}");
+                foreach (var (bank, water) in field.Places.Banks) Require(Deep(bank) < 0 && Deep(water) > .07f, $"a frog at {bank} has no water to jump into");
+                ulong now = 40 * Rules.Hz;
+                for (int i = 0; i < field.Yard.Frogs; i++)
+                {
+                    var at = field.Places.Banks[i].Bank;
+                    for (int k = 0; k < 6 * Rules.Hz; k++) { Tell(field.News, now++, .3f * Rules.Day, eye, (Presence.Crew, at, island.Sample(at).Y, 1, false)); field.Step(); }
+                    Require(field.Yard.FrogAt(i).Down, "a frog stayed to be stepped on");
+                }
+                return $"{plan.Pools.Count} pools on run {run} with {field.Herons.Count} herons and {field.Yard.Frogs} frogs";
+            }
+            return "no flood in forty runs";
         }
 
         // They mind what is there, and only that.

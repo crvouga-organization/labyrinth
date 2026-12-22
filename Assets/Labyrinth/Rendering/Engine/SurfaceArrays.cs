@@ -94,7 +94,8 @@ namespace Labyrinth.Rendering
             return new Texture2DArray(size, size, slices.Count, blocks ? TextureFormat.BC7 : TextureFormat.RGBA32, true, linear)
             {
                 name = linear ? "Scanned relief" : "Scanned colour",
-                wrapMode = slices[0].Cutout ? TextureWrapMode.Clamp : TextureWrapMode.Repeat,
+                // One of the leaf pages is the face of a hedge and repeats.
+                wrapMode = TextureWrapMode.Repeat,
                 filterMode = FilterMode.Trilinear,
                 // Pixels are the bottleneck. The coarse levels of the second
                 // map carry the lost relief as roughness, so it needs less.

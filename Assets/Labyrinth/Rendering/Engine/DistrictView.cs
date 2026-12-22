@@ -100,7 +100,7 @@ namespace Labyrinth.Rendering
             try
             {
                 SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
-                textures = new DistrictTextures(tiles, SurfaceMaterial);
+                textures = new DistrictTextures(SurfaceMaterial);
                 scans = ScanTextures.For(ingredients);
                 scans.Need();
                 parts = ScanMeshes.For(ingredients);
@@ -382,11 +382,12 @@ namespace Labyrinth.Rendering
             Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
             Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
             meshes.ShowMeadow(eye);
+            meshes.ShowSprigs(eye);
             forest.Show(camera, toward, quality.ShadowMetres, NearShadow, MiddleShadow);
             meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
                 Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));
             if (Levels.Spare(Time.unscaledDeltaTime, ref waited)) meshes.MakeLevels(.001);
-            meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
+            meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain), camera);
         }
 
         public float SillDepth(int index) => leaves[index].Depth;

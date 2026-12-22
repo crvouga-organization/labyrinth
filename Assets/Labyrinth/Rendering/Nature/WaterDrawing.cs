@@ -17,6 +17,7 @@ namespace Labyrinth.Rendering
         internal readonly List<int> HemFaces = new List<int>();
         readonly IIsland island;
         readonly RunPlan plan;
+        public bool Cold => plan != null && plan.Edition > 1 && plan.Card.Cold;
         bool done;
 
         public WaterDrawing(IIsland island, RunPlan plan = null) { this.island = island; this.plan = plan; }
@@ -40,6 +41,7 @@ namespace Labyrinth.Rendering
             WaterMarks.Fixed(island, plan, Hems, HemFaces);
             yield return null;
             WaterMarks.Falls(Brook.For(island), Hems, HemFaces);
+            WaterMarks.Splashes(Hems, HemFaces);
             yield return null;
             if (!Kept)
             {

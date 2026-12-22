@@ -17,7 +17,7 @@ namespace Labyrinth.Checks
         static byte[] Contents(IngredientLibrary library)
         {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            foreach (string name in new[] { "ashlar", "bower", "houses", "leafage", "skerries", "flagship" })
+            foreach (string name in new[] { "ashlar", "bower", "houses", "skerries", "flagship" })
             foreach (var m in library.Load(name).Models)
             {
                 hash.AppendData(MemoryMarshal.AsBytes(m.Geometry.Vertices.AsSpan()));
@@ -295,7 +295,7 @@ namespace Labyrinth.Checks
             Planted(yard,built[3],library,p => BedHeight(built[3],new V(p.X,0,p.Z)),8);
             foreach (string name in new[] { "casement","loft","awning","inn","fishmonger" })
                 Require(Fitted(6,"houses",name),"missing fitted " + name);
-            var fronds = library.Load("leafage").Models;
+            var fronds = library.Load("bower").Models.Where(m => m.Name.StartsWith("frond-",StringComparison.Ordinal)).ToArray();
             Require(fronds.Count(part => Rooted(yard,built[3],built[5],part)) > 0,"no frond rooted on a curved bank");
             JointRoots(built[masonry]);
             Clearances(yard,built);

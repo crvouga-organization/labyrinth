@@ -11,7 +11,7 @@ Git and outside the game. [materials.json](materials.json) and
 
 ## What is kept
 
-`Coded/` holds 28 materials and `Foliage/` thirteen leaf pages, each a pair of
+`Coded/` holds 28 materials and `Foliage/` fourteen leaf pages, each a pair of
 1024² pictures in one `.surface` file. The colour picture carries sRGB colour
 and height, or coverage on a leaf page. The relief picture carries the slope
 along U and V, roughness, or the light a leaf lets through, and open sky.
@@ -71,11 +71,12 @@ Metres with a star are art decisions. The others come from the publisher.
 sprays, fronds, tufts and flowers from them at their real size. The same name
 always grows the same picture. No scan of a palm or of bracken under these
 terms was found. The palm uses long grass blades as leaflets, and the bracken
-the twice divided leaves of a jacaranda.
+the twice divided leaves of a jacaranda. The last page, `clipped`, repeats. It is
+a square metre of the face of a hedge, with gaps that a shader can look into.
 
 | Source | Author | Version | Use |
 | --- | --- | --- | --- |
-| [LeafSet002](https://ambientcg.com/a/LeafSet002) | Lennart Demes, ambientCG | 2018-06-26 | hedge |
+| [LeafSet002](https://ambientcg.com/a/LeafSet002) | Lennart Demes, ambientCG | 2018-06-26 | hedge, and its clipped face |
 | [LeafSet008](https://ambientcg.com/a/LeafSet008) | Lennart Demes, ambientCG | 2018-12-23 | pale fallen leaves |
 | [LeafSet009](https://ambientcg.com/a/LeafSet009) | Lennart Demes, ambientCG | 2019-07-24 | alder |
 | [LeafSet011](https://ambientcg.com/a/LeafSet011) | Lennart Demes, ambientCG | 2019-10-23 | fallen beech |

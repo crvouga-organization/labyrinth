@@ -33,6 +33,7 @@ Shader "Labyrinth/FarTree"
             float4 uv : TEXCOORD1;       // the two nearest views
             float4 extra : TEXCOORD2;    // blend, share of the level, height above the root, draw
             float3 ray : TEXCOORD3;      // the plate's right
+            half2 stand : TEXCOORD4;     // share of the tree's height, how closed the wood is about it
         };
 
         PlateVaryings Plated(float4 position, float4 facts, float2 span, float3 to, float share, float tip)
@@ -58,8 +59,37 @@ Shader "Labyrinth/FarTree"
             o.uv = float4((float2(fmod(a + .01, 16), floor((a + .01) / 16)) + float2(-.01, 0) + at) / 16, (float2(fmod(b + .01, 16), floor((b + .01) / 16)) + float2(-.01, 0) + at) / 16);
             o.extra = float4(blend, share, tall * position.w, draw);
             o.ray = right;
+            o.stand = half2(tall / max(1, plan.z), SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, position.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r);
             o.clip = share <= 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(o.world);
             return o;
+        }
+
+        PlateVaryings PlateVertexMain(PlateVertex v)
+        {
+            return Plated(v.position, v.facts, v.more, _WorldSpaceCameraPos - v.position.xyz, Handover(v.position.xyz, 3), 0);
+        }
+
+        // One side goes over into the next before the outline is cut. Taking
+        // them by turns, dot by dot, frays every rim.
+        void Taken(PlateVaryings i, bool whole, out half4 leaf, out half4 lie)
+        {
+            half next = smoothstep(.3, .7, i.extra.x);
+            float2 du = ddx(i.uv.xy), dv = ddy(i.uv.xy);
+            leaf = 0; lie = 0;
+            [branch] if (next < 1)
+            {
+                half4 seen = SAMPLE_TEXTURE2D_GRAD(_LabPlate, sampler_LabPlate, i.uv.xy, du, dv);
+                half much = (1 - next) * seen.a;
+                leaf += half4(seen.rgb * much, much);
+                if (whole) lie += SAMPLE_TEXTURE2D_GRAD(_LabPlateLie, sampler_LabPlateLie, i.uv.xy, du, dv) * much;
+            }
+            [branch] if (next > 0)
+            {
+                half4 seen = SAMPLE_TEXTURE2D_GRAD(_LabPlate, sampler_LabPlate, i.uv.zw, du, dv);
+                half much = next * seen.a;
+                leaf += half4(seen.rgb * much, much);
+                if (whole) lie += SAMPLE_TEXTURE2D_GRAD(_LabPlateLie, sampler_LabPlateLie, i.uv.zw, du, dv) * much;
+            }
         }
         ENDHLSL
 
@@ -74,32 +104,10 @@ Shader "Labyrinth/FarTree"
             #pragma fragment PlateFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
 
-            PlateVaryings PlateVertexMain(PlateVertex v)
-            {
-                return Plated(v.position, v.facts, v.more, _WorldSpaceCameraPos - v.position.xyz, Handover(v.position.xyz, 3), 0);
-            }
-
             half4 PlateFragment(PlateVaryings i) : SV_Target
             {
-                // One side goes over into the next before the outline is cut. Taking
-                // them by turns, pixel by pixel, frays every rim into dots.
-                half next = smoothstep(.3, .7, i.extra.x);
-                float2 du = ddx(i.uv.xy), dv = ddy(i.uv.xy);
-                half4 leaf = 0, lie = 0;
-                [branch] if (next < 1)
-                {
-                    half4 seen = SAMPLE_TEXTURE2D_GRAD(_LabPlate, sampler_LabPlate, i.uv.xy, du, dv);
-                    half much = (1 - next) * seen.a;
-                    leaf += half4(seen.rgb * much, much);
-                    lie += SAMPLE_TEXTURE2D_GRAD(_LabPlateLie, sampler_LabPlateLie, i.uv.xy, du, dv) * much;
-                }
-                [branch] if (next > 0)
-                {
-                    half4 seen = SAMPLE_TEXTURE2D_GRAD(_LabPlate, sampler_LabPlate, i.uv.zw, du, dv);
-                    half much = next * seen.a;
-                    leaf += half4(seen.rgb * much, much);
-                    lie += SAMPLE_TEXTURE2D_GRAD(_LabPlateLie, sampler_LabPlateLie, i.uv.zw, du, dv) * much;
-                }
+                half4 leaf, lie;
+                Taken(i, true, leaf, lie);
                 clip(leaf.a - .02);
                 leaf.rgb /= leaf.a;
                 lie /= leaf.a;
@@ -112,15 +120,45 @@ Shader "Labyrinth/FarTree"
                 m.albedo = leaf.rgb * lerp(1, LeafTone(i.extra.w * .7 + .15, lie.a), leafy);
                 m.normal = normalize(i.ray * tilt.x + float3(0, tilt.y, 0) + normalize(out_) * sqrt(saturate(1 - dot(tilt, tilt))) + float3(0, 1e-3, 0));
                 m.rough = .7;
-                m.shelter = LeafSky(lie.a);
+                // Neighbours take the sky from the lower boughs, as they do near by.
+                half open = lie.a * lerp(1 - .72 * i.stand.y, 1, saturate(i.extra.z * .052 - .15));
+                m.shelter = LeafSky(open);
                 m.shine = .012;
                 m.through = lie.b * 1.1;
                 half wet = _LabWet.y * .3;
                 m.albedo *= 1 - .34 * wet;
-                // Past the last cascade the crown shades itself by its own sky.
-                half shade = KeyShade(p, m.normal) * lerp(.35, 1, smoothstep(.12, .62, lie.a));
-                half3 color = Shine(m, eye, shade) + Glow(m, eye, shade);
+                // Past the last shadow map a crown shades itself by its own sky, and
+                // its neighbours keep the sun off all but the top. A higher sun gets
+                // farther down between them.
+                half past = MainLightShadowsAvailable() ? GetMainLightShadowFade(p) : 1, deep = .22 + .45 * saturate(_LabSun.y);
+                half sunny = lerp(1, smoothstep(.95 - deep - .30, .95 - deep + .10, i.stand.x), past * smoothstep(.35, .85, i.stand.y));
+                half shade = KeyShade(p, m.normal) * sunny * lerp(.35, 1, smoothstep(.12, .62, lie.a));
+                half3 color = LeafShine(m, eye, shade, 1e3) + Glow(m, eye, shade);
                 return half4(Develop(Through(color, p)), cover);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            // Ahead of the colour, as the near trees have it. A wood on a hill
+            // is a dozen plates deep.
+            Name "Solid"
+            Tags { "LightMode"="LabyrinthSolid" }
+            AlphaToMask On
+            ColorMask 0
+            Offset 1, 1
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex PlateVertexMain
+            #pragma fragment PlateSolid
+            half4 PlateSolid(PlateVaryings i) : SV_Target
+            {
+                half4 leaf, lie;
+                Taken(i, false, leaf, lie);
+                clip(leaf.a - .02);
+                half cover = Opened(leaf.a, i.extra.y);
+                clip(cover - .02);
+                return half4(0, 0, 0, cover);
             }
             ENDHLSL
         }

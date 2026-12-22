@@ -18,6 +18,7 @@ namespace Labyrinth.Simulation
 
         Body Track(Body cat)
         {
+            Hear(); // It listens before it decides. What was heard a tick ago is not in a save.
             ref Foe f = ref run.Foes[HunterIndex];
             ref Mind mind = ref run.Minds[HunterIndex];
             f.At = cat.Position;

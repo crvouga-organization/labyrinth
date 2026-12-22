@@ -13,30 +13,13 @@ namespace Labyrinth.Checks
         public static void Run(IngredientLibrary library)
         {
             var tiles = new DistrictTiles(library);
-            var glazes = library.Load("glazes");
-            Require(ReferenceEquals(tiles.Stone, glazes.Tile("stone")) &&
-                    ReferenceEquals(tiles.Timber, glazes.Tile("timber")) &&
-                    ReferenceEquals(tiles.Linen, glazes.Tile("linen")) &&
-                    ReferenceEquals(tiles.Glazes[17], glazes.Tile("patina")) &&
-                    ReferenceEquals(tiles.Glazes[16], glazes.Tile("skin")) &&
-                    ReferenceEquals(tiles.Glazes[15], glazes.Tile("plaster")) &&
-                    ReferenceEquals(tiles.Cutouts, library.Load("leafage").Tile("cutouts")) &&
-                    ReferenceEquals(tiles.Wetness, library.Load("pigments").Tile("wetness")),
-                    "district replaced a mounted tile");
-            string[] names = { "stone", "timber", "linen", "grass", "soil", "bark", "moss" };
-            Require(tiles.Glazes.Length == 18 && ReferenceEquals(tiles.Glazes[7], glazes.Tile("ripples")),
-                    "missing wave spectrum");
-            for (int i = 0; i < names.Length; ++i)
-                Require(ReferenceEquals(tiles.Glazes[i], glazes.Tile(names[i])) &&
-                        ReferenceEquals(tiles.Glazes[i + 8], glazes.Tile(names[i] + "-dye")),
-                        "normal and dye array order for " + names[i]);
+            Require(ReferenceEquals(tiles.Wetness, library.Load("pigments").Tile("wetness")), "district replaced a mounted tile");
             var dyes = new PigmentRows(tiles);
-            Roughness(tiles);
             byte[] palette = tiles.Wetness.Rgba;
             string digest = IngredientLibrary.Digest(palette);
             Swatches(dyes, palette);
             var ship = library.Load("flagship").Model("schooner").Geometry;
-            var frond = library.Load("leafage").Model("frond-0").Geometry;
+            var frond = library.Load("bower").Model("frond-0").Geometry;
             Upload(dyes, ship, frond);
             Currents(dyes);
             Hoists(library, dyes);
@@ -49,29 +32,8 @@ namespace Labyrinth.Checks
             Swatches(dyes, palette);
             Require(IngredientLibrary.Digest(palette) == digest, "upload changed the mounted pigments");
             Drift();
-            Console.WriteLine($"Weathering checked {tiles.Glazes.Length + 3} mounted tiles, {DistrictTiles.Rows} dyes, " +
+            Console.WriteLine($"Weathering checked {DistrictTiles.Rows} dyes, " +
                 $"{ship.Vertices.Length} ship vertices, all leaf weights and a turning wind.");
-        }
-
-        static void Roughness(in DistrictTiles tiles)
-        {
-            static void Neutral(IngredientTile tile, float mean)
-            {
-                double bias = 0;
-                for (int i = 3; i < tile.Rgba.Length; i += 4) bias += mean - tile.Rgba[i] / 255d;
-                Require(Math.Abs(bias * 4 / tile.Rgba.Length) < 1e-7,
-                        "near and distant roughness disagree for " + tile.Name);
-            }
-            var means = tiles.MeanRoughness;
-            Neutral(tiles.Stone, means.X);
-            Neutral(tiles.Timber, means.Y);
-            Neutral(tiles.Linen, means.Z);
-            var changed = (byte[])tiles.Timber.Rgba.Clone();
-            for (int i = 0; i < changed.Length; i += 4) changed[i + 1] ^= 255;
-            Require(DistrictTiles.MeanAlpha(changed) == means.Y, "a normal changed distant roughness");
-            for (int i = 3; i < changed.Length; i += 4) changed[i] = 153;
-            Require(DistrictTiles.MeanAlpha(changed) == 0.6f &&
-                    DistrictTiles.MeanAlpha(tiles.Timber.Rgba) == means.Y, "tile edit lost or leaked");
         }
 
         static void Swatches(PigmentRows dyes, byte[] rgba)

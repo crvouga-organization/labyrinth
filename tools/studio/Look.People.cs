@@ -108,6 +108,7 @@ internal static partial class Shot {
             foreach (var b in added) Extra(b, (stepped + half * .5f) / Rules.Hz, dt);
           }
         }
+        if (village != null) Stock(cam, k, village);
         if (seen == null) {
           var front = InFront(eye, look); bool Near(Being b) => V.Distance(b.Pose.Chest, eye) < 130 && (pictures > 1 || front(b.Pose.Chest - new V(2), b.Pose.Chest + new V(2)));
           seen = residents.Concat(stalls.Select(s => s.Who)).Concat(added).Where(Near).OrderBy(b => V.Distance(b.Pose.Chest, eye)).Take(Math.Min(250, 8000 / pictures)).ToList(); if (seen.Count == 0) break;

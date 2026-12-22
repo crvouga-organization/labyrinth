@@ -74,6 +74,8 @@ Shader "Labyrinth/Cobble"
                 m.shelter = s.shelter * lerp(.45, 1, saturate(i.more.z * 3.5)) * (.75 + .25 * n.y);
                 m.shine = .035;
                 m.through = 0;
+                // Water keeps them clear of snow as far as it leaps.
+                _Swept = _LabLand.w > .5 ? .25 : smoothstep(.20, .05, above);
                 half3 color = Shine(m, eye, KeyShade(p, n)) + LampLight(p, i.clip, m.normal, m.albedo);
                 return half4(Develop(Through(color, p)), 1);
             }

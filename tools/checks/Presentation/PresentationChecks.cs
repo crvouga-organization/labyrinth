@@ -14,7 +14,7 @@ namespace Labyrinth.Checks
             var parts = new (string Name, Action Run)[]
             {
                 ("people", CheckPeople), ("motion", CheckBodyMotion), ("work", CheckHandWork), ("day", CheckDayLife), ("sleep", CheckSleep),
-                ("hands", CheckHands), ("fittings", CheckFittings), ("levels", CheckLevels), ("apple", CheckApple), ("audio", () => CheckAudio(args)),
+                ("hands", CheckHands), ("fittings", CheckFittings), ("growth", CheckMantle), ("levels", CheckLevels), ("apple", CheckApple), ("audio", () => CheckAudio(args)),
                 ("guardian", GuardianChecks), ("guardian-sound", CheckGuardianSound)
             };
             var asked = Array.FindAll(args, a => Array.Exists(parts, p => p.Name == a));

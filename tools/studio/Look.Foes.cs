@@ -10,6 +10,7 @@ internal static partial class Shot {
   // FOES names a file. Each line gives a camera, where they stand, what they
   // face and who they are, so that one packed scene holds many pictures:
   //   warden @bay6/.05/0 @bay6/-.3/0 Person:-2;Warden:Rest:.5:0;Warden:Slam:.7:4:1:20
+  // In a clip each lives on from there: its state goes round, and whoever has a pace walks ahead at it.
   // kind : state : how far through : metres to the right, as they are seen : metres ahead : degrees turned : phase
   static partial void AddFoes(Pack pack) {
     if (Environment.GetEnvironmentVariable("FOES") is not string file || file.Length == 0) return;
@@ -26,17 +27,21 @@ internal static partial class Shot {
       var f = one.Split(':'); if (f[0] == "Person") continue; float F(int i, float or) => i < f.Length && f[i].Length > 0 ? float.Parse(f[i]) : or;
       float side = F(3, 0), ahead = F(4, 0), turn = facing + F(5, 0) * MathF.PI / 180;
       var way = Point.Forward(facing); var at = middle + way * ahead - way.Right * side; var place = M.CreateRotationY(turn) * M.CreateTranslation(at.X, S.Sample(at).Y, at.Z);
-      ActorCorner[] corners; int[] faces;
-      {
-        var kind = Enum.Parse<FoeKind>(f[0], true); var flesh = FoesForms.Grown(kind); var state = Enum.Parse<FoeState>(f[1], true); float progress = F(2, .5f), lift = state is FoeState.Cling ? FoeRules.Perch : state is FoeState.Hover ? 2.4f : 0;
-        var stance = new Stance { Kind = kind, State = state, Progress = progress, Ticks = (1 - progress) * 30, Walked = 1.37f + n * .4f, Pace = state == FoeState.Chase ? Foes.Card(kind).Pace : 0, Seconds = 3.3f + n * .7f, Own = n * .618f % 1, Phase = (int)F(6, 1), Lift = lift };
+      var (pictures, rate) = Film(cam); var start = at; float pace = Enum.Parse<FoeState>(f[1], true) is FoeState.Chase or FoeState.Prowl or FoeState.Flee ? F(7, Foes.Card(Enum.Parse<FoeKind>(f[0], true)).Pace) : 0;
+      for (int k = 0; k < pictures; k++) {
+        float past = k / rate; at = start + Point.Forward(turn) * (pace * past); place = M.CreateRotationY(turn) * M.CreateTranslation(at.X, S.Sample(at).Y, at.Z);
+        ActorCorner[] corners; int[] faces;
+        var kind = Enum.Parse<FoeKind>(f[0], true); var flesh = FoesForms.Grown(kind); var state = Enum.Parse<FoeState>(f[1], true); float progress = F(2, .5f) + (pace > 0 ? 0 : past / 1.6f), lift = state is FoeState.Cling ? FoeRules.Perch : state is FoeState.Hover ? 2.4f : 0;
+        if (progress > 1) progress -= MathF.Floor(progress);
+        var stance = new Stance { Kind = kind, State = state, Progress = progress, Ticks = (1 - progress) * 30, Walked = 1.37f + n * .4f + pace * past, Pace = state == FoeState.Chase ? pace : 0, Seconds = 3.3f + n * .7f + past, Own = n * .618f % 1, Phase = (int)F(6, 1), Lift = lift };
         var bones = flesh.Joints.Select(j => new Bone(j, System.Numerics.Quaternion.Identity)).ToArray(); FoesMotion.Pose(flesh, stance, bones);
         corners = new ActorCorner[flesh.Corners.Length]; faces = flesh.Indices; place *= M.CreateTranslation(0, lift, 0);
         for (int i = 0; i < corners.Length; i++) { ref readonly var c = ref flesh.Corners[i]; int body = (int)c.Hide >> 3;
           corners[i] = new ActorCorner { At = V.Transform(Flesh.Place(c, flesh.Joints, bones), place), Normal = V.Normalize(V.TransformNormal(Flesh.Place(c, flesh.Joints, bones, true), place)), Dye = Dyed(c.Dye, (int)c.Hide & 7), Surface = body == 0 ? c.Hide == Hide.Glow ? new V4(0, 0, 0, 52f / 255) : new V4(0, Finishes.Of((int)c.Hide, 0, false, (byte)(c.Dye >> 16), (byte)(c.Dye >> 8), (byte)c.Dye) / 255f, 0, 0) : new V4(c.Cloth.X, c.Cloth.Y, -body, 0) }; }
-      }
       V low = corners.Aggregate(new V(1e9f), (a, c) => V.Min(a, c.At)), high = corners.Aggregate(new V(-1e9f), (a, c) => V.Max(a, c.At));
-      pack.Mesh("actor " + n++, "actor", corners, faces, low, high, "District.District", "opaque", "District.Shadows", cam: cam); all += faces.Length / 3;
+      pack.Mesh("actor " + n, "actor", corners, faces, low, high, "District.District", "opaque", "District.Shadows", cam: cam, frame: pictures > 1 ? k : -1); if (k == 0) all += faces.Length / 3;
+      }
+      n++;
     }
     Console.WriteLine($"  {Names[cam]}: {n} actors at {middle}, {all} triangles");
   }
