@@ -40,6 +40,11 @@ namespace Labyrinth.Checks.Run
         internal float Leap;                    // the furthest it went in one tick, metres
         internal int Silent = int.MaxValue;     // the shortest time it could be heard before it struck, ticks
         internal string Arrival = ""; // what was left on meeting the Warden
+        internal int Crew = 1, Attempt;
+        internal string Left = "";    // the crew when the bot stopped
+        internal readonly List<Fall> Down = new List<Fall>();
+        internal readonly int[] Standing = new int[Rules.Crew + 1]; // ticks with so many on their feet
+        internal readonly Dictionary<string, int> Led = new Dictionary<string, int>(), Mates = new Dictionary<string, int>(); // health lost by cause
         internal float Minutes => Ticks * Rules.Seconds / 60;
     }
 
@@ -84,8 +89,10 @@ namespace Labyrinth.Checks.Run
         Harbor Harbor => game.Harbor;
         bool Loaded => game.HeldBy(0);
 
-        internal HuntBot(Chart chart, bool second, Habits habit, int mates = 0)
+        // The same player on another day: only the luck differs.
+        internal HuntBot(Chart chart, bool second, Habits habit, int mates = 0, int attempt = 0)
         {
+            rolls = (ulong)attempt << 32;
             // The same identity a room gives its game, so a room can open what the bot leaves.
             digest = new RoomChart(chart.First.Seed, chart.Encode()).Digest.ToArray();
             input = new Command[1 + mates];
@@ -98,7 +105,8 @@ namespace Labyrinth.Checks.Run
             plan = game.HuntPlan;
             for (int i = 0; i < input.Length; i++) game.Join(i);
             health = Me.Health;
-            report = new HuntReport { Seed = a.Seed, Habit = habit.Name };
+            report = new HuntReport { Seed = a.Seed, Habit = habit.Name, Crew = 1 + mates, Attempt = attempt };
+            for (int i = 0; i < input.Length; i++) had[i] = Run.Crew[i].Health;
         }
 
         internal HuntReport Play()
@@ -108,6 +116,7 @@ namespace Labyrinth.Checks.Run
             catch (Blocked e) { report.End = "STUCK " + e.Message; report.Stuck = true; }
             catch (InvalidDataException e) { report.End = "STUCK " + e.Message; report.Stuck = true; }
             report.Won = game.Won;
+            report.Left = Muster(report.End);
             report.Day = Run.Day;
             report.Clock = game.Clock;
             report.Kills = Me.Kills;
@@ -184,6 +193,7 @@ namespace Labyrinth.Checks.Run
             Dwell(Math.Max(0, health - Me.Health));
             health = Me.Health;
             Trail();
+            Muster();
             for (int i = 0; i < input.Length; i++)
             {
                 if (game[i].Life == Condition.Down && !fallen.Contains(i)) { fallen.Add(i); report.Falls++; Say($"{(i == 0 ? "I" : "mate " + i)} fell to {Cause(Run.Crew[i].Felled)}"); }
