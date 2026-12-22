@@ -16,16 +16,18 @@ def skin(k):
     along, arm, leg = m['along'], m['isarm'], m['isleg']
 
     # Where blood shows: 0 is plain skin, 1 is the lip itself.
-    lips = np.maximum(np.abs(sum(raw.target(f'mouth/mouth-{a}lip-volume-incr') for a in ('upper', 'lower'))).sum(1), 0)[ids]
-    lips = np.clip(lips / lips.max() * 1.6, 0, 1) * (z > .07)
+    lips = np.zeros(len(p))
+    for a in ('upper', 'lower'):
+        d = np.linalg.norm(raw.target(f'mouth/mouth-{a}lip-volume-incr'), axis=1)[ids]
+        lips = np.maximum(lips, ease((d / d.max() - .36) / .22) * (z > .07))
     ear = np.linalg.norm(raw.target('ears/l-ear-wing-incr') + raw.target('ears/r-ear-wing-incr'), axis=1)[ids]
     ear = np.clip(ear / ear.max() * 2, 0, 1)
     spot = lambda c, r: bump(np.linalg.norm((p - c) * [1, 1, .6], axis=1) / r)
     eye = raw.joint(mean, 'l-eye'); nose = p[np.argmax(z * (y > .895) * (y < .925))]
     cheek = np.maximum(spot([.031, .911, .078], .022), spot([-.031, .911, .078], .022))
-    flush = np.maximum.reduce([lips, .45 * ear, .38 * cheek, .42 * spot(nose, .016)])
+    flush = np.maximum.reduce([lips, .45 * ear, .26 * cheek, .34 * spot(nose, .015)])
     lidded = np.maximum(spot(eye + [0, 0, .012], .020), spot(eye * [-1, 1, 1] + [0, 0, .012], .020))
-    flush = np.maximum(flush, .28 * lidded * (z > .05))
+    flush = np.maximum(flush, .20 * lidded * (z > .05))
     for s in 'lr':
         for f in range(1, 6):
             for b in range(2, 5):
@@ -39,14 +41,14 @@ def skin(k):
 
     inside = np.zeros(len(p), bool)       # the bag of the mouth
     tag = raw.groups['joint-mouth'] if 'joint-mouth' in raw.groups else None
-    centre = raw.joint(mean, 'mouth')
+    centre = np.array([0, .8888, .036])
     deep = (np.abs(y - centre[1]) < .022) & (ax < .032) & (z > .030) & (z < .098)
-    inside = deep & (n @ [0, 0, 1.] < .75) & (np.linalg.norm((p - centre) * [1, 1.2, 1], axis=1) < .038) & (lips < .25) & (z < centre[2] + .004) & (y > .872)
+    inside = deep & (n @ [0, 0, 1.] < .75) & (np.linalg.norm((p - centre) * [1, 1.2, 1], axis=1) < .038) & (lips < .25) & (z < centre[2] + .004) & (y > .868)
     slot = np.where(inside, SLOT['mouth'], SLOT['skin'])
     face = np.clip(np.maximum.reduce([lips, lidded, spot(nose, .022), .6 * cheek]), 0, 1)
     front = ease((z - .045) / .03) * ease((y - .868) / .01) * ease((.972 - y) / .012)
-    round_mouth = bump(np.linalg.norm((p - centre) * [.8, 1, .3], axis=1) / .030)
-    heavy = np.where(inside, .02, 1 + 5 * front + 14 * np.maximum(face * (z > .03), round_mouth) + 1.5 * (ear > .2))
+    round_mouth = bump(np.linalg.norm((p - centre) * [.7, 1, .12], axis=1) / .024)
+    heavy = np.where(inside, .02, 1 + 4 * front + np.maximum(14 * face * (z > .03), 34 * round_mouth) + 1.5 * (ear > .2))
 
     def part(name, field, budget, heavy=heavy):
         f, cut = clip(t, field)

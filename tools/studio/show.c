@@ -33,6 +33,7 @@ static GLuint program(const char*vs,const char*fs){
  for(int i=0;i<8;i++){
  char sampler[256];sprintf(sampler,"SPIRV_Cross_Combined_%ssampler_%s",names[i],names[i]);glUniform1i(glGetUniformLocation(prog,sampler),i);
  }
+ glUniform1i(glGetUniformLocation(prog,"SPIRV_Cross_Combined_BonesSPIRV_Cross_DummySampler"),8);
  CHECK();return prog;
 }
 static void texture(FILE*f, int unit,int w,int h,int layers){
@@ -58,6 +59,29 @@ static void readback(int cam){
    fputc((int)(255*(a<.0031308f?12.92f*a:1.055f*powf(a,1/2.4f)-.055f)+.5f),out);
  }
  fclose(out);free(data);
+}
+// People are posed by the game's own vertex shader from a sheet of bones.
+// One sheet a camera, so a run of cameras can be a walk.
+static struct {int sheets,rows,wide,count;float*bones;GLuint vao,look,cast,sheet;} folk;
+static void loadFolk(const char*name){
+ FILE*f=fopen(name,"rb");if(!f)return;int head[5];assert(fread(head,4,5,f)==5);
+ folk.sheets=head[0];folk.rows=head[1];folk.wide=head[2];folk.count=head[4];
+ folk.bones=(float*)readBlock(f,head[0]*head[1]*head[2]*16);
+ folk.look=program("PeopleVertex.vert","PeopleFragment.frag");folk.cast=program("PeopleCast.vert","PeopleSolid.frag");
+ glGenVertexArrays(1,&folk.vao);glBindVertexArray(folk.vao);
+ GLuint id;glGenBuffers(1,&id);glBindBuffer(GL_ARRAY_BUFFER,id);glBufferData(GL_ARRAY_BUFFER,head[3]*40,readBlock(f,head[3]*40),GL_STATIC_DRAW);
+ glGenBuffers(1,&id);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,id);glBufferData(GL_ELEMENT_ARRAY_BUFFER,head[4]*4,readBlock(f,head[4]*4),GL_STATIC_DRAW);
+ glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,40,0);glVertexAttribPointer(1,4,GL_BYTE,GL_TRUE,40,(void*)12);glVertexAttribPointer(2,4,GL_UNSIGNED_BYTE,GL_TRUE,40,(void*)16);
+ glVertexAttribPointer(3,2,GL_FLOAT,GL_FALSE,40,(void*)20);for(int i=0;i<3;i++)glVertexAttribPointer(4+i,4,GL_UNSIGNED_BYTE,GL_TRUE,40,(void*)(long)(28+4*i));
+ for(int i=0;i<7;i++)glEnableVertexAttribArray(i);
+ glGenTextures(1,&folk.sheet);glActiveTexture(GL_TEXTURE8);glBindTexture(GL_TEXTURE_2D,folk.sheet);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);CHECK();fclose(f);
+}
+static void showFolk(int cam,int cast){
+ if(!folk.count)return;
+ glActiveTexture(GL_TEXTURE8);glBindTexture(GL_TEXTURE_2D,folk.sheet);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA32F,folk.wide,folk.rows,0,GL_RGBA,GL_FLOAT,folk.bones+(long)(cam%folk.sheets)*folk.rows*folk.wide*4);
+ glDisable(GL_CULL_FACE);glUseProgram(cast?folk.cast:folk.look);glBindVertexArray(folk.vao);glDrawElements(GL_TRIANGLES,folk.count,GL_UNSIGNED_INT,0);CHECK();
 }
 struct Mesh{int cards,n,count;GLuint vao; float low[3],high[3];};
 // Frustum reject whole meshes conservatively. Hold 3 m on each side for wind/cloth.
@@ -87,6 +111,7 @@ int main(int argc,char**argv){
  GLuint solidDepth=program("DepthVertex.vert","DepthFragment.frag");
  GLuint cardsDepth=program("DepthVertexCards.vert","DepthFragmentCards.frag");
  FILE*f=fopen(argc>1?argv[1]:"samples/scene.bin","rb");assert(f);
+ if(getenv("FOLK"))loadFolk(getenv("FOLK"));
  texture(f,0,256,256,18);texture(f,1,32,15,1);texture(f,2,512,512,1);texture(f,3,512,512,1);
  GLubyte *field=readBlock(f,1024*1024);GLuint ground;glGenTextures(1,&ground);glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,ground);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
@@ -137,6 +162,7 @@ int main(int argc,char**argv){
      glUseProgram(k?cardsDepth:solidDepth);
      for(int i=0;i<nmeshes;i++)if((m[i].cards<4||(m[i].cards>>2)==cam+1)&&(m[i].cards&3)==k&&visible(m+i,sm)){glBindVertexArray(m[i].vao);glDrawElements(GL_TRIANGLES,m[i].count,GL_UNSIGNED_INT,0);}
    }
+   showFolk(cam,1);
    glDisable(GL_POLYGON_OFFSET_FILL);glBindFramebuffer(GL_FRAMEBUFFER,0);glViewport(0,0,W,H);CHECK();
    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
    float sc[48];memcpy(sc,obs,192);sc[12]=sc[13]=sc[15]=0;sc[14]=-.032f;
@@ -150,6 +176,6 @@ int main(int argc,char**argv){
        glBindVertexArray(m[i].vao);glDrawElements(GL_TRIANGLES,m[i].count,GL_UNSIGNED_INT,0);
      }
    }
-   CHECK();readback(cam);{long tri=0;int calls=0;for(int i=0;i<nmeshes;i++)if((m[i].cards<4||(m[i].cards>>2)==cam+1)&&visible(m+i,obs)){tri+=m[i].count/3;calls++;}fprintf(stderr,"frame %d tris %ld calls %d\n",cam,tri,calls);}cam++;
+   showFolk(cam,0);CHECK();readback(cam);{long tri=0;int calls=0;for(int i=0;i<nmeshes;i++)if((m[i].cards<4||(m[i].cards>>2)==cam+1)&&visible(m+i,obs)){tri+=m[i].count/3;calls++;}fprintf(stderr,"frame %d tris %ld calls %d\n",cam,tri,calls);}cam++;
  }
 }

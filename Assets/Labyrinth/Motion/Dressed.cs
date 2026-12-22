@@ -101,7 +101,7 @@ namespace Labyrinth.Motion
                 {
                     At = at[i] * Height, Normal = Pack(normal),
                     Colour = look.Tint(piece.Slot[i], at[i], normal, piece.Shade[i] * (1.6f / 255), piece.Blood[i] / 255f, piece.Beard[i] / 255f),
-                    Weave = piece.Weave[i] * Height, Bones = piece.Bones[i], Weights = piece.Weights[i],
+                    Weave = piece.Weave[i] * (piece.Kind[i] == Stuff.Eye ? 1 : Height), Bones = piece.Bones[i], Weights = piece.Weights[i],
                     Kind = (uint)piece.Kind[i] << 8 | (uint)piece.Blood[i] << 16
                 };
             }

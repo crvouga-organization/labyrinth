@@ -229,14 +229,14 @@ namespace Labyrinth.Motion
             }
             var knuckle = arm.Hand + Vector3.Transform(rest[side.Hand] - side.Grip, hand);
 
-            // The collar bone follows a reach.
+            // The collar bone follows a reach. At ease the shoulders keep their own width.
             var collar = rest[side.Clav];
             var root = Carry((int)Joint.Chest, collar);
+            var shoulder = Vector3.Lerp(Carry((int)Joint.Chest, rest[side.Arm]), arm.Shoulder, .25f + .75f * hold);
             var was = Vector3.Normalize(Vector3.Transform(rest[side.Arm] - collar, torso));
-            var now = Vector3.Normalize(arm.Shoulder - root);
+            var now = Vector3.Normalize(shoulder - root);
             Put(side.Clav, Then(torso, Between(was, now)), collar, root);
 
-            var shoulder = arm.Shoulder;
             var axis = knuckle - shoulder;
             float d = Math.Max(axis.Length(), .001f), whole = side.Upper + side.Lower;
             axis /= d;

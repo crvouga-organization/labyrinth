@@ -226,7 +226,7 @@ def clip(t, f):
         k = (min(a, b), max(a, b))
         if k not in new:
             x = f[k[0]] / (f[k[0]] - f[k[1]])
-            if x < .12 or x > .88: new[k] = corner(k[0] if x < .5 else k[1])
+            if x < .03 or x > .97: new[k] = corner(k[0] if x < .5 else k[1])
             else: new[k] = len(src); src.append((*k, x))
         return new[k]
     out = []

@@ -72,7 +72,7 @@ def reduce(i):
     n = fine(mean, full)
     # Ambient light: the bare body and the piece itself, but not the skin right under it.
     v = np.vstack([mean[:13380], full]); f = np.vstack([body, p.tris + 13380])
-    shade = np.ones(len(used)) if p.name[:3] in ('eye', 'las') else light(lib, v, f, full[used], n[used], rays=128, reach=.22, lift=.0035 if p.name.startswith('skin') else .002)
+    shade = np.ones(len(used)) if p.name[:3] in ('eye', 'las') else light(lib, v, f, full[used], n[used], rays=128, reach=.22, lift=.0012 if p.name.startswith('skin') else .002)
     out = dict(name=p.name, levels=levels, at=full[used], uv=p.uv[used], slot=p.slot[used], kind=p.kind[used])
     out['bones'], out['weights'] = four(p.w[used])
     out['tone'] = p.tone[used] * (.30 + .70 * np.clip(shade, 0, 1) ** .9)

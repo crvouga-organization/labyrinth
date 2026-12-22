@@ -73,7 +73,7 @@ namespace Labyrinth.Motion
             Shape(muscle > 0 ? "strong" : "slack", Math.Min(.85f, Math.Abs(muscle)));
             if (mass > .15f && old > .1f) Shape("belly", Math.Min(.55f, (mass - .1f) * (.5f + Unit(5))));
             // Shoulders as wide as the ones that do the reaching.
-            Shape("shoulders", Rules.Clamp((shape.Shoulders / shape.Height - .205f) / .030f, -.8f, 1.1f));
+            Shape("shoulders", Rules.Clamp((shape.Shoulders / shape.Height - .222f) / .030f, -1, .8f));
             Shape("hips", Drawn(6) * .7f);
             Shape("chestdeep", Drawn(7) * .7f);
             Shape("neckthick", Drawn(8) * .5f + (man ? .12f : -.1f));
@@ -223,7 +223,7 @@ namespace Labyrinth.Motion
 
         void Sailor(BodyShape shape, int seat, Ware armour)
         {
-            Shape("shoulders", Rules.Clamp((shape.Shoulders / shape.Height - .205f) / .030f, -.8f, 1.1f));
+            Shape("shoulders", Rules.Clamp((shape.Shoulders / shape.Height - .222f) / .030f, -1, .8f));
             Face(0, .7f);
             bool plated = armour == Ware.Jerkin || armour == Ware.Mail;
             void Colours(uint skin, uint hair, uint coat, uint linen, uint legs, uint leather, uint trim, uint wool, uint iris)
@@ -285,7 +285,7 @@ namespace Labyrinth.Motion
             if (slot == Dye.Skin)
             {
                 // Blood shows more through pale skin, and darker on dark.
-                var flushed = new Vector3(c.X * (.98f + .02f * light), c.Y * (.52f + .10f * (1 - light)), c.Z * (.50f + .14f * (1 - light)));
+                var flushed = new Vector3(c.X * (.98f + .02f * light), c.Y * (.62f + .10f * (1 - light)), c.Z * (.60f + .14f * (1 - light)));
                 c = Vector3.Lerp(c, flushed, blood);
                 if (stubble > 0) c = Vector3.Lerp(c, Vector3.Lerp(c, Rgb(this[Dye.Hair]), .55f) * .9f, beard * stubble);
                 shade = .45f + .55f * shade;

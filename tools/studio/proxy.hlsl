@@ -2,6 +2,8 @@
 #define CBUFFER_END };
 #define TEXTURE2D(n) Texture2D n
 #define TEXTURE2D_ARRAY(n) Texture2DArray n
+#define TEXTURE2D_FLOAT(n) Texture2D n
+#define LOAD_TEXTURE2D(t,u) t.Load(int3(u,0))
 #define SAMPLER(n) SamplerState n
 #define SAMPLE_TEXTURE2D(t,s,u) t.Sample(s,u)
 #define SAMPLE_TEXTURE2D_LOD(t,s,u,l) t.SampleLevel(s,u,l)

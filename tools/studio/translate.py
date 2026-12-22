@@ -33,3 +33,9 @@ for variant, pre in [('', ''), ('Cards','#define _FOLIAGE 1\n')]:
 sky=(root/'LabyrinthSky.shader').read_text().split('HLSLPROGRAM')[1].split('ENDHLSL')[0]
 validate(sky,'vert','SkyVertex','')
 validate(sky,'frag','SkyFragment','')
+people=(root/'LabyrinthPeople.shader').read_text()
+shared=people.split('HLSLINCLUDE')[1].split('ENDHLSL')[0]
+for part in people.split('HLSLPROGRAM')[1:3]:
+    part=part.split('ENDHLSL')[0]
+    for stage,name in [('vert','vertex'),('frag','fragment')]:
+        validate('#define _ADDITIONAL_LIGHTS 1\n'+shared+part,stage,re.search('#pragma '+name+' (\\w+)',part).group(1),'')

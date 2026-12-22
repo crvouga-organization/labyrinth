@@ -42,7 +42,7 @@ def garments(k: Tailor):
     out.append(k.shell('vest', top(.548, deep, 9, .42), .0130 + .002 * bump((y - .56) / .05) + k.body_folds(amount=.45), coat, cloth, (620, 170, 44), smooth=4, hem=.006,
                        tone=1 - .35 * bump(np.abs(turn) / .035) * (y < .73)))
     laced = .800 + .040 * (1 - front) - .070 * bump(turn / .9)
-    out.append(k.shell('bodice', top(.590, laced, 9, .40), .0118 + k.body_folds(amount=.3), coat, cloth, (560, 150, 40), smooth=4, hem=.005,
+    out.append(k.shell('bodice', top(.609, laced, 9, .40), .0118 + k.body_folds(amount=.3), coat, cloth, (560, 150, 40), smooth=4, hem=.005,
                        tone=1 - .5 * bump(np.sin(y * 260) / .35) * bump(np.abs(np.abs(turn) - .07) / .03) - .3 * bump(turn / .02)))
     tabs = .0022 * np.sin(9 * turn) * bump((y - .52) / .07)
     out.append(k.shell('jerkin', top(.515, high_neck - .012, .20), .0150 + .0055 * k.armness * bump((t - .10) / .16) + tabs + k.body_folds(amount=.25), SLOT['leather'], KIND['leather'], (820, 210, 52), smooth=5, hem=.007,
@@ -93,9 +93,9 @@ def garments(k: Tailor):
         ring = cuff * bump((t - high - .05) / .06)
         crease = .0022 * np.sin(t * 70 + 1.2 * np.sin(turn)) * bump((t - 1.88) / .16) * (1 - foot * .4)
         low = foot * ease((.013 - y) / .004)
-        slot = np.where(low > .5, SLOT['sole'], SLOT['leather'])
+        slot = SLOT['leather']
         return k.shell(name, f, away + ring + crease, slot, KIND['leather'], budget, smooth=5, hem=.004, move=last,
-                       tone=1 - .35 * bump((t - high - .115) / .02) * (cuff > 0) - .3 * low)
+                       tone=1 - .35 * bump((t - high - .115) / .02) * (cuff > 0) - .55 * low)
     out.append(footwear('boots', 1.33, (860, 220, 60), .0070, .0070))
     out.append(footwear('shoes', 1.885, (560, 150, 44), 0, 0))
 
@@ -188,7 +188,7 @@ def garments(k: Tailor):
         left = ease(.5 + m[i, :, 0] / .12); hip = .72 * ease(f * 1.4)
         w[i] = 0; w[i, :, BONE['pelvis']] = 1 - hip; w[i, :, BONE['thigh.L']] = hip * left; w[i, :, BONE['thigh.R']] = hip * (1 - left)
     tone = np.ones(m.shape[:2]); tone[0] = .7; tone[-1] = .72; tone[5] = .6; tone[:, [0, -1]] *= .75
-    out.append(k.sheet('apron', apron, SLOT['trim'], cloth, (330, 96, 26), closed=False, w=w, tone=tone, both=True))
+    out.append(k.sheet('apron', apron, SLOT['trim'], cloth, (330, 96, 26), closed=False, w=w, tone=tone))
 
     # Belts and straps lie on whatever is worn, so they come in two sizes.
     def band(name, height, half, away, slot, kind, budget, thick=.0045, sag=.006, wave=0.):
@@ -201,7 +201,7 @@ def garments(k: Tailor):
                 res.append(q)
             return np.array(res)
         return k.sheet(name, make, slot, kind, budget, tone=np.array([.5, .9, 1, 1, .9, .5])[:, None])
-    for size, away in (('', .0135), ('.wide', .0215)):
+    for size, away in (('', .0165), ('.wide', .0230)):
         out.append(band('belt' + size, .612, .0115, away, SLOT['leather'], KIND['leather'], (240, 72, 0)))
         out.append(band('sash' + size, .612, .0200, away, SLOT['trim'], cloth, (300, 80, 18), thick=.006, wave=.0016))
     return out

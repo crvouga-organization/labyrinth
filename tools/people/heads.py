@@ -191,7 +191,7 @@ def heads(k: Head):
         w[..., BONE['head']] = 1 - d; w[..., BONE['neck']] = d * .35; w[..., BONE['chest']] = d * .65
         run = np.stack([np.broadcast_to(a * .075, m.shape[:2]), m[..., 1]], 2)
         tone = np.broadcast_to(1 + .16 * lock_, m.shape[:2]) * (1 - .15 * lv[:, None])
-        out.append(k.sheet('hair.' + name, make, SLOT['hair'], KIND['hair'], budget, closed=False, w=w, uv=run, tone=tone, both=True))
+        out.append(k.sheet('hair.' + name, make, SLOT['hair'], KIND['hair'], budget, closed=False, w=w, uv=run, tone=tone))
     fall('bob', .98, .098, (460, 130, 34), puff=.0125)
     fall('long', 1.12, .215, (620, 160, 40), puff=.0125)
     fall('mane', 1.10, .150, (520, 140, 36), puff=.0175, wave=.0065, seed=8)
@@ -230,18 +230,18 @@ def heads(k: Head):
 
     # Beards hang on the jaw. The lips stay free.
     lip = raw.joint(mean, 'mouth')
-    mouth_y = .893
+    mouth_y = .8885
     chin = p[:, 2] > .02
-    cheek = np.interp(np.abs(az), [0, .32, .62, .90, 1.05, 1.30], [.8905, .893, .900, .911, .926, .950])
-    lipgap = np.sqrt((ax / .0245) ** 2 + ((y - mouth_y) / .0112) ** 2) - 1
+    cheek = np.interp(np.abs(az), [0, .32, .62, .90, 1.05, 1.30], [.8870, .890, .899, .911, .926, .950])
+    lipgap = np.sqrt((ax / .0205) ** 2 + ((y - mouth_y) / .0105) ** 2) - 1
     under = np.interp(p[:, 2], [.02, .05, .09], [.872, .858, .850])
     jawband = np.minimum.reduce([cheek - y, y - under, (np.interp(y, [.86, .89, .90, .93], [1.45, 1.40, 1.24, 1.20]) - np.abs(az)) * .06, (.5 - k.ear) * .016, (p[:, 2] - .012) * .8])
     full = np.minimum(jawband, lipgap * .012)
     out.append(k.cap('beard.short', full, edge(full, .008) * .0048 + clump(np.abs(az), 30, .0009) * edge(full), (420, 120, 30), smooth=1, uv=np.stack([np.abs(az) * .06, y], 1)))
-    hang = ease((.893 - y) / .03) * bump(az / 1.15)
+    hang = ease((.889 - y) / .03) * bump(az / 1.15)
     out.append(k.cap('beard.full', full, edge(full, .009) * (.0085 + .022 * hang) + clump(np.abs(az), 21, .0022) * edge(full), (520, 150, 36), smooth=2, uv=np.stack([np.abs(az) * .06, y], 1)))
-    over = np.where(p[:, 2] > .05, .0036 * np.interp(ax, [0, .004, .016, .029], [.55, .95, 1, -.3]) - np.abs(y - np.interp(ax, [0, .012, .029], [.9035, .9030, .8935])), -.01)
-    out.append(k.cap('beard.lip', over, .0022 + .0040 * np.clip(over / .004, 0, 1), (120, 40, 0), smooth=0, uv=np.stack([ax * 2, y], 1)))
+    over = np.where(p[:, 2] > .05, .0031 * np.interp(ax, [0, .004, .014, .025], [.6, .95, 1, -.3]) - np.abs(y - np.interp(ax, [0, .010, .025], [.8985, .8980, .8860])), -.01)
+    out.append(k.cap('beard.lip', over, .0022 + .0040 * np.clip(over / .003, 0, 1), (140, 44, 0), smooth=0, uv=np.stack([ax * 2, y], 1)))
     chops = np.minimum(jawband, (np.abs(az) - .62) * .07)
     out.append(k.cap('beard.chops', chops, edge(chops, .007) * .0060 + clump(np.abs(az), 34, .0010) * edge(chops), (300, 90, 24), smooth=1, uv=np.stack([np.abs(az) * .06, y], 1)))
     return out
@@ -274,9 +274,9 @@ def hats(k: Head):
     lathe('hat.straw', [(0, .044, .02), (.002, .046, .55), (t, .040, .92), (t + .001, .014, 1), (t + .003, .002, 1), (.045, -.006, 1), (.083, -.016, 1), (.083, -.018, 1), (.040, -.010, 1), (t - .002, -.004, 1)],
           linen, KIND['wool'], (420, 120, 40), floppy=.10, tone=[1, 1, 1, .6, .6, 1, 1.1, .8, .45, .3])
     lathe('hat.knit', [(0, .066, .02), (.002, .063, .35), (.010, .049, .74), (.0125, .024, .96), (.013, .010, 1), (.0165, .009, 1), (.0175, -.002, 1), (.0165, -.012, 1), (.011, -.013, 1)],
-          wool, KIND['wool'], (300, 90, 30), base=.960, tone=[1, 1, 1, 1, .55, .9, 1.05, .9, .5])
+          wool, KIND['wool'], (400, 100, 30), base=.960, tone=[1, 1, 1, 1, .55, .9, 1.05, .9, .5])
     lathe('hat.coif', [(0, .050, .02), (.004, .050, .45), (.0105, .042, .80), (.0125, .018, .99), (.0125, -.004, 1), (.0135, -.008, 1), (.009, -.010, 1)],
-          linen, KIND['cloth'], (260, 80, 26), base=.956, tilt=.34, tone=[1, 1, 1, 1, .7, .95, .5])
+          linen, KIND['cloth'], (340, 90, 26), base=.956, tilt=.34, tone=[1, 1, 1, 1, .7, .95, .5])
     lathe('hat.band', [(.0105, .008, 1), (.0135, .006, 1), (.0140, -.006, 1), (.0110, -.009, 1)], trim, KIND['cloth'], (170, 56, 0), base=.962, tone=[.6, 1, 1, .6])
 
     # A scarf in three loose turns, and a cape with its hood down.
