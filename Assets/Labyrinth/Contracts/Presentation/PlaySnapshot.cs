@@ -123,5 +123,14 @@ namespace Labyrinth.Contracts
         public IReadOnlyList<PlayContact> Contacts = Array.Empty<PlayContact>();
         public IReadOnlyList<WildEncounter> Encounters = Array.Empty<WildEncounter>();
         public IReadOnlyList<ActorPose> Actors = Array.Empty<ActorPose>();
+#if LABYRINTH_VALIDATION
+        // The same instant with another cast, for load studies only.
+        public PlaySnapshot Presenting(IReadOnlyList<ActorPose> actors)
+        {
+            var copy = (PlaySnapshot)MemberwiseClone();
+            copy.Actors = actors;
+            return copy;
+        }
+#endif
     }
 }

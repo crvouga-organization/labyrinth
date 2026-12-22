@@ -1,5 +1,6 @@
 using System;
 using Labyrinth.Contracts;
+using Labyrinth.Rendering;
 using PlayMode = Labyrinth.Contracts.PlayMode;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -53,6 +54,7 @@ namespace Labyrinth.Player
                     menu.ScrollTo(element);
             });
             hud = new HeadsUp(root);
+            Meter = new FrameMeter(root);
             toast = Text(root, "", "prompt");
             toast.AddToClassList("lab-toast");
             toast.style.display = DisplayStyle.None;
@@ -60,6 +62,7 @@ namespace Labyrinth.Player
         }
 
         public bool Playing { get; private set; }
+        public FrameMeter Meter { get; }
         public bool AcceptsDocuments { get; private set; }
 
         internal static T Add<T>(VisualElement parent, T child, string style = null) where T : VisualElement
@@ -595,6 +598,21 @@ namespace Labyrinth.Player
                     player.ChangeSettings();
                 });
             }
+#if UNITY_WEBGL && !UNITY_EDITOR
+            {
+                var row = Add(page, new VisualElement(), "row");
+                Text(row, "Picture quality", "subtitle");
+                var caption = Text(row, SceneQuality.Names[settings.Quality], "caption");
+                var slider = Add(page, new SliderInt(0, SceneQuality.Names.Length - 1) { value = settings.Quality }, "slider");
+                slider.tooltip = "Picture quality";
+                slider.RegisterValueChangedCallback(evt =>
+                {
+                    settings.Quality = evt.newValue;
+                    caption.text = SceneQuality.Names[evt.newValue];
+                    player.ChangeSettings();
+                });
+            }
+#endif
             Range("Look sensitivity", settings.Sensitivity, 25, 300, "%", x => settings.Sensitivity = x);
             Range("Vertical field of view", settings.FieldOfView, 50, 90, "°", x => settings.FieldOfView = x);
             Range("Deck motion", settings.DeckMotion, 0, 100, "%", x => settings.DeckMotion = x);

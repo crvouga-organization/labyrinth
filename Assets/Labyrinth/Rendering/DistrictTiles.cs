@@ -207,6 +207,10 @@ namespace Labyrinth.Rendering
         public readonly byte R, G, B, Material;
         public readonly byte LeafFlex, Pigment, Wheel, Detail;
 
+        // Outside the _PLAIN shader variant: water, glass, a wet mill wheel
+        // and the window finish. Tailored bodies have their own upload.
+        public bool Plain => Material != 5 && Material != 6 && Wheel == 0 && ((Detail >> 2) & 15) != 9;
+
         public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel, byte leafCorner = 0,
                               bool bark = false, bool meadow = false, byte panel = 0, byte hem = 0,
                               ILayeredIsland water = null)
