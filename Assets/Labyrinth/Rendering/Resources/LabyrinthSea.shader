@@ -66,11 +66,25 @@ Shader "Labyrinth/Sea"
             float lump = sin(with.x * 2.1 + 1.7 * sin(with.y * 1.3)) * sin(with.y * 2.7 + 1.3 * sin(with.x * 1.7 + seconds * 2.3));
             float tumble = w.broken * smoothstep(-.09, -.01, w.part) * exp(-9 * max(0, w.part)) * (1 - w.wash) * saturate(1.6 - cell);
             float h = shape.x + chop + lump * .24 * w.high * tumble;
+            // Corners under the sand would cut the edge of the sheet into teeth.
+            // As far as it reaches, and a cell further, they stay just over it.
+            [branch] if (cell < 3 && w.wash > 0)
+                if (.46 * w.tall * SwellRush(w.part) + .03 + .5 * cell > land) h = max(h, land + min(.02 + .06 * cell, .08) * w.wash);
             float2 moved = p + way * shape.y;
             o.still = float4(p, late);
             o.facts = coast;
             o.world = float3(moved.x, _LabHaze.w + h, moved.y);
             o.clip = TransformWorldToHClip(o.world);
+            // The ground is drawn in triangles of its own, some a few
+            // centimetres over the true sand. The sheet lies on them as if it
+            // stood that much higher, without moving in the picture.
+            [branch] if (w.wash > 0)
+            {
+                float3 eye = _WorldSpaceCameraPos - o.world;
+                // Share of the way to the eye. Along it w shrinks to nothing.
+                float share = min(.5, (.04 + .04 * min(cell, 3)) * w.wash / max(.08 * length(eye), abs(eye.y)));
+                o.clip.z = TransformWorldToHClip(o.world + eye * share).z / (1 - share);
+            }
             return o;
         }
         ENDHLSL
@@ -124,13 +138,15 @@ Shader "Labyrinth/Sea"
                 float bed = -coast.y;
                 [branch] if (coast.y < 9) bed = GroundAt(p);
                 float deep = i.world.y - sea - bed;
-                [branch] if (w.wash > 0) deep -= SandRelief(p) * w.wash;
 
                 // The swell. Ahead of a crest is where it arrives later.
                 float reach = clamp(print, .05, 3), back = reach * slow / SWELL_PERIOD;
                 float2 ahead = Crested(w, w.part - back, coast.y, coast.z, 1, bed, SWELL_SHEET), behind = Crested(w, w.part + back, coast.y, coast.z, 1, bed, SWELL_SHEET);
                 float rise = (ahead.x - behind.x) / (2 * reach), draw = 1 + (ahead.y - behind.y) / (2 * reach);
                 float2 tip = -way * rise;
+                // The sheet on the sand is thinner than the grid can follow, so
+                // each pixel finds for itself how deep it is and where it ends.
+                [branch] if (w.wash > 0) deep = lerp(deep, .5 * (ahead.x + behind.x) - bed - SandRelief(p), w.wash);
 
                 // The wind sea, four sizes of it. What a pixel cannot show
                 // becomes roughness.
@@ -178,7 +194,15 @@ Shader "Labyrinth/Sea"
                 n = normalize(n);
                 float nv = dot(n, eye);
                 bool under = _LabSwell.w > 0;
-                if (nv < .02 && !under) { n = normalize(n + eye * (.04 - nv)); nv = max(.02, dot(n, eye)); }
+                // A ripple's far side hides behind its near one, and what shows
+                // there instead is turned to the eye. It gives way little by
+                // little: a sudden stop would draw its outline on the water.
+                if (!under)
+                {
+                    float past = nv - .02, shown = .02 + .5 * (past + sqrt(past * past + min(.02, .6 * dot(slope, slope))));
+                    n = normalize(n + eye * (shown - nv));
+                    nv = max(.02, dot(n, eye));
+                }
 
                 // Foam. A roller tumbles down the broken face. Behind it the
                 // foam is left lying, opens into a web and thins to threads,
@@ -232,7 +256,7 @@ Shader "Labyrinth/Sea"
                     // bubbles and holes where it thins.
                     float torn = .62 * (1 - t.r) + .30 * (1 - s.b) + .16 * (1 - t.g);
                     white = max(white, smoothstep(-.08, .20, churn * 1.02 - torn));
-                    white = max(white, smoothstep(.15, .7, edge * 1.25 - .5 * (1 - thick)));
+                    white = max(white, smoothstep(.20, .55, edge * 1.3 - .75 * (1 - thick)));
                     // Heaped foam shades itself.
                     float heap = s.b * .55 + t.r * .30 + t.g * .15;
                     float2 dh = float2(ddx(heap), ddy(heap));
@@ -275,10 +299,12 @@ Shader "Labyrinth/Sea"
                 // What a steep face mirrors is the beach and the water before it.
                 float low = saturate(-mirror.y * 3.5) * saturate(coast.y * 2.2 - .5);
                 mirror.y = abs(mirror.y) + .9 * sigma * (1 - nv);
-                // Low in the sky clouds lie in thin bands, and the least tilt
-                // sweeps over many of them.
+                // Ripples too small to draw blur the clouds even where the water
+                // between larger ones lies flat. Low in the sky clouds lie in
+                // thin bands and the dome has more rows to a degree, so the
+                // same ripples blur over more of them.
                 mirror = normalize(mirror);
-                half3 sky = Dome(mirror, max(2 + 9 * sigma, 1 + log2(1 + 260 * sqrt(bend))) + 2.4 * exp(-9 * mirror.y));
+                half3 sky = Dome(mirror, max(4 + 6 * sigma, 1 + log2(1 + 260 * sqrt(bend))) - .3 - .6 * log2(clamp(mirror.y, .02, .6)));
                 sky = lerp(sky, _LabDown.rgb * lerp(half3(.9, 1.0, .95), half3(1.25, 1.12, .84), stir) + _LabSide.rgb * .10, low);
                 half3 seen = sky * fresnel;
 
@@ -327,8 +353,11 @@ Shader "Labyrinth/Sea"
                 [branch] if (sunk > 0)
                 {
                     float murk = saturate(.25 + .02 * bed), dance = 1;
+                    // Bent light moves the bed a quarter of its depth for a
+                    // whole slope, and a ripple sweeps the look that much on.
+                    float bent = .25 * deep;
                     [branch] if (deep < 5 && away < 40 && white < .8)
-                        dance += (Caustic(p + _LabSun.xz * deep - n.xz * deep, seconds, dx, dy) * 3.2 - .75) * saturate(deep * 2.2) * exp(-.22 * deep);
+                        dance += (Caustic(p + _LabSun.xz * deep - n.xz * bent, seconds, dx - nx.xz * bent, dy - ny.xz * bent) * 3.2 - .75) * saturate(deep * 2.2) * exp(-.22 * deep);
                     half3 lying = _LabKey.rgb * shade * saturate(_LabSun.y) * dance * WaterClear(deep / max(.3, abs(_LabSun.y)), murk) + AmbientLight(float3(0, 1, 0), .9) * WaterClear(deep * 1.2, murk);
                     seen = lerp(seen, seen + half3(.23, .185, .125) * lying * WaterClear(look, murk) * (1 - cover), sunk);
                     cover = lerp(cover, 1, sunk);
@@ -341,7 +370,8 @@ Shader "Labyrinth/Sea"
                 cover = lerp(cover, 1, white);
                 seen += LampLight(i.world, i.clip, n, .06);
 
-                float shore = smoothstep(-.004, .028, deep);
+                // On flat sand a slow fade would smear over half a metre.
+                float shore = smoothstep(-.002, clamp(1.5 * fwidth(deep), .008, .08), deep);
                 half3 color = Through(seen / max(.02, cover), i.world);
                 cover *= shore;
                 return half4(Develop(color) * cover, cover);
