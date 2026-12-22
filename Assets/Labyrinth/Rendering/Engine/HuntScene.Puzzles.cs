@@ -134,7 +134,7 @@ namespace Labyrinth.Rendering
                 if (source.enabled != lit) source.enabled = lit;
                 if (!lit || (at - eye).sqrMagnitude > PropRange * PropRange) continue;
                 source.intensity = 3.2f * flicker;
-                Draw(flames, Matrix4x4.TRS(at, Quaternion.AngleAxis(Mathf.Floor(time * 9) * 41, Vector3.up), new Vector3(1, flicker, 1)));
+                Stir(AirKind.Fire, Matrix4x4.Translate(at), 1, time + breath * 2.3f, 1, breath++);
             }
             for (int i = 0; i < courts.Length; i++)
             {
@@ -148,7 +148,7 @@ namespace Labyrinth.Rendering
                 posed.Clear();
                 stage.Pose(plan, live, (run.Ticks - 1) % 1000000 + alpha, time, posed);
                 stirred.Clear();
-                stage.Airs(plan, stirred);
+                if (x * x + z * z <= PuzzleRange * PuzzleRange) stage.Airs(plan, live, time, stirred);
                 foreach (var (kind, at, size, age, strength) in stirred) Stir(kind, Convert(at), size, age, strength, breath++);
                 foreach (var (mesh, kind, at) in posed)
                 {
