@@ -55,7 +55,7 @@ namespace Labyrinth.Simulation
         // then throw the shapes away at the edge. Park the cooked colliders
         // and put the same blobs back on the bodies.
         const int ParkedTiles = 40;
-        readonly Dictionary<int2, List<Stem>> groves = new Dictionary<int2, List<Stem>>();
+        readonly Dictionary<int2, List<Bole>> groves = new Dictionary<int2, List<Bole>>();
         readonly Dictionary<int2, List<GroundPart>> tiles = new Dictionary<int2, List<GroundPart>>();
         readonly Dictionary<int2, List<ParkedCollider>> parked = new Dictionary<int2, List<ParkedCollider>>();
         readonly List<int2> parkedOrder = new List<int2>();
@@ -175,10 +175,8 @@ namespace Labyrinth.Simulation
             if (groves.TryGetValue(key, out var stems))
                 foreach (var stem in stems)
                 {
-                    // The survey supplies height and identity. Approximate trunk girth from height.
-                    float radius = Rules.Clamp(stem.Height * 0.028f, 0.08f, 0.55f);
                     float bottom = island.Sample(stem.At).Y;
-                    AddPart(Cylinder(radius, stem.Height, Masonry), At(stem.At, bottom + stem.Height / 2), Support.Other);
+                    AddPart(Cylinder(stem.Radius, stem.Height, Masonry), At(stem.At, bottom + stem.Height / 2), Support.Other);
                 }
 
             void AddPart(BlobAssetReference<Collider> shape, float3 p, Support support)

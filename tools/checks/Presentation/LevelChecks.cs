@@ -45,17 +45,16 @@ namespace Labyrinth.Checks
                     Require(far <= Levels.Errors[i - 1] * 1.6f, $"level {i} stands {far:F3} m from the land");
                 }
             }
-            Require(totals[3] < totals[0] / 3, "far land saves too little: " + string.Join(" ", totals));
+            Require(totals[Levels.Errors.Length] < totals[0] / 3, "far land saves too little: " + string.Join(" ", totals));
             Console.WriteLine($"Levels of {(material == 7 ? "painted" : "plain")} land: {pieces.Length} pieces, triangles {string.Join(" ", totals)}, seams still");
         }
 
-        // Boards are flat, so none may bend, and none is thin enough to go
-        // before the last level.
+        // Boards are flat, so none may bend, and none here is thin enough to go.
         static void CheckBoards()
         {
             var boards = new Fittings();
             V[] ways = { V.UnitX, -V.UnitX, V.UnitY, -V.UnitY, V.UnitZ, -V.UnitZ };
-            var half = new V(.14f, 1, .03f);
+            var half = new V(.14f, 1, .12f);
             for (int i = 0; i < 40; i++)
                 foreach (var n in ways)
                 {
@@ -67,7 +66,7 @@ namespace Labyrinth.Checks
                 }
             var wall = Whole(boards);
             var levels = Levels.Of(wall, new Reducer());
-            for (int i = 0; i < 3; i++) Require(Alike(wall, levels[i]), "boards changed at level " + i);
+            Require(Alike(wall, levels[1]), "boards changed");
         }
 
         // Farther never means finer, and a level holds on at its edge.

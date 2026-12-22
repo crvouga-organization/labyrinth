@@ -21,7 +21,8 @@ namespace Labyrinth.Rendering
         {
             public Point At;
             public float Y;
-            public readonly Fittings Core = new Fittings(), Leaves = new Fittings();
+            // Fine work lies on something bigger that already throws the shadow.
+            public readonly Fittings Core = new Fittings(), Leaves = new Fittings(), Fine = new Fittings();
         }
 
         // One bed for each block of courts, on its own origin.
@@ -62,9 +63,9 @@ namespace Labyrinth.Rendering
         {
             (uint shade, uint leaf, uint tip) = plan.Theme switch
             {
-                Theme.Plague => (0x2c3018u, 0x6f7134u, 0xa39352u),
+                Theme.Plague => (0x2a2f1au, 0x5f6a36u, 0x878a4eu),
                 Theme.Haunted => (0x1b2b28u, 0x4a6f60u, 0x88a48fu),
-                _ => (0x1d3018u, 0x4f7a34u, 0x94ad4eu)
+                _ => (0x1e2f1au, 0x47692fu, 0x7f9648u)
             };
             const float half = Maze.Pitch / 2 - Stonework.Thickness / 2;
             Point along = outward.Right;
@@ -123,23 +124,25 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // A card from the shared leaf page. Corners run round from the foot.
-        void Spray(Vector3 foot, Vector3 side, Vector3 up, Vector3 normal, uint color, int page = 0)
+        // A card from the scanned leaf pages, box unless told otherwise.
+        // Corners run round from the foot.
+        void Spray(Vector3 foot, Vector3 side, Vector3 up, Vector3 normal, uint color, byte[] of = null)
         {
             int first = Vertices.Count;
+            byte leaf = LeafCards.Pick(of ?? LeafCards.Hedge, first >> 2);
             Vector3 left = foot - side / 2, right = foot + side / 2;
-            Vertices.Add(new Vertex(left, normal, color, Leafage, (byte)(page * 4 + 1)));
-            Vertices.Add(new Vertex(right, normal, color, Leafage, (byte)(page * 4 + 2)));
-            Vertices.Add(new Vertex(right + up, normal, color, Leafage, (byte)(page * 4 + 3)));
-            Vertices.Add(new Vertex(left + up, normal, color, Leafage, (byte)(page * 4 + 4)));
+            Vertices.Add(new Vertex(left, normal, color, Leafage, 1, leaf));
+            Vertices.Add(new Vertex(right, normal, color, Leafage, 2, leaf));
+            Vertices.Add(new Vertex(right + up, normal, color, Leafage, 3, leaf));
+            Vertices.Add(new Vertex(left + up, normal, color, Leafage, 4, leaf));
             foreach (int i in new[] { 0, 1, 2, 0, 2, 3 }) Indices.Add(first + i);
         }
 
         // One patch of growth, turned to face the way it is seen from.
         void Leafed(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 toward, uint color)
         {
-            if (Vector3.Dot(Vector3.Cross(b - a, c - a), toward) >= 0) Face(a, b, c, color, Leafage, d);
-            else Face(d, c, b, color, Leafage, a);
+            if (Vector3.Dot(Vector3.Cross(b - a, c - a), toward) >= 0) Face(a, b, c, color, Leafage, d, DistrictPanels.Stone);
+            else Face(d, c, b, color, Leafage, a, DistrictPanels.Stone);
         }
     }
 }

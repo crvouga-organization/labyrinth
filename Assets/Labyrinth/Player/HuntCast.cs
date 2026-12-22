@@ -34,6 +34,15 @@ namespace Labyrinth.Player
             Cut(People, (int)Person.Corin, 0x5c, 0xecbb8f, 0xb98a4a, 0x46603f, 0xa8713a, Garment.Jacket, 27);
             Cut(People, (int)Person.Wren, 0x5d, 0xd79f74, 0x402a22, 0x4a5a78, 0xf4ac50, Garment.Smock, 22);
             Cut(People, (int)Person.Perrin, 0x5e, 0xc48a64, 0x5c372b, 0xb0522f, 0x386183, Garment.Smock, 12, height: 1.38f);
+            // The people of the maze. The sisters share a face.
+            Cut(People, (int)Person.Una, 0x72, 0x8a5a40, 0x6f6a62, 0x6a7a45, 0xc98a3a, Garment.Apron, 61, 0xd8ccaa);
+            Cut(People, (int)Person.Halvard, 0x73, 0xe2b48c, 0xb98a4a, 0x7a6a4e, 0x386183, Garment.Jacket, 36, 0xb9ad92);
+            Cut(People, (int)Person.Merrit, 0x74, 0xd79f74, 0xb8b0a4, 0x8d3f38, 0xd8c9a2, Garment.Mantle, 67);
+            Cut(People, (int)Person.Merrow, 0x74, 0xd79f74, 0xb8b0a4, 0x3f5f7a, 0xd8c9a2, Garment.Mantle, 67);
+            Cut(People, (int)Person.Dask, 0x75, 0x7a4a38, 0x1a1412, 0x2f3a4a, 0xc4a15a, Garment.Jacket, 42, 0xe4d8b8);
+            Cut(People, (int)Person.Maren, 0x76, 0xecbb8f, 0x5c372b, 0x5a1f26, 0xb3262e, Garment.Mantle, 30, 0x8a2a30);
+            Cut(People, (int)Person.Ibb, 0x77, 0xc48a64, 0xd8d2c4, 0x4a4436, 0x7a2f35, Garment.Vest, 72, 0xe4dcc4);
+            Cut(People, (int)Person.Esker, 0x78, 0x60362b, 0x8a8378, 0x4f4a42, 0xc49a4a, Garment.Apron, 55);
             work.Enqueue(() =>
             {
                 Mates[(int)MateKind.Issa] = People[(int)Person.Issa];

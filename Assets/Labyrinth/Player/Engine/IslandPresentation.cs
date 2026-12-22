@@ -45,7 +45,7 @@ namespace Labyrinth.Player
             harbor = new Harbor(Island.Port.Landing);
             try
             {
-                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze, start.Models);
+                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze, start.Models, start.Water);
                 crowd = new Crowd();
                 people = new People(start, crowd, district.SurfaceMaterial, camera, district.SpearMesh, district.Chattels, district.Hunt);
                 if (start.Plan != null)
@@ -83,7 +83,7 @@ namespace Labyrinth.Player
         {
             var a = f.Previous;
             var b = f.Current;
-            district.Show(f.Boat, f.Clock, f.Seconds, f.Wind, f.Rain);
+            district.Show(f.Boat, f.Clock, f.Seconds, f.Wind, f.Rain, f.Ride);
             district.ShowMechanisms(f.Blend(a.Entrance, b.Entrance), f.Blend(a.Gate, b.Gate),
                 f.Blend(a.Shortcut, b.Shortcut), f.Blend(a.Sluice, b.Sluice));
             district.ShowPlates(f.Blend(a.PanDepression, b.PanDepression), f.Blend(a.PlateDepression, b.PlateDepression));
@@ -108,6 +108,38 @@ namespace Labyrinth.Player
             }
             crowd.Upload();
             district.ShowContacts();
+            Wet(f, contacts);
+        }
+
+        // Whatever touches the water leaves a mark on it.
+        void Wet(in ViewFrame f, IReadOnlyList<PlayContact> contacts)
+        {
+            var view = f.Current;
+            Point eye = f.Eye;
+            double now = f.Seconds;
+            float rain = f.Rain;
+            for (int i = 0; i < contacts.Count; i++)
+                if (contacts[i].Kind == ContactKind.Foot || contacts[i].Kind == ContactKind.Splash)
+                    district.Strike(contacts[i].At, contacts[i].Y, contacts[i].Loudness * (contacts[i].Kind == ContactKind.Splash ? 1 : .6f), now, rain);
+            void Body(int id, Point at, float y, float high, float wide)
+            {
+                if ((at - eye).Squared < 1600) district.Dip(id, at, y, high, wide, now, rain);
+            }
+            for (int i = 0; i < view.Crew.Count; i++)
+                if (view.Crew[i].Active) { var who = f.SailorAt(i, out _); Body(i, who.Position, who.Y, 1.7f, .22f); }
+            if (f.Cargo.Visible && view.Grip == Grip.Free) Body(100, f.Cargo.At, f.Cargo.Bottom, 2 * Harbor.CargoHalfHeight, Harbor.CargoRadius);
+            if (f.Barrel.Visible) Body(101, f.Barrel.At, f.Barrel.Bottom, .9f, .4f);
+            if (view.Hunt != null)
+            {
+                for (int i = 0; i < view.Hunt.FoeCount; i++)
+                {
+                    ref readonly var foe = ref view.Hunt.Foes[i];
+                    if (foe.Alive) Body(1000 + i, foe.At, foe.Y, Foes.Card(foe.Kind).Height, Foes.Card(foe.Kind).Radius);
+                }
+                for (int i = 0; i < view.Hunt.Piles.Count; i++) Body(200 + i, view.Hunt.Piles[i].At, view.Hunt.Piles[i].Y, .3f, .18f);
+            }
+            Point went = harbor.Boat(view.Phase) - harbor.Boat(f.Previous.Phase);
+            district.Sail(f.Boat, went * (Rules.Hz / (float)Math.Max(1, view.Tick - f.Previous.Tick)), now, rain);
         }
 
         void Listen(in ViewFrame f, IReadOnlyList<PlayContact> contacts)

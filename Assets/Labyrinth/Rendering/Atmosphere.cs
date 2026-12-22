@@ -82,14 +82,18 @@ namespace Labyrinth.Rendering
     // for offline pictures. LabyrinthFrame.hlsl declares the same names.
     internal sealed class FrameFacts
     {
+        // Metres of sea over an eye, 0 above it.
+        public static float Under(Waters waters, System.Numerics.Vector3 eye, float seconds, float rain) =>
+            eye.Y > Harbor.Sea + 3 ? 0 : MathF.Max(0, waters.Sea(new Point(eye.X, eye.Z), seconds, rain) - eye.Y);
+
         public static readonly string[] Names =
         {
             "_LabSun", "_LabKey", "_LabUp", "_LabSide", "_LabDown", "_LabHaze", "_LabWind", "_LabWet",
-            "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabSlide", "_LabShelterMap", "_LabSkinRate"
+            "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabSlide", "_LabShelterMap", "_LabLand", "_LabSkinRate"
         };
         public const int Sun = 0, Key = 1, Up = 2, Side = 3, Down = 4, Haze = 5, Wind = 6, Wet = 7,
-            Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Slide = 13, Shelter = 14, Rates = 15, Scans = 32;
-        public readonly Vector4[] Values = new Vector4[47];
+            Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Slide = 13, Shelter = 14, Land = 15, Rates = 16, Scans = 32;
+        public readonly Vector4[] Values = new Vector4[48];
 
         // The sun is drawn a little larger and dimmer than it is.
         const float SunPower = 20, MoonPower = .052f;
@@ -98,11 +102,20 @@ namespace Labyrinth.Rendering
         float litMist = -1, litRain, blownAt = float.MinValue;
         Point blown;
 
-        // Share of the sky under cloud.
-        public static float Cover(Climate climate, float rain) => .27f + .12f * climate.Humidity + .25f * rain;
+        // What the island's fate lays on the land and hangs in the air.
+        // The rules read the same card.
+        public void Settle(in ThemeCard card)
+        {
+            Values[Land] = new Vector4(card.Snow, card.Ash, card.Mist, card.Cold ? 1 : 0);
+            litMist = -1;
+        }
+
+        // Share of the sky under cloud. Snow and smoke come with a lid on.
+        public float Cover(Climate climate, float rain) => MathF.Min(.80f, .27f + .12f * climate.Humidity + .25f * rain +
+            .10f * Values[Land].X + .20f * Values[Land].Y + .06f * Values[Land].Z);
 
         // Height of the open swell in metres.
-        public static float Sea(float rain) => .85f + .7f * rain;
+        public static float Sea(float rain) => Waters.Size(rain);
 
         // Clouds wander over a pattern that repeats every ten kilometres.
         // The shorter way round from one place on it to another, in km.
@@ -114,10 +127,11 @@ namespace Labyrinth.Rendering
 
         public void Light(Vector3 sun, float rain, float humidity, float cover)
         {
-            float mist = 1 + 1.4f * humidity + 5 * rain;
+            float hung = Values[Land].Z, mist = 1 + 1.4f * humidity + 5 * rain + 3.5f * hung + 5 * Values[Land].Y;
             if (litMist < 0 || Vector3.DistanceSquared(sun, litFrom) > 4e-6f || MathF.Abs(rain - litRain) > .004f ||
                 MathF.Abs(mist - litMist) > .01f) Survey(sun, rain, mist, cover);
-            Values[Haze] = new Vector4(.00016f + .00022f * humidity + .0021f * rain, .012f, .35f, Harbor.Sea);
+            // Mist lies low and thick. Smoke and rain stand higher.
+            Values[Haze] = new Vector4(.00016f + .00022f * humidity + .0021f * rain + .0052f * hung, .012f + .020f * hung * (1 - Values[Land].Y), .35f, Harbor.Sea);
         }
 
         void Survey(Vector3 sun, float rain, float mist, float cover)
@@ -153,15 +167,17 @@ namespace Labyrinth.Rendering
             Vector3 bright = direct * (.17f * cover * MathF.Max(0, sun.Y) * (1 - rain));
             up += bright;
             side += bright * .8f;
-            float veil = Rules.Clamp(.04f * cover + .97f * rain, 0, .985f);
-            Vector3 even = new Vector3(.94f, .98f, 1.04f) * ((grey + Vector3.Dot(up, Weigh)) * .34f);
+            float smoke = Values[Land].Y, snow = Values[Land].X;
+            float veil = Rules.Clamp(.04f * cover + .97f * rain + .55f * smoke + .16f * Values[Land].Z, 0, .985f);
+            Vector3 even = Vector3.Lerp(new Vector3(.94f, .98f, 1.04f), new Vector3(1.10f, .97f, .80f), smoke) * ((grey + Vector3.Dot(up, Weigh)) * .34f);
             up = Vector3.Lerp(up, even, veil);
             side = Vector3.Lerp(side, even * .62f, veil);
             bool day = sun.Y >= -.012f;
             Vector3 key = (day ? direct : moon) * (1 - veil);
             Vector3 toward = day ? sun : -sun;
             Vector3 fall = up + key * MathF.Max(0, toward.Y);
-            Vector3 down = fall * new Vector3(.19f, .165f, .125f);
+            // The colour of the ground comes back up. Snow lights a face from below.
+            Vector3 down = fall * Vector3.Lerp(Vector3.Lerp(new Vector3(.19f, .165f, .125f), new Vector3(.15f, .145f, .14f), smoke), new Vector3(.58f, .61f, .66f), snow);
 
             // Expose for a grey card lying on the ground. The eye follows
             // the light most of the way down, so dusk is dim and night is dark.
@@ -169,7 +185,7 @@ namespace Labyrinth.Rendering
             const float noon = 6.2f;
             float expose = MathF.Min(6.2f, 1.5f / MathF.Pow(MathF.Max(1e-4f, card), .72f) / MathF.Pow(noon, .28f));
             // A storm should feel dark, not like a grey noon.
-            expose *= 1 - .30f * rain;
+            expose *= (1 - .30f * rain) * (1 - .22f * smoke) * (1 - .14f * snow);
             Values[Sun] = new Vector4(toward, day ? 1 : 0);
             Values[Key] = new Vector4(key * expose, Rules.Clamp(.35f * cover + .2f, 0, 1) * (1 - rain));
             Values[Up] = new Vector4(up * expose, SunPower * expose);

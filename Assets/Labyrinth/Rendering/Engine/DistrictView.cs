@@ -13,6 +13,7 @@ namespace Labyrinth.Rendering
     public sealed class DistrictView : IDisposable
     {
         public const float VerticalFov = 1.17f;
+        const float NearShadow = .088f, MiddleShadow = .282f;     // shares of the shadow distance
         static readonly int GlassDimensions = Shader.PropertyToID("_Tideglass");
         static readonly int MillWater = Shader.PropertyToID("_MillWater");
         readonly GameObject root;
@@ -27,7 +28,10 @@ namespace Labyrinth.Rendering
         readonly CameraClearFlags savedClear;
         readonly Material savedSky;
         readonly SeaAndSky nature;
+        readonly CoverView cover;
         readonly ScanTextures scans;
+        readonly ForestView forest;
+        readonly ScanMeshes parts;
         readonly Light savedSun, key;
         readonly DistrictTextures textures;
         readonly DistrictMeshes meshes;
@@ -59,12 +63,21 @@ namespace Labyrinth.Rendering
         public HuntScene Hunt { get; }      // null for a voyage from before runs
         public int MeshCount => meshes.Count;
         public int LampCount => meshes.Lamps;
+        // Marks on the water: a foot or a fall, something in it, the launch.
+        public void Strike(Point at, float y, float force, double now, float rain) => nature.Trails.Marks.Strike(at, y, force, now, rain);
+        public void Dip(int id, Point at, float bottom, float height, float wide, double now, float rain) =>
+            nature.Trails.Marks.Body(id, at, bottom, height, wide, now, rain);
+        public void Sail(Point middle, Point velocity, double now, float rain)
+        {
+            nature.Trails.Marks.Hull(middle, velocity, now, rain);
+            nature.Trails.Show();
+        }
         public Transform Root => root.transform;
         public long Triangles => meshes.Triangles;
 
         public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared,
                             RunPlan plan = null, Func<Chunk, IEnumerable<Vector3>> repeat = null, MazeDrawing maze = null,
-                            DistrictModels models = null)
+                            DistrictModels models = null, WaterDrawing water = null)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             if (!camera) throw new ArgumentNullException(nameof(camera));
@@ -88,11 +101,15 @@ namespace Labyrinth.Rendering
                 textures = new DistrictTextures(tiles, SurfaceMaterial);
                 scans = ScanTextures.For(ingredients);
                 scans.Need();
-                nature = new SeaAndSky(island, prepared, root.transform, ingredients);
+                parts = ScanMeshes.For(ingredients);
+                water = (water ?? new WaterDrawing(island, plan)).Finish();
+                nature = new SeaAndSky(island, prepared, root.transform, ingredients, water);
+                if (plan != null) nature.Facts.Settle(Themes.Card(plan.Theme));
                 meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
                 {
-                    Ground = nature.Ground, Stream = nature.Stream, Models = models
+                    Ground = nature.Ground, Models = models
                 };
+                cover = new CoverView(island, plan, ingredients);
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
                 key.type = LightType.Directional;
                 key.shadows = LightShadows.Soft;
@@ -105,7 +122,7 @@ namespace Labyrinth.Rendering
                     pipeline.shadowDistance = quality.ShadowMetres;
                     // Sharp at the feet, whole trees across the village.
                     pipeline.shadowCascadeCount = 3;
-                    pipeline.cascade3Split = new Vector2(.088f, .282f);
+                    pipeline.cascade3Split = new Vector2(NearShadow, MiddleShadow);
                     if (Application.platform == RuntimePlatform.WebGLPlayer)
                     {
                         webPipeline = pipeline;
@@ -126,9 +143,11 @@ namespace Labyrinth.Rendering
                 wheel = Group("Wheel");
                 wheel.localPosition = axle;
                 boat = Group("Landing boat");
+                nature.Follow(island, water, root.transform, boat);
                 for (int i = 0; i < prepared.Count; ++i)
                 {
                     var chunk = prepared[i] ?? throw new ArgumentException("Missing district mesh", nameof(prepared));
+                    if (chunk.Group == 2) continue; // SeaAndSky draws all water.
                     if (chunk.Group > 3) throw new ArgumentException("Unknown district motion group");
                     Transform parent = chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
                     // The launch vertices have global Y. The wheel arrives in
@@ -141,8 +160,8 @@ namespace Labyrinth.Rendering
                     var mesh = pieces == null ? meshes.Upload(chunk, parent, offset) : null;
                     void Place(Vector3 at)
                     {
-                        if (pieces != null) meshes.Place(pieces, parent, at, chunk.Group == 2, chunk.CastsShadow);
-                        else meshes.Place(mesh, parent, at, chunk.Group == 2, chunk.CastsShadow);
+                        if (pieces != null) meshes.Place(pieces, parent, at, chunk.CastsShadow);
+                        else meshes.Place(mesh, parent, at, chunk.CastsShadow);
                     }
                     Place(offset);
                     if (repeat == null) continue;
@@ -203,6 +222,7 @@ namespace Labyrinth.Rendering
                     gallery[i].gameObject.SetActive(false);
                     seals[i].gameObject.SetActive(false);
                 }
+                forest = new ForestView(island, plan?.Woods ?? Woods.Old(island), ingredients);
                 if (plan != null) Hunt = new HuntScene(plan, island, meshes, SurfaceMaterial, root.transform, maze);
                 meshes.Finish();
 
@@ -327,14 +347,18 @@ namespace Labyrinth.Rendering
         public void Show(int phase, int clock, double seconds, Point wind, float rain) =>
             Show(harbor.Boat(phase), clock, seconds, wind, rain);
 
-        public void Show(Point boat, float clock, double seconds, Point wind, float rain)
+        public void Show(Point boat, float clock, double seconds, Point wind, float rain, Ride ride = default)
         {
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
             if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
-            scans.Step(3);
-            nature.Show(light, wind, seconds);
-            this.boat.localPosition = At(boat);
+            parts.Share(scans, 3);
+            nature.Show(light, wind, seconds, camera);
+            // The launch keeps its heights in the world, so it turns about its deck.
+            var tilt = Quaternion.Euler(-ride.Pitch * Mathf.Rad2Deg, 0, -ride.Roll * Mathf.Rad2Deg);
+            var pivot = new Vector3(0, Harbor.Deck, 0);
+            this.boat.localPosition = At(boat, ride.Heave) + pivot - tilt * pivot;
+            this.boat.localRotation = tilt;
             wheel.localRotation = Quaternion.AngleAxis((float)(WheelAngle(seconds) % (2 * Math.PI)) *
                                                       Mathf.Rad2Deg, axis);
             // The shaders take the colour of the light from the same facts.
@@ -351,8 +375,10 @@ namespace Labyrinth.Rendering
             Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
             Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
             meshes.ShowMeadow(eye);
+            forest.Show(camera, toward, quality.ShadowMetres, NearShadow, MiddleShadow);
             meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
                 Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));
+            meshes.MakeLevels(.001);
             meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
         }
 
@@ -387,7 +413,11 @@ namespace Labyrinth.Rendering
         public void ShowChest(int lidTicks) => lid.localRotation = cofferYaw *
             Quaternion.AngleAxis(Chest.LidAngle(lidTicks) * Mathf.Rad2Deg, Vector3.right);
 
-        public void ShowContacts() => textures.ShowContacts(SurfaceMaterial, meshes.Plain, Contacts);
+        public void ShowContacts()
+        {
+            textures.ShowContacts(SurfaceMaterial, meshes.Plain, Contacts);
+            cover.Show(camera, Contacts);
+        }
 
         public void ShowBallast(Point at, float bottom, float yaw)
         {
@@ -456,7 +486,9 @@ namespace Labyrinth.Rendering
             if (root) { root.SetActive(false); Object.Destroy(root); }
             depth?.Dispose();
             meshes?.Dispose();
+            forest?.Dispose();
             nature?.Dispose();
+            cover?.Dispose();
             if (SurfaceMaterial) Object.Destroy(SurfaceMaterial);
             textures?.Dispose();
         }

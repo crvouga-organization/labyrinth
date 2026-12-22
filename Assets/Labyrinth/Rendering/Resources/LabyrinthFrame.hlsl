@@ -19,13 +19,14 @@ float4 _LabDown;    // light off the ground, height of the sun in radians
 float4 _LabHaze;    // loss per metre at sea level, fall per metre up, glow, sea level
 float4 _LabWind;    // m/s along x and z, speed, seconds
 float4 _LabWet;     // rain, soaked ground, exposure, night
-float4 _LabSwell;   // the way the open swell travels, its height m, unused
+float4 _LabSwell;   // the way the open swell travels, its height m, metres of sea over the eye
 float4 _LabField;   // world to coast field: rotation and offset
 float4 _LabFieldTo; // offset, metres the air has blown along x and z
 float4 _LabBed;     // world to height map: scale then offset
 float4 _LabDeck;    // cloud drift in tiles of 10 km, cover
 float4 _LabSlide;   // km the clouds have moved since the dome was drawn
 float4 _LabShelterMap;   // world to shelter map: scale then offset
+float4 _LabLand;         // snow and ash lying on it, mist over it, ice on still water
 float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
 FRAME_END
 
@@ -75,23 +76,44 @@ half3 Develop(float3 c)
     return pow(saturate(c), 2.2);
 }
 
-// Air between the eye and a point, thinner with height.
-half3 Through(half3 color, float3 p)
+// Light that water sends back along a ray, darker further down.
+half3 Depths(float3 ray)
+{
+    half3 fall = _LabUp.rgb + _LabKey.rgb * (.8 * saturate(_LabSun.y)) * (1 + .9 * pow(saturate(dot(ray, _LabSun.xyz)), 6));
+    return half3(.022, .118, .122) * fall * (.62 + .38 * ray.y) * exp(-.16 * _LabSwell.w);
+}
+
+// Air between the eye and a point, thinner with height, or the sea: the
+// light it adds, and the share of what lies behind that comes through.
+half4 Air(float3 p)
 {
     float3 d = p - _WorldSpaceCameraPos;
     float range = length(d);
     float3 ray = d / max(1e-3, range);
+    [branch] if (_LabSwell.w > 0)
+    {
+        half3 left = exp(-range * float3(.46, .150, .135));
+        return half4(Depths(ray) * (1 - left), dot(left, .3333));
+    }
     float fall = _LabHaze.y, low = max(0, _WorldSpaceCameraPos.y - _LabHaze.w);
     float climb = ray.y * fall;
     float run = abs(climb) > 1e-5 ? (1 - exp(-climb * range)) / climb : range;
     float thick = _LabHaze.x * exp(-low * fall) * max(0, run);
     // Within a few metres clear air changes nothing the eye can see.
-    [branch] if (thick < .0015) return color;
+    [branch] if (thick < .0015) return half4(0, 0, 0, 1);
     half clear = exp(-thick);
     half3 veil = Dome(normalize(float3(ray.x, .03 + max(0, ray.y), ray.z)), 5);
     half sunward = saturate(dot(ray, _LabSun.xyz));
     veil += _LabKey.rgb * (_LabHaze.z * .22 * pow(sunward, 10));
-    return color * clear + veil * (1 - clear);
+    return half4(veil * (1 - clear), clear);
+}
+
+half3 Through(half3 color, float3 p)
+{
+    half4 air = Air(p);
+    // Water takes the red out of things first.
+    [branch] if (_LabSwell.w > 0) return color * exp(-distance(p, _WorldSpaceCameraPos) * float3(.46, .150, .135)) + air.rgb;
+    return color * air.w + air.rgb;
 }
 
 struct Matter
@@ -111,8 +133,30 @@ half3 AmbientLight(float3 n, half shelter)
     return sky * lerp(half3(.14, .135, .105) + .86 * shelter, 1, shelter);
 }
 
+// Where feet, water or a body keep the ground clear. A surface sets it
+// before it asks for its light.
+static half _Swept = 0;
+
+// Snow or ash lies on whatever faces the sky and stands in the open. The
+// scans draw their hollows dark, and those fill first.
+Matter Settled(Matter m)
+{
+    half pale = dot(m.albedo, half3(.2126, .7152, .0722));
+    half lie = smoothstep(.34, .78, m.normal.y - .9 * (pale - .10) - .9 * _Swept) * smoothstep(.16, .52, m.shelter);
+    half snow = lie * _LabLand.x, ash = lie * .8 * _LabLand.y;
+    // A film of grey dulls every face the wind can reach.
+    m.albedo = lerp(m.albedo, half3(.17, .163, .155), max(ash, .30 * _LabLand.y * m.shelter * (1 - _Swept)));
+    m.albedo = lerp(m.albedo, half3(.76, .80, .86), snow);
+    m.normal = normalize(m.normal + float3(0, .7 * (snow + ash), 0));
+    m.rough = lerp(m.rough, .82, max(snow, ash));
+    m.shine = lerp(m.shine, .02, max(snow, ash));
+    m.through *= 1 - max(snow, ash);
+    return m;
+}
+
 half3 Shine(Matter m, float3 eye, half shade)
 {
+    [branch] if (_LabLand.x + _LabLand.y > 0) m = Settled(m);
     float3 n = m.normal, l = _LabSun.xyz;
     float nl = dot(n, l), nv = max(.02, dot(n, eye));
     float3 h = normalize(l + eye);

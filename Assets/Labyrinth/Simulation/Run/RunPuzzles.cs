@@ -77,11 +77,12 @@ namespace Labyrinth.Simulation
                 if (plan.Puzzles[plan.Bars[i].Puzzle] == p) Tell(VoyageEventKind.Moving, plan.Bars[i].Wall.At, plan.Bars[i].Wall.Y + 1, seat);
         }
 
-        // A fire somebody lit by solving for it is as good as any other.
+        // A fire somebody lit by solving for it is as good as any other, and
+        // keeps burning when the maze puts the others out.
         bool Burning(int spot)
         {
             Spot s = plan.Spots[spot];
-            return s.Kind == SpotKind.Hearth || s.Kind == SpotKind.Brazier && run.Puzzles[s.Link].Solved;
+            return s.Kind == SpotKind.Hearth ? run.Burning(spot) : s.Kind == SpotKind.Brazier && run.Puzzles[s.Link].Solved;
         }
 
         // Bars stop a body. They hide nobody, and a stone goes between them.

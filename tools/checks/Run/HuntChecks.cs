@@ -173,6 +173,7 @@ namespace Labyrinth.Checks
                 Console.WriteLine($"{group.Key}: met {group.Count()}, beaten {group.Count(r => r.Stage.ContainsKey("Chest"))}, " +
                     string.Join(", ", group.GroupBy(r => r.Habit).Select(h => $"{h.Key} {h.Count(r => r.Stage.ContainsKey("Chest"))} of {h.Count()}")) +
                     $", {group.Average(r => r.Stage.GetValueOrDefault("Warden")) * Rules.Seconds:F0} s and {group.Average(r => r.Toll.GetValueOrDefault("Warden")):F1} health on average");
+            if (played == 0) return; // only the ways were asked for
             Console.WriteLine($"the Hunter: stalked {all.Sum(r => r.Stalked)} times, ran in {all.Sum(r => r.Chased)} times and was driven off {all.Sum(r => r.Driven)} times in {played} runs, never went further than {all.Max(r => r.Leap):F2} m in a tick" +
                 (all.Min(r => r.Silent) < int.MaxValue ? $", and could be heard {all.Min(r => r.Silent) * Rules.Seconds:F1} s before it struck at the least" : ""));
             Require(all.Max(r => r.Leap) < .6f, "the Hunter appeared out of nothing");

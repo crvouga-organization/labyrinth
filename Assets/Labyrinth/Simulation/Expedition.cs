@@ -248,6 +248,7 @@ namespace Labyrinth.Simulation
             guardians = Guardians.For(Island);
             stall = TradeStand.Fit(Island);
             Prepare(Phase, Lid, default, default, false);
+            frame.Woods = plan?.Edition >= 2 ? plan.Woods : null;
             contacts.Bind(Island, frame);
         }
 

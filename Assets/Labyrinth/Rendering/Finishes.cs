@@ -82,6 +82,7 @@ namespace Labyrinth.Rendering
             int kind = detail & 60;
             uint seed = (uint)(BitConverter.SingleToInt32Bits(across.X + 3 * up.Y) >> 7 ^ BitConverter.SingleToInt32Bits(across.Z + 5 * up.Z) >> 5);
             byte cut = (byte)((seed ^ seed >> 3 ^ seed >> 6) & 7);
+            if (kind >= DistrictPanels.Stone) return (byte)(cut | Laid(normal, across, up));
             if (kind != DistrictPanels.Timber && kind != DistrictPanels.CrossGrain) return cut;
             Vector3 way = across.LengthSquared() > up.LengthSquared() ? across : up;
             Frame(normal, out var side, out var rise);
@@ -89,6 +90,44 @@ namespace Labyrinth.Rendering
             if (kind == DistrictPanels.Timber) angle -= MathF.PI / 2;
             int turn = (int)MathF.Round(angle / Step);
             return (byte)((turn & 31) << 3 | cut);
+        }
+
+        // The lean alone, for wood in a fitting, where the grain runs `way`.
+        // A pole has no panels and is read along the axis each facet faces.
+        public static byte Lean(in Vector3 normal, in Vector3 way, byte detail)
+        {
+            Frame(Read(normal, detail), out var side, out var rise);
+            float angle = MathF.Atan2(Vector3.Dot(way, side), Vector3.Dot(way, rise));
+            if ((detail & 60) == DistrictPanels.Timber) angle -= MathF.PI / 2;
+            return (byte)(((int)MathF.Round(angle / Step) & 31) << 3);
+        }
+
+        // The way it runs, back from the lean, so that a part can be turned.
+        public static Vector3 Grain(in Vector3 normal, byte lean, byte detail)
+        {
+            Frame(Read(normal, detail), out var side, out var rise);
+            float angle = (lean >> 3) * Step + ((detail & 60) == DistrictPanels.Timber ? MathF.PI / 2 : 0);
+            return rise * MathF.Cos(angle) + side * MathF.Sin(angle);
+        }
+
+        static Vector3 Read(in Vector3 normal, byte detail)
+        {
+            if ((detail & 60) != 0) return normal;
+            var size = Vector3.Abs(normal);
+            return size.Y >= MathF.Max(size.X, size.Z) ? new Vector3(0, normal.Y < 0 ? -1 : 1, 0) :
+                size.X > size.Z ? new Vector3(normal.X < 0 ? -1 : 1, 0, 0) : new Vector3(0, 0, normal.Z < 0 ? -1 : 1);
+        }
+
+        // Nobody lifted a stone taller than a knee. A bigger face was laid: a
+        // wall in courses, a coping or a kerb in a row, a pier in a pile. The
+        // shader finds the stones, so a wall of them costs two triangles.
+        public static byte Laid(in Vector3 normal, in Vector3 across, in Vector3 up)
+        {
+            if (MathF.Abs(normal.Y) > .5f) return 0;
+            float wide = across.Length(), tall = up.Length();
+            if (MathF.Abs(across.Y) > MathF.Abs(up.Y)) (wide, tall) = (tall, wide);
+            if (wide > .72f && tall > .62f) return 64;
+            return wide > MathF.Max(.72f, 2 * tall) ? (byte)128 : tall > .62f ? (byte)192 : (byte)0;
         }
 
         // The same frame as the vertex shader builds: up the face, or north on a level one.
@@ -113,7 +152,32 @@ namespace Labyrinth.Rendering
                 cuts[i] = cuts[i + 1] = cuts[i + 2] = cuts[i + 3] = cut;
                 i += 3;
             }
+            if (chunk.Quarry != 0) Lift(chunk, cuts);
             return cuts;
         }
+
+        // The old works are laid in the same courses right through. A margin
+        // or a sloping bed is cut in the stones of the wall it belongs to.
+        // Fallen blocks are shorter than this and stay whole.
+        static void Lift(Chunk chunk, byte[] cuts)
+        {
+            const float block = 1.35f * 1.35f;
+            var v = chunk.Vertices;
+            var f = chunk.Indices;
+            for (int i = 0; i + 2 < f.Length; i += 3)
+            {
+                ref readonly var a = ref v[f[i]];
+                ref readonly var b = ref v[f[i + 1]];
+                ref readonly var c = ref v[f[i + 2]];
+                if (a.Material != 0 || MathF.Abs(a.NY) > .5f) continue;
+                static float Span(in Vertex p, in Vertex q) => (p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z);
+                if (MathF.Max(Span(a, b), MathF.Max(Span(b, c), Span(c, a))) < block) continue;
+                for (int k = 0; k < 3; k++) cuts[f[i + k]] = (byte)(cuts[f[i + k]] & 63 | 64);
+            }
+        }
+
+        // One scan for all the walls that came out of one hill, zero for the
+        // rest. Damp has turned some of the stones green since.
+        public static byte Quarry(int rgb) => rgb == 0 ? (byte)0 : (byte)(Stone((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb) + 1);
     }
 }

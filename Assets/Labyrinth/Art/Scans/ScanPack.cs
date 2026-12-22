@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Labyrinth.Contracts;
@@ -41,18 +43,18 @@ namespace Labyrinth.Art
         internal ScanPart(int page, ScanLevel[] levels) { Page = page; Levels = levels; }
     }
 
-    // One file, read in steps. Shapes come first, then two coded pictures for
-    // every page, which SurfaceStream opens. Nothing is allocated before its
-    // size has been checked against the bytes at hand.
+    // Shapes come first, then two coded pictures for every page of paintings.
+    // Nothing is allocated before its size has been checked against the bytes.
     public sealed class ScanPack
     {
-        public const string Path = "Scans/scans.pack";
         public const string Tag = "LABSCAN2";
-        public const int Limit = 16 << 20, PartLimit = 128, PageLimit = 24;
-        const int Stored = 18;         // bytes of a corner in the file
+        public const int Limit = 12 << 20, PartLimit = 128, PageLimit = 24, PageSize = 1024;
         readonly byte[] bytes;
-        readonly int[] starts, pictures;
-        public readonly int Pages, PageSize, Mips;
+        readonly int[] starts;
+        readonly int shapes;           // where the last shape ends
+        // Colour with coverage, then slope, roughness and open sky, like the
+        // leaf pages.
+        public readonly IReadOnlyList<IngredientSurface> Pages;
         public int Count => starts.Length;
 
         public ScanPack(byte[] bytes)
@@ -60,19 +62,24 @@ namespace Labyrinth.Art
             Check(bytes != null && bytes.Length > 32 && bytes.Length <= Limit);
             this.bytes = bytes;
             Check(Encoding.ASCII.GetString(bytes, 0, 8) == Tag);
-            Pages = Int(8); PageSize = Int(12); Mips = Int(16);
-            int parts = Int(20);
-            Check(Int(24) == bytes.Length && Pages > 0 && Pages <= PageLimit && (PageSize == 512 || PageSize == 1024 || PageSize == 2048));
-            Check(Mips > 0 && PageSize >> Mips - 1 >= 4 && parts > 0 && parts <= PartLimit && parts == Scans.Count);
-            starts = new int[parts]; pictures = new int[2 * Pages];
-            int last = 28 + 4 * (parts + 2 * Pages) - 1;
-            for (int i = 0; i < parts + 2 * Pages; i++)
+            int pages = Int(8), parts = Int(12);
+            Check(Int(16) == bytes.Length && pages > 0 && pages <= PageLimit && parts <= PartLimit && parts == Scans.Count);
+            var all = new int[parts + 2 * pages + 1];
+            int last = 20 + 4 * (all.Length - 1) - 1;
+            for (int i = 0; i < all.Length; i++)
             {
-                int start = Int(28 + 4 * i);
-                Check(start > last && start < bytes.Length);
-                last = start;
-                if (i < parts) starts[i] = start; else pictures[i - parts] = start;
+                all[i] = i + 1 < all.Length ? Int(20 + 4 * i) : bytes.Length;
+                Check(all[i] > last && all[i] <= bytes.Length);
+                last = all[i];
             }
+            starts = new int[parts];
+            Array.Copy(all, starts, parts);
+            shapes = all[parts];
+            byte[] Picture(int index) => bytes.AsSpan(all[index], all[index + 1] - all[index]).ToArray();
+            var list = new IngredientSurface[pages];
+            for (int i = 0; i < pages; i++)
+                list[i] = new IngredientSurface("scans-" + i, 0, new Vector3(.5f), Picture(parts + 2 * i), Picture(parts + 2 * i + 1));
+            Pages = Array.AsReadOnly(list);
         }
 
         static void Check(bool condition)
@@ -86,75 +93,65 @@ namespace Labyrinth.Art
             return bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16 | bytes[at + 3] << 24;
         }
 
-        // Map 0 is colour with alpha. Map 1 is the normal's X and Y, roughness
-        // and open sky. A limit of half the page leaves the finest level coded.
-        public SurfaceStream Open(int map, int page, int limit = int.MaxValue)
-        {
-            Check(map >= 0 && map < 2 && page >= 0 && page < Pages);
-            var stream = new SurfaceStream(bytes, pictures[2 * page + map], limit);
-            Check(stream.Size == PageSize);
-            return stream;
-        }
-
         public ScanPart Part(int index)
         {
-            int at = starts[index], end = index + 1 < starts.Length ? starts[index + 1] : pictures[0];
+            int at = starts[index], end = index + 1 < starts.Length ? starts[index + 1] : shapes;
             ref readonly var scan = ref Scans.At(index);
             int page = Int(at), levels = Int(at + 4);
-            at += 8;
-            Check(page >= 0 && page < Pages && levels == scan.Levels);
+            Check(page >= 0 && page < Pages.Count && levels == scan.Levels);
             var result = new ScanLevel[levels];
+            var input = new ScanCoder(bytes, at + 8 + 8 * levels, end);
             for (int l = 0; l < levels; l++)
             {
-                int corners = Int(at), indices = Int(at + 4);
-                float error = Int(at + 8) * 1e-6f;
-                at += 12;
-                Check(corners >= 3 && corners <= 65535 && indices == 3 * scan.Triangles(l) && error >= 0);
-                Check((long)at + corners * (long)Stored + 2L * indices <= end);
-                result[l] = new ScanLevel(Corners(ref at, corners), Triangles(ref at, indices, corners), error);
+                int corners = Int(at + 8 + 8 * l);
+                float error = Int(at + 12 + 8 * l) * 1e-6f;
+                Check(corners >= 3 && corners <= 65535 && error >= 0);
+                result[l] = new ScanLevel(Corners(input, corners), Triangles(input, 3 * scan.Triangles(l), corners), error);
             }
-            Check(at == end);
+            Check(input.Finished);
             return new ScanPart(page, result);
         }
 
-        // Each field is stored apart as the change from the corner before,
-        // low bytes then high bytes, which packs to about half.
-        ScanCorner[] Corners(ref int at, int count)
+        // How many bits each field of a corner keeps: a box in 8192 steps, an
+        // eighth of a texel, and what light and wind can show of the rest.
+        internal static readonly int[] Kept = { 13, 13, 13, 13, 13, 8, 8, 6, 6, 5, 6, 5, 5 };
+
+        // Every field is coded as the change from the corner before.
+        static ScanCorner[] Corners(ScanCoder input, int count)
         {
             var result = new ScanCorner[count];
-            int from = at;
-            ushort x = 0, y = 0, z = 0, u = 0, v = 0;
-            byte a = 0, b = 0, c = 0, d = 0, wind = 0, open = 0, phase = 0, thin = 0;
+            var last = new int[Kept.Length];
             for (int i = 0; i < count; i++)
             {
-                int s = from + i;
-                ushort Wide(int field) => (ushort)(bytes[s + field * count] | bytes[s + (field + 1) * count] << 8);
-                byte Low(int field) => bytes[s + field * count];
-                x += Step(Wide(0)); y += Step(Wide(2)); z += Step(Wide(4)); u += Step(Wide(6)); v += Step(Wide(8));
-                a += Low(10); b += Low(11); c += Low(12); d += Low(13);
-                wind += Low(14); open += Low(15); phase += Low(16); thin += Low(17);
+                for (int f = 0; f < last.Length; f++)
+                    last[f] = last[f] + input.Signed(f) & (1 << Kept[f]) - 1;
                 ref var to = ref result[i];
-                to.X = x; to.Y = y; to.Z = z; to.W = ushort.MaxValue; to.U = u; to.V = v;
-                to.NormalX = (sbyte)a; to.NormalY = (sbyte)b; to.TangentX = (sbyte)c; to.TangentY = (sbyte)d;
-                to.Wind = wind; to.Open = open; to.Phase = phase; to.Thin = thin;
+                to.X = Share(last[0]); to.Y = Share(last[1]); to.Z = Share(last[2]); to.W = ushort.MaxValue;
+                to.U = Share(last[3]); to.V = Share(last[4]);
+                to.NormalX = (sbyte)last[5]; to.NormalY = (sbyte)last[6];
+                to.TangentX = Turn(last[7]); to.TangentY = Turn(last[8]);
+                to.Wind = Part(last[9], 5); to.Open = Part(last[10], 6); to.Phase = Part(last[11], 5); to.Thin = Part(last[12], 5);
             }
-            at += Stored * count;
             return result;
         }
 
-        static ushort Step(ushort coded) => (ushort)(coded >> 1 ^ -(coded & 1));
+        static ushort Share(int v) => (ushort)(v << 3 | v >> 10);
+        static byte Part(int v, int bits) => (byte)(v << 8 - bits | v >> 2 * bits - 8);
+        static sbyte Turn(int v) => (sbyte)Math.Max(-127, (v << 26 >> 26) * 4);
 
-        ushort[] Triangles(ref int at, int count, int corners)
+        // Counted down from the next unseen corner. Zero introduces it.
+        static ushort[] Triangles(ScanCoder input, int count, int corners)
         {
             var result = new ushort[count];
-            ushort last = 0;
+            int next = 0;
             for (int i = 0; i < count; i++)
             {
-                last += Step((ushort)(bytes[at + i] | bytes[at + count + i] << 8));
-                Check(last < corners);
-                result[i] = last;
+                int back = input.Number(Kept.Length), at = next - back;
+                Check(at >= 0 && at < corners);
+                if (back == 0) next++;
+                result[i] = (ushort)at;
             }
-            at += 2 * count;
+            Check(next == corners);
             return result;
         }
     }

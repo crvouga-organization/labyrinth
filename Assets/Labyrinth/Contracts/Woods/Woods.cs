@@ -38,6 +38,9 @@ namespace Labyrinth.Contracts
         static readonly ConditionalWeakTable<IIsland, Woods>.CreateValueCallback mount = island => new Woods(Grow(island));
         public static Woods For(IIsland island) => charts.GetValue(island, mount);
 
+        // Only the stems the chart lists, as runs of the first edition had them.
+        public static Woods Old(IIsland island) => For(island).Without(t => !t.Surveyed);
+
         readonly Trunk[] trunks;
         // Trunks by eight metre square, in one list.
         readonly int[] first, listed;

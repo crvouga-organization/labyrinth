@@ -65,7 +65,7 @@ namespace Labyrinth.Checks
                 return File.ReadAllBytes(file.FullName);
             }
             var library = IngredientLibrary.Open(Read, args[2]);
-            Require(reads == 1 && library.Entries.Count == 12, "mount only the ingredient index");
+            Require(reads == 1 && library.Entries.Count == 13, "mount only the ingredient index");
             foreach (var info in library.Entries)
                 Require(ReferenceEquals(library.Load(info.Family), library.Load(info.Family)), "reuse the decoded parts");
             Require(reads == 1 + library.Entries.Count, "one read per family");

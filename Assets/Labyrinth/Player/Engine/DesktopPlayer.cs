@@ -299,11 +299,10 @@ namespace Labyrinth.Player
             }
             // The maze is the crew's own, so it is shaped after the land is.
             MazeDrawing maze = null;
-            if (snapshot.HuntPlan != null)
+            async Task Shape(IEnumerable<object> steps)
             {
-                maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island);
                 double until = Time.realtimeSinceStartupAsDouble + .01;
-                foreach (var _ in maze.Steps().Concat(shaped.Models.Steps(maze)))
+                foreach (var _ in steps)
                 {
                     if (Time.realtimeSinceStartupAsDouble < until) continue;
                     await Task.Yield();
@@ -311,7 +310,10 @@ namespace Labyrinth.Player
                     until = Time.realtimeSinceStartupAsDouble + .01;
                 }
             }
-            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, dressed);
+            if (snapshot.HuntPlan != null) await Shape((maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps().Concat(shaped.Models.Steps(maze)));
+            var water = new WaterDrawing(snapshot.Island, snapshot.HuntPlan);
+            await Shape(water.Steps());
+            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, dressed, water);
         }
 
         // How long the land may be worked in one frame, in seconds. Nothing
@@ -467,7 +469,11 @@ namespace Labyrinth.Player
                 // The full textures take their time behind the loading page. A
                 // mounted view goes on with what is left.
                 if (assets != null && district == null)
-                    ScanTextures.For(assets.Library).Step(Math.Min(300, Math.Max(40, Time.unscaledDeltaTime * 300)));
+                {
+                    double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
+                    ScanMeshes.For(assets.Library).Share(ScanTextures.For(assets.Library), share * 1.5);
+                    TreeShelf.For(assets.Library).Step(share * .5);
+                }
                 if (photos != null)
                     while (photos.Result(out bool saved)) ui.Notice(saved ? "Photograph saved" : "Couldn't save photograph");
                 if (focus && options?.Offscreen != true && Keyboard.current?.escapeKey.wasPressedThisFrame == true)

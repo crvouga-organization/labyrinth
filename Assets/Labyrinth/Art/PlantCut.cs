@@ -108,7 +108,7 @@ namespace Labyrinth.Art
             return stem != 0;
         }
 
-        internal void Read(int chunk, List<PlantObservation> output,
+        public void Read(int chunk, List<PlantObservation> output,
                            Func<PlantObservation,PlantObservation?> attach = null)
         {
             if ((uint)chunk >= SurveyGrid.Chunks*SurveyGrid.Chunks)

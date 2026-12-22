@@ -1,5 +1,7 @@
+using System.IO;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using Labyrinth.Art;
@@ -137,6 +139,104 @@ namespace Labyrinth.Baking
                 Check(height / count > 40 && height / count < 215);
             }
             lock (Seen) Seen.Add(digest);
+        }
+
+        // Share of a level whose closed pieces hold a negative volume. Faces
+        // and normals of such a piece agree, but it shows only its inside.
+        static float Inward(ScanLevel level, Func<int, Vector3> at)
+        {
+            var weld = new Dictionary<Vector3, int>();
+            var point = new int[level.Corners.Length];
+            for (int i = 0; i < point.Length; i++)
+                if (!weld.TryGetValue(at(i), out point[i])) weld.Add(at(i), point[i] = weld.Count);
+            var root = Enumerable.Range(0, weld.Count).ToArray();
+            int Find(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
+            var edges = new Dictionary<(int, int), int>();
+            var faces = level.Indices;
+            for (int f = 0; f < faces.Length; f++)
+            {
+                int a = point[faces[f]], b = point[faces[f % 3 == 2 ? f - 2 : f + 1]], x = Find(a), y = Find(b);
+                if (x != y) root[Math.Max(x, y)] = Math.Min(x, y);
+                edges[(a, b)] = edges.GetValueOrDefault((a, b)) + 1;
+                edges[(b, a)] = edges.GetValueOrDefault((b, a)) - 1;
+            }
+            var open = new HashSet<int>(edges.Where(e => e.Value != 0).Select(e => Find(e.Key.Item1)));
+            var volume = new Dictionary<int, double>();
+            double all = 0, wrong = 0;
+            Vector3 middle = at(0);
+            for (int pass = 0; pass < 2; pass++)
+                for (int f = 0; f < faces.Length; f += 3)
+                {
+                    int piece = Find(point[faces[f]]);
+                    Vector3 a = at(faces[f]) - middle, b = at(faces[f + 1]) - middle, c = at(faces[f + 2]) - middle, n = Vector3.Cross(b - a, c - a);
+                    if (pass == 0) { volume[piece] = volume.GetValueOrDefault(piece) + Vector3.Dot(a, n); all += n.Length(); }
+                    else if (volume[piece] < 0 && !open.Contains(piece)) wrong += n.Length();
+                }
+            return (float)(wrong / all);
+        }
+
+        // Every kind is there, coarser levels are coarser, faces agree with
+        // their normals, and every page decodes to its last level.
+        static void Scanned(ScanPack pack)
+        {
+            int kinds = 0;
+            for (int k = 0; k < (int)ScanKind.Count; k++)
+            {
+                int count = Scans.Of((ScanKind)k).Count;
+                Check(count > 0);
+                kinds += count;
+            }
+            Check(kinds == Scans.Count && pack.Count == Scans.Count);
+            static Vector3 Direction(sbyte x, sbyte z)
+            {
+                float a = x / 127f, b = z / 127f, y = 1 - MathF.Abs(a) - MathF.Abs(b), fold = MathF.Max(-y, 0);
+                return Vector3.Normalize(new Vector3(a + (a >= 0 ? -fold : fold), y, b + (b >= 0 ? -fold : fold)));
+            }
+            for (int i = 0; i < pack.Count; i++)
+            {
+                var scan = Scans.At(i);
+                Vector3 low = new Vector3(scan.MinX, scan.MinY, scan.MinZ), span = new Vector3(scan.MaxX, scan.MaxY, scan.MaxZ) - low;
+                void Hold(bool rule, string what)
+                {
+                    if (!rule) throw new InvalidDataException("Part " + scan.Name + ": " + what + ".");
+                }
+                Hold(Scans.Find(scan.Name) == i && scan.Height > .005f && scan.Radius > .005f && scan.Radius < 40, "name or size");
+                Hold(span.X > .005f && span.Y > .005f && span.Z > .005f, "flat box");
+                float error = -1;
+                int triangles = int.MaxValue;
+                foreach (var level in pack.Part(i).Levels)
+                {
+                    Hold(level.Indices.Length / 3 < triangles && level.Indices.Length <= 3 * 8000, "levels do not get coarser");
+                    Hold(level.Error >= error, "a coarser level claims to be closer to the scan");
+                    error = level.Error; triangles = level.Indices.Length / 3;
+                    double agree = 0, area = 0;
+                    Vector3 At(int corner)
+                    {
+                        var c = level.Corners[corner];
+                        return low + span * new Vector3(c.X, c.Y, c.Z) / 65535f;
+                    }
+                    for (int f = 0; f < level.Indices.Length; f += 3)
+                    {
+                        int a = level.Indices[f], b = level.Indices[f + 1], c = level.Indices[f + 2];
+                        Hold(a != b && b != c && c != a, "empty triangle");
+                        var face = Vector3.Cross(At(b) - At(a), At(c) - At(a));
+                        var normal = Direction(level.Corners[a].NormalX, level.Corners[a].NormalY);
+                        area += face.Length();
+                        agree += Vector3.Dot(face, normal);
+                    }
+                    Hold(area > 0 && (scan.Cutout || agree > .6 * area), $"normals agree with faces by {agree / area:0.00}");
+                    if (!scan.Cutout) Hold(Inward(level, At) < .02f, "a closed piece is inside out");
+                }
+            }
+            System.Threading.Tasks.Parallel.For(0, 2 * pack.Pages.Count,
+                new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+            {
+                var page = pack.Pages[i / 2];
+                var stream = new SurfaceStream(i % 2 == 0 ? page.Colour : page.Relief, 0);
+                Check(stream.Size == ScanPack.PageSize);
+                foreach (bool _ in stream.Decode()) { }
+                Check(stream.Level == 0);
+            });
         }
 
         internal static void CheckFamily(Recipe recipe, IngredientFamily family)
@@ -397,6 +497,10 @@ namespace Labyrinth.Baking
                             }
                         }
                     }
+                    break;
+                case "scans":
+                    Check(products == 0);
+                    Scanned(new ScanPack(family.Scans));
                     break;
                 default: throw new ArgumentException("Unknown recipe.");
             }

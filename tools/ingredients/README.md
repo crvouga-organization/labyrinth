@@ -86,6 +86,7 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | houses | `casement`, `shutter` and `loft` pivot at window centres. `awning`, `fishmonger` and `inn` hang from wall brackets. Local +Z faces out. `russets`, `pears` and `greens` rest on the base of a 626 × 479 mm crate in an occupied market. |
 | leafage | `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. `cutouts` packs original twig, seed grass, flower and fern silhouette coverage into the four linear channels of a 512 × 512 tile. |
 | pigments | `wetness` has 32 dry-to-wet samples per sRGB row. Rows follow tar, iron, pine, jade, gold, brass, copper, red, linen, hemp, teak, oak, pitch, umber and glow. |
+| scans | One pack of scanned rocks, wood, plants and props with their paintings. `Contracts/Scans.cs` lists the parts in metres. See [scans](../scans/README.md). |
 | skerries | `outcrop-N` crosses local water level. The buried foot, undercut and crest share the same strike and bedding. |
 | surfaces | The scanned materials, coded, in the order of `Contracts/Surfaces.cs`, each with metres per repeat and mean colour. See [Materials](Materials/README.md). |
 | timbres | Twelve 48 kHz mono strikes cover five footings, bell, wheel, mechanism, latch, lift, discovery and banking. Live contacts still own timing, pressure, acoustics and selection. |

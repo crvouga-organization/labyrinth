@@ -12,17 +12,7 @@ namespace Labyrinth.Rendering
     // so nothing here decides or remembers an outcome.
     public sealed partial class HuntScene
     {
-        const float FoeRange = 78, PropRange = 120;
-
-        struct Track
-        {
-            public FoeKind Kind;
-            public FoeState State;
-            public int Began;
-            public float Walked, Pace;
-            public Vector3 Last;
-            public bool Known;
-        }
+        const float PropRange = 120;
 
         struct Flash { public int Kind; public Vector3 At; public double Born; public float Size; }
 
@@ -32,15 +22,12 @@ namespace Labyrinth.Rendering
         readonly Transform[] lids, turning, glowing, ropes;
         readonly float[] lidTurn, dial;
         readonly Transform[] teeth, falls;
-        readonly Mesh[][] beasts = new Mesh[(int)FoeKind.Count][];
         readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[5], puffs = new Mesh[5];
         readonly Mesh flames, lamp;
         readonly List<(Light Source, float Power)> fires = new List<(Light, float)>();
         readonly List<Vector3> hearths = new List<Vector3>();
         readonly Light[] lamps = new Light[Rules.Crew];
         readonly Light glow;
-        readonly Track[] tracks = new Track[RunState.MostFoes];
-        readonly N4[] pose = new N4[FoeMotion.MostParts];
         readonly List<Flash> flashes = new List<Flash>();
         RenderParams solid;
 
@@ -156,12 +143,6 @@ namespace Labyrinth.Rendering
                 meshes.Place(meshes.Upload("Hedge leaves", bed.Leaves, leaves: true), parent, At(bed.At, bed.Y), shadows: false);
             }
 
-            for (int i = 0; i < beasts.Length; i++)
-            {
-                var parts = Fittings.Beast((FoeKind)i);
-                beasts[i] = new Mesh[parts.Length];
-                for (int k = 0; k < parts.Length; k++) beasts[i][k] = meshes.Upload(((FoeKind)i).ToString() + " " + k, parts[k]);
-            }
             for (int i = 1; i < (int)Ware.Count; i++) { var ware = (Ware)i; if (Wares.IsWeapon(ware)) weapons[i] = Shape(100 + i, () => Fittings.Weapon(ware)); }
             weapons[(int)Ware.Count] = Shape(100 + (int)Ware.Count, () => Fittings.Weapon(Ware.Count));
             for (int i = 1; i < piles.Length; i++) { var ware = (Ware)i; piles[i] = Shape(200 + i, () => Fittings.Pile(ware)); }
@@ -181,6 +162,7 @@ namespace Labyrinth.Rendering
             }
             for (int i = 0; i < lamps.Length; i++) lamps[i] = Point("Crew lantern", new Color(1, .72f, .38f));
             glow = Point("Burning Tideglass", new Color(1, .8f, .42f));
+            BuildFoes(island, meshes, parent);
             if (plan.Edition < 2) return;
             BuildMaze(island, meshes, parent);
             BuildPuzzles(island, meshes, parent);
@@ -309,8 +291,7 @@ namespace Labyrinth.Rendering
                 if (from.Kind == m.Kind && from.At.Distance(m.At) < 2) at = Vector3.Lerp(At(from.At, from.Y), at, alpha);
                 Draw(thrown[m.Kind], Matrix4x4.TRS(at, Turn(m.Velocity.Yaw) * Quaternion.AngleAxis(m.Kind == 1 ? 0 : time * 500, Vector3.right), Vector3.one));
             }
-            for (int i = 1; i < run.FoeCount; i++)
-                Show(i, i < before.FoeCount ? before.Foes[i] : run.Foes[i], run.Foes[i], alpha, time, eye, dt);
+            ShowFoes(before, run, alpha, time, eye, dt);
 
             for (int i = flashes.Count - 1; i >= 0; i--)
             {
@@ -324,35 +305,6 @@ namespace Labyrinth.Rendering
             ShowMaze(before, run, alpha, time, eye, dt);
             ShowPuzzles(before, run, alpha, time, eye, dt);
             ShowIsland(before, run, alpha, time, eye, dt);
-        }
-
-        void Show(int index, in Foe before, in Foe foe, float alpha, float time, Vector3 eye, float dt)
-        {
-            ref Track track = ref tracks[index];
-            if (foe.Kind != track.Kind || !track.Known) track = new Track { Kind = foe.Kind, State = foe.State, Began = foe.Timer, Known = true, Last = At(foe.At, foe.Y) };
-            if (foe.State != track.State) { track.State = foe.State; track.Began = foe.Timer + 1; }
-            bool steady = before.Kind == foe.Kind && before.At.Distance(foe.At) < 2;
-            Vector3 at = steady ? Vector3.Lerp(At(before.At, before.Y), At(foe.At, foe.Y), alpha) : At(foe.At, foe.Y);
-            float moved = (at - track.Last).magnitude;
-            track.Last = at;
-            if (moved < 2 && dt > 0)
-            {
-                track.Walked = (track.Walked + moved) % 1000;
-                track.Pace += (moved / dt - track.Pace) * (1 - Mathf.Exp(-12 * dt));
-            }
-            var parts = beasts[(int)foe.Kind];
-            if (parts.Length == 0 || (at - eye).sqrMagnitude > FoeRange * FoeRange || !foe.Alive && foe.Timer >= FoeMotion.Remains) return;
-            var card = Foes.Card(foe.Kind);
-            int span = foe.Kind == FoeKind.Warden ? track.Began : foe.State switch
-            {
-                FoeState.Windup => card.Windup, FoeState.Strike => card.Strike, FoeState.Recover => card.Recover, _ => track.Began
-            };
-            float progress = !foe.Alive ? (foe.Timer + alpha) / FoeMotion.Remains :
-                foe.Timer < 0 ? 1 : 1 - (foe.Timer + 1 - alpha) / Mathf.Max(1, span);
-            FoeMotion.Pose(foe.Kind, foe.State, progress, track.Walked, track.Pace, time, pose);
-            float yaw = steady ? Mathf.LerpAngle(before.Yaw * Mathf.Rad2Deg, foe.Yaw * Mathf.Rad2Deg, alpha) : foe.Yaw * Mathf.Rad2Deg;
-            var root = Matrix4x4.TRS(at, Quaternion.AngleAxis(yaw, Vector3.up), Vector3.one);
-            for (int i = 0; i < parts.Length; i++) Draw(parts[i], root * Convert(pose[i]));
         }
 
         // Row vectors there, column vectors here.
@@ -371,6 +323,7 @@ namespace Labyrinth.Rendering
         public void Lantern(int seat, bool lit, Point at, float y, float yaw, double seconds, bool own)
         {
             var light = lamps[seat];
+            heads[seat] = seconds > 0 ? At(at, y + 1.6f) : (Vector3?)null; // for whoever is watching them
             if (light.enabled != lit) light.enabled = lit;
             if (!lit) return;
             var hand = At(at + Point.Forward(yaw) * .32f + Point.Forward(yaw).Right * -.3f, y + 1.12f);
