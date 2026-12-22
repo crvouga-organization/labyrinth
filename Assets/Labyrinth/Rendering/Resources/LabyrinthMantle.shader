@@ -123,7 +123,8 @@ Shader "Labyrinth/Mantle"
                 bool side = abs(look.x) > abs(look.y);
                 float2 q = side ? uv : uv.yx, a = side ? look.xy : look.yx, qx = side ? du : du.yx, qy = side ? dv : dv.yx;
                 float main = max(.05, abs(a.x)), slope = look.z / main, way = a.x > 0 ? -1 : 1;
-                float s = q.x / gap + 1.3 * Patch(float2(q.y * 4.7, 3.7));
+                // No two of them are plumb, or they would line up as a grain.
+                float s = q.x / gap + 2.6 * Patch(float2(q.y * 3.3, q.x * 1.4 + 3.7)) + .7 * Patch(float2(q.y * 11, q.x * 3));
                 float k = way > 0 ? ceil(s) : floor(s), run = abs(k - s) * gap, depth = run * slope;
                 float2 at = float2(depth + k * .377, q.y - run * a.y / main + k * .731), bent = float2(slope, 1);
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, at, page, qx * bent, qy * bent);
