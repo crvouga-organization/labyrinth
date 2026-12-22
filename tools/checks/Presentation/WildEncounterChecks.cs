@@ -90,7 +90,7 @@ namespace Labyrinth.Checks
                 change(copy);
                 return copy;
             }
-            Reject(() => Read(Edit(b => b[0] = 2)), "unknown record version");
+            Reject(() => Read(Edit(b => b[0] = 3)), "unknown record version");
             Reject(() => Read(Edit(b => b[1] = 0)), "empty record");
             Reject(() => Read(Edit(b => b[1] = 97)), "record over its limit");
             Reject(() => Read(Edit(b => b[1] = 2)), "short record");
@@ -106,6 +106,28 @@ namespace Labyrinth.Checks
             Reject(() => Write(new[] { records[0], records[0] }), "repeated key");
             Reject(() => Write(new[] { new WildEncounter(range.Index, 1, delay), records[0] }), "keys out of order");
 
+            // One of them stands beside its lane, so every record says where.
+            const int metre = WildEncounter.Metre, patience = WildEncounter.Patience;
+            var beside = new WildEncounter(range.Index, 1, x: metre, z: -metre / 2, rise: metre / 4, push: patience, step: WildEncounter.Pace);
+            byte[] both = Write(new[] { records[0], beside });
+            Require(both.Length == 2 + 20 * 2 && both[0] == 2, "size of a record beside the lane");
+            var stood = Read(both);
+            Require(stood[0].Key == records[0].Key && !stood[0].Aside && stood[1].Key == beside.Key && stood[1].X == beside.X &&
+                    stood[1].Z == beside.Z && stood[1].Rise == beside.Rise && stood[1].Push == patience && stood[1].Step == beside.Step,
+                    "a record beside the lane changed on its way");
+            range.ObserveSlot(0, 1, out _, out var bed);
+            var moved = beside.Place(bed);
+            Require(moved.At.Distance(bed.At + beside.Shift) < 1e-4f && MathF.Abs(moved.Y - bed.Y - .25f) < 1e-4f && moved.Effort == 0,
+                    "an animal does not stand where its record says");
+            WildEncounter Off(int x = 0, int z = 0, int rise = 0, int push = 0, int step = 0) => new WildEncounter(range.Index, 1, 0, x: x, z: z, rise: rise, push: push, step: step);
+            Reject(() => Write(new[] { Off(x: 3 * metre, push: patience) }), "an animal too far from its lane");
+            Reject(() => Write(new[] { Off(x: metre) }), "an animal that stepped aside for nobody");
+            Reject(() => Write(new[] { Off(x: metre, rise: 2 * metre, push: patience) }), "an animal in the air");
+            Reject(() => Write(new[] { Off(rise: metre, push: patience) }), "an animal above its lane");
+            Reject(() => Write(new[] { Off(x: metre, push: patience, step: 100) }), "an animal that runs aside");
+            Reject(() => Write(new[] { Off(push: WildEncounter.Most + 1) }), "more pushing than counts");
+            Reject(() => Read(both.AsSpan(0, both.Length - 1).ToArray()), "truncated record beside the lane");
+
             byte[] Write(WildEncounter[] list)
             {
                 using var stream = new MemoryStream();
@@ -113,7 +135,7 @@ namespace Labyrinth.Checks
                 return Read(stream.ToArray()).Length == list.Length ? stream.ToArray() : null;
             }
 
-            Console.WriteLine("Wild encounters passed: absent records, delayed lanes, clock wrap, mounts and damaged records");
+            Console.WriteLine("Wild encounters passed: absent records, delayed lanes, steps aside, clock wrap, mounts and damaged records");
         }
     }
 }
