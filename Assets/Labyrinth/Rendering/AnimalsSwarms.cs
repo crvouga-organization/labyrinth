@@ -18,6 +18,7 @@ namespace Labyrinth.Rendering
 
         readonly AnimalPlaces places;
         readonly IIsland island;
+        readonly Waters waters;
         readonly ulong seed;
         readonly float plenty;
         readonly float[] fright;
@@ -31,7 +32,7 @@ namespace Labyrinth.Rendering
 
         public Swarms(AnimalPlaces places, IReadOnlyList<Vector3> lights, ulong seed)
         {
-            this.places = places; this.seed = seed; island = places.Island;
+            this.places = places; this.seed = seed; island = places.Island; waters = Waters.For(island);
             plenty = places.Fate.Snow > .5f ? 0 : places.Plenty * (1 - .5f * places.Fate.Rain);
             fright = new float[places.Shoals.Count]; away = new Vector2[places.Shoals.Count];
             Array.Fill(cellX, int.MinValue);
@@ -163,6 +164,7 @@ namespace Labyrinth.Rendering
 
         void Shoal(AnimalNews news, float s, AnimalSheet sheet)
         {
+            float length = AnimalBody.For(AnimalKind.Fish).Reach;
             for (int i = 0; i < fright.Length; i++)
             {
                 var (home, radius) = places.Shoals[i];
@@ -181,9 +183,13 @@ namespace Labyrinth.Rendering
                     var out_ = at - new Vector2(home.X, home.Z);
                     if (out_.Length() > radius) at = new Vector2(home.X, home.Z) + out_ * (radius / out_.Length());
                     float flee = Atan2(Sin(Atan2(away[i].X, away[i].Y) - head), Cos(Atan2(away[i].X, away[i].Y) - head));
+                    // Under the water that is over them now, nose and tail: a trough or a steep wave would leave them in the air.
+                    float size = .62f + .22f * o, yaw = head + .16f * Sin(drift * 1.3f) + flee * scare;
+                    Point middle = new Point(at.X, at.Y), nose = Point.Forward(yaw) * (length * size);
+                    float moment = (float)news.Seconds, level = Min(waters.Sea(middle + nose, moment, news.Rain), waters.Sea(middle - nose, moment, news.Rain)) + Min(0, WaterTiles.Chop(middle, waters.Swell.At(middle), news.Wind, moment, 24)) - .05f;
                     sheet.Put(new AnimalSight
                     {
-                        Kind = AnimalKind.Fish, At = new Vector3(at.X, Harbor.Sea - .16f - .13f * Rules.Unit(own, 4) - .05f * scare, at.Y), Yaw = head + .16f * Sin(drift * 1.3f) + flee * scare, Size = .62f + .22f * o, Tint = 0x808080, Own = o,
+                        Kind = AnimalKind.Fish, At = new Vector3(at.X, level - .16f - .13f * Rules.Unit(own, 4) - .05f * scare, at.Y), Yaw = yaw, Size = size, Tint = 0x808080, Own = o,
                         Mood = new Mood { Seconds = s, Own = o, Beat = s * (1.9f + .5f * o) + 5 * scare + o * 7, Power = .35f + .6f * scare, Go = 1 }
                     });
                 }

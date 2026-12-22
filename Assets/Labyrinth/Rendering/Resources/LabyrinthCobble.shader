@@ -5,6 +5,16 @@ Shader "Labyrinth/Cobble"
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry+10" }
+        HLSLINCLUDE
+        #include "LabyrinthFrame.hlsl"
+        #include "LabyrinthSkins.hlsl"
+        struct CobbleIn
+        {
+            float4 position : POSITION;
+            float4 facts : COLOR;       // normal, tone
+            float4 more : TEXCOORD0;    // metres over the water + .5, moss, metres over the bed
+        };
+        ENDHLSL
         Pass
         {
             Name "Cobble"
@@ -18,15 +28,7 @@ Shader "Labyrinth/Cobble"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #include "LabyrinthFrame.hlsl"
-            #include "LabyrinthSkins.hlsl"
 
-            struct CobbleIn
-            {
-                float4 position : POSITION;
-                float4 facts : COLOR;       // normal, tone
-                float4 more : TEXCOORD0;    // metres over the water + .5, moss, metres over the bed
-            };
             struct CobbleVaryings
             {
                 float4 clip : SV_POSITION;
@@ -79,6 +81,34 @@ Shader "Labyrinth/Cobble"
                 half3 color = Shine(m, eye, KeyShade(p, n)) + LampLight(p, i.clip, m.normal, m.albedo);
                 return half4(Develop(Through(color, p)), 1);
             }
+            ENDHLSL
+        }
+        Pass
+        {
+            // On the bed, on the bank and on one another.
+            Name "Shadows"
+            Tags { "LightMode"="ShadowCaster" }
+            ColorMask 0
+            Cull Off
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex CobbleCast
+            #pragma fragment CobbleDepth
+            float3 _LightDirection;
+            struct CobbleShade { float4 clip : SV_POSITION; };
+            CobbleShade CobbleCast(CobbleIn v)
+            {
+                CobbleShade o;
+                float3 p = TransformObjectToWorld(v.position.xyz);
+                o.clip = TransformWorldToHClip(ApplyShadowBias(p, v.facts.xyz * 2 - 1, _LightDirection));
+                #if UNITY_REVERSED_Z
+                    o.clip.z = min(o.clip.z, o.clip.w * UNITY_NEAR_CLIP_VALUE);
+                #else
+                    o.clip.z = max(o.clip.z, o.clip.w * UNITY_NEAR_CLIP_VALUE);
+                #endif
+                return o;
+            }
+            half4 CobbleDepth(CobbleShade i) : SV_Target { return 0; }
             ENDHLSL
         }
     }
