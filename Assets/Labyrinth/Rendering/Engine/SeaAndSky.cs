@@ -49,6 +49,8 @@ namespace Labyrinth.Rendering
         readonly WaterSight outlook;
         public Material Sky { get; }
         public Material Ground { get; }
+        // What the hills hide from here.
+        internal Skyline Land { get; }
         public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
 
         public SeaAndSky(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null)
@@ -112,6 +114,7 @@ namespace Labyrinth.Rendering
                 }
 
                 var heights = GroundHeights.Fit(prepared);
+                Land = new Skyline(heights);
                 var halves = new ushort[heights.Metres.Length];
                 for (int i = 0; i < halves.Length; i++) halves[i] = Mathf.FloatToHalf(heights.Metres[i]);
                 Shader.SetGlobalTexture(Bed, Map("Land and sea bed", GroundHeights.Size, GraphicsFormat.R16_SFloat, halves));

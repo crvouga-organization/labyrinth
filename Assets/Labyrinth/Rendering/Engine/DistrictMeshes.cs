@@ -35,6 +35,7 @@ namespace Labyrinth.Rendering
         readonly List<Piece> waiting = new List<Piece>();
         IEnumerator<int> work;
         readonly List<Standing> standing = new List<Standing>();
+        int asked;
 
         internal sealed class Piece
         {
@@ -49,16 +50,35 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // One part that stands still. It is drawn unless a wall or a hill hides
+        // it, and even then it may throw a shadow somebody sees.
+        sealed class Sighted
+        {
+            public readonly MeshRenderer Renderer;
+            readonly bool casts;
+            bool walled, wallsShade, sunk, hillsShade, off, only;
+            public Sighted(MeshRenderer renderer) { Renderer = renderer; casts = renderer.shadowCastingMode == ShadowCastingMode.On; }
+            public void Walls(bool hide, bool shades) { if (walled == hide && wallsShade == shades) return; walled = hide; wallsShade = shades; Apply(); }
+            public void Hills(bool hide, bool shades) { if (sunk == hide && hillsShade == shades) return; sunk = hide; hillsShade = shades; Apply(); }
+            void Apply()
+            {
+                bool hidden = walled || sunk, shades = casts && hidden && (!walled || wallsShade) && (!sunk || hillsShade);
+                if (off != (hidden && !shades)) Renderer.forceRenderingOff = off = !off;
+                if (only != shades) { only = shades; Renderer.shadowCastingMode = shades ? ShadowCastingMode.ShadowsOnly : casts ? ShadowCastingMode.On : ShadowCastingMode.Off; }
+            }
+        }
+
         sealed class Standing
         {
             public readonly MeshRenderer Renderer;
             public readonly MeshFilter Filter;
             public readonly Piece Piece;
+            public readonly Sighted Sight;
             public readonly System.Numerics.Vector3 Low, High;
             public int Level;
             public Standing(MeshRenderer renderer, Piece piece, System.Numerics.Vector3 shift)
             {
-                Renderer = renderer; Filter = renderer.GetComponent<MeshFilter>(); Piece = piece;
+                Renderer = renderer; Filter = renderer.GetComponent<MeshFilter>(); Piece = piece; Sight = new Sighted(renderer);
                 Low = piece.Low + shift; High = piece.High + shift;
             }
         }
@@ -338,24 +358,27 @@ namespace Labyrinth.Rendering
         }
 
         // parent: the district itself, which never moves.
-        public void Place(Piece[] pieces, Transform parent, Vector3 local, bool shadows = true, List<MeshRenderer> kept = null)
+        public void Place(Piece[] pieces, Transform parent, Vector3 local, bool shadows = true) => Place(pieces, parent, local, shadows, null);
+
+        void Place(Piece[] pieces, Transform parent, Vector3 local, bool shadows, List<Sighted> kept)
         {
             var shift = new System.Numerics.Vector3(local.x, local.y, local.z);
             foreach (var piece in pieces)
             {
                 var one = Node(piece.Levels[0], parent, local, piece.Skin, shadows);
-                standing.Add(new Standing(one, piece, shift));
-                kept?.Add(one);
+                var stands = new Standing(one, piece, shift);
+                standing.Add(stands);
+                kept?.Add(stands.Sight);
             }
         }
 
         // A part that stands still, in pieces and with levels if the loading made them.
-        public void Place(string name, Fittings part, Transform parent, Vector3 local, bool shadows = true, List<MeshRenderer> kept = null)
+        void Place(string name, Fittings part, Transform parent, Vector3 local, bool shadows, List<Sighted> kept)
         {
             var models = Models?.Take(part);
             if (models != null) { Place(Upload(name, models), parent, local, shadows, kept); return; }
             var one = Place(Upload(name, part), parent, local, shadows: shadows);
-            kept?.Add(one.GetComponent<MeshRenderer>());
+            kept.Add(new Sighted(one.GetComponent<MeshRenderer>()));
         }
 
         // Colour and shadows share a level, so nothing shades itself.
@@ -373,6 +396,23 @@ namespace Labyrinth.Rendering
                 if (next == old) continue;
                 if (next) one.Filter.sharedMesh = next;
                 one.Renderer.enabled = next;
+            }
+        }
+
+        // The hills hide most of an island from anywhere on it. A share of the
+        // parts is asked for in every frame, and all of them after a jump.
+        // toward: the sun. reach: metres from the eye that have shadows.
+        public void ShowLand(Skyline land, Vector3 eye, Vector3 toward, float reach)
+        {
+            if (standing.Count == 0) return;
+            bool all = land.Look(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
+            var sun = new System.Numerics.Vector3(toward.x, toward.y, toward.z);
+            for (int i = all ? standing.Count : (standing.Count + Skyline.Round - 1) / Skyline.Round; i > 0; i--)
+            {
+                asked = (asked + 1) % standing.Count;
+                var one = standing[asked];
+                bool hidden = land.Hides(one.Low, one.High);
+                one.Sight.Hills(hidden, hidden && land.Shades(one.Low, one.High, sun, reach));
             }
         }
 

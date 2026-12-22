@@ -33,8 +33,7 @@ namespace Labyrinth.Rendering
         readonly List<Court> courts = new List<Court>();
         sealed class Court
         {
-            public readonly List<MeshRenderer> Large = new List<MeshRenderer>(), Small = new List<MeshRenderer>();
-            public bool Hidden;
+            public readonly List<Sighted> Large = new List<Sighted>(), Small = new List<Sighted>();
         }
         MantleSight sight;
         MantleSight.Part[] seen;
@@ -78,12 +77,8 @@ namespace Labyrinth.Rendering
         // still throws its shadow over them.
         static void Hide(Court court, bool hidden, bool throws)
         {
-            if (court.Hidden == hidden) return;
-            court.Hidden = hidden;
-            foreach (var part in court.Small) part.forceRenderingOff = hidden;
-            foreach (var part in court.Large)
-                if (throws) part.shadowCastingMode = hidden ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
-                else part.forceRenderingOff = hidden;
+            foreach (var part in court.Small) part.Walls(hidden, false);
+            foreach (var part in court.Large) part.Walls(hidden, throws);
         }
 
         // The blocks in the order they were placed.
