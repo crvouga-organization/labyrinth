@@ -114,9 +114,9 @@ namespace Labyrinth.Rendering
                     if (q.Y > high.Y || q.X < low.X || q.X > high.X || q.Z < low.Z || q.Z > high.Z) break;
                     if (q.Y > low.Y) met += leaf[At(q)];
                 }
-                sum += MathF.Exp(-.62f * met);
+                sum += MathF.Exp(-.42f * met);
             }
-            return sum / Looks.Length;
+            return .16f + .84f * sum / Looks.Length;
         }
 
         void Leaf(TreeDice dice)
