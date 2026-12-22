@@ -170,7 +170,7 @@ namespace Labyrinth.Player
                     FoeKind.Rat => "Brought down by cellar rats", FoeKind.Sentinel => "Crushed by a sentinel. You looked away",
                     FoeKind.Acolyte => "Burned by an acolyte's ember", FoeKind.Hound => "Run down by hounds",
                     FoeKind.Rival => "Robbed and beaten by rival hunters", FoeKind.Hunter => "Caught by the Hunter",
-                    FoeKind.Warden => "Broken by the Drowned Warden", _ => "Killed in the maze"
+                    FoeKind.Warden => "Broken by the Drowned Warden", _ => FoeWords.Cause((FoeKind)killer)
                 };
             return (Harm)killer switch
             {
@@ -183,7 +183,7 @@ namespace Labyrinth.Player
         {
             FoeKind.Warden => "Somebody on the island knows what he cannot bear.",
             FoeKind.Hunter => "It crouches before it leaps. Dodge late.",
-            FoeKind.Porter => "", _ => Foes.Card((FoeKind)killer).Tell
+            FoeKind.Porter => "", _ => FoeWords.Lesson((FoeKind)killer)
         } : (Harm)killer switch
         {
             Harm.Spikes => "They click before they rise.", Harm.Fever => "A tonic or a warm fire breaks a fever.",

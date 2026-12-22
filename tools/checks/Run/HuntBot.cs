@@ -224,7 +224,7 @@ namespace Labyrinth.Checks.Run
             {
                 Foe f = Run.Foes[i];
                 Point d = f.At - p.Position;
-                if (!f.Alive || f.Kind == FoeKind.Porter || f.State is FoeState.Rest or FoeState.Prowl || d.Length > 2.4f) continue;
+                if (!f.Alive || f.Kind == FoeKind.Porter || f.State is FoeState.Rest or FoeState.Prowl || Foes.Hidden(f) || d.Length > 2.4f) continue;
                 look = d;
                 if (v.Ready == 0 && v.Swing == 0 && verb == Verb.None) verb = Verb.Attack;
             }
@@ -307,6 +307,7 @@ namespace Labyrinth.Checks.Run
             }
             foreach (var r in life.Village.Residents)
                 if (r.Position.Distance(Here) < 5 && r.Position.Distance(Here) > 1) seen.Add((r.Position, .4f));
+            Shunned(seen);
             return seen;
         }
 
@@ -337,7 +338,7 @@ namespace Labyrinth.Checks.Run
                         Point d = p - Here;
                         if (d.Length < best - .02f) { best = d.Length; stall = 0; }
                         else if (++stall > Rules.Hz * 5 / 4) { Say($"held up at {Here} y {Self.Y:F2} before {p}, item {game[BodyId.Tideglass].Position} loaded {Loaded}{Beside()}"); again = true; break; }
-                        float pace = d.Length < .9f || Loaded && stage != "Escape" ? 1 : Walking.Sprint;
+                        float pace = d.Length < .9f || Loaded && stage != "Escape" || Hush() ? 1 : Walking.Sprint;
                         Point walk = d.Unit * MathF.Min(pace, MathF.Max(.12f, d.Length * 6));
                         if (Halt(walk)) { Tick(look: d); stall = 0; continue; }
                         Tick(walk, d);
@@ -430,6 +431,8 @@ namespace Labyrinth.Checks.Run
             float reach = card.Radius + Mechanics.SailorRadius + 1.1f + card.Lunge;
             switch (f.State)
             {
+                case FoeState.Windup when f.Kind is FoeKind.Crier or FoeKind.Crawler or FoeKind.FeverSac: return f.Kind == FoeKind.FeverSac && f.Timer <= 2 && gap < 2.8f;
+                case FoeState.Leap: return f.Timer <= 6 && gap < 3.4f;
                 case FoeState.Windup: return f.Kind != FoeKind.Acolyte && f.Timer <= 2 && gap < reach;
                 case FoeState.Strike: return gap < reach;
                 case FoeState.Sweep: return f.Timer is <= 7 and >= 3 && gap < 4.9f;
@@ -446,12 +449,13 @@ namespace Labyrinth.Checks.Run
             if (Me.Lit != (night && Me.Oil > 0)) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
             // Nothing can follow a boat, and nobody should step out of one.
             if (game.Phase % Harbor.Journey != 0 && Harbor.OnBoat(Here, game.Phase)) return false;
+            if (Clear()) return true;
             int best = -1;
             float range = float.MaxValue;
             for (int i = 0; i < Run.FoeCount; i++)
             {
                 ref Foe f = ref Run.Foes[i];
-                if (!f.Alive || f.Kind == FoeKind.Porter || f.State is FoeState.Rest or FoeState.Prowl or FoeState.Flee) continue;
+                if (!f.Alive || f.Kind == FoeKind.Porter || f.State is FoeState.Rest or FoeState.Prowl or FoeState.Flee || Foes.Hidden(f)) continue;
                 float gap = f.At.Distance(Here);
                 if (gap > 13 || MathF.Abs(f.Y - Self.Y) > 2.4f) continue;
                 if (Landing(f, gap))
@@ -470,7 +474,7 @@ namespace Labyrinth.Checks.Run
                 }
                 if (ignored.TryGetValue(i, out int until) && Run.Ticks < until) continue;
                 if (f.Kind != FoeKind.Warden && gap > 9 && f.State != FoeState.Chase) continue;
-                if (f.Kind == FoeKind.Moth && gap > 3.5f || f.Kind == FoeKind.Sentinel && gap > 4.5f) continue;
+                if (f.Kind == FoeKind.Moth && gap > 3.5f || f.Kind == FoeKind.Sentinel && gap > 4.5f || !Worth(f, gap)) continue;
                 if (gap < range) { range = gap; best = i; }
             }
             if (Heal(range) || Aid(range)) return true;
@@ -501,6 +505,7 @@ namespace Labyrinth.Checks.Run
             float strike = arm.Reach + card.Radius - .15f;
 
             if (f.Kind == FoeKind.Warden && Bane(f, gap, facing)) return;
+            if (Manage(f, gap, strike, facing)) return;
             // It is stone while it is watched. Turn away, listen and roll.
             if (f.Kind == FoeKind.Sentinel && Me.Weapon != Ware.Maul && f.State is FoeState.Notice or FoeState.Chase or FoeState.Windup or FoeState.Strike && gap < 5)
             {
