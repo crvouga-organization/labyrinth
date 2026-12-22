@@ -264,6 +264,7 @@ function render(cam, index, seconds) {
   frame.set(new Float32Array(bin, F.frame, frame.length))
   levels = F.levels === undefined ? null : new Uint8Array(bin, F.levels)
   if (seconds !== undefined) frame[27] = seconds
+  frame[54] = Math.log2(2048 / DW)   // a smaller sky starts with sharper mips
   const side = tune.atlas || Math.round(1 / view[71])
   if (side !== ATLAS) { ATLAS = side; cascades() }
   view[71] = 1 / ATLAS; tune.tick++
@@ -423,6 +424,8 @@ window.look = {
       const want = Math.min(t.aniso, to.aniso ?? 16)
       if (t.now !== want) { t.now = want; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(t.target, t.id); gl.texParameterf(t.target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, want) }
     }
+    // {"scan":512} leaves out the widest level of the scanned materials.
+    for (const k of ['_LabSkin', '_LabGrain']) { const t = textures[k], at = Math.round(Math.log2(1024 / (to.scan ?? 1024))); if (t && (t.base ?? 0) !== at) { t.base = at; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(t.target, t.id); gl.texParameteri(t.target, gl.TEXTURE_BASE_LEVEL, at) } }
     skip.clear(); for (const k of to.without ?? []) skip.add(k)
   },
   // Two frames in flight, the way a game loop runs. Each frame gives the time
