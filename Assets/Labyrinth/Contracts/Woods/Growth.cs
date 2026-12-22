@@ -148,7 +148,17 @@ namespace Labyrinth.Contracts
                 // Whoever opens the door sees out.
                 open.Keep(plot.Door, plot.Door + (plot.Door - plot.Walls.Center).Unit * 9, 4);
             }
-            foreach (var wall in island.FittedWalls()) open.Keep(wall, 3.4f);
+            foreach (var wall in island.FittedWalls())
+            {
+                bool house = false;
+                foreach (var plot in island.Plots) house |= plot.Walls.Center.Equals(wall.Center);
+                // Stone that came down lies half as far again as the wall stood high,
+                // and little takes root in it.
+                var (x, z) = open.Cm(wall.Center);
+                int high = house || (uint)x >= Span * 200 || (uint)z >= Span * 200 ? 0
+                    : Math.Max(0, (int)Math.Round((double)wall.Top * 100) - atlas.Land[Cell(x, z)].BedCm);
+                open.Keep(wall, 3.4f + Math.Min(1600, high) * .015f);
+            }
             var port = island.Port;
             var harbor = new Harbor(port.Landing);
             open.Keep(port.Landing, port.Center, 13);
@@ -319,7 +329,8 @@ namespace Labyrinth.Contracts
                 ulong draw = Rules.Stream(dart, 11);
                 int a = (int)(draw & 255), b = (int)(draw >> 8 & 255), d = (int)(draw >> 16 & 255);
                 // Where the wind is strong nothing grows tall.
-                int lee = Lee(c) - hard[i] * 2 - Math.Max(0, (int)pasture[i]);
+                // Hollows are out of the wind and hold the deep soil.
+                int lee = Lee(c) - hard[i] * 2 - (pasture[i] > 0 ? pasture[i] : pasture[i] * 3);
                 if (pass == 0)
                 {
                     if (edge < 0) continue;
@@ -366,11 +377,8 @@ namespace Labyrinth.Contracts
             return all;
         }
 
-        public static int Gale = 220, Shear = 40;
         // The share of its height that the wind lets a tree reach, in thousandths.
-        static int Lee(in LandCell c) => 1000 - Math.Max(0, c.Wind - 140) * 2 - Math.Min(Most, Math.Max(0, c.Wind - Gale) * Shear);
-        public static int Most = 550;
-        public static int Low = 330;
+        static int Lee(in LandCell c) => 1000 - Math.Max(0, c.Wind - 140) * 2 - Math.Min(550, Math.Max(0, c.Wind - 220) * 40);
         static int Cell(int x, int z) => (z + 200) / 400 * Side + (x + 200) / 400;
 
         // A surveyed stem keeps its root and its species and becomes a full tree.
@@ -382,7 +390,7 @@ namespace Labyrinth.Contracts
             // In the open it stays a low broad tree, pruned by wind and teeth.
             int lee = Lee(c);
             int height = Math.Max((int)Math.Round((double)stem.Height * 128), (habit.Least + (habit.Most - habit.Least) * (int)(stem.Identity >> 8 & 63) / 64) * lee / 1000);
-            height = Math.Max(Math.Min(height, 320), height * (1000 - Math.Max(0, pasture) * Low / 100) / 1000);
+            height = Math.Max(Math.Min(height, 320), height * (1000 - Math.Max(0, pasture) * 33 / 10) / 1000);
             ulong draw = Rules.Stream(stem.Identity, 0x5354414eUL);
             return new Trunk(stem.At, height * .01f, height * habit.Bole * 1e-5f, height * habit.Crown * 1e-4f, habit.Kind, id,
                 (byte)(draw >> 24), (byte)(draw >> 32), 0, false, true);

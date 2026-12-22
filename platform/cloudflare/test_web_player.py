@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 import web_player as web
-from player.build import NATIVE_EDITOR, WEB_MODULE
+from player.build import FAMILIES, NATIVE_EDITOR, WEB_MODULE
 
 
 class BrowserPlayer(unittest.TestCase):
@@ -36,8 +36,8 @@ class BrowserPlayer(unittest.TestCase):
         chart.write_bytes(b"islands")
         parts = assets / "Ingredients"
         parts.mkdir()
-        index = bytearray(b"LABART01\x0e")
-        for i in range(14):
+        index = bytearray(b"LABART01") + bytes([FAMILIES])
+        for i in range(FAMILIES):
             content = f"ingredient {i}".encode()
             digest = sha256(content).digest()
             self.family = parts / (digest.hex() + ".ingredient")

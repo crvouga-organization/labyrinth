@@ -29,6 +29,9 @@ namespace Labyrinth.Checks
                 Expect(triangles <= most && f.Corners.Length < 65536 && f.Joints.Length < 64, $"{kind} has {triangles} triangles and {f.Joints.Length} joints");
                 Require(f.Corners.All(c => c.One < f.Joints.Length && c.Two < f.Joints.Length && c.Share >= 0 && c.Share <= .5f && MathF.Abs(c.Normal.Length() - 1) < .01f), $"{kind} has a corner nobody holds");
 
+                var far = Sculptor.Far(f, .34f);
+                Expect(far.Indices.Length / 3 < triangles * .45f && far.Corners.Length > 60, $"{kind} keeps {far.Indices.Length / 3} of {triangles} triangles in the distance");
+
                 var card = Foes.Card(kind);
                 Bone[] Pose(FoeState state, float progress, float walked = 0, float pace = 0, float seconds = 2, int phase = 1, float lift = 0)
                 {
@@ -109,7 +112,7 @@ namespace Labyrinth.Checks
                     for (int t = card.Recover; t > 0; t--) Tick(FoeState.Recover, t);
                     for (int t = 20; t > 0; t--) Tick(FoeState.Stunned, t);
                 }
-                Console.WriteLine($"{card.Name,-22} {triangles,6} triangles, {f.Joints.Length,2} joints, a tell of {tell:F2} m, {(boss ? "" : $"{jump:F2} m a frame at most, into {leap}")}{(feet == null ? "" : $", feet slide in {slide * 100:F0} of 100 steps")}");
+                Console.WriteLine($"{card.Name,-22} {triangles,6} triangles, {far.Indices.Length / 3,5} far off, {f.Joints.Length,2} joints, a tell of {tell:F2} m, {(boss ? "" : $"{jump:F2} m a frame at most, into {leap}")}{(feet == null ? "" : $", feet slide in {slide * 100:F0} of 100 steps")}");
                 Expect(slide <= .12f, $"{kind} skates");
                 Expect(tell >= .12f * MathF.Min(1, card.Height), $"{kind} gives nothing away");
                 Expect(jump < .56f * MathF.Max(.9f, f.Reach), $"{kind} jumps {jump:F2} m in one frame");

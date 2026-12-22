@@ -35,7 +35,7 @@ Shader "Labyrinth/Plant"
             float4 normal : NORMAL;     // facing, open sky
             float4 along : TANGENT;     // which way the picture runs
             float2 uv : TEXCOORD0;
-            float4 trait : COLOR;       // page, phase, spare, a draw of the leaf
+            float4 trait : COLOR;       // page, phase, weed of the sea, a draw of the leaf
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -46,7 +46,7 @@ Shader "Labyrinth/Plant"
             half4 normal : TEXCOORD1;   // facing, open sky
             half3 along : TEXCOORD2;
             float3 uv : TEXCOORD3;      // place on the page and the page
-            half4 tint : TEXCOORD4;     // colour, how dry
+            half4 tint : TEXCOORD4;     // colour, weed
         };
 
         float3 PlantBent(float3 p, float3 foot, float sway, float phase)
@@ -79,7 +79,9 @@ Shader "Labyrinth/Plant"
             moist = lerp(moist, .5, smoothstep(40, 46, distance(foot.xz, _WorldSpaceCameraPos.xz)));
             float dry = saturate(.75 - 1.1 * moist + .5 * (own - .5) + .9 * step(.88, v.trait.w));
             half3 tint = lerp(half3(.86, .98, .80), half3(1.32, 1.12, .84), saturate(dry * .8)) * (.82 + .36 * Hash12(foot.zx * 2.9 + v.trait.w));
-            o.tint = half4(tint, dry);
+            // Weed lies brown and slick, darker the fresher it came in.
+            tint = lerp(tint, half3(.62, .36, .42) * (.55 + .75 * v.trait.w), v.trait.z);
+            o.tint = half4(tint, v.trait.z);
             o.clip = TransformWorldToHClip(o.world);
             return o;
         }
@@ -118,7 +120,7 @@ Shader "Labyrinth/Plant"
                 m.rough = .58;
                 m.shine = .022 * smoothstep(22, 5, away);
                 m.through = vein.b * .85;
-                half wet = _LabWet.y;
+                half wet = max(_LabWet.y, i.tint.a * .8);
                 m.albedo *= 1 - .22 * wet;
                 m.rough = lerp(m.rough, .32, wet * .8);
                 // Leaves in front keep the sun off those behind.

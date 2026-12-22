@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import promotion
 import server_image as image
-from player.build import NATIVE_EDITOR
+from player.build import FAMILIES, NATIVE_EDITOR
 from player.test_catalogue import make_catalogue
 from player.test_server_payload import SERVER_ASSEMBLIES, make_server_payload
 
@@ -35,7 +35,7 @@ class ServerImage(unittest.TestCase):
         ingredients.mkdir()
         self.index = ingredients / "ingredients.index"
         self.index.write_bytes(b"fixture ingredients")
-        for i in range(14):
+        for i in range(FAMILIES):
             payload = f"ingredient {i}".encode()
             self.ingredient = ingredients / (sha256(payload).hexdigest() + ".ingredient")
             self.ingredient.write_bytes(payload)

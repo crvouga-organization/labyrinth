@@ -98,7 +98,9 @@ namespace Labyrinth.Scanning
                         var t = l.G[a] * (1 - u - v) + l.G[b] * u + l.G[c] * v;
                         t = Vector3.Normalize(t - n * Vector3.Dot(t, n));
                         var up = Vector3.Cross(n, t);
-                        colour += seen.Colour;
+                        // The game has no metal. Bright iron would read as white paint,
+                        // so it goes in as the dull dark thing it is on a quay.
+                        colour += seen.Colour * (1 - .65f * seen.Metal);
                         normal += new Vector3(Vector3.Dot(seen.Normal, t), Vector3.Dot(seen.Normal, up), MathF.Max(.02f, Vector3.Dot(seen.Normal, n)));
                         rough += seen.Roughness; dark += seen.Shade;
                         if (hits++ > 0) continue;
