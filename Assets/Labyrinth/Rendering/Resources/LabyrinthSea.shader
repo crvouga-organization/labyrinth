@@ -183,7 +183,6 @@ Shader "Labyrinth/Sea"
             #pragma vertex SeaVertex
             #pragma fragment SeaFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
 
             half4 SeaFragment(SeaVaryings i) : SV_Target
             {

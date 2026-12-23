@@ -93,7 +93,6 @@ Shader "Labyrinth/Rock"
             #pragma vertex RockVertexMain
             #pragma fragment RockFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
 
             half4 RockFragment(RockVaryings i) : SV_Target
             {

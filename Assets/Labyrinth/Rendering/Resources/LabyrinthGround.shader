@@ -80,7 +80,6 @@ Shader "Labyrinth/Ground"
             #pragma vertex GroundVertexMain
             #pragma fragment GroundFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
 
             // The two surfaces that show most at a point. Only these are read.
             // UPRIGHT marks one that stands, and is laid on from the side.
