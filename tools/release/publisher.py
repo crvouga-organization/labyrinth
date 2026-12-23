@@ -87,13 +87,12 @@ def build(sha, reservation, root):
     if root.exists():
         shutil.rmtree(root)
     run("git", "-c", "core.hooksPath=/dev/null", "clone", "--depth=1", "--single-branch",
-        "--branch=main", "--no-tags", REMOTE, root)
+        "--branch=main", "--no-tags", REMOTE, root, timeout=900)  # A busy disk is slow, not broken.
     if run("git", "rev-parse", "HEAD", cwd=root) != sha:
         raise ValueError("Checkout changed")
     check_head(sha)
-    queue = shutil.which("homelab-heavy")
-    output = run(*([queue] if queue else []), sys.executable, "-IB",
-                 "tools/headless/browser_release.py", "build", "--run", str(reservation),
+    # It waits for its own turn on this computer, and exits with 75 if none came.
+    output = run(sys.executable, "-IB", "tools/headless/browser_release.py", "build", "--run", str(reservation),
                  cwd=root, timeout=7200)
     plan = json.loads(output.splitlines()[-1])
     receipt = root / ".local/browser-release" / str(plan["id"]) / "handoff/web/receipt.json"
@@ -285,7 +284,7 @@ def compile_release(state, root):
         report(sha, "failure", broken)
         return
     save(state)
-    report(sha, "pending", "Building on the release host")
+    report(sha, "pending", "Building on the release host once it has room")
     try:
         plan = build(sha, number // 1000, root)
         if (plan["revision"] != sha or plan["id"] != number or
