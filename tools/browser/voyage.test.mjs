@@ -32,15 +32,19 @@ function crossing(peer, departure) {
     assert.ok(Math.abs(s.ahead - departure.ahead) < 0.05, "Captain slipped on the moving launch");
     thirds.add(Math.floor(3 * s.phase / peer.last.phase));
   }
+  console.log("Seat %d saw %d launch updates across %d thirds. Largest gap %d ticks.", peer.seat,
+    moving.length, thirds.size, Math.max(...moving.map((s, i) => s.phase - (moving[i - 1]?.phase ?? 0)),
+      peer.last.phase - moving.at(-1).phase));
   assert.equal(thirds.size, 3, "Did not observe the entire crossing");
   assert.ok(Math.abs(peer.last.z - departure.z - 27) < 0.05, "Launch stopped away from the pier");
   return start;
 }
 
-// A whole-run budget for five seatings on a software renderer. On the hosted
-// runner each takes 36-45 s since the overhaul (8-17 s before), and 390 s ran
-// out during the restart. Each step keeps its own shorter limit.
-test("Two browser profiles share the launch crossing and recover a saved seat", { timeout: 600_000 }, async t => {
+// Five seatings can each take up to 120 s on a software renderer. The
+// 600 s total expired on the final return after four successful seatings
+// took 56–87 s each. Budget five more minutes for menus, turns and travel.
+// Each operation still has its own deadline within the 30-minute CI job.
+test("Two browser profiles share the launch crossing and recover a saved seat", { timeout: 900_000 }, async t => {
   // browserHost verifies the network namespace and package pair first. Only
   // this headless test browser maps the site to the disposable TLS listener.
   const host = await browserHost(t);
@@ -49,7 +53,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
   const browsers = [], peers = [];
   try {
     const options = { viewport: { width: 480, height: 300 } };
-    browsers.push(await launch(host));
+    browsers.push(await launch(host, true));
     const owner = await browsers[0].newContext(options);
     const captain = await owner.newPage();
     const created = await menu(captain);
@@ -73,7 +77,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.equal(a.first.phase, 0);
     await look(captain, a);
 
-    browsers.push(await launch(host));
+    browsers.push(await launch(host, true));
     const visitor = await browsers[1].newContext(options);
     const guest = await visitor.newPage();
     const b = await open(guest, host, peers, invite);
