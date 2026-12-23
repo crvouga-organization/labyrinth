@@ -99,7 +99,7 @@ namespace Labyrinth.Rendering
                 list.Add(rock);
             }
             foreach (var body in stones.Bodies) survey.Mark(body.At, body.Radius * .95f);
-            if (layered?.Atlas?.Wildlife == null) return;
+            if (survey.Snowed || layered?.Atlas?.Wildlife == null) return;
             foreach (var home in layered.Atlas.Wildlife.Homes)
             {
                 if (FieldGuide.Animal(home.Species).Activity != Behaviour.Pollinate || feeding.Contains(home.Food) ||
@@ -218,7 +218,7 @@ namespace Labyrinth.Rendering
                 {
                     case GrowthForm.Fern: Ferns(bed, root, key, plant); break;
                     case GrowthForm.Shrub: Bush(bed, root, key, plant); break;
-                    case GrowthForm.Flower: case GrowthForm.Herb: Blossom(bed, root, key, plant); break;
+                    case GrowthForm.Flower: case GrowthForm.Herb: if (!survey.Snowed) Blossom(bed, root, key, plant); break;
                     case GrowthForm.Reed: case GrowthForm.Sedge: Rushes(bed, root, key, plant, species.Form == GrowthForm.Reed); break;
                 }
             }

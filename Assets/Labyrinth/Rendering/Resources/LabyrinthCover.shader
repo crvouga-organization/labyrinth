@@ -121,9 +121,10 @@ Shader "Labyrinth/Cover"
             float2 root = tile.xz + v.position.xy * COVER_TILE;
             // Too far off for its rank, wherever its tuft draws it: gone before
             // the maps are read. No tuft shows more than 1.26 of its share.
+            // Nothing flowers in the snow.
             bool flower = v.trait.w > .1;
             float flat_ = max(0, distance(root, _WorldSpaceCameraPos.xz) - .7);
-            [branch] if (flower ? flat_ > 42 : rank >= 1.26 * StandingAt(flat_))
+            [branch] if (flower ? flat_ > 42 || _LabLand.x > .5 : rank >= 1.26 * StandingAt(flat_))
             {
                 o = (BladeVaryings)0;
                 o.clip = float4(0, 0, -9, 1);
