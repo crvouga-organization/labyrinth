@@ -88,7 +88,8 @@ GitHub Actions builds and publishes each push to protected main in one run of
 | --- | --- |
 | Tests, double bake and reservation | GitHub-hosted |
 | Server and Web build | The Unity runner |
-| Two-browser voyage, then deploy and live page check | GitHub-hosted |
+| Two-browser voyage | The Unity runner, on its GPU |
+| Deploy and live page check | GitHub-hosted |
 
 `release/browser` on the commit turns green only when the live site serves that
 build. Runs queue one at a time, and GitHub keeps only the newest waiting push.
@@ -123,7 +124,11 @@ LABYRINTH_RUNNER_TOKEN=$(gh api -X POST \
 systemctl --user status labyrinth-runner.service
 ```
 
-The build waits for its turn among the [other expensive
+The voyage draws on the host's GPU, because software rendering is too slow to
+keep a player seated. It runs in a private network namespace, so the account
+needs passwordless `sudo`. Deployment credentials stay on hosted jobs.
+
+The build and the voyage wait for their turn among the [other expensive
 jobs](../tools/headless/README.md#share-the-computer) of that account.
 
 Run **browser-ci** to rehearse a build without publishing. With **compare** it
