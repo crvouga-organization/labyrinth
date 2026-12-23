@@ -33,9 +33,11 @@ namespace Labyrinth.Rendering
         // Of each edge a row of squares looks through: the directions in which
         // nothing stands in the way yet, and the rise over what does in the rest.
         readonly float[] lows, highs, rises;
-        // For each square how high something must stand for its shadow to be
-        // seen, as high as the same ray of light is at the zero of the map.
-        readonly float[] lit;
+        // For each square how high something must stand for its shadow to be seen
+        // in that square, or past its far edge along X or along Z. As high as the
+        // same ray of light is at the zero of the map.
+        struct Lit { public float Here, X, Z; public float Least => MathF.Min(Here, MathF.Min(X, Z)); }
+        readonly Lit[] lit;
         Vector3 eye = new Vector3(float.NaN), sun;
         float fallX, fallZ, fall;
         bool inside, shaded;
@@ -48,7 +50,7 @@ namespace Labyrinth.Rendering
             left = low.X - Maze.Pitch * (Round + .5f); near = low.Z - Maze.Pitch * (Round + .5f);
             wide = (int)MathF.Round((high.X - low.X) / Maze.Pitch) + 1 + 2 * Round; deep = (int)MathF.Round((high.Z - low.Z) / Maze.Pitch) + 1 + 2 * Round;
             east = new float[wide * deep]; north = new float[wide * deep];
-            floor = new float[wide * deep]; rise = new float[wide * deep]; lit = new float[wide * deep];
+            floor = new float[wide * deep]; rise = new float[wide * deep]; lit = new Lit[wide * deep];
             lows = new float[wide]; highs = new float[wide]; rises = new float[wide];
             for (int i = 0; i < east.Length; i++)
             {
@@ -218,12 +220,12 @@ namespace Labyrinth.Rendering
                     float closest = MathF.Sqrt(dx * dx + dz * dz);
                     // Where the light comes into the square first, and where it leaves it.
                     float first = Along(sx > 0 ? x0 : x0 + Maze.Pitch, sz > 0 ? z0 : z0 + Maze.Pitch);
-                    float least = float.MaxValue;
-                    if (closest < reach) least = MathF.Max(floor[at], Height(rise[at], closest, MathF.Sqrt(fx * fx + fz * fz))) + first;
+                    var to = new Lit { Here = float.MaxValue };
+                    if (closest < reach) to.Here = MathF.Max(floor[at], Height(rise[at], closest, MathF.Sqrt(fx * fx + fz * fz))) + first;
                     float outX = Along(sx > 0 ? x0 + Maze.Pitch : x0, sz > 0 ? z0 : z0 + Maze.Pitch), outZ = Along(sx > 0 ? x0 : x0 + Maze.Pitch, sz > 0 ? z0 + Maze.Pitch : z0);
-                    least = MathF.Min(least, Behind(i > 0, i > 0 ? lit[at + sx] : 0, i > 0 ? east[at - (sx > 0 ? 0 : 1)] : None, outX, floor[at], closest < reach));
-                    least = MathF.Min(least, Behind(j > 0, j > 0 ? lit[at + sz * wide] : 0, j > 0 ? north[at - (sz > 0 ? 0 : wide)] : None, outZ, floor[at], closest < reach));
-                    lit[at] = least;
+                    to.X = Behind(i > 0, i > 0 ? lit[at + sx].Least : 0, i > 0 ? east[at - (sx > 0 ? 0 : 1)] : None, outX, floor[at], closest < reach);
+                    to.Z = Behind(j > 0, j > 0 ? lit[at + sz * wide].Least : 0, j > 0 ? north[at - (sz > 0 ? 0 : wide)] : None, outZ, floor[at], closest < reach);
+                    lit[at] = to;
                 }
             }
         }
@@ -262,9 +264,19 @@ namespace Labyrinth.Rendering
             if (!inside || !shaded) return true;
             int c0 = Column(low.X - Loose), c1 = Column(high.X + Loose), r0 = Row(low.Z - Loose), r1 = Row(high.Z + Loose);
             if (c0 < 0 || r0 < 0 || c1 >= wide || r1 >= deep) return true;
-            float least = float.MaxValue;
-            for (int z = r0; z <= r1; z++) for (int x = c0; x <= c1; x++) least = MathF.Min(least, lit[x + wide * z]);
-            return high.Y + Loose + Along(fallX > 0 ? high.X + Loose : low.X - Loose, fallZ > 0 ? high.Z + Loose : low.Z - Loose) >= least;
+            float top = high.Y + Loose, x0 = fallX > 0 ? high.X + Loose : low.X - Loose, z0 = fallZ > 0 ? high.Z + Loose : low.Z - Loose, ray = top + Along(x0, z0);
+            for (int z = r0; z <= r1; z++)
+            for (int x = c0; x <= c1; x++)
+            {
+                ref readonly var to = ref lit[x + wide * z];
+                if (ray >= to.Here) return true;
+                // It has to get to the edge before it comes down to the ground.
+                float over = top - floor[x + wide * z];
+                float farX = left + (fallX > 0 ? x + 1 : x) * Maze.Pitch - x0, farZ = near + (fallZ > 0 ? z + 1 : z) * Maze.Pitch - z0;
+                if (ray >= to.X && MathF.Max(0, fallX > 0 ? farX : -farX) * fall <= over * MathF.Abs(fallX)) return true;
+                if (ray >= to.Z && MathF.Max(0, fallZ > 0 ? farZ : -farZ) * fall <= over * MathF.Abs(fallZ)) return true;
+            }
+            return false;
         }
     }
 }
