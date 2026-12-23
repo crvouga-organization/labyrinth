@@ -5,6 +5,7 @@ using Labyrinth.Art;
 using Labyrinth.Audio;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
+using Labyrinth.Rendering;
 
 namespace Labyrinth.Player
 {
@@ -14,8 +15,8 @@ namespace Labyrinth.Player
     {
         static readonly string[] Families =
         {
-            "ashlar", "bower", "flagship", "foliage", "houses", "pigments", "scans", "skerries", "surfaces",
-            "timbres", "trees", "weather"
+            "ashlar", "bower", "flagship", "foes", "foliage", "houses", "pigments", "scans", "skerries",
+            "surfaces", "timbres", "trees", "weather"
         };
 
         public readonly IngredientLibrary Library;
@@ -41,6 +42,7 @@ namespace Labyrinth.Player
             });
             // They have copies of their own.
             library.Forget("timbres");
+            FoeShelf.Open(library);
         }
 
         public static PlayerAssets Load(string root, string expected, byte[] figure, CancellationToken token)

@@ -65,7 +65,7 @@ namespace Labyrinth.Checks
                 return File.ReadAllBytes(file.FullName);
             }
             var library = IngredientLibrary.Open(Read, args[2]);
-            Require(reads == 1 && library.Entries.Count == 12, "mount only the ingredient index");
+            Require(reads == 1 && library.Entries.Count == 13, "mount only the ingredient index");
             foreach (var info in library.Entries)
                 Require(ReferenceEquals(library.Load(info.Family), library.Load(info.Family)), "reuse the decoded parts");
             Require(reads == 1 + library.Entries.Count, "one read per family");
@@ -76,6 +76,8 @@ namespace Labyrinth.Checks
             DistrictChecks.Run(library, (island, chunks) => CheckScene(game, island, chunks));
             Require(reads == 1 + library.Entries.Count, "fitting a district reopened shared content");
             Reject(() => PlayerAssets.Load(root, new string('0', 64), PeopleBytes, default), "wrong packaged art digest");
+            CheckBakedFoes(game.Library);
+            CheckRefusals(root, args[2]);
             using (var cancellation = new CancellationTokenSource())
             {
                 cancellation.Cancel();

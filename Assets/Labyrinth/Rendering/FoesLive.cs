@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Numerics;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static System.MathF;
 using Bone = Labyrinth.Rendering.Flesh.Bone;
@@ -13,15 +15,42 @@ namespace Labyrinth.Rendering
         public const int Remains = 150;
     }
 
+    public static class FoeShelf
+    {
+        // Before the first maze is drawn. Without them nothing with foes loads.
+        public static void Open(IngredientLibrary library) => FoesForms.Open(library.Load("foes"));
+    }
+
     internal static partial class FoesForms
     {
         static readonly Flesh[] grown = new Flesh[(int)FoeKind.Count], distant = new Flesh[(int)FoeKind.Count];
+        static Func<FoeKind, Flesh, Flesh> source;
+        static object opened;
 
         // One body for each kind, for as long as the game runs.
-        public static Flesh Grown(FoeKind kind) => Has(kind) ? grown[(int)kind] ??= Make(kind) : null;
+        public static Flesh Grown(FoeKind kind) => Has(kind) ? grown[(int)kind] ??= Source(kind, null) : null;
 
         // For twenty metres and more. A third of the triangles.
-        public static Flesh Distant(FoeKind kind) => Has(kind) ? distant[(int)kind] ??= Sculptor.Far(Grown(kind), .34f) : null;
+        public static Flesh Distant(FoeKind kind) => Has(kind) ? distant[(int)kind] ??= Source(kind, Grown(kind)) : null;
+
+        static Flesh Source(FoeKind kind, Flesh near) => (source ?? throw new InvalidOperationException("Nobody opened the foes."))(kind, near);
+
+        // The game only reads bodies. They come with the content.
+        internal static void Open(IngredientFamily baked)
+        {
+            if (opened == baked) return;
+            if (baked.Runs.Count != FoesStock.Runs) throw new InvalidDataException("Other foes.");
+            Take(baked, (kind, near) => near == null ? FoesStock.Near(run => baked.Runs[run], kind) : FoesStock.Far(run => baked.Runs[run], kind, near));
+        }
+
+        // A check or a study without the content grows them on the spot.
+        internal static void Afresh() => Take(null, (kind, near) => near == null ? Make(kind) : Off(near));
+
+        static void Take(object from, Func<FoeKind, Flesh, Flesh> bodies)
+        {
+            opened = from; source = bodies;
+            Array.Clear(grown, 0, grown.Length); Array.Clear(distant, 0, distant.Length);
+        }
 
         // Whatever may turn up in this run.
         public static IEnumerable<FoeKind> Cast(RunPlan plan)
@@ -54,8 +83,9 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < seen.Length; i++) if (seen[i] && Has((FoeKind)i)) yield return (FoeKind)i;
         }
 
-        // Grows them while the island loads, one body at a time.
-        public static IEnumerable<object> Grow(RunPlan plan)
+        // Reads them while the island loads, one body at a time. What cannot
+        // turn up on this island stays in the content.
+        public static IEnumerable<object> Prepare(RunPlan plan)
         {
             foreach (var kind in Cast(plan))
             {

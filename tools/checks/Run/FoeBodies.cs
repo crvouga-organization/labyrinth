@@ -18,6 +18,7 @@ namespace Labyrinth.Checks
             double labour = 0;
             var faults = new System.Collections.Generic.List<string>();
             void Expect(bool good, string fault) { if (!good) faults.Add(fault); }
+            for (var kind = (FoeKind)0; kind < FoeKind.Count; kind++) Require(FoesForms.Has(kind) == (FoesForms.Make(kind, .1f) != null), $"{kind} is said to have a body, or to have none");
             foreach (var kind in Enum.GetValues<FoeKind>().Where(k => k < FoeKind.Count && FoesForms.Has(k)))
             {
                 var f = FoesForms.Make(kind);
@@ -34,7 +35,8 @@ namespace Labyrinth.Checks
                 Expect(triangles <= most && f.Corners.Length < 65536 && f.Joints.Length < 64, $"{kind} has {triangles} triangles and {f.Joints.Length} joints");
                 Require(f.Corners.All(c => c.One < f.Joints.Length && c.Two < f.Joints.Length && c.Share >= 0 && c.Share <= .5f && MathF.Abs(c.Normal.Length() - 1) < .01f), $"{kind} has a corner nobody holds");
 
-                var far = Sculptor.Far(f, .34f);
+                var far = FoesForms.Off(f);
+                CheckPacking(kind, f, far);
                 Expect(far.Indices.Length / 3 < triangles * .45f && far.Corners.Length > 60, $"{kind} keeps {far.Indices.Length / 3} of {triangles} triangles in the distance");
 
                 var card = Foes.Card(kind);

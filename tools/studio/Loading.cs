@@ -15,6 +15,8 @@ namespace Studio { internal static partial class Shot {
     void Run(string name, Action work) { double t = Worked(); work(); At(name).Add(Worked() - t); }
     void Steps<T>(string name, IEnumerable<T> work) { double t = Worked(); foreach (var _ in work) { At(name).Add(Worked() - t); t = Worked(); } At(name).Add(Worked() - t); }
     IngredientLibrary library = null; Run("art pack", () => library = Library());
+    // As in the game. Older packs have none, and then they are grown here.
+    if (library.Entries.Any(e => e.Family == "foes")) Run("art pack", () => FoeShelf.Open(library));
     WildlifeRoutes routes = null; Run("wildlife routes", () => routes = WildlifeRoutes.For(island, default));
     var chunks = new List<Chunk>(); double from = Worked(), held = 0, longest = 0;
     // The time up to a chunk belongs to what the chunk is.

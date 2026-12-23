@@ -113,7 +113,7 @@ the browser identity to the staged room authority, including the full
 and does not publish a Web build.
 
 The [Web stager](web_player.py) publishes the original loader with subresource
-integrity, verified indexes and the fourteen reusable ingredient files. The
+integrity, verified indexes and the thirteen reusable ingredient files. The
 authority provides the guest chart. No bundled island pages or private build
 records enter the public directory. The checksummed gzip data, framework and
 WebAssembly files become 8 MiB SHA-256-addressed parts. Each is smaller than

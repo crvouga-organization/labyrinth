@@ -26,7 +26,7 @@ start one. Voyages saved before that keep the rules they began with.
 | The planting of the outer ring | [HuntHedges.cs](../Assets/Labyrinth/Rendering/HuntHedges.cs) |
 | Which enemies lie where, and which keeper has the heart | [RunPlan.Foes.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Foes.cs) |
 | Enemy behaviour | [RunFoesOrdinary.cs](../Assets/Labyrinth/Simulation/Run/RunFoesOrdinary.cs), [RunFoesHunter.cs](../Assets/Labyrinth/Simulation/Run/RunFoesHunter.cs), [RunFoesBosses.cs](../Assets/Labyrinth/Simulation/Run/RunFoesBosses.cs) |
-| An enemy's body | a form in [FoesForms*.cs](../Assets/Labyrinth/Rendering/FoesForms.cs) |
+| An enemy's body | a form in [FoesForms*.cs](../Assets/Labyrinth/Rendering/FoesForms.cs), then a new bake |
 | How it moves | a pose for each state in [FoesMotion*.cs](../Assets/Labyrinth/Rendering/FoesMotion.cs) |
 | What it leaves behind | [FoesPerils.cs](../Assets/Labyrinth/Rendering/FoesPerils.cs) |
 | How a puzzle works | [Puzzles.cs](../Assets/Labyrinth/Contracts/Run/Puzzles.cs) |
@@ -75,10 +75,16 @@ the stone ring. Each has three phases and one thing it cannot bear: fire, salt
 or a handbell. Somebody on the island knows which. All of them stay behind
 when the crew walks away, and mend.
 
-A foe is one skin over its joints, grown once while the island loads. Its pose
-is a pure function of the authority's state, so every guest sees the same
-wind-up. `./lab check foes --bodies` grows every body twice, poses it in every
-state, walks it to see that no foot slides and measures each tell.
+A foe is one skin over its joints. The body depends on the kind alone, so the
+[workshop](../tools/ingredients/README.md) grows all of them once and the game
+only reads those that may turn up on the island it opens. A changed form is
+seen after the next bake. The eel's water follows the ground it lies in and is
+still made as the island loads. The pose is a pure function of the authority's
+state, so every guest sees the same wind-up. `./lab check foes --bodies` grows
+every body twice, packs it and reads it back, poses it in every state, walks it
+to see that no foot slides and measures each tell.
+`./lab check foes --baked STREAMING_ASSETS INDEX_SHA256` holds the bodies in a
+bake to what the forms describe today. The `ingredients` check does so as well.
 `./lab check foes --bosses` stands somebody in front of every keeper, and
 `./lab check hunt --seed 12 --count 30` plays whole runs and says what killed
 whom.

@@ -292,6 +292,41 @@ namespace Labyrinth.Baking
             }
         }
 
+        // Every kind with a body has one, of joints that hold it and faces that
+        // look outwards, and a lighter one for the distance. Whether it is the
+        // body the forms describe is for the checks to say, which grow it again.
+        static void Reared(IngredientFamily family)
+        {
+            Check(family.Runs.Count == FoesStock.Runs);
+            for (int k = 0; k < (int)FoeKind.Count; k++)
+            {
+                var kind = (FoeKind)k;
+                void Hold(bool rule, string what) { if (!rule) throw new InvalidDataException($"Foe check: {kind} {what}"); }
+                int[] Run(int run) => family.Runs[run];
+                if (!FoesForms.Has(kind))
+                {
+                    for (int run = 0; run < FoesStock.Columns; run++) Hold(Run(k * FoesStock.Columns + run).Length == 0, "is a person");
+                    continue;
+                }
+                var near = FoesStock.Near(Run, kind);
+                var far = FoesStock.Far(Run, kind, near);
+                foreach (var body in new[] { near, far })
+                {
+                    float area = 0, agree = 0;
+                    for (int i = 0; i < body.Indices.Length; i += 3)
+                    {
+                        ref readonly var a = ref body.Corners[body.Indices[i]]; ref readonly var b = ref body.Corners[body.Indices[i + 1]]; ref readonly var c = ref body.Corners[body.Indices[i + 2]];
+                        var face = Vector3.Cross(b.At - a.At, c.At - a.At);
+                        area += face.Length(); agree += Vector3.Dot(face, Vector3.Normalize(a.Normal + b.Normal + c.Normal));
+                    }
+                    Hold(area > 0 && agree > .6f * area, $"has faces that agree with its light by {agree / area:0.00}");
+                }
+                Hold(near.Reach > .15f && near.Reach < 12, $"reaches {near.Reach:0.0} m");
+                Hold(near.Joints.Length < 64 && near.Corners.Length <= ushort.MaxValue, $"has {near.Joints.Length} joints and {near.Corners.Length} corners");
+                Hold(near.Indices.Length <= 3 * 12000 && far.Indices.Length < near.Indices.Length * .45f, $"has {near.Indices.Length / 3} faces, {far.Indices.Length / 3} far off");
+            }
+        }
+
         internal static void CheckFamily(Recipe recipe, IngredientFamily family)
         {
             int count = recipe.Inputs.TryGetValue("variants", out var n) ? int.Parse(n) : 0;
@@ -413,6 +448,10 @@ namespace Labyrinth.Baking
                     Check(products == Surfaces.Count);
                     for (int i = 0; i < products; i++)
                         Check(family.Surfaces[i].Name == Surfaces.Name((Skin)i) && family.Surfaces[i].Metres == Surfaces.Metres((Skin)i));
+                    break;
+                case "foes":
+                    Check(products == 0);
+                    Reared(family);
                     break;
                 case "foliage":
                     Check(products == Leaves.Pages.Length && family.Surfaces.All(s => s.Cutout));

@@ -403,7 +403,7 @@ resource or an installed release ID.
 the verified `islands.index` bytes and the reusable asset bank receipt.
 No platform, target, build time or user profile participates. The content
 recipe is saved as `content.json`. Every target stages all 38 pages, both
-indexes and the fourteen shared ingredient families before invoking Unity.
+indexes and the thirteen shared ingredient families before invoking Unity.
 The runner checks every staged digest against the packaged bytes. Test
 the same inputs without a license with `./lab content NEW_DIRECTORY --rebuild`.
 The receipt binds the source trees, both index digests and each payload.
