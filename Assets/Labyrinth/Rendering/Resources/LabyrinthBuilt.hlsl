@@ -253,6 +253,9 @@ Clothed Dress(Clad c, half3 turn)
     float3 side2 = 0, rise2 = 0;
     half round2 = 0;
     bool laid = c.bond != 0u;
+    // What a fire warms brings how much in place of a panel: Warm in
+    // FittingsRound.cs. Plaster laid over a stone still has that stone's panel.
+    half warm = c.kind < 2u ? .35 * c.panel.x + .65 * c.panel.y : 0;
     // Whatever was turned, modelled or rubbed smooth is round, so its stains
     // are read from where they are and not from the side they face. A figure
     // or a bowl that was then left out in the garden is dark. What was kept
@@ -564,8 +567,7 @@ Clothed Dress(Clad c, half3 turn)
     shelter *= lerp(1, .46, inside) * (1 - .75 * dim);
     // It has met boards and limewash on the way and lost its blue.
     albedo *= lerp(half3(1, 1, 1), half3(1.24, 1.03, .80), inside) * (1 - .3 * dim);
-    // What a fire warms brings how much in place of a panel: Warm in FittingsRound.cs.
-    _Swept = c.kind < 2u ? max(inside, .35 * c.panel.x + .65 * c.panel.y) : inside;
+    _Swept = max(inside, warm);
     _Hidden = smoothstep(.10, .60, cover);
     _Room = inside;
 
