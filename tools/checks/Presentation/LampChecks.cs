@@ -35,14 +35,14 @@ namespace Labyrinth.Checks
             var sheet = new LampSheet();
             for (float walk = -14; walk < 14; walk += .5f)
             {
-                var all = lamps.Append((new V(walk, 1, .4f), 15f, new V(4.6f, 2.2f, .55f))).ToArray();
+                var all = new List<(V At, float Range, V Light)>(lamps) { (new V(walk, 1, .4f), 15, new V(4.6f, 2.2f, .55f)) };
                 V eye = new V(walk - 5, 1.6f, -4), look = new V(walk, 1, .4f);
                 var view = Matrix4x4.CreateLookAtLeftHanded(eye, look, V.UnitY) * Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, 1.54f, .08f, 6000);
                 ForestPicker.Planes(view, planes);
                 sheet.Begin(eye); foreach (var lamp in all) sheet.Add(lamp.At, lamp.Range, lamp.Light, planes); sheet.End();
-                Require(sheet.Count > 0 && sheet.Count <= all.Length && sheet.Lamps[1].W == sheet.Count, "lamps of a market");
+                Require(sheet.Count > 0 && sheet.Count <= all.Count && sheet.Lamps[1].W == sheet.Count, "lamps of a market");
                 // The rule this one has replaced: every piece had the eight that are strongest at its box.
-                int[] Eight(float x, float z) => Enumerable.Range(0, all.Length).Select(i =>
+                int[] Eight(float x, float z) => Enumerable.Range(0, all.Count).Select(i =>
                 {
                     V at = all[i].At, near = V.Clamp(at, new V(x, -over, z), new V(x + wide, over, z + wide));
                     return (i, squared: V.DistanceSquared(at, near));
@@ -57,7 +57,7 @@ namespace Labyrinth.Checks
                                 V p = ahead ? new V(x + along, 0, z + wide) : new V(x + wide, 0, z + along);
                                 bool shown = true; foreach (var plane in planes) shown &= Vector4.Dot(plane, new Vector4(p, 1)) > 0;
                                 if (!shown) continue;
-                                for (int i = 0; i < all.Length; i++)
+                                for (int i = 0; i < all.Count; i++)
                                 {
                                     if (Arrives(all[i], p) < visible) continue;
                                     edges++;
