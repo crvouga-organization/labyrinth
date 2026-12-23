@@ -404,7 +404,7 @@ namespace Labyrinth.Rendering
             }, (u, v) =>
             {
                 var d = Way(u, v); float x = Abs(d.X);
-                return Dye(stone, deep, Min(.85f, .10f + .55f * Near(x - .36f, .17f) * Near(d.Y - .10f, .11f) + .55f * Near(d.Y + .45f, .045f) * Near(x, .34f) + .35f * Near(d.Y + .27f, .05f) * Near(x, .2f)
+                return Dye(stone, deep, Min(.85f, .10f + .55f * Near(x - .36f, .17f) * Near(d.Y - .10f, .11f) + .40f * Near(d.Y + .45f, .055f) * Near(x, .34f) + .12f * Near(d.Y + .27f, .07f) * Near(x, .2f)
                     + .35f * Max(0, 1 - 1.6f * Max(0, d.Z))));
             }, Matte);
         }

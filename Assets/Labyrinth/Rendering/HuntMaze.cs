@@ -675,6 +675,27 @@ namespace Labyrinth.Rendering
         // What they had for figures and columns, out of the same ground.
         static uint Marble(Mason m) => Dye(MazeStone.Fresh(m.Rock), 0xe2d6bc, .45f);
 
+        // What stood outside all the while: the stone of the walls, gone grey.
+        static uint Garden(Mason m) => Dye(MazeStone.Fresh(m.Rock), 0x5f5e56, .55f);
+
+        // What the years leave on a figure or a bowl in the open. Moss takes
+        // whatever lies flat and climbs from the foot, and dirt stays below
+        // every edge the rain runs off. Heights are from its own foot.
+        static void Weathered(Fittings of, float foot, float climbs, float luck)
+        {
+            const uint moss = 0x46561a, dirt = 0x35322a;
+            for (int i = 0; i < of.Vertices.Count; i++)
+            {
+                var v = of.Vertices[i];
+                if (v.Material != Fired) continue;
+                Vector3 p = v.Position;
+                float patch = .5f + .25f * Sin(17 * p.X + 7 * p.Y + 3 * luck) + .25f * Sin(15 * p.Z - 13 * p.Y + 5 * luck);
+                float low = Rules.Clamp(1 - (p.Y - foot) / climbs, 0, 1), flat = Rules.Clamp((v.Normal.Y - .25f) / .6f, 0, 1), under = Rules.Clamp(-v.Normal.Y * 1.3f - .15f, 0, 1);
+                float green = Rules.Clamp((1.05f * low + .70f * flat) * (.10f + 1.35f * patch) - .10f, 0, .9f);
+                of.Vertices[i] = new Vertex(p, v.Normal, Dye(Dye(v.Color, dirt, .45f * under + .20f * patch * (1 - flat)), moss, green), Fired);
+            }
+        }
+
         static void Statue(Mason m, in Built b, float low)
         {
             var f = m.F;
@@ -683,7 +704,8 @@ namespace Labyrinth.Rendering
             f.Masonry(m.Put(b.At, low + foot + .04f), r * 1.8f, .12f, r * 1.8f, 0x8f8c7f, .03f);
             float s = (h - foot) / 2.05f, base_ = foot + .1f;
             var one = new Fittings(); var small = new Fittings();
-            uint stone = b.Area == AreaKind.Hedges || b.Area == AreaKind.Garden ? 0x868b74u : b.Area == AreaKind.Halls ? Marble(m) : 0x8b887eu;
+            bool kept = b.Area == AreaKind.Halls;
+            uint stone = kept ? Marble(m) : Garden(m);
             // A long robe with folds in it, bent shoulders and a hood.
             one.Robe(stone);
             one.Cowl(stone, b.Face == 2);
@@ -700,14 +722,17 @@ namespace Labyrinth.Rendering
             {
                 if (holds && e > 0) continue;
                 Vector3 On(float x, float y, float z) => new Vector3(e * x, y, z);
-                one.Bent(stone, Matte, 9, e > 0 ? .088f : .086f, e > 0 ? .088f : .079f, On(.12f, 1.47f, 0), On(.235f, 1.42f, .03f), On(.275f, 1.28f, .07f), On(.265f, 1.16f, .13f), On(.15f, e > 0 ? 1.125f : 1.115f, .235f),
+                one.Bent(stone, Matte, 9, e > 0 ? .088f : .086f, e > 0 ? .088f : holds ? .079f : .060f, On(.12f, 1.47f, 0), On(.235f, 1.42f, .03f), On(.275f, 1.28f, .07f), On(.265f, 1.16f, .13f), On(.15f, e > 0 ? 1.125f : 1.115f, .235f),
                     e > 0 ? On(-.045f, 1.14f, .275f) : holds ? On(.07f, 1.125f, .27f) : On(-.02f, 1.12f, .262f));
             }
+            // One sleeve goes into the mouth of the other.
+            if (!holds) one.Rod(new Vector3(.02f, 1.137f, .270f), new Vector3(-.0475f, 1.140f, .2755f), .074f, .074f, Dye(stone, 0x2c2b27, .6f), Matte, 9, false);
             if (b.Face == 0) one.Turned(new Vector3(.34f, 1.97f, .22f), 12, Bronze, Metal, (0, 0), (.05f, 0), (.09f, .03f), (.128f, .085f), (.118f, .088f), (.07f, .045f), (0, .035f));
             // Whoever carved a figure rubbed it smooth, so that it stands out from
             // a sawn wall and from its own block.
             foreach (var part in new[] { one, small })
                 for (int i = 0; i < part.Vertices.Count; i++) if (part.Vertices[i] is { Material: Matte } v) part.Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, Fired);
+            if (!kept) foreach (var part in new[] { one, small }) Weathered(part, .02f, .34f, 5 * Rules.Unit(m.Seed, (ulong)(8350 + (int)Round(b.At.X + 64 * b.At.Z))));
             Point see = m.Bay.At - b.At;
             var stands = Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + (b.Face == 3 ? 2.6f : 0)) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_));
             f.Add(one, stands);
@@ -783,7 +808,7 @@ namespace Labyrinth.Rendering
         static void Basin(Mason m, in Built b, float low)
         {
             float r = b.Half.X, h = b.Top - low;
-            const uint stone = 0x938a76, worn = 0xa99f88, still = 0x2f4a48;
+            const uint stone = 0x938a76, worn = 0xa99f88, still = 0x45442c;
             Vector3 c = m.Put(b.At, low);
             const int n = 8;
             var side = new (float K, float Y)[]
@@ -800,14 +825,31 @@ namespace Labyrinth.Rendering
                     var (from, to) = (side[k], side[k + 1]);
                     m.F.Face(P(a, from.K, from.Y), P(e, from.K, from.Y), P(e, to.K, to.Y), k > 7 ? 0x6f6a5au : k > 2 ? cope : stone, Matte, P(a, to.K, to.Y), k == 2 ? Courses(i) : (byte)0);
                 }
-                m.F.Face(c + Y * (h - .16f), P(a, .79f, h - .16f), P(e, .79f, h - .16f), still, Metal);
+                m.F.Face(c + Y * (h - .16f), P(a, .79f, h - .16f), P(e, .79f, h - .16f), still, Metal, null, DistrictPanels.Rill);
             }
             Vector3 up = c + Y * h;
-            m.F.Turned(up, 14, stone, Fired, (.23f, -.2f), (.23f, -.09f), (.165f, -.04f), (.115f, .06f), (.10f, .22f), (.125f, .33f), (.16f, .37f), (.15f, .41f), (.27f, .455f), (.40f, .53f));
-            m.F.Turned(up, 14, worn, Fired, (.40f, .53f), (.462f, .598f), (.47f, .625f), (.47f, .665f), (.452f, .685f), (.42f, .682f), (.405f, .65f), (.39f, .62f));
-            m.F.Turned(up, 14, still, Metal, (.40f, .643f), (0, .645f));
+            // Stem and bowl were turned from one stone, no higher than a table,
+            // so that whoever stands here sees what comes round the other side.
+            var bowl = new (float R, float Y)[]
+            {
+                (.170f, -.22f), (.165f, -.13f), (.120f, -.085f), (.088f, -.03f), (.082f, .03f), (.104f, .075f), (.122f, .09f), (.116f, .108f), (.190f, .130f), (.285f, .168f), (.352f, .216f), (.378f, .250f), (.376f, .268f), (.360f, .275f), (.342f, .268f), (.325f, .238f)
+            };
+            var tazza = new Fittings();
+            tazza.Skin(28, bowl.Length - 1, (u, v) =>
+            {
+                float t = Rules.Clamp(v, 0, 1) * (bowl.Length - 1); int k = (int)Min(t, bowl.Length - 2); t -= k;
+                float wide = bowl[k].R + (bowl[k + 1].R - bowl[k].R) * t, high = bowl[k].Y + (bowl[k + 1].Y - bowl[k].Y) * t;
+                return new Vector3(Sin(2 * PI * u) * wide, high, Cos(2 * PI * u) * wide);
+            }, (u, v) => Garden(m), Fired, false);
+            Weathered(tazza, -.16f, .20f, 5 * Rules.Unit(m.Seed, (ulong)(8310 + (int)Round(b.At.X + 64 * b.At.Z))));
+            m.F.Add(tazza, up);
+            for (int i = 0; i < 14; i++)
+            {
+                float a = 2 * PI * i / 14, e = 2 * PI * (i + 1) / 14;
+                m.F.Face(up + Y * .255f, up + new Vector3(Sin(a) * .345f, .255f, Cos(a) * .345f), up + new Vector3(Sin(e) * .345f, .255f, Cos(e) * .345f), still, Metal, null, DistrictPanels.Rill);
+            }
             if (b.Face < 2)
-                m.F.Turned(up, 10, Dye(Drowned, Verdigris, .45f), Metal, (.075f, .63f), (.07f, .665f), (.035f, .69f), (.026f, .74f), (.05f, .785f), (.056f, .815f), (.04f, .85f), (.02f, .865f), (.017f, .90f), (0, .902f));
+                m.F.Turned(up, 10, Dye(Drowned, Verdigris, .45f), Metal, (.060f, .24f), (.056f, .272f), (.028f, .29f), (.021f, .325f), (.040f, .356f), (.045f, .38f), (.032f, .405f), (.016f, .415f), (.014f, .438f), (0, .44f));
         }
 
         // What is left of a house front. It was built thicker at the foot, and
