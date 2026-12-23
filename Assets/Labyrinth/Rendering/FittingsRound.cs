@@ -432,7 +432,8 @@ namespace Labyrinth.Rendering
                 float k = Rules.Clamp(v, 0, 1) * (rows.Length - 1); int j = Math.Min((int)k, rows.Length - 2);
                 var row = Vector4.Lerp(rows[j], rows[j + 1], k - j); float z = row.X, a = 2 * PI * u - PI, c = Cos(a), up = Max(0, c), down = Max(0, -c), cloth = Rules.Clamp((v - .4f) / .2f, 0, 1);
                 float x = row.Y * Sin(a) * (1 - .10f * up * up * up) * (1 + (.10f + 1.05f * cloth) * down * (1.4f - down)) * (1 + .035f * cloth * Sin(9 * a) * Max(0, .6f - c));
-                float y = middle + (c > 0 ? row.Z - middle : middle - row.W) * c;
+                // Both ends close in one point, however far that lies from the middle.
+                float heart = Rules.Clamp(middle, row.W, row.Z), y = heart + (c > 0 ? row.Z - heart : heart - row.W) * c;
                 if (z > .03f) z -= .045f * down * down;
                 return new Vector3(x, y, z);
             }, (u, v) => Dye(stone, deep, Max(0, .66f - .20f * v * (rows.Length - 1)) + (v > .35f ? .10f * Max(0, Cos(2 * PI * u)) : 0)), Matte);
