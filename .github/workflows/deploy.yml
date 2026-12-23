@@ -527,8 +527,6 @@ jobs:
         run: python3 -IB tools/headless/browser_release.py restore
       - name: Verify the single-domain site and recover two four-player rooms
         run: |
-          # Version-manager shims fail in the tests' scrubbed environment.
-          export PATH=$(printf %s "$PATH" | tr : '\n' | grep -v /mise/shims | paste -sd:)
           npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
           npm --prefix platform/cloudflare run check
           python3 -IB tools/lobby.py
@@ -541,7 +539,6 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: '0'
           LABYRINTH_GPU: '1'
         run: |
-          export PATH=$(printf %s "$PATH" | tr : '\n' | grep -v /mise/shims | paste -sd:)
           npm --prefix tools/browser ci --ignore-scripts --no-audit --no-fund
           tools/browser/node_modules/.bin/playwright-core install --only-shell --no-remove chromium
           dotnet build tools/checks -c Release --disable-build-servers -m:1
