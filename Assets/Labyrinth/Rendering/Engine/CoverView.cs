@@ -44,6 +44,7 @@ namespace Labyrinth.Rendering
         readonly Plane[] frustum = new Plane[6];
         readonly Func<V, V, bool> box;
         Skyline hills;
+        WallSight walls;
         readonly Func<V, float, bool> ball;
         readonly ScanMeshes scans;
         bool described;
@@ -58,7 +59,7 @@ namespace Labyrinth.Rendering
             {
                 var bounds = new Bounds();
                 bounds.SetMinMax(new Vector3(low.X, low.Y, low.Z), new Vector3(high.X, high.Y, high.Z));
-                return GeometryUtility.TestPlanesAABB(frustum, bounds) && !hills.Hides(low, high);
+                return GeometryUtility.TestPlanesAABB(frustum, bounds) && !hills.Hides(low, high) && !(walls?.Hides(low, high) ?? false);
             };
             ball = (at, reach) => GeometryUtility.TestPlanesAABB(frustum, new Bounds(new Vector3(at.X, at.Y, at.Z), Vector3.one * (2 * reach)));
             try
@@ -156,10 +157,11 @@ namespace Labyrinth.Rendering
         }
 
         // Call once a frame, after everybody has set down their feet and the
-        // hills have been looked at from here.
-        public void Show(Camera camera, ContactShade contacts, Skyline land)
+        // hills and the walls of the maze have been looked at from here.
+        public void Show(Camera camera, ContactShade contacts, Skyline land, WallSight walls)
         {
             hills = land;
+            this.walls = walls;
             var at = camera.transform.position;
             var eye = new V(at.x, at.y, at.z);
             var ground = new Point(at.x, at.z);
