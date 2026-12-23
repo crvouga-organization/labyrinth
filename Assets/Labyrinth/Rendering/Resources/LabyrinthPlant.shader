@@ -136,11 +136,23 @@ Shader "Labyrinth/Plant"
                 m.rough = lerp(m.rough, .32, wet * .8);
                 // Snow lies in lumps, mostly on the side of a leaf that looks up.
                 // Many of the leaves at the top have shaken it off, those further
-                // down nearly all, and the backs stay green. Salt weed thaws it.
-                [branch] if (_LabLand.x + _LabLand.y > 0)
+                // down nearly all, and the backs stay green. A frond is finer than
+                // the leaf of a bush, and so are the lumps on it. Salt weed thaws it.
+                float skyward = face.y * (open < 0 ? -1 : 1);
+                [branch] if (_LabLand.x > _LabLand.y)
                 {
-                    float lump = .6 * Patch(p.xz * 6 + p.y * 4) + .4 * Patch(p.xz * 19 + p.y * 11);
-                    _Swept = weed ? .78 : saturate(.40 - .6 * face.y * (open < 0 ? -1 : 1) + 2.2 * (.5 - lump));
+                    bool frond = abs(i.uv.z - 4) < .5;
+                    float fine = frond ? 2.7 : 1;
+                    float lump = .6 * Patch((p.xz * 6 + p.y * 4) * fine) + .4 * Patch((p.xz * 19 + p.y * 11) * fine);
+                    // Far off the lumps are smaller than a dot, and their mean is left.
+                    lump = lerp(lump, .5, saturate(away * fine * .02));
+                    _Swept = weed ? .78 : saturate((frond ? .27 : .40) - .6 * skyward + 2.2 * (.5 - lump));
+                }
+                // Ash is dust. It lies on all of it as a film and slides off nothing.
+                else
+                {
+                    [branch] if (_LabLand.y > 0)
+                        _Swept = weed ? .78 : .5 - .5 * saturate(.42 + 1.1 * skyward + 1.3 * (Patch(p.xz * 11 + p.y * 7) - .5));
                 }
                 // Leaves in front keep the sun off those behind.
                 half shade = KeyShade(p, n) * lerp(.35, 1, i.normal.w * vein.a);
