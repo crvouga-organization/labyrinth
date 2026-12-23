@@ -107,9 +107,9 @@ half4 Air(float3 p)
     float fall = _LabHaze.y, low = max(0, _WorldSpaceCameraPos.y - _LabHaze.w);
     float climb = ray.y * fall;
     float run = abs(climb) > 1e-5 ? (1 - exp(-climb * range)) / climb : range;
-    // The air is clear for the first hundred metres and more, and gathers
-    // further off. Only rain hangs before the eye.
-    run = max(0, run) * lerp(range * range / (range * range + 32400), 1, _LabWet.x);
+    // The air is clear for the first hundred metres and gathers further off,
+    // so that near and far stand apart. Only rain hangs before the eye.
+    run = max(0, run) * lerp(range * range / (range * range + 14400), 1, _LabWet.x);
     float thick = _LabHaze.x * exp(-low * fall) * run;
     // Within a few metres clear air changes nothing the eye can see.
     [branch] if (thick < .0015) return half4(0, 0, 0, 1);
@@ -122,7 +122,7 @@ half4 Air(float3 p)
     // Thin haze has the soft light of the whole sky. Only where it is thick
     // does it take the glow of the skyline behind it, and meet it in the end.
     half3 soft = (_LabSide.rgb + _LabUp.rgb) * lerp(.5, half3(.58, .50, .41), _LabGlow.w);
-    veil = lerp(veil, soft, .9 * clear);
+    veil = lerp(veil, soft, lerp(.5, .7, _LabGlow.w) * clear);
     return half4(veil * (1 - clear), clear);
 }
 
