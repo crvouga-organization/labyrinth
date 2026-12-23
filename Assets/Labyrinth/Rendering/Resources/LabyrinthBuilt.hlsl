@@ -282,11 +282,13 @@ Clothed Dress(Clad c, half3 turn)
         float3 own = TransformWorldToObjectDir(c.normal, false), size = own * own;
         uint least3 = size.x < size.y ? (size.x < size.z ? 0u : 2u) : (size.y < size.z ? 1u : 2u);
         uint one = least3 == 0u ? 1u : 0u, two = least3 == 2u ? 1u : 2u;
-        if (size[two] > size[one]) { uint t = one; one = two; two = t; }
+        // size[one] would do, but Unity turns a computed pick into a table.
+        float wide = least3 == 0u ? size.y : size.x, thin = least3 == 2u ? size.y : size.z;
+        if (thin > wide) { uint t = one; one = two; two = t; float w = wide; wide = thin; thin = w; }
         c.rise = one == 1u ? float3(0, 0, 1) : float3(0, 1, 0); rise2 = two == 1u ? float3(0, 0, 1) : float3(0, 1, 0);
         c.side = one == 0u ? float3(0, 0, own.x < 0 ? 1 : -1) : one == 1u ? float3(own.y < 0 ? 1 : -1, 0, 0) : float3(own.z < 0 ? -1 : 1, 0, 0);
         side2 = two == 0u ? float3(0, 0, own.x < 0 ? 1 : -1) : two == 1u ? float3(own.y < 0 ? 1 : -1, 0, 0) : float3(own.z < 0 ? -1 : 1, 0, 0);
-        round2 = .5 - .5 * saturate((size[one] - size[two]) / (.45 * (size[one] + size[two])));
+        round2 = .5 - .5 * saturate((wide - thin) / (.45 * (wide + thin)));
         uv = float2(dot(c.at, c.side), dot(c.at, c.rise)); uv2 = float2(dot(c.at, side2), dot(c.at, rise2)) + .37;
         ux = float2(dot(c.ax, c.side), dot(c.ax, c.rise)); uy = float2(dot(c.ay, c.side), dot(c.ay, c.rise));
         ux2 = float2(dot(c.ax, side2), dot(c.ax, rise2)); uy2 = float2(dot(c.ay, side2), dot(c.ay, rise2));

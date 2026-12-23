@@ -48,8 +48,14 @@ namespace Labyrinth.Checks
             Require(FromRepository("tools/studio/look/view.js").Contains(FormattableString.Invariant($"frame = new Float32Array({4 * FrameFacts.All})")), $"the offline viewer does not hold the frame's {FrameFacts.All} rows");
             string folder = Path.GetDirectoryName(PathInRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthFrame.hlsl"));
             foreach (string file in Directory.GetFiles(folder).Where(f => f.EndsWith(".hlsl") || f.EndsWith(".shader")))
-                foreach (Match table in Regex.Matches(Regex.Replace(File.ReadAllText(file), "//.*", ""), @"\bconst\s+\w+\s+(\w+)\s*\[\s*\d*\s*\]\s*="))
+            {
+                string source = Regex.Replace(File.ReadAllText(file), "//.*", "");
+                foreach (Match table in Regex.Matches(source, @"\bconst\s+\w+\s+(\w+)\s*\[\s*\d*\s*\]\s*="))
                     Require(false, $"{Path.GetFileName(file)} keeps the table {table.Groups[1].Value}: the browser fills it again for every dot. Give it to FrameFacts");
+                // v[i] on a vector or a local array ends as such a table too. Only what the engine sets, _Name[i], may be read by a computed place.
+                foreach (Match pick in Regex.Matches(source, @"(?<![\w.])([A-Za-z]\w*(?:\.\w+)*)\[([^\]\n]+)\]"))
+                    Require(Regex.IsMatch(pick.Groups[2].Value, @"^\s*\d+u?\s*$") || Regex.IsMatch(pick.Value, @"^(\w+)\[_\w+\]$"), $"{Path.GetFileName(file)} picks {pick.Value} by a computed place: Unity makes a table of it that is filled again for every dot. Write the choice out");
+            }
         }
     }
 }
