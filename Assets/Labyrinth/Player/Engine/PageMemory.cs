@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using UnityEngine.Profiling;
 
 namespace Labyrinth.Player
 {
@@ -10,30 +11,33 @@ namespace Labyrinth.Player
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int LabyrinthPageMegabytes();
-        static readonly List<(string Part, int Grew)> parts = new List<(string, int)>();
-        static int before, last;
+        // Page: all of it. Own: what the game's own objects may lie in. The
+        // rest of a part's growth belongs to the engine.
+        static readonly List<(string Part, int Page, int Own)> parts = new List<(string, int, int)>();
+        static int before, page, own;
+
+        static int Megabytes(long bytes) => (int)((bytes + 500_000) / 1_000_000);
 
         public static void Mark(string part)
         {
-            int now = LabyrinthPageMegabytes();
-            if (before == 0) before = last = now;
-            if (now == last) return;
+            int now = LabyrinthPageMegabytes(), mine = Megabytes(Profiler.GetMonoHeapSizeLong());
+            if (before == 0) { before = page = now; own = mine; }
+            if (now == page && mine == own) return;
             int at = parts.FindIndex(p => p.Part == part);
-            if (at < 0) parts.Add((part, now - last));
-            else parts[at] = (part, parts[at].Grew + now - last);
-            last = now;
+            if (at < 0) { at = parts.Count; parts.Add((part, 0, 0)); }
+            parts[at] = (part, parts[at].Page + now - page, parts[at].Own + mine - own);
+            page = now; own = mine;
         }
 
         // Says it once and begins again.
         public static string Tell()
         {
-            const long mega = 1 << 20;
-            var words = new StringBuilder("Page memory: ").Append(before).Append(" MB before the island, ").Append(last).Append(" MB now, ")
-                .Append(UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong() / mega).Append(" MB of it for the game's own objects, ")
-                .Append(UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / mega).Append(" in use. Grew in:");
-            foreach (var (part, grew) in parts) words.Append(' ').Append(part).Append(' ').Append(grew).Append(';');
+            var words = new StringBuilder("Page memory: ").Append(before).Append(" MB before the island, ").Append(page).Append(" MB now. Own objects: ")
+                .Append(own).Append(" MB, ").Append(Megabytes(Profiler.GetMonoUsedSizeLong())).Append(" in use. Engine: ")
+                .Append(Megabytes(Profiler.GetTotalReservedMemoryLong())).Append(" MB, ").Append(Megabytes(Profiler.GetTotalAllocatedMemoryLong())).Append(" in use. Grew in:");
+            foreach (var (part, grew, mine) in parts) words.Append(' ').Append(part).Append(' ').Append(grew).Append(" (own ").Append(mine).Append(");");
             parts.Clear();
-            before = last = 0;
+            before = page = own = 0;
             return words.ToString();
         }
 #else
