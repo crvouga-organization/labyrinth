@@ -879,7 +879,8 @@ namespace Labyrinth.Rendering
             int plants = (int)(h.X * h.Z * 9) + 3;
             for (int k = 0; k < plants; k++)
             {
-                var p = b.At + new Point((luck.Roll() * 2 - 1) * (h.X - .2f), (luck.Roll() * 2 - 1) * (h.Z - .2f));
+                // The coping is .18 m wide on the inside, and a clump needs room for its feet.
+                var p = b.At + new Point((luck.Roll() * 2 - 1) * Max(.1f, h.X - .36f), (luck.Roll() * 2 - 1) * Max(.1f, h.Z - .36f));
                 var sprig = new Sprig(Vector3.Lerp(sound.Sound, sound.Sick, luck.Roll() * sound.Share) * 1.15f, luck.Between(.6f, .95f), 0) { Sway = .5f };
                 float tall = luck.Between(.8f, 1.35f);
                 var kind = luck.Roll() < sound.Bare ? LeafKind.Twig : luck.Roll() < .62f ? LeafKind.Flower : luck.Roll() < .5f ? LeafKind.Shrub : LeafKind.Fern;
