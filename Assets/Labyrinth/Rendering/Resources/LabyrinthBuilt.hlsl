@@ -261,6 +261,9 @@ Clothed Dress(Clad c, half3 turn)
     float3 at0 = c.bond == 1u ? c.world : c.at;
     float2 uv = float2(dot(at0, c.side), dot(at0, c.rise));
     float2 ux = float2(dot(c.ax, c.side), dot(c.ax, c.rise)), uy = float2(dot(c.ay, c.side), dot(c.ay, c.rise));
+    float2 uv2 = 0, ux2 = 0, uy2 = 0;
+    float3 side2 = 0, rise2 = 0;
+    half round2 = 0;
     bool laid = c.bond != 0u;
     float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
     [branch] if (c.away < 30) fine = lerp(Patch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
@@ -274,10 +277,26 @@ Clothed Dress(Clad c, half3 turn)
         float2 at = float2(.8 * c.world.x + .6 * c.world.z, c.world.y + .35 * (c.world.z - c.world.x));
         mid = Patch(at * 2.9 + 3.1);
         fine = lerp(Patch(at * 13 + 7.7), .5, smoothstep(12, 24, c.away));
-        // The green in its dye says how much moss would like to grow here.
-        half tone = dot(c.dye, half3(.2126, .7152, .0722));
-        grown = saturate((c.dye.g - c.dye.r) * 28);
-        c.dye = lerp(c.dye, tone * half3(1.05, 1, .88), grown) * (.74 + .52 * mid);
+        // The green in its dye says how much moss would like to grow here. It
+        // comes in cushions, so a little of it is a few of them and no tint.
+        half tone = dot(c.dye, half3(.2126, .7152, .0722)), most = saturate((c.dye.g - c.dye.r) * 28);
+        half crumb = lerp(Patch(at * 41 + 1.3), .5, smoothstep(4, 9, c.away));
+        grown = smoothstep(-.13, .13, most * 1.05 - (1.5 * (.42 * mid + .36 * fine + .22 * crumb) - .25)) * saturate(most * 5);
+        c.dye = lerp(c.dye, tone * half3(1.05, 1, .88), saturate(most * 3)) * half3(1.05, 1, .90) * (.74 + .52 * mid);
+        // The scan is laid on from the two sides that see this spot best and
+        // fades from one to the other. Told by its corners, a whole row of
+        // faces would turn over at once and leave a ruled line.
+        float3 own = TransformWorldToObjectDir(c.normal, false), size = own * own;
+        uint least3 = size.x < size.y ? (size.x < size.z ? 0u : 2u) : (size.y < size.z ? 1u : 2u);
+        uint one = least3 == 0u ? 1u : 0u, two = least3 == 2u ? 1u : 2u;
+        if (size[two] > size[one]) { uint t = one; one = two; two = t; }
+        c.rise = one == 1u ? float3(0, 0, 1) : float3(0, 1, 0); rise2 = two == 1u ? float3(0, 0, 1) : float3(0, 1, 0);
+        c.side = one == 0u ? float3(0, 0, own.x < 0 ? 1 : -1) : one == 1u ? float3(own.y < 0 ? 1 : -1, 0, 0) : float3(own.z < 0 ? -1 : 1, 0, 0);
+        side2 = two == 0u ? float3(0, 0, own.x < 0 ? 1 : -1) : two == 1u ? float3(own.y < 0 ? 1 : -1, 0, 0) : float3(own.z < 0 ? -1 : 1, 0, 0);
+        round2 = .5 - .5 * saturate((size[one] - size[two]) / (.45 * (size[one] + size[two])));
+        uv = float2(dot(c.at, c.side), dot(c.at, c.rise)); uv2 = float2(dot(c.at, side2), dot(c.at, rise2)) + .37;
+        ux = float2(dot(c.ax, c.side), dot(c.ax, c.rise)); uy = float2(dot(c.ay, c.side), dot(c.ay, c.rise));
+        ux2 = float2(dot(c.ax, side2), dot(c.ax, rise2)); uy2 = float2(dot(c.ay, side2), dot(c.ay, rise2));
     }
     Mason by = (Mason)0;
     by.set = float4(.92, .62, .52, .44); by.joint = .5;
@@ -354,7 +373,8 @@ Clothed Dress(Clad c, half3 turn)
     // between the two need both.
     half aslant = 0;
     float2 over = 0, ox = 0, oy = 0;
-    [branch] if (lime)
+    [branch] if (rubbed) { aslant = round2; over = uv2 * (rate.x * grow); ox = ux2 * (rate.x * grow); oy = uy2 * (rate.x * grow); }
+    else if (lime)
     {
         aslant = smoothstep(.40, .60, .8 * Patch(uv * .73 + 5.3) + .2 * mid);
         over = float2(-st.y, st.x) * .87 + float2(.37, .71); ox = float2(-sx.y, sx.x) * .87; oy = float2(-sy.y, sy.x) * .87;
@@ -369,7 +389,14 @@ Clothed Dress(Clad c, half3 turn)
         half4 a2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, over, rate.z, ox, oy);
         half4 b2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, over, rate.z, ox, oy);
         a = lerp(a, a2, aslant);
-        b = lerp(b, half4(b2.y, 1 - b2.x, b2.zw), aslant);
+        if (rubbed)
+        {
+            // Both reliefs as slopes in space, and back into one frame.
+            float2 s1 = b.xy * 2 - 1, s2 = b2.xy * 2 - 1;
+            float3 tilt = lerp(c.side * s1.x + c.rise * s1.y, side2 * s2.x + rise2 * s2.y, aslant);
+            b = half4(float2(dot(tilt, c.side), dot(tilt, c.rise)) * .5 + .5, lerp(b.zw, b2.zw, aslant));
+        }
+        else b = lerp(b, half4(b2.y, 1 - b2.x, b2.zw), aslant);
     }
     float2 slope = (b.xy * 2 - 1) * rate.y * flip;
     half height = a.a;
@@ -606,6 +633,8 @@ Clothed Dress(Clad c, half3 turn)
     }
     // Old moss browns where it dries out between rains.
     half3 cushion = lerp(half3(.052, .064, .018), half3(.088, .078, .034), saturate(1.5 * mid - .35));
+    // On a figure it is thin and half dry.
+    if (rubbed) cushion = lerp(cushion, half3(.066, .064, .036), .45) * .72;
     albedo = lerp(albedo, cushion * (.55 + 1.0 * height + .5 * fine), moss * .86);
     rough = lerp(rough, .92, moss);
 
