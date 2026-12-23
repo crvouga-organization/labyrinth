@@ -402,12 +402,13 @@ Clothed Dress(Clad c, half3 turn)
     half3 albedo = a.rgb * clamp(value * lerp(half3(1, 1, 1), dye * own / (grey * mean.rgb), mean.a), .06, 5);
     // A mason's green is something that grew there.
     half green = saturate((c.dye.g - max(c.dye.r, c.dye.b)) * 9) * (stone ? 1 : 0);
+    half rough = b.z;
+    half shelter = b.w;
+    float drip = 0;
     // Soot and charcoal are drawn as iron, so that nothing grows on them, but
     // they are no mirror. The dark water of a well is one, and is colder.
     half soot = iron && c.dye.r > c.dye.b ? smoothstep(.034, .022, grey) : 0;
-    half rough = lerp(b.z, .95, soot);
-    half shelter = b.w;
-    float drip = 0;
+    rough = lerp(rough, .95, soot);
     [branch] if (by.area == WORKS_HALLS)
     {
         if (lime) albedo = lerp(albedo, paint.rgb * (.55 + .9 * height), paint.a * (.45 + .55 * smoothstep(.25, .62, height)));

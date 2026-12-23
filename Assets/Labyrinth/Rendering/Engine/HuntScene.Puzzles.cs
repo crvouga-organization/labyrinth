@@ -53,8 +53,7 @@ namespace Labyrinth.Rendering
                 if (spot.Kind == SpotKind.Riddle && spot.Arg == 1)
                     meshes.Still(meshes.Place(meshes.Upload("Told on stone", Fittings.Slab(plan.Puzzles[spot.Link], 1)), parent, At(spot.At, spot.Y))).localRotation = Turn(spot.Facing.Yaw);
                 if (spot.Kind != SpotKind.Brazier) continue;
-                if (cold == null) { cold = meshes.Upload("Brazier", Fittings.Brazier()); kindled = meshes.Upload("Coals of a brazier", Fittings.BrazierCoals()); }
-                meshes.Still(meshes.Place(cold, parent, At(spot.At, spot.Y)));
+                meshes.Still(meshes.Place(cold ??= meshes.Upload("Brazier", Fittings.Brazier()), parent, At(spot.At, spot.Y)));
                 var light = new GameObject("Brazier").AddComponent<Light>();
                 light.transform.SetParent(parent, false);
                 light.transform.position = At(spot.At, spot.Y + 1.3f);
@@ -65,6 +64,7 @@ namespace Labyrinth.Rendering
                 light.enabled = false;
                 braziers.Add((spot.Link, At(spot.At, spot.Y + .78f), light));
             }
+            if (cold) kindled = meshes.Upload("Coals of a brazier", Fittings.BrazierCoals());
             yield return null;
             bars = new Transform[plan.Bars.Count];
             barsUp = new Vector3[bars.Length];
