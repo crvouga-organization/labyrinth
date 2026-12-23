@@ -628,7 +628,8 @@ namespace Labyrinth.Rendering
                         float a = 2 * PI * i / 9;
                         f.Lump(new Vector3(Sin(a) * .56f, .09f, Cos(a) * .56f), new Vector3(.17f, .14f, .16f), i % 2 == 0 ? Shade : Pale, Matte, 7, 5, .25f, (ulong)i);
                     }
-                    f.Rod(Y * .01f, Y * .03f, .5f, .48f, Char, Matte, 12);
+                    // Burnt ground. Drawn as iron, or moss would grow under the fire.
+                    f.Lump(default, new Vector3(.47f, .05f, .46f), Char, Metal, 14, 5, .12f, 3);
                     for (int i = 0; i < 5; i++)
                     {
                         float a = 2 * PI * i / 5 + .3f;
