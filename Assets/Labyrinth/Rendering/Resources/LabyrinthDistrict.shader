@@ -167,7 +167,7 @@ Shader "Labyrinth/Tide and Timber"
         {
             float2 uv, dx, dy;
             float page;
-            half cover;
+            half cover, petal;
             half3 colour;
         };
 
@@ -197,6 +197,15 @@ Shader "Labyrinth/Tide and Timber"
             o.cover = lerp(sharp, saturate(leaf.a * 1.3 - .10), saturate(level * .3 - .6) * .7);
             o.cover *= smoothstep(.05, .30, broad) * saturate(1 - card.w * 1.05);
             o.colour = leaf.rgb;
+            // Herbs, as in LabyrinthPlant: petals are what is not green there, and
+            // the leaves round a root are cut towards it, not straight across.
+            half herb = step(abs(o.page - 10), .5);
+            float rise = at.y - .008 - .13 * abs(at.x - .5);
+            o.cover *= lerp(1, saturate(rise / max(length(float2(dx.y, dy.y)), .004) + .5), herb);
+            o.petal = herb * saturate(5 * max(leaf.b * 1.35, leaf.r * .95) / max(leaf.g, .01) - 5) * smoothstep(.10, .28, max(leaf.r, leaf.b));
+            // They are paler than their paint, and darker along the rim.
+            half3 hue = lerp(leaf.rgb, max(leaf.r, max(leaf.g, leaf.b)) * .86, .22) * lerp(.74, .94, smoothstep(.5, .95, leaf.a));
+            o.colour = lerp(o.colour, hue, o.petal);
             return o;
         }
         #endif
@@ -445,10 +454,10 @@ Shader "Labyrinth/Tide and Timber"
                 float3 along = (dx * leaf.dy.y - dy * leaf.dx.y) * sign(turn), up = (dy * leaf.dx.x - dx * leaf.dy.x) * sign(turn);
                 along *= rsqrt(max(1e-12, dot(along, along))); up *= rsqrt(max(1e-12, dot(up, up)));
                 half2 tilt = vein.xy * 2 - 1;
-                m.normal = n = normalize(n + float3(0, .23, 0) + (along * tilt.x + up * tilt.y) * lerp(1.0, .4, saturate(away / 40)));
+                m.normal = n = normalize(n + float3(0, .23, 0) + (along * tilt.x + up * tilt.y) * (lerp(1.0, .4, saturate(away / 40)) * (1 + 1.6 * leaf.petal)));
                 m.shine = .004 + .02 * soak;
                 m.rough = .5 - .15 * soak;
-                m.through = vein.b * .7;
+                m.through = vein.b * lerp(.7, .40, leaf.petal);
                 half shade = KeyShade(p, n);
                 half3 lit = Shine(m, eye, shade) + LampLight(p, i.clip, n, m.albedo);
                 half alpha = leaf.cover;
