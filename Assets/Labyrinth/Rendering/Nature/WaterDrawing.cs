@@ -11,8 +11,8 @@ namespace Labyrinth.Rendering
         // The waves are the same everywhere. A host keeps its first copy.
         internal static bool Kept { get; set; }
         internal readonly List<WaterBrook.Piece> Pieces = new List<WaterBrook.Piece>();
-        internal ushort[] Waves { get; private set; }
-        internal ushort[] Heaves { get; private set; }
+        internal ushort[] Waves { get; set; }
+        internal ushort[] Heaves { get; set; }
         // Foam round what stands in the sea, and spray over the falls.
         internal readonly List<MarkCorner> Hems = new List<MarkCorner>();
         internal readonly List<int> HemFaces = new List<int>();

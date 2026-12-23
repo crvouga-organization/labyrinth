@@ -136,7 +136,7 @@ namespace Studio { internal static partial class Shot {
 
     m.Run("sea", () => { Swell.For(island); Waters.For(island); });
     IEnumerable<bool> Sky() { var mips = new SurfaceMips(false); var from = library.Load("weather"); foreach (var s in from.Surfaces) for (int map = 0; map < 2; map++) foreach (bool b in mips.Run(s, map == 1)) yield return b; }
-    m.Steps("ripples and clouds", Sky()); m.Steps("ground heights", models.Heights != null ? new[] { models.Heights } : GroundHeights.Steps(chunks)); m.Steps("ground shelter", DistrictShade.Steps(island, chunks, plan.Woods));
+    m.Steps("ripples and clouds", Sky()); m.Steps("ground heights", models.Heights != null ? new[] { models.Heights } : GroundHeights.Steps(chunks)); m.Steps("ground shelter", DistrictShade.Steps(island, chunks, plan.Woods)); m.Run("water sent", () => { water.Waves = water.Heaves = null; water.Pieces.Clear(); });
     m.Run("stones", () => Stones.For(island, plan)); CoverMap cover = null; CoverScatter scatter = null; m.Run("cover", () => { var survey = new CoverSurvey(island, plan); cover = new CoverMap(survey); scatter = new CoverScatter(island, survey, Stones.For(island, plan)); });
     m.Run("cover filled", () => cover.Fill(island.Port.Landing));
     m.Run("blades", () => { for (int l = 0; l < CoverBlades.Levels; l++) CoverBlades.Build(l, out _, out _); });
