@@ -149,7 +149,8 @@ Shader "Labyrinth/Stream"
                     lean += RainRings(p, _LabWind.w) * (.5 * smoothstep(22, 7, away) * (1 - white));
                 float3 n = normalize(float3(-lean.x, 1, -lean.y));
                 // No wave turns further from the eye than the sheet that carries it.
-                float nv = dot(n, eye), least = max(.05, .7 * abs(dot(normalize(cross(ddx(i.world), ddy(i.world))), eye)));
+                // A pool mirrors as one, also where its rim is taken down.
+                float nv = dot(n, eye), least = max(.05, .7 * running * abs(dot(normalize(cross(ddx(i.world), ddy(i.world))), eye)));
                 if (nv < least) { n = normalize(n + eye * (least - nv)); nv = max(.04, dot(n, eye)); }
                 float spread = .0009 + a.z * stand * stand + b.z * fine * fine + .006 * drops;
                 float sigma = sqrt(spread);
