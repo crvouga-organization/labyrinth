@@ -51,26 +51,15 @@ namespace Labyrinth.Art
                 if (Owner == null || arm.Wall.Top > Owner.Wall.Top) Owner = arm;
                 Foot = Min(Foot, arm.Foot);
             }
-
-            // Short returns leave a much longer side exposed. Carry the
-            // facing round it with a broader heel than on a straight joint.
-            public float Shoulder(Point outward, float head)
-            {
-                var across = Arms[Side(outward)];
-                if (across != null) return .16f;
-                var back = Arms[Side(-outward)];
-                if (back != null) return .71f + .46f * Rules.Ease((head - back.Wall.Top) / 6);
-                int k = Side(outward);
-                return Arms[(k + 1) % 4] == null || Arms[(k + 3) % 4] == null ? 1.1f : .075f;
-            }
         }
 
-        enum WallUse : byte { Bank, Yard, Gallery, Sled, Water, Store }
+        enum WallUse : byte { Dry, Water, Store }
         struct WallBay
         {
             public WallUse Use;
-            public float Traffic, Haul;
-            public SiteRecord Original, Cover, Load;
+            public SiteRecord Original, Cover;
+            // Below a roof that still stands, no rain runs down the wall.
+            public float Shelter => Cover.Kind == Feature.Roof ? Cover.Y : float.MinValue;
         }
 
         static Point BayCenter(Point p)
@@ -95,32 +84,11 @@ namespace Labyrinth.Art
                 Point p = BayCenter(island.Frame.ToWorld(s.At));
                 bays.TryGetValue(p, out var bay);
                 if (s.Kind == Feature.Roof) bay.Original = s;
-                else if (s.Kind == Feature.Mechanism)
-                {
-                    bay.Use = s.Subtype < 3 ? WallUse.Sled : WallUse.Water;
-                    if (s.Subtype == 2 || s.Subtype == 4) bay.Load = s;
-                }
+                else if (s.Kind == Feature.Mechanism) bay.Use = s.Subtype < 3 ? WallUse.Dry : WallUse.Water;
                 else if (s.Kind is Feature.Cistern or Feature.Canal || s.Why == Cause.Water) bay.Use = WallUse.Water;
                 else if (s.Why == Cause.Storage) bay.Use = WallUse.Store;
-                else if (s.Kind == Feature.Court) bay.Use = WallUse.Yard;
-                else if (s.Kind == Feature.Gallery) bay.Use = WallUse.Gallery;
-                bay.Traffic = Max(bay.Traffic, atlas.Ancients[s.Cell].Traffic / 255f);
+                else if (s.Kind is Feature.Court or Feature.Gallery) bay.Use = WallUse.Dry;
                 bays[p] = bay;
-            }
-            // Charge the recorded run plus 1.75 m of haul per metre
-            // of lift. The grade is in half-percent units. Use the
-            // hardest delivery to either end of a built link.
-            foreach (var s in atlas.Ancients.Sites)
-            {
-                if (s.Kind is not (Feature.Causeway or Feature.Stair)) continue;
-                foreach (int sign in Sides)
-                {
-                    Point p = BayCenter(island.Frame.ToWorld(s.At + s.Direction * (s.Radius * sign)));
-                    if (!bays.TryGetValue(p, out var bay)) continue;
-                    bay.Haul = Max(bay.Haul, s.Radius * 2 * (1 + 1.75f * s.Subtype * .005f));
-                    bay.Traffic = Max(bay.Traffic, atlas.Ancients[s.Cell].Traffic / 255f);
-                    bays[p] = bay;
-                }
             }
             foreach (var s in atlas.Ruins.Sites)
             {
@@ -225,12 +193,6 @@ namespace Labyrinth.Art
                 }
             }
 
-            // Scale the quarry beds against the two exposed elevations.
-            // Tall districts spend the same detail on working edges and
-            // bring up fewer, broader blocks for the upper banks.
-            float area = 0;
-            foreach (var arm in arms) area += 4 * arm.End * (arm.Wall.Top - arm.Ruin.Y);
-            float highBond = Max(bond, Sqrt(area / 33900));
             foreach (var arm in arms)
             {
                 if (arm.Slab) LightScreen(atlas, arm);
@@ -242,10 +204,10 @@ namespace Labyrinth.Art
                     {
                         Point n = arm.Along.Right * sign;
                         bays.TryGetValue(arm.Wall.Center + n * (Stonework.Bay / 2), out var bay);
-                        new WallFace(this, atlas, arm, n, bay, highBond).Build();
+                        new WallFace(this, atlas, arm, n, bay).Build();
                     }
                     Coping(atlas, arm);
-                    if (arm.Screen) ScreenEnds(arm, atlas.Ruins[arm.Ruin.Cell]);
+                    if (arm.Screen) ScreenEnds(atlas, arm);
                 }
                 // Emit a joint when its tallest arm is laid. Enumeration of
                 // the lookup table must never decide the order of the mesh.
@@ -255,33 +217,32 @@ namespace Labyrinth.Art
             }
         }
 
-        // The two walks go around this low, solid screen. Run its
-        // courses right through to both ends. A pair of heavy corner
-        // returns here would read as the jambs of a blocked passage.
-        void ScreenEnds(StoneArm arm, RuinCell state)
+        // The two walks go around this low, solid screen. Its faces turn
+        // the ends as they are. A pair of heavy corner returns here
+        // would read as the jambs of a blocked passage.
+        void ScreenEnds(IslandAtlas atlas, StoneArm arm)
         {
             float mitre = arm.Half - arm.End;
-            int rows = (int)Max(2, Round((arm.Wall.Top - arm.Foot) / 1.36f));
-            int stain = Mix(0x784d36, 0x37563a, state.Damp / 255f);
             foreach (int sign in Sides)
             {
-                V n = At(arm.Along * sign, 0), u = V.Cross(Y, n);
-                V root = At(arm.Wall.Center, arm.Foot) + n * arm.End;
+                Point outward = arm.Along * sign;
+                V n = At(outward, 0), u = V.Cross(Y, n);
+                V root = At(arm.Wall.Center, 0) + n * arm.End;
                 V a = root - u * WallRadius, b = root + u * WallRadius;
                 V c = b + (n - u) * mitre, d = a + (n + u) * mitre;
-                for (int i = 1; i <= rows; ++i)
+                foreach (var (low, high) in Beds(arm.Foot, arm.Wall.Top, StoneBed(Horizontal(root)), arm.Spring))
                 {
-                    float height = (arm.Wall.Top - arm.Foot) * i / rows;
-                    V lift = Y * (arm.Foot + height - a.Y);
-                    float grain = Vein(arm.Ruin.At, a.Y, arm.Hard);
-                    int color = Tint(arm.Rock, .76f + .34f * grain);
-                    int heel = Mix(color, stain, i == 1 ? .79f : .33f);
-                    Panel(a, d, d + lift, a + lift, n, heel, Matte, color);
-                    Panel(d, c, c + lift, d + lift, n, heel, Matte, color);
-                    Panel(c, b, b + lift, c + lift, n, heel, Matte, color);
-                    a += lift; b += lift; c += lift; d += lift;
+                    void Side(V p, V q)
+                    {
+                        int Stone(V at, float y) => OldStone(atlas, arm, Horizontal(at), outward, y, WallUse.Dry, float.MinValue);
+                        Shaded(p + Y * low, q + Y * low, q + Y * high, p + Y * high, n, Stone(p, low), Stone(q, low), Stone(q, high), Stone(p, high));
+                    }
+                    Side(a, d);
+                    Side(d, c);
+                    Side(c, b);
                 }
-                Panel(a, b, c, d, Y, arm.Rock);
+                V top = Y * arm.Wall.Top;
+                Panel(a + top, b + top, c + top, d + top, Y, arm.Rock);
             }
         }
 
@@ -294,12 +255,19 @@ namespace Labyrinth.Art
             var arm = joint.Owner;
             float head = arm.Wall.Top;
             Point p = island.Frame.ToGeographic(joint.Center);
-            var state = atlas.Ruins[SurveyGrid.Index(p)];
-            float grain = Vein(p, head, arm.Hard);
-            float nick = .084f + .20f * arm.Loss + .095f * grain;
+            float nick = .084f + .20f * arm.Loss + .095f * Vein(p, head, arm.Hard);
             int dry = Mix(arm.Rock, 0xdcc6a1, .133f * arm.Hard);
-            int dark = Mix(0x554633, 0x48543d, state.Damp / 255f);
             V center = At(joint.Center, head);
+            // A corner is of the same stone as the walls it joins, each side
+            // of it dyed as the wall that runs on from there.
+            int Stone(int k, int sign, float width, float y)
+            {
+                int across = (k + 1) % 4;
+                Point n = WallSides[k], along = WallSides[across] * sign;
+                bays.TryGetValue(joint.Center + (n + along) * (Stonework.Bay / 2), out var room);
+                return OldStone(atlas, joint.Arms[sign > 0 ? across : (k + 3) % 4] ?? arm,
+                                joint.Center + n * WallRadius + along * width, n, y, room.Use, room.Shelter);
+            }
             for (int k = 0; k < 4; ++k)
             {
                 var other = joint.Arms[k];
@@ -328,52 +296,37 @@ namespace Labyrinth.Art
                 }
                 var before = Eave(prev, -1);
                 var after = Eave(next, 1);
-                float height = head - low;
-                int count = (int)Max(1, Round(height / (1.18f + .56f * bond + .33f * arm.Hard)));
-                float at = low;
-                for (int row = 0; row < count; ++row)
+                float floor = StoneBed(joint.Center + WallSides[k] * WallRadius);
+                foreach (var (at, to) in Beds(low, head, floor, arm.Spring))
                 {
-                    float target = low + height * (row + 1) / count;
-                    float cut = Vein(p, target, arm.Hard);
-                    float to = row == count - 1 ? head : target + (cut - .5f) * .54f;
-                    int face = Tint(dry, .73f + .32f * cut);
-                    float damp = state.Damp / 255f;
-                    int heel = Mix(face, dark, .18f + .61f * Rules.Ease((arm.Ruin.Y + .91f - at) * .81f) + .17f * damp);
                     V baseAt = Y * (at - head), top = Y * (to - head);
+                    int heel = Stone(k, 1, right, at), face = Stone(k, 1, right, to);
                     if (at < before.end && to > before.start || at < after.end && to > after.start)
                     {
-                        TrimEave(center, n, -u, left, at, to, before, heel, face);
-                        TrimEave(center, n, u, right, at, to, after, heel, face);
+                        // Half way between the two sides, as on a corner in one piece.
+                        int Middle(float y) => Mix(Stone(k, -1, left, y), Stone(k, 1, right, y), .5f);
+                        TrimEave(center, n, -u, left, at, to, before, Middle, y => Stone(k, -1, left, y));
+                        TrimEave(center, n, u, right, at, to, after, Middle, y => Stone(k, 1, right, y));
                     }
-                    else if (to - at < .29f || at > arm.Ruin.Y + 3.3f || other != null)
-                        Panel(a + baseAt, b + baseAt, b + top, a + top, n, heel, Matte, face);
-                    else
-                    {
-                        V slope = top - Y * Min(.13f, .12f * (to - at));
-                        float edge = .067f + .055f * arm.Loss;
-                        V f = a + slope + u * edge - n * edge;
-                        V g = b + slope - u * edge - n * edge;
-                        Facet(a + baseAt, b + baseAt, g, f, n, heel, face);
-                        Facet(f, g, b + top, a + top, n, Tint(heel, .88f), face);
-                        Tri(a + baseAt, f, a + top, n, heel, Matte, dry);
-                        Tri(b + baseAt, g, b + top, n, heel, Matte, face);
-                    }
+                    else Shaded(a + baseAt, b + baseAt, b + top, a + top, n, Stone(k, -1, left, at), heel, face, Stone(k, -1, left, to));
                     if (chamfer)
-                        Panel(b + baseAt, c + baseAt, c + top, b + top, n + u, heel, Matte, face);
-                    at = to;
+                    {
+                        int turn = (k + 1) % 4;
+                        Shaded(b + baseAt, c + baseAt, c + top, b + top, n + u, heel, Stone(turn, -1, right, at), Stone(turn, -1, right, to), face);
+                    }
                 }
             }
         }
 
         void TrimEave(V center, V n, V u, float width, float low, float high,
-                      (float start, float end) bed, int heel, int face)
+                      (float start, float end) bed, System.Func<float, int> middle, System.Func<float, int> edge)
         {
             V p = center + n * WallRadius - Y * center.Y;
             void Strip(float from, float to)
             {
                 if (to - from < .0001f) return;
                 V a = p + Y * from, b = p + Y * to;
-                Panel(a, a + u * width, b + u * width, b, n, heel, Matte, face);
+                Shaded(a, a + u * width, b + u * width, b, n, middle(from), edge(from), edge(to), middle(to));
             }
             if (bed.end <= bed.start || bed.end <= low || bed.start >= high)
             {
@@ -386,9 +339,9 @@ namespace Labyrinth.Art
             float start = Max(low, bed.start), end = Min(high, bed.end);
             V lip = p + Y * start, head = p + Y * end;
             V Flare(float y) => u * (FasciaSplay * (bed.end - y) / (bed.end - bed.start));
-            Tri(lip, lip + Flare(start), head, n, heel);
+            Tri(lip, lip + Flare(start), head, n, middle(start), Matte, middle(end));
             if (bed.end - end > .0001f)
-                Tri(head, head + Flare(end), lip + Flare(start), n, heel);
+                Tri(head, head + Flare(end), lip + Flare(start), n, middle(end), Matte, middle(start));
         }
     }
 }

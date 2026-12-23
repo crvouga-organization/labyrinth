@@ -30,6 +30,7 @@ namespace Labyrinth.Rendering
         };
         static readonly int Lay = Shader.PropertyToID("_LabLay"), Facts = Shader.PropertyToID("_LabFacts"), Sward = Shader.PropertyToID("_LabSward");
         static readonly int Pixel = Shader.PropertyToID("_CoverView"), Press = Shader.PropertyToID("_CoverPress"), Gather = Shader.PropertyToID("_CoverGather"), Grain = Shader.PropertyToID("_RockGrain");
+        readonly CoverSurvey survey;
         readonly CoverMap map;
         readonly CoverScatter scatter;
         readonly Texture2D lay, facts, sward;
@@ -52,7 +53,7 @@ namespace Labyrinth.Rendering
         // Its meshes come with Steps.
         public CoverView(IIsland island, RunPlan plan, IngredientLibrary ingredients)
         {
-            var survey = new CoverSurvey(island, plan);
+            survey = new CoverSurvey(island, plan);
             map = new CoverMap(survey);
             scatter = new CoverScatter(island, survey, Stones.For(island, plan));
             box = (low, high) =>
@@ -144,6 +145,19 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // Behind the loading page, once it is known where the first view stands
+        // and looks. Nobody sees the land there grow. Far out at sea it is done at once.
+        public IEnumerable<object> Fill(Point eye, Point ahead)
+        {
+            if (survey.Ashore(eye, CoverMap.Metres / 2, 0))
+            {
+                while (!map.Follow(eye, 4 * Spots, out _)) yield return "undergrowth";
+                Upload();
+                yield return "undergrowth";
+            }
+            foreach (bool _ in scatter.Fill(eye, ahead)) yield return "undergrowth";
+        }
+
         static Mesh Tiled(string name, BladeCorner[] corners, ushort[] faces)
         {
             var mesh = new Mesh { name = name };
@@ -190,7 +204,7 @@ namespace Labyrinth.Rendering
             bool whole = map.Follow(ground, Spots, out bool changed);
             if (changed) Upload();
             // One of the two a frame. The land underfoot comes first.
-            if (whole && !changed) scatter.Follow(ground, CoverScatter.AFrame);
+            if (whole && !changed) scatter.Follow(ground);
             GeometryUtility.CalculateFrustumPlanes(camera, frustum);
 
             float pixel = 2 * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) / Mathf.Max(1, camera.scaledPixelHeight);

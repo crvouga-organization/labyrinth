@@ -153,6 +153,16 @@ namespace Labyrinth.Rendering
 
         public float Level(Point p) => island is IIslandLevels levels ? levels.Elevation(p, out _) : island.Sample(p).Y;
 
+        // Is there ground within so many metres that lies no deeper than this
+        // below the sea? Stones are laid down to 1.1 m, and no grass grows in it.
+        public bool Ashore(Point middle, float reach, float deep)
+        {
+            for (int j = -5; j <= 5; j++)
+            for (int i = -5; i <= 5; i++)
+                if (i * i + j * j <= 25 && Level(middle + new Point(i, j) * (reach / 5)) > Harbor.Sea - deep) return true;
+            return false;
+        }
+
         public float Lane(Point p)
         {
             float best = 9;

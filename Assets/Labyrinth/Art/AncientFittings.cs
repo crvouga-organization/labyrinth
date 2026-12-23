@@ -367,7 +367,6 @@ namespace Labyrinth.Art
             RevealLight(arm, rock, toe);
             int rows = (int)Max(2, Round(height / (1.17f + .63f * arm.Hard)));
             V axis = At(inward.Right, 0);
-            V inset = u * (width * (.13f + .11f * arm.Hard));
             float low = arm.Foot;
             for (int i = 1; i <= rows; ++i)
             {
@@ -382,24 +381,8 @@ namespace Labyrinth.Art
                 {
                     V n = axis * side, l = a + edge * side, r = l + u * width;
                     V h = b + edge * side, k = h + u * width;
-                    if (width < .48f)
-                    {
-                        Panel(l, r, k, h, n, heel, Matte, head);
-                        if (i == rows) Panel(b, b + u * width, k, h, Y, head);
-                        continue;
-                    }
-                    V lip = n * (.105f + .061f * arm.Loss);
-                    V p = l + inset - lip, q = r - inset - lip;
-                    V g = h + inset - lip, f = k - inset - lip;
-                    Panel(l, p, g, h, n, heel, Matte, head);
-                    Panel(q, r, k, f, n, heel, Matte, head);
-                    Boss(p, q, f, g, n, heel, head, arm.Loss, cut, true);
-                    if (i == rows)
-                    {
-                        Panel(b, b + u * width, f, g, Y, head);
-                        Tri(b, g, h, Y, head);
-                        Tri(b + u * width, k, f, Y, head);
-                    }
+                    Panel(l, r, k, h, n, heel, Matte, head);
+                    if (i == rows) Panel(b, b + u * width, k, h, Y, head);
                 }
                 low = high;
             }
