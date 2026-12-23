@@ -493,13 +493,17 @@ namespace Labyrinth.Player
                 ui.Refresh();
                 // The full textures take their time behind the loading page. A
                 // mounted view goes on with what is left.
-                PageMemory.Hidden = district == null;
+                // Behind the summary of a lost run the picture stands still too,
+                // and LookAhead drops half a gigabyte there. A crew that got
+                // away is still sailing.
+                PageMemory.Hidden = district == null || frame.Current?.Wipe == true;
                 if (district == null)
                 {
                     PageMemory.Mark(voyage == null ? "menu" : "between");
                     PageMemory.Due();
                     Rehearse();
                 }
+                else PageMemory.Watch();
                 CardPrograms.Watch(district != null);
                 if (assets != null && district == null)
                 {
