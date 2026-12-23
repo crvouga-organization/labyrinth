@@ -119,7 +119,7 @@ Shader "Labyrinth/FarTree"
                 half4 leaf, lie;
                 Taken(i, true, leaf, lie);
                 lie /= max(leaf.a, .02);
-                half cover = Opened(leaf.a, lie, i.extra.y);
+                half cover = PlateCover(leaf.a, lie, i.extra.y);
                 clip(cover - .02);
                 leaf.rgb /= leaf.a;
                 float3 p = i.world, eye = normalize(_WorldSpaceCameraPos - p), out_ = float3(eye.x, 0, eye.z);
@@ -171,7 +171,7 @@ Shader "Labyrinth/FarTree"
             {
                 half4 leaf, lie;
                 Taken(i, i.extra.y <= .999, leaf, lie);
-                half cover = Opened(leaf.a, lie / max(leaf.a, .02), i.extra.y);
+                half cover = PlateCover(leaf.a, lie / max(leaf.a, .02), i.extra.y);
                 // A pass without colour gets no coverage, so it can lay down only
                 // what the colour fills whole. Its soft edge then draws itself.
                 clip(cover - .98);
