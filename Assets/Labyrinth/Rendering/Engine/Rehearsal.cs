@@ -153,7 +153,8 @@ namespace Labyrinth.Rendering
                 try
                 {
                     foreach (string pass in Asked(skin, part.Role))
-                        foreach (string kind in pass == Shade ? Once : LitPrograms.Kinds(skin.shader))
+                        // Of all that lays its depth first, only the trees do it with the corners of what is lit.
+                        foreach (string kind in pass == Shade || pass == SceneDepth.Tag && part.Name != "tree" ? Once : LitPrograms.Kinds(skin.shader))
                         {
                             foreach (string other in Passes) skin.SetShaderPassEnabled(other, other == pass);
                             Draw(skin, mesh, pass == Shade ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off, (part.Role & Role.Copies) != 0);
