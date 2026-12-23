@@ -288,7 +288,9 @@ namespace Labyrinth.Player
             flight = AtlasFlight.Prepare(snapshot.Island, shaped.Routes, shaped.Chunks);
             crowd = CrowdStudy.Prepare();
             if (crowd != null) snapshot = crowd.Fill(snapshot);
+            if (crowd == null) // it asks for the size of every house
 #endif
+            shaped.Models.LetGo(shaped.Chunks);
             var dressed = new Dressing(snapshot, content);
             for (double until = Time.realtimeSinceStartupAsDouble + Share(); dressed.Step();)
             {

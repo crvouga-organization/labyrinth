@@ -117,6 +117,7 @@ namespace Studio { internal static partial class Shot {
     IEnumerable<object> Land() { foreach (var batch in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: supports, undergrowth: false)) { if (batch != null) foreach (var chunk in District.VisibleSections(batch)) { chunks.Add(chunk); foreach (var s in models.Steps(chunk)) yield return s; } yield return null; } }
     m.Steps("land, cut in pieces", Land());
     if (!quiet) foreach (var kind in chunks.GroupBy(c => (Kind(c), c.CastsShadow))) Console.WriteLine($"    {kind.Key.Item1}{(kind.Key.CastsShadow ? "" : ", no shadow")} {kind.Sum(c => 40L * c.Vertices.Length + 4L * c.Indices.Length) / 1e6:F1}");
+    m.Run("cut land let go", () => models.LetGo(chunks));
     var dressed = new List<Outfit>(); HuntCast cast = null;
     IEnumerable<int> Dress() { cast = new HuntCast(plan, game.Figure); while (cast.Step()) yield return 0; foreach (var r in new Village(island).Residents.ToArray()) { dressed.Add(Outfit.Resident(game.Figure, BodyShape.Resident(r.Identity.Face, r.Identity.Height), Wardrobe.For(r.Identity.Face, r.Identity.People, r.Identity.Age, r.Identity.Complexion, r.Occupation))); yield return 0; } }
     m.Steps("people dressed", Dress());
