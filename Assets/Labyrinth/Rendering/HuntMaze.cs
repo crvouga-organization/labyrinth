@@ -107,6 +107,7 @@ namespace Labyrinth.Rendering
 
         // Everything still, for each block of courts that the hedges use too.
         // One step for each court, so that a browser can breathe in between.
+        // The last in the order is finished then, and may be taken away.
         internal static IEnumerable<int> Courts(RunPlan plan, IIsland island, List<Bed> order, List<MazeGlow> glows, List<FaceOpening> openings)
         {
             var rocks = MazeStone.Beds(plan, island);
@@ -124,6 +125,7 @@ namespace Labyrinth.Rendering
                 var bay = plan.Maze.Bays[i];
                 var key = Bed.Key(bay.At);
                 if (!beds.TryGetValue(key, out var bed)) { beds.Add(key, bed = new Bed { At = bay.At, Y = bay.Y }); order.Add(bed); }
+                if (bed.Done) throw new InvalidOperationException("A court was built on after it was finished.");
                 var m = new Mason
                 {
                     F = bed.Core, Fine = bed.Fine, Bed = bed, Index = i, Openings = openings, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
@@ -137,10 +139,20 @@ namespace Labyrinth.Rendering
                     foreach (var b in built) if (!Moves(b.Kind)) Raise(m, b);
                     if (kind == AreaKind.Ruins) Roofs(m, built);
                 }
+                Last(plan, island, beds, glows, i);
+                bed.Bare = bed.Core.Indices.Count + bed.Fine.Indices.Count == 0;
+                bed.Done = true;
                 yield return i;
             }
+            order.RemoveAll(b => b.Bare);
+        }
+
+        // What a court gets when all else in it is built.
+        static void Last(RunPlan plan, IIsland island, Dictionary<(int, int), Bed> beds, List<MazeGlow> glows, int court)
+        {
             foreach (var h in plan.Hazards)
             {
+                if (h.Bay != court) continue;
                 var bay = plan.Maze.Bays[h.Bay];
                 var bed = beds[Bed.Key(bay.At)];
                 Warn(new Mason { F = bed.Fine, Fine = bed.Fine, Bed = bed, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
@@ -148,6 +160,7 @@ namespace Labyrinth.Rendering
             }
             foreach (var (at, half, y) in plan.Stakes)
             {
+                if (plan.Maze.Find(at) != court) continue;
                 var bed = beds[Bed.Key(plan.Maze.Bays[plan.Maze.Find(at)].At)];
                 var origin = new Vector3(bed.At.X, bed.Y, bed.At.Z);
                 for (float x = -half.X + .2f; x < half.X; x += .42f)
@@ -164,10 +177,10 @@ namespace Labyrinth.Rendering
             {
                 if (loft.Gap is not (GapKind.Rope or GapKind.Raft)) continue;
                 var bay = plan.Maze.Bays[loft.Bay];
+                if (loft.Bay != court) continue;
                 var bed = beds[Bed.Key(bay.At)];
                 Gallows(bed, loft, bay.At);
             }
-            order.RemoveAll(b => b.Core.Indices.Count + b.Fine.Indices.Count == 0);
         }
 
         static void Gallows(Bed bed, Loft loft, Point court)
